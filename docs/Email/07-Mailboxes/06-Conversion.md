@@ -24,7 +24,9 @@ Assert.Equal(MailboxFormat.Maildir, MailboxConverter.DetectFormat(maildirPath));
 | mbox | A directory, or a single mbox file | A file per folder, and the subfolders of a folder in a directory `<name>.sbd`, as Thunderbird stores them; the summaries (`.msf`) and the other files are skipped |
 | Maildir | A directory with `cur`, `new` and `tmp` | The root is the inbox, and the subfolders are Maildir++ folders: `.Archive.2026` is the subfolder `2026` of `Archive` |
 
-[DetectFormat](cref:Meziantou.Framework.Email.Storage.MailboxConverter.DetectFormat) gives the format of the source. The destination must not exist, or be an empty directory.
+[DetectFormat](cref:Meziantou.Framework.Email.Storage.MailboxConverter.DetectFormat) gives the format of the source. When the content of the source is not recognized, such as an mbox file that starts with an empty line, set its format with [SourceFormat](cref:Meziantou.Framework.Email.Storage.MailboxConversionOptions.SourceFormat). The destination must not exist, or be an empty directory.
+
+[Convert](cref:Meziantou.Framework.Email.Storage.MailboxConverter.Convert) also takes a `CancellationToken`, which cancels the conversion between two messages. The destination of a canceled conversion is partial: delete it.
 
 ## Export the messages to files
 

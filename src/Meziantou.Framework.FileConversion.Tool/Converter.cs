@@ -16,17 +16,21 @@ internal sealed class Converter(ConversionSettings settings, TextWriter output, 
     private const string SingleOutputTemplate = "{dir}/{name}.{ext}";
     private const string PageOutputTemplate = "{dir}/{name}-{page}.{ext}";
 
-    /// <summary>The number of leading bytes of a TIFF file that <see cref="DetectFormat"/> reads to recognize a DNG file.</summary>
-    internal const int TiffDetectionLength = 64 * 1024;
+    /// <summary>The number of leading bytes of a file that <see cref="DetectFormat"/> reads to recognize the image formats whose variant is not in the first bytes (DNG, AVIF, HEIC).</summary>
+    internal const int ImageDetectionLength = 64 * 1024;
 
     private readonly HashSet<FullPath> _writtenPaths = [];
     private HashSet<FullPath> _inputPaths = [];
+    private bool _hasErrors;
 
-    public void Convert(CancellationToken cancellationToken)
+    /// <summary>Converts the inputs.</summary>
+    /// <returns><see langword="false"/> when an input cannot be converted: its error is written, and the other inputs are converted.</returns>
+    /// <exception cref="ConversionException">The command is not valid, or its only output cannot be written.</exception>
+    /// <exception cref="OperationCanceledException">The conversion is canceled.</exception>
+    public bool Convert(CancellationToken cancellationToken)
     {
-        var inputs = ResolveInputs(settings.Inputs);
-        _inputPaths = [.. inputs.Select(FileLinks.GetComparisonKey)];
-        var inputFormats = inputs.Select(DetectInputFormat).ToArray();
+        var paths = ResolveInputs(settings.Inputs);
+        _inputPaths = [.. paths.Select(FileLinks.GetComparisonKey)];
 
         var template = settings.Output is null ? null : OutputNameTemplate.Parse(settings.Output);
         var outputFormat = settings.OutputFormat
@@ -36,34 +40,89 @@ internal sealed class Converter(ConversionSettings settings, TextWriter output, 
         if (!outputFormat.CanWrite)
             throw new ConversionException($"The {outputFormat.Name} format cannot be written");
 
+        if (settings.InputFormat is { CanRead: false } inputFormat)
+            throw new ConversionException($"The {inputFormat.Name} format cannot be read");
+
+        ValidateOutputPasswords(outputFormat);
         if (outputFormat.Kind is FileFormatKind.Pdf)
         {
             ValidatePdfOutputSettings();
         }
 
-        // Only a mailbox (Maildir, a folder of mbox files) is a folder
-        if (outputFormat.Kind is not (FileFormatKind.Mailbox or FileFormatKind.EmailMessage) && inputs.Find(input => Directory.Exists(input)) is { IsEmpty: false } directory)
-            throw new ConversionException($"The input '{directory}' is a folder, which cannot be converted to {outputFormat.Name}: only a mailbox folder (Maildir, mbox) can be converted, to another mailbox or to message files");
-
+        var inputs = paths.ConvertAll(path => OpenInput(path, outputFormat));
         if (outputFormat.Kind is FileFormatKind.Mailbox or FileFormatKind.EmailMessage)
         {
-            ConvertEmails(inputs, inputFormats, template, outputFormat);
+            ConvertEmails(inputs, template, outputFormat, cancellationToken);
         }
         else if (outputFormat.Kind is FileFormatKind.Markdown or FileFormatKind.Html)
         {
-            ConvertTextDocuments(inputs, inputFormats, template, outputFormat);
+            ConvertTextDocuments(inputs, template, outputFormat, cancellationToken);
         }
         else if (outputFormat.Kind is FileFormatKind.Archive)
         {
-            ConvertArchives(inputs, inputFormats, template, outputFormat, cancellationToken);
+            ConvertArchives(inputs, template, outputFormat, cancellationToken);
         }
         else if (outputFormat.IsMultiPage)
         {
-            ConvertToMultiPageFiles(inputs, inputFormats, template, outputFormat, cancellationToken);
+            ConvertToMultiPageFiles(inputs, template, outputFormat, cancellationToken);
         }
         else
         {
-            ConvertToImageFiles(inputs, inputFormats, template, outputFormat, cancellationToken);
+            ConvertToImageFiles(inputs, template, outputFormat, cancellationToken);
+        }
+
+        return !_hasErrors;
+    }
+
+    /// <summary>
+    /// Converts items (inputs, or groups of inputs) that each give their own files. When there are several, an item that cannot be
+    /// converted does not prevent the conversion of the others: its error is written.
+    /// </summary>
+    /// <param name="count">The number of items.</param>
+    /// <param name="getPath">Gets the path of the input of an item, added to its errors, or null when the item has several inputs, whose errors already name them.</param>
+    /// <param name="convert">Converts an item.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    private void ConvertEach(int count, Func<int, FullPath?> getPath, Action<int> convert, CancellationToken cancellationToken)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                convert(i);
+            }
+            catch (Exception ex) when (ConversionErrors.IsFileError(ex) && getPath(i) is not null)
+            {
+                var exception = ConversionErrors.AddInput(ex, getPath(i)!.Value);
+                if (count is 1 || exception.IsFatal)
+                    throw exception;
+
+                error.WriteLine(exception.Message);
+                _hasErrors = true;
+            }
+        }
+    }
+
+    /// <summary>Checks that the options that encrypt the output apply to its format: an output in clear must not be taken for an encrypted one.</summary>
+    private void ValidateOutputPasswords(FileFormat outputFormat)
+    {
+        Validate("--zip-password", settings.ZipPassword, outputFormat.ArchiveType is ArchiveType.Zip, "a zip or CBZ");
+        Validate("--7z-password", settings.SevenZipPassword, outputFormat.ArchiveType is ArchiveType.SevenZip, "a 7z or CB7");
+        Validate("--pdf-output-password", settings.PdfOutputPassword, outputFormat.Kind is FileFormatKind.Pdf, "a PDF");
+        Validate("--pdf-owner-password", settings.PdfOwnerPassword, outputFormat.Kind is FileFormatKind.Pdf, "a PDF");
+        if (settings.SevenZipEncryptHeaders && settings.SevenZipPassword is null)
+            throw new ConversionException("--7z-encrypt-headers needs --7z-password: the output would not be encrypted");
+
+        void Validate(string option, string? password, bool applies, string formats)
+        {
+            if (password is null)
+                return;
+
+            if (!applies)
+                throw new ConversionException($"{option} only encrypts {formats} output: the {outputFormat.Name} output would not be encrypted");
+
+            if (password.Length is 0)
+                throw new ConversionException($"The password of {option} is empty: the output would not be encrypted");
         }
     }
 
@@ -167,10 +226,11 @@ internal sealed class Converter(ConversionSettings settings, TextWriter output, 
         var imageFormat = Image.DetectFormat(prefix);
 
         // A DNG file is a TIFF file whose first directory has a DNGVersion tag: the tag is usually among the last entries of
-        // the directory, past the first bytes (fuzz regression)
-        if (imageFormat is ImageFormat.Tiff)
+        // the directory, past the first bytes (fuzz regression). The brands of an ISO base media file (AVIF, HEIC) are in its first
+        // box, which can be longer than the first bytes (fuzz regression)
+        if (imageFormat is ImageFormat.Tiff || (prefix.Length >= 8 && prefix[4..].StartsWith("ftyp"u8)))
         {
-            imageFormat = DetectTiffFormat(stream);
+            imageFormat = DetectImageFormat(stream);
         }
 
         if (imageFormat is not ImageFormat.Unknown and not ImageFormat.Custom)
@@ -233,16 +293,16 @@ internal sealed class Converter(ConversionSettings settings, TextWriter output, 
     }
 
     /// <summary>
-    /// Detects whether a TIFF file is a DNG file from its first <see cref="TiffDetectionLength"/> bytes, which hold the first
-    /// directory of the files that cameras and raw converters write.
+    /// Detects the format of an image from its first <see cref="ImageDetectionLength"/> bytes, which hold the first directory of the
+    /// TIFF files that cameras and raw converters write, and the brands of an ISO base media file.
     /// </summary>
-    private static ImageFormat DetectTiffFormat(Stream stream)
+    private static ImageFormat DetectImageFormat(Stream stream)
     {
-        var buffer = ArrayPool<byte>.Shared.Rent(TiffDetectionLength);
+        var buffer = ArrayPool<byte>.Shared.Rent(ImageDetectionLength);
         try
         {
             stream.Position = 0;
-            var length = stream.ReadAtLeast(buffer.AsSpan(0, TiffDetectionLength), TiffDetectionLength, throwOnEndOfStream: false);
+            var length = stream.ReadAtLeast(buffer.AsSpan(0, ImageDetectionLength), ImageDetectionLength, throwOnEndOfStream: false);
             return Image.DetectFormat(buffer.AsSpan(0, length));
         }
         finally
@@ -287,14 +347,30 @@ internal sealed class Converter(ConversionSettings settings, TextWriter output, 
     private static bool StartsWithIgnoreCase(ReadOnlySpan<byte> value, ReadOnlySpan<byte> prefix)
         => value.Length >= prefix.Length && Ascii.EqualsIgnoreCase(value[..prefix.Length], prefix);
 
+    /// <summary>Detects the format of an input. An input that cannot be converted to the output format has an error, reported when it is converted.</summary>
+    private ConversionInput OpenInput(FullPath path, FileFormat outputFormat)
+    {
+        try
+        {
+            var format = DetectInputFormat(path);
+
+            // Only a mailbox (Maildir, a folder of mbox files) is a folder
+            if (outputFormat.Kind is not (FileFormatKind.Mailbox or FileFormatKind.EmailMessage) && Directory.Exists(path))
+                throw new ConversionException($"The input '{path}' is a folder, which cannot be converted to {outputFormat.Name}: only a mailbox folder (Maildir, mbox) can be converted, to another mailbox or to message files");
+
+            return new ConversionInput(path, format, Error: null);
+        }
+        catch (Exception ex) when (ConversionErrors.IsFileError(ex))
+        {
+            return new ConversionInput(path, DetectedFormat: null, ConversionErrors.AddInput(ex, path));
+        }
+    }
+
     private FileFormat DetectInputFormat(FullPath path)
     {
         var isDirectory = Directory.Exists(path);
         if (settings.InputFormat is { } format)
         {
-            if (!format.CanRead)
-                throw new ConversionException($"The {format.Name} format cannot be read");
-
             if (isDirectory && format != FileFormat.Mbox && format != FileFormat.Maildir)
                 throw new ConversionException($"The input '{path}' is a folder, which is not {WithArticle(format.Name)} file: only a mailbox folder (Maildir, mbox) can be converted");
 
@@ -310,162 +386,171 @@ internal sealed class Converter(ConversionSettings settings, TextWriter output, 
     }
 
     /// <summary>Converts each archive to its own archive of the output format, by copying its entries.</summary>
-    private void ConvertArchives(List<FullPath> inputs, FileFormat[] inputFormats, OutputNameTemplate? template, FileFormat outputFormat, CancellationToken cancellationToken)
+    private void ConvertArchives(List<ConversionInput> inputs, OutputNameTemplate? template, FileFormat outputFormat, CancellationToken cancellationToken)
     {
         template ??= OutputNameTemplate.Parse(SingleOutputTemplate);
-        for (var i = 0; i < inputs.Count; i++)
+        ConvertEach(inputs.Count, i => inputs[i].Path, i =>
         {
             var input = inputs[i];
-            if (inputFormats[i].Kind is not (FileFormatKind.Archive or FileFormatKind.Comic or FileFormatKind.Epub))
-                throw new ConversionException($"The input '{input}' is {WithArticle(inputFormats[i].Name)} file, which cannot be converted to an archive: only archives can");
+            if (input.Format.Kind is not (FileFormatKind.Archive or FileFormatKind.Comic or FileFormatKind.Epub))
+                throw new ConversionException($"The input '{input.Path}' is {WithArticle(input.Format.Name)} file, which cannot be converted to an archive: only archives can");
 
-            var values = new OutputNameValues(FileFormat.GetNameWithoutExtension(input.Name), outputFormat.DefaultExtension[1..], input.Parent, Page: 1, PageCount: 1, i + 1, inputs.Count);
-            var outputPath = GetOutputPath(template, values, input);
+            var values = new OutputNameValues(input.Name, outputFormat.DefaultExtension[1..], input.Path.Parent, Page: 1, PageCount: 1, i + 1, inputs.Count);
+            var outputPath = GetOutputPath(template, values, input.Path);
             outputPath.CreateParentDirectory();
-            ArchiveOutputWriter.Write(outputPath, input, outputFormat, settings, error, cancellationToken);
+            ArchiveOutputWriter.Write(outputPath, input.Path, outputFormat, settings, error, cancellationToken);
             output.WriteLine(outputPath);
-        }
+        }, cancellationToken);
     }
 
     /// <summary>Converts each mailbox to another mailbox format or to a folder of message files (EML, MSG), and each message to another message format.</summary>
-    private void ConvertEmails(List<FullPath> inputs, FileFormat[] inputFormats, OutputNameTemplate? template, FileFormat outputFormat)
+    private void ConvertEmails(List<ConversionInput> inputs, OutputNameTemplate? template, FileFormat outputFormat, CancellationToken cancellationToken)
     {
-        for (var i = 0; i < inputs.Count; i++)
+        if (outputFormat.Kind is FileFormatKind.Mailbox && inputs.Exists(input => input.DetectedFormat?.Kind is FileFormatKind.EmailMessage))
         {
-            if (inputFormats[i].Kind is not (FileFormatKind.Mailbox or FileFormatKind.EmailMessage))
-                throw new ConversionException($"The input '{inputs[i]}' is {WithArticle(inputFormats[i].Name)} file, which cannot be converted to {outputFormat.Name}: only mailboxes and email messages can");
-        }
-
-        if (outputFormat.Kind is FileFormatKind.Mailbox && inputFormats.Any(format => format.Kind is FileFormatKind.EmailMessage))
-        {
-            ConvertMessagesToMailboxes(inputs, inputFormats, template, outputFormat);
+            ConvertMessagesToMailboxes(inputs, template, outputFormat, cancellationToken);
             return;
         }
 
         template ??= OutputNameTemplate.Parse(SingleOutputTemplate);
         var extension = GetExtension(template, outputFormat);
-        for (var i = 0; i < inputs.Count; i++)
+        ConvertEach(inputs.Count, i => inputs[i].Path, i =>
         {
             var input = inputs[i];
-            var inputFormat = inputFormats[i];
-            if (inputFormat.Kind is FileFormatKind.Mailbox && outputFormat.MailboxFormat is null)
-                throw new ConversionException($"The input '{input}' is {WithArticle(inputFormat.Name)} mailbox, which cannot be converted to {outputFormat.Name}: a mailbox can be converted to PST, OST, Mbox or Maildir, or to a folder of EML or MSG files");
+            EnsureEmail(input, outputFormat);
+            if (input.Format.Kind is FileFormatKind.Mailbox && outputFormat.MailboxFormat is null)
+                throw new ConversionException($"The input '{input.Path}' is {WithArticle(input.Format.Name)} mailbox, which cannot be converted to {outputFormat.Name}: a mailbox can be converted to PST, OST, Mbox or Maildir, or to a folder of EML or MSG files");
 
-            var values = new OutputNameValues(FileFormat.GetNameWithoutExtension(input.Name), extension[1..], input.Parent, Page: 1, PageCount: 1, i + 1, inputs.Count);
-            var outputPath = GetOutputPath(template, values, input);
-            if (inputFormat.Kind is FileFormatKind.Mailbox)
+            var values = new OutputNameValues(input.Name, extension[1..], input.Path.Parent, Page: 1, PageCount: 1, i + 1, inputs.Count);
+            var outputPath = GetOutputPath(template, values, input.Path);
+            if (input.Format.Kind is FileFormatKind.Mailbox)
             {
                 // In the folder of an input mailbox, the output would be read as one of its folders
-                if (inputs.Find(other => Directory.Exists(other) && FileLinks.GetComparisonKey(outputPath).IsChildOf(FileLinks.GetComparisonKey(other))) is { IsEmpty: false } folder)
-                    throw new ConversionException($"The output '{outputPath}' is in the input folder '{folder}'");
+                if (inputs.Find(other => Directory.Exists(other.Path) && FileLinks.GetComparisonKey(outputPath).IsChildOf(FileLinks.GetComparisonKey(other.Path))) is { } folder)
+                    throw new ConversionException($"The output '{outputPath}' is in the input folder '{folder.Path}'") { IsFatal = true };
 
                 outputPath.CreateParentDirectory();
-                EmailOutputWriter.WriteMailbox(input, outputPath, outputFormat, settings, error);
+                EmailOutputWriter.WriteMailbox(input.Path, input.Format, outputPath, outputFormat, settings, error, cancellationToken);
             }
             else
             {
                 outputPath.CreateParentDirectory();
-                EmailOutputWriter.WriteMessage(input, inputFormat, outputPath, outputFormat);
+                EmailOutputWriter.WriteMessage(input.Path, input.Format, outputPath, outputFormat, cancellationToken);
             }
 
             output.WriteLine(outputPath);
-        }
+        }, cancellationToken);
+    }
+
+    private static void EnsureEmail(ConversionInput input, FileFormat outputFormat)
+    {
+        if (input.Format.Kind is not (FileFormatKind.Mailbox or FileFormatKind.EmailMessage))
+            throw new ConversionException($"The input '{input.Path}' is {WithArticle(input.Format.Name)} file, which cannot be converted to {outputFormat.Name}: only mailboxes and email messages can");
     }
 
     /// <summary>
     /// Writes messages to a mailbox: an mbox file, or the inbox of an Outlook data file or of a Maildir folder. All the inputs go to
     /// one mailbox, or each input to its own mailbox with <c>--per-input</c>.
     /// </summary>
-    private void ConvertMessagesToMailboxes(List<FullPath> inputs, FileFormat[] inputFormats, OutputNameTemplate? template, FileFormat outputFormat)
+    private void ConvertMessagesToMailboxes(List<ConversionInput> inputs, OutputNameTemplate? template, FileFormat outputFormat, CancellationToken cancellationToken)
     {
-        for (var i = 0; i < inputs.Count; i++)
-        {
-            if (inputFormats[i].Kind is FileFormatKind.Mailbox)
-                throw new ConversionException($"The input '{inputs[i]}' is {WithArticle(inputFormats[i].Name)} mailbox, which cannot be converted to {outputFormat.Name} with email messages: convert the mailboxes and the messages separately");
-        }
-
-        var groups = settings.PerInput || inputs.Count is 1
-            ? inputs.Select((input, index) => (Inputs: (IReadOnlyList<int>)[index], Index: index)).ToList()
-            : [(Inputs: Enumerable.Range(0, inputs.Count).ToArray(), Index: 0)];
-
+        var groups = GetGroups(inputs);
         if (groups.Count is 1 && inputs.Count > 1 && template is null)
             throw new ConversionException($"The {inputs.Count.ToString(CultureInfo.InvariantCulture)} messages go to one {outputFormat.Name} mailbox: set its path with --output, or use --per-input to convert each message to its own mailbox");
 
         template ??= OutputNameTemplate.Parse(SingleOutputTemplate);
         var extension = GetExtension(template, outputFormat);
-        foreach (var group in groups)
+        ConvertEach(groups.Count, i => groups[i] is [var input] ? input.Path : null, i =>
         {
-            var first = inputs[group.Inputs[0]];
-            var outputPath = GetOutputPath(template, new OutputNameValues(FileFormat.GetNameWithoutExtension(first.Name), extension[1..], first.Parent, Page: 1, PageCount: 1, group.Index + 1, groups.Count), first);
+            var group = groups[i];
+            foreach (var input in group)
+            {
+                EnsureEmail(input, outputFormat);
+                if (input.Format.Kind is FileFormatKind.Mailbox)
+                    throw new ConversionException($"The input '{input.Path}' is {WithArticle(input.Format.Name)} mailbox, which cannot be converted to {outputFormat.Name} with email messages: convert the mailboxes and the messages separately");
+            }
+
+            var first = group[0];
+            var outputPath = GetOutputPath(template, new OutputNameValues(first.Name, extension[1..], first.Path.Parent, Page: 1, PageCount: 1, i + 1, groups.Count), first.Path);
             outputPath.CreateParentDirectory();
-            EmailOutputWriter.WriteMessages([.. group.Inputs.Select(index => (inputs[index], inputFormats[index]))], outputPath, outputFormat, settings, error);
+            EmailOutputWriter.WriteMessages([.. group.Select(input => (input.Path, input.Format))], outputPath, outputFormat, settings, error, cancellationToken);
             output.WriteLine(outputPath);
-        }
+        }, cancellationToken);
     }
 
+    /// <summary>Gets the inputs of each output: all the inputs go to one output, or each input to its own output with <c>--per-input</c>.</summary>
+    private List<IReadOnlyList<ConversionInput>> GetGroups(List<ConversionInput> inputs)
+        => settings.PerInput || inputs.Count is 1 ? inputs.ConvertAll(input => (IReadOnlyList<ConversionInput>)[input]) : [inputs];
+
     /// <summary>Converts each Markdown document to HTML, or each HTML document to Markdown.</summary>
-    private void ConvertTextDocuments(List<FullPath> inputs, FileFormat[] inputFormats, OutputNameTemplate? template, FileFormat outputFormat)
+    private void ConvertTextDocuments(List<ConversionInput> inputs, OutputNameTemplate? template, FileFormat outputFormat, CancellationToken cancellationToken)
     {
         var inputKind = outputFormat.Kind is FileFormatKind.Html ? FileFormatKind.Markdown : FileFormatKind.Html;
         template ??= OutputNameTemplate.Parse(SingleOutputTemplate);
         var extension = GetExtension(template, outputFormat);
-        for (var i = 0; i < inputs.Count; i++)
+        ConvertEach(inputs.Count, i => inputs[i].Path, i =>
         {
             var input = inputs[i];
-            if (inputFormats[i].Kind != inputKind)
-                throw new ConversionException($"The input '{input}' is {WithArticle(inputFormats[i].Name)} file, which cannot be converted to {outputFormat.Name}: only {(inputKind is FileFormatKind.Markdown ? "Markdown" : "HTML")} documents can");
+            if (input.Format.Kind != inputKind)
+                throw new ConversionException($"The input '{input.Path}' is {WithArticle(input.Format.Name)} file, which cannot be converted to {outputFormat.Name}: only {(inputKind is FileFormatKind.Markdown ? "Markdown" : "HTML")} documents can");
 
-            var name = FileFormat.GetNameWithoutExtension(input.Name);
-            var values = new OutputNameValues(name, extension[1..], input.Parent, Page: 1, PageCount: 1, i + 1, inputs.Count);
-            var outputPath = GetOutputPath(template, values, input);
+            var values = new OutputNameValues(input.Name, extension[1..], input.Path.Parent, Page: 1, PageCount: 1, i + 1, inputs.Count);
+            var outputPath = GetOutputPath(template, values, input.Path);
 
-            var text = File.ReadAllText(input);
             var result = outputFormat.Kind is FileFormatKind.Html
-                ? TextDocumentConverter.MarkdownToHtml(text, name, settings, settings.HtmlFragment).Html
-                : TextDocumentConverter.HtmlToMarkdown(text, settings);
+                ? TextDocumentConverter.MarkdownToHtml(File.ReadAllText(input.Path), input.Name, settings, settings.HtmlFragment).Html
+                : TextDocumentConverter.HtmlToMarkdown(HtmlInputDocument.Parse(File.ReadAllBytes(input.Path)), settings);
 
             outputPath.CreateParentDirectory();
             var bytes = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(result);
-            ArchiveFiles.WriteAtomically(outputPath, stream => stream.Write(bytes));
+            ArchiveFiles.WriteAtomically(outputPath, stream => stream.Write(bytes), cancellationToken);
             output.WriteLine(outputPath);
-        }
+        }, cancellationToken);
     }
 
-    private void ConvertToMultiPageFiles(List<FullPath> inputs, FileFormat[] inputFormats, OutputNameTemplate? template, FileFormat outputFormat, CancellationToken cancellationToken)
+    private void ConvertToMultiPageFiles(List<ConversionInput> inputs, OutputNameTemplate? template, FileFormat outputFormat, CancellationToken cancellationToken)
     {
         if (settings.PerPage)
         {
             // Each page goes to its own file, named like the images of a conversion to single-image files
-            ConvertPages(inputs, inputFormats, template, outputFormat, (outputPath, document, page) => WriteMultiPageFile(outputPath, outputFormat, document, [page], pageCount: 1, cancellationToken), cancellationToken);
+            ConvertPages(inputs, template, outputFormat, (outputPath, document, page) => WriteMultiPageFile(outputPath, outputFormat, document, [page], pageCount: 1, cancellationToken), cancellationToken);
             return;
         }
 
-        // All the inputs go to one file, or each input to its own file with --per-input
-        var groups = settings.PerInput || inputs.Count is 1
-            ? inputs.Select((input, index) => (Inputs: (IReadOnlyList<int>)[index], Index: index)).ToList()
-            : [(Inputs: Enumerable.Range(0, inputs.Count).ToArray(), Index: 0)];
-
+        var groups = GetGroups(inputs);
         if (groups.Count is 1 && inputs.Count > 1 && template is null)
             throw new ConversionException($"The {inputs.Count.ToString(CultureInfo.InvariantCulture)} inputs go to one {outputFormat.Name} file: set its path with --output, or use --per-input to convert each input to its own file");
 
         template ??= OutputNameTemplate.Parse(SingleOutputTemplate);
-        foreach (var group in groups)
+        ConvertEach(groups.Count, i => groups[i] is [var input] ? input.Path : null, i =>
         {
-            var first = inputs[group.Inputs[0]];
-            var outputPath = GetOutputPath(template, new OutputNameValues(FileFormat.GetNameWithoutExtension(first.Name), outputFormat.DefaultExtension[1..], first.Parent, Page: 1, PageCount: 1, group.Index + 1, groups.Count), first);
+            var group = groups[i];
+            var first = group[0];
+            var inputPageCount = template.HasCount ? group.Sum(input => CountPages(input, outputFormat, cancellationToken)) : 1;
+            var outputPath = GetOutputPath(template, new OutputNameValues(first.Name, outputFormat.DefaultExtension[1..], first.Path.Parent, Page: 1, inputPageCount, i + 1, groups.Count), first.Path);
 
             var documents = new List<InputDocument>();
             try
             {
-                foreach (var index in group.Inputs)
+                foreach (var input in group)
                 {
-                    documents.Add(InputDocument.Open(inputs[index], inputFormats[index], settings, outputFormat, cancellationToken));
+                    documents.Add(OpenDocument(input, outputFormat, error, cancellationToken));
                 }
 
                 var pageCount = documents.All(document => document.PageCount is not null) ? documents.Sum(document => settings.Pages.Count(document.PageCount!.Value)) : (int?)null;
+
                 // The metadata of a document is copied when it is the only input of the output
                 var source = documents.Count is 1 ? documents[0] : null;
-                WriteMultiPageFile(outputPath, outputFormat, source, SelectPages(documents, cancellationToken), pageCount, cancellationToken);
+                if (outputFormat.Kind is FileFormatKind.Pdf && settings.PdfConformance is PdfConformance.None && source is PdfInputDocument { Document: { Pages.Count: > 0 } pdf } && pageCount == pdf.Pages.Count)
+                {
+                    // The whole document is kept. (The PDF/A outputs are made from the pages: PDF/A does not allow all that a document can have)
+                    outputPath.CreateParentDirectory();
+                    PdfOutputWriter.WriteDocument(outputPath, pdf, settings, cancellationToken);
+                }
+                else
+                {
+                    WriteMultiPageFile(outputPath, outputFormat, source, SelectPages(documents, cancellationToken), pageCount, cancellationToken);
+                }
             }
             finally
             {
@@ -476,55 +561,99 @@ internal sealed class Converter(ConversionSettings settings, TextWriter output, 
             }
 
             output.WriteLine(outputPath);
-        }
+        }, cancellationToken);
     }
 
-    private void ConvertToImageFiles(List<FullPath> inputs, FileFormat[] inputFormats, OutputNameTemplate? template, FileFormat outputFormat, CancellationToken cancellationToken)
+    private void ConvertToImageFiles(List<ConversionInput> inputs, OutputNameTemplate? template, FileFormat outputFormat, CancellationToken cancellationToken)
     {
         var encoder = settings.CreateEncoder(outputFormat.ImageFormat, GetExtension(template, outputFormat));
-        ConvertPages(inputs, inputFormats, template, outputFormat, (outputPath, document, page) =>
+        ConvertPages(inputs, template, outputFormat, (outputPath, _, page) =>
         {
-            using var image = page.RenderImage(cancellationToken);
-            settings.ResizeImage(image, cancellationToken);
+            using var image = settings.RenderImage(page, encoder, error, cancellationToken);
             outputPath.CreateParentDirectory();
-            ArchiveFiles.WriteAtomically(outputPath, stream => image.Save(stream, encoder));
+            ArchiveFiles.WriteAtomically(outputPath, stream => image.Save(stream, encoder), cancellationToken);
         }, cancellationToken);
     }
 
     /// <summary>Writes each selected page of the inputs to its own file.</summary>
-    private void ConvertPages(List<FullPath> inputs, FileFormat[] inputFormats, OutputNameTemplate? template, FileFormat outputFormat, Action<FullPath, InputDocument, ConversionPage> write, CancellationToken cancellationToken)
+    private void ConvertPages(List<ConversionInput> inputs, OutputNameTemplate? template, FileFormat outputFormat, Action<FullPath, InputDocument, ConversionPage> write, CancellationToken cancellationToken)
     {
         var extension = GetExtension(template, outputFormat);
 
         // The documents are opened one at a time, but their page counts are needed first to number the output files
-        var pageCounts = new int?[inputs.Count];
-        for (var i = 0; i < inputs.Count; i++)
+        var pageCounts = new (int? Total, int? Selected, bool IsValid)[inputs.Count];
+        ConvertEach(inputs.Count, i => inputs[i].Path, i =>
         {
-            using var document = InputDocument.Open(inputs[i], inputFormats[i], settings, outputFormat, cancellationToken);
-            pageCounts[i] = document.PageCount is { } count ? settings.Pages.Count(count) : null;
-        }
+            int? count;
+            if (template is { HasCount: true })
+            {
+                count = CountPages(inputs[i], outputFormat, cancellationToken);
+            }
+            else
+            {
+                // The warnings are written when the pages are converted
+                using var document = OpenDocument(inputs[i], outputFormat, TextWriter.Null, cancellationToken);
+                count = document.PageCount;
+            }
 
-        int? indexCount = pageCounts.All(count => count is not null) ? pageCounts.Sum() : null;
+            pageCounts[i] = (count, count is null ? null : settings.Pages.Count(count.Value), IsValid: true);
+        }, cancellationToken);
+
+        int? indexCount = pageCounts.All(count => count.Selected is not null || !count.IsValid) ? pageCounts.Sum(count => count.Selected ?? 0) : null;
         var index = 0;
-        for (var i = 0; i < inputs.Count; i++)
+        ConvertEach(inputs.Count, i => inputs[i].Path, i =>
         {
+            // The error of the input is already reported
+            if (!pageCounts[i].IsValid)
+                return;
+
             var input = inputs[i];
-            var inputTemplate = template ?? OutputNameTemplate.Parse(pageCounts[i] is 1 ? SingleOutputTemplate : PageOutputTemplate);
-            using var document = InputDocument.Open(input, inputFormats[i], settings, outputFormat, cancellationToken);
+            var inputTemplate = template ?? OutputNameTemplate.Parse(pageCounts[i].Selected is 1 ? SingleOutputTemplate : PageOutputTemplate);
+            using var document = OpenDocument(input, outputFormat, error, cancellationToken);
             var written = 0;
             foreach (var page in SelectPages([document], cancellationToken))
             {
                 index++;
                 written++;
-                var values = new OutputNameValues(FileFormat.GetNameWithoutExtension(input.Name), extension[1..], input.Parent, page.PageNumber, document.PageCount, index, indexCount);
-                var outputPath = GetOutputPath(inputTemplate, values, input);
-                write(outputPath, document, page);
-                output.WriteLine(outputPath);
+                try
+                {
+                    var values = new OutputNameValues(input.Name, extension[1..], input.Path.Parent, page.PageNumber, pageCounts[i].Total, index, indexCount);
+                    var outputPath = GetOutputPath(inputTemplate, values, input.Path);
+                    write(outputPath, document, page);
+                    output.WriteLine(outputPath);
+                }
+                catch (Exception ex) when (ConversionErrors.IsFileError(ex))
+                {
+                    throw page.CreateError(ex);
+                }
             }
 
             if (written is 0)
-                throw new ConversionException($"The input '{input}' has no page to convert");
+                throw new ConversionException($"The input '{input.Path}' has no page to convert");
+        }, cancellationToken);
+    }
+
+    private InputDocument OpenDocument(ConversionInput input, FileFormat outputFormat, TextWriter warnings, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return InputDocument.Open(input.Path, input.Format, settings, outputFormat, warnings, cancellationToken);
         }
+        catch (Exception ex) when (ConversionErrors.IsFileError(ex))
+        {
+            throw ConversionErrors.AddInput(ex, input.Path);
+        }
+    }
+
+    /// <summary>Gets the number of pages of an input, for <c>{count}</c>. A document whose page count is not known is laid out, as PDF pages: they are not rendered.</summary>
+    private int CountPages(ConversionInput input, FileFormat outputFormat, CancellationToken cancellationToken)
+    {
+        using var document = OpenDocument(input, outputFormat, TextWriter.Null, cancellationToken);
+        if (document.PageCount is { } count)
+            return count;
+
+        using var printedDocument = OpenDocument(input, FileFormat.Pdf, TextWriter.Null, cancellationToken);
+        return printedDocument.GetPages(cancellationToken).Count();
     }
 
     /// <summary>Writes pages to a PDF, comic book archive or TIFF file. The title and the author of <paramref name="source"/> go to the metadata of a PDF file.</summary>
@@ -534,35 +663,64 @@ internal sealed class Converter(ConversionSettings settings, TextWriter output, 
         switch (outputFormat.Kind)
         {
             case FileFormatKind.Pdf:
-                PdfOutputWriter.Write(outputPath, pages, source?.Title, source?.Author, settings, cancellationToken);
+                PdfOutputWriter.Write(outputPath, pages, source, copyAttachments: !settings.PerPage, settings, error, cancellationToken);
                 break;
             case FileFormatKind.Comic:
-                ComicOutputWriter.Write(outputPath, outputFormat, pages, pageCount, settings, cancellationToken);
+                ComicOutputWriter.Write(outputPath, outputFormat, pages, pageCount, settings, error, cancellationToken);
                 break;
             case FileFormatKind.Image:
-                TiffOutputWriter.Write(outputPath, pages, settings, cancellationToken);
+                TiffOutputWriter.Write(outputPath, pages, settings, error, cancellationToken);
                 break;
             default:
                 throw new ConversionException($"The {outputFormat.Name} format cannot be written");
         }
     }
 
-    /// <summary>Gets the pages of the documents that <c>--pages</c> selects, in order.</summary>
-    private IEnumerable<ConversionPage> SelectPages(IEnumerable<InputDocument> documents, CancellationToken cancellationToken)
+    /// <summary>Gets the pages of the documents that <c>--pages</c> selects, in order. The pages after the last selected one are not produced.</summary>
+    private IEnumerable<ConversionPage> SelectPages(List<InputDocument> documents, CancellationToken cancellationToken)
     {
+        var lastPage = settings.Pages.Last;
         foreach (var document in documents)
         {
-            foreach (var page in document.GetPages(cancellationToken))
+            var count = 0;
+            using var pages = document.GetPages(cancellationToken).GetEnumerator();
+            while (MoveNext(document, pages))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (settings.Pages.Contains(page.PageNumber))
+                var page = pages.Current;
+                page.Input = document;
+                try
                 {
-                    yield return page;
+                    if (settings.Pages.Contains(page.PageNumber))
+                    {
+                        count++;
+                        yield return page;
+                    }
                 }
-                else
+                finally
                 {
                     page.Discard();
                 }
+
+                if (page.PageNumber >= lastPage)
+                    break;
+            }
+
+            if (count is 0 && documents.Count > 1)
+            {
+                error.WriteLine($"{document.Path}: the input has no page to convert, and is not in the output");
+            }
+        }
+
+        static bool MoveNext(InputDocument document, IEnumerator<ConversionPage> pages)
+        {
+            try
+            {
+                return pages.MoveNext();
+            }
+            catch (Exception ex) when (ConversionErrors.IsFileError(ex))
+            {
+                throw ConversionErrors.AddInput(ex, document.Path);
             }
         }
     }
@@ -577,16 +735,27 @@ internal sealed class Converter(ConversionSettings settings, TextWriter output, 
         if (!_writtenPaths.Add(path))
         {
             var hint = template.HasPageNumber ? "" : ". Add {page} or {index} to the output template to name each page";
-            throw new ConversionException($"Several outputs have the same path '{path}'{hint}");
+            throw new ConversionException($"Several outputs have the same path '{path}'{hint}") { IsFatal = true };
         }
 
         // A link (of the file or of a parent folder) can make an output path another name of an input
         if (_inputPaths.Contains(FileLinks.GetComparisonKey(path)))
-            throw new ConversionException($"The output '{path}' is the input file '{input}'");
+            throw new ConversionException($"The output '{path}' is the input file '{input}'") { IsFatal = true };
 
         if (!settings.Overwrite && (File.Exists(path) || Directory.Exists(path)))
-            throw new ConversionException(Directory.Exists(path) ? $"The output folder '{path}' already exists" : $"The output file '{path}' already exists. Use --overwrite to replace it");
+            throw new ConversionException(Directory.Exists(path) ? $"The output folder '{path}' already exists" : $"The output file '{path}' already exists. Use --overwrite to replace it") { NamesInput = true };
 
         return path;
+    }
+
+    /// <summary>An input and its format, or the error that prevents its conversion.</summary>
+    private sealed record ConversionInput(FullPath Path, FileFormat? DetectedFormat, ConversionException? Error)
+    {
+        /// <summary>Gets the format of the input.</summary>
+        /// <exception cref="ConversionException">The input cannot be converted.</exception>
+        public FileFormat Format => DetectedFormat ?? throw Error!;
+
+        /// <summary>Gets the name of the input, without the extension of its format. The name of a folder has no other extension: <c>john.doe</c>.</summary>
+        public string Name => Directory.Exists(Path) && FileFormat.FromFileName(Path.Name) is null ? Path.Name : FileFormat.GetNameWithoutExtension(Path.Name);
     }
 }

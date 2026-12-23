@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Formats.Tar;
 using System.IO.Compression;
 using Meziantou.Framework.Compression;
@@ -7,7 +8,7 @@ namespace Meziantou.Framework.FileConversionTool.Archives;
 internal sealed class TarArchiveWriter : ArchiveWriter
 {
     // The content of an entry whose stream is not seekable is buffered: in memory up to this length, in a temporary file above
-    private const long MaxMemoryBufferLength = 16 * 1024 * 1024;
+    private const int MaxMemoryBufferLength = 16 * 1024 * 1024;
 
     private readonly Stream? _compressionStream;
     private readonly TarWriter _writer;
@@ -40,7 +41,7 @@ internal sealed class TarArchiveWriter : ArchiveWriter
         _writer.WriteEntry(entry);
     }
 
-    public override void AddFile(string name, Stream content, DateTimeOffset? lastWriteTime, UnixFileMode? unixFileMode)
+    protected override void AddFile(string name, Stream content, DateTimeOffset? lastWriteTime, UnixFileMode? unixFileMode)
     {
         var entry = CreateEntry(TarEntryType.RegularFile, name, lastWriteTime);
         if (unixFileMode is { } mode)
@@ -49,30 +50,60 @@ internal sealed class TarArchiveWriter : ArchiveWriter
         }
 
         // The header of an entry holds the length of its content, so the content must be seekable
-        Stream? buffer = null;
+        if (content.CanSeek)
+        {
+            entry.DataStream = content;
+            _writer.WriteEntry(entry);
+            return;
+        }
+
+        using var memory = new MemoryStream();
+        if (TryCopyToMemory(content, memory))
+        {
+            memory.Position = 0;
+            entry.DataStream = memory;
+            _writer.WriteEntry(entry);
+            return;
+        }
+
+        // The content is too long to be kept in memory: the part that is already read, then the rest
+        var temporaryPath = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         try
         {
-            if (!content.CanSeek)
-            {
-                buffer = new FileStream(Path.GetTempFileName(), FileMode.Create, FileAccess.ReadWrite, FileShare.None, bufferSize: 81920, FileOptions.DeleteOnClose);
-                content.CopyTo(buffer);
-                buffer.Position = 0;
-                if (buffer.Length <= MaxMemoryBufferLength)
-                {
-                    var memory = new MemoryStream(capacity: (int)buffer.Length);
-                    buffer.CopyTo(memory);
-                    memory.Position = 0;
-                    buffer.Dispose();
-                    buffer = memory;
-                }
-            }
-
-            entry.DataStream = buffer ?? content;
+            using var file = TemporaryFiles.Create(temporaryPath, () => new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Delete, bufferSize: 81920, FileOptions.DeleteOnClose));
+            memory.WriteTo(file);
+            memory.SetLength(0);
+            memory.Capacity = 0;
+            content.CopyTo(file);
+            file.Position = 0;
+            entry.DataStream = file;
             _writer.WriteEntry(entry);
         }
         finally
         {
-            buffer?.Dispose();
+            TemporaryFiles.Remove(temporaryPath);
+        }
+    }
+
+    /// <summary>Copies a stream to memory, and returns false when it is longer than <see cref="MaxMemoryBufferLength"/>: the start of the content is copied then. The length an archive declares is not trusted.</summary>
+    private static bool TryCopyToMemory(Stream content, MemoryStream memory)
+    {
+        var buffer = ArrayPool<byte>.Shared.Rent(81920);
+        try
+        {
+            int read;
+            while ((read = content.Read(buffer)) > 0)
+            {
+                memory.Write(buffer, 0, read);
+                if (memory.Length > MaxMemoryBufferLength)
+                    return false;
+            }
+
+            return true;
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
         }
     }
 

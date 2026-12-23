@@ -70,7 +70,7 @@ internal static class EpubImagePages
 
         string? image = null;
         var imageCount = 0;
-        foreach (var node in Descendants(content))
+        foreach (var node in RenderedDescendants(content))
         {
             switch (node)
             {
@@ -82,7 +82,7 @@ internal static class EpubImagePages
                     imageCount++;
                     image = element.GetAttribute("href", XLinkNamespace) is { Length: > 0 } xlinkHref ? xlinkHref : element.GetAttribute("href");
                     break;
-                case XmlText or XmlCDataSection when !string.IsNullOrWhiteSpace(node.Value) && !IsInsideNonRenderedElement(node, content):
+                case XmlText or XmlCDataSection when !string.IsNullOrWhiteSpace(node.Value):
                     return null;
             }
 
@@ -93,18 +93,8 @@ internal static class EpubImagePages
         return string.IsNullOrWhiteSpace(image) ? null : image;
     }
 
-    private static bool IsInsideNonRenderedElement(XmlNode node, XmlElement content)
-    {
-        for (var parent = node.ParentNode; parent is not null && parent != content; parent = parent.ParentNode)
-        {
-            if (parent.LocalName is "title" or "desc" or "style" or "script")
-                return true;
-        }
-
-        return false;
-    }
-
-    private static IEnumerable<XmlNode> Descendants(XmlNode root)
+    /// <summary>Gets the descendants of a node, in order, without the content of the elements that are not rendered.</summary>
+    private static IEnumerable<XmlNode> RenderedDescendants(XmlNode root)
     {
         var stack = new Stack<XmlNode>();
         stack.Push(root);
@@ -112,7 +102,11 @@ internal static class EpubImagePages
         {
             var node = stack.Pop();
             if (node != root)
+            {
                 yield return node;
+                if (node.LocalName is "title" or "desc" or "style" or "script")
+                    continue;
+            }
 
             for (var child = node.LastChild; child is not null; child = child.PreviousSibling)
             {

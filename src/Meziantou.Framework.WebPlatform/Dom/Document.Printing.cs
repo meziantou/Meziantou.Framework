@@ -46,33 +46,71 @@ public partial class Document
     /// <exception cref="InvalidOperationException">The document is already being printed, or a <c>beforeprint</c> event listener made it inactive.</exception>
     internal T RunPrintingSteps<T>(Func<T> print)
     {
+        using var steps = StartPrintingSteps();
+        return print();
+    }
+
+    /// <summary>
+    /// Starts the printing steps of the document (see <see cref="RunPrintingSteps"/>), which last until the returned object is
+    /// disposed: the <c>beforeprint</c> event is fired now, and the <c>afterprint</c> event when it is disposed.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The document is already being printed, or a <c>beforeprint</c> event listener made it inactive.</exception>
+    internal IDisposable StartPrintingSteps()
+    {
         if (_isRunningPrintingSteps)
             throw new InvalidOperationException("The document is already being printed.");
 
         _isRunningPrintingSteps = true;
+        var steps = new PrintingSteps(this, GetPrintEventTargets());
         try
         {
-            var windows = GetPrintEventTargets();
+            steps.Start();
+
+            // (a listener may have navigated away: the document may be kept in the back/forward cache, inactive)
+            if (BrowsingContext is null || !IsFullyActive)
+                throw new InvalidOperationException("The document is not rendered: it is no longer the active document of a browsing context.");
+
+            return steps;
+        }
+        catch
+        {
+            steps.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>The printing steps in progress: they end when the object is disposed.</summary>
+    private sealed class PrintingSteps(Document document, List<Window> windows) : IDisposable
+    {
+        private bool _started;
+        private bool _disposed;
+
+        public void Start()
+        {
             FirePrintEvents(windows, "beforeprint");
+            _started = true;
+        }
+
+        public void Dispose()
+        {
+            if (_disposed)
+                return;
+
+            _disposed = true;
             try
             {
-                // (a listener may have navigated away: the document may be kept in the back/forward cache, inactive)
-                if (BrowsingContext is null || !IsFullyActive)
-                    throw new InvalidOperationException("The document is not rendered: it is no longer the active document of a browsing context.");
-
-                return print();
+                if (_started)
+                {
+                    FirePrintEvents(windows, "afterprint");
+                }
             }
             finally
             {
-                FirePrintEvents(windows, "afterprint");
+                document._isRunningPrintingSteps = false;
             }
         }
-        finally
-        {
-            _isRunningPrintingSteps = false;
-        }
 
-        static void FirePrintEvents(List<Window> windows, string type)
+        private static void FirePrintEvents(List<Window> windows, string type)
         {
             foreach (var window in windows)
             {

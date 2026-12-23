@@ -27,6 +27,7 @@
     <ProjectReference Include="../Meziantou.Framework.WebPlatform/Meziantou.Framework.WebPlatform.csproj" />
     <ProjectReference Include="../Meziantou.Framework.WebPlatform.Imaging/Meziantou.Framework.WebPlatform.Imaging.csproj" />
     <ProjectReference Include="../Meziantou.Framework.WebPlatform.PdfRendering/Meziantou.Framework.WebPlatform.PdfRendering.csproj" />
+    <ProjectReference Include="../Meziantou.Framework.Yaml/Meziantou.Framework.Yaml.csproj" />
   </ItemGroup>
 
 </Project>

@@ -9,12 +9,12 @@ description: Name the output files with a template, when an input gives several 
 
 | Placeholder | Value |
 | --- | --- |
-| `{name}` | The name of the input file, without its extension |
+| `{name}` | The name of the input file, without its extension, or the name of the input folder |
 | `{ext}` | The extension of the output format, without the period |
 | `{dir}` | The folder of the input file |
 | `{page}` | The number of the page in its input, from 1 |
 | `{index}` | The number of the output file, from 1, across all the inputs |
-| `{count}` | The number of pages of the input |
+| `{count}` | The number of pages of the input, or of all the inputs that go to the output |
 
 ```bash
 Meziantou.Framework.FileConversion.Tool report.pdf --output "images/{name}/page-{page}.png"
@@ -27,7 +27,7 @@ A relative path is relative to the current folder. The folders of the output fil
 
 `{page}` and `{index}` are padded with zeros to the number of digits of the number of files, so that the files sort in order: `page-01.png` to `page-12.png` for 12 pages. When the number of pages is only known after the conversion (an EPUB or Kindle book laid out as images), they have 4 digits.
 
-A format spec sets the number of digits: `{page:000}` gives `page-001.png`. `{count}` is not padded, unless it has a format spec too.
+A format spec sets the number of digits: `{page:000}` gives `page-001.png`. `{count}` is not padded, unless it has a format spec too. With `{count}`, a document that is laid out (a book, a Markdown or HTML document) is laid out first to count its pages, which takes more time.
 
 ## Default names
 

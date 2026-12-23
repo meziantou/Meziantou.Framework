@@ -50,12 +50,24 @@ internal sealed class ArchiveInputDocument : InputDocument
         for (var i = 0; i < _entries.Length; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var data = ArchiveFiles.ReadEntry(_entries[i]);
+            yield return new EncodedImagePage(i + 1, ReadImage(_entries[i]), _entries[i].FullName);
+        }
+    }
+
+    private EncodedImage ReadImage(ArchiveEntry entry)
+    {
+        try
+        {
+            var data = ArchiveFiles.ReadEntry(entry);
             var format = Image.DetectFormat(data);
             if (format is ImageFormat.Unknown)
-                throw new InvalidDataException($"The entry '{_entries[i].FullName}' of the archive is not an image of a supported format");
+                throw new InvalidDataException($"The entry '{entry.FullName}' of the archive is not an image of a supported format");
 
-            yield return new EncodedImagePage(i + 1, new EncodedImage(data, format));
+            return new EncodedImage(data, format);
+        }
+        catch (Exception ex) when (ConversionErrors.IsFileError(ex))
+        {
+            throw ConversionErrors.AddInput(ex, Path, entry.FullName);
         }
     }
 

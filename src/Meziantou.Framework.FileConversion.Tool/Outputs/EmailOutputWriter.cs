@@ -14,11 +14,11 @@ internal static class EmailOutputWriter
     /// does not leave a partial mailbox. An Outlook data file replaces the output file; a folder is never replaced, even with
     /// <c>--overwrite</c>, so that a wrong path does not delete a folder.
     /// </summary>
-    public static void WriteMailbox(FullPath inputPath, FullPath outputPath, FileFormat outputFormat, ConversionSettings settings, TextWriter error)
+    public static void WriteMailbox(FullPath inputPath, FileFormat inputFormat, FullPath outputPath, FileFormat outputFormat, ConversionSettings settings, TextWriter error, CancellationToken cancellationToken)
     {
-        var options = settings.CreateMailboxOptions(outputFormat);
+        var options = settings.CreateMailboxOptions(outputFormat, inputFormat);
         MailboxConversionResult? result = null;
-        WriteThroughTemporaryPath(outputPath, isDirectory: outputFormat.MailboxFormat is not MailboxFormat.Pst, temporaryPath => result = MailboxConverter.Convert(inputPath, temporaryPath, outputFormat.MailboxFormat!.Value, options));
+        WriteThroughTemporaryPath(outputPath, isDirectory: outputFormat.MailboxFormat is not MailboxFormat.Pst, temporaryPath => result = MailboxConverter.Convert(inputPath, temporaryPath, outputFormat.MailboxFormat!.Value, options, cancellationToken), cancellationToken);
 
         foreach (var message in result!.Errors)
         {
@@ -41,7 +41,7 @@ internal static class EmailOutputWriter
     /// in an EML output, with CRLF line breaks ([RFC 5322] 2.1): an EMLX file has LF line breaks. The other conversions go through
     /// <see cref="EmailMessage"/>. A message whose source does not tell whether it is read (EML) is read.
     /// </summary>
-    public static void WriteMessage(FullPath inputPath, FileFormat inputFormat, FullPath outputPath, FileFormat outputFormat)
+    public static void WriteMessage(FullPath inputPath, FileFormat inputFormat, FullPath outputPath, FileFormat outputFormat, CancellationToken cancellationToken)
     {
         var message = LoadMessage(inputPath, inputFormat);
         var isRead = message.IsRead ?? true;
@@ -64,7 +64,7 @@ internal static class EmailOutputWriter
             {
                 MsgFile.Save(message.GetBuilder(), stream, template: outputFormat == FileFormat.Oft);
             }
-        });
+        }, cancellationToken);
     }
 
     /// <summary>
@@ -72,7 +72,7 @@ internal static class EmailOutputWriter
     /// message that cannot be read or converted is reported and skipped.
     /// </summary>
     /// <exception cref="ConversionException">No message can be converted.</exception>
-    public static void WriteMessages(IReadOnlyList<(FullPath Path, FileFormat Format)> inputs, FullPath outputPath, FileFormat outputFormat, ConversionSettings settings, TextWriter error)
+    public static void WriteMessages(IReadOnlyList<(FullPath Path, FileFormat Format)> inputs, FullPath outputPath, FileFormat outputFormat, ConversionSettings settings, TextWriter error, CancellationToken cancellationToken)
     {
         var options = settings.CreateMailboxOptions(outputFormat);
         if (outputFormat == FileFormat.Mbox)
@@ -80,16 +80,16 @@ internal static class EmailOutputWriter
             ArchiveFiles.WriteAtomically(outputPath, stream =>
             {
                 using var writer = new MboxWriter(stream, settings.MboxFormat, leaveOpen: true);
-                AddMessages(inputs, error, (input, message) => WriteMbox(writer, input, message));
-            });
+                AddMessages(inputs, error, (input, message) => WriteMbox(writer, input, message), cancellationToken);
+            }, cancellationToken);
         }
         else if (outputFormat == FileFormat.Maildir)
         {
             WriteThroughTemporaryPath(outputPath, isDirectory: true, temporaryPath =>
             {
                 var root = MaildirFolder.Create(temporaryPath);
-                AddMessages(inputs, error, (_, message) => root.AddMessage(message.Content ?? message.GetMime().ToByteArray(), message.IsRead is true ? MaildirFlags.Seen : MaildirFlags.None));
-            });
+                AddMessages(inputs, error, (_, message) => root.AddMessage(message.Content ?? message.GetMime().ToByteArray(), message.IsRead is true ? MaildirFlags.Seen : MaildirFlags.None), cancellationToken);
+            }, cancellationToken);
         }
         else
         {
@@ -98,17 +98,18 @@ internal static class EmailOutputWriter
             {
                 using var writer = PstWriter.Create(temporaryPath, options.PstWriterOptions);
                 var inbox = writer.RootFolder.CreateFolder(InboxName, "IPF.Note");
-                AddMessages(inputs, error, (_, message) => inbox.AddItem(message.GetBuilder()));
+                AddMessages(inputs, error, (_, message) => inbox.AddItem(message.GetBuilder()), cancellationToken);
                 writer.Complete();
-            });
+            }, cancellationToken);
         }
     }
 
-    private static void AddMessages(IReadOnlyList<(FullPath Path, FileFormat Format)> inputs, TextWriter error, Action<FullPath, LoadedMessage> add)
+    private static void AddMessages(IReadOnlyList<(FullPath Path, FileFormat Format)> inputs, TextWriter error, Action<FullPath, LoadedMessage> add, CancellationToken cancellationToken)
     {
         var count = 0;
         foreach (var (path, format) in inputs)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             try
             {
                 add(path, LoadMessage(path, format));
@@ -165,7 +166,7 @@ internal static class EmailOutputWriter
     /// folder output must not exist or be empty: it is never replaced, even with <c>--overwrite</c>, so that a wrong path does not
     /// delete a folder. A file output replaces the file.
     /// </summary>
-    private static void WriteThroughTemporaryPath(FullPath outputPath, bool isDirectory, Action<FullPath> write)
+    private static void WriteThroughTemporaryPath(FullPath outputPath, bool isDirectory, Action<FullPath> write, CancellationToken cancellationToken)
     {
         if (Directory.Exists(outputPath))
         {
@@ -178,9 +179,11 @@ internal static class EmailOutputWriter
 
         var temporaryPath = outputPath.Parent / ("." + Guid.NewGuid().ToString("N")[..16] + ".tmp");
         var moved = false;
+        TemporaryFiles.Register(temporaryPath);
         try
         {
             write(temporaryPath);
+            cancellationToken.ThrowIfCancellationRequested();
             if (isDirectory)
             {
                 // A file --overwrite replaces, or an empty folder (Delete does not delete a folder that is not empty)
@@ -216,6 +219,8 @@ internal static class EmailOutputWriter
                     File.Delete(temporaryPath);
                 }
             }
+
+            TemporaryFiles.Remove(temporaryPath);
         }
     }
 

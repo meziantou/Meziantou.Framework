@@ -22,6 +22,18 @@ public sealed record PdfPrintOptions
     /// <summary>Gets a value indicating whether the headings of the document (<c>h1</c> to <c>h6</c>) are the outline (bookmarks) of the document. The default is <see langword="true"/>.</summary>
     public bool IncludeOutlines { get; init; } = true;
 
+    /// <summary>
+    /// Gets a method called with the place in the PDF document of each element a link can go to: the elements with an
+    /// <c>id</c>, and the <c>a</c> elements with a <c>name</c>. The first argument is the fragment of the URLs of the links,
+    /// without its <c>#</c> and not percent-encoded. The default is <see langword="null"/>.
+    /// </summary>
+    /// <remarks>
+    /// Use it to merge several printed documents that link to each other into one PDF document. It is called when the pages
+    /// are written, once for each name, in the order of the document. An element that paints nothing, such as an empty anchor,
+    /// has the place of the content after it.
+    /// </remarks>
+    public Action<string, PdfDestination>? AnchorCallback { get; init; }
+
     /// <summary>Gets the PDF/UA conformance of the document. The document needs a title (<see cref="Title"/> or the <c>title</c> element) and a language (the <c>lang</c> attribute of the root element).</summary>
     public PdfUAConformance PdfUAConformance { get; init; }
 

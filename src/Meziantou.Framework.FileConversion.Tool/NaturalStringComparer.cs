@@ -1,8 +1,11 @@
 namespace Meziantou.Framework.FileConversionTool;
 
 /// <summary>
-/// Compares strings with their runs of ASCII digits compared by numeric value (<c>page2</c> before <c>page10</c>), and the
-/// rest ordinally without regard to ASCII case. It does not depend on the culture.
+/// Compares paths with their runs of ASCII digits compared by numeric value (<c>page2</c> before <c>page10</c>), and the
+/// rest ordinally without regard to ASCII case. A separator (<c>/</c> or <c>\</c>) sorts before every other character, so that the
+/// files of a folder come before the ones of a folder whose name is longer (<c>Chapter 1/2.jpg</c> before
+/// <c>Chapter 1.5/1.jpg</c>), and the extension is compared last (<c>01.jpg</c> before <c>01-2.jpg</c>). It does not depend on
+/// the culture.
 /// </summary>
 internal sealed class NaturalStringComparer : IComparer<string>
 {
@@ -19,6 +22,30 @@ internal sealed class NaturalStringComparer : IComparer<string>
         if (y is null)
             return 1;
 
+        var extensionX = GetExtensionIndex(x);
+        var extensionY = GetExtensionIndex(y);
+        var result = CompareCore(x.AsSpan(0, extensionX), y.AsSpan(0, extensionY));
+        if (result is not 0)
+            return result;
+
+        result = CompareCore(x.AsSpan(extensionX), y.AsSpan(extensionY));
+        if (result is not 0)
+            return result;
+
+        // Equal without regard to case: an ordinal comparison keeps the order total
+        return string.CompareOrdinal(x, y);
+    }
+
+    /// <summary>Gets where the extension of the last segment of a path starts, or the length of the path. The dot that starts the name of a hidden file does not start an extension.</summary>
+    private static int GetExtensionIndex(string path)
+    {
+        var nameStart = path.AsSpan().LastIndexOfAny('/', '\\') + 1;
+        var dot = path.AsSpan(nameStart).LastIndexOf('.');
+        return dot > 0 ? nameStart + dot : path.Length;
+    }
+
+    private static int CompareCore(ReadOnlySpan<char> x, ReadOnlySpan<char> y)
+    {
         var i = 0;
         var j = 0;
         while (i < x.Length && j < y.Length)
@@ -37,8 +64,8 @@ internal sealed class NaturalStringComparer : IComparer<string>
                     j++;
                 }
 
-                var digitsX = x.AsSpan(startX, i - startX).TrimStart('0');
-                var digitsY = y.AsSpan(startY, j - startY).TrimStart('0');
+                var digitsX = x[startX..i].TrimStart('0');
+                var digitsY = y[startY..j].TrimStart('0');
                 if (digitsX.Length != digitsY.Length)
                     return digitsX.Length.CompareTo(digitsY.Length);
 
@@ -54,8 +81,8 @@ internal sealed class NaturalStringComparer : IComparer<string>
                 continue;
             }
 
-            var cx = ToAsciiLower(x[i]);
-            var cy = ToAsciiLower(y[j]);
+            var cx = GetSortKey(x[i]);
+            var cy = GetSortKey(y[j]);
             if (cx != cy)
                 return cx.CompareTo(cy);
 
@@ -63,13 +90,13 @@ internal sealed class NaturalStringComparer : IComparer<string>
             j++;
         }
 
-        var remaining = (x.Length - i).CompareTo(y.Length - j);
-        if (remaining is not 0)
-            return remaining;
-
-        // Equal without regard to case: an ordinal comparison keeps the order total
-        return string.CompareOrdinal(x, y);
+        return (x.Length - i).CompareTo(y.Length - j);
     }
 
-    private static char ToAsciiLower(char c) => char.IsAsciiLetterUpper(c) ? (char)(c | 0x20) : c;
+    private static int GetSortKey(char c) => c switch
+    {
+        '/' or '\\' => -1,
+        _ when char.IsAsciiLetterUpper(c) => c | 0x20,
+        _ => c,
+    };
 }

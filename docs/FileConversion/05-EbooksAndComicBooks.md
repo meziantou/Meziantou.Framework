@@ -15,11 +15,15 @@ Meziantou.Framework.FileConversion.Tool book.epub --output book.pdf --layout-pag
 | Option | Description |
 | --- | --- |
 | `--layout-page-size` | `A3`, `A4`, `A5` (the default for a book), `Letter`, `Legal`, or a size such as `148x210mm` |
-| `--layout-margin` | The margin of the pages, in millimeters. 15 by default |
-| `--layout-font-size` | The size of the text, in points. By default, the size the style sheets of the book set |
+| `--layout-margin` | The margin of the pages, in millimeters. 15 by default. A margin that leaves no room for the text is an error |
+| `--layout-font-size` | The size of the text, in points, instead of the one the style sheets set for the whole book. The sizes that they set for some elements in `em` or `%` follow it |
 | `--epub-mode` | `Auto` (the default), `Render` or `Images`: see below |
 
 The book is read on its own: the tool loads its style sheets, images and fonts from the book, and never from the network. Scripts do not run. The `--layout-*` options also lay out [Markdown and HTML documents](08-MarkdownAndHtml.md).
+
+In a PDF document, a link to another chapter goes to its page, and the headings of the book are the bookmarks.
+
+A document of the book that is not valid XML is read as HTML, so that its text is still converted, and a document of the reading order that is missing is skipped: the tool prints a warning in both cases. A book protected by DRM cannot be read: the tool reports an error.
 
 ## Books whose pages are images
 

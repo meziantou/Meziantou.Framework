@@ -187,6 +187,28 @@ public sealed class CanvasTests : IDisposable
         Assert.Equal((Count, 0), (boxCount, boxesWithoutStackingContext));
     }
 
+    [Fact(DisableParallelization = true)]
+    public void ContentDrawable_TheRectanglesOfAnElementBrokenInManyColumnsAreMappedInLinearTime()
+    {
+        // The rectangle of each fragment is relative to the union of all of them
+        const int Count = 10_000;
+        var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = _engine });
+        var document = context.Navigate("https://example.com/", _ => $"""
+            <!DOCTYPE html>
+            <canvas id=c content=drawable style="position: absolute; left: 10px; top: 20px; width: 200px; height: 100px">
+              <div style="width: 20px; height: 1px; columns: 1; column-gap: 0; column-fill: auto; margin-left: 5px"><div drawable id=child style="height: {Count}px"></div></div>
+            </canvas>
+            """);
+        _contexts.EventLoop.RunUntilIdle();
+        var child = document.GetElementById("child")!;
+        document.GetLayoutEngine().EnsureLayout();
+
+        var rects = CpuTimeBudget.Run("Mapping the fragments of a drawable element", TimeSpan.FromSeconds(1), () => child.GetClientRects());
+        Assert.Equal(Count, (int)rects.Length);
+        Assert.Equal((10d, 20d, 20d, 1d), (rects[0].X, rects[0].Y, rects[0].Width, rects[0].Height));
+        Assert.Equal((10d + ((Count - 1) * 20), 20d, 20d, 1d), (rects[Count - 1].X, rects[Count - 1].Y, rects[Count - 1].Width, rects[Count - 1].Height));
+    }
+
     [Fact]
     public void ContentDrawable_FixedPositionedDrawableElementIsPlacedByItsCanvasTransform()
     {

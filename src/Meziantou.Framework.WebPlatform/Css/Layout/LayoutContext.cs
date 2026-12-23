@@ -120,6 +120,63 @@ internal sealed class LayoutContext
     /// <summary>The states of the nested multi-column containers laid out in the strip of the outermost one: they keep the layout pass until it is fragmented.</summary>
     internal List<MultiColumnState> NestedColumnStates { get; } = [];
 
+    private readonly Dictionary<ContainerBox, List<(ContentArea Content, SegmentResumes Resumes, int Depth, NestedColumnTrials Trials)>> _nestedColumnTrials = [];
+
+    /// <summary>
+    /// Returns the block sizes tried for the columns of a nested multi-column container (see <see cref="NestedColumnTrials"/>): the
+    /// ones of its other strips in the strip of the outermost fragmentation context, when their layouts have the same inputs.
+    /// </summary>
+    /// <param name="box">The container.</param>
+    /// <param name="content">The content box of the container.</param>
+    /// <param name="resumes">The content after the break of the strip of the outer fragmentation context.</param>
+    /// <param name="depth">The number of fragmentation contexts that the container is nested in.</param>
+    /// <param name="createFlow">Lays out the strip that the block sizes are tried on.</param>
+    internal NestedColumnTrials GetNestedColumnTrials(ContainerBox box, in ContentArea content, SegmentResumes resumes, int depth, Func<FragmentationFlow> createFlow)
+    {
+        // (an outside marker is placed by the first line box of a single layout)
+        if (content.OutsideMarker is not null)
+            return new NestedColumnTrials(createFlow);
+
+        // (the inputs of the layout of the strip, see MultiColumnFormattingContext.LayoutStrip)
+        var inputs = new ContentArea(content.WritingDirection, LogicalOffset.Zero, content.InlineSize, content.BlockSize)
+        {
+            TrimsBlockStartMargins = content.TrimsBlockStartMargins,
+            TrimsBlockEndMargins = content.TrimsBlockEndMargins,
+            IsBlockSizeIndefinite = content.IsBlockSizeIndefinite,
+            IsTableCellMeasure = content.IsTableCellMeasure,
+            QuirksPercentageBlockSize = content.QuirksPercentageBlockSize,
+            AnonymousPercentageBlockSize = content.PercentageBlockSize,
+        };
+
+        if (!_nestedColumnTrials.TryGetValue(box, out var list))
+        {
+            list = [];
+            _nestedColumnTrials.Add(box, list);
+        }
+
+        foreach (var item in list)
+        {
+            if (item.Depth == depth && item.Content == inputs && item.Resumes == resumes)
+                return item.Trials;
+        }
+
+        var trials = new NestedColumnTrials(createFlow);
+        list.Add((inputs, resumes, depth, trials));
+        return trials;
+    }
+
+    /// <summary>The nested multi-column containers of the strip are fragmented (or laid out again): their states no longer need the layout pass.</summary>
+    internal void ClearNestedColumnStates()
+    {
+        foreach (var nestedState in NestedColumnStates)
+        {
+            nestedState.Clear();
+        }
+
+        NestedColumnStates.Clear();
+        _nestedColumnTrials.Clear();
+    }
+
     /// <summary>
     /// The floats of the strip that is being laid out that the multi-column layout pushed to the start of a fragmentainer (see
     /// <see cref="FloatPush"/>): they are placed at or below a position of their block formatting context. Null otherwise.

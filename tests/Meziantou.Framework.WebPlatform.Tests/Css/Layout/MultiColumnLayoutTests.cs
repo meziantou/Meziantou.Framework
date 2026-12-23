@@ -814,6 +814,21 @@ public sealed class MultiColumnLayoutTests : IDisposable
         Assert.Equal([Rect(0, 0, 800, 100)], GetClientRects(document, "d1"));
     }
 
+    [Fact]
+    public void NestedMulticol_TheTrialsOfTheBalancingShareTheLayoutsAndTheProgressOfTheInnerContainers()
+    {
+        // The strip that the balancing breaks is laid out once for the layouts of the outer strips in the same space, and the
+        // balancing of the outer columns does not balance the same part of an inner container again
+        var html = string.Concat(Enumerable.Repeat("<div style='columns: 2'>some words of text ", 8));
+        Parse(html).GetLayoutEngine().EnsureLayout();
+        var engine = Parse(html).GetLayoutEngine();
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        engine.EnsureLayout();
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        Assert.True(engine.BoxLayoutCount is > 0 and < 300, $"{engine.BoxLayoutCount} boxes are laid out");
+        Assert.True(allocated < 4_000_000, $"{allocated} bytes are allocated");
+    }
+
     [Fact(Timeout = 60_000)]
     public async Task NestedMulticol_TheNumberOfInnerColumnsIsLimited()
     {

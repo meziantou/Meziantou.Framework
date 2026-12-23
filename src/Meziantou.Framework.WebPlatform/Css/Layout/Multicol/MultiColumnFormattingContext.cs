@@ -466,7 +466,7 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
             MaxBlockSize = (content.BlockSize is null || content.IsBlockSizeImposed) && GetContainedBlockSize(content) is null ? content.MaxBlockSize : null,
             ContentOffset = content.Offset,
             ContentInlineSize = content.InlineSize,
-            CreateTrialFlow = () => LayoutNestedStrip(context, box, content, columnWidth, resumes, depth).Flow,
+            Trials = context.GetNestedColumnTrials(box, content, resumes, depth, () => LayoutNestedStrip(context, box, content, columnWidth, resumes, depth).Flow),
         };
     }
 
@@ -894,12 +894,7 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
             // (the nested multi-column containers of the strip are laid out again with it)
             if (context.MultiColumnDepth == 0)
             {
-                foreach (var nestedState in context.NestedColumnStates)
-                {
-                    nestedState.Clear();
-                }
-
-                context.NestedColumnStates.Clear();
+                context.ClearNestedColumnStates();
             }
         }
 
@@ -921,15 +916,10 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
         // The fragments of the strip in the column boxes, with the column spanners between the rows
         var slicer = new FragmentSlicer(flow, map, fragmentainers, writingDirection);
         var placed = slicer.Slice(children, stripSize, spannerBoxes);
-        if (context.MultiColumnDepth == 0 && context.NestedColumnStates.Count > 0)
+        if (context.MultiColumnDepth == 0)
         {
             // The nested containers are fragmented: their states no longer need the layout pass
-            foreach (var nestedState in context.NestedColumnStates)
-            {
-                nestedState.Clear();
-            }
-
-            context.NestedColumnStates.Clear();
+            context.ClearNestedColumnStates();
         }
 
         // https://drafts.csswg.org/css-align-3/#baseline-export: as in the browsers, the first baseline is the highest first baseline of

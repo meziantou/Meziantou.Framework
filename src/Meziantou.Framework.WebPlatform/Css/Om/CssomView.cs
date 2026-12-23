@@ -68,6 +68,7 @@ internal static class CssomViewGeometry
         var clientFragments = GetClientFragments(engine, element);
         var inlineStickyOffset = clientFragments.Find(fragment => fragment.Box.IsInlineBox)?.StickyOffset;
         var hasInlineParts = inlineStickyOffset is not null;
+        var drawableBounds = clientFragments.Count > 1 ? new CanvasDrawableBounds() : null;
         foreach (var fragment in clientFragments)
         {
             var rect = fragment.BorderBoxRect;
@@ -80,7 +81,7 @@ internal static class CssomViewGeometry
                 rect = rect.Translate(inlineStickyOffset.GetValueOrDefault() - fragment.StickyOffset);
             }
 
-            result.Add(engine.ToViewport(LayoutEngine.MapToRoot(fragment, rect)));
+            result.Add(engine.ToViewport(LayoutEngine.MapToRoot(fragment, rect, drawableBounds)));
         }
 
         return result;
@@ -229,6 +230,7 @@ internal static class CssomViewGeometry
             return;
         }
 
+        var drawableBounds = new CanvasDrawableBounds();
         foreach (var fragment in engine.GetTextFragments(text))
         {
             if (fragment.IsHyphen)
@@ -258,7 +260,7 @@ internal static class CssomViewGeometry
                     continue;
             }
 
-            result.Add(engine.ToViewport(LayoutEngine.MapToRoot(fragment, fragment.GetRangeRect(Math.Max(start, fragment.Start), Math.Min(end, fragment.End)))));
+            result.Add(engine.ToViewport(LayoutEngine.MapToRoot(fragment, fragment.GetRangeRect(Math.Max(start, fragment.Start), Math.Min(end, fragment.End)), drawableBounds)));
         }
     }
 

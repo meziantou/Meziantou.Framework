@@ -141,7 +141,7 @@ internal readonly record struct BreakCandidate(double Position, double ContentEn
     /// <summary>
     /// Whether the break is between the header of a table and the section after it: it is not a possible break when the header is
     /// repeated (the header would be repeated before the same content), only when the breaker decides that it is not (it is taller
-    /// than a quarter of the fragmentainer, see <see cref="RepeatedSections.IsHeaderDisabled"/>). <see cref="ResolveRepeated"/>
+    /// than a quarter of the fragmentainer, see <see cref="RepeatedSections.IsHeaderDisabled"/>). <see cref="ResolveRepeated()"/>
     /// clears it in that case.
     /// </summary>
     public bool IsAfterRepeatedHeader { get; init; }
@@ -186,6 +186,19 @@ internal readonly record struct BreakCandidate(double Position, double ContentEn
             Repeated = null,
             CloneOwner = null,
         };
+    }
+
+    /// <summary>
+    /// Returns a reference to a candidate, or to <paramref name="storage"/>, which then gets the candidate returned by
+    /// <see cref="ResolveRepeated()"/>, when it is not the same: the loops over the candidates do not copy them.
+    /// </summary>
+    public static ref readonly BreakCandidate ResolveRepeated(ref readonly BreakCandidate candidate, ref BreakCandidate storage)
+    {
+        if (candidate.Repeated is null && candidate.CloneOwner is null && candidate.InRepeatedFooter is null)
+            return ref candidate;
+
+        storage = candidate.ResolveRepeated();
+        return ref storage;
     }
 
     /// <summary>The line boxes of the block container, for a break between two of them whose appeal depends on <c>orphans</c> and <c>widows</c> (see <see cref="LineBreakInfo"/>), else null.</summary>

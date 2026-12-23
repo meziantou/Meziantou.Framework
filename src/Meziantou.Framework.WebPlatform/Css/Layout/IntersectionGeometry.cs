@@ -211,10 +211,16 @@ internal static class IntersectionGeometry
             return false;
 
         var viewport = margin.Apply(root.PaddingBoxRect);
+        CanvasDrawableBounds? drawableBounds = null;
         for (var fragment = engine.GetLaidOutFirstFragment(box); fragment is not null; fragment = fragment.NextFragmentOfBox)
         {
             var local = includeOverflowClipEdge && fragment is BoxFragment boxFragment ? fragment.LocalRect.Union(boxFragment.OverflowClipRect) : fragment.LocalRect;
-            var rect = engine.ToViewport(LayoutEngine.MapToRoot(fragment, local)).Bounds;
+            if (fragment.NextFragmentOfBox is not null)
+            {
+                drawableBounds ??= new CanvasDrawableBounds();
+            }
+
+            var rect = engine.ToViewport(LayoutEngine.MapToRoot(fragment, local, drawableBounds)).Bounds;
             if (ClipByAncestors(engine, fragment.Parent, rootElement: null, margin, ref rect, out _) && TryIntersect(rect, viewport, out _))
                 return true;
         }
@@ -309,10 +315,12 @@ internal static class IntersectionGeometry
             return result;
         }
 
-        foreach (var fragment in CssomViewGeometry.GetClientFragments(engine, target))
+        var clientFragments = CssomViewGeometry.GetClientFragments(engine, target);
+        var drawableBounds = clientFragments.Count > 1 ? new CanvasDrawableBounds() : null;
+        foreach (var fragment in clientFragments)
         {
-            var clip = ClipPaths.GetBounds(fragment) is { } clipPath ? engine.ToViewport(LayoutEngine.MapToRoot(fragment, clipPath)).Bounds : (PhysicalRect?)null;
-            result.Add((engine.ToViewport(LayoutEngine.MapToRoot(fragment, fragment.BorderBoxRect)).Bounds, clip, fragment.Parent));
+            var clip = ClipPaths.GetBounds(fragment) is { } clipPath ? engine.ToViewport(LayoutEngine.MapToRoot(fragment, clipPath, drawableBounds)).Bounds : (PhysicalRect?)null;
+            result.Add((engine.ToViewport(LayoutEngine.MapToRoot(fragment, fragment.BorderBoxRect, drawableBounds)).Bounds, clip, fragment.Parent));
         }
 
         return result;

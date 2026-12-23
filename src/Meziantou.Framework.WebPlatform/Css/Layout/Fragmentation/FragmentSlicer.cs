@@ -1123,6 +1123,37 @@ internal sealed class FragmentSlicer
         var inlineSize = writingDirection.ToLogical(box.Size).Inline;
         // (an absolutely positioned child placed before the container may be in a fragmentainer before the first one of the container)
         var result = new (Fragment Fragment, double BlockOffset)[lastIndex - firstIndex + 1];
+        var columnsByIndex = new FragmentainerItems<int>(firstIndex, lastIndex);
+        for (var i = 0; i < nested.Columns.Count; i++)
+        {
+            columnsByIndex.Add(Math.Clamp(nested.Columns[i].OuterIndex, first, lastIndex), i);
+        }
+
+        var spannersByIndex = new FragmentainerItems<(BoxFragment Spanner, Fragment Fragment, double BlockOffset)>(firstIndex, lastIndex);
+        foreach (var (spanner, slices) in spannerSlices)
+        {
+            foreach (var slice in slices)
+            {
+                spannersByIndex.Add(Math.Clamp(slice.Index, first, lastIndex), (spanner, slice.Fragment, slice.BlockOffset));
+            }
+        }
+
+        // The rows of columns, with the number of row gaps before each one
+        var rowsByIndex = new FragmentainerItems<(int Row, int GapsBefore)>(firstIndex, lastIndex);
+        var rowGapCount = 0;
+        if (nested.HasGapRules)
+        {
+            for (var i = 0; i < nested.Rows.Count; i++)
+            {
+                if (i > 0 && nested.Rows[i].Columns >= 0 && !nested.Rows[i].IsContinuation && nested.Rows[i - 1].Columns >= 0)
+                {
+                    rowGapCount++;
+                }
+
+                rowsByIndex.Add(nested.Rows[i].OuterIndex, (i, rowGapCount));
+            }
+        }
+
         var children = new List<(Fragment Fragment, LogicalOffset Offset)>();
         for (var index = firstIndex; index <= lastIndex; index++)
         {
@@ -1158,11 +1189,8 @@ internal sealed class FragmentSlicer
 
             // The fragments of the columns and of the spanners that are in the fragmentainer, in the fragment of the container
             children.Clear();
-            for (var i = 0; i < nested.Columns.Count; i++)
+            foreach (var i in columnsByIndex.Get(index))
             {
-                if (Math.Clamp(nested.Columns[i].OuterIndex, first, lastIndex) != index)
-                    continue;
-
                 var position = columns[i].Position;
                 foreach (var (fragment, offset) in placed[i])
                 {
@@ -1170,16 +1198,9 @@ internal sealed class FragmentSlicer
                 }
             }
 
-            foreach (var (spanner, slices) in spannerSlices)
+            foreach (var (spanner, fragment, blockOffset) in spannersByIndex.Get(index))
             {
-                var spannerMargin = _writingDirection.ToLogical(spanner.Margin);
-                foreach (var slice in slices)
-                {
-                    if (Math.Clamp(slice.Index, first, lastIndex) == index)
-                    {
-                        children.Add((slice.Fragment, new LogicalOffset(nested.ContentOffset.Inline + spannerMargin.InlineStart, slice.BlockOffset - sliceTop)));
-                    }
-                }
+                children.Add((fragment, new LogicalOffset(nested.ContentOffset.Inline + _writingDirection.ToLogical(spanner.Margin).InlineStart, blockOffset - sliceTop)));
             }
 
             var size = writingDirection.ToPhysical(new LogicalSize(inlineSize, sliceBottom - sliceTop));
@@ -1241,24 +1262,15 @@ internal sealed class FragmentSlicer
                 // fragmentainers, and the ones that disappear at the breaks) consume the values of the row rules
                 var rows = new List<MultiColumnFormattingContext.GapRow>();
                 var rowGapBaseIndex = 0;
-                var rowGapCount = 0;
-                for (var i = 0; i < nested.Rows.Count; i++)
+                foreach (var (i, gapsBefore) in rowsByIndex.Get(index))
                 {
+                    if (rows.Count == 0)
+                    {
+                        rowGapBaseIndex = gapsBefore;
+                    }
+
                     var row = nested.Rows[i];
-                    if (row.OuterIndex == index)
-                    {
-                        if (rows.Count == 0)
-                        {
-                            rowGapBaseIndex = rowGapCount + (i > 0 && row.Columns >= 0 && !row.IsContinuation && nested.Rows[i - 1].Columns >= 0 ? 1 : 0);
-                        }
-
-                        rows.Add(new MultiColumnFormattingContext.GapRow(row.Columns, row.Start - sliceTop, row.End - sliceTop));
-                    }
-
-                    if (i > 0 && row.Columns >= 0 && !row.IsContinuation && nested.Rows[i - 1].Columns >= 0)
-                    {
-                        rowGapCount++;
-                    }
+                    rows.Add(new MultiColumnFormattingContext.GapRow(row.Columns, row.Start - sliceTop, row.End - sliceTop));
                 }
 
                 part.GapGeometry = MultiColumnFormattingContext.BuildGapGeometry(rows, new LogicalOffset(nested.ContentOffset.Inline, 0), nested.ContentInlineSize, nested.SpecifiedColumnCount, nested.ColumnStride, nested.ColumnGap, nested.RowGap, rowGapBaseIndex, rowGapCount);
@@ -1269,6 +1281,23 @@ internal sealed class FragmentSlicer
 
         Stitch(box, result, clone);
         return new Slices(firstIndex, result) { BoxEnd = endIndex };
+    }
+
+    /// <summary>The items of each fragmentainer of a range, in the order they are added.</summary>
+    private readonly struct FragmentainerItems<T>(int first, int last)
+    {
+        private readonly List<T>?[] _items = new List<T>?[last - first + 1];
+
+        /// <summary>Adds an item (ignored when its fragmentainer is not in the range).</summary>
+        public void Add(int index, T item)
+        {
+            if ((uint)(index - first) < (uint)_items.Length)
+            {
+                (_items[index - first] ??= []).Add(item);
+            }
+        }
+
+        public ReadOnlySpan<T> Get(int index) => CollectionsMarshal.AsSpan(_items[index - first]);
     }
 
     /// <summary>

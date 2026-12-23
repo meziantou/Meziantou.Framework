@@ -853,7 +853,7 @@ internal static class HitTesting
     private static bool IsExemptFromParentClips(Fragment fragment) => fragment is BoxFragment { Box.IsScopedViewTransitionRoot: true };
 
     /// <summary>
-    /// Returns a point of the root of the fragment tree (see <see cref="LayoutEngine.MapToRoot(Fragment, PhysicalRect)"/>) in the
+    /// Returns a point of the root of the fragment tree (see <see cref="LayoutEngine.MapToRoot(Fragment, PhysicalRect, CanvasDrawableBounds?)"/>) in the
     /// coordinates of a fragment, or null when it is clipped out by an ancestor or a transform is not invertible. The points of
     /// the ancestors are cached in the context.
     /// </summary>

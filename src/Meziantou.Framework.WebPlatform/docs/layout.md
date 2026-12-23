@@ -3258,6 +3258,10 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
     fragmentainers broke it into more columns, so more of it may remain than its size in the outer strip tells. The balancing
     starts from the rest of the inner row balanced in its columns, and a row of outer columns after the end of the content of
     the outer strip, where the inner container continues, is as tall as the block size that remains (not empty).
+  - The inner strip that the balancing breaks and what the balancing of a part of it found are kept for the other trials of the
+    outer balancing and for the other strips that lay out the container in the same space (`NestedColumnTrials`,
+    `LayoutContext.GetNestedColumnTrials`): the balancing of a part of the inner container continues from the block sizes that it
+    already tried when a taller maximum is possible (`BalanceProgress`), instead of trying them again.
   - The slicer creates one fragment of the inner container per outer fragmentainer (`FragmentSlicer.SliceNestedColumns`), with
     the columns of its rows (the inner strip is sliced by a slicer of its own), the parts of its spanners and its gap
     decorations (the row gaps before a fragment, also the ones that disappear at the outer breaks, consume the values of the row

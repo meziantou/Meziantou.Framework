@@ -365,7 +365,7 @@ internal static partial class ColumnBreaker
                 {
                     columnBlockSize = isEmpty && !hasOutOfFlow ? 0
                         : continuesParallelFlows ? Math.Max(0, available)
-                        : balances || (_nested.RowBlockSize is not null && !_nested.FillsSequentially) ? Math.Max(0, Balance(_nested.BalanceFlow, position, end, columnCount, available, _buffer, balancedExtentEnd, balancesOutOfFlow, balancesOutOfFlow ? _nested.Fragmentainers : null))
+                        : balances || (_nested.RowBlockSize is not null && !_nested.FillsSequentially) ? Math.Max(0, balancesOutOfFlow ? Balance(_nested.BalanceFlow, position, end, columnCount, available, _buffer, balancedExtentEnd, includesEnd: true, _nested.Fragmentainers) : BalancePortion(position, end, available, balancedExtentEnd, resumes))
                         : Math.Max(0, available);
 
                     // As in Blink, a column that would break where a rule is violated (or overflow) is moved to the next outer
@@ -373,7 +373,7 @@ internal static partial class ColumnBreaker
                     // taken (in the columns before it, or instead of a break before the row)
                     if (!isEmpty && !isAtStart)
                     {
-                        maxColumns = CountColumnsWithoutViolation(_nested.BalanceFlow, position, end, columnBlockSize, maxColumns, _hasContentInFragmentainer ? BreakAppeal.Perfect : _item.BreakBeforeAppeal);
+                        maxColumns = CountColumnsWithoutViolation(position, end, columnBlockSize, maxColumns, _hasContentInFragmentainer ? BreakAppeal.Perfect : _item.BreakBeforeAppeal, resumes);
                     }
                 }
                 finally
@@ -504,6 +504,51 @@ internal static partial class ColumnBreaker
                 if (blockSize - offset <= Epsilon || (_nested.FillsSequentially && blockSize - offset < fixedBlockSize - Epsilon))
                     return false;
             }
+        }
+
+        /// <summary>Returns the block size of the balanced columns of a portion of the strip (see <c>Balance</c>), which continues the trials of the same portion (see <see cref="NestedColumnTrials"/>).</summary>
+        private double BalancePortion(double start, double end, double maxBlockSize, double extentEnd, List<NestedColumns>? resumes)
+        {
+            var flow = _nested.BalanceFlow;
+            if (!TryGetPortion(flow, start, end, extentEnd, resumes, out var portion))
+                return Balance(flow, start, end, _nested.ColumnCount, maxBlockSize, _buffer, extentEnd);
+
+            BalanceProgress? progress = _nested.Trials.Portions.TryGetValue(portion, out var previous) ? previous : null;
+            var result = Balance(flow, start, end, _nested.ColumnCount, maxBlockSize, _buffer, extentEnd, includesEnd: false, outOfFlow: null, ref progress);
+            if (progress is { } next)
+            {
+                _nested.Trials.Portions[portion] = next;
+            }
+
+            return result;
+        }
+
+        /// <summary>Returns the number of columns that a portion of the strip fills without a break that violates more rules than the breaks taken before it (see <see cref="CountColumnsWithoutViolation(FragmentationFlow, double, double, double, int, BreakAppeal)"/>).</summary>
+        private int CountColumnsWithoutViolation(double start, double end, double blockSize, int max, BreakAppeal accepted, List<NestedColumns>? resumes)
+        {
+            var flow = _nested.BalanceFlow;
+            if (!TryGetPortion(flow, start, end, end, resumes, out var portion))
+                return CountColumnsWithoutViolation(flow, start, end, blockSize, max, accepted);
+
+            var key = (portion, blockSize, max, accepted);
+            if (!_nested.Trials.ColumnCounts.TryGetValue(key, out var result))
+            {
+                result = CountColumnsWithoutViolation(flow, start, end, blockSize, max, accepted);
+                _nested.Trials.ColumnCounts.Add(key, result);
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Returns the portion whose trials are kept, or false when the trials change the state of the strip that is fragmented (the
+        /// floats kept before a break), or when several containers continue in it.
+        /// </summary>
+        private static bool TryGetPortion(FragmentationFlow flow, double start, double end, double extentEnd, List<NestedColumns>? resumes, out NestedColumnPortion portion)
+        {
+            var resumed = resumes is [var single] ? single : null;
+            portion = new NestedColumnPortion(start, end, extentEnd, resumed, resumed?.BalanceResume ?? default);
+            return flow.Floats is null && resumes is null or [_];
         }
 
         /// <summary>

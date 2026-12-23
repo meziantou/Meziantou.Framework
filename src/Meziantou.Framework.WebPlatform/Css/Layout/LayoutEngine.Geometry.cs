@@ -179,23 +179,27 @@ internal sealed partial class LayoutEngine
     /// (https://drafts.csswg.org/css-transforms-2/#accumulated-3d-transformation-matrix-computation: the transforms of the elements
     /// whose parent has <c>transform-style: preserve-3d</c> accumulate in 3D).
     /// </summary>
-    public static PhysicalQuad MapToRoot(Fragment fragment, PhysicalRect rect)
+    /// <param name="drawableBounds">
+    /// The bounds of the drawable elements of the canvases already computed, when the fragments of a box are mapped one after the
+    /// other, or null: a drawable element can have thousands of fragments, and its bounds are the union of all of them.
+    /// </param>
+    public static PhysicalQuad MapToRoot(Fragment fragment, PhysicalRect rect, CanvasDrawableBounds? drawableBounds = null)
     {
         Span<double> points = [rect.Left, rect.Top, 0, 1, rect.Right, rect.Top, 0, 1, rect.Right, rect.Bottom, 0, 1, rect.Left, rect.Bottom, 0, 1];
-        MapToRoot(fragment, points);
+        MapToRoot(fragment, points, drawableBounds);
         return new PhysicalQuad(new PhysicalOffset(points[0], points[1]), new PhysicalOffset(points[4], points[5]), new PhysicalOffset(points[8], points[9]), new PhysicalOffset(points[12], points[13]));
     }
 
-    /// <summary>Maps a point in the coordinates of a fragment to the coordinates of the root of the fragment tree (see <see cref="MapToRoot(Fragment, PhysicalRect)"/>).</summary>
+    /// <summary>Maps a point in the coordinates of a fragment to the coordinates of the root of the fragment tree (see <see cref="MapToRoot(Fragment, PhysicalRect, CanvasDrawableBounds?)"/>).</summary>
     public static PhysicalOffset MapToRoot(Fragment fragment, PhysicalOffset point)
     {
         Span<double> points = [point.X, point.Y, 0, 1];
-        MapToRoot(fragment, points);
+        MapToRoot(fragment, points, drawableBounds: null);
         return new PhysicalOffset(points[0], points[1]);
     }
 
     /// <summary>Maps points (x, y, z, w) in the coordinates of a fragment to the coordinates of the root of the fragment tree; the results are projected (w = 1).</summary>
-    private static void MapToRoot(Fragment fragment, Span<double> points)
+    private static void MapToRoot(Fragment fragment, Span<double> points, CanvasDrawableBounds? drawableBounds)
     {
         // The points are homogeneous: z and w only change in a 3D rendering context
         var in3D = false;
@@ -231,7 +235,7 @@ internal sealed partial class LayoutEngine
 
             // https://github.com/WICG/html-in-canvas: a drawable element of a canvas is placed by its canvas transform in the contents
             // box of the canvas (after its CSS transforms, flattened), whatever its position in the layout of the contents
-            if (CanvasDrawables.TryGetCanvasTransform(current, out var canvasTransform, out var contents))
+            if (CanvasDrawables.TryGetCanvasTransform(current, drawableBounds, out var canvasTransform, out var contents))
             {
                 transformed = true;
                 in3D = false;

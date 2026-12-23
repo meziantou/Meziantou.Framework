@@ -366,7 +366,7 @@ internal sealed partial class LayoutEngine
                         : MeasureRowBreak(children, stripSize, writingDirection, rowAnchor, anchorPushes)) is not var (rowItems, rowStart))
                 {
                     isRejected = true;
-                    ClearNestedColumnStates(context);
+                    context.ClearNestedColumnStates();
                     return null;
                 }
 
@@ -399,14 +399,14 @@ internal sealed partial class LayoutEngine
                     if (!aligned && alignmentPasses < MaxRowAlignmentPasses)
                     {
                         alignmentPasses++;
-                        ClearNestedColumnStates(context);
+                        context.ClearNestedColumnStates();
                         continue;
                     }
 
                     if (!aligned)
                     {
                         isRejected = true;
-                        ClearNestedColumnStates(context);
+                        context.ClearNestedColumnStates();
                         return null;
                     }
 
@@ -415,7 +415,7 @@ internal sealed partial class LayoutEngine
                         if (!ResumeColumns(rowNested, Math.Max(0, rowStart), isInRows: true, segment.Anchor.ColumnsConsumedBlockSize))
                         {
                             isRejected = true;
-                            ClearNestedColumnStates(context);
+                            context.ClearNestedColumnStates();
                             return null;
                         }
 
@@ -434,7 +434,7 @@ internal sealed partial class LayoutEngine
                 if (MeasureSlicedContent(children, stripSize, writingDirection, segment.Anchor) is not { } sliced || !sliced.IsSameAs(slice))
                 {
                     isRejected = true;
-                    ClearNestedColumnStates(context);
+                    context.ClearNestedColumnStates();
                     return null;
                 }
 
@@ -447,7 +447,7 @@ internal sealed partial class LayoutEngine
                 if (FindColumnsStart(flow, children, stripSize, writingDirection, segment.Anchor, columnContent) is not { } columnsStart)
                 {
                     isRejected = true;
-                    ClearNestedColumnStates(context);
+                    context.ClearNestedColumnStates();
                     return null;
                 }
 
@@ -547,7 +547,7 @@ internal sealed partial class LayoutEngine
                 fragmentedBoxes = null;
                 stripRelayout = new StripRelayout();
                 pass = -1;
-                ClearNestedColumnStates(context);
+                context.ClearNestedColumnStates();
             }
 
             // The page and the offset of an absolutely positioned box of the initial containing block: a box placed by its insets
@@ -613,7 +613,7 @@ internal sealed partial class LayoutEngine
 
             if (hasNewFragmentedBox)
             {
-                ClearNestedColumnStates(context);
+                context.ClearNestedColumnStates();
                 continue;
             }
 
@@ -679,7 +679,7 @@ internal sealed partial class LayoutEngine
                 floatPushes = null;
                 lanesBreaks = null;
                 pass = -1;
-                ClearNestedColumnStates(context);
+                context.ClearNestedColumnStates();
                 continue;
             }
 
@@ -689,7 +689,7 @@ internal sealed partial class LayoutEngine
                 if (GridLanesFragmentation.Update(flow, children, stripSize, writingDirection, map, blockSizes, ref lanesBreaks) || pushesFloats
                     || stripRelayout.UpdateFloatAvoiders(flow, map, children, stripSize, writingDirection) || stripRelayout.UpdateFloatExclusionEnds(context, flow))
                 {
-                    ClearNestedColumnStates(context);
+                    context.ClearNestedColumnStates();
                     continue;
                 }
             }
@@ -716,7 +716,7 @@ internal sealed partial class LayoutEngine
                 split = newSplit;
                 splitAttempts++;
                 pass--;
-                ClearNestedColumnStates(context);
+                context.ClearNestedColumnStates();
                 continue;
             }
 
@@ -824,7 +824,7 @@ internal sealed partial class LayoutEngine
             // The fragments of the strip in the page areas
             var slicer = new FragmentSlicer(flow, map, fragmentainers, writingDirection);
             var placedFragments = slicer.Slice(children, stripSize, spannerBoxes: null);
-            ClearNestedColumnStates(context);
+            context.ClearNestedColumnStates();
 
             // The page that ends the segment: the first of these pages whose content starts with the anchor (see ResolveAnchorOfPage)
             var segmentEnd = sequence.Count;
@@ -3249,17 +3249,6 @@ internal sealed partial class LayoutEngine
         }
 
         return end;
-    }
-
-    /// <summary>The nested multi-column containers of the strip are fragmented (or laid out again): their states no longer need the layout pass.</summary>
-    private static void ClearNestedColumnStates(LayoutContext context)
-    {
-        foreach (var nestedState in context.NestedColumnStates)
-        {
-            nestedState.Clear();
-        }
-
-        context.NestedColumnStates.Clear();
     }
 
     /// <summary>

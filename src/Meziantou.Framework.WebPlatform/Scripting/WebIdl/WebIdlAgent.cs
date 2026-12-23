@@ -242,15 +242,19 @@ public sealed class WebIdlAgent<TAdapter, TValue>
     }
 
     /// <summary>
-    /// Returns the associated realm of a callback (https://webidl.spec.whatwg.org/#dfn-associated-realm): the realm whose
-    /// Function.prototype (for a function) or Object.prototype is in the prototype chain of the object. The prototype chain
-    /// of a revoked proxy cannot be read: its associated realm is the realm that created it.
+    /// Returns the associated realm of a callback (https://webidl.spec.whatwg.org/#dfn-associated-realm): the realm in which
+    /// the object was created. The engine tells it for a function and for a proxy. For another object, it is the realm whose
+    /// Object.prototype (or Function.prototype) is in its prototype chain. The chain is followed until the first proxy, whose
+    /// traps must not run: the page would see the calls, and the chain may never end.
     /// </summary>
     public WebIdlRealm<TAdapter, TValue>? GetAssociatedRealm(TValue obj)
     {
         var adapter = Adapter;
         for (var current = obj; ;)
         {
+            if (adapter.GetCreationRealm(current) is { } engineRealm)
+                return GetRealm(engineRealm);
+
             if (adapter.IsRevokedProxy(current, out var creationObjectPrototype))
                 return creationObjectPrototype is null ? null : FindRealmByPrototype(creationObjectPrototype);
 
@@ -262,6 +266,9 @@ public sealed class WebIdlAgent<TAdapter, TValue>
                 return realm;
         }
     }
+
+    /// <summary>Returns the realm of a constructor (https://tc39.es/ecma262/#sec-getfunctionrealm): the one of the target of a proxy.</summary>
+    public WebIdlRealm<TAdapter, TValue>? GetFunctionRealm(TValue constructor) => Adapter.GetFunctionRealm(constructor) is { } engineRealm ? GetRealm(engineRealm) : GetAssociatedRealm(constructor);
 
     private WebIdlRealm<TAdapter, TValue>? FindRealmByPrototype(TValue prototype)
     {

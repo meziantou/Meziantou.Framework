@@ -168,6 +168,21 @@ public interface IJsAdapter<TValue>
         return false;
     }
 
+    /// <summary>
+    /// Returns the realm of the engine in which a function object or a proxy (revoked or not) was created, without running
+    /// code of the page (e.g. a trap of the proxy), or null for another value, or when the engine does not track it: the
+    /// associated realm of the object (https://webidl.spec.whatwg.org/#dfn-associated-realm) is then found from its prototype
+    /// chain. The default implementation returns null.
+    /// </summary>
+    object? GetCreationRealm(TValue value) => null;
+
+    /// <summary>
+    /// Returns GetFunctionRealm(constructor) (https://tc39.es/ecma262/#sec-getfunctionrealm) of a function object or of a proxy
+    /// that is not revoked (the realm of its target), or null as <see cref="GetCreationRealm"/>. The default implementation
+    /// returns <see cref="GetCreationRealm"/>.
+    /// </summary>
+    object? GetFunctionRealm(TValue value) => GetCreationRealm(value);
+
     /// <summary>[[SetPrototypeOf]].</summary>
     bool SetPrototypeOf(TValue obj, TValue prototype);
 

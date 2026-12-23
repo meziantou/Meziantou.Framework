@@ -167,6 +167,23 @@ internal readonly struct JavaScriptAdapter(JavaScriptAdapterState state) : IJsAd
         return false;
     }
 
+    public object? GetCreationRealm(object value) => value switch
+    {
+        JsFunction function => function.Realm,
+        JsProxy proxy => proxy.CreationRealm,
+        _ => null,
+    };
+
+    public object? GetFunctionRealm(object value)
+    {
+        while (value is JsProxy { Target: { } target })
+        {
+            value = target;
+        }
+
+        return GetCreationRealm(value);
+    }
+
     public bool SetPrototypeOf(object obj, object prototype)
     {
         using var scope = Engine.Enter();

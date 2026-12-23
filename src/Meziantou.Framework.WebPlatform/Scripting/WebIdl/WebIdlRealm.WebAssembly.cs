@@ -75,7 +75,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             // constructor of the same name in the realm of the NewTarget (GetFunctionRealm)
             var realmPrototype = Adapter.CreateFunction("realmPrototype", 2, (_, arguments) =>
             {
-                var realm = Agent.GetAssociatedRealm(arguments[0]) ?? this;
+                var realm = Agent.GetFunctionRealm(arguments[0]) ?? this;
                 var namespaceObject = realm.GetWebAssemblyNamespace();
                 return Adapter.Get(Adapter.Get(namespaceObject, arguments[1]), Key("prototype"));
             });

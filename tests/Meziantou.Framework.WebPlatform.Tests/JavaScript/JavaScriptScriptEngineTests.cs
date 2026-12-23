@@ -691,6 +691,72 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     }
 
     [Fact]
+    public void Callbacks_DoNotRunTheTrapsOfTheProxies()
+    {
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromSeconds(5) });
+        var document = Load("""
+            <p id=target></p>
+            <script>
+              window.traps = 0;
+              window.calls = [];
+              const handler = { getPrototypeOf() { traps++; return endless; } };
+              const endless = new Proxy(function () { calls.push('function'); }, handler);
+              const target = document.querySelector('#target');
+              // The chain of an ordinary object, and of an ordinary function, goes through the proxy too
+              const listener = Object.create(endless, { handleEvent: { value() { calls.push('object'); } } });
+              const inherited = Object.setPrototypeOf(function () { calls.push('inherited'); }, endless);
+              setTimeout(endless, 0);
+              target.addEventListener('test', endless);
+              target.addEventListener('test', new Proxy({ handleEvent() { calls.push('proxy'); } }, handler));
+              target.addEventListener('test', listener);
+              target.addEventListener('test', inherited);
+              target.onclick = endless;
+              new MutationObserver(endless).observe(target, { attributes: true });
+              target.setAttribute('a', 'b');
+              target.dispatchEvent(new Event('test'));
+              target.click();
+              document.createTreeWalker(target, NodeFilter.SHOW_ALL, new Proxy({ acceptNode() { return 1; } }, handler)).nextNode();
+              setTimeout(() => { document.title = traps + ':' + calls.join(); }, 1);
+            </script>
+            """, engine);
+        _clock.Advance(TimeSpan.FromMilliseconds(10));
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Empty(_errors);
+        Assert.Equal("0:function,proxy,object,inherited,function,function,function", document.Title);
+    }
+
+    [Fact]
+    public void Callbacks_AssociatedRealmIsTheRealmThatCreatedTheObject()
+    {
+        // The error of a listener is reported to the global object of its associated realm
+        var document = Load("""
+            <iframe></iframe>
+            <script>
+              const frame = document.querySelector('iframe').contentWindow;
+              const names = [];
+              window.onerror = message => { names.push('top ' + message); return true; };
+              frame.onerror = message => { names.push('frame ' + message); return true; };
+              const target = new EventTarget();
+              const listen = listener => target.addEventListener('test', listener);
+              const fail = name => Object.setPrototypeOf(() => { throw name; }, null);
+              const frameFail = name => frame.Object.setPrototypeOf(new frame.Function(`throw '${name}'`), null);
+              listen(fail(1));
+              listen(frameFail(2));
+              listen(new Proxy(frameFail(3), {}));
+              listen(new frame.Proxy(fail(4), {}));
+              listen(Object.setPrototypeOf(fail(5), frame.Function.prototype));
+              const revoked = frame.Proxy.revocable(() => {}, {});
+              revoked.revoke();
+              listen(revoked.proxy);
+              target.dispatchEvent(new Event('test'));
+              document.title = names.map(name => name.slice(0, 11)).join();
+            </script>
+            """);
+        Assert.Empty(_errors);
+        Assert.Equal("top 1,frame 2,top 3,frame 4,top 5,frame TypeE", document.Title);
+    }
+
+    [Fact]
     public void ScriptCache_ScriptsAreParsedOncePerProcess()
     {
         const string DocumentUrl = "https://script-cache.example/";

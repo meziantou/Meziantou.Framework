@@ -627,6 +627,10 @@ public sealed class MediaQueryEvaluatorTests
     [InlineData("calc(1px * (atan2(1em, 16px) / 1deg))", 45)]
     [InlineData("calc(100px * progress(2em, 0px, 40px))", 80)]
     [InlineData("calc-mix(0px 75%, 4em 25%)", 16)]
+    [InlineData("calc-mix(1rch * exp(0em / 1rch * exp(1)))", 8)]
+    [InlineData("calc(4 / abs(-2 / 1em))", 32)]
+    [InlineData("calc(4 / max(1 / 1em, 2 / 1em))", 32)]
+    [InlineData("calc(hypot(3em * 1px, 4em * 1px) / 1em)", 5)]
     [InlineData("round(env(unknown, 2em), env(unknown, 3px))", 33)]
     [InlineData("calc(1em * (1em - 6px) / 1px)", 160)]
     public void Matches_MathFunctionsOfRelativeUnits(string value, double expected)

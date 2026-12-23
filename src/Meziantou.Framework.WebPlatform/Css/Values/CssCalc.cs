@@ -1095,6 +1095,17 @@ internal static class CssCalc
 
                     return true;
 
+                case CssCalcFunctionNode { Kind: CssCalcFunctionKind.CalcMix, Weights: { } weights } mix:
+                    for (var i = 0; i < mix.Arguments.Count; i++)
+                    {
+                        if (mix.Arguments[i] is not { } item || !TryResolve(item, out var itemValue))
+                            return false;
+
+                        value += itemValue * weights[i] / 100;
+                    }
+
+                    return true;
+
                 case CssCalcFunctionNode { Kind: not (CssCalcFunctionKind.Random or CssCalcFunctionKind.CalcSize or CssCalcFunctionKind.CalcMix) } function:
                 {
                     var arguments = new List<CssCalcNode?>(function.Arguments.Count);
@@ -1106,10 +1117,11 @@ internal static class CssCalc
                             continue;
                         }
 
-                        if (!TryResolve(argument, out var argumentValue) || GetUnitOfType(argument.Type) is not { } argumentUnit)
+                        if (!TryResolve(argument, out var argumentValue))
                             return false;
 
-                        arguments.Add(new CssCalcNumericNode(argumentValue, argumentUnit));
+                        // (the type of an intermediate value may not be a single unit, e.g. abs(1 / 2px): the arguments have the same type)
+                        arguments.Add(new CssCalcNumericNode(argumentValue, GetUnitOfType(argument.Type) ?? ""));
                     }
 
                     value = Compute(function.Kind, function.Strategy, arguments, function.NoClamp).Value;

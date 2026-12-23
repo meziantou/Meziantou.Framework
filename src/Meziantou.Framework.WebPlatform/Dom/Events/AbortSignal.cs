@@ -296,6 +296,9 @@ public class AbortSignal : EventTarget
 
         public AbortAlgorithm? Next { get; set; }
 
+        /// <summary>Whether the algorithm no longer belongs to the signal: it was removed, or the signal was aborted.</summary>
+        public bool IsRemoved => _signal is null;
+
         /// <summary>https://dom.spec.whatwg.org/#abortsignal-remove: does nothing when the algorithm was removed, or when the signal was aborted.</summary>
         public void Remove()
         {

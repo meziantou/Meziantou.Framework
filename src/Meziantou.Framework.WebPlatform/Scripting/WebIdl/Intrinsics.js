@@ -108,6 +108,7 @@
     Promise_: PromiseConstructor,
     promiseThen,
     promiseReject,
+    promiseWithResolvers: Promise.withResolvers,
     WeakRef_: WeakRef,
     weakRefDeref: WeakRef.prototype.deref,
     WeakMap_: WeakMap,
@@ -188,6 +189,7 @@
     stringStartsWith: String.prototype.startsWith,
     stringEndsWith: String.prototype.endsWith,
     stringLastIndexOf: String.prototype.lastIndexOf,
+    stringToWellFormed: String.prototype.toWellFormed,
     RegExpTest: RegExp.prototype.test,
 
     // The steps of the platform that need a script (WebIdlRealm): their functions use the intrinsics above, so that the

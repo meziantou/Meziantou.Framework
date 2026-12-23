@@ -99,6 +99,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 });
             }));
             Adapter.Set(hooks, Key("createCompressionContext"), adapter.CreateFunction("createCompressionContext", 2, (_, args) => CreateCompressionContext(CompressionFormats.Parse(Adapter.ToString(args[0]))!.Value, Adapter.ToBoolean(args[1]))));
+            Adapter.Set(hooks, Key("utf8Encode"), adapter.CreateFunction("utf8Encode", 1, (_, args) => EncodeUtf8(args[0])));
             Adapter.Set(hooks, Key("structuredClone"), adapter.CreateFunction("structuredClone", 1, (_, args) => StructuredDeserialize(StructuredSerialize(args[0], transferList: null))));
             Adapter.Set(hooks, Key("crossRealm"), CreateCrossRealmHooks());
             Adapter.Set(hooks, Key("webTransport"), CreateWebTransportHooks());
@@ -107,6 +108,14 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             _streams = result;
             return result;
         });
+    }
+
+    /// <summary>Encodes a string, whose lone surrogates are replaced with U+FFFD, to a new Uint8Array.</summary>
+    private TValue EncodeUtf8(TValue value)
+    {
+        var text = Adapter.ToString(value);
+        RunningScript.EnsureCanAllocate(text.Length);
+        return FromBuffer(JsBufferKind.Uint8Array, System.Text.Encoding.UTF8.GetBytes(text));
     }
 
     /// <summary>

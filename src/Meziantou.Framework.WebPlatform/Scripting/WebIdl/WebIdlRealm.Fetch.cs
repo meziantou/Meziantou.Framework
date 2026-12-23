@@ -118,7 +118,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             });
             Define("parseFormData", 2, (_, args) => Wrap(FetchBodyParsing.ParseFormData(GetBytes(args[0]), Adapter.IsString(args[1]) ? Adapter.ToString(args[1]) : null)));
             Define("utf8Decode", 1, (_, args) => Adapter.FromString(FetchBodyParsing.DecodeUtf8(TryToBufferSource(args[0], 1u << (int)JsBufferKind.Uint8Array, allowShared: false) is { } source ? source.Bytes.Span : [])));
-            Define("utf8Encode", 1, (_, args) => FromBuffer(JsBufferKind.Uint8Array, System.Text.Encoding.UTF8.GetBytes(Adapter.ToString(args[0]))));
+            Define("utf8Encode", 1, (_, args) => EncodeUtf8(args[0]));
 
             // The headers of the requests and the responses
             Define("createHeaders", 2, (_, args) => Wrap(new Headers(ToHeaderList(args[0]), ParseGuard(Adapter.ToString(args[1])))));
@@ -189,7 +189,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             });
 
             Define("fetch", 2, (_, args) => Fetch(args[0], args[1]));
-            Define("fetchLater", 2, (_, args) => FetchLater(args[0], args[1]));
+            Define("fetchLater", 3, (_, args) => FetchLater(args[0], args[1], (AbortSignal)Unwrap(args[2])!));
 
             var result = Adapter.Call(EvaluateBuiltIn(script), Adapter.Undefined, [hooks]);
             _fetch = result;
@@ -214,9 +214,9 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
     /// <summary>
     /// https://fetch.spec.whatwg.org/#dom-window-fetchlater, from the check of the document: queues the deferred fetch of the
-    /// request serialized by Fetch.js, and returns an object with the <c>isActivated()</c> and <c>abort()</c> functions.
+    /// request serialized by Fetch.js, which <paramref name="signal"/> aborts, and returns an object with the <c>isActivated()</c> function.
     /// </summary>
-    private TValue FetchLater(TValue serialized, TValue activateAfterValue)
+    private TValue FetchLater(TValue serialized, TValue activateAfterValue, AbortSignal signal)
     {
         var adapter = Adapter;
         if (Window is not { } window || !window.Document.IsFullyActive)
@@ -239,19 +239,15 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         var activated = false;
         double? activateAfter = adapter.IsNull(activateAfterValue) || adapter.IsUndefined(activateAfterValue) ? null : adapter.ToNumber(activateAfterValue);
         var record = DeferredFetch.Queue(request, document, activateAfter, () => activated = true);
+
+        // "Set deferredRecord's invoke state to "aborted"". The signal does not affect a request that was sent.
+        record.AbortAlgorithm = signal.AddAbortAlgorithm(() =>
+        {
+            record.InvokeState = DeferredFetchInvokeState.Aborted;
+            document.FetchGroup.DeferredFetchRecords.Remove(record);
+        });
         var result = CreateObject();
         SetMember(result, "isActivated", adapter.CreateFunction("isActivated", 0, (_, _) => adapter.FromBoolean(activated)));
-        SetMember(result, "abort", adapter.CreateFunction("abort", 0, (_, _) =>
-        {
-            // "Set deferredRecord's invoke state to "aborted"": a request that was sent is not affected
-            if (record.InvokeState == DeferredFetchInvokeState.Pending)
-            {
-                record.InvokeState = DeferredFetchInvokeState.Aborted;
-                document.FetchGroup.DeferredFetchRecords.Remove(record);
-            }
-
-            return adapter.Undefined;
-        }));
         return result;
     }
 

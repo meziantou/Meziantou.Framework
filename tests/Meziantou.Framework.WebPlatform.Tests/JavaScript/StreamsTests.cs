@@ -143,6 +143,54 @@ public sealed class StreamsTests : IDisposable
     }
 
     [Fact]
+    public void TextEncoderStream_SurrogatesAtTheBoundariesOfTheChunks()
+    {
+        var result = Run("""
+            async () => {
+              const encode = async chunks => {
+                const stream = new TextEncoderStream();
+                const writer = stream.writable.getWriter();
+                for (const chunk of chunks) writer.write(chunk).catch(() => {});
+                writer.close().catch(() => {});
+                const output = [];
+                for await (const chunk of stream.readable) output.push(Array.from(chunk, b => b.toString(16)).join(' '));
+                return output.join('|');
+              };
+              return [
+                await encode(['\uD83D', '\uDE00']),
+                await encode(['a\uD83D', '', '\uDE00b']),
+                await encode(['\uD83D', 'b']),
+                await encode(['\uD83D', '\uD83D', '\uDE00']),
+                await encode(['\uDE00', 'a\uD83D']),
+                await encode(['', undefined, 1]),
+              ].join(' / ');
+            }
+            """);
+
+        Assert.Equal("f0 9f 98 80 / 61|f0 9f 98 80 62 / ef bf bd 62 / ef bf bd|f0 9f 98 80 / ef bf bd|61|ef bf bd / 75 6e 64 65 66 69 6e 65 64|31", result);
+    }
+
+    [Fact]
+    public void TextEncoderStream_LargeChunk_IsEncodedInNativeCode()
+    {
+        var result = CpuTimeBudget.Run("Encoding a chunk of 8,000,000 characters", TimeSpan.FromSeconds(3), () =>
+        {
+            return Run("""
+                async () => {
+                  const stream = new TextEncoderStream();
+                  const writer = stream.writable.getWriter();
+                  writer.write('a'.repeat(8000000)).catch(() => {});
+                  writer.close().catch(() => {});
+                  let length = 0;
+                  for await (const chunk of stream.readable) length += chunk.length;
+                  return length;
+                }
+                """);
+        });
+        Assert.Equal("8000000", result);
+    }
+
+    [Fact]
     public void CompressionStream_RoundTrip()
     {
         var result = Run("""
@@ -212,6 +260,38 @@ public sealed class StreamsTests : IDisposable
             """);
 
         Assert.Equal("rejected stop", result);
+    }
+
+    [Fact]
+    public void PipeTo_CompletedPipes_AreNotKeptByTheSignal()
+    {
+        var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = _engine, UnhandledScriptError = (_, error) => _errors.Add(error) });
+        var document = context.Navigate("https://example.com/", _ => """
+            <script>
+              const controller = new AbortController();
+              const references = [];
+              (async () => {
+                const signal = controller.signal;
+                for (let i = 0; i < 30; i++) {
+                  const destination = new WritableStream();
+                  references.push(new WeakRef(destination));
+                  await ReadableStream.from(['a']).pipeTo(destination, { signal });
+                  const errored = new WritableStream();
+                  references.push(new WeakRef(errored));
+                  await new ReadableStream({ start(c) { c.error('e'); } }).pipeTo(errored, { signal }).catch(() => {});
+                }
+                document.title = 'done';
+              })();
+            </script>
+            """);
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal("done", document.Title);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        TestScriptEngines.Evaluate(_engine, document.DefaultView!, "document.title = references.filter(r => r.deref() !== undefined).length <= 4; controller.abort()");
+        Assert.Equal("true", document.Title);
+        Assert.Empty(_errors);
     }
 
     [Fact]

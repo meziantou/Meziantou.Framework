@@ -18,11 +18,11 @@
   // object before this script is evaluated
   const {
     apply, ownKeys, ObjectCreate, ObjectPrototype, defineProperty, getOwnPropertyDescriptor, getPrototypeOf, MathMin, MathMax, MathTrunc,
-    NumberIsNaN, DateNow, TypeError_, RangeError_, Promise_, promiseThen, promiseReject: promiseRejectFunction, weakMapGet, weakMapSet,
+    NumberIsNaN, DateNow, TypeError_, RangeError_, Promise_, promiseThen, promiseReject: promiseRejectFunction, promiseWithResolvers, weakMapGet, weakMapSet,
     Set_, SymbolAsyncIterator, SymbolIterator, SymbolToStringTag, ArrayBuffer_, arrayBufferSlice, arrayBufferByteLength,
     arrayBufferDetached, arrayBufferResizable, arrayBufferTransfer, Uint8Array_, DataView_, typedArrayPrototype, typedArrayName,
     typedArrayBuffer, typedArrayByteOffset, typedArrayByteLength, typedArrayLength, typedArraySet, dataViewBuffer, dataViewByteOffset,
-    dataViewByteLength, typedArrayConstructors, stringCharCodeAt: StringPrototypeCharCodeAt,
+    dataViewByteLength, typedArrayConstructors, stringCharCodeAt: StringPrototypeCharCodeAt, stringSlice,
   } = hooks.intrinsics;
   const getter = (o, k) => getOwnPropertyDescriptor(o, k).get;
   // %SharedArrayBuffer% (the global object has no SharedArrayBuffer property when the agent cluster is not cross-origin isolated)
@@ -123,25 +123,21 @@
 
   // A promise with its resolving functions and its state
   function newPromise() {
-    const deferred = ObjectCreate(null);
+    const deferred = apply(promiseWithResolvers, Promise_, []);
     deferred.state = 'pending';
-    deferred.promise = new Promise_((resolve, reject) => {
-      deferred.resolveFunction = resolve;
-      deferred.rejectFunction = reject;
-    });
     return deferred;
   }
 
   function resolvePromise(deferred, value) {
     if (deferred.state !== 'pending') return;
     deferred.state = 'fulfilled';
-    deferred.resolveFunction(value);
+    deferred.resolve(value);
   }
 
   function rejectPromise(deferred, reason) {
     if (deferred.state !== 'pending') return;
     deferred.state = 'rejected';
-    deferred.rejectFunction(reason);
+    deferred.reject(reason);
   }
 
   function resolvedDeferred(value) {
@@ -3114,32 +3110,19 @@
       const transform = createObject(record.realm, 'TransformStream');
       setUpTransformStream(transform, (chunk) => {
         // https://encoding.spec.whatwg.org/#encode-and-enqueue-a-chunk
-        const input = convertDOMString(chunk);
-        const bytes = [];
-        for (let i = 0; i < input.length; i++) {
-          let codePoint = input.charCodeAt(i);
-          if (record.leadingSurrogate !== null) {
-            const leading = record.leadingSurrogate;
-            record.leadingSurrogate = null;
-            if (codePoint >= 0xDC00 && codePoint <= 0xDFFF) {
-              codePoint = 0x10000 + ((leading - 0xD800) << 10) + (codePoint - 0xDC00);
-              appendUtf8(bytes, codePoint);
-              continue;
-            }
+        let input = convertDOMString(chunk);
+        if (input === '') return;
 
-            appendUtf8(bytes, 0xFFFD);
-          }
-
-          if (codePoint >= 0xD800 && codePoint <= 0xDBFF) {
-            record.leadingSurrogate = codePoint;
-            continue;
-          }
-
-          if (codePoint >= 0xDC00 && codePoint <= 0xDFFF) codePoint = 0xFFFD;
-          appendUtf8(bytes, codePoint);
+        // A leading surrogate at the end of the chunk is kept for the next chunk, which may start with its trailing surrogate
+        if (record.leadingSurrogate !== null) input = record.leadingSurrogate + input;
+        record.leadingSurrogate = null;
+        const last = apply(StringPrototypeCharCodeAt, input, [input.length - 1]);
+        if (last >= 0xD800 && last <= 0xDBFF) {
+          record.leadingSurrogate = input[input.length - 1];
+          input = apply(stringSlice, input, [0, -1]);
         }
 
-        if (bytes.length > 0) transformStreamDefaultControllerEnqueue(transform.controller, new Uint8Array_(bytes));
+        if (input !== '') transformStreamDefaultControllerEnqueue(transform.controller, hooks.utf8Encode(input));
       }, () => {
         // https://encoding.spec.whatwg.org/#encode-and-flush
         if (record.leadingSurrogate !== null) transformStreamDefaultControllerEnqueue(transform.controller, new Uint8Array_([0xEF, 0xBF, 0xBD]));
@@ -3158,24 +3141,6 @@
   }
 
   defineInterface(TextEncoderStream, 'TextEncoderStream');
-
-  function appendUtf8(bytes, codePoint) {
-    if (codePoint < 0x80) {
-      bytes[bytes.length] = codePoint;
-    } else if (codePoint < 0x800) {
-      bytes[bytes.length] = 0xC0 | (codePoint >> 6);
-      bytes[bytes.length] = 0x80 | (codePoint & 0x3F);
-    } else if (codePoint < 0x10000) {
-      bytes[bytes.length] = 0xE0 | (codePoint >> 12);
-      bytes[bytes.length] = 0x80 | ((codePoint >> 6) & 0x3F);
-      bytes[bytes.length] = 0x80 | (codePoint & 0x3F);
-    } else {
-      bytes[bytes.length] = 0xF0 | (codePoint >> 18);
-      bytes[bytes.length] = 0x80 | ((codePoint >> 12) & 0x3F);
-      bytes[bytes.length] = 0x80 | ((codePoint >> 6) & 0x3F);
-      bytes[bytes.length] = 0x80 | (codePoint & 0x3F);
-    }
-  }
 
   // ------------------------------------------------------------------------------------------------------------------
   // CompressionStream and DecompressionStream (https://compression.spec.whatwg.org/): the compression contexts are
@@ -3671,6 +3636,44 @@
   // The Fetch Standard (Fetch.js): the bodies of the requests and of the responses
   // ------------------------------------------------------------------------------------------------------------------
 
+  // Reads the chunks of a stream until onChunk returns false or throws. The chunk steps of a queued chunk run synchronously: they
+  // continue the loop that made the read request instead of calling it, so the number of queued chunks is not limited by the
+  // call stack. Returns the function that continues the reading. The exceptions of onChunk are given to onError, and
+  // cancel the stream.
+  function readContinuously(reader, onChunk, onEnd, onError) {
+    let isReading = false;
+    let hasRead = false;
+    const readRequest = {
+      chunk(chunk) {
+        try {
+          if (onChunk(chunk) === false) return;
+        } catch (e) {
+          onError(e);
+          setPromiseIsHandledToTrue(readableStreamReaderGenericCancel(reader, e));
+          return;
+        }
+
+        if (isReading) hasRead = true;
+        else read();
+      },
+      close: onEnd,
+      error: onError,
+    };
+    const read = () => {
+      isReading = true;
+      do {
+        hasRead = false;
+        readableStreamDefaultReaderRead(reader, readRequest);
+      } while (hasRead);
+      isReading = false;
+    };
+    return read;
+  }
+
+  function checkByteChunk(chunk) {
+    if (getViewKind(chunk) !== 'Uint8Array') throw new TypeError_('The chunk is not a Uint8Array');
+  }
+
   // https://streams.spec.whatwg.org/#readablestream-read-all-bytes: the chunks must be Uint8Array objects. The steps are
   // callbacks (a promise resolved with the bytes would look up their 'then' property)
   function readAllBytes(stream, successSteps, failureSteps) {
@@ -3681,34 +3684,27 @@
     // The buffers of the chunks of a byte stream were transferred by its controller: the page cannot change them. The chunks
     // of the other streams are objects of the page.
     const areChunksOwned = stream.controller.kind === 'ReadableByteStreamController';
-    const readLoop = () => {
-      readableStreamDefaultReaderRead(reader, {
-        chunk(chunk) {
-          if (getViewKind(chunk) !== 'Uint8Array') {
-            const error = new TypeError_('The chunk is not a Uint8Array');
-            failureSteps(error);
-            setPromiseIsHandledToTrue(readableStreamReaderGenericCancel(reader, error));
-            return;
-          }
+    readContinuously(reader, (chunk) => {
+      checkByteChunk(chunk);
+      const bytes = areChunksOwned ? chunk : cloneAsUint8Array(chunk);
+      chunks[chunks.length] = bytes;
+      length += apply(typedArrayByteLength, bytes, []);
+    }, () => {
+      let bytes;
+      try {
+        bytes = new Uint8Array_(length);
+        let offset = 0;
+        for (let i = 0; i < chunks.length; i++) {
+          apply(typedArraySet, bytes, [chunks[i], offset]);
+          offset += apply(typedArrayByteLength, chunks[i], []);
+        }
+      } catch (e) {
+        failureSteps(e);
+        return;
+      }
 
-          chunks[chunks.length] = areChunksOwned ? chunk : cloneAsUint8Array(chunk);
-          length += apply(typedArrayByteLength, chunk, []);
-          readLoop();
-        },
-        close() {
-          const bytes = new Uint8Array_(length);
-          let offset = 0;
-          for (const chunk of chunks) {
-            apply(typedArraySet, bytes, [chunk, offset]);
-            offset += apply(typedArrayByteLength, chunk, []);
-          }
-
-          successSteps(bytes);
-        },
-        error(e) { failureSteps(e); },
-      });
-    };
-    readLoop();
+      successSteps(bytes);
+    }, failureSteps)();
   }
 
   // https://streams.spec.whatwg.org/#readablestream-error
@@ -3751,33 +3747,22 @@
     const reader = acquireReadableStreamDefaultReader(stream);
     let canceled = false;
     let paused = false;
-    const readLoop = () => {
-      readableStreamDefaultReaderRead(reader, {
-        chunk(chunk) {
-          if (canceled) return;
-          if (getViewKind(chunk) !== 'Uint8Array') {
-            const error = new TypeError_('The chunk is not a Uint8Array');
-            canceled = true;
-            if (onInvalidChunk !== undefined) {
-              onInvalidChunk();
-            } else {
-              onError(error);
-            }
-            setPromiseIsHandledToTrue(readableStreamReaderGenericCancel(reader, error));
-            return;
-          }
-
-          if (onChunk(cloneAsUint8Array(chunk)) === false) {
-            paused = true;
-          } else {
-            readLoop();
-          }
-        },
-        close() { if (!canceled) onEnd(); },
-        error(e) { if (!canceled) onError(e); },
-      });
-    };
-    readLoop();
+    let invalidChunk = false;
+    const read = readContinuously(reader, (chunk) => {
+      if (canceled) return false;
+      if (getViewKind(chunk) !== 'Uint8Array') invalidChunk = true;
+      checkByteChunk(chunk);
+      paused = onChunk(cloneAsUint8Array(chunk)) === false;
+      return !paused;
+    }, () => {
+      if (!canceled) onEnd();
+    }, (e) => {
+      if (canceled) return;
+      canceled = true;
+      if (invalidChunk && onInvalidChunk !== undefined) onInvalidChunk();
+      else onError(e);
+    });
+    read();
     const reading = ObjectCreate(null);
     reading.cancel = () => {
       if (canceled) return;
@@ -3787,7 +3772,7 @@
     reading.resume = () => {
       if (canceled || !paused) return;
       paused = false;
-      readLoop();
+      read();
     };
     return reading;
   };

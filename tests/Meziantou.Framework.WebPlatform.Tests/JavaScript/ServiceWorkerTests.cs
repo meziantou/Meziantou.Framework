@@ -749,6 +749,36 @@ public sealed class ServiceWorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task FetchEvent_StreamedBody_ManyQueuedChunksAndErrors()
+    {
+        AddScript("https://example.com/dir/sw.js", """
+            self.addEventListener('activate', e => e.waitUntil(clients.claim()));
+            self.addEventListener('fetch', e => {
+              const url = new URL(e.request.url);
+              if (url.pathname.endsWith('/chunks')) {
+                e.respondWith(new Response(new ReadableStream({ start(c) { for (let i = 0; i < 20000; i++) c.enqueue(new Uint8Array([49])); c.close(); } })));
+              } else if (url.pathname.endsWith('/error')) {
+                e.respondWith(new Response(new ReadableStream({ start(c) { for (let i = 0; i < 20000; i++) c.enqueue(new Uint8Array([49])); }, pull() { throw new Error('pull'); } })));
+              } else if (url.pathname.endsWith('/invalid')) {
+                e.respondWith(new Response(new ReadableStream({ start(c) { c.enqueue('a'); } })));
+              }
+            });
+            """);
+        var document = Load("""
+            <script>
+              navigator.serviceWorker.oncontrollerchange = async () => {
+                const results = [];
+                for (const url of ['chunks', 'error', 'invalid']) results.push(await fetch(url).then(r => r.text()).then(text => text.length, e => e.name));
+                document.title = results.join();
+              };
+              navigator.serviceWorker.register('sw.js');
+            </script>
+            """);
+
+        Assert.Equal("20000,TypeError,TypeError", await WaitForTitleAsync(document));
+    }
+
+    [Fact]
     public async Task Claim_ControlsTheExistingClients()
     {
         AddScript("https://example.com/dir/sw.js", "self.addEventListener('activate', e => e.waitUntil(clients.claim()));");

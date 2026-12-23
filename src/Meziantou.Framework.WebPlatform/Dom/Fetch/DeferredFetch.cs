@@ -26,6 +26,9 @@ internal sealed class DeferredFetchRecord(FetchRequest request, Action notifyInv
 
     /// <summary>The total request length (https://fetch.spec.whatwg.org/#total-request-length), computed when the record is created.</summary>
     public long TotalRequestLength { get; init; }
+
+    /// <summary>The algorithm of the signal of the request that aborts the pending record, removed once the request is sent.</summary>
+    public AbortSignal.AbortAlgorithm? AbortAlgorithm { get; set; }
 }
 
 /// <summary>
@@ -283,6 +286,7 @@ internal static class DeferredFetch
             return;
 
         record.InvokeState = DeferredFetchInvokeState.Sent;
+        record.AbortAlgorithm?.Remove();
         client.FetchGroup.DeferredFetchRecords.Remove(record);
 
         // The request is a record of the fetch group until it is done, as the other keepalive requests

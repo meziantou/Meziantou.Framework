@@ -16,10 +16,10 @@
   // The intrinsics of the realm, read when the realm was created (Intrinsics.js): the page may have patched the global
   // object before this script is evaluated
   const {
-    apply, ObjectCreate, defineProperty, getOwnPropertyDescriptor, ownKeys, MathFloor, TypeError_, RangeError_, Promise_, promiseReject,
+    apply, ObjectCreate, defineProperty, getOwnPropertyDescriptor, ownKeys, MathFloor, TypeError_, RangeError_, Promise_, promiseReject, promiseWithResolvers,
     WeakRef_, weakRefDeref, weakMapGet, weakMapSet, SymbolToStringTag, arrayBufferSlice, Uint8Array_, typedArrayName, typedArrayBuffer,
     typedArrayByteOffset, typedArrayByteLength, typedArraySet, dataViewBuffer, dataViewByteOffset, dataViewByteLength,
-    arrayBufferByteLength, arrayBufferResizable, JSONParse, JSONStringify, StringFromCharCode, RegExpTest,
+    arrayBufferByteLength, arrayBufferResizable, JSONParse, JSONStringify, stringToWellFormed, RegExpTest,
   } = hooks.intrinsics;
   const getter = (o, k) => getOwnPropertyDescriptor(o, k).get;
   // %SharedArrayBuffer% (the global object has no SharedArrayBuffer property when the agent cluster is not cross-origin isolated)
@@ -78,14 +78,8 @@
   const promiseResolvedWith = (value) => new Promise_((resolve) => resolve(value));
   const promiseRejectedWith = (reason) => apply(promiseReject, Promise_, [reason]);
 
-  function newPromise() {
-    const deferred = ObjectCreate(null);
-    deferred.promise = new Promise_((resolve, reject) => {
-      deferred.resolve = resolve;
-      deferred.reject = reject;
-    });
-    return deferred;
-  }
+  // A new promise with its resolving functions: { promise, resolve, reject }
+  const newPromise = () => apply(promiseWithResolvers, Promise_, []);
 
   // Makes the members of a class follow WebIDL: the operations and the attributes are enumerable, and the class has a @@toStringTag
   function defineInterface(constructor, name, lengths) {
@@ -120,25 +114,7 @@
 
   const convertDOMString = (value) => `${value}`;
 
-  function convertUSVString(value) {
-    const string = `${value}`;
-    let result = '';
-    for (let i = 0; i < string.length; i++) {
-      const c = string.charCodeAt(i);
-      if (c >= 0xD800 && c <= 0xDBFF && i + 1 < string.length) {
-        const d = string.charCodeAt(i + 1);
-        if (d >= 0xDC00 && d <= 0xDFFF) {
-          result += string[i] + string[i + 1];
-          i++;
-          continue;
-        }
-      }
-
-      result += c >= 0xD800 && c <= 0xDFFF ? StringFromCharCode(0xFFFD) : string[i];
-    }
-
-    return result;
-  }
+  const convertUSVString = (value) => apply(stringToWellFormed, `${value}`, []);
 
   function convertByteString(value, context) {
     const string = `${value}`;
@@ -257,7 +233,7 @@
   // A body: its stream (the record of a ReadableStream), its source (the bytes, or null for a stream) and its length. The
   // stream of a body whose source is bytes is null until something needs it (see getBodyStream): most of the bodies are read
   // by json(), text()... without their stream, which costs more than a small body. Meanwhile, used is the state of the stream:
-  // whether it is disturbed and locked. failRead is the function that fails the reading of the bytes in progress (see readBytes).
+  // whether it is disturbed and locked. failRead is the function that fails the reading of the bytes in progress (see readBytes), called by a task.
   // endSteps are called once, when the body is entirely read, canceled or errored (see onBodyEnd).
   function createBody(stream, source, length) {
     const body = ObjectCreate(null);
@@ -316,23 +292,31 @@
     }
   }
 
-  // Reads all the bytes of a body that is not unusable, which is then used: calls onBytes(bytes, isOwned) or onError(error).
+  // Reads all the bytes of a body that is not unusable, which is then used: a task calls onBytes(bytes, isOwned, state) or onError(error).
   // isOwned is false when the bytes are the source of the body, which must not be changed nor given to the page.
-  function readBytes(body, onBytes, onError) {
+  function readBytes(body, onBytes, onError, state) {
     if (body.stream !== null) {
-      streams.readAllBytes(body.stream, (bytes) => onBytes(bytes, true), onError);
+      streams.readAllBytes(body.stream, (bytes) => hooks.queueTask(() => onBytes(bytes, true, state)), (e) => hooks.queueTask(() => onError(e)));
       return;
     }
 
     // As with the stream, the bytes are read once the running script ends: the body may be errored before (an aborted fetch)
     body.used = true;
     body.failRead = onError;
-    streams.queueMicrotask(() => {
+    let isRead = false;
+    const continueReading = () => {
+      if (isRead) {
+        onBytes(body.source, false, state);
+        return;
+      }
+
       if (body.failRead === null) return;
       body.failRead = null;
+      isRead = true;
       endBody(body);
-      onBytes(body.source, false);
-    });
+      hooks.queueTask(continueReading);
+    };
+    streams.queueMicrotask(continueReading);
   }
 
   // Errors the stream of a body, unless it is entirely read
@@ -343,7 +327,7 @@
     if (streams.isReadable(stream)) streams.error(stream, error);
     if (failRead !== null) {
       body.failRead = null;
-      failRead(error);
+      hooks.queueTask(() => failRead(error));
     }
   }
 
@@ -359,6 +343,7 @@
     });
   }, () => reader.cancel()), null, null);
 
+  // The lone surrogates are replaced with U+FFFD
   const utf8Encode = (string) => hooks.utf8Encode(string);
 
   // The kind of an ArrayBufferView: the name of the typed array, 'DataView', or undefined
@@ -414,6 +399,9 @@
 
   // https://fetch.spec.whatwg.org/#concept-bodyinit-extract: returns [body, type]
   function extractBody(object, keepalive) {
+    // The checks below are only for the objects
+    if (!isObject(object)) return [bodyFromBytes(utf8Encode(`${object}`)), 'text/plain;charset=UTF-8'];
+
     if (streams.getStream(object) !== undefined) {
       const stream = streams.getStream(object);
       if (keepalive) throw new TypeError_('A keepalive request cannot have a stream body');
@@ -436,7 +424,7 @@
 
     if (hooks.isURLSearchParams(object)) return [bodyFromBytes(utf8Encode(apply(urlSearchParamsToString, object, []))), 'application/x-www-form-urlencoded;charset=UTF-8'];
 
-    return [bodyFromBytes(utf8Encode(convertUSVString(object))), 'text/plain;charset=UTF-8'];
+    return [bodyFromBytes(utf8Encode(`${object}`)), 'text/plain;charset=UTF-8'];
   }
 
   // https://fetch.spec.whatwg.org/#concept-body-clone
@@ -453,37 +441,50 @@
   // https://fetch.spec.whatwg.org/#body-unusable
   const isUnusable = (record) => record.body !== null && isBodyUnusable(record.body);
 
-  // https://fetch.spec.whatwg.org/#concept-body-consume-body: the bytes are processed by a task (https://fetch.spec.whatwg.org/#body-fully-read)
+  // https://fetch.spec.whatwg.org/#concept-body-consume-body: the bytes are processed by a task (https://fetch.spec.whatwg.org/#body-fully-read).
+  // convert(record, bytes, isOwned) returns the value of the promise.
   function consumeBody(record, convert) {
+    const body = record.body;
+
     // A body whose stream is errored (e.g. an aborted fetch) is rejected with the error, even when it is locked
-    if (record.body !== null && record.body.stream !== null && streams.isErrored(record.body.stream)) return record.realm.promiseRejectedWith(streams.storedError(record.body.stream));
+    if (body !== null && body.stream !== null && streams.isErrored(body.stream)) return record.realm.promiseRejectedWith(streams.storedError(body.stream));
     if (isUnusable(record)) return record.realm.promiseRejectedWith(new TypeError_('The body has already been consumed'));
     const deferred = record.realm.newPromise();
-    const success = (bytes, isOwned) => {
-      let value;
-      try {
-        value = convert(bytes, isOwned);
-      } catch (e) {
-        deferred.reject(e);
-        return;
-      }
-
-      deferred.resolve(value);
-    };
-
-    if (record.body === null) {
-      success(new Uint8Array_(0), true);
+    deferred.record = record;
+    deferred.convert = convert;
+    if (body === null) {
+      resolveWithBody(new Uint8Array_(0), true, deferred);
       return deferred.promise;
     }
 
     try {
-      readBytes(record.body, (bytes, isOwned) => hooks.queueTask(() => success(bytes, isOwned)), (e) => hooks.queueTask(() => deferred.reject(e)));
+      readBytes(body, resolveWithBody, deferred.reject, deferred);
     } catch (e) {
       deferred.reject(e);
     }
 
     return deferred.promise;
   }
+
+  function resolveWithBody(bytes, isOwned, deferred) {
+    let value;
+    try {
+      const convert = deferred.convert;
+      value = convert(deferred.record, bytes, isOwned);
+    } catch (e) {
+      deferred.reject(e);
+      return;
+    }
+
+    deferred.resolve(value);
+  }
+
+  const convertToArrayBuffer = (record, bytes, isOwned) => record.realm.toArrayBuffer(bytes, isOwned && record.realm === realm);
+  const convertToBlob = (record, bytes) => record.realm.hooks.createBlob(bytes, hooks.extractMimeType(record.headers) ?? '');
+  const convertToUint8Array = (record, bytes, isOwned) => record.realm.toUint8Array(bytes, isOwned && record.realm === realm);
+  const convertToFormData = (record, bytes) => record.realm.hooks.parseFormData(bytes, hooks.extractMimeType(record.headers));
+  const convertToJson = (record, bytes) => JSONParse(utf8Decode(bytes));
+  const convertToText = (record, bytes) => utf8Decode(bytes);
 
   // The bytes in an ArrayBuffer of this realm: the buffer of the bytes when they are owned (nothing else uses them) and fill
   // it, otherwise a copy (the bytes may come from another realm, whose ArrayBuffer would be the species constructor of a slice)
@@ -514,48 +515,42 @@
       },
       arrayBuffer() {
         try {
-          const record = thisRecord(this, kind);
-          return consumeBody(record, (bytes, isOwned) => record.realm.toArrayBuffer(bytes, isOwned && record.realm === realm));
+          return consumeBody(thisRecord(this, kind), convertToArrayBuffer);
         } catch (e) {
           return promiseRejectedWith(e);
         }
       },
       blob() {
         try {
-          const record = thisRecord(this, kind);
-          return consumeBody(record, (bytes) => record.realm.hooks.createBlob(bytes, hooks.extractMimeType(record.headers) ?? ''));
+          return consumeBody(thisRecord(this, kind), convertToBlob);
         } catch (e) {
           return promiseRejectedWith(e);
         }
       },
       bytes() {
         try {
-          const record = thisRecord(this, kind);
-          return consumeBody(record, (bytes, isOwned) => record.realm.toUint8Array(bytes, isOwned && record.realm === realm));
+          return consumeBody(thisRecord(this, kind), convertToUint8Array);
         } catch (e) {
           return promiseRejectedWith(e);
         }
       },
       formData() {
         try {
-          const record = thisRecord(this, kind);
-          return consumeBody(record, (bytes) => record.realm.hooks.parseFormData(bytes, hooks.extractMimeType(record.headers)));
+          return consumeBody(thisRecord(this, kind), convertToFormData);
         } catch (e) {
           return promiseRejectedWith(e);
         }
       },
       json() {
         try {
-          const record = thisRecord(this, kind);
-          return consumeBody(record, (bytes) => JSONParse(utf8Decode(bytes)));
+          return consumeBody(thisRecord(this, kind), convertToJson);
         } catch (e) {
           return promiseRejectedWith(e);
         }
       },
       text() {
         try {
-          const record = thisRecord(this, kind);
-          return consumeBody(record, (bytes) => utf8Decode(bytes));
+          return consumeBody(thisRecord(this, kind), convertToText);
         } catch (e) {
           return promiseRejectedWith(e);
         }
@@ -1252,8 +1247,7 @@
     // body is a ReadableStream object cannot be deferred. The other checks (the document, the URL, the quota) are done by
     // the library, which queues the deferred fetch.
     if (request.body !== null && request.body.source === null) throw new TypeError_('A request whose body is a stream cannot be deferred');
-    const deferredFetch = hooks.fetchLater(serializeRequestForFetch(requestRecord, request.body === null ? null : request.body.source), activateAfter);
-    hooks.addAbortAlgorithm(signal, () => deferredFetch.abort());
+    const deferredFetch = hooks.fetchLater(serializeRequestForFetch(requestRecord, request.body === null ? null : request.body.source), activateAfter, signal);
     const result = ObjectCreate(FetchLaterResult.prototype);
     createRecord(result, 'FetchLaterResult').deferredFetch = deferredFetch;
     return result;
@@ -1365,7 +1359,7 @@
       return;
     }
 
-    readBytes(record.body, (bytes) => hooks.queueTask(() => onBytes(bytes)), (e) => hooks.queueTask(() => onError(e)));
+    readBytes(record.body, (bytes) => onBytes(bytes), onError, undefined);
   };
 
   cacheSupport.fetch = (requestObject) => apply(fetch, undefined, [requestObject]);

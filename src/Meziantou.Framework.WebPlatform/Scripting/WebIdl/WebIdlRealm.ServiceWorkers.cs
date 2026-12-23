@@ -136,12 +136,26 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IServiceWorkerFetchO
             return adapter.Undefined;
         });
 
-        Adapter.RunInRealm(EngineRealm, () =>
+        // The client that received the response must see the end of its body: when the reading cannot start or is stopped (e.g. the
+        // script exceeded a limit in a pull algorithm of the page), the body fails
+        var started = false;
+        try
         {
-            var result = Adapter.Call(Adapter.Get(CacheSupport, Key("readFetchEventResponseStreamed")), Adapter.Undefined, [(TValue)value, onStreamedResponse, onChunk, onEnd, onError]);
-            reading = Adapter.IsObject(result) ? result : null;
-            return Adapter.Undefined;
-        });
+            Adapter.RunInRealm(EngineRealm, () =>
+            {
+                var result = Adapter.Call(Adapter.Get(CacheSupport, Key("readFetchEventResponseStreamed")), Adapter.Undefined, [(TValue)value, onStreamedResponse, onChunk, onEnd, onError]);
+                reading = Adapter.IsObject(result) ? result : null;
+                return Adapter.Undefined;
+            });
+            started = true;
+        }
+        finally
+        {
+            if (!started)
+            {
+                body.Fail(new IOException("The body of the response of the service worker cannot be read"));
+            }
+        }
     }
 
     /// <summary>

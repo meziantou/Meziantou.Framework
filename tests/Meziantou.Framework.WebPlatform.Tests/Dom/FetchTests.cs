@@ -1287,6 +1287,76 @@ public sealed class FetchTests : IDisposable
         Assert.Equal("AbortError|AbortError|data|TypeError", document.Title);
     }
 
+    [Theory]
+    [InlineData("undefined")]
+    [InlineData("'bytes'")]
+    public void Body_ManyQueuedChunks_AreRead(string type)
+    {
+        var document = Load($$"""
+            <script>
+              (async () => {
+                const count = 20000;
+                const create = () => new Response(new ReadableStream({ type: {{type}}, start(c) { for (let i = 0; i < count; i++) c.enqueue(new Uint8Array([49])); c.close(); } }));
+                const results = [];
+                results.push((await create().bytes()).length, (await create().text()).length, await create().json() === Infinity, (await create().arrayBuffer()).byteLength, (await create().blob()).size);
+                const response = create();
+                const clone = response.clone();
+                results.push(...(await Promise.all([response.text(), clone.text()])).map(text => text.length));
+
+                // A pull algorithm that enqueues synchronously, and a chunk that is not a Uint8Array after many chunks
+                let pulls = 0;
+                results.push((await new Response(new ReadableStream({ type: {{type}}, pull(c) { c.enqueue(new Uint8Array([49])); if (++pulls === 2000) c.close(); } })).text()).length);
+                let reason;
+                const invalid = new ReadableStream({ start(c) { for (let i = 0; i < count; i++) c.enqueue(new Uint8Array([49])); c.enqueue('a'); }, cancel(r) { reason = r; } });
+                results.push(await new Response(invalid).text().catch(e => e.name + (e === reason)));
+                document.title = results.join();
+              })().catch(e => document.title = e);
+            </script>
+            """);
+
+        Assert.Equal("20000,20000,true,20000,20000,20000,20000,2000,TypeErrortrue", document.Title);
+    }
+
+    [Fact]
+    public void Body_LargeString_IsEncodedInNativeCode()
+    {
+        var document = CpuTimeBudget.Run("Creating bodies of 20 MB of text", TimeSpan.FromSeconds(5), () =>
+        {
+            return Load("""
+                <script>
+                  (async () => {
+                    const text = 'a\u00E9'.repeat(5000000);
+                    const lengths = [(await new Response(text).arrayBuffer()).byteLength, (await new Request('/', { method: 'POST', body: text }).arrayBuffer()).byteLength];
+                    document.title = lengths.join();
+                  })().catch(e => document.title = e);
+                </script>
+                """);
+        });
+        Assert.Equal("15000000,15000000", document.Title);
+    }
+
+    [Fact]
+    public void LoneSurrogates_AreReplaced()
+    {
+        var document = Load("""
+            <script>
+              (async () => {
+                const text = 'a\uD83D\uDE00\uDE00b\uD83D';
+                const bytes = async body => Array.from(new Uint8Array(await body.arrayBuffer()), b => b.toString(16)).join(' ');
+                document.title = [
+                  await bytes(new Response(text)),
+                  await bytes(new Response({ toString: () => text })),
+                  await bytes(new Request('/', { method: 'POST', body: text })) === await bytes(new Response(text)),
+                  new Request('/?\uD83D').url,
+                  Response.redirect('/?\uDE00').headers.get('location'),
+                ].join('|');
+              })().catch(e => document.title = e);
+            </script>
+            """);
+
+        Assert.Equal("61 f0 9f 98 80 ef bf bd 62 ef bf bd|61 f0 9f 98 80 ef bf bd 62 ef bf bd|true|https://example.com/?%EF%BF%BD|https://example.com/?%EF%BF%BD", document.Title);
+    }
+
     [Fact]
     public void Body_ReadingASmallBody_AllocatesLessThanTwiceItsCreation()
     {

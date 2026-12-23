@@ -297,7 +297,7 @@ public sealed class RtcEncodedAudioFrame : IAgentClusterSerializable
 }
 
 /// <summary>An encoded frame that goes through the pipeline (it is immutable: it is given to the threads of the workers).</summary>
-internal sealed record RtcEncodedFramePacket(RtcEncodedMediaLink Link, byte[] Data, EncodedVideoChunkType Type, long Timestamp, ulong? Duration, RtcEncodedVideoFrameMetadata? VideoMetadata, RtcEncodedAudioFrameMetadata? AudioMetadata)
+internal sealed record RtcEncodedFramePacket(IRtcFrameTransformClient Client, byte[] Data, EncodedVideoChunkType Type, long Timestamp, ulong? Duration, RtcEncodedVideoFrameMetadata? VideoMetadata, RtcEncodedAudioFrameMetadata? AudioMetadata, (uint SampleRate, uint Channels) AudioFormat)
 {
     public uint RtpTimestamp => (VideoMetadata?.RtpTimestamp ?? AudioMetadata?.RtpTimestamp).GetValueOrDefault();
 

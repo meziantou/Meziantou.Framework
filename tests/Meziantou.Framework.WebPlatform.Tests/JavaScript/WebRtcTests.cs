@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.JavaScript;
 using Meziantou.Framework.WebPlatform.Media;
@@ -702,6 +703,277 @@ public sealed class WebRtcTests : IDisposable
             """, new FakeTimeProvider(), step: TimeSpan.FromMilliseconds(20));
 
         Assert.Equal("0.5 4 2 255 0 0 255, 0 4 2 0 0 0 255, 0.5 4 2 255 0 0 255", result);
+    }
+
+    /// <summary>Two pages in two browsing contexts, each one with its script engine and its event loop. They exchange the messages of <c>send()</c> through the host.</summary>
+    private sealed class PagePair : IDisposable
+    {
+        private const string SignalingScript = """
+            const send = message => console.log(JSON.stringify(message));
+            const receive = handler => addEventListener('signal', e => handler(JSON.parse(e.detail)));
+            function signal(pc, round) {
+              pc.onicecandidate = e => send({ round, candidate: e.candidate });
+              return async message => {
+                if (message.round !== round) return;
+                if (message.description) {
+                  await pc.setRemoteDescription(message.description);
+                  if (message.description.type !== 'offer') return;
+                  await pc.setLocalDescription();
+                  send({ round, description: pc.localDescription });
+                } else if (message.candidate !== undefined) {
+                  await pc.addIceCandidate(message.candidate);
+                }
+              };
+            }
+            async function call(pc, round) {
+              await pc.setLocalDescription();
+              send({ round, description: pc.localDescription });
+            }
+            const reportErrors = promise => promise.catch(e => document.title = 'error: ' + e.stack);
+            """;
+
+        private readonly ScriptEngine[] _engines = [TestScriptEngines.Create(), TestScriptEngines.Create()];
+        private readonly BrowsingContext[] _contexts = new BrowsingContext[2];
+        private readonly ConcurrentQueue<string> _errors = new();
+
+        public PagePair(TimeProvider timeProvider, string callerScript, string calleeScript)
+        {
+            for (var i = 0; i < 2; i++)
+            {
+                var other = 1 - i;
+                _contexts[i] = new BrowsingContext(new BrowsingContextOptions
+                {
+                    ScriptEngine = _engines[i],
+                    TimeProvider = timeProvider,
+                    MediaCodecs = new TestMediaCodecBackend(),
+                    UnhandledScriptError = (_, error) => _errors.Enqueue(error.Message),
+                    ConsoleMessage = (_, message) => _contexts[other].EventLoop.QueueTask(() => _contexts[other].Document!.DefaultView!.DispatchEvent(new CustomEvent("signal", new CustomEventInit { Detail = message.Text }))),
+                });
+            }
+
+            Callee = _contexts[1].Navigate("https://callee.test/", _ => "<script>" + SignalingScript + calleeScript + "</script>");
+            Caller = _contexts[0].Navigate("https://caller.test/", _ => "<script>" + SignalingScript + callerScript + "</script>");
+        }
+
+        public Document Caller { get; }
+
+        public Document Callee { get; }
+
+        public IEnumerable<string> Errors => _errors;
+
+        /// <summary>Runs the two event loops in turn, on the current thread, until the caller sets its title.</summary>
+        /// <param name="clock">The clock of the pages.</param>
+        /// <param name="useWorkers">Whether the pages wait for workers, which have their own threads.</param>
+        public void RunInTurn(FakeTimeProvider clock, bool useWorkers)
+        {
+            var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+            for (var i = 0; (useWorkers ? stopwatch.Elapsed < TimeSpan.FromSeconds(60) : i < 200) && Caller.Title.Length == 0; i++)
+            {
+                if (useWorkers)
+                {
+                    Thread.Sleep(1);
+                }
+
+                for (var j = 0; j < 5; j++)
+                {
+                    _contexts[0].EventLoop.RunUntilIdle();
+                    _contexts[1].EventLoop.RunUntilIdle();
+                }
+
+                clock.Advance(TimeSpan.FromMilliseconds(20));
+            }
+        }
+
+        /// <summary>Runs each event loop on its own thread until the caller sets its title.</summary>
+        public void RunOnTwoThreads(TimeSpan timeout)
+        {
+            using var stop = new CancellationTokenSource(timeout);
+            var threads = Array.ConvertAll(_contexts, context => new Thread(() =>
+            {
+                try
+                {
+                    using var work = new SemaphoreSlim(0);
+                    context.EventLoop.WorkSignal = () => work.Release();
+                    while (!stop.IsCancellationRequested)
+                    {
+                        context.EventLoop.RunUntilIdle();
+                        if (context == _contexts[0] && Caller.Title.Length > 0)
+                        {
+                            stop.Cancel();
+                        }
+
+                        work.Wait(TimeSpan.FromMilliseconds(20));
+                    }
+
+                    context.EventLoop.WorkSignal = null;
+                }
+                catch (Exception ex)
+                {
+                    _errors.Enqueue(ex.ToString());
+                    stop.Cancel();
+                }
+            }, maxStackSize: 16 * 1024 * 1024));
+
+            foreach (var thread in threads)
+            {
+                thread.Start();
+            }
+
+            foreach (var thread in threads)
+            {
+                thread.Join();
+            }
+        }
+
+        public void Dispose()
+        {
+            for (var i = 0; i < 2; i++)
+            {
+                _contexts[i].Dispose();
+                TestScriptEngines.Dispose(_engines[i]);
+            }
+        }
+    }
+
+    private const string CreateVideoTrackScript = """
+        async function createVideoTrack() {
+          const generator = new VideoTrackGenerator();
+          const pixels = new Uint8Array(4 * 2 * 4);
+          for (let i = 0; i < pixels.length; i++) pixels[i] = i % 4 === 0 || i % 4 === 3 ? 255 : 0;
+          const writer = generator.writable.getWriter();
+          const writeFrame = timestamp => writer.write(new VideoFrame(pixels, { format: 'RGBA', codedWidth: 4, codedHeight: 2, timestamp }));
+          await writeFrame(0);
+          return { track: generator.track, writeFrame };
+        }
+        """;
+
+    [Fact]
+    public void PeerConnection_TwoContextsOnTwoThreads()
+    {
+        const int Rounds = 200;
+        using var pages = new PagePair(TimeProvider.System, CreateVideoTrackScript + $$"""
+            let handler;
+            receive(message => reportErrors(handler(message)));
+            async function run() {
+              const tracks = [];
+              for (let i = 0; i < 8; i++) tracks.push((await createVideoTrack()).track);
+              for (let round = 1; round <= {{Rounds}}; round++) {
+                window.round = round;
+                const pc = new RTCPeerConnection();
+                handler = signal(pc, round);
+                for (const track of tracks) pc.addTrack(track);
+                const channel = pc.createDataChannel('');
+                const done = new Promise(resolve => {
+                  const answers = [];
+                  channel.onmessage = e => {
+                    answers.push(e.data);
+                    if (answers.length === 21) resolve(answers.join());
+                  };
+                });
+                channel.onopen = () => { for (let i = 0; i < 20; i++) channel.send(i); };
+                await call(pc, round);
+                const answers = await done;
+                const expected = [...Array(20).keys()].map(String);
+                if (answers.replace(/,?video,?/, m => m === ',video,' ? ',' : '') !== expected.join()) throw new Error('round ' + round + ': ' + answers);
+                pc.close();
+              }
+              document.title = 'done';
+            }
+            setTimeout(() => reportErrors(run()), 0);
+            """, """
+            let pc, handler;
+            receive(message => {
+              if (message.description?.type === 'offer') {
+                pc?.close();
+                const connection = pc = new RTCPeerConnection();
+                handler = signal(pc, message.round);
+                const channel = new Promise(resolve => pc.ondatachannel = e => {
+                  e.channel.onmessage = m => e.channel.send(m.data);
+                  resolve(e.channel);
+                });
+                const unmuted = new Promise(resolve => {
+                  let count = 0;
+                  pc.ontrack = e => e.track.onunmute = () => { if (++count === 8) resolve(); };
+                });
+                Promise.all([channel, unmuted]).then(([channel]) => { if (connection === pc) channel.send('video'); });
+              }
+              reportErrors(handler(message));
+            });
+            """);
+        pages.RunOnTwoThreads(TimeSpan.FromMinutes(2));
+
+        Assert.Empty(pages.Errors);
+        Assert.Equal("", pages.Callee.Title);
+        Assert.Equal("done", pages.Caller.Title);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void PeerConnection_SendsTheMediaToAContextWithAnotherEventLoop(bool senderTransform, bool receiverTransform)
+    {
+        const string TransformScript = """
+            const transform = () => new RTCRtpScriptTransform(new Worker(URL.createObjectURL(new Blob(['onrtctransform = e => e.transformer.readable.pipeTo(e.transformer.writable)']))));
+            """;
+        var isEncoded = senderTransform || receiverTransform;
+        var clock = new FakeTimeProvider();
+        using var pages = new PagePair(clock, CreateVideoTrackScript + TransformScript + $$"""
+            async function run() {
+              const audioContext = new AudioContext();
+              const destination = audioContext.createMediaStreamDestination();
+              const source = new ConstantSourceNode(audioContext, { offset: 0.5 });
+              source.connect(destination);
+              source.start();
+              const { track: video, writeFrame } = await createVideoTrack();
+              const audio = destination.stream.getAudioTracks()[0];
+              const pc = new RTCPeerConnection();
+              const handler = signal(pc, 1);
+              const videoSender = pc.addTrack(video);
+              if (!{{(isEncoded ? "true" : "false")}}) pc.addTrack(audio);
+              if ({{(senderTransform ? "true" : "false")}}) videoSender.transform = transform();
+
+              // The encoders only get the next frames
+              if ({{(isEncoded ? "true" : "false")}}) setInterval(() => writeFrame(performance.now() * 1000), 100);
+              const log = [];
+              receive(message => {
+                if (!message.read) return reportErrors(handler(message));
+                log.push(message.read);
+                if (log.length === 3) return document.title = log.join(', ');
+                video.enabled = audio.enabled = log.length === 2;
+                send({ read: true });
+              });
+              await call(pc, 1);
+            }
+            setTimeout(() => reportErrors(run()), 0);
+            """, ReadTrackScript + TransformScript + $$"""
+            const pc = new RTCPeerConnection();
+            const handler = signal(pc, 1);
+            const isEncoded = {{(isEncoded ? "true" : "false")}};
+            if ({{(receiverTransform ? "true" : "false")}}) pc.ontrack = e => e.receiver.transform = transform();
+            const delay = () => new Promise(resolve => setTimeout(resolve, 100));
+            async function read() {
+              await delay();
+              const [video, audio] = pc.getReceivers().map(receiver => receiver.track);
+              if (video.muted) await new Promise(resolve => video.onunmute = resolve);
+              if (isEncoded) return send({ read: String(await pixel(video)).split(' ').slice(0, 2).join(' ') });
+              const source = pc.getReceivers()[1].getSynchronizationSources().length;
+              const inbound = [...(await pc.getStats()).values()].filter(stats => stats.type === 'inbound-rtp').length;
+              send({ read: [await peak(audio), await pixel(video), source, inbound].join(' ') });
+            }
+            let started = false;
+            receive(message => {
+              if (message.read) return reportErrors(read());
+              reportErrors(handler(message).then(() => {
+                if (message.description && !started) { started = true; return read(); }
+              }));
+            });
+            """);
+        pages.RunInTurn(clock, useWorkers: isEncoded);
+
+        Assert.Empty(pages.Errors);
+        Assert.Equal("", pages.Callee.Title);
+        Assert.Equal(isEncoded ? "4 2, 4 2, 4 2" : "0.5 4 2 255 0 0 255 1 2, 0 4 2 0 0 0 255 1 2, 0.5 4 2 255 0 0 255 1 2", pages.Caller.Title);
     }
 
     [Theory]

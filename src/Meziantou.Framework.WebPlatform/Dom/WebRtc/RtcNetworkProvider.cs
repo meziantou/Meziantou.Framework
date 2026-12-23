@@ -180,7 +180,7 @@ public abstract class RtcRemotePeer
                 return null;
 
             connection = _connection;
-            var isClient = (connection.Sctp?.Transport ?? connection.Transport)?.IsClient;
+            var isClient = connection.IsDtlsClient;
             if (id is null)
             {
                 // The remote peer has the other DTLS role: the client uses the even identifiers
@@ -226,7 +226,7 @@ public abstract class RtcRemotePeer
             connection = _closed ? null : _connection;
         }
 
-        connection?.OnMediaFlowChanged();
+        connection?.OnRemoteMediaSourceChanged();
     }
 
     /// <summary>Closes the connection from the remote peer: the data channels of the page close, and its DTLS transport is closed.</summary>

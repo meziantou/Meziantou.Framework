@@ -935,7 +935,7 @@ public sealed partial class RtcPeerConnection
         SetSignalingState(newState);
         foreach (var transceiver in muted)
         {
-            transceiver.Receiver.Source.SetRemoteSender(null);
+            transceiver.Receiver.Source.ClearRemoteMedia();
         }
 
         foreach (var (stream, track) in removeList)
@@ -1149,6 +1149,7 @@ public sealed partial class RtcPeerConnection
         _rollback = null;
         _pendingLocal = null;
         _pendingRemote = null;
+        Network.OnRolledBack();
         if (fireSignalingEvent)
         {
             SetSignalingState(RtcSignalingState.Stable);
@@ -1160,7 +1161,7 @@ public sealed partial class RtcPeerConnection
 
         foreach (var transceiver in muted)
         {
-            transceiver.Receiver.Source.SetRemoteSender(null);
+            transceiver.Receiver.Source.ClearRemoteMedia();
         }
 
         foreach (var (stream, track) in removeList)
@@ -1447,6 +1448,8 @@ public sealed partial class RtcPeerConnection
                 transport.IsClient = remote ? setup == "passive" : setup == "active";
             }
         }
+
+        UpdateDtlsRole();
 
         if (Sctp?.Transport.IsClient is { } isClient)
         {
@@ -1759,11 +1762,81 @@ public sealed partial class RtcPeerConnection
     internal void OnMediaFlowChanged()
     {
         QueueTask(UpdateMediaFlow);
+        List<RtcPeerConnection>? remotePeers = null;
         foreach (var peer in _transports.Select(transport => transport.Link.Peer?.Connection).Distinct())
         {
-            peer?.QueueTask(peer.UpdateMediaFlow);
+            if (peer is null)
+                continue;
+
+            if (SharesEventLoopWith(peer))
+            {
+                peer.QueueTask(peer.UpdateMediaFlow);
+            }
+            else
+            {
+                (remotePeers ??= []).Add(peer);
+            }
+        }
+
+        if (remotePeers is not null)
+        {
+            QueueTask(() =>
+            {
+                _publishedMedia = [.. _transceivers.Select(RtcSentMedia.Create)];
+                foreach (var peer in remotePeers)
+                {
+                    peer.QueueTask(peer.UpdateMediaFlow);
+                }
+            });
         }
     }
+
+    /// <summary>The media of a peer outside of the process changed. Called from any thread.</summary>
+    internal void OnRemoteMediaSourceChanged() => QueueTask(UpdateMediaFlow);
+
+    // 0 when the role is unknown, 1 for the client, 2 for the server
+    private volatile int _dtlsRole;
+
+    /// <summary>Whether the connection is the DTLS client of the transport of the data channels, or null when it is not known. Read by any thread.</summary>
+    internal bool? IsDtlsClient => _dtlsRole switch
+    {
+        1 => true,
+        2 => false,
+        _ => null,
+    };
+
+    /// <summary>The transport of the data channels or its role changed.</summary>
+    internal void UpdateDtlsRole() => _dtlsRole = (Sctp?.Transport ?? Transport)?.IsClient switch
+    {
+        true => 1,
+        false => 2,
+        null => 0,
+    };
+
+    /// <summary>The media that the transceivers send, for the connections of the other event loops: the list is replaced when it changes.</summary>
+    private volatile RtcSentMedia[] _publishedMedia = [];
+
+    /// <summary>The feeds that read the tracks of the senders for the connections of the other event loops.</summary>
+    internal HashSet<RtcRemoteMediaFeed> MediaFeeds { get; } = [];
+
+    /// <summary>Whether the tasks of two connections are run by the same event loop: only then can a connection use the objects of the other one.</summary>
+    private bool SharesEventLoopWith(RtcPeerConnection other) => ReferenceEquals(_global.EventLoop, other._global.EventLoop);
+
+    /// <summary>Runs an action that changes the state of the connection for a peer: at once when the peer has the same event loop, else in a task.</summary>
+    internal void RunOnEventLoop(RtcPeerConnection caller, Action action)
+    {
+        if (SharesEventLoopWith(caller))
+        {
+            action();
+        }
+        else
+        {
+            QueueTask(action);
+        }
+    }
+
+    /// <summary>The media that a peer sends: its current state when it has the same event loop, else what it last published.</summary>
+    private RtcSentMedia[] GetSentMedia(RtcPeerConnection peer) => SharesEventLoopWith(peer) ? [.. peer._transceivers.Select(RtcSentMedia.Create)] : peer._publishedMedia;
 
     /// <summary>Whether a transceiver of a local offer receives before the answer: the remote peer can send on the transport that is already connected.</summary>
     private bool IsReceivingEarlyMedia(RtcRtpTransceiver transceiver)
@@ -1773,6 +1846,7 @@ public sealed partial class RtcPeerConnection
     private void UpdateMediaFlow()
     {
         var now = Now;
+        Dictionary<RtcPeerConnection, RtcSentMedia[]>? sentMediaByPeer = null;
         foreach (var transceiver in _transceivers)
         {
             var transport = !IsClosed && GetNetworkTransport(transceiver) is { State: RtcDtlsTransportState.Connected } connected ? connected : null;
@@ -1782,7 +1856,7 @@ public sealed partial class RtcPeerConnection
             var isReceiving = isConnected && !transceiver.IsStopped && !transceiver.Stopping && (Receives(transceiver.NegotiatedDirection) || IsReceivingEarlyMedia(transceiver));
             transceiver.Sender.UpdateFlow(isConnected && !transceiver.IsStopped && !transceiver.Stopping && Sends(transceiver.NegotiatedDirection) && transceiver.Sender.IsSending, now);
 
-            RtcRtpSender? source = null;
+            RtcSentMedia? source = null;
             RtcRemoteMediaSource? remoteSource = null;
             var flows = true;
             if (isReceiving && transceiver.Mid is { } remoteMid && remotePeer is not null)
@@ -1792,27 +1866,33 @@ public sealed partial class RtcPeerConnection
             }
             else if (isReceiving && transceiver.Mid is { } mid && peer is not null)
             {
-                // A simulcast layer that the remote description sends as a media description of its own (its mid is the rid of the layer)
-                var remote = peer._transceivers.Find(t => t.Mid == mid)
-                    ?? peer._transceivers.Find(t => t.Kind == transceiver.Kind && t.Sender.Encodings.Any(encoding => encoding.Rid == mid));
-                if (remote is not null && !remote.IsStopped && !remote.Stopping && Sends(remote.NegotiatedDirection) && remote.Sender.IsSending)
+                sentMediaByPeer ??= [];
+                if (!sentMediaByPeer.TryGetValue(peer, out var sentMedia))
                 {
-                    source = remote.Sender;
-
-                    // The layer of a simulcast can be inactive while the other ones are sent
-                    flows = source.Encodings.Count < 2 || (source.Encodings.FirstOrDefault(encoding => encoding.Rid == mid)?.Active ?? true);
+                    sentMedia = GetSentMedia(peer);
+                    sentMediaByPeer.Add(peer, sentMedia);
                 }
+
+                source = RtcSentMedia.Find(sentMedia, mid, transceiver.Kind);
+
+                // The layer of a simulcast can be inactive while the other ones are sent
+                flows = source is null || source.Encodings.Count < 2 || (source.Encodings.FirstOrDefault(encoding => encoding.Rid == mid)?.Active ?? true);
             }
 
             var receiver = transceiver.Receiver;
-            if (!ReferenceEquals(receiver.Source.RemoteSender, source) || !ReferenceEquals(receiver.Source.RemoteMediaSource, remoteSource))
+            var clock = _global.EventLoop.TimeProvider;
+            if ((source is not null || remoteSource is not null) && !(source is not null ? receiver.Source.IsPlaying(source.Sender) : ReferenceEquals(receiver.Source.RemoteMediaSource, remoteSource)))
             {
-                if (source is not null || remoteSource is not null)
-                {
-                    receiver.Source.StartReceiving(_global);
-                }
+                receiver.Source.StartReceiving(_global);
+            }
 
-                receiver.Source.SetRemoteSender(source, remoteSource, _global.EventLoop.TimeProvider);
+            if (source is not null && !SharesEventLoopWith(source.Sender.Connection))
+            {
+                receiver.Source.SetRemoteFeed(this, receiver, source, clock);
+            }
+            else if (!ReferenceEquals(receiver.Source.RemoteSender, source?.Sender) || receiver.Source.RemoteFeed is not null || !ReferenceEquals(receiver.Source.RemoteMediaSource, remoteSource))
+            {
+                receiver.Source.SetRemoteMedia(source?.Sender, feed: null, remoteSource, clock);
             }
 
             // The clock of the encoded frames advances when they are decoded

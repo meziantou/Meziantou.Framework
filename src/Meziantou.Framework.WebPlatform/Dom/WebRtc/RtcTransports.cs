@@ -76,6 +76,7 @@ public sealed class RtcDtlsTransport : EventTarget
             return;
 
         State = state;
+        Link.OnDtlsStateChanged(state);
         if (fireEvent)
         {
             FireEvent(new Event("statechange"));
@@ -113,7 +114,6 @@ public sealed class RtcIceTransport : EventTarget
 
     private readonly List<RtcIceCandidate> _remoteCandidates = [];
     private readonly HashSet<string> _remoteCandidateTexts = new(StringComparer.Ordinal);
-    private readonly HashSet<(string? Address, ushort? Port)> _remoteEndpoints = [];
 
     /// <summary>The remote candidates (the ones of the remote description and the added ones).</summary>
     internal IReadOnlyList<RtcIceCandidate> RemoteCandidates => _remoteCandidates;
@@ -126,11 +126,8 @@ public sealed class RtcIceTransport : EventTarget
 
         var candidate = new RtcIceCandidate(init);
         _remoteCandidates.Add(candidate);
-        _remoteEndpoints.Add((candidate.Address, candidate.Port));
+        _dtlsTransport.Link.AddRemoteEndpoint(candidate);
     }
-
-    /// <summary>Whether a local candidate of the remote peer was signaled to this transport.</summary>
-    internal bool KnowsRemoteCandidate(RtcIceCandidate candidate) => _remoteEndpoints.Contains((candidate.Address, candidate.Port));
 
     /// <summary>The remote candidates discovered by the ICE checks, before they are signaled.</summary>
     internal List<RtcIceCandidate> PeerReflexiveCandidates { get; } = [];

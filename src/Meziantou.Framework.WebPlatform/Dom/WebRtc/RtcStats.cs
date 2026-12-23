@@ -451,9 +451,11 @@ internal sealed class RtcStatsCollector
     private static string FormatEnum<T>(T value)
         where T : struct, Enum => value.ToString().ToLowerInvariant();
 
-    private static double GetFrameRate(MediaStreamTrack? track, RtcRtpEncodingParameters? encoding)
+    private static double GetFrameRate(MediaStreamTrack? track, RtcRtpEncodingParameters? encoding) => GetFrameRate(track?.LiveSettings.GetValueOrDefault("frameRate"), encoding);
+
+    private static double GetFrameRate(object? trackFrameRate, RtcRtpEncodingParameters? encoding)
     {
-        var frameRate = track?.LiveSettings.GetValueOrDefault("frameRate") is { } value ? Convert.ToDouble(value, CultureInfo.InvariantCulture) : 30;
+        var frameRate = trackFrameRate is { } value ? Convert.ToDouble(value, CultureInfo.InvariantCulture) : 30;
         if (frameRate <= 0)
         {
             frameRate = 30;
@@ -624,16 +626,16 @@ internal sealed class RtcStatsCollector
             return;
 
         var isAudio = transceiver.Kind == "audio";
-        var remoteSender = receiver.Source.LastRemoteSender;
-        var remoteEncoding = remoteSender?.Encodings.FirstOrDefault(encoding => encoding.Rid is not null && encoding.Rid == transceiver.Mid) ?? remoteSender?.Encodings.FirstOrDefault(encoding => encoding.Active);
-        var frameRate = GetFrameRate(remoteSender?.Track, remoteEncoding);
+        var (remoteMedia, remoteTrack) = receiver.Source.LastRemoteMedia ?? default;
+        var remoteEncoding = remoteMedia?.Encodings.FirstOrDefault(encoding => encoding.Rid is not null && encoding.Rid == transceiver.Mid) ?? remoteMedia?.Encodings.FirstOrDefault(encoding => encoding.Active);
+        var frameRate = GetFrameRate(remoteMedia?.FrameRate, remoteEncoding);
         var seconds = clock.GetSeconds(_now);
         var frames = 1 + Math.Floor(seconds * frameRate);
         var packets = isAudio ? 1 + Math.Floor(seconds * AudioPacketsPerSecond) : frames;
         var bytes = packets * (isAudio ? AudioPacketSize : VideoPacketSize);
         var suffix = transceiver.StatsId + "_0";
         var codecId = CollectCodec(transceiver, encoding: null);
-        var ssrc = remoteSender?.Ssrc ?? 1;
+        var ssrc = remoteMedia?.Ssrc ?? 1;
         var lastPacket = _connection.Global!.TimeOrigin + (clock.IsRunning ? _now : clock.StoppedAt ?? _now);
         var samples = Math.Floor(seconds * 48000);
         var emitted = isAudio ? samples : frames;
@@ -696,7 +698,7 @@ internal sealed class RtcStatsCollector
                 stats.Set("framesPerSecond", frameRate);
             }
 
-            if (GetFrameSize(remoteSender?.Track, remoteEncoding) is { } size)
+            if (GetFrameSize(remoteTrack, remoteEncoding) is { } size)
             {
                 stats.Set("frameWidth", size.Width).Set("frameHeight", size.Height);
             }
@@ -755,7 +757,7 @@ internal sealed class RtcStatsCollector
         // The username fragment of a peer-reflexive candidate is only exposed once it is signaled
         foreach (var candidate in ice.PeerReflexiveCandidates)
         {
-            if (!ice.KnowsRemoteCandidate(candidate))
+            if (!ice.DtlsTransport.Link.KnowsRemoteEndpoint(candidate))
             {
                 var id = CollectCandidate(candidate, transportId, local: false);
                 _stats[id].Set("usernameFragment", ice.RemoteUsernameFragment);

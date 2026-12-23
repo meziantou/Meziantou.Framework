@@ -339,6 +339,8 @@ public sealed class RtcRtpSender
     /// <summary>The identifiers of the streams of the track ([[AssociatedMediaStreamIds]]).</summary>
     internal List<string> AssociatedStreamIds { get; private set; }
 
+    internal RtcPeerConnection Connection => _connection;
+
     /// <summary>The synchronization source of the RTP stream of the sender.</summary>
     internal uint Ssrc { get; }
 
@@ -381,6 +383,19 @@ public sealed class RtcRtpSender
 
     /// <summary>Whether the next encoded frame must be a key frame.</summary>
     internal bool KeyFrameRequested { get; set; } = true;
+
+    /// <summary>The remote receiver requests a key frame: the transform of the sender is asked first.</summary>
+    internal void RequestKeyFrame(string? rid)
+    {
+        if (Transform is { } transform)
+        {
+            transform.PostKeyFrameRequest(rid);
+        }
+        else
+        {
+            KeyFrameRequested = true;
+        }
+    }
 
     private RtcRtpScriptTransform? _transform;
 
@@ -720,7 +735,7 @@ public sealed class RtcRtpReceiver
     [IdlMember("getSynchronizationSources", "https://w3c.github.io/webrtc-pc/#dom-rtcrtpreceiver-getsynchronizationsources")]
     public IReadOnlyList<RtcRtpSynchronizationSource> GetSynchronizationSources()
     {
-        if (_source.RemoteSender is not { } sender || _connection.Global is not { } global)
+        if (_source.RemoteSsrc is not { } ssrc || _connection.Global is not { } global)
             return [];
 
         var now = global.EventLoop.GetTimestamp();
@@ -730,7 +745,7 @@ public sealed class RtcRtpReceiver
             new RtcRtpSynchronizationSource
             {
                 Timestamp = Math.Floor(timestamp),
-                Source = sender.Ssrc,
+                Source = ssrc,
                 AudioLevel = _transceiver.Kind == "audio" ? 0.5 : null,
                 RtpTimestamp = _source.GetRtpTimestamp(now) ?? 0,
             },
@@ -753,11 +768,11 @@ public sealed class RtcRtpReceiver
         return _jitterBufferDelay;
     }
 
-    internal void StopRemoteSender() => _source.SetRemoteSender(null);
+    internal void StopRemoteSender() => _source.ClearRemoteMedia();
 
     internal void StopReceiving()
     {
-        _source.SetRemoteSender(null);
+        _source.ClearRemoteMedia();
         _source.End();
     }
 
@@ -782,11 +797,28 @@ internal sealed class RtcRemoteTrackSource : MediaStreamTrackSource
     private GlobalScope? _global;
     private double _receivingSince;
 
-    /// <summary>The sender of the remote peer whose media the source plays, or null.</summary>
+    /// <summary>The sender of the remote peer whose media the source plays, or null. Its connection has the same event loop as the receiver.</summary>
     public RtcRtpSender? RemoteSender { get; private set; }
 
-    /// <summary>The last sender of the remote peer whose media the source played, or null.</summary>
-    public RtcRtpSender? LastRemoteSender { get; private set; }
+    /// <summary>The media of a sender whose connection has another event loop, or null.</summary>
+    public RtcRemoteMediaFeed? RemoteFeed { get; private set; }
+
+    private RtcRtpSender? _lastRemoteSender;
+    private RtcRemoteMediaFeed? _lastRemoteFeed;
+
+    /// <summary>What the last sender of the remote peer sent, and the track to read it, or null.</summary>
+    public (RtcSentMedia Media, MediaStreamTrack? Track)? LastRemoteMedia => _lastRemoteSender is { } sender
+        ? (RtcSentMedia.Create(sender.Transceiver), sender.Track)
+        : _lastRemoteFeed is { } feed ? (feed.Media, feed.Track) : null;
+
+    /// <summary>The synchronization source of the packets that are received, or null.</summary>
+    public uint? RemoteSsrc => RemoteSender?.Ssrc ?? RemoteFeed?.Media.Ssrc;
+
+    /// <summary>The track to read the media of the remote sender: its own track, or the one of the feed.</summary>
+    private MediaStreamTrack? RemoteTrack => RemoteSender is { } sender ? sender.Track : RemoteFeed?.Track;
+
+    /// <summary>Whether the source plays the media of a sender.</summary>
+    public bool IsPlaying(RtcRtpSender sender) => ReferenceEquals(RemoteSender ?? RemoteFeed?.Media.Sender, sender);
 
     /// <summary>The time during which the source received media.</summary>
     public RtcFlowClock FlowClock { get; } = new();
@@ -802,20 +834,20 @@ internal sealed class RtcRemoteTrackSource : MediaStreamTrackSource
     private MediaVideoFrame? _blackFrame;
 
     /// <summary>The source of the media: its clock is the one of the received audio. The media itself is read through the track of the sender, which hides it while it is disabled, muted or ended.</summary>
-    private MediaStreamTrackSource? RemoteSource => EncodedLink is { } link ? link.Decoded : RemoteSender?.Track?.Source;
+    private MediaStreamTrackSource? RemoteSource => EncodedLink is { } link ? link.Decoded : RemoteTrack?.Source;
 
     /// <summary>
     /// Whether the sender sends black frames and silence instead of the media of its track: the track is disabled, muted or
     /// ended (https://w3c.github.io/webrtc-pc/#rtcrtpsender-interface).
     /// </summary>
-    private static bool IsSilenced(MediaStreamTrack track) => !track.Enabled || track.Muted || track.ReadyState == MediaStreamTrackState.Ended;
+    internal static bool IsSilenced(MediaStreamTrack track) => !track.Enabled || track.Muted || track.ReadyState == MediaStreamTrackState.Ended;
 
     /// <summary>
     /// Whether nothing is given to the encoder while the track is silenced: a source that pushes its frames does not push them
     /// to a disabled track, and a track that is muted or ended has no frame. The media of another disabled track is black
     /// frames and silence, which are encoded (the transforms see them).
     /// </summary>
-    private static bool HasNothingToEncode(MediaStreamTrack track) => IsSilenced(track) && (track.Source.PushesMedia || track.Muted || track.ReadyState == MediaStreamTrackState.Ended);
+    internal static bool HasNothingToEncode(MediaStreamTrack track) => IsSilenced(track) && (track.Source.PushesMedia || track.Muted || track.ReadyState == MediaStreamTrackState.Ended);
 
     /// <summary>A black frame of the size of the track, else of the last frame that was received, or null when no size is known.</summary>
     private MediaVideoFrame? GetBlackFrame(MediaStreamTrack track)
@@ -839,7 +871,7 @@ internal sealed class RtcRemoteTrackSource : MediaStreamTrackSource
         if (RemoteMediaSource is { } media)
             return media.GetVideoFrame(RemoteMediaElapsed);
 
-        if (RemoteSender?.Track is not { } track)
+        if (RemoteTrack is not { } track)
             return null;
 
         if (EncodedLink is { } link)
@@ -851,6 +883,10 @@ internal sealed class RtcRemoteTrackSource : MediaStreamTrackSource
     /// <summary>The remote sender, its track or the transforms changed: the frames are encoded when there is a transform.</summary>
     public void UpdateEncodedLink(RtcRtpReceiver receiver, GlobalScope global)
     {
+        // The frames of a feed are encoded by the feed
+        if (RemoteFeed is not null)
+            return;
+
         var sender = RemoteSender;
         var track = sender is not null && (sender.Transform is not null || receiver.Transform is not null) ? sender.Track : null;
         if (EncodedLink is { } current)
@@ -858,9 +894,7 @@ internal sealed class RtcRemoteTrackSource : MediaStreamTrackSource
             if (track is not null && current.Matches(sender!, track))
                 return;
 
-            _audioOffset = 0;
-            current.Stop();
-            EncodedLink = null;
+            StopEncodedLink(current);
         }
 
         if (track is not null)
@@ -873,12 +907,56 @@ internal sealed class RtcRemoteTrackSource : MediaStreamTrackSource
 
     public override bool HasMediaWhenMuted => _hasReceivedMedia;
 
-    public void SetRemoteSender(RtcRtpSender? sender) => SetRemoteSender(sender, remoteMediaSource: null, clock: null);
-
-    public void SetRemoteSender(RtcRtpSender? sender, RtcRemoteMediaSource? remoteMediaSource, TimeProvider? clock)
+    private void StopEncodedLink(RtcEncodedMediaLink link)
     {
+        _audioOffset = 0;
+        link.Stop();
+        EncodedLink = null;
+    }
+
+    /// <summary>The source does not receive media anymore.</summary>
+    public void ClearRemoteMedia() => SetRemoteMedia(sender: null, feed: null, remoteMediaSource: null, clock: null);
+
+    /// <summary>Plays the media of a sender whose connection has another event loop.</summary>
+    public void SetRemoteFeed(RtcPeerConnection connection, RtcRtpReceiver receiver, RtcSentMedia media, TimeProvider clock)
+    {
+        if (media.Track is not { } track)
+        {
+            ClearRemoteMedia();
+            return;
+        }
+
+        var isEncoded = media.HasTransform || receiver.Transform is not null;
+        if (RemoteFeed is { } current && current.TryUpdate(media, isEncoded))
+            return;
+
+        var link = isEncoded ? new RtcEncodedMediaLink(connection.Global!, receiver) : null;
+        SetRemoteMedia(sender: null, new RtcRemoteMediaFeed(connection, media, track, link), remoteMediaSource: null, clock);
+        EncodedLink = link;
+    }
+
+    /// <summary>Plays the media of a sender, of a feed, or of a peer outside of the process.</summary>
+    public void SetRemoteMedia(RtcRtpSender? sender, RtcRemoteMediaFeed? feed, RtcRemoteMediaSource? remoteMediaSource, TimeProvider? clock)
+    {
+        if (!ReferenceEquals(RemoteFeed, feed))
+        {
+            RemoteFeed?.Stop();
+            RemoteFeed = feed;
+        }
+
+        // The link is created again by the owner of the source when the frames of the new sender are encoded
+        if (EncodedLink is { } link && !(sender is not null && ReferenceEquals(RemoteSender, sender)))
+        {
+            StopEncodedLink(link);
+        }
+
         RemoteSender = sender;
-        LastRemoteSender = sender ?? LastRemoteSender;
+        if (sender is not null || feed is not null)
+        {
+            _lastRemoteSender = sender;
+            _lastRemoteFeed = feed;
+        }
+
         if (!ReferenceEquals(RemoteMediaSource, remoteMediaSource) && remoteMediaSource is not null && clock is not null)
         {
             _clock = clock;
@@ -886,7 +964,7 @@ internal sealed class RtcRemoteTrackSource : MediaStreamTrackSource
         }
 
         RemoteMediaSource = remoteMediaSource;
-        var receives = sender is not null || remoteMediaSource is not null;
+        var receives = sender is not null || feed is not null || remoteMediaSource is not null;
         _hasReceivedMedia |= receives;
         if (!IsStopped)
         {
@@ -930,7 +1008,7 @@ internal sealed class RtcRemoteTrackSource : MediaStreamTrackSource
     /// <summary>The last frame that was received: it stays the current one until the (new) track of the sender has a frame.</summary>
     public override MediaVideoFrame? GetVideoFrame() => _lastFrame = GetSentVideoFrame() ?? _lastFrame;
 
-    public override int AudioChannelCount => RemoteMediaSource?.AudioChannelCount ?? EncodedLink?.Decoded.AudioChannelCount ?? RemoteSender?.Track?.AudioChannelCount ?? 1;
+    public override int AudioChannelCount => RemoteMediaSource?.AudioChannelCount ?? EncodedLink?.Decoded.AudioChannelCount ?? RemoteTrack?.AudioChannelCount ?? 1;
 
     public override int AudioSampleRate => RemoteMediaSource?.AudioSampleRate ?? RemoteSource?.AudioSampleRate ?? 48000;
 
@@ -942,7 +1020,7 @@ internal sealed class RtcRemoteTrackSource : MediaStreamTrackSource
         {
             media.ReadAudio(position, destination);
         }
-        else if (RemoteSender?.Track is { } track && !(EncodedLink is not null && HasNothingToEncode(track)))
+        else if (RemoteTrack is { } track && !(EncodedLink is not null && HasNothingToEncode(track)))
         {
             if (EncodedLink is { } link)
             {

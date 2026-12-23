@@ -75,7 +75,10 @@ public sealed partial class RtcPeerConnection : EventTarget
 
     internal GlobalScope? Global => _global;
 
-    internal bool IsClosed { get; private set; }
+    private volatile bool _isClosed;
+
+    /// <summary>Whether the connection is closed. Read by any thread.</summary>
+    internal bool IsClosed => _isClosed;
 
     /// <summary>The certificate of the DTLS transports.</summary>
     internal RtcCertificate Certificate { get; }
@@ -144,7 +147,14 @@ public sealed partial class RtcPeerConnection : EventTarget
     /// <summary>Gets the SCTP transport of the data channels, or null when no data channel was negotiated.</summary>
     /// <seealso href="https://w3c.github.io/webrtc-pc/#dom-rtcpeerconnection-sctp"/>
     [IdlMember("sctp", "https://w3c.github.io/webrtc-pc/#dom-rtcpeerconnection-sctp")]
-    public RtcSctpTransport? Sctp { get; private set; }
+    public RtcSctpTransport? Sctp
+    {
+        get => _sctp;
+        private set => _sctp = value;
+    }
+
+    // The connections of the other event loops read it to establish the SCTP association
+    private volatile RtcSctpTransport? _sctp;
 
     /// <summary>Gets or sets the handler of the <c>negotiationneeded</c> event.</summary>
     /// <seealso href="https://w3c.github.io/webrtc-pc/#dom-rtcpeerconnection-onnegotiationneeded"/>
@@ -1247,7 +1257,7 @@ public sealed partial class RtcPeerConnection : EventTarget
         if (IsClosed)
             return;
 
-        IsClosed = true;
+        _isClosed = true;
         lock (OpenConnections)
         {
             if (OpenConnections.TryGetValue(_global, out var connections))
@@ -1260,6 +1270,11 @@ public sealed partial class RtcPeerConnection : EventTarget
         foreach (var transceiver in _transceivers)
         {
             transceiver.StopTransceiver(disappear: true);
+        }
+
+        foreach (var feed in MediaFeeds.ToArray())
+        {
+            feed.StopSending();
         }
 
         foreach (var channel in DataChannels.ToArray())

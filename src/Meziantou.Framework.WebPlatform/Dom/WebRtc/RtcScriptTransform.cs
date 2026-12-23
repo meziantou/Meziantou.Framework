@@ -142,7 +142,7 @@ public sealed class RtcRtpScriptTransform
     });
 
     /// <summary>The transformer wrote a frame (called on the thread of the worker).</summary>
-    internal void PostWrittenFrame(RtcEncodedFramePacket packet) => _global.EventLoop.QueueTask(() => packet.Link.OnFrameWritten(this, packet));
+    internal void PostWrittenFrame(RtcEncodedFramePacket packet) => _global.EventLoop.QueueTask(() => packet.Client.OnFrameWritten(this, packet));
 
     /// <summary>The transformer requests a key frame from the encoder of its sender, or from the remote sender (called on the thread of the worker).</summary>
     internal void PostKeyFrameNeeded(string? rid) => _global.EventLoop.QueueTask(() =>
@@ -153,19 +153,15 @@ public sealed class RtcRtpScriptTransform
                 sender.KeyFrameRequested = true;
                 break;
 
-            case RtcRtpReceiver { Source.RemoteSender: { } remoteSender }:
-                if (remoteSender.Transform is { } remoteTransform)
-                {
-                    remoteTransform.Post(transformer => transformer.OnKeyFrameRequest(rid));
-                }
-                else
-                {
-                    remoteSender.KeyFrameRequested = true;
-                }
-
+            case RtcRtpReceiver { Source: var source }:
+                source.RemoteSender?.RequestKeyFrame(rid);
+                source.RemoteFeed?.RequestKeyFrame(rid);
                 break;
         }
     });
+
+    /// <summary>The remote receiver requests a key frame from the sender of the transform.</summary>
+    internal void PostKeyFrameRequest(string? rid) => Post(transformer => transformer.OnKeyFrameRequest(rid));
 }
 
 /// <summary>The kind of media and the direction of an <see cref="RtcRtpScriptTransformer"/>.</summary>

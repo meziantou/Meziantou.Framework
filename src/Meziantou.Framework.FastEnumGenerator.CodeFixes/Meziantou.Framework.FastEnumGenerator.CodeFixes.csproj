@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <Compile Include="../Meziantou.Framework.FastEnumGenerator/FastEnumAnalyzerCommon.cs" Link="FastEnumAnalyzerCommon.cs" />
+    <Compile Include="../Meziantou.Framework.FastEnumGenerator/FastEnumFeatures.cs" Link="FastEnumFeatures.cs" />
     <Compile Include="../Meziantou.Framework.FastEnumGenerator/FastEnumInvocationMatch.cs" Link="FastEnumInvocationMatch.cs" />
     <Compile Include="../Meziantou.Framework.FastEnumGenerator/FastEnumMethodKind.cs" Link="FastEnumMethodKind.cs" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" PrivateAssets="all" />

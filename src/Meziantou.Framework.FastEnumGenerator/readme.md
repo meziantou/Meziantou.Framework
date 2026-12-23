@@ -41,7 +41,8 @@ Method behavior:
 
 - `ToStringFast` returns the declared enum name without using reflection. Values that are not a declared
   member are formatted the way `Enum.ToString` formats them: `[Flags]` enums are decomposed into their
-  members, and anything else is formatted as its underlying number.
+  members, and anything else is formatted as its underlying number. When several members have the same
+  value, the name is the one that .NET chooses.
 - `ToStringFast(..., useMetadata: true)` uses metadata names when available.
 - `GetName` matches `Enum.GetName`: it returns `null` when the value is not a declared member. Use
   `ToStringFast` if you want the numeric fallback instead.
@@ -65,9 +66,13 @@ When the target project supports C# 14 extension members, the generator also emi
 - `ReadOnlySpan<string> GetNames(bool useMetadata)`
 - `ReadOnlySpan<TEnum> GetValues()`
 
-These members use `ReadOnlySpan<char>` and require a target framework where the span-based
-`Enum.TryParse` overloads exist (.NET Core 2.1 / .NET Standard 2.1 and later). On a project targeting
-C# 13 or earlier, only the instance extension methods above are generated.
+`Parse` and `TryParse` require .NET 6 or later, which has the generic span-based `Enum.TryParse` overloads.
+`GetNames` and `GetValues` require `ReadOnlySpan<T>` (.NET Core 2.1 / .NET Standard 2.1 and later, or the
+`System.Memory` package). They are not generated for the other target frameworks. On a project using
+C# 13 or earlier, only the instance extension methods above are generated; they compile with C# 7.3 and later.
+
+> `TEnum.TryParse(value, ignoreCase, out TEnum result)` is the method inherited from `System.Enum` when the type
+> of the `out` argument is known. Use `out var` or `out _`, or set `useMetadata`, to call the generated method.
 
 `GetNames` and `GetValues` order their results by the underlying value, like `Enum.GetNames` and
 `Enum.GetValues`, so they can be substituted for those methods. Unlike them, they return a
@@ -93,7 +98,6 @@ These calls are intercepted, for enums marked with `FastEnumAttribute`:
 | Call | Replaced by |
 | -- | -- |
 | `value.ToString()` | `ToStringFast(value)` |
-| `value.HasFlag(flag)` | `HasFlagFast(value, flag)` |
 | `Enum.IsDefined<TEnum>(value)` | the generated `IsDefinedFast` |
 | `Enum.GetName<TEnum>(value)` | the generated `GetName` |
 | `Enum.GetNames<TEnum>()` | the generated names table |
@@ -102,20 +106,23 @@ These calls are intercepted, for enums marked with `FastEnumAttribute`:
 | `Enum.TryParse<TEnum>(value, out result)`, `Enum.TryParse<TEnum>(value, ignoreCase, out result)` | the generated parser |
 
 Behavior is unchanged: `GetNames`/`GetValues` still return a fresh array the caller owns and still order
-by the underlying value, `GetName` still returns `null` for an undefined value, `HasFlag` still throws
-for a flag of a different enum type, and `Parse` still throws the same exception, with the same message,
-for an invalid value.
+by the underlying value, `GetName` still returns `null` for an undefined value, and `Parse` still throws
+the same exception, with the same message, for an invalid value.
 
 Notes and limitations:
 
 - Only the generic `Enum.X<TEnum>(...)` overloads are intercepted. The `Type`-based overloads return
   `object`/`Array`, which an interceptor cannot change.
 - `Parse` and `TryParse`, with a `string` or a `ReadOnlySpan<char>`, are intercepted only on target
-  frameworks with the span-based `Enum.TryParse` overloads (.NET Core 2.1 / .NET Standard 2.1 and later).
-- `ToString()` and `HasFlag()` are declared on `System.Enum`, so their interceptors must take a
+  frameworks with the span-based `Enum.TryParse` overloads (.NET 6 and later).
+- `HasFlag()` is not intercepted: the JIT already replaces it by a bit test, and an interceptor would box
+  both operands.
+- The calls in expression trees are not intercepted: LINQ providers, such as Entity Framework Core, only
+  translate the `System.Enum` methods.
+- `ToString()` is declared on `System.Enum`, so its interceptor must take a
   `System.Enum` receiver and the value is boxed at the call site, exactly as it is today when calling
   `Enum.ToString()`. The win is skipping the reflection inside, not avoiding the box.
-- Enabling this makes the generator inspect every `ToString`/`HasFlag`/`IsDefined`/`GetName`/`GetNames`/
+- Enabling this makes the generator inspect every `ToString`/`IsDefined`/`GetName`/`GetNames`/
   `GetValues`/`Parse`/`TryParse` invocation in the project to find call sites, which costs more at design time than the
   default mode.
 
@@ -124,7 +131,8 @@ Notes and limitations:
 The package also ships analyzers and code fixes for enums configured with `FastEnumAttribute`.
 
 The rules suggesting `Parse`, `TryParse`, `GetNames`, `GetValues` and `IsDefinedFast` are only reported
-when the project supports C# 14 extension members, because those members are not generated otherwise.
+when the project supports C# 14 extension members and the target framework has the APIs they need, because
+those members are not generated otherwise. The calls in expression trees are not reported.
 
 <!-- analyzer-rules -->
 | Id | Category | Description | Severity | Enabled |
@@ -138,6 +146,7 @@ when the project supports C# 14 extension members, because those members are not
 | `MFEG0007` | FastEnumGenerator | Use FastEnum IsDefinedFast | Warning | ✔️ |
 | `MFEG0008` | FastEnumGenerator | Use FastEnum ToStringFast | Warning | ✔️ |
 | `MFEG0009` | FastEnumGenerator | FastEnum target enum has no members | Warning | ✔️ |
+| `MFEG0010` | FastEnumGenerator | FastEnum extension method namespace is invalid | Error | ✔️ |
 <!-- analyzer-rules -->
 
 ### Metadata names

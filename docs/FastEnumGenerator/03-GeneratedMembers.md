@@ -50,6 +50,8 @@ Assert.False(permission.HasFlagFast(Permission.Execute));
 
 A value that is not a declared member is formatted like `Enum.ToString` formats it: a `[Flags]` value is decomposed into its members (`Read, Write`), and any other value is formatted as its number. Use `GetName` instead of `ToStringFast` to detect undeclared values.
 
+When several members have the same value, the methods choose the same name as .NET 10 and .NET 11. For a `[Flags]` enum, `Enum.ToString` and `Enum.GetName` do not choose the same one: with `Read = 1` and `View = 1`, `ToStringFast` returns `View` and `GetName` returns `Read`. .NET does not document this choice and other versions of .NET can make another one, so do not store the names of such an enum.
+
 `HasFlagFast` is not named `HasFlag` on purpose: the members of `System.Enum` win over extension methods, so a method named `HasFlag` would never be called. The same applies to `IsDefinedFast` below.
 
 ## Static members (C# 14)
@@ -88,7 +90,35 @@ Assert.Equal([Color.Blue, Color.Red, Color.Green], Color.GetValues().ToArray());
 - `Parse` and `TryParse` accept what `Enum.Parse` accepts: names, numbers, and comma-separated names, which are combined with a bitwise OR, `[Flags]` or not. `Parse` throws the same exception types.
 - `GetNames` and `GetValues` order the members by value, like `Enum.GetNames` and `Enum.GetValues`, but return a `ReadOnlySpan<T>` instead of a new array. Call `ToArray()` when you need an array.
 
-The members need a target framework with the span-based `Enum.TryParse` overloads (.NET Core 2.1, .NET Standard 2.1 and later). On a project that uses C# 13 or earlier, only the extension methods are generated, and the analyzer does not suggest the static members.
+The generator only writes the members that the target framework supports:
+
+| Member | Target frameworks |
+| --- | --- |
+| `IsDefinedFast` | All |
+| `GetNames`, `GetValues` | The ones that have `ReadOnlySpan<T>`: .NET Core 2.1, .NET Standard 2.1 and later, or the older ones with the `System.Memory` package |
+| `Parse`, `TryParse` | .NET 6 and later, which have the generic `Enum.TryParse` overloads that take a `ReadOnlySpan<char>` |
+
+On a project that uses C# 13 or earlier, only the extension methods are generated. The analyzer does not suggest the members that are not generated.
+
+### TryParse with a typed out argument
+
+C# looks for the inherited members of a type before its extension members, and every enum inherits `Enum.TryParse<TEnum>`. When the type of the `out` argument is known, the compiler infers `TEnum` from it, and `TEnum.TryParse` is the method of `System.Enum`. Use `out var` or `out _` to call the generated method, or set `useMetadata` when the variable already exists:
+
+<!-- ref:../../tests/Meziantou.Framework.FastEnumGenerator.GeneratorTests/FastEnumGeneratedBehaviorTests.cs;region=FastEnum_TryParseTypedOutArgument;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The generated method: the compiler cannot infer the type argument of Enum.TryParse<TEnum>
+Assert.True(Color.TryParse("Red", ignoreCase: true, out var first));
+
+// Enum.TryParse<Color>: the type of the out argument is known
+Assert.True(Color.TryParse("Red", ignoreCase: true, out Color second));
+Assert.Equal(first, second);
+
+// The generated method: System.Enum has no overload with this parameter
+Assert.True(Color.TryParse("Red", ignoreCase: true, useMetadata: false, out second));
+```
+<!-- endref -->
+
+The analyzer reports the calls to the method of `System.Enum` ([MFEG0003](05-Diagnostics.md#mfeg0002-to-mfeg0008-use-the-generated-member)), and its code fix makes these changes.
 
 ## Use metadata names
 

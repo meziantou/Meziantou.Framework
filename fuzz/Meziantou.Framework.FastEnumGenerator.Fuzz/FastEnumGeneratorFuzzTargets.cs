@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -41,6 +42,73 @@ public static partial class FastEnumGeneratorFuzzTargets
             default:
                 CheckLarge(text, ignoreCase);
                 break;
+        }
+    }
+
+    /// <summary>
+    /// The first byte selects the enum, the rest is the value. The intercepted calls and the generated members give the
+    /// name of the reflection-based <see cref="Enum"/> methods, which are called on a boxed value and are not intercepted.
+    /// </summary>
+    [FuzzTarget("fast-enum-format")]
+    [FuzzSeedSource(nameof(GetFormatSeeds))]
+    internal static void Format(byte options, ulong value, ulong flag)
+    {
+        switch (options % 4)
+        {
+            case 0:
+                CheckFormat(value, flag, FuzzEnumFormatters.Color);
+                break;
+            case 1:
+                CheckFormat(value, flag, FuzzEnumFormatters.Permission, hasMetadata: true);
+                break;
+            case 2:
+                CheckFormat(value, flag, FuzzEnumFormatters.Large);
+                break;
+            default:
+                CheckFormat(value, flag, FuzzEnumFormatters.Access);
+                break;
+        }
+    }
+
+    private static void CheckFormat<T>(ulong number, ulong flagNumber, EnumFormatters<T> formatters, bool hasMetadata = false)
+        where T : struct, Enum
+    {
+        var boxed = (Enum)Enum.ToObject(typeof(T), number);
+        var value = (T)boxed;
+        var name = typeof(T).Name;
+
+        var expected = boxed.ToString();
+        FuzzAssert.Equal(expected, formatters.InterceptedToString(value), $"The intercepted ToString differs from Enum.ToString for {name} {number}");
+        FuzzAssert.Equal(expected, formatters.ToStringFast(value), $"ToStringFast differs from Enum.ToString for {name} {number}");
+        var metadata = formatters.ToStringFastWithMetadata(value);
+        FuzzAssert.Equal(hasMetadata ? expected.Replace("Read", "read access", StringComparison.Ordinal).Replace("read accessWrite", "ReadWrite", StringComparison.Ordinal) : expected, metadata, $"ToStringFast(useMetadata: true) does not write the names of Enum.ToString for {name} {number}");
+
+        var expectedName = Enum.GetName(typeof(T), boxed);
+        FuzzAssert.Equal(expectedName, formatters.InterceptedGetName(value), $"The intercepted GetName differs from Enum.GetName for {name} {number}");
+        FuzzAssert.Equal(expectedName, formatters.GetName(value), $"GetName differs from Enum.GetName for {name} {number}");
+
+        var expectedIsDefined = Enum.IsDefined(typeof(T), boxed);
+        FuzzAssert.Equal(expectedIsDefined, formatters.InterceptedIsDefined(value), $"The intercepted IsDefined differs from Enum.IsDefined for {name} {number}");
+        FuzzAssert.Equal(expectedIsDefined, formatters.IsDefinedFast(value), $"IsDefinedFast differs from Enum.IsDefined for {name} {number}");
+
+        var flag = (Enum)Enum.ToObject(typeof(T), flagNumber);
+        FuzzAssert.Equal(boxed.HasFlag(flag), formatters.HasFlagFast(value, (T)flag), $"HasFlagFast differs from Enum.HasFlag for {name} {number} and {flagNumber}");
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetFormatSeeds()
+    {
+        // The values of the enums, their combinations and their neighbors
+        ulong[] values = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0x100, 0x103, 0x107, 0x8000, 0x8103, unchecked((ulong)-3), unchecked((ulong)-32768), 1UL << 63, ulong.MaxValue - 1, ulong.MaxValue];
+        for (byte options = 0; options < 4; options++)
+        {
+            foreach (var value in values)
+            {
+                var data = new byte[17];
+                data[0] = options;
+                BinaryPrimitives.WriteUInt64LittleEndian(data.AsSpan(1), value);
+                BinaryPrimitives.WriteUInt64LittleEndian(data.AsSpan(9), 1);
+                yield return (string.Create(CultureInfo.InvariantCulture, $"format-{options}-{value:X}"), data);
+            }
         }
     }
 

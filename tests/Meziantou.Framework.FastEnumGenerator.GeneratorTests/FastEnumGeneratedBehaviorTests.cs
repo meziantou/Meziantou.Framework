@@ -4,6 +4,7 @@ using Meziantou.Framework.FastEnumGenerator.GeneratorTests.Generated;
 [assembly: Meziantou.Framework.Annotations.FastEnumAttribute(typeof(Meziantou.Framework.FastEnumGenerator.GeneratorTests.Color), ExtensionMethodNamespace = "Meziantou.Framework.FastEnumGenerator.GeneratorTests.Generated")]
 [assembly: Meziantou.Framework.Annotations.FastEnumAttribute(typeof(Meziantou.Framework.FastEnumGenerator.GeneratorTests.ColorWithAliases), ExtensionMethodNamespace = "Meziantou.Framework.FastEnumGenerator.GeneratorTests.Generated")]
 [assembly: Meziantou.Framework.Annotations.FastEnumAttribute(typeof(Meziantou.Framework.FastEnumGenerator.GeneratorTests.Permission), ExtensionMethodNamespace = "Meziantou.Framework.FastEnumGenerator.GeneratorTests.Generated")]
+[assembly: Meziantou.Framework.Annotations.FastEnumAttribute(typeof(Meziantou.Framework.FastEnumGenerator.GeneratorTests.PermissionWithAliases), ExtensionMethodNamespace = "Meziantou.Framework.FastEnumGenerator.GeneratorTests.Generated")]
 [assembly: Meziantou.Framework.Annotations.FastEnumAttribute(typeof(Meziantou.Framework.FastEnumGenerator.GeneratorTests.PermissionWithCombination), ExtensionMethodNamespace = "Meziantou.Framework.FastEnumGenerator.GeneratorTests.Generated")]
 [assembly: Meziantou.Framework.Annotations.FastEnumAttribute(typeof(Meziantou.Framework.FastEnumGenerator.GeneratorTests.PermissionWithDisplayMetadata), ExtensionMethodNamespace = "Meziantou.Framework.FastEnumGenerator.GeneratorTests.Generated")]
 [assembly: Meziantou.Framework.Annotations.FastEnumAttribute(typeof(Meziantou.Framework.FastEnumGenerator.GeneratorTests.NonConsecutiveEnum), ExtensionMethodNamespace = "Meziantou.Framework.FastEnumGenerator.GeneratorTests.Generated")]
@@ -257,6 +258,56 @@ public sealed class FastEnumGeneratedBehaviorTests
         Assert.Equal(["Blue", "Azure", "Red"], ColorWithAliases.GetNames(useMetadata: false).ToArray());
         Assert.Equal(["Blue", "Azure", "Red"], ColorWithAliases.GetNames(useMetadata: true).ToArray());
         Assert.Equal([ColorWithAliases.Blue, ColorWithAliases.Azure, ColorWithAliases.Red], ColorWithAliases.GetValues().ToArray());
+    }
+
+    [Fact]
+    public void ToStringFast_MatchesEnumToString_ForFlagsWithSeveralNames()
+    {
+        for (var i = 0; i < 8; i++)
+        {
+            var value = (PermissionWithAliases)i;
+            Assert.Equal(value.ToString(), value.ToStringFast());
+            Assert.Equal(Enum.GetName(value), value.GetName());
+        }
+
+        // Enum.ToString writes the last name of a flag, and Enum.GetName returns the first one
+        Assert.Equal("View, Edit", ((PermissionWithAliases)3).ToStringFast());
+        Assert.Equal("View metadata, Edit", ((PermissionWithAliases)3).ToStringFast(useMetadata: true));
+        Assert.Equal("Read", PermissionWithAliases.View.GetName());
+    }
+
+    [Fact]
+    public void ToStringFast_OnlyAllocatesTheTextOfAFlagCombination()
+    {
+        const Permission Value = Permission.Read | Permission.Write | Permission.Execute;
+        var expected = Measure(static () => new string('a', "Read, Write, Execute".Length));
+        Assert.Equal(expected, Measure(static () => Value.ToStringFast()));
+
+        static long Measure(Func<string> func)
+        {
+            _ = func();
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            _ = func();
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
+    [Fact]
+    public void TryParse_WithATypedOutArgument_BindsToSystemEnum()
+    {
+        #region FastEnum_TryParseTypedOutArgument
+        // The generated method: the compiler cannot infer the type argument of Enum.TryParse<TEnum>
+        Assert.True(Color.TryParse("Red", ignoreCase: true, out var first));
+
+        // Enum.TryParse<Color>: the type of the out argument is known
+        Assert.True(Color.TryParse("Red", ignoreCase: true, out Color second));
+        Assert.Equal(first, second);
+
+        // The generated method: System.Enum has no overload with this parameter
+        Assert.True(Color.TryParse("Red", ignoreCase: true, useMetadata: false, out second));
+        #endregion
+        Assert.Equal(Color.Red, first);
+        Assert.Equal(Color.Red, second);
     }
 
     [Fact]

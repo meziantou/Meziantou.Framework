@@ -81,4 +81,7 @@ dotnet package add Meziantou.Framework.ResxSourceGenerator
 | `MFRG0001` | ResxGenerator | Couldn't parse Resx file | Warning | ✔️ |
 | `MFRG0003` | ResxGenerator | Couldn't compute resource name | Warning | ✔️ |
 | `MFRG0004` | ResxGenerator | Inconsistent properties | Warning | ✔️ |
+| `MFRG0005` | ResxGenerator | Invalid format string | Warning | ✔️ |
+| `MFRG0006` | ResxGenerator | Unsupported resource type | Warning | ✔️ |
+| `MFRG0007` | ResxGenerator | Invalid class name or namespace | Warning | ✔️ |
 <!-- analyzer-rules -->

@@ -15,4 +15,7 @@
   <data name="Price" xml:space="preserve">
     <value>Prix : {0:N2}</value>
   </data>
+  <data name="LocalizedTextIgnoresAnArgument" xml:space="preserve">
+    <value>Bonjour {0}</value>
+  </data>
 </root>

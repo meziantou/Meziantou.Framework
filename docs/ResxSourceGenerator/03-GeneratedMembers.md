@@ -3,7 +3,9 @@ title: Generated members
 description: The resource class and the names class generated for a .resx file, and how strings, files and objects are exposed.
 ---
 
-For each `.resx` file, the generator writes two classes in the same namespace: the resource class, named after the file (`Sample` for `Sample.resx`), and the names class (`SampleNames`). The localized files of a resource (`Sample.fr.resx`, `Sample.fr-CA.resx`...) are grouped with the neutral one: they share the classes.
+For each `.resx` file, the generator writes two classes in the same namespace: the resource class, named after the file (`Sample` for `Sample.resx`), and the names class (`SampleNames`). The localized files of a resource (`Sample.fr.resx`, `Sample.fr-CA.resx`...) are grouped with the neutral one: they share the classes. MSBuild decides which files are localized: `Messages.Web.resx` is a resource of its own, whose class is `Messages_Web`, as `Web` is not a culture.
+
+The type, the value and the comment of a resource come from the neutral file. A localized file only provides them for a resource that the neutral file does not have.
 
 ## One member per resource
 
@@ -13,10 +15,11 @@ For each `.resx` file, the generator writes two classes in the same namespace: t
 | A string with placeholders (`{0}`, `{1:N2}`...) | The property, and two `Format<Name>` methods: one with the arguments, one with a `CultureInfo? provider` first. |
 | A file (`ResXFileRef`) | A property of the type of the file: `string?` for a text file, `byte[]?` for a binary file, or the declared type. |
 | Another typed value | A property of the declared type, read with `GetObject`. |
+| A serialized object without a type (`mimetype`) | An `object?` property. |
 
-The names of the resources are converted to C# identifiers: invalid characters are replaced by `_` (`Error.Title` gives `Error_Title`), and a name that starts with a digit gets a `_` prefix. When two resources would get the same member name, or a member name used by the class, the later ones get a number suffix (`Name1`...). A resource whose type cannot be determined gets no property.
+The names of the resources are converted to C# identifiers: invalid characters are replaced by `_` (`Error.Title` gives `Error_Title`), and a name that starts with a digit gets a `_` prefix. When two resources would get the same member name, or a member name used by the class, the later ones get a number suffix (`Name1`...). A resource whose type is not supported, such as a generic type, gets no property and is reported by [MFRG0006](06-Diagnostics.md#mfrg0006-unsupported-resource-type).
 
-The `Format` methods take one argument per placeholder, up to the highest index: `Hello {0}, {2}` has three arguments. They are named `arg0`, `arg1`... and typed `object?`, unless the `.resx` file [describes them](04-FormatParameters.md). The version with `provider` uses that culture both to look up the string and to format the arguments:
+The `Format` methods take one argument per placeholder, up to the highest index of all the languages: `Hello {0}, {2}` has three arguments. The placeholders are the ones of `string.Format`: they can have an alignment and a format (`{0,-10:N2}`), and the escaped braces (`{{0}}`) are not placeholders. A text that `string.Format` cannot parse has no `Format` method: see [MFRG0005](06-Diagnostics.md#mfrg0005-invalid-format-string). They are named `arg0`, `arg1`... and typed `object?`, unless the `.resx` file [describes them](04-FormatParameters.md). The version with `provider` uses that culture both to look up the string and to format the arguments:
 
 <!-- ref:../../tests/Meziantou.Framework.ResxSourceGenerator.GeneratorTests/ResxGeneratorTests.cs;region=ResxSourceGenerator_Culture;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -71,6 +74,20 @@ Assert.Equal("Default value", Sample.GetString("Unknown", defaultValue: "Default
 
 When a culture is `null`, the `Culture` property is used, then the current UI culture.
 
+When you pass a single string after the name, it is the default value, not an argument of the format. Use a `Format` method, or an overload that takes a culture, to format the text:
+
+<!-- ref:../../tests/Meziantou.Framework.ResxSourceGenerator.GeneratorTests/ResxGeneratorTests.cs;region=ResxSourceGenerator_GetStringWithArguments;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The second string is the default value, not an argument
+Assert.Equal("Hello {0}!", Sample.GetString("Hello", "Ann"));
+
+// The overloads that take a culture have no default value
+Assert.Equal("Hello Ann!", Sample.GetString(culture: null, "Hello", "Ann"));
+```
+<!-- endref -->
+
+A class cannot have a member with its own name: for a file named `Culture.resx`, the `Culture` property of the class is named `Culture1`.
+
 ## The names class
 
 The names class has a `const string` field per resource, whose value is the name of the resource. Use it instead of a string literal when you pass a name to `GetString`, to an attribute or to another API:
@@ -86,4 +103,4 @@ Each class can be disabled for a file: see [Configuration](05-Configuration.md#p
 
 ## Documentation comments
 
-The string properties and the `Format` methods have a `<summary>` that contains the name of the resource and its value, so the IDE shows the text when you hover a member.
+The properties and the `Format` methods have a `<summary>` that contains the name of the resource, its comment (the `<comment>` element of the `.resx` file), and the value of a string, so the IDE shows them when you hover a member.

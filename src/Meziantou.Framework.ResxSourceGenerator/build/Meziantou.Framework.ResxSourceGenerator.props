@@ -13,9 +13,30 @@
     <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="Visibility" />
     <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="GenerateKeyNamesType" />
     <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="GenerateResourcesType" />
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="WithCulture" />
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="Culture" />
   </ItemGroup>
 
-  <Target Name="AddManifestResourceNameToAdditionalFiles" AfterTargets="CreateManifestResourceNames" BeforeTargets="CoreCompile" DependsOnTargets="_CollectResxManifestResourceNames;_AddManifestResourceNameToAdditionalFile" />
+  <Target Name="AddManifestResourceNameToAdditionalFiles" AfterTargets="CreateManifestResourceNames" BeforeTargets="CoreCompile" DependsOnTargets="_AssignCultureToResxAdditionalFiles;_CollectResxManifestResourceNames;_AddManifestResourceNameToAdditionalFile" />
+
+  <!-- The generator groups the localized files with their neutral file, so it must agree with MSBuild on which files are
+       localized: Messages.Web.resx is not. This is the task that MSBuild uses for the EmbeddedResource items. They are
+       not read here, as the design-time builds of the IDE do not assign their culture. These builds only run this target,
+       before the metadata is written for the compiler. -->
+  <Target Name="_AssignCultureToResxAdditionalFiles" BeforeTargets="GenerateMSBuildEditorConfigFileCore">
+    <ItemGroup>
+      <_ResxAdditionalFile Include="@(AdditionalFiles)" Condition="'%(AdditionalFiles.Extension)' == '.resx'" />
+    </ItemGroup>
+    <AssignCulture Files="@(_ResxAdditionalFile)" Condition="'@(_ResxAdditionalFile)' != ''">
+      <Output TaskParameter="AssignedFiles" ItemName="_ResxAdditionalFileWithCulture" />
+    </AssignCulture>
+    <ItemGroup>
+      <AdditionalFiles Remove="@(_ResxAdditionalFile)" />
+      <AdditionalFiles Include="@(_ResxAdditionalFileWithCulture)" />
+      <_ResxAdditionalFile Remove="@(_ResxAdditionalFile)" />
+      <_ResxAdditionalFileWithCulture Remove="@(_ResxAdditionalFileWithCulture)" />
+    </ItemGroup>
+  </Target>
 
   <!-- Only the culture-neutral resx files carry the resource name. The generator reads the metadata from
        every file of a group (Resource1.resx, Resource1.fr.resx, etc.) and considers the group invalid when the
@@ -32,10 +53,14 @@
     <PropertyGroup>
       <_ResxFullPath>%(_ResxManifestResourceName.FullPath)</_ResxFullPath>
       <_ResxManifestName>%(_ResxManifestResourceName.ManifestResourceName)</_ResxManifestName>
+      <_ResxWithCulture>%(_ResxManifestResourceName.WithCulture)</_ResxWithCulture>
     </PropertyGroup>
     <ItemGroup>
       <AdditionalFiles Condition="'%(AdditionalFiles.FullPath)' == '$(_ResxFullPath)'">
         <DefaultResourceName>$(_ResxManifestName)</DefaultResourceName>
+        <!-- The EmbeddedResource item can set WithCulture="false". The metadata is empty when MSBuild has not assigned the
+             cultures yet, as in the project that compiles the WPF markup: such a file can be a localized one. -->
+        <WithCulture Condition="'$(_ResxWithCulture)' == 'false'">false</WithCulture>
       </AdditionalFiles>
     </ItemGroup>
   </Target>

@@ -169,13 +169,13 @@ internal static class MediaQueryEvaluator
     /// </summary>
     public static double? EvaluateLength(CssComponentValue value, MediaEnvironment environment)
     {
-        if (CalcParser.ParseNumeric(value) is not { } node || node.Evaluate(environment) is not { } result)
+        if (ParseNumeric(value) is not { } node || node.Evaluate(environment) is not { } result)
             return null;
 
-        if (result.Kind == CalcKind.Length)
+        if (result.Kind == NumericKind.Length)
             return result.Value;
 
-        return result.Kind == CalcKind.Number && result.Value == 0 && node is CalcLeaf ? 0 : null;
+        return result.Kind == NumericKind.Number && result.Value == 0 && node is NumericLiteral ? 0 : null;
     }
 
     /// <summary>A media query list as text (e.g. the media attribute or an @media prelude): empty/whitespace-only matches.</summary>
@@ -608,6 +608,34 @@ internal static class MediaQueryEvaluator
         _ => comparison,
     };
 
+    /// <summary>Parses a number, a dimension, an env() function or a math function.</summary>
+    private static NumericExpression? ParseNumeric(CssComponentValue value)
+    {
+        switch (value)
+        {
+            case CssPreservedToken { Type: CssTokenType.Number } number:
+                return new NumericLiteral(number.NumericValue, unit: null, number.IsInteger);
+
+            case CssPreservedToken { Type: CssTokenType.Dimension } dimension:
+            {
+                var unit = InfraAscii.ToAsciiLowercase(dimension.Value);
+                if (NumericLiteral.GetResolutionFactor(unit) is null && NumericLiteral.GetLengthFactor(unit, MediaEnvironment.Default) is null)
+                    return null;
+
+                return new NumericLiteral(dimension.NumericValue, unit, isInteger: false);
+            }
+
+            case CssFunction function when InfraAscii.EqualsIgnoreAsciiCase(function.Name, "env"):
+                return ValueMatcher.AreSubstitutionFunctionsValid([function]) ? new EnvironmentVariable(function) : null;
+
+            case CssFunction function:
+                return MathFunction.Create(function);
+
+            default:
+                return null;
+        }
+    }
+
     /// <summary>https://drafts.csswg.org/mediaqueries-5/#typedef-mf-value: &lt;number&gt; | &lt;dimension&gt; | &lt;ident&gt; | &lt;ratio&gt;</summary>
     private static MediaFeatureValue? ParseValue(List<CssComponentValue> tokens)
     {
@@ -617,11 +645,11 @@ internal static class MediaQueryEvaluator
                 return new IdentValue(InfraAscii.ToAsciiLowercase(ident.Value));
 
             case [var single]:
-                return CalcParser.ParseNumeric(single) is { } expression ? new NumericValue(expression) : null;
+                return ParseNumeric(single) is { } expression ? new NumericValue(expression) : null;
 
             // https://drafts.csswg.org/css-values-4/#ratio-value: <number [0,∞]> [ / <number [0,∞]> ]?
             case [var numerator, CssPreservedToken { Token: { Type: CssTokenType.Delim, Value: "/" } }, var denominator]:
-                return CalcParser.ParseNumeric(numerator) is { } left && CalcParser.ParseNumeric(denominator) is { } right ? new RatioValue(left, right) : null;
+                return ParseNumeric(numerator) is { } left && ParseNumeric(denominator) is { } right ? new RatioValue(left, right) : null;
 
             default:
                 return null;
@@ -901,11 +929,11 @@ internal static class MediaQueryEvaluator
                 case MediaFeatureType.Length when value is NumericValue numeric:
                 {
                     // A unitless zero is a valid <length>
-                    if (numeric.Expression is CalcLeaf { Unit: null, Value: 0 })
+                    if (numeric.Expression is NumericLiteral { Unit: null, Value: 0 })
                         return 0;
 
                     // As in Chrome and Safari, so is a math function that resolves to the number 0 (not in the specification)
-                    return EvaluateAs(numeric.Expression, CalcKind.Length, environment) ?? (EvaluateAs(numeric.Expression, CalcKind.Number, environment) is 0 ? 0 : null);
+                    return EvaluateAs(numeric.Expression, NumericKind.Length, environment) ?? (EvaluateAs(numeric.Expression, NumericKind.Number, environment) is 0 ? 0 : null);
                 }
 
                 case MediaFeatureType.Resolution when value is IdentValue { Value: "infinite" }:
@@ -913,18 +941,18 @@ internal static class MediaQueryEvaluator
 
                 // A <resolution> is not negative (https://drafts.csswg.org/css-values-4/#resolution)
                 case MediaFeatureType.Resolution when value is NumericValue numeric:
-                    return numeric.Expression is CalcLeaf { Value: < 0 } ? null : EvaluateAs(numeric.Expression, CalcKind.Resolution, environment);
+                    return numeric.Expression is NumericLiteral { Value: < 0 } ? null : EvaluateAs(numeric.Expression, NumericKind.Resolution, environment);
 
                 case MediaFeatureType.Number when value is NumericValue numeric:
-                    return EvaluateAs(numeric.Expression, CalcKind.Number, environment);
+                    return EvaluateAs(numeric.Expression, NumericKind.Number, environment);
 
                 case MediaFeatureType.Integer or MediaFeatureType.Boolean when value is NumericValue numeric:
                 {
-                    if (numeric.Expression is CalcLeaf { Unit: null } leaf)
+                    if (numeric.Expression is NumericLiteral { Unit: null } leaf)
                         return leaf.IsInteger ? leaf.Value : null;
 
                     // A math function is rounded to the nearest integer (https://drafts.csswg.org/css-values-4/#calc-range)
-                    return EvaluateAs(numeric.Expression, CalcKind.Number, environment) is { } rounded ? Math.Floor(rounded + 0.5) : null;
+                    return EvaluateAs(numeric.Expression, NumericKind.Number, environment) is { } rounded ? Math.Floor(rounded + 0.5) : null;
                 }
 
                 // https://drafts.csswg.org/css-values-4/#ratio-value: a single <number> is n/1; 1/0 is infinite, and so is the
@@ -949,18 +977,18 @@ internal static class MediaQueryEvaluator
         /// Evaluates a &lt;number [0,∞]&gt; of a &lt;ratio&gt;: a negative number is invalid, but a math function is clamped to 0
         /// (https://drafts.csswg.org/css-values-4/#calc-range).
         /// </summary>
-        private static double? EvaluateRatioNumber(CalcNode expression, MediaEnvironment environment)
+        private static double? EvaluateRatioNumber(NumericExpression expression, MediaEnvironment environment)
         {
-            if (EvaluateAs(expression, CalcKind.Number, environment) is not { } number)
+            if (EvaluateAs(expression, NumericKind.Number, environment) is not { } number)
                 return null;
 
-            if (expression is CalcFunction)
+            if (expression is MathFunction)
                 return number >= 0 ? number : 0;
 
             return number >= 0 ? number : null;
         }
 
-        private static double? EvaluateAs(CalcNode expression, CalcKind kind, MediaEnvironment environment)
+        private static double? EvaluateAs(NumericExpression expression, NumericKind kind, MediaEnvironment environment)
             => expression.Evaluate(environment) is { } result && result.Kind == kind ? result.Value : null;
     }
 
@@ -1163,52 +1191,41 @@ internal static class MediaQueryEvaluator
         public string Value { get; } = value;
     }
 
-    private sealed class NumericValue(CalcNode expression) : MediaFeatureValue
+    private sealed class NumericValue(NumericExpression expression) : MediaFeatureValue
     {
-        public CalcNode Expression { get; } = expression;
+        public NumericExpression Expression { get; } = expression;
     }
 
-    private sealed class RatioValue(CalcNode numerator, CalcNode denominator) : MediaFeatureValue
+    private sealed class RatioValue(NumericExpression numerator, NumericExpression denominator) : MediaFeatureValue
     {
-        public CalcNode Numerator { get; } = numerator;
+        public NumericExpression Numerator { get; } = numerator;
 
-        public CalcNode Denominator { get; } = denominator;
+        public NumericExpression Denominator { get; } = denominator;
     }
 
-    /// <summary>
-    /// The type of a calculation (https://drafts.csswg.org/css-values-4/#calc-type-checking): the powers of the length (in
-    /// CSS px) and resolution (in dppx) base types. Products and quotients combine the powers (e.g. <c>1vh * 1em / 1px</c> is
-    /// a length), so intermediate values can have any power; only the final type must match the context.
-    /// </summary>
-    [StructLayout(LayoutKind.Auto)]
-    private readonly record struct CalcKind(int LengthPower, int ResolutionPower)
+    /// <summary>The type of a numeric value.</summary>
+    private enum NumericKind : byte
     {
-        public static CalcKind Number => default;
+        Number,
 
         /// <summary>A length in CSS px.</summary>
-        public static CalcKind Length => new(1, 0);
+        Length,
 
         /// <summary>A resolution in dppx.</summary>
-        public static CalcKind Resolution => new(0, 1);
-
-        /// <summary>https://drafts.csswg.org/css-values-4/#cssnumericvalue-multiply-two-types</summary>
-        public CalcKind Multiply(CalcKind other) => new(LengthPower + other.LengthPower, ResolutionPower + other.ResolutionPower);
-
-        /// <summary>https://drafts.csswg.org/css-values-4/#cssnumericvalue-invert-a-type</summary>
-        public CalcKind Invert() => new(-LengthPower, -ResolutionPower);
+        Resolution,
     }
 
     [StructLayout(LayoutKind.Auto)]
-    private readonly record struct CalcValue(double Value, CalcKind Kind);
+    private readonly record struct ResolvedNumericValue(double Value, NumericKind Kind);
 
     /// <summary>A numeric value: a number, a dimension or a math function (https://drafts.csswg.org/css-values-4/#math).</summary>
-    private abstract class CalcNode
+    private abstract class NumericExpression
     {
         /// <summary>Returns null when the expression cannot be evaluated (e.g. incompatible types).</summary>
-        public abstract CalcValue? Evaluate(MediaEnvironment environment);
+        public abstract ResolvedNumericValue? Evaluate(MediaEnvironment environment);
     }
 
-    private sealed class CalcLeaf(double value, string? unit, bool isInteger) : CalcNode
+    private sealed class NumericLiteral(double value, string? unit, bool isInteger) : NumericExpression
     {
         public double Value { get; } = value;
 
@@ -1217,15 +1234,15 @@ internal static class MediaQueryEvaluator
 
         public bool IsInteger { get; } = isInteger;
 
-        public override CalcValue? Evaluate(MediaEnvironment environment)
+        public override ResolvedNumericValue? Evaluate(MediaEnvironment environment)
         {
             if (Unit is null)
-                return new CalcValue(Value, CalcKind.Number);
+                return new ResolvedNumericValue(Value, NumericKind.Number);
 
             if (GetResolutionFactor(Unit) is { } resolution)
-                return new CalcValue(Value * resolution, CalcKind.Resolution);
+                return new ResolvedNumericValue(Value * resolution, NumericKind.Resolution);
 
-            return GetLengthFactor(Unit, environment) is { } length ? new CalcValue(Value * length, CalcKind.Length) : null;
+            return GetLengthFactor(Unit, environment) is { } length ? new ResolvedNumericValue(Value * length, NumericKind.Length) : null;
         }
 
         /// <summary>https://drafts.csswg.org/css-values-4/#resolution: the number of dppx in one unit.</summary>
@@ -1273,113 +1290,76 @@ internal static class MediaQueryEvaluator
         }
     }
 
-    private sealed class CalcBinary(char op, CalcNode left, CalcNode right) : CalcNode
+    /// <summary>
+    /// A math function (https://drafts.csswg.org/css-values-4/#math-function). The relative units are the ones of
+    /// <see cref="NumericLiteral.GetLengthFactor"/>, and the environment variables are resolved with the environment.
+    /// </summary>
+    private sealed class MathFunction : NumericExpression
     {
-        private CalcNode Left { get; } = left;
+        private static readonly CssCalcContext ConstantContext = new() { PercentageBasis = CssCalcContext.InvalidPercentages };
 
-        /// <summary>
-        /// Evaluates the operators from the leftmost one: a sequence of operators (<c>1px * 1 * 1...</c>) is a tree whose
-        /// depth is their number, which a recursion would follow until the stack overflows.
-        /// </summary>
-        public override CalcValue? Evaluate(MediaEnvironment environment)
+        private readonly CssFunction _function;
+        private readonly bool _hasEnvironmentVariable;
+
+        /// <summary>The value of a function that does not depend on the environment.</summary>
+        private readonly ResolvedNumericValue? _constant;
+
+        private MathFunction(CssFunction function, bool hasEnvironmentVariable, ResolvedNumericValue? constant)
         {
-            var chain = new List<CalcBinary>();
-            CalcNode node = this;
-            while (node is CalcBinary binary)
-            {
-                chain.Add(binary);
-                node = binary.Left;
-            }
-
-            if (node.Evaluate(environment) is not { } result)
-                return null;
-
-            for (var i = chain.Count - 1; i >= 0; i--)
-            {
-                if (chain[i].Apply(result, environment) is not { } next)
-                    return null;
-
-                result = next;
-            }
-
-            return result;
+            _function = function;
+            _hasEnvironmentVariable = hasEnvironmentVariable;
+            _constant = constant;
         }
 
-        /// <summary>https://drafts.csswg.org/css-values-4/#calc-type-checking</summary>
-        private CalcValue? Apply(CalcValue l, MediaEnvironment environment)
+        /// <summary>Returns null when the function is invalid.</summary>
+        public static MathFunction? Create(CssFunction function)
         {
-            if (right.Evaluate(environment) is not { } r)
+            if (!CssCalc.IsMathFunction(function.Name))
                 return null;
 
-            return op switch
+            if (ValueMatcher.ContainsSubstitutionFunction([function]))
+                return ValueMatcher.AreSubstitutionFunctionsValid([function]) ? new MathFunction(function, hasEnvironmentVariable: true, constant: null) : null;
+
+            // The relative units are not known in this context: a function that has a value is a constant
+            if (ToNumericValue(CssCalc.Evaluate(function, ConstantContext)) is { } constant)
+                return new MathFunction(function, hasEnvironmentVariable: false, constant);
+
+            return Evaluate(function, MediaEnvironment.Default) is null ? null : new MathFunction(function, hasEnvironmentVariable: false, constant: null);
+        }
+
+        public override ResolvedNumericValue? Evaluate(MediaEnvironment environment)
+        {
+            if (_constant is not null)
+                return _constant;
+
+            if (!_hasEnvironmentVariable)
+                return Evaluate(_function, environment);
+
+            return ResolveEnvironmentVariables([_function], environment) is [CssFunction resolved] ? Evaluate(resolved, environment) : null;
+        }
+
+        private static ResolvedNumericValue? Evaluate(CssFunction function, MediaEnvironment environment)
+        {
+            return ToNumericValue(CssCalc.Evaluate(function, new CssCalcContext
             {
-                '+' when l.Kind == r.Kind => new CalcValue(l.Value + r.Value, l.Kind),
-                '-' when l.Kind == r.Kind => new CalcValue(l.Value - r.Value, l.Kind),
-                '*' => new CalcValue(l.Value * r.Value, l.Kind.Multiply(r.Kind)),
-                '/' => new CalcValue(l.Value / r.Value, l.Kind.Multiply(r.Kind.Invert())),
+                PercentageBasis = CssCalcContext.InvalidPercentages,
+                ResolveDimension = (value, unit) => NumericLiteral.GetLengthFactor(unit, environment) is { } factor ? (value * factor, "px") : null,
+            }));
+        }
+
+        /// <summary>Returns null when the value is not one of the types of the media features (e.g. a percentage or an angle).</summary>
+        private static ResolvedNumericValue? ToNumericValue(CssCalcValue? value)
+        {
+            if (value is not { IsResolved: true })
+                return null;
+
+            return value.Unit switch
+            {
+                "" => new ResolvedNumericValue(value.Value, NumericKind.Number),
+                "px" => new ResolvedNumericValue(value.Value, NumericKind.Length),
+                "dppx" => new ResolvedNumericValue(value.Value, NumericKind.Resolution),
                 _ => null,
             };
-        }
-    }
-
-    /// <summary>https://drafts.csswg.org/css-values-4/#math-function</summary>
-    private sealed class CalcFunction(string name, CalcNode[] arguments) : CalcNode
-    {
-        public override CalcValue? Evaluate(MediaEnvironment environment)
-        {
-            var values = new CalcValue[arguments.Length];
-            for (var i = 0; i < arguments.Length; i++)
-            {
-                // All the arguments must have the same type
-                if (arguments[i].Evaluate(environment) is not { } value || (i > 0 && value.Kind != values[0].Kind))
-                    return null;
-
-                values[i] = value;
-            }
-
-            var kind = values[0].Kind;
-            switch (name)
-            {
-                case "calc":
-                    return values[0];
-
-                case "min":
-                {
-                    var result = values[0].Value;
-                    for (var i = 1; i < values.Length; i++)
-                    {
-                        result = Math.Min(result, values[i].Value);
-                    }
-
-                    return new CalcValue(result, kind);
-                }
-
-                case "max":
-                {
-                    var result = values[0].Value;
-                    for (var i = 1; i < values.Length; i++)
-                    {
-                        result = Math.Max(result, values[i].Value);
-                    }
-
-                    return new CalcValue(result, kind);
-                }
-
-                case "clamp":
-                    return new CalcValue(Math.Max(values[0].Value, Math.Min(values[1].Value, values[2].Value)), kind);
-
-                case "abs":
-                    return new CalcValue(Math.Abs(values[0].Value), kind);
-
-                case "sign":
-                {
-                    var value = values[0].Value;
-                    return new CalcValue(value > 0 ? 1 : value < 0 ? -1 : value, CalcKind.Number);
-                }
-
-                default:
-                    return null;
-            }
         }
     }
 
@@ -1387,14 +1367,14 @@ internal static class MediaQueryEvaluator
     /// An env() function (https://drafts.csswg.org/css-env-1/#env-function): environment variables can be used in media
     /// queries. The variable, or its fallback, is resolved with the environment.
     /// </summary>
-    private sealed class CalcEnvironmentVariable(CssFunction function) : CalcNode
+    private sealed class EnvironmentVariable(CssFunction function) : NumericExpression
     {
-        public override CalcValue? Evaluate(MediaEnvironment environment)
+        public override ResolvedNumericValue? Evaluate(MediaEnvironment environment)
         {
             if (ResolveEnvironmentVariable(function, environment) is not { } values || ValueMatcher.RemoveWhitespace(values) is not [var value])
                 return null;
 
-            return CalcParser.ParseNumeric(value)?.Evaluate(environment);
+            return ParseNumeric(value)?.Evaluate(environment);
         }
     }
 
@@ -1480,191 +1460,5 @@ internal static class MediaQueryEvaluator
         }
 
         return result;
-    }
-
-    /// <summary>Parses math functions (https://drafts.csswg.org/css-values-4/#calc-syntax).</summary>
-    private sealed class CalcParser
-    {
-        private readonly List<CssComponentValue> _values;
-        private int _index;
-
-        private CalcParser(List<CssComponentValue> values) => _values = values;
-
-        /// <summary>Parses a number, a dimension or a math function.</summary>
-        public static CalcNode? ParseNumeric(CssComponentValue value)
-        {
-            switch (value)
-            {
-                case CssPreservedToken { Type: CssTokenType.Number } number:
-                    return new CalcLeaf(number.NumericValue, unit: null, number.IsInteger);
-
-                case CssPreservedToken { Type: CssTokenType.Dimension } dimension:
-                {
-                    var unit = InfraAscii.ToAsciiLowercase(dimension.Value);
-                    if (CalcLeaf.GetResolutionFactor(unit) is null && CalcLeaf.GetLengthFactor(unit, MediaEnvironment.Default) is null)
-                        return null;
-
-                    return new CalcLeaf(dimension.NumericValue, unit, isInteger: false);
-                }
-
-                case CssFunction function when InfraAscii.EqualsIgnoreAsciiCase(function.Name, "env"):
-                    return ValueMatcher.AreSubstitutionFunctionsValid([function]) ? new CalcEnvironmentVariable(function) : null;
-
-                case CssFunction function:
-                    return ParseFunction(function);
-
-                default:
-                    return null;
-            }
-        }
-
-        private static CalcFunction? ParseFunction(CssFunction function)
-        {
-            var name = InfraAscii.ToAsciiLowercase(function.Name);
-            var argumentCount = name switch
-            {
-                "calc" or "abs" or "sign" => 1,
-                "clamp" => 3,
-                "min" or "max" => -1,
-                _ => 0,
-            };
-
-            if (argumentCount == 0)
-                return null;
-
-            var arguments = new List<CalcNode>();
-            var current = new List<CssComponentValue>();
-            foreach (var value in function.Value)
-            {
-                if (value is CssPreservedToken { Type: CssTokenType.Comma })
-                {
-                    if (ParseSum(current) is not { } argument)
-                        return null;
-
-                    arguments.Add(argument);
-                    current = [];
-                }
-                else
-                {
-                    current.Add(value);
-                }
-            }
-
-            if (ParseSum(current) is not { } last)
-                return null;
-
-            arguments.Add(last);
-            if (argumentCount > 0 && arguments.Count != argumentCount)
-                return null;
-
-            return new CalcFunction(name, [.. arguments]);
-        }
-
-        /// <summary>&lt;calc-sum&gt; that must span all the values.</summary>
-        private static CalcNode? ParseSum(List<CssComponentValue> values)
-        {
-            var parser = new CalcParser(values);
-            var result = parser.ParseSum();
-            parser.SkipWhitespace();
-            return parser._index == values.Count ? result : null;
-        }
-
-        private bool SkipWhitespace()
-        {
-            var skipped = false;
-            while (_index < _values.Count && _values[_index] is CssPreservedToken { Type: CssTokenType.Whitespace })
-            {
-                _index++;
-                skipped = true;
-            }
-
-            return skipped;
-        }
-
-        private bool IsDelim(out char delim)
-        {
-            if (_index < _values.Count && _values[_index] is CssPreservedToken { Token: { Type: CssTokenType.Delim, Value: ['+' or '-' or '*' or '/'] } } token)
-            {
-                delim = token.Value[0];
-                return true;
-            }
-
-            delim = default;
-            return false;
-        }
-
-        /// <summary>&lt;calc-sum&gt; = &lt;calc-product&gt; [ [ '+' | '-' ] &lt;calc-product&gt; ]*</summary>
-        private CalcNode? ParseSum()
-        {
-            var left = ParseProduct();
-            while (left is not null)
-            {
-                var start = _index;
-                var whitespaceBefore = SkipWhitespace();
-                if (!IsDelim(out var op) || op is not ('+' or '-'))
-                {
-                    _index = start;
-                    return left;
-                }
-
-                // The + and - operators must be surrounded by whitespace
-                if (!whitespaceBefore || _index + 1 >= _values.Count || _values[_index + 1] is not CssPreservedToken { Type: CssTokenType.Whitespace })
-                    return null;
-
-                _index++;
-                var right = ParseProduct();
-                left = right is null ? null : new CalcBinary(op, left, right);
-            }
-
-            return null;
-        }
-
-        /// <summary>&lt;calc-product&gt; = &lt;calc-value&gt; [ [ '*' | '/' ] &lt;calc-value&gt; ]*</summary>
-        private CalcNode? ParseProduct()
-        {
-            var left = ParseTerm();
-            while (left is not null)
-            {
-                var start = _index;
-                SkipWhitespace();
-                if (!IsDelim(out var op) || op is not ('*' or '/'))
-                {
-                    _index = start;
-                    return left;
-                }
-
-                _index++;
-                var right = ParseTerm();
-                left = right is null ? null : new CalcBinary(op, left, right);
-            }
-
-            return null;
-        }
-
-        /// <summary>&lt;calc-value&gt; = &lt;number&gt; | &lt;dimension&gt; | &lt;calc-keyword&gt; | ( &lt;calc-sum&gt; ) | a math function</summary>
-        private CalcNode? ParseTerm()
-        {
-            SkipWhitespace();
-            if (_index >= _values.Count)
-                return null;
-
-            var value = _values[_index++];
-            return value switch
-            {
-                CssSimpleBlock { AssociatedToken: CssTokenType.LeftParenthesis } block => ParseSum(block.Value),
-
-                // https://drafts.csswg.org/css-values-4/#calc-constants
-                CssPreservedToken { Type: CssTokenType.Ident } ident => InfraAscii.ToAsciiLowercase(ident.Value) switch
-                {
-                    "e" => new CalcLeaf(Math.E, unit: null, isInteger: false),
-                    "pi" => new CalcLeaf(Math.PI, unit: null, isInteger: false),
-                    "infinity" => new CalcLeaf(double.PositiveInfinity, unit: null, isInteger: false),
-                    "-infinity" => new CalcLeaf(double.NegativeInfinity, unit: null, isInteger: false),
-                    "nan" => new CalcLeaf(double.NaN, unit: null, isInteger: false),
-                    _ => null,
-                },
-                _ => ParseNumeric(value),
-            };
-        }
     }
 }

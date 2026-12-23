@@ -785,6 +785,64 @@ public sealed class WebRtcTests : IDisposable
             });
     }
 
+    /// <summary>Creates a connection of the window of a document, as a script of the document does.</summary>
+    private static RtcPeerConnection CreateConnection(Document document)
+    {
+        var previous = Document.CurrentGlobalDocumentOrNull;
+        Document.CurrentGlobalDocumentOrNull = document;
+        try
+        {
+            return new RtcPeerConnection();
+        }
+        finally
+        {
+            Document.CurrentGlobalDocumentOrNull = previous;
+        }
+    }
+
+    [Fact]
+    public void PeerConnection_ManyQueuedOperationsRunOnTheEventLoop()
+    {
+        var thread = Environment.CurrentManagedThreadId;
+        var otherThreads = 0;
+        var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = _engine, UnhandledScriptError = (_, error) => _errors.Add(error) });
+        var document = context.Navigate("https://example.com/", _ => "");
+        var connection = CreateConnection(document);
+        connection.CreateDataChannel("");
+        var tasks = new List<Task> { connection.CreateOffer() };
+        for (var i = 0; i < 100_000; i++)
+        {
+            tasks.Add(connection.AddIceCandidate(new RtcIceCandidateInit { Candidate = "candidate:1 1 udp 1 10.0.0.1 5000 typ host", SdpMid = "0" }));
+            _ = tasks[^1].ContinueWith(_ =>
+            {
+                if (Environment.CurrentManagedThreadId != thread)
+                {
+                    Interlocked.Increment(ref otherThreads);
+                }
+            }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        }
+
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal(TaskStatus.RanToCompletion, tasks[0].Status);
+        Assert.Equal(100_000, tasks.Count(task => task.Exception?.InnerException is DomException { Name: "InvalidStateError" }));
+        Assert.Equal(0, otherThreads);
+    }
+
+    [Fact]
+    public void PeerConnection_ManyQueuedOperationsOfAScriptSettle()
+    {
+        var result = Run("""
+            const pc = new RTCPeerConnection();
+            pc.createDataChannel('');
+            const promises = [pc.createOffer().then(() => 'offer')];
+            for (let i = 0; i < 20000; i++) promises.push(pc.addIceCandidate({ candidate: 'candidate:1 1 udp 1 10.0.0.1 5000 typ host', sdpMid: '0' }).catch(e => e.name));
+            promises.push(pc.setLocalDescription().then(() => pc.signalingState));
+            Promise.all(promises).then(results => document.title = results.length + ' ' + [...new Set(results)].join());
+            """);
+
+        Assert.Equal("20002 offer,InvalidStateError,have-local-offer", result);
+    }
+
     [Fact]
     public void GetStats_ReportsTheConnectionAndTheDataChannels()
     {

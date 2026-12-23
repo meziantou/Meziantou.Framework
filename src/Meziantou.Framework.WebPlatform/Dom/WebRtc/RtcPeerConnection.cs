@@ -23,7 +23,7 @@ public sealed partial class RtcPeerConnection : EventTarget
     private static readonly ConditionalWeakTable<GlobalScope, List<RtcPeerConnection>> OpenConnections = [];
 
     private readonly GlobalScope _global;
-    private readonly Queue<Action> _operations = new();
+    private readonly Queue<(Func<Task> Start, Action<Task> Settle)> _operations = new();
     private readonly List<RtcRtpTransceiver> _transceivers = [];
     private readonly List<RtcDataChannel> _dataChannels = [];
     private RtcConfiguration _configuration;
@@ -564,56 +564,84 @@ public sealed partial class RtcPeerConnection : EventTarget
             return Task.FromException<T>(DomException.InvalidState("The peer connection is closed."));
 
         var result = new TaskCompletionSource<T>();
-        _operations.Enqueue(() =>
-        {
-            Task<T> task;
-            try
-            {
-                task = operation();
-            }
-            catch (Exception ex)
-            {
-                task = Task.FromException<T>(ex);
-            }
-
-            _ = task.ContinueWith(completed =>
-            {
-                // The promise of an operation of a closed connection never settles
-                if (IsClosed)
-                    return;
-
-                if (completed.IsFaulted)
-                {
-                    result.TrySetException(completed.Exception.InnerException ?? completed.Exception);
-                }
-                else if (completed.IsCanceled)
-                {
-                    result.TrySetCanceled();
-                }
-                else
-                {
-                    result.TrySetResult(completed.Result);
-                }
-
-                _operations.Dequeue();
-                if (_operations.Count > 0)
-                {
-                    _operations.Peek()();
-                }
-                else if (_updateNegotiationNeededOnEmptyChain)
-                {
-                    _updateNegotiationNeededOnEmptyChain = false;
-                    UpdateNegotiationNeededFlag();
-                }
-            }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-        });
-
+        _operations.Enqueue((Start, Settle));
         if (_operations.Count == 1)
         {
-            _operations.Peek()();
+            RunOperations();
         }
 
         return result.Task;
+
+        Task Start()
+        {
+            try
+            {
+                return operation();
+            }
+            catch (Exception ex)
+            {
+                return Task.FromException<T>(ex);
+            }
+        }
+
+        void Settle(Task completed)
+        {
+            if (completed.IsFaulted)
+            {
+                result.TrySetException(completed.Exception.InnerException ?? completed.Exception);
+            }
+            else if (completed.IsCanceled)
+            {
+                result.TrySetCanceled();
+            }
+            else
+            {
+                result.TrySetResult(((Task<T>)completed).Result);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Runs the operations of the chain until one of them is pending: its completion, on the event loop, continues the chain.
+    /// The operations that end at once are run by a loop, so that the depth of the stack does not depend on their number.
+    /// </summary>
+    private void RunOperations()
+    {
+        while (_operations.TryPeek(out var operation))
+        {
+            var task = operation.Start();
+            if (!task.IsCompleted)
+            {
+                _ = task.ContinueWith(completed =>
+                {
+                    if (EndOperation(completed, operation.Settle))
+                    {
+                        RunOperations();
+                    }
+                }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                return;
+            }
+
+            if (!EndOperation(task, operation.Settle))
+                return;
+        }
+    }
+
+    /// <summary>Settles the promise of the first operation of the chain and removes the operation. Returns false when the connection is closed: the promise never settles, and the chain ends.</summary>
+    private bool EndOperation(Task completed, Action<Task> settle)
+    {
+        if (IsClosed)
+            return false;
+
+        settle(completed);
+        _operations.Dequeue();
+        if (_operations.Count == 0 && _updateNegotiationNeededOnEmptyChain)
+        {
+            _updateNegotiationNeededOnEmptyChain = false;
+            UpdateNegotiationNeededFlag();
+        }
+
+        return true;
     }
 
     /// <summary>Runs an action in a task of the event loop, and completes the returned task with its result.</summary>

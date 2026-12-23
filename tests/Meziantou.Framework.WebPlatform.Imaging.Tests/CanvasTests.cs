@@ -3,6 +3,8 @@ using Meziantou.Framework.WebPlatform.Dom.FileApi;
 using Meziantou.Framework.WebPlatform.Tests.Scripting;
 using Meziantou.Framework.Imaging;
 
+#pragma warning disable CA5394 // The drawings need a reproducible sequence, not cryptographic randomness
+
 namespace Meziantou.Framework.WebPlatform.Imaging.Tests;
 
 /// <summary>The canvas 2D context (#379) with the Imaging backend: the drawing, the pixels, the text, the serialization, the painting.</summary>
@@ -1074,6 +1076,71 @@ public sealed class CanvasTests : IDisposable
         Assert.Equal([236, 212, 20, 255], GetPixel(context, 80, 40));
     }
 #pragma warning restore WEBPLATEXP0017
+
+    [Theory]
+    [InlineData(CanvasColorType.Unorm8, ImageDataPixelFormat.RgbaUnorm8)]
+    [InlineData(CanvasColorType.Unorm8, ImageDataPixelFormat.RgbaFloat16)]
+    [InlineData(CanvasColorType.Float16, ImageDataPixelFormat.RgbaUnorm8)]
+    public void PutImageData_OnlyReadsTheDirtyRectangle(CanvasColorType colorType, ImageDataPixelFormat pixelFormat)
+    {
+        var (_, _, context) = Create(settings: new CanvasRenderingContext2DSettings { ColorType = colorType });
+        var imageData = new ImageData(1024, 1024, new ImageDataSettings { PixelFormat = pixelFormat });
+        if (pixelFormat == ImageDataPixelFormat.RgbaFloat16)
+        {
+            var components = unsafe(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Half>(imageData.Data.Span));
+            components.Fill(Half.One);
+        }
+        else
+        {
+            imageData.Data.Span.Fill(255);
+        }
+
+        context.PutImageData(imageData, 0, 0, 2, 3, 1, 1);
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 20; i++)
+        {
+            context.PutImageData(imageData, 0, 0, 2, 3, 1, 1);
+        }
+
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 1024 * 1024);
+        Assert.Equal([255, 255, 255, 255], GetPixel(context, 2, 3));
+        Assert.Equal([0, 0, 0, 0], GetPixel(context, 3, 3));
+        Assert.Equal([0, 0, 0, 0], GetPixel(context, 2, 2));
+    }
+
+    [Fact]
+    public void PutImageData_WritesThePartOfTheDirtyRectangleInTheBitmap()
+    {
+        var random = new Random(42);
+        var imageData = new ImageData(7, 5);
+        random.NextBytes(imageData.Data.Span);
+        for (var i = 0; i < imageData.Data.Length; i += 4)
+        {
+            imageData.Data.Span[i + 3] = 255;
+        }
+
+        for (var iteration = 0; iteration < 200; iteration++)
+        {
+            var (_, _, context) = Create(6, 6);
+            var (dx, dy) = (random.Next(-8, 8), random.Next(-8, 8));
+            var (x, y, width, height) = (random.Next(-3, 9), random.Next(-3, 9), random.Next(-9, 9), random.Next(-9, 9));
+            context.PutImageData(imageData, dx, dy, x, y, width, height);
+
+            var expected = new byte[6 * 6 * 4];
+            for (var row = Math.Max(0, Math.Min(y, y + height)); row < Math.Min(5, Math.Max(y, y + height)); row++)
+            {
+                for (var column = Math.Max(0, Math.Min(x, x + width)); column < Math.Min(7, Math.Max(x, x + width)); column++)
+                {
+                    if (dx + column is >= 0 and < 6 && dy + row is >= 0 and < 6)
+                    {
+                        imageData.Data.Span.Slice(((row * 7) + column) * 4, 4).CopyTo(expected.AsSpan((((dy + row) * 6) + dx + column) * 4));
+                    }
+                }
+            }
+
+            Assert.Equal(expected, context.GetImageData(0, 0, 6, 6).Data.ToArray());
+        }
+    }
 
     [Fact]
     public void PutImageData_ConvertsTheColorSpace()

@@ -521,46 +521,42 @@ public abstract partial class CanvasRenderingContext2DBase
         if (width <= 0 || height <= 0 || !Bitmap.HasPixels)
             return;
 
+        // The part of the rectangle outside of the bitmap is ignored
+        var left = Math.Max(dx + x, 0);
+        var top = Math.Max(dy + y, 0);
+        var right = Math.Min(dx + x + width, Bitmap.Width);
+        var bottom = Math.Min(dy + y + height, Bitmap.Height);
+        if (right <= left || bottom <= top)
+            return;
+
         // 5. The pixels of the dirty rectangle, converted to the color space of the bitmap, replace the pixels at (dx + x, dy + y)
+        var writtenWidth = right - left;
+        var writtenHeight = bottom - top;
         var pixelFormat = imageData.PixelFormat == ImageDataPixelFormat.RgbaFloat16 || Bitmap.Options.ColorType == CanvasColorType.Float16 ? ImageDataPixelFormat.RgbaFloat16 : ImageDataPixelFormat.RgbaUnorm8;
-        var bytesPerPixel = pixelFormat == ImageDataPixelFormat.RgbaFloat16 ? 8 : 4;
-        var source = imageData.Data.ToArray();
-        if (pixelFormat == ImageDataPixelFormat.RgbaFloat16 && imageData.PixelFormat == ImageDataPixelFormat.RgbaUnorm8)
+        var sourceBytesPerPixel = imageData.PixelFormat == ImageDataPixelFormat.RgbaFloat16 ? 8 : 4;
+        var rowLength = (int)writtenWidth * (pixelFormat == ImageDataPixelFormat.RgbaFloat16 ? 8 : 4);
+        var source = imageData.Data.Span;
+        var pixels = new byte[writtenHeight * rowLength];
+        for (var row = 0; row < writtenHeight; row++)
         {
-            var halfSource = new byte[source.Length * 2];
-            CopyBytesToHalf(source, halfSource);
-            source = halfSource;
-        }
-        var rectangle = new byte[width * height * bytesPerPixel];
-        for (var row = 0; row < height; row++)
-        {
-            Array.Copy(source, (((y + row) * imageData.Width) + x) * bytesPerPixel, rectangle, row * width * bytesPerPixel, width * bytesPerPixel);
+            var sourceRow = source.Slice((int)((((top - dy + row) * imageData.Width) + (left - dx)) * sourceBytesPerPixel), (int)writtenWidth * sourceBytesPerPixel);
+            var pixelRow = pixels.AsSpan(row * rowLength, rowLength);
+            if (sourceRow.Length == rowLength)
+            {
+                sourceRow.CopyTo(pixelRow);
+            }
+            else
+            {
+                CopyBytesToHalf(sourceRow, pixelRow);
+            }
         }
 
         if (pixelFormat == ImageDataPixelFormat.RgbaFloat16)
-            ConvertColorSpace(unsafe(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Half>(rectangle.AsSpan())), imageData.ColorSpace, SurfaceColorSpace);
+            ConvertColorSpace(unsafe(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Half>(pixels.AsSpan())), imageData.ColorSpace, SurfaceColorSpace);
         else
-            ConvertColorSpace(rectangle, imageData.ColorSpace, SurfaceColorSpace);
+            ConvertColorSpace(pixels, imageData.ColorSpace, SurfaceColorSpace);
 
-        // The part of the rectangle outside of the bitmap is ignored
-        var left = dx + x;
-        var top = dy + y;
-        var clippedLeft = Math.Max(left, 0);
-        var clippedTop = Math.Max(top, 0);
-        var clippedRight = Math.Min(left + width, Bitmap.Width);
-        var clippedBottom = Math.Min(top + height, Bitmap.Height);
-        if (clippedRight <= clippedLeft || clippedBottom <= clippedTop)
-            return;
-
-        var clippedWidth = clippedRight - clippedLeft;
-        var clippedHeight = clippedBottom - clippedTop;
-        var clipped = new byte[clippedWidth * clippedHeight * bytesPerPixel];
-        for (var row = 0; row < clippedHeight; row++)
-        {
-            Array.Copy(rectangle, (((clippedTop - top + row) * width) + (clippedLeft - left)) * bytesPerPixel, clipped, row * clippedWidth * bytesPerPixel, clippedWidth * bytesPerPixel);
-        }
-
-        Bitmap.WritePixels((int)clippedLeft, (int)clippedTop, (int)clippedWidth, (int)clippedHeight, clipped, pixelFormat);
+        Bitmap.WritePixels((int)left, (int)top, (int)writtenWidth, (int)writtenHeight, pixels, pixelFormat);
         OnBitmapChanged();
     }
 

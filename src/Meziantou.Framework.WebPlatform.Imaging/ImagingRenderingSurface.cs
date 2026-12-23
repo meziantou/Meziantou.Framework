@@ -315,7 +315,7 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
                     pixels.AsSpan(row * area.Width, area.Width).CopyTo(accessor.GetRowSpan(area.Y + row).Slice(area.X, area.Width));
                 }
             });
-            MakeOpaque();
+            MakeOpaque(area.Y, area.Height);
             return;
         }
 
@@ -363,7 +363,7 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
             ArrayPool<byte>.Shared.Return(buffer);
         }
 
-        MakeOpaque();
+        MakeOpaque(area.Y, area.Height);
     }
 
     /// <inheritdoc/>
@@ -394,16 +394,19 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
     /// The pixels of a surface without alpha channel are opaque: a pixel that is not opaque gets the color it has over black,
     /// as on the frames without alpha of Meziantou.Framework.Imaging.
     /// </summary>
-    private void MakeOpaque()
+    private void MakeOpaque() => MakeOpaque(0, Height);
+
+    /// <summary>Makes the pixels of some rows opaque (see <see cref="MakeOpaque()"/>).</summary>
+    private void MakeOpaque(int top, int count)
     {
         if (_hasAlpha)
             return;
 
         if (_image is not null)
         {
-            _image.Frames[0].ProcessPixelRows(static accessor =>
+            _image.Frames[0].ProcessPixelRows((top, count), static (accessor, rows) =>
             {
-                for (var y = 0; y < accessor.Height; y++)
+                for (var y = rows.top; y < rows.top + rows.count; y++)
                 {
                     foreach (ref var pixel in accessor.GetRowSpan(y))
                     {
@@ -417,9 +420,9 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
         }
         else if (_wideImage is not null)
         {
-            _wideImage.Frames[0].ProcessPixelRows(static accessor =>
+            _wideImage.Frames[0].ProcessPixelRows((top, count), static (accessor, rows) =>
             {
-                for (var y = 0; y < accessor.Height; y++)
+                for (var y = rows.top; y < rows.top + rows.count; y++)
                 {
                     foreach (ref var pixel in accessor.GetRowSpan(y))
                     {
@@ -433,9 +436,9 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
         }
         else
         {
-            _halfImage!.Frames[0].ProcessPixelRows(accessor =>
+            _halfImage!.Frames[0].ProcessPixelRows((top, count), static (accessor, rows) =>
             {
-                for (var y = 0; y < accessor.Height; y++)
+                for (var y = rows.top; y < rows.top + rows.count; y++)
                 {
                     foreach (ref var pixel in accessor.GetRowSpan(y))
                     {

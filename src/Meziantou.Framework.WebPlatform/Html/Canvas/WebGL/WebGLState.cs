@@ -207,16 +207,24 @@ internal sealed class WebGLImage
 
     public float GetDepth(int x, int y, int z) => _depth is null ? 0 : _depth[Index(x, y, z)];
 
-    public void SetDepth(int x, int y, int z, float value)
-    {
-        value = Math.Clamp(value, 0, 1);
-        if (Format.DepthBits is 16 or 24)
-        {
-            var max = (1 << Format.DepthBits) - 1;
-            value = (float)(Math.Round(value * (double)max, MidpointRounding.ToEven) / max);
-        }
+    public void SetDepth(int x, int y, int z, float value) => DepthValues[Index(x, y, z)] = QuantizeDepth(value);
 
-        DepthValues[Index(x, y, z)] = value;
+    /// <summary>
+    /// The value that the image stores for a depth. The depth test compares the stored depths with this value, so that a
+    /// second pass of the same fragments finds equal depths.
+    /// </summary>
+    public float QuantizeDepth(float value)
+    {
+        if (float.IsNaN(value))
+            return 0;
+
+        value = Math.Clamp(value, 0, 1);
+        if (!Format.HasFixedPointDepth)
+            return value;
+
+        // A float has not enough precision for the product by 2^24 - 1
+        var max = (1 << Format.DepthBits) - 1;
+        return (float)(Math.Round(value * (double)max, MidpointRounding.ToEven) / max);
     }
 
     public byte GetStencil(int x, int y, int z) => _stencil is null ? (byte)0 : _stencil[Index(x, y, z)];

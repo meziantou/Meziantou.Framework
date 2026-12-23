@@ -73,6 +73,9 @@ internal sealed class WebGLFormat
 
     public bool HasDepth => DepthBits > 0;
 
+    /// <summary>Whether the depth is stored as a fixed-point value, in [0, 1] (the depth of the other formats is a 32-bit float).</summary>
+    public bool HasFixedPointDepth => DepthBits is 16 or 24;
+
     public bool HasStencil => StencilBits > 0;
 
     public bool IsDepthOrStencil => Kind == WebGLComponentKind.Depth;

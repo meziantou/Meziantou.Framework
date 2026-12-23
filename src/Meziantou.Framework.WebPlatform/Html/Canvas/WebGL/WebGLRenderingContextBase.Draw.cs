@@ -850,8 +850,9 @@ public abstract partial class WebGLRenderingContextBase
         {
             var dzdx = (((v1.Z - v0.Z) * (v2.Y - v0.Y)) - ((v2.Z - v0.Z) * (v1.Y - v0.Y))) / area;
             var dzdy = (((v2.Z - v0.Z) * (v1.X - v0.X)) - ((v1.Z - v0.Z) * (v2.X - v0.X))) / area;
-            var depthBits = state.Target.Depth is var (depthImage, _) ? depthImage.Format.DepthBits : 24;
-            depthOffset = (MathF.Max(MathF.Abs(dzdx), MathF.Abs(dzdy)) * PolygonOffsetValue.Factor) + (PolygonOffsetValue.Units / (1 << depthBits));
+            var maxZ = MathF.Max(MathF.Abs(v0.Z), MathF.Max(MathF.Abs(v1.Z), MathF.Abs(v2.Z)));
+            var depthFormat = state.Target.Depth is var (depthImage, _) ? depthImage.Format : null;
+            depthOffset = (MathF.Max(MathF.Abs(dzdx), MathF.Abs(dzdy)) * PolygonOffsetValue.Factor) + (PolygonOffsetValue.Units * GetDepthResolution(depthFormat, maxZ));
         }
 
         var varyings = state.Varyings;
@@ -896,6 +897,15 @@ public abstract partial class WebGLRenderingContextBase
                 ShadeFragment(x, y, z, invW, frontFacing, default, varyings, state);
             }
         }
+    }
+
+    /// <summary>The smallest difference between two depths that the depth buffer distinguishes (the depths of a float buffer depend on the largest depth of the triangle).</summary>
+    private static float GetDepthResolution(WebGLFormat? format, float maxDepth)
+    {
+        if (format is null or { HasFixedPointDepth: true })
+            return MathF.ScaleB(1, -(format?.DepthBits ?? 24));
+
+        return MathF.ScaleB(1, (maxDepth > 0 ? Math.Max(MathF.ILogB(maxDepth), -126) : -126) - 23);
     }
 
     // ---- Lines
@@ -1023,7 +1033,7 @@ public abstract partial class WebGLRenderingContextBase
         // A fragment whose depth is known before its shader runs, and that fails the depth test, changes nothing when there is
         // no stencil test: its shader has no other effect than its outputs
         if (state.DepthTest && !state.StencilTest && !state.Program.WritesFragDepth && target.Depth is var (earlyDepthImage, earlyDepthZ)
-            && !Compare(DepthFuncValue, QuantizeDepth(z, earlyDepthImage.Format.DepthBits), earlyDepthImage.GetDepth(x, y, earlyDepthZ)))
+            && !Compare(DepthFuncValue, earlyDepthImage.QuantizeDepth(z), earlyDepthImage.GetDepth(x, y, earlyDepthZ)))
         {
             state.Budget.Charge(1);
             return;
@@ -1058,7 +1068,7 @@ public abstract partial class WebGLRenderingContextBase
         if (state.DepthTest && target.Depth is var (depthImage, depthZ))
         {
             var current = depthImage.GetDepth(x, y, depthZ);
-            if (!Compare(DepthFuncValue, QuantizeDepth(z, depthImage.Format.DepthBits), current))
+            if (!Compare(DepthFuncValue, depthImage.QuantizeDepth(z), current))
             {
                 if (stencilTest)
                 {
@@ -1108,12 +1118,6 @@ public abstract partial class WebGLRenderingContextBase
 
     /// <summary>The number of the fragments that passed the tests (<c>ANY_SAMPLES_PASSED</c>).</summary>
     internal long SamplesPassed { get; set; }
-
-    private static float QuantizeDepth(float value, int bits)
-    {
-        var max = (1L << bits) - 1;
-        return MathF.Round(Math.Clamp(value, 0, 1) * max, MidpointRounding.ToEven) / max;
-    }
 
     private static bool Compare(uint func, float value, float reference) => func switch
     {

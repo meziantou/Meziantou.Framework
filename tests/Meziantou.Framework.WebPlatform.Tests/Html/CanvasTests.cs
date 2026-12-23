@@ -906,6 +906,77 @@ public sealed class CanvasTests : IDisposable
         Assert.Equal(expected, result);
     }
 
+    [Theory]
+    [InlineData("DEPTH_COMPONENT16")]
+    [InlineData("DEPTH_COMPONENT24")]
+    [InlineData("DEPTH_COMPONENT32F")]
+    [InlineData("DEPTH24_STENCIL8")]
+    [InlineData("default")]
+    public void WebGL2_SecondPassWithEqualDepths_DrawsAllThePixels(string format)
+    {
+        var result = RunWebGL("""
+            const gl = createContext('webgl2');
+            const programs = ['', 'gl_FragDepth = gl_FragCoord.z * 0.7;'].map(depth => createProgram(gl,
+                '#version 300 es\nuniform float z; void main() { gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, z + float(gl_VertexID) * 0.01, 1.0); }',
+                fragment2(`void main() { o = vec4(1.0); ${depth} }`)));
+            if ('FORMAT' !== 'default') {
+                createTarget(gl, gl.RGBA8);
+                gl.bindRenderbuffer(gl.RENDERBUFFER, gl.createRenderbuffer());
+                gl.renderbufferStorage(gl.RENDERBUFFER, gl.FORMAT, 1, 1);
+                gl.framebufferRenderbuffer(gl.FRAMEBUFFER, 'FORMAT'.includes('STENCIL') ? gl.DEPTH_STENCIL_ATTACHMENT : gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, gl.getParameter(gl.RENDERBUFFER_BINDING));
+            }
+            gl.enable(gl.DEPTH_TEST);
+            gl.polygonOffset(1.5, 3);
+            let missing = 0;
+            for (const program of programs) {
+                gl.useProgram(program);
+                for (const offset of [false, true]) {
+                    offset ? gl.enable(gl.POLYGON_OFFSET_FILL) : gl.disable(gl.POLYGON_OFFSET_FILL);
+                    for (let i = 0; i < 300; i++) {
+                        gl.uniform1f(gl.getUniformLocation(program, 'z'), -0.95 + i * 1.9 / 300);
+                        gl.colorMask(true, true, true, true);
+                        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+                        gl.colorMask(false, false, false, false);
+                        gl.depthFunc(gl.LESS);
+                        gl.drawArrays(gl.TRIANGLES, 0, 3);
+                        gl.colorMask(true, true, true, true);
+                        gl.depthFunc(gl.EQUAL);
+                        gl.drawArrays(gl.TRIANGLES, 0, 3);
+                        if (readPixel(gl) !== '255 255 255 255') missing++;
+                    }
+                }
+            }
+            document.title = [missing, gl.getError()].join();
+            """.Replace("FORMAT", format, StringComparison.Ordinal));
+
+        Assert.Equal("0,0", result);
+    }
+
+    [Fact]
+    public void WebGL2_PolygonOffsetOfAFloatDepthBuffer_IsProportionalToTheDepth()
+    {
+        var result = RunWebGL("""
+            const gl = createContext('webgl2');
+            createProgram(gl, '#version 300 es\nvoid main() { gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0); }', fragment2('void main() { o = vec4(1.0); }'));
+            createTarget(gl, gl.RGBA8);
+            const texture = createTexture(gl, gl.TEXTURE_2D);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT32F, 1, 1, 0, gl.DEPTH_COMPONENT, gl.FLOAT, null);
+            gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, texture, 0);
+            gl.enable(gl.DEPTH_TEST);
+            gl.enable(gl.POLYGON_OFFSET_FILL);
+            gl.polygonOffset(0, 1024);
+            gl.clear(gl.DEPTH_BUFFER_BIT);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+            gl.disable(gl.DEPTH_TEST);
+            createProgram(gl, pointVertex2, fragment2('uniform sampler2D s; void main() { o = vec4(texelFetch(s, ivec2(0), 0).r == 0.5 + 1024.0 * exp2(-24.0) ? 1.0 : 0.0); }'));
+            gl.drawArrays(gl.POINTS, 0, 1);
+            document.title = [readPixel(gl), gl.getError()].join();
+            """);
+
+        Assert.Equal("255 255 255 255,0", result);
+    }
+
     [Fact]
     public void WebGL2_TransformFeedback_CapturesThePointSize()
     {

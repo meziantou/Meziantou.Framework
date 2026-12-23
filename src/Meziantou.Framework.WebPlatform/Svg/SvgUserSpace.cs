@@ -391,6 +391,13 @@ internal static class SvgUserSpace
     /// </param>
     public static SvgAffine GetTransform(Element element, SvgOutermostViewport? outermost, out double[]? projection)
     {
+        // https://drafts.csswg.org/css-transforms-1/#transformable-element: the descendants of a text element are not transformable
+        if (element is SvgTSpanElement or SvgTextPathElement or SvgAElement && SvgTextLayout.GetTextElement(element) is not null)
+        {
+            projection = null;
+            return SvgAffine.Identity;
+        }
+
         // https://svgwg.org/specs/animations/#AnimateMotionElement: the supplemental transform of the animateMotion elements is
         // applied after the transform of the element (in the user space of its parent)
         var transform = GetTransformWithoutMotion(element, outermost, out projection);
@@ -513,6 +520,11 @@ internal static class SvgUserSpace
         }
         else
         {
+            // The bounding box of the parent contains its children as they are transformed: the perspective, whose origin is in this
+            // box, does not apply while the box is measured
+            if (SvgBoundingBoxCache.Get(parent).IsMeasuring(parent))
+                return null;
+
             var reference = GetTransformReferenceBox(parent, style.GetComputedValue("transform-box"), outermost);
             (originX, originY) = LayoutTransforms.GetPerspectiveOrigin(style, new PhysicalSize(reference.Width, reference.Height), zoom: 1);
             originX += reference.X;
@@ -540,7 +552,7 @@ internal static class SvgUserSpace
         switch (transformBox)
         {
             case "fill-box" or "content-box" or "stroke-box" or "border-box":
-                var stroke = transformBox is "stroke-box" or "border-box" && !HasNonScalingStroke(element, depth: 0);
+                var stroke = transformBox is "stroke-box" or "border-box" && !HasNonScalingStroke(element);
                 var box = element is SvgElement svgElement ? SvgBoundingBox.Compute(svgElement, fill: true, stroke, outermost, notRenderedGeometry: true) : new DomRect();
                 return (box.X, box.Y, box.Width, box.Height);
             default:
@@ -550,24 +562,27 @@ internal static class SvgUserSpace
     }
 
     /// <summary>Whether an element or one of its descendants has <c>vector-effect: non-scaling-stroke</c> (https://svgwg.org/svg2-draft/coords.html#VectorEffects).</summary>
-    private static bool HasNonScalingStroke(Element element, int depth)
+    private static bool HasNonScalingStroke(Element element)
     {
-        if (GetComputedValue(element, "vector-effect") == "non-scaling-stroke")
-            return true;
+        if (!StackGuard.HasSufficientStack)
+            return HasNonScalingStrokeOnNewStack(element);
 
-        if (depth > MaxNonScalingStrokeDepth)
-            return false;
+        var cache = SvgBoundingBoxCache.Get(element);
+        if (cache.TryGetNonScalingStroke(element, out var result))
+            return result;
 
-        for (var child = element.FirstElementChild; child is not null; child = child.NextElementSibling)
+        result = GetComputedValue(element, "vector-effect") == "non-scaling-stroke";
+        for (var child = element.FirstElementChild; child is not null && !result; child = child.NextElementSibling)
         {
-            if (child is SvgElement && HasNonScalingStroke(child, depth + 1))
-                return true;
+            result = child is SvgElement && HasNonScalingStroke(child);
         }
 
-        return false;
+        cache.AddNonScalingStroke(element, result);
+        return result;
     }
 
-    private const int MaxNonScalingStrokeDepth = 64;
+    // Not in HasNonScalingStroke: the closure would be allocated by every call
+    private static bool HasNonScalingStrokeOnNewStack(Element element) => StackGuard.RunOnNewStack(() => HasNonScalingStroke(element));
 
     /// <summary>
     /// The transform from the user space of an element to the user space of its parent: its transform, and the viewport of a
@@ -644,6 +659,7 @@ internal static class SvgUserSpace
         if (outermost is null || ReferenceEquals(element, outermost))
             return null;
 
+        using var operation = SvgBoundingBoxCache.Get(element).BeginOperation();
         var transform = GetTransformToParent(element, viewport);
         for (var ancestor = element.ParentNode as Element; ancestor is not null && !ReferenceEquals(ancestor, outermost); ancestor = ancestor.ParentNode as Element)
         {
@@ -664,6 +680,7 @@ internal static class SvgUserSpace
         if (element is SvgSvgElement svg && IsOutermost(svg))
             return GetOutermostContentTransform(svg);
 
+        using var operation = SvgBoundingBoxCache.Get(element).BeginOperation();
         var transform = SvgAffine.Identity;
         for (Element? current = element; current is SvgElement; current = current.ParentNode as Element)
         {

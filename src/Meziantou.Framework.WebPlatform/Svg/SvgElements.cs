@@ -177,6 +177,8 @@ public partial class SvgPathElement
     private List<SvgPathCommand>? _computedPathDataAttribute;
     private List<SvgPathCommand>? _geometryPathData;
     private SvgPathGeometry? _geometry;
+    private List<SvgPathCommand>? _fillBoundingBoxPathData;
+    private SvgBoundingBox.Box? _fillBoundingBox;
     private List<SvgPathCommand>? _baseGeometryPathData;
     private SvgPathGeometry? _baseGeometry;
 
@@ -232,6 +234,19 @@ public partial class SvgPathElement
 
     /// <summary>The path data that defines the geometry of the element (see <see cref="UsedPathData"/>).</summary>
     internal List<SvgPathCommand> GetUsedPathData() => UsedPathData;
+
+    /// <summary>Returns the bounding box of the path data that defines the geometry of the element, or null when it is empty.</summary>
+    internal SvgBoundingBox.Box? GetFillBoundingBox()
+    {
+        var pathData = UsedPathData;
+        if (!ReferenceEquals(pathData, _fillBoundingBoxPathData))
+        {
+            _fillBoundingBox = SvgBoundingBox.GetFillBox(pathData);
+            _fillBoundingBoxPathData = pathData;
+        }
+
+        return _fillBoundingBox;
+    }
 
     private SvgPathGeometry Geometry
     {

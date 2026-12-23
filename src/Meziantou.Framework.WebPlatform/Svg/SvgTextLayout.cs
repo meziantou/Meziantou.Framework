@@ -194,8 +194,8 @@ internal sealed class SvgTextLayout
         return layout.TryGetRange(element, out _, out _) ? layout : null;
     }
 
-    /// <summary>Returns the text element of a text content element: itself, or its nearest text ancestor.</summary>
-    private static Element? GetTextElement(Element element)
+    /// <summary>Returns the text element of a text content element (or of an a element in a text): itself, or its nearest text ancestor.</summary>
+    internal static Element? GetTextElement(Element element)
     {
         for (Element? current = element; current is SvgElement; current = current.ParentNode as Element)
         {

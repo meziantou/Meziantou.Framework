@@ -1,5 +1,6 @@
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Svg;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Css.Layout;
@@ -684,6 +685,202 @@ public sealed class SvgLayoutTests : IDisposable
         var box = Get<SvgGraphicsElement>(document, "u").GetBBox();
         TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
         Assert.Equal((0d, 0d, 10d, 20d), (box.X, box.Y, box.Width, box.Height));
+    }
+
+    [Theory]
+    [InlineData("fill-box", 0)]
+    [InlineData("content-box", 0)]
+    [InlineData("stroke-box", 5)]
+    [InlineData("border-box", 5)]
+    public void GetBBox_NestedReferenceBoxes_MeasuresEachElementOnce(string transformBox, double halfStrokeWidth)
+    {
+        const int Depth = 500;
+        var document = Parse("<style>g { transform-box: " + transformBox + "; transform-origin: 50% 0; transform: scaleY(-1) }</style><svg id=s width=200 height=200>" +
+            string.Concat(Enumerable.Range(0, Depth).Select(i => string.Create(CultureInfo.InvariantCulture, $"<g id=g{i}>"))) + "<rect id=r width=10 height=20 stroke=red stroke-width=10 />");
+        var group = Get<SvgGraphicsElement>(document, "g0");
+        var cache = SvgBoundingBoxCache.Get(group);
+        var box = group.GetBBox();
+        Assert.True(cache.MeasureCount <= 2 * Depth, $"{cache.MeasureCount} boxes were measured");
+
+        // Each level mirrors the box of its content around its top edge
+        Assert.Equal((0d, 10d, 20d), (box.X, box.Width, box.Height));
+        Assert.Equal(GetMirroredTop(Depth - 1), box.Y);
+
+        // The matrices, the painting and the hit testing measure each element a few times too
+        var matrix = Get<SvgGraphicsElement>(document, "r").GetCtm()!;
+        Assert.Equal(1, Math.Abs(matrix.D));
+        Assert.NotNull(document.GetDisplayList());
+        document.ElementFromPoint(5, 5);
+        document.GetElementById("r")!.GetBoundingClientRect();
+        document.GetElementById("s")!.SetAttribute("class", "a");
+        Assert.NotNull(document.GetDisplayList());
+        Assert.True(cache.MeasureCount <= 10 * Depth, $"{cache.MeasureCount} boxes were measured");
+
+        double GetMirroredTop(int levels)
+        {
+            var (fillTop, fillBottom) = (0d, 20d);
+            for (var i = 0; i < levels; i++)
+            {
+                var origin = fillTop - halfStrokeWidth;
+                (fillTop, fillBottom) = ((2 * origin) - fillBottom, (2 * origin) - fillTop);
+            }
+
+            return fillTop;
+        }
+    }
+
+    [Fact]
+    public void GetBBox_NestedReferenceBoxes_FollowTheChangesOfTheContent()
+    {
+        var document = Parse("""
+            <style>g { transform-box: fill-box; transform-origin: 100% 0; transform: scaleX(-1) }</style>
+            <svg id=s width=200 height=200><g id=a><g id=b><g><rect id=r width=10 height=20 /><rect id=p width=10% height=1 /></g></g></g></svg>
+            """);
+        AssertBox(20, 20);
+
+        document.GetElementById("r")!.SetAttribute("width", "30");
+        AssertBox(30, 20);
+
+        document.GetElementById("r")!.SetAttribute("style", "height: 40px");
+        AssertBox(30, 40);
+
+        // The viewport of the percentages changes with the layout
+        document.GetElementById("s")!.SetAttribute("style", "width: 500px");
+        AssertBox(50, 40);
+
+        document.GetElementById("s")!.SetAttribute("viewBox", "0 0 700 100");
+        AssertBox(70, 40);
+
+        document.GetElementById("p")!.Remove();
+        AssertBox(30, 40);
+
+        document.GetElementById("b")!.InnerHtml = "";
+        AssertBox(0, 0);
+
+        void AssertBox(double width, double height)
+        {
+            document.GetDisplayList();
+            var box = Get<SvgGraphicsElement>(document, "a").GetBBox();
+            Assert.Equal((width, height), (box.Width, box.Height));
+
+            // The same box without layout before the measure
+            document.GetElementById("s")!.SetAttribute("class", "x" + width);
+            box = Get<SvgGraphicsElement>(document, "a").GetBBox();
+            Assert.Equal((width, height), (box.Width, box.Height));
+        }
+    }
+
+    [Fact]
+    public void GetBBox_PerspectiveOriginInTheMeasuredBox()
+    {
+        // The perspective origin of the parent is in its bounding box, which contains the child transformed in this perspective
+        var document = Parse("<svg id=s width=400 height=400><g id=a style='perspective: 100px; transform-box: fill-box; transform: scale(1)'><g id=b style='transform-box: fill-box; transform: rotateY(60deg)'><rect width=10 height=10 /></g></g></svg>");
+        var box = Get<SvgGraphicsElement>(document, "a").GetBBox();
+        Assert.Equal((0d, 0d, 5d, 10d), (box.X, box.Y, Math.Round(box.Width, 6), box.Height));
+        Assert.NotNull(document.GetDisplayList());
+    }
+
+    [Fact]
+    public void GetBBox_StrokeBoxOfADeepNonScalingStroke()
+    {
+        // The reference box is the fill box: the stroke box would depend on the transform
+        var document = Parse("<svg width=200 height=200><g id=a><g id=b style='transform-box: stroke-box; transform-origin: 0 0; transform: scale(2)'>" + string.Concat(Enumerable.Repeat("<g>", 100))
+            + "<rect x=10 y=10 width=10 height=10 stroke=red stroke-width=10 vector-effect=non-scaling-stroke />");
+        var box = Get<SvgGraphicsElement>(document, "a").GetBBox();
+        Assert.Equal((10d, 10d, 20d, 20d), (box.X, box.Y, box.Width, box.Height));
+    }
+
+    [Theory]
+    [InlineData("<text x=10 y=40><a id=t href='#x'>hello</a> w</text>", 10)]
+    [InlineData("<text x=10 y=40><tspan><a id=t href='#x'>h<tspan>ell</tspan>o</a></tspan> w</text>", 10)]
+    [InlineData("<path id=p d='M20 40H400' /><text><textPath href='#p'><a id=t href='#x'>hello</a> w</textPath></text>", 20)]
+    [InlineData("<text x=10 y=40><a id=t href='#x' transform='translate(100 100)'>hello</a> w</text>", 10)]
+    public void GetBBox_LinkInAText(string content, double x)
+    {
+        var document = Parse("<svg id=s width=400 height=200 style='display: block; font: 20px Ahem'>" + content + "</svg>");
+        var link = Get<SvgGraphicsElement>(document, "t");
+        var box = link.GetBBox();
+        Assert.Equal((x, 24d, 100d, 20d), (box.X, box.Y, box.Width, box.Height));
+
+        var rect = link.GetBoundingClientRect();
+        Assert.Equal((x, 24d, 100d, 20d), (rect.X, rect.Y, rect.Width, rect.Height));
+        Assert.Same(link, document.ElementFromPoint(rect.X + (rect.Width / 2), rect.Y + (rect.Height / 2))!.Closest("a"));
+    }
+
+    [Fact]
+    public void GetBBox_LinkOutsideOfAText()
+    {
+        var document = Parse("<svg width=400 height=200 style='display: block; font: 20px Ahem'><a id=a>ignored<rect x=5 y=6 width=10 height=10 /></a><a id=b><text y=40>ab</text></a><defs><text y=40><a id=c>ab</a></text><a id=d><rect width=10 height=10 /></a></defs></svg>");
+        Assert.Equal((5d, 6d, 10d, 10d), GetBox("a"));
+        Assert.Equal((0d, 24d, 40d, 20d), GetBox("b"));
+
+        // A text that is not rendered has the box that it would have, not a container
+        Assert.Equal((0d, 24d, 40d, 20d), GetBox("c"));
+        Assert.Equal((0d, 0d, 0d, 0d), GetBox("d"));
+
+        (double, double, double, double) GetBox(string id)
+        {
+            var box = Get<SvgGraphicsElement>(document, id).GetBBox();
+            return (box.X, box.Y, box.Width, box.Height);
+        }
+    }
+
+    [Theory]
+    [InlineData("M5 5", 5, 5, 0, 0)]
+    [InlineData("M5 5M10 10", 10, 10, 0, 0)]
+    [InlineData("M5 5M10 10H20", 10, 10, 10, 0)]
+    [InlineData("M10 10H20M50 60", 10, 10, 40, 50)]
+    [InlineData("M10 10H20Z", 10, 10, 10, 0)]
+    [InlineData("M10 10H20V20ZL0 0", 0, 0, 20, 20)]
+    [InlineData("M5 5Z", 5, 5, 0, 0)]
+    [InlineData("M0 0C0 40 100 40 100 0", 0, 0, 100, 30)]
+    [InlineData("M0 0C40 0 40 100 0 100", 0, 0, 30, 100)]
+    [InlineData("M0 0Q50 100 100 0", 0, 0, 100, 50)]
+    [InlineData("M0 0C10 10 20 20 30 30", 0, 0, 30, 30)]
+    [InlineData("M0 10A10 10 0 0 1 20 10", 0, 0, 20, 10)]
+    [InlineData("M0 10A10 10 0 1 0 10 0", 0, 0, 20, 20)]
+    [InlineData("M0 0A0 10 0 0 1 20 10", 0, 0, 20, 10)]
+    public void GetBBox_Path(string data, double x, double y, double width, double height)
+    {
+        var document = Parse("<svg width=200 height=200><path id=p d='" + data + "' stroke=red stroke-width=2 /></svg>");
+        var path = Get<SvgPathElement>(document, "p");
+        for (var i = 0; i < 2; i++)
+        {
+            var box = path.GetBBox();
+            Assert.Equal(x, box.X, 1e-9);
+            Assert.Equal(y, box.Y, 1e-9);
+            Assert.Equal(width, box.Width, 1e-9);
+            Assert.Equal(height, box.Height, 1e-9);
+        }
+
+        // (the d property wins over the attribute)
+        path.SetAttribute("style", "d: path('M1 2H4V6')");
+        var other = path.GetBBox();
+        Assert.Equal((1d, 2d, 3d, 4d), (other.X, other.Y, other.Width, other.Height));
+    }
+
+    [Theory]
+    [InlineData("C10 20 30 40 50 60")]
+    [InlineData("c10 20 -30 40 5 6")]
+    [InlineData("s10 20 3 4")]
+    [InlineData("q10 20 3 4")]
+    [InlineData("a10 20 30 0 1 5 6")]
+    [InlineData("l5 6")]
+    public void GetBBox_Path_DoesNotAllocatePerSegment(string segment)
+    {
+        var small = Measure(100);
+        var large = Measure(10_000);
+        Assert.True(large <= small + 1000, $"{small} bytes for 100 segments, {large} bytes for 10,000 segments");
+
+        long Measure(int count)
+        {
+            var commands = SvgPathData.Parse("M0 0" + string.Concat(Enumerable.Repeat(segment, count)));
+            Assert.Equal(count + 1, commands.Count);
+            SvgBoundingBox.GetFillBox(commands);
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            SvgBoundingBox.GetFillBox(commands);
+            return GC.GetAllocatedBytesForCurrentThread() - allocated;
+        }
     }
 
     [Theory]

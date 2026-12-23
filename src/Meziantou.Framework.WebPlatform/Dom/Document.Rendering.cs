@@ -25,6 +25,9 @@ public partial class Document
     /// <summary>The view of the fragment of the URL of the document (see <see cref="Svg.SvgViewSpec.Get"/>), for a version of the DOM.</summary>
     internal (int Version, string Fragment, Svg.SvgViewSpec? Spec)? SvgViewSpecCache { get; set; }
 
+    /// <summary>The bounding boxes of the SVG elements of the document (see <see cref="Svg.SvgBoundingBoxCache.Get"/>), or null.</summary>
+    internal Svg.SvgBoundingBoxCache? SvgBoundingBoxCache { get; set; }
+
     /// <summary>The number of resource documents between this document and the document that loaded them (0 for a document that is not a resource document).</summary>
     internal int SvgResourceDepth { get; set; }
 

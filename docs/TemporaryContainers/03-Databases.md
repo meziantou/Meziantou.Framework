@@ -7,9 +7,9 @@ description: Start Redis, PostgreSQL, MongoDB or SQL Server with a ready-made de
 
 | Factory method | Default image | Port | Container type |
 | --- | --- | --- | --- |
-| `ContainerDefinition.CreateRedis()` | `redis:8.10` | 6379 | [RedisContainer](cref:Meziantou.Framework.TemporaryContainers.RedisContainer) |
-| `ContainerDefinition.CreatePostgreSql()` | `postgres:18` | 5432 | [PostgreSqlContainer](cref:Meziantou.Framework.TemporaryContainers.PostgreSqlContainer) |
-| `ContainerDefinition.CreateMongoDb()` | `mongo:8` | 27017 | [MongoDbContainer](cref:Meziantou.Framework.TemporaryContainers.MongoDbContainer) |
+| `ContainerDefinition.CreateRedis()` | `redis:8.12` | 6379 | [RedisContainer](cref:Meziantou.Framework.TemporaryContainers.RedisContainer) |
+| `ContainerDefinition.CreatePostgreSql()` | `postgres:19` | 5432 | [PostgreSqlContainer](cref:Meziantou.Framework.TemporaryContainers.PostgreSqlContainer) |
+| `ContainerDefinition.CreateMongoDb()` | `mongo:9` | 27017 | [MongoDbContainer](cref:Meziantou.Framework.TemporaryContainers.MongoDbContainer) |
 | `ContainerDefinition.CreateSqlServer()` | `mcr.microsoft.com/mssql/server:2025-latest` | 1433 | [SqlServerContainer](cref:Meziantou.Framework.TemporaryContainers.SqlServerContainer) |
 
 The connection strings point to the [host address](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.GetHostAddress) (`127.0.0.1`, unless the [daemon runs on another machine](04-Configuration/04-Ports.md#connect-to-a-remote-daemon)) and the host port of the container, so call `GetConnectionString` after [StartAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.StartAsync): before, it throws an `InvalidOperationException`.

@@ -24,13 +24,14 @@ public sealed class FetchTests : IDisposable
         TestScriptEngines.Dispose(_engine);
     }
 
-    private Document Load(string html, CookieJar? cookieJar = null)
+    private Document Load(string html, CookieJar? cookieJar = null, WebAssembly.WebAssemblyRuntime? webAssembly = null)
     {
         var context = _contexts.Create(new BrowsingContextOptions
         {
             DocumentLoader = _loader,
             CookieJar = cookieJar,
             ScriptEngine = _engine,
+            WebAssemblyRuntime = webAssembly,
             UnhandledScriptError = (_, error) => _errors.Add(error),
         });
 
@@ -1353,6 +1354,29 @@ public sealed class FetchTests : IDisposable
             </script>
             """);
         Assert.Equal("true,true,true,true,true,true,true,true", document.Title);
+    }
+
+    [Fact]
+    public void Body_ChunksOfSharedMemory_AreCopied()
+    {
+        // https://streams.spec.whatwg.org/#readablestream-read-all-bytes only rejects the chunks that are not Uint8Array objects
+        var document = Load("""
+            <script>
+              (async () => {
+                const { buffer } = new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true });
+                const results = [];
+                for (const size of [3, 5000]) {
+                  const chunk = new Uint8Array(buffer, 8, size).fill(7);
+                  const bytes = await new Response(new ReadableStream({ start(c) { c.enqueue(chunk); c.close(); } })).bytes();
+                  chunk.fill(8);
+                  results.push(bytes.length, bytes.buffer instanceof ArrayBuffer, bytes.every(value => value === 7));
+                }
+
+                document.title = results.join();
+              })().catch(e => document.title = e);
+            </script>
+            """, webAssembly: new Wasm.WasmWebAssemblyRuntime());
+        Assert.Equal("3,true,true,5000,true,true", document.Title);
     }
 
     [Fact]

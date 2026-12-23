@@ -564,7 +564,9 @@ internal sealed class UrlSearchVariance : IEquatable<UrlSearchVariance>
 {
     // The names of the no-vary params, or of the vary params when there are no no-vary params
     private HashSet<string>? _names;
-    private int? _hashCode;
+
+    // The hash code, or 0 while it is not computed: the instance is shared by the threads, which can compute it at the same time
+    private int _hashCode;
 
     public static UrlSearchVariance Default { get; } = new(noVaryParams: [], varyParams: null, varyOnKeyOrder: true);
 
@@ -733,7 +735,14 @@ internal sealed class UrlSearchVariance : IEquatable<UrlSearchVariance>
 
     public override int GetHashCode()
     {
-        return _hashCode ??= Compute();
+        var result = _hashCode;
+        if (result == 0)
+        {
+            result = Compute();
+            _hashCode = result;
+        }
+
+        return result;
 
         int Compute()
         {
@@ -748,7 +757,8 @@ internal sealed class UrlSearchVariance : IEquatable<UrlSearchVariance>
                 }
             }
 
-            return hashCode.ToHashCode();
+            var value = hashCode.ToHashCode();
+            return value == 0 ? 1 : value;
         }
     }
 }

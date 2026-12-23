@@ -99,14 +99,31 @@ internal sealed class JavaScriptHost(JavaScriptScriptEngine owner) : JsHost
     /// <summary>
     /// HostMakeJobCallback for the handlers of the engine (e.g. the continuation of an <c>await</c>): only the continuation
     /// state is captured, as the code they resume has its own script (the incumbent and the active script come from it).
-    /// Nothing is captured until a scheduler is used.
+    /// The state is empty until a scheduler is used.
     /// </summary>
-    public override object? MakeContinuationHostDefined(JsEngine engine) => CaptureContinuationState();
+    public override object MakeContinuationHostDefined(JsEngine engine) => (object?)CaptureContinuationState() ?? EmptyContinuationState;
 
-    /// <summary>HostCallJobCallback for the handlers of the engine: restores the continuation state captured by <see cref="MakeContinuationHostDefined"/>.</summary>
+    /// <summary>The state of the handlers of the engine when there is no continuation state to restore.</summary>
+    private static readonly object EmptyContinuationState = new();
+
+    /// <summary>
+    /// HostCallJobCallback for the handlers of the engine: restores the continuation state captured by <see cref="MakeContinuationHostDefined"/>.
+    /// The code that the handler resumes is a script of the realm of the job
+    /// (https://html.spec.whatwg.org/multipage/webappapis.html#hostenqueuepromisejob prepares to run a script): the current task runs a script.
+    /// </summary>
     public override void CallContinuation(JsEngine engine, object hostDefined, JsContinuation continuation)
     {
-        var snapshot = (ContinuationStateSnapshot)hostDefined;
+        if (owner.Agent.CurrentRealm?.GlobalScope is { } global)
+        {
+            global.EventLoop.RecordScriptEvaluation(global);
+        }
+
+        if (hostDefined is not ContinuationStateSnapshot snapshot)
+        {
+            continuation.Invoke();
+            return;
+        }
+
         var eventLoop = snapshot.EventLoop;
         var previousContinuationState = eventLoop.CurrentContinuationState;
         eventLoop.CurrentContinuationState = snapshot.State;

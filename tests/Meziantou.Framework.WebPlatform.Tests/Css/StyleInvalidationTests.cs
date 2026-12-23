@@ -1531,6 +1531,25 @@ public sealed class StyleInvalidationTests : IDisposable
         Assert.Equal(Green, Get(document, "#t", "color"));
     }
 
+    [Theory]
+    [InlineData("<svg id=c viewBox=''><foreignObject id=t></foreignObject></svg>", "viewBox", "style(--a: attr(viewBox))")]
+    [InlineData("<svg id=c><foreignObject id=t></foreignObject></svg>", "fill", "style(--a: attr(fill))")]
+    [InlineData("<div id=c data-a=y><p id=t><i></i></p></div>", "data-a", "style(--a: attr(data-a))")]
+    [InlineData("<div id=c><p id=t></p></div>", "data-a", "style(--a: --f())", "@function --f() { result: attr(data-a) }")]
+    [InlineData("<div id=c><p id=t></p></div>", "data-a", "style(--a: var(--none, a\\74tr(data-a)))")]
+    [InlineData("<div id=c data-a=y><p id=t></p></div>", "data-a", "(width) and style(--a: attr(data-a))")]
+    public void ContainerQuery_AttributeOfTheContainerInTheQuery(string markup, string attribute, string query, string rules = "")
+    {
+        var document = Parse("<style>#c { container-type: inline-size; --a: \"x\" } @container " + query + " { #t { color: green } } " + rules + "</style>" + markup);
+        _ = document.GetLayoutEngine().Dump();
+        Assert.Equal("rgb(0, 0, 0)", Get(document, "#t", "color"));
+        Find(document, "#c").SetAttribute(attribute, "x");
+        Assert.Equal(Green, Get(document, "#t", "color"));
+        Find(document, "#c").SetAttribute(attribute, "z");
+        Assert.Equal("rgb(0, 0, 0)", Get(document, "#t", "color"));
+        AssertSameAsNewStyles(document);
+    }
+
     [Fact]
     public void ContainerQuery_ChangeOfTheContainers()
     {

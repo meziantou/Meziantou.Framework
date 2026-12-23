@@ -408,6 +408,21 @@ internal sealed partial class StyleEngine
     internal bool QueriesStandardPropertiesOfContainers { get; set; }
 
     /// <summary>
+    /// Whether the value of a container query referenced the attributes of a container (e.g. <c>style(--a: attr(data-a))</c>) since
+    /// the styles were all invalidated: the styles of the descendants of an element may depend on any of its attributes.
+    /// </summary>
+    private bool _queriesAttributesOfContainers;
+
+    /// <summary>Records the attributes that a value of a container query references, directly or in a custom function.</summary>
+    internal void OnContainerQueryValueSubstituted(string value)
+    {
+        if (!_queriesAttributesOfContainers && ContainsAttrFunction(CssParser.ParseListOfComponentValues(value), includeCustomFunctions: true))
+        {
+            _queriesAttributesOfContainers = true;
+        }
+    }
+
+    /// <summary>
     /// The previous styles of the elements whose style is computed again without the styles of their descendants (see
     /// <see cref="CanReplaceStyle"/>), until the new style is computed: the styles of the children then inherit from it.
     /// </summary>
@@ -688,17 +703,17 @@ internal sealed partial class StyleEngine
             && (value.Contains("attr(", StringComparison.OrdinalIgnoreCase) || (value.Contains('\\', StringComparison.Ordinal) && ContainsAttrFunction(CssParser.ParseListOfComponentValues(value))));
     }
 
-    /// <summary>Returns whether component values contain an <c>attr()</c> function.</summary>
-    private static bool ContainsAttrFunction(List<CssComponentValue> values)
+    /// <summary>Returns whether component values contain an <c>attr()</c> function, or a custom function, whose result may use one.</summary>
+    private static bool ContainsAttrFunction(List<CssComponentValue> values, bool includeCustomFunctions = false)
     {
         foreach (var value in values)
         {
             switch (value)
             {
-                case CssFunction function when Infra.InfraAscii.EqualsIgnoreAsciiCase(function.Name, "attr") || ContainsAttrFunction(function.Value):
+                case CssFunction function when Infra.InfraAscii.EqualsIgnoreAsciiCase(function.Name, "attr") || (includeCustomFunctions && function.Name.StartsWith("--", StringComparison.Ordinal)) || ContainsAttrFunction(function.Value, includeCustomFunctions):
                     return true;
 
-                case CssSimpleBlock block when ContainsAttrFunction(block.Value):
+                case CssSimpleBlock block when ContainsAttrFunction(block.Value, includeCustomFunctions):
                     return true;
             }
         }
@@ -953,7 +968,8 @@ internal sealed partial class StyleEngine
             if (change.Target is not Element element || !element.IsConnected)
                 return true;
 
-            if (change.Namespace is not null)
+            // (a container query that reads an attribute applies to the descendants of the element)
+            if (change.Namespace is not null || engine._queriesAttributesOfContainers)
                 return false;
 
             var name = change.Name!;

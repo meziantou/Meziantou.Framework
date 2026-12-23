@@ -538,7 +538,11 @@ internal sealed class ContainerQueryContext(ComputedStyle container)
     private string? Substitute(List<CssComponentValue> tokens)
     {
         var text = CssSerializer.SerializeValue(tokens.Count == 1 ? tokens : InsertSpaces(tokens), property: null);
-        return CssSubstitution.MayContainSubstitution(text) ? CssSubstitution.Substitute(text, Container) : text;
+        if (!CssSubstitution.MayContainSubstitution(text))
+            return text;
+
+        Container.Engine.OnContainerQueryValueSubstituted(text);
+        return CssSubstitution.Substitute(text, Container);
     }
 
     private static List<CssComponentValue> InsertSpaces(List<CssComponentValue> values)
@@ -922,6 +926,11 @@ internal sealed class ContainerQueryContext(ComputedStyle container)
     /// <summary>Substitutes the arbitrary substitution functions of a value of the query, in the custom function of an if() test.</summary>
     private string? Substitute(string text)
     {
+        if (!IsIfTest)
+        {
+            Container.Engine.OnContainerQueryValueSubstituted(text);
+        }
+
         var substituted = CssSubstitution.Substitute(text, Frame is { } frame ? frame.Context : new SubstitutionContext(Container, TreeScope: null), out var taintedRanges);
         UsesTaintedValue |= taintedRanges is not null;
         return substituted;

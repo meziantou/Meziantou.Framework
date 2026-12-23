@@ -1819,6 +1819,7 @@ internal sealed partial class StyleEngine
         _sharedCascades.Clear();
         _replacedStyles?.Clear();
         QueriesStandardPropertiesOfContainers = false;
+        _queriesAttributesOfContainers = false;
         EffectsUseTreeCountingFunctions = false;
         _queriedContainerSizes?.Clear();
         _queriedAnchoredFallbacks?.Clear();

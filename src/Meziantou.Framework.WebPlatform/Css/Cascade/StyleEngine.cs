@@ -128,6 +128,20 @@ internal sealed partial class StyleEngine
     /// </summary>
     internal ComputingPropertyStack ComputingProperties { get; } = new();
 
+    /// <summary>
+    /// The styles with values computed since a substitution was interrupted because the stack is nearly exhausted, or null (see
+    /// <see cref="OnSubstitutionInterrupted"/>).
+    /// </summary>
+    internal HashSet<ComputedStyle>? InterruptedStyles { get; private set; }
+
+    /// <summary>
+    /// Called when the substitution functions of a value cannot be substituted, because the stack is nearly exhausted and no thread
+    /// can continue the computation: the value is invalid, but only for this computation. The values computed from now on may
+    /// depend on it. They are kept until the next read of the styles, so the ancestors and the references of a value are not computed
+    /// again and again meanwhile, then they are discarded.
+    /// </summary>
+    internal void OnSubstitutionInterrupted() => InterruptedStyles ??= new(ReferenceEqualityComparer.Instance);
+
     /// <summary>The styles whose computed value of a property is computed before the one of a descendant (see <see cref="ComputedStyle"/>).</summary>
     internal List<ComputedStyle> PendingAncestors { get; } = [];
 
@@ -1730,6 +1744,15 @@ internal sealed partial class StyleEngine
     {
         if (_updatesSuspended > 0)
             return;
+
+        if (InterruptedStyles is { } interruptedStyles && ComputingProperties.IsEmpty)
+        {
+            InterruptedStyles = null;
+            foreach (var style in interruptedStyles)
+            {
+                style.DiscardComputedValues();
+            }
+        }
 
         // The SMIL animations are sampled when something changed: their values are presentation attributes and properties
         _document.SmilOrNull?.Flush();
@@ -4936,6 +4959,9 @@ internal sealed class ComputingPropertyStack
 {
     private (ComputedStyle Style, string Property)[] _items = new (ComputedStyle, string)[16];
     private int _count;
+
+    /// <summary>Whether no property is being computed.</summary>
+    public bool IsEmpty => _count == 0;
 
     /// <summary>Adds the property of the style; returns false when it is already being computed.</summary>
     public bool Add(ComputedStyle style, string property)

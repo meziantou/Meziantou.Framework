@@ -1208,6 +1208,9 @@ internal sealed partial class ComputedStyle
 
     private string ComputeValue(CssPropertyEntry entry)
     {
+        // (a value computed after an interrupted substitution may depend on it, e.g. the values of the descendants)
+        Engine.InterruptedStyles?.Add(this);
+
         var property = entry.Name;
         var physical = LogicalProperties.GetPhysicalProperty(entry, this);
         string result;
@@ -1252,6 +1255,7 @@ internal sealed partial class ComputedStyle
             computing.Remove(this, property);
         }
 
+        Engine.InterruptedStyles?.Add(this);
         return _computed.Set(entry, result, Engine);
     }
 
@@ -1840,11 +1844,14 @@ internal sealed partial class ComputedStyle
             return null;
         }
 
-        // A long chain of references (e.g. --a0: var(--a1); --a1: var(--a2); ...) recurses once per reference: the value is
-        // invalid at computed-value time when the stack is nearly exhausted. It is not kept, a later computation from a
-        // shallower stack can resolve it.
+        // A long chain of references (e.g. --a0: var(--a1); --a1: var(--a2); ...) recurses once per reference: when the stack is
+        // nearly exhausted, it continues on a new one. The value is invalid at computed-value time when the chain is too long for
+        // the new stack too. It is not kept, a later computation from a shallower stack can resolve it.
         if (!StackGuard.HasSufficientStack)
         {
+            if (CssSubstitution.CanContinueOnNewStack(Engine))
+                return CssSubstitution.RunOnNewStack(() => GetCustomPropertyValue(name));
+
             var registration = RegisteredProperties.GetValueOrDefault(name);
             return registration is null || registration.Syntax.IsUniversal ? null : GetRegisteredInitialValue(registration);
         }
@@ -1882,7 +1889,21 @@ internal sealed partial class ComputedStyle
         }
 
         (rareData.CustomProperties ??= new(StringComparer.Ordinal))[name] = result;
+        Engine.InterruptedStyles?.Add(this);
         return result;
+    }
+
+    /// <summary>Discards the values computed since a substitution was interrupted (see <see cref="StyleEngine.OnSubstitutionInterrupted"/>): they are computed again when they are needed.</summary>
+    internal void DiscardComputedValues()
+    {
+        _computed = default;
+        if (_rareData is { } rareData)
+        {
+            rareData.CustomProperties = null;
+            rareData.TaintedCustomProperties = null;
+            rareData.MixinFrames = null;
+            rareData.SubstitutedShorthands = null;
+        }
     }
 
     /// <summary>

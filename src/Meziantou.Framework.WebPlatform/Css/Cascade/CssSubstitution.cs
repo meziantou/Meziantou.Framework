@@ -175,9 +175,10 @@ internal static class CssSubstitution
     private static bool Append(SubstitutionBuilder builder, List<CssComponentValue> values, string source, SubstitutionContext context)
     {
         // The substitutions are recursive (nested functions, custom functions that call each other, chains of local variables
-        // or of parameters...): the value is invalid at computed-value time when the stack is nearly exhausted
+        // or of parameters...), and a value may be computed when the stack is already nearly exhausted (e.g. by the layout of
+        // deeply nested boxes): the substitution continues on a new stack
         if (!StackGuard.HasSufficientStack)
-            return false;
+            return CanContinueOnNewStack(context.Style.Engine) && RunOnNewStack(() => Append(builder, values, source, context));
 
         for (var i = 0; i < values.Count; i++)
         {
@@ -1106,6 +1107,66 @@ internal static class CssSubstitution
     /// <summary>Whether a var() substituted on this thread referenced a custom property animated by @keyframes (see <see cref="TrackAnimationReferences"/>).</summary>
     [ThreadStatic]
     private static bool s_referencesAnimation;
+
+    /// <summary>Whether the current thread continues a substitution (see <see cref="CanContinueOnNewStack"/>).</summary>
+    [ThreadStatic]
+    private static bool s_isContinuation;
+
+    /// <summary>
+    /// Returns whether a substitution continues on a new stack (see <see cref="RunOnNewStack"/>), as the stack of the current thread
+    /// is nearly exhausted. It continues once: a chain of references that also exhausts the new stack is invalid at computed-value
+    /// time. When no thread can be started (e.g. in a browser application), the value is also invalid, but it is not the value of
+    /// the property: the engine does not keep it (see <see cref="StyleEngine.OnSubstitutionInterrupted"/>).
+    /// </summary>
+    internal static bool CanContinueOnNewStack(StyleEngine engine)
+    {
+        if (s_isContinuation)
+            return false;
+
+        if (StackGuard.CanRunOnNewStack)
+            return true;
+
+        engine.OnSubstitutionInterrupted();
+        return false;
+    }
+
+    /// <summary>Continues a substitution on a new thread (see <see cref="CssSerializer.RunOnNewStack"/>), with the state of the substitution of the current one.</summary>
+    internal static T RunOnNewStack<T>(Func<T> function)
+    {
+        var guards = s_attributeGuards;
+        var attrSubstitutions = s_attrSubstitutions;
+        var computedProperty = s_computedProperty;
+        var referencesAnimation = s_referencesAnimation;
+        try
+        {
+            return CssSerializer.RunOnNewStack(() =>
+            {
+                s_isContinuation = true;
+                s_attributeGuards = guards;
+                s_attrSubstitutions = attrSubstitutions;
+                s_computedProperty = computedProperty;
+                s_referencesAnimation = referencesAnimation;
+                try
+                {
+                    return function();
+                }
+                finally
+                {
+                    guards = s_attributeGuards;
+                    attrSubstitutions = s_attrSubstitutions;
+                    computedProperty = s_computedProperty;
+                    referencesAnimation = s_referencesAnimation;
+                }
+            });
+        }
+        finally
+        {
+            s_attributeGuards = guards;
+            s_attrSubstitutions = attrSubstitutions;
+            s_computedProperty = computedProperty;
+            s_referencesAnimation = referencesAnimation;
+        }
+    }
 
     /// <summary>
     /// Runs a substitution, and returns whether it references a custom property animated by @keyframes: its result is

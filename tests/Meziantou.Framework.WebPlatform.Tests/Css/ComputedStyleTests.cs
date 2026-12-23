@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Meziantou.Framework.WebPlatform.Css.Om;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Css;
 
@@ -876,20 +877,20 @@ public sealed class ComputedStyleTests : IDisposable
         }
     }
 
-    // A long chain of var() references: the custom properties that cannot be resolved without exhausting the stack are invalid.
-    // The values are computed on a thread whose stack is 256 KB: the depth that fits in the stack of a test thread depends on
-    // its size and on the frames that the JIT generates (the whole chain fits on Linux arm64).
-    [Fact]
-    public void CustomProperties_LongChainOfReferences()
+    // A long chain of var() references: when the stack of the thread (256 KB) is nearly exhausted, the computation continues on a
+    // new one (16 MB). The custom properties that cannot be resolved without exhausting it too are invalid.
+    [Theory]
+    [InlineData(1_000, "end")]
+    [InlineData(100_000, "")]
+    public void CustomProperties_LongChainOfReferences(int count, string expected)
     {
-        const int Count = 10_000;
         var css = new StringBuilder("#target { ");
-        for (var i = 0; i < Count; i++)
+        for (var i = 0; i < count; i++)
         {
             css.Append(CultureInfo.InvariantCulture, $"--a{i}: var(--a{i + 1}); ");
         }
 
-        css.Append(CultureInfo.InvariantCulture, $"--a{Count}: end; }}");
+        css.Append(CultureInfo.InvariantCulture, $"--a{count}: end; }}");
         var document = Parse("<style>" + css + "</style><div id=target></div>");
 
         string? first = null;
@@ -899,14 +900,54 @@ public sealed class ComputedStyleTests : IDisposable
         {
             var style = GetStyle(document, "#target");
             first = style.GetPropertyValue("--a0");
-            last = style.GetPropertyValue($"--a{Count - 10}");
+            last = style.GetPropertyValue($"--a{count - 10}");
         }), 256 * 1024);
         thread.Start();
         thread.Join();
 
         Assert.Null(exception);
-        Assert.Equal("", first);
+        Assert.Equal(expected, first);
         Assert.Equal("end", last);
+    }
+
+    // A browser application cannot start a thread: a value computed when the stack is nearly exhausted is invalid, but it is only
+    // kept until the next read of the styles
+    [Theory]
+    [InlineData("#target { padding-left: var(--p) }", "padding-left", "4px")]
+    [InlineData("#target { padding: var(--p) }", "padding-left", "4px")]
+    [InlineData("#target { --q: var(--p); padding-left: var(--q) }", "padding-left", "4px")]
+    [InlineData("div { text-indent: var(--p) }", "text-indent", "4px")]
+    public void Substitution_NearTheEndOfTheStackInABrowser_IsNotKept(string css, string property, string expected)
+    {
+        var document = Parse("<style>:root { --p: 4px } " + css + "</style><div><div id=target></div></div>");
+        string? interrupted = null;
+        string? value = null;
+        Exception? exception = null;
+        var thread = new Thread(() => exception = Record.Exception(() =>
+        {
+            StackGuard.SimulatesBrowser = true;
+
+            // (the rules are parsed and the cascade is computed with enough stack)
+            _ = document.GetStyleEngine().GetStyle(document.QuerySelector("#target")!).GetComputedValue("z-index");
+            interrupted = GetNearTheEndOfTheStack();
+            value = document.GetStyleEngine().GetStyle(document.QuerySelector("#target")!).GetComputedValue(property);
+        }), 512 * 1024);
+        thread.Start();
+        thread.Join();
+
+        Assert.Null(exception);
+        Assert.Equal("0px", interrupted);
+        Assert.Equal(expected, value);
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        string GetNearTheEndOfTheStack()
+        {
+            Span<byte> buffer = stackalloc byte[256];
+            buffer.Fill(1);
+            var result = StackGuard.HasSufficientStack ? GetNearTheEndOfTheStack() : document.GetStyleEngine().GetStyle(document.QuerySelector("#target")!).GetComputedValue(property);
+            GC.KeepAlive(buffer[^1]);
+            return result;
+        }
     }
 
     // A chain of custom functions, local variables, parameters...: the value is computed by recursion, and it is invalid when the

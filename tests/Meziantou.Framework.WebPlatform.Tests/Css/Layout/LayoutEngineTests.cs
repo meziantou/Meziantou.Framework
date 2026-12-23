@@ -102,6 +102,61 @@ public sealed class LayoutEngineTests : IDisposable
             throw new InvalidOperationException("The action failed", exception);
     }
 
+    [Theory]
+    [InlineData("div { padding-left: var(--p) }", 256)]
+    [InlineData("div { padding-left: env(none, calc(var(--p) + 0px)) }", 256)]
+    [InlineData("div { padding: 0 0 0 var(--p) }", 1024)]
+    [InlineData("div { padding-left: var(--q); --q: var(--p) }", 1024)]
+    public void DeeplyNestedBoxes_SubstitutionsNearTheEndOfTheStack_AreComputed(string style, int step)
+    {
+        // The layout computes the values of a box at any depth of the stack, also just before the depth at which it continues
+        // on a new stack: the offsets move the depth of the computations, whatever the size of the frames
+        for (var offset = 0; offset < step * 16; offset += step)
+        {
+            Exception? exception = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    var html = "<!DOCTYPE html><style>:root { --p: 4px } " + style + "</style>" + string.Concat(Enumerable.Repeat("<div>", 600));
+                    using var contexts = new BrowsingContextScope();
+                    var document = contexts.Create(new BrowsingContextOptions { Viewport = new ViewportOptions { Width = 8000, Height = 600 } }).Navigate("https://example.com/", _ => html);
+                    UseStack(offset, () => document.GetLayoutEngine().EnsureLayout());
+                    var engine = document.GetStyleEngine();
+                    var paddings = document.QuerySelectorAll("div").Select(node => engine.GetStyle((Element)node).GetComputedValue("padding-left"));
+                    Assert.Equal(["4px"], paddings.Distinct(StringComparer.Ordinal));
+                }
+#pragma warning disable CA1031 // The exception is rethrown by the test thread
+                catch (Exception ex)
+#pragma warning restore CA1031
+                {
+                    exception = ex;
+                }
+            }, 256 * 1024);
+            thread.Start();
+            thread.Join();
+            if (exception is not null)
+                throw new InvalidOperationException("Wrong values with an offset of " + offset.ToString(System.Globalization.CultureInfo.InvariantCulture), exception);
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static void UseStack(int size, Action action)
+        {
+            Span<byte> buffer = stackalloc byte[256];
+            buffer.Fill((byte)size);
+            if (size > 0)
+            {
+                UseStack(size - buffer.Length, action);
+            }
+            else
+            {
+                action();
+            }
+
+            GC.KeepAlive(buffer[^1]);
+        }
+    }
+
     [Fact]
     public void DeeplyNestedBoxes_TooManyChainedThreads_ThrowInsufficientExecutionStackException()
     {

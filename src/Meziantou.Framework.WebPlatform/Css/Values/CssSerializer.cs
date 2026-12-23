@@ -295,35 +295,6 @@ internal static partial class CssSerializer
     internal static string SerializeNumberForComputation(double value)
         => s_preserveColors && double.IsFinite(value) ? value.ToString("R", System.Globalization.CultureInfo.InvariantCulture) : SerializeNumber(value);
 
-    /// <summary>
-    /// Returns whether a math function of the values has a dimension that is converted to the canonical unit of its type by the
-    /// serialization (e.g. calc(100dpi + 20dpi * sign(1em - 2px)) is calc(1.041667dppx + ...)): the converted values are rounded.
-    /// </summary>
-    public static bool ContainsConvertedDimension(IReadOnlyList<CssComponentValue> values, bool inMathFunction = false)
-    {
-        foreach (var value in values)
-        {
-            switch (value)
-            {
-                case CssPreservedToken { Token: { Type: CssTokenType.Dimension } token } when inMathFunction:
-                {
-                    var unit = InfraAscii.ToAsciiLowercase(token.Value);
-                    if (TypedOm.CssUnits.GetBaseType(unit) is not null && TypedOm.CssUnits.ToCanonical(1, unit).Unit != unit)
-                        return true;
-
-                    break;
-                }
-
-                case CssFunction function when ContainsConvertedDimension(function.Value, inMathFunction || CssCalc.IsMathFunction(function.Name)):
-                    return true;
-                case CssSimpleBlock block when ContainsConvertedDimension(block.Value, inMathFunction):
-                    return true;
-            }
-        }
-
-        return false;
-    }
-
     /// <summary>Returns whether a number of the values is rounded by the canonical serialization (more than 6 decimals).</summary>
     public static bool ContainsRoundedNumber(IReadOnlyList<CssComponentValue> values)
     {

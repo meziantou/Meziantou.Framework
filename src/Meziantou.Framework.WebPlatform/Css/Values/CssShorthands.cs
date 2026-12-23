@@ -269,10 +269,11 @@ internal static class CssShorthands
                 computationValue = CssSerializer.SerializeValuePreservingNumbers(values, property);
             }
 
-            if (computationValue is null && CssSerializer.ContainsConvertedDimension(significant))
+            if (computationValue is null && ContainsMathFunction(significant))
             {
-                // The units converted by the serialization of the math functions are rounded: the computed value is computed
-                // from the values with their full precision (100dpi - 20dpi is 0.833333dppx, not 1.041667dppx - 0.208333dppx)
+                // The numbers of the math functions are rounded by their serialization, which simplifies them and converts their
+                // units: the computed value is computed from the values with their full precision (100dpi - 20dpi is 0.833333dppx,
+                // not 1.041667dppx - 0.208333dppx, and the sine of a large angle is another value when a factor is rounded)
                 var precise = CssSerializer.WithPreservedNumbers(() => CssSerializer.SerializeValue(values, property));
                 if (!string.Equals(precise, CssSerializer.SerializeValue(values, property), StringComparison.Ordinal))
                 {
@@ -327,7 +328,38 @@ internal static class CssShorthands
             }
         }
 
+        if (longhands is not null && ContainsMathFunction(significant))
+        {
+            // The math functions keep the full precision of their numbers, as in a longhand (see above)
+            var precise = CssSerializer.WithPreservedNumbers(() => Expand(property, values, significant));
+            for (var i = 0; i < longhands.Count; i++)
+            {
+                if (longhands[i].ComputationValue is null && precise?.Find(l => l.Name == longhands[i].Name) is { Value: { } preciseValue } && preciseValue != longhands[i].Value
+                    && ContainsMathFunction(CssParser.ParseListOfComponentValues(preciseValue)))
+                {
+                    longhands[i] = longhands[i] with { ComputationValue = preciseValue };
+                }
+            }
+        }
+
         return longhands;
+    }
+
+    /// <summary>Returns whether the values contain a math function (e.g. <c>calc()</c>), directly or in another function.</summary>
+    private static bool ContainsMathFunction(List<CssComponentValue> values)
+    {
+        foreach (var value in values)
+        {
+            switch (value)
+            {
+                case CssFunction function when CssCalc.IsMathFunction(function.Name) || ContainsMathFunction(function.Value):
+                    return true;
+                case CssSimpleBlock block when ContainsMathFunction(block.Value):
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool IsEasingProperty(string name) => name is "animation-timing-function" or "transition-timing-function";

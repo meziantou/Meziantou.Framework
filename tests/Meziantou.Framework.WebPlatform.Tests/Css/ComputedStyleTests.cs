@@ -129,6 +129,8 @@ public sealed class ComputedStyleTests : IDisposable
     [InlineData("stroke-dasharray: calc(-5%)", "stroke-dasharray", "0%")]
     [InlineData("grid-auto-rows: calc(-5%) calc(-5px) 10%", "grid-auto-rows", "0% 0px 10%")]
     [InlineData("image-resolution: calc(100dpi - 20dpi * sign(1px))", "image-resolution", "0.833333dppx")]
+    [InlineData("margin: 0 calc(1px * sin(6000deg * (1em / 1px / (731deg * (1em / 1px / 74)))))", "margin-left", "-0.872238px")]
+    [InlineData("margin-left: calc(1px * sin(6000deg * (1em / 1px / (731deg * (1em / 1px / 74)))))", "margin-left", "-0.872238px")]
     [InlineData("aspect-ratio: 16 auto", "aspect-ratio", "auto 16 / 1")]
     [InlineData("stroke-dasharray: 10px 20% 30px", "stroke-dasharray", "10px, 20%, 30px")]
     [InlineData("flex-basis: calc(10% + 0px)", "flex-basis", "10%")]

@@ -141,7 +141,8 @@ internal static class WgslLayout
                 CheckLayout(array.Element, span, diagnostics, uniform, relaxed);
                 break;
 
-            case WgslStructType structure:
+            // The errors stop the compilation: a structure whose check ended is valid
+            case WgslStructType structure when !(uniform16 ? structure.HasValidUniformLayout : structure.HasValidStorageLayout):
                 for (var i = 0; i < structure.Members.Count; i++)
                 {
                     var member = structure.Members[i];
@@ -163,6 +164,15 @@ internal static class WgslLayout
                     }
 
                     CheckLayout(member.Type, memberSpan, diagnostics, uniform, relaxed);
+                }
+
+                if (uniform16)
+                {
+                    structure.HasValidUniformLayout = true;
+                }
+                else
+                {
+                    structure.HasValidStorageLayout = true;
                 }
 
                 break;

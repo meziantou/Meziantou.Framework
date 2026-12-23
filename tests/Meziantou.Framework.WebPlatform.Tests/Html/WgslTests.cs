@@ -776,6 +776,55 @@ public sealed class WgslTests
         Assert.Equal(6f, BitConverter.ToSingle(data, 0));
     }
 
+    // Each structure has two members of the previous one: the last one contains 2^depth values
+    private static string CreateNestedStructs(int depth)
+        => "struct S0 { a: u32 }\n" + string.Concat(Enumerable.Range(1, depth).Select(static i => $"struct S{i} {{ a: S{i - 1}, b: S{i - 1} }}\n"));
+
+    [Theory]
+    [InlineData("@group(0) @binding({0}) var<storage, read_write> v{0}: S28;")]
+    [InlineData("@group(0) @binding({0}) var<storage> v{0}: S28;")]
+    [InlineData("@group(0) @binding({0}) var<uniform> v{0}: S28;")]
+    [InlineData("fn f{0}(p: ptr<private, S28>) {{ }}")]
+    [InlineData("fn f{0}(p: ptr<function, S28>) -> u32 {{ return (*p).a.b.a.a0; }}")]
+    public void DeeplyNestedStructures_AreVisitedOnce(string declaration)
+    {
+        // Visiting the members of the nested structures again at each use would take minutes
+        var declarations = string.Concat(Enumerable.Range(0, 40).Select(i => string.Format(System.Globalization.CultureInfo.InvariantCulture, declaration, i) + "\n"));
+        CompileOk(CreateNestedStructs(28) + declarations.Replace(".a.b.a.a0", string.Concat(Enumerable.Repeat(".b", 28)) + ".a", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("const x = S28();", "components")]
+    [InlineData("fn f() { var x: S28; }", "bytes")]
+    [InlineData("var<private> x: S28; @compute @workgroup_size(1) fn main() { _ = x.a; }", "bytes")]
+    public void DeeplyNestedStructures_AreTooLargeForTheVariables(string source, string message)
+        => Assert.Contains(message, CompileError(CreateNestedStructs(28) + source).Text, StringComparison.Ordinal);
+
+    [Fact]
+    public void DeeplyNestedStructures_AreTooLarge()
+        => Assert.Contains("is too large", CompileError(CreateNestedStructs(60) + "@group(0) @binding(0) var<storage, read_write> v: S60;").Text, StringComparison.Ordinal);
+
+    [Fact]
+    public void Execute_TheZeroValueOfANestedStructure()
+    {
+        var data = Execute(CreateNestedStructs(3) + """
+            @group(0) @binding(0) var<storage, read_write> out: array<u32>;
+            var<private> zero: S3;
+
+            @compute @workgroup_size(1)
+            fn main() {
+                var s = S3();
+                s.a.b.a.a = 3;
+                zero.b.b.b.a = 5;
+                let constant = S3();
+                out[0] = s.a.b.a.a;
+                out[1] = s.b.b.a.a + s.a.a.a.a + zero.a.b.b.a + constant.a.b.a.a + constant.b.b.b.a;
+                out[2] = zero.b.b.b.a;
+            }
+            """, 12);
+        Assert.Equal([3, 0, 5], Enumerable.Range(0, 3).Select(i => BitConverter.ToInt32(data, i * 4)));
+    }
+
     [Fact]
     public void Overrides_AreEvaluatedInTheOrderOfTheirDependencies()
     {

@@ -925,7 +925,7 @@ internal sealed partial class WgslChecker
         WgslScalarType { Kind: WgslScalarKind.I32 or WgslScalarKind.U32 or WgslScalarKind.F32 or WgslScalarKind.F16 } => true,
         WgslVectorType vector => IsImmediateStoreType(vector.Element),
         WgslMatrixType => true,
-        WgslStructType structure => structure.Members.TrueForAll(member => IsImmediateStoreType(member.Type)),
+        WgslStructType structure => structure.IsImmediateStoreType,
         _ => false,
     };
 
@@ -994,11 +994,11 @@ internal sealed partial class WgslChecker
         }
     }
 
-    private static bool ContainsOverrideSizedArray(WgslType type) => type switch
+    internal static bool ContainsOverrideSizedArray(WgslType type) => type switch
     {
         WgslBufferType buffer => buffer.OverrideSize is not null,
         WgslArrayType array => array.OverrideCount is not null || ContainsOverrideSizedArray(array.Element),
-        WgslStructType structure => structure.Members.Exists(member => ContainsOverrideSizedArray(member.Type)),
+        WgslStructType structure => structure.ContainsOverrideSizedArray,
         _ => false,
     };
 
@@ -1013,7 +1013,7 @@ internal sealed partial class WgslChecker
     {
         WgslAtomicType => true,
         WgslArrayType array => ContainsAtomic(array.Element),
-        WgslStructType structure => structure.Members.Exists(member => ContainsAtomic(member.Type)),
+        WgslStructType structure => structure.ContainsAtomic,
         _ => false,
     };
 

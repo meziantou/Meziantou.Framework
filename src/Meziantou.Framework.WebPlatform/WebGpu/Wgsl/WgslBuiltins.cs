@@ -372,7 +372,7 @@ internal static partial class WgslBuiltins
             var type = new WgslStructType(name, isBuiltin: true);
             for (var i = 0; i < members.Length; i++)
             {
-                type.Members.Add(new WgslStructMember { Name = members[i].Name, Type = members[i].Type, Index = i });
+                type.AddMember(new WgslStructMember { Name = members[i].Name, Type = members[i].Type, Index = i });
             }
 
             WgslLayout.ComputeStructLayout(type, checker: null, diagnostics: null);

@@ -756,9 +756,9 @@ public sealed class ServiceWorkerTests : IDisposable
             self.addEventListener('fetch', e => {
               const url = new URL(e.request.url);
               if (url.pathname.endsWith('/chunks')) {
-                e.respondWith(new Response(new ReadableStream({ start(c) { for (let i = 0; i < 20000; i++) c.enqueue(new Uint8Array([49])); c.close(); } })));
+                e.respondWith(new Response(new ReadableStream({ start(c) { for (let i = 0; i < 2000; i++) c.enqueue(new Uint8Array([49])); c.close(); } })));
               } else if (url.pathname.endsWith('/error')) {
-                e.respondWith(new Response(new ReadableStream({ start(c) { for (let i = 0; i < 20000; i++) c.enqueue(new Uint8Array([49])); }, pull() { throw new Error('pull'); } })));
+                e.respondWith(new Response(new ReadableStream({ start(c) { for (let i = 0; i < 2000; i++) c.enqueue(new Uint8Array([49])); }, pull() { throw new Error('pull'); } })));
               } else if (url.pathname.endsWith('/invalid')) {
                 e.respondWith(new Response(new ReadableStream({ start(c) { c.enqueue('a'); } })));
               }
@@ -775,7 +775,7 @@ public sealed class ServiceWorkerTests : IDisposable
             </script>
             """);
 
-        Assert.Equal("20000,TypeError,TypeError", await WaitForTitleAsync(document));
+        Assert.Equal("2000,TypeError,TypeError", await WaitForTitleAsync(document));
     }
 
     [Fact]

@@ -1099,7 +1099,7 @@ public abstract partial class WebGLRenderingContextBase
     /// </summary>
     private static bool IsSizedCopyCompatible(WebGLFormat source, WebGLFormat destination)
     {
-        if (source.Kind != destination.Kind || source.IsDepthOrStencil)
+        if (source.Kind != destination.Kind || source.IsDepthOrStencil || source.IsSrgb != destination.IsSrgb)
             return false;
 
         for (var i = 0; i < 4; i++)
@@ -1137,7 +1137,7 @@ public abstract partial class WebGLRenderingContextBase
         if (!TryGetReadSource(out var source))
             return;
 
-        if (image.Format.IsCompressed || image.Format.IsDepthOrStencil || source.Format.IsInteger != image.Format.IsInteger || !HasComponents(source.Format, image.Format))
+        if (image.Format.IsCompressed || image.Format.IsDepthOrStencil || source.Format.IsInteger != image.Format.IsInteger || source.Format.IsSrgb != image.Format.IsSrgb || !HasComponents(source.Format, image.Format))
         {
             SynthesizeError(INVALID_OPERATION);
             return;
@@ -1380,12 +1380,12 @@ public abstract partial class WebGLRenderingContextBase
                                     var sx = Math.Min(current.Width - 1, (x * 2) + dx);
                                     var sy = Math.Min(current.Height - 1, (y * 2) + dy);
                                     var sz = target == TEXTURE_3D ? Math.Min(current.Depth - 1, z * 2) : z;
-                                    sum += current.GetColor(sx, sy, sz);
+                                    sum += current.GetLinearColor(sx, sy, sz);
                                     count++;
                                 }
                             }
 
-                            next.SetColor(x, y, z, sum / count);
+                            next.SetLinearColor(x, y, z, sum / count);
                         }
                     }
                 }

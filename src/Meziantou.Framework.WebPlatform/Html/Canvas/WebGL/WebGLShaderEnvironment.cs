@@ -221,7 +221,7 @@ internal sealed class WebGLShaderEnvironment(WebGLRenderingContextBase context) 
         if (image.Format.HasDepth)
             return new Vector4(image.GetDepth(x, y, z), 0, 0, 1);
 
-        return image.GetColor(x, y, z);
+        return image.GetLinearColor(x, y, z);
     }
 
     private static int Wrap(int coordinate, int size, uint mode)

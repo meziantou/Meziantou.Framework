@@ -1128,6 +1128,135 @@ public sealed class CanvasTests : IDisposable
         Assert.Equal("1282,1282,1282,0,0,1 2 3 4 11 12 13 14,0,4", result);
     }
 
+    [Fact]
+    public void WebGL2_SRGBTextures_AreDecodedBeforeTheFiltering()
+    {
+        var result = RunWebGL("""
+            const gl = createContext('webgl2', 1, 1, { premultipliedAlpha: false });
+            const results = [];
+            const program = createProgram(gl, pointVertex2, fragment2('uniform sampler2D s; uniform int mode; void main() { o = mode == 0 ? texture(s, vec2(0.5)) : mode == 1 ? texelFetch(s, ivec2(0), 0) : texelFetch(s, ivec2(0), 1); }'));
+            const draw = mode => {
+                gl.uniform1i(gl.getUniformLocation(program, 'mode'), mode);
+                gl.drawArrays(gl.POINTS, 0, 1);
+                results.push(readPixel(gl));
+            };
+            for (const format of [gl.SRGB8_ALPHA8, gl.SRGB8]) {
+                const data = format === gl.SRGB8 ? gl.RGB : gl.RGBA;
+                createTexture(gl, gl.TEXTURE_2D);
+                gl.texImage2D(gl.TEXTURE_2D, 0, format, 1, 1, 0, data, gl.UNSIGNED_BYTE, new Uint8Array([188, 0, 255, 188]));
+                draw(0);
+                draw(1);
+            }
+
+            // The average of black and white is 0.5 in linear light; the alpha is linear
+            createTexture(gl, gl.TEXTURE_2D, gl.LINEAR);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, 2, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0, 255, 255, 255, 255]));
+            draw(0);
+            gl.generateMipmap(gl.TEXTURE_2D);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_NEAREST);
+            draw(2);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer());
+            gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, gl.getParameter(gl.TEXTURE_BINDING_2D), 1);
+            results.push(readPixel(gl), gl.getError());
+            document.title = results.join();
+            """);
+
+        Assert.Equal("128 0 255 188,128 0 255 188,128 0 255 255,128 0 255 255,128 128 128 128,128 128 128 128,188 188 188 128,0", result);
+    }
+
+    [Fact]
+    public void WebGL2_SRGBTargets_AreEncodedAfterTheBlending()
+    {
+        var result = RunWebGL("""
+            const gl = createContext('webgl2');
+            const results = [];
+            const program = createProgram(gl, pointVertex2, fragment2('uniform vec4 color; void main() { o = color; }'));
+            const draw = (...color) => {
+                gl.uniform4f(gl.getUniformLocation(program, 'color'), ...color);
+                gl.drawArrays(gl.POINTS, 0, 1);
+                results.push(readPixel(gl));
+            };
+            const target = createTarget(gl, gl.SRGB8_ALPHA8);
+            draw(0.5, 0, 1, 0.5);
+            gl.clearColor(0.5, 0, 1, 0.5);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+            results.push(readPixel(gl));
+            gl.clearBufferfv(gl.COLOR, 0, [0, 0.5, 0, 1]);
+            results.push(readPixel(gl));
+
+            // Half of white and half of black
+            gl.clearColor(0, 0, 0, 0);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+            gl.enable(gl.BLEND);
+            gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
+            gl.blendColor(0, 0, 0, 0.5);
+            draw(1, 1, 1, 1);
+            gl.disable(gl.BLEND);
+
+            // The masked components keep their bits
+            for (let value = 0; value < 256; value++) {
+                gl.disable(gl.SCISSOR_TEST);
+                const texture = createTexture(gl, gl.TEXTURE_2D);
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([value, value, value, value]));
+                gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer());
+                gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+                gl.colorMask(false, false, false, true);
+                gl.bindTexture(gl.TEXTURE_2D, null);
+                gl.uniform4f(gl.getUniformLocation(program, 'color'), 1, 1, 1, 0);
+                gl.drawArrays(gl.POINTS, 0, 1);
+                gl.colorMask(true, true, true, true);
+                if (readPixel(gl) !== `${value} ${value} ${value} 0`) results.push(value + ':' + readPixel(gl));
+            }
+
+            // blitFramebuffer() converts between the encodings
+            const linear = createTarget(gl, gl.RGBA8);
+            const blit = (read, draw, filter, ...source) => {
+                gl.bindFramebuffer(gl.READ_FRAMEBUFFER, read);
+                gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, draw);
+                gl.blitFramebuffer(0, 0, ...source, 0, 0, 1, 1, gl.COLOR_BUFFER_BIT, filter);
+                gl.bindFramebuffer(gl.READ_FRAMEBUFFER, draw);
+                results.push(readPixel(gl));
+            };
+            gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+            draw(0.5, 0, 1, 0.5);
+            blit(target, linear, gl.NEAREST, 1, 1);
+            blit(linear, target, gl.NEAREST, 1, 1);
+            const wide = createTarget(gl, gl.SRGB8_ALPHA8, 2, 1);
+            gl.enable(gl.SCISSOR_TEST);
+            gl.scissor(1, 0, 1, 1);
+            gl.clearBufferfv(gl.COLOR, 0, [1, 1, 1, 1]);
+            gl.disable(gl.SCISSOR_TEST);
+            blit(wide, target, gl.LINEAR, 2, 1);
+            blit(wide, linear, gl.LINEAR, 2, 1);
+            document.title = [...results, gl.getError()].join();
+            """);
+
+        Assert.Equal("188 0 255 128,188 0 255 128,0 188 0 255,188 188 188 128,188 0 255 128,128 0 255 128,188 0 255 128,188 188 188 128,128 128 128 128,0", result);
+    }
+
+    [Fact]
+    public void WebGL2_CopiesBetweenTheColorEncodings_AreInvalidOperations()
+    {
+        // https://registry.khronos.org/OpenGL/specs/es/3.0/es_spec_3.0.pdf, 3.8.5
+        var result = RunWebGL("""
+            const gl = createContext('webgl2');
+            const results = [];
+            for (const source of [gl.RGBA8, gl.SRGB8_ALPHA8]) {
+                createTarget(gl, source);
+                gl.clearColor(0.5, 0.5, 0.5, 0.5);
+                gl.clear(gl.COLOR_BUFFER_BIT);
+                for (const format of [gl.RGBA8, gl.SRGB8_ALPHA8]) {
+                    createTexture(gl, gl.TEXTURE_2D);
+                    gl.copyTexImage2D(gl.TEXTURE_2D, 0, format, 0, 0, 1, 1, 0);
+                    results.push(gl.getError());
+                }
+            }
+            document.title = results.join();
+            """);
+
+        Assert.Equal("0,1282,1282,0", result);
+    }
+
     /// <summary>Loads a page whose <c>draw</c> function makes the call to check, in a task: the limits of the script apply to it.</summary>
     private Document LoadWebGL(ScriptEngine engine, string script)
     {

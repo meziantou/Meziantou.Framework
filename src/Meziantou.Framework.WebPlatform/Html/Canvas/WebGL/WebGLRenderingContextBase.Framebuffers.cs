@@ -310,7 +310,7 @@ public abstract partial class WebGLRenderingContextBase
                     _ => UNSIGNED_NORMALIZED,
                 };
             case FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING:
-                return format.InternalFormat is SRGB8 or SRGB8_ALPHA8 ? SRGB : LINEAR;
+                return format.IsSrgb ? SRGB : LINEAR;
             default:
                 SynthesizeError(INVALID_ENUM);
                 return null;
@@ -524,6 +524,7 @@ public abstract partial class WebGLRenderingContextBase
 
         var (x0, y0, x1, y1) = GetClearRectangle(target);
         var mask = ColorWriteMask;
+        color = image.Encode(color);
         for (var y = y0; y < y1; y++)
         {
             for (var x = x0; x < x1; x++)

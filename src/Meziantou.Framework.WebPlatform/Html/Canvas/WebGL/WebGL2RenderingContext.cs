@@ -301,7 +301,8 @@ public sealed partial class WebGL2RenderingContext : WebGLRenderingContextBase
                         }
                         else
                         {
-                            image.SetColor(x, y, z, filter == LINEAR ? SampleLinear(source, sx, sy) : source.Image.GetColor(ix, iy, source.Z));
+                            // The colors are converted between the encodings of the source and of the destination
+                            image.SetLinearColor(x, y, z, filter == LINEAR ? SampleLinear(source, sx, sy) : source.Image.GetLinearColor(ix, iy, source.Z));
                         }
                     }
 
@@ -333,7 +334,7 @@ public sealed partial class WebGL2RenderingContext : WebGLRenderingContextBase
         var y0 = (int)Math.Floor(y - 0.5);
         var a = (float)(x - 0.5 - x0);
         var b = (float)(y - 0.5 - y0);
-        Vector4 Get(int i, int j) => image.GetColor(Math.Clamp(i, 0, image.Width - 1), Math.Clamp(j, 0, image.Height - 1), source.Z);
+        Vector4 Get(int i, int j) => image.GetLinearColor(Math.Clamp(i, 0, image.Width - 1), Math.Clamp(j, 0, image.Height - 1), source.Z);
         return Vector4.Lerp(Vector4.Lerp(Get(x0, y0), Get(x0 + 1, y0), a), Vector4.Lerp(Get(x0, y0 + 1), Get(x0 + 1, y0 + 1), a), b);
     }
 

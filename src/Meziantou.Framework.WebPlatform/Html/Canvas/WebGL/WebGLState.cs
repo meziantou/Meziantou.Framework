@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meziantou.Framework.WebPlatform.Scripting;
+using Meziantou.Framework.WebPlatform.WebGpu;
 using static Meziantou.Framework.WebPlatform.Dom.WebGLConstants;
 
 namespace Meziantou.Framework.WebPlatform.Dom;
@@ -159,7 +160,33 @@ internal sealed class WebGLImage
         return new T[length];
     }
 
-    /// <summary>Returns the color of a texel; the missing components are 0, the missing alpha is 1.</summary>
+    /// <summary>
+    /// Returns the color of a texel for the operations that use linear values (the sampling, the blending, the scaling): the
+    /// colors of an sRGB format are decoded (https://registry.khronos.org/OpenGL/specs/es/3.0/es_spec_3.0.pdf, 3.8.16).
+    /// </summary>
+    public Vector4 GetLinearColor(int x, int y, int z)
+    {
+        var color = GetColor(x, y, z);
+        return Format.IsSrgb ? new Vector4(Decode(color.X), Decode(color.Y), Decode(color.Z), color.W) : color;
+
+        static float Decode(float value) => (float)GpuTexelCodec.SrgbToLinear((byte)((value * 255) + 0.5f));
+    }
+
+    /// <summary>Writes a linear color: see <see cref="Encode"/>.</summary>
+    public void SetLinearColor(int x, int y, int z, Vector4 color) => SetColor(x, y, z, Encode(color));
+
+    /// <summary>
+    /// Converts a linear color to the encoding of the format: the red, green and blue components of an sRGB format are encoded
+    /// (https://registry.khronos.org/OpenGL/specs/es/3.0/es_spec_3.0.pdf, 4.1.8).
+    /// </summary>
+    public Vector4 Encode(Vector4 color)
+    {
+        return Format.IsSrgb ? new Vector4(EncodeComponent(color.X), EncodeComponent(color.Y), EncodeComponent(color.Z), color.W) : color;
+
+        static float EncodeComponent(float value) => float.IsNaN(value) ? 0 : (float)GpuTexelCodec.LinearToSrgb(Math.Clamp(value, 0, 1));
+    }
+
+    /// <summary>Returns the stored color of a texel; the missing components are 0, the missing alpha is 1.</summary>
     public Vector4 GetColor(int x, int y, int z)
     {
         var bits = Format.ColorBits;
@@ -181,7 +208,7 @@ internal sealed class WebGLImage
         return (_ints[i], _ints[i + 1], _ints[i + 2], Format.ColorBits[3] == 0 ? 1 : _ints[i + 3]);
     }
 
-    /// <summary>Writes the color of a texel, quantized to the format.</summary>
+    /// <summary>Writes the stored color of a texel, quantized to the format.</summary>
     public void SetColor(int x, int y, int z, Vector4 color)
     {
         var floats = Floats;

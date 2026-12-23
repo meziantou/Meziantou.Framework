@@ -65,6 +65,9 @@ internal sealed class WebGLFormat
     /// <summary>Whether the format is luminance or alpha (the components are replicated when sampled).</summary>
     public bool IsLuminanceAlpha { get; init; }
 
+    /// <summary>Whether the red, green and blue components are stored with the sRGB transfer function (the shaders and the blending use linear values).</summary>
+    public bool IsSrgb => InternalFormat is SRGB8 or SRGB8_ALPHA8;
+
     /// <summary>The size of the compressed blocks in bytes (4x4 texels), for a compressed format.</summary>
     public int BlockBytes { get; init; }
 
@@ -159,6 +162,10 @@ internal static class WebGLFormats
         // unsized copy is the sized format whose components are the smallest ones that hold the source
         if (source.Kind != WebGLComponentKind.UnsignedNormalized)
             return Get(unsizedFormat)!;
+
+        // Table 3.18: the copy of an sRGB source has the same encoding
+        if (source.IsSrgb && unsizedFormat is RGBA or RGB)
+            return Get(unsizedFormat == RGBA ? SRGB8_ALPHA8 : SRGB8)!;
 
         var bits = source.ColorBits;
         return unsizedFormat switch

@@ -1170,12 +1170,15 @@ public abstract partial class WebGLRenderingContextBase
             color = Vector4.Clamp(color, min, Vector4.One);
         }
 
-        var destination = image.GetColor(x, y, z);
+        // The blending of an sRGB buffer is linear: its colors are decoded before it, and the result is encoded
+        // (https://registry.khronos.org/OpenGL/specs/es/3.0/es_spec_3.0.pdf, 4.1.7 and 4.1.8). The masked components do not change
         if (blend)
         {
-            color = Blend(color, destination, BlendColorValue);
+            color = Blend(color, image.GetLinearColor(x, y, z), BlendColorValue);
         }
 
+        color = image.Encode(color);
+        var destination = image.GetColor(x, y, z);
         image.SetColor(x, y, z, new Vector4(mask[0] ? color.X : destination.X, mask[1] ? color.Y : destination.Y, mask[2] ? color.Z : destination.Z, mask[3] ? color.W : destination.W));
     }
 

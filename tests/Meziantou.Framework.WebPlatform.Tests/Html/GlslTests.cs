@@ -566,6 +566,45 @@ public sealed class GlslTests
     }
 
     [Fact]
+    public void Run_DeclarationsInTheConditionsOfTheLoops()
+    {
+        const string Fragment = """
+            #version 300 es
+            precision highp float;
+            out vec4 o;
+            void main() {
+                int i = 0;
+                int trues = 0;
+                while (bool b = i < 3) { i++; if (b) { trues++; } b = false; }
+                int sum = 0;
+                for (int j = 0; bool c = j < 5; c ? j++ : j--) { if (j == 1) { continue; } sum += j; }
+                int count = 0;
+                bool b = true;
+                for (; const bool d = true;) { count++; if (count == 4 && d && b) { break; } }
+                while (bool b = bool(count - 6)) { count++; }
+                o = vec4(float(i), float(trues), float(sum), float(count));
+            }
+            """;
+        var program = LinkOk("#version 300 es\nvoid main() { gl_Position = vec4(0); }", Fragment, WebGL2);
+        AssertColor(new Vector4(3, 3, 9, 6), RunFragmentColor(program));
+
+        var essl1 = LinkOk(SimpleVertex, "precision mediump float; void main() { int i = 0; while (bool b = i < 3) { i++; } gl_FragColor = vec4(float(i)); }", new GlslCompileOptions { IsWebGL2 = true });
+        AssertColor(new Vector4(3), RunFragmentColor(essl1));
+    }
+
+    [Theory]
+    [InlineData("while (int i = 1) { }", "boolean expression expected")]
+    [InlineData("for (; int i = 1;) { }", "boolean expression expected")]
+    [InlineData("while (bool b) { }", "syntax error")]
+    [InlineData("while (bool b = true, c = true) { }", "syntax error")]
+    [InlineData("while (bool b = 1) { }", "cannot convert")]
+    [InlineData("while (bool b = false) { } b = true;", "undeclared identifier")]
+    [InlineData("do { } while (bool b = false);", "syntax error")]
+    [InlineData("if (bool b = false) { }", "syntax error")]
+    public void Compile_InvalidDeclarationsInConditions(string statement, string message)
+        => Assert.Contains(message, CompileError("#version 300 es\nvoid main() { gl_Position = vec4(0); " + statement + " }", GlslShaderStage.Vertex, WebGL2), StringComparison.Ordinal);
+
+    [Fact]
     public void Compile_TheMemoryOfTheOverloadsIsProportionalToTheirNumber()
     {
         string[] types = ["float", "int", "uint", "bool", "vec2", "vec3", "vec4", "ivec2", "ivec3", "ivec4", "uvec2", "uvec3", "uvec4", "mat2", "mat3", "mat4"];

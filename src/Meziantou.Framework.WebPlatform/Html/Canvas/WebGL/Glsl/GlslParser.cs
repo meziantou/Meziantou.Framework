@@ -1503,6 +1503,44 @@ internal sealed partial class GlslParser
         return block;
     }
 
+    /// <summary>
+    /// Parses the <c>condition</c> of the grammar, for a <c>while</c> or a <c>for</c> loop: an expression, or the declaration of
+    /// a variable whose initializer is evaluated and tested by each iteration
+    /// (https://registry.khronos.org/OpenGL/specs/es/3.0/GLSL_ES_Specification_3.00.pdf, chapter 9).
+    /// </summary>
+    private GlslExpression ParseLoopCondition(string statement)
+    {
+        var first = Peek();
+        GlslExpression condition;
+        if (IsDeclarationStart())
+        {
+            var qualifiers = ParseQualifiers();
+            var typeToken = Peek();
+            var type = ParseTypeSpecifier(out var typePrecision, allowStructDefinition: false);
+            if (qualifiers.Precision == GlslPrecision.None)
+                qualifiers.Precision = typePrecision;
+
+            var nameToken = ExpectNewIdentifier();
+            Expect("=");
+            var initializer = ParseAssignment();
+            var variable = DeclareVariable(qualifiers, type, typeToken, nameToken, initializer, isGlobal: false);
+            condition = new GlslVariableExpression { Variable = variable, Type = variable.Type, Line = nameToken.Line, Depth = 1, Constant = variable.ConstantValue };
+            if (condition.Constant is null)
+            {
+                condition = new GlslAssignmentExpression { Operator = GlslOperator.Assign, Target = condition, Value = initializer, Type = variable.Type, Line = nameToken.Line, Depth = ComputeDepth(nameToken, condition, initializer), HasCall = initializer.HasCall };
+            }
+        }
+        else
+        {
+            condition = ParseExpression();
+        }
+
+        if (!condition.Type.Equals(GlslType.Bool))
+            Fail(first.Line, statement, "boolean expression expected");
+
+        return condition;
+    }
+
     private GlslExpression ParseCondition()
     {
         Expect("(");
@@ -1535,10 +1573,15 @@ internal sealed partial class GlslParser
         if (IsWebGL1Strict)
             Fail(keyword, "This type of loop is not allowed");
 
-        var condition = ParseCondition();
+        // The variable that the condition declares is in the scope of the body
+        PushScope();
+        Expect("(");
+        var condition = ParseLoopCondition("while");
+        Expect(")");
         _loopDepth++;
         var body = ParseSubStatement();
         _loopDepth--;
+        PopScope();
         return new GlslWhileStatement { Condition = condition, Body = body, Line = keyword.Line };
     }
 
@@ -1587,9 +1630,7 @@ internal sealed partial class GlslParser
         GlslExpression? condition = null;
         if (!IsPunctuator(";"))
         {
-            condition = ParseExpression();
-            if (!condition.Type.Equals(GlslType.Bool))
-                Fail(condition.Line, "for", "boolean expression expected");
+            condition = ParseLoopCondition("for");
         }
 
         Expect(";");

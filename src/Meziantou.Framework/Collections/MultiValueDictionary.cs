@@ -119,7 +119,10 @@ public sealed class MultiValueDictionary<TKey, TValue> : IReadOnlyDictionary<TKe
         private readonly List<TValue> _values = new List<TValue>(1); // Most of the time, there will be only one value per key, so we start with a capacity of 1
         public int Count => _values.Count;
         public void Add(TValue value) => _values.Add(value);
-        public void AddRange(IEnumerable<TValue> values) => _values.AddRange(values);
+
+        // List<T> supports adding its own items, but cannot enumerate them while they are added
+        public void AddRange(IEnumerable<TValue> values) => _values.AddRange(values is ValueCollection collection ? collection._values : values);
+
         public bool Remove(TValue value) => _values.Remove(value);
         public bool Contains(TValue value) => _values.Contains(value);
         public List<TValue>.Enumerator GetEnumerator() => _values.GetEnumerator();

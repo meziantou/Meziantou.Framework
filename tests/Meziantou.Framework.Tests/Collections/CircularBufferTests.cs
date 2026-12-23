@@ -630,4 +630,33 @@ public class CircularBufferTests
         buffer.CopyTo(destination, 1);
         Assert.Equal([0, 2, 3, 4], destination);
     }
+
+    [Fact]
+    public void IndexOf_WrappedBuffer()
+    {
+        for (var start = 0; start < 5; start++)
+        {
+            var buffer = new CircularBuffer<double>(5) { AllowOverwrite = true };
+            for (var i = 0; i < start; i++)
+            {
+                buffer.AddLast(-1);
+                buffer.RemoveFirst();
+            }
+
+            // Overwrites the first items
+            double[] items = [-2, -3, 1, double.NaN, 2, 2, -0d];
+            foreach (var item in items)
+            {
+                buffer.AddLast(item);
+            }
+
+            Assert.Equal(items.Skip(2), buffer);
+            Assert.Equal([0, 1, 2, 4, -1, -1], new[] { 1, double.NaN, 2, 0d, -1, -3 }.Select(buffer.IndexOf));
+
+            // The items that were removed are not found
+            buffer.RemoveFirst();
+            buffer.RemoveLast();
+            Assert.Equal([-1, 0, 1, -1], new[] { 1, double.NaN, 2, 0d }.Select(buffer.IndexOf));
+        }
+    }
 }

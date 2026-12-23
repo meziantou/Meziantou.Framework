@@ -1,3 +1,6 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
+
 namespace Meziantou.Framework.Tests;
 
 public class ReflectionUtilitiesTests
@@ -125,5 +128,73 @@ public class ReflectionUtilitiesTests
         public static implicit operator Wrapper(int value) => new(value);
 
         public static implicit operator int(Wrapper wrapper) => wrapper.Value;
+    }
+
+    [Fact]
+    public async Task GetMethodLocation_MethodWithAClosure_IgnoresTheHiddenSequencePoints()
+    {
+        foreach (var name in new[] { nameof(MethodWithAClosure), nameof(AsyncMethod), nameof(IteratorMethod) })
+        {
+            var method = typeof(ReflectionUtilitiesTests).GetMethod(name, BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.NotNull(method);
+
+            var location = method.GetMethodLocation();
+            Assert.NotNull(location, name);
+            Assert.EndsWith("ReflectionUtilitiesTests.cs", location.Value.FilePath);
+            Assert.False(location.Value.SequencePoint.IsHidden);
+
+            // The first sequence point is the opening brace or the first statement
+            var (declarationLine, lineCount) = name switch
+            {
+                nameof(MethodWithAClosure) => (MethodWithAClosure(1), 6),
+                nameof(AsyncMethod) => (await AsyncMethod(), 5),
+                _ => (IteratorMethod().First(), 4),
+            };
+            Assert.InRange(location.Value.SequencePoint.StartLine, declarationLine, declarationLine + lineCount);
+
+            Assert.Equal(location, await method.GetMethodLocationAsync());
+        }
+    }
+
+    private static int MethodWithAClosure(int value)
+    {
+        Func<int> closure = () => value;
+        closure();
+        return GetLine() - 5;
+    }
+
+    private static async Task<int> AsyncMethod()
+    {
+        await Task.Yield();
+        return GetLine() - 4;
+    }
+
+    private static IEnumerable<int> IteratorMethod()
+    {
+        yield return GetLine() - 3;
+    }
+
+    private static int GetLine([CallerLineNumber] int line = 0) => line;
+
+    [Fact]
+    public void GetImplicitConversion_OperatorOfABaseClass()
+    {
+        Assert.Equal(typeof(BaseWithOperators), ReflectionUtilities.GetImplicitConversion(new InheritsOperators(), typeof(int))?.DeclaringType);
+        Assert.Equal(typeof(RedefinesOperators), ReflectionUtilities.GetImplicitConversion(new RedefinesOperators(), typeof(int))?.DeclaringType);
+        Assert.Equal(typeof(BaseWithOperators), ReflectionUtilities.GetImplicitConversion(new RedefinesOperators(), typeof(long))?.DeclaringType);
+        Assert.Null(ReflectionUtilities.GetImplicitConversion(new RedefinesOperators(), typeof(Guid)));
+    }
+
+    private class BaseWithOperators
+    {
+        public static implicit operator int(BaseWithOperators value) => value is null ? 0 : 1;
+        public static implicit operator long(BaseWithOperators value) => value is null ? 0 : 2;
+    }
+
+    private sealed class InheritsOperators : BaseWithOperators;
+
+    private sealed class RedefinesOperators : BaseWithOperators
+    {
+        public static implicit operator int(RedefinesOperators value) => value is null ? 0 : 3;
     }
 }

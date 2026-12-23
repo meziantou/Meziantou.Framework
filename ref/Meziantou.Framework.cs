@@ -363,6 +363,8 @@ namespace Meziantou.Framework
 
     public abstract class ObjectGraphVisitor
     {
+        protected virtual int MaxDepth { get => throw null; }
+        protected virtual void OnPropertyError(object parentInstance, System.Reflection.PropertyInfo property, System.Exception exception) { }
         [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("ObjectGraphVisitor uses reflection")]
         public void Visit(object? obj) { }
         protected virtual void VisitProperty(object parentInstance, System.Reflection.PropertyInfo property, object? propertyValue) { }
@@ -540,9 +542,12 @@ namespace Meziantou.Framework
     {
         public override bool CanRead { get => throw null; }
         public override bool CanSeek { get => throw null; }
+        public override bool CanTimeout { get => throw null; }
         public override bool CanWrite { get => throw null; }
         public override long Length { get => throw null; }
         public override long Position { get => throw null; set { } }
+        public override int ReadTimeout { get => throw null; set { } }
+        public override int WriteTimeout { get => throw null; set { } }
         public RestrictedStream(System.IO.Stream stream, Meziantou.Framework.RestrictedStreamOptions options) { }
         public override System.IAsyncResult BeginRead(byte[] buffer, int offset, int count, System.AsyncCallback? callback, object? state) => throw null;
         public override System.IAsyncResult BeginWrite(byte[] buffer, int offset, int count, System.AsyncCallback? callback, object? state) => throw null;

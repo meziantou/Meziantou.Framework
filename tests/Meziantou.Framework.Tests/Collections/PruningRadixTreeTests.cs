@@ -295,4 +295,75 @@ public sealed class PruningRadixTreeTests
             }
         }
     }
+
+    [Fact]
+    public void Add_FrequencyOverflow_IsLimitedToTheMaximumValue()
+    {
+        var tree = new PruningRadixTree();
+        tree.Add("abc", long.MaxValue - 1);
+        tree.Add("abc", 10);
+        AssertOverflow(tree);
+
+        tree.Add("abc", 1);
+        AssertOverflow(tree);
+    }
+
+    [Fact]
+    public void AddRange_FrequencyOverflow_IsLimitedToTheMaximumValue()
+    {
+        // The overflow is in the sequence
+        var tree = new PruningRadixTree();
+        tree.AddRange([new("abc", long.MaxValue - 1), new("abc", 10)]);
+        AssertOverflow(tree);
+
+        // The overflow is with an existing term
+        tree = new PruningRadixTree();
+        tree.Add("abc", long.MaxValue - 1);
+        tree.AddRange([new("abc", 10), new("b", 1), new("c", 1)]);
+        AssertOverflow(tree);
+
+        // The terms are added one by one
+        tree = new PruningRadixTree();
+        tree.AddRange([new("abc", long.MaxValue - 1), new("b", 1), new("c", 1), new("d", 1)]);
+        tree.AddRange([new("abc", 10)]);
+        AssertOverflow(tree);
+    }
+
+    private static void AssertOverflow(PruningRadixTree tree)
+    {
+        Assert.True(tree.TryGetValue("abc", out var frequency));
+        Assert.Equal(long.MaxValue, frequency);
+        Assert.Equal(new("abc", long.MaxValue), Assert.Single(tree.GetTopTermsByPrefix("a", 10, out _)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GetTopTermsByPrefix_AgreesWithASort(bool pruning)
+    {
+        var tree = new PruningRadixTree();
+        var terms = new Dictionary<string, long>(StringComparer.Ordinal);
+        var state = 42u;
+        for (var i = 0; i < 2_000; i++)
+        {
+            state = (state * 1_664_525u) + 1_013_904_223u;
+
+            // Few frequencies, so many terms have the same one
+            terms.TryAdd(((state >> 8) % 100_000).ToString("x", CultureInfo.InvariantCulture), 1 + ((state >> 4) % 20));
+        }
+
+        tree.AddRange(terms);
+        foreach (var prefix in new[] { "", "1", "a", "1f", "zz" })
+        {
+            var expected = terms
+                .Where(term => term.Key.StartsWith(prefix, StringComparison.Ordinal))
+                .OrderByDescending(term => term.Value)
+                .ThenBy(term => term.Key, StringComparer.Ordinal)
+                .ToArray();
+            foreach (var topK in new[] { 1, 2, 3, 5, 10, 100, 1_999, 5_000 })
+            {
+                Assert.Equal(expected.Take(topK), tree.GetTopTermsByPrefix(prefix, topK, out _, pruning));
+            }
+        }
+    }
 }

@@ -23,11 +23,15 @@ public static class DebounceExtensions
     /// has elapsed since the last call. If the returned delegate is called again before the interval elapses,
     /// the timer is reset and only the most recent call is executed.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <param name="action">The action to debounce.</param>
     /// <param name="interval">The amount of time to wait after the last call before invoking <paramref name="action"/>.</param>
     /// <returns>A debounced delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action Debounce(this Action action, TimeSpan interval)
     {
         return Debounce(action, interval, TimeProvider.System, onError: null);
@@ -38,12 +42,16 @@ public static class DebounceExtensions
     /// has elapsed since the last call. If the returned delegate is called again before the interval elapses,
     /// the timer is reset and only the most recent call is executed.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <param name="action">The action to debounce.</param>
     /// <param name="interval">The amount of time to wait after the last call before invoking <paramref name="action"/>.</param>
     /// <param name="timeProvider">The <see cref="TimeProvider"/> used to measure the <paramref name="interval"/>.</param>
     /// <returns>A debounced delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action Debounce(this Action action, TimeSpan interval, TimeProvider timeProvider)
     {
         return Debounce(action, interval, timeProvider, onError: null);
@@ -54,6 +62,7 @@ public static class DebounceExtensions
     /// has elapsed since the last call. If the returned delegate is called again before the interval elapses,
     /// the timer is reset and only the most recent call is executed.
     /// </summary>
+    /// <remarks><paramref name="action"/> and <paramref name="onError"/> run in the <see cref="ExecutionContext"/> of the last call, so they see its <see cref="AsyncLocal{T}"/> values.</remarks>
     /// <param name="action">The action to debounce.</param>
     /// <param name="interval">The amount of time to wait after the last call before invoking <paramref name="action"/>.</param>
     /// <param name="timeProvider">The <see cref="TimeProvider"/> used to measure the <paramref name="interval"/>.</param>
@@ -63,49 +72,14 @@ public static class DebounceExtensions
     /// </param>
     /// <returns>A debounced delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action Debounce(this Action action, TimeSpan interval, TimeProvider timeProvider, Action<Exception>? onError)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(timeProvider);
 
-        var l = new object();
-        ITimer? timer = null;
-        var pending = false;
-        return () =>
-        {
-            lock (l)
-            {
-                pending = true;
-
-                // A single timer is reused and restarted on every call. Scheduling one Task.Delay per
-                // call kept every pending delay alive for the whole interval, which is the opposite of
-                // what a debounce is reached for on a high-frequency event.
-                timer ??= timeProvider.CreateTimer(_ =>
-                {
-                    lock (l)
-                    {
-                        // A call that restarts the timer after it fired, but before this callback takes the
-                        // lock, is consumed by this callback: the timer then fires once more with no pending call.
-                        if (!pending)
-                            return;
-
-                        pending = false;
-                    }
-
-                    try
-                    {
-                        action();
-                    }
-                    catch (Exception ex) when (onError is not null)
-                    {
-                        onError(ex);
-                    }
-                }, state: null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-
-                // Restart the countdown so only the last call of a burst fires
-                timer.Change(interval, Timeout.InfiniteTimeSpan);
-            }
-        };
+        var debouncedAction = new DebouncedAction<ValueTuple>(_ => action(), interval, timeProvider, onError);
+        return () => debouncedAction.Invoke(default);
     }
 
     /// <summary>
@@ -113,12 +87,16 @@ public static class DebounceExtensions
     /// has elapsed since the last call. If the returned delegate is called again before the interval elapses,
     /// the timer is reset and only the most recent call is executed.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <param name="action">The action to debounce.</param>
     /// <param name="interval">The amount of time to wait after the last call before invoking <paramref name="action"/>.</param>
     /// <returns>A debounced delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0> Debounce<T0>(this Action<T0> action, TimeSpan interval)
     {
         return Debounce(action, interval, TimeProvider.System, onError: null);
@@ -129,13 +107,17 @@ public static class DebounceExtensions
     /// has elapsed since the last call. If the returned delegate is called again before the interval elapses,
     /// the timer is reset and only the most recent call is executed.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <param name="action">The action to debounce.</param>
     /// <param name="interval">The amount of time to wait after the last call before invoking <paramref name="action"/>.</param>
     /// <param name="timeProvider">The <see cref="TimeProvider"/> used to measure the <paramref name="interval"/>.</param>
     /// <returns>A debounced delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0> Debounce<T0>(this Action<T0> action, TimeSpan interval, TimeProvider timeProvider)
     {
         return Debounce(action, interval, timeProvider, onError: null);
@@ -146,6 +128,7 @@ public static class DebounceExtensions
     /// has elapsed since the last call. If the returned delegate is called again before the interval elapses,
     /// the timer is reset and only the most recent call is executed.
     /// </summary>
+    /// <remarks><paramref name="action"/> and <paramref name="onError"/> run in the <see cref="ExecutionContext"/> of the last call, so they see its <see cref="AsyncLocal{T}"/> values.</remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <param name="action">The action to debounce.</param>
     /// <param name="interval">The amount of time to wait after the last call before invoking <paramref name="action"/>.</param>
@@ -156,57 +139,14 @@ public static class DebounceExtensions
     /// </param>
     /// <returns>A debounced delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0> Debounce<T0>(this Action<T0> action, TimeSpan interval, TimeProvider timeProvider, Action<Exception>? onError)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(timeProvider);
 
-        var l = new object();
-        ITimer? timer = null;
-        var pending = false;
-        T0 args = default!;
-        return (arg0) =>
-        {
-            lock (l)
-            {
-                args = arg0;
-                pending = true;
-
-                // A single timer is reused and restarted on every call. Scheduling one Task.Delay per
-                // call kept every pending delay alive for the whole interval, which is the opposite of
-                // what a debounce is reached for on a high-frequency event.
-                timer ??= timeProvider.CreateTimer(_ =>
-                {
-                    T0 pendingArgs;
-                    lock (l)
-                    {
-                        // A call that restarts the timer after it fired, but before this callback takes the
-                        // lock, is consumed by this callback: the timer then fires once more with no pending call.
-                        if (!pending)
-                            return;
-
-                        pending = false;
-                        pendingArgs = args;
-
-                        // The delegate lives as long as its owner: keeping the arguments of the last call
-                        // would keep them alive long after the action used them.
-                        args = default!;
-                    }
-
-                    try
-                    {
-                        action(pendingArgs);
-                    }
-                    catch (Exception ex) when (onError is not null)
-                    {
-                        onError(ex);
-                    }
-                }, state: null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-
-                // Restart the countdown so only the last call of a burst fires
-                timer.Change(interval, Timeout.InfiniteTimeSpan);
-            }
-        };
+        var debouncedAction = new DebouncedAction<T0>(action, interval, timeProvider, onError);
+        return (T0 arg0) => debouncedAction.Invoke(arg0);
     }
 
     /// <summary>
@@ -214,13 +154,17 @@ public static class DebounceExtensions
     /// has elapsed since the last call. If the returned delegate is called again before the interval elapses,
     /// the timer is reset and only the most recent call is executed.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <param name="action">The action to debounce.</param>
     /// <param name="interval">The amount of time to wait after the last call before invoking <paramref name="action"/>.</param>
     /// <returns>A debounced delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1> Debounce<T0, T1>(this Action<T0, T1> action, TimeSpan interval)
     {
         return Debounce(action, interval, TimeProvider.System, onError: null);
@@ -231,7 +175,10 @@ public static class DebounceExtensions
     /// has elapsed since the last call. If the returned delegate is called again before the interval elapses,
     /// the timer is reset and only the most recent call is executed.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <param name="action">The action to debounce.</param>
@@ -239,6 +186,7 @@ public static class DebounceExtensions
     /// <param name="timeProvider">The <see cref="TimeProvider"/> used to measure the <paramref name="interval"/>.</param>
     /// <returns>A debounced delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1> Debounce<T0, T1>(this Action<T0, T1> action, TimeSpan interval, TimeProvider timeProvider)
     {
         return Debounce(action, interval, timeProvider, onError: null);
@@ -249,6 +197,7 @@ public static class DebounceExtensions
     /// has elapsed since the last call. If the returned delegate is called again before the interval elapses,
     /// the timer is reset and only the most recent call is executed.
     /// </summary>
+    /// <remarks><paramref name="action"/> and <paramref name="onError"/> run in the <see cref="ExecutionContext"/> of the last call, so they see its <see cref="AsyncLocal{T}"/> values.</remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <param name="action">The action to debounce.</param>
@@ -260,57 +209,14 @@ public static class DebounceExtensions
     /// </param>
     /// <returns>A debounced delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1> Debounce<T0, T1>(this Action<T0, T1> action, TimeSpan interval, TimeProvider timeProvider, Action<Exception>? onError)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(timeProvider);
 
-        var l = new object();
-        ITimer? timer = null;
-        var pending = false;
-        (T0, T1) args = default;
-        return (arg0, arg1) =>
-        {
-            lock (l)
-            {
-                args = (arg0, arg1);
-                pending = true;
-
-                // A single timer is reused and restarted on every call. Scheduling one Task.Delay per
-                // call kept every pending delay alive for the whole interval, which is the opposite of
-                // what a debounce is reached for on a high-frequency event.
-                timer ??= timeProvider.CreateTimer(_ =>
-                {
-                    (T0, T1) pendingArgs;
-                    lock (l)
-                    {
-                        // A call that restarts the timer after it fired, but before this callback takes the
-                        // lock, is consumed by this callback: the timer then fires once more with no pending call.
-                        if (!pending)
-                            return;
-
-                        pending = false;
-                        pendingArgs = args;
-
-                        // The delegate lives as long as its owner: keeping the arguments of the last call
-                        // would keep them alive long after the action used them.
-                        args = default;
-                    }
-
-                    try
-                    {
-                        action(pendingArgs.Item1, pendingArgs.Item2);
-                    }
-                    catch (Exception ex) when (onError is not null)
-                    {
-                        onError(ex);
-                    }
-                }, state: null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-
-                // Restart the countdown so only the last call of a burst fires
-                timer.Change(interval, Timeout.InfiniteTimeSpan);
-            }
-        };
+        var debouncedAction = new DebouncedAction<(T0, T1)>(args => action(args.Item1, args.Item2), interval, timeProvider, onError);
+        return (T0 arg0, T1 arg1) => debouncedAction.Invoke((arg0, arg1));
     }
 
     /// <summary>
@@ -318,7 +224,10 @@ public static class DebounceExtensions
     /// has elapsed since the last call. If the returned delegate is called again before the interval elapses,
     /// the timer is reset and only the most recent call is executed.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -326,6 +235,7 @@ public static class DebounceExtensions
     /// <param name="interval">The amount of time to wait after the last call before invoking <paramref name="action"/>.</param>
     /// <returns>A debounced delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2> Debounce<T0, T1, T2>(this Action<T0, T1, T2> action, TimeSpan interval)
     {
         return Debounce(action, interval, TimeProvider.System, onError: null);
@@ -336,7 +246,10 @@ public static class DebounceExtensions
     /// has elapsed since the last call. If the returned delegate is called again before the interval elapses,
     /// the timer is reset and only the most recent call is executed.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -345,6 +258,7 @@ public static class DebounceExtensions
     /// <param name="timeProvider">The <see cref="TimeProvider"/> used to measure the <paramref name="interval"/>.</param>
     /// <returns>A debounced delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2> Debounce<T0, T1, T2>(this Action<T0, T1, T2> action, TimeSpan interval, TimeProvider timeProvider)
     {
         return Debounce(action, interval, timeProvider, onError: null);
@@ -355,6 +269,7 @@ public static class DebounceExtensions
     /// has elapsed since the last call. If the returned delegate is called again before the interval elapses,
     /// the timer is reset and only the most recent call is executed.
     /// </summary>
+    /// <remarks><paramref name="action"/> and <paramref name="onError"/> run in the <see cref="ExecutionContext"/> of the last call, so they see its <see cref="AsyncLocal{T}"/> values.</remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -367,57 +282,14 @@ public static class DebounceExtensions
     /// </param>
     /// <returns>A debounced delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2> Debounce<T0, T1, T2>(this Action<T0, T1, T2> action, TimeSpan interval, TimeProvider timeProvider, Action<Exception>? onError)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(timeProvider);
 
-        var l = new object();
-        ITimer? timer = null;
-        var pending = false;
-        (T0, T1, T2) args = default;
-        return (arg0, arg1, arg2) =>
-        {
-            lock (l)
-            {
-                args = (arg0, arg1, arg2);
-                pending = true;
-
-                // A single timer is reused and restarted on every call. Scheduling one Task.Delay per
-                // call kept every pending delay alive for the whole interval, which is the opposite of
-                // what a debounce is reached for on a high-frequency event.
-                timer ??= timeProvider.CreateTimer(_ =>
-                {
-                    (T0, T1, T2) pendingArgs;
-                    lock (l)
-                    {
-                        // A call that restarts the timer after it fired, but before this callback takes the
-                        // lock, is consumed by this callback: the timer then fires once more with no pending call.
-                        if (!pending)
-                            return;
-
-                        pending = false;
-                        pendingArgs = args;
-
-                        // The delegate lives as long as its owner: keeping the arguments of the last call
-                        // would keep them alive long after the action used them.
-                        args = default;
-                    }
-
-                    try
-                    {
-                        action(pendingArgs.Item1, pendingArgs.Item2, pendingArgs.Item3);
-                    }
-                    catch (Exception ex) when (onError is not null)
-                    {
-                        onError(ex);
-                    }
-                }, state: null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-
-                // Restart the countdown so only the last call of a burst fires
-                timer.Change(interval, Timeout.InfiniteTimeSpan);
-            }
-        };
+        var debouncedAction = new DebouncedAction<(T0, T1, T2)>(args => action(args.Item1, args.Item2, args.Item3), interval, timeProvider, onError);
+        return (T0 arg0, T1 arg1, T2 arg2) => debouncedAction.Invoke((arg0, arg1, arg2));
     }
 
     /// <summary>
@@ -425,7 +297,10 @@ public static class DebounceExtensions
     /// has elapsed since the last call. If the returned delegate is called again before the interval elapses,
     /// the timer is reset and only the most recent call is executed.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -434,6 +309,7 @@ public static class DebounceExtensions
     /// <param name="interval">The amount of time to wait after the last call before invoking <paramref name="action"/>.</param>
     /// <returns>A debounced delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3> Debounce<T0, T1, T2, T3>(this Action<T0, T1, T2, T3> action, TimeSpan interval)
     {
         return Debounce(action, interval, TimeProvider.System, onError: null);
@@ -444,7 +320,10 @@ public static class DebounceExtensions
     /// has elapsed since the last call. If the returned delegate is called again before the interval elapses,
     /// the timer is reset and only the most recent call is executed.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -454,6 +333,7 @@ public static class DebounceExtensions
     /// <param name="timeProvider">The <see cref="TimeProvider"/> used to measure the <paramref name="interval"/>.</param>
     /// <returns>A debounced delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3> Debounce<T0, T1, T2, T3>(this Action<T0, T1, T2, T3> action, TimeSpan interval, TimeProvider timeProvider)
     {
         return Debounce(action, interval, timeProvider, onError: null);
@@ -464,6 +344,7 @@ public static class DebounceExtensions
     /// has elapsed since the last call. If the returned delegate is called again before the interval elapses,
     /// the timer is reset and only the most recent call is executed.
     /// </summary>
+    /// <remarks><paramref name="action"/> and <paramref name="onError"/> run in the <see cref="ExecutionContext"/> of the last call, so they see its <see cref="AsyncLocal{T}"/> values.</remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -477,57 +358,14 @@ public static class DebounceExtensions
     /// </param>
     /// <returns>A debounced delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3> Debounce<T0, T1, T2, T3>(this Action<T0, T1, T2, T3> action, TimeSpan interval, TimeProvider timeProvider, Action<Exception>? onError)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(timeProvider);
 
-        var l = new object();
-        ITimer? timer = null;
-        var pending = false;
-        (T0, T1, T2, T3) args = default;
-        return (arg0, arg1, arg2, arg3) =>
-        {
-            lock (l)
-            {
-                args = (arg0, arg1, arg2, arg3);
-                pending = true;
-
-                // A single timer is reused and restarted on every call. Scheduling one Task.Delay per
-                // call kept every pending delay alive for the whole interval, which is the opposite of
-                // what a debounce is reached for on a high-frequency event.
-                timer ??= timeProvider.CreateTimer(_ =>
-                {
-                    (T0, T1, T2, T3) pendingArgs;
-                    lock (l)
-                    {
-                        // A call that restarts the timer after it fired, but before this callback takes the
-                        // lock, is consumed by this callback: the timer then fires once more with no pending call.
-                        if (!pending)
-                            return;
-
-                        pending = false;
-                        pendingArgs = args;
-
-                        // The delegate lives as long as its owner: keeping the arguments of the last call
-                        // would keep them alive long after the action used them.
-                        args = default;
-                    }
-
-                    try
-                    {
-                        action(pendingArgs.Item1, pendingArgs.Item2, pendingArgs.Item3, pendingArgs.Item4);
-                    }
-                    catch (Exception ex) when (onError is not null)
-                    {
-                        onError(ex);
-                    }
-                }, state: null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-
-                // Restart the countdown so only the last call of a burst fires
-                timer.Change(interval, Timeout.InfiniteTimeSpan);
-            }
-        };
+        var debouncedAction = new DebouncedAction<(T0, T1, T2, T3)>(args => action(args.Item1, args.Item2, args.Item3, args.Item4), interval, timeProvider, onError);
+        return (T0 arg0, T1 arg1, T2 arg2, T3 arg3) => debouncedAction.Invoke((arg0, arg1, arg2, arg3));
     }
 
     /// <summary>
@@ -535,7 +373,10 @@ public static class DebounceExtensions
     /// has elapsed since the last call. If the returned delegate is called again before the interval elapses,
     /// the timer is reset and only the most recent call is executed.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -545,6 +386,7 @@ public static class DebounceExtensions
     /// <param name="interval">The amount of time to wait after the last call before invoking <paramref name="action"/>.</param>
     /// <returns>A debounced delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4> Debounce<T0, T1, T2, T3, T4>(this Action<T0, T1, T2, T3, T4> action, TimeSpan interval)
     {
         return Debounce(action, interval, TimeProvider.System, onError: null);
@@ -555,7 +397,10 @@ public static class DebounceExtensions
     /// has elapsed since the last call. If the returned delegate is called again before the interval elapses,
     /// the timer is reset and only the most recent call is executed.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -566,6 +411,7 @@ public static class DebounceExtensions
     /// <param name="timeProvider">The <see cref="TimeProvider"/> used to measure the <paramref name="interval"/>.</param>
     /// <returns>A debounced delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4> Debounce<T0, T1, T2, T3, T4>(this Action<T0, T1, T2, T3, T4> action, TimeSpan interval, TimeProvider timeProvider)
     {
         return Debounce(action, interval, timeProvider, onError: null);
@@ -576,6 +422,7 @@ public static class DebounceExtensions
     /// has elapsed since the last call. If the returned delegate is called again before the interval elapses,
     /// the timer is reset and only the most recent call is executed.
     /// </summary>
+    /// <remarks><paramref name="action"/> and <paramref name="onError"/> run in the <see cref="ExecutionContext"/> of the last call, so they see its <see cref="AsyncLocal{T}"/> values.</remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -590,57 +437,14 @@ public static class DebounceExtensions
     /// </param>
     /// <returns>A debounced delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4> Debounce<T0, T1, T2, T3, T4>(this Action<T0, T1, T2, T3, T4> action, TimeSpan interval, TimeProvider timeProvider, Action<Exception>? onError)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(timeProvider);
 
-        var l = new object();
-        ITimer? timer = null;
-        var pending = false;
-        (T0, T1, T2, T3, T4) args = default;
-        return (arg0, arg1, arg2, arg3, arg4) =>
-        {
-            lock (l)
-            {
-                args = (arg0, arg1, arg2, arg3, arg4);
-                pending = true;
-
-                // A single timer is reused and restarted on every call. Scheduling one Task.Delay per
-                // call kept every pending delay alive for the whole interval, which is the opposite of
-                // what a debounce is reached for on a high-frequency event.
-                timer ??= timeProvider.CreateTimer(_ =>
-                {
-                    (T0, T1, T2, T3, T4) pendingArgs;
-                    lock (l)
-                    {
-                        // A call that restarts the timer after it fired, but before this callback takes the
-                        // lock, is consumed by this callback: the timer then fires once more with no pending call.
-                        if (!pending)
-                            return;
-
-                        pending = false;
-                        pendingArgs = args;
-
-                        // The delegate lives as long as its owner: keeping the arguments of the last call
-                        // would keep them alive long after the action used them.
-                        args = default;
-                    }
-
-                    try
-                    {
-                        action(pendingArgs.Item1, pendingArgs.Item2, pendingArgs.Item3, pendingArgs.Item4, pendingArgs.Item5);
-                    }
-                    catch (Exception ex) when (onError is not null)
-                    {
-                        onError(ex);
-                    }
-                }, state: null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-
-                // Restart the countdown so only the last call of a burst fires
-                timer.Change(interval, Timeout.InfiniteTimeSpan);
-            }
-        };
+        var debouncedAction = new DebouncedAction<(T0, T1, T2, T3, T4)>(args => action(args.Item1, args.Item2, args.Item3, args.Item4, args.Item5), interval, timeProvider, onError);
+        return (T0 arg0, T1 arg1, T2 arg2, T3 arg3, T4 arg4) => debouncedAction.Invoke((arg0, arg1, arg2, arg3, arg4));
     }
 
     /// <summary>
@@ -648,7 +452,10 @@ public static class DebounceExtensions
     /// has elapsed since the last call. If the returned delegate is called again before the interval elapses,
     /// the timer is reset and only the most recent call is executed.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -659,6 +466,7 @@ public static class DebounceExtensions
     /// <param name="interval">The amount of time to wait after the last call before invoking <paramref name="action"/>.</param>
     /// <returns>A debounced delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4, T5> Debounce<T0, T1, T2, T3, T4, T5>(this Action<T0, T1, T2, T3, T4, T5> action, TimeSpan interval)
     {
         return Debounce(action, interval, TimeProvider.System, onError: null);
@@ -669,7 +477,10 @@ public static class DebounceExtensions
     /// has elapsed since the last call. If the returned delegate is called again before the interval elapses,
     /// the timer is reset and only the most recent call is executed.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -681,6 +492,7 @@ public static class DebounceExtensions
     /// <param name="timeProvider">The <see cref="TimeProvider"/> used to measure the <paramref name="interval"/>.</param>
     /// <returns>A debounced delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4, T5> Debounce<T0, T1, T2, T3, T4, T5>(this Action<T0, T1, T2, T3, T4, T5> action, TimeSpan interval, TimeProvider timeProvider)
     {
         return Debounce(action, interval, timeProvider, onError: null);
@@ -691,6 +503,7 @@ public static class DebounceExtensions
     /// has elapsed since the last call. If the returned delegate is called again before the interval elapses,
     /// the timer is reset and only the most recent call is executed.
     /// </summary>
+    /// <remarks><paramref name="action"/> and <paramref name="onError"/> run in the <see cref="ExecutionContext"/> of the last call, so they see its <see cref="AsyncLocal{T}"/> values.</remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -706,57 +519,14 @@ public static class DebounceExtensions
     /// </param>
     /// <returns>A debounced delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4, T5> Debounce<T0, T1, T2, T3, T4, T5>(this Action<T0, T1, T2, T3, T4, T5> action, TimeSpan interval, TimeProvider timeProvider, Action<Exception>? onError)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(timeProvider);
 
-        var l = new object();
-        ITimer? timer = null;
-        var pending = false;
-        (T0, T1, T2, T3, T4, T5) args = default;
-        return (arg0, arg1, arg2, arg3, arg4, arg5) =>
-        {
-            lock (l)
-            {
-                args = (arg0, arg1, arg2, arg3, arg4, arg5);
-                pending = true;
-
-                // A single timer is reused and restarted on every call. Scheduling one Task.Delay per
-                // call kept every pending delay alive for the whole interval, which is the opposite of
-                // what a debounce is reached for on a high-frequency event.
-                timer ??= timeProvider.CreateTimer(_ =>
-                {
-                    (T0, T1, T2, T3, T4, T5) pendingArgs;
-                    lock (l)
-                    {
-                        // A call that restarts the timer after it fired, but before this callback takes the
-                        // lock, is consumed by this callback: the timer then fires once more with no pending call.
-                        if (!pending)
-                            return;
-
-                        pending = false;
-                        pendingArgs = args;
-
-                        // The delegate lives as long as its owner: keeping the arguments of the last call
-                        // would keep them alive long after the action used them.
-                        args = default;
-                    }
-
-                    try
-                    {
-                        action(pendingArgs.Item1, pendingArgs.Item2, pendingArgs.Item3, pendingArgs.Item4, pendingArgs.Item5, pendingArgs.Item6);
-                    }
-                    catch (Exception ex) when (onError is not null)
-                    {
-                        onError(ex);
-                    }
-                }, state: null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-
-                // Restart the countdown so only the last call of a burst fires
-                timer.Change(interval, Timeout.InfiniteTimeSpan);
-            }
-        };
+        var debouncedAction = new DebouncedAction<(T0, T1, T2, T3, T4, T5)>(args => action(args.Item1, args.Item2, args.Item3, args.Item4, args.Item5, args.Item6), interval, timeProvider, onError);
+        return (T0 arg0, T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5) => debouncedAction.Invoke((arg0, arg1, arg2, arg3, arg4, arg5));
     }
 
     /// <summary>
@@ -764,7 +534,10 @@ public static class DebounceExtensions
     /// has elapsed since the last call. If the returned delegate is called again before the interval elapses,
     /// the timer is reset and only the most recent call is executed.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -776,6 +549,7 @@ public static class DebounceExtensions
     /// <param name="interval">The amount of time to wait after the last call before invoking <paramref name="action"/>.</param>
     /// <returns>A debounced delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4, T5, T6> Debounce<T0, T1, T2, T3, T4, T5, T6>(this Action<T0, T1, T2, T3, T4, T5, T6> action, TimeSpan interval)
     {
         return Debounce(action, interval, TimeProvider.System, onError: null);
@@ -786,7 +560,10 @@ public static class DebounceExtensions
     /// has elapsed since the last call. If the returned delegate is called again before the interval elapses,
     /// the timer is reset and only the most recent call is executed.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -799,6 +576,7 @@ public static class DebounceExtensions
     /// <param name="timeProvider">The <see cref="TimeProvider"/> used to measure the <paramref name="interval"/>.</param>
     /// <returns>A debounced delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4, T5, T6> Debounce<T0, T1, T2, T3, T4, T5, T6>(this Action<T0, T1, T2, T3, T4, T5, T6> action, TimeSpan interval, TimeProvider timeProvider)
     {
         return Debounce(action, interval, timeProvider, onError: null);
@@ -809,6 +587,7 @@ public static class DebounceExtensions
     /// has elapsed since the last call. If the returned delegate is called again before the interval elapses,
     /// the timer is reset and only the most recent call is executed.
     /// </summary>
+    /// <remarks><paramref name="action"/> and <paramref name="onError"/> run in the <see cref="ExecutionContext"/> of the last call, so they see its <see cref="AsyncLocal{T}"/> values.</remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -825,57 +604,14 @@ public static class DebounceExtensions
     /// </param>
     /// <returns>A debounced delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4, T5, T6> Debounce<T0, T1, T2, T3, T4, T5, T6>(this Action<T0, T1, T2, T3, T4, T5, T6> action, TimeSpan interval, TimeProvider timeProvider, Action<Exception>? onError)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(timeProvider);
 
-        var l = new object();
-        ITimer? timer = null;
-        var pending = false;
-        (T0, T1, T2, T3, T4, T5, T6) args = default;
-        return (arg0, arg1, arg2, arg3, arg4, arg5, arg6) =>
-        {
-            lock (l)
-            {
-                args = (arg0, arg1, arg2, arg3, arg4, arg5, arg6);
-                pending = true;
-
-                // A single timer is reused and restarted on every call. Scheduling one Task.Delay per
-                // call kept every pending delay alive for the whole interval, which is the opposite of
-                // what a debounce is reached for on a high-frequency event.
-                timer ??= timeProvider.CreateTimer(_ =>
-                {
-                    (T0, T1, T2, T3, T4, T5, T6) pendingArgs;
-                    lock (l)
-                    {
-                        // A call that restarts the timer after it fired, but before this callback takes the
-                        // lock, is consumed by this callback: the timer then fires once more with no pending call.
-                        if (!pending)
-                            return;
-
-                        pending = false;
-                        pendingArgs = args;
-
-                        // The delegate lives as long as its owner: keeping the arguments of the last call
-                        // would keep them alive long after the action used them.
-                        args = default;
-                    }
-
-                    try
-                    {
-                        action(pendingArgs.Item1, pendingArgs.Item2, pendingArgs.Item3, pendingArgs.Item4, pendingArgs.Item5, pendingArgs.Item6, pendingArgs.Item7);
-                    }
-                    catch (Exception ex) when (onError is not null)
-                    {
-                        onError(ex);
-                    }
-                }, state: null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-
-                // Restart the countdown so only the last call of a burst fires
-                timer.Change(interval, Timeout.InfiniteTimeSpan);
-            }
-        };
+        var debouncedAction = new DebouncedAction<(T0, T1, T2, T3, T4, T5, T6)>(args => action(args.Item1, args.Item2, args.Item3, args.Item4, args.Item5, args.Item6, args.Item7), interval, timeProvider, onError);
+        return (T0 arg0, T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6) => debouncedAction.Invoke((arg0, arg1, arg2, arg3, arg4, arg5, arg6));
     }
 
     /// <summary>
@@ -883,7 +619,10 @@ public static class DebounceExtensions
     /// has elapsed since the last call. If the returned delegate is called again before the interval elapses,
     /// the timer is reset and only the most recent call is executed.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -896,6 +635,7 @@ public static class DebounceExtensions
     /// <param name="interval">The amount of time to wait after the last call before invoking <paramref name="action"/>.</param>
     /// <returns>A debounced delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4, T5, T6, T7> Debounce<T0, T1, T2, T3, T4, T5, T6, T7>(this Action<T0, T1, T2, T3, T4, T5, T6, T7> action, TimeSpan interval)
     {
         return Debounce(action, interval, TimeProvider.System, onError: null);
@@ -906,7 +646,10 @@ public static class DebounceExtensions
     /// has elapsed since the last call. If the returned delegate is called again before the interval elapses,
     /// the timer is reset and only the most recent call is executed.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -920,6 +663,7 @@ public static class DebounceExtensions
     /// <param name="timeProvider">The <see cref="TimeProvider"/> used to measure the <paramref name="interval"/>.</param>
     /// <returns>A debounced delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4, T5, T6, T7> Debounce<T0, T1, T2, T3, T4, T5, T6, T7>(this Action<T0, T1, T2, T3, T4, T5, T6, T7> action, TimeSpan interval, TimeProvider timeProvider)
     {
         return Debounce(action, interval, timeProvider, onError: null);
@@ -930,6 +674,7 @@ public static class DebounceExtensions
     /// has elapsed since the last call. If the returned delegate is called again before the interval elapses,
     /// the timer is reset and only the most recent call is executed.
     /// </summary>
+    /// <remarks><paramref name="action"/> and <paramref name="onError"/> run in the <see cref="ExecutionContext"/> of the last call, so they see its <see cref="AsyncLocal{T}"/> values.</remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -947,57 +692,14 @@ public static class DebounceExtensions
     /// </param>
     /// <returns>A debounced delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4, T5, T6, T7> Debounce<T0, T1, T2, T3, T4, T5, T6, T7>(this Action<T0, T1, T2, T3, T4, T5, T6, T7> action, TimeSpan interval, TimeProvider timeProvider, Action<Exception>? onError)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(timeProvider);
 
-        var l = new object();
-        ITimer? timer = null;
-        var pending = false;
-        (T0, T1, T2, T3, T4, T5, T6, T7) args = default;
-        return (arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7) =>
-        {
-            lock (l)
-            {
-                args = (arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7);
-                pending = true;
-
-                // A single timer is reused and restarted on every call. Scheduling one Task.Delay per
-                // call kept every pending delay alive for the whole interval, which is the opposite of
-                // what a debounce is reached for on a high-frequency event.
-                timer ??= timeProvider.CreateTimer(_ =>
-                {
-                    (T0, T1, T2, T3, T4, T5, T6, T7) pendingArgs;
-                    lock (l)
-                    {
-                        // A call that restarts the timer after it fired, but before this callback takes the
-                        // lock, is consumed by this callback: the timer then fires once more with no pending call.
-                        if (!pending)
-                            return;
-
-                        pending = false;
-                        pendingArgs = args;
-
-                        // The delegate lives as long as its owner: keeping the arguments of the last call
-                        // would keep them alive long after the action used them.
-                        args = default;
-                    }
-
-                    try
-                    {
-                        action(pendingArgs.Item1, pendingArgs.Item2, pendingArgs.Item3, pendingArgs.Item4, pendingArgs.Item5, pendingArgs.Item6, pendingArgs.Item7, pendingArgs.Item8);
-                    }
-                    catch (Exception ex) when (onError is not null)
-                    {
-                        onError(ex);
-                    }
-                }, state: null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-
-                // Restart the countdown so only the last call of a burst fires
-                timer.Change(interval, Timeout.InfiniteTimeSpan);
-            }
-        };
+        var debouncedAction = new DebouncedAction<(T0, T1, T2, T3, T4, T5, T6, T7)>(args => action(args.Item1, args.Item2, args.Item3, args.Item4, args.Item5, args.Item6, args.Item7, args.Item8), interval, timeProvider, onError);
+        return (T0 arg0, T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7) => debouncedAction.Invoke((arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7));
     }
 
     /// <summary>
@@ -1005,7 +707,10 @@ public static class DebounceExtensions
     /// has elapsed since the last call. If the returned delegate is called again before the interval elapses,
     /// the timer is reset and only the most recent call is executed.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -1019,6 +724,7 @@ public static class DebounceExtensions
     /// <param name="interval">The amount of time to wait after the last call before invoking <paramref name="action"/>.</param>
     /// <returns>A debounced delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4, T5, T6, T7, T8> Debounce<T0, T1, T2, T3, T4, T5, T6, T7, T8>(this Action<T0, T1, T2, T3, T4, T5, T6, T7, T8> action, TimeSpan interval)
     {
         return Debounce(action, interval, TimeProvider.System, onError: null);
@@ -1029,7 +735,10 @@ public static class DebounceExtensions
     /// has elapsed since the last call. If the returned delegate is called again before the interval elapses,
     /// the timer is reset and only the most recent call is executed.
     /// </summary>
-    /// <remarks>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</remarks>
+    /// <remarks>
+    /// <para>An exception thrown by <paramref name="action"/> is unhandled and terminates the process, as for any timer callback. Use the overload that takes an error handler to handle it.</para>
+    /// <para><paramref name="action"/> runs in the <see cref="ExecutionContext"/> of the last call, so it sees its <see cref="AsyncLocal{T}"/> values.</para>
+    /// </remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -1044,6 +753,7 @@ public static class DebounceExtensions
     /// <param name="timeProvider">The <see cref="TimeProvider"/> used to measure the <paramref name="interval"/>.</param>
     /// <returns>A debounced delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4, T5, T6, T7, T8> Debounce<T0, T1, T2, T3, T4, T5, T6, T7, T8>(this Action<T0, T1, T2, T3, T4, T5, T6, T7, T8> action, TimeSpan interval, TimeProvider timeProvider)
     {
         return Debounce(action, interval, timeProvider, onError: null);
@@ -1054,6 +764,7 @@ public static class DebounceExtensions
     /// has elapsed since the last call. If the returned delegate is called again before the interval elapses,
     /// the timer is reset and only the most recent call is executed.
     /// </summary>
+    /// <remarks><paramref name="action"/> and <paramref name="onError"/> run in the <see cref="ExecutionContext"/> of the last call, so they see its <see cref="AsyncLocal{T}"/> values.</remarks>
     /// <typeparam name="T0">The type of the parameter 0 of the action.</typeparam>
     /// <typeparam name="T1">The type of the parameter 1 of the action.</typeparam>
     /// <typeparam name="T2">The type of the parameter 2 of the action.</typeparam>
@@ -1072,57 +783,14 @@ public static class DebounceExtensions
     /// </param>
     /// <returns>A debounced delegate that wraps <paramref name="action"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="action"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> is negative and is not <see cref="Timeout.InfiniteTimeSpan"/>, or is greater than 4294967294 milliseconds (about 49 days), the maximum of a timer.</exception>
     public static Action<T0, T1, T2, T3, T4, T5, T6, T7, T8> Debounce<T0, T1, T2, T3, T4, T5, T6, T7, T8>(this Action<T0, T1, T2, T3, T4, T5, T6, T7, T8> action, TimeSpan interval, TimeProvider timeProvider, Action<Exception>? onError)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(timeProvider);
 
-        var l = new object();
-        ITimer? timer = null;
-        var pending = false;
-        (T0, T1, T2, T3, T4, T5, T6, T7, T8) args = default;
-        return (arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8) =>
-        {
-            lock (l)
-            {
-                args = (arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8);
-                pending = true;
-
-                // A single timer is reused and restarted on every call. Scheduling one Task.Delay per
-                // call kept every pending delay alive for the whole interval, which is the opposite of
-                // what a debounce is reached for on a high-frequency event.
-                timer ??= timeProvider.CreateTimer(_ =>
-                {
-                    (T0, T1, T2, T3, T4, T5, T6, T7, T8) pendingArgs;
-                    lock (l)
-                    {
-                        // A call that restarts the timer after it fired, but before this callback takes the
-                        // lock, is consumed by this callback: the timer then fires once more with no pending call.
-                        if (!pending)
-                            return;
-
-                        pending = false;
-                        pendingArgs = args;
-
-                        // The delegate lives as long as its owner: keeping the arguments of the last call
-                        // would keep them alive long after the action used them.
-                        args = default;
-                    }
-
-                    try
-                    {
-                        action(pendingArgs.Item1, pendingArgs.Item2, pendingArgs.Item3, pendingArgs.Item4, pendingArgs.Item5, pendingArgs.Item6, pendingArgs.Item7, pendingArgs.Item8, pendingArgs.Item9);
-                    }
-                    catch (Exception ex) when (onError is not null)
-                    {
-                        onError(ex);
-                    }
-                }, state: null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-
-                // Restart the countdown so only the last call of a burst fires
-                timer.Change(interval, Timeout.InfiniteTimeSpan);
-            }
-        };
+        var debouncedAction = new DebouncedAction<(T0, T1, T2, T3, T4, T5, T6, T7, T8)>(args => action(args.Item1, args.Item2, args.Item3, args.Item4, args.Item5, args.Item6, args.Item7, args.Item8, args.Item9), interval, timeProvider, onError);
+        return (T0 arg0, T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8) => debouncedAction.Invoke((arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8));
     }
 
 }

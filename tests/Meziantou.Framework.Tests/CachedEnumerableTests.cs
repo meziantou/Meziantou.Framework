@@ -399,4 +399,64 @@ public sealed class CachedEnumerableTests
             await Task.Yield();
         }
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AsyncEnumerable_SourceFailsWhileAConsumerIsCanceled_TheOtherConsumersGetTheErrorOfTheSource(bool threadSafe)
+    {
+        for (var i = 0; i < 200; i++)
+        {
+            var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            async IAsyncEnumerable<int> GetData()
+            {
+                yield return 1;
+                await gate.Task;
+                throw new InvalidOperationException("boom");
+            }
+
+            await using var cachedEnumerable = CachedEnumerable.Create(GetData(), threadSafe);
+            using var cts = new CancellationTokenSource();
+            await using (var enumerator = cachedEnumerable.GetAsyncEnumerator(cts.Token))
+            {
+                Assert.True(await enumerator.MoveNextAsync());
+                var moveNext = enumerator.MoveNextAsync().AsTask();
+
+                // The source fails and the consumer is canceled at the same time
+                using var barrier = new Barrier(2);
+                var cancel = Task.Run(() =>
+                {
+                    barrier.SignalAndWait();
+                    cts.Cancel();
+                }, XunitCancellationToken);
+                barrier.SignalAndWait(XunitCancellationToken);
+                gate.SetResult();
+                await cancel;
+
+                var exception = await Assert.ThrowsAny<Exception>(() => moveNext);
+                Assert.True(exception is OperationCanceledException or InvalidOperationException { Message: "boom" }, exception.ToString());
+            }
+
+            Assert.Equal("boom", (await Assert.Throws<InvalidOperationException>(async () => { await cachedEnumerable.ToListAsync(); })).Message);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AsyncEnumerable_SourceIsCanceled_TheConsumersGetTheCancellation(bool threadSafe)
+    {
+        async IAsyncEnumerable<int> GetData()
+        {
+            yield return 1;
+            await Task.Yield();
+            throw new OperationCanceledException("source");
+        }
+
+        await using var cachedEnumerable = CachedEnumerable.Create(GetData(), threadSafe);
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Equal("source", (await Assert.ThrowsAny<OperationCanceledException>(async () => { await cachedEnumerable.ToListAsync(); })).Message);
+        }
+    }
 }

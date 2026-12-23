@@ -264,4 +264,34 @@ public class RangeTests
         Assert.False(unboundedLower.Overlaps(new Range<string>("n", null!)));
         Assert.Null(unboundedLower.Intersect(new Range<string>("n", null!)));
     }
+
+    [Fact]
+    public void IsInRange_Range_AgreesWithTheValues()
+    {
+        // The strings are the values of an unbounded type: null is an open bound
+        string?[] bounds = [null, "b", "d", "f", "h"];
+        string[] values = ["a", "b", "c", "d", "e", "f", "g", "h", "i"];
+        var ranges = (from lower in bounds
+                      from upper in bounds
+                      where lower is null || upper is null || string.CompareOrdinal(lower, upper) <= 0
+                      select new Range<string>(lower!, upper!)).ToArray();
+
+        foreach (var outer in ranges)
+        {
+            foreach (var inner in ranges)
+            {
+                // The bounds of the inner range are values of this range
+                AssertRange(outer.IsInRangeInclusive(inner), outer.IsInRangeInclusive, inner, outer, nameof(outer.IsInRangeInclusive));
+                AssertRange(outer.IsInRangeExclusive(inner), outer.IsInRangeExclusive, inner, outer, nameof(outer.IsInRangeExclusive));
+                AssertRange(outer.IsInRangeLowerInclusive(inner), outer.IsInRangeLowerInclusive, inner, outer, nameof(outer.IsInRangeLowerInclusive));
+                AssertRange(outer.IsInRangeUpperInclusive(inner), outer.IsInRangeUpperInclusive, inner, outer, nameof(outer.IsInRangeUpperInclusive));
+            }
+        }
+
+        void AssertRange(bool actual, Func<string, bool> isInOuter, Range<string> inner, Range<string> outer, string name)
+        {
+            var expected = values.Where(inner.IsInRangeInclusive).All(isInOuter);
+            Assert.Equal(expected, actual, $"{outer}.{name}({inner})");
+        }
+    }
 }

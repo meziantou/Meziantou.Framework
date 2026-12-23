@@ -256,4 +256,17 @@ public sealed class MultiValueDictionaryTests
         Assert.True(boxed.MoveNext());
         Assert.Equal("a", ((KeyValuePair<string, IReadOnlyCollection<int>>)boxed.Current!).Key);
     }
+
+    [Fact]
+    public void AddRange_ValuesOfTheSameKey()
+    {
+        var dictionary = new MultiValueDictionary<string, int>(StringComparer.Ordinal);
+        dictionary.AddRange("a", [1, 2]);
+        dictionary.AddRange("a", dictionary["a"]);
+
+        Assert.Equal([1, 2, 1, 2], dictionary["a"]);
+
+        dictionary.AddRange("b", dictionary["a"]);
+        Assert.Equal([1, 2, 1, 2], dictionary["b"]);
+    }
 }

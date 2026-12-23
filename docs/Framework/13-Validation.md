@@ -87,6 +87,6 @@ Assert.Equal(["Items[1].Name"], error.MemberNames);
 - Member names are prefixed with the name of the collection and the index of the item, such as `Items[1].Name`. An error without a member name, such as one from `IValidatableObject`, gets the path of the item, such as `Items[1]`.
 - With a custom message (`[ValidateCollectionItems(ErrorMessage = "{0} contains invalid items")]`), the result has this message and the member names of all the errors.
 - A `null` collection is valid, and `null` items are skipped. Add `[Required]` to reject a missing collection.
-- The items are validated one level deep: a collection inside an item needs its own [\[ValidateCollectionItems\]](cref:Meziantou.Framework.DataAnnotations.ValidateCollectionItemsAttribute).
+- The items are validated one level deep: a collection inside an item needs its own [\[ValidateCollectionItems\]](cref:Meziantou.Framework.DataAnnotations.ValidateCollectionItemsAttribute). The [Errors](cref:Meziantou.Framework.DataAnnotations.CollectionItemsValidationResult.Errors) property then has all the errors of the nested collections, with their full path, such as `Groups[1].Items[0].Name`.
 
 [ValidateCollectionItemsAttribute](cref:Meziantou.Framework.DataAnnotations.ValidateCollectionItemsAttribute) discovers the properties of the items at run time, so it is not compatible with trimming.

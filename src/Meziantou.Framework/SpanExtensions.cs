@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework;
@@ -10,6 +11,9 @@ namespace Meziantou.Framework;
 public static class SpanExtensions
 {
     private const int MinParallelLength = 4096;
+
+    // Sorting primitive values is so fast that the threads and the copies cost more than they save for small collections
+    private const int MinPrimitiveParallelLength = 16384;
     private const int MinChunkLength = 1024;
 
     public static void ParallelSort<T>(this Span<T> span)
@@ -36,7 +40,8 @@ public static class SpanExtensions
 
         comparer ??= Comparer<T>.Default;
 
-        if (span.Length < MinParallelLength || degreeOfParallelism is 1)
+        var minParallelLength = typeof(T).IsPrimitive && ReferenceEquals(comparer, Comparer<T>.Default) ? MinPrimitiveParallelLength : MinParallelLength;
+        if (span.Length < minParallelLength || degreeOfParallelism is 1)
         {
             span.Sort(comparer);
             return;
@@ -237,7 +242,7 @@ public static class SpanExtensions
             MaxDegreeOfParallelism = effectiveDegreeOfParallelism,
         };
 
-        Parallel.For(0, chunkCount, options, chunkIndex =>
+        ParallelFor(chunkCount, options, chunkIndex =>
         {
             var start = chunkIndex * chunkLength;
             var count = Math.Min(chunkLength, length - start);
@@ -252,12 +257,19 @@ public static class SpanExtensions
         {
             var stride = runLength * 2L;
             var mergeCount = (int)((length + stride - 1) / stride);
-            Parallel.For(0, mergeCount, options, mergeIndex =>
+            ParallelFor(mergeCount, options, mergeIndex =>
             {
                 var start = (int)(mergeIndex * stride);
                 var middle = Math.Min(start + runLength, length);
                 var end = (int)Math.Min(start + stride, length);
-                Merge(source, destination, start, middle, end, comparer);
+                try
+                {
+                    Merge(source, destination, start, middle, end, comparer);
+                }
+                catch (Exception ex)
+                {
+                    throw new InvalidOperationException("Failed to compare two elements in the array.", ex);
+                }
             });
 
             (source, destination) = (destination, source);
@@ -267,6 +279,20 @@ public static class SpanExtensions
         if (!ReferenceEquals(source, values))
         {
             Array.Copy(source, 0, values, 0, length);
+        }
+    }
+
+    // Throws the exception of the body instead of an AggregateException, so the exception does not depend on the number of
+    // items: when the comparer throws, Array.Sort throws an InvalidOperationException.
+    private static void ParallelFor(int count, ParallelOptions options, Action<int> body)
+    {
+        try
+        {
+            Parallel.For(0, count, options, body);
+        }
+        catch (AggregateException ex) when (ex.InnerExceptions is [var exception, ..])
+        {
+            ExceptionDispatchInfo.Throw(exception);
         }
     }
 

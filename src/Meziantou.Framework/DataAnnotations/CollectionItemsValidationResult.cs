@@ -7,7 +7,7 @@ namespace Meziantou.Framework.DataAnnotations;
 /// </summary>
 /// <remarks>
 /// <see cref="ValidationResult.ErrorMessage"/> and <see cref="ValidationResult.MemberNames"/> describe the first error.
-/// <see cref="Errors"/> holds every error of every item.
+/// <see cref="Errors"/> holds every error of every item, including the errors of the collections nested in the items.
 /// </remarks>
 public sealed class CollectionItemsValidationResult : ValidationResult
 {

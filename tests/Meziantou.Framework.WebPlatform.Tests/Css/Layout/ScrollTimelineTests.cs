@@ -141,6 +141,67 @@ public sealed class ScrollTimelineTests : IDisposable
         Assert.Null(whole.Effect!.GetComputedTiming().Progress);
     }
 
+    [Theory]
+    [InlineData("scroll()", "none", 1)]
+    [InlineData("scroll()", "both", 1)]
+    [InlineData("scroll()", "none", -1)]
+    [InlineData("scroll()", "both", -1)]
+    [InlineData("view()", "none", 1)]
+    [InlineData("view()", "both", 1)]
+    [InlineData("view()", "both", -1)]
+    public void Animation_FinishedByTheScrollPosition_DoesNotRequestFrames(string timeline, string fill, int playbackRate)
+    {
+        var document = Parse($$"""
+            <style>
+              @keyframes k { from { opacity: 0 } to { opacity: 1 } }
+              #scroller { height: 200px; overflow: auto }
+              #target { animation: k linear {{fill}}; animation-timeline: {{timeline}} }
+            </style>
+            <div id=scroller><p id=target>t</p><div style="height: 1000px"></div></div>
+            """);
+        var scroller = document.GetElementById("scroller")!;
+        RunFrames(5);
+        var animation = Assert.Single(document.GetAnimations());
+        var finished = 0;
+        animation.AddEventListener("finish", _ => finished++);
+
+        // The start time is aligned with the end of the range when the playback rate is negative: the animation always finishes
+        // at the end of the range
+        scroller.ScrollTop = 10;
+        RunFrames(5);
+        animation.UpdatePlaybackRate(playbackRate);
+        RunFrames(5);
+        Assert.Equal(AnimationPlayState.Running, animation.PlayState);
+        scroller.ScrollTop = 5000;
+        RunFrames(5);
+        Assert.Equal(AnimationPlayState.Finished, animation.PlayState);
+        Assert.Equal(1, finished);
+
+        // The document is idle: the timing does not change until the next scroll
+        var version = document.Animations.Version;
+        RunFrames(20);
+        Assert.Equal(version, document.Animations.Version);
+        Assert.Null(_contexts.EventLoop.PromoteDueTimers());
+        Assert.Equal(1, finished);
+
+        // Scrolling back makes the animation run again, and finish again
+        scroller.ScrollTop = 10;
+        RunFrames(5);
+        Assert.Equal(AnimationPlayState.Running, animation.PlayState);
+        scroller.ScrollTop = 5000;
+        RunFrames(5);
+        Assert.Equal(AnimationPlayState.Finished, animation.PlayState);
+        Assert.Equal(2, finished);
+
+        // The document is idle too at the start of the range
+        scroller.ScrollTop = 0;
+        RunFrames(5);
+        version = document.Animations.Version;
+        RunFrames(20);
+        Assert.Equal(version, document.Animations.Version);
+        Assert.Null(_contexts.EventLoop.PromoteDueTimers());
+    }
+
     [Fact]
     public void Animation_RangeNameNoneIsInvalid()
     {

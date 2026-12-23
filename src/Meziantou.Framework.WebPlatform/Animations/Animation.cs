@@ -889,9 +889,9 @@ public partial class Animation : EventTarget, IRealmBoundPlatformObject
     /// <summary>
     /// https://drafts.csswg.org/web-animations-2/#calculating-an-auto-aligned-start-time: when the timeline is updated, the start
     /// time of an animation of a progress-based timeline is aligned with the start of its attachment range (its end when it
-    /// plays backwards). Returns whether the start time or the hold time changed.
+    /// plays backwards). The hold time is cleared: the finished state must be updated next. Returns whether the start time was aligned.
     /// </summary>
-    internal bool UpdateAutoAlignedStartTime()
+    private bool UpdateAutoAlignedStartTime()
     {
         if (!_autoAlignStartTime || _timeline is not { IsActive: true } timeline)
             return false;
@@ -902,12 +902,26 @@ public partial class Animation : EventTarget, IRealmBoundPlatformObject
 
         var startOffset = timeline.GetAttachmentFraction(_rangeStart, isEnd: false) * 100;
         var endOffset = timeline.GetAttachmentFraction(_rangeEnd, isEnd: true) * 100;
-        double newStartTime = EffectivePlaybackRate >= 0 ? startOffset : endOffset;
-        var changed = _startTime != newStartTime || _holdTime is not null || _pendingPlaybackRate is not null;
-        _startTime = newStartTime;
+        _startTime = EffectivePlaybackRate >= 0 ? startOffset : endOffset;
         ApplyPendingPlaybackRate();
         _holdTime = null;
-        return changed;
+        return true;
+    }
+
+    /// <summary>
+    /// Updates the auto-aligned start time and the finished state of the animation when its progress-based timeline is updated.
+    /// Returns whether the timing of the animation changed: aligning the start time of a finished animation clears its hold time,
+    /// and updating its finished state sets it again, so the timing is compared once both are updated.
+    /// </summary>
+    /// <param name="timelineChanged">Whether the current time or the ranges of the timeline changed.</param>
+    internal bool OnTimelineUpdated(bool timelineChanged)
+    {
+        var timing = (_startTime, _holdTime, _playbackRate, _pendingPlaybackRate, PlayStateValue);
+        if (!UpdateAutoAlignedStartTime() && !timelineChanged)
+            return false;
+
+        UpdateFinishedState(didSeek: false, synchronouslyNotify: false);
+        return timelineChanged || !timing.Equals((_startTime, _holdTime, _playbackRate, _pendingPlaybackRate, PlayStateValue));
     }
 
     /// <summary>https://drafts.csswg.org/web-animations-1/#setting-the-associated-effect</summary>

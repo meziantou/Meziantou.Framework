@@ -715,10 +715,9 @@ internal sealed class DocumentAnimations
 
             foreach (var animation in timeline.Animations.ToArray())
             {
-                if (animation.UpdateAutoAlignedStartTime() || timelineChanged)
+                if (animation.OnTimelineUpdated(timelineChanged))
                 {
                     changed = true;
-                    animation.UpdateFinishedState(didSeek: false, synchronouslyNotify: false);
                     OnAnimationChanged(animation);
                 }
             }

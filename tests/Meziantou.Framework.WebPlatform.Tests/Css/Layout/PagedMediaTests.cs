@@ -1,6 +1,7 @@
 using System.Globalization;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Rendering;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Css.Layout;
@@ -2853,6 +2854,62 @@ public sealed class PagedMediaTests : IDisposable
         var pages = session.GetPages();
         Assert.Equal(2, pages.Count);
         Assert.Equal([(0, new PhysicalRect(0, 20, 100, 160)), (1, new PhysicalRect(0, 20, 100, 160))], GetPageRects(pages, document.GetElementById("cell")!));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("border-collapse: collapse")]
+    public void Paint_AllocationsAreProportionalToTheRowsOfATable(string tableStyle)
+    {
+        Measure(100);
+        var allocated = Measure(1000);
+        Assert.InRange(Measure(4000), allocated, allocated * 5);
+
+        long Measure(int rows)
+        {
+            var document = Parse($"""
+                <style>td {"{ border: 1px solid; padding: 0 }"}</style>
+                <table style='{tableStyle}'><col style='background: silver'><thead><tr><td>A</thead>{string.Concat(Enumerable.Repeat("<tr><td>X<td>Y<td>Z", rows))}</table>
+                """);
+            using var session = document.BeginPrint(Options);
+            Assert.True(session.GetPages().Count > rows / 20);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            session.Paint();
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
+    [Fact]
+    public void Paint_CollapsedBordersOfAPageAreTheOnesOfItsRows()
+    {
+        // 18 rows of 11px in each page of 200px, some cells span 3 rows, and a row is not rendered
+        var rows = string.Concat(Enumerable.Range(0, 60).Select(i => $"<tr{(i == 21 ? " style='visibility: collapse'" : "")}>{(i % 3 == 0 ? "<td rowspan=3>X" : "")}<td>Y"));
+        var document = Parse($"<style>table {{ border-collapse: collapse }} td {{ border: 1px solid; padding: 0 }}</style><table>{rows}</table>");
+        using var session = document.BeginPrint(Options);
+        var pages = session.Paint();
+        Assert.Equal(4, pages.Count);
+
+        // The row lines of each page, 11px apart
+        Assert.Equal([19, 19, 19, 6], pages.Select(page => GetRowLines(page).Count));
+        foreach (var page in pages)
+        {
+            var lines = GetRowLines(page);
+            Assert.Equal(Enumerable.Range(0, lines.Count).Select(i => 50d + (i * 11)), lines);
+        }
+
+        static List<double> GetRowLines(PrintedPage page)
+            => [.. page.DisplayList.Items.ToArray().OfType<DrawRectItem>().Where(item => item.Rect is { Width: > 1, Height: <= 1 }).Select(item => item.Rect.Top).Distinct().Order()];
+    }
+
+    [Fact]
+    public void Paint_TreeOrderOfTheBoxesIsComputedOnceForAllThePages()
+    {
+        // The fixed positioned boxes are repeated in each page, whose painting order sorts them in tree order
+        var document = Parse($"<div style='position: fixed'>A</div><div style='position: fixed; opacity: 0.5'>B</div>{string.Concat(Enumerable.Repeat("<p style='break-after: page'>X</p>", 20))}");
+        using var session = document.BeginPrint(Options);
+        var pages = session.Paint();
+        Assert.True(pages.Count >= 20);
+        Assert.Equal(1, document.GetLayoutEngine().BoxTreeIndex.ComputeCount);
     }
 
     [Fact]

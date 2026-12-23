@@ -151,6 +151,9 @@ internal sealed class ContainerBox : LayoutBox
     private RareData? _rareData;
     private LayoutCaches? _caches;
 
+    /// <summary>Whether an outside <c>::marker</c> was added to the children of the box (see <see cref="GetOutsideMarker"/>); it can have been removed since.</summary>
+    private bool _mayHaveOutsideMarker;
+
     public ContainerBoxKind Kind { get; }
 
     /// <summary>The index of the box in tree order, valid for the painting order whose identifier is <c>Stamp</c> (see <see cref="PaintOrder"/>).</summary>
@@ -423,6 +426,24 @@ internal sealed class ContainerBox : LayoutBox
     /// <summary>Whether the box is an atomic inline (https://drafts.csswg.org/css-display/#atomic-inline): an inline-level replaced box or an inline-level box that is not an inline box.</summary>
     public bool IsAtomicInline => Display.IsInlineLevel && !IsInlineBox;
 
+    /// <summary>
+    /// Returns the outside <c>::marker</c> of the box, or null. Only the boxes that have one look for it in their children: a box
+    /// split by the pages of a document is asked in each page.
+    /// </summary>
+    public ContainerBox? GetOutsideMarker()
+    {
+        if (!_mayHaveOutsideMarker)
+            return null;
+
+        foreach (var child in Children)
+        {
+            if (child is ContainerBox { IsOutsideMarker: true } marker)
+                return marker;
+        }
+
+        return null;
+    }
+
     /// <summary>Enumerates the children of the box.</summary>
     public ChildEnumerator Children => new(FirstChild);
 
@@ -460,6 +481,7 @@ internal sealed class ContainerBox : LayoutBox
     {
         child.Parent?.RemoveChild(child);
         child.Parent = this;
+        _mayHaveOutsideMarker |= child is ContainerBox { IsOutsideMarker: true };
         var previous = reference is null ? LastChild : reference.PreviousSibling;
         child.PreviousSibling = previous;
         child.NextSibling = reference;

@@ -149,7 +149,7 @@ internal sealed partial class InlineLayoutAlgorithm
             // https://drafts.csswg.org/css-lists-3/#list-style-position-outside: an outside marker is placed next to the first line
             // box of its list item, which may be in a descendant block container (the marker is then passed in the space)
             var marker = content.OutsideMarker;
-            if (GetOutsideMarker(box) is { } ownMarker)
+            if (box.GetOutsideMarker() is { } ownMarker)
             {
                 marker = new PendingOutsideMarker(ownMarker, box) { Exclusions = _blockFormattingContext.Exclusions, ExclusionCount = _blockFormattingContext.Exclusions.Exclusions.Count };
             }
@@ -1019,18 +1019,6 @@ internal sealed partial class InlineLayoutAlgorithm
         }
 
         return false;
-    }
-
-    /// <summary>Returns the outside marker of a list item whose content is inline, or null.</summary>
-    private static ContainerBox? GetOutsideMarker(ContainerBox box)
-    {
-        foreach (var child in box.Children)
-        {
-            if (child is ContainerBox { IsOutsideMarker: true } marker)
-                return marker;
-        }
-
-        return null;
     }
 
     /// <summary>

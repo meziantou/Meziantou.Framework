@@ -10,6 +10,23 @@ internal sealed partial class LayoutEngine
 {
     private List<PaintItem>? _paintOrder;
     private int _paintOrderVersion = -1;
+    private BoxTreeIndex? _boxTreeIndex;
+    private int _boxTreeIndexVersion = -1;
+
+    /// <summary>The tree order of the boxes of the last layout pass, computed by the first painting order that needs it.</summary>
+    internal BoxTreeIndex BoxTreeIndex
+    {
+        get
+        {
+            if (_boxTreeIndex is null || _boxTreeIndexVersion != _fragmentIndexVersion)
+            {
+                _boxTreeIndex = new BoxTreeIndex();
+                _boxTreeIndexVersion = _fragmentIndexVersion;
+            }
+
+            return _boxTreeIndex;
+        }
+    }
 
     /// <summary>The collections of the last hit testing, empty (see <see cref="HitTesting"/>), or null while a hit testing uses them.</summary>
     internal HitTesting.HitTestPoints? HitTestPoints { get; set; }
@@ -23,7 +40,7 @@ internal sealed partial class LayoutEngine
             _paintOrder.Clear();
             if (_root is not null)
             {
-                PaintOrder.Collect(_root, _paintOrder);
+                PaintOrder.Collect(_root, _paintOrder, treeIndex: BoxTreeIndex);
             }
 
             _paintOrderVersion = _fragmentIndexVersion;

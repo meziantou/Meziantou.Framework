@@ -253,7 +253,7 @@ internal sealed partial class Painter
             if (!context.IsResourceContent && context.UseInstanceRoot is null && _engine.GetFragments(element) is [var foreignObject, ..])
             {
                 var items = new List<PaintItem>();
-                PaintOrder.CollectStackingContext(foreignObject, items, markers: true);
+                PaintOrder.CollectStackingContext(foreignObject, items, markers: true, _engine.BoxTreeIndex);
                 var inverse = _svgBuilderTransform.Invert();
                 if (inverse is null)
                     return;

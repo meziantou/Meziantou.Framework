@@ -661,7 +661,7 @@ internal static class HitTesting
             return false;
 
         var paintOrder = new List<PaintItem>();
-        PaintOrder.CollectStackingContext(fragment, paintOrder);
+        PaintOrder.CollectStackingContext(fragment, paintOrder, treeIndex: engine.BoxTreeIndex);
         var count = context.Parent.Results.Count;
         HitTest(context.Parent, paintOrder);
         return context.Parent.Results.Count > count;

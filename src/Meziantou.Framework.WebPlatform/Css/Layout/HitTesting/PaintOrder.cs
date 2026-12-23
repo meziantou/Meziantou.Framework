@@ -112,8 +112,9 @@ internal static class PaintOrder
 {
     /// <summary>Appends the fragments of the fragment tree whose root is <paramref name="root"/> to <paramref name="output"/>, in painting order (the bottommost first).</summary>
     /// <param name="markers">Whether the bounds of the stacking contexts are marked (see <see cref="PaintItem.Marker"/>).</param>
+    /// <param name="treeIndex">The tree order of the boxes shared by the paintings of a layout (<see cref="LayoutEngine.BoxTreeIndex"/>), or null.</param>
     /// <returns>The number of ancestors walked to find the multi-column containers of the stacking contexts (see <see cref="LayoutEngine.LastPaintWalkedAncestorCount"/>).</returns>
-    public static int Collect(BoxFragment root, List<PaintItem> output, bool markers = false)
+    public static int Collect(BoxFragment root, List<PaintItem> output, bool markers = false, BoxTreeIndex? treeIndex = null)
     {
         // The boxes of the top layer are painted above everything else, in the order of the top layer
         // (https://drafts.csswg.org/css-position-4/#top-layer)
@@ -128,7 +129,7 @@ internal static class PaintOrder
 
         if (topLayer is null)
         {
-            var context = new TreeOrder();
+            var context = new TreeOrder(treeIndex);
             ComputeAdoptions(root, excluded: null, context);
             PaintStackingContext(root, output, excluded: null, markers, context);
             return context.WalkedAncestorCount;
@@ -164,7 +165,7 @@ internal static class PaintOrder
             }
         }
 
-        var treeOrder = new TreeOrder();
+        var treeOrder = new TreeOrder(treeIndex);
         ComputeAdoptions(root, excluded, treeOrder);
         PaintStackingContext(root, output, excluded, markers, treeOrder);
         foreach (var box in topLayer)
@@ -221,7 +222,7 @@ internal static class PaintOrder
                     // (a stacking context split by the fragmentation paints the adopted layers with its last fragment: above
                     // all its fragments; a page whose tree has no fragment of it paints them in the stacking context of the page)
                     var owner = GetAncestorStackingContext(box, ancestorStackingContexts);
-                    if (owner is not null && !ReferenceEquals(owner.Box, stackingContext.Box) && GetLastFragmentInTree(owner, root) is { } treeOwner)
+                    if (owner is not null && !ReferenceEquals(owner.Box, stackingContext.Box) && context.GetLastFragmentInTree(owner, root) is { } treeOwner)
                     {
                         owner = treeOwner;
                         context.Moved.Add(box);
@@ -322,40 +323,6 @@ internal static class PaintOrder
     }
 
     /// <summary>
-    /// Returns the last fragment of the box of a fragment that is in the fragment tree of <paramref name="root"/> (a descendant of it), or null when
-    /// there is none: the pages of a paginated document are separate trees, whose fragments of a box split by the pages are
-    /// each painted with their page.
-    /// </summary>
-    private static BoxFragment? GetLastFragmentInTree(BoxFragment fragment, BoxFragment root)
-    {
-        if (fragment.Box.LastFragment is BoxFragment last && IsInTree(last, root))
-            return last;
-
-        BoxFragment? result = null;
-        for (var other = fragment.Box.FirstFragment; other is not null; other = other.NextFragmentOfBox)
-        {
-            if (other is BoxFragment candidate && IsInTree(candidate, root))
-            {
-                result = candidate;
-            }
-        }
-
-        return result;
-
-        // (the root can be a fragment of a larger tree: the contents of a canvas, whose drawable elements are painted on their own)
-        static bool IsInTree(Fragment fragment, BoxFragment root)
-        {
-            for (Fragment? current = fragment; current is not null; current = current.Parent)
-            {
-                if (ReferenceEquals(current, root))
-                    return true;
-            }
-
-            return false;
-        }
-    }
-
-    /// <summary>
     /// Returns the fragment of the nearest ancestor of a box in the box tree that establishes a stacking context, or null. The
     /// results are cached by box (the nearest stacking context of the box or of its ancestors), so that the walks of the nested
     /// boxes stop at the ancestors already walked.
@@ -395,7 +362,7 @@ internal static class PaintOrder
     /// Appends the fragments of a stacking context and of its descendants in painting order (the fragment of a foreignObject
     /// element, painted by the SVG painting of its svg element, see <see cref="SvgForeignObjectLayout"/>).
     /// </summary>
-    public static void CollectStackingContext(BoxFragment context, List<PaintItem> output, bool markers = false) => PaintStackingContext(context, output, excluded: null, markers, new TreeOrder());
+    public static void CollectStackingContext(BoxFragment context, List<PaintItem> output, bool markers = false, BoxTreeIndex? treeIndex = null) => PaintStackingContext(context, output, excluded: null, markers, new TreeOrder(treeIndex));
 
     /// <summary>Whether a fragment is a stacking context root, or a positioned box that is painted in the lists of its stacking context.</summary>
     private static bool IsLayer(BoxFragment fragment) => fragment.EstablishesStackingContext || IsPositioned(fragment);
@@ -1008,12 +975,11 @@ internal static class PaintOrder
     /// The state of a collection of a painting order: the indexes of the boxes in tree order (a preorder traversal of the box tree,
     /// computed on first use), and the layers adopted by the stacking context of the root element.
     /// </summary>
-    private sealed class TreeOrder
+    /// <param name="treeIndex">The tree order of the boxes, or null to compute it for this painting order only.</param>
+    private sealed class TreeOrder(BoxTreeIndex? treeIndex)
     {
-        private static int s_lastStamp;
-
-        /// <summary>The identifier of the indexes stored in the boxes (<see cref="ContainerBox.PaintTreeIndex"/>), or 0 when they are not computed.</summary>
-        private int _stamp;
+        private readonly BoxTreeIndex _treeIndex = treeIndex ?? new BoxTreeIndex();
+        private bool _isTreeIndexChecked;
 
         /// <summary>The layers painted in another stacking context than the one of their containing block chain (see <see cref="ComputeAdoptions"/>), by stacking context.</summary>
         public Dictionary<BoxFragment, List<BoxFragment>>? Adopted { get; set; }
@@ -1023,6 +989,9 @@ internal static class PaintOrder
 
         /// <summary>The stacking contexts hidden after the clamp point of a line-clamp container that contain an adopted visible layer (see <see cref="MarkHiddenContexts"/>).</summary>
         public HashSet<BoxFragment>? HiddenContexts { get; set; }
+
+        /// <summary>The last fragment in the painted fragment tree of the boxes split by the fragmentation that establish a stacking context (see <see cref="GetLastFragmentInTree"/>), or null when it is not computed.</summary>
+        private Dictionary<ContainerBox, BoxFragment>? _lastFragmentsInTree;
 
         private readonly Dictionary<ContainerBox, ContainerBox?> _multiColumnContainers = new(ReferenceEqualityComparer.Instance);
 
@@ -1057,28 +1026,68 @@ internal static class PaintOrder
             return result;
         }
 
-        public int Get(ContainerBox box)
+        /// <summary>
+        /// Returns the last fragment of the box of a stacking context that is in the fragment tree of <paramref name="root"/> (a
+        /// descendant of it), or null when there is none: the pages of a paginated document are separate trees, whose fragments
+        /// of a box split by the pages are each painted with their page. The tree is walked once to find them, rather than the
+        /// fragments of the box in all the pages.
+        /// </summary>
+        public BoxFragment? GetLastFragmentInTree(BoxFragment fragment, BoxFragment root)
         {
-            // (the indexes are stored in the boxes: a dictionary of the boxes was most of the allocations of a painting order)
-            if (_stamp == 0)
-            {
-                _stamp = Interlocked.Increment(ref s_lastStamp);
-                var root = box;
-                while (root.Parent is { } parent)
-                {
-                    root = parent;
-                }
+            if (fragment.Box.LastFragment is BoxFragment last && IsInTree(last, root))
+                return last;
 
-                var index = 0;
-                for (var current = root; current is not null; current = ContainerBox.GetNextContainerInTreeOrder(current, root))
+            if (ReferenceEquals(fragment.Box.FirstFragment, fragment.Box.LastFragment))
+                return null;
+
+            if (_lastFragmentsInTree is null)
+            {
+                _lastFragmentsInTree = new(ReferenceEqualityComparer.Instance);
+                var stack = new Stack<Fragment>();
+                stack.Push(root);
+                while (stack.TryPop(out var current))
                 {
-                    current.PaintTreeIndex = (_stamp, index);
-                    index++;
+                    if (current is BoxFragment { Box: { FirstFragment: BoxFragment { EstablishesStackingContext: true } first } box } boxFragment && !ReferenceEquals(first, box.LastFragment))
+                    {
+                        _lastFragmentsInTree[box] = boxFragment;
+                    }
+
+                    var children = current.ChildrenSpan;
+                    for (var i = children.Length - 1; i >= 0; i--)
+                    {
+                        stack.Push(children[i]);
+                    }
                 }
             }
 
-            var (stamp, result) = box.PaintTreeIndex;
-            return stamp == _stamp ? result : int.MaxValue;
+            return _lastFragmentsInTree.GetValueOrDefault(fragment.Box);
+
+            // (the root can be a fragment of a larger tree: the contents of a canvas, whose drawable elements are painted on their own)
+            static bool IsInTree(Fragment fragment, BoxFragment root)
+            {
+                for (Fragment? current = fragment; current is not null; current = current.Parent)
+                {
+                    if (ReferenceEquals(current, root))
+                        return true;
+                }
+
+                return false;
+            }
+        }
+
+        public int Get(ContainerBox box)
+        {
+            // (another painting order that does not share the index can have replaced the indexes of the boxes)
+            if (!_isTreeIndexChecked)
+            {
+                _isTreeIndexChecked = true;
+                if (!_treeIndex.Contains(box))
+                {
+                    _treeIndex.Compute(box);
+                }
+            }
+
+            return _treeIndex.Contains(box) ? box.PaintTreeIndex.Index : int.MaxValue;
         }
     }
 
@@ -1428,7 +1437,7 @@ internal static class PaintOrder
         // positioned descendant block belongs to the inline content of the list item: it is painted under the positioned block
         // (as in Blink and Gecko, WPT css/css-lists/outside-marker-covered-by-relpos-block-link.html)
         var hasOutsideMarker = false;
-        if (fragment is BoxFragment { Box: var listItem } && GetOutsideMarkerBox(listItem) is { } markerBox)
+        if (fragment is BoxFragment { Box: var listItem } && listItem.GetOutsideMarker() is { } markerBox)
         {
             for (var markerFragment = markerBox.FirstFragment; markerFragment is not null; markerFragment = markerFragment.NextFragmentOfBox)
             {
@@ -1490,17 +1499,6 @@ internal static class PaintOrder
                     break;
             }
         }
-    }
-
-    private static ContainerBox? GetOutsideMarkerBox(ContainerBox box)
-    {
-        foreach (var child in box.Children)
-        {
-            if (child is ContainerBox { IsOutsideMarker: true } marker)
-                return marker;
-        }
-
-        return null;
     }
 
     /// <summary>
@@ -1651,6 +1649,43 @@ internal static class PaintOrder
                     PaintInlineContent(child, output, markers, truncation);
                     break;
             }
+        }
+    }
+}
+
+/// <summary>
+/// The position of the boxes in the tree order of the box tree. The walk of the box tree that computes it is shared by the painting
+/// orders of a layout (e.g. the ones of the pages of a printed document).
+/// </summary>
+internal sealed class BoxTreeIndex
+{
+    private static int s_lastStamp;
+
+    /// <summary>The identifier of the indexes stored in the boxes (<see cref="ContainerBox.PaintTreeIndex"/>), or 0 when they are not computed.</summary>
+    private int _stamp;
+
+    /// <summary>The number of times the box tree was walked.</summary>
+    public int ComputeCount { get; private set; }
+
+    /// <summary>Whether the index of a box is computed.</summary>
+    public bool Contains(ContainerBox box) => _stamp != 0 && box.PaintTreeIndex.Stamp == _stamp;
+
+    /// <summary>Computes the indexes of the boxes of the tree that contains a box. They are stored in the boxes, without a dictionary.</summary>
+    public void Compute(ContainerBox box)
+    {
+        ComputeCount++;
+        _stamp = Interlocked.Increment(ref s_lastStamp);
+        var root = box;
+        while (root.Parent is { } parent)
+        {
+            root = parent;
+        }
+
+        var index = 0;
+        for (var current = root; current is not null; current = ContainerBox.GetNextContainerInTreeOrder(current, root))
+        {
+            current.PaintTreeIndex = (_stamp, index);
+            index++;
         }
     }
 }

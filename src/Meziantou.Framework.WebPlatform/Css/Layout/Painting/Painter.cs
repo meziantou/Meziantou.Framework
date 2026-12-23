@@ -557,7 +557,7 @@ internal sealed partial class Painter
         if (order is null && !canvasDrawable)
         {
             order = [];
-            PaintOrder.Collect(root, order, markers: true);
+            PaintOrder.Collect(root, order, markers: true, engine.BoxTreeIndex);
         }
 
         var begin = order is null ? -1 : FindBeginOfStackingContext(order, fragment);
@@ -583,7 +583,7 @@ internal sealed partial class Painter
         }
         else
         {
-            PaintOrder.CollectStackingContext(fragment, items, markers: true);
+            PaintOrder.CollectStackingContext(fragment, items, markers: true, engine.BoxTreeIndex);
         }
 
         painter.CollectIsolatedGroups(items);
@@ -650,7 +650,7 @@ internal sealed partial class Painter
         painter._group = new Group(fragment: null, origin, parent: null, baseSaveCount: builder.SaveCount, saveCount: builder.SaveCount);
         painter._viewportRect = new PhysicalRect(root.GetOffsetInRoot().X + viewportScrollOffset.X, root.GetOffsetInRoot().Y + viewportScrollOffset.Y, root.Size.Width, root.Size.Height);
         var items = new List<PaintItem>(engine.LastPaintOrderCount);
-        painter._walkedAncestorCount += PaintOrder.Collect(root, items, markers: true);
+        painter._walkedAncestorCount += PaintOrder.Collect(root, items, markers: true, engine.BoxTreeIndex);
         engine.LastPaintOrderCount = items.Count;
         painter._paintOrder = items;
         painter.PrepareCaret(items, hidesAnimatedCaret);

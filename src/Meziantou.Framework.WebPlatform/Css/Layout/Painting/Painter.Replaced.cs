@@ -296,7 +296,7 @@ internal sealed partial class Painter
                 continue;
 
             var items = new List<PaintItem>();
-            PaintOrder.CollectStackingContext(cue, items, markers: true);
+            PaintOrder.CollectStackingContext(cue, items, markers: true, _engine.BoxTreeIndex);
             var saveCount = _builder.SaveCount;
             _builder.Save();
             PaintItems(items);

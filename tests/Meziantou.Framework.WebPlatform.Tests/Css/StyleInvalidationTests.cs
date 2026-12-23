@@ -883,6 +883,76 @@ public sealed class StyleInvalidationTests : IDisposable
     }
 
     [Fact]
+    public void ContainerQuery_ChangeOfTheContainers()
+    {
+        var document = Parse("""
+            <style>
+                .n1 { container-name: n x } .n2 { container-name: y n } .size { container-type: inline-size } .size.state { container-type: size scroll-state }
+                #a { width: 400px } #b { width: 300px } #c { width: 200px }
+                @container (min-width: 1px) { .t { --any: 1 } } @container (min-width: calc(200px + 5em)) { .t { --large: 1 } } @container (min-width: 50cqw) { .t { --half: 1 } }
+                @container n { .t { --n: 1 } } @container n (max-width: 350px) { .t { --small: 1 } } @container x style(--s: 1) { .t { --style: 1 } }
+                @container (min-width: 1px) and scroll-state(not (scrollable)) { .t { --both: 1 } }
+            </style>
+            <div id=a><div id=b><div id=c><p id=p class=t><b class=t></b></p><p class=t></p></div></div></div>
+            """);
+        string[] properties = ["--any", "--large", "--half", "--n", "--small", "--style", "--both"];
+        string Matches(string selector) => string.Join(' ', properties.Where(property => Get(document, selector, property) == "1"));
+
+        Assert.Equal("", Matches("#p"));
+
+        Find(document, "#a").ClassName = "size n1";
+        Assert.Equal("--any --large --half --n", Matches("#p"));
+        Assert.Equal("--any --large --half --n", Matches("#p > b"));
+
+        Find(document, "#b").ClassName = "size n2";
+        Assert.Equal("--any --large --half --n --small", Matches("#p"));
+        Find(document, "#c").ClassName = "size";
+        Assert.Equal("--any --half --n --small", Matches("#p + p"));
+        Find(document, "#c").SetAttribute("style", "font-size: 0px; width: 201px");
+        Assert.Equal("--any --large --half --n --small", Matches("#p > b"));
+
+        Find(document, "#a").SetAttribute("style", "--s: 1");
+        Assert.Equal("--any --large --half --n --small --style", Matches("#p > b"));
+        Find(document, "#b").SetAttribute("style", "--s: 2");
+        Assert.Equal("--any --large --half --n --small --style", Matches("#p"));
+        Find(document, "#b").ClassName = "size n1";
+        Assert.Equal("--any --large --half --n --small", Matches("#p"));
+
+        Find(document, "#a").ClassName = "size state";
+        Assert.Equal("--any --large --half --n --small --both", Matches("#p"));
+        Find(document, "#p").SetAttribute("style", "container: n / size");
+        Assert.Equal("--any --large --half --n --small --both", Matches("#p > b"));
+        Find(document, "#a").AppendChild(Find(document, "#p"));
+        Assert.Equal("--any --large --half --both", Matches("#p"));
+    }
+
+    [Theory]
+    [InlineData("(min-width: 1px)")]
+    [InlineData("c (min-width: 1px)")]
+    [InlineData("style(--s: 1)")]
+    public void ContainerQuery_ManyRules_DoNotAllocateForEachElement(string condition)
+    {
+        // 150 elements that match 40 rules
+        var allocatedByRule = Measure("@container " + condition) / (150d * 40);
+        Assert.True(allocatedByRule < 200, $"{allocatedByRule} bytes by element and rule");
+
+        long Measure(string rule)
+        {
+            var document = Parse("<style>#c { container: c / inline-size; width: 400px; --s: 1 }" + string.Concat(Enumerable.Range(0, 40).Select(i => string.Create(CultureInfo.InvariantCulture, $"{rule} {{ .x {{ --v: {i} }} }}")))
+                + "</style><div id=c>" + string.Concat(Enumerable.Repeat("<p class=x><b class=x><i class=x></i></b></p>", 50)) + "</div>");
+            Assert.Equal("39", Get(document, "i", "--v"));
+            for (var i = 0; ; i++)
+            {
+                Find(document, "#c").SetAttribute("style", i % 2 == 0 ? "color: red" : "color: blue");
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                _ = ComputeAll(document);
+                if (i == 2)
+                    return GC.GetAllocatedBytesForCurrentThread() - before;
+            }
+        }
+    }
+
+    [Fact]
     public void ManyChildrenInsertedAndRemoved_KeepTheOtherStyles()
     {
         // The children inserted by innerHTML are recorded one by one: they are one change of the children of their parent

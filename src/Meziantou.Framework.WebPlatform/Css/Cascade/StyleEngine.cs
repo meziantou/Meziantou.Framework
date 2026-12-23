@@ -3978,9 +3978,9 @@ internal sealed partial class StyleEngine
         for (var query = rule.Containers; query is not null; query = query.Parent)
         {
             var matches = false;
-            foreach (var condition in query.Conditions)
+            for (var i = 0; i < query.Conditions.Count; i++)
             {
-                if (ContainerQueries.Evaluate(condition, this, element, pseudoElement) == true)
+                if (ContainerQueries.Evaluate(query.Conditions[i], this, element, pseudoElement) == true)
                 {
                     matches = true;
                     break;

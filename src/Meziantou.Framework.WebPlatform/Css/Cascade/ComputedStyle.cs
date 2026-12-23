@@ -247,7 +247,59 @@ internal sealed partial class ComputedStyle
     }
 
     /// <summary>The container type of the style: <c>container-type</c> is not inherited, so it is normal without a declaration of it.</summary>
-    private ContainerType OwnContainerType => MayHaveNonInheritedValue("container-type") ? Layout.ContainerType : ContainerType.Normal;
+    internal ContainerType OwnContainerType => MayHaveNonInheritedValue("container-type") ? Layout.ContainerType : ContainerType.Normal;
+
+    /// <summary>The names of the query container (https://drafts.csswg.org/css-conditional-5/#container-name), none for <c>none</c>.</summary>
+    internal string[] ContainerNames
+    {
+        get
+        {
+            if (_rareData?.ContainerNames is { } names)
+                return names;
+
+            var value = GetComputedValue("container-name");
+            if (value == "none")
+                return [];
+
+            return Rare.ContainerNames = [.. CssParser.ParseListOfComponentValues(value).OfType<CssPreservedToken>().Where(token => token.Type == CssTokenType.Ident).Select(token => token.Value)];
+        }
+    }
+
+    /// <summary>Returns the query container of the children of the element for a name and features, null when there is none, when it is known (see <see cref="ContainerQueries"/>).</summary>
+    internal bool TryGetQueryContainer(string? name, ContainerQueryFeatures features, out ComputedStyle? container)
+    {
+        if (_rareData?.QueryContainers is { } containers)
+        {
+            foreach (var entry in containers)
+            {
+                if (entry.Features == features && string.Equals(entry.Name, name, StringComparison.Ordinal))
+                {
+                    container = entry.Container;
+                    return true;
+                }
+            }
+        }
+
+        container = null;
+        return false;
+    }
+
+    /// <summary>Keeps the query container of the children of the element for a name and features.</summary>
+    internal void SetQueryContainer(string? name, ContainerQueryFeatures features, ComputedStyle? container) => (Rare.QueryContainers ??= new(1)).Add((name, features, container));
+
+    /// <summary>Returns the context that evaluates a query against the container.</summary>
+    internal ContainerQueryContext GetQueryContext()
+    {
+        var context = Rare.QueryContext ??= new ContainerQueryContext(this);
+        context.Reset();
+        return context;
+    }
+
+    /// <summary>The values that the size features of the queries of the container are compared to, by value of the query (see <see cref="ContainerQueryContext"/>).</summary>
+    internal Dictionary<List<CssComponentValue>, double?> QueryValues => Rare.QueryValues ??= new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The results of the style features of the queries of the container, by property and value (see <see cref="ContainerQueryContext.EvaluateStyleFeature"/>).</summary>
+    internal Dictionary<(string Name, string? Value), bool?> StyleQueryResults => Rare.StyleQueryResults ??= [];
 
     /// <summary>
     /// Returns whether a property that is not inherited may have a value other than its initial value (see <see cref="MayHaveCascadedValue"/>);
@@ -2374,6 +2426,11 @@ internal sealed partial class ComputedStyle
         public HashSet<string>? CustomPropertyCycles;
         public Dictionary<string, HashSet<string>>? UnitCycles;
         public HashSet<string>? FontPropertyReferences;
+        public string[]? ContainerNames;
+        public List<(string? Name, ContainerQueryFeatures Features, ComputedStyle? Container)>? QueryContainers;
+        public ContainerQueryContext? QueryContext;
+        public Dictionary<List<CssComponentValue>, double?>? QueryValues;
+        public Dictionary<(string Name, string? Value), bool?>? StyleQueryResults;
 
         /// <summary>The longhands of the shorthand declarations whose substitution functions were substituted (null when the result is invalid).</summary>
         public Dictionary<(string Shorthand, string Text, Node? TreeScope, Element? AttrElement), List<CssLonghandValue>?>? SubstitutedShorthands;

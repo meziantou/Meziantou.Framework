@@ -10,7 +10,12 @@ internal sealed class DnssecValidator
     private readonly Func<DnsQueryMessage, CancellationToken, Task<DnsResponseMessage>> _queryAsync;
     private readonly IReadOnlyList<DnssecTrustAnchor> _trustAnchors;
     private readonly TimeProvider _timeProvider;
-    private readonly Dictionary<string, KeyValidationResult> _keyCache = new(StringComparer.Ordinal);
+    private readonly DnssecChainCache _chainCache;
+
+    /// <summary>The zones this validation used, failures included, so that it sees the same zone from its start to its end.</summary>
+    private readonly Dictionary<string, DnssecZoneResult> _zones = new(StringComparer.Ordinal);
+    private readonly Dictionary<DnsDnskeyRecord, ushort> _keyTags = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<Nsec3HashKey, byte[]> _nsec3Hashes = [];
     private readonly ushort _ednsUdpPayloadSize;
 
     /// <summary>
@@ -23,6 +28,27 @@ internal sealed class DnssecValidator
     private const int DefaultQueryBudget = 48;
 
     /// <summary>
+    /// Caps how many keys are tried for one signature. Key tags have 16 bits, so two keys of a zone can have the same one,
+    /// but a zone can also choose many keys with the same tag, to make each signature cost as many checks (CVE-2023-50387).
+    /// </summary>
+    internal const int MaxKeysPerSignature = 4;
+
+    /// <summary>Caps how many signature checks of one validation may fail. A valid response has almost none.</summary>
+    internal const int MaxFailedSignatureChecks = 16;
+
+    /// <summary>Caps how many signatures one validation may check: the ones of the longest chain of trust and answer chain need less.</summary>
+    internal const int MaxSignatureChecks = 128;
+
+    private int _signatureChecks;
+    private int _failedSignatureChecks;
+
+    /// <summary>
+    /// Caps how many NSEC3 records of a response are considered. A proof needs three of them at most, and one more for each
+    /// wildcard of a CNAME chain (CVE-2023-50868).
+    /// </summary>
+    internal const int MaxNsec3Records = 16;
+
+    /// <summary>
     /// Caps how many CNAME and DNAME links the answer chain may follow. A DNAME whose target is below its owner rewrites
     /// a name into a longer one at each link, and a chain of thousands of CNAME records fits in one response.
     /// </summary>
@@ -32,13 +58,21 @@ internal sealed class DnssecValidator
         Func<DnsQueryMessage, CancellationToken, Task<DnsResponseMessage>> queryAsync,
         IReadOnlyList<DnssecTrustAnchor> trustAnchors,
         TimeProvider timeProvider,
-        ushort ednsUdpPayloadSize)
+        ushort ednsUdpPayloadSize,
+        DnssecChainCache? chainCache = null)
     {
         _queryAsync = queryAsync;
         _trustAnchors = trustAnchors;
         _timeProvider = timeProvider;
         _ednsUdpPayloadSize = ednsUdpPayloadSize;
+        _chainCache = chainCache ?? new DnssecChainCache(trustAnchors);
     }
+
+    /// <summary>Gets the number of signatures that were checked.</summary>
+    internal int SignatureChecks => _signatureChecks;
+
+    /// <summary>Gets the number of NSEC3 hashes that were computed.</summary>
+    internal int Nsec3HashComputations => _nsec3Hashes.Count;
 
     public async Task<DnssecValidationResult> ValidateAsync(DnsResponseMessage response, CancellationToken cancellationToken)
     {
@@ -102,20 +136,23 @@ internal sealed class DnssecValidator
         var outcomes = new List<ValidationOutcome>(chain.Rrsets.Count + 1);
         foreach (var rrset in chain.Rrsets)
         {
-            // RFC 6672 section 5.3.1: the CNAME synthesized from a DNAME is not signed; the DNAME it matches covers it
-            if (chain.SynthesizedCnames.Contains(rrset, ReferenceEqualityComparer.Instance))
+            // RFC 6672 section 5.3.1: the CNAME synthesized from a DNAME is not signed; the DNAME it matches, which comes
+            // before it in the chain, covers it. Its TTL is not signed either, and is the one of the DNAME (section 3.1).
+            if (chain.SynthesizedCnames.FirstOrDefault(item => ReferenceEquals(item.Cname, rrset)) is { } synthesized)
+            {
+                LimitTimeToLive(rrset.Records, synthesized.Dname.Records[0].TimeToLive);
                 continue;
+            }
 
-            var verifiedSignatures = new List<DnsRrsigRecord>();
-            outcomes.Add(await ValidateRrsetAsync(rrset.Records, rrset.Signatures, verifiedSignatures, cancellationToken).ConfigureAwait(false));
+            var outcome = await ValidateRrsetAsync(rrset.Records, rrset.Signatures, cancellationToken).ConfigureAwait(false);
+            outcomes.Add(outcome);
 
             // RFC 4035 5.3.4: an RRset synthesized from a wildcard needs a denial proving the queried name has no
             // exact match, otherwise a captured wildcard signature can be replayed for a name with real data. Only the
-            // signatures that verified tell how the RRset was signed: a response can add RRSIGs that do not verify.
-            var wildcardSignatures = GetWildcardSignatures(rrset.Name, verifiedSignatures);
-            if (wildcardSignatures.Length > 0)
+            // signature that verified tells how the RRset was signed: a response can add RRSIGs that do not verify.
+            if (outcome.VerifiedSignature is { } signature && signature.Labels < DnssecCanonicalizer.CountLabels(rrset.Name))
             {
-                outcomes.Add(await ValidateWildcardDenialAsync(response, rrset, wildcardSignatures, cancellationToken).ConfigureAwait(false));
+                outcomes.Add(await ValidateWildcardDenialAsync(response, rrset, signature, cancellationToken).ConfigureAwait(false));
             }
         }
 
@@ -130,8 +167,7 @@ internal sealed class DnssecValidator
         return ToResult(CombineAll(outcomes));
     }
 
-    /// <param name="verifiedSignatures">When not <see langword="null"/>, receives the signatures that verified the RRset.</param>
-    private async Task<ValidationOutcome> ValidateRrsetAsync(IReadOnlyList<DnsRecord> rrset, IReadOnlyList<DnsRrsigRecord> signatures, List<DnsRrsigRecord>? verifiedSignatures, CancellationToken cancellationToken)
+    private async Task<ValidationOutcome> ValidateRrsetAsync(IReadOnlyList<DnsRecord> rrset, IReadOnlyList<DnsRrsigRecord> signatures, CancellationToken cancellationToken)
     {
         if (rrset.Count is 0)
             return ValidationOutcome.Indeterminate(new DnssecValidationIssue(DnssecValidationIssueCode.MissingRecord, "The RRset is empty."));
@@ -167,10 +203,12 @@ internal sealed class DnssecValidator
                 continue;
             }
 
-            var outcome = VerifyRrsetWithKeys(rrset, [signature], keys.Keys);
+            // RFC 4035 section 5.3.3: one valid signature is enough
+            var outcome = VerifySignature(rrset, signature, keys.Keys, cancellationToken);
             if (outcome.Status is DnssecValidationStatus.Secure)
             {
-                verifiedSignatures?.Add(signature);
+                LimitTimeToLive(signatures, record.TimeToLive);
+                return outcome;
             }
 
             outcomes.Add(outcome);
@@ -180,7 +218,7 @@ internal sealed class DnssecValidator
     }
 
     /// <summary>Returns the validated keys of the zone whose apex is <paramref name="zoneName"/>, the signer name of an RRSIG.</summary>
-    private async Task<KeyValidationResult> GetValidatedDnsKeysAsync(string zoneName, CancellationToken cancellationToken)
+    private async Task<DnssecZoneResult> GetValidatedDnsKeysAsync(string zoneName, CancellationToken cancellationToken)
     {
         var normalizedZoneName = DnssecCanonicalizer.NormalizeName(zoneName);
         var zone = await GetEnclosingZoneAsync(normalizedZoneName, cancellationToken).ConfigureAwait(false);
@@ -189,7 +227,7 @@ internal sealed class DnssecValidator
         // no zone cut at this name, so there are no keys for it, whatever the response carries.
         if (zone.Status is DnssecValidationStatus.Secure && zone.ZoneName != normalizedZoneName)
         {
-            return KeyValidationResult.Bogus(new DnssecValidationIssue(DnssecValidationIssueCode.InvalidData, "The RRSIG signer name is not a zone apex: the signed parent zone proves there is no delegation at this name.", DnssecCanonicalizer.ToDisplayName(normalizedZoneName), DnsQueryType.DNSKEY));
+            return DnssecZoneResult.Bogus(new DnssecValidationIssue(DnssecValidationIssueCode.InvalidData, "The RRSIG signer name is not a zone apex: the signed parent zone proves there is no delegation at this name.", DnssecCanonicalizer.ToDisplayName(normalizedZoneName), DnsQueryType.DNSKEY));
         }
 
         return zone;
@@ -201,53 +239,101 @@ internal sealed class DnssecValidator
     /// <remarks>
     /// The result is Secure with the validated keys of the closest enclosing signed zone, Insecure when a signed parent
     /// proves an unsigned delegation at or above the name, or Bogus/Indeterminate when the chain cannot be validated.
-    /// A name is a zone apex only when the result is Secure and <see cref="KeyValidationResult.ZoneName"/> is the name.
+    /// A name is a zone apex only when the result is Secure and <see cref="DnssecZoneResult.ZoneName"/> is the name.
     /// </remarks>
-    private async Task<KeyValidationResult> GetEnclosingZoneAsync(string name, CancellationToken cancellationToken)
+    private async Task<DnssecZoneResult> GetEnclosingZoneAsync(string name, CancellationToken cancellationToken)
     {
         var normalizedName = DnssecCanonicalizer.NormalizeName(name);
-        if (_keyCache.TryGetValue(normalizedName, out var cachedResult))
-            return cachedResult;
+        if (_zones.TryGetValue(normalizedName, out var knownZone))
+            return knownZone;
 
-        KeyValidationResult result;
-        if (normalizedName.Length is 0)
-        {
-            result = await ValidateRootDnsKeysAsync(cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            result = await ValidateZoneCutAsync(normalizedName, cancellationToken).ConfigureAwait(false);
-        }
-
-        _keyCache[normalizedName] = result;
+        var result = await GetSharedZoneAsync(normalizedName, cancellationToken).ConfigureAwait(false);
+        _zones[normalizedName] = result;
         return result;
     }
 
-    private async Task<KeyValidationResult> ValidateRootDnsKeysAsync(CancellationToken cancellationToken)
+    /// <summary>Gets the zone from the cache of the client or from a validation in progress, or validates it.</summary>
+    /// <remarks>
+    /// The first validation that needs a name does the work, with its own limits and its own cancellation token, and gives
+    /// the result to the other ones. It always waits for a name above the one it validates, so there is no deadlock.
+    /// </remarks>
+    private async Task<DnssecZoneResult> GetSharedZoneAsync(string name, CancellationToken cancellationToken)
     {
-        var response = await TryQueryAsync(".", DnsQueryType.DNSKEY, cancellationToken).ConfigureAwait(false);
-        if (response is null)
-            return KeyValidationResult.Indeterminate(CreateQueryFailureIssue(".", DnsQueryType.DNSKEY));
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var cachedResult = _chainCache.GetOrStart(name, _timeProvider.GetUtcNow(), out var pending);
+            if (cachedResult is not null)
+                return cachedResult;
 
-        var keys = GetRecords<DnsDnskeyRecord>(response.Answers, "").ToArray();
+            if (pending is null)
+            {
+                DnssecZoneResult? result = null;
+                try
+                {
+                    result = await ValidateZoneAsync(name, cancellationToken).ConfigureAwait(false);
+                    return result;
+                }
+                finally
+                {
+                    _chainCache.Complete(name, result, _timeProvider.GetUtcNow());
+                }
+            }
+
+            // A null result means that the validation in progress was canceled, which must not fail this one
+            var sharedResult = await pending.WaitAsync(cancellationToken).ConfigureAwait(false);
+            if (sharedResult is null)
+                continue;
+
+            // The other validation reached one of its limits, maybe because of its own response
+            if (sharedResult.Issues.Any(issue => issue.Code is DnssecValidationIssueCode.QueryBudgetExceeded or DnssecValidationIssueCode.ValidationLimitExceeded))
+                return await ValidateZoneAsync(name, cancellationToken).ConfigureAwait(false);
+
+            return sharedResult;
+        }
+    }
+
+    private Task<DnssecZoneResult> ValidateZoneAsync(string name, CancellationToken cancellationToken)
+    {
+        // The closest trust anchor applies (RFC 6840 appendix C.1): the zones above it are not needed
+        var trustAnchors = _trustAnchors.Where(anchor => DnssecCanonicalizer.NormalizeName(anchor.Name) == name).ToArray();
+        if (trustAnchors.Length > 0)
+            return ValidateTrustAnchorAsync(name, trustAnchors, cancellationToken);
+
+        // RFC 4033 section 5: without a trust anchor at or above the name, nothing tells whether it must be signed
+        if (name.Length is 0)
+            return Task.FromResult(DnssecZoneResult.Indeterminate(new DnssecValidationIssue(DnssecValidationIssueCode.MissingDs, "No trust anchor is configured for the name or for a zone above it.", ".", DnsQueryType.DNSKEY)));
+
+        return ValidateZoneCutAsync(name, cancellationToken);
+    }
+
+    /// <summary>Validates the keys of a zone with the trust anchors of the zone.</summary>
+    private async Task<DnssecZoneResult> ValidateTrustAnchorAsync(string zoneName, IReadOnlyList<DnssecTrustAnchor> trustAnchors, CancellationToken cancellationToken)
+    {
+        var displayName = DnssecCanonicalizer.ToDisplayName(zoneName);
+        var response = await TryQueryAsync(zoneName, DnsQueryType.DNSKEY, cancellationToken).ConfigureAwait(false);
+        if (response is null)
+            return DnssecZoneResult.Indeterminate(CreateQueryFailureIssue(zoneName, DnsQueryType.DNSKEY));
+
+        var keys = GetRecords<DnsDnskeyRecord>(response.Answers, zoneName).ToArray();
         if (keys.Length is 0)
-            return KeyValidationResult.Indeterminate(new DnssecValidationIssue(DnssecValidationIssueCode.MissingDnskey, "The root DNSKEY RRset is missing.", ".", DnsQueryType.DNSKEY));
+            return DnssecZoneResult.Indeterminate(new DnssecValidationIssue(DnssecValidationIssueCode.MissingDnskey, $"The DNSKEY RRset of {displayName} is missing.", displayName, DnsQueryType.DNSKEY));
 
         var trustedKeys = keys
-            .Where(key => _trustAnchors.Any(anchor => IsTrustAnchorMatch(anchor, "", key)))
+            .Where(key => trustAnchors.Any(anchor => IsTrustAnchorMatch(anchor, zoneName, key)))
             .ToArray();
         if (trustedKeys.Length is 0)
-            return KeyValidationResult.Bogus(new DnssecValidationIssue(DnssecValidationIssueCode.MissingDs, "No configured trust anchor matches the root DNSKEY RRset.", ".", DnsQueryType.DNSKEY));
+            return DnssecZoneResult.Bogus(new DnssecValidationIssue(DnssecValidationIssueCode.MissingDs, $"No configured trust anchor matches the DNSKEY RRset of {displayName}.", displayName, DnsQueryType.DNSKEY));
 
-        var signatures = GetSignatures(response.Answers, "", DnsQueryType.DNSKEY).ToArray();
-        var validation = VerifyRrsetWithKeys(keys, signatures, trustedKeys);
+        var signatures = GetSignatures(response.Answers, zoneName, DnsQueryType.DNSKEY).ToArray();
+        var validation = VerifyRrsetWithKeys(keys, signatures, trustedKeys, cancellationToken);
         return validation.Status is DnssecValidationStatus.Secure
-            ? KeyValidationResult.Secure("", keys)
-            : KeyValidationResult.From(validation.Status, validation.Issues);
+            ? DnssecZoneResult.Secure(zoneName, keys, GetExpiration(keys[0].TimeToLive))
+            : DnssecZoneResult.From(validation.Status, validation.Issues);
     }
 
     /// <summary>Determines whether there is a zone cut at <paramref name="zoneName"/>, below a zone whose keys are validated.</summary>
-    private async Task<KeyValidationResult> ValidateZoneCutAsync(string zoneName, CancellationToken cancellationToken)
+    private async Task<DnssecZoneResult> ValidateZoneCutAsync(string zoneName, CancellationToken cancellationToken)
     {
         var parentZone = await GetEnclosingZoneAsync(DnssecCanonicalizer.GetParentName(zoneName), cancellationToken).ConfigureAwait(false);
         if (parentZone.Status is not DnssecValidationStatus.Secure)
@@ -255,51 +341,61 @@ internal sealed class DnssecValidator
 
         var dsResponse = await TryQueryAsync(zoneName, DnsQueryType.DS, cancellationToken).ConfigureAwait(false);
         if (dsResponse is null)
-            return KeyValidationResult.Indeterminate(CreateQueryFailureIssue(zoneName, DnsQueryType.DS));
+            return DnssecZoneResult.Indeterminate(CreateQueryFailureIssue(zoneName, DnsQueryType.DS));
 
         var dsRecords = GetRecords<DnsDsRecord>(dsResponse.Answers, zoneName).ToArray();
         if (dsRecords.Length is 0)
         {
             var denial = await ValidateDenialAsync(dsResponse, zoneName, DnsQueryType.DS, parentZone.Keys, DenialKind.Delegation, cancellationToken).ConfigureAwait(false);
+            var denialExpiration = Min(parentZone.ExpiresAt, GetExpiration(denial.Records.TimeToLive));
             if (denial.Outcome.Status is not DnssecValidationStatus.Secure)
-                return KeyValidationResult.From(denial.Outcome.Status, denial.Outcome.Issues);
+                return DnssecZoneResult.From(denial.Outcome.Status, denial.Outcome.Issues, denialExpiration);
 
             // Every name of a signed zone has no DS: only the proof of a delegation without DS makes the child unsigned
-            if (ProvesInsecureDelegation(zoneName, dsResponse.Header.ResponseCode is DnsResponseCode.NameError, denial.NsecRecords, denial.Nsec3Records))
-                return KeyValidationResult.Insecure(new DnssecValidationIssue(DnssecValidationIssueCode.MissingDs, "The delegation is authenticated as unsigned.", DnssecCanonicalizer.ToDisplayName(zoneName), DnsQueryType.DS));
+            if (ProvesInsecureDelegation(zoneName, dsResponse.Header.ResponseCode is DnsResponseCode.NameError, denial.Records.NsecRecords, denial.Records.Nsec3Records))
+                return DnssecZoneResult.Insecure(new DnssecValidationIssue(DnssecValidationIssueCode.MissingDs, "The delegation is authenticated as unsigned.", DnssecCanonicalizer.ToDisplayName(zoneName), DnsQueryType.DS), denialExpiration);
 
             // The signed parent proves there is no zone cut here: the name belongs to the parent zone
-            return parentZone;
+            return parentZone.WithExpiration(denialExpiration);
         }
 
         var dsSignatures = GetSignatures(dsResponse.Answers, zoneName, DnsQueryType.DS).ToArray();
-        var dsValidation = VerifyRrsetWithKeys(dsRecords, dsSignatures, parentZone.Keys);
+        var dsValidation = VerifyRrsetWithKeys(dsRecords, dsSignatures, parentZone.Keys, cancellationToken);
         if (dsValidation.Status is not DnssecValidationStatus.Secure)
-            return KeyValidationResult.From(dsValidation.Status, dsValidation.Issues);
+            return DnssecZoneResult.From(dsValidation.Status, dsValidation.Issues);
+
+        var expiration = Min(parentZone.ExpiresAt, GetExpiration(dsRecords[0].TimeToLive));
+        var usableDsRecords = GetUsableDsRecords(dsRecords);
+        if (usableDsRecords.Length is 0)
+        {
+            var issue = dsRecords.Any(ds => DnssecCrypto.IsSupportedAlgorithm(ds.Algorithm))
+                ? new DnssecValidationIssue(DnssecValidationIssueCode.UnsupportedDigest, "No DS record of the zone has a supported digest type: the zone is treated as unsigned.", zoneName, DnsQueryType.DS)
+                : new DnssecValidationIssue(DnssecValidationIssueCode.UnsupportedAlgorithm, "No DS record of the zone has a supported algorithm: the zone is treated as unsigned.", zoneName, DnsQueryType.DS);
+            return DnssecZoneResult.Insecure(issue, expiration);
+        }
 
         var dnskeyResponse = await TryQueryAsync(zoneName, DnsQueryType.DNSKEY, cancellationToken).ConfigureAwait(false);
         if (dnskeyResponse is null)
-            return KeyValidationResult.Indeterminate(CreateQueryFailureIssue(zoneName, DnsQueryType.DNSKEY));
+            return DnssecZoneResult.Indeterminate(CreateQueryFailureIssue(zoneName, DnsQueryType.DNSKEY));
 
         var keys = GetRecords<DnsDnskeyRecord>(dnskeyResponse.Answers, zoneName).ToArray();
         if (keys.Length is 0)
-            return KeyValidationResult.Indeterminate(new DnssecValidationIssue(DnssecValidationIssueCode.MissingDnskey, "The DNSKEY RRset is missing.", zoneName, DnsQueryType.DNSKEY));
+            return DnssecZoneResult.Indeterminate(new DnssecValidationIssue(DnssecValidationIssueCode.MissingDnskey, "The DNSKEY RRset is missing.", zoneName, DnsQueryType.DNSKEY));
 
-        var digestIssues = new List<DnssecValidationIssue>();
-        var matchingKeys = keys.Where(key => IsDsMatch(zoneName, key, dsRecords, digestIssues)).ToArray();
+        var matchingKeys = keys.Where(key => IsDsMatch(zoneName, key, usableDsRecords)).ToArray();
         if (matchingKeys.Length is 0)
-        {
-            return digestIssues.Count is 0
-                ? KeyValidationResult.Bogus(new DnssecValidationIssue(DnssecValidationIssueCode.DigestMismatch, "No DNSKEY matches the DS RRset.", zoneName, DnsQueryType.DNSKEY))
-                : KeyValidationResult.Bogus(digestIssues);
-        }
+            return DnssecZoneResult.Bogus(new DnssecValidationIssue(DnssecValidationIssueCode.DigestMismatch, "No DNSKEY matches the DS RRset.", zoneName, DnsQueryType.DNSKEY));
 
         var dnskeySignatures = GetSignatures(dnskeyResponse.Answers, zoneName, DnsQueryType.DNSKEY).ToArray();
-        var dnskeyValidation = VerifyRrsetWithKeys(keys, dnskeySignatures, matchingKeys);
+        var dnskeyValidation = VerifyRrsetWithKeys(keys, dnskeySignatures, matchingKeys, cancellationToken);
         return dnskeyValidation.Status is DnssecValidationStatus.Secure
-            ? KeyValidationResult.Secure(zoneName, keys)
-            : KeyValidationResult.From(dnskeyValidation.Status, dnskeyValidation.Issues);
+            ? DnssecZoneResult.Secure(zoneName, keys, Min(expiration, GetExpiration(keys[0].TimeToLive)))
+            : DnssecZoneResult.From(dnskeyValidation.Status, dnskeyValidation.Issues);
     }
+
+    private DateTimeOffset GetExpiration(uint timeToLive) => _timeProvider.GetUtcNow().AddSeconds(timeToLive);
+
+    private static DateTimeOffset Min(DateTimeOffset left, DateTimeOffset right) => left < right ? left : right;
 
     /// <summary>Validates a negative answer that carries no NSEC or NSEC3 record: only a provably unsigned zone may omit them.</summary>
     private async Task<ValidationOutcome> ValidateMissingDenialAsync(string questionName, DnsQueryType questionType, IReadOnlyList<DnsDnskeyRecord>? knownKeys, CancellationToken cancellationToken)
@@ -324,7 +420,7 @@ internal sealed class DnssecValidator
     /// </summary>
     /// <param name="denialKind">
     /// Whether this proves a name/type does not exist, or only that a secure delegation does not exist. NSEC3 opt-out
-    /// records prove the latter but never the former.
+    /// records prove the latter, but for the former, the best outcome they give is Insecure.
     /// </param>
     private async Task<DenialProof> ValidateDenialAsync(
         DnsResponseMessage response,
@@ -334,18 +430,18 @@ internal sealed class DnssecValidator
         DenialKind denialKind,
         CancellationToken cancellationToken)
     {
-        var nsecRrsets = GroupRrsets(response.Authorities)
-            .Where(rrset => rrset.Type is DnsQueryType.NSEC or DnsQueryType.NSEC3)
-            .ToArray();
+        var nsecRrsets = GetDenialRrsets(response);
         if (nsecRrsets.Length is 0)
         {
             // An unsigned zone legitimately has no denial records; prove the delegation is unsigned before giving up.
             return new(await ValidateMissingDenialAsync(questionName, questionType, knownKeys, cancellationToken).ConfigureAwait(false));
         }
 
+        if (GetNsec3LimitIssue(nsecRrsets, questionName, questionType) is { } limitIssue)
+            return new(ValidationOutcome.Indeterminate(limitIssue));
+
         var outcomes = new List<ValidationOutcome>(nsecRrsets.Length);
-        var nsecRecords = new List<DnsNsecRecord>();
-        var nsec3Records = new List<DnsNsec3Record>();
+        var records = new DenialRecords();
         var boundToQuestion = false;
 
         foreach (var rrset in nsecRrsets)
@@ -356,26 +452,14 @@ internal sealed class DnssecValidator
                 continue;
 
             var validation = knownKeys is null
-                ? await ValidateRrsetAsync(rrset.Records, rrset.Signatures, verifiedSignatures: null, cancellationToken).ConfigureAwait(false)
-                : VerifyRrsetWithKeys(rrset.Records, rrset.Signatures, knownKeys);
+                ? await ValidateRrsetAsync(rrset.Records, rrset.Signatures, cancellationToken).ConfigureAwait(false)
+                : VerifyRrsetWithKeys(rrset.Records, rrset.Signatures, knownKeys, cancellationToken);
             outcomes.Add(validation);
             if (validation.Status is not DnssecValidationStatus.Secure)
                 continue;
 
             boundToQuestion = true;
-            foreach (var record in rrset.Records)
-            {
-                switch (record)
-                {
-                    case DnsNsecRecord nsec:
-                        nsecRecords.Add(nsec);
-                        break;
-
-                    case DnsNsec3Record nsec3:
-                        nsec3Records.Add(nsec3);
-                        break;
-                }
-            }
+            records.Add(rrset.Records);
         }
 
         if (!boundToQuestion)
@@ -392,78 +476,113 @@ internal sealed class DnssecValidator
         if (combined.Status is not DnssecValidationStatus.Secure)
             return new(combined);
 
-        RemoveNsecRecordsAboveZoneCut(nsecRecords, questionName);
-        var proven = response.Header.ResponseCode is DnsResponseCode.NameError
-            ? ProvesNameError(questionName, nsecRecords, nsec3Records, denialKind)
-            : ProvesNoData(questionName, questionType, nsecRecords, nsec3Records, denialKind);
+        RemoveNsecRecordsAboveZoneCut(records.NsecRecords, questionName);
+        if (IsProven(denialKind))
+            return new(ValidationOutcome.Secure(), records);
 
-        return proven
-            ? new(ValidationOutcome.Secure(), nsecRecords, nsec3Records)
-            : new(ValidationOutcome.Bogus(new DnssecValidationIssue(DnssecValidationIssueCode.InvalidDenialProof, "The denial records are signed but do not prove the requested denial.", questionName, questionType)));
+        if (denialKind is DenialKind.NameOrData && IsProven(DenialKind.NameOrDataWithOptOut))
+            return new(ValidationOutcome.Insecure(CreateOptOutIssue(questionName, questionType)), records);
+
+        var issue = new DnssecValidationIssue(DnssecValidationIssueCode.InvalidDenialProof, "The denial records are signed but do not prove the requested denial.", questionName, questionType);
+        return new(await GetMissingProofOutcomeAsync(records, questionName, questionType, knownKeys, issue, cancellationToken).ConfigureAwait(false), records);
+
+        bool IsProven(DenialKind kind)
+        {
+            return response.Header.ResponseCode is DnsResponseCode.NameError
+                ? ProvesNameError(questionName, records.NsecRecords, records.Nsec3Records, kind)
+                : ProvesNoData(questionName, questionType, records.NsecRecords, records.Nsec3Records, kind);
+        }
+    }
+
+    private static DnssecValidationIssue CreateOptOutIssue(string questionName, DnsQueryType questionType)
+    {
+        return new DnssecValidationIssue(DnssecValidationIssueCode.Nsec3OptOut, "The NSEC3 record that covers the name has the Opt-Out flag: the zone does not tell whether the name is an unsigned delegation.", questionName, questionType);
+    }
+
+    private static DnsRecordRrset[] GetDenialRrsets(DnsResponseMessage response)
+    {
+        return GroupRrsets(response.Authorities)
+            .Where(rrset => rrset.Type is DnsQueryType.NSEC or DnsQueryType.NSEC3)
+            .ToArray();
+    }
+
+    private static DnssecValidationIssue? GetNsec3LimitIssue(DnsRecordRrset[] denialRrsets, string questionName, DnsQueryType questionType)
+    {
+        var count = denialRrsets.Where(rrset => rrset.Type is DnsQueryType.NSEC3).Sum(rrset => rrset.Records.Count);
+        return count > MaxNsec3Records
+            ? new DnssecValidationIssue(DnssecValidationIssueCode.ValidationLimitExceeded, $"The response has {count} NSEC3 records: a proof needs a few of them, and at most {MaxNsec3Records} are accepted.", questionName, questionType)
+            : null;
+    }
+
+    /// <summary>
+    /// Returns the outcome of records that do not prove a denial. It is Bogus, unless the zone of the name asks for more
+    /// NSEC3 iterations than the validator accepts: it is then treated as unsigned (RFC 9276 section 3.2). The signatures of
+    /// the records were verified, so their zone did publish this number of iterations.
+    /// </summary>
+    /// <remarks>
+    /// The records can come from any zone above the name. The ones of a parent zone say nothing of the names of a signed
+    /// child zone: without this check, a response could carry them to make the child zone look unsigned.
+    /// </remarks>
+    private async Task<ValidationOutcome> GetMissingProofOutcomeAsync(DenialRecords records, string questionName, DnsQueryType questionType, IReadOnlyList<DnsDnskeyRecord>? knownKeys, DnssecValidationIssue issue, CancellationToken cancellationToken)
+    {
+        if (records.UnsupportedIterationsZones.Count is 0)
+            return ValidationOutcome.Bogus(issue);
+
+        // The known keys are the ones of the zone of the name
+        if (knownKeys is null)
+        {
+            // The DS records of a zone are in its parent zone
+            var name = questionType is DnsQueryType.DS && DnssecCanonicalizer.NormalizeName(questionName).Length > 0 ? DnssecCanonicalizer.GetParentName(questionName) : questionName;
+            var zone = await GetEnclosingZoneAsync(name, cancellationToken).ConfigureAwait(false);
+            if (zone.Status is DnssecValidationStatus.Insecure)
+                return ValidationOutcome.Insecure(zone.Issues);
+
+            if (zone.Status is not DnssecValidationStatus.Secure)
+                return ValidationOutcome.From(zone.Status, [.. zone.Issues, issue]);
+
+            if (!records.UnsupportedIterationsZones.Contains(zone.ZoneName))
+                return ValidationOutcome.Bogus(issue);
+        }
+
+        return ValidationOutcome.Insecure(new DnssecValidationIssue(DnssecValidationIssueCode.UnsupportedNsec3Iterations, $"The NSEC3 records use more than {DnssecCanonicalizer.MaxNsec3Iterations} iterations: the zone is treated as unsigned.", questionName, questionType));
     }
 
     /// <summary>
     /// Determines whether a wildcard-expanded answer is accompanied by a proof that the queried name has no exact match
     /// and no closer match than the wildcard that signed it (RFC 4035 section 5.3.4, RFC 5155 section 8.8).
     /// </summary>
-    /// <param name="wildcardSignatures">The wildcard signatures that verified the answer.</param>
-    private async Task<ValidationOutcome> ValidateWildcardDenialAsync(DnsResponseMessage response, DnsRecordRrset answer, IReadOnlyList<DnsRrsigRecord> wildcardSignatures, CancellationToken cancellationToken)
+    /// <param name="wildcardSignature">The wildcard signature that verified the answer.</param>
+    private async Task<ValidationOutcome> ValidateWildcardDenialAsync(DnsResponseMessage response, DnsRecordRrset answer, DnsRrsigRecord wildcardSignature, CancellationToken cancellationToken)
     {
         var questionName = answer.Name;
         var questionType = answer.Type;
-        var nsecRrsets = GroupRrsets(response.Authorities)
-            .Where(rrset => rrset.Type is DnsQueryType.NSEC or DnsQueryType.NSEC3)
-            .ToArray();
+        var nsecRrsets = GetDenialRrsets(response);
         if (nsecRrsets.Length is 0)
         {
             return ValidationOutcome.Bogus(new DnssecValidationIssue(DnssecValidationIssueCode.InvalidDenialProof, "The answer was synthesized from a wildcard but the response carries no NSEC or NSEC3 proving the queried name does not exist.", questionName, questionType));
         }
 
-        // The proof comes from the zone that synthesized the answer, the signer of the wildcard signature. A zone above it
-        // knows nothing of the names below its zone cuts, yet the NSEC record of a delegation covers them in canonical
-        // order, and the NSEC3 chain of the zone covers their hashes.
-        var outcomes = new List<ValidationOutcome>();
-        foreach (var zone in wildcardSignatures.GroupBy(signature => DnssecCanonicalizer.NormalizeName(signature.SignerName), StringComparer.Ordinal))
-        {
-            outcomes.Add(await ValidateWildcardDenialOfZoneAsync(nsecRrsets, questionName, questionType, zone.Key, [.. zone.Select(signature => signature.Labels).Distinct()], cancellationToken).ConfigureAwait(false));
-        }
+        if (GetNsec3LimitIssue(nsecRrsets, questionName, questionType) is { } limitIssue)
+            return ValidationOutcome.Indeterminate(limitIssue);
 
-        return CombineAll(outcomes);
-    }
-
-    /// <summary>Validates the proof of a wildcard answer with the NSEC and NSEC3 records signed by the zone of the wildcard.</summary>
-    /// <param name="wildcardLabels">The Labels fields of the wildcard signatures of the zone that verified the answer.</param>
-    private async Task<ValidationOutcome> ValidateWildcardDenialOfZoneAsync(DnsRecordRrset[] nsecRrsets, string questionName, DnsQueryType questionType, string zoneName, IReadOnlyList<byte> wildcardLabels, CancellationToken cancellationToken)
-    {
         var outcomes = new List<ValidationOutcome>(nsecRrsets.Length);
-        var nsecRecords = new List<DnsNsecRecord>();
-        var nsec3Records = new List<DnsNsec3Record>();
+        var records = new DenialRecords();
 
         foreach (var rrset in nsecRrsets)
         {
-            // Only the RRSIG records of the zone verify the record as one of its own. The other ones do not matter: a
-            // response can add an RRSIG of another zone, which must not reject a record that the zone signed.
-            var signatures = rrset.Signatures.Where(signature => DnssecCanonicalizer.CompareCanonicalNames(signature.SignerName, zoneName) is 0).ToArray();
+            // The proof comes from the zone that synthesized the answer, the signer of the wildcard signature. A zone above
+            // it knows nothing of the names below its zone cuts, yet the NSEC record of a delegation covers them in
+            // canonical order, and the NSEC3 chain of the zone covers their hashes. The RRSIG records of the other zones do
+            // not matter: a response can add one, which must not reject a record that the zone signed.
+            var signatures = rrset.Signatures.Where(signature => DnssecCanonicalizer.CompareCanonicalNames(signature.SignerName, wildcardSignature.SignerName) is 0).ToArray();
             if (signatures.Length is 0)
                 continue;
 
-            var validation = await ValidateRrsetAsync(rrset.Records, signatures, verifiedSignatures: null, cancellationToken).ConfigureAwait(false);
+            var validation = await ValidateRrsetAsync(rrset.Records, signatures, cancellationToken).ConfigureAwait(false);
             outcomes.Add(validation);
-            if (validation.Status is not DnssecValidationStatus.Secure)
-                continue;
-
-            foreach (var record in rrset.Records)
+            if (validation.Status is DnssecValidationStatus.Secure)
             {
-                switch (record)
-                {
-                    case DnsNsecRecord nsec:
-                        nsecRecords.Add(nsec);
-                        break;
-
-                    case DnsNsec3Record nsec3:
-                        nsec3Records.Add(nsec3);
-                        break;
-                }
+                records.Add(rrset.Records);
             }
         }
 
@@ -473,25 +592,33 @@ internal sealed class DnssecValidator
         if (combined.Status is not DnssecValidationStatus.Secure)
             return combined;
 
-        RemoveNsecRecordsAboveZoneCut(nsecRecords, questionName);
-        if (!CoversName(questionName, nsecRecords, nsec3Records, DenialKind.NameOrData))
-        {
-            return ValidationOutcome.Bogus(new DnssecValidationIssue(DnssecValidationIssueCode.InvalidDenialProof, "The answer was synthesized from a wildcard but no NSEC or NSEC3 proves the queried name does not exist.", questionName, questionType));
-        }
+        RemoveNsecRecordsAboveZoneCut(records.NsecRecords, questionName);
 
         // The Labels field of the RRSIG gives the closest encloser of the wildcard that answered. The proof must show that
         // no name exists between it and the queried name: otherwise the signature of a wildcard higher in the tree could
         // be replayed for a name below an existing parent, which the wildcard does not answer.
-        foreach (var labels in wildcardLabels)
+        var closestEncloser = GetAncestorWithLabels(questionName, wildcardSignature.Labels);
+        string message;
+        if (!CoversName(questionName, records.NsecRecords, records.Nsec3Records, DenialKind.NameOrDataWithOptOut))
         {
-            var closestEncloser = GetAncestorWithLabels(questionName, labels);
-            if (!ProvesWildcardClosestEncloser(questionName, closestEncloser, nsecRecords, nsec3Records))
-            {
-                return ValidationOutcome.Bogus(new DnssecValidationIssue(DnssecValidationIssueCode.InvalidDenialProof, "The answer was synthesized from a wildcard but the NSEC or NSEC3 records do not prove that the wildcard of the signature is the one that answers the queried name.", questionName, questionType));
-            }
+            message = "The answer was synthesized from a wildcard but no NSEC or NSEC3 proves the queried name does not exist.";
+        }
+        else if (!ProvesWildcardClosestEncloser(questionName, closestEncloser, records.NsecRecords, records.Nsec3Records, DenialKind.NameOrDataWithOptOut))
+        {
+            message = "The answer was synthesized from a wildcard but the NSEC or NSEC3 records do not prove that the wildcard of the signature is the one that answers the queried name.";
+        }
+        else if (CoversName(questionName, records.NsecRecords, records.Nsec3Records, DenialKind.NameOrData)
+            && ProvesWildcardClosestEncloser(questionName, closestEncloser, records.NsecRecords, records.Nsec3Records, DenialKind.NameOrData))
+        {
+            return ValidationOutcome.Secure();
+        }
+        else
+        {
+            return ValidationOutcome.Insecure(CreateOptOutIssue(questionName, questionType));
         }
 
-        return ValidationOutcome.Secure();
+        var issue = new DnssecValidationIssue(DnssecValidationIssueCode.InvalidDenialProof, message, questionName, questionType);
+        return await GetMissingProofOutcomeAsync(records, questionName, questionType, knownKeys: null, issue, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -499,7 +626,7 @@ internal sealed class DnssecValidator
     /// <paramref name="name"/>: the NSEC that covers the name shows no deeper existing ancestor (RFC 4035 section 5.3.4),
     /// or an NSEC3 covers the next closer name (RFC 5155 section 8.8).
     /// </summary>
-    private static bool ProvesWildcardClosestEncloser(string name, string closestEncloser, List<DnsNsecRecord> nsecRecords, List<DnsNsec3Record> nsec3Records)
+    private bool ProvesWildcardClosestEncloser(string name, string closestEncloser, List<DnsNsecRecord> nsecRecords, List<DnsNsec3Record> nsec3Records, DenialKind denialKind)
     {
         if (nsecRecords.Count > 0)
         {
@@ -509,7 +636,7 @@ internal sealed class DnssecValidator
         }
 
         var nextCloser = GetNextCloserName(name, closestEncloser);
-        return nsec3Records.Any(nsec3 => IsOptOutUsable(nsec3, DenialKind.NameOrData) && Nsec3Covers(nsec3, nextCloser));
+        return nsec3Records.Any(nsec3 => IsOptOutUsable(nsec3, denialKind) && Nsec3Covers(nsec3, nextCloser));
     }
 
     private static string GetAncestorWithLabels(string name, int labels)
@@ -569,7 +696,7 @@ internal sealed class DnssecValidator
         return types.Contains(DnsQueryType.NS) && !types.Contains(DnsQueryType.SOA);
     }
 
-    private ValidationOutcome VerifyRrsetWithKeys(IReadOnlyList<DnsRecord> rrset, IReadOnlyList<DnsRrsigRecord> signatures, IReadOnlyList<DnsDnskeyRecord> keys)
+    private ValidationOutcome VerifyRrsetWithKeys(IReadOnlyList<DnsRecord> rrset, IReadOnlyList<DnsRrsigRecord> signatures, IReadOnlyList<DnsDnskeyRecord> keys, CancellationToken cancellationToken)
     {
         if (rrset.Count is 0)
             return ValidationOutcome.Indeterminate(new DnssecValidationIssue(DnssecValidationIssueCode.MissingRecord, "The RRset is empty."));
@@ -581,7 +708,11 @@ internal sealed class DnssecValidator
         var outcomes = new List<ValidationOutcome>(signatures.Count);
         foreach (var signature in signatures)
         {
-            outcomes.Add(VerifySignature(rrset, signature, keys));
+            var outcome = VerifySignature(rrset, signature, keys, cancellationToken);
+            if (outcome.Status is DnssecValidationStatus.Secure)
+                return outcome;
+
+            outcomes.Add(outcome);
         }
 
         return CombineAny(outcomes);
@@ -607,7 +738,7 @@ internal sealed class DnssecValidator
         return null;
     }
 
-    private ValidationOutcome VerifySignature(IReadOnlyList<DnsRecord> rrset, DnsRrsigRecord signature, IReadOnlyList<DnsDnskeyRecord> keys)
+    private ValidationOutcome VerifySignature(IReadOnlyList<DnsRecord> rrset, DnsRrsigRecord signature, IReadOnlyList<DnsDnskeyRecord> keys, CancellationToken cancellationToken)
     {
         var record = rrset[0];
         var now = unchecked((uint)_timeProvider.GetUtcNow().ToUnixTimeSeconds());
@@ -633,7 +764,7 @@ internal sealed class DnssecValidator
         }
 
         var candidateKeys = keys
-            .Where(key => IsDnskeyUsableForZoneSigning(key) && key.Algorithm == signature.Algorithm && DnssecCanonicalizer.ComputeKeyTag(key) == signature.KeyTag)
+            .Where(key => IsDnskeyUsableForZoneSigning(key) && key.Algorithm == signature.Algorithm && GetKeyTag(key) == signature.KeyTag)
             .ToArray();
         if (candidateKeys.Length is 0)
         {
@@ -641,12 +772,27 @@ internal sealed class DnssecValidator
         }
 
         var signedData = DnssecCanonicalizer.GetSignedData(rrset, signature);
-        foreach (var key in candidateKeys)
+        for (var i = 0; i < candidateKeys.Length; i++)
         {
+            if (i >= MaxKeysPerSignature)
+                return ValidationOutcome.Indeterminate(new DnssecValidationIssue(DnssecValidationIssueCode.ValidationLimitExceeded, $"More than {MaxKeysPerSignature} DNSKEY records have the key tag and the algorithm of the RRSIG.", record.Name, record.RecordType));
+
+            if (_signatureChecks >= MaxSignatureChecks || _failedSignatureChecks >= MaxFailedSignatureChecks)
+                return ValidationOutcome.Indeterminate(new DnssecValidationIssue(DnssecValidationIssueCode.ValidationLimitExceeded, $"The validation checked {_signatureChecks} signatures, and {_failedSignatureChecks} of the checks failed: it stops at {MaxSignatureChecks} checks or {MaxFailedSignatureChecks} failures.", record.Name, record.RecordType));
+
+            // The checks do not wait for anything, so nothing else would observe the timeout of the query
+            cancellationToken.ThrowIfCancellationRequested();
+
+            _signatureChecks++;
+            var key = candidateKeys[i];
             var verification = DnssecCrypto.VerifySignature(key, signedData, signature.Signature);
             if (verification is DnssecSignatureVerificationStatus.Valid)
-                return ValidationOutcome.Secure();
+            {
+                LimitTimeToLive(rrset, signature, now);
+                return ValidationOutcome.Secure(signature);
+            }
 
+            _failedSignatureChecks++;
             if (verification is DnssecSignatureVerificationStatus.UnsupportedAlgorithm)
             {
                 return ValidationOutcome.Indeterminate(new DnssecValidationIssue(DnssecValidationIssueCode.UnsupportedAlgorithm, $"DNSSEC algorithm {key.Algorithm} is not supported.", record.Name, record.RecordType));
@@ -654,6 +800,42 @@ internal sealed class DnssecValidator
         }
 
         return ValidationOutcome.Bogus(new DnssecValidationIssue(DnssecValidationIssueCode.SignatureVerificationFailed, "No RRSIG signature could be verified with the matching DNSKEY.", record.Name, record.RecordType));
+    }
+
+    /// <summary>
+    /// RFC 4035 section 5.3.3: the signature does not protect the TTL of the records, only the original TTL and the
+    /// expiration it carries, so the TTL of a validated RRset and of its RRSIG is lowered to what they allow.
+    /// </summary>
+    private static void LimitTimeToLive(IReadOnlyList<DnsRecord> rrset, DnsRrsigRecord signature, uint now)
+    {
+        var timeToLive = Math.Min(signature.TimeToLive, signature.OriginalTtl);
+        timeToLive = Math.Min(timeToLive, unchecked(signature.SignatureExpiration - now));
+        foreach (var record in rrset)
+        {
+            timeToLive = Math.Min(timeToLive, record.TimeToLive);
+        }
+
+        LimitTimeToLive(rrset, timeToLive);
+        signature.TimeToLive = timeToLive;
+    }
+
+    private static void LimitTimeToLive(IReadOnlyList<DnsRecord> records, uint maxTimeToLive)
+    {
+        foreach (var record in records)
+        {
+            record.TimeToLive = Math.Min(record.TimeToLive, maxTimeToLive);
+        }
+    }
+
+    private ushort GetKeyTag(DnsDnskeyRecord key)
+    {
+        if (!_keyTags.TryGetValue(key, out var keyTag))
+        {
+            keyTag = DnssecCanonicalizer.ComputeKeyTag(key);
+            _keyTags.Add(key, keyTag);
+        }
+
+        return keyTag;
     }
 
     /// <summary>Serial-number comparison (RFC 1982): true when <paramref name="left"/> precedes <paramref name="right"/>.</summary>
@@ -712,13 +894,18 @@ internal sealed class DnssecValidator
     }
 
     /// <summary>Proves that the name exists but carries no record of the queried type (RFC 4035 section 5.4, RFC 5155 section 8.5/8.6).</summary>
-    private static bool ProvesNoData(string questionName, DnsQueryType questionType, IReadOnlyList<DnsNsecRecord> nsecRecords, IReadOnlyList<DnsNsec3Record> nsec3Records, DenialKind denialKind)
+    private bool ProvesNoData(string questionName, DnsQueryType questionType, IReadOnlyList<DnsNsecRecord> nsecRecords, IReadOnlyList<DnsNsec3Record> nsec3Records, DenialKind denialKind)
     {
         foreach (var nsec in nsecRecords)
         {
             if (DnssecCanonicalizer.CompareCanonicalNames(nsec.Name, questionName) is 0)
                 return ProvesTypeAbsent(nsec.TypeBitMaps, questionType);
         }
+
+        // RFC 4592 section 2.2.2: an empty non-terminal exists, but has no record, so no NSEC record has its name. The record
+        // that covers it proves that it exists when the next name is below it.
+        if (nsecRecords.Any(nsec => DnssecCanonicalizer.NsecCovers(nsec.Name, nsec.NextDomainName, questionName) && DnssecCanonicalizer.IsAncestorOrEqual(questionName, nsec.NextDomainName)))
+            return true;
 
         foreach (var nsec3 in nsec3Records)
         {
@@ -740,7 +927,7 @@ internal sealed class DnssecValidator
     /// Proves a NODATA answered by a wildcard: the name does not exist, and the wildcard at its closest encloser, which
     /// would answer it, has no record of the type (RFC 4035 section 3.1.3.4, RFC 5155 section 8.7).
     /// </summary>
-    private static bool ProvesWildcardNoData(string questionName, DnsQueryType questionType, IReadOnlyList<DnsNsecRecord> nsecRecords, IReadOnlyList<DnsNsec3Record> nsec3Records, DenialKind denialKind)
+    private bool ProvesWildcardNoData(string questionName, DnsQueryType questionType, IReadOnlyList<DnsNsecRecord> nsecRecords, IReadOnlyList<DnsNsec3Record> nsec3Records, DenialKind denialKind)
     {
         var closestEncloser = GetClosestEncloser(questionName, nsecRecords, nsec3Records);
         if (closestEncloser is null)
@@ -779,7 +966,7 @@ internal sealed class DnssecValidator
     /// section 8.4), the proof covers the next closer name of the closest encloser, not only the queried name: a covered
     /// queried name below an existing name the proof omits would let a wildcard of that name answer it.
     /// </summary>
-    private static bool ProvesNameError(string questionName, IReadOnlyList<DnsNsecRecord> nsecRecords, IReadOnlyList<DnsNsec3Record> nsec3Records, DenialKind denialKind)
+    private bool ProvesNameError(string questionName, IReadOnlyList<DnsNsecRecord> nsecRecords, IReadOnlyList<DnsNsec3Record> nsec3Records, DenialKind denialKind)
     {
         var closestEncloser = GetClosestEncloser(questionName, nsecRecords, nsec3Records);
         if (closestEncloser is null)
@@ -795,7 +982,7 @@ internal sealed class DnssecValidator
     }
 
     /// <summary>Determines whether some NSEC/NSEC3 proves the name does not exist (its hash or canonical position falls inside a gap).</summary>
-    private static bool CoversName(string name, IReadOnlyList<DnsNsecRecord> nsecRecords, IReadOnlyList<DnsNsec3Record> nsec3Records, DenialKind denialKind)
+    private bool CoversName(string name, IReadOnlyList<DnsNsecRecord> nsecRecords, IReadOnlyList<DnsNsec3Record> nsec3Records, DenialKind denialKind)
     {
         foreach (var nsec in nsecRecords)
         {
@@ -824,7 +1011,7 @@ internal sealed class DnssecValidator
     /// shares with the queried name is an existing ancestor. Deriving it this way rather than demanding an exact owner
     /// match is what makes minimally-covering NSEC zones (RFC 4470) validate.
     /// </remarks>
-    private static string? GetClosestEncloser(string questionName, IReadOnlyList<DnsNsecRecord> nsecRecords, IReadOnlyList<DnsNsec3Record> nsec3Records)
+    private string? GetClosestEncloser(string questionName, IReadOnlyList<DnsNsecRecord> nsecRecords, IReadOnlyList<DnsNsec3Record> nsec3Records)
     {
         string? closest = null;
 
@@ -852,7 +1039,7 @@ internal sealed class DnssecValidator
     /// RFC 5155 section 8.3: the closest encloser is the deepest proper ancestor whose hash matches an NSEC3 owner. There is
     /// none when the record of that ancestor is a delegation or a DNAME: the zone proves nothing about the names below it.
     /// </summary>
-    private static string? GetNsec3ClosestEncloser(string name, IReadOnlyList<DnsNsec3Record> nsec3Records)
+    private string? GetNsec3ClosestEncloser(string name, IReadOnlyList<DnsNsec3Record> nsec3Records)
     {
         if (nsec3Records.Count is 0)
             return null;
@@ -876,7 +1063,7 @@ internal sealed class DnssecValidator
     /// it (RFC 6840 section 4.1).
     /// </summary>
     /// <returns><see langword="null"/> when no record matches the name.</returns>
-    private static bool? MatchesClosestEncloser(string name, IReadOnlyList<DnsNsec3Record> nsec3Records)
+    private bool? MatchesClosestEncloser(string name, IReadOnlyList<DnsNsec3Record> nsec3Records)
     {
         bool? result = null;
         foreach (var nsec3 in nsec3Records)
@@ -913,7 +1100,7 @@ internal sealed class DnssecValidator
     /// apex (the proof would then come from the child zone) nor DS. Without a record for the name, only an opt-out NSEC3
     /// covering the next closer name of a proven closest encloser leaves room for an unsigned delegation.
     /// </remarks>
-    private static bool ProvesInsecureDelegation(string name, bool isNameError, IReadOnlyList<DnsNsecRecord> nsecRecords, IReadOnlyList<DnsNsec3Record> nsec3Records)
+    private bool ProvesInsecureDelegation(string name, bool isNameError, IReadOnlyList<DnsNsecRecord> nsecRecords, IReadOnlyList<DnsNsec3Record> nsec3Records)
     {
         // A name that does not exist is not a zone cut
         if (isNameError)
@@ -952,33 +1139,51 @@ internal sealed class DnssecValidator
         return DnssecCanonicalizer.CountLabels(right) > DnssecCanonicalizer.CountLabels(left) ? right : left;
     }
 
-    private static bool Nsec3Matches(DnsNsec3Record record, string name)
+    private bool Nsec3Matches(DnsNsec3Record record, string name)
     {
         var ownerHash = GetNsec3OwnerHash(record);
         if (ownerHash.Length is 0)
             return false;
 
-        var hash = DnssecCanonicalizer.ComputeNsec3Hash(name, record);
+        var hash = GetNsec3Hash(name, record);
         return hash.Length > 0 && ownerHash.AsSpan().SequenceEqual(hash);
     }
 
-    private static bool Nsec3Covers(DnsNsec3Record record, string name)
+    private bool Nsec3Covers(DnsNsec3Record record, string name)
     {
         var ownerHash = GetNsec3OwnerHash(record);
         if (ownerHash.Length is 0)
             return false;
 
-        var hash = DnssecCanonicalizer.ComputeNsec3Hash(name, record);
+        var hash = GetNsec3Hash(name, record);
         return hash.Length > 0 && DnssecCanonicalizer.Nsec3Covers(ownerHash, record.NextHashedOwnerName, hash);
     }
 
     /// <summary>
+    /// Returns the hash of a name with the parameters of an NSEC3 record. The records of a zone have the same parameters, so
+    /// each name is hashed once whatever the number of records.
+    /// </summary>
+    private byte[] GetNsec3Hash(string name, DnsNsec3Record record)
+    {
+        var key = new Nsec3HashKey(DnssecCanonicalizer.NormalizeName(name), record.HashAlgorithm, record.Iterations, Convert.ToHexString(record.Salt));
+        if (!_nsec3Hashes.TryGetValue(key, out var hash))
+        {
+            hash = DnssecCanonicalizer.ComputeNsec3Hash(name, record);
+            _nsec3Hashes.Add(key, hash);
+        }
+
+        return hash;
+    }
+
+    /// <summary>
     /// RFC 5155 section 6: an NSEC3 with the Opt-Out flag set only proves that no *signed delegation* exists in its
-    /// span. Unsigned names may exist there, so it can never prove that a name does not exist.
+    /// span. An unsigned delegation may exist there, so it does not prove that a name does not exist. The proof is still
+    /// valid (section 8.4), but its result is not authenticated (section 9.2): the zones with many unsigned delegations,
+    /// such as .com, use this flag in all their records.
     /// </summary>
     private static bool IsOptOutUsable(DnsNsec3Record record, DenialKind denialKind)
     {
-        return !IsOptOut(record) || denialKind is DenialKind.Delegation;
+        return !IsOptOut(record) || denialKind is not DenialKind.NameOrData;
     }
 
     private static bool IsOptOut(DnsNsec3Record record)
@@ -1000,7 +1205,7 @@ internal sealed class DnssecValidator
     private static AnswerChain SelectAnswerChain(IReadOnlyList<DnsRecordRrset> rrsets, DnsQuestion question)
     {
         var selected = new List<DnsRecordRrset>();
-        var synthesizedCnames = new List<DnsRecordRrset>();
+        var synthesizedCnames = new List<SynthesizedCname>();
         var target = DnssecCanonicalizer.NormalizeName(question.Name);
         var visited = new HashSet<string>(StringComparer.Ordinal);
         var candidates = rrsets.Where(rrset => rrset.RecordClass == question.QueryClass).ToArray();
@@ -1033,12 +1238,12 @@ internal sealed class DnssecValidator
                 selected.Add(dname);
             }
 
-            if (synthesizedTarget is not null && (cname is null || (cnameTarget is not null && DnssecCanonicalizer.CompareCanonicalNames(cnameTarget, synthesizedTarget) is 0)))
+            if (dname is not null && synthesizedTarget is not null && (cname is null || (cnameTarget is not null && DnssecCanonicalizer.CompareCanonicalNames(cnameTarget, synthesizedTarget) is 0)))
             {
                 if (cname is not null)
                 {
                     selected.Add(cname);
-                    synthesizedCnames.Add(cname);
+                    synthesizedCnames.Add(new(cname, dname));
                 }
 
                 target = synthesizedTarget;
@@ -1094,20 +1299,12 @@ internal sealed class DnssecValidator
         return DnssecCanonicalizer.GetWireLength(result) > DnsName.MaxLength ? null : result;
     }
 
-    /// <summary>
-    /// Returns the signatures that verified an RRset as synthesized from a wildcard: the ones that cover fewer labels than
-    /// the owner name has (RFC 4035 section 5.3.4). Empty when no wildcard signature verified the RRset.
-    /// </summary>
-    private static DnsRrsigRecord[] GetWildcardSignatures(string ownerName, IReadOnlyList<DnsRrsigRecord> verifiedSignatures)
-    {
-        var ownerLabels = DnssecCanonicalizer.CountLabels(ownerName);
-        return verifiedSignatures
-            .Where(signature => signature.Labels < ownerLabels)
-            .ToArray();
-    }
-
     private static IEnumerable<DnsRecordRrset> GroupRrsets(IReadOnlyList<DnsRecord> records)
     {
+        var signatures = records
+            .OfType<DnsRrsigRecord>()
+            .ToLookup(signature => new RrsetKey(DnssecCanonicalizer.NormalizeName(signature.Name), signature.TypeCovered, signature.RecordClass));
+
         return records
             .Where(record => record is not DnsRrsigRecord and not DnsOptRecord)
             .GroupBy(record => new RrsetKey(DnssecCanonicalizer.NormalizeName(record.Name), record.RecordType, record.RecordClass))
@@ -1116,7 +1313,7 @@ internal sealed class DnssecValidator
                 group.Key.Type,
                 group.Key.RecordClass,
                 group.ToArray(),
-                GetSignatures(records, group.Key.Name, group.Key.Type).Where(signature => signature.RecordClass == group.Key.RecordClass).ToArray()));
+                signatures[group.Key].ToArray()));
     }
 
     private static IEnumerable<T> GetRecords<T>(IReadOnlyList<DnsRecord> records, string name)
@@ -1134,36 +1331,40 @@ internal sealed class DnssecValidator
             .Where(record => record.TypeCovered == type && DnssecCanonicalizer.NormalizeName(record.Name) == normalizedName);
     }
 
-    private static bool IsTrustAnchorMatch(DnssecTrustAnchor anchor, string ownerName, DnsDnskeyRecord key)
+    private bool IsTrustAnchorMatch(DnssecTrustAnchor anchor, string ownerName, DnsDnskeyRecord key)
     {
         return IsDnskeyUsableForZoneSigning(key)
-            && DnssecCanonicalizer.NormalizeName(anchor.Name) == DnssecCanonicalizer.NormalizeName(ownerName)
-            && anchor.KeyTag == DnssecCanonicalizer.ComputeKeyTag(key)
+            && anchor.KeyTag == GetKeyTag(key)
             && anchor.Algorithm == key.Algorithm
             && DnssecCanonicalizer.IsSupportedDigest(anchor.DigestType)
             && DnssecCanonicalizer.ComputeDigest(ownerName, key, anchor.DigestType).AsSpan().SequenceEqual(anchor.Digest.Span);
     }
 
-    private static bool IsDsMatch(string ownerName, DnsDnskeyRecord key, IReadOnlyList<DnsDsRecord> dsRecords, List<DnssecValidationIssue> issues)
+    /// <summary>
+    /// Returns the DS records that can authenticate a key. The ones with an unsupported algorithm or digest type are
+    /// disregarded (RFC 6840 section 5.2), and the SHA-1 digests too when there is a stronger one (RFC 4509 section 3), so
+    /// that they cannot be used to get around it.
+    /// </summary>
+    private static DnsDsRecord[] GetUsableDsRecords(DnsDsRecord[] dsRecords)
+    {
+        const byte Sha1DigestType = 1;
+
+        var supported = dsRecords.Where(ds => DnssecCrypto.IsSupportedAlgorithm(ds.Algorithm) && DnssecCanonicalizer.IsSupportedDigest(ds.DigestType)).ToArray();
+        var stronger = supported.Where(ds => ds.DigestType is not Sha1DigestType).ToArray();
+        return stronger.Length > 0 ? stronger : supported;
+    }
+
+    private bool IsDsMatch(string ownerName, DnsDnskeyRecord key, DnsDsRecord[] dsRecords)
     {
         if (!IsDnskeyUsableForZoneSigning(key))
             return false;
 
-        foreach (var ds in dsRecords)
+        // The digest of the key is computed once for each type, whatever the number of DS records with its tag
+        foreach (var group in dsRecords.Where(ds => ds.KeyTag == GetKeyTag(key) && ds.Algorithm == key.Algorithm).GroupBy(ds => ds.DigestType))
         {
-            if (ds.KeyTag != DnssecCanonicalizer.ComputeKeyTag(key) || ds.Algorithm != key.Algorithm)
-                continue;
-
-            if (!DnssecCanonicalizer.IsSupportedDigest(ds.DigestType))
-            {
-                issues.Add(new DnssecValidationIssue(DnssecValidationIssueCode.UnsupportedDigest, $"DS digest type {ds.DigestType} is not supported.", ownerName, DnsQueryType.DS));
-                continue;
-            }
-
-            if (DnssecCanonicalizer.ComputeDigest(ownerName, key, ds.DigestType).AsSpan().SequenceEqual(ds.Digest))
+            var digest = DnssecCanonicalizer.ComputeDigest(ownerName, key, group.Key);
+            if (group.Any(ds => digest.AsSpan().SequenceEqual(ds.Digest)))
                 return true;
-
-            issues.Add(new DnssecValidationIssue(DnssecValidationIssueCode.DigestMismatch, "The DS digest does not match the DNSKEY.", ownerName, DnsQueryType.DNSKEY));
         }
 
         return false;
@@ -1233,83 +1434,102 @@ internal sealed class DnssecValidator
 
     private readonly record struct RrsetKey(string Name, DnsQueryType Type, DnsQueryClass RecordClass);
 
+    private readonly record struct Nsec3HashKey(string Name, byte Algorithm, ushort Iterations, string Salt);
+
     private sealed record DnsRecordRrset(string Name, DnsQueryType Type, DnsQueryClass RecordClass, IReadOnlyList<DnsRecord> Records, IReadOnlyList<DnsRrsigRecord> Signatures);
 
     /// <summary>
     /// The RRsets on the path from the question name to its answer, the CNAMEs among them that are synthesized from a
     /// DNAME, and the last name of that path.
     /// </summary>
-    private sealed record AnswerChain(IReadOnlyList<DnsRecordRrset> Rrsets, IReadOnlyList<DnsRecordRrset> SynthesizedCnames, string Target, bool IsAnswered, bool IsTooLong);
+    private sealed record AnswerChain(IReadOnlyList<DnsRecordRrset> Rrsets, IReadOnlyList<SynthesizedCname> SynthesizedCnames, string Target, bool IsAnswered, bool IsTooLong);
 
-    /// <summary>The outcome of a denial of existence, and the validated NSEC and NSEC3 records when it is Secure.</summary>
-    private sealed class DenialProof
+    /// <summary>A CNAME that a server synthesized from a DNAME.</summary>
+    private sealed record SynthesizedCname(DnsRecordRrset Cname, DnsRecordRrset Dname);
+
+    /// <summary>The outcome of a denial of existence, and the validated records it rests on.</summary>
+    private sealed record DenialProof(ValidationOutcome Outcome, DenialRecords Records)
     {
         public DenialProof(ValidationOutcome outcome)
-            : this(outcome, [], [])
+            : this(outcome, new DenialRecords())
         {
         }
-
-        public DenialProof(ValidationOutcome outcome, IReadOnlyList<DnsNsecRecord> nsecRecords, IReadOnlyList<DnsNsec3Record> nsec3Records)
-        {
-            Outcome = outcome;
-            NsecRecords = nsecRecords;
-            Nsec3Records = nsec3Records;
-        }
-
-        public ValidationOutcome Outcome { get; }
-
-        public IReadOnlyList<DnsNsecRecord> NsecRecords { get; }
-
-        public IReadOnlyList<DnsNsec3Record> Nsec3Records { get; }
     }
 
-    private sealed class KeyValidationResult
+    /// <summary>The NSEC and NSEC3 records of a response whose signature is valid, without the NSEC3 records to ignore.</summary>
+    private sealed class DenialRecords
     {
-        private KeyValidationResult(DnssecValidationStatus status, IReadOnlyList<DnssecValidationIssue> issues, IReadOnlyList<DnsDnskeyRecord> keys, string zoneName = "")
+        private uint? _timeToLive;
+
+        public List<DnsNsecRecord> NsecRecords { get; } = [];
+
+        public List<DnsNsec3Record> Nsec3Records { get; } = [];
+
+        /// <summary>Gets the normalized names of the zones whose NSEC3 records were ignored because they need too many iterations.</summary>
+        public HashSet<string> UnsupportedIterationsZones { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>Gets the lowest TTL of the records, the ignored ones included, or 0 when there are none.</summary>
+        public uint TimeToLive => _timeToLive ?? 0;
+
+        public void Add(IReadOnlyList<DnsRecord> records)
         {
-            Status = status;
-            Issues = issues;
-            Keys = keys;
-            ZoneName = zoneName;
+            foreach (var record in records)
+            {
+                _timeToLive = Math.Min(_timeToLive ?? uint.MaxValue, record.TimeToLive);
+                switch (record)
+                {
+                    case DnsNsecRecord nsec:
+                        NsecRecords.Add(nsec);
+                        break;
+
+                    // RFC 5155 sections 8.1 and 8.2: the records with an unknown hash algorithm or with a flag other than
+                    // Opt-Out must be ignored
+                    case DnsNsec3Record { HashAlgorithm: not 1 } or DnsNsec3Record { Flags: > 1 }:
+                        break;
+
+                    case DnsNsec3Record { Iterations: > DnssecCanonicalizer.MaxNsec3Iterations }:
+                        UnsupportedIterationsZones.Add(DnssecCanonicalizer.GetParentName(DnssecCanonicalizer.NormalizeName(record.Name)));
+                        break;
+
+                    // RFC 5155 section 8.2: the records of a zone must have the same parameters. Otherwise, each record
+                    // would need its own hash of each name.
+                    case DnsNsec3Record nsec3 when !Nsec3Records.Exists(other => IsSameZone(other, nsec3) && !HasSameParameters(other, nsec3)):
+                        Nsec3Records.Add(nsec3);
+                        break;
+                }
+            }
         }
 
-        public DnssecValidationStatus Status { get; }
+        private static bool IsSameZone(DnsNsec3Record left, DnsNsec3Record right)
+        {
+            return DnssecCanonicalizer.GetParentName(left.Name) == DnssecCanonicalizer.GetParentName(right.Name);
+        }
 
-        /// <summary>Gets the normalized name of the apex of the zone whose keys these are, when the status is Secure.</summary>
-        public string ZoneName { get; }
-
-        public IReadOnlyList<DnssecValidationIssue> Issues { get; }
-
-        public IReadOnlyList<DnsDnskeyRecord> Keys { get; }
-
-        public static KeyValidationResult Secure(string zoneName, IReadOnlyList<DnsDnskeyRecord> keys) => new(DnssecValidationStatus.Secure, [], keys, zoneName);
-
-        public static KeyValidationResult Insecure(params DnssecValidationIssue[] issues) => new(DnssecValidationStatus.Insecure, issues, []);
-
-        public static KeyValidationResult Insecure(IReadOnlyList<DnssecValidationIssue> issues) => new(DnssecValidationStatus.Insecure, issues, []);
-
-        public static KeyValidationResult Bogus(params DnssecValidationIssue[] issues) => new(DnssecValidationStatus.Bogus, issues, []);
-
-        public static KeyValidationResult Bogus(IReadOnlyList<DnssecValidationIssue> issues) => new(DnssecValidationStatus.Bogus, issues, []);
-
-        public static KeyValidationResult Indeterminate(params DnssecValidationIssue[] issues) => new(DnssecValidationStatus.Indeterminate, issues, []);
-
-        public static KeyValidationResult From(DnssecValidationStatus status, IReadOnlyList<DnssecValidationIssue> issues) => new(status, issues, []);
+        private static bool HasSameParameters(DnsNsec3Record left, DnsNsec3Record right)
+        {
+            return left.HashAlgorithm == right.HashAlgorithm
+                && left.Iterations == right.Iterations
+                && left.Salt.AsSpan().SequenceEqual(right.Salt);
+        }
     }
 
     private sealed class ValidationOutcome
     {
-        private ValidationOutcome(DnssecValidationStatus status, IReadOnlyList<DnssecValidationIssue> issues)
+        private ValidationOutcome(DnssecValidationStatus status, IReadOnlyList<DnssecValidationIssue> issues, DnsRrsigRecord? verifiedSignature = null)
         {
             Status = status;
             Issues = issues;
+            VerifiedSignature = verifiedSignature;
         }
 
         public DnssecValidationStatus Status { get; }
 
         public IReadOnlyList<DnssecValidationIssue> Issues { get; }
 
-        public static ValidationOutcome Secure() => new(DnssecValidationStatus.Secure, []);
+        /// <summary>Gets the signature that verified the RRset, when the outcome is the one of an RRset and it is Secure.</summary>
+        public DnsRrsigRecord? VerifiedSignature { get; }
+
+        public static ValidationOutcome Secure(DnsRrsigRecord? verifiedSignature = null) => new(DnssecValidationStatus.Secure, [], verifiedSignature);
 
         public static ValidationOutcome Insecure(params DnssecValidationIssue[] issues) => new(DnssecValidationStatus.Insecure, issues);
 

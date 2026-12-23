@@ -1,10 +1,14 @@
 using TestUtilities;
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Quic;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using Meziantou.Extensions.Logging.InMemory;
 using Meziantou.Framework.DnsServer.Handler;
 using Meziantou.Framework.DnsServer.Hosting;
 using Meziantou.Framework.DnsServer.Protocol;
@@ -15,6 +19,7 @@ using Microsoft.AspNetCore.Hosting;
 using Meziantou.Framework.DnsServer.Listeners;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using ClientDns = Meziantou.Framework.DnsClient;
 using DnsResponseCode = Meziantou.Framework.DnsServer.Protocol.DnsResponseCode;
@@ -1501,7 +1506,9 @@ public sealed class DnsServerIntegrationTests
         await using var app = builder.Build();
         app.MapDnsHandler((context, ct) => ValueTask.FromResult(context.CreateResponse()));
 
-        await Assert.ThrowsAsync<SocketException>(() => app.StartAsync(XunitCancellationToken));
+        var exception = await Assert.ThrowsAsync<SocketException>(() => app.StartAsync(XunitCancellationToken));
+        Assert.Contains($"UDP listener to 127.0.0.1:{port}: ", exception.Message);
+        Assert.Contains(exception.SocketErrorCode, [SocketError.AddressAlreadyInUse, SocketError.AccessDenied]);
         Assert.False(app.Lifetime.ApplicationStopping.IsCancellationRequested);
     }
 
@@ -1675,6 +1682,755 @@ public sealed class DnsServerIntegrationTests
             // The startup failure has to be the one the service reported, not a collection-modified
             // race inside the listener.
             Assert.IsType<InvalidTimeZoneException>(exception);
+        }
+    }
+
+    [Fact]
+    public async Task RequestProcessor_CreateResponse_CopiesTheFlagsOfTheQuery()
+    {
+        var holder = new DnsRequestDelegateHolder();
+        holder.SetHandler((context, cancellationToken) => ValueTask.FromResult(context.CreateResponse()));
+        var processor = new DnsRequestProcessor(holder, new DnsServerOptions(), NullLogger<DnsRequestProcessor>.Instance);
+
+        foreach (var flag in new[] { false, true })
+        {
+            var query = new DnsMessage { Id = 1, RecursionDesired = flag, CheckingDisabled = flag, AuthenticatedData = true, EdnsOptions = new DnsEdnsOptions { DnssecOk = flag } };
+            query.Questions.Add(new DnsQuestion("example.com", DnsQueryType.A));
+
+            var responseBytes = await processor.ProcessAsync(DnsMessageEncoder.EncodeResponse(query), DnsServerProtocol.Udp, new IPEndPoint(IPAddress.Loopback, 5353), 512, XunitCancellationToken);
+
+            Assert.NotNull(responseBytes);
+            var response = DnsMessageEncoder.DecodeQuery(responseBytes);
+            Assert.Equal(flag, response.RecursionDesired);
+            Assert.Equal(flag, response.CheckingDisabled);
+            Assert.Equal(flag, response.EdnsOptions?.DnssecOk);
+            Assert.False(response.AuthenticatedData);
+        }
+    }
+
+    [Fact]
+    public async Task RequestProcessor_QueryWithSeveralOptRecords_ReturnsFormatError()
+    {
+        var processor = new DnsRequestProcessor(new DnsRequestDelegateHolder(), new DnsServerOptions(), NullLogger<DnsRequestProcessor>.Instance);
+
+        var responseBytes = await processor.ProcessAsync(CreateQueryWithTwoOptRecords(), DnsServerProtocol.Udp, new IPEndPoint(IPAddress.Loopback, 5353), 512, XunitCancellationToken);
+
+        Assert.NotNull(responseBytes);
+        var response = DnsMessageEncoder.DecodeQuery(responseBytes);
+        Assert.Equal(1234, response.Id);
+        Assert.Equal(DnsResponseCode.FormError, response.ResponseCode);
+    }
+
+    [Fact]
+    public async Task DoH_QueryWithSeveralOptRecords_ReturnsBadRequest()
+    {
+        await using var app = await StartDohServerAsync();
+        using var httpClient = new HttpClient();
+        using var content = new ByteArrayContent(CreateQueryWithTwoOptRecords());
+        content.Headers.ContentType = new("application/dns-message");
+
+        using var response = await httpClient.PostAsync(app.Urls.First() + "/dns-query", content, XunitCancellationToken);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    private static byte[] CreateQueryWithTwoOptRecords()
+    {
+        // The payload sizes are 1232 and 4096
+        byte[] query = [.. CreateQueryBytes("example.com", DnsQueryType.A), 0, 0, 41, 0x04, 0xD0, 0, 0, 0, 0, 0, 0, 0, 0, 41, 0x10, 0x00, 0, 0, 0, 0, 0, 0];
+        query[11] = 2; // ARCOUNT
+        return query;
+    }
+
+    [Fact]
+    public void Options_InvalidValues_Throw()
+    {
+        var options = new DnsServerOptions();
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxConcurrentQueriesPerConnection = 0);
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxConcurrentQueriesPerConnection = -1);
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxConcurrentUdpQueries = 0);
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxConcurrentQuicConnections = 0);
+        foreach (var value in new[] { TimeSpan.Zero, TimeSpan.FromSeconds(-1), TimeSpan.MaxValue })
+        {
+            Assert.Equal("value", Assert.Throws<ArgumentOutOfRangeException>(() => options.TcpIdleTimeout = value).ParamName);
+            Assert.Equal("value", Assert.Throws<ArgumentOutOfRangeException>(() => options.QuicIdleTimeout = value).ParamName);
+        }
+
+        options.TcpIdleTimeout = Timeout.InfiniteTimeSpan;
+        options.QuicIdleTimeout = Timeout.InfiniteTimeSpan;
+        Assert.Equal(Timeout.InfiniteTimeSpan, options.TcpIdleTimeout);
+        Assert.Equal(Timeout.InfiniteTimeSpan, options.QuicIdleTimeout);
+    }
+
+    [Fact]
+    public async Task Udp_QueriesAboveTheConcurrencyLimit_AreDropped()
+    {
+        const int Limit = 3;
+        var port = 0;
+        var activeHandlers = 0;
+        var maxActiveHandlers = 0;
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var loggerProvider = new InMemoryLoggerProvider();
+        await using var app = await StartServerAsync(() =>
+        {
+            port = GetAvailableUdpPort();
+            return CreateServer(
+                options =>
+                {
+                    options.MaxConcurrentUdpQueries = Limit;
+                    options.AddUdpListener(port, IPAddress.Loopback);
+                },
+                async (context, cancellationToken) =>
+                {
+                    var active = Interlocked.Increment(ref activeHandlers);
+                    InterlockedMax(ref maxActiveHandlers, active);
+                    await release.Task.WaitAsync(cancellationToken);
+                    Interlocked.Decrement(ref activeHandlers);
+                    return context.CreateResponse();
+                },
+                loggerProvider);
+        });
+
+        using var client = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        for (var i = 0; i < 20; i++)
+        {
+            await client.SendAsync(CreateQueryBytes("example.com", DnsQueryType.A), new IPEndPoint(IPAddress.Loopback, port), XunitCancellationToken);
+        }
+
+        await WaitUntilAsync(() => loggerProvider.Logs.Warnings.Any());
+        await WaitUntilAsync(() => Volatile.Read(ref activeHandlers) is Limit);
+        Assert.Contains("queries were dropped", Assert.Single(loggerProvider.Logs.Warnings).Message);
+
+        release.SetResult();
+        for (var i = 0; i < Limit; i++)
+        {
+            await client.ReceiveAsync(XunitCancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(10), XunitCancellationToken);
+        }
+
+        // The slots are free again. The last ones can be released just after their response is received.
+        await WaitUntilAsync(async () => await SendUdpQueryAsync(port, CreateQueryBytes("example.com", DnsQueryType.A), TimeSpan.FromSeconds(1)) is not null);
+        Assert.Equal(Limit, maxActiveHandlers);
+        await app.StopAsync(XunitCancellationToken);
+    }
+
+    /// <summary>
+    /// The operating system answers a client bound to the loopback address from the loopback address, whatever the address
+    /// the client sent its query to, unless the server chooses the source address of its response.
+    /// </summary>
+    [Theory]
+    [InlineData(AddressFamily.InterNetwork)]
+    [InlineData(AddressFamily.InterNetworkV6)]
+    public async Task Udp_WildcardAddress_AnswersFromTheAddressOfTheQuery(AddressFamily addressFamily)
+    {
+        QuicTestHelpers.SkipIfServerTriggersFirewallPrompt();
+
+        var isIPv6 = addressFamily is AddressFamily.InterNetworkV6;
+        var loopback = isIPv6 ? IPAddress.IPv6Loopback : IPAddress.Loopback;
+
+        var testedAddressCount = 0;
+        foreach (var address in GetOtherLocalAddresses(addressFamily))
+        {
+            // Not every address can be reached from the loopback address: a server bound to the address tells which ones can
+            var expected = await GetResponseSourceAsync(address, address, loopback);
+            if (expected is null)
+                continue;
+
+            testedAddressCount++;
+            Assert.Equal(address.GetAddressBytes(), expected.GetAddressBytes());
+            Assert.Equal(expected, await GetResponseSourceAsync(isIPv6 ? IPAddress.IPv6Any : IPAddress.Any, address, loopback));
+        }
+
+        if (testedAddressCount is 0)
+        {
+            global::Xunit.Assert.Skip($"The machine has no {addressFamily} address that can be reached from {loopback}");
+        }
+    }
+
+    /// <summary>The local addresses other than the usual loopback one. Linux and Windows answer on the whole 127.0.0.0/8 range.</summary>
+    private static List<IPAddress> GetOtherLocalAddresses(AddressFamily addressFamily)
+    {
+        List<IPAddress> addresses = [];
+        if (addressFamily is AddressFamily.InterNetwork && !OperatingSystem.IsMacOS())
+        {
+            addresses.Add(IPAddress.Parse("127.0.0.2"));
+        }
+
+        foreach (var networkInterface in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            if (networkInterface.OperationalStatus is not OperationalStatus.Up)
+                continue;
+
+            addresses.AddRange(networkInterface.GetIPProperties().UnicastAddresses
+                .Select(unicastAddress => unicastAddress.Address)
+                .Where(address => address.AddressFamily == addressFamily && !address.Equals(IPAddress.Loopback) && !address.Equals(IPAddress.IPv6Loopback)));
+        }
+
+        return addresses;
+    }
+
+    private static async Task<IPAddress?> GetResponseSourceAsync(IPAddress bindAddress, IPAddress queryAddress, IPAddress clientAddress)
+    {
+        var port = 0;
+        WebApplication app;
+        try
+        {
+#pragma warning disable CA2000 // Dispose objects before losing scope - disposed below
+            app = await StartServerAsync(() =>
+            {
+                using (var socket = new Socket(bindAddress.AddressFamily, SocketType.Dgram, ProtocolType.Udp))
+                {
+                    socket.Bind(new IPEndPoint(bindAddress, 0));
+                    port = ((IPEndPoint)socket.LocalEndPoint!).Port;
+                }
+
+                return CreateServer(options => options.AddUdpListener(port, bindAddress), (context, cancellationToken) => ValueTask.FromResult(context.CreateResponse()));
+            });
+#pragma warning restore CA2000
+        }
+        catch (SocketException) when (bindAddress.Equals(queryAddress))
+        {
+            return null;
+        }
+
+        await using (app)
+        {
+            using var client = new UdpClient(new IPEndPoint(clientAddress, 0));
+            try
+            {
+                await client.SendAsync(CreateQueryBytes("example.com", DnsQueryType.A), new IPEndPoint(queryAddress, port), XunitCancellationToken);
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
+                cts.CancelAfter(bindAddress.Equals(queryAddress) ? TimeSpan.FromSeconds(1) : TimeSpan.FromSeconds(10));
+                return (await client.ReceiveAsync(cts.Token)).RemoteEndPoint.Address;
+            }
+            catch (Exception ex) when (ex is SocketException or OperationCanceledException && !XunitCancellationToken.IsCancellationRequested)
+            {
+                return null;
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Tcp_ClientThatDoesNotReadItsResponses_IsDisconnected()
+    {
+        using var loggerProvider = new InMemoryLoggerProvider();
+        var handlerCount = 0;
+        var (app, port) = await StartTcpServerAsync(TimeSpan.FromSeconds(1), (context, cancellationToken) =>
+        {
+            Interlocked.Increment(ref handlerCount);
+            return ValueTask.FromResult(CreateLargeResponse(context));
+        }, loggerProvider);
+        await using var disposeApp = app;
+
+        using var client = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        client.ReceiveBufferSize = 4096;
+        await client.ConnectAsync(new IPEndPoint(IPAddress.Loopback, port), XunitCancellationToken);
+        var query = PrefixWithLength(CreateQueryBytes("example.com", DnsQueryType.A));
+        for (var i = 0; i < 500; i++)
+        {
+            await client.SendAsync(query, XunitCancellationToken);
+        }
+
+        await WaitUntilAsync(() => loggerProvider.Logs.Debugs.Any(log => log.Message.Contains("did not read its responses", StringComparison.Ordinal)));
+        Assert.True(Volatile.Read(ref handlerCount) < 500, "The queries must wait for the responses to be read");
+
+        // The end of the responses is never sent
+        var received = 0L;
+        try
+        {
+            var buffer = new byte[64 * 1024];
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            while (await client.ReceiveAsync(buffer, cts.Token) is var count and > 0)
+            {
+                received += count;
+            }
+        }
+        catch (SocketException)
+        {
+            // The server aborted the connection
+        }
+
+        Assert.True(received < 500L * 50_000, $"{received} bytes were received");
+        Assert.Empty(loggerProvider.Logs.Errors);
+    }
+
+    [Fact]
+    public async Task Tcp_SlowClientThatKeepsReading_GetsTheResponses()
+    {
+        const int QueryCount = 60;
+        var idleTimeout = TimeSpan.FromSeconds(1.5);
+        var (app, port) = await StartTcpServerAsync(idleTimeout, (context, cancellationToken) => ValueTask.FromResult(CreateLargeResponse(context)));
+        await using var disposeApp = app;
+
+        using var client = new TcpClient { ReceiveBufferSize = 4096 };
+        await client.ConnectAsync(IPAddress.Loopback, port, XunitCancellationToken);
+        await using var stream = client.GetStream();
+        var query = PrefixWithLength(CreateQueryBytes("example.com", DnsQueryType.A));
+        var writeTask = Task.Run(async () =>
+        {
+            for (var i = 0; i < QueryCount; i++)
+            {
+                await stream.WriteAsync(query, XunitCancellationToken);
+            }
+        }, XunitCancellationToken);
+
+        var stopwatch = Stopwatch.StartNew();
+        var lengthPrefix = new byte[2];
+        for (var i = 0; i < QueryCount; i++)
+        {
+            await stream.ReadExactlyAsync(lengthPrefix, XunitCancellationToken);
+            await stream.ReadExactlyAsync(new byte[BinaryPrimitives.ReadUInt16BigEndian(lengthPrefix)], XunitCancellationToken);
+            await Task.Delay(50, XunitCancellationToken);
+        }
+
+        await writeTask;
+        Assert.True(stopwatch.Elapsed > idleTimeout);
+    }
+
+    [Fact]
+    public async Task Tcp_HandlerSlowerThanTheIdleTimeout_DoesNotCloseTheConnection()
+    {
+        var (app, port) = await StartTcpServerAsync(TimeSpan.FromSeconds(1), async (context, cancellationToken) =>
+        {
+            if (context.Query.Questions[0].Name is "slow.example.com")
+            {
+                await Task.Delay(TimeSpan.FromSeconds(2.5), cancellationToken);
+            }
+
+            return context.CreateResponse();
+        });
+        await using var disposeApp = app;
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, port, XunitCancellationToken);
+        await using var stream = client.GetStream();
+        await SendLengthPrefixedQueryAsync(stream, CreateQueryBytes("slow.example.com", DnsQueryType.A));
+        await SendLengthPrefixedQueryAsync(stream, CreateQueryBytes("example.com", DnsQueryType.A));
+
+        // The connection is idle once the responses are sent
+        Assert.Equal(0, await stream.ReadAsync(new byte[1], XunitCancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(10), XunitCancellationToken));
+    }
+
+    [Fact]
+    public async Task Tcp_ClientThatSendsAnIncompleteQuery_IsDisconnected()
+    {
+        var (app, port) = await StartTcpServerAsync(TimeSpan.FromSeconds(1), (context, cancellationToken) => ValueTask.FromResult(context.CreateResponse()));
+        await using var disposeApp = app;
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, port, XunitCancellationToken);
+        await using var stream = client.GetStream();
+        await stream.WriteAsync(new byte[] { 0xFF, 0xFF, 1 }, XunitCancellationToken);
+
+        Assert.Equal(0, await stream.ReadAsync(new byte[1], XunitCancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(10), XunitCancellationToken));
+    }
+
+    [Fact]
+    public async Task Tcp_ClientThatResetsItsConnection_IsNotLoggedAsAnError()
+    {
+        using var loggerProvider = new InMemoryLoggerProvider();
+        var (app, port) = await StartTcpServerAsync(TimeSpan.FromSeconds(30), (context, cancellationToken) => ValueTask.FromResult(context.CreateResponse()), loggerProvider);
+        await using var disposeApp = app;
+
+        for (var i = 0; i < 5; i++)
+        {
+            using var client = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            await client.ConnectAsync(new IPEndPoint(IPAddress.Loopback, port), XunitCancellationToken);
+            await client.SendAsync(new byte[] { 0 }, XunitCancellationToken);
+            await Task.Delay(50, XunitCancellationToken);
+            client.LingerState = new LingerOption(enable: true, seconds: 0);
+        }
+
+        await WaitUntilAsync(() => loggerProvider.Logs.Debugs.Any(log => log.Message.Contains("was closed unexpectedly", StringComparison.Ordinal)));
+        await app.StopAsync(XunitCancellationToken);
+        Assert.Empty(loggerProvider.Logs.Errors);
+        Assert.Empty(loggerProvider.Logs.Warnings);
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 0xFF, 0xFF }, false, 0x4)] // DOQ_EXCESSIVE_LOAD
+    [InlineData(new byte[] { 0 }, false, 0x4)]
+    [InlineData(new byte[] { 0xFF, 0xFF, 1 }, true, 0x2)] // DOQ_PROTOCOL_ERROR
+    [InlineData(new byte[] { }, true, 0x2)]
+    public async Task DoQ_IncompleteQuery_IsAborted(byte[] data, bool completeWrites, long expectedErrorCode)
+    {
+        QuicTestHelpers.SkipIfServerTriggersFirewallPrompt();
+        if (!QuicListener.IsSupported)
+            return;
+
+        using var certificate = CreateSelfSignedCertificate();
+        using var loggerProvider = new InMemoryLoggerProvider();
+        var (app, port) = await StartQuicServerAsync(options => options.QuicIdleTimeout = TimeSpan.FromSeconds(2), certificate, [], loggerProvider);
+        await using var disposeApp = app;
+
+        // The keep-alive packets reset the idle timeout of the connection
+        var clientOptions = CreateQuicClientOptions(port);
+        clientOptions.KeepAliveInterval = TimeSpan.FromMilliseconds(500);
+        await using var connection = await QuicConnection.ConnectAsync(clientOptions, XunitCancellationToken);
+        await using (var stream = await connection.OpenOutboundStreamAsync(QuicStreamType.Bidirectional, XunitCancellationToken))
+        {
+            await stream.WriteAsync(data, completeWrites, XunitCancellationToken);
+            var exception = await Assert.ThrowsAsync<QuicException>(() => stream.ReadAsync(new byte[1], XunitCancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(10), XunitCancellationToken));
+            Assert.Equal(QuicError.StreamAborted, exception.QuicError);
+            Assert.Equal(expectedErrorCode, exception.ApplicationErrorCode);
+        }
+
+        // The connection still works, with a query longer than the first read buffer
+        var query = new DnsMessage { Id = 1 };
+        for (var i = 0; i < 200; i++)
+        {
+            query.Questions.Add(new DnsQuestion($"{i}.example.com", DnsQueryType.A));
+        }
+
+        await using (var stream = await connection.OpenOutboundStreamAsync(QuicStreamType.Bidirectional, XunitCancellationToken))
+        {
+            await stream.WriteAsync(PrefixWithLength(DnsMessageEncoder.EncodeResponse(query)), completeWrites: true, XunitCancellationToken);
+            var lengthPrefix = new byte[2];
+            await stream.ReadExactlyAsync(lengthPrefix, XunitCancellationToken);
+            var response = new byte[BinaryPrimitives.ReadUInt16BigEndian(lengthPrefix)];
+            await stream.ReadExactlyAsync(response, XunitCancellationToken);
+            Assert.HasCount(200, DnsMessageEncoder.DecodeQuery(response).Questions);
+            Assert.Equal(0, await stream.ReadAsync(new byte[1], XunitCancellationToken));
+        }
+
+        Assert.Empty(loggerProvider.Logs.Errors);
+    }
+
+    [Fact]
+    public async Task DoQ_ConnectionsAboveTheLimit_AreClosed()
+    {
+        QuicTestHelpers.SkipIfServerTriggersFirewallPrompt();
+        if (!QuicListener.IsSupported)
+            return;
+
+        using var certificate = CreateSelfSignedCertificate();
+        var (app, port) = await StartQuicServerAsync(options => options.MaxConcurrentQuicConnections = 2, certificate, []);
+        await using var disposeApp = app;
+
+        await using var connection1 = await QuicConnection.ConnectAsync(CreateQuicClientOptions(port), XunitCancellationToken);
+        await using var connection2 = await QuicConnection.ConnectAsync(CreateQuicClientOptions(port), XunitCancellationToken);
+        await SendDnsOverQuicQueryAsync(connection1);
+        await SendDnsOverQuicQueryAsync(connection2);
+
+        var exception = await Assert.ThrowsAsync<QuicException>(async () =>
+        {
+            await using var connection3 = await QuicConnection.ConnectAsync(CreateQuicClientOptions(port), XunitCancellationToken);
+            await SendDnsOverQuicQueryAsync(connection3);
+        });
+        Assert.Equal(QuicError.ConnectionAborted, exception.QuicError);
+        Assert.Equal(0x4, exception.ApplicationErrorCode); // DOQ_EXCESSIVE_LOAD
+
+        await SendDnsOverQuicQueryAsync(connection2);
+        await connection1.CloseAsync(0, XunitCancellationToken);
+        await WaitUntilAsync(async () =>
+        {
+            try
+            {
+                await using var connection4 = await QuicConnection.ConnectAsync(CreateQuicClientOptions(port), XunitCancellationToken);
+                await SendDnsOverQuicQueryAsync(connection4);
+                return true;
+            }
+            catch (QuicException)
+            {
+                return false;
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task EncryptedListeners_SendTheAdditionalCertificates(bool isQuic, bool hasAdditionalCertificates)
+    {
+        if (isQuic)
+        {
+            QuicTestHelpers.SkipIfServerTriggersFirewallPrompt();
+            if (!QuicListener.IsSupported)
+                return;
+        }
+
+        using var certificates = CertificateChain.Create();
+
+        // As the content of a PFX file, which also has the certificate of the server and sometimes the root
+        X509Certificate2Collection additionalCertificates = hasAdditionalCertificates ? [certificates.Leaf, certificates.Intermediate, certificates.Root] : [];
+
+        List<string> sentCertificates = [];
+        var clientOptions = new SslClientAuthenticationOptions
+        {
+            TargetHost = "dns.example.com",
+            ApplicationProtocols = [new SslApplicationProtocol(isQuic ? "doq" : "dot")],
+            CertificateChainPolicy = new X509ChainPolicy
+            {
+                TrustMode = X509ChainTrustMode.CustomRootTrust,
+                CustomTrustStore = { certificates.Root },
+                RevocationMode = X509RevocationMode.NoCheck,
+                DisableCertificateDownloads = true,
+            },
+            RemoteCertificateValidationCallback = (_, _, chain, errors) =>
+            {
+                sentCertificates.AddRange(chain!.ChainPolicy.ExtraStore.Select(certificate => certificate.Thumbprint));
+                return errors is SslPolicyErrors.None;
+            },
+        };
+
+        try
+        {
+            if (isQuic)
+            {
+                var (app, port) = await StartQuicServerAsync(options => { }, certificates.Leaf, additionalCertificates);
+                await using var disposeApp = app;
+                var connectionOptions = CreateQuicClientOptions(port);
+                connectionOptions.ClientAuthenticationOptions = clientOptions;
+                await AssertHandshakeAsync(async () => await (await QuicConnection.ConnectAsync(connectionOptions, XunitCancellationToken)).DisposeAsync());
+            }
+            else
+            {
+                var port = 0;
+                await using var app = await StartServerAsync(() =>
+                {
+                    port = GetAvailableTcpPort();
+                    return CreateServer(
+                        options => options.AddTlsListener(port, certificates.Leaf, additionalCertificates, IPAddress.Loopback),
+                        (context, cancellationToken) => ValueTask.FromResult(context.CreateResponse()));
+                });
+                using var tcp = new TcpClient();
+                await tcp.ConnectAsync(IPAddress.Loopback, port, XunitCancellationToken);
+                await using var sslStream = new SslStream(tcp.GetStream());
+                await AssertHandshakeAsync(() => sslStream.AuthenticateAsClientAsync(clientOptions, XunitCancellationToken));
+            }
+        }
+        finally
+        {
+            certificates.RemoveAuthoritiesFromStores();
+        }
+
+        async Task AssertHandshakeAsync(Func<Task> handshake)
+        {
+            if (hasAdditionalCertificates)
+            {
+                await handshake();
+
+                // Windows sends the certificates of the store of the machine, that only an administrator can change. Otherwise,
+                // the client of this test finds the intermediate certificate in the store of the user.
+                if (!OperatingSystem.IsWindows())
+                {
+                    Assert.Contains(certificates.Intermediate.Thumbprint, sentCertificates);
+                }
+            }
+            else
+            {
+                await Assert.ThrowsAsync<System.Security.Authentication.AuthenticationException>(handshake);
+                Assert.DoesNotContain(certificates.Intermediate.Thumbprint, sentCertificates);
+            }
+        }
+    }
+
+    /// <summary>A server certificate for dns.example.com, issued by an intermediate authority that only the server knows.</summary>
+    private sealed class CertificateChain : IDisposable
+    {
+        private CertificateChain(X509Certificate2 root, X509Certificate2 intermediate, X509Certificate2 leaf)
+        {
+            Root = root;
+            Intermediate = intermediate;
+            Leaf = leaf;
+        }
+
+        public X509Certificate2 Root { get; }
+
+        public X509Certificate2 Intermediate { get; }
+
+        public X509Certificate2 Leaf { get; }
+
+        public static CertificateChain Create()
+        {
+            var id = Guid.NewGuid().ToString("N");
+            var notBefore = DateTimeOffset.UtcNow.AddMinutes(-5);
+            var notAfter = DateTimeOffset.UtcNow.AddHours(1);
+
+            using var rootKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            var rootRequest = CreateAuthorityRequest($"CN=Test root {id}", rootKey);
+            using var root = rootRequest.CreateSelfSigned(notBefore, notAfter);
+
+            using var intermediateKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            var intermediateRequest = CreateAuthorityRequest($"CN=Test intermediate {id}", intermediateKey);
+            using var intermediate = intermediateRequest.Create(root, notBefore, notAfter, [1, 2, 3]);
+            using var intermediateWithKey = intermediate.CopyWithPrivateKey(intermediateKey);
+
+            using var leafKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            var leafRequest = new CertificateRequest("CN=dns.example.com", leafKey, HashAlgorithmName.SHA256);
+            leafRequest.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid("1.3.6.1.5.5.7.3.1")], critical: false));
+            var subjectAlternativeName = new SubjectAlternativeNameBuilder();
+            subjectAlternativeName.AddDnsName("dns.example.com");
+            leafRequest.CertificateExtensions.Add(subjectAlternativeName.Build());
+            using var leaf = leafRequest.Create(intermediateWithKey, notBefore, notAfter, [4, 5, 6]);
+            using var leafWithKey = leaf.CopyWithPrivateKey(leafKey);
+
+            return new CertificateChain(
+                X509CertificateLoader.LoadCertificate(root.RawData),
+                X509CertificateLoader.LoadCertificate(intermediate.RawData),
+                X509CertificateLoader.LoadPkcs12(leafWithKey.Export(X509ContentType.Pfx), password: null, X509KeyStorageFlags.Exportable));
+        }
+
+        private static CertificateRequest CreateAuthorityRequest(string name, ECDsa key)
+        {
+            var request = new CertificateRequest(name, key, HashAlgorithmName.SHA256);
+            request.CertificateExtensions.Add(new X509BasicConstraintsExtension(certificateAuthority: true, hasPathLengthConstraint: false, pathLengthConstraint: 0, critical: true));
+            request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign, critical: true));
+            return request;
+        }
+
+        /// <summary>
+        /// On Windows, the TLS stack finds the chain in the stores of the intermediate authorities, so .NET adds the intermediate
+        /// certificate to one of them, and also the root one when it cannot build the chain otherwise.
+        /// </summary>
+        public void RemoveAuthoritiesFromStores()
+        {
+            if (!OperatingSystem.IsWindows())
+                return;
+
+            foreach (var location in new[] { StoreLocation.CurrentUser, StoreLocation.LocalMachine })
+            {
+                using var store = new X509Store(StoreName.CertificateAuthority, location);
+                try
+                {
+                    store.Open(OpenFlags.ReadWrite | OpenFlags.OpenExistingOnly);
+                    store.Remove(Intermediate);
+                    store.Remove(Root);
+                }
+                catch (CryptographicException)
+                {
+                    // Only an administrator can change the store of the machine, and .NET then uses the one of the user
+                }
+            }
+        }
+
+        public void Dispose()
+        {
+            Root.Dispose();
+            Intermediate.Dispose();
+            Leaf.Dispose();
+        }
+    }
+
+    private static WebApplication CreateServer(Action<DnsServerOptions> configure, DnsRequestDelegate handler, InMemoryLoggerProvider? loggerProvider = null)
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0));
+        if (loggerProvider is not null)
+        {
+            builder.Logging.AddProvider(loggerProvider);
+            builder.Logging.AddFilter<InMemoryLoggerProvider>(category: null, LogLevel.None);
+            builder.Logging.AddFilter<InMemoryLoggerProvider>("Meziantou", LogLevel.Debug);
+        }
+
+        builder.AddDnsServer(configure);
+
+        var app = builder.Build();
+        app.MapDnsHandler(handler);
+        return app;
+    }
+
+    private static async Task<(WebApplication App, int Port)> StartTcpServerAsync(TimeSpan idleTimeout, DnsRequestDelegate handler, InMemoryLoggerProvider? loggerProvider = null)
+    {
+        var port = 0;
+        var app = await StartServerAsync(() =>
+        {
+            port = GetAvailableTcpPort();
+            return CreateServer(
+                options =>
+                {
+                    options.TcpIdleTimeout = idleTimeout;
+                    options.AddTcpListener(port, IPAddress.Loopback);
+                },
+                handler,
+                loggerProvider);
+        });
+
+        return (app, port);
+    }
+
+    private static async Task<(WebApplication App, int Port)> StartQuicServerAsync(Action<DnsServerOptions> configure, X509Certificate2 certificate, X509Certificate2Collection additionalCertificates, InMemoryLoggerProvider? loggerProvider = null)
+    {
+        var port = 0;
+        var app = await StartServerAsync(() =>
+        {
+            port = GetAvailableUdpPort();
+            return CreateServer(
+                options =>
+                {
+                    configure(options);
+                    options.AddQuicListener(port, certificate, additionalCertificates, IPAddress.Loopback);
+                },
+                (context, cancellationToken) => ValueTask.FromResult(context.CreateResponse()),
+                loggerProvider);
+        });
+
+        return (app, port);
+    }
+
+    [SuppressMessage("Security", "CA5359:Do Not Disable Certificate Validation")]
+    private static QuicClientConnectionOptions CreateQuicClientOptions(int port)
+    {
+        return new QuicClientConnectionOptions
+        {
+            RemoteEndPoint = new IPEndPoint(IPAddress.Loopback, port),
+            DefaultStreamErrorCode = 0,
+            DefaultCloseErrorCode = 0,
+            ClientAuthenticationOptions = new SslClientAuthenticationOptions
+            {
+                TargetHost = "127.0.0.1",
+                ApplicationProtocols = [new SslApplicationProtocol("doq")],
+                RemoteCertificateValidationCallback = (_, _, _, _) => true,
+            },
+        };
+    }
+
+    private static async Task SendDnsOverQuicQueryAsync(QuicConnection connection)
+    {
+        await using var stream = await connection.OpenOutboundStreamAsync(QuicStreamType.Bidirectional, XunitCancellationToken);
+        await stream.WriteAsync(PrefixWithLength(CreateQueryBytes("example.com", DnsQueryType.A)), completeWrites: true, XunitCancellationToken);
+        var lengthPrefix = new byte[2];
+        await stream.ReadExactlyAsync(lengthPrefix, XunitCancellationToken);
+        await stream.ReadExactlyAsync(new byte[BinaryPrimitives.ReadUInt16BigEndian(lengthPrefix)], XunitCancellationToken);
+    }
+
+    /// <summary>Creates a response of about 50 KB.</summary>
+    private static DnsMessage CreateLargeResponse(DnsRequestContext context)
+    {
+        var response = context.CreateResponse();
+        for (var i = 0; i < 200; i++)
+        {
+            response.Answers.Add(new DnsResourceRecord { Name = "example.com", Type = DnsQueryType.TXT, Data = new DnsTxtRecordData { Text = [new string('x', 240)] } });
+        }
+
+        return response;
+    }
+
+    private static byte[] PrefixWithLength(byte[] message) => [(byte)(message.Length >> 8), (byte)message.Length, .. message];
+
+    private static void InterlockedMax(ref int location, int value)
+    {
+        var current = Volatile.Read(ref location);
+        while (current < value)
+        {
+            var previous = Interlocked.CompareExchange(ref location, value, current);
+            if (previous == current)
+                return;
+
+            current = previous;
+        }
+    }
+
+    private static Task WaitUntilAsync(Func<bool> condition) => WaitUntilAsync(() => Task.FromResult(condition()));
+
+    private static async Task WaitUntilAsync(Func<Task<bool>> condition)
+    {
+        var stopwatch = Stopwatch.StartNew();
+        while (!await condition())
+        {
+            Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(30), "The condition is still false after 30 seconds");
+            await Task.Delay(20, XunitCancellationToken);
         }
     }
 

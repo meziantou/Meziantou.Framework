@@ -30,8 +30,10 @@ internal static class DnsServerFuzzTargets
 {
     // An input this short cannot hold record data that grows past 65535 bytes once encoded again: names behind
     // compression pointers are written in full in the data of the types defined after RFC 1035 (at most two names per
-    // record), and invalid UTF-8 grows to three bytes per byte in TXT, NAPTR and URI records
+    // record)
     private const int MaxInputLengthWithoutRecordDataOverflow = 20_000;
+
+    private const string SeveralOptRecordsError = "The DNS message has more than one OPT record.";
 
     private static readonly int[] ResponseSizes = [512, 1232, 4096, ushort.MaxValue];
 
@@ -44,11 +46,12 @@ internal static class DnsServerFuzzTargets
 
     /// <summary>
     /// The first byte selects a size limit, the rest is a message. A decoded message encodes again exactly when every
-    /// name splits into valid labels and every character string fits in 255 bytes, and the encoding decodes to the same
-    /// message (names compared ignoring case: the encoder compresses names case-insensitively). Encoding is a fixed point
-    /// after one round, and the size-limited encoding fits in the limit, dropping the records and setting TC when needed.
-    /// The additional section, whose last OPT record is extracted without being materialized, gives the same records and
-    /// the same exception as when every record is materialized.
+    /// name splits into valid labels, and the encoding decodes to the same message (names compared ignoring case: the
+    /// encoder compresses names case-insensitively) with the same octets in the text records. Encoding is a fixed point
+    /// after one round, and does not modify the message. The size-limited encoding fits in the limit: it omits the
+    /// additional records first, by whole RRsets, then drops all the records and sets TC.
+    /// The additional section, whose only OPT record is extracted without being materialized, gives the same records and
+    /// the same exception as when every record is materialized, or an error when it has several OPT records.
     /// </summary>
     [FuzzTarget("dns-server-message")]
     [FuzzSeedSource(nameof(DnsSeeds.GetMessageSeeds), MemberType = typeof(DnsSeeds))]
@@ -82,7 +85,7 @@ internal static class DnsServerFuzzTargets
             return;
         }
 
-        FuzzAssert.True(isRepresentable, "The encoder must reject a name with an empty label or a character string longer than 255 bytes");
+        FuzzAssert.True(isRepresentable, "The encoder must reject a name with an empty label");
 
         var expected = DnsMessageText.Format(message, normalizeNames: true);
         DnsMessage decoded;
@@ -97,19 +100,24 @@ internal static class DnsServerFuzzTargets
 
         FuzzAssert.Equal(expected, DnsMessageText.Format(decoded, normalizeNames: true), "Encoding then decoding must give the same message");
         FuzzAssert.True(encoded.AsSpan().SequenceEqual(DnsMessageEncoder.EncodeResponse(decoded)), "Encoding must be a fixed point after one round");
+        FuzzAssert.Equal(FormatTextOctets(message), FormatTextOctets(decoded), "Encoding then decoding must give the same octets in the text records");
 
         // The client reads the labels as bytes: the server must write the names it read, not only names with the same text
         if (TryDecodeWithClient(data) is { } original)
         {
-            var includeResponseCode = original.AdditionalRecords.Count(record => record is ClientRecords.DnsOptRecord) <= 1;
             var reencoded = TryDecodeWithClient(encoded);
             FuzzAssert.True(reencoded is not null, "The client must decode the encoded message");
-            FuzzAssert.Equal(DnsMessageText.Format(original, normalizeNames: true, includeResponseCode, presentationNames: true), DnsMessageText.Format(reencoded, normalizeNames: true, includeResponseCode, presentationNames: true), "The client must read the same message from the decoded and encoded message");
+            FuzzAssert.Equal(DnsMessageText.Format(original, normalizeNames: true, includeResponseCode: true, presentationNames: true), DnsMessageText.Format(reencoded, normalizeNames: true, includeResponseCode: true, presentationNames: true), "The client must read the same message from the decoded and encoded message");
         }
 
-        // EncodeResponse(message, maxSize) updates the message to match what it wrote
-        var limitedMessage = DnsMessageEncoder.DecodeQuery(encoded);
-        var limited = DnsMessageEncoder.EncodeResponse(limitedMessage, maxSize);
+        CheckSizeLimitedEncoding(decoded, encoded, maxSize);
+    }
+
+    /// <summary>Checks <see cref="DnsMessageEncoder.EncodeResponse"/> with a size limit, for a message whose encoding without limit is <paramref name="encoded"/>.</summary>
+    private static void CheckSizeLimitedEncoding(DnsMessage message, byte[] encoded, int maxSize)
+    {
+        var limited = DnsMessageEncoder.EncodeResponse(message, maxSize);
+        FuzzAssert.True(DnsMessageEncoder.EncodeResponse(message).AsSpan().SequenceEqual(encoded), "Encoding must not modify the message");
         FuzzAssert.True(limited.Length <= maxSize, $"The response is {limited.Length} bytes, more than the {maxSize}-byte limit");
         if (encoded.Length <= maxSize)
         {
@@ -118,11 +126,71 @@ internal static class DnsServerFuzzTargets
         }
 
         var truncated = DnsMessageEncoder.DecodeQuery(limited);
-        FuzzAssert.Equal(DnsMessageText.Format(limitedMessage, normalizeNames: true), DnsMessageText.Format(truncated, normalizeNames: true), "The truncated message must describe the bytes that were written");
+
+        // A second message, which shares the records, to remove the additional ones
+        var expected = DnsMessageEncoder.DecodeQuery(encoded);
+        var additionalRecords = expected.AdditionalRecords.ToArray();
+        expected.AdditionalRecords.Clear();
+        if (DnsMessageEncoder.EncodeResponse(expected).Length <= maxSize)
+        {
+            if (truncated.IsTruncated && !message.IsTruncated)
+            {
+                FuzzAssert.True(message.Answers.Count is 0 && message.Authorities.Any(record => record.Type is DnsQueryType.NS), "Omitting additional records must only set the TC bit for the glue records of a referral");
+                expected.IsTruncated = true;
+            }
+
+            var count = truncated.AdditionalRecords.Count;
+            FuzzAssert.True(count < additionalRecords.Length, "A response that does not fit must omit additional records");
+            foreach (var record in additionalRecords.AsSpan(0, count))
+            {
+                expected.AdditionalRecords.Add(record);
+            }
+
+            FuzzAssert.Equal(DnsMessageText.Format(expected, normalizeNames: true), DnsMessageText.Format(truncated, normalizeNames: true), "The answers, the authority records and the first additional records must be kept");
+            FuzzAssert.True(count is 0 || !IsSameRrset(additionalRecords[count - 1], additionalRecords[count]), "An RRset must not be cut");
+
+            var next = count;
+            do
+            {
+                expected.AdditionalRecords.Add(additionalRecords[next++]);
+            }
+            while (next < additionalRecords.Length && IsSameRrset(additionalRecords[next - 1], additionalRecords[next]));
+
+            FuzzAssert.True(DnsMessageEncoder.EncodeResponse(expected).Length > maxSize, "The next RRset fits, so it must not be omitted");
+            return;
+        }
+
         FuzzAssert.True(truncated.IsTruncated, "A response that does not fit must have the TC bit");
         FuzzAssert.True(truncated.Answers.Count is 0 && truncated.Authorities.Count is 0 && truncated.AdditionalRecords.Count is 0, "A truncated response must not keep a partial section");
-        FuzzAssert.True(truncated.Questions.Count is 0 || truncated.Questions.Count == decoded.Questions.Count, "A truncated response keeps all the questions or none");
-        FuzzAssert.Equal(decoded.EdnsOptions is null, truncated.EdnsOptions is null, "Truncation must keep the OPT record");
+        FuzzAssert.True(truncated.Questions.Count is 0 || truncated.Questions.Count == message.Questions.Count, "A truncated response keeps all the questions or none");
+        FuzzAssert.Equal(message.EdnsOptions is null, truncated.EdnsOptions is null, "Truncation must keep the OPT record");
+    }
+
+    private static bool IsSameRrset(DnsResourceRecord first, DnsResourceRecord second)
+    {
+        return first.Type == second.Type && first.Class == second.Class && string.Equals(first.Name, second.Name, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The octets of the records whose text is not always valid UTF-8, one line for each record.</summary>
+    private static string FormatTextOctets(DnsMessage message)
+    {
+        var sb = new StringBuilder();
+        foreach (var record in message.Answers.Concat(message.Authorities).Concat(message.AdditionalRecords))
+        {
+            IEnumerable<ReadOnlyMemory<byte>> values = record.Data switch
+            {
+                DnsTxtRecordData txt => txt.TextBytes,
+                DnsCaaRecordData caa => [caa.TagBytes, caa.ValueBytes],
+                DnsHinfoRecordData hinfo => [hinfo.CpuBytes, hinfo.OsBytes],
+                DnsNaptrRecordData naptr => [naptr.FlagsBytes, naptr.ServicesBytes, naptr.RegexpBytes],
+                DnsUriRecordData uri => [uri.TargetBytes],
+                _ => [],
+            };
+
+            sb.Append(record.Type).AppendJoin(',', values.Select(value => Convert.ToHexString(value.Span))).Append('\n');
+        }
+
+        return sb.ToString();
     }
 
     /// <summary>
@@ -225,7 +293,7 @@ internal static class DnsServerFuzzTargets
     /// the rest is a message, given to the request processor that every transport uses. It never throws for a handler
     /// that only answers the questions; it answers a malformed message with FORMERR, ignores a response, answers an
     /// EDNS version other than 0 with BADVERS, and its responses fit the size the transport and the client allow, echo
-    /// the ID, the opcode and the questions, and decode with the client.
+    /// the ID, the opcode, the RD, CD and DO bits and the questions, and decode with the client.
     /// </summary>
     [FuzzTarget("dns-server-request")]
     [FuzzSeedSource(nameof(DnsSeeds.GetRequestSeeds), MemberType = typeof(DnsSeeds))]
@@ -296,6 +364,7 @@ internal static class DnsServerFuzzTargets
         FuzzAssert.True(header.IsResponse, "The response must have the QR bit");
         FuzzAssert.Equal((queryFlags >> 11) & 0x0F, (int)header.OpCode, "The response must echo the opcode");
         FuzzAssert.Equal((queryFlags & 0x0100) is not 0, header.RecursionDesired, "The response must echo the RD bit");
+        FuzzAssert.Equal((queryFlags & 0x0010) is not 0, header.CheckingDisabled, "The response must echo the CD bit");
 
         if (query is null)
         {
@@ -303,6 +372,9 @@ internal static class DnsServerFuzzTargets
             FuzzAssert.True(decoded.Questions.Count is 0 && decoded.Answers.Count is 0 && decoded.Authorities.Count is 0 && decoded.AdditionalRecords.Count is 0, "A FORMERR response must be empty");
             return;
         }
+
+        var optRecord = decoded.AdditionalRecords.OfType<ClientRecords.DnsOptRecord>().SingleOrDefault();
+        FuzzAssert.Equal(query.EdnsOptions?.DnssecOk ?? false, optRecord?.DnssecOk ?? false, "The response must echo the DO bit");
 
         var expectedResponseCode = query.EdnsOptions is { Version: > 0 }
             ? DnsResponseCode.BadVersion
@@ -331,7 +403,14 @@ internal static class DnsServerFuzzTargets
 
         if (header.IsTruncated)
         {
-            FuzzAssert.True(decoded.Answers.Count is 0 && decoded.Authorities.Count is 0 && decoded.AdditionalRecords.All(record => record is ClientRecords.DnsOptRecord), "A truncated response must not keep a partial section");
+            // A referral whose glue records do not fit keeps its authority records
+            var isEmpty = decoded.Authorities.Count is 0 && decoded.AdditionalRecords.All(record => record is ClientRecords.DnsOptRecord);
+            var isReferral = handlerKind is RequestHandlerKind.Echo && decoded.Authorities.Count == query.Authorities.Count(IsEchoed);
+            FuzzAssert.True(decoded.Answers.Count is 0 && (isEmpty || isReferral), "A truncated response must not keep a partial section");
+        }
+        else if (handlerKind is RequestHandlerKind.Echo && query.EdnsOptions is not { Version: > 0 })
+        {
+            FuzzAssert.True(decoded.Answers.Count == query.Answers.Count(IsEchoed) && decoded.Authorities.Count == query.Authorities.Count(IsEchoed), "A response that is not truncated must hold all its answers and authority records");
         }
         else if (handlerKind is RequestHandlerKind.Answer && query.EdnsOptions is not { Version: > 0 })
         {
@@ -484,7 +563,7 @@ internal static class DnsServerFuzzTargets
         return names;
     }
 
-    /// <summary>Gets whether the server can encode a decoded message: the names split into valid labels, and the character strings fit in 255 bytes.</summary>
+    /// <summary>Gets whether the server can encode a decoded message: the names split into valid labels.</summary>
     public static bool IsRepresentable(DnsMessage message, bool includeRecords)
     {
         var isRepresentable = message.Questions.All(question => IsRepresentableName(question.Name));
@@ -499,13 +578,6 @@ internal static class DnsServerFuzzTargets
                 isRepresentable &= IsRepresentableName(name);
                 return name;
             }, sortTypeBitMaps: false);
-
-            isRepresentable &= record.Data switch
-            {
-                DnsTxtRecordData txt => txt.Text.All(text => Encoding.UTF8.GetByteCount(text) <= 255),
-                DnsNaptrRecordData naptr => Encoding.UTF8.GetByteCount(naptr.Regexp) <= 255,
-                _ => true,
-            };
         }
 
         return isRepresentable;
@@ -562,7 +634,7 @@ internal static class DnsServerFuzzTargets
 
     /// <summary>
     /// Decodes the message again with its additional records counted as authority records, which are all materialized,
-    /// then extracts the last OPT record from the result.
+    /// then extracts the OPT record from the result.
     /// </summary>
     private static void CheckAdditionalSection(DnsMessage? message, string? error, ReadOnlySpan<byte> data)
     {
@@ -593,7 +665,14 @@ internal static class DnsServerFuzzTargets
         }
         catch (DnsProtocolException ex)
         {
-            FuzzAssert.Equal(ex.Message, error, "The additional section must throw the same exception as the authority section");
+            // The second OPT record can come before the malformed record
+            FuzzAssert.True(error == ex.Message || error is SeveralOptRecordsError, $"The additional section must throw the same exception as the authority section ({ex.Message}): {error}");
+            return;
+        }
+
+        if (expected.Authorities.Skip(authorityCount).Count(record => record.Type is DnsQueryType.OPT) > 1)
+        {
+            FuzzAssert.Equal(SeveralOptRecordsError, error, "Several OPT records must be rejected");
             return;
         }
 
@@ -605,7 +684,7 @@ internal static class DnsServerFuzzTargets
             expected.Authorities.RemoveAt(expected.Authorities.Count - 1);
         }
 
-        var optIndex = additionalRecords.FindLastIndex(record => record.Type is DnsQueryType.OPT);
+        var optIndex = additionalRecords.FindIndex(record => record.Type is DnsQueryType.OPT);
         if (optIndex >= 0)
         {
             var opt = additionalRecords[optIndex];
@@ -625,7 +704,7 @@ internal static class DnsServerFuzzTargets
             expected.AdditionalRecords.Add(record);
         }
 
-        FuzzAssert.Equal(DnsMessageText.Format(expected, normalizeNames: false), DnsMessageText.Format(message, normalizeNames: false), "The additional section must give the records of the authority section, without the last OPT record");
+        FuzzAssert.Equal(DnsMessageText.Format(expected, normalizeNames: false), DnsMessageText.Format(message, normalizeNames: false), "The additional section must give the records of the authority section, without the OPT record");
     }
 
     private static void CheckName(string name)

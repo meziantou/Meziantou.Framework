@@ -18,6 +18,12 @@ internal sealed class DnsUdpListener : BackgroundService
     /// <summary>SIO_UDP_CONNRESET, which the <see cref="IOControlCode"/> enum has no member for.</summary>
     private const int SioUdpConnectionReset = -1744830452;
 
+    /// <summary>Larger than any datagram, so that none is truncated.</summary>
+    private const int ReceiveBufferSize = ushort.MaxValue;
+
+    /// <summary>The minimum time between two logs about the dropped queries, so that a flood of queries does not flood the logs.</summary>
+    private static readonly TimeSpan DroppedQueriesLogInterval = TimeSpan.FromSeconds(10);
+
     private readonly DnsServerOptions _options;
     private readonly DnsRequestProcessor _processor;
     private readonly ILogger<DnsUdpListener> _logger;
@@ -25,7 +31,11 @@ internal sealed class DnsUdpListener : BackgroundService
 
     // Published once by StartAsync and never mutated afterwards: ExecuteAsync can still be iterating it
     // when a failed startup makes the host dispose the services underneath it.
-    private (UdpClient Client, IPEndPoint Endpoint)[] _listeners = [];
+    private (Socket Socket, IPEndPoint Endpoint)[] _listeners = [];
+
+    private int _activeQueries;
+    private long _droppedQueries;
+    private long _lastDroppedQueriesLog = long.MinValue;
 
     public DnsUdpListener(DnsServerOptions options, DnsRequestProcessor processor, ILogger<DnsUdpListener> logger)
     {
@@ -38,29 +48,20 @@ internal sealed class DnsUdpListener : BackgroundService
     {
         // Bind up front so that a port conflict surfaces as a startup failure rather than faulting the
         // background task later, which would take the whole host down with it.
-        var listeners = new List<(UdpClient Client, IPEndPoint Endpoint)>(_options.UdpListeners.Count);
+        var listeners = new List<(Socket Socket, IPEndPoint Endpoint)>(_options.UdpListeners.Count);
         try
         {
             foreach (var listenerOptions in _options.UdpListeners)
             {
                 var endpoint = new IPEndPoint(listenerOptions.BindAddress, listenerOptions.Port);
-                var client = new UdpClient(endpoint);
-
-                if (OperatingSystem.IsWindows())
-                {
-                    // Without this, an ICMP "port unreachable" caused by a client that already closed its
-                    // socket makes the next receive fail (SIO_UDP_CONNRESET).
-                    client.Client.IOControl(SioUdpConnectionReset, [0, 0, 0, 0], optionOutValue: null);
-                }
-
-                listeners.Add((client, endpoint));
+                listeners.Add((CreateSocket(endpoint), endpoint));
             }
         }
         catch
         {
-            foreach (var (client, _) in listeners)
+            foreach (var (socket, _) in listeners)
             {
-                client.Dispose();
+                socket.Dispose();
             }
 
             throw;
@@ -71,12 +72,59 @@ internal sealed class DnsUdpListener : BackgroundService
         return base.StartAsync(cancellationToken);
     }
 
+    private static Socket CreateSocket(IPEndPoint endpoint)
+    {
+        Socket? socket = null;
+        try
+        {
+            socket = new Socket(endpoint.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
+            if (MustSelectSourceAddress(endpoint))
+            {
+                // Set before the socket is bound, so that no datagram is received without its destination address
+                var level = endpoint.AddressFamily is AddressFamily.InterNetworkV6 ? SocketOptionLevel.IPv6 : SocketOptionLevel.IP;
+                socket.SetSocketOption(level, SocketOptionName.PacketInformation, optionValue: true);
+            }
+
+            socket.Bind(endpoint);
+
+            if (OperatingSystem.IsWindows())
+            {
+                // Without this, an ICMP "port unreachable" caused by a client that already closed its
+                // socket makes the next receive fail (SIO_UDP_CONNRESET).
+                socket.IOControl(SioUdpConnectionReset, [0, 0, 0, 0], optionOutValue: null);
+            }
+
+            return socket;
+        }
+        catch (SocketException exception)
+        {
+            socket?.Dispose();
+
+            // The message of the operating system does not tell which one of the listeners failed
+            throw new SocketException((int)exception.SocketErrorCode, $"Failed to bind the DNS UDP listener to {endpoint}: {exception.Message}");
+        }
+        catch
+        {
+            socket?.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Gets whether the responses need an explicit source address: a socket bound to a wildcard address receives the queries
+    /// sent to every address of the machine, and must answer each one from the address it was sent to (RFC 2181 4.1).
+    /// </summary>
+    private static bool MustSelectSourceAddress(IPEndPoint endpoint)
+    {
+        return DatagramSender.IsSupported && (endpoint.Address.Equals(IPAddress.Any) || endpoint.Address.Equals(IPAddress.IPv6Any));
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var tasks = new List<Task>(_listeners.Length);
-        foreach (var (client, endpoint) in _listeners)
+        foreach (var (socket, endpoint) in _listeners)
         {
-            tasks.Add(RunListenerAsync(client, endpoint, stoppingToken));
+            tasks.Add(RunListenerAsync(socket, endpoint, stoppingToken));
         }
 
         await Task.WhenAll(tasks).ConfigureAwait(false);
@@ -102,15 +150,19 @@ internal sealed class DnsUdpListener : BackgroundService
 
     private void DisposeListeners()
     {
-        // UdpClient.Dispose is idempotent, so StopAsync and Dispose can both run this.
-        foreach (var (client, _) in _listeners)
+        // Socket.Dispose is idempotent, so StopAsync and Dispose can both run this.
+        foreach (var (socket, _) in _listeners)
         {
-            client.Dispose();
+            socket.Dispose();
         }
     }
 
-    private async Task RunListenerAsync(UdpClient udpClient, IPEndPoint endpoint, CancellationToken stoppingToken)
+    private async Task RunListenerAsync(Socket socket, IPEndPoint endpoint, CancellationToken stoppingToken)
     {
+        var selectSourceAddress = MustSelectSourceAddress(endpoint);
+        var anyEndPoint = new IPEndPoint(endpoint.AddressFamily is AddressFamily.InterNetworkV6 ? IPAddress.IPv6Any : IPAddress.Any, 0);
+        var buffer = new byte[ReceiveBufferSize];
+
         _logger.LogInformation("DNS UDP listener started on {Endpoint}", endpoint);
 
         var consecutiveErrors = 0;
@@ -118,10 +170,25 @@ internal sealed class DnsUdpListener : BackgroundService
         {
             while (!stoppingToken.IsCancellationRequested)
             {
-                UdpReceiveResult result;
+                int receivedBytes;
+                IPEndPoint remoteEndPoint;
+                IPPacketInformation? packetInformation = null;
                 try
                 {
-                    result = await udpClient.ReceiveAsync(stoppingToken).ConfigureAwait(false);
+                    if (selectSourceAddress)
+                    {
+                        var result = await socket.ReceiveMessageFromAsync(buffer, SocketFlags.None, anyEndPoint, stoppingToken).ConfigureAwait(false);
+                        receivedBytes = result.ReceivedBytes;
+                        remoteEndPoint = (IPEndPoint)result.RemoteEndPoint;
+                        packetInformation = result.PacketInformation;
+                    }
+                    else
+                    {
+                        var result = await socket.ReceiveFromAsync(buffer, SocketFlags.None, anyEndPoint, stoppingToken).ConfigureAwait(false);
+                        receivedBytes = result.ReceivedBytes;
+                        remoteEndPoint = (IPEndPoint)result.RemoteEndPoint;
+                    }
+
                     consecutiveErrors = 0;
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -151,11 +218,20 @@ internal sealed class DnsUdpListener : BackgroundService
                     continue;
                 }
 
+                // The source address of a datagram can be forged, so the limits by client that a handler can have do not
+                // bound the number of queries in progress.
+                if (Interlocked.Increment(ref _activeQueries) > _options.MaxConcurrentUdpQueries)
+                {
+                    Interlocked.Decrement(ref _activeQueries);
+                    ReportDroppedQuery();
+                    continue;
+                }
+
                 _pendingRequests.Begin();
 
                 // Fire and forget to handle concurrent requests
-#pragma warning disable CA2025 // The udpClient outlives the task
-                _ = HandleRequestAsync(udpClient, result, stoppingToken);
+#pragma warning disable CA2025 // The socket outlives the task
+                _ = HandleRequestAsync(socket, buffer.AsSpan(0, receivedBytes).ToArray(), remoteEndPoint, packetInformation, stoppingToken);
 #pragma warning restore CA2025
             }
         }
@@ -167,15 +243,35 @@ internal sealed class DnsUdpListener : BackgroundService
         _logger.LogInformation("DNS UDP listener stopped on {Endpoint}", endpoint);
     }
 
-    private async Task HandleRequestAsync(UdpClient udpClient, UdpReceiveResult result, CancellationToken stoppingToken)
+    private void ReportDroppedQuery()
+    {
+        Interlocked.Increment(ref _droppedQueries);
+
+        var now = Environment.TickCount64;
+        var lastLog = Volatile.Read(ref _lastDroppedQueriesLog);
+        if (lastLog is not long.MinValue && now - lastLog < DroppedQueriesLogInterval.TotalMilliseconds)
+            return;
+
+        // Several listeners can get here at the same time
+        if (Interlocked.CompareExchange(ref _lastDroppedQueriesLog, now, lastLog) == lastLog)
+        {
+            _logger.LogWarning("{MaxConcurrentUdpQueries} UDP DNS queries are in progress: {DroppedQueries} queries were dropped since the last report", _options.MaxConcurrentUdpQueries, Interlocked.Exchange(ref _droppedQueries, 0));
+        }
+    }
+
+    private async Task HandleRequestAsync(Socket socket, byte[] query, IPEndPoint remoteEndPoint, IPPacketInformation? packetInformation, CancellationToken stoppingToken)
     {
         try
         {
-            var responseBytes = await _processor.ProcessAsync(result.Buffer, DnsServerProtocol.Udp, result.RemoteEndPoint, _options.MaxUdpResponseSize, stoppingToken).ConfigureAwait(false);
+            var responseBytes = await _processor.ProcessAsync(query, DnsServerProtocol.Udp, remoteEndPoint, _options.MaxUdpResponseSize, stoppingToken).ConfigureAwait(false);
             if (responseBytes is null)
                 return;
 
-            await udpClient.SendAsync(responseBytes, result.RemoteEndPoint, stoppingToken).ConfigureAwait(false);
+            // The address of the query cannot always send: it can be a broadcast address, or have been removed since then
+            if (packetInformation is { } information && DatagramSender.TrySend(socket, responseBytes, remoteEndPoint.Serialize(), information.Address, information.Interface))
+                return;
+
+            await socket.SendToAsync(responseBytes, SocketFlags.None, remoteEndPoint, stoppingToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
@@ -187,10 +283,11 @@ internal sealed class DnsUdpListener : BackgroundService
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error handling UDP DNS request from {RemoteEndPoint}", result.RemoteEndPoint);
+            _logger.LogError(ex, "Error handling UDP DNS request from {RemoteEndPoint}", remoteEndPoint);
         }
         finally
         {
+            Interlocked.Decrement(ref _activeQueries);
             _pendingRequests.End();
         }
     }

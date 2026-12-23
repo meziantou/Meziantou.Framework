@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Net;
+using System.Reflection;
 using System.Text.RegularExpressions;
 
 namespace Meziantou.Framework.DnsFilter.Tests;
@@ -297,7 +299,7 @@ public sealed class DnsFilterListReaderTests
 
         var rules = DnsFilterListReader.Parse(text, DnsFilterListFormat.AdBlock);
 
-        var spec = Assert.Single(Assert.Single(rules).ClientSpecs!);
+        var spec = Assert.Single(Assert.Single(rules).Options!.ClientSpecs!);
         Assert.False(spec.IsExclusion);
         Assert.Equal(IPAddress.Parse("192.168.1.1"), spec.Address);
         Assert.Null(spec.Network);
@@ -311,7 +313,7 @@ public sealed class DnsFilterListReaderTests
 
         var rules = DnsFilterListReader.Parse(text, DnsFilterListFormat.AdBlock);
 
-        var spec = Assert.Single(Assert.Single(rules).ClientSpecs!);
+        var spec = Assert.Single(Assert.Single(rules).Options!.ClientSpecs!);
         Assert.False(spec.IsExclusion);
         Assert.Equal(IPNetwork.Parse("192.168.0.0/24"), spec.Network);
         Assert.Null(spec.Address);
@@ -325,7 +327,7 @@ public sealed class DnsFilterListReaderTests
 
         var rules = DnsFilterListReader.Parse(text, DnsFilterListFormat.AdBlock);
 
-        var spec = Assert.Single(Assert.Single(rules).ClientSpecs!);
+        var spec = Assert.Single(Assert.Single(rules).Options!.ClientSpecs!);
         Assert.False(spec.IsExclusion);
         Assert.Equal("Frank's laptop", spec.Name);
     }
@@ -335,7 +337,7 @@ public sealed class DnsFilterListReaderTests
     {
         var rules = DnsFilterListReader.Parse("||example.com^$client=~192.168.1.1", DnsFilterListFormat.AdBlock);
 
-        var spec = Assert.Single(Assert.Single(rules).ClientSpecs!);
+        var spec = Assert.Single(Assert.Single(rules).Options!.ClientSpecs!);
         Assert.True(spec.IsExclusion);
         Assert.Equal(IPAddress.Parse("192.168.1.1"), spec.Address);
     }
@@ -345,7 +347,7 @@ public sealed class DnsFilterListReaderTests
     {
         var rules = DnsFilterListReader.Parse(@"||example.com^$client='Bob\|s PC'", DnsFilterListFormat.AdBlock);
 
-        var spec = Assert.Single(Assert.Single(rules).ClientSpecs!);
+        var spec = Assert.Single(Assert.Single(rules).Options!.ClientSpecs!);
         Assert.Equal("Bob|s PC", spec.Name);
     }
 
@@ -356,7 +358,7 @@ public sealed class DnsFilterListReaderTests
 
         var rules = DnsFilterListReader.Parse(text, DnsFilterListFormat.AdBlock);
 
-        var tagSpec = Assert.Single(rules).TagSpec!;
+        var tagSpec = Assert.Single(rules).Options!.TagSpec!;
         Assert.Equal(["device_phone", "device_pc"], tagSpec.IncludedTags);
         Assert.Null(tagSpec.ExcludedTags);
     }
@@ -368,7 +370,7 @@ public sealed class DnsFilterListReaderTests
 
         var rules = DnsFilterListReader.Parse(text, DnsFilterListFormat.AdBlock);
 
-        var tagSpec = Assert.Single(rules).TagSpec!;
+        var tagSpec = Assert.Single(rules).Options!.TagSpec!;
         Assert.Equal(["device_phone"], tagSpec.ExcludedTags);
         Assert.Null(tagSpec.IncludedTags);
     }
@@ -378,7 +380,7 @@ public sealed class DnsFilterListReaderTests
     {
         var rules = DnsFilterListReader.Parse("||example.com^$ctag=user_child|~device_pc", DnsFilterListFormat.AdBlock);
 
-        var tagSpec = Assert.Single(rules).TagSpec!;
+        var tagSpec = Assert.Single(rules).Options!.TagSpec!;
         Assert.Equal(["user_child"], tagSpec.IncludedTags);
         Assert.Equal(["device_pc"], tagSpec.ExcludedTags);
     }
@@ -391,7 +393,7 @@ public sealed class DnsFilterListReaderTests
         var rules = DnsFilterListReader.Parse(text, DnsFilterListFormat.AdBlock);
 
         Assert.Single(rules);
-        Assert.NotNull(rules[0].Pattern);
+        Assert.NotNull(rules[0].Options!.Pattern);
     }
 
     [Fact]
@@ -402,10 +404,11 @@ public sealed class DnsFilterListReaderTests
         var rules = DnsFilterListReader.Parse(text, DnsFilterListFormat.AdBlock);
 
         var rule = Assert.Single(rules);
-        Assert.NotNull(rule.Pattern);
-        Assert.True(rule.Pattern.IsMatch("xadsy.example.com"));
-        Assert.False(rule.Pattern.IsMatch("example.com"));
-        Assert.False(rule.Pattern.IsMatch("ads.example.org"));
+        Assert.NotNull(rule.PatternText);
+        var wildcard = rule.Options!.Wildcard!;
+        Assert.True(wildcard.IsMatch("xadsy.example.com"));
+        Assert.False(wildcard.IsMatch("example.com"));
+        Assert.False(wildcard.IsMatch("ads.example.org"));
     }
 
     [Fact]
@@ -600,8 +603,9 @@ public sealed class DnsFilterListReaderTests
 
         var rule = Assert.Single(rules);
         Assert.Null(rule.DomainSuffix);
-        Assert.NotNull(rule.Pattern);
-        Assert.True(rule.Pattern.IsMatch("sub.example.com"));
+        Assert.NotNull(rule.PatternText);
+        var wildcard = rule.Options!.Wildcard!;
+        Assert.True(wildcard.IsMatch("sub.example.com"));
     }
 
     [Fact]
@@ -609,7 +613,7 @@ public sealed class DnsFilterListReaderTests
     {
         var rules = DnsFilterListReader.Parse(@"/^ads\/x.*\.example\.com$/", DnsFilterListFormat.AdBlock);
 
-        Assert.NotNull(Assert.Single(rules).Pattern);
+        Assert.NotNull(Assert.Single(rules).Options!.Pattern);
     }
 
     [Theory]
@@ -646,7 +650,7 @@ public sealed class DnsFilterListReaderTests
 
         var rule = Assert.Single(rules);
         Assert.True(rule.IsImportant);
-        Assert.Equal("a,b", Assert.Single(rule.ClientSpecs!).Name);
+        Assert.Equal("a,b", Assert.Single(rule.Options!.ClientSpecs!).Name);
     }
 
     [Theory]
@@ -794,5 +798,158 @@ public sealed class DnsFilterListReaderTests
         var diagnostic = Assert.Single(result.Diagnostics);
         Assert.Equal(2, diagnostic.LineNumber);
         Assert.Equal("||bad.example.com^$third-party", diagnostic.Line);
+    }
+
+    [Theory]
+    [InlineData("example.com##.ads")]
+    [InlineData("example.com,example.org##.ads")]
+    [InlineData("example.com#@#.ads")]
+    [InlineData("example.com#?#.ads:has(a)")]
+    [InlineData("example.com#@?#.ads:has(a)")]
+    [InlineData("example.com#$#body { overflow: auto }")]
+    [InlineData("example.com#@$#body { overflow: auto }")]
+    [InlineData("example.com#$?#body { overflow: auto }")]
+    [InlineData("example.com#@$?#body { overflow: auto }")]
+    [InlineData("example.com#%#window.ads = true;")]
+    [InlineData("example.com#@%#window.ads = true;")]
+    [InlineData("example.com$$script[tag-content=\"ads\"]")]
+    [InlineData("example.com$$div[id=\"#ads\"]")]
+    [InlineData("example.com$@$script[tag-content=\"ads\"]")]
+    public void ParseWithDiagnostics_CosmeticRule_IsReportedAndCreatesNoRule(string line)
+    {
+        foreach (var format in Enum.GetValues<DnsFilterListFormat>())
+        {
+            var result = DnsFilterListReader.ParseWithDiagnostics(line, format);
+
+            Assert.Empty(result.Rules);
+            Assert.Equal(DnsFilterParseError.UnsupportedRule, Assert.Single(result.Diagnostics).Error);
+        }
+    }
+
+    [Theory]
+    [InlineData(DnsFilterListFormat.AdBlock, "example.com # comment")]
+    [InlineData(DnsFilterListFormat.AdBlock, "example.com ## comment")]
+    [InlineData(DnsFilterListFormat.AdBlock, "example.com #comment")]
+    [InlineData(DnsFilterListFormat.AdBlock, "example.com # costs $$5")]
+    [InlineData(DnsFilterListFormat.DomainsOnly, "example.com ## comment")]
+    [InlineData(DnsFilterListFormat.DomainsOnly, "example.com#comment")]
+    [InlineData(DnsFilterListFormat.Hosts, "0.0.0.0 example.com ## comment")]
+    [InlineData(DnsFilterListFormat.Hosts, "0.0.0.0 example.com##comment")]
+    public void ParseWithDiagnostics_CommentThatLooksLikeACosmeticRule_IsRemoved(DnsFilterListFormat format, string line)
+    {
+        var result = DnsFilterListReader.ParseWithDiagnostics(line, format);
+
+        Assert.Equal("example.com", Assert.Single(result.Rules).ExactDomain);
+        Assert.Empty(result.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData("||ads-*.пример.example^", @"^(?:.*\.)?ads-.*\.xn--e1afmkfd\.example$")]
+    [InlineData("||*.ПРИМЕР.рф^", @"^(?:.*\.)?.*\.xn--e1afmkfd\.xn--p1ai$")]
+    [InlineData("||пример.", @"^(?:.*\.)?xn--e1afmkfd\..*$")]
+    public void ParseAdBlock_WildcardPattern_ConvertsTheLabelsWithoutWildcardToPunycode(string line, string expectedPattern)
+    {
+        Assert.Equal(expectedPattern, Assert.Single(DnsFilterListReader.Parse(line, DnsFilterListFormat.AdBlock)).PatternText);
+    }
+
+    [Theory]
+    [InlineData("||при*.example.com^")]
+    [InlineData("||.")]
+    [InlineData("|..^")]
+    public void ParseAdBlock_InvalidPattern_IsReported(string line)
+    {
+        var result = DnsFilterListReader.ParseWithDiagnostics(line, DnsFilterListFormat.AdBlock);
+
+        Assert.Empty(result.Rules);
+        Assert.Equal(DnsFilterParseError.InvalidPattern, Assert.Single(result.Diagnostics).Error);
+    }
+
+    [Theory]
+    [InlineData("||example.com^$dnsrewrite=1.2")]
+    [InlineData("||example.com^$dnsrewrite=1.2.3")]
+    [InlineData("||example.com^$dnsrewrite=1.2.3.400")]
+    [InlineData("||example.com^$dnsrewrite=1.2.3.4.5")]
+    [InlineData("||example.com^$dnsrewrite=1.2.3.04")]
+    [InlineData("||example.com^$dnsrewrite=0x7f.1")]
+    [InlineData("||example.com^$dnsrewrite=NOERROR;A;1234")]
+    [InlineData("||example.com^$dnsrewrite=NOERROR;A;1.2")]
+    [InlineData("||example.com^$dnsrewrite=NOERROR;A;192.0.2.010")]
+    [InlineData("||example.com^$client=192.0.2")]
+    [InlineData("||example.com^$dnsrewrite")]
+    [InlineData("||example.com^$dnsrewrite=")]
+    [InlineData("@@||example.com^$dnsrewrite=1.2")]
+    public void ParseAdBlock_IncompleteAddressOrRewrite_IsReported(string line)
+    {
+        var result = DnsFilterListReader.ParseWithDiagnostics(line, DnsFilterListFormat.AdBlock);
+
+        Assert.Empty(result.Rules);
+        Assert.Equal(DnsFilterParseError.InvalidModifierValue, Assert.Single(result.Diagnostics).Error);
+    }
+
+    [Theory]
+    [InlineData("1234")]
+    [InlineData("printer.2")]
+    public void ParseAdBlock_ClientModifier_ValueThatIsNotAnAddressIsAName(string name)
+    {
+        var rule = Assert.Single(DnsFilterListReader.Parse("||example.com^$client=" + name, DnsFilterListFormat.AdBlock));
+
+        Assert.Equal(name, Assert.Single(rule.Options!.ClientSpecs!).Name);
+    }
+
+    [Theory]
+    [InlineData(@"||example.com^$dnsrewrite=NOERROR;TXT;hello\, world", "hello, world")]
+    [InlineData(@"||example.com^$dnsrewrite=NOERROR;TXT;hello\, world,important", "hello, world")]
+    [InlineData(@"||example.com^$dnsrewrite=NOERROR;TXT;a\\b", @"a\\b")]
+    public void ParseAdBlock_DnsRewrite_EscapedCommaIsUnescaped(string line, string expectedValue)
+    {
+        Assert.Equal(expectedValue, Assert.Single(DnsFilterListReader.Parse(line, DnsFilterListFormat.AdBlock)).Rewrite!.Value);
+    }
+
+    [Fact]
+    public void ParseAdBlock_RegexLongerThanTheLimit_IsReported()
+    {
+        Assert.Single(DnsFilterListReader.Parse("/" + new string('a', 4096) + "/", DnsFilterListFormat.AdBlock));
+
+        var result = DnsFilterListReader.ParseWithDiagnostics("/" + new string('a', 4097) + "/", DnsFilterListFormat.AdBlock);
+
+        Assert.Empty(result.Rules);
+        Assert.Equal(DnsFilterParseError.InvalidRegex, Assert.Single(result.Diagnostics).Error);
+    }
+
+    [Theory]
+    [InlineData(DnsFilterListFormat.Hosts, "0.0.0.0 example.com", "0.0.0.0 example.com")]
+    [InlineData(DnsFilterListFormat.Hosts, "  0.0.0.0 example.com # comment", "0.0.0.0 example.com")]
+    [InlineData(DnsFilterListFormat.Hosts, "0.0.0.0\texample.com", "0.0.0.0\texample.com")]
+    [InlineData(DnsFilterListFormat.Hosts, "0.0.0.0  example.com", "0.0.0.0  example.com")]
+    [InlineData(DnsFilterListFormat.Hosts, "0.0.0.0 Example.com", "0.0.0.0 Example.com")]
+    [InlineData(DnsFilterListFormat.Hosts, "0.0.0.0 localhost example.com", "0.0.0.0 localhost example.com")]
+    [InlineData(DnsFilterListFormat.DomainsOnly, "example.com", "example.com")]
+    [InlineData(DnsFilterListFormat.DomainsOnly, "Example.com.", "Example.com.")]
+    [InlineData(DnsFilterListFormat.AdBlock, "||example.com^", "||example.com^")]
+    [InlineData(DnsFilterListFormat.AdBlock, "||example.com|", "||example.com|")]
+    [InlineData(DnsFilterListFormat.AdBlock, "||EXAMPLE.com^", "||EXAMPLE.com^")]
+    [InlineData(DnsFilterListFormat.AdBlock, "@@||example.com^", "@@||example.com^")]
+    [InlineData(DnsFilterListFormat.AdBlock, "||example.com^$important", "||example.com^$important")]
+    public void Parse_OriginalText_IsTheTextOfTheRule(DnsFilterListFormat format, string line, string expectedText)
+    {
+        Assert.Equal(expectedText, Assert.Single(DnsFilterListReader.Parse(line, format)).OriginalText);
+    }
+
+    [Theory]
+    [InlineData(DnsFilterListFormat.Hosts, "0.0.0.0 ", "", 1)]
+    [InlineData(DnsFilterListFormat.DomainsOnly, "", "", 0)]
+    [InlineData(DnsFilterListFormat.AdBlock, "||", "^", 0)]
+    public void Parse_DomainRules_OnlyKeepTheirDomain(DnsFilterListFormat format, string prefix, string suffix, int sharedStringCount)
+    {
+        const int Count = 100;
+        var list = string.Join('\n', Enumerable.Range(0, Count).Select(i => string.Create(CultureInfo.InvariantCulture, $"{prefix}ads{i}.example.com{suffix}")));
+        var fields = typeof(DnsFilterRule).GetFields(BindingFlags.Instance | BindingFlags.NonPublic);
+
+        var rules = DnsFilterListReader.Parse(list, format);
+
+        Assert.HasCount(Count, rules);
+        Assert.All(rules, rule => Assert.Null(rule.Options));
+        var strings = rules.SelectMany(rule => fields.Select(field => field.GetValue(rule))).OfType<string>().ToHashSet<object>(ReferenceEqualityComparer.Instance);
+        Assert.HasCount(Count + sharedStringCount, strings);
     }
 }

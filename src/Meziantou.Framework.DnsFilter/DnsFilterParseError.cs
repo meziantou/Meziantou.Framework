@@ -27,4 +27,10 @@ public enum DnsFilterParseError
     /// The line has no usable match pattern, or the pattern is not a valid domain name.
     /// </summary>
     InvalidPattern,
+
+    /// <summary>
+    /// The line is a rule for the content of web pages, such as the cosmetic rule <c>example.com##.ads</c>,
+    /// which has no meaning for DNS.
+    /// </summary>
+    UnsupportedRule,
 }

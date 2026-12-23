@@ -10,4 +10,5 @@ internal sealed record RequestHistoryEntry(
     string Upstream,
     long? LatencyMs,
     string ResponseCode,
-    IReadOnlyList<string> Answers);
+    IReadOnlyList<string> Answers,
+    string? Reason = null);

@@ -1,11 +1,19 @@
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Net;
+using System.Net.Quic;
+using System.Net.Security;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using Meziantou.DnsProxy;
 using Meziantou.DnsProxy.Forwarding;
 using Meziantou.Framework.DnsClient;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -61,6 +69,105 @@ public sealed class UpstreamDnsClientFactoryTests
         var clientOptions = Assert.IsType<DnsClientOptions>(DnsClientOptionsField.GetValue(upstream.Client));
 
         Assert.Equal(DnssecValidationMode.Local, clientOptions.DnssecValidationMode);
+    }
+
+    [Theory]
+    [InlineData("udp://[::1]:5353", "[::1]:5353")]
+    [InlineData("tcp://[::1]:5353", "[::1]:5353")]
+    [InlineData("tls://[2001:db8::1]:853", "[2001:db8::1]:853")]
+    [InlineData("quic://[2001:db8::1]:853", "[2001:db8::1]:853")]
+    [InlineData("udp://[2001:db8::1]", "2001:db8::1")]
+    [InlineData("tcp://[2001:db8::1]", "2001:db8::1")]
+    [InlineData("tls://[2001:db8::1]", "2001:db8::1")]
+    [InlineData("quic://[2001:db8::1]", "2001:db8::1")]
+    [InlineData("https://[2001:db8::1]/dns-query", "https://[2001:db8::1]/dns-query")]
+    [InlineData("h3://[2001:db8::1]/dns-query", "https://[2001:db8::1]/dns-query")]
+    [InlineData("udp://192.0.2.1:5353", "192.0.2.1:5353")]
+    [InlineData("tls://192.0.2.1", "192.0.2.1")]
+    public void UpstreamDnsClientFactory_IPAddress_CreatesClient(string url, string expectedEndpoint)
+    {
+        global::Xunit.Assert.SkipUnless(QuicConnection.IsSupported || !url.StartsWith("quic", StringComparison.Ordinal), "QUIC is not supported");
+
+        var options = Options.Create(new DnsProxyOptions { Upstreams = [new UpstreamServerOption { Url = new Uri(url) }] });
+        using var factory = new UpstreamDnsClientFactory(options, TimeProvider.System, NullLogger<UpstreamDnsClientFactory>.Instance);
+
+        Assert.Equal(expectedEndpoint, Assert.Single(factory.GetUpstreamDetails()).Endpoint);
+    }
+
+    [Fact]
+    public void UpstreamDnsClientFactory_Http3Upstream_OnlyUsesHttp3WhenItIsSupported()
+    {
+        var options = Options.Create(new DnsProxyOptions { Upstreams = [new UpstreamServerOption { Url = new Uri("h3://192.0.2.1/dns-query") }] });
+        var logger = new ListLogger<UpstreamDnsClientFactory>();
+        using var factory = new UpstreamDnsClientFactory(options, TimeProvider.System, logger);
+        var clientOptions = Assert.IsType<DnsClientOptions>(DnsClientOptionsField.GetValue(Assert.Single(factory.GetUpstreamDetails()).Client));
+
+        if (QuicConnection.IsSupported)
+        {
+            Assert.Equal(HttpVersion.Version30, clientOptions.HttpVersion);
+            Assert.Equal(HttpVersionPolicy.RequestVersionExact, clientOptions.HttpVersionPolicy);
+            Assert.Empty(logger.Messages);
+        }
+        else
+        {
+            Assert.Equal(HttpVersion.Version20, clientOptions.HttpVersion);
+            Assert.Contains("HTTP/3 is not supported", Assert.Single(logger.Messages));
+        }
+    }
+
+    [Fact]
+    public async Task Http3Upstream_IsResolvedWithTheBootstrapServers()
+    {
+        global::Xunit.Assert.SkipUnless(QuicConnection.IsSupported, "QUIC is not supported");
+
+        // Kestrel does not support a dynamic port for HTTP/3
+        using var certificate = CreateCertificate("dns.example");
+        var port = GetAvailableUdpPort();
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, port, listenOptions =>
+        {
+            listenOptions.Protocols = HttpProtocols.Http3;
+            listenOptions.UseHttps(certificate);
+        }));
+        await using var app = builder.Build();
+        app.MapGet("/", (HttpContext context) => $"{context.Request.Protocol} {context.Request.Host}");
+        await app.StartAsync(XunitCancellationToken);
+
+        await using var bootstrapServer = new FakeBootstrapDnsServer(FakeBootstrapDnsServer.A) { AnsweredIPv4Address = IPAddress.Loopback };
+        var resolver = new BootstrapDnsResolver([bootstrapServer.EndPoint], TimeProvider.System);
+        using var chainPolicyRoot = X509CertificateLoader.LoadCertificate(certificate.RawData);
+        var chainPolicy = new X509ChainPolicy { TrustMode = X509ChainTrustMode.CustomRootTrust, RevocationMode = X509RevocationMode.NoCheck };
+        chainPolicy.CustomTrustStore.Add(chainPolicyRoot);
+        using var handler = UpstreamDnsClientFactory.CreateHttpHandler(useHttp3: true, resolver, new SslClientAuthenticationOptions { CertificateChainPolicy = chainPolicy });
+        using var client = new HttpClient(handler)
+        {
+            DefaultRequestVersion = HttpVersion.Version30,
+            DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact,
+        };
+
+        // The certificate is checked against the name of the URL, not the address the request is sent to
+        Assert.Equal($"HTTP/3 dns.example:{port}", await client.GetStringAsync($"https://dns.example:{port}/", XunitCancellationToken));
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetStringAsync($"https://other.example:{port}/", XunitCancellationToken));
+    }
+
+    private static X509Certificate2 CreateCertificate(string dnsName)
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest($"CN={dnsName}", key, HashAlgorithmName.SHA256);
+        var subjectAlternativeName = new SubjectAlternativeNameBuilder();
+        subjectAlternativeName.AddDnsName(dnsName);
+        request.CertificateExtensions.Add(subjectAlternativeName.Build());
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+
+        // Schannel cannot use the ephemeral key of the created certificate
+        return X509CertificateLoader.LoadPkcs12(certificate.Export(X509ContentType.Pfx), password: null);
+    }
+
+    private static int GetAvailableUdpPort()
+    {
+        using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+        socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        return ((IPEndPoint)socket.LocalEndPoint!).Port;
     }
 
     [Theory]
@@ -226,6 +333,9 @@ public sealed class UpstreamDnsClientFactoryTests
             _receiveLoop = Task.Run(ReceiveLoopAsync);
         }
 
+        /// <summary>The address of the A answers.</summary>
+        public IPAddress AnsweredIPv4Address { get; init; } = IPv4Address;
+
         public IPEndPoint EndPoint => (IPEndPoint)_client.Client.LocalEndPoint!;
 
         public IReadOnlyCollection<ushort> ReceivedQueryTypes => _receivedQueryTypes;
@@ -282,9 +392,9 @@ public sealed class UpstreamDnsClientFactoryTests
             return offset + 5;
         }
 
-        private static byte[] CreateResponse(byte[] query, int questionEnd, ushort queryType)
+        private byte[] CreateResponse(byte[] query, int questionEnd, ushort queryType)
         {
-            var address = (queryType is A ? IPv4Address : IPv6Address).GetAddressBytes();
+            var address = (queryType is A ? AnsweredIPv4Address : IPv6Address).GetAddressBytes();
             var response = new byte[questionEnd + 12 + address.Length];
             query.AsSpan(0, questionEnd).CopyTo(response);
             response[2] = (byte)(0x80 | (query[2] & 0x01)); // QR, and the RD bit of the query

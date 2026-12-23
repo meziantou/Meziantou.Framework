@@ -35,7 +35,13 @@ public sealed class DnsProxyOptionsTests
         Assert.Equal(TimeSpan.FromMinutes(5), options.NegativeCacheDuration);
         Assert.Equal(TimeSpan.FromHours(1), options.MaximumCacheDuration);
         Assert.Equal(10_000, options.MaxCacheEntries);
+        Assert.Equal(32 * 1024 * 1024, options.MaxCacheSizeInBytes);
         Assert.Equal(600, options.MaxDnsQueriesPerClientPerMinute);
+        Assert.Equal(64, options.RateLimitIPv6PrefixLength);
+        Assert.Equal(4096, options.MaxConcurrentUdpQueries);
+        Assert.True(options.FilterAliases);
+        Assert.Equal(["127.0.0.1", "::1"], options.BindAddresses);
+        Assert.True(options.UsesDefaultBindAddresses);
         Assert.Equal(DnssecValidationMode.None, options.DnssecValidationMode);
         Assert.Empty(options.CustomRecords);
         Assert.Collection(options.BootstrapDnsServers,
@@ -359,6 +365,141 @@ public sealed class DnsProxyOptionsTests
         Assert.Equal("https://example.com/list.txt", Assert.Single(options.Filters).Url);
         Assert.Equal("203.0.113.53", Assert.Single(options.BootstrapDnsServers));
         Assert.Equal("0.0.0.0", Assert.Single(options.BindAddresses));
+        Assert.False(options.UsesDefaultBindAddresses);
+    }
+
+    [Fact]
+    public void BindAddressResolver_SkipsTheDefaultAddressesTheHostDoesNotHave()
+    {
+        var options = new DnsProxyOptions();
+        options.ApplyDefaults();
+
+        var addresses = BindAddressResolver.GetBindAddresses(options, out var skippedAddresses, address => address.Equals(IPAddress.Loopback));
+
+        Assert.Equal([IPAddress.Loopback], addresses);
+        Assert.Equal([IPAddress.IPv6Loopback], skippedAddresses);
+    }
+
+    [Fact]
+    public void BindAddressResolver_KeepsTheDefaultAddressesWhenNoneIsAvailable()
+    {
+        var options = new DnsProxyOptions();
+        options.ApplyDefaults();
+
+        var addresses = BindAddressResolver.GetBindAddresses(options, out var skippedAddresses, _ => false);
+
+        Assert.Equal([IPAddress.Loopback, IPAddress.IPv6Loopback], addresses);
+        Assert.Empty(skippedAddresses);
+    }
+
+    [Fact]
+    public void BindAddressResolver_KeepsTheConfiguredAddressesTheHostDoesNotHave()
+    {
+        var options = new DnsProxyOptions { BindAddresses = ["127.0.0.1", "192.0.2.1", "127.0.0.1"] };
+        options.ApplyDefaults();
+
+        var addresses = BindAddressResolver.GetBindAddresses(options, out var skippedAddresses);
+
+        Assert.Equal([IPAddress.Loopback, IPAddress.Parse("192.0.2.1")], addresses);
+        Assert.Empty(skippedAddresses);
+    }
+
+    [Fact]
+    public void BindAddressResolver_InvalidAddress_Throws()
+    {
+        var options = new DnsProxyOptions { BindAddresses = ["localhost"] };
+
+        var exception = Assert.Throws<InvalidOperationException>(() => BindAddressResolver.GetBindAddresses(options, out _));
+
+        Assert.Contains("'localhost'", exception.Message);
+    }
+
+    [Theory]
+    [InlineData("2001:db8:0:1::1", "2001:db8:0:1:ffff:ffff:ffff:ffff", 64, true)]
+    [InlineData("2001:db8:0:1::1", "2001:db8:0:2::1", 64, false)]
+    [InlineData("2001:db8:0:1::1", "2001:db8:0:1::2", 128, false)]
+    [InlineData("2001:db8:0:10::1", "2001:db8:0:1f::1", 60, true)]
+    [InlineData("2001:db8:0:10::1", "2001:db8:0:20::1", 60, false)]
+    [InlineData("192.0.2.10", "::ffff:192.0.2.10", 64, true)]
+    [InlineData("::ffff:192.0.2.10", "::ffff:192.0.2.11", 64, false)]
+    [InlineData("fe80::1", "fe80::2", 64, false)]
+    public void ClientRateLimiter_IdentifiesTheClientByItsNetwork(string firstAddress, string secondAddress, int prefixLength, bool sameClient)
+    {
+        using var limiter = new ClientRateLimiter(
+            Options.Create(new DnsProxyOptions
+            {
+                MaxDnsQueriesPerClientPerMinute = 1,
+                RateLimitIPv6PrefixLength = prefixLength,
+            }));
+
+        Assert.True(limiter.TryAcquire(IPAddress.Parse(firstAddress)));
+        Assert.Equal(!sameClient, limiter.TryAcquire(IPAddress.Parse(secondAddress)));
+    }
+
+    [Fact]
+    public void CustomDnsRecordProvider_ConvertsInternationalizedNamesToPunycode()
+    {
+        var provider = CreateCustomDnsRecordProvider(
+            new CustomDnsRecordOption { Domain = "пример.example", Type = "A", Value = "192.168.1.11" },
+            new CustomDnsRecordOption { Domain = "_srv.пример.example.", Type = "SRV", Value = "1 2 3 пример.example" },
+            new CustomDnsRecordOption { Domain = "cname.example", Type = "CNAME", Value = "пример.example" },
+            new CustomDnsRecordOption { Domain = "mx.example", Type = "MX", Value = "10 пример.example" });
+
+        AssertCustomRecord<DnsARecordData>(provider, "xn--e1afmkfd.example", DnsQueryType.A, data => Assert.Equal(IPAddress.Parse("192.168.1.11"), data.Address));
+        AssertCustomRecord<DnsSrvRecordData>(provider, "_srv.xn--e1afmkfd.example", DnsQueryType.SRV, data => Assert.Equal("xn--e1afmkfd.example", data.Target));
+        AssertCustomRecord<DnsCnameRecordData>(provider, "cname.example", DnsQueryType.CNAME, data => Assert.Equal("xn--e1afmkfd.example", data.CanonicalName));
+        AssertCustomRecord<DnsMxRecordData>(provider, "mx.example", DnsQueryType.MX, data => Assert.Equal("xn--e1afmkfd.example", data.Exchange));
+    }
+
+    [Fact]
+    public void CustomDnsRecordProvider_SplitsLongTexts()
+    {
+        var ascii = new string('a', 300);
+        var nonAscii = "a" + string.Concat(Enumerable.Repeat("é", 200));
+        var provider = CreateCustomDnsRecordProvider(
+            new CustomDnsRecordOption { Domain = "short.example", Type = "TXT", Value = new string('a', 255) },
+            new CustomDnsRecordOption { Domain = "ascii.example", Type = "TXT", Value = ascii },
+            new CustomDnsRecordOption { Domain = "nonascii.example", Type = "TXT", Value = nonAscii });
+
+        AssertCustomRecord<DnsTxtRecordData>(provider, "short.example", DnsQueryType.TXT, data => Assert.Equal([255], data.Text.Select(text => text.Length)));
+        AssertCustomRecord<DnsTxtRecordData>(provider, "ascii.example", DnsQueryType.TXT, data =>
+        {
+            Assert.Equal([255, 45], data.Text.Select(text => text.Length));
+            Assert.Equal(ascii, string.Concat(data.Text));
+        });
+        AssertCustomRecord<DnsTxtRecordData>(provider, "nonascii.example", DnsQueryType.TXT, data =>
+        {
+            Assert.Equal([255, 146], data.Text.Select(text => Encoding.UTF8.GetByteCount(text)));
+            Assert.Equal(nonAscii, string.Concat(data.Text));
+        });
+    }
+
+    [Theory]
+    [InlineData("CNAME", "a..example")]
+    [InlineData("PTR", "0123456789012345678901234567890123456789012345678901234567890123.example")]
+    [InlineData("MX", "10 a..example")]
+    [InlineData("SRV", "1 2 3 a..example")]
+    [InlineData("NS", "\u200E.example")]
+    public void CustomDnsRecordProvider_ReportsTheValuesThatCannotBeEncoded(string type, string value)
+    {
+        var logger = new ListLogger<CustomDnsRecordProvider>();
+        var provider = new CustomDnsRecordProvider(
+            Options.Create(new DnsProxyOptions { CustomRecords = [new CustomDnsRecordOption { Domain = "sample.local", Type = type, Value = value }] }),
+            logger);
+
+        Assert.False(provider.TryApply(new DnsServerQuestion("sample.local", DnsQueryType.ANY), new DnsMessage()));
+        Assert.Contains("sample.local", Assert.Single(logger.Messages));
+    }
+
+    [Fact]
+    public void CustomDnsRecordProvider_ReportsTheDomainsThatCannotBeEncoded()
+    {
+        var logger = new ListLogger<CustomDnsRecordProvider>();
+        _ = new CustomDnsRecordProvider(
+            Options.Create(new DnsProxyOptions { CustomRecords = [new CustomDnsRecordOption { Domain = "a..example", Type = "A", Value = "192.0.2.1" }] }),
+            logger);
+
+        Assert.Contains("a..example", Assert.Single(logger.Messages));
     }
 
     private static ClientAccessPolicy CreateAccessPolicy(params string[] allowedClientNetworks)

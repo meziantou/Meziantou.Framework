@@ -108,6 +108,10 @@ internal static class DnsRecordFormatter
                 builder.Append("0x").Append(Convert.ToHexString(bytes));
                 break;
 
+            case ReadOnlyMemory<byte> memory:
+                builder.Append("0x").Append(Convert.ToHexString(memory.Span));
+                break;
+
             case Enum:
                 builder.Append(Convert.ToUInt64(value, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture));
                 break;

@@ -21,7 +21,10 @@ public sealed partial class DnsClient : IDisposable
     private readonly DnsClientOptions _options;
     private readonly DnsClientProtocol _protocol;
 
-    /// <summary>Used to re-issue a truncated UDP query over TCP, and for the zone transfers of a UDP client. Null for every other protocol.</summary>
+    /// <summary>
+    /// Used to send a UDP query again when its response is truncated or lacks the expected cookie, and for the zone transfers
+    /// of a UDP client. Null for every other protocol.
+    /// </summary>
     private readonly DnsTcpTransport? _tcpFallback;
 
     /// <summary>The transport of the zone transfers, which need a stream: TCP or DNS over TLS.</summary>
@@ -32,6 +35,9 @@ public sealed partial class DnsClient : IDisposable
 
     /// <summary>The last server cookie the server sent, returned in the next queries.</summary>
     private byte[]? _serverCookie;
+
+    /// <summary>The part of the chain of trust that the local DNSSEC validations share.</summary>
+    private DnssecChainCache? _dnssecChainCache;
     private bool _disposed;
 
     /// <summary>
@@ -57,16 +63,17 @@ public sealed partial class DnsClient : IDisposable
         _options = options ?? new DnsClientOptions();
         ValidateOptions(_options);
         _protocol = protocol;
+        var connectionOptions = GetConnectionOptions(_options);
         if (protocol is DnsClientProtocol.Udp)
         {
             // The server address is resolved once, so the TCP fallback reaches the same server as the UDP queries
             var endpoint = ParseEndpoint(server, defaultPort: 53, _options);
             _transport = new DnsUdpTransport(endpoint);
-            _tcpFallback = new DnsTcpTransport(endpoint);
+            _tcpFallback = new DnsTcpTransport(endpoint, connectionOptions);
         }
         else
         {
-            _transport = CreateTransport(server, protocol, _options);
+            _transport = CreateTransport(server, protocol, _options, connectionOptions);
         }
 
         _streamTransport = _tcpFallback ?? _transport as IDnsStreamTransport;
@@ -164,31 +171,27 @@ public sealed partial class DnsClient : IDisposable
             cts.CancelAfter(_options.Timeout);
 
             DnsResponseMessage response;
+            var ignoredDatagrams = new IgnoredDatagrams();
             try
             {
-                response = await ExchangeAsync(effectiveMessage, cts.Token).ConfigureAwait(false);
-
-                // RFC 1035 4.2.1 / RFC 7766 6.2.2: a truncated UDP answer must be retried over TCP, otherwise the
-                // caller silently receives a partial RRset.
-                if (response.Header.IsTruncated && _protocol is DnsClientProtocol.Udp && _options.RetryTruncatedOverTcp && _tcpFallback is not null)
-                {
-                    response = await ExchangeAsync(effectiveMessage, cts.Token, _tcpFallback).ConfigureAwait(false);
-                }
+                response = await ExchangeAsync(effectiveMessage, ignoredDatagrams, cts.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
             {
                 // The linked token fired because of our own timeout, not because the caller cancelled. Surfacing a
                 // bare OperationCanceledException here would be indistinguishable from caller cancellation.
-                throw new TimeoutException($"The DNS query timed out after {_options.Timeout}.", ex);
+                throw new TimeoutException($"The DNS query timed out after {_options.Timeout}.{ignoredDatagrams.GetDescription()}", ex);
             }
 
             if (validateResponse && _options.DnssecValidationMode is DnssecValidationMode.Local)
             {
+                var chainCache = GetDnssecChainCache();
                 var validator = new DnssecValidator(
                     SendWithoutValidationAsync,
-                    _options.DnssecTrustAnchors,
+                    chainCache.TrustAnchors,
                     _options.TimeProvider,
-                    _options.EdnsUdpPayloadSize);
+                    _options.EdnsUdpPayloadSize,
+                    chainCache);
 
                 try
                 {
@@ -222,31 +225,115 @@ public sealed partial class DnsClient : IDisposable
         }
     }
 
-    private async Task<DnsResponseMessage> ExchangeAsync(DnsQueryMessage message, CancellationToken cancellationToken, IDnsTransport? transport = null)
+    private async Task<DnsResponseMessage> ExchangeAsync(DnsQueryMessage message, IgnoredDatagrams ignoredDatagrams, CancellationToken cancellationToken)
     {
-        for (var attempt = 0; ; attempt++)
+        var transport = _transport;
+        var isRetriedWithServerCookie = false;
+        while (true)
         {
+            var serverCookie = Volatile.Read(ref _serverCookie);
             var queryBytes = EncodeQuery(message, incrementalTransferSerial: null, out var queryId, out var requestMac);
-            var transportResponse = await (transport ?? _transport).SendAsync(queryBytes, cancellationToken).ConfigureAwait(false);
-            var response = DnsMessageEncoder.DecodeResponse(
-                transportResponse.Data,
-                preserveRawRecordData: _options.DnssecValidationMode is DnssecValidationMode.Local,
-                ageInSeconds: transportResponse.AgeInSeconds);
-
-            ValidateResponseMatchesQuery(message, queryId, response, isFirstMessage: true);
-            if (_options.TsigKey is { } key)
+            var response = transport is DnsUdpTransport udpTransport
+                ? await ExchangeDatagramAsync(udpTransport, message, queryBytes, queryId, requestMac, ignoredDatagrams, cancellationToken).ConfigureAwait(false)
+                : ReadResponse(message, queryId, requestMac, await transport.SendAsync(queryBytes, cancellationToken).ConfigureAwait(false), isDatagram: false);
+            if (response is null)
             {
-                using var verifier = new DnsTsigVerifier(key, requestMac, _options.TimeProvider);
-                verifier.Verify(transportResponse.Data, response);
+                Debug.Assert(_tcpFallback is not null);
+                transport = _tcpFallback;
+                continue;
             }
+
+            // The datagrams without the expected cookie are refused above, unless they are signed
+            ForgetServerCookieIfUnsupported(response, serverCookie);
 
             // RFC 7873 section 5.3: a BADCOOKIE response gives the server cookie the query lacked: send the query again
             // with it, once
-            if (ProcessCookies(response) && attempt is 0 && response.Header.ResponseCode is DnsResponseCode.BadCookie)
+            if (ProcessCookies(response) && !isRetriedWithServerCookie && response.Header.ResponseCode is DnsResponseCode.BadCookie)
+            {
+                isRetriedWithServerCookie = true;
                 continue;
+            }
 
             return response;
         }
+    }
+
+    /// <summary>
+    /// Sends a query over UDP, and ignores the datagrams that are not its response (RFC 5452 section 9.1). Returns
+    /// <see langword="null"/> when the query must be sent again over TCP.
+    /// </summary>
+    private async Task<DnsResponseMessage?> ExchangeDatagramAsync(DnsUdpTransport transport, DnsQueryMessage message, byte[] queryBytes, ushort queryId, byte[] requestMac, IgnoredDatagrams ignoredDatagrams, CancellationToken cancellationToken)
+    {
+        DnsResponseMessage? response = null;
+        await transport.SendAsync(queryBytes, datagram =>
+        {
+            try
+            {
+                if (MustRetryTruncatedResponse(message, queryId, datagram))
+                    return true;
+
+                var datagramResponse = ReadResponse(message, queryId, requestMac, new DnsTransportResponse(datagram), isDatagram: true);
+                if (!IsExpectedCookieMissing(datagramResponse))
+                {
+                    response = datagramResponse;
+                    return true;
+                }
+
+                // RFC 7873 section 5.3: the response must be discarded. It is forged, or the server does not send cookies
+                // anymore: TCP, which cannot be spoofed as easily, tells which.
+                if (_tcpFallback is not null)
+                    return true;
+
+                throw new DnsProtocolException("The response has no COOKIE option, but the server sent one before.");
+            }
+            catch (DnsProtocolException ex)
+            {
+                ignoredDatagrams.Add(ex);
+                return false;
+            }
+        }, cancellationToken).ConfigureAwait(false);
+
+        return response;
+    }
+
+    /// <summary>
+    /// Returns whether a datagram is a truncated response to the query that must be sent again over TCP (RFC 1035 section
+    /// 4.2.1, RFC 7766 section 5), otherwise the caller silently receives a partial RRset. Its records are not read: the
+    /// server can cut the message anywhere (RFC 2181 section 9).
+    /// </summary>
+    private bool MustRetryTruncatedResponse(DnsQueryMessage message, ushort queryId, byte[] datagram)
+    {
+        const int TruncatedFlag = 0x02;
+        if (!_options.RetryTruncatedOverTcp || _tcpFallback is null || datagram.Length < 3 || (datagram[2] & TruncatedFlag) is 0)
+            return false;
+
+        ValidateResponseMatchesQuery(message, queryId, DnsMessageEncoder.DecodeHeaderAndQuestions(datagram), isFirstMessage: true);
+        return true;
+    }
+
+    /// <summary>Decodes a response, and checks that it answers the query, and its TSIG signature.</summary>
+    private DnsResponseMessage ReadResponse(DnsQueryMessage message, ushort queryId, byte[] requestMac, DnsTransportResponse transportResponse, bool isDatagram)
+    {
+        var response = DnsMessageEncoder.DecodeResponse(
+            transportResponse.Data,
+            preserveRawRecordData: _options.DnssecValidationMode is DnssecValidationMode.Local,
+            ageInSeconds: transportResponse.AgeInSeconds,
+            allowIncompleteRecords: isDatagram);
+
+        ValidateResponseMatchesQuery(message, queryId, response, isFirstMessage: true);
+        if (_options.TsigKey is { } key)
+        {
+            using var verifier = new DnsTsigVerifier(key, requestMac, _options.TimeProvider);
+            verifier.Verify(transportResponse.Data, response);
+        }
+
+        // Throws when the COOKIE option is not valid
+        if (_clientCookie is not null)
+        {
+            _ = DnsCookies.ReadServerCookie(response, _clientCookie);
+        }
+
+        return response;
     }
 
     /// <summary>Encodes a query with the COOKIE option and the TSIG record the options ask for.</summary>
@@ -259,7 +346,14 @@ public sealed partial class DnsClient : IDisposable
             cookie = serverCookie is null ? _clientCookie : [.. _clientCookie, .. serverCookie];
         }
 
-        var queryBytes = DnsMessageEncoder.EncodeQuery(message, out queryId, cookie, incrementalTransferSerial);
+        // RFC 8467: the size of an encrypted query often is enough to find its name
+        int? paddedSuffixLength = null;
+        if (_options.EnablePadding && _protocol is (DnsClientProtocol.Tls or DnsClientProtocol.Https or DnsClientProtocol.Quic))
+        {
+            paddedSuffixLength = _options.TsigKey is { } tsigKey ? DnsTsig.GetRecordLength(tsigKey) : 0;
+        }
+
+        var queryBytes = DnsMessageEncoder.EncodeQuery(message, out queryId, cookie, incrementalTransferSerial, paddedSuffixLength);
         requestMac = [];
         if (_options.TsigKey is { } key)
         {
@@ -284,9 +378,47 @@ public sealed partial class DnsClient : IDisposable
         return true;
     }
 
+    /// <summary>Returns whether a UDP response has no COOKIE option although the server is known to support them.</summary>
+    private bool IsExpectedCookieMissing(DnsResponseMessage response)
+    {
+        // A TSIG signature protects the response better than a cookie
+        return Volatile.Read(ref _serverCookie) is not null && _options.TsigKey is null && !DnsCookies.HasCookie(response);
+    }
+
+    /// <summary>
+    /// Forgets the server cookie when an authentic response has none: the server stopped supporting the cookies, or several
+    /// servers share the address. Otherwise, each UDP query would be sent again over TCP.
+    /// </summary>
+    private void ForgetServerCookieIfUnsupported(DnsResponseMessage response, byte[]? serverCookie)
+    {
+        if (serverCookie is not null && !DnsCookies.HasCookie(response))
+        {
+            // Unless another query received a new cookie in the meantime
+            Interlocked.CompareExchange(ref _serverCookie, null, serverCookie);
+        }
+    }
+
+    private static DnsConnectionOptions GetConnectionOptions(DnsClientOptions options)
+    {
+        return new DnsConnectionOptions(options.ReuseConnections, options.ConnectionIdleTimeout);
+    }
+
     private static byte[]? CreateClientCookie(DnsClientOptions options)
     {
         return options.EnableCookies ? RandomNumberGenerator.GetBytes(DnsCookies.ClientCookieLength) : null;
+    }
+
+    /// <summary>Returns the cache of the chain of trust, or a new one when the trust anchors of the options changed: its results rest on them.</summary>
+    private DnssecChainCache GetDnssecChainCache()
+    {
+        var trustAnchors = _options.DnssecTrustAnchors;
+        var cache = Volatile.Read(ref _dnssecChainCache);
+        if (cache is not null && cache.TrustAnchors.SequenceEqual(trustAnchors))
+            return cache;
+
+        var newCache = new DnssecChainCache(trustAnchors);
+        var previousCache = Interlocked.CompareExchange(ref _dnssecChainCache, newCache, cache);
+        return previousCache is not null && previousCache.TrustAnchors.SequenceEqual(newCache.TrustAnchors) ? previousCache : newCache;
     }
 
     private Task<DnsResponseMessage> SendWithoutValidationAsync(DnsQueryMessage message, CancellationToken cancellationToken)
@@ -354,14 +486,14 @@ public sealed partial class DnsClient : IDisposable
         };
     }
 
-    private static IDnsTransport CreateTransport(string server, DnsClientProtocol protocol, DnsClientOptions options)
+    private static IDnsTransport CreateTransport(string server, DnsClientProtocol protocol, DnsClientOptions options, DnsConnectionOptions connectionOptions)
     {
         return protocol switch
         {
-            DnsClientProtocol.Tcp => CreateTcpTransport(server, options),
-            DnsClientProtocol.Tls => CreateTlsTransport(server, options),
+            DnsClientProtocol.Tcp => CreateTcpTransport(server, options, connectionOptions),
+            DnsClientProtocol.Tls => CreateTlsTransport(server, options, connectionOptions),
             DnsClientProtocol.Https => CreateHttpsTransport(server, options),
-            DnsClientProtocol.Quic => CreateQuicTransport(server, options),
+            DnsClientProtocol.Quic => CreateQuicTransport(server, options, connectionOptions),
             _ => throw new ArgumentOutOfRangeException(nameof(protocol), protocol, "Unsupported DNS protocol."),
         };
     }
@@ -373,6 +505,10 @@ public sealed partial class DnsClient : IDisposable
 
         if (options.EnableCookies && !options.EnableEdns)
             throw new ArgumentException("DNS cookies require EDNS to be enabled.", nameof(options));
+
+        // Timer does not accept longer times
+        if (options.ConnectionIdleTimeout != Timeout.InfiniteTimeSpan && (options.ConnectionIdleTimeout <= TimeSpan.Zero || options.ConnectionIdleTimeout.TotalMilliseconds > int.MaxValue))
+            throw new ArgumentOutOfRangeException(nameof(options), options.ConnectionIdleTimeout, "The connection idle timeout must be positive and at most 24 days, or Timeout.InfiniteTimeSpan for no timeout.");
 
         if (options.Timeout <= TimeSpan.Zero && options.Timeout != Timeout.InfiniteTimeSpan)
             throw new ArgumentOutOfRangeException(nameof(options), options.Timeout, "The timeout must be positive, or Timeout.InfiniteTimeSpan for no timeout.");
@@ -423,16 +559,16 @@ public sealed partial class DnsClient : IDisposable
         return clone;
     }
 
-    private static DnsTcpTransport CreateTcpTransport(string server, DnsClientOptions options)
+    private static DnsTcpTransport CreateTcpTransport(string server, DnsClientOptions options, DnsConnectionOptions connectionOptions)
     {
         var endpoint = ParseEndpoint(server, defaultPort: 53, options);
-        return new DnsTcpTransport(endpoint);
+        return new DnsTcpTransport(endpoint, connectionOptions);
     }
 
-    private static DnsTlsTransport CreateTlsTransport(string server, DnsClientOptions options)
+    private static DnsTlsTransport CreateTlsTransport(string server, DnsClientOptions options, DnsConnectionOptions connectionOptions)
     {
         var (host, endpoint) = ParseHostAndEndpoint(server, defaultPort: 853, options);
-        return new DnsTlsTransport(host, endpoint);
+        return new DnsTlsTransport(host, endpoint, connectionOptions);
     }
 
     private static DnsHttpsTransport CreateHttpsTransport(string server, DnsClientOptions options)
@@ -448,14 +584,14 @@ public sealed partial class DnsClient : IDisposable
     }
 
     [SuppressMessage("Performance", "CA1859:Use concrete types when possible for improved performance")]
-    private static IDnsTransport CreateQuicTransport(string server, DnsClientOptions options)
+    private static IDnsTransport CreateQuicTransport(string server, DnsClientOptions options, DnsConnectionOptions connectionOptions)
     {
         // Fail at construction rather than on every query, so callers can catch this and fall back to another protocol.
         if (!QuicConnection.IsSupported)
             throw new PlatformNotSupportedException("DNS over QUIC is not supported on this platform.");
 
         var (host, endpoint) = ParseHostAndEndpoint(server, defaultPort: 853, options);
-        return new DnsQuicTransport(host, endpoint);
+        return new DnsQuicTransport(host, endpoint, connectionOptions);
     }
 
     private static IPEndPoint ParseEndpoint(string server, int defaultPort, DnsClientOptions? options)
@@ -463,15 +599,17 @@ public sealed partial class DnsClient : IDisposable
         return ParseHostAndEndpoint(server, defaultPort, options).Endpoint;
     }
 
-    private static (string Host, IPEndPoint Endpoint) ParseHostAndEndpoint(string server, int defaultPort, DnsClientOptions? options)
+    /// <summary>Reads the address of a server. The host is the name TLS checks against the certificate.</summary>
+    internal static (string Host, IPEndPoint Endpoint) ParseHostAndEndpoint(string server, int defaultPort, DnsClientOptions? options)
     {
         // The bracketed form must be tested first: IPAddress.TryParse accepts "[::1]:5353" and silently discards the
         // port, which would send the query to the default port instead of the one the caller asked for.
         if (TryParseBracketedHostAndPort(server, out var bracketedHost, out var bracketedPort))
             return (bracketedHost, CreateEndpoint(bracketedHost, bracketedPort, server, options));
 
+        // The text of the address, not the argument: TryParse accepts brackets, which are not part of the name TLS checks
         if (IPAddress.TryParse(server, out var address))
-            return (server, new IPEndPoint(address, defaultPort));
+            return (address.ToString(), new IPEndPoint(address, defaultPort));
 
         // Any remaining colon means host:port - a DNS hostname cannot contain one, and bare IPv6 literals were
         // already handled above. A malformed port must be reported against the server argument rather than being
@@ -533,5 +671,23 @@ public sealed partial class DnsClient : IDisposable
             return resolved.ToArray();
 
         return Dns.GetHostAddresses(host);
+    }
+
+    /// <summary>Counts the datagrams that are not the response to a query, to explain a timeout.</summary>
+    private sealed class IgnoredDatagrams
+    {
+        private int _count;
+        private string _lastReason = "";
+
+        public void Add(DnsProtocolException reason)
+        {
+            _count++;
+            _lastReason = reason.Message;
+        }
+
+        public string GetDescription()
+        {
+            return _count is 0 ? "" : string.Create(CultureInfo.InvariantCulture, $" {_count} invalid datagram(s) were ignored. The last one: {_lastReason}");
+        }
     }
 }

@@ -20,20 +20,20 @@ internal sealed class TableCollapsedBorders
 {
     /// <summary>
     /// The number of slots of the grid (the rows plus one times the columns plus one) above which the borders are not resolved,
-    /// unless the table has a cell for each <see cref="SlotsPerCell"/> slots: the segments of the grid lines are stored for each
-    /// slot, and the rows and the spans of the columns and of the cells make grids much larger than their cells (the browsers have
-    /// no limit). The table and its cells then have no border.
+    /// unless the table has a cell for each <see cref="SlotsPerCell"/> slots: the time of the resolution and of the painting depends on
+    /// the number of slots, and the rows and the spans of the columns and of the cells make grids much larger than their cells (the
+    /// browsers have no limit). The table and its cells then have no border.
     /// </summary>
     internal const int MaxSlots = 1 << 20;
 
     /// <summary>The number of slots for each cell of a table whose borders are resolved when its grid has more than <see cref="MaxSlots"/> slots.</summary>
     internal const int SlotsPerCell = 16;
 
-    /// <summary>The segments between the columns: (rows) x (columns + 1).</summary>
-    private readonly Edge[] _inlineEdges;
+    /// <summary>The borders of the lines between the columns, along the rows: <see cref="ColumnCount"/> + 1 lines.</summary>
+    private readonly GridLine[] _inlineLines;
 
-    /// <summary>The segments between the rows: (rows + 1) x (columns).</summary>
-    private readonly Edge[] _blockEdges;
+    /// <summary>The borders of the lines between the rows, along the columns: <see cref="RowCount"/> + 1 lines.</summary>
+    private readonly GridLine[] _blockLines;
 
     private readonly int _rows;
     private readonly int _columns;
@@ -51,8 +51,8 @@ internal sealed class TableCollapsedBorders
         _columns = columns;
         _rowLines = rowLines;
         _columnLines = columnLines;
-        _inlineEdges = new Edge[rows * (columns + 1)];
-        _blockEdges = new Edge[(rows + 1) * columns];
+        _inlineLines = new GridLine[columns + 1];
+        _blockLines = new GridLine[rows + 1];
     }
 
     /// <summary>The used borders of the table grid box: the half of the widest border of each of its sides.</summary>
@@ -84,8 +84,147 @@ internal sealed class TableCollapsedBorders
         /// <summary>The physical side of <see cref="Owner"/> the border comes from.</summary>
         public PhysicalSide Side;
 
+        /// <summary>Returns whether two borders are the same one: the same side of boxes that have the same style and the same type.</summary>
+        public readonly bool IsSame(in Edge other)
+            => Width == other.Width && Style == other.Style && Source == other.Source && Side == other.Side && ReferenceEquals(Owner, other.Owner);
+
         /// <summary>Whether the border is painted (a width and a style other than none and hidden).</summary>
         public readonly bool IsVisible => Width > 0 && Style is not (BorderStyle.None or BorderStyle.Hidden) && Owner is not null;
+    }
+
+    /// <summary>A border of the consecutive segments of a grid line, from <see cref="Start"/> to the start of the next run (or the end of the line).</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private struct EdgeRun
+    {
+        public int Start;
+        public Edge Edge;
+    }
+
+    /// <summary>
+    /// The borders of the segments of a grid line. The consecutive segments with the same border are one run, so the memory depends on
+    /// the number of boxes that have a border on the line, not on the number of its segments: a line without border has no run.
+    /// </summary>
+    [StructLayout(LayoutKind.Auto)]
+    internal struct GridLine
+    {
+        /// <summary>The runs by their first segment, the first one at the start of the line, or null when no segment has a border.</summary>
+        private EdgeRun[]? _runs;
+        private int _count;
+
+        /// <summary>Returns the border of a segment.</summary>
+        public readonly Edge Get(int segment) => _runs is null ? default : _runs[IndexOf(segment)].Edge;
+
+        /// <summary>Returns the width of the widest border of the segments of a range.</summary>
+        public readonly double GetMaxWidth(int start, int end)
+        {
+            var width = 0d;
+            if (_runs is null || start >= end)
+                return width;
+
+            for (var i = IndexOf(start); i < _count && _runs[i].Start < end; i++)
+            {
+                width = Math.Max(width, _runs[i].Edge.Width);
+            }
+
+            return width;
+        }
+
+        /// <summary>Applies a border to the segments of a range where it wins over the current one.</summary>
+        public void Apply(int start, int end, in Edge candidate)
+        {
+            // (a border whose style is none has no width: a segment without border is the same)
+            if (start >= end || candidate.Style == BorderStyle.None)
+                return;
+
+            if (_runs is null)
+            {
+                _runs = new EdgeRun[1];
+                _count = 1;
+            }
+
+            var index = IndexOf(start);
+            while (start < end)
+            {
+                var hasNext = index + 1 < _count;
+                var runEnd = hasNext ? Math.Min(end, _runs[index + 1].Start) : end;
+                if (Wins(candidate, _runs[index].Edge))
+                {
+                    // The run keeps the segments before and after the ones of the range. (its last segment is not known when it is
+                    // the last run of the line: the run added after the range may be empty, at the end of the line)
+                    var previous = _runs[index].Edge;
+                    if (_runs[index].Start < start)
+                    {
+                        Insert(++index, start, candidate);
+                    }
+                    else
+                    {
+                        _runs[index].Edge = candidate;
+                    }
+
+                    if (index + 1 >= _count || _runs[index + 1].Start > runEnd)
+                    {
+                        Insert(index + 1, runEnd, previous);
+                    }
+
+                    if (index > 0 && _runs[index - 1].Edge.IsSame(candidate))
+                    {
+                        RemoveAt(index--);
+                    }
+                }
+
+                start = runEnd;
+                index++;
+            }
+
+            if (index < _count && _runs[index].Edge.IsSame(_runs[index - 1].Edge))
+            {
+                RemoveAt(index);
+            }
+        }
+
+        private void Insert(int index, int start, in Edge edge)
+        {
+            if (_count == _runs!.Length)
+            {
+                Array.Resize(ref _runs, _count * 2);
+            }
+
+            Array.Copy(_runs, index, _runs, index + 1, _count - index);
+            _runs[index] = new EdgeRun { Start = start, Edge = edge };
+            _count++;
+        }
+
+        private void RemoveAt(int index)
+        {
+            _count--;
+            Array.Copy(_runs!, index + 1, _runs!, index, _count - index);
+            _runs![_count] = default;
+        }
+
+        /// <summary>Returns the index of the run of a segment.</summary>
+        private readonly int IndexOf(int segment)
+        {
+            // (the borders are applied, read and painted in the order of the segments: the last run is the most common one)
+            var low = 0;
+            var high = _count - 1;
+            if (_runs![high].Start <= segment)
+                return high;
+
+            while (low < high)
+            {
+                var middle = (low + high + 1) >>> 1;
+                if (_runs[middle].Start <= segment)
+                {
+                    low = middle;
+                }
+                else
+                {
+                    high = middle - 1;
+                }
+            }
+
+            return low;
+        }
     }
 
     /// <summary>The number of rows of the grid.</summary>
@@ -95,10 +234,10 @@ internal sealed class TableCollapsedBorders
     public int ColumnCount => _columns;
 
     /// <summary>Returns the resolved border of the segment of the grid line before the column <paramref name="line"/> (the last line is <see cref="ColumnCount"/>) in a row.</summary>
-    internal Edge GetInlineSegment(int row, int line) => GetInlineEdge(row, line);
+    internal Edge GetInlineSegment(int row, int line) => _inlineLines[_columnLines[line]].Get(row);
 
     /// <summary>Returns the resolved border of the segment of the grid line before the row <paramref name="line"/> (the last line is <see cref="RowCount"/>) in a column.</summary>
-    internal Edge GetBlockSegment(int line, int column) => GetBlockEdge(line, column);
+    internal Edge GetBlockSegment(int line, int column) => _blockLines[_rowLines[line]].Get(column);
 
     /// <summary>Returns the column line whose segments a column line uses: the first of the lines that only collapsed columns separate from it.</summary>
     internal int GetMergedColumnLine(int line) => _columnLines[line];
@@ -198,42 +337,26 @@ internal sealed class TableCollapsedBorders
         foreach (var cell in model.Cells)
         {
             var endColumn = Math.Min(columns - 1, cell.EndColumn);
-            double inlineStart = 0, inlineEnd = 0, blockStart = 0, blockEnd = 0;
-            for (var row = cell.Row; row <= cell.EndRow; row++)
-            {
-                inlineStart = Math.Max(inlineStart, borders.GetInlineEdge(row, cell.Column).Width);
-                inlineEnd = Math.Max(inlineEnd, borders.GetInlineEdge(row, endColumn + 1).Width);
-            }
-
-            for (var column = cell.Column; column <= endColumn; column++)
-            {
-                blockStart = Math.Max(blockStart, borders.GetBlockEdge(cell.Row, column).Width);
-                blockEnd = Math.Max(blockEnd, borders.GetBlockEdge(cell.EndRow + 1, column).Width);
-            }
-
+            var inlineStart = borders.GetInlineWidth(cell.Column, cell.Row, cell.EndRow + 1);
+            var inlineEnd = borders.GetInlineWidth(endColumn + 1, cell.Row, cell.EndRow + 1);
+            var blockStart = borders.GetBlockWidth(cell.Row, cell.Column, endColumn + 1);
+            var blockEnd = borders.GetBlockWidth(cell.EndRow + 1, cell.Column, endColumn + 1);
             cell.Border = new LogicalSides<double>(blockStart / 2, inlineEnd / 2, blockEnd / 2, inlineStart / 2);
         }
 
-        double tableInlineStart = 0, tableInlineEnd = 0, tableBlockStart = 0, tableBlockEnd = 0;
-        for (var row = 0; row < rows; row++)
-        {
-            tableInlineStart = Math.Max(tableInlineStart, borders.GetInlineEdge(row, 0).Width);
-            tableInlineEnd = Math.Max(tableInlineEnd, borders.GetInlineEdge(row, columns).Width);
-        }
-
-        for (var column = 0; column < columns; column++)
-        {
-            tableBlockStart = Math.Max(tableBlockStart, borders.GetBlockEdge(0, column).Width);
-            tableBlockEnd = Math.Max(tableBlockEnd, borders.GetBlockEdge(rows, column).Width);
-        }
-
+        var tableInlineStart = borders.GetInlineWidth(0, 0, rows);
+        var tableInlineEnd = borders.GetInlineWidth(columns, 0, rows);
+        var tableBlockStart = borders.GetBlockWidth(0, 0, columns);
+        var tableBlockEnd = borders.GetBlockWidth(rows, 0, columns);
         borders.TableBorder = new LogicalSides<double>(tableBlockStart / 2, tableInlineEnd / 2, tableBlockEnd / 2, tableInlineStart / 2);
         return borders;
     }
 
-    private ref Edge GetInlineEdge(int row, int line) => ref _inlineEdges[(row * (_columns + 1)) + _columnLines[line]];
+    /// <summary>Returns the width of the widest border of the grid line before the column <paramref name="line"/> in a range of rows.</summary>
+    private double GetInlineWidth(int line, int startRow, int endRow) => _inlineLines[_columnLines[line]].GetMaxWidth(startRow, endRow);
 
-    private ref Edge GetBlockEdge(int line, int column) => ref _blockEdges[(_rowLines[line] * _columns) + column];
+    /// <summary>Returns the width of the widest border of the grid line before the row <paramref name="line"/> in a range of columns.</summary>
+    private double GetBlockWidth(int line, int startColumn, int endColumn) => _blockLines[_rowLines[line]].GetMaxWidth(startColumn, endColumn);
 
     /// <summary>Returns, for each grid line of the tracks, the first of the lines that only collapsed tracks separate from it.</summary>
     private static int[] GetMergedLines(bool[] collapsedTracks)
@@ -262,26 +385,10 @@ internal sealed class TableCollapsedBorders
     private void ApplyBox(LogicalSides<Edge> sides, Source source, int startRow, int endRow, int startColumn, int endColumn)
     {
         endRow = Math.Min(endRow, _rows);
-        for (var row = startRow; row < endRow; row++)
-        {
-            Apply(ref GetInlineEdge(row, startColumn), sides.InlineStart, source);
-            Apply(ref GetInlineEdge(row, endColumn), sides.InlineEnd, source);
-        }
-
-        for (var column = startColumn; column < endColumn; column++)
-        {
-            Apply(ref GetBlockEdge(startRow, column), sides.BlockStart, source);
-            Apply(ref GetBlockEdge(endRow, column), sides.BlockEnd, source);
-        }
-    }
-
-    private static void Apply(ref Edge edge, Edge candidate, Source source)
-    {
-        candidate.Source = source;
-        if (Wins(candidate, edge))
-        {
-            edge = candidate;
-        }
+        _inlineLines[_columnLines[startColumn]].Apply(startRow, endRow, sides.InlineStart with { Source = source });
+        _inlineLines[_columnLines[endColumn]].Apply(startRow, endRow, sides.InlineEnd with { Source = source });
+        _blockLines[_rowLines[startRow]].Apply(startColumn, endColumn, sides.BlockStart with { Source = source });
+        _blockLines[_rowLines[endRow]].Apply(startColumn, endColumn, sides.BlockEnd with { Source = source });
     }
 
     /// <summary>Returns whether a border wins over the current border of a segment (https://drafts.csswg.org/css2/#border-conflict-resolution).</summary>

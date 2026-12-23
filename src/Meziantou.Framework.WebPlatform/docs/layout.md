@@ -2724,7 +2724,8 @@ own (`TableFormattingContext` gives them an empty fragment); the cells are block
 - **Collapsed borders** (`TableCollapsedBorders`, [CSS 2.1 §17.6.2.1](https://drafts.csswg.org/css2/#border-conflict-resolution)):
   each segment of the grid (a side of a slot) keeps the winning border of the table, the column groups, the columns, the row
   groups, the rows and the cells applied in that order (`hidden` wins, `none` loses, then the width, the style, the box type,
-  and the box nearer to the start). A cell uses the half of the widest segment of each side (`ConstraintSpace.TableCellBorder`
+  and the box nearer to the start). The segments of a grid line are kept as runs of equal borders (`GridLine`): the memory depends on
+  the number of boxes with a border, not on the number of slots. A cell uses the half of the widest segment of each side (`ConstraintSpace.TableCellBorder`
   replaces its borders), the table the half of the widest segment of each of its sides (0 without slot); its paddings and the
   border spacing are 0. The segments are painted by increasing precedence; between the borders that only differ in color, the
   segment that starts nearer to the block-start, then to the inline-start, of the table covers the corner (as in Blink and

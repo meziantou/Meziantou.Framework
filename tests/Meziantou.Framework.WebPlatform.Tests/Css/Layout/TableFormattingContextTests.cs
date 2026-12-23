@@ -272,6 +272,72 @@ public sealed class TableFormattingContextTests : IDisposable
         Assert.Equal(0, state.CollapsedBorders.TableBorder.InlineStart);
     }
 
+#pragma warning disable CA5394 // The inputs are reproducible (seeded), not secret
+    [Fact]
+    public void CollapsedBorders_OfAGridLine_AreTheOnesOfItsSegments()
+    {
+        // The runs of segments give the same borders as an array of the segments
+        const int SegmentCount = 24;
+        var random = new Random(42);
+        var document = Parse("<table id=t style='border-collapse: collapse'><tr><td>X<td>X<td>X</table>");
+        document.GetLayoutEngine().EnsureLayout();
+        var owners = GetTableState(document, "t").Model.Cells.Select(cell => cell.Box.Style).ToArray();
+        for (var iteration = 0; iteration < 2000; iteration++)
+        {
+            var line = new TableCollapsedBorders.GridLine();
+            var segments = new TableCollapsedBorders.Edge[SegmentCount];
+            for (var i = 0; i < 30; i++)
+            {
+                var style = (BorderStyle)random.Next(0, 5);
+                var edge = new TableCollapsedBorders.Edge
+                {
+                    Style = style,
+                    Width = style is BorderStyle.None or BorderStyle.Hidden ? 0 : random.Next(1, 4),
+                    Source = (TableCollapsedBorders.Source)random.Next(1, 7),
+                    Owner = owners[random.Next(owners.Length)],
+                    Side = (PhysicalSide)random.Next(0, 4),
+                };
+                var start = random.Next(0, SegmentCount + 1);
+                var end = random.Next(0, SegmentCount + 1);
+                line.Apply(start, end, edge);
+                for (var segment = start; segment < end; segment++)
+                {
+                    if (style != BorderStyle.None && TableCollapsedBorders.Compare(edge, segments[segment]) > 0)
+                    {
+                        segments[segment] = edge;
+                    }
+                }
+
+                for (var segment = 0; segment < SegmentCount; segment++)
+                {
+                    Assert.True(segments[segment].IsSame(line.Get(segment)), $"Segment {segment}, iteration {iteration}");
+                }
+
+                Assert.Equal(start < end ? segments[start..end].Max(segment => segment.Width) : 0, line.GetMaxWidth(start, end));
+            }
+        }
+    }
+#pragma warning restore CA5394
+
+    [Fact]
+    public void CollapsedBorders_TheMemoryDependsOnTheBoxesWithABorder()
+    {
+        // 10,000 columns and 104 rows (just below the limit of the slots): 100 MB for an array of the segments
+        var document = Parse("<table id=t style='border-collapse: collapse; border: 1px solid'>" + string.Concat(Enumerable.Repeat("<col span=1000>", 10)) + "<tr><td id=a style='border: 3px solid'>X</td></tr>" + string.Concat(Enumerable.Repeat("<tr></tr>", 102)) + "</table>");
+        document.GetLayoutEngine().EnsureLayout();
+        var state = GetTableState(document, "t");
+        Assert.Equal((103, 10_000), (state.CollapsedBorders!.RowCount, state.CollapsedBorders.ColumnCount));
+        var grid = state.Model.Cells[0].Box.Parent!.Parent!.Parent!;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var borders = TableCollapsedBorders.Compute(grid, state.Model, WritingDirection.FromStyle(grid.Style.Layout));
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(1.5, borders.TableBorder.InlineStart);
+        Assert.Equal(3, borders.GetInlineSegment(0, 1).Width);
+        Assert.Equal(0, borders.GetInlineSegment(1, 1).Width);
+        Assert.Equal(1, borders.GetBlockSegment(0, 9999).Width);
+        Assert.True(allocated < 2_000_000, $"Allocated {allocated} bytes");
+    }
+
     // Each cell is laid out to measure it, then in the height of its row when it differs: with twice the layouts at each level, 12
     // more levels would multiply the allocations by 4096. The printed documents and the ones with scroll markers do not keep the layouts
     // of a pass for the next ones

@@ -1,0 +1,2 @@
+<!DOCTYPE r [<!ENTITY e "v"><!ATTLIST r a CDATA "v" b CDATA #FIXED "w"><!ENTITY f "&e;">
+<!ATTLIST r xmlns:p CDATA "urn:p"><!ENTITY e "x">]><r b="1"><p:a>&e;&f;</p:a></r>

@@ -1,0 +1,1 @@
+<!DOCTYPE r [<!ENTITY % p "<!ENTITY e 'v'>"><!ATTLIST r a CDATA "v">%p;<!ATTLIST r b CDATA "w">]><r/>

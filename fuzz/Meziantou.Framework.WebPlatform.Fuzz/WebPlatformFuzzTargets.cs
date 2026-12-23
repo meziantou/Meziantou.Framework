@@ -94,6 +94,7 @@ public static partial class WebPlatformFuzzTargets
         "<!ELEMENT r ANY>", "<!ATTLIST r a CDATA #IMPLIED>", "&e;", "&amp;", "&#x10FFFF;", "<![CDATA[", "]]>", "<!--", "-->", "<?pi data?>",
         "<r>", "</r>", "<a/>", "xmlns=\"http://www.w3.org/1999/xhtml\"", "xmlns:svg=\"http://www.w3.org/2000/svg\"", "xmlns:p=\"urn:p\"",
         "p:a=\"1\"", "xml:space=\"preserve\"", "xml:lang=\"en\"",
+        "<!ENTITY % p \"v\">", "%p;", "<!ATTLIST r a CDATA \"v\" b CDATA #FIXED \"w\">", "<!ATTLIST r xmlns:p CDATA \"urn:p\">",
     ];
 
     /// <summary>The tokens of the CSS target: at-rules, functions and the tokens of the CSS syntax.</summary>

@@ -36,6 +36,7 @@ internal static class XmlDefaultAttributes
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         var lookup = counts.GetAlternateLookup<ReadOnlySpan<char>>();
         var literalCharCount = 0;
+        bool? hasParameterEntities = null;
         while (true)
         {
             var start = subset.IndexOf('<');
@@ -77,7 +78,8 @@ internal static class XmlDefaultAttributes
                 subset = subset[(literalEnd + 1)..];
             }
 
-            if (literalCharCount > 2 * MaxLiteralCountWithParameterEntities && reader.Value.Contains('%', StringComparison.Ordinal))
+            // (the subset is searched once: it can have as many declarations as literals)
+            if (literalCharCount > 2 * MaxLiteralCountWithParameterEntities && (hasParameterEntities ??= reader.Value.Contains('%', StringComparison.Ordinal)))
                 throw CreateException(reader);
 
             if (declaration.StartsWith("<!ATTLIST", StringComparison.Ordinal))

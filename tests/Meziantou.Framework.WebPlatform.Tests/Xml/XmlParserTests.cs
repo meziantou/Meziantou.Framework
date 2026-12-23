@@ -280,6 +280,15 @@ public sealed class XmlParserTests
         CpuTimeBudget.Run("Parsing a document with many default attributes", TimeSpan.FromSeconds(10), () => Assert.Throws<XmlException>(() => XmlDocumentParser.ParseDocument(xml)));
     }
 
+    // The subset is searched once for parameter entities, not once per declaration
+    [Fact(DisableParallelization = true)]
+    public void InternalSubset_ManyDeclarations_ParsedInLinearTime()
+    {
+        var xml = "<!DOCTYPE a [" + string.Concat(Enumerable.Repeat("<!ENTITY a \"b\">", 200_000)) + "]><a>&a;</a>";
+        var document = CpuTimeBudget.Run("Parsing many entity declarations", TimeSpan.FromSeconds(5), () => XmlDocumentParser.ParseDocument(xml));
+        Assert.Equal("b", document.DocumentElement!.TextContent);
+    }
+
     [Fact]
     public void DefaultAttributes_AreAddedToTheElements()
     {

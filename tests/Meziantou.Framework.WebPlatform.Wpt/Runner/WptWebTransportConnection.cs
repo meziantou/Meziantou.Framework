@@ -23,7 +23,7 @@ internal sealed class WptWebTransportConnection(WptWebTransportSession session, 
 
     public override ValueTask<WebTransportConnectionStream> AcceptStreamAsync(CancellationToken cancellationToken) => session.AcceptStreamAsync(cancellationToken);
 
-    public override ValueTask SendDatagramAsync(ReadOnlyMemory<byte> datagram, CancellationToken cancellationToken) => session.SendDatagramAsync(datagram);
+    public override ValueTask SendDatagramAsync(ReadOnlyMemory<byte> datagram, CancellationToken cancellationToken) => session.SendDatagramAsync(datagram, cancellationToken);
 
     public override ValueTask<ReadOnlyMemory<byte>> ReceiveDatagramAsync(CancellationToken cancellationToken) => session.ReceiveDatagramAsync(cancellationToken);
 

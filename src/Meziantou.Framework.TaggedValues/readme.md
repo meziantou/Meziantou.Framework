@@ -27,6 +27,8 @@ public sealed class OrderService
 
 Values that are not tagged are never reported, so you can adopt the package one declaration at a time.
 
+The analyzer needs the .NET 10 SDK or later (Roslyn 5.0, Visual Studio 2026), whatever the target framework of the project. An older compiler reports the warning `CS9057` and checks nothing.
+
 ## Tagging values
 
 - **Fields, properties, and parameters**: `[ValueTag("OrderId")]`
@@ -139,7 +141,7 @@ Comments that do not start with `ValueTag`, prose that starts with `ValueTag` bu
 
 ## Collections, dictionaries, and wrappers
 
-On a collection, a `Nullable<T>`, a `Task<T>`, a `ValueTask<T>`, a `Lazy<T>`, a span, or a memory, the tag describes the element or the value. It flows through indexers, `foreach`, LINQ, lambda parameters (including `IQueryable` expression trees), `ConfigureAwait`, `WithCancellation`, and any generic method whose signature preserves the element type. A string is not a collection: the tag of a string describes the string, not its characters:
+On a collection, a `Nullable<T>`, a `Task<T>`, a `ValueTask<T>`, a `Lazy<T>`, a span, or a memory, the tag describes the element or the value. It flows through indexers, including `ids[^1]` and `span[1..]`, `foreach`, LINQ, the range variables of a query, lambda parameters (including `IQueryable` expression trees), `ConfigureAwait`, `WithCancellation`, and any generic method whose signature preserves the element type. A string is not a collection: the tag of a string describes the string, not its characters:
 
 <!-- ref:../../samples/Meziantou.Framework.TaggedValues.Samples/OrderCollections.cs;region=TaggedValues_Collections;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -195,7 +197,7 @@ taggedvalues.infer_tags_from_names = true
 - A property or a field named `Id` takes the name of its declaring type: `Id` on `Order` is an `"OrderId"`, and `Id` on the interface `IEntity` is an `"EntityId"`. When the member is inherited, it is also an id of every type between the receiver and the declaring type, and when it overrides or implements an `Id`, it is also an id of the base type or of the interface.
 - A property, a field, or a parameter named `xxxId` takes its name: `projectId` is a `"projectId"`, which is the same tag as `"ProjectId"` as tags are compared ignoring case. The `s_`, `t_`, and `m_` prefixes and leading underscores of fields are ignored: `s_projectId` and `_projectId` are both `"projectId"`.
 - A parameter named `id` takes the name of its type: `void Load(Order id)` is an `"OrderId"`, and `void Load(OrderId id)` is an `"OrderId"` too. A parameter named `id` whose type is a primitive, a `string`, a `Guid`, an enum, or another type of the `System` namespace such as `Int128` or `DateTimeOffset` is not tagged, as its type does not say what it identifies.
-- Explicit tags always win. Collections and indexers are not tagged by convention. Conventions only apply to the declarations of the project, not to the declarations of referenced projects or assemblies.
+- Explicit tags always win. Collections, indexers, constants, and the members of an enum are not tagged by convention. Conventions only apply to the declarations of the project, not to the declarations of referenced projects or assemblies.
 
 ## Strict mode (opt-in)
 
@@ -230,20 +232,20 @@ public sealed class OrderService
 ```
 <!-- endref -->
 
-- Default values, `null`, constants, `Guid.Empty`, `string.Empty`, and `new Guid()` are always allowed.
+- Default values, `null`, constants, `Guid.Empty`, `string.Empty`, and `new Guid()` are always allowed, and so are the other well-known values of the `System` types, such as `TimeSpan.Zero` or `CancellationToken.None`.
 - New values, such as `Guid.NewGuid()`, `new Guid(bytes)`, or `Guid.Parse(text)`, can flow to a tagged declaration. Values read from an untagged field, property, parameter, local, or array element, or returned by an untagged method of your code, cannot. A `?:`, `??`, or switch expression is a new value only when each of its branches is a new value or an allowed value.
-- A tagged value can flow to a declaration of a referenced assembly or project, or typed `object`, `dynamic`, a type parameter, or a collection of them such as `params object[]`, as they cannot be tagged. A local initialized with a tagged value takes its tag, so it is not reported. The elements of a tuple cannot be tagged either, so an untagged element of a tuple is not reported.
+- A tagged value can flow to a declaration of a referenced assembly or project, or typed `object`, `dynamic`, a type parameter, or a collection of them such as `params object[]`, as they cannot be tagged. A local initialized with a tagged value takes its tag, so it is not reported, and neither is a local declared as `object` or `dynamic`. The elements of a tuple cannot be tagged either, so an untagged element of a tuple is not reported.
 - The code fix adds the tag to the untagged declaration.
 
 ## What is reported
 
-- Comparisons: `==`, `!=`, `<`, `<=`, `>`, `>=`, tuple equality, `Equals`, `CompareTo`, `EqualityComparer<T>.Equals`, `Comparer<T>.Compare`, `string.Equals(a, b, comparison)`, `a.Equals(b, comparison)`
-- Flows: assignments, deconstructions, object initializers, `with` expressions, field and property initializers, arguments (including `ref`, `out`, each argument of `params`, and generic arguments that must share a type), `return` and `yield return`. An `out` argument flows from the parameter to the variable.
+- Comparisons: `==`, `!=`, `<`, `<=`, `>`, `>=`, tuple equality, `Equals`, `CompareTo`, `EqualityComparer<T>.Equals`, `Comparer<T>.Compare`, `string.Equals(a, b, comparison)`, `string.CompareOrdinal`, `a.Equals(b, comparison)`, and the constants of the patterns (`is`, `case`, `switch` expressions, relational patterns)
+- Flows: assignments, deconstructions, object initializers, `with` expressions, field and property initializers, arguments (including `ref`, `out`, each argument of `params`, and generic arguments that must share a type), the receiver of an extension method or of a member of an extension block, `return` and `yield return`, and the values returned by a lambda or a method group when the call determines their tag, such as the key selectors of `Join`. An `out` argument flows from the parameter to the variable.
 - Combined values: operands of `+` and `-`, branches of `?:`, `??`, and switch expressions, and the elements of arrays, collection expressions, and collection initializers. The arguments of `params` and the elements of a collection of `object` are not combined, as they hold values of different kinds, such as the arguments of a log message.
 - Overrides and interface implementations whose tags differ from the base member
 - In strict mode, tagged values mixed with untagged values
 - Suggestions to tag a return value: when every value returned by a method, a local function, or a property getter has the same tag, but the return value is not tagged, so the callers lose the tag (only for tags written by the user, not inferred from a naming convention, and not for overrides and implementations such as `ToString`, which get their tags from the base member)
-- Invalid annotations: empty tags, malformed comments, comments on something other than a local variable, `Key` and `Value` on something other than a dictionary, `[field: ValueTag]` on a property, whose backing field is not analyzed, and assembly attributes that name a missing member
+- Invalid annotations: empty tags, malformed comments, comments on something other than a local variable, `Key` and `Value` on something other than a dictionary, `[field: ValueTag]` on a property, whose backing field is not analyzed, attributes on an accessor, and assembly attributes that name a missing member
 
 Every message names both declarations and their tags, so a build log is enough to act on. Code fixes change the tag of the target of a flow or of an override, add the suggested tag to a return value, and remove invalid or redundant annotations. The code fix does not change a tag inherited from a base member or declared by an `[assembly: ValueTag]` attribute, and it changes every part of a partial member.
 

@@ -6,10 +6,10 @@ using Microsoft.CodeAnalysis.Text;
 namespace Meziantou.Framework.TaggedValues.Analyzer.Fuzz;
 
 /// <summary>
-/// <see cref="ValueTagComment.FindKeyword"/> returns the positions of the <c>ValueTag</c> keyword that a search of the whole string finds,
-/// whatever the length of the text, so the overlapping chunks it reads neither lose nor duplicate a keyword. <see cref="ValueTagComment.Parse"/>
+/// <c>ValueTagComment.FindKeyword</c> returns the positions of the <c>ValueTag</c> keyword that a search of the whole string finds,
+/// whatever the length of the text, so the overlapping chunks it reads neither lose nor duplicate a keyword. <c>ValueTagComment.Parse</c>
 /// only recognizes a comment that contains the keyword, which lets the analyzer skip the files and the declarations without it; a valid comment
-/// declares tags, an invalid one does not, and the comment <see cref="ValueTagComment.Format"/> writes for the tags parses back to the same tags.
+/// declares tags, an invalid one does not, and the comment <c>ValueTagComment.Format</c> writes for the tags parses back to the same tags.
 /// </summary>
 public static partial class TaggedValuesFuzzTargets
 {

@@ -252,4 +252,56 @@ public sealed class MessageTests : TaggedValuesAnalyzerTestBase
             inferTagsFromNames: false,
             Diagnostic("MFTV0002").WithLocation(0).WithLocation(8, 60).WithMessage("parameter 'projectId' of 'Sample.M' is [ValueTag(\"ProjectId\")] and flows to parameter 'ids' of 'Sample.Delete' (line 8), which is [ValueTag(\"OrderId\")]"));
     }
+
+    [Fact]
+    public async Task DescribesExtensionMembersAndBackingFields()
+    {
+        await VerifyAsync(
+            """
+            static class Extensions
+            {
+                extension([ValueTag("OrderId")] Guid orderId)
+                {
+                    [return: ValueTag("InvoiceId")] public Guid GetInvoiceId() => Guid.NewGuid();
+                    [ValueTag("InvoiceId")] public Guid InvoiceId => Guid.NewGuid();
+                }
+            }
+
+            class Sample
+            {
+                [ValueTag("ProjectId")] public Guid ProjectId { get; set; }
+
+                [ValueTag("OrderId")] public Guid Id { get => field; set => field = {|#0:ProjectId|}; }
+
+                void M([ValueTag("OrderId")] Guid orderId)
+                {
+                    _ = {|#1:orderId.GetInvoiceId() == ProjectId|};
+                    _ = {|#2:orderId.InvoiceId == ProjectId|};
+                    _ = {|#3:ProjectId|}.InvoiceId;
+                }
+            }
+            """,
+            inferTagsFromNames: false,
+            Diagnostic("MFTV0002").WithLocation(0).WithSpan(19, 39, 19, 41).WithArguments("property 'Sample.ProjectId'", "[ValueTag(\"ProjectId\")]", "property 'Sample.Id' (line 19)", "[ValueTag(\"OrderId\")]"),
+            Diagnostic("MFTV0001").WithLocation(1).WithArguments("the return value of 'Extensions.GetInvoiceId'", "[ValueTag(\"InvoiceId\")]", "property 'Sample.ProjectId'", "[ValueTag(\"ProjectId\")]"),
+            Diagnostic("MFTV0001").WithLocation(2).WithArguments("property 'Extensions.InvoiceId'", "[ValueTag(\"InvoiceId\")]", "property 'Sample.ProjectId'", "[ValueTag(\"ProjectId\")]"),
+            Diagnostic("MFTV0002").WithLocation(3).WithSpan(8, 42, 8, 49).WithArguments("property 'Sample.ProjectId'", "[ValueTag(\"ProjectId\")]", "parameter 'orderId' of the extension block of 'Extensions' (line 8)", "[ValueTag(\"OrderId\")]"));
+    }
+
+    [Fact]
+    public async Task DescribesTheResultExpectedFromALambda()
+    {
+        await VerifyAsync(
+            """
+            class Order { [ValueTag("OrderId")] public Guid Id; }
+            class Project { [ValueTag("ProjectId")] public Guid Id; }
+
+            class Sample
+            {
+                void M(List<Order> orders, List<Project> projects) => _ = orders.Join(projects, o => o.Id, p => {|#0:p.Id|}, (o, p) => p);
+            }
+            """,
+            inferTagsFromNames: false,
+            Diagnostic("MFTV0002").WithLocation(0).WithArguments("field 'Project.Id'", "[ValueTag(\"ProjectId\")]", "the result of parameter 'innerKeySelector' of 'Enumerable.Join'", "[ValueTag(\"OrderId\")]"));
+    }
 }

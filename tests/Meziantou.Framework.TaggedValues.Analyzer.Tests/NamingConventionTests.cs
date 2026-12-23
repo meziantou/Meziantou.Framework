@@ -394,4 +394,166 @@ public sealed class NamingConventionTests : TaggedValuesAnalyzerTestBase
             }
             """, inferTagsFromNames: true);
     }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("namespace Sample.Entities;")]
+    public async Task NoDiagnostic_ForExplicitInterfaceImplementations(string namespaceDeclaration)
+    {
+        await VerifyAsync(namespaceDeclaration + """
+
+            public interface IEntity { Guid Id { get; } }
+            public interface IHasOwner { Guid OwnerId { get; set; } }
+
+            public sealed class Order : IEntity, IHasOwner
+            {
+                private Guid _ownerId;
+
+                public Guid Id { get; set; }
+
+                Guid IEntity.Id => Id;
+
+                Guid IHasOwner.OwnerId { get => _ownerId; set => _ownerId = value; }
+            }
+            """, inferTagsFromNames: true);
+    }
+
+    [Fact]
+    public async Task ReportDiagnostic_ForExplicitInterfaceImplementationsWithAnotherId()
+    {
+        await VerifyAsync("""
+            interface IEntity { Guid Id { get; } }
+
+            sealed class Order : IEntity
+            {
+                public Guid CustomerId { get; set; }
+
+                Guid IEntity.Id => {|MFTV0002:CustomerId|};
+            }
+
+            namespace A { sealed class Item : IEntity { Guid IEntity.Id => Guid.NewGuid(); } }
+            namespace B { sealed class Item : IEntity { Guid IEntity.Id => Guid.NewGuid(); } }
+            """, inferTagsFromNames: true);
+    }
+
+    [Fact]
+    public async Task NoDiagnostic_ForEnumMembersAndConstants()
+    {
+        await VerifyAsync("""
+            enum Column { Name, Id, OrderId, ProjectId }
+
+            namespace Other { enum Column { Id } }
+
+            static class ColumnNames
+            {
+                public const string OrderId = "order_id";
+                public const string ProjectId = "project_id";
+            }
+
+            class Query
+            {
+                void M(bool byOrder, Column column)
+                {
+                    Column[] columns = [Column.OrderId, Column.ProjectId];
+                    var sort = byOrder ? Column.OrderId : Column.ProjectId;
+                    var set = new HashSet<Column> { Column.OrderId };
+                    set.Add(Column.ProjectId);
+                    string[] names = [ColumnNames.OrderId, ColumnNames.ProjectId];
+                    _ = column is Column.OrderId or Column.ProjectId;
+                }
+            }
+            """, inferTagsFromNames: true);
+    }
+
+    [Fact]
+    public async Task ReportDiagnostic_ForExplicitlyTaggedConstants()
+    {
+        await VerifyAsync("""
+            static class KnownIds
+            {
+                [ValueTag("OrderId")] public const int OrderId = 1;
+                public static readonly int CustomerId = 2;
+            }
+
+            class Sample
+            {
+                bool M(int projectId) => {|MFTV0001:projectId == KnownIds.OrderId|} || {|MFTV0001:projectId == KnownIds.CustomerId|};
+            }
+            """, inferTagsFromNames: true);
+    }
+
+    [Fact]
+    public async Task ExtensionPropertiesTakeTheNameOfTheReceiverType()
+    {
+        await VerifyAsync("""
+            class Order { }
+            class Project { }
+
+            static class Extensions
+            {
+                extension(Order order) { public Guid Id => Guid.Empty; }
+                extension(Project project) { public Guid Id => Guid.Empty; }
+                extension(Guid value) { public Guid Id => value; }
+            }
+
+            class Sample
+            {
+                void M(Order order, Project project, Guid orderId, Guid other)
+                {
+                    _ = order.Id == orderId;
+                    _ = {|MFTV0001:project.Id == orderId|};
+                    _ = other.Id == orderId;
+                }
+            }
+            """, inferTagsFromNames: true);
+    }
+
+    [Fact]
+    public async Task ExtensionPropertiesTakeTheNamesOfTheTypesBetweenTheReceiverAndTheExtendedType()
+    {
+        await VerifyAsync("""
+            interface IShipment { }
+            class Entity { }
+            class Order : Entity { }
+            class SpecialOrder : Order { }
+            class Parcel : Entity, IShipment { }
+
+            static class Extensions
+            {
+                extension(Order order) { public Guid Id => Guid.Empty; }
+                extension(IShipment shipment) { public Guid Id => Guid.Empty; }
+            }
+
+            class Sample
+            {
+                void M(Order order, SpecialOrder specialOrder, Parcel parcel, Guid entityId, Guid orderId, Guid specialOrderId, Guid shipmentId, Guid parcelId)
+                {
+                    _ = order.Id == orderId;
+                    _ = {|MFTV0001:order.Id == entityId|};
+                    _ = {|MFTV0001:order.Id == specialOrderId|};
+
+                    _ = specialOrder.Id == specialOrderId;
+                    _ = specialOrder.Id == orderId;
+                    _ = {|MFTV0001:specialOrder.Id == entityId|};
+
+                    _ = parcel.Id == parcelId;
+                    _ = parcel.Id == shipmentId;
+                    _ = {|MFTV0001:parcel.Id == entityId|};
+                }
+            }
+            """, inferTagsFromNames: true);
+    }
+
+    [Fact]
+    public async Task ReportDiagnostic_ForTheRedundantTagOfTheReceiverOfAnExtensionBlock()
+    {
+        await VerifyAsync("""
+            static class Extensions
+            {
+                public static void Load1([{|MFTV0007:ValueTag("OrderId")|}] this Guid orderId) { }
+                extension([{|MFTV0007:ValueTag("OrderId")|}] Guid orderId) { public void Load2() { } }
+                extension([ValueTag("ProjectId")] Guid orderId) { public void Load3() { } }
+            }
+            """, inferTagsFromNames: true);
+    }
 }

@@ -40,6 +40,27 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     }
 
     [Fact]
+    public void Dispose_TheEventLoopRunsItsNextTasks()
+    {
+        using var engine = new JavaScriptScriptEngine();
+        var document = Load("<title>a</title>", engine);
+
+        // The event loop performs a microtask checkpoint after the task that disposes the engine, and after the next ones
+        var tasks = 0;
+        _contexts.EventLoop.QueueTask(engine.Dispose);
+        _contexts.EventLoop.QueueTask(() =>
+        {
+            engine.Engine.EnqueueJob(() => document.Title = "b");
+            tasks++;
+        });
+        _contexts.EventLoop.QueueTask(() => tasks++);
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal(2, tasks);
+        Assert.Equal("a", document.Title);
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
     public void XsltProcessor_ParametersAndIncludes()
     {
         var loader = new RecordingLoader();

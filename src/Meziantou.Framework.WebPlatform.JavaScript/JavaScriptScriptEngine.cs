@@ -263,6 +263,8 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
         };
     }
 
+    private bool _isDisposed;
+
     /// <summary>Releases the engine.</summary>
     public void Dispose()
     {
@@ -276,6 +278,7 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
         if (disposing)
         {
             Agent.DisposeWebAssembly();
+            _isDisposed = true;
             Engine.Dispose();
         }
     }
@@ -698,6 +701,10 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
     /// <inheritdoc/>
     protected internal override void PerformMicrotaskCheckpoint()
     {
+        // The event loop can run the end of a task, and tasks that were already queued, after the engine is disposed
+        if (_isDisposed)
+            return;
+
         using var scope = EnterJavaScript();
         try
         {

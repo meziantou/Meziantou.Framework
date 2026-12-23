@@ -1363,6 +1363,63 @@ public sealed class JsEngineEmbeddingTests
     }
 
     [Fact]
+    public void Dispose_StopsTheEngine()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        var function = realm.Execute("globalThis.log = []; Promise.resolve().then(() => log.push('job')); (function () { return 1; })");
+        var prepared = JsPreparedScript.Parse("1");
+        var obj = realm.Execute("({ a: 1 })");
+        engine.Dispose();
+        engine.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() => realm.Execute("1"));
+        Assert.Throws<ObjectDisposedException>(() => realm.Execute(prepared));
+        Assert.Throws<ObjectDisposedException>(() => engine.Call(function, JsValue.Undefined));
+        Assert.Throws<ObjectDisposedException>(() => engine.ToDotNet(obj));
+        Assert.Throws<ObjectDisposedException>(() => engine.EnterExecutionScope());
+        Assert.Throws<ObjectDisposedException>(engine.RunJobs);
+
+        // The host can still read the results
+        using (engine.Enter())
+        {
+            Assert.Equal(1, obj.AsObject().GetProperty("a").AsNumber());
+            Assert.Equal(0, realm.GlobalObject.GetProperty("log").AsObject().GetProperty("length").AsNumber());
+        }
+    }
+
+    [Fact]
+    public void Dispose_FromAScript_TheScriptGoesOn()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("dispose", realm.CreateFunction("dispose", engine.Dispose));
+        }
+
+        // The running script goes on
+        Assert.Equal(3, realm.Execute("dispose(); [1, 2].reduce((a, b) => a + b)").AsNumber());
+    }
+
+    [Fact]
+    public void Dispose_FromAJob_TheNextJobsDoNotRun()
+    {
+        using var engine = new JsEngine();
+        var jobs = new List<int>();
+        engine.Post(() => jobs.Add(1));
+        engine.Post(() =>
+        {
+            engine.Dispose();
+            jobs.Add(2);
+        });
+        engine.Post(() => jobs.Add(3));
+        engine.RunJobs();
+        Assert.Equal([1, 2], jobs);
+        Assert.Throws<ObjectDisposedException>(engine.RunJobs);
+    }
+
+    [Fact]
     public void Marshalling_EnumsAndGuids()
     {
         using var engine = new JsEngine();

@@ -91,6 +91,7 @@ public sealed partial class JsEngine
     /// not only to the JavaScript frames. A call made while JavaScript runs (from a host function) is part of the running entry.
     /// </summary>
     /// <exception cref="JsTerminationException">The running entry was terminated, or the execution is canceled.</exception>
+    /// <exception cref="ObjectDisposedException">The engine is disposed (the code that disposes the engine it runs in goes on).</exception>
     internal HostEntryScope EnterHostEntry()
     {
         // Another thread must not change the state of the engine: the ownership is checked first
@@ -103,6 +104,7 @@ public sealed partial class JsEngine
             }
             else
             {
+                ObjectDisposedException.ThrowIf(_isDisposed, this);
                 StartExecution();
             }
         }

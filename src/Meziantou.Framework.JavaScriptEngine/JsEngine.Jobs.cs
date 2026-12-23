@@ -37,13 +37,15 @@ public sealed partial class JsEngine
     /// </remarks>
     /// <exception cref="JsException">A job threw an exception, and the host does not handle the job errors (the other jobs stay in the queue).</exception>
     /// <exception cref="JsTerminationException">A job was terminated, or the execution is canceled (the other jobs stay in the queue).</exception>
+    /// <exception cref="ObjectDisposedException">The engine is disposed. When a job disposes the engine, the method returns after the job.</exception>
     public void RunJobs() => RunJobsCore(limits: null);
 
     /// <summary><see cref="RunJobs"/>; the limits of <paramref name="limits"/>, if any, apply to the jobs as a whole, in addition to the limits of each job.</summary>
     private void RunJobsCore(JsExecutionScope? limits)
     {
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
         using var scope = Enter();
-        while (HasJobToRun())
+        while (!_isDisposed && HasJobToRun())
         {
             // A job too short to reach an interrupt point still checks the limits of the running entry (an execution
             // scope). The limits are checked before the job is dequeued: a canceled job stays in the queue

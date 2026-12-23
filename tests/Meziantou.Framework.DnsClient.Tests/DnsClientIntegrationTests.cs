@@ -2142,24 +2142,25 @@ public sealed class DnsClientIntegrationTests
             return response;
         }
 
-        // The port is probed over TCP first: on Windows, the TCP excluded port ranges (Hyper-V, WinNAT) overlap the
-        // dynamic port range, and a port the system gives to a UDP socket can be in one of them. Kestrel then fails
-        // to bind it over TCP with an access denied error, and the retries can keep failing, as the next UDP probes
-        // get nearby ports. The system never gives a TCP socket a port of an excluded range.
+        // The candidates are random ports of the dynamic range (RFC 6335), not ports that the system assigns. Windows
+        // excludes blocks of ports from this range (Hyper-V, WinNAT), often 100 ports or more, and the blocks of TCP and
+        // UDP are different. The system assigns consecutive ports that are only known to be usable over one protocol, so
+        // all the attempts can fail in the same excluded block of the other protocol. With random ports, an attempt that
+        // falls in a block does not make the next one fail.
         private static int FindPortAvailableOverTcpAndUdp()
         {
+            const int MinDynamicPort = 49152;
             const int MaxAttempts = 100;
             for (var attempt = 1; ; attempt++)
             {
+                var endPoint = new IPEndPoint(IPAddress.Loopback, RandomNumberGenerator.GetInt32(MinDynamicPort, IPEndPoint.MaxPort + 1));
                 using var tcpSocket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-                tcpSocket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
-                var port = ((IPEndPoint)tcpSocket.LocalEndPoint!).Port;
-
                 using var udpSocket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
                 try
                 {
-                    udpSocket.Bind(new IPEndPoint(IPAddress.Loopback, port));
-                    return port;
+                    tcpSocket.Bind(endPoint);
+                    udpSocket.Bind(endPoint);
+                    return endPoint.Port;
                 }
                 catch (SocketException exception) when (attempt < MaxAttempts && exception.SocketErrorCode is SocketError.AddressAlreadyInUse or SocketError.AccessDenied)
                 {

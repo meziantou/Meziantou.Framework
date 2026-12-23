@@ -233,6 +233,51 @@ public sealed class ImageDecodingTests : IDisposable
     }
 
     [Fact]
+    public async Task ImageDecoder_CloseCancelsTheStream()
+    {
+        var engine = TestScriptEngines.Create();
+        try
+        {
+            var context = _pages.Load("""
+                <script>
+                  const log = [];
+                  const bytes = Uint8Array.from(atob('R0lGODlhAQABAIAAAP8AAAAAACwAAAAAAQABAAACAkQBADs='), c => c.charCodeAt(0));
+                  const data = new ReadableStream({
+                    start(controller) { controller.enqueue(bytes); },
+                    cancel() { log.push('cancel'); },
+                  });
+                  const decoder = new ImageDecoder({ type: 'image/gif', data });
+                  decoder.tracks.ready.then(() => {
+                    const completed = decoder.completed;
+                    decoder.close();
+                    return completed;
+                  }).catch(e => {
+                    log.push(e.name);
+                    document.title = log.join(' ');
+                  });
+                </script>
+                """, scriptEngine: engine);
+            var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+            while (context.Document.Title.Length == 0)
+            {
+                Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(30), "The decoder was not closed");
+                using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                await context.EventLoop.RunUntilIdleAsync(cancellation.Token);
+                if (context.Document.Title.Length == 0)
+                {
+                    await Task.Delay(1);
+                }
+            }
+
+            Assert.Equal("cancel AbortError", context.Document.Title);
+        }
+        finally
+        {
+            TestScriptEngines.Dispose(engine);
+        }
+    }
+
+    [Fact]
     public async Task ImageDecoder_RejectsTheFramesTheImageDoesNotHave()
     {
         using var context = new BrowsingContext(new BrowsingContextOptions { RenderingBackend = new ImagingRenderingBackend() });

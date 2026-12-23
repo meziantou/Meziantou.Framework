@@ -296,7 +296,8 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 onInvalidChunk();
                 return adapter.Undefined;
             });
-            var cancel = adapter.Call(adapter.Get(fetchSupport, realm.Key("readChunks")), adapter.Undefined, [record, chunk, end, error, invalidChunk]);
+            var reading = adapter.Call(adapter.Get(fetchSupport, realm.Key("readChunks")), adapter.Undefined, [record, chunk, end, error, invalidChunk]);
+            var cancel = adapter.Get(reading, realm.Key("cancel"));
             return () => adapter.Call(cancel, adapter.Undefined, []);
         }
 

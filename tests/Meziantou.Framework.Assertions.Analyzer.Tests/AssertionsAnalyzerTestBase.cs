@@ -50,6 +50,15 @@ public abstract partial class AssertionsAnalyzerTestBase
         return test;
     }
 
+    protected static void SetLanguageVersion(AnalyzerTest<DefaultVerifier> test, LanguageVersion languageVersion)
+    {
+        test.SolutionTransforms.Add((solution, projectId) =>
+        {
+            var parseOptions = (CSharpParseOptions)solution.GetProject(projectId)!.ParseOptions!;
+            return solution.WithProjectParseOptions(projectId, parseOptions.WithLanguageVersion(languageVersion));
+        });
+    }
+
     protected static PortableExecutableReference GetAssertionsMetadataReference()
     {
         var assertionsAssembly = Assembly.Load("Meziantou.Framework.Assertions");

@@ -165,4 +165,28 @@ public sealed class SameWithValueTypeRuleTests : AssertionsAnalyzerTestBase
 
         await CreateAnalyzerTest<SameWithValueTypeAnalyzerType>(source).RunAsync(XunitCancellationToken);
     }
+
+    [Theory]
+    [InlineData("""{|MFAS0010:Assert.Same(1, 2, "message")|}""", """Assert.Equal(1, 2, message: "message")""")]
+    [InlineData("""{|MFAS0011:Assert.NotSame(1, 2, "message")|}""", """Assert.NotEqual(1, 2, message: "message")""")]
+    [InlineData("""{|MFAS0010:Assert.Same(1, /* a */ 2, /* b */ "message" /* c */)|}""", """Assert.Equal(1, /* a */ 2, /* b */ message: "message" /* c */)""")]
+    [InlineData("""{|MFAS0010:Assert.Same(expected: 1, actual: 2, message: "message")|}""", """Assert.Equal(expected: 1, actual: 2, message: "message")""")]
+    public async Task Analyzer_ReportDiagnostic_AndCodeFix_KeepsTheMessage(string assertion, string fixedAssertion)
+    {
+        static string CreateSource(string assertion) => $$"""
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public static class TestClass
+            {
+                public static void M()
+                {
+                    {{assertion}};
+                }
+            }
+            """;
+
+        await CreateCodeFixTest<SameWithValueTypeAnalyzerType, SameWithValueTypeCodeFixProviderType>(CreateSource(assertion), CreateSource(fixedAssertion)).RunAsync(XunitCancellationToken);
+    }
 }

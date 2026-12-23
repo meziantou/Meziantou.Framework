@@ -339,4 +339,55 @@ public sealed class EqualsMethodRuleTests : AssertionsAnalyzerTestBase
 
         await CreateAnalyzerTest<EqualsMethodAnalyzerType>(source).RunAsync(XunitCancellationToken);
     }
+
+    [Theory]
+    [InlineData("KeyValuePair<string, int[]>")]
+    [InlineData("(int, int[])")]
+    [InlineData("(int, object)")]
+    [InlineData("ReadOnlyMemory<int>")]
+    [InlineData("ReadOnlyMemory<int>?")]
+    public async Task Analyzer_DoesNotReportDiagnostic_WhenTheComponentsMayBeSequences(string type)
+    {
+        var source = $$"""
+            using System;
+            using System.Collections.Generic;
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public static class TestClass
+            {
+                public static void M({{type}} value, {{type}} other)
+                {
+                    Assert.True(value.Equals(other));
+                    Assert.False(value.Equals(other));
+                }
+            }
+            """;
+
+        await CreateAnalyzerTest<EqualsMethodAnalyzerType>(source).RunAsync(XunitCancellationToken);
+    }
+
+    [Fact]
+    public async Task Analyzer_ReportDiagnostic_AndCodeFix_ForMembersOfTheCurrentType()
+    {
+        var source = """
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public sealed class Item
+            {
+                public void M(Item other)
+                {
+                    Assert.True({|MFAS0033:Equals(other)|});
+                    Assert.True(base.Equals(other));
+                }
+            }
+            """;
+
+        var fixedSource = source.Replace("Assert.True({|MFAS0033:Equals(other)|})", "Assert.Equal(other, this)", StringComparison.Ordinal);
+
+        await CreateCodeFixTest<EqualsMethodAnalyzerType, EqualsMethodCodeFixProviderType>(source, fixedSource).RunAsync(XunitCancellationToken);
+    }
 }

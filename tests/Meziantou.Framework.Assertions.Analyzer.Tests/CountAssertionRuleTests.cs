@@ -1405,4 +1405,101 @@ public sealed class CountAssertionRuleTests : AssertionsAnalyzerTestBase
 
         await test.RunAsync(XunitCancellationToken);
     }
+
+    [Fact]
+    public async Task Analyzer_ReportDiagnostic_AndCodeFix_ForMembersOfTheCurrentType()
+    {
+        var source = """
+            using System.Collections.Generic;
+            using System.Linq;
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public class Items : List<int>
+            {
+                public void M()
+                {
+                    Assert.Equal(3, {|MFAS0005:Count|});
+                    Assert.Equal(0, {|MFAS0004:Count|});
+                    Assert.Equal(3, {|MFAS0005:this.Count|});
+                    Assert.Equal(3, {|MFAS0005:this.Count()|});
+                    Assert.True({|MFAS0005:Count|} > 3, "message");
+                    Assert.Equal(3, base.Count);
+                    Assert.True(base.Count > 3);
+                }
+            }
+            """;
+
+        var fixedSource = """
+            using System.Collections.Generic;
+            using System.Linq;
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public class Items : List<int>
+            {
+                public void M()
+                {
+                    Assert.HasCount(3, this);
+                    Assert.Empty(this);
+                    Assert.HasCount(3, this);
+                    Assert.HasCount(3, this);
+                    Assert.HasCountGreaterThan(3, this, "message");
+                    Assert.Equal(3, base.Count);
+                    Assert.True(base.Count > 3);
+                }
+            }
+            """;
+
+        await CreateCodeFixTest<CountAssertionAnalyzerType, CountAssertionCodeFixProviderType>(source, fixedSource).RunAsync(XunitCancellationToken);
+    }
+
+    [Fact]
+    public async Task CodeFix_KeepsTheComments()
+    {
+        var source = """
+            using System.Collections.Generic;
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public static class TestClass
+            {
+                public static void M(List<int> list)
+                {
+                    Assert.True(
+                        // the list must have an item
+                        {|MFAS0004:list.Count|} > 0,
+                        "message");
+                    Assert.Equal(/* a */ 3 /* b */, /* c */ {|MFAS0005:list.Count|} /* d */);
+                    Assert.Equal(0 /* a */, /* b */ {|MFAS0004:list.Count|}, /* c */ "message");
+                    Assert.Equal(3, {|MFAS0005:list /* a */ .Count|});
+                }
+            }
+            """;
+
+        var fixedSource = """
+            using System.Collections.Generic;
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public static class TestClass
+            {
+                public static void M(List<int> list)
+                {
+                    // the list must have an item
+                    Assert.NotEmpty(list, "message");
+                    Assert.HasCount(/* a */ 3 /* b */, /* c */ list /* d */);
+                    /* a */
+                    Assert.Empty(/* b */ list, /* c */ "message");
+                    Assert.HasCount(3, list /* a */);
+                }
+            }
+            """;
+
+        await CreateCodeFixTest<CountAssertionAnalyzerType, CountAssertionCodeFixProviderType>(source, fixedSource).RunAsync(XunitCancellationToken);
+    }
 }

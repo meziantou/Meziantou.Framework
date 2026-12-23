@@ -4,7 +4,6 @@ using Microsoft.CodeAnalysis.CodeActions;
 using Microsoft.CodeAnalysis.CodeFixes;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Formatting;
 
 namespace Meziantou.Framework.Analyzers.Assertions;
 
@@ -40,7 +39,7 @@ public sealed class IsAssignableToCodeFixProvider : CodeFixProvider
             if (!AssertionCodeFixHelpers.TryGetInvocationOperation(semanticModel, invocationExpression, context.CancellationToken, out var invocationOperation))
                 continue;
 
-            if (!AssertionMethodSelectionAnalyzerCommon.TryGetAssignableTypeCheckMatch(invocationOperation, assertType, out var match) || invocationExpression.ArgumentList.Arguments.Count != 1)
+            if (!AssertionMethodSelectionAnalyzerCommon.TryGetAssignableTypeCheckMatch(invocationOperation, assertType, out var match) || !AssertionCodeFixHelpers.TryGetMessageArguments(invocationOperation, invocationExpression, operandCount: 1, out _))
                 continue;
 
             context.RegisterCodeFix(CodeAction.Create(title: "Use Assert." + match.AssertionMethodName, createChangedDocument: ct => ApplyFixAsync(context.Document, invocationExpression, assertType, ct), equivalenceKey: GetType().FullName), diagnostic);
@@ -60,12 +59,11 @@ public sealed class IsAssignableToCodeFixProvider : CodeFixProvider
         if (!AssertionCodeFixHelpers.TryGetInvocationOperation(semanticModel, invocationExpression, cancellationToken, out var invocationOperation))
             return document;
 
-        if (!AssertionMethodSelectionAnalyzerCommon.TryGetAssignableTypeCheckMatch(invocationOperation, assertType, out var match) || invocationExpression.ArgumentList.Arguments.Count != 1 || !AssertionCodeFixHelpers.TryGetExpressionSyntax(match.ActualOperation, out var actualAssignableExpression))
+        if (!AssertionMethodSelectionAnalyzerCommon.TryGetAssignableTypeCheckMatch(invocationOperation, assertType, out var match) || !AssertionCodeFixHelpers.TryGetMessageArguments(invocationOperation, invocationExpression, operandCount: 1, out var messageArguments) || !AssertionCodeFixHelpers.TryGetExpressionSyntax(match.ActualOperation, out var actualAssignableExpression))
             return document;
 
         var assignableTypeSyntax = SyntaxFactory.ParseTypeName(match.Type.ToMinimalDisplayString(semanticModel, invocationExpression.SpanStart));
-        var fixedInvocation = invocationExpression.WithExpression(AssertionCodeFixHelpers.ReplaceMethodNameWithTypeArgument(invocationExpression.Expression, match.AssertionMethodName, assignableTypeSyntax)).WithArgumentList(SyntaxFactory.ArgumentList([SyntaxFactory.Argument(actualAssignableExpression.WithoutTrivia())]));
-        var newRoot = root.ReplaceNode(invocationExpression, fixedInvocation.WithAdditionalAnnotations(Formatter.Annotation));
-        return document.WithSyntaxRoot(newRoot);
+        var fixedInvocation = invocationExpression.WithExpression(AssertionCodeFixHelpers.ReplaceMethodNameWithTypeArgument(invocationExpression.Expression, match.AssertionMethodName, assignableTypeSyntax)).WithArgumentList(SyntaxFactory.ArgumentList([SyntaxFactory.Argument(actualAssignableExpression.WithoutTrivia()), .. messageArguments]));
+        return AssertionCodeFixHelpers.ReplaceInvocation(document, root, invocationExpression, fixedInvocation);
     }
 }

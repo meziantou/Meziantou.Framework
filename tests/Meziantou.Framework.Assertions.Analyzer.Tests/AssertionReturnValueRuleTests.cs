@@ -684,6 +684,79 @@ public sealed partial class AssertionReturnValueRuleTests : AssertionsAnalyzerTe
         await VerifyAnalyzerAsync(source);
     }
 
+    [Theory]
+    [InlineData("Assert.Single(values); Fill(values); _ = values[0];")]
+    [InlineData("Assert.Single(values); new Filler(values); _ = values[0];")]
+    [InlineData("Assert.Single(values); Fill(values.AsSpan()); _ = values[0];")]
+    [InlineData("Assert.Single(values); action(); _ = values[0];")]
+    [InlineData("void Reset() => values = [2]; Assert.Single(values); Reset(); _ = values[0];")]
+    [InlineData("Assert.IsType<string>(holder.Value); holder.Set(\"b\"); _ = (string)holder.Value;")]
+    [InlineData("Assert.IsType<string>(holder.Value); Change(holder); _ = (string)holder.Value;")]
+    [InlineData("Assert.IsType<string>(holder.Value); await Task.Yield(); _ = (string)holder.Value;")]
+    [InlineData("Assert.Single(_items); Reload(); _ = _items[0];")]
+    [InlineData("Assert.Single(_items); StaticReload(this); _ = _items[0];")]
+    [InlineData("Assert.Single(_items); if (values.Length > 0) { this.Reload(); } _ = _items[0];")]
+    [InlineData("Assert.Single(_items); await Task.Yield(); _ = _items[0];")]
+    [InlineData("Assert.Single(_items); Assert.True(Reload()); _ = _items[0];")]
+    public async Task Analyzer_NoDiagnostic_WhenAMethodMayChangeTheValue(string statements)
+    {
+        await VerifyAnalyzerAsync(CreateSourceWithHolder(statements));
+    }
+
+    [Theory]
+    [InlineData("{|#0:Assert.Single(values)|}; Assert.Equal(1, {|#1:values[0]|});")]
+    [InlineData("{|#0:Assert.Single(values)|}; Assert.NotNull(values); _ = values.Contains(1); Console.WriteLine(values.Length); _ = {|#1:values[0]|};")]
+    [InlineData("{|#0:Assert.Single(values)|}; Read(values); _ = {|#1:values[0]|};")]
+    [InlineData("{|#0:Assert.Single(values)|}; Other(\"a\"); await Task.Yield(); _ = {|#1:values[0]|};")]
+    [InlineData("{|#0:Assert.IsType<string>(value)|}; Change(value); _ = {|#1:(string)value|};")]
+    [InlineData("{|#0:Assert.IsType<string>(holder.Value)|}; Assert.NotNull(holder); Fill(values); _ = holder.ToString(); _ = {|#1:(string)holder.Value|};")]
+    [InlineData("{|#0:Assert.Single(_items)|}; Assert.NotNull(_items); _ = new List<int>(_items); _ = {|#1:_items[0]|};")]
+    public async Task Analyzer_ReportDiagnostic_WhenNoMethodChangesTheValue(string statements)
+    {
+        await VerifyAnalyzerAsync(CreateSourceWithHolder(statements));
+    }
+
+    private static string CreateSourceWithHolder(string statements) => $$"""
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+        using System.Threading.Tasks;
+        using Meziantou.Framework.Assertions;
+
+        namespace Sample;
+
+        public class Holder
+        {
+            public object Value { get; private set; }
+            public void Set(object value) => Value = value;
+        }
+
+        public class Filler
+        {
+            public Filler(int[] values) => values[0] = 9;
+        }
+
+        public class TestClass
+        {
+            private List<int> _items = [1];
+
+            public async Task M(int[] values, Holder holder, object value, Action action)
+            {
+                await Task.Yield();
+                {{statements}}
+            }
+
+            private bool Reload() { _items = [5]; return true; }
+            private static void StaticReload(TestClass instance) => instance._items = [5];
+            private static void Fill(int[] values) => values[0] = 9;
+            private static void Fill(Span<int> values) => values[0] = 9;
+            private static void Read(IEnumerable<int> values) { }
+            private static void Change(Holder holder) => holder.Set("b");
+            private static void Change(object value) { }
+            private static void Other(string value) { }
+        }
+        """;
+
     private static async Task VerifyAnalyzerAsync(string source)
     {
         var test = CreateAnalyzerTest<AssertionReturnValueAnalyzerType>(source);

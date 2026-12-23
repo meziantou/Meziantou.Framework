@@ -388,4 +388,26 @@ public sealed class EqualityOperatorRuleTests : AssertionsAnalyzerTestBase
         await CreateCodeFixTest<EqualityOperatorAnalyzerType, EqualityOperatorCodeFixProviderType>(source, fixedSource).RunAsync(XunitCancellationToken);
         await AssertCodeFixKeepsTheResultsAsync(source, fixedSource, GetCallsWithNumbers(valueType, otherType));
     }
+
+    [Fact]
+    public async Task CodeFix_KeepsTheComments()
+    {
+        var source = """
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public static class TestClass
+            {
+                public static void M(int value)
+                {
+                    Assert.True(/* a */ {|MFAS0031:value /* b */ == 1|} /* c */, "message");
+                }
+            }
+            """;
+
+        var fixedSource = source.Replace("Assert.True(/* a */ {|MFAS0031:value /* b */ == 1|} /* c */, \"message\")", "Assert.Equal(1 /* c */, /* a */ value /* b */, message: \"message\")", StringComparison.Ordinal);
+
+        await CreateCodeFixTest<EqualityOperatorAnalyzerType, EqualityOperatorCodeFixProviderType>(source, fixedSource).RunAsync(XunitCancellationToken);
+    }
 }

@@ -165,4 +165,43 @@ public sealed class StringContainsRuleTests : AssertionsAnalyzerTestBase
 
         await CreateAnalyzerTest<StringContainsAnalyzerType>(source).RunAsync(XunitCancellationToken);
     }
+
+    [Fact]
+    public async Task CodeFix_KeepsTheComments()
+    {
+        var source = """
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public static class TestClass
+            {
+                public static void M(string text)
+                {
+                    Assert.True(/* why */ {|MFAS0016:text.Contains("a")|} /* because */, "message");
+                    Assert.True(
+                        {|MFAS0016:text.Contains("a" /* item */)|}, // reason
+                        /* explanation */ "message");
+                }
+            }
+            """;
+
+        var fixedSource = """
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public static class TestClass
+            {
+                public static void M(string text)
+                {
+                    Assert.Contains("a" /* because */, /* why */ text, message: "message");
+                    // reason
+                    Assert.Contains("a" /* item */, text, /* explanation */ message: "message");
+                }
+            }
+            """;
+
+        await CreateCodeFixTest<StringContainsAnalyzerType, StringContainsCodeFixProviderType>(source, fixedSource).RunAsync(XunitCancellationToken);
+    }
 }

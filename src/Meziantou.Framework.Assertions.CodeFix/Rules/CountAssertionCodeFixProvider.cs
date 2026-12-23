@@ -4,7 +4,6 @@ using Microsoft.CodeAnalysis.CodeActions;
 using Microsoft.CodeAnalysis.CodeFixes;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Formatting;
 using Microsoft.CodeAnalysis.Operations;
 
 namespace Meziantou.Framework.Analyzers.Assertions;
@@ -61,7 +60,7 @@ public sealed class CountAssertionCodeFixProvider : CodeFixProvider
         if (!TryGetAssertionMatch(semanticModel, invocationExpression, assertType, symbols, cancellationToken, out var match))
             return document;
 
-        if (!TryGetCollectionExpression(match.CollectionOperation, out var collectionExpression))
+        if (!AssertionCodeFixHelpers.TryGetExpressionSyntax(match.CollectionOperation, out var collectionExpression))
             return document;
 
         if (!TryGetExpressionSyntax(match.ExpectedOperation, out var expectedExpression))
@@ -69,10 +68,9 @@ public sealed class CountAssertionCodeFixProvider : CodeFixProvider
 
         var newInvocationExpression = invocationExpression
             .WithExpression(ReplaceMethodName(invocationExpression.Expression, match.AssertionMethodName))
-            .WithArgumentList(CreateArgumentList(invocationExpression, match, expectedExpression, collectionExpression))
-            .WithAdditionalAnnotations(Formatter.Annotation);
-        var newRoot = root.ReplaceNode(invocationExpression, newInvocationExpression);
-        return document.WithSyntaxRoot(newRoot);
+            .WithArgumentList(CreateArgumentList(invocationExpression, match, expectedExpression, collectionExpression));
+
+        return AssertionCodeFixHelpers.ReplaceInvocation(document, root, invocationExpression, newInvocationExpression);
     }
 
     private static bool TryGetAssertionMatch(
@@ -114,11 +112,6 @@ public sealed class CountAssertionCodeFixProvider : CodeFixProvider
         invocationExpression = null!;
         match = default;
         return false;
-    }
-
-    private static bool TryGetCollectionExpression(IOperation operation, out ExpressionSyntax collectionExpression)
-    {
-        return TryGetExpressionSyntax(operation, out collectionExpression);
     }
 
     private static bool TryGetExpressionSyntax(IOperation operation, out ExpressionSyntax expression)
@@ -167,7 +160,7 @@ public sealed class CountAssertionCodeFixProvider : CodeFixProvider
             arguments.Add(new NewArgument("expectedCount", SyntaxFactory.Argument(expectedExpression.WithoutTrivia()), GetArgumentIndex(invocationExpression, expectedExpression)));
         }
 
-        arguments.Add(new NewArgument("actual", SyntaxFactory.Argument(collectionExpression.WithoutTrivia()), GetArgumentIndex(invocationExpression, collectionExpression)));
+        arguments.Add(new NewArgument("actual", SyntaxFactory.Argument(collectionExpression.WithoutTrivia()), GetArgumentIndex(invocationExpression, match.CollectionOperation.Syntax)));
 
         if (match.MessageArgument?.Syntax is ArgumentSyntax messageArgument)
         {
@@ -188,7 +181,7 @@ public sealed class CountAssertionCodeFixProvider : CodeFixProvider
             argument.Syntax.Expression))));
     }
 
-    private static int GetArgumentIndex(InvocationExpressionSyntax invocationExpression, ExpressionSyntax expression)
+    private static int GetArgumentIndex(InvocationExpressionSyntax invocationExpression, SyntaxNode expression)
     {
         var arguments = invocationExpression.ArgumentList.Arguments;
         for (var i = 0; i < arguments.Count; i++)

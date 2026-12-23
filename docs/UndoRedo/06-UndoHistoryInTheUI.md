@@ -7,7 +7,7 @@ description: Bind the Undo and Redo commands, show the undo history, limit its s
 
 [CanUndo](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.CanUndo) and [CanRedo](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.CanRedo) tell whether [UndoAsync](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.UndoAsync) and [RedoAsync](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.RedoAsync) would do something right now. They are `false` when the history is empty, while a transaction is open and while an action runs, so you can bind them to the availability of the Undo and Redo commands directly.
 
-[UndoRedoManager](cref:Meziantou.Framework.UndoRedo.UndoRedoManager) implements `INotifyPropertyChanged`. It raises [PropertyChanged](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.PropertyChanged) for [CanUndo](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.CanUndo), [CanRedo](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.CanRedo), [UndoableActions](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.UndoableActions), [RedoableActions](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.RedoableActions) and [TransactionDepth](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.TransactionDepth), and raises [HistoryChanged](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.HistoryChanged) whenever the histories change: an action is recorded, undone or redone, a transaction is committed, or the history is cleared.
+[UndoRedoManager](cref:Meziantou.Framework.UndoRedo.UndoRedoManager) implements `INotifyPropertyChanged`. It raises [PropertyChanged](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.PropertyChanged) for [CanUndo](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.CanUndo), [CanRedo](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.CanRedo), [UndoableActions](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.UndoableActions), [RedoableActions](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.RedoableActions), [ActionIsExecuting](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.ActionIsExecuting) and [TransactionDepth](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.TransactionDepth), and raises [HistoryChanged](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.HistoryChanged) whenever the histories change: an action is recorded, undone or redone, a transaction is committed, or the history is cleared.
 
 <!-- ref:../../tests/Meziantou.Framework.UndoRedo.Tests/UndoRedoManagerTests.cs;region=UndoRedo_Notifications;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -25,6 +25,8 @@ Assert.Contains(nameof(UndoRedoManager.UndoableActions), changedProperties);
 Assert.Equal(1, historyChanges);
 ```
 <!-- endref -->
+
+[PropertyChanged](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.PropertyChanged) is raised when an action starts, so the commands are disabled during a long asynchronous action, and again when it completes or fails. [HistoryChanged](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.HistoryChanged) is raised once the operation has completed: the committed transaction is closed, and [CanUndo](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.CanUndo) and [CanRedo](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.CanRedo) have their new values.
 
 A transaction that is rolled back does not raise [HistoryChanged](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.HistoryChanged): the histories did not change.
 
@@ -65,8 +67,15 @@ var manager = new UndoRedoManager(maxHistoryDepth: 100);
 
 ## Errors in event handlers
 
-When a [HistoryChanged](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.HistoryChanged) handler throws, the operation that raised the event has already completed: the action was recorded, undone or redone, or the history was cleared. The exception reaches the caller as an [UndoRedoNotificationException](cref:Meziantou.Framework.UndoRedo.UndoRedoNotificationException), whose `InnerException` is the exception of the handler. Do not retry the operation.
+A [HistoryChanged](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.HistoryChanged) or [PropertyChanged](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.PropertyChanged) handler that throws does not prevent the operation: the action is recorded, undone or redone, the transaction is committed or rolled back, or the history is cleared. The exception then reaches the caller as an [UndoRedoNotificationException](cref:Meziantou.Framework.UndoRedo.UndoRedoNotificationException), whose `InnerException` is the exception of the handler (the first one when several fail). Do not retry the operation.
+
+- When the operation itself or a [merge](05-MergingActions.md) fails, the caller gets the exception of the operation or of the merge, not the one of the handler.
+- [CreateTransaction](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.CreateTransaction) is the exception to the rule: when a handler throws, the transaction is not opened, because the caller does not receive it.
 
 ## Threads
 
 [UndoRedoManager](cref:Meziantou.Framework.UndoRedo.UndoRedoManager) is not thread-safe. Call it from one logical flow, such as the UI thread, and await each operation before starting the next one.
+
+The actions and the event handlers run on the `SynchronizationContext` the operation was called from. When you call the manager from the UI thread of a WPF, Windows Forms, MAUI or Blazor application, all the actions of a transaction, the ones that compensate a failure and the event handlers run on the UI thread, even after an asynchronous action, so they can change controls and bound collections.
+
+Do not block the UI thread on an operation (`manager.UndoAsync().AsTask().Wait()`): an operation that is asynchronous needs this thread to complete, so the application would hang. Await it instead.

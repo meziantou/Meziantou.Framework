@@ -86,6 +86,7 @@ on:
           - text-diff
           - toml
           - type-converter
+          - undo-redo
           - unicode
           - uri
           - value-string-builder

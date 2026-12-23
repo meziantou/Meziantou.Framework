@@ -251,6 +251,7 @@ public partial class JsObject
         JsInternalSlot.WeakSetData => this is JsWeakSet,
         JsInternalSlot.PromiseState => this is JsPromise,
         JsInternalSlot.ProxyHandler => this is JsProxy,
+        JsInternalSlot.ParameterMap => Class == ObjectClass.Arguments,
         _ => false,
     };
 

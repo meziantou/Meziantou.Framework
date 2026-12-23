@@ -191,6 +191,29 @@ public sealed class StorageEncodingTests
     }
 
     [Fact]
+    public void Values_RecordsNestedDeeply_RoundTrip()
+    {
+        const int Depth = 1_000_000;
+        var record = new ExportedRecord();
+        for (var i = 0; i < Depth; i++)
+        {
+            var parent = new ExportedRecord();
+            parent.Fields.Add(new("p", new object?[] { new object?[] { "0", record } }));
+            record = parent;
+        }
+
+        var decoded = StructuredValueEncoding.Decode(StructuredValueEncoding.Encode(new AgentSerializedValue(record))).Root;
+        var depth = 0;
+        for (var current = Assert.IsType<ExportedRecord>(decoded); current.Fields.Count > 0; depth++)
+        {
+            Assert.Equal("p", current.Fields[0].Key);
+            current = (ExportedRecord)((object?[])((object?[])current.Fields[0].Value!)[0]!)[1]!;
+        }
+
+        Assert.Equal(Depth, depth);
+    }
+
+    [Fact]
     public void Values_InvalidLengthsAndNesting_ThrowFormatException()
     {
         // An array of int.MaxValue items, which the remaining bytes cannot hold

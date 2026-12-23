@@ -87,6 +87,9 @@ public enum JsInternalSlot
 
     /// <summary>[[ProxyHandler]] (a Proxy)</summary>
     ProxyHandler,
+
+    /// <summary>[[ParameterMap]] (the <c>arguments</c> object of a function)</summary>
+    ParameterMap,
 }
 
 /// <summary>The kinds of buffer sources: ArrayBuffer, SharedArrayBuffer, DataView and the typed arrays.</summary>

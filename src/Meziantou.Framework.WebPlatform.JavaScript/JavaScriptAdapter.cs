@@ -409,9 +409,18 @@ internal readonly struct JavaScriptAdapter(JavaScriptAdapterState state) : IJsAd
             WebIdlInternalSlot.WeakMapData => obj.HasInternalSlot(EngineInternalSlot.WeakMapData),
             WebIdlInternalSlot.WeakSetData => obj.HasInternalSlot(EngineInternalSlot.WeakSetData),
             WebIdlInternalSlot.PromiseState => obj.HasInternalSlot(EngineInternalSlot.PromiseState),
+            WebIdlInternalSlot.ErrorData => obj.HasInternalSlot(EngineInternalSlot.ErrorData),
+            WebIdlInternalSlot.RegExpMatcher => obj.HasInternalSlot(EngineInternalSlot.RegExpMatcher),
+            WebIdlInternalSlot.TypedArrayName => obj.HasInternalSlot(EngineInternalSlot.TypedArrayName),
             _ => null,
         };
     }
+
+    // The engine has a class for each kind of object that has internal slots or exotic internal methods, except some of the
+    // arguments objects
+    public bool? IsOrdinaryObject(object value) => value.GetType() == typeof(JsObject) && !((JsObject)value).HasInternalSlot(EngineInternalSlot.ParameterMap);
+
+    public bool IsLengthTrackingView(object value) => value is JsObject obj && JsBinaryData.IsLengthTracking(obj);
 
     public bool TrySetErrorStack(object error, string stack) => error is JsObject obj && obj.TrySetErrorStack(stack);
 

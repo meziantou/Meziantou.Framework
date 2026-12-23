@@ -104,6 +104,43 @@ public sealed class IndexedDBTests : IDisposable
     }
 
     [Fact]
+    public void Put_InADeepCallStackOrNestedDeeply_IsCorrectOrThrows()
+    {
+        var document = Load("""
+            <script>
+              const request = indexedDB.open('db', 1);
+              const errors = new Set();
+              request.onupgradeneeded = () => { request.result.createObjectStore('store', { autoIncrement: true }); };
+              request.onsuccess = () => {
+                const tx = request.result.transaction('store', 'readwrite');
+                const store = tx.objectStore('store');
+                const values = [new Map([[1, 2]]), new Set([1]), new ArrayBuffer(3), /a/g];
+                let count = 0;
+                const descend = () => {
+                  for (const value of values) {
+                    try { store.put(value); count++; } catch (e) { errors.add(e.name); }
+                  }
+                  descend();
+                };
+                try { descend(); } catch (e) { errors.add(e.name); }
+                let nested = 'end';
+                for (let i = 0; i < 5000; i++) nested = [nested];
+                store.put(nested);
+                store.getAll().onsuccess = e => {
+                  const isValid = v => (v instanceof Map && v.get(1) === 2) || (v instanceof Set && v.has(1)) || (v instanceof ArrayBuffer && v.byteLength === 3) || (v instanceof RegExp && v.global);
+                  let last = e.target.result.pop();
+                  let depth = 0;
+                  for (; Array.isArray(last); last = last[0]) depth++;
+                  document.title = [e.target.result.length === count, count > 1000, e.target.result.every(isValid), [...errors], depth, last].join();
+                };
+              };
+            </script>
+            """);
+        Assert.Empty(_errors);
+        Assert.Equal("true,true,true,RangeError,5000,end", document.Title);
+    }
+
+    [Fact]
     public void Backend_ErrorsDoNotTellTheirMessageToTheScript()
     {
         var document = Load("""

@@ -21,6 +21,12 @@ internal static class StructuredValueEncoding
 {
     private const byte Version = 1;
 
+    /// <summary>
+    /// The number of arrays that can be nested in each other without a record between them, in the values that are decoded. The
+    /// values of the pages have a few of them: each array of the page is in a record.
+    /// </summary>
+    private const int MaxArrayDepth = 10_000;
+
     private enum Tag : byte
     {
         Undefined,
@@ -87,7 +93,31 @@ internal static class StructuredValueEncoding
 
         public MemoryStream Buffer { get; } = new();
 
-        public void Write(object? value)
+        // The arrays and the records being written, the innermost last: a value nested deeply does not need a deep call stack
+        private readonly Stack<IEnumerator<KeyValuePair<string?, object?>>> _containers = new();
+
+        public void Write(object? root)
+        {
+            WriteItem(root);
+            while (_containers.TryPeek(out var container))
+            {
+                if (!container.MoveNext())
+                {
+                    _containers.Pop();
+                    continue;
+                }
+
+                var (key, value) = container.Current;
+                if (key is not null)
+                {
+                    WriteString(key);
+                }
+
+                WriteItem(value);
+            }
+        }
+
+        private void WriteItem(object? value)
         {
             switch (value)
             {
@@ -131,21 +161,12 @@ internal static class StructuredValueEncoding
                 case object?[] items:
                     WriteTag(Tag.Array);
                     WriteLength(items.Length);
-                    foreach (var item in items)
-                    {
-                        Write(item);
-                    }
-
+                    _containers.Push(items.Select(item => new KeyValuePair<string?, object?>(null, item)).GetEnumerator());
                     break;
                 case ExportedRecord record:
                     WriteTag(Tag.Record);
                     WriteLength(record.Fields.Count);
-                    foreach (var (key, field) in record.Fields)
-                    {
-                        WriteString(key);
-                        Write(field);
-                    }
-
+                    _containers.Push(record.Fields.Select(field => new KeyValuePair<string?, object?>(field.Key, field.Value)).GetEnumerator());
                     break;
                 case ExportedPlatformObject platformObject:
                     WriteTag(Tag.Platform);
@@ -316,9 +337,35 @@ internal static class StructuredValueEncoding
 
         public int Length => bytes.Length;
 
+        // The arrays and the records being read, the innermost last, with the number of items that remain
+        private readonly Stack<(object Container, int Count, int ArrayDepth)> _containers = new();
+
         public object? Read()
         {
-            EnsureSufficientExecutionStack();
+            var root = ReadItem();
+            while (_containers.TryPop(out var item))
+            {
+                var (container, count, arrayDepth) = item;
+                if (count == 0)
+                    continue;
+
+                _containers.Push((container, count - 1, arrayDepth));
+                if (container is object?[] items)
+                {
+                    items[^count] = ReadItem();
+                }
+                else
+                {
+                    var key = ReadString();
+                    ((ExportedRecord)container).Fields.Add(new(key, ReadItem()));
+                }
+            }
+
+            return root;
+        }
+
+        private object? ReadItem()
+        {
             switch ((Tag)ReadByte())
             {
                 case Tag.Undefined:
@@ -350,13 +397,13 @@ internal static class StructuredValueEncoding
 
                 case Tag.Array:
                 {
+                    var arrayDepth = _containers.TryPeek(out var parent) ? parent.ArrayDepth + 1 : 1;
+                    if (arrayDepth > MaxArrayDepth)
+                        throw new FormatException("The value is nested too deeply");
+
                     var items = new object?[ReadCount()];
                     _objects.Add(items);
-                    for (var i = 0; i < items.Length; i++)
-                    {
-                        items[i] = Read();
-                    }
-
+                    _containers.Push((items, items.Length, arrayDepth));
                     return items;
                 }
 
@@ -364,13 +411,7 @@ internal static class StructuredValueEncoding
                 {
                     var record = new ExportedRecord();
                     _objects.Add(record);
-                    var count = ReadCount();
-                    for (var i = 0; i < count; i++)
-                    {
-                        var key = ReadString();
-                        record.Fields.Add(new(key, Read()));
-                    }
-
+                    _containers.Push((record, ReadCount(), 0));
                     return record;
                 }
 
@@ -499,7 +540,7 @@ internal static class StructuredValueEncoding
             return components;
         }
 
-        // The values nest as deeply as the stack allows (a stored value may come from a thread with a larger stack)
+        // Only a FileList contains platform objects: a list of lists is not valid, but it is read before it is rejected
         private static void EnsureSufficientExecutionStack()
         {
             if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())

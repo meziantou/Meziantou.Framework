@@ -10,7 +10,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     // The internal slots are read with the intrinsic functions of the realm (Intrinsics.js), read when the realm is created
     // (before the user code can replace them). The records: { t: type, v: value, ... }.
     private const string StructuredCloneScript = """
-        (function (intrinsics, platformSerialize, platformDeserialize, platformCanTransfer, platformTransfer, dataCloneError, crossOriginIsolated, scriptPlatformObjects, fetchPlatformObjects, cryptoPlatformObjects, platformDeserializeCryptoKey, hasInternalSlot, setErrorStack, SharedArrayBuffer_, platformShareBuffer, platformReceiveBuffer, platformStreams) {
+        (function (intrinsics, kinds, classify, isLengthTracking, platformSerialize, platformDeserialize, platformCanTransfer, platformTransfer, dataCloneError, crossOriginIsolated, scriptPlatformObjects, fetchPlatformObjects, observablePlatformObjects, cryptoPlatformObjects, platformDeserializeCryptoKey, setErrorStack, SharedArrayBuffer_, platformShareBuffer, platformReceiveBuffer, platformStreams) {
           'use strict';
           // The intrinsics of the realm (Intrinsics.js), read when the realm was created: this script is evaluated on first
           // use, after the page may have replaced the functions of the global object (e.g. WeakMap.prototype.get, which would
@@ -18,16 +18,15 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
           // records, such as the key material of a CryptoKey). The loops do not use the iterators, and the property
           // descriptors have no prototype (a getter of Object.prototype would read them).
           const {
-            apply, getOwnPropertyDescriptor, defineProperty, ownKeys, ObjectCreate: objectCreate, ObjectKeys: keys, hasOwn, objectToString, ArrayIsArray: isArray,
-            booleanValueOf, numberValueOf, stringValueOf, bigIntValueOf, symbolValueOf, dateGetTime, regExpSource, regExpFlags,
-            arrayBufferByteLength, arrayBufferSlice, arrayBufferResizable, arrayBufferMaxByteLength, arrayBufferDetached, arrayBufferResize, arrayBufferTransfer,
-            typedArrayName, typedArrayBuffer, typedArrayByteOffset, typedArrayLength, typedArrayKeys, typedArraySet, typedArraySlice, typedArrayConstructors,
-            dataViewBuffer, dataViewByteOffset, dataViewByteLength, Map_, mapSize, mapEntries, mapSet, mapGet, mapHas, mapIteratorNext,
-            setSize, setValues, setAdd, setIteratorNext, weakMapHas, weakSetHas, weakMapGet, errorStackGetter, String_,
+            apply, getOwnPropertyDescriptor, getPrototypeOf, defineProperty, ownKeys, ObjectCreate: objectCreate, ObjectKeys: keys, hasOwn,
+            booleanValueOf, numberValueOf, stringValueOf, bigIntValueOf, dateGetTime, regExpSource, regExpFlagGetters,
+            arrayBufferByteLength, arrayBufferResizable, arrayBufferMaxByteLength, arrayBufferDetached, arrayBufferTransfer,
+            typedArrayName, typedArrayBuffer, typedArrayByteOffset, typedArrayLength, typedArrayKeys, typedArraySet, typedArrayConstructors,
+            dataViewBuffer, dataViewByteOffset, dataViewByteLength, Map_, mapEntries, mapSet, mapGet, mapHas, mapIteratorNext,
+            setValues, setAdd, setIteratorNext, weakMapGet, errorStackGetter, String_, Uint8Array_, ArrayBuffer_,
           } = intrinsics;
           const getter = (o, k) => getOwnPropertyDescriptor(o, k).get;
-          const tryCall = (f, v) => { try { return { ok: true, value: apply(f, v, []) }; } catch { return { ok: false }; } };
-          const regExpPrototype = intrinsics.RegExp_.prototype;
+          const typeErrorPrototype = intrinsics.TypeError_.prototype;
           // The global object has no SharedArrayBuffer property when the agent cluster is not cross-origin isolated: the
           // intrinsic constructor is given by the host
           const sharedArrayBufferByteLength = typeof SharedArrayBuffer_ === 'function' ? getter(SharedArrayBuffer_.prototype, 'byteLength') : null;
@@ -39,157 +38,230 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
           const dataProperty = (value, enumerable) => ({ __proto__: null, value, writable: true, enumerable, configurable: true });
           const errorConstructors = { __proto__: null, Error: intrinsics.Error_, EvalError: intrinsics.EvalError_, RangeError: intrinsics.RangeError_, ReferenceError: intrinsics.ReferenceError_, SyntaxError: intrinsics.SyntaxError_, TypeError: intrinsics.TypeError_, URIError: intrinsics.URIError_ };
           const constructors = {
-            __proto__: null, Boolean: intrinsics.Boolean_, Number: intrinsics.Number_, String: String_, Date: intrinsics.Date_, RegExp: intrinsics.RegExp_, ArrayBuffer: intrinsics.ArrayBuffer_,
-            DataView: intrinsics.DataView_, Map: Map_, Set: intrinsics.Set_, Array: intrinsics.Array_, Object: intrinsics.Object_, Uint8Array: intrinsics.Uint8Array_,
+            __proto__: null, Boolean: intrinsics.Boolean_, Number: intrinsics.Number_, String: String_, Date: intrinsics.Date_, RegExp: intrinsics.RegExp_, ArrayBuffer: ArrayBuffer_,
+            DataView: intrinsics.DataView_, Map: Map_, Set: intrinsics.Set_, Array: intrinsics.Array_, Object: intrinsics.Object_, Uint8Array: Uint8Array_,
           };
           const typedArrayNames = ownKeys(typedArrayConstructors);
           for (let i = 0; i < typedArrayNames.length; i++) constructors[typedArrayNames[i]] = typedArrayConstructors[typedArrayNames[i]];
 
-          const hasSlot = (f, v) => f !== null && tryCall(f, v).ok;
-
-          // The intrinsic functions that throw when their this value does not have an internal slot (JsInternalSlot): the
-          // host tells whether the value has the slot, so that the function is not called when it would throw (a thrown
-          // exception is slow, and most cloned objects are ordinary objects)
-          const slots = { boolean: 0, number: 1, bigInt: 2, string: 3, symbol: 4, date: 5, arrayBuffer: 6, sharedArrayBuffer: 7, dataView: 8, map: 9, set: 10, weakMap: 11, weakSet: 12 };
-          const notOk = { ok: false };
-          const tryCallSlot = (slot, f, v) => f === null || (hasInternalSlot !== null && !hasInternalSlot(v, slot)) ? notOk : tryCall(f, v);
-          const hasSlotOf = (slot, f, v) => tryCallSlot(slot, f, v).ok;
-          const isResizable = (buffer) => hasSlotOf(slots.arrayBuffer, arrayBufferByteLength, buffer) && apply(arrayBufferResizable, buffer, []);
-
-          // Whether a view of a resizable ArrayBuffer tracks the length of its buffer ([[ArrayLength]] or [[ByteLength]] is
-          // auto). JavaScript does not expose it: the buffer is resized by one element and back, which is not observable
-          // (the view is not out of bounds, and the bytes are restored).
-          const isLengthTracking = (buffer, getLength, elementSize) => {
-            if (!isResizable(buffer)) return false;
-            const byteLength = apply(arrayBufferByteLength, buffer, []);
-            const length = getLength();
-            if (byteLength + elementSize <= apply(arrayBufferMaxByteLength, buffer, [])) {
-              apply(arrayBufferResize, buffer, [byteLength + elementSize]);
-              try { return getLength() !== length; } finally { apply(arrayBufferResize, buffer, [byteLength]); }
-            }
-            if (byteLength < elementSize) return false;
-            const bytes = new constructors.Uint8Array(buffer);
-            const tail = apply(typedArraySlice, bytes, [byteLength - elementSize]);
-            apply(arrayBufferResize, buffer, [byteLength - elementSize]);
-            try { const result = tryCall(getLength); return result.ok && result.value === length - 1; }
-            finally { apply(arrayBufferResize, buffer, [byteLength]); apply(typedArraySet, new constructors.Uint8Array(buffer), [tail, byteLength - elementSize]); }
-          };
-          const serializeProperties = (value, record, memory) => {
-            record.p = [];
-            const propertyKeys = keys(value);
-            for (let i = 0; i < propertyKeys.length; i++) {
-              const key = propertyKeys[i];
-              if (apply(hasOwn, value, [key])) append(record.p, [key, serialize(value[key], memory)]);
+          // Calls an intrinsic function of a view that throws a TypeError when the view is out of bounds or detached. The
+          // other exceptions are not caught: a RangeError tells that the call stack is full, not that the view is invalid.
+          const callOnView = (f, view, message) => {
+            try { return apply(f, view, []); }
+            catch (error) {
+              if (getPrototypeOf(error) === typeErrorPrototype) throw dataCloneError(message);
+              throw error;
             }
           };
+
+          // A copy of the bytes of a buffer (ArrayBuffer.prototype.slice would create the object with the species constructor
+          // of the page)
+          const copyBuffer = (target, source) => { apply(typedArraySet, new Uint8Array_(target), [new Uint8Array_(source)]); return target; };
+
+          // The kind of a platform object implemented in JavaScript (Streams.js: the streams, their readers and controllers...;
+          // Fetch.js: Request and Response; Observable.js), which is not serializable (the streams are only transferable)
+          const scriptObjectKind = (value) => {
+            const record = apply(weakMapGet, scriptPlatformObjects, [value]) ?? apply(weakMapGet, fetchPlatformObjects, [value]);
+            if (record !== undefined) return record.kind;
+            return apply(weakMapGet, observablePlatformObjects, [value]) !== undefined ? 'Observable' : undefined;
+          };
+
+          // The values are visited without recursion, in the order of the specification (depth first): the depth of a value is
+          // not limited by the call stack, and a full call stack throws before a part of the value is lost. A frame holds the
+          // values of a record that remain to serialize; the frames are a list, the innermost first (context.top).
+          const pushFrame = (context, kind, record, source, items, count) => {
+            context.top = { __proto__: null, parent: context.top, kind, record, source, items, count, index: 0 };
+          };
+          const frameKinds = { __proto__: null, properties: 0, entries: 1, values: 2, cause: 3 };
 
           // https://html.spec.whatwg.org/multipage/structured-data.html#structuredserializeinternal
-          function serialize(value, memory) {
+          function serialize(root, memory, forStorage) {
+            const context = { __proto__: null, memory, forStorage, top: null };
+            const result = visit(root, context);
+            for (let frame = context.top; frame !== null; frame = context.top) {
+              const index = frame.index++;
+              if (index === frame.count) {
+                // The innermost frame is this one: the frames pushed for its values are done
+                context.top = frame.parent;
+                continue;
+              }
+
+              const record = frame.record;
+              switch (frame.kind) {
+                case frameKinds.properties: {
+                  const key = frame.items[index];
+                  if (apply(hasOwn, frame.source, [key])) append(record.p, [key, visit(frame.source[key], context)]);
+                  break;
+                }
+                // The key then the value of each entry
+                case frameKinds.entries: {
+                  const item = visit(frame.items[index >> 1][index & 1], context);
+                  if ((index & 1) === 0) append(record.entries, [item, undefined]);
+                  else record.entries[index >> 1][1] = item;
+                  break;
+                }
+                case frameKinds.values: append(record.values, visit(frame.items[index], context)); break;
+                case frameKinds.cause: record.cause = visit(frame.source, context); break;
+              }
+            }
+
+            return result;
+          }
+
+          // Creates the record of a value; the values that it contains are serialized later by the frame it pushes
+          function visit(value, context) {
+            const { memory, forStorage } = context;
             const type = typeof value;
             if (type === 'symbol') throw dataCloneError('A symbol could not be cloned');
             if ((type !== 'object' && type !== 'function') || value === null) return { t: 'primitive', v: value };
-            if (apply(mapHas, memory, [value])) return apply(mapGet, memory, [value]);
+            const existing = apply(mapGet, memory, [value]);
+            if (existing !== undefined) return existing;
             const record = objectCreate(null);
             apply(mapSet, memory, [value, record]);
             let result;
-            if ((result = tryCallSlot(slots.boolean, booleanValueOf, value)).ok) { record.t = 'Boolean'; record.v = result.value; }
-            else if ((result = tryCallSlot(slots.number, numberValueOf, value)).ok) { record.t = 'Number'; record.v = result.value; }
-            else if ((result = tryCallSlot(slots.bigInt, bigIntValueOf, value)).ok) { record.t = 'BigInt'; record.v = result.value; }
-            else if ((result = tryCallSlot(slots.string, stringValueOf, value)).ok) { record.t = 'String'; record.v = result.value; }
-            else if (hasSlotOf(slots.symbol, symbolValueOf, value)) throw dataCloneError('A Symbol object could not be cloned');
-            else if ((result = tryCallSlot(slots.date, dateGetTime, value)).ok) { record.t = 'Date'; record.v = result.value; }
-            else if (value !== regExpPrototype && hasSlot(regExpFlags, value) && apply(objectToString, value, []) === '[object RegExp]') {
-              record.t = 'RegExp'; record.source = apply(regExpSource, value, []); record.flags = apply(regExpFlags, value, []);
-            }
-            else if (hasSlotOf(slots.arrayBuffer, arrayBufferByteLength, value)) {
-              let copy;
-              try { copy = apply(arrayBufferSlice, value, [0]); } catch { throw dataCloneError('A detached ArrayBuffer could not be cloned'); }
-              record.t = 'ArrayBuffer'; record.v = copy;
-              if (apply(arrayBufferResizable, value, [])) record.maxByteLength = apply(arrayBufferMaxByteLength, value, []);
-            }
-            else if (hasSlotOf(slots.sharedArrayBuffer, sharedArrayBufferByteLength, value)) {
-              // https://html.spec.whatwg.org/multipage/structured-data.html#structuredserializeinternal: a SharedArrayBuffer
-              // can only be serialized when the current settings object is cross-origin isolated
-              if (!crossOriginIsolated) throw dataCloneError('A SharedArrayBuffer could not be cloned: the document is not cross-origin isolated');
-              if (forStorage) throw dataCloneError('A SharedArrayBuffer could not be stored');
-              // The data block is shared (with the agent cluster of the realm), the length is the current one
-              record.t = 'SharedArrayBuffer'; record.v = platformShareBuffer(value); record.byteLength = apply(sharedArrayBufferByteLength, value, []);
-              if (sharedArrayBufferGrowable !== null && apply(sharedArrayBufferGrowable, value, [])) record.maxByteLength = apply(sharedArrayBufferMaxByteLength, value, []);
-            }
-            else if ((result = tryCall(typedArrayName, value)).ok && result.value !== undefined) {
-              // An out of bounds view (its buffer was shrunk) throws
-              if (!tryCall(typedArrayKeys, value).ok) throw dataCloneError('An out of bounds or detached typed array could not be cloned');
-              const buffer = apply(typedArrayBuffer, value, []);
-              record.t = 'TypedArray'; record.name = result.value;
-              record.buffer = serialize(buffer, memory);
-              record.byteOffset = apply(typedArrayByteOffset, value, []); record.length = apply(typedArrayLength, value, []);
-              if (isLengthTracking(buffer, () => apply(typedArrayLength, value, []), constructors[record.name].BYTES_PER_ELEMENT)) record.length = undefined;
-            }
-            else if ((result = tryCallSlot(slots.dataView, dataViewBuffer, value)).ok) {
-              const buffer = result.value;
-              const byteLength = tryCall(dataViewByteLength, value);
-              if (!byteLength.ok) throw dataCloneError('An out of bounds or detached DataView could not be cloned');
-              record.t = 'DataView'; record.buffer = serialize(buffer, memory);
-              record.byteOffset = apply(dataViewByteOffset, value, []); record.byteLength = byteLength.value;
-              if (isLengthTracking(buffer, () => apply(dataViewByteLength, value, []), 1)) record.byteLength = undefined;
-            }
-            else if (hasSlotOf(slots.map, mapSize, value)) {
-              record.t = 'Map'; record.entries = [];
-              // The entries are read before they are serialized (the serialization of a value can change the map)
-              const entries = [];
-              const iterator = apply(mapEntries, value, []);
-              for (let step = apply(mapIteratorNext, iterator, []); !step.done; step = apply(mapIteratorNext, iterator, [])) append(entries, step.value);
-              for (let i = 0; i < entries.length; i++) append(record.entries, [serialize(entries[i][0], memory), serialize(entries[i][1], memory)]);
-            }
-            else if (hasSlotOf(slots.set, setSize, value)) {
-              record.t = 'Set'; record.values = [];
-              const values = [];
-              const iterator = apply(setValues, value, []);
-              for (let step = apply(setIteratorNext, iterator, []); !step.done; step = apply(setIteratorNext, iterator, [])) append(values, step.value);
-              for (let i = 0; i < values.length; i++) append(record.values, serialize(values[i], memory));
-            }
-            else if (apply(objectToString, value, []) === '[object Error]') {
-              record.t = 'Error';
-              const name = value.name;
-              record.name = apply(hasOwn, errorConstructors, [name]) ? name : 'Error';
-              const message = getOwnPropertyDescriptor(value, 'message');
-              if (message !== undefined && apply(hasOwn, message, ['value'])) record.message = String_(message.value);
-              // The stack trace ([[Stack]] of https://tc39.es/proposal-error-stack-accessor/): an own data property (e.g. a
-              // stack set by the engine or by the code), else the Error.prototype.stack accessor
-              const stack = getOwnPropertyDescriptor(value, 'stack');
-              if (stack !== undefined) { if (apply(hasOwn, stack, ['value']) && typeof stack.value === 'string') record.stack = stack.value; }
-              else if (errorStackGetter !== null && (result = tryCall(errorStackGetter, value)).ok && typeof result.value === 'string') record.stack = result.value;
-              if (apply(hasOwn, value, ['cause'])) record.cause = serialize(value.cause, memory);
-            }
-            else if (isArray(value)) { record.t = 'Array'; record.length = value.length; serializeProperties(value, record, memory); }
-            else if ((result = platformSerialize(value, forStorage)) !== undefined) {
-              record.t = 'Platform'; record.v = result;
-              // A platform object with an [[ErrorData]] internal slot (a DOMException) keeps its stack trace: the
-              // Error.prototype.stack getter returns a string only for such objects
-              if (errorStackGetter !== null && (result = tryCall(errorStackGetter, value)).ok && typeof result.value === 'string') {
-                const stack = getOwnPropertyDescriptor(value, 'stack');
-                if (stack === undefined) record.stack = result.value;
-                else if (apply(hasOwn, stack, ['value']) && typeof stack.value === 'string') record.stack = stack.value;
+            const kind = classify(value);
+            switch (kind) {
+              case kinds.boolean: record.t = 'Boolean'; record.v = apply(booleanValueOf, value, []); break;
+              case kinds.number: record.t = 'Number'; record.v = apply(numberValueOf, value, []); break;
+              case kinds.bigInt: record.t = 'BigInt'; record.v = apply(bigIntValueOf, value, []); break;
+              case kinds.string: record.t = 'String'; record.v = apply(stringValueOf, value, []); break;
+              case kinds.symbol: throw dataCloneError('A Symbol object could not be cloned');
+              case kinds.date: record.t = 'Date'; record.v = apply(dateGetTime, value, []); break;
+              case kinds.regExp: {
+                // [[OriginalSource]] and [[OriginalFlags]] (RegExp.prototype.flags reads the properties of the object)
+                let flags = '';
+                for (let i = 0; i < regExpFlagGetters.length; i++) if (apply(regExpFlagGetters[i].getter, value, [])) flags += regExpFlagGetters[i].flag;
+                record.t = 'RegExp'; record.source = apply(regExpSource, value, []); record.flags = flags;
+                break;
               }
+              case kinds.arrayBuffer: {
+                if (apply(arrayBufferDetached, value, [])) throw dataCloneError('A detached ArrayBuffer could not be cloned');
+                record.t = 'ArrayBuffer'; record.v = copyBuffer(new ArrayBuffer_(apply(arrayBufferByteLength, value, [])), value);
+                if (apply(arrayBufferResizable, value, [])) record.maxByteLength = apply(arrayBufferMaxByteLength, value, []);
+                break;
+              }
+              case kinds.sharedArrayBuffer:
+                // https://html.spec.whatwg.org/multipage/structured-data.html#structuredserializeinternal: a SharedArrayBuffer
+                // can only be serialized when the current settings object is cross-origin isolated
+                if (!crossOriginIsolated) throw dataCloneError('A SharedArrayBuffer could not be cloned: the document is not cross-origin isolated');
+                if (forStorage) throw dataCloneError('A SharedArrayBuffer could not be stored');
+                // The data block is shared (with the agent cluster of the realm), the length is the current one
+                record.t = 'SharedArrayBuffer'; record.v = platformShareBuffer(value); record.byteLength = apply(sharedArrayBufferByteLength, value, []);
+                if (sharedArrayBufferGrowable !== null && apply(sharedArrayBufferGrowable, value, [])) record.maxByteLength = apply(sharedArrayBufferMaxByteLength, value, []);
+                break;
+              case kinds.typedArray:
+                // An out of bounds view (its buffer was shrunk) throws
+                callOnView(typedArrayKeys, value, 'An out of bounds or detached typed array could not be cloned');
+                record.t = 'TypedArray'; record.name = apply(typedArrayName, value, []);
+                record.buffer = visit(apply(typedArrayBuffer, value, []), context);
+                record.byteOffset = apply(typedArrayByteOffset, value, []);
+                record.length = isLengthTracking(value) ? undefined : apply(typedArrayLength, value, []);
+                break;
+              case kinds.dataView: {
+                const byteLength = callOnView(dataViewByteLength, value, 'An out of bounds or detached DataView could not be cloned');
+                record.t = 'DataView'; record.buffer = visit(apply(dataViewBuffer, value, []), context);
+                record.byteOffset = apply(dataViewByteOffset, value, []);
+                record.byteLength = isLengthTracking(value) ? undefined : byteLength;
+                break;
+              }
+              case kinds.map: {
+                record.t = 'Map'; record.entries = [];
+                // The entries are read before they are serialized (the serialization of a value can change the map)
+                const entries = [];
+                const iterator = apply(mapEntries, value, []);
+                for (let step = apply(mapIteratorNext, iterator, []); !step.done; step = apply(mapIteratorNext, iterator, [])) append(entries, step.value);
+                pushFrame(context, frameKinds.entries, record, undefined, entries, entries.length * 2);
+                break;
+              }
+              case kinds.set: {
+                record.t = 'Set'; record.values = [];
+                const values = [];
+                const iterator = apply(setValues, value, []);
+                for (let step = apply(setIteratorNext, iterator, []); !step.done; step = apply(setIteratorNext, iterator, [])) append(values, step.value);
+                pushFrame(context, frameKinds.values, record, undefined, values, values.length);
+                break;
+              }
+              case kinds.error: {
+                record.t = 'Error';
+                const name = value.name;
+                record.name = typeof name === 'string' && apply(hasOwn, errorConstructors, [name]) ? name : 'Error';
+                const message = getOwnPropertyDescriptor(value, 'message');
+                if (message !== undefined && apply(hasOwn, message, ['value'])) record.message = `${message.value}`;
+                // The stack trace ([[Stack]] of https://tc39.es/proposal-error-stack-accessor/): an own data property (e.g. a
+                // stack set by the engine or by the code), else the Error.prototype.stack accessor
+                const stack = getOwnPropertyDescriptor(value, 'stack');
+                if (stack !== undefined) { if (apply(hasOwn, stack, ['value']) && typeof stack.value === 'string') record.stack = stack.value; }
+                else if (errorStackGetter !== null && typeof (result = apply(errorStackGetter, value, [])) === 'string') record.stack = result;
+                if (apply(hasOwn, value, ['cause'])) pushFrame(context, frameKinds.cause, record, value.cause, undefined, 1);
+                break;
+              }
+              case kinds.platform:
+                record.t = 'Platform'; record.v = platformSerialize(value, forStorage);
+                // A platform object with an [[ErrorData]] internal slot (a DOMException) keeps its stack trace: the
+                // Error.prototype.stack getter returns a string only for such objects
+                if (errorStackGetter !== null && typeof (result = apply(errorStackGetter, value, [])) === 'string') {
+                  const stack = getOwnPropertyDescriptor(value, 'stack');
+                  if (stack === undefined) record.stack = result;
+                  else if (apply(hasOwn, stack, ['value']) && typeof stack.value === 'string') record.stack = stack.value;
+                }
+                break;
+              case kinds.array:
+              case kinds.ordinary: {
+                if (kind === kinds.array) { record.t = 'Array'; record.length = value.length; }
+                else {
+                  // The CryptoKey objects (WebCrypto.js) are serializable (https://w3c.github.io/webcrypto/#cryptokey-interface-serialization)
+                  if ((result = apply(weakMapGet, cryptoPlatformObjects, [value])) !== undefined) {
+                    if (result.kind !== 'CryptoKey') throw dataCloneError(`The ${result.kind} object could not be cloned`);
+                    record.t = 'CryptoKey'; record.v = result.realm.serializeKey(result);
+                    break;
+                  }
+
+                  if ((result = scriptObjectKind(value)) !== undefined) throw dataCloneError(`The ${result} object could not be cloned`);
+                  record.t = 'Object';
+                }
+
+                record.p = [];
+                const propertyKeys = keys(value);
+                pushFrame(context, frameKinds.properties, record, value, propertyKeys, propertyKeys.length);
+                break;
+              }
+              // "Otherwise, if value has any internal slot other than [[Prototype]], [[Extensible]], or [[PrivateElements]]"
+              // (e.g. a promise, a generator) and "if value is an exotic object" (e.g. a proxy)
+              default: throw dataCloneError(type === 'function' ? 'A function could not be cloned' : 'The object could not be cloned');
             }
-            // The CryptoKey objects (WebCrypto.js) are serializable (https://w3c.github.io/webcrypto/#cryptokey-interface-serialization)
-            else if (cryptoPlatformObjects !== null && (result = apply(weakMapGet, cryptoPlatformObjects, [value])) !== undefined) {
-              if (result.kind !== 'CryptoKey') throw dataCloneError(`The ${result.kind} object could not be cloned`);
-              record.t = 'CryptoKey'; record.v = result.realm.serializeKey(result);
-            }
-            // The platform objects implemented in JavaScript (Streams.js: the streams, their readers and controllers...;
-            // Fetch.js: Request and Response) are not serializable (the streams are only transferable)
-            else if ((result = apply(weakMapGet, scriptPlatformObjects, [value])) !== undefined) throw dataCloneError(`The ${result.kind} object could not be cloned`);
-            else if (fetchPlatformObjects !== null && (result = apply(weakMapGet, fetchPlatformObjects, [value])) !== undefined) throw dataCloneError(`The ${result.kind} object could not be cloned`);
-            else if (type === 'function') throw dataCloneError('A function could not be cloned');
-            else if (hasSlotOf(slots.weakMap, weakMapHas, value) || hasSlotOf(slots.weakSet, weakSetHas, value)) throw dataCloneError('The object could not be cloned');
-            else { record.t = 'Object'; serializeProperties(value, record, memory); }
+
             return record;
           }
 
-          // https://html.spec.whatwg.org/multipage/structured-data.html#structureddeserialize
-          function deserialize(record, memory) {
+          // https://html.spec.whatwg.org/multipage/structured-data.html#structureddeserialize: no code of the page runs, so the
+          // containers are filled in any order, without recursion
+          function deserialize(root) {
+            const context = { __proto__: null, memory: new Map_(), top: null };
+            const result = create(root, context);
+            for (let frame = context.top; frame !== null; frame = context.top) {
+              context.top = frame.parent;
+              const { record, source: value } = frame;
+              switch (frame.kind) {
+                case frameKinds.properties:
+                  for (let i = 0; i < record.p.length; i++) defineProperty(value, record.p[i][0], dataProperty(create(record.p[i][1], context), true));
+                  break;
+                case frameKinds.entries:
+                  for (let i = 0; i < record.entries.length; i++) apply(mapSet, value, [create(record.entries[i][0], context), create(record.entries[i][1], context)]);
+                  break;
+                case frameKinds.values:
+                  for (let i = 0; i < record.values.length; i++) apply(setAdd, value, [create(record.values[i], context)]);
+                  break;
+                case frameKinds.cause: defineProperty(value, 'cause', dataProperty(create(record.cause, context), false)); break;
+              }
+            }
+
+            return result;
+          }
+
+          // Creates the value of a record; the values that it contains are created later by the frame it pushes
+          function create(record, context) {
             if (record.t === 'primitive') return record.v;
+            const { memory } = context;
             if (apply(mapHas, memory, [record])) return apply(mapGet, memory, [record]);
             let value;
             switch (record.t) {
@@ -201,53 +273,24 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
               case 'RegExp': value = new constructors.RegExp(record.source, record.flags); break;
               case 'ArrayBuffer': {
                 const byteLength = apply(arrayBufferByteLength, record.v, []);
-                value = 'maxByteLength' in record ? new constructors.ArrayBuffer(byteLength, { maxByteLength: record.maxByteLength }) : new constructors.ArrayBuffer(byteLength);
-                apply(typedArraySet, new constructors.Uint8Array(value), [new constructors.Uint8Array(record.v)]);
+                value = copyBuffer('maxByteLength' in record ? new ArrayBuffer_(byteLength, { maxByteLength: record.maxByteLength }) : new ArrayBuffer_(byteLength), record.v);
                 break;
               }
               // A new SharedArrayBuffer object of the realm, which shares the data block (it throws in another agent cluster)
               case 'SharedArrayBuffer': value = platformReceiveBuffer(record.v, record.byteLength, record.maxByteLength); break;
-              case 'TypedArray': {
-                const buffer = deserialize(record.buffer, memory);
-                value = new constructors[record.name](buffer, record.byteOffset, record.length);
-                break;
-              }
-              case 'DataView': {
-                const buffer = deserialize(record.buffer, memory);
-                value = new constructors.DataView(buffer, record.byteOffset, record.byteLength);
-                break;
-              }
-              case 'Map':
-                value = new constructors.Map();
-                apply(mapSet, memory, [record, value]);
-                for (let i = 0; i < record.entries.length; i++) apply(mapSet, value, [deserialize(record.entries[i][0], memory), deserialize(record.entries[i][1], memory)]);
-                return value;
-              case 'Set':
-                value = new constructors.Set();
-                apply(mapSet, memory, [record, value]);
-                for (let i = 0; i < record.values.length; i++) apply(setAdd, value, [deserialize(record.values[i], memory)]);
-                return value;
+              case 'TypedArray': value = new constructors[record.name](create(record.buffer, context), record.byteOffset, record.length); break;
+              case 'DataView': value = new constructors.DataView(create(record.buffer, context), record.byteOffset, record.byteLength); break;
+              case 'Map': value = new constructors.Map(); pushFrame(context, frameKinds.entries, record, value); break;
+              case 'Set': value = new constructors.Set(); pushFrame(context, frameKinds.values, record, value); break;
               case 'Error':
                 value = new errorConstructors[record.name]();
                 if ('message' in record) defineProperty(value, 'message', dataProperty(record.message, false));
                 // The engines without a [[Stack]] internal slot have a stack own property
                 if ('stack' in record && !setErrorStack(value, record.stack)) defineProperty(value, 'stack', dataProperty(record.stack, false));
-                if ('cause' in record) {
-                  apply(mapSet, memory, [record, value]);
-                  defineProperty(value, 'cause', dataProperty(deserialize(record.cause, memory), false));
-                  return value;
-                }
+                if ('cause' in record) pushFrame(context, frameKinds.cause, record, value);
                 break;
-              case 'Array':
-                value = new constructors.Array(record.length);
-                apply(mapSet, memory, [record, value]);
-                for (let i = 0; i < record.p.length; i++) defineProperty(value, record.p[i][0], dataProperty(deserialize(record.p[i][1], memory), true));
-                return value;
-              case 'Object':
-                value = new constructors.Object();
-                apply(mapSet, memory, [record, value]);
-                for (let i = 0; i < record.p.length; i++) defineProperty(value, record.p[i][0], dataProperty(deserialize(record.p[i][1], memory), true));
-                return value;
+              case 'Array': value = new constructors.Array(record.length); pushFrame(context, frameKinds.properties, record, value); break;
+              case 'Object': value = new constructors.Object(); pushFrame(context, frameKinds.properties, record, value); break;
               case 'Platform':
                 value = platformDeserialize(record.v);
                 if ('stack' in record && !setErrorStack(value, record.stack)) defineProperty(value, 'stack', dataProperty(record.stack, false));
@@ -269,7 +312,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
           // https://html.spec.whatwg.org/multipage/structured-data.html#structuredserializewithtransfer: the ArrayBuffer
           // objects and the transferable platform objects (e.g. MessagePort, ReadableStream)
-          function serializeWithTransfer(value, transferList) {
+          function serializeWithTransfer(value, transferList, forStorage) {
             const memory = new Map_();
             const buffers = [];
             const platformObjects = [];
@@ -277,7 +320,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             for (let i = 0; i < transferList.length; i++) {
               const transferable = transferList[i];
               if (apply(mapHas, memory, [transferable])) throw dataCloneError('An object could not be transferred twice');
-              if (hasSlotOf(slots.arrayBuffer, arrayBufferByteLength, transferable)) {
+              if (classify(transferable) === kinds.arrayBuffer) {
                 const record = objectCreate(null);
                 record.t = 'ArrayBuffer';
                 apply(mapSet, memory, [transferable, record]);
@@ -298,7 +341,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
               }
             }
 
-            const serialized = serialize(value, memory);
+            const serialized = serialize(value, memory, forStorage);
             for (let i = 0; i < buffers.length; i++) {
               if (apply(arrayBufferDetached, buffers[i], [])) throw dataCloneError('A detached ArrayBuffer could not be transferred');
             }
@@ -326,16 +369,11 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             return serialized;
           }
 
-          // https://html.spec.whatwg.org/multipage/structured-data.html#structuredserializeforstorage (e.g. the state of the
-          // history entries)
-          let forStorage = false;
           return {
-            serialize: (value, transferList, storage) => {
-              forStorage = storage;
-              try { return transferList.length === 0 ? serialize(value, new Map_()) : serializeWithTransfer(value, transferList); }
-              finally { forStorage = false; }
-            },
-            deserialize: (record) => deserialize(record, new Map_()),
+            // forStorage: https://html.spec.whatwg.org/multipage/structured-data.html#structuredserializeforstorage (e.g. the
+            // state of the history entries)
+            serialize: (value, transferList, forStorage) => transferList.length === 0 ? serialize(value, new Map_(), forStorage) : serializeWithTransfer(value, transferList, forStorage),
+            deserialize,
           };
         })
         """;
@@ -380,7 +418,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         else if (serialized is AgentSerializedValue agentValue)
         {
             // A value serialized by another agent: its records are created in this realm
-            record = Adapter.RunInRealm(EngineRealm, () => ImportRecord(agentValue.Root, new Dictionary<object, TValue>(ReferenceEqualityComparer.Instance)));
+            record = Adapter.RunInRealm(EngineRealm, () => ImportRecord(agentValue.Root));
         }
         else
         {
@@ -400,153 +438,250 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     internal object StructuredSerializeForAgent(object? value, IReadOnlyList<object>? transferList = null, bool forStorage = false)
     {
         var record = (SerializedRecord)StructuredSerialize(value, transferList, forStorage);
-        return new AgentSerializedValue(ExportRecord(record.Value, new Dictionary<TValue, object?>(ReferenceEqualityComparer.Instance)));
+        return new AgentSerializedValue(ExportRecord(record.Value));
     }
 
-    private object? ExportRecord(TValue value, Dictionary<TValue, object?> memory)
+    /// <summary>
+    /// Converts a record to .NET values. The containers (the arrays and the records) are created empty, then filled in any order:
+    /// a value nested deeply does not need a deep call stack.
+    /// </summary>
+    private object? ExportRecord(TValue root)
     {
         var adapter = Adapter;
-        if (adapter.IsUndefined(value))
-            return UndefinedValue.Instance;
-
-        if (adapter.IsNull(value))
-            return null;
-
-        if (adapter.IsBoolean(value))
-            return adapter.AsBoolean(value);
-
-        if (adapter.IsNumber(value))
-            return adapter.AsNumber(value);
-
-        if (adapter.IsString(value))
-            return adapter.AsString(value);
-
-        if (adapter.IsBigInt(value))
-            return adapter.ToBigInt(value);
-
-        if (!adapter.IsObject(value))
-            throw new DomException("The value could not be cloned", "DataCloneError");
-
-        if (memory.TryGetValue(value, out var existing))
-            return existing;
-
-        if (Agent.SerializedPlatformObjects.TryGetValue(value, out var platformObject))
+        var memory = new Dictionary<TValue, object?>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<(TValue Value, object Container)>();
+        var result = Export(root);
+        while (pending.TryPop(out var item))
         {
-            var exported = new ExportedPlatformObject(platformObject);
+            var (value, container) = item;
+            if (container is object?[] array)
+            {
+                for (var i = 0; i < array.Length; i++)
+                {
+                    array[i] = Export(adapter.Get(value, adapter.FromNumber(i)));
+                }
+            }
+            else
+            {
+                var record = (ExportedRecord)container;
+                foreach (var key in adapter.OwnKeys(value))
+                {
+                    if (adapter.IsString(key))
+                    {
+                        record.Fields.Add(new(adapter.AsString(key), Export(adapter.Get(value, key))));
+                    }
+                }
+            }
+        }
+
+        return result;
+
+        object? Export(TValue value)
+        {
+            if (adapter.IsUndefined(value))
+                return UndefinedValue.Instance;
+
+            if (adapter.IsNull(value))
+                return null;
+
+            if (adapter.IsBoolean(value))
+                return adapter.AsBoolean(value);
+
+            if (adapter.IsNumber(value))
+                return adapter.AsNumber(value);
+
+            if (adapter.IsString(value))
+                return adapter.AsString(value);
+
+            if (adapter.IsBigInt(value))
+                return adapter.ToBigInt(value);
+
+            if (!adapter.IsObject(value))
+                throw new DomException("The value could not be cloned", "DataCloneError");
+
+            if (memory.TryGetValue(value, out var existing))
+                return existing;
+
+            object exported;
+            if (Agent.SerializedPlatformObjects.TryGetValue(value, out var platformObject))
+            {
+                exported = new ExportedPlatformObject(platformObject);
+            }
+            else if (adapter.TryGetBufferSource(value, out var kind, out var isShared, out var bytes))
+            {
+                // The memory of a SharedArrayBuffer cannot be shared with another engine
+                if (isShared || kind != JsBufferKind.ArrayBuffer)
+                    throw new DomException("A SharedArrayBuffer could not be sent to another agent", "DataCloneError");
+
+                exported = bytes.ToArray();
+            }
+            else
+            {
+                exported = adapter.IsArray(value) ? new object?[(int)adapter.ToNumber(adapter.Get(value, Key("length")))] : new ExportedRecord();
+                pending.Push((value, exported));
+            }
+
             memory[value] = exported;
             return exported;
         }
-
-        if (adapter.TryGetBufferSource(value, out var kind, out var isShared, out var bytes))
-        {
-            // The memory of a SharedArrayBuffer cannot be shared with another engine
-            if (isShared || kind != JsBufferKind.ArrayBuffer)
-                throw new DomException("A SharedArrayBuffer could not be sent to another agent", "DataCloneError");
-
-            var copy = bytes.ToArray();
-            memory[value] = copy;
-            return copy;
-        }
-
-        if (adapter.IsArray(value))
-        {
-            var length = (int)adapter.ToNumber(adapter.Get(value, Key("length")));
-            var array = new object?[length];
-            memory[value] = array;
-            for (var i = 0; i < length; i++)
-            {
-                array[i] = ExportRecord(adapter.Get(value, adapter.FromNumber(i)), memory);
-            }
-
-            return array;
-        }
-
-        var record = new ExportedRecord();
-        memory[value] = record;
-        foreach (var key in adapter.OwnKeys(value))
-        {
-            if (adapter.IsString(key))
-            {
-                record.Fields.Add(new(adapter.AsString(key), ExportRecord(adapter.Get(value, key), memory)));
-            }
-        }
-
-        return record;
     }
 
-    private TValue ImportRecord(object? value, Dictionary<object, TValue> memory)
+    /// <summary>Converts the .NET values of a record to the values of this realm, without recursion, as <see cref="ExportRecord"/>.</summary>
+    private TValue ImportRecord(object? root)
     {
         var adapter = Adapter;
-        switch (value)
+        var memory = new Dictionary<object, TValue>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<(ExportedRecord Source, TValue Record)>();
+        var result = Import(root, arrayDepth: 0);
+        while (pending.TryPop(out var item))
         {
-            case null:
-                return adapter.Null;
-            case UndefinedValue:
-                return adapter.Undefined;
-            case bool boolean:
-                return adapter.FromBoolean(boolean);
-            case double number:
-                return adapter.FromNumber(number);
-            case string text:
-                return adapter.FromString(text);
-            case System.Numerics.BigInteger bigInt:
-                return adapter.FromBigInt(bigInt);
+            foreach (var (key, field) in item.Source.Fields)
+            {
+                SetMember(item.Record, key, Import(field, arrayDepth: 0));
+            }
         }
 
-        if (memory.TryGetValue(value, out var existing))
-            return existing;
+        return result;
 
-        switch (value)
+        TValue Import(object? value, int arrayDepth)
         {
-            case byte[] bytes:
+            switch (value)
             {
-                var buffer = adapter.CreateArrayBuffer(bytes);
-                memory[value] = buffer;
-                return buffer;
+                case null:
+                    return adapter.Null;
+                case UndefinedValue:
+                    return adapter.Undefined;
+                case bool boolean:
+                    return adapter.FromBoolean(boolean);
+                case double number:
+                    return adapter.FromNumber(number);
+                case string text:
+                    return adapter.FromString(text);
+                case System.Numerics.BigInteger bigInt:
+                    return adapter.FromBigInt(bigInt);
             }
 
-            case object?[] items:
-            {
-                var values = new TValue[items.Length];
-                for (var i = 0; i < items.Length; i++)
-                {
-                    values[i] = ImportRecord(items[i], memory);
-                }
+            if (memory.TryGetValue(value, out var existing))
+                return existing;
 
-                var array = adapter.CreateArray(values);
-                memory[value] = array;
-                return array;
+            TValue imported;
+            switch (value)
+            {
+                case byte[] bytes:
+                    imported = adapter.CreateArrayBuffer(bytes);
+                    break;
+
+                case object?[] items when arrayDepth < MaxImportedArrayDepth:
+                    var values = new TValue[items.Length];
+                    for (var i = 0; i < items.Length; i++)
+                    {
+                        values[i] = Import(items[i], arrayDepth + 1);
+                    }
+
+                    imported = adapter.CreateArray(values);
+                    break;
+
+                case ExportedPlatformObject platformObject:
+                    imported = CreateObject();
+                    if (platformObject.Value is { } data)
+                    {
+                        Agent.SerializedPlatformObjects.AddOrUpdate(imported, data);
+                    }
+
+                    break;
+
+                case ExportedRecord exportedRecord:
+                    // The records have no prototype and their fields are data properties, as the records of this realm: the
+                    // members of Object.prototype (e.g. a setter or a getter that the page defined) do not receive them
+                    imported = adapter.CreateObject(adapter.Null);
+                    pending.Push((exportedRecord, imported));
+                    break;
+
+                default:
+                    throw new DomException("The value could not be deserialized", "DataCloneError");
             }
 
-            case ExportedPlatformObject platformObject:
-            {
-                var handle = CreateObject();
-                memory[value] = handle;
-                if (platformObject.Value is { } data)
-                {
-                    Agent.SerializedPlatformObjects.AddOrUpdate(handle, data);
-                }
-
-                return handle;
-            }
-
-            case ExportedRecord exportedRecord:
-            {
-                // The records have no prototype and their fields are data properties, as the records of this realm: the
-                // members of Object.prototype (e.g. a setter or a getter that the page defined) do not receive them
-                var record = adapter.CreateObject(adapter.Null);
-                memory[value] = record;
-                foreach (var (key, field) in exportedRecord.Fields)
-                {
-                    SetMember(record, key, ImportRecord(field, memory));
-                }
-
-                return record;
-            }
-
-            default:
-                throw new DomException("The value could not be deserialized", "DataCloneError");
+            memory[value] = imported;
+            return imported;
         }
+    }
+
+    /// <summary>
+    /// The number of arrays nested in each other without a record between them that a stored value can have: the arrays are the
+    /// fields of the records and their items (e.g. the name and the value of a property), as each array of the page is in a record.
+    /// </summary>
+    private const int MaxImportedArrayDepth = 4;
+
+    /// <summary>The kinds of the objects for the structured serialization (the <c>kinds</c> of the script).</summary>
+    private enum StructuredCloneKind
+    {
+        /// <summary>An object that cannot be serialized: a function, an exotic object, or an object with another internal slot.</summary>
+        Other,
+        Ordinary,
+        Array,
+        Boolean,
+        Number,
+        BigInt,
+        String,
+        Symbol,
+        Date,
+        RegExp,
+        ArrayBuffer,
+        SharedArrayBuffer,
+        TypedArray,
+        DataView,
+        Map,
+        Set,
+        Error,
+        Platform,
+    }
+
+    /// <summary>The internal slots tested by StructuredSerializeInternal (https://html.spec.whatwg.org/multipage/structured-data.html#structuredserializeinternal), in its order.</summary>
+    private static readonly (JsInternalSlot Slot, StructuredCloneKind Kind)[] StructuredCloneSlots =
+    [
+        (JsInternalSlot.BooleanData, StructuredCloneKind.Boolean),
+        (JsInternalSlot.NumberData, StructuredCloneKind.Number),
+        (JsInternalSlot.BigIntData, StructuredCloneKind.BigInt),
+        (JsInternalSlot.StringData, StructuredCloneKind.String),
+        (JsInternalSlot.SymbolData, StructuredCloneKind.Symbol),
+        (JsInternalSlot.DateValue, StructuredCloneKind.Date),
+        (JsInternalSlot.RegExpMatcher, StructuredCloneKind.RegExp),
+        (JsInternalSlot.ArrayBufferData, StructuredCloneKind.ArrayBuffer),
+        (JsInternalSlot.SharedArrayBufferData, StructuredCloneKind.SharedArrayBuffer),
+        (JsInternalSlot.TypedArrayName, StructuredCloneKind.TypedArray),
+        (JsInternalSlot.DataView, StructuredCloneKind.DataView),
+        (JsInternalSlot.MapData, StructuredCloneKind.Map),
+        (JsInternalSlot.SetData, StructuredCloneKind.Set),
+        (JsInternalSlot.ErrorData, StructuredCloneKind.Error),
+    ];
+
+    /// <summary>
+    /// Returns the kind of a value for the structured serialization, without running code of the page: the kind depends on the
+    /// internal slots of the object, not on properties that the page can define (e.g. <c>Symbol.toStringTag</c>).
+    /// </summary>
+    private StructuredCloneKind GetStructuredCloneKind(TValue value)
+    {
+        if (!Adapter.IsObject(value))
+            return StructuredCloneKind.Other;
+
+        // The platform objects first: a DOMException has an [[ErrorData]] internal slot
+        if (Unwrap(value) is not null)
+            return StructuredCloneKind.Platform;
+
+        var isOrdinary = Adapter.IsOrdinaryObject(value);
+        if (isOrdinary is true)
+            return StructuredCloneKind.Ordinary;
+
+        if (Adapter.IsArray(value))
+            return StructuredCloneKind.Array;
+
+        foreach (var (slot, kind) in StructuredCloneSlots)
+        {
+            if (Adapter.HasInternalSlot(value, slot) ?? throw new NotSupportedException($"The adapter of the engine must implement {nameof(IJsAdapter<TValue>.HasInternalSlot)} to serialize the objects"))
+                return kind;
+        }
+
+        return isOrdinary is false || Adapter.IsCallable(value) ? StructuredCloneKind.Other : StructuredCloneKind.Ordinary;
     }
 
     private (TValue Serialize, TValue Deserialize) GetStructuredCloneHelper()
@@ -557,8 +692,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         var adapter = Adapter;
         var platformSerialize = Adapter.RunInRealm(EngineRealm, () => adapter.CreateFunction("platformSerialize", 2, (_, args) =>
         {
-            if (Unwrap(args[0]) is not { } target)
-                return adapter.Undefined;
+            var target = Unwrap(args[0])!;
 
             // https://webassembly.github.io/spec/web-api/#serialization: the compiled module is shared by the realms of the agent cluster
             if (target is WebAssemblyModuleObject moduleObject)
@@ -695,14 +829,19 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
         var scriptPlatformObjects = Agent.StreamInternals ??= CreateInternalSlotMap();
         var fetchPlatformObjects = Agent.FetchInternals ??= CreateInternalSlotMap();
+        var observablePlatformObjects = Agent.ObservableInternals ??= CreateInternalSlotMap();
         var cryptoPlatformObjects = Agent.CryptoInternals ??= CreateInternalSlotMap();
         var platformDeserializeCryptoKey = Adapter.RunInRealm(EngineRealm, () => adapter.CreateFunction("platformDeserializeCryptoKey", 1, (_, args) => DeserializeCryptoKey(args[0])));
         var setErrorStack = Adapter.RunInRealm(EngineRealm, () => adapter.CreateFunction("setErrorStack", 2, (_, args) => adapter.FromBoolean(adapter.TrySetErrorStack(args[0], adapter.ToString(args[1])))));
 
-        // null when the adapter cannot tell whether a value has an internal slot
-        var hasInternalSlot = Adapter.HasInternalSlot(Adapter.Undefined, JsInternalSlot.BooleanData) is null
-            ? Adapter.Null
-            : Adapter.RunInRealm(EngineRealm, () => adapter.CreateFunction("hasInternalSlot", 2, (_, args) => adapter.FromBoolean(adapter.HasInternalSlot(args[0], (JsInternalSlot)(int)adapter.ToNumber(args[1])) ?? true)));
+        var classify = Adapter.RunInRealm(EngineRealm, () => adapter.CreateFunction("classify", 1, (_, args) => adapter.FromNumber((int)GetStructuredCloneKind(args[0]))));
+        var isLengthTracking = Adapter.RunInRealm(EngineRealm, () => adapter.CreateFunction("isLengthTracking", 1, (_, args) => adapter.FromBoolean(adapter.IsLengthTrackingView(args[0]))));
+        var kinds = Adapter.CreateObject(Adapter.Null);
+        foreach (var kind in Enum.GetValues<StructuredCloneKind>())
+        {
+            SetMember(kinds, System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(kind.ToString()), Adapter.FromNumber((int)kind));
+        }
+
         // https://html.spec.whatwg.org/multipage/structured-data.html#structuredserializeinternal: the data block of a
         // SharedArrayBuffer is held by an empty object of the record, as the serialized platform objects
         var platformShareBuffer = Adapter.RunInRealm(EngineRealm, () => adapter.CreateFunction("platformShareBuffer", 1, (_, args) =>
@@ -755,7 +894,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         // evaluated when a stream is first transferred or received
         var platformStreams = Adapter.RunInRealm(EngineRealm, () => adapter.CreateFunction("platformStreams", 0, (_, _) => GetStreamTransferSupport()));
 
-        var helpers = Adapter.Call(EvaluateBuiltIn(StructuredCloneScript), Adapter.Undefined, [BuiltInIntrinsics, platformSerialize, platformDeserialize, platformCanTransfer, platformTransfer, dataCloneError, Adapter.FromBoolean(GlobalScope.CrossOriginIsolated), scriptPlatformObjects, fetchPlatformObjects, cryptoPlatformObjects, platformDeserializeCryptoKey, hasInternalSlot, setErrorStack, SharedArrayBufferConstructor ?? Adapter.Undefined, platformShareBuffer, platformReceiveBuffer, platformStreams]);
+        var helpers = Adapter.Call(EvaluateBuiltIn(StructuredCloneScript), Adapter.Undefined, [BuiltInIntrinsics, kinds, classify, isLengthTracking, platformSerialize, platformDeserialize, platformCanTransfer, platformTransfer, dataCloneError, Adapter.FromBoolean(GlobalScope.CrossOriginIsolated), scriptPlatformObjects, fetchPlatformObjects, observablePlatformObjects, cryptoPlatformObjects, platformDeserializeCryptoKey, setErrorStack, SharedArrayBufferConstructor ?? Adapter.Undefined, platformShareBuffer, platformReceiveBuffer, platformStreams]);
         helper = (Adapter.Get(helpers, Adapter.FromString("serialize")), Adapter.Get(helpers, Adapter.FromString("deserialize")));
         _structuredClone = helper;
         return helper;

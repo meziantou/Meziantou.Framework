@@ -982,6 +982,21 @@ public sealed class WebAssemblyTests : IDisposable
     }
 
     [Fact]
+    public async Task StructuredClone_GetterThatClones_DoesNotAllowTheStorageOfTheModule()
+    {
+        var bytes = Wasm("(module)");
+        var result = await RunAsync($$"""
+            async () => {
+              const values = { get first() { return structuredClone(1); }, module: new WebAssembly.Module({{bytes}}) };
+              const clone = structuredClone(values);
+              try { history.replaceState(values, ''); return 'stored'; } catch (e) { return [e.name, clone.module instanceof WebAssembly.Module].join(); }
+            }
+            """);
+
+        Assert.Equal("DataCloneError,true", result);
+    }
+
+    [Fact]
     public async Task Namespace_IsNotDefinedWithoutRuntime()
     {
         Assert.Equal("undefined", await RunAsync("async () => typeof WebAssembly", withRuntime: false));

@@ -1335,6 +1335,172 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
         Assert.Empty(_errors);
     }
 
+    [Theory]
+    // The errors and the regular expressions are found by their internal slots, not by a tag that the page defines
+    [InlineData("class MyError extends Error { get [Symbol.toStringTag]() { return 'MyError'; } }; return new MyError('m')", "Error Error:m")]
+    [InlineData("return Object.setPrototypeOf(new TypeError('m'), null)", "Error Error:m")]
+    [InlineData("const e = new Error('m'); e.name = 'TypeError'; return e", "Error TypeError:m")]
+    [InlineData("const e = new Error('m'); e.name = { toString() { return 'TypeError'; } }; return e", "Error Error:m")]
+    [InlineData("return new AggregateError([1], 'm')", "Error Error:m")]
+    [InlineData("return Object.defineProperty(new Error('m'), 'message', { get() { return 'x'; } })", "Error Error:")]
+    [InlineData("return { [Symbol.toStringTag]: 'Error', a: 1 }", "Object {\"a\":1}")]
+    [InlineData("return { [Symbol.toStringTag]: 'RegExp' }", "Object {}")]
+    [InlineData("return Object.assign(/a/gi, { [Symbol.toStringTag]: 'Foo' })", "RegExp /a/gi")]
+    [InlineData("return Object.setPrototypeOf(/a/gi, null)", "RegExp /a/gi")]
+    [InlineData("return Object.defineProperties(/a/dgimsuy, { flags: { value: '' }, global: { value: false } })", "RegExp /a/dgimsuy")]
+    [InlineData("return Error.prototype", "Object {}")]
+    [InlineData("return RegExp.prototype", "Object {}")]
+    [InlineData("return Object.prototype", "Object {}")]
+    [InlineData("return Math", "Object {}")]
+    [InlineData("return new (class A { #a = 1; b = 2; })", "Object {\"b\":2}")]
+    [InlineData("return { __proto__: null, a: 1 }", "Object {\"a\":1}")]
+    [InlineData("return new (class A extends Array {})(1, 2, 3)", "Array [1,2,3]")]
+    [InlineData("return new (class A extends Map {})([[1, 2]])", "Map {}")]
+    // The proxies and the objects with another internal slot
+    [InlineData("return new Proxy({ a: 1 }, {})", "DataCloneError")]
+    [InlineData("return new Proxy([1], {})", "DataCloneError")]
+    [InlineData("return new Proxy(new Error('m'), {})", "DataCloneError")]
+    [InlineData("return new Proxy(() => {}, {})", "DataCloneError")]
+    [InlineData("const { proxy, revoke } = Proxy.revocable({}, {}); revoke(); return proxy", "DataCloneError")]
+    [InlineData("return { a: [new Proxy({}, {})] }", "DataCloneError")]
+    [InlineData("return Promise.resolve()", "DataCloneError")]
+    [InlineData("return (function* () {})()", "DataCloneError")]
+    [InlineData("return (async function* () {})()", "DataCloneError")]
+    [InlineData("return new WeakRef({})", "DataCloneError")]
+    [InlineData("return new WeakMap()", "DataCloneError")]
+    [InlineData("return new WeakSet()", "DataCloneError")]
+    [InlineData("return new FinalizationRegistry(() => {})", "DataCloneError")]
+    [InlineData("return [].values()", "DataCloneError")]
+    [InlineData("return [].values().map(x => x)", "DataCloneError")]
+    [InlineData("return new Map().entries()", "DataCloneError")]
+    [InlineData("return ''[Symbol.iterator]()", "DataCloneError")]
+    [InlineData("return new Intl.NumberFormat('en')", "DataCloneError")]
+    [InlineData("return arguments", "DataCloneError")]
+    [InlineData("'use strict'; return arguments", "DataCloneError")]
+    [InlineData("return (function (a) { return arguments; })(1)", "DataCloneError")]
+    [InlineData("try { using a = { [Symbol.dispose]() { throw 1; } }; throw 2; } catch (e) { return e; }", "Error Error:")]
+    [InlineData("return Object(Symbol())", "DataCloneError")]
+    [InlineData("return Function.prototype", "DataCloneError")]
+    [InlineData("return new Observable(() => {})", "DataCloneError")]
+    [InlineData("return new Response()", "DataCloneError")]
+    [InlineData("return window", "DataCloneError")]
+    [InlineData("return document.createElement('p')", "DataCloneError")]
+    public void StructuredClone_KindIsTheOneOfTheInternalSlots(string body, string expected)
+    {
+        var document = Load("<script>const getValue = function () {" + body + """
+            };
+            let result;
+            try {
+              const clone = structuredClone(getValue(1));
+              const name = Object.prototype.toString.call(clone).slice(8, -1);
+              result = name + ' ' + (name === 'Error' ? clone.name + ':' + clone.message : name === 'RegExp' ? clone : JSON.stringify(clone));
+            } catch (e) {
+              result = e.name;
+            }
+            document.title = result;
+            </script>
+            """);
+        Assert.Empty(_errors);
+        Assert.Equal(expected, document.Title);
+    }
+
+    [Fact]
+    public void StructuredClone_DoesNotUseTheSpeciesOfThePage()
+    {
+        var document = Load("""
+            <script>
+              let calls = 0;
+              const species = { [Symbol.species]: function (length) { calls++; return new Uint8Array(length); } };
+              const buffer = new Uint8Array([1, 2, 3]).buffer;
+              buffer.constructor = species;
+              Uint8Array.prototype.constructor = species;
+              const resizable = new ArrayBuffer(4, { maxByteLength: 4 });
+              const clone = structuredClone([buffer, new Uint8Array(resizable), new DataView(resizable), new DataView(resizable, 0, 2)]);
+              clone[1].buffer.resize(3);
+              document.title = [calls, clone[0].constructor === ArrayBuffer, new Uint8Array(clone[0]).join(), clone[1].length, clone[2].byteLength, clone[3].byteLength].join('|');
+            </script>
+            """);
+        Assert.Empty(_errors);
+        Assert.Equal("0|true|1,2,3|3|3|2", document.Title);
+    }
+
+    [Theory]
+    [InlineData("[v]", "v[0]")]
+    [InlineData("({ v })", "v.v")]
+    [InlineData("new Map([[1, v]])", "v.get(1)")]
+    [InlineData("new Map([[v, 1]])", "v.keys().next().value")]
+    [InlineData("new Set([v])", "v.values().next().value")]
+    [InlineData("new Error('', { cause: v })", "v.cause")]
+    public void StructuredClone_ValueNestedDeeply(string wrap, string unwrap)
+    {
+        var document = Load($$"""
+            <script>
+              const wrap = v => {{wrap}};
+              const unwrap = v => {{unwrap}};
+              const depthOf = v => { let n = 0; for (; typeof v === 'object'; v = unwrap(v)) n++; return n + ':' + v; };
+              let v = 'end';
+              for (let i = 0; i < 5000; i++) v = wrap(v);
+              const depths = [depthOf(structuredClone(v))];
+              history.replaceState(v, '');
+              depths.push(depthOf(history.state));
+              onmessage = e => { depths.push(depthOf(e.data)); document.title = depths.join(); };
+              postMessage(v, '*');
+            </script>
+            """);
+        Assert.Empty(_errors);
+        Assert.Equal("5000:end,5000:end,5000:end", document.Title);
+    }
+
+    [Fact]
+    public void StructuredClone_InADeepCallStack_IsCorrectOrThrows()
+    {
+        // The recursion limit is reached in each step of the serialization: the result is right, or an exception is thrown
+        var document = Load("""
+            <script>
+              const tests = {
+                map: [() => new Map([[1, 2]]), c => c instanceof Map && c.get(1) === 2],
+                set: [() => new Set([1]), c => c instanceof Set && c.has(1)],
+                buffer: [() => new ArrayBuffer(3), c => c instanceof ArrayBuffer && c.byteLength === 3],
+                typedArray: [() => new Uint8Array([4, 5]), c => c instanceof Uint8Array && c[1] === 5],
+                dataView: [() => new DataView(new ArrayBuffer(3), 1), c => c instanceof DataView && c.byteLength === 2],
+                regexp: [() => /a/gi, c => c instanceof RegExp && String(c) === '/a/gi'],
+                date: [() => new Date(5), c => c instanceof Date && c.getTime() === 5],
+                boolean: [() => new Boolean(true), c => c instanceof Boolean && c.valueOf()],
+                string: [() => new String('a'), c => c instanceof String && c.length === 1],
+                error: [() => new TypeError('m', { cause: 1 }), c => c instanceof TypeError && c.message === 'm' && c.cause === 1],
+                domException: [() => new DOMException('m', 'DataError'), c => c instanceof DOMException && c.name === 'DataError'],
+                blob: [() => new Blob(['abc']), c => c instanceof Blob && c.size === 3],
+                array: [() => [1, [2]], c => Array.isArray(c) && c[1][0] === 2],
+                object: [() => ({ a: { b: 1 } }), c => c.a.b === 1],
+              };
+              const names = Object.keys(tests);
+              const values = names.map(name => tests[name][0]());
+              const clones = [], states = [], messages = [], errors = new Set();
+              let messageCount = 0;
+              // The number of updates of the history is limited: they are made close to the recursion limit
+              let maxDepth = 0;
+              const probe = (depth) => { maxDepth = depth; probe(depth + 1); };
+              try { probe(0); } catch { }
+              const attempt = (index, depth) => {
+                try { clones.push([index, structuredClone(values[index])]); } catch (e) { errors.add(e.name); }
+                try { if (depth > maxDepth - 7) { history.replaceState(values[index], ''); states.push([index, history.state]); } } catch (e) { errors.add(e.name); }
+                try { postMessage([index, values[index]], '*'); messageCount++; } catch (e) { errors.add(e.name); }
+              };
+              const descend = (depth) => { for (let i = 0; i < names.length; i++) attempt(i, depth); descend(depth + 1); };
+              onmessage = e => {
+                messages.push(e.data);
+                if (messages.length !== messageCount) return;
+                // The state is null when its deserialization fails
+                const wrong = list => list.filter(([index, clone]) => { try { return !tests[names[index]][1](clone); } catch { return true; } }).map(([index]) => names[index]);
+                document.title = [wrong(clones), wrong(states.filter(([, state]) => state !== null)), wrong(messages)].join('|') + '|' + [...errors] + '|' + (clones.length > 400 * names.length);
+              };
+              try { descend(0); } catch (e) { errors.add(e.name); }
+            </script>
+            """);
+        Assert.Empty(_errors);
+        Assert.Equal("|||RangeError|true", document.Title);
+    }
+
     [Fact]
     public void StructuredClone()
     {

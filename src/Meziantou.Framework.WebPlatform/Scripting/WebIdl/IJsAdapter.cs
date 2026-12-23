@@ -305,11 +305,25 @@ public interface IJsAdapter<TValue>
     TValue GetWellKnownSymbol(JsWellKnownSymbol symbol);
 
     /// <summary>
-    /// Returns whether a value is an object that has an internal slot, or null when the adapter cannot tell: the structured
-    /// serialization then calls the intrinsic function that reads the slot, which throws when the slot is missing (a thrown
-    /// exception is slow, and most objects are ordinary objects). The default implementation returns null.
+    /// Returns whether a value is an object that has an internal slot, or null when the adapter cannot tell (the default
+    /// implementation). The structured serialization needs it: the objects of an adapter that cannot tell are not serialized,
+    /// except the ones that <see cref="IsOrdinaryObject"/> knows.
     /// </summary>
     bool? HasInternalSlot(TValue value, JsInternalSlot slot) => null;
+
+    /// <summary>
+    /// Returns whether a value is an ordinary object without internal slot of its own (e.g. an object literal, an instance of
+    /// a class, but not a function, a promise or a proxy), or null when the adapter cannot tell (the default implementation).
+    /// The structured serialization rejects the objects that are not ordinary and that it does not know.
+    /// </summary>
+    bool? IsOrdinaryObject(TValue value) => null;
+
+    /// <summary>
+    /// Returns whether a value is a typed array or a <c>DataView</c> that tracks the length of a resizable buffer (its
+    /// [[ArrayLength]] or [[ByteLength]] is auto). The default implementation returns false: the clone of such a view has a
+    /// fixed length.
+    /// </summary>
+    bool IsLengthTrackingView(TValue value) => false;
 
     /// <summary>
     /// Defines a data property whose value is created on first access (e.g. the interface objects of the global object,
@@ -758,6 +772,15 @@ public enum JsInternalSlot
 
     /// <summary>[[PromiseState]] (a Promise)</summary>
     PromiseState,
+
+    /// <summary>[[ErrorData]] (an error)</summary>
+    ErrorData,
+
+    /// <summary>[[RegExpMatcher]] (a RegExp)</summary>
+    RegExpMatcher,
+
+    /// <summary>[[TypedArrayName]] (a typed array)</summary>
+    TypedArrayName,
 }
 
 /// <summary>The well-known symbols used by the bindings.</summary>

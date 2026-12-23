@@ -35,6 +35,13 @@
     if (typeof globalThis[name] === 'function') typedArrayConstructors[name] = globalThis[name];
   }
 
+  // The getters of the [[OriginalFlags]] of a regular expression (RegExp.prototype.flags reads the properties of the object)
+  const regExpFlagNames = { __proto__: null, hasIndices: 'd', global: 'g', ignoreCase: 'i', multiline: 'm', dotAll: 's', unicode: 'u', unicodeSets: 'v', sticky: 'y' };
+  const regExpFlagGetters = [];
+  for (const name in regExpFlagNames) {
+    if (name in RegExp.prototype) regExpFlagGetters.push({ __proto__: null, flag: regExpFlagNames[name], getter: getter(RegExp.prototype, name) });
+  }
+
   return Object.freeze({
     __proto__: null,
 
@@ -76,7 +83,7 @@
     symbolValueOf: Symbol.prototype.valueOf,
     dateGetTime: Date.prototype.getTime,
     regExpSource: getter(RegExp.prototype, 'source'),
-    regExpFlags: getter(RegExp.prototype, 'flags'),
+    regExpFlagGetters: regExpFlagGetters,
     parseInt,
     parseFloat,
     MathMin: Math.min,

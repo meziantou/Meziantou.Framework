@@ -50,6 +50,17 @@ public static class JsBinaryData
         _ => false,
     };
 
+    /// <summary>
+    /// Gets whether a value is a typed array or a DataView that tracks the length of a resizable buffer (its [[ArrayLength]] or
+    /// [[ByteLength]] is auto). Returns false for the other values.
+    /// </summary>
+    public static bool IsLengthTracking(JsValue value) => value.Cell switch
+    {
+        JsTypedArray typedArray => typedArray.IsLengthTracking,
+        JsDataView dataView => dataView.IsLengthTracking,
+        _ => false,
+    };
+
     /// <summary>Gets the Shared Data Block of a SharedArrayBuffer, which <see cref="JsRealm.CreateSharedArrayBuffer(JsSharedDataBlock)"/> can share with a buffer of another engine (on another thread); null for the other values.</summary>
     public static JsSharedDataBlock? GetSharedDataBlock(JsValue value) => value.Cell is JsArrayBuffer { SharedBlock: { } block } ? block : null;
 

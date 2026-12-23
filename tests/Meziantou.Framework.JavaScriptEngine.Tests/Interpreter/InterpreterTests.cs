@@ -1333,6 +1333,79 @@ public sealed class InterpreterTests
         Assert.False(templates["notCalled"].IsCompiled);
     }
 
+    [Theory]
+    [InlineData("(function f() { })()", true)]
+    [InlineData("(function f() { }())", true)]
+    [InlineData("!function f() { }()", true)]
+    [InlineData("var x = function f() { }()", true)]
+    [InlineData("new function f() { }", true)]
+    [InlineData("(function f() { }).call(this)", true)]
+    [InlineData("g((function f() { }))", true)]
+    [InlineData("(async function* f() { })()", true)]
+    [InlineData("var f = (() => { })", true)]
+    [InlineData("(async () => { })()", true)]
+    [InlineData("g(function f() { })", false)]
+    [InlineData("var x = function f() { }", false)]
+    [InlineData("var f = () => { }", false)]
+    [InlineData("(0, function f() { })()", false)]
+    [InlineData("function f() { } f()", false)]
+    public void LazyCompilation_ImmediatelyInvokedFunctionsAreCompiledWithTheirEnclosingCode(string code, bool isCompiled)
+    {
+        var script = JsPreparedScript.Parse(code);
+        var template = Assert.Single(script.Template.Objects.OfType<JavaScriptEngine.Compiler.FunctionTemplate>());
+        Assert.Equal(isCompiled, template.IsCompiled);
+    }
+
+    [Theory]
+    [InlineData("(function () {", "})();")]
+    [InlineData("(() => {", "})();")]
+    [InlineData("!function () {", "}();")]
+    public void LazyCompilation_NestedImmediatelyInvokedFunctions(string start, string end)
+    {
+        // The body was parsed and analyzed again for each enclosing function (about 200 KB of memory each time)
+        var body = string.Concat(Enumerable.Range(0, 1_000).Select(i => "if (n < 0) { n += " + i + "; }\n")) + "n++;";
+        long Execute(int depth)
+        {
+            using var engine = new JsEngine();
+            var realm = engine.CreateRealm();
+            var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+            var result = realm.Execute("var n = 0;" + string.Concat(Enumerable.Repeat(start, depth)) + body + string.Concat(Enumerable.Repeat(end, depth)) + "n");
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+            Assert.Equal(1, result.AsNumber());
+            return allocated;
+        }
+
+        _ = Execute(1);
+        var single = Execute(1);
+        Assert.InRange(Execute(10), 0, single * 2);
+
+        // The nesting of the functions compiled together is limited: the others start a new compilation
+        Assert.InRange(Execute(40), 0, single * 6);
+    }
+
+    [Theory]
+    [InlineData("var r = []; (function outer(a) { var v = 1; let l = 2; (function () { v++; l++; (() => { r.push(this === globalThis, a, v, l, arguments.length, typeof outer); })(); })(5, 6); r.push(v, l); })('a'); r.join()", "true,a,2,3,2,function,2,3")]
+    [InlineData("var fs = []; for (let i = 0; i < 3; i++) { (function () { fs.push(() => i); })(); } fs.map(f => f()).join()", "0,1,2")]
+    [InlineData("var fs = []; for (var i = 0; i < 3; i++) { (function (i) { fs.push(function () { return i++; }); })(i); } fs.map(f => f() + f()).join()", "1,3,5")]
+    [InlineData("(function () { return typeof hoisted + (function () { return hoisted(); })(); function hoisted() { return 'h'; } })()", "functionh")]
+    [InlineData("(function f(n) { return n === 0 ? 'end' : f(n - 1); })(5)", "end")]
+    [InlineData("(function f() { f = 1; return typeof f; })()", "function")]
+    [InlineData("(function () { try { (function () { x; })(); let x = 1; } catch (e) { return e.name; } })()", "ReferenceError")]
+    [InlineData("(function (a) { (function () { a = 2; })(); return arguments[0] + a; })(1)", "4")]
+    [InlineData("(function (a) { 'use strict'; (() => { a = 2; })(); return arguments[0] + a; })(1)", "3")]
+    [InlineData("(function (a, b = (() => a + 1)()) { var a; return a + b; })(1)", "3")]
+    [InlineData("class A { x = 1; m() { return (() => super.toString === Object.prototype.toString && this.x)(); } } new A().m()", "1")]
+    [InlineData("var o = new function () { this.a = new.target !== undefined; (() => { this.b = new.target !== undefined; })(); }; o.a + ',' + o.b", "true,true")]
+    [InlineData("[...(function* () { yield 1; yield* (function* () { yield 2; })(); })()].join()", "1,2")]
+    [InlineData("var x = 'global'; (function () { var x = 'local'; return (function () { return eval('x'); })() + (0, eval)('x'); })()", "localglobal")]
+    [InlineData("(function () { with ({ w: 1 }) { return (function () { return w; })(); } })()", "1")]
+    [InlineData("(function  named ( a ) { return a; }).toString()", "function  named ( a ) { return a; }")]
+    [InlineData("var f = (function () { }); var g = (() => { }); f.name + g.name", "fg")]
+    public void ImmediatelyInvokedFunctions(string code, string expected)
+    {
+        Assert.Equal(expected, Run(code));
+    }
+
     [Fact]
     public void LazyCompilation_EarlyErrorsOfFunctionsThatAreNotCalled()
     {

@@ -593,6 +593,7 @@ internal sealed partial class Parser
                 _awaitIdentPos = oldAwaitIdentPos;
             }
 
+            MarkImmediatelyInvoked(baseNode);
             return Finish(new CallExpression { Callee = baseNode, Arguments = arguments, Optional = optional }, start);
         }
 
@@ -912,7 +913,20 @@ internal sealed partial class Parser
             return FinishAt(sequence, innerStart, innerEnd);
         }
 
+        MarkImmediatelyInvoked(list[0]);
         return list[0];
+    }
+
+    private static void MarkImmediatelyInvoked(Node node)
+    {
+        var function = node switch
+        {
+            FunctionExpression expression => expression.Function,
+            ArrowFunctionExpression expression => expression.Function,
+            _ => null,
+        };
+
+        function?.IsImmediatelyInvoked = true;
     }
 
     private Node ParseNew()
@@ -943,6 +957,7 @@ internal sealed partial class Parser
 
         var callee = ParseSubscripts(ParsePrimary(errors: null, noIn: false, forNew: true), calleeStart, noCalls: true, noIn: false);
 
+        MarkImmediatelyInvoked(callee);
         var node = new NewExpression { Callee = callee };
         if (Eat(TokenKind.LeftParen))
         {

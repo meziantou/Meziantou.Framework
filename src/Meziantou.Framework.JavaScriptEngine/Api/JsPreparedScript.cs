@@ -7,7 +7,8 @@ namespace Meziantou.Framework.JavaScriptEngine;
 /// <summary>
 /// A parsed and compiled script. It is immutable: it can run in several realms and engines, on several threads (e.g. the
 /// scripts of a test harness, parsed once for all the pages). The syntax errors of the whole script are reported by
-/// <see cref="Parse(string, string?, int, int)"/>, but the body of a nested function is compiled on its first call (once, whichever engine calls it).
+/// <see cref="Parse(string, string?, int, int)"/>, but the body of a nested function is compiled on its first call
+/// (once, whichever engine calls it), unless the function is immediately invoked.
 /// </summary>
 public sealed class JsPreparedScript
 {

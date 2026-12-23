@@ -400,12 +400,19 @@ internal sealed partial class Painter
         var layers = GetMaskLayers(style);
         foreach (var layer in layers)
         {
-            if (layer.Layer.Image is { } image && (SvgResources.GetReferencedElement(element, image) is SvgMaskElement || IsTransparentImageLayer(image, layers) || PaintedImage.Resolve(_document, style, image, this) is not null))
+            if (layer.Layer.Image is { } image && (GetSvgMaskElement(element, image) is not null || IsTransparentImageLayer(image, layers) || PaintedImage.Resolve(_document, style, image, this) is not null))
                 return true;
         }
 
         return false;
     }
+
+    /// <summary>
+    /// Returns the mask element referenced by a mask image of an SVG element, or null. A reference to a mask element being painted (a
+    /// reference cycle) is invalid: it is ignored.
+    /// </summary>
+    private SvgMaskElement? GetSvgMaskElement(Element element, CssComponentValue image)
+        => SvgResources.GetReferencedElement(element, image) is SvgMaskElement mask && _activeMasks?.Contains(mask) != true ? mask : null;
 
     /// <summary>
     /// Whether a mask image of an SVG element that cannot be painted (e.g. it failed to load) is a transparent black layer
@@ -438,7 +445,7 @@ internal sealed partial class Painter
                 continue;
             }
 
-            var maskElement = SvgResources.GetReferencedElement(element, image) as SvgMaskElement;
+            var maskElement = GetSvgMaskElement(element, image);
             if (maskElement is null && PaintedImage.Resolve(_document, style, image, this) is null)
             {
                 if (IsTransparentImageLayer(image, layers))
@@ -461,7 +468,7 @@ internal sealed partial class Painter
             _builder.SaveLayer(new SaveLayerItem(1, bottom ? BlendMode.Normal : mask.Composite, luminance ? [LuminanceToAlphaFilter.Instance] : null) { Source = element });
             if (maskElement is not null)
             {
-                PaintMaskElement(maskElement, space, depth: 0);
+                PaintMaskElement(maskElement, space);
             }
             else
             {
@@ -513,6 +520,17 @@ internal sealed partial class Painter
     // ----------------------------------------------------------------------------------------------------------------
 
     private const int MaxResourceDepth = 8;
+
+    /// <summary>
+    /// The maximum number of layers opened in one paint for the content of the nested SVG resources: the clip paths of the
+    /// children of the clipPath elements, and the elements with effects (an opacity, a mask...) of a mask, a use element, a marker or a
+    /// pattern in another one. Each of these layers is a group with its own pixels, and a fan-out (k references per level) opens
+    /// k^depth of them. The elements over the limit are not painted.
+    /// </summary>
+    internal const int MaxNestedSvgLayers = 5_000;
+
+    /// <summary>The number of layers counted by <see cref="MaxNestedSvgLayers"/>.</summary>
+    private int _nestedSvgLayerCount;
 
     /// <summary>
     /// Returns the viewport that resolves the percentages of the contents of a clipPath element applied to a CSS box: with
@@ -581,7 +599,7 @@ internal sealed partial class Painter
     /// <summary>
     /// Paints the clipping path of a clipPath element as an opaque mask (https://drafts.fxtf.org/css-masking/#ClipPathElement): the
     /// union of the fill areas of its shapes (with <c>clip-rule</c>), each one clipped by its own clip path, the whole clipped by the
-    /// clip path of the clipPath element.
+    /// clip path of the clipPath element. The shapes of the nested clip paths are counted by <see cref="MaxSvgElementInstances"/>.
     /// </summary>
     private void PaintClipPathElement(SvgClipPathElement clip, SvgResourceSpace space, bool cssBox, int depth)
     {
@@ -611,6 +629,14 @@ internal sealed partial class Painter
             if (!IsRenderedClipPathChild(child))
                 continue;
 
+            if (depth > 0)
+            {
+                if (_svgElementInstanceCount >= MaxSvgElementInstances)
+                    break;
+
+                _svgElementInstanceCount++;
+            }
+
             Element? geometry = null;
             var childTransform = SvgUserSpace.GetTransform(child);
             var transform = childTransform;
@@ -638,6 +664,15 @@ internal sealed partial class Painter
             var childClip = GetNestedClipPath(child);
             if (childClip is not null && !active.Contains(childClip))
             {
+                if (_nestedSvgLayerCount >= MaxNestedSvgLayers)
+                    continue;
+
+                // The layer only contains the shape: it does not need the pixels far from it (the margin keeps its antialiased edges)
+                _nestedSvgLayerCount++;
+                var bounds = path.GetBounds();
+                var margin = 2 + Math.Max(bounds.Width, bounds.Height);
+                _builder.Save();
+                _builder.Add(new ClipRectItem(new PhysicalRect(bounds.X - margin, bounds.Y - margin, bounds.Width + (2 * margin), bounds.Height + (2 * margin))));
                 _builder.SaveLayer(new SaveLayerItem(1, BlendMode.Normal, Filters: null));
                 _builder.Add(new DrawPathItem(path, paint) { Source = child });
                 _builder.SaveLayer(new SaveLayerItem(1, BlendMode.DestinationIn, Filters: null));
@@ -646,6 +681,7 @@ internal sealed partial class Painter
                 // element, with the transform of the child)
                 _builder.Transform(DisplayMatrix.FromSvg(childTransform.Then(toPainting)));
                 PaintClipPathElement(childClip, GetClipPathChildSpace(child, space), cssBox: false, depth + 1);
+                _builder.Restore();
                 _builder.Restore();
                 _builder.Restore();
             }
@@ -835,7 +871,7 @@ internal sealed partial class Painter
             _builder.SaveLayer(new SaveLayerItem(1, bottom ? BlendMode.Normal : mask.Composite, luminance ? [LuminanceToAlphaFilter.Instance] : null) { Source = style.Element });
             if (maskElement is not null)
             {
-                PaintMaskElement(maskElement, space, depth: 0);
+                PaintMaskElement(maskElement, space);
             }
             else
             {
@@ -875,11 +911,8 @@ internal sealed partial class Painter
     /// Paints the contents of a mask element (https://drafts.fxtf.org/css-masking/#MaskElement) in the coordinates of the painting:
     /// its children in the coordinates of <c>maskContentUnits</c>, clipped to the mask region of <c>maskUnits</c>.
     /// </summary>
-    private void PaintMaskElement(SvgMaskElement mask, SvgResourceSpace space, int depth)
+    private void PaintMaskElement(SvgMaskElement mask, SvgResourceSpace space)
     {
-        if (depth > MaxResourceDepth)
-            return;
-
         var region = space.ResolveRegion(mask, SvgResourceSpace.IsObjectBoundingBox(mask, "maskUnits", defaultIsObjectBoundingBox: true), "-10%", "-10%", "120%", "120%");
         if (region.Width <= 0 || region.Height <= 0)
             return;
@@ -891,11 +924,19 @@ internal sealed partial class Painter
             toPainting = new SvgAffine(box.Width, 0, 0, box.Height, box.X, box.Y).Then(toPainting);
         }
 
+        var active = _activeMasks ??= new(ReferenceEqualityComparer.Instance);
+        if (!active.Add(mask))
+            return;
+
         _builder.Save();
         _builder.Add(new ClipRectItem(space.ToPainting(region)));
         PaintSvgChildren(mask, mask.NodeDocument.GetStyleEngine().GetStyle(mask), toPainting, new SvgPaintContext(GetResourceViewport(mask, space)) { IsResourceContent = true });
         _builder.Restore();
+        active.Remove(mask);
     }
+
+    /// <summary>The mask elements being painted by <see cref="PaintMaskElement"/>.</summary>
+    private HashSet<SvgMaskElement>? _activeMasks;
 
     /// <summary>Returns the SVG viewport of the outermost svg element of a resource element (for the percentages of its contents).</summary>
     private SvgOutermostViewport GetResourceViewport(Element resource, SvgResourceSpace space)
@@ -994,7 +1035,8 @@ internal sealed partial class Painter
                 space = space.InSvgViewport(svgViewport);
             }
 
-            return !ClipPathElementContains(clipElement, space, point, depth: 0);
+            var testedElementCount = 0;
+            return !ClipPathElementContains(clipElement, space, point, depth: 0, ref testedElementCount);
         }
 
         var path = clipPath.Shape is { } shape
@@ -1003,13 +1045,16 @@ internal sealed partial class Painter
         return path is not null && !BasicShapePaths.Contains(path, point);
     }
 
-    /// <summary>Whether a point of the painting coordinates of a resource space is in the clipping path of a clipPath element.</summary>
-    internal static bool ClipPathElementContains(SvgClipPathElement clip, SvgResourceSpace space, PhysicalOffset point, int depth)
+    /// <summary>
+    /// Whether a point of the painting coordinates of a resource space is in the clipping path of a clipPath element. The elements
+    /// over the limit of <see cref="MaxSvgElementInstances"/> are ignored, as in the painting.
+    /// </summary>
+    private static bool ClipPathElementContains(SvgClipPathElement clip, SvgResourceSpace space, PhysicalOffset point, int depth, ref int testedElementCount)
     {
         if (depth > MaxResourceDepth)
             return true;
 
-        if (GetNestedClipPath(clip) is { } nested && !ClipPathElementContains(nested, space, point, depth + 1))
+        if (GetNestedClipPath(clip) is { } nested && !ClipPathElementContains(nested, space, point, depth + 1, ref testedElementCount))
             return false;
 
         var toPainting = GetClipPathContentTransform(clip, space);
@@ -1017,6 +1062,9 @@ internal sealed partial class Painter
         {
             if (!IsRenderedClipPathChild(child))
                 continue;
+
+            if (++testedElementCount > MaxSvgElementInstances)
+                return false;
 
             Element? geometry = null;
             var childTransform = SvgUserSpace.GetTransform(child);
@@ -1045,7 +1093,7 @@ internal sealed partial class Painter
             if (childTransform.Then(toPainting).Invert() is { } toChild)
             {
                 var childPoint = toChild.Apply(point.X, point.Y);
-                if (ClipPathElementContains(childClip, GetClipPathChildSpace(child, space), new PhysicalOffset(childPoint.X, childPoint.Y), depth + 1))
+                if (ClipPathElementContains(childClip, GetClipPathChildSpace(child, space), new PhysicalOffset(childPoint.X, childPoint.Y), depth + 1, ref testedElementCount))
                     return true;
             }
         }

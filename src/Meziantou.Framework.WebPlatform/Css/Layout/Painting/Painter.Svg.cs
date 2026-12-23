@@ -19,16 +19,16 @@ internal sealed partial class Painter
     private const int MaxSvgDepth = 16;
 
     /// <summary>
-    /// The maximum number of elements painted in one paint as the content of the use elements, the markers, the patterns and the
-    /// feImage primitives, with the element references of the feImage primitives (as librsvg limits the instantiated elements):
-    /// the nesting depth alone does not bound the work of a fan-out (k use elements, k marker vertices or k feImage primitives
-    /// per level give k^depth instances). The elements over the limit are not painted (a feImage primitive is transparent). The
-    /// hit testing and the bounding boxes limit the elements they hit test or measure as the content of the use elements the
-    /// same way.
+    /// The maximum number of elements painted in one paint as the content of the use elements, the markers, the patterns, the nested
+    /// clip paths and masks, and the feImage primitives, with the element references of the feImage primitives (as librsvg limits
+    /// the instantiated elements): the nesting depth alone does not bound the work of a fan-out (k use elements, k marker vertices
+    /// or k feImage primitives per level give k^depth instances). The elements over the limit are not painted (a feImage primitive
+    /// is transparent). The hit testing and the bounding boxes limit the elements they hit test or measure as the content of the
+    /// use elements the same way.
     /// </summary>
     internal const int MaxSvgElementInstances = 100_000;
 
-    /// <summary>The number of elements painted as the content of the use elements, the markers, the patterns and the feImage primitives, and of the element references of the feImage primitives.</summary>
+    /// <summary>The number of elements counted by <see cref="MaxSvgElementInstances"/>.</summary>
     private int _svgElementInstanceCount;
 
     /// <summary>
@@ -203,8 +203,9 @@ internal sealed partial class Painter
         if (element is not SvgElement || !element.IsConnected || context.Depth > MaxSvgDepth)
             return;
 
-        // The elements painted as the content of a use element, a marker or a pattern (in a reference of depth 1 or more) are counted
-        if (context.Depth > 0)
+        // The elements painted as the content of a use element, a marker or a pattern (in a reference of depth 1 or more), or of a mask
+        // of the content of another mask, are counted
+        if (context.Depth > 0 || _activeMasks?.Count > 1)
         {
             if (_svgElementInstanceCount >= MaxSvgElementInstances)
                 return;
@@ -356,6 +357,14 @@ internal sealed partial class Painter
         var maskSaveCount = -1;
         if (opacity < 1 || HasSvgEffects(style))
         {
+            if (context.Depth + (_activeMasks?.Count ?? 0) > 1)
+            {
+                if (_nestedSvgLayerCount >= MaxNestedSvgLayers)
+                    return;
+
+                _nestedSvgLayerCount++;
+            }
+
             _builder.Save();
             _builder.Transform(DisplayMatrix.FromSvg(toGroup));
             _svgBuilderTransform = toGroup.Then(_svgBuilderTransform);

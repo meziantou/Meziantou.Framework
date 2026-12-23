@@ -335,6 +335,52 @@ public sealed class SvgPaintingTests : IDisposable
         Assert.InRange(count, 10_000, 100_000);
     }
 
+    [Theory(DisableParallelization = true)]
+    [InlineData("clipPath", "clip-path", 3, false)]
+    [InlineData("clipPath", "clip-path", 8, true)]
+    [InlineData("mask", "mask", 3, false)]
+    [InlineData("mask", "mask", 7, true)]
+    public void NestedClipPathsAndMasks_LayersOpenedByAFanOutAreLimited(string elementName, string property, int depth, bool isLimited)
+    {
+        // Each element has 8 children that use the previous one: 8^depth references, that open layers
+        var elements = new StringBuilder($"<{elementName} id=e0><rect width=5 height=5 fill=white /></{elementName}>");
+        for (var i = 1; i <= depth; i++)
+        {
+            elements.Append(CultureInfo.InvariantCulture, $"<{elementName} id=e{i}>");
+            elements.Insert(elements.Length, string.Create(CultureInfo.InvariantCulture, $"<rect width=9 height=9 fill=white {property}='url(#e{i - 1})' />"), 8);
+            elements.Append(CultureInfo.InvariantCulture, $"</{elementName}>");
+        }
+
+        var document = Parse(string.Create(CultureInfo.InvariantCulture, $"<svg width=100 height=100 style='display: block'><defs>{elements}</defs><rect width=100 height=100 {property}='url(#e{depth})' /></svg>"));
+        var count = CpuTimeBudget.Run("Painting a fan-out of nested SVG resources", TimeSpan.FromSeconds(10), () => Items(document).OfType<SaveLayerItem>().Count());
+        if (isLimited)
+        {
+            Assert.InRange(count, 5_000, 20_000);
+        }
+        else
+        {
+            // The layer of each clipped rect (8 + 8^2 + 8^3), and the one of its clip path or its mask (and of the mask layer)
+            Assert.Equal((8 + 64 + 512 + 1) * (elementName == "mask" ? 3 : 2), count);
+        }
+
+        // The point is in the clipping path of the rects, and not in the one of the first element of the chain
+        if (elementName == "clipPath")
+        {
+            Assert.Null(CpuTimeBudget.Run("Hit testing a fan-out of nested clip paths", TimeSpan.FromSeconds(10), () => document.ElementFromPoint(7, 7) as SvgRectElement));
+        }
+    }
+
+    [Theory]
+    [InlineData("<mask id=a><rect id=r width=50 height=50 fill=white mask='url(#a)' /></mask>")]
+    [InlineData("<mask id=a><rect id=r width=50 height=50 fill=white mask='url(#b)' /></mask><mask id=b><rect width=20 height=20 fill=white mask='url(#a)' /></mask>")]
+    [InlineData("<mask id=a><rect id=r width=50 height=50 fill='url(#p)' /></mask><pattern id=p width=10 height=10 patternUnits=userSpaceOnUse><rect width=10 height=10 fill=white mask='url(#a)' /></pattern>")]
+    public void Mask_ReferenceCycleIsIgnored(string elements)
+    {
+        // https://drafts.fxtf.org/css-masking/#MaskElement: the reference to the mask being painted is invalid
+        var document = Parse($"<svg width=100 height=100 style='display: block'>{elements}<rect width=100 height=100 mask='url(#a)' /></svg>");
+        Assert.Contains(Items(document).OfType<DrawPathItem>(), item => ReferenceEquals(item.Source, document.GetElementById("r")));
+    }
+
     [Fact(DisableParallelization = true)]
     public void Marker_ElementsPaintedByAMarkerInItsOwnContentAreLimited()
     {

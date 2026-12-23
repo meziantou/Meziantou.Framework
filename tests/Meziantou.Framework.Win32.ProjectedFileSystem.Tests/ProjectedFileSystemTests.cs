@@ -581,7 +581,9 @@ public sealed class ProjectedFileSystemTests
         RunWithFileSystem(root => new AliasVirtualFileSystem(root), root =>
         {
             Assert.Equal("content", File.ReadAllText(Path.Combine(root, "alias.txt")));
-            Assert.True(ProjectedFileSystemBase.GetOnDiskFileState(Path.Combine(root, "alias.txt")).HasFlag(PRJ_FILE_STATE.PRJ_FILE_STATE_HYDRATED_PLACEHOLDER));
+
+            // The provider only lists "file.txt", so Windows lists "alias.txt" because it is on the disk
+            Assert.Equal(["alias.txt", "file.txt"], Directory.GetFiles(root).Select(path => Path.GetFileName(path)!).Order(StringComparer.Ordinal));
         });
     }
 

@@ -1169,6 +1169,56 @@ public sealed class JsEngineEmbeddingTests
         Assert.Equal(JsTerminationReason.Canceled, exception.Reason);
     }
 
+    /// <summary>The jobs stop at their next interrupt point, not at the next periodic check of the limits.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunUntilSettledAsync_LimitsStopTheRunningJobPromptly(bool useTokenOfTheLimits)
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using var cancellation = new CancellationTokenSource();
+        var callCount = 0;
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("step", realm.CreateFunction("step", 0, (_, _) =>
+            {
+                if (++callCount == 3)
+                {
+                    cancellation.Cancel();
+                }
+
+                return default;
+            }));
+        }
+
+        var promise = realm.Execute("(async () => { await undefined; for (let i = 0; i < 1e5; i++) step(); })()");
+        if (useTokenOfTheLimits)
+        {
+            var limits = new JsExecutionLimits { CancellationToken = cancellation.Token };
+            var canceled = await Assert.ThrowsAsync<JsTerminationException>(() => engine.RunUntilSettledAsync(promise, limits));
+            Assert.Equal(JsTerminationReason.Canceled, canceled.Reason);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<OperationCanceledException>(() => engine.RunUntilSettledAsync(promise, cancellation.Token));
+        }
+
+        Assert.Equal(3, callCount);
+
+        // The results of the built-ins are checked against the memory limit of the operation when they return
+        const long Limit = 32 * 1024 * 1024;
+        promise = realm.Execute("(async () => { const bytes = new Uint8Array(1e6); await undefined; for (let i = 0; i < 1000; i++) bytes.toBase64(); })()");
+
+        // The jobs are ready: they run before the method returns
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var task = engine.RunUntilSettledAsync(promise, new JsExecutionLimits { MemoryLimit = Limit });
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        var exception = await Assert.ThrowsAsync<JsTerminationException>(() => task);
+        Assert.Equal(JsTerminationReason.MemoryLimit, exception.Reason);
+        Assert.True(allocated < 2 * Limit, $"Allocated: {allocated}");
+    }
+
     [Fact]
     public async Task RunUntilSettledAsync_Limits()
     {

@@ -322,7 +322,12 @@ public sealed partial class JsEngine
         scope.StartAllocatedBytes += GetAllocatedBytesForCurrentThread();
         _executionScopes.Add(scope);
         _operationScopeCount++;
-        _nextInterruptCheck = GetNextInterruptCheck(Options);
+        if (scope.Limits.CancellationToken.CanBeCanceled)
+        {
+            scope.InterruptRegistration = RegisterInterrupt(scope.Limits.CancellationToken);
+        }
+
+        ScheduleChecks(Options);
         try
         {
             CheckScopeLimits(scope, additionalBytes: 0);
@@ -330,6 +335,7 @@ public sealed partial class JsEngine
         }
         finally
         {
+            scope.InterruptRegistration.Unregister();
             _executionScopes.Remove(scope);
             _operationScopeCount--;
             scope.StartCounter -= _interruptCounter;

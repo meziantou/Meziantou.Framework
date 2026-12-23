@@ -127,9 +127,9 @@ public sealed class GeoPackageMapFormatTests : IDisposable
         Assert.Equal("b", cities[1].Properties["mixed"]);
 
         // A null value, or a property a feature does not have, is not there; SQLite stores NaN as NULL
-        Assert.False(first.ContainsKey("absent"));
-        Assert.False(first.ContainsKey("nan"));
-        Assert.False(cities[1].Properties.ContainsKey("text"));
+        Assert.DoesNotContain("absent", first);
+        Assert.DoesNotContain("nan", first);
+        Assert.DoesNotContain("text", cities[1].Properties);
     }
 
     [Fact]

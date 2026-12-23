@@ -1544,24 +1544,66 @@ internal partial class AssertionFormatter
 
     private string FormatGrouping(FormattingContext context, System.Collections.IEnumerable value)
     {
-        object? key;
-        try
-        {
-            key = Assert.GetGroupingKey(value);
-        }
-        catch (Exception exception)
-        {
-            return context.Consume(FormatUserCodeException("Key", exception)) + ": " + FormatEnumerableValue(context, value, highlightedIndex: null);
-        }
-
         context.EnterContainer();
         try
         {
-            return FormatValue(context, key) + ": " + FormatEnumerableValue(context, value, highlightedIndex: null);
+            return TryFormatGroupingKey(context, value, out var result) ? result + ": " + FormatEnumerableValue(context, value, highlightedIndex: null) : result;
         }
         finally
         {
             context.ExitContainer();
+        }
+    }
+
+    /// <summary>
+    /// Formats the key of a grouping. The key can be any object: the grouping itself, or another grouping whose key is a
+    /// grouping too. Returns <see langword="false"/> when <paramref name="result"/> replaces the whole grouping.
+    /// </summary>
+    private bool TryFormatGroupingKey(FormattingContext context, System.Collections.IEnumerable value, out string result)
+    {
+        if (!context.Visited.Add(value))
+        {
+            result = context.Consume("<circular reference>");
+            return false;
+        }
+
+        try
+        {
+            if (!context.TryEnterNestedValue())
+            {
+                result = context.Consume(MaxDepthMarker);
+                return false;
+            }
+
+            try
+            {
+                result = TryGetGroupingKey(value, out var key, out var exception) ? FormatValue(context, key) : context.Consume(FormatUserCodeException("Key", exception));
+                return true;
+            }
+            finally
+            {
+                context.ExitNestedValue();
+            }
+        }
+        finally
+        {
+            context.Visited.Remove(value);
+        }
+    }
+
+    private static bool TryGetGroupingKey(System.Collections.IEnumerable value, out object? key, [NotNullWhen(false)] out Exception? exception)
+    {
+        try
+        {
+            key = Assert.GetGroupingKey(value);
+            exception = null;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            key = null;
+            exception = ex;
+            return false;
         }
     }
 

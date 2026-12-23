@@ -131,7 +131,7 @@ public sealed class GeoParquetTests
                 }
                 else if (property.Value.ValueKind is JsonValueKind.Null)
                 {
-                    Assert.False(feature.Properties.ContainsKey(property.Name), $"Row {i}, column {property.Name}");
+                    Assert.DoesNotContain(property.Name, feature.Properties, message: $"Row {i}, column {property.Name}");
                 }
                 else
                 {
@@ -140,8 +140,8 @@ public sealed class GeoParquetTests
             }
 
             // The bbox structure and the list of strings are not properties
-            Assert.False(feature.Properties.ContainsKey("bbox"));
-            Assert.False(feature.Properties.ContainsKey("tags"));
+            Assert.DoesNotContain("bbox", feature.Properties);
+            Assert.DoesNotContain("tags", feature.Properties);
         }
 
         Assert.IsType<sbyte>(features[0].Properties["i8"]);

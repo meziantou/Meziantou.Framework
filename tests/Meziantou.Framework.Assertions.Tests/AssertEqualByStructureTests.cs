@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -1626,6 +1627,40 @@ public sealed class AssertEqualByStructureTests
 
         exception = AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Equivalent(new Dictionary<char, int> { ['\n'] = 1 }, new Dictionary<char, int>()));
         AssertionsAssert.Contains("Path: $[\\n]", exception.Message);
+    }
+
+    [Fact]
+    public void EqualNumbers_AreFoundWhateverTheirTypesAndTheirTrailingZeros()
+    {
+        // Converting these integers to double rounds them, in a way that depends on the trailing zeros of the decimal
+        for (var i = 0; i < 200; i++)
+        {
+            var integer = (1L << 53) + (i * 45_000_000_000_000_123L);
+            Validate((decimal)integer, integer * 1.0m);
+            Validate((decimal)integer, integer * 1.0000000m);
+            Validate(integer, integer * 1.00m);
+            Validate((Int128)integer, integer * 1.0m);
+            Validate((decimal)(BigInteger)(double)integer, (double)integer);
+        }
+
+        Validate(decimal.MaxValue, (UInt128)decimal.MaxValue);
+        Validate(decimal.MinValue, (BigInteger)decimal.MinValue);
+        Validate((BigInteger)double.MaxValue, double.MaxValue);
+        Validate(-9_223_372_036_854_775_808d, long.MinValue);
+        Validate(9_223_372_036_854_775_808d, 9_223_372_036_854_775_808ul);
+        Validate(-0d, 0.00m);
+        Validate(0.1m, 0.1000000000000000000000000000m);
+        Validate(0.1, 0.1000000000000000000000000000m);
+        Validate(-1234567.8901234m, -1234567.89012340000m);
+
+        static void Validate(object expected, object actual)
+        {
+            AssertionsAssert.Equal(expected, actual);
+            AssertionsAssert.EqualUnordered(new[] { "a", expected }, new[] { actual, "a" });
+            AssertionsAssert.Equivalent(new[] { "a", expected }, new[] { actual, "a" }, new EquivalentOptions { IgnoreCollectionOrder = true });
+            AssertionsAssert.Equivalent(new HashSet<object> { "a", expected }, new HashSet<object> { actual, "a" });
+            AssertionsAssert.Equivalent(new Dictionary<object, int> { [expected] = 1 }, new Dictionary<object, int> { [actual] = 1 });
+        }
     }
 
     private sealed class ThrowingKey

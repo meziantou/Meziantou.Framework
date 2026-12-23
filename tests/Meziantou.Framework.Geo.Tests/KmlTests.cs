@@ -26,8 +26,8 @@ public sealed class KmlTests
         Assert.Equal(1.0, paris.Properties["capital"]);
         Assert.Equal(new GeoPosition(2.3522, 48.8566, 35), Assert.IsType<GeoPoint>(paris.Geometry).Position);
 
-        Assert.False(features[1].Properties.ContainsKey("description"));
-        Assert.False(features[1].Properties.ContainsKey("population"));
+        Assert.DoesNotContain("description", features[1].Properties);
+        Assert.DoesNotContain("population", features[1].Properties);
         Assert.Equal(0.0, features[1].Properties["capital"]);
         Assert.Equal([new GeoPosition(2.2, 48.8), new(2.35, 48.85), new(2.5, 48.83)], Assert.IsType<GeoLineString>(features[1].Geometry).Positions);
 
@@ -116,7 +116,7 @@ public sealed class KmlTests
         var feature = Assert.Single(features);
         Assert.Equal("p", feature.Id);
         Assert.Equal("a", feature.Properties["name"]);
-        Assert.False(feature.Properties.ContainsKey("folder"));
+        Assert.DoesNotContain("folder", feature.Properties);
         Assert.Equal(new GeoPosition(1, 2), Assert.IsType<GeoPoint>(feature.Geometry).Position);
     }
 

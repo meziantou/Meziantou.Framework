@@ -220,7 +220,7 @@ public sealed class FlatGeobufTests
                 switch (name, value)
                 {
                     case (_, null):
-                        Assert.False(match.Properties.ContainsKey(name));
+                        Assert.DoesNotContain(name, match.Properties);
                         break;
                     case ("number", _):
                         Assert.Equal(Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture), match.Properties[name]);

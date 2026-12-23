@@ -115,13 +115,14 @@ public static partial class AssertionsFuzzTargets
 
     private static object CreateLevel(object value, byte kind, int width)
     {
-        return (kind % 5) switch
+        return (kind % 6) switch
         {
             0 => Enumerable.Repeat(value, width).ToArray(),
             1 => Enumerable.Repeat(value, width).ToList(),
             2 => Enumerable.Range(0, width).ToDictionary(i => i, _ => value),
             3 => KeyValuePair.Create(width, value),
-            _ => (width, value),
+            4 => (width, value),
+            _ => Enumerable.Range(0, width).GroupBy(_ => value).Single(),
         };
     }
 
@@ -170,7 +171,7 @@ public static partial class AssertionsFuzzTargets
         yield return ("value-equal", [2, 2, 0, 0, 1]);
         yield return ("value-text", [0, 0, 200]);
         yield return ("value-wide", [1, 11, 3, 0]);
-        for (byte kind = 0; kind < 5; kind++)
+        for (byte kind = 0; kind < 6; kind++)
         {
             yield return ($"value-nested-{kind}", [29, 9, 5, .. Enumerable.Repeat(kind, 29)]);
         }

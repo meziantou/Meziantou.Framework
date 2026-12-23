@@ -898,5 +898,6 @@ public sealed class AssertEqualUnorderedTests
     {
         AssertionsAssert.EqualUnordered(new object[] { 1L << 53, 1 }, new object[] { 1d, (double)(1L << 53) });
         AssertionsAssert.NotEqualUnordered(new object[] { (1L << 53) + 1 }, new object[] { (double)(1L << 53) });
+        AssertionsAssert.EqualUnordered(new object[] { -1, 123_456_789_012_345_678L, 0.1 }, new object[] { 0.1000000000000000000000000000m, 123_456_789_012_345_678.00m, -1L });
     }
 }

@@ -853,4 +853,38 @@ public sealed class AssertionFormatterTests
         AssertionsAssert.Contains("Actual:   [\"a\": [\"1\", \"2\"]]", AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Null(values)).Message);
         AssertionsAssert.Contains("Actual:   \"key\": [1, 2]", AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Null(grouping)).Message);
     }
+
+    [Fact]
+    public void GroupingWhoseKeyIsAGrouping()
+    {
+        var grouping = new Grouping(getKey: grouping => grouping);
+        AssertionsAssert.EndsWith("Actual:   <circular reference>: [1, 2]", GetMessage(grouping));
+
+        grouping = new Grouping(_ => new Grouping(_ => "key"));
+        AssertionsAssert.EndsWith("Actual:   \"key\": [1, 2]: [1, 2]", GetMessage(grouping));
+
+        grouping = new Grouping(_ => throw new NotSupportedException("message"));
+        AssertionsAssert.EndsWith("Actual:   <Key threw System.NotSupportedException: message>: [1, 2]", GetMessage(grouping));
+
+        object key = "key";
+        for (var i = 0; i < 100_000; i++)
+        {
+            var previousKey = key;
+            key = new Grouping(_ => previousKey);
+        }
+
+        AssertionsAssert.Contains("Actual:   <max depth reached>: [1, 2]: [1, 2]", GetMessage(key));
+        AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.NotEqual(key, key));
+
+        static string GetMessage(object value) => AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Null(value)).Message;
+    }
+
+    private sealed class Grouping(Func<Grouping, object?> getKey) : IGrouping<object?, int>
+    {
+        public object? Key => getKey(this);
+
+        public IEnumerator<int> GetEnumerator() => ((IEnumerable<int>)[1, 2]).GetEnumerator();
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
 }

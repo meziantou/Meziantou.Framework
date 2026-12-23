@@ -446,7 +446,21 @@ public partial class Assert
         }
 
         /// <summary>Gets a hash code that is the same for two equal numbers, whatever their types.</summary>
-        public override int GetHashCode() => ToDouble().GetHashCode();
+        public override int GetHashCode()
+        {
+            // The integers are compared as integers, so they are hashed as integers: converting a large one to double rounds
+            // it, and the result depends on the type and on the trailing zeros of a decimal.
+            return _kind switch
+            {
+                NumberKind.Decimal when decimal.IsInteger(_decimal) => _decimal is >= long.MinValue and <= long.MaxValue ? GetHashCode((long)_decimal) : new BigInteger(_decimal).GetHashCode(),
+                NumberKind.Double when double.IsInteger(_double) => _double is >= long.MinValue and < -(double)long.MinValue ? GetHashCode((long)_double) : new BigInteger(_double).GetHashCode(),
+                NumberKind.BigInteger => _bigInteger >= long.MinValue && _bigInteger <= long.MaxValue ? GetHashCode((long)_bigInteger) : _bigInteger.GetHashCode(),
+                _ => ToDouble().GetHashCode(),
+            };
+        }
+
+        /// <summary>Gets the hash code of a number that is an integer.</summary>
+        public static int GetHashCode(long value) => value.GetHashCode();
 
         public override bool Equals([NotNullWhen(true)] object? obj) => obj is Number other && Equals(other);
 
@@ -472,16 +486,11 @@ public partial class Assert
             }
         }
 
+        /// <summary>Converts a number that is not an integer.</summary>
         private double ToDouble()
         {
-            return _kind switch
-            {
-                // Zero and negative zero are equal as numbers of different types.
-                NumberKind.Double => _double == 0 ? 0d : _double,
-                NumberKind.Decimal => (double)_decimal,
-                // The conversion of a BigInteger does not round like the one of a decimal, so both use the same one when they can.
-                _ => BigInteger.Abs(_bigInteger) <= new BigInteger(decimal.MaxValue) ? (double)(decimal)_bigInteger : (double)_bigInteger,
-            };
+            // The conversion rounds 0.1m and 0.1000000000000000000000000000m differently. The division removes the trailing zeros.
+            return _kind is NumberKind.Double ? _double : (double)(_decimal / 1.0000000000000000000000000000m);
         }
     }
 

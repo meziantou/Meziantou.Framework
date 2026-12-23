@@ -63,6 +63,9 @@ public sealed class AwaitAssertedValueRuleTests : AssertionsAnalyzerTestBase
     [InlineData("Assert.NotNull(Task.CompletedTask);")]
     [InlineData("Assert.NotNull(TryGetValueAsync());")]
     [InlineData("var task = GetValueAsync(); Assert.NotSame(task, GetValueAsync());")]
+    [InlineData("Assert.NotSame(GetValueAsync(), GetValueAsync());")]
+    [InlineData("Assert.NotSame(RunAsync(), GetValueAsync());")]
+    [InlineData("Assert.NotSame(GetCustomTask(), GetValueAsync(), \"message\");")]
     [InlineData("Assert.IsNotType<Task>(GetValueAsync());")]
     [InlineData("Assert.IsNotType(typeof(Task<int>), GetValueAsync());")]
     [InlineData("Assert.Null(GetValueAsync());")]
@@ -96,6 +99,9 @@ public sealed class AwaitAssertedValueRuleTests : AssertionsAnalyzerTestBase
             private static Task<object> GetValueAsync() => Task.FromResult(new object());
             private static Task<object>? TryGetValueAsync() => null;
             private static ValueTask<object> GetValueTaskAsync() => new(new object());
+            private static CustomTask GetCustomTask() => new();
+
+            private sealed class CustomTask() : Task(() => { });
         }
         """;
 }

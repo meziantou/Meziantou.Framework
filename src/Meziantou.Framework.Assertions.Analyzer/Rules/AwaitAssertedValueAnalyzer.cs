@@ -64,6 +64,10 @@ public sealed class AwaitAssertedValueAnalyzer : DiagnosticAnalyzer
             // The tasks themselves are compared
             case "NotEqual" or "NotSame" when IsStoredTask(expected, symbols) || IsStoredTask(actual, symbols):
                 return;
+
+            // The assertion fails when the two calls return the same task, such as a cached one. A ValueTask is boxed, so it is never the same object.
+            case "NotSame" when IsTaskInstance(expected, symbols) && IsTaskInstance(actual, symbols):
+                return;
         }
 
         ReportTask(context, expected, symbols);
@@ -75,6 +79,17 @@ public sealed class AwaitAssertedValueAnalyzer : DiagnosticAnalyzer
 
     private static bool IsStoredTask(IOperation? operation, AwaitAssertionAnalyzerCommon.Symbols symbols)
         => operation is not IInvocationOperation && AwaitAssertionAnalyzerCommon.IsTaskLike(operation?.Type, symbols);
+
+    private static bool IsTaskInstance(IOperation? operation, AwaitAssertionAnalyzerCommon.Symbols symbols)
+    {
+        for (var type = operation?.Type; type is not null; type = type.BaseType)
+        {
+            if (SymbolEqualityComparer.Default.Equals(type, symbols.TaskType))
+                return true;
+        }
+
+        return false;
+    }
 
     private static bool IsAboutTaskType(IInvocationOperation invocation, AwaitAssertionAnalyzerCommon.Symbols symbols)
     {

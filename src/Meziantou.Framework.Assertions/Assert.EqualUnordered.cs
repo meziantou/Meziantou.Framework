@@ -601,12 +601,12 @@ public partial class Assert
             case string text:
                 return StringComparer.Ordinal.GetHashCode(text);
 
-            // Numbers of different types that are equal have the same double value, even when it is rounded.
+            // The same hash code as the equal numbers of the other types, which are read below
             case int number:
-                return ((double)number).GetHashCode();
+                return Number.GetHashCode(number);
 
             case long number:
-                return ((double)number).GetHashCode();
+                return Number.GetHashCode(number);
 
             case System.Collections.IEnumerable enumerable:
                 return IsDefaultImmutableArray(enumerable) ? 0 : GetItemsHashCode(enumerable, depth, ref remainingItems);

@@ -23,8 +23,15 @@ public sealed partial class DomEventLoop
     /// </summary>
     private static readonly Action SchedulerTaskSlot = static () => { };
 
-    /// <summary>The scheduler task queues that have tasks (of the schedulers whose relevant agent's event loop is this event loop).</summary>
-    private readonly List<SchedulerTaskQueue> _schedulerTaskQueues = [];
+    /// <summary>
+    /// The scheduler task queues that have tasks (of the schedulers whose relevant agent's event loop is this event loop), by
+    /// effective priority: the queues of a priority are ordered by the enqueue order of their first task. A signal whose
+    /// priority can change has its own queue, so a page can have one queue per task.
+    /// </summary>
+    private SortedSet<SchedulerTaskQueue>[]? _schedulerTaskQueues;
+
+    /// <summary>The number of queues in <see cref="_schedulerTaskQueues"/>.</summary>
+    private int _schedulerTaskQueueCount;
 
     /// <summary>The enqueue orders of the tasks of the <see cref="SchedulerTaskSlot"/> of the task queue, in the order of the slots.</summary>
     private readonly Queue<long> _schedulerTaskSlots = new();
@@ -71,13 +78,47 @@ public sealed partial class DomEventLoop
         if (IsDisposed)
             return;
 
-        if (queue.IsEmpty && !_schedulerTaskQueues.Contains(queue))
+        queue.Add(task);
+        UpdateSchedulerTaskQueue(queue);
+        QueueTask(SchedulerTaskSlot, task.EnqueueOrder);
+    }
+
+    /// <summary>Moves a scheduler task queue to its position, after its first task or its priority changed.</summary>
+    internal void UpdateSchedulerTaskQueue(SchedulerTaskQueue queue)
+    {
+        var first = queue.First;
+        var priority = first is null ? SchedulerTaskQueue.NoPosition : queue.EffectivePriority;
+        var order = first?.EnqueueOrder ?? 0;
+        if (queue.PositionPriority == priority && queue.PositionOrder == order)
+            return;
+
+        RemoveSchedulerTaskQueue(queue);
+        if (first is null)
+            return;
+
+        if (_schedulerTaskQueues is null)
         {
-            _schedulerTaskQueues.Add(queue);
+            _schedulerTaskQueues = new SortedSet<SchedulerTaskQueue>[SchedulerTaskQueue.EffectivePriorityCount];
+            for (var i = 0; i < _schedulerTaskQueues.Length; i++)
+            {
+                _schedulerTaskQueues[i] = new SortedSet<SchedulerTaskQueue>(SchedulerTaskQueue.PositionComparer);
+            }
         }
 
-        queue.Add(task);
-        QueueTask(SchedulerTaskSlot, task.EnqueueOrder);
+        queue.PositionPriority = priority;
+        queue.PositionOrder = order;
+        _schedulerTaskQueues[priority].Add(queue);
+        _schedulerTaskQueueCount++;
+    }
+
+    private void RemoveSchedulerTaskQueue(SchedulerTaskQueue queue)
+    {
+        if (queue.PositionPriority == SchedulerTaskQueue.NoPosition)
+            return;
+
+        _schedulerTaskQueues![queue.PositionPriority].Remove(queue);
+        _schedulerTaskQueueCount--;
+        queue.PositionPriority = SchedulerTaskQueue.NoPosition;
     }
 
     /// <summary>
@@ -94,32 +135,23 @@ public sealed partial class DomEventLoop
     /// </remarks>
     private SchedulerTaskQueue? SelectNextSchedulerTaskQueue(int minimumEffectivePriority)
     {
-        SchedulerTaskQueue? result = null;
-        var resultPriority = -1;
-        for (var i = _schedulerTaskQueues.Count - 1; i >= 0; i--)
+        if (_schedulerTaskQueueCount == 0)
+            return null;
+
+        for (var priority = SchedulerTaskQueue.EffectivePriorityCount - 1; priority >= minimumEffectivePriority; priority--)
         {
-            var queue = _schedulerTaskQueues[i];
-
-            // The tasks of a document that is no longer fully active (or of a closing worker) never run: there is no
-            // back/forward cache that could make the document fully active again
-            if (queue.First is not { } first || !queue.Scheduler.IsRunnable)
+            while (_schedulerTaskQueues![priority].Min is { } queue)
             {
-                _schedulerTaskQueues.RemoveAt(i);
-                continue;
-            }
+                if (queue.Scheduler.IsRunnable)
+                    return queue;
 
-            var priority = queue.EffectivePriority;
-            if (priority < minimumEffectivePriority)
-                continue;
-
-            if (priority > resultPriority || (priority == resultPriority && first.EnqueueOrder < result!.First!.EnqueueOrder))
-            {
-                result = queue;
-                resultPriority = priority;
+                // The tasks of a document that is no longer fully active (or of a closing worker) never run: there is no
+                // back/forward cache that could make the document fully active again
+                RemoveSchedulerTaskQueue(queue);
             }
         }
 
-        return result;
+        return null;
     }
 
     /// <summary>Runs the oldest task of a scheduler task queue, followed by a microtask checkpoint, with the continuation state of the task.</summary>
@@ -127,6 +159,7 @@ public sealed partial class DomEventLoop
     {
         var task = queue.First!;
         queue.Remove(task);
+        UpdateSchedulerTaskQueue(queue);
         EndIdlePeriod();
         var continuationState = CurrentContinuationState;
         CurrentContinuationState = task.ContinuationState;

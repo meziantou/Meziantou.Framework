@@ -275,6 +275,48 @@ public sealed class SchedulerTests : IDisposable
     }
 
     [Fact]
+    public void PostTask_OneControllerPerTask_RunsTheTasksInOrder()
+    {
+#pragma warning disable CA5394 // The inputs are reproducible (seeded), not secret
+        // The queue of each signal would be compared with the other ones for each task, which would take minutes
+        const int Count = 100_000;
+        var document = Load("<body>", scripting: false);
+        var scheduler = document.DefaultView!.Scheduler;
+        var random = new Random(1);
+        var log = new List<int>();
+        var expected = new List<(TaskPriority Priority, int Id)>();
+        var controllers = new List<TaskController>();
+        for (var i = 0; i < Count; i++)
+        {
+            var id = i;
+            var controller = new TaskController(new TaskControllerInit { Priority = (TaskPriority)random.Next(3) });
+            controllers.Add(controller);
+            _ = scheduler.PostTask(() => { log.Add(id); return null; }, new SchedulerPostTaskOptions { Signal = controller.Signal });
+        }
+
+        for (var i = 0; i < Count; i++)
+        {
+            if (random.Next(3) == 0)
+            {
+                controllers[i].SetPriority((TaskPriority)random.Next(3));
+            }
+
+            if (random.Next(10) == 0)
+            {
+                controllers[i].Abort();
+            }
+            else
+            {
+                expected.Add((controllers[i].Signal.Priority, i));
+            }
+        }
+
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal(expected.OrderBy(task => task.Priority).ThenBy(task => task.Id).Select(task => task.Id), log);
+#pragma warning restore CA5394
+    }
+
+    [Fact]
     public void Scheduler_IsReplaceable()
     {
         var result = Run("""

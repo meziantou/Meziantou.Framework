@@ -1606,7 +1606,7 @@ public sealed partial class DomEventLoop
     public bool RunTask()
     {
         // The user-blocking tasks and the user-visible continuations of the schedulers precede the other tasks
-        if (_schedulerTaskQueues.Count > 0 && !IsDisposed && SelectNextSchedulerTaskQueue(ElevatedEffectivePriority) is { } elevatedQueue)
+        if (_schedulerTaskQueueCount > 0 && !IsDisposed && SelectNextSchedulerTaskQueue(ElevatedEffectivePriority) is { } elevatedQueue)
         {
             RunSchedulerTask(elevatedQueue);
             return true;

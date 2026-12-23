@@ -799,8 +799,54 @@ internal sealed class RtcRemoteTrackSource : MediaStreamTrackSource
 
     private long _audioOffset;
     private MediaVideoFrame? _lastFrame;
+    private MediaVideoFrame? _blackFrame;
 
+    /// <summary>The source of the media: its clock is the one of the received audio. The media itself is read through the track of the sender, which hides it while it is disabled, muted or ended.</summary>
     private MediaStreamTrackSource? RemoteSource => EncodedLink is { } link ? link.Decoded : RemoteSender?.Track?.Source;
+
+    /// <summary>
+    /// Whether the sender sends black frames and silence instead of the media of its track: the track is disabled, muted or
+    /// ended (https://w3c.github.io/webrtc-pc/#rtcrtpsender-interface).
+    /// </summary>
+    private static bool IsSilenced(MediaStreamTrack track) => !track.Enabled || track.Muted || track.ReadyState == MediaStreamTrackState.Ended;
+
+    /// <summary>
+    /// Whether nothing is given to the encoder while the track is silenced: a source that pushes its frames does not push them
+    /// to a disabled track, and a track that is muted or ended has no frame. The media of another disabled track is black
+    /// frames and silence, which are encoded (the transforms see them).
+    /// </summary>
+    private static bool HasNothingToEncode(MediaStreamTrack track) => IsSilenced(track) && (track.Source.PushesMedia || track.Muted || track.ReadyState == MediaStreamTrackState.Ended);
+
+    /// <summary>A black frame of the size of the track, else of the last frame that was received, or null when no size is known.</summary>
+    private MediaVideoFrame? GetBlackFrame(MediaStreamTrack track)
+    {
+        if (track.GetVideoFrame() is { } trackFrame)
+            return trackFrame;
+
+        if (_lastFrame is not { } lastFrame)
+            return null;
+
+        if (_blackFrame is null || _blackFrame.Width != lastFrame.Width || _blackFrame.Height != lastFrame.Height)
+        {
+            _blackFrame = MediaVideoFrames.CreateBlack(lastFrame.Width, lastFrame.Height);
+        }
+
+        return _blackFrame;
+    }
+
+    private MediaVideoFrame? GetSentVideoFrame()
+    {
+        if (RemoteMediaSource is { } media)
+            return media.GetVideoFrame(RemoteMediaElapsed);
+
+        if (RemoteSender?.Track is not { } track)
+            return null;
+
+        if (EncodedLink is { } link)
+            return HasNothingToEncode(track) ? GetBlackFrame(track) : link.Decoded.GetVideoFrame();
+
+        return IsSilenced(track) ? GetBlackFrame(track) : track.GetVideoFrame();
+    }
 
     /// <summary>The remote sender, its track or the transforms changed: the frames are encoded when there is a transform.</summary>
     public void UpdateEncodedLink(RtcRtpReceiver receiver, GlobalScope global)
@@ -882,9 +928,9 @@ internal sealed class RtcRemoteTrackSource : MediaStreamTrackSource
     public override Dictionary<string, object> GetInitialSettings() => new(StringComparer.Ordinal) { ["deviceId"] = "", ["groupId"] = "" };
 
     /// <summary>The last frame that was received: it stays the current one until the (new) track of the sender has a frame.</summary>
-    public override MediaVideoFrame? GetVideoFrame() => _lastFrame = (RemoteMediaSource is { } media ? media.GetVideoFrame(RemoteMediaElapsed) : RemoteSource?.GetVideoFrame()) ?? _lastFrame;
+    public override MediaVideoFrame? GetVideoFrame() => _lastFrame = GetSentVideoFrame() ?? _lastFrame;
 
-    public override int AudioChannelCount => RemoteMediaSource?.AudioChannelCount ?? RemoteSource?.AudioChannelCount ?? 1;
+    public override int AudioChannelCount => RemoteMediaSource?.AudioChannelCount ?? EncodedLink?.Decoded.AudioChannelCount ?? RemoteSender?.Track?.AudioChannelCount ?? 1;
 
     public override int AudioSampleRate => RemoteMediaSource?.AudioSampleRate ?? RemoteSource?.AudioSampleRate ?? 48000;
 
@@ -896,9 +942,16 @@ internal sealed class RtcRemoteTrackSource : MediaStreamTrackSource
         {
             media.ReadAudio(position, destination);
         }
-        else if (RemoteSource is { } source)
+        else if (RemoteSender?.Track is { } track && !(EncodedLink is not null && HasNothingToEncode(track)))
         {
-            source.ReadAudio(position - _audioOffset, destination);
+            if (EncodedLink is { } link)
+            {
+                link.Decoded.ReadAudio(position - _audioOffset, destination);
+            }
+            else
+            {
+                track.ReadAudio(position - _audioOffset, destination);
+            }
         }
         else
         {

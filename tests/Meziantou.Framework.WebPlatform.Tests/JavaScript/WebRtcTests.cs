@@ -21,8 +21,12 @@ public sealed class WebRtcTests : IDisposable
     }
 
     /// <summary>Runs a script and returns the value it assigns to <c>document.title</c> (after the event loop is idle).</summary>
-    private string Run(string script, FakeTimeProvider? timeProvider = null)
+    /// <param name="script">The script to run.</param>
+    /// <param name="timeProvider">The clock of the page, or null for the system clock.</param>
+    /// <param name="step">The time by which the clock advances between two runs of the event loop, for one second (100 ms by default).</param>
+    private string Run(string script, FakeTimeProvider? timeProvider = null, TimeSpan? step = null)
     {
+        var period = step ?? TimeSpan.FromMilliseconds(100);
         var context = _contexts.Create(new BrowsingContextOptions
         {
             ScriptEngine = _engine,
@@ -32,9 +36,9 @@ public sealed class WebRtcTests : IDisposable
 
         var document = context.Navigate("https://example.com/", _ => "<script>" + script + "</script>");
         _contexts.EventLoop.RunUntilIdle();
-        for (var i = 0; timeProvider is not null && i < 10; i++)
+        for (var elapsed = TimeSpan.Zero; timeProvider is not null && elapsed < TimeSpan.FromSeconds(1); elapsed += period)
         {
-            timeProvider.Advance(TimeSpan.FromMilliseconds(100));
+            timeProvider.Advance(period);
             _contexts.EventLoop.RunUntilIdle();
         }
 
@@ -637,6 +641,149 @@ public sealed class WebRtcTests : IDisposable
           await pc1.setRemoteDescription(pc2.localDescription);
         }
         """;
+
+    /// <summary>Reads what a track gives to its consumers: the peak of its audio (<c>peak</c>) and the first pixel of its video (<c>pixel</c>).</summary>
+    private const string ReadTrackScript = """
+        const audioContext = new AudioContext();
+        async function peak(track) {
+          const analyser = audioContext.createAnalyser();
+          audioContext.createMediaStreamSource(new MediaStream([track])).connect(analyser);
+          analyser.connect(audioContext.destination);
+          await new Promise(resolve => setTimeout(resolve, 100));
+          const samples = new Float32Array(analyser.fftSize);
+          analyser.getFloatTimeDomainData(samples);
+          return Math.max(...samples);
+        }
+        async function pixel(track) {
+          const reader = new MediaStreamTrackProcessor({ track }).readable.getReader();
+          const { value } = await reader.read();
+          const data = new Uint8Array(value.allocationSize({ format: 'RGBA' }));
+          await value.copyTo(data, { format: 'RGBA' });
+          const result = [value.displayWidth, value.displayHeight, ...data.subarray(0, 4)].join(' ');
+          value.close();
+          reader.cancel();
+          return result;
+        }
+        """;
+
+    [Fact]
+    public void PeerConnection_TheRemoteTracksFollowTheStateOfTheSentTracks()
+    {
+        var result = Run(ConnectScript + ReadTrackScript + """
+            (async () => {
+              const generator = new VideoTrackGenerator();
+              const video = generator.track;
+              const pixels = new Uint8Array(4 * 2 * 4);
+              for (let i = 0; i < pixels.length; i++) pixels[i] = i % 4 === 0 || i % 4 === 3 ? 255 : 0;
+              await generator.writable.getWriter().write(new VideoFrame(pixels, { format: 'RGBA', codedWidth: 4, codedHeight: 2, timestamp: 0 }));
+              const destination = audioContext.createMediaStreamDestination();
+              const source = new ConstantSourceNode(audioContext, { offset: 0.5 });
+              source.connect(destination);
+              source.start();
+              const audio = destination.stream.getAudioTracks()[0];
+
+              const pc1 = new RTCPeerConnection();
+              const pc2 = new RTCPeerConnection();
+              pc1.addTrack(video);
+              pc1.addTrack(audio);
+              await connect(pc1, pc2);
+              const [remoteVideo, remoteAudio] = pc2.getReceivers().map(receiver => receiver.track);
+              await new Promise(resolve => setTimeout(resolve, 0));
+              await new Promise(resolve => remoteVideo.muted ? remoteVideo.onunmute = resolve : resolve());
+              const log = [];
+              const read = async () => log.push(await peak(remoteAudio) + ' ' + await pixel(remoteVideo));
+              await read();
+              video.enabled = audio.enabled = false;
+              await read();
+              video.enabled = audio.enabled = true;
+              await read();
+              document.title = log.join(', ');
+            })().catch(e => document.title = e.stack);
+            """, new FakeTimeProvider(), step: TimeSpan.FromMilliseconds(20));
+
+        Assert.Equal("0.5 4 2 255 0 0 255, 0 4 2 0 0 0 255, 0.5 4 2 255 0 0 255", result);
+    }
+
+    [Theory]
+    [InlineData(false, "true 0 0 0")]
+    [InlineData(true, "false 0.5 0.5 0.5")]
+    public void PeerConnection_DoesNotSendTheAudioOfACrossOriginMediaElement(bool cors, string expected)
+    {
+        var clock = new FakeTimeProvider();
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+            TimeProvider = clock,
+            MediaBackend = new ConstantAudioBackend(),
+            DocumentLoader = new CrossOriginAudioLoader(cors),
+        });
+        var document = context.Navigate("https://example.com/", _ => "<audio " + (cors ? "crossorigin" : "") + "></audio><script>" + ConnectScript + ReadTrackScript + """
+            (async () => {
+              const element = document.querySelector('audio');
+              const stream = element.captureStream();
+              element.src = 'https://other-origin.test/secret';
+              await new Promise(resolve => element.oncanplaythrough = resolve);
+              await element.play();
+              const track = stream.getAudioTracks()[0];
+              const pc1 = new RTCPeerConnection();
+              const pc2 = new RTCPeerConnection();
+              pc1.addTrack(track);
+              await connect(pc1, pc2);
+              const remote = pc2.getReceivers()[0].track;
+              await new Promise(resolve => remote.muted ? remote.onunmute = resolve : resolve());
+              document.title = [track.muted, await peak(track), await peak(remote), await peak(track.clone())].join(' ');
+            })().catch(e => document.title = e.stack);
+            </script>
+            """);
+        for (var i = 0; i < 100 && document.Title.Length == 0; i++)
+        {
+            _contexts.EventLoop.RunUntilIdle();
+            clock.Advance(TimeSpan.FromMilliseconds(20));
+        }
+
+        Assert.Empty(_errors.Select(error => error.Message));
+        Assert.Equal(expected, document.Title);
+
+        // The source of the captured track has no sample either
+        var element = (HtmlMediaElement)document.QuerySelector("audio")!;
+        var samples = new float[8];
+        var source = new MediaElementCaptureTrackSource(element, MediaTrackKinds.Audio, muted: false);
+        source.ReadAudio(source.AudioPosition - samples.Length, samples);
+        Assert.Equal(cors ? 0.5f : 0f, samples.Max());
+    }
+
+    /// <summary>A backend that plays 100 seconds of a constant sound for any resource.</summary>
+    private sealed class ConstantAudioBackend : MediaBackend
+    {
+        public override MediaTypeSupport CanPlayType(string mimeType, IReadOnlyList<string> codecs) => MediaTypeSupport.Probably;
+
+        public override MediaResourceMatch Match(MediaResource resource) => MediaResourceMatch.Supported;
+
+        public override MediaPlayer CreatePlayer(MediaResource resource) => new Player(resource.TimeProvider);
+
+        private sealed class Player(TimeProvider timeProvider) : MediaPlayer(timeProvider)
+        {
+            public override double Duration => 100;
+
+            public override IReadOnlyList<MediaTrackInfo> AudioTracks { get; } = [new MediaTrackInfo("1")];
+
+            public override int AudioChannelCount => 1;
+
+            public override int AudioSampleRate => 48000;
+
+            public override void ReadAudio(long position, Span<float> destination) => destination.Fill(0.5f);
+        }
+    }
+
+    private sealed class CrossOriginAudioLoader(bool cors) : DocumentLoader
+    {
+        public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken)
+            => ValueTask.FromResult<DocumentResource?>(new DocumentResource(new byte[] { 1, 2, 3 })
+            {
+                Headers = [new("Content-Type", "audio/x-constant"), .. cors ? [new KeyValuePair<string, string>("Access-Control-Allow-Origin", "*")] : Array.Empty<KeyValuePair<string, string>>()],
+            });
+    }
 
     [Fact]
     public void GetStats_ReportsTheConnectionAndTheDataChannels()

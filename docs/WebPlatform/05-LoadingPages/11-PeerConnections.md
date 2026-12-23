@@ -9,7 +9,7 @@ The network is emulated in the process: there is no UDP socket, STUN or TURN ser
 
 - The ICE, DTLS and SCTP transports go through their states (`checking`, `connecting`, `connected`), with their events. The DTLS handshake fails (`fingerprint-failure`) when the fingerprint of the remote description is not the one of the certificate of the remote connection.
 - The data channels open, in-band or negotiated (`negotiated: true` with the same `id`), and their messages (text, `ArrayBuffer`, `Blob`) are delivered to the remote channel by tasks of the event loop. `close()` closes the remote channel too (`closing`, then `close`), as does closing the connection.
-- The tracks are not encoded, unless a script transforms their frames (see [Encoded transforms](#encoded-transforms)): the remote track plays the media of the sent track. It is muted until the remote peer sends it, as when the RTP packets arrive, and a media element that plays it has no frame until then. The layers of a simulcast sender all carry the full track.
+- The tracks are not encoded, unless a script transforms their frames (see [Encoded transforms](#encoded-transforms)): the remote track plays the media of the sent track. It is muted until the remote peer sends it, as when the RTP packets arrive, and a media element that plays it has no frame until then. A track that is disabled, muted or ended is received as black frames and silence, so the content of a cross-origin media element or canvas is never sent. The layers of a simulcast sender all carry the full track.
 
 The connections can be in different pages or browsing contexts of the process. A connection whose remote peer is not in the process connects only through a provider (see below); without one, it does not connect.
 

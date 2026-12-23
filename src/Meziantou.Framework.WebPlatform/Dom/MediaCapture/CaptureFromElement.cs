@@ -223,7 +223,8 @@ internal sealed class MediaElementCaptureTrackSource : MediaStreamTrackSource
 
     public override void ReadAudio(long position, Span<float> destination)
     {
-        if (_element.GetAudioOutput() is { } output)
+        // As the frames of GetCurrentVideoFrame(), the samples of a cross-origin resource are not exposed
+        if (_element.IsMediaDataCorsSameOrigin && _element.GetAudioOutput() is { } output)
         {
             output.ReadAudio(position, destination);
         }

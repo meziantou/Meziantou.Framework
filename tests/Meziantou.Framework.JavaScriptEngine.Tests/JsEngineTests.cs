@@ -1011,6 +1011,39 @@ public sealed class JsEngineTests
         Assert.Same(first, calledRealm);
     }
 
+    // call, apply and Reflect.apply are the callers of the function they call: it runs in their realm, not in the one of the script
+    [Theory]
+    [InlineData("callerRealm()", false)]
+    [InlineData("callerRealm.call()", true)]
+    [InlineData("callerRealm.apply()", true)]
+    [InlineData("callerRealm.apply(null, [1])", true)]
+    [InlineData("other.Reflect.apply(callerRealm, null, [])", true)]
+    [InlineData("other.Function.prototype.call.bind(callerRealm)()", true)]
+    [InlineData("callerRealm.bind(null)()", false)]
+    [InlineData("callerRealm.bind(null).call()", true)]
+    [InlineData("Function.prototype.call.call(callerRealm)", false)]
+    [InlineData("callerRealm.call.call(callerRealm)", true)]
+    [InlineData("Reflect.apply(callerRealm.call, callerRealm, [])", true)]
+    [InlineData("callerRealm.call.call(Function.prototype.call, callerRealm)", false)]
+    public void CreateFunction_RunInCallerRealm_ForwardedCalls(string code, bool isOtherRealm)
+    {
+        using var engine = new JsEngine();
+        var first = engine.CreateRealm();
+        var second = engine.CreateRealm();
+        JsRealm? calledRealm = null;
+        using var scope = engine.Enter();
+        first.GlobalObject.SetProperty("other", second.GlobalObject);
+        first.GlobalObject.SetProperty("callerRealm", second.CreateFunction("callerRealm", 0, (_, _) => { calledRealm = engine.CurrentRealm; return default; }, runInCallerRealm: true));
+
+        // A tail call too, and the current realm of the script does not change after the call
+        foreach (var script in new[] { $"{code}; [] instanceof Array", $"(function() {{ 'use strict'; return {code}; }})(); [] instanceof Array" })
+        {
+            calledRealm = null;
+            Assert.True(first.Execute(script).AsBoolean());
+            Assert.Same(isOtherRealm ? second : first, calledRealm);
+        }
+    }
+
     [Fact]
     public void HostObjectsOverrideTheInternalMethods()
     {

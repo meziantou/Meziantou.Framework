@@ -274,6 +274,7 @@ internal static partial class JsInterpreter
         // The callee copies the arguments: a short list does not need an array
         var buffer = default(JitFrameBuffers.Buffer8);
         scoped var args = arguments;
+        JsRealm? callerRealm = null;
         for (var i = 0; i < MaxForwardedCalls && (callee.Flags & ObjectFlags.ForwardsCalls) != 0; i++)
         {
             if (callee is JsBoundFunction bound)
@@ -303,6 +304,7 @@ internal static partial class JsInterpreter
             }
 
             callee = target;
+            callerRealm = builtin.Realm;
         }
 
         if (callee is JsClosure closure && CanRunInline(closure))
@@ -312,7 +314,26 @@ internal static partial class JsInterpreter
             return calleeFrame;
         }
 
-        slot = callee.Call(thisValue, args);
+        // The caller of the function is the last built-in: a function of the host or a proxy can use its realm (a bound function
+        // does not have an execution context)
+        var engine = frame.Realm.Engine;
+        var previousRealm = engine.CurrentRealm;
+        if (callerRealm is null || ReferenceEquals(callerRealm, previousRealm))
+        {
+            slot = callee.Call(thisValue, args);
+            return null;
+        }
+
+        engine.SwitchRealm(callerRealm);
+        try
+        {
+            slot = callee.Call(thisValue, args);
+        }
+        finally
+        {
+            engine.SwitchRealm(previousRealm);
+        }
+
         return null;
 
         static JsValue GetArgument(ReadOnlySpan<JsValue> arguments, int index) => arguments.Length > index ? arguments[index] : default;

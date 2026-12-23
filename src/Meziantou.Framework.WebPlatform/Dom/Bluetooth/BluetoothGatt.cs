@@ -101,6 +101,14 @@ public sealed class BluetoothRemoteGattServer
                     return;
                 }
 
+                if (device.Provider != State.Provider)
+                {
+                    // The device was removed from the provider during the connection: the window would not know when the connection is lost
+                    client.RemoveClient();
+                    result.TrySetException(new DomException("Bluetooth Device is no longer in range.", "NetworkError"));
+                    return;
+                }
+
                 if (Connected)
                 {
                     // Another connect() completed first: the window is one client

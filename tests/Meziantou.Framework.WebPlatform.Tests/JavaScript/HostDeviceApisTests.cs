@@ -3812,6 +3812,23 @@ public sealed class HostDeviceApisTests : IDisposable
         Assert.False(providers.BluetoothDevice.IsConnected);
     }
 
+    [Fact]
+    public async Task Bluetooth_ADeviceRemovedFromTheProviderDuringTheConnectionIsNotConnected()
+    {
+        var sessions = new HostSessions();
+        var providers = new DeviceProviders(sessions);
+        var document = Load("", providers.CreateOptions());
+        var (getDevice, open) = GetDeviceScripts("bluetooth");
+        await RunAsync(document, $"{getDevice}.then(d => {{ window.device = d; return {open}; }}).then(() => document.title = 'connected', e => document.title = e.name)");
+
+        providers.Bluetooth.RemoveDevice(providers.BluetoothDevice);
+        await RunAsync(document);
+        sessions.CompleteOpening();
+        Assert.Equal("NetworkError", await RunAsync(document));
+        Assert.Equal("opened=1 closed=1", sessions.Counts);
+        Assert.False(providers.BluetoothDevice.IsConnected);
+    }
+
     [Theory]
     [InlineData("disconnect")]
     [InlineData("revoke")]

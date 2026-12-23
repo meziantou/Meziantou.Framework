@@ -716,17 +716,19 @@ internal sealed class BoxFragment : Fragment
             }
         }
 
-        return new ReuseState(Margin, FirstBaseline, LastBaseline, offsets);
+        return new ReuseState(Margin, RelativeOffset, FirstBaseline, LastBaseline, offsets);
     }
 
     /// <summary>
     /// Restores the state of a fragment kept by the layout result cache before it is used again by a new layout pass: its parent
-    /// sets its used margins (a flex or grid item, an absolutely positioned box), hides it, or moves its children and its
-    /// baselines (the alignment of the contents of a table cell); the sticky offsets are applied after each pass.
+    /// sets its used margins (a flex or grid item, an absolutely positioned box), adds the relative offset of the inline box that is
+    /// its containing block to its own one, hides it, or moves its children and its baselines (the alignment of the contents of a
+    /// table cell); the sticky offsets are applied after each pass.
     /// </summary>
     internal void PrepareForReuse(in ReuseState state)
     {
         Margin = state.Margin;
+        RelativeOffset = state.RelativeOffset;
         FirstBaseline = state.FirstBaseline;
         LastBaseline = state.LastBaseline;
         IsHiddenForPaint = false;
@@ -739,7 +741,7 @@ internal sealed class BoxFragment : Fragment
     }
 
     /// <summary>The state of a fragment restored when it is used again (see <see cref="SaveStateForReuse"/>).</summary>
-    internal readonly record struct ReuseState(Sides<double> Margin, double? FirstBaseline, double? LastBaseline, PhysicalOffset[]? ChildOffsets);
+    internal readonly record struct ReuseState(Sides<double> Margin, PhysicalOffset RelativeOffset, double? FirstBaseline, double? LastBaseline, PhysicalOffset[]? ChildOffsets);
 
     /// <summary>The number of the layout pass that created the fragment (<see cref="LayoutContext.Pass"/>), set by <see cref="LayoutContext.LayoutBox"/>.</summary>
     internal int LayoutPass { get; set; }

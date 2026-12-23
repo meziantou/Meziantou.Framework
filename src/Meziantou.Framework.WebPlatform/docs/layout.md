@@ -378,6 +378,10 @@ with their kind, style and display (the fixups of their parent give the same box
   legends and the summaries, and the contents of the `select`, `datalist`, `option` and `optgroup` elements, are built with
   their ancestors; a change of the root element, or of the styles of the body element (propagated to the viewport), builds
   the whole tree. The changes inside a subtree that is not rendered (`display: none`) are ignored.
+- The layout results of the kept boxes that depend on the boxes around them are dropped: the box of the first formatted line of
+  an ancestor whose `::first-line` style changed (`InlineLayoutAlgorithm.GetFirstLineStyles`, compared before and after the
+  patch), and a block-level box in an inline box, whose `SplitInlineParent` is the new inline box. A rebuilt block-level box in
+  an inline box keeps the `SplitInlineParent` of the box that it replaces.
 - The counters of the previous build are kept (`BoxTree.Counters`): the patch fails when the counter operations of the
   rebuilt boxes (`counter-reset`, `counter-increment`, `counter-set`, the list items, the style containment) differ from
   the ones of the previous boxes, or when a new element or pseudo-element reads the counters (its marker, `counter()`).

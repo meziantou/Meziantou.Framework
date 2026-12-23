@@ -361,16 +361,40 @@ internal sealed partial class BoxTreeBuilder
     {
         var (root, previous, box, temporaryParent, builder, kept) = subtree;
         var boxes = tree.Boxes;
+
+        // The ::first-line styles of the ancestors apply to the first formatted line of the kept boxes: their layout results depend on
+        // them, on their display and on the boxes before the kept boxes
+        var keptBoxes = builder._patch!.Kept;
+        var firstLineStyles = new List<ComputedStyle>?[keptBoxes.Count];
+        for (var i = 0; i < firstLineStyles.Length; i++)
+        {
+            firstLineStyles[i] = InlineLayoutAlgorithm.GetFirstLineStyles(keptBoxes[i].Box);
+        }
+
         List<Element>? firstLetterAncestors = null;
         RemoveBoxes(boxes, previous, root, ref firstLetterAncestors, kept);
         boxes.Remove((root, null));
 
         // The kept boxes replace their placeholders (they are moved from the previous boxes)
-        foreach (var (placeholder, keptBox) in builder._patch!.Kept)
+        foreach (var (placeholder, keptBox) in keptBoxes)
         {
+            // The inline box that contains a kept block-level box may be a new one, or not contain it anymore: it moves the box (see
+            // PositionedLayout.SetRelativeOffset) and changes its alignment, which are in the layout result of the box
+            if (placeholder.SplitInlineParent is not null || keptBox.SplitInlineParent is not null)
+            {
+                keptBox.SplitInlineParent = placeholder.SplitInlineParent;
+                LayoutResultCache.Invalidate(keptBox);
+            }
+
             var placeholderParent = placeholder.Parent!;
             placeholderParent.InsertBefore(keptBox, placeholder);
             placeholderParent.RemoveChild(placeholder);
+        }
+
+        // The new box is in the same inline box as the box it replaces, when it is a block-level box in an inline box
+        if (previous.SplitInlineParent is { } splitInlineParent)
+        {
+            box.SplitInlineParent = splitInlineParent;
         }
 
         var parent = previous.Parent!;
@@ -380,9 +404,26 @@ internal sealed partial class BoxTreeBuilder
 
         // The boxes that contain the new boxes are laid out again
         LayoutResultCache.Invalidate(parent);
+        for (var i = 0; i < firstLineStyles.Length; i++)
+        {
+            var keptBox = keptBoxes[i].Box;
+            if (!HaveSameStyles(firstLineStyles[i], InlineLayoutAlgorithm.GetFirstLineStyles(keptBox)))
+            {
+                LayoutResultCache.Invalidate(InlineLayoutAlgorithm.GetFirstLineContainer(keptBox));
+            }
+        }
+
         foreach (var (key, value) in builder._boxes)
         {
             boxes[key] = value;
+        }
+
+        static bool HaveSameStyles(List<ComputedStyle>? previous, List<ComputedStyle>? current)
+        {
+            if (previous is null || current is null)
+                return previous is null && current is null;
+
+            return previous.Count == current.Count && previous.Zip(current).All(pair => ReferenceEquals(pair.First, pair.Second));
         }
     }
 
@@ -546,6 +587,9 @@ internal sealed partial class BoxTreeBuilder
             if (DescribeBoxDifference(patched, built) is { } difference)
                 return difference;
 
+            if (DescribeSplitInlineDifference(patched, built, map) is { } splitInlineDifference)
+                return splitInlineDifference;
+
             var patchedNext = (patched as ContainerBox)?.FirstChild;
             var builtNext = (built as ContainerBox)?.FirstChild;
             while (patchedNext is null && builtNext is null)
@@ -569,6 +613,22 @@ internal sealed partial class BoxTreeBuilder
             patched = patchedNext;
             built = builtNext;
         }
+    }
+
+    /// <summary>
+    /// Returns a description of the difference between the inline boxes that two boxes were split out of (see
+    /// <see cref="ContainerBox.SplitInlineParent"/>), or null. The inline box is the part before the box: it was already mapped.
+    /// </summary>
+    private static string? DescribeSplitInlineDifference(LayoutBox patched, LayoutBox built, Dictionary<LayoutBox, LayoutBox> map)
+    {
+        var patchedInline = (patched as ContainerBox)?.SplitInlineParent;
+        var builtInline = (built as ContainerBox)?.SplitInlineParent;
+        if (patchedInline is null && builtInline is null)
+            return null;
+
+        return patchedInline is not null && builtInline is not null && map.TryGetValue(patchedInline, out var mapped) && ReferenceEquals(mapped, builtInline)
+            ? null
+            : $"{BoxTree.Describe(built)}: the inline box that contains it is {(patchedInline is null ? "null" : BoxTree.Describe(patchedInline))}";
     }
 
     /// <summary>Returns a description of the first difference between two boxes, without their descendants (see <see cref="DescribeDifference(BoxTree, BoxTree)"/>).</summary>

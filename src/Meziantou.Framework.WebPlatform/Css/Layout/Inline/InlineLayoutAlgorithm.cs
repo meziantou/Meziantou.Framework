@@ -1018,19 +1018,70 @@ internal sealed partial class InlineLayoutAlgorithm
     private static bool IsOnFirstLineOfParent(ContainerBox box)
     {
         // The floats, the absolutely positioned boxes and the outside markers are not on the first formatted line of their ancestors
-        if (box.IsOutOfFlow || box.IsOutsideMarker || box.Kind == ContainerBoxKind.Viewport || box.Parent is not { IsBlockContainer: true, ChildrenAreInline: false } parent)
+        if (box.IsOutOfFlow || box.IsOutsideMarker || box.Kind == ContainerBoxKind.Viewport || box.Parent is not { IsBlockContainer: true, ChildrenAreInline: false })
             return false;
 
-        foreach (var sibling in parent.Children)
-        {
-            if (ReferenceEquals(sibling, box))
-                return true;
+        return !HasPreviousInFlowSibling(box);
+    }
 
+    private static bool HasPreviousInFlowSibling(ContainerBox box)
+    {
+        for (var sibling = box.PreviousSibling; sibling is not null; sibling = sibling.PreviousSibling)
+        {
             if (sibling is ContainerBox { IsOutsideMarker: false, IsOutOfFlow: false })
-                return false;
+                return true;
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Returns the <c>::first-line</c> styles that apply to the first formatted line of a box, from the box to its outermost ancestor
+    /// (see <see cref="FindFirstLineRoot"/>), or null when there is none.
+    /// </summary>
+    internal static List<ComputedStyle>? GetFirstLineStyles(ContainerBox box)
+    {
+        List<ComputedStyle>? styles = null;
+        for (var current = box; current is not null; current = current.Parent)
+        {
+            if (current.FirstLineStyle is { } style)
+            {
+                (styles ??= []).Add(style);
+            }
+
+            if (!IsOnFirstLineOfParent(current))
+                break;
+        }
+
+        return styles;
+    }
+
+    /// <summary>
+    /// Returns the descendant of a box, or the box itself, whose layout contains the first formatted line of the box (the innermost
+    /// of its first in-flow block-level children, see <see cref="IsOnFirstLineOfParent"/>).
+    /// </summary>
+    internal static ContainerBox GetFirstLineContainer(ContainerBox box)
+    {
+        var container = box;
+        while (container is { IsBlockContainer: true, ChildrenAreInline: false })
+        {
+            ContainerBox? next = null;
+            foreach (var child in container.Children)
+            {
+                if (child is ContainerBox { IsOutsideMarker: false, IsOutOfFlow: false } inFlow)
+                {
+                    next = inFlow;
+                    break;
+                }
+            }
+
+            if (next is null)
+                break;
+
+            container = next;
+        }
+
+        return container;
     }
 
     /// <summary>

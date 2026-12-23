@@ -359,6 +359,71 @@ public sealed class IncrementalLayoutTests : IDisposable
         AssertIncremental(document, () => Find(document, "#d").ClassList.Add("h"));
     }
 
+    /// <summary>Applies a change with the verification of each incremental layout (see <see cref="LayoutEngine.VerifyIncrementalLayout"/> and <see cref="AssertIncremental"/>).</summary>
+    private static void AssertVerified(Document document, Action change, bool? patched = true)
+    {
+        var previous = LayoutEngine.VerifyIncrementalLayout;
+        LayoutEngine.VerifyIncrementalLayout = true;
+        try
+        {
+            AssertIncremental(document, change, patched);
+        }
+        finally
+        {
+            LayoutEngine.VerifyIncrementalLayout = previous;
+        }
+    }
+
+    [Fact]
+    public void Layout_FirstLineStyleOfAnAncestor_AppliesToTheBoxesThatDidNotChange()
+    {
+        var document = Parse("<style>.fl::first-line { font-size: 40px }</style><div id=a><!-- --><div id=b>text</div></div><div id=c><p>first</p><p>second</p></div><p id=after>x</p>");
+        foreach (var id in new[] { "#a", "#c" })
+        {
+            var height = GetHeight("#b");
+            AssertVerified(document, () => Find(document, id).ClassList.Add("fl"));
+            AssertVerified(document, () => Find(document, "#after").TextContent = "y");
+            AssertVerified(document, () => Find(document, id).ClassList.Remove("fl"));
+            Assert.Equal(height, GetHeight("#b"));
+        }
+
+        // The first line is the one of another box
+        AssertVerified(document, () => Find(document, "#c").ClassList.Add("fl"));
+        AssertVerified(document, () => Find(document, "#c").FirstElementChild!.Remove());
+        AssertVerified(document, () => Find(document, "#c").Prepend(document.CreateElement("p")));
+        AssertVerified(document, () => Find(document, "#c").FirstElementChild!.TextContent = "new");
+
+        double GetHeight(string selector) => document.GetLayoutEngine().GetBorderBoxRect(Find(document, selector))!.Value.Height;
+    }
+
+    [Fact]
+    public void Layout_BlockInAnInlineBox_KeepsItsInlineBox()
+    {
+        var document = Parse("""
+            <style>body { margin: 0 } .on { color: red } .none { display: none }</style>
+            <div id=list><span id=s style="position: relative; left: 50px; top: 30px">aa<div id=d>block<i id=a style="position: absolute; left: 0; top: 0">x</i></div>bb</span></div>
+            """);
+        var expected = GetRects();
+        Assert.Equal(50, expected.Block.X);
+        AssertUnchanged(() => Find(document, "#d").ClassList.Add("on"));
+        AssertUnchanged(() => Find(document, "#list").Append(document.CreateElement("p")));
+        AssertVerified(document, () => Find(document, "#s").ClassList.Add("none"));
+        AssertUnchanged(() => Find(document, "#s").ClassList.Remove("none"));
+        AssertUnchanged(() => Find(document, "#list").Append("tail"));
+
+        void AssertUnchanged(Action change)
+        {
+            AssertVerified(document, change);
+            Assert.Equal(expected, GetRects());
+        }
+
+        (PhysicalRect Block, PhysicalRect Positioned, uint Count) GetRects()
+        {
+            var engine = document.GetLayoutEngine();
+            return (engine.GetBorderBoxRect(Find(document, "#d"))!.Value, engine.GetBorderBoxRect(Find(document, "#a"))!.Value, Find(document, "#s").GetClientRects().Length);
+        }
+    }
+
     [Fact]
     public void Layout_TableCellsAndAlignment()
     {

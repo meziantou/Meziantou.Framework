@@ -180,6 +180,7 @@ Assert.Contains(messages, message => message.StartsWith("XSLT transformation fai
 <!-- endref -->
 
 - A transformation that exceeds a limit fails like any other transformation: [XsltProcessor](cref:Meziantou.Framework.WebPlatform.Dom.XsltProcessor) throws a [DomException](cref:Meziantou.Framework.WebPlatform.Dom.DomException) whose name is `OperationError`, and the navigation to an XML document shows the XML document.
+- The compilation of a stylesheet copies the namespace declarations, the excluded prefixes and the extension prefixes in scope for each element that adds one. It fails when it copies more than 2,000,000 of them.
 - [XsltProcessor](cref:Meziantou.Framework.WebPlatform.Dom.XsltProcessor) uses the options of the browsing context of the global object that created it, and [XsltOptions.Default](cref:Meziantou.Framework.WebPlatform.Dom.XsltOptions.Default) without browsing context.
 - A transformation run by a script also stops when the script engine interrupts the script, as a loop of the script would: with `Meziantou.Framework.WebPlatform.JavaScript`, the time limit and the memory limit of the engine (the memory the transformation allocates counts), or the cancellation of the engine, terminate the script, which cannot catch it.
 - The duration is checked between the steps, and while an XPath expression visits the nodes of a document or compares their values.

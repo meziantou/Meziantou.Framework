@@ -43,6 +43,10 @@ internal sealed class XsltCompiler
     private const int MaxModules = 256;
     private const int MaxNestingDepth = 1024;
 
+    // The namespace declarations and the exclusions in scope are copied for each element that adds one: the total number of copies
+    // is the product of two lengths of the stylesheet
+    private const int MaxCopiedNamespaces = 2_000_000;
+
     private readonly XsltStylesheet _stylesheet = new();
     private readonly XsltCompilation _compilation = new();
     private readonly IXsltDocumentLoader? _loader;
@@ -57,6 +61,7 @@ internal sealed class XsltCompiler
     private int _position;
     private int _moduleCount;
     private int _nestingDepth;
+    private long _copiedNamespaceCount;
 
     private XsltCompiler(IXsltDocumentLoader? loader)
     {
@@ -294,11 +299,27 @@ internal sealed class XsltCompiler
 
         for (var i = pending.Count - 1; i >= 0; i--)
         {
-            parentScope = XsltNamespaceScope.Create(parentScope, pending[i]);
+            var elementScope = XsltNamespaceScope.Create(parentScope, pending[i]);
+            if (!ReferenceEquals(elementScope, parentScope))
+            {
+                CountCopiedNamespaces(elementScope.Namespaces.Count);
+            }
+
+            parentScope = elementScope;
             _namespaceScopes[pending[i]] = parentScope;
         }
 
         return parentScope;
+    }
+
+    /// <summary>Counts the namespaces copied from a scope to another one, and stops the compilation when there are too many.</summary>
+    private void CountCopiedNamespaces(int count)
+    {
+        _copiedNamespaceCount += count;
+        if (_copiedNamespaceCount > MaxCopiedNamespaces)
+            throw new XsltException("The stylesheet has too many namespace declarations in scope of its elements");
+
+        RunningScript.InterruptCheck?.Invoke();
     }
 
     /// <summary>The scope of a top-level element: the exclusions and the extension namespaces of its stylesheet element.</summary>
@@ -361,6 +382,7 @@ internal sealed class XsltCompiler
             {
                 excluded = [.. excluded];
                 AddPrefixes(excluded, excludedPrefixes, namespaces);
+                CountCopiedNamespaces(excluded.Count);
             }
 
             if (element.GetAttributeValue(XsltNamespace, "extension-element-prefixes") is { } extensionPrefixes)
@@ -369,6 +391,7 @@ internal sealed class XsltCompiler
                 extensions = [.. extensions];
                 AddPrefixes(excluded, extensionPrefixes, namespaces);
                 AddPrefixes(extensions, extensionPrefixes, namespaces);
+                CountCopiedNamespaces(excluded.Count + extensions.Count);
             }
         }
 
@@ -834,7 +857,7 @@ internal sealed class XsltCompiler
             return result;
 
         // The declarations in scope are copied for each element that adds one
-        RunningScript.InterruptCheck?.Invoke();
+        CountCopiedNamespaces(scope.Namespaces.Namespaces.Count);
         var namespaces = new List<(string, string)>();
         foreach (var (namespacePrefix, namespaceUri) in scope.Namespaces.Namespaces)
         {

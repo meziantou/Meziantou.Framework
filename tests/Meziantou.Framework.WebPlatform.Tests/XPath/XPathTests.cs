@@ -1712,6 +1712,28 @@ public sealed class XPathTests
         Assert.Throws<OperationCanceledException>(() => XsltExecution.Transform(stylesheet, source, new Dictionary<XsltQName, object>(), loader: null, documentFunctionEnabled: false, interrupt: static () => throw new OperationCanceledException()));
     }
 
+    // Each element that adds a declaration or an exclusion copies the ones in scope
+    [Theory]
+    [InlineData("<a xmlns:z='urn:z'/>", "")]
+    [InlineData("<xsl:text xmlns:z='urn:z'/>", "")]
+    [InlineData("<a xsl:exclude-result-prefixes='p0'/>", "")]
+    [InlineData("<xsl:text/><a xsl:extension-element-prefixes='p0'/>", "all")]
+    public void Xslt_Limits_StopTheCopiesOfTheNamespaceDeclarations(string element, string excluded)
+    {
+        var result = Transform(namespaceCount: 100, elementCount: 1_000);
+        Assert.Equal(element.Contains("<a", StringComparison.Ordinal) ? 1_000u : 0u, result.DocumentElement!.ChildElementCount);
+        Assert.Equal("OperationError", Assert.Throws<DomException>(() => Transform(namespaceCount: 2_000, elementCount: 3_000)).Name);
+
+        Document Transform(int namespaceCount, int elementCount)
+        {
+            var prefixes = Enumerable.Range(0, namespaceCount).Select(static i => "p" + i.ToString(CultureInfo.InvariantCulture)).ToArray();
+            var attributes = string.Concat(prefixes.Select(static prefix => " xmlns:" + prefix + "='urn:" + prefix + "'")) + (excluded == "all" ? " exclude-result-prefixes='" + string.Join(' ', prefixes) + "'" : "");
+            var processor = new XsltProcessor { Limits = new XsltLimits { Timeout = null } };
+            processor.ImportStylesheet(XmlDocumentParser.ParseDocument(Stylesheet("<xsl:output method='xml'/><xsl:template match='/'><r>" + string.Concat(Enumerable.Repeat(element, elementCount)) + "</r></xsl:template>", attributes)));
+            return processor.TransformToDocument(XmlDocumentParser.ParseDocument("<root/>"));
+        }
+    }
+
     [Fact]
     public void Xslt_SiblingPositionsAndStringFunctions()
     {

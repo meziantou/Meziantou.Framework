@@ -757,6 +757,66 @@ public sealed class FastEnumSourceGeneratorTests
     }
 
     [Theory]
+    [InlineData("global using Second;", null)]
+    [InlineData("global using global::Second;", null)]
+    [InlineData("global using S = Second;", "First")]
+    [InlineData("global using static Second.Helper;", "First")]
+    [InlineData("using Second;", "First")]
+    [InlineData("", "First")]
+    public async Task CodeFixUsesTheGlobalUsingsOfTheOtherFiles(string otherFile, string? expectedNamespace)
+    {
+        var sourceCode = """
+            [assembly: Meziantou.Framework.Annotations.FastEnumAttribute(typeof(Sample.Color), ExtensionMethodNamespace = "First")]
+            [assembly: Meziantou.Framework.Annotations.FastEnumAttribute(typeof(Sample.Color), ExtensionMethodNamespace = "Second")]
+            namespace Sample
+            {
+                public enum Color { Red }
+            }
+
+            namespace Second
+            {
+                public static class Helper { }
+            }
+
+            namespace Usage
+            {
+                public static class C { public static string M() => Sample.Color.Red.ToString(); }
+            }
+            """;
+
+        var result = await ApplyCodeFixAsync(sourceCode, "MFEG0008", otherFile: otherFile);
+        Assert.Empty(result.CompilationErrors);
+        Assert.Contains("Sample.Color.Red.ToStringFast()", result.FixedSource);
+        Assert.Equal(expectedNamespace is not null, result.FixedSource.Contains("using ", StringComparison.Ordinal));
+        if (expectedNamespace is not null)
+        {
+            Assert.StartsWith("using " + expectedNamespace + ";", result.FixedSource);
+        }
+    }
+
+    [Theory]
+    [InlineData("using Extensions;")]
+    [InlineData("using global::Sample.Extensions;")]
+    [InlineData("using Sample . Extensions;")]
+    public async Task CodeFixRecognizesTheImportsThatAreNotWrittenLikeTheNamespace(string usingDirective)
+    {
+        var sourceCode = $$"""
+            [assembly: Meziantou.Framework.Annotations.FastEnumAttribute(typeof(Sample.Color), ExtensionMethodNamespace = "Sample.Extensions")]
+            namespace Sample
+            {
+                {{usingDirective}}
+
+                public enum Color { Red }
+                public static class C { public static string M() => Color.Red.ToString(); }
+            }
+            """;
+
+        var result = await ApplyCodeFixAsync(sourceCode, "MFEG0008");
+        Assert.Empty(result.CompilationErrors);
+        Assert.StartsWith("[assembly:", result.FixedSource);
+    }
+
+    [Theory]
     [InlineData("protected internal enum Color { Blue, Red }")]
     [InlineData("internal enum Color { Blue, Red }")]
     public async Task EnumThatIsNotPublicGeneratesAnInternalClass(string declaration)
@@ -1106,6 +1166,12 @@ public sealed class FastEnumSourceGeneratorTests
     [InlineData("async Task<Color> M(Task<int> index) => Enum.GetValues<Color>()[await index];", "MFEG0005")]
     [InlineData("async Task M(IAsyncEnumerable<int> items) { var values = Enum.GetValues<Color>(); await foreach (var item in items) { Use(values.Length); } }", "MFEG0005")]
     [InlineData("IEnumerable<string> M() { foreach (var name in Enum.GetNames<Color>()) { yield return name; } }", "MFEG0004")]
+    [InlineData("void M() { var values = Enum.GetValues<Color>(); values[0].Clear(); }", "MFEG0005")]
+    [InlineData("void M() { var values = Enum.GetValues<Color>(); (values[0]).Clear(); }", "MFEG0005")]
+    [InlineData("void M() { Enum.GetValues<Color>()[0].Clear(); }", "MFEG0005")]
+    [InlineData("void M() { var values = Enum.GetValues<Color>(); values[0].GenericClear(); }", "MFEG0005")]
+    [InlineData("void M() { var values = Enum.GetValues<Color>(); values[0].BlockClear(); }", "MFEG0005")]
+    [InlineData("int M() { var values = Enum.GetValues<Color>(); return values[0].WritableNumber; }", "MFEG0005")]
     public async Task CodeFixIsNotOfferedWhenASpanCannotReplaceTheArray(string member, string diagnosticId)
     {
         Assert.False(await IsCodeFixOfferedAsync(CreateCodeFixMemberSource("static void Use(int value) { } static " + member), diagnosticId));
@@ -1121,6 +1187,7 @@ public sealed class FastEnumSourceGeneratorTests
     [InlineData("async Task M() { await Task.Yield(); Local(); static void Local() { foreach (var name in Enum.GetNames<Color>()) { } } }", "MFEG0004")]
     [InlineData("void M() { ReadOnlySpan<string> names = Enum.GetNames<Color>(); }", "MFEG0004")]
     [InlineData("readonly int s_length = Enum.GetNames<Color>()[0].Length;", "MFEG0004")]
+    [InlineData("int M() { var values = Enum.GetValues<Color>(); return values[0].ByValue() + values[0].ByIn() + values[0].ByRefReadOnly() + values[0].Number + values[0].CompareTo(Color.Red); }", "MFEG0005")]
     public async Task CodeFixOfSpanResultsCompiles(string member, string diagnosticId)
     {
         var result = await ApplyCodeFixAsync(CreateCodeFixMemberSource("static void Use(int value) { } static " + member), diagnosticId);
@@ -1199,6 +1266,26 @@ public sealed class FastEnumSourceGeneratorTests
                 {
                     Blue,
                     Red,
+                }
+
+                public static class ColorExtensions
+                {
+                    public static void Clear(this ref Color value) => value = default;
+                    public static void GenericClear<T>(this ref T value) where T : struct => value = default;
+                    public static int ByValue(this Color value) => (int)value;
+                    public static int ByIn(this in Color value) => (int)value;
+                    public static int ByRefReadOnly(this ref readonly Color value) => (int)value;
+
+                    extension(ref Color value)
+                    {
+                        public void BlockClear() => value = default;
+                        public int WritableNumber => (int)value;
+                    }
+
+                    extension(in Color value)
+                    {
+                        public int Number => (int)value;
+                    }
                 }
 
                 public static class TestClass
@@ -1618,11 +1705,16 @@ public sealed class FastEnumSourceGeneratorTests
         return codeActions;
     }
 
-    private static async Task<CodeFixResult> ApplyCodeFixAsync(string sourceCode, string diagnosticId, LanguageVersion languageVersion = LanguageVersion.Preview)
+    private static async Task<CodeFixResult> ApplyCodeFixAsync(string sourceCode, string diagnosticId, LanguageVersion languageVersion = LanguageVersion.Preview, string? otherFile = null)
     {
         var (solution, projectId, documentId, workspace) = await CreateWorkspaceWithGeneratedCodeAsync(sourceCode, languageVersion);
         using (workspace)
         {
+            if (otherFile is not null)
+            {
+                solution = solution.AddDocument(DocumentId.CreateNewId(projectId), "Other.cs", SourceText.From(otherFile, Encoding.UTF8));
+            }
+
             var codeActions = await GetCodeActionsAsync(solution, projectId, documentId, diagnosticId);
             var codeAction = Assert.Single(codeActions);
             var operation = Assert.Single((await codeAction.GetOperationsAsync(CancellationToken.None)).OfType<ApplyChangesOperation>());

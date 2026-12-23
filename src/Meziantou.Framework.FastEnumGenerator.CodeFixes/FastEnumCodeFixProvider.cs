@@ -23,6 +23,8 @@ public sealed class FastEnumCodeFixProvider : CodeFixProvider
 
     private static readonly ImmutableArray<string> SupportedDiagnosticIds = [UseFastEnumParseDiagnosticId, UseFastEnumTryParseDiagnosticId, UseFastEnumGetNamesDiagnosticId, UseFastEnumGetValuesDiagnosticId, UseFastEnumGetNameDiagnosticId, UseFastEnumIsDefinedDiagnosticId, UseFastEnumToStringFastDiagnosticId];
 
+    private static readonly SymbolDisplayFormat NamespaceNameFormat = new(typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces);
+
     public override ImmutableArray<string> FixableDiagnosticIds => SupportedDiagnosticIds;
 
     public override FixAllProvider GetFixAllProvider()
@@ -88,7 +90,10 @@ public sealed class FastEnumCodeFixProvider : CodeFixProvider
 
         // The generated members live in the enum's namespace, or in ExtensionMethodNamespace when set.
         // Without the import the rewritten call does not resolve.
-        return document.WithSyntaxRoot(AddUsingDirectiveIfMissing(newRoot, invocationSyntax, generatedNamespaces));
+        if (IsAnyNamespaceInScope(semanticModel, invocationSyntax.SpanStart, generatedNamespaces, cancellationToken))
+            return document.WithSyntaxRoot(newRoot);
+
+        return document.WithSyntaxRoot(AddUsingDirective(newRoot, generatedNamespaces));
     }
 
     /// <summary>Gets the comments inside the node, without the ones before and after it, which belong to the code around it.</summary>
@@ -148,13 +153,9 @@ public sealed class FastEnumCodeFixProvider : CodeFixProvider
         return endOfLine.IsKind(SyntaxKind.EndOfLineTrivia) ? EndOfLine(endOfLine.ToString()) : ElasticCarriageReturnLineFeed;
     }
 
-    private static SyntaxNode AddUsingDirectiveIfMissing(SyntaxNode root, SyntaxNode originalNode, List<string?> namespaceNames)
+    private static SyntaxNode AddUsingDirective(SyntaxNode root, List<string?> namespaceNames)
     {
         if (root is not CompilationUnitSyntax compilationUnit || namespaceNames is not [{ } namespaceName, ..])
-            return root;
-
-        // The enum can be registered in several namespaces, and one is enough
-        if (namespaceNames.Any(name => name is null || IsNamespaceInScope(compilationUnit, originalNode, name)))
             return root;
 
         if (compilationUnit.Usings.Count > 0 || compilationUnit.Externs.Count > 0)
@@ -250,48 +251,33 @@ public sealed class FastEnumCodeFixProvider : CodeFixProvider
         return trivia.Kind() is SyntaxKind.DefineDirectiveTrivia or SyntaxKind.UndefDirectiveTrivia or SyntaxKind.ShebangDirectiveTrivia or SyntaxKind.IgnoredDirectiveTrivia;
     }
 
-    private static bool IsNamespaceInScope(CompilationUnitSyntax compilationUnit, SyntaxNode originalNode, string namespaceName)
+    /// <summary>
+    /// Determines whether the code at the position already sees one of the namespaces. The enum can be registered in
+    /// several namespaces: one is enough, and importing another one would make the calls ambiguous.
+    /// </summary>
+    private static bool IsAnyNamespaceInScope(SemanticModel semanticModel, int position, List<string?> namespaceNames, CancellationToken cancellationToken)
     {
-        foreach (var usingDirective in compilationUnit.Usings)
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var namespaceName in namespaceNames)
         {
-            if (usingDirective is { Alias: null, StaticKeyword.RawKind: 0, Name: { } name } && string.Equals(name.ToString(), namespaceName, StringComparison.Ordinal))
+            // The global namespace
+            if (namespaceName is null)
+                return true;
+
+            // The keywords are escaped
+            names.Add(string.Concat(namespaceName.Where(static c => c is not '@')));
+        }
+
+        for (var current = semanticModel.GetEnclosingSymbol(position, cancellationToken)?.ContainingNamespace; current is { IsGlobalNamespace: false }; current = current.ContainingNamespace)
+        {
+            if (names.Contains(current.ToDisplayString(NamespaceNameFormat)))
                 return true;
         }
 
-        // A call site inside the target namespace (or a nested one) already sees the generated class.
-        for (var node = originalNode; node is not null; node = node.Parent)
-        {
-            var declaredName = node switch
-            {
-                NamespaceDeclarationSyntax namespaceDeclaration => namespaceDeclaration.Name.ToString(),
-                FileScopedNamespaceDeclarationSyntax fileScopedNamespace => fileScopedNamespace.Name.ToString(),
-                _ => null,
-            };
-
-            if (declaredName is null)
-                continue;
-
-            if (string.Equals(declaredName, namespaceName, StringComparison.Ordinal))
-                return true;
-
-            foreach (var usingDirective in GetUsings(node))
-            {
-                if (usingDirective is { Alias: null, StaticKeyword.RawKind: 0, Name: { } name } && string.Equals(name.ToString(), namespaceName, StringComparison.Ordinal))
-                    return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static SyntaxList<UsingDirectiveSyntax> GetUsings(SyntaxNode node)
-    {
-        return node switch
-        {
-            NamespaceDeclarationSyntax namespaceDeclaration => namespaceDeclaration.Usings,
-            FileScopedNamespaceDeclarationSyntax fileScopedNamespace => fileScopedNamespace.Usings,
-            _ => default,
-        };
+        // The scopes include the global using directives of the other files
+        return semanticModel.GetImportScopes(position, cancellationToken)
+            .SelectMany(static scope => scope.Imports)
+            .Any(import => import.NamespaceOrType is INamespaceSymbol importedNamespace && names.Contains(importedNamespace.ToDisplayString(NamespaceNameFormat)));
     }
 
     private static bool TryCreateReplacementInvocation(IInvocationOperation invocationOperation, InvocationExpressionSyntax invocationSyntax, out InvocationExpressionSyntax replacement, out List<string?> generatedNamespaces)
@@ -553,8 +539,16 @@ public sealed class FastEnumCodeFixProvider : CodeFixProvider
             ArgumentSyntax argument => argument.RefKindKeyword.IsKind(SyntaxKind.None),
             RefExpressionSyntax => false,
             ForEachVariableStatementSyntax forEach => forEach.Variable != node,
+            MemberAccessExpressionSyntax memberAccess => !HasWritableReceiver(elementReference.SemanticModel?.GetSymbolInfo(memberAccess).Symbol),
             _ => true,
         };
+    }
+
+    /// <summary>Determines whether the symbol is an extension member that takes its receiver by writable reference: <c>this ref T</c> or <c>extension(ref T)</c>.</summary>
+    private static bool HasWritableReceiver(ISymbol? symbol)
+    {
+        var receiver = symbol is IMethodSymbol { ReducedFrom: { } extensionMethod } ? extensionMethod.Parameters[0] : symbol?.ContainingType?.ExtensionParameter;
+        return receiver is { RefKind: RefKind.Ref };
     }
 
     private static SyntaxNode GetEnclosingFunction(SyntaxNode node)

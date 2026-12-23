@@ -7,7 +7,7 @@ description: Which NTP replies the client accepts, Kiss-o'-Death refusals, and w
 
 The socket of the client is connected to the server, so the operating system drops datagrams from any other address. With [ValidateResponse](cref:Meziantou.Framework.Ntp.NtpClientOptions.ValidateResponse) set to `true`, the default, the client also requires that a reply:
 
-- echoes the transmit timestamp of the request in its originate timestamp, byte for byte (RFC 5905 TEST2), which ties the reply to this request;
+- echoes the transmit timestamp of the request in its originate timestamp, byte for byte (RFC 5905 TEST2), which ties the reply to this request. The client sends a random value instead of the time, so the reply cannot be guessed and the request does not disclose the clock of the machine;
 - has version 3 or 4, and the server mode;
 - has a stratum from 1 to 15: 0 is a [Kiss-o'-Death packet](#kiss-o-death-replies), 16 is a server that is not synchronized, and the values above are reserved (RFC 5905 section 7.3);
 - does not report an alarm condition (`LeapIndicator.AlarmCondition`), which means the clock of the server is not synchronized.

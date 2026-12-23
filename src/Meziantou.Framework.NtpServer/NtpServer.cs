@@ -89,7 +89,7 @@ public sealed class NtpServer : IDisposable
     public Task Completion => _listenTask ?? throw new InvalidOperationException($"The server has not been started; call {nameof(StartAsync)} first.");
 
     /// <summary>Starts the NTP server and begins listening for client requests.</summary>
-    /// <param name="cancellationToken">A cancellation token that stops the server when cancelled.</param>
+    /// <param name="cancellationToken">A cancellation token that stops the server and releases its port when cancelled.</param>
     /// <returns>A task that completes when the server has started listening.</returns>
     /// <exception cref="InvalidOperationException">The server has already been started.</exception>
     public Task StartAsync(CancellationToken cancellationToken = default)
@@ -107,7 +107,7 @@ public sealed class NtpServer : IDisposable
             _udpClient = udpClient;
             Port = ((IPEndPoint)udpClient.Client.LocalEndPoint!).Port;
 
-            _listenTask = ListenAsync(udpClient.Client, _cts.Token);
+            _listenTask = RunAsync(udpClient, _cts.Token);
         }
 
         return Task.CompletedTask;
@@ -129,8 +129,27 @@ public sealed class NtpServer : IDisposable
         _cts?.Dispose();
     }
 
+    private async Task RunAsync(UdpClient udpClient, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await ListenAsync(udpClient.Client, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            // Nothing reads the socket anymore. Release the port even when the server is not disposed, before Completion completes.
+            udpClient.Dispose();
+        }
+    }
+
     private async Task ListenAsync(Socket socket, CancellationToken cancellationToken)
     {
+        // On a wildcard address, the operating system would choose the source address of the replies, so read the address each
+        // query was sent to. It costs a few allocations per query, that a server bound to an address does not need.
+        var anyAddress = socket.AddressFamily is AddressFamily.InterNetworkV6 ? IPAddress.IPv6Any : IPAddress.Any;
+        var isWildcard = DatagramSender.IsSupported && _options.BindAddress.Equals(anyAddress);
+        var anyEndPoint = new IPEndPoint(anyAddress, port: 0);
+
         // The datagrams are processed one at a time, so the loop reuses the same buffers for all of them
         var requestBuffer = new byte[MaxDatagramSize];
         var responseBuffer = new byte[MaxResponseSize];
@@ -140,11 +159,22 @@ public sealed class NtpServer : IDisposable
         while (!cancellationToken.IsCancellationRequested)
         {
             int requestLength;
+            IPPacketInformation packetInformation = default;
             try
             {
-                // A receive sets the size to the one of the address it got, and rejects an address that is too small
-                remoteAddress.Size = remoteAddress.Buffer.Length;
-                requestLength = await socket.ReceiveFromAsync(requestBuffer, SocketFlags.None, remoteAddress, cancellationToken).ConfigureAwait(false);
+                if (isWildcard)
+                {
+                    var result = await socket.ReceiveMessageFromAsync(requestBuffer, SocketFlags.None, anyEndPoint, cancellationToken).ConfigureAwait(false);
+                    requestLength = result.ReceivedBytes;
+                    remoteAddress = result.RemoteEndPoint.Serialize();
+                    packetInformation = result.PacketInformation;
+                }
+                else
+                {
+                    // A receive sets the size to the one of the address it got, and rejects an address that is too small
+                    remoteAddress.Size = remoteAddress.Buffer.Length;
+                    requestLength = await socket.ReceiveFromAsync(requestBuffer, SocketFlags.None, remoteAddress, cancellationToken).ConfigureAwait(false);
+                }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -180,11 +210,11 @@ public sealed class NtpServer : IDisposable
             }
 
             consecutiveErrors = 0;
-            ProcessRequest(socket, requestBuffer.AsSpan(0, requestLength), remoteAddress, responseBuffer);
+            ProcessRequest(socket, requestBuffer.AsSpan(0, requestLength), remoteAddress, packetInformation, responseBuffer);
         }
     }
 
-    private void ProcessRequest(Socket socket, ReadOnlySpan<byte> requestData, SocketAddress remoteAddress, Span<byte> responseBuffer)
+    private void ProcessRequest(Socket socket, ReadOnlySpan<byte> requestData, SocketAddress remoteAddress, IPPacketInformation packetInformation, Span<byte> responseBuffer)
     {
         using var activity = NtpServerTelemetry.ActivitySource.StartActivity("ntp.server.request");
         activity?.SetTag("ntp.client.address", GetIPAddress(remoteAddress).ToString());
@@ -195,7 +225,12 @@ public sealed class NtpServer : IDisposable
             if (responseLength is 0)
                 return;
 
-            socket.SendTo(responseBuffer[..responseLength], SocketFlags.None, remoteAddress);
+            // A query sent to a broadcast or multicast address cannot be answered from it: let the operating system choose
+            var response = responseBuffer[..responseLength];
+            if (!DatagramSender.TrySend(socket, response, remoteAddress, packetInformation.Address, packetInformation.Interface))
+            {
+                socket.SendTo(response, SocketFlags.None, remoteAddress);
+            }
         }
         catch (Exception ex)
         {

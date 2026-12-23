@@ -7,6 +7,7 @@ An NTP server that responds to NTP time queries. Supports NTPv3 and NTPv4.
 - **NTPv3 and NTPv4**: Mirrors the version sent by the client
 - **Configurable time source**: Use `TimeProvider` for testability
 - **Configurable binding**: Serve every interface, or just the local machine
+- **Several addresses**: Answers from the address the query was sent to
 - **Rate limiting**: Per-source limiting with `RATE` Kiss-o'-Death replies, enabled by default
 - **Symmetric key authentication**: AES-128-CMAC (RFC 8573), SHA-1 and MD5 MACs (RFC 5905)
 - **Auto-assigned port**: Use port 0 for testing to get an auto-assigned port

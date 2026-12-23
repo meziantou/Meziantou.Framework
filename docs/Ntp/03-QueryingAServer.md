@@ -31,11 +31,14 @@ The offset is computed from the four timestamps of the exchange, as NTP defines 
 
 To get the time of the server from the local clock, add the offset: `DateTimeOffset.UtcNow + response.ClockOffset`.
 
+The offset is the one of the local clock when the reply arrives, even when the clock is set during the query. When the clock is set forward, or the machine is suspended, before the reply arrives, the client discards this reply and sends a new request.
+
 ## The response
 
 | Property | Contains |
 | --- | --- |
 | [ClockOffset](cref:Meziantou.Framework.Ntp.NtpResponse.ClockOffset), [RoundTripDelay](cref:Meziantou.Framework.Ntp.NtpResponse.RoundTripDelay) | Computed from the timestamps |
+| [EndPoint](cref:Meziantou.Framework.Ntp.NtpResponse.EndPoint) | The address and the port of the server that answered |
 | [OriginateTimestamp](cref:Meziantou.Framework.Ntp.NtpResponse.OriginateTimestamp) | When the client sent the request, by the local clock |
 | [ReceiveTimestamp](cref:Meziantou.Framework.Ntp.NtpResponse.ReceiveTimestamp), [TransmitTimestamp](cref:Meziantou.Framework.Ntp.NtpResponse.TransmitTimestamp) | When the server received the request and sent the reply, by its clock |
 | [DestinationTimestamp](cref:Meziantou.Framework.Ntp.NtpResponse.DestinationTimestamp) | When the client received the reply, by the local clock |
@@ -80,7 +83,7 @@ Assert.Equal(NtpVersion.V3, response.Version);
 
 ## Host names with several addresses
 
-A host name is resolved at each [QueryAsync](cref:Meziantou.Framework.Ntp.NtpClient.QueryAsync) call. The client queries its addresses in order, and returns the first valid reply. [Timeout](cref:Meziantou.Framework.Ntp.NtpClientOptions.Timeout) applies to each address, so a name with several addresses that do not answer can take [Timeout](cref:Meziantou.Framework.Ntp.NtpClientOptions.Timeout) times the number of addresses: pass a `CancellationToken` to bound the whole call, as above.
+A host name is resolved at each [QueryAsync](cref:Meziantou.Framework.Ntp.NtpClient.QueryAsync) call. The client queries its addresses in order, and returns the first valid reply: [EndPoint](cref:Meziantou.Framework.Ntp.NtpResponse.EndPoint) tells which address gave it. [Timeout](cref:Meziantou.Framework.Ntp.NtpClientOptions.Timeout) applies to each address, so a name with several addresses that do not answer can take [Timeout](cref:Meziantou.Framework.Ntp.NtpClientOptions.Timeout) times the number of addresses: pass a `CancellationToken` to bound the whole call, as above.
 
 ## Errors
 

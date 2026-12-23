@@ -9,7 +9,7 @@ By default, two chunks are equal when they are the same string. These options of
 | --- | --- |
 | [IgnoreCase](cref:Meziantou.Framework.TextDiffOptions.IgnoreCase) | They differ only in casing. |
 | [IgnoreWhitespace](cref:Meziantou.Framework.TextDiffOptions.IgnoreWhitespace) | They differ only in the whitespace at their start or their end. |
-| [IgnoreEndOfLine](cref:Meziantou.Framework.TextDiffOptions.IgnoreEndOfLine) | They differ only in their line terminators (`\r\n`, `\r` or `\n`). |
+| [IgnoreEndOfLine](cref:Meziantou.Framework.TextDiffOptions.IgnoreEndOfLine) | They differ only in their line terminators (`\r\n`, `\r`, `\n`, `\u0085`, `\u2028` or `\u2029`). |
 | [CompareOptions](cref:Meziantou.Framework.TextDiffOptions.CompareOptions) and [Culture](cref:Meziantou.Framework.TextDiffOptions.Culture) | They are equal under the rules of a culture, such as without their accents. |
 
 The options combine, and they apply to [hierarchical diffs](06-HierarchicalDiffs.md) too. They change what compares equal, not the text of the entries: an [Equal](cref:Meziantou.Framework.TextDiffOperation.Equal) entry keeps the chunk of each text in [OldText](cref:Meziantou.Framework.TextDiffEntry.OldText) and [NewText](cref:Meziantou.Framework.TextDiffEntry.NewText), so you can still show or [rebuild](03-ReadingTheResult.md#rebuild-either-text) the exact texts.
@@ -53,7 +53,7 @@ Assert.False(result.HasDifferences);
 
 ## Line terminators
 
-[IgnoreEndOfLine](cref:Meziantou.Framework.TextDiffOptions.IgnoreEndOfLine) replaces every line terminator with `\n` before the texts are split into chunks. A file saved with Windows line terminators then compares equal to the same file saved with Unix ones:
+[IgnoreEndOfLine](cref:Meziantou.Framework.TextDiffOptions.IgnoreEndOfLine) replaces every line terminator with `\n` before the texts are split into chunks: `\r\n`, `\r`, `\u0085` (next line), `\u2028` (line separator) and `\u2029` (paragraph separator), the ones [TextChunker.Lines](cref:Meziantou.Framework.TextChunker.Lines) splits on. The other characters are kept, such as the form feed (`\f`) that some source files use as a page separator. A file saved with Windows line terminators then compares equal to the same file saved with Unix ones:
 
 <!-- ref:../../tests/Meziantou.Framework.TextDiff.Tests/TextDiffTests.cs;region=TextDiff_IgnoreEndOfLine;format=md-fenced-code-block;dedent=true -->
 ```csharp

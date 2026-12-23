@@ -149,7 +149,7 @@ namespace Meziantou.Framework
 
     public static class UnifiedDiff
     {
-        public static string Apply(string text, string patch) => throw null;
+        public static string Apply(string text, string patch, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public static Meziantou.Framework.UnifiedDiffFile Create(string oldText, string newText, Meziantou.Framework.UnifiedDiffOptions? options = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public static System.Collections.Generic.IReadOnlyList<Meziantou.Framework.UnifiedDiffFile> Parse(string patch) => throw null;
     }
@@ -168,7 +168,7 @@ namespace Meziantou.Framework
         public string NewFileName { get => throw null; }
         public string OldFileName { get => throw null; }
         internal UnifiedDiffFile() { }
-        public string Apply(string text) => throw null;
+        public string Apply(string text, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public override string ToString() => throw null;
     }
 

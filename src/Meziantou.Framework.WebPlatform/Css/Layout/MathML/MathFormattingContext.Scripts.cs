@@ -331,7 +331,7 @@ internal sealed partial class MathFormattingContext
 
         foreach (var i in toStretch)
         {
-            children[i] = Measure(context, box, boxes[i], MathStretchConstraint.Inline(target), mode);
+            children[i] = Measure(context, box, boxes[i], MathStretchConstraint.Inline(target), mode, previousUse: children[i].LayoutUse);
         }
     }
 
@@ -362,7 +362,7 @@ internal sealed partial class MathFormattingContext
             constraint = MathStretchConstraint.Inline(target);
         }
 
-        over = Measure(context, box, over.Box, constraint, mode, flattensAccent: true);
+        over = Measure(context, box, over.Box, constraint, mode, flattensAccent: true, previousUse: over.LayoutUse);
     }
 
     /// <summary>Places the base, the underscript and the overscript (the scripts are -1 when absent).</summary>

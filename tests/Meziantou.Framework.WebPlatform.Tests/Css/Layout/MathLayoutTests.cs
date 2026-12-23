@@ -467,6 +467,52 @@ public sealed class MathLayoutTests : IDisposable
         }
     }
 
+    // The children of a row, the operands of the scripts and the cells are laid out again once their target size is known: with
+    // twice the layouts at each level, 12 more levels would multiply the allocations by 4096. The printed documents and the ones with
+    // scroll markers do not keep the layouts of a pass for the next ones
+    [Theory]
+    [InlineData("screen", "<mfrac><mo>(</mo><mrow>")]
+    [InlineData("print", "<mfrac><mo>(</mo><mrow>")]
+    [InlineData("scroll-markers", "<mfrac><mo>(</mo><mrow>")]
+    [InlineData("screen", "<msub><mo>(</mo><mrow>")]
+    [InlineData("print", "<msub><mo>(</mo><mrow>")]
+    [InlineData("print", "<msup><mo>(</mo><mrow>")]
+    [InlineData("print", "<munder><mo>(</mo><mrow>")]
+    [InlineData("print", "<mmultiscripts><mo>(</mo><mrow>")]
+    [InlineData("print", "<mrow><mo>(</mo><mrow>")]
+    [InlineData("screen", "<mtable><mtr><mtd style='padding: 0'>")]
+    [InlineData("print", "<mtable><mtr><mtd style='padding: 0'>")]
+    [InlineData("print", "<mtable><mtr><mtd><mo>(</mo></mtd><mtd>")]
+    public void NestedElements_AreLaidOutInPolynomialTime(string mode, string level)
+    {
+        Measure(4);
+        var allocated = Measure(12);
+        var allocatedDeeper = Measure(24);
+        Assert.True(allocatedDeeper < allocated * 24, $"Allocated {allocated} bytes for 12 levels and {allocatedDeeper} bytes for 24 levels");
+
+        // (work that allocates nothing must not be exponential either: this layout would not end)
+        Measure(40);
+
+        long Measure(int depth)
+        {
+            var html = "<!DOCTYPE html><math><mrow>" + string.Concat(Enumerable.Repeat(level, depth)) + "<mi>x</mi>";
+            var document = Parse(mode == "scroll-markers" ? "<style>#s { overflow: auto; height: 10px; scroll-marker-group: after } #s div::scroll-marker { content: '' }</style><div id=s><div>x</div></div>" + html : html);
+            document.GetStyleEngine();
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            if (mode == "print")
+            {
+                using var session = document.BeginPrint(new PrintOptions());
+                Assert.Single(session.GetPages());
+            }
+            else
+            {
+                document.GetLayoutEngine().EnsureLayout();
+            }
+
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
     [Fact]
     public void StackingContext_OfTheOutermostElement()
     {

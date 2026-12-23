@@ -127,7 +127,7 @@ internal sealed partial class MathFormattingContext
         var target = MathStretchConstraint.Block(ascent, descent);
         foreach (var i in toStretch)
         {
-            children[i] = Measure(context, box, boxes[i], target, mode);
+            children[i] = Measure(context, box, boxes[i], target, mode, previousUse: children[i].LayoutUse);
         }
     }
 

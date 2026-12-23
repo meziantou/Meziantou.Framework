@@ -522,7 +522,9 @@ intrinsic block sizes (`IntrinsicSizesCache`, `IntrinsicBlockSizeCache`) are kep
   fragments replace the ones of the pass. A layout without the cache reaches the limits of the number of layouts of nested
   containers (`LayoutContext.ReachedRelayoutLimit`: the line clamps, the scrollbars, the anchor fallbacks, the allowed wraps)
   in documents where the layout with the cache does not, and is not a reference then: the document is compared to a layout
-  that uses the cache but no result of a previous pass, the first layout of a new document. `WEBPLATFORM_DISABLE_LAYOUT_CACHE=1` disables the cache. `LayoutEngine.LayoutCacheHitCount` counts the results used (tests).
+  that uses the cache but no result of a previous pass, the first layout of a new document. `WEBPLATFORM_DISABLE_LAYOUT_CACHE=1` disables the cache. `LayoutEngine.LayoutCacheHitCount` counts the results used, and
+  `LayoutEngine.BoxLayoutCount` the boxes laid out (tests: the number of boxes laid out by a change does not depend on the
+  size of the document).
 - **Algorithms.** The cache is outside of the formatting contexts: a new input of a layout algorithm must be in the
   constraint space (or make the layout not kept with `PreventLayoutCaching`), and a new change of the state of the block
   formatting context must be recorded as an operation.
@@ -722,12 +724,15 @@ the box of `box-sizing` (`<ratio>`), so the paddings and borders outside of that
   such a box are the size given by the ratio, not the block size of its contents (`min-height: min-content` does not make it
   grow, [csswg-drafts#5032](https://github.com/w3c/csswg-drafts/issues/5032)).
 - A definite block size limited by an intrinsic size keyword of the minimum or maximum block size (`height: 200px;
-  max-height: max-content`) is only known once the contents are laid out: the box is laid out first in the specified size,
-  apart from the block formatting context of its parent (`ConstraintSpace.MeasuresAutomaticBlockSize`: its children resolve
-  their percentages and break their lines in it, the line of a single-line flex container and its stretched items keep the
-  cross size of the items), which gives its automatic block size, then its contents are laid out in the limited size (the
-  lines of a flex container are not stretched to the specified size,
-  [csswg-drafts#12123](https://github.com/w3c/csswg-drafts/issues/12123)).
+  max-height: max-content`) is only known once the contents are laid out. As in Blink, the percentages of the children resolve
+  against the size that these keywords do not limit (`ContentArea.LimitedPercentageBlockSize`). The contents of a block
+  container do not depend on its block size otherwise: they are laid out once, then the used block size is limited. The other
+  boxes (flex, grid, multi-column and line-clamp containers, size containers) are laid out first in the specified size,
+  apart from the block formatting context of their parent (`ConstraintSpace.MeasuresAutomaticBlockSize`: the children break
+  their lines in it, the line of a single-line flex container and its stretched items keep the cross size of the items), which
+  gives their automatic block size, then their contents are laid out in the limited size (the lines of a flex container are not
+  stretched to the specified size, [csswg-drafts#12123](https://github.com/w3c/csswg-drafts/issues/12123)). The measures of
+  the boxes nested in a measured one are limited in a pass (`LayoutContext.TryMeasureAutomaticBlockSize`).
 - The intrinsic block sizes of a replaced element with an aspect ratio are its used inline size transferred through the
   ratio (`width: 100px; height: 1000px; max-height: min-content` on a square image is 100px tall,
   [csswg-drafts#3973](https://github.com/w3c/csswg-drafts/issues/3973)). When the block size is the ratio-determining one

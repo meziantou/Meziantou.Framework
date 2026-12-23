@@ -163,8 +163,15 @@ internal readonly record struct ContentArea(WritingDirection WritingDirection, L
     /// </summary>
     public double? AnonymousPercentageBlockSize { get; init; }
 
+    /// <summary>
+    /// The basis of the percentage block sizes of the children when it is not <see cref="BlockSize"/>: the definite block size
+    /// of the content box before an intrinsic size keyword of its minimum or maximum block size limits it (as in Blink, the
+    /// automatic block size that the keyword resolves to depends on these percentages), else null.
+    /// </summary>
+    public double? LimitedPercentageBlockSize { get; init; }
+
     /// <summary>The block size of the content box when it is definite for the percentages of the children, else null.</summary>
-    public double? PercentageBlockSize => IsBlockSizeIndefinite ? null : BlockSize ?? AnonymousPercentageBlockSize;
+    public double? PercentageBlockSize => IsBlockSizeIndefinite ? null : LimitedPercentageBlockSize ?? BlockSize ?? AnonymousPercentageBlockSize;
 
     /// <summary>Whether the last baseline of the contents is the baseline of an inline-block (see <see cref="ConstraintSpace.UsesInlineBlockBaseline"/>).</summary>
     public bool UsesInlineBlockBaseline { get; init; }
@@ -496,6 +503,14 @@ internal abstract class FormattingContext
             : null;
 
     /// <summary>
+    /// Returns whether the layout of the contents of a box only depends on its definite block size through the percentages of the
+    /// children: a block container that does not clamp its lines. The other boxes size their contents to it (the flex lines, the
+    /// grid tracks, the columns), and the size of a size container (<c>container-type: size</c>) is needed before its contents.
+    /// </summary>
+    private bool LaysOutContentsOnceInLimitedBlockSize(ContainerBox box)
+        => this is BlockFormattingContext or InlineFormattingContext && !LineClamp.IsLineClampContainer(box) && !IntrinsicSizing.HasSizeContainment(box, inlineAxis: false);
+
+    /// <summary>
     /// Returns the space added to (or removed from, when negative) the outer block size of a box to round it to a multiple of the
     /// step unit (https://drafts.csswg.org/css-rhythm/#block-step-round). As the WPT tests of WebKit's implementation expect
     /// (css/css-rhythm/zero-outer-size-rounded-up-to-block-step-size.html), the multiple is at least the step unit: an empty box
@@ -699,20 +714,34 @@ internal abstract class FormattingContext
         }
 
         var preferredBlockBorderBoxSize = specifiedBlockSize;
+        double? percentageBlockSize = null;
         if (specifiedBlockSize is not null && fixedBlockSize is null)
         {
             // An intrinsic size keyword of the minimum or maximum block size is the automatic block size of the box
             // (https://drafts.csswg.org/css-sizing-3/#valdef-width-min-content): a definite block size that it limits is only known once
-            // the contents are laid out. The box is laid out first in the specified size (its children resolve their percentages and
-            // break their lines in it), which gives its automatic block size, then its contents are laid out in the limited size: the
+            // the contents are laid out. As in Blink, the percentages of the children resolve against the size that these keywords do
+            // not limit. The contents of a block container do not depend on its block size otherwise: they are laid out once, then the
+            // used block size is limited (see ComputeBlockSize). The other boxes are laid out first in the specified size (their children
+            // break their lines in it), which gives their automatic block size, then their contents are laid out in the limited size: the
             // lines of a flex container are not stretched to the specified size (https://github.com/w3c/csswg-drafts/issues/12123; WPT
             // css/css-flexbox/flex-container-max-content-002.tentative.html)
             if (box.Kind != ContainerBoxKind.Replaced && !isOrthogonal && blockSizing.ContentSize is null && !space.MeasuresIntrinsicBlockSize
-                && (boxModel.GetMinSize(blockIsHorizontal).IsIntrinsic || boxModel.GetMaxSize(blockIsHorizontal).IsIntrinsic))
+                && (boxModel.GetMinSize(blockIsHorizontal).IsIntrinsic || boxModel.GetMaxSize(blockIsHorizontal).IsIntrinsic)
+                && (aspectRatio is not null || !LaysOutContentsOnceInLimitedBlockSize(box)))
             {
-                // (measured apart from the block formatting context of the parent: its floats and its margins are not changed)
-                var measure = context.LayoutBox(box, space with { FixedBlockSize = specifiedBlockSize.Value, BlockFormattingContext = null, MeasuresAutomaticBlockSize = true });
-                blockSizing = blockSizing with { ContentSize = measure.IntrinsicBlockSize };
+                var unlimitedBlockSize = blockSizing.Clamp(specifiedBlockSize.Value);
+
+                // (measured apart from the block formatting context of the parent: its floats and its margins are not changed. When too many
+                // nested boxes were measured, the contents are laid out in the specified size, and only the used block size is limited)
+                if (context.TryMeasureAutomaticBlockSize(box, space with { FixedBlockSize = unlimitedBlockSize, BlockFormattingContext = null, MeasuresAutomaticBlockSize = true }) is { } automaticBlockSize)
+                {
+                    blockSizing = blockSizing with { ContentSize = automaticBlockSize };
+                }
+
+                if (Kind == FormattingContextKind.Flex)
+                {
+                    percentageBlockSize = unlimitedBlockSize;
+                }
             }
 
             specifiedBlockSize = blockSizing.Clamp(specifiedBlockSize.Value);
@@ -922,6 +951,7 @@ internal abstract class FormattingContext
             IsBlockSizeImposed = fixedBlockSize is not null && preferredBlockSize.IsAuto && !isOrthogonal,
             InlineSizeDependsOnContents = inlineDependsOnContents,
             BlockSizeGrowsToContents = blockIsRatioDependent && UsesAspectRatioAutomaticMinimum(box, layout, blockIsHorizontal),
+            LimitedPercentageBlockSize = percentageBlockSize is { } unlimited ? Math.Max(0, unlimited - edges.BlockSum()) : null,
             AnonymousPercentageBlockSize = contentBlockSize is null && !isOrthogonal && box is { Kind: ContainerBoxKind.Anonymous, IsInlineBox: false, Display.Internal: DisplayInternal.None } ? space.PercentageBlockSize : null,
             // The baseline of an inline-block whose baseline-source is auto: its last baseline, computed as CSS 2 defines it
             UsesInlineBlockBaseline = box.IsAtomicInline ? box.Display.Inside == DisplayInside.FlowRoot && layout.VerticalAlign.BaselineSource == BaselineSource.Auto : space.UsesInlineBlockBaseline,

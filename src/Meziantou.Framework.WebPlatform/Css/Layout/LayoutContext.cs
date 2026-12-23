@@ -470,6 +470,7 @@ internal sealed class LayoutContext
         if (!StackGuard.HasSufficientStack)
             return LayoutBoxOnNewStack(box, space);
 
+        Engine.BoxLayoutCount++;
         var cacheState = LayoutResultCache.BeginLayout(this, box, space);
         var stateBeforeBox = space.BlockFormattingContext?.Save();
         var fragment = FormattingContext.For(box).Layout(this, box, space);
@@ -559,6 +560,45 @@ internal sealed class LayoutContext
         cache.StripLayout = StripLayoutCount;
         cache.InitialContainingBlockSize = InitialContainingBlockSize;
         return measure;
+    }
+
+    /// <summary>
+    /// The number of measures of the automatic block size of a box nested in another one measured for the same reason, in a layout
+    /// pass (see <see cref="TryMeasureAutomaticBlockSize"/>).
+    /// </summary>
+    private const int MaxNestedAutomaticBlockSizeMeasures = 10_000;
+
+    /// <summary>The number of boxes being laid out to measure their automatic block size (see <see cref="TryMeasureAutomaticBlockSize"/>).</summary>
+    private int _automaticBlockSizeMeasureDepth;
+
+    /// <summary>The number of measures of the automatic block size of the boxes nested in another one being measured, in the pass (see <see cref="TryMeasureAutomaticBlockSize"/>).</summary>
+    private int _nestedAutomaticBlockSizeMeasureCount;
+
+    /// <summary>
+    /// Returns the automatic block size of a box laid out in its specified block size (see
+    /// <see cref="ConstraintSpace.MeasuresAutomaticBlockSize"/>), or null when it is not measured: a box nested in a box measured this
+    /// way is measured by each of the two layouts of its ancestor, so the time would be exponential in the number of the nested
+    /// boxes when their layouts are not cached (see <see cref="LayoutResultCache"/>). Once <see cref="MaxNestedAutomaticBlockSizeMeasures"/>
+    /// nested boxes were measured in the pass, the next ones are not.
+    /// </summary>
+    internal double? TryMeasureAutomaticBlockSize(ContainerBox box, in ConstraintSpace space)
+    {
+        Debug.Assert(space.MeasuresAutomaticBlockSize, "The space must measure the automatic block size");
+        if (_automaticBlockSizeMeasureDepth > 0)
+        {
+            if (_nestedAutomaticBlockSizeMeasureCount >= MaxNestedAutomaticBlockSizeMeasures)
+            {
+                ReachedRelayoutLimit = true;
+                return null;
+            }
+
+            _nestedAutomaticBlockSizeMeasureCount++;
+        }
+
+        _automaticBlockSizeMeasureDepth++;
+        var measure = LayoutBoxToMeasure(box, space);
+        _automaticBlockSizeMeasureDepth--;
+        return measure.IntrinsicBlockSize;
     }
 
     /// <summary>

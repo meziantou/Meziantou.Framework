@@ -788,6 +788,91 @@ public sealed class WebGpuTests : IDisposable
         Assert.Equal("TypeError,GPUValidationError,GPUValidationError,1,0 102 0 255,ok", result);
     }
 
+    [Theory]
+    [InlineData("bgra8unorm", "opaque")]
+    [InlineData("bgra8unorm", "premultiplied")]
+    [InlineData("rgba8unorm", "opaque")]
+    [InlineData("rgba8unorm", "premultiplied")]
+    [InlineData("rgba16float", "opaque")]
+    [InlineData("rgba16float", "premultiplied")]
+    public void CanvasContext_ConvertsTheTexelsOfTheCanvasFormats(string format, string alphaMode)
+    {
+        // The pixel (x, y) has the red x, the green 255 - x, the blue x / 2 and the alpha y. The last column is not a multiple of a vector
+        const int Width = 257;
+        const int Height = 256;
+        var result = Run(CreateDevice + $$"""
+            const canvas = document.getElementById('c');
+            canvas.width = {{Width}};
+            canvas.height = {{Height}};
+            const context = canvas.getContext('webgpu');
+            context.configure({ device, format: '{{format}}', alphaMode: '{{alphaMode}}', usage: GPUTextureUsage.COPY_DST });
+            const isHalf = '{{format}}' === 'rgba16float';
+            const data = new (isHalf ? Float16Array : Uint8Array)({{Width}} * {{Height}} * 4);
+            for (let y = 0; y < {{Height}}; y++) {
+                for (let x = 0; x < {{Width}}; x++) {
+                    const color = [x & 255, 255 - (x & 255), x >> 1, y];
+                    if ('{{format}}' === 'bgra8unorm') {
+                        [color[0], color[2]] = [color[2], color[0]];
+                    }
+
+                    data.set(isHalf ? color.map(c => c / 255) : color, (y * {{Width}} + x) * 4);
+                }
+            }
+
+            device.queue.writeTexture({ texture: context.getCurrentTexture() }, data, { bytesPerRow: {{Width}} * 4 * data.BYTES_PER_ELEMENT }, [{{Width}}, {{Height}}]);
+            document.title = 'written';
+            """);
+        Assert.Equal("written", result);
+
+        var context = (ICanvasPixelContext)((HtmlCanvasElement)_document!.GetElementById("c")!).RenderingContext!;
+        var pixels = context.GetBitmap();
+        Assert.Equal((Width, Height), (pixels.Width, pixels.Height));
+        var expected = new byte[Width * Height * 4];
+        for (var y = 0; y < Height; y++)
+        {
+            for (var x = 0; x < Width; x++)
+            {
+                ReadOnlySpan<int> color = [x & 255, 255 - (x & 255), x >> 1];
+                var pixel = expected.AsSpan(((y * Width) + x) * 4, 4);
+                for (var c = 0; c < 3; c++)
+                {
+                    pixel[c] = alphaMode == "opaque" ? Encode(ToFormat(color[c])) : y == 0 ? (byte)0 : Encode(Math.Min(1, ToFormat(color[c]) / ToFormat(y)));
+                }
+
+                pixel[3] = alphaMode == "opaque" ? (byte)255 : (byte)y;
+            }
+        }
+
+        Assert.Equal(expected, pixels.Rgba);
+
+        // The canvas still shows the frame once it is presented
+        Assert.Equal(expected, context.Present().Rgba);
+        Assert.Equal(expected, context.Present().Rgba);
+
+        double ToFormat(int value) => format == "rgba16float" ? (double)(Half)(value / 255.0) : value / 255.0;
+
+        static byte Encode(double value) => (byte)Math.Floor((value * 255) + 0.5);
+    }
+
+    [Fact]
+    public void CanvasContext_ReadsAnOpaqueFrameWithOneCopy()
+    {
+        Run(CreateDevice + """
+            const canvas = document.getElementById('c');
+            canvas.width = canvas.height = 512;
+            const context = canvas.getContext('webgpu');
+            context.configure({ device, format: 'bgra8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+            context.getCurrentTexture();
+            document.title = 'done';
+            """);
+        var context = (ICanvasPixelContext)((HtmlCanvasElement)_document!.GetElementById("c")!).RenderingContext!;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var pixels = context.GetBitmap();
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 512 * 512 * 4 * 3 / 2);
+        Assert.Equal(512 * 512 * 4, pixels.Rgba.Length);
+        Assert.Same(pixels, context.GetBitmap());
+    }
+
     [Fact]
     public void CanvasContext_ReturnsANewTextureAtEveryAnimationFrame()
     {

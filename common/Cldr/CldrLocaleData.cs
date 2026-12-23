@@ -120,7 +120,8 @@ internal sealed class CldrLocaleData
     /// (a region implying another script is looked up with that script, e.g. "zh-MO" as "zh-Hant-MO"; then the
     /// variants, the region and the script are removed in turn; a script that is not the likely one of the language
     /// falls back to the root, as the parentLocales rule "nonlikelyScript" of CLDR). A script that is the likely one of the
-    /// region changes nothing, as in ICU: "en-Latn-GB" is "en-GB".
+    /// region changes nothing, as in ICU: "en-Latn-GB" is "en-GB". The Nastaliq style of the Arabic script ("Aran") uses the
+    /// data of the Arabic script: macOS has the cultures "ur-Aran-PK" and "ur-Aran-IN".
     /// </summary>
     public CldrLocale FindLocale(LanguageId id) => FindLocale(id, out _);
 
@@ -130,6 +131,14 @@ internal sealed class CldrLocaleData
         name = id.ToString();
         if (TryGetLocale(name, out var locale))
             return locale;
+
+        if (id.Script is "Aran")
+        {
+            id = id.WithScript("Arab");
+            name = id.ToString();
+            if (TryGetLocale(name, out locale))
+                return locale;
+        }
 
         var likely = _supplemental().LikelySubtags;
         var isImpliedScript = false;

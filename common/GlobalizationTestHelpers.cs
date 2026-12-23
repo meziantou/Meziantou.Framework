@@ -12,7 +12,7 @@ internal static class GlobalizationTestHelpers
     private const string ModernLanguages = "af ak am ar as az be bg bn bs ca chr cs cv cy da de dsb el en es et eu fa fi fil fr ga gd gl gu ha he hi hr hsb hu hy id ig is it ja jv ka kk km kn ko kok ky lo lt lv mk ml mn mr ms my nb ne nl nn no or pa pcm pl ps pt qu ro ru sd si sk sl so sq sr sv sw ta te th tk tr uk ur uz vi yo yue zh zu";
 
     // The scripts of these languages that have a lower coverage, and the regions that use them
-    private static readonly string[] LocalesWithoutModernCoverage = ["az-Cyrl", "bs-Cyrl", "ha-Arab", "jv-Java", "kok-Latn", "mn-Mong", "ms-Arab", "pa-Arab", "pa-PK", "sd-Deva", "sd-IN", "uz-Arab", "uz-AF", "uz-Cyrl"];
+    private static readonly string[] LocalesWithoutModernCoverage = ["az-Cyrl", "bs-Cyrl", "ha-Arab", "jv-Java", "kok-Latn", "mn-Mong", "ms-Arab", "pa-Arab", "pa-Aran", "pa-PK", "sd-Deva", "sd-IN", "uz-Arab", "uz-AF", "uz-Cyrl"];
 
     /// <summary>Gets language tags, and the name of the locale whose data each package must use for them.</summary>
     public static TheoryData<string, string> Locales => new()
@@ -47,6 +47,12 @@ internal static class GlobalizationTestHelpers
         { "pt-Latn-PT", "pt-PT" },
         { "de-Latn-AT", "de-AT" },
         { "ar-Arab-EG", "ar-EG" },
+
+        // The Nastaliq style of the Arabic script, in the names of cultures of macOS
+        { "ur-Aran-PK", "ur" },
+        { "ur-Aran-IN", "ur-IN" },
+        { "fa-Aran-IR", "fa" },
+        { "pa-Aran-PK", "und" },
 
         // Another script than the one of the data
         { "pa-PK", "und" },

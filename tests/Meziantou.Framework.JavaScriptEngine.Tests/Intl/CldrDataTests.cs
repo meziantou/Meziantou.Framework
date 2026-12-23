@@ -143,6 +143,9 @@ public sealed class CldrDataTests
     [InlineData("sr-Latn-XX", "sr-Latn")]
     [InlineData("az-Cyrl-XX", "und")]
     [InlineData("en-Shaw", "und")]
+    [InlineData("ur-Aran-PK", "ur")]
+    [InlineData("ur-Aran-IN", "ur-IN")]
+    [InlineData("pa-Aran-PK", "und")]
     [InlineData("xx", "und")]
     [InlineData("und", "und")]
     public void FindLocale(string tag, string expected)

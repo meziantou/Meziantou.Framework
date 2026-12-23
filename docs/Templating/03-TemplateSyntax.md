@@ -93,8 +93,8 @@ The `+` must follow the delimiter immediately: `<% + ... %>` is a statement bloc
 
 | Directive | Effect |
 | --- | --- |
-| `using` | Imports a namespace or declares an alias, like `Usings.Add` |
-| `reference` | References an assembly by path; `alias=Name path` declares an extern alias |
+| `using` | Imports a namespace or declares an alias, like `Usings.Add`. A `;` at the end is ignored |
+| `reference` | References an assembly by path; `alias=Name path` declares an extern alias, to write `Name::Namespace.Type` |
 | `include` | Compiles a C# source file with the template |
 | `inherits` | Sets the base class of the generated class ([BaseClassFullTypeName](cref:Meziantou.Framework.Templating.Template.BaseClassFullTypeName)) |
 | `implements` | Adds interfaces, separated by commas, to the generated class |
@@ -103,7 +103,7 @@ The `+` must follow the delimiter immediately: `<% + ... %>` is a statement bloc
 
 ## Line breaks
 
-A statement block, a member block or a directive that is alone on its line removes the line break that follows it, so the lines that only hold code do not leave empty lines in the output:
+A statement block, a member block or a directive that is alone on its line, or only next to other ones, removes the line break that follows it, so the lines that only hold code do not leave empty lines in the output:
 
 <!-- ref:../../tests/Meziantou.Framework.Templating.Tests/TemplateTest.cs;region=Template_LineOnlyBlocks;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -128,7 +128,7 @@ Assert.Equal("""
 
 - The spaces after the block are removed with the line break, but the spaces before it are kept: put these blocks at the start of their line.
 - An expression block (`<%= ... %>`) alone on its line keeps its line, because it writes something.
-- A block that is followed by text on the same line keeps the line break.
+- A line that also holds some text or an expression block keeps its line break, whatever the block that ends it: `Total: <% if (true) { %><%= 1 %><% } %>` is followed by its line break.
 
 ## Blocks that are not closed
 

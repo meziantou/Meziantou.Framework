@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Mail;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
@@ -175,6 +177,19 @@ public class EmailTemplateTest
 
         var result = template.Run(out _, "fish & chips");
         Assert.Equal("<a href=\"https://example.com/search?q=fish%20%26%20chips\">Search</a>", result);
+        #endregion
+    }
+
+    [Fact]
+    public void DocumentationExample_Href()
+    {
+        #region HtmlEmailTemplate_Href
+        using var template = new HtmlEmailTemplate();
+        template.Arguments.Add(new TemplateArgument("url", typeof(string)));
+        template.Load("<a href=\"{{#href url}}\">Profile</a>");
+
+        Assert.Equal("<a href=\"&#x2F;users&#x2F;1\">Profile</a>", template.Run("/users/1"));
+        Assert.Equal("<a href=\"about&#x3A;invalid\">Profile</a>", template.Run("javascript:alert(1)"));
         #endregion
     }
 
@@ -392,6 +407,186 @@ public class EmailTemplateTest
         Assert.Equal("Hello 42!", result);
         Assert.NotNull(metadata);
         Assert.Equal("42", metadata.Title);
+    }
+
+    [Theory]
+    [InlineData("<p>\n{{#html a}}\n{{#html b}}\n</p>", "<p>\nJohn\nDoe\n</p>")]
+    [InlineData("{{#attr a}}\n{{#url a}}\n{{#href a}}\n{{# a}}\n{{#a}}\n{{= a}}\n{{cid x}}\nb", "John\nJohn\nJohn\nJohn\nJohn\nJohn\ncid:x\nb")]
+    [InlineData("a\n{{ /* c */ }}\n{{html /* c */ }}\n{{@begin_section x}}\nb\n{{@end_section}}\nc", "a\nb\nc")]
+    [InlineData("Order {{@begin_section title}}{{#html a}}{{@end_section}}\nThanks", "Order John\nThanks")]
+    public void EmailTemplate_BlockAloneOnItsLine_KeepsTheLineBreakWhenItWritesAValue(string source, string expected)
+    {
+        using var template = new HtmlEmailTemplate();
+        template.Arguments.Add(new TemplateArgument("a", typeof(string)));
+        template.Arguments.Add(new TemplateArgument("b", typeof(string)));
+        template.Load(source);
+
+        Assert.Equal(expected, template.Run("John", "Doe"));
+    }
+
+    [Theory]
+    [InlineData("a\n{{= Nmae }}\nx", "/t/a.txt(2,5): error CS0103")]
+    [InlineData("a\n{{#html Nmae }}\nx", "/t/a.txt(2,9): error CS0103")]
+    [InlineData("a\n{{ #html   Nmae }}\nx", "/t/a.txt(2,12): error CS0103")]
+    [InlineData("a\n{{#attr\t1}}{{#attr Nmae }}\nx", "/t/a.txt(2,20): error CS0103")]
+    [InlineData("a\n{{#url\n Nmae }}\nx", "/t/a.txt(3,2): error CS0103")]
+    [InlineData("a\n{{#href \n Nmae }}\nx", "/t/a.txt(3,2): error CS0103")]
+    [InlineData("a\n{{# Nmae }}\nx", "/t/a.txt(2,5): error CS0103")]
+    [InlineData("a\n{{html if (Nmae &lt; 1) {} }}\nx", "/t/a.txt(2,12): error CS0103")]
+    [InlineData("a\n{{html if (1 &lt; Nmae) {} }}\nx", "/t/a.txt(2,")]
+    public void EmailTemplate_InvalidCode_ReportsThePositionInTheTemplate(string source, string expected)
+    {
+        using var template = new HtmlEmailTemplate { SourceFileName = "/t/a.txt" };
+        template.Load(source);
+
+        var exception = Assert.Throws<TemplateException>(() => template.Build(CancellationToken.None));
+        Assert.Contains(expected, exception.Message);
+    }
+
+    [Theory]
+    [InlineData("{{#html a // the name}}|", "John|")]
+    [InlineData("{{# a // the name}}|", "John|")]
+    [InlineData("{{#href \"https://example.com\" }}|", "https&#x3A;&#x2F;&#x2F;example&#x2E;com|")]
+    [InlineData("{{cid a//b}}|", "cid:a%2F%2Fb|")]
+    public void EmailTemplate_ExpressionWithAComment_Compiles(string source, string expected)
+    {
+        using var template = new HtmlEmailTemplate();
+        template.Arguments.Add(new TemplateArgument("a", typeof(string)));
+        template.Load(source);
+
+        Assert.Equal(expected, template.Run("John"));
+    }
+
+    [Theory]
+    [InlineData("https://example.com/?a=b&c=d#e")]
+    [InlineData("HTTP://example.com")]
+    [InlineData(" \thttps://example.com")]
+    [InlineData("ht\ntps://example.com")]
+    [InlineData("mailto:john@example.com")]
+    [InlineData("tel:+123")]
+    [InlineData("cid:logo.png")]
+    [InlineData("")]
+    [InlineData("/a:b")]
+    [InlineData("a/b:c")]
+    [InlineData("?a=b:c")]
+    [InlineData("#a:b")]
+    [InlineData("//example.com:80/")]
+    [InlineData("a b")]
+    public void EmailTemplate_Href_WritesTheAllowedUrls(string url)
+    {
+        Assert.Equal(url, WebUtility.HtmlDecode(RenderHref(url)));
+        if (Uri.TryCreate(url, UriKind.RelativeOrAbsolute, out var uri))
+        {
+            Assert.Equal(url, WebUtility.HtmlDecode(RenderHref(uri)));
+        }
+    }
+
+    [Theory]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("JaVaScRiPt:alert(1)")]
+    [InlineData("java\tscript:alert(1)")]
+    [InlineData("java\r\nscript\n:alert(1)")]
+    [InlineData(" javascript:alert(1)")]
+    [InlineData("\u0001\u001F javascript:alert(1)")]
+    [InlineData("\u00A0javascript:alert(1)")]
+    [InlineData("java\0script:alert(1)")]
+    [InlineData(" data:text/html,a")]
+    [InlineData("vbscript:a")]
+    [InlineData("file:///etc/passwd")]
+    [InlineData("example.com:80")]
+    [InlineData(":a")]
+    public void EmailTemplate_Href_ReplacesTheOtherUrls(string url)
+    {
+        Assert.Equal("about&#x3A;invalid", RenderHref(url));
+    }
+
+    [Fact]
+    public void EmailTemplate_Href_NullWritesNothing()
+    {
+        Assert.Equal("", RenderHref(null));
+    }
+
+    private static string RenderHref(object? url)
+    {
+        using var template = new HtmlEmailTemplate();
+        using var writer = new StringWriter();
+        new HtmlEmailOutput(template, writer).WriteHref(url);
+        return writer.ToString();
+    }
+
+    [Fact]
+    public void EmailTemplate_Values_UseTheCultureOfTheWriter()
+    {
+        using var template = new HtmlEmailTemplate();
+        template.Arguments.Add(new TemplateArgument("total", typeof(decimal)));
+        template.Load("{{# total}} {{#html total}} {{#attr total}} {{#url total}} {{#href total}} <title>{{@begin_section title}}{{# total}}{{@end_section}}</title>");
+
+        // The culture of the thread is not the one of the writer
+        var numberFormat = (NumberFormatInfo)NumberFormatInfo.InvariantInfo.Clone();
+        numberFormat.NumberDecimalSeparator = "_";
+        using var writer = new StringWriter(numberFormat);
+        template.Run(writer, out var metadata, 1234.5m);
+
+        Assert.Equal("1234_5 1234_5 1234&#x5F;5 1234_5 1234&#x5F;5 <title>1234_5</title>", writer.ToString());
+        Assert.NotNull(metadata);
+        Assert.Equal("1234_5", metadata.Title);
+    }
+
+    [Theory]
+    [InlineData("<title>\n{{@begin_section title}}\nWelcome\n{{@end_section}}\n</title>", "Welcome")]
+    [InlineData("{{@begin_section title}}Order of {{#html name}}{{@end_section}}", "Order of John Bcc: someone")]
+    [InlineData("{{@begin_section title}} a \t\r\n\f\u0085\u2028\u2029\0 b&#10;c&nbsp;<b>d</b> {{@end_section}}", "a b c\u00A0<b>d</b>")]
+    [InlineData("{{@begin_section title}} \n {{@end_section}}", "")]
+    [InlineData("{{@begin_section Title}}a{{@end_section TITLE}}", "a")]
+    public void EmailTemplate_Title_IsOneLineOfText(string source, string expected)
+    {
+        using var template = new HtmlEmailTemplate();
+        template.Arguments.Add(new TemplateArgument("name", typeof(string)));
+        template.Load(source);
+        template.Run(out var metadata, "John\r\nBcc: someone");
+
+        Assert.NotNull(metadata);
+        Assert.Equal(expected, metadata.Title);
+
+        using var message = new MailMessage();
+        message.Subject = metadata.Title;
+        Assert.Equal(expected, message.Subject);
+    }
+
+    [Theory]
+    [InlineData("a{{@end_section}}b", "The template is invalid: no begin_section directive for an end_section directive without a name.")]
+    [InlineData("{{@begin_section title}}a{{@end_section titel}}", "The template is invalid: no end_section directive for 'title'; no begin_section directive for 'titel'.")]
+    [InlineData("{{@begin_section title}}a{{@end_section}}{{@end_section title}}", "The template is invalid: no begin_section directive for 'title'.")]
+    public void EmailTemplate_EndSectionWithoutBeginSection_Throws(string source, string expected)
+    {
+        using var template = new HtmlEmailTemplate();
+        template.Load(source);
+
+        Assert.Equal(expected, Assert.Throws<TemplateException>(() => template.Run(out _)).Message);
+    }
+
+    [Fact]
+    public void EmailTemplate_RunWithNamedParameters_AcceptsTheDictionaryTypes()
+    {
+        var values = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["NAME"] = "John" };
+        IDictionary<string, object?> dictionary = values;
+        IReadOnlyDictionary<string, object?> readOnlyDictionary = values;
+        using var template = new HtmlEmailTemplate();
+        template.Arguments.Add(new TemplateArgument("name", type: null));
+        template.Load("Hello {{#html name}}");
+
+        Assert.Equal("Hello John", template.Run(out _, values));
+        Assert.Equal("Hello John", template.Run(out _, dictionary));
+        Assert.Equal("Hello John", template.Run(out _, readOnlyDictionary));
+        Assert.Equal("Hello John", template.Run(values));
+        Assert.Equal("Hello John", template.Run(dictionary));
+        Assert.Equal("Hello John", template.Run(readOnlyDictionary));
+
+        using var writer = new StringWriter();
+        template.Run(writer, out _, values);
+        template.Run(writer, out _, dictionary);
+        template.Run(writer, out _, readOnlyDictionary);
+        Assert.Equal("Hello JohnHello JohnHello John", writer.ToString());
     }
 
     [Fact]

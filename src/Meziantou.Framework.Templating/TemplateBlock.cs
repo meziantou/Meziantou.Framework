@@ -36,6 +36,31 @@ public abstract class TemplateBlock
     /// <returns>The generated C# code.</returns>
     public abstract string BuildCode();
 
+    /// <summary>Gets a value indicating whether this block writes something to the output. A block that writes nothing removes the line break that follows it when it is alone on its line.</summary>
+    public virtual bool WritesOutput => true;
+
+    /// <summary>Gets the part of <see cref="Text"/> that the generated code comes from. By default, <see cref="Text"/> as a whole when the code contains it; otherwise, the code is mapped to the start of the block.</summary>
+    /// <param name="code">The code returned by <see cref="BuildCode"/>.</param>
+    /// <returns>The mapping, or <see langword="null"/> when the errors of the code cannot come from the template.</returns>
+    protected internal virtual CodeMapping? GetCodeMapping(string code)
+    {
+        ArgumentNullException.ThrowIfNull(code);
+
+        // The text is written last, after whatever prefix BuildCode adds (for an expression block, "<output>.Write("). Search
+        // backwards so a prefix that happens to contain the text ("<%=__output__%>", say) does not win over the real occurrence.
+        var codeOffset = Text.Length is 0 ? -1 : code.LastIndexOf(Text, StringComparison.Ordinal);
+        return new CodeMapping(TextOffset: 0, CodeOffset: Math.Max(codeOffset, 0), Text.Length);
+    }
+
+    /// <summary>Gets what follows an expression that ends a call. An expression can end with a <c>//</c> comment, which would hide it.</summary>
+    /// <param name="expression">The expression, as written in the template.</param>
+    protected static string GetEndOfCall(string expression)
+    {
+        ArgumentNullException.ThrowIfNull(expression);
+
+        return expression.Contains("//", StringComparison.Ordinal) ? Environment.NewLine + ");" : ");";
+    }
+
     protected static string? EscapeVerbatimString(string? s)
     {
         return s?.Replace("\"", "\"\"", StringComparison.Ordinal);

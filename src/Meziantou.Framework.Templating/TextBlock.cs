@@ -12,6 +12,9 @@ public class TextBlock : TemplateBlock
     {
     }
 
+    // The text is a string literal in the generated code
+    protected internal override CodeMapping? GetCodeMapping(string code) => null;
+
     /// <summary>Builds the C# code for this text block.</summary>
     /// <returns>The generated C# code that writes the text to the output.</returns>
     public override string BuildCode()

@@ -5,6 +5,11 @@ description: Declare the arguments of a template and pass them by position or by
 
 A template receives values through arguments. Each argument is a parameter of the generated C# method: declare it with its name and its type, then pass the values when you run the template.
 
+The name of an argument must be a C# identifier: another name throws an `ArgumentException`. A C# keyword is accepted, and the template writes it with an `@`: the argument `class` is `@class` in the code. Two arguments cannot have the same name.
+
+> [!WARNING]
+> The other settings of a template are pasted as code: the types of the arguments, the usings, the base class and the interfaces must be as trusted as the template itself.
+
 ## Pass values by position
 
 `Run(params object?[])` passes the values in the order of [Arguments](cref:Meziantou.Framework.Templating.Template.Arguments):
@@ -23,7 +28,7 @@ The number and the types of the values must match the arguments: otherwise, the 
 
 ## Pass values by name
 
-`Run(IReadOnlyDictionary<string, object?>)` matches the values to the arguments by name, with the comparer of the dictionary. The keys that match no argument are ignored:
+The overloads of [Run](cref:Meziantou.Framework.Templating.Template.Run) that take an `IReadOnlyDictionary<string, object?>` or an `IDictionary<string, object?>` match the values to the arguments by name, with the comparer of the dictionary. The keys that match no argument are ignored:
 
 <!-- ref:../../tests/Meziantou.Framework.Templating.Tests/TemplateTest.cs;region=Template_NamedParameters;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -56,7 +61,9 @@ Assert.Equal("No value was provided for the argument 'Name'.", exception.Message
 ```
 <!-- endref -->
 
-A `null` value in the dictionary is a value: it does not throw.
+- A `null` value in the dictionary is a value: it does not throw.
+- The key of an argument whose name is a keyword is the name with or without the `@`.
+- To pass such a dictionary as the value of an argument by position, put it in an array: `template.Run([dictionary])`.
 
 ## Pass values of your own types
 

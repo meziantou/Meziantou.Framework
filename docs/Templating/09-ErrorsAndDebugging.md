@@ -33,6 +33,12 @@ Assert.Contains("CS0103", exception.Message);
 ```
 <!-- endref -->
 
+- An error in a directive (`using`, `inherits`, `implements`) has the position of its value, and a brace that is never closed is reported at the end of the template.
+- An error in a setting of the application has the name of the property instead of the path of the template, and the position of the entry instead of the line: `[Template.Usings](6,1)` is the sixth entry of [Usings](cref:Meziantou.Framework.Templating.Template.Usings). The other names are `[Template.BaseClassFullTypeName]`, `[Template.ImplementedInterfaces]` and `[Template.Arguments]`.
+- C# limits the column of a position to 65,536. After it, the line is right but the column is not.
+
+A directive that is not valid, such as `using` without a value, or that names a file that does not exist or cannot be read, throws a [TemplateException](cref:Meziantou.Framework.Templating.TemplateException) too, with the position of the directive and the original exception as its `InnerException`: `welcome.txt(1,5): error: The file 'helpers.cs' cannot be read: …`. When the application added the file, the message has no position.
+
 ## Errors at run time
 
 An exception thrown by the code of a template reaches the caller of [Run](cref:Meziantou.Framework.Templating.Template.Run) wrapped in a `TargetInvocationException`, because the compiled code is invoked through reflection. The original exception is its `InnerException`:
@@ -50,7 +56,7 @@ Assert.Equal("Out of stock", innerException.Message);
 
 When [SourceFileName](cref:Meziantou.Framework.Templating.Template.SourceFileName) is set, the stack trace of the inner exception gives the lines of the template file.
 
-The library throws a [TemplateException](cref:Meziantou.Framework.Templating.TemplateException) itself in a few cases: a missing argument when [ThrowOnMissingArgument](cref:Meziantou.Framework.Templating.Template.ThrowOnMissingArgument) is set (see [Passing arguments](04-PassingArguments.md#pass-values-by-name)), and a section that is never ended in an HTML email (see [Subject and embedded images](06-HtmlEmails/03-SubjectAndEmbeddedImages.md#capture-the-subject)).
+The library throws a [TemplateException](cref:Meziantou.Framework.Templating.TemplateException) itself in a few cases: a missing argument when [ThrowOnMissingArgument](cref:Meziantou.Framework.Templating.Template.ThrowOnMissingArgument) is set (see [Passing arguments](04-PassingArguments.md#pass-values-by-name)), and a section that is never ended or never started in an HTML email (see [Subject and embedded images](06-HtmlEmails/03-SubjectAndEmbeddedImages.md#capture-the-subject)).
 
 ## Inspect the generated code
 

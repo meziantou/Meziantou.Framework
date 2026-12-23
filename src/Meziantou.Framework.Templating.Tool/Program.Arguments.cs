@@ -35,6 +35,11 @@ internal static partial class Program
                 errors.Add(string.Create(CultureInfo.InvariantCulture, $"{path}: error: The arguments file is not valid JSON: {ex.Message}"));
                 return null;
             }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                errors.Add(string.Create(CultureInfo.InvariantCulture, $"{path}: error: The arguments file cannot be read: {ex.Message}"));
+                return null;
+            }
 
             using (document)
             {
@@ -46,16 +51,23 @@ internal static partial class Program
 
                 foreach (var property in document.RootElement.EnumerateObject())
                 {
-                    if (!TryValidateArgumentName(property.Name, errors))
+                    if (!TryGetString(() => property.Name, out var name))
+                    {
+                        errors.Add(string.Create(CultureInfo.InvariantCulture, $"{path}: error: The name of an argument is not valid Unicode text"));
+                        continue;
+                    }
+
+                    if (!TryValidateArgumentName(name, errors))
                         continue;
 
                     if (!TryConvertJsonValue(property.Value, out var type, out var value))
                     {
-                        errors.Add(string.Create(CultureInfo.InvariantCulture, $"{path}: error: The number of the argument '{property.Name}' is out of range"));
+                        var message = property.Value.ValueKind is JsonValueKind.String ? "is not valid Unicode text" : "is a number out of range";
+                        errors.Add(string.Create(CultureInfo.InvariantCulture, $"{path}: error: The value of the argument '{name}' {message}"));
                         continue;
                     }
 
-                    arguments[property.Name] = new TemplateArgumentValue(property.Name, type, value);
+                    arguments[name] = new TemplateArgumentValue(name, type, value);
                 }
             }
         }
@@ -92,17 +104,32 @@ internal static partial class Program
         return false;
     }
 
+    // The parser accepts an escaped surrogate without its pair, or bytes that are not UTF-8, which cannot be converted to a string
+    private static bool TryGetString(Func<string> getValue, [NotNullWhen(true)] out string? value)
+    {
+        try
+        {
+            value = getValue();
+            return true;
+        }
+        catch (InvalidOperationException)
+        {
+            value = null;
+            return false;
+        }
+    }
+
     /// <summary>
     /// Converts a JSON value to the value of a typed argument: a string is a <see cref="string"/>, a boolean a
     /// <see cref="bool"/>, an integer a <see cref="long"/>, another number a <see cref="decimal"/> (or a <see cref="double"/>
-    /// when it does not fit), <c>null</c> an <see cref="object"/>, and an object or an array a <see cref="JsonElement"/>.
+    /// when the <see cref="decimal"/> would lose digits that the <see cref="double"/> keeps), <c>null</c> an <see cref="object"/>, and an object or an array a <see cref="JsonElement"/>.
     /// </summary>
-    private static bool TryConvertJsonValue(JsonElement element, [NotNullWhen(true)] out Type? type, out object? value)
+    internal static bool TryConvertJsonValue(JsonElement element, [NotNullWhen(true)] out Type? type, out object? value)
     {
         switch (element.ValueKind)
         {
-            case JsonValueKind.String:
-                (type, value) = (typeof(string), element.GetString());
+            case JsonValueKind.String when TryGetString(() => element.GetString()!, out var stringValue):
+                (type, value) = (typeof(string), stringValue);
                 return true;
 
             case JsonValueKind.True or JsonValueKind.False:
@@ -113,11 +140,12 @@ internal static partial class Program
                 (type, value) = (typeof(long), int64Value);
                 return true;
 
-            case JsonValueKind.Number when element.TryGetDecimal(out var decimalValue):
+            case JsonValueKind.Number when element.TryGetDecimal(out var decimalValue) && !IsBetterAsDouble(element.GetRawText(), decimalValue):
                 (type, value) = (typeof(decimal), decimalValue);
                 return true;
 
-            case JsonValueKind.Number when element.TryGetDouble(out var doubleValue) && double.IsFinite(doubleValue):
+            // A number that is too small for a double is read as 0
+            case JsonValueKind.Number when element.TryGetDouble(out var doubleValue) && double.IsFinite(doubleValue) && (doubleValue != 0 || GetSignificantDigits(element.GetRawText()).Length is 0):
                 (type, value) = (typeof(double), doubleValue);
                 return true;
 
@@ -133,6 +161,28 @@ internal static partial class Program
                 (type, value) = (null, null);
                 return false;
         }
+    }
+
+    /// <summary>
+    /// Determines whether a <see cref="double"/> holds a number better than a <see cref="decimal"/>. A <see cref="decimal"/> has at most
+    /// 28 decimal places, so it rounds a small number to a few digits, or to 0.
+    /// </summary>
+    private static bool IsBetterAsDouble(string number, decimal value)
+    {
+        const int DoublePrecision = 17;
+        var valueDigits = value.ToString(CultureInfo.InvariantCulture);
+        if (GetSignificantDigits(number).SequenceEqual(GetSignificantDigits(valueDigits)))
+            return false;
+
+        return valueDigits.AsSpan().TrimStart("-0.").Length < DoublePrecision;
+    }
+
+    /// <summary>Gets the digits of a number, without its sign, its exponent, its separator, and the zeros around them.</summary>
+    private static string GetSignificantDigits(string number)
+    {
+        var exponentIndex = number.AsSpan().IndexOfAny('e', 'E');
+        var significand = exponentIndex < 0 ? number : number[..exponentIndex];
+        return significand.Replace(".", "", StringComparison.Ordinal).Trim('-', '0');
     }
 
     private sealed record TemplateArgumentValue(string Name, Type Type, object? Value);

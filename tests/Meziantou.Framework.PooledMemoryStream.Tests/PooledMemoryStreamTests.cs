@@ -925,6 +925,23 @@ public sealed class PooledMemoryStreamTests
     }
 
     [Fact]
+    public void GetBuffer_CalledAgain_KeepsTheBytesTheCallerWrotePastTheLength()
+    {
+        using var stream = new PooledMemoryStream(SmallTiers());
+        stream.WriteByte(1);
+        var buffer = stream.GetBuffer();
+        stream.Position = 0;
+        Assert.Equal(1, stream.Read(buffer, 1, 1));
+
+        Assert.Same(buffer, stream.GetBuffer());
+        Assert.Equal([1, 1, 0], buffer.AsSpan(0, 3).ToArray());
+
+        // These bytes never become a part of the contents
+        stream.SetLength(3);
+        Assert.Equal([1, 0, 0], stream.ToArray());
+    }
+
+    [Fact]
     public void IBufferWriter_ReservedRegion_ThenShrinkCapacity_IsNotRentedByAnotherStream()
     {
         // Unique tier size so this test owns its pool bucket: before the fix, the empty block holding the region went

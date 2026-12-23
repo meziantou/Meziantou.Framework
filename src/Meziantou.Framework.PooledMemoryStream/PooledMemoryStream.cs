@@ -66,8 +66,9 @@ public sealed class PooledMemoryStream : MemoryStream, IBufferWriter<byte>
     // When the chain stops using it, it is left to the garbage collector: only the caller knows when it stops reading it.
     private byte[]? _exposedBuffer;
 
-    // The bytes of _exposedBuffer from this offset are zero, except the ones in the used part of the block. GetBuffer
-    // only has to clear up to it, rather than the whole free space each time.
+    // The stream wrote nothing to _exposedBuffer from this offset since it zeroed it, except in the used part of the block.
+    // GetBuffer only has to clear up to it, rather than the whole free space each time. The writes of the caller through
+    // the array are unknown, and stay.
     private int _exposedBufferDirtyEnd;
 
     // The array of the last region handed out by IBufferWriter.GetMemory/GetSpan. Until Advance, the block holding it
@@ -531,6 +532,10 @@ public sealed class PooledMemoryStream : MemoryStream, IBufferWriter<byte>
     /// the stream and is returned to the pool when the stream is disposed, not before: if a later operation replaces
     /// it, it stays valid but no longer reflects the contents of the stream, and it never goes back to the pool.
     /// </summary>
+    /// <remarks>
+    /// The stream zeroes the bytes past <see cref="Length"/>, so the array never contains data left by another stream. The
+    /// bytes the caller writes there through the array are not tracked: they can still be there after the next call.
+    /// </remarks>
     /// <exception cref="InvalidOperationException">The stream is longer than <see cref="Array.MaxLength"/>.</exception>
     public override byte[] GetBuffer()
     {

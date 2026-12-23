@@ -90,7 +90,8 @@ public sealed class PooledMemoryStreamOptions
     /// <para>
     /// The members bounded by <see cref="PooledMemoryStream.Length"/> never expose unwritten bytes, and
     /// <see cref="PooledMemoryStream.GetBuffer"/> zeroes the region past <see cref="PooledMemoryStream.Length"/>
-    /// before handing the array out, so it cannot surface data left by an unrelated stream either. The one region
+    /// before handing the array out (except the bytes the caller wrote there through the array of an earlier call), so it
+    /// cannot surface data left by an unrelated stream either. The one region
     /// that stays uninitialized is the span returned by the <see cref="System.Buffers.IBufferWriter{T}"/> members,
     /// which is the usual contract for a buffer writer.
     /// </para>

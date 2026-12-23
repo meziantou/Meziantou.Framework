@@ -15,6 +15,34 @@ internal sealed class CodeOwnersPatternMatcher
     /// <summary>Gets a value indicating whether the pattern, as written in the file, is a GitLab exclusion pattern.</summary>
     public static bool IsExclusion(string escapedPattern, CodeOwnersDialect dialect) => dialect is CodeOwnersDialect.GitLab && escapedPattern.StartsWith('!', StringComparison.Ordinal);
 
+    /// <summary>Gets the pattern that identifies an entry in a GitLab section: an entry replaces the previous ones that have the same normalized pattern.</summary>
+    /// <param name="escapedPattern">The pattern, as written in the file. The <c>!</c> of an exclusion is not part of the normalized pattern.</param>
+    public static string NormalizeGitLabPattern(string escapedPattern)
+    {
+        // Same steps as File#normalize_pattern in the code of GitLab
+        var pattern = IsExclusion(escapedPattern, CodeOwnersDialect.GitLab) ? escapedPattern[1..] : escapedPattern;
+        if (pattern is "*")
+            return "/**/*";
+
+        if (pattern.StartsWith("\\#", StringComparison.Ordinal))
+        {
+            pattern = pattern[1..];
+        }
+
+        pattern = pattern.Replace("\\ ", " ", StringComparison.Ordinal).Replace("\\\t", " ", StringComparison.Ordinal);
+        if (!pattern.StartsWith('/', StringComparison.Ordinal))
+        {
+            pattern = "/**/" + pattern;
+        }
+
+        if (pattern.EndsWith('/', StringComparison.Ordinal))
+        {
+            pattern += "**/*";
+        }
+
+        return pattern;
+    }
+
     public static CodeOwnersPatternMatcher Create(string escapedPattern, CodeOwnersDialect dialect)
     {
         var pattern = escapedPattern;

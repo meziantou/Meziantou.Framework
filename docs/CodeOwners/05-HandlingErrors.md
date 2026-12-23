@@ -62,7 +62,7 @@ Assert.Equal(17, error.LinePosition);
 | [UnterminatedRequiredReviewerCount](cref:Meziantou.Framework.CodeOwners.CodeOwnersParseErrorKind.UnterminatedRequiredReviewerCount) | A required reviewer count, as in `[Name][2]`, has no closing `]` (GitLab only) |
 | [InvalidRequiredReviewerCount](cref:Meziantou.Framework.CodeOwners.CodeOwnersParseErrorKind.InvalidRequiredReviewerCount) | A required reviewer count is not a positive integer (GitLab only) |
 | [EmptyOwner](cref:Meziantou.Framework.CodeOwners.CodeOwnersParseErrorKind.EmptyOwner) | An owner is a lone `@` |
-| [InvalidOwner](cref:Meziantou.Framework.CodeOwners.CodeOwnersParseErrorKind.InvalidOwner) | An owner is neither `@name` nor an email address, a username contains `@`, or a role is unknown |
+| [InvalidOwner](cref:Meziantou.Framework.CodeOwners.CodeOwnersParseErrorKind.InvalidOwner) | An owner is neither `@name` nor an email address, a name has a character that no user or team can have, such as the `,` of `@user,`, or a role is unknown |
 
 The section errors only exist in the GitLab dialect: with [CodeOwnersDialect.GitHub](cref:Meziantou.Framework.CodeOwners.CodeOwnersDialect.GitHub), a line that starts with `[` is a pattern. The lines end with `\n`, `\r\n` or `\r`, and the location counts all of them.
 

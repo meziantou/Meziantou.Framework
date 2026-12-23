@@ -19,13 +19,17 @@ namespace Meziantou.Framework.CodeOwners;
 /// <remarks>An instance only exists for a valid file: <see cref="Parse(string, CodeOwnersDialect)"/> throws and <see cref="TryParse(string, CodeOwnersDialect, out CodeOwnersFile)"/> returns <see langword="false"/> rather than returning a partially parsed file.</remarks>
 public sealed class CodeOwnersFile
 {
-    private readonly CodeOwnersDialect _dialect;
-    private GitLabSections? _gitLabSections;
+    // Above this number, the duplicated owners are found with a set, so that the time does not grow with the square of the number of owners
+    private const int MaxOwnersToCompare = 8;
 
-    internal CodeOwnersFile(IReadOnlyList<CodeOwnersEntry> entries, CodeOwnersDialect dialect)
+    private readonly GitLabSections? _gitLabSections;
+
+    /// <param name="entries">The entries of the file.</param>
+    /// <param name="gitLabSections">The merged sections of the entries with the GitLab dialect; otherwise, <see langword="null"/>.</param>
+    private CodeOwnersFile(IReadOnlyList<CodeOwnersEntry> entries, GitLabSections? gitLabSections)
     {
         Entries = entries;
-        _dialect = dialect;
+        _gitLabSections = gitLabSections;
     }
 
     /// <summary>Gets the entries of the file, in the order they appear in it.</summary>
@@ -41,7 +45,8 @@ public sealed class CodeOwnersFile
     /// </returns>
     /// <remarks>
     /// An entry without owners is returned too: it means that the path is explicitly left unowned. Use <see cref="GetOwners(string)"/> to get the owners.
-    /// GitLab merges the sections that have the same name, ignoring case: they count as one section.
+    /// GitLab merges the sections that have the same name, ignoring case: they count as one section. A section named <c>codeowners</c> is the section of the entries written before the first header.
+    /// In a section, an entry replaces the previous ones that have the same pattern, exclusions included.
     /// </remarks>
     /// <example>
     /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.CodeOwners.Tests/CodeOwnersParserTests.cs" ref:region="CodeOwnersFile_FindEntries" ref:dedent="true">
@@ -66,12 +71,12 @@ public sealed class CodeOwnersFile
     {
         ArgumentNullException.ThrowIfNull(path);
 
-        return _dialect is CodeOwnersDialect.GitLab ? FindGitLabEntries(path) : FindGitHubEntry(path);
+        return _gitLabSections is { } sections ? FindGitLabEntries(path, sections) : FindGitHubEntry(path);
     }
 
     /// <summary>Gets the owners of the path of a file, as the host of the dialect the file was parsed with does.</summary>
     /// <param name="path">The path of a file, relative to the root of the repository, with <c>/</c> as the separator. A leading <c>/</c> is ignored. The comparison is case-sensitive.</param>
-    /// <returns>The owners of the entries returned by <see cref="FindEntries(string)"/>, without duplicates. Empty when no entry matches the path, or when the matching entries leave it unowned.</returns>
+    /// <returns>The owners of the entries returned by <see cref="FindEntries(string)"/>, without duplicates: only the first of the owners whose names differ by case is returned. Empty when no entry matches the path, or when the matching entries leave it unowned.</returns>
     /// <example>
     /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.CodeOwners.Tests/CodeOwnersParserTests.cs" ref:region="CodeOwnersFile_GetOwners" ref:dedent="true">
     /// var file = CodeOwnersFile.Parse("""
@@ -94,11 +99,17 @@ public sealed class CodeOwnersFile
             return [];
 
         var owners = new List<CodeOwner>();
+        HashSet<CodeOwner>? knownOwners = null;
         foreach (var entry in entries)
         {
             foreach (var owner in entry.Owners)
             {
-                if (!owners.Contains(owner))
+                if (knownOwners is null && owners.Count >= MaxOwnersToCompare)
+                {
+                    knownOwners = new HashSet<CodeOwner>(owners, CodeOwnerIgnoreCaseComparer.Instance);
+                }
+
+                if (knownOwners is not null ? knownOwners.Add(owner) : !owners.Contains(owner, CodeOwnerIgnoreCaseComparer.Instance))
                 {
                     owners.Add(owner);
                 }
@@ -121,12 +132,9 @@ public sealed class CodeOwnersFile
         return [];
     }
 
-    private ReadOnlyCollection<CodeOwnersEntry> FindGitLabEntries(string path)
+    private ReadOnlyCollection<CodeOwnersEntry> FindGitLabEntries(string path, GitLabSections sections)
     {
-        // The map only depends on the entries. Two threads may build it at the same time: they build equal maps, so keeping either one is fine.
-        var sections = _gitLabSections ??= GitLabSections.Create(Entries);
-
-        // One result per section, in the order the sections first appear in the file
+        // One result per section: the default section, then the other ones in the order of their first header
         var matches = new GitLabSectionMatch[sections.Count];
         var matchCount = 0;
 
@@ -135,7 +143,7 @@ public sealed class CodeOwnersFile
         for (var i = Entries.Count - 1; i >= 0; i--)
         {
             ref var match = ref matches[sections.EntrySectionIndices[i]];
-            if (match.IsExcluded)
+            if (match.IsExcluded || sections.IsReplaced(i))
                 continue;
 
             var entry = Entries[i];
@@ -179,58 +187,6 @@ public sealed class CodeOwnersFile
         public bool IsExcluded;
     }
 
-    /// <summary>Maps each entry of a GitLab file to its section. GitLab merges the sections that have the same name, ignoring case: they count as one section.</summary>
-    private sealed class GitLabSections
-    {
-        private GitLabSections(int[] entrySectionIndices, int count)
-        {
-            EntrySectionIndices = entrySectionIndices;
-            Count = count;
-        }
-
-        /// <summary>Gets the index of the section of each entry. Sections are numbered in the order they first appear in the file.</summary>
-        public int[] EntrySectionIndices { get; }
-
-        /// <summary>Gets the number of distinct sections.</summary>
-        public int Count { get; }
-
-        public static GitLabSections Create(IReadOnlyList<CodeOwnersEntry> entries)
-        {
-            var entrySectionIndices = new int[entries.Count];
-            var count = 0;
-            var defaultSectionIndex = -1;
-            Dictionary<string, int>? namedSectionIndices = null;
-            for (var i = 0; i < entries.Count; i++)
-            {
-                int sectionIndex;
-                var name = entries[i].Section?.Name;
-                if (name is null)
-                {
-                    // The entries written before the first section are in the default section
-                    if (defaultSectionIndex < 0)
-                    {
-                        defaultSectionIndex = count++;
-                    }
-
-                    sectionIndex = defaultSectionIndex;
-                }
-                else
-                {
-                    namedSectionIndices ??= new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-                    if (!namedSectionIndices.TryGetValue(name, out sectionIndex))
-                    {
-                        sectionIndex = count++;
-                        namedSectionIndices.Add(name, sectionIndex);
-                    }
-                }
-
-                entrySectionIndices[i] = sectionIndex;
-            }
-
-            return new GitLabSections(entrySectionIndices, count);
-        }
-    }
-
     /// <summary>Parses the content of a CODEOWNERS file.</summary>
     /// <param name="content">The content of the CODEOWNERS file.</param>
     /// <param name="dialect">The syntax <paramref name="content"/> uses. Sections are only recognized by <see cref="CodeOwnersDialect.GitLab"/>.</param>
@@ -254,7 +210,7 @@ public sealed class CodeOwnersFile
         if (context.HasError)
             throw new CodeOwnersParseException(context.CreateError());
 
-        return new CodeOwnersFile(entries, dialect);
+        return Create(entries, context, dialect);
     }
 
     /// <summary>Parses the content of a CODEOWNERS file and returns a value indicating whether it is valid.</summary>
@@ -308,8 +264,23 @@ public sealed class CodeOwnersFile
             return false;
         }
 
-        file = new CodeOwnersFile(entries, dialect);
+        file = Create(entries, context, dialect);
         error = default;
         return true;
+    }
+
+    private static CodeOwnersFile Create(IReadOnlyList<CodeOwnersEntry> entries, in CodeOwnersParserContext context, CodeOwnersDialect dialect)
+    {
+        return new CodeOwnersFile(entries, dialect is CodeOwnersDialect.GitLab ? context.CreateGitLabSections() : null);
+    }
+
+    /// <summary>Compares the owners as the hosts do: the case of the names is ignored.</summary>
+    private sealed class CodeOwnerIgnoreCaseComparer : IEqualityComparer<CodeOwner>
+    {
+        public static CodeOwnerIgnoreCaseComparer Instance { get; } = new();
+
+        public bool Equals(CodeOwner x, CodeOwner y) => x.Type == y.Type && string.Equals(x.Name, y.Name, StringComparison.OrdinalIgnoreCase);
+
+        public int GetHashCode(CodeOwner obj) => HashCode.Combine(obj.Type, StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Name));
     }
 }

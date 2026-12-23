@@ -11,11 +11,21 @@ internal ref struct CodeOwnersParserContext
     private static readonly SearchValues<char> PatternSeparatorSearchValues = SearchValues.Create(" \t\r\n\\");
     private static readonly SearchValues<char> MemberSeparatorSearchValues = SearchValues.Create(" \t\r\n");
 
+    // The characters of the users and groups of GitLab. The users, organizations and teams of GitHub only use some of them.
+    private static readonly SearchValues<char> NameSearchValues = SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-./");
+
+    /// <summary>The name GitLab gives to the section of the entries written before the first section header.</summary>
+    private const string GitLabDefaultSectionName = "codeowners";
+
     private readonly List<CodeOwnersEntry> _entries = [];
+    private readonly List<int> _entrySectionIndices = [];
     private readonly ReadOnlySpan<char> _content;
     private readonly CodeOwnersDialect _dialect;
     private (CodeOwnersParseErrorKind Kind, int Index)? _error;
     private CodeOwnersSection? _currentSection;
+    private Dictionary<string, int>? _sectionIndices;
+    private int _currentSectionIndex;
+    private int _sectionCount = 1;
     private int _index;
 
     public CodeOwnersParserContext(ReadOnlySpan<char> content, CodeOwnersDialect dialect)
@@ -35,6 +45,9 @@ internal ref struct CodeOwnersParserContext
     }
 
     public readonly bool HasError => _error is not null;
+
+    /// <summary>Gets the sections of the parsed entries, as GitLab merges them.</summary>
+    public readonly GitLabSections CreateGitLabSections() => GitLabSections.Create(_entries, _entrySectionIndices, _sectionCount);
 
     /// <summary>Records the first error found. Parsing stops as soon as one is set.</summary>
     private void SetError(CodeOwnersParseErrorKind kind, int index)
@@ -97,6 +110,7 @@ internal ref struct CodeOwnersParserContext
         if (_dialect is CodeOwnersDialect.GitLab && TryParseSection(out var section))
         {
             _currentSection = section;
+            _currentSectionIndex = GetGitLabSectionIndex(section.Name);
             return;
         }
 
@@ -129,6 +143,33 @@ internal ref struct CodeOwnersParserContext
         }
 
         _entries.Add(new CodeOwnersEntry(pattern, escapedPattern, entryOwners, _currentSection, _dialect));
+        if (_dialect is CodeOwnersDialect.GitLab)
+        {
+            _entrySectionIndices.Add(_currentSectionIndex);
+        }
+    }
+
+    /// <summary>Gets the index of the section GitLab adds the entries that follow a header to: the sections with the same name, ignoring case, are one section.</summary>
+    private int GetGitLabSectionIndex(string name)
+    {
+        if (_sectionIndices is null)
+        {
+            // GitLab compares the name of the first section with the one of the default section with case, and the next ones without case
+            if (name is GitLabDefaultSectionName)
+                return 0;
+
+            _sectionIndices = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { [GitLabDefaultSectionName] = 0 };
+            _ = _sectionIndices.TryAdd(name, _sectionCount);
+            return _sectionCount++;
+        }
+
+        if (!_sectionIndices.TryGetValue(name, out var index))
+        {
+            index = _sectionCount++;
+            _sectionIndices.Add(name, index);
+        }
+
+        return index;
     }
 
     private bool TryParseSection([NotNullWhen(true)] out CodeOwnersSection? section)
@@ -152,15 +193,8 @@ internal ref struct CodeOwnersParserContext
                 requiredReviewerCount = ParseSectionRequiredReviewerCount();
             }
 
-            var defaultOwners = new List<CodeOwner>();
-            if (Peek() is ' ' or '\t')
-            {
-                defaultOwners = ParseSectionDefaultOwners();
-            }
-            else
-            {
-                ConsumeUntilEndOfLineOrEndOfFile();
-            }
+            // GitLab does not require a space before the default owners
+            var defaultOwners = ParseSectionDefaultOwners();
 
             // An optional section keeps the count written in the file: '^' says no approval is
             // required, not that the header declared no count.
@@ -253,7 +287,7 @@ internal ref struct CodeOwnersParserContext
             }
             else if (defaultOwner[0] is '@')
             {
-                if (ParseUsernameOrRole(defaultOwner[1..]) is { } parsedOwner)
+                if (ParseUsernameOrRole(defaultOwner.AsSpan(1)) is { } parsedOwner)
                 {
                     defaultOwners.Add(parsedOwner);
                 }
@@ -337,7 +371,10 @@ internal ref struct CodeOwnersParserContext
         return (sb.ToString(), _content[startIndex.._index].ToString());
     }
 
-    /// <summary>Parses the owners declared on the current line, or returns <see langword="null"/> when the line declares none.</summary>
+    /// <summary>
+    /// Parses the owners declared on the current line, or returns <see langword="null"/> when nothing follows the pattern.
+    /// The list is empty when only a comment without owners follows the pattern.
+    /// </summary>
     private List<CodeOwner>? ParseOwners()
     {
         List<CodeOwner>? owners = null;
@@ -350,10 +387,18 @@ internal ref struct CodeOwnersParserContext
 
             var c = Consume();
 
-            // Inline comment
+            // Inline comment. GitLab has none: it reads the owners in the rest of the line, and ignores the other words.
+            // As the text after the pattern is not empty, it does not use the default owners of the section either.
             if (c == '#')
             {
-                ConsumeUntilEndOfLineOrEndOfFile();
+                owners ??= [];
+                _index--;
+                var comment = ConsumeLine();
+                if (_dialect is CodeOwnersDialect.GitLab)
+                {
+                    ParseCommentOwners(comment, owners);
+                }
+
                 break;
             }
 
@@ -421,8 +466,107 @@ internal ref struct CodeOwnersParserContext
         return owners;
     }
 
+    /// <summary>Adds the owners that GitLab finds in the text of an inline comment. The other words are not errors.</summary>
+    private static void ParseCommentOwners(ReadOnlySpan<char> comment, List<CodeOwner> owners)
+    {
+        foreach (var range in comment.SplitAny(' ', '\t'))
+        {
+            ParseCommentWordOwners(comment[range], owners);
+        }
+    }
+
+    /// <summary>Adds the owners found in a word of an inline comment, such as <c>(@user),</c>, as the <c>ReferenceExtractor</c> of GitLab does.</summary>
+    private static void ParseCommentWordOwners(ReadOnlySpan<char> word, List<CodeOwner> owners)
+    {
+        // The local part of an email address cannot start before this index
+        var startIndex = 0;
+        while (true)
+        {
+            var atIndex = word[startIndex..].IndexOf('@');
+            if (atIndex < 0)
+                return;
+
+            atIndex += startIndex;
+            var afterAt = word[(atIndex + 1)..];
+            if (atIndex > startIndex && IsWordCharacter(word[atIndex - 1]))
+            {
+                // Email address. It ends with a letter, a digit or a '_', so it does not include the punctuation that follows it.
+                var nextAtIndex = afterAt.IndexOf('@');
+                var domain = nextAtIndex < 0 ? afterAt : afterAt[..nextAtIndex];
+                while (!domain.IsEmpty && !IsWordCharacter(domain[^1]))
+                {
+                    domain = domain[..^1];
+                }
+
+                if (!domain.IsEmpty)
+                {
+                    var endIndex = atIndex + 1 + domain.Length;
+                    owners.Add(CodeOwner.EmailAddress(word[startIndex..endIndex].ToString()));
+                    startIndex = endIndex;
+                    continue;
+                }
+            }
+            else if (atIndex is 0 || !(word[atIndex - 1] is '@' || IsWordCharacter(word[atIndex - 1])))
+            {
+                if (afterAt.StartsWith('@'))
+                {
+                    // A role must be the end of the word
+                    var role = afterAt[1..];
+                    if (IsKnownRole(role))
+                    {
+                        owners.Add(CodeOwner.Role(role.ToString()));
+                        return;
+                    }
+                }
+                else
+                {
+                    var nameLength = GetNameLength(afterAt);
+                    if (nameLength > 0)
+                    {
+                        owners.Add(CodeOwner.Username(afterAt[..nameLength].ToString()));
+                    }
+                }
+            }
+
+            startIndex = atIndex + 1;
+        }
+    }
+
+    /// <summary>
+    /// Gets the length of the user or group at the start of a text, or 0. The segments of the path of a group are separated by a '/'.
+    /// A segment does not start with a '-', and does not end with a '.', which ends a sentence.
+    /// </summary>
+    private static int GetNameLength(ReadOnlySpan<char> text)
+    {
+        var length = 0;
+        var segmentIndex = 0;
+        while (segmentIndex < text.Length && text[segmentIndex] is not '-')
+        {
+            var endIndex = segmentIndex;
+            while (endIndex < text.Length && (IsWordCharacter(text[endIndex]) || text[endIndex] is '-' or '.'))
+            {
+                endIndex++;
+            }
+
+            var segmentLength = text[segmentIndex..endIndex].TrimEnd('.').Length;
+            if (segmentLength is 0)
+                break;
+
+            length = segmentIndex + segmentLength;
+            if (length != endIndex || endIndex >= text.Length || text[endIndex] is not '/')
+                break;
+
+            segmentIndex = endIndex + 1;
+        }
+
+        return length;
+    }
+
+    /// <summary>The <c>\w</c> of the regular expressions of Ruby, which only matches ASCII characters.</summary>
+    private static bool IsWordCharacter(char c) => char.IsAsciiLetterOrDigit(c) || c is '_';
+
     /// <summary>Classifies the text following a leading '@', or returns null when it identifies nobody.</summary>
-    private readonly CodeOwner? ParseUsernameOrRole(string name)
+    private readonly CodeOwner? ParseUsernameOrRole(ReadOnlySpan<char> name)
     {
         if (name.Length is 0)
             return null;
@@ -432,19 +576,19 @@ internal ref struct CodeOwnersParserContext
             // Roles are a GitLab extension, and only Developer, Maintainer and Owner exist
             var role = name[1..];
             if (_dialect is CodeOwnersDialect.GitLab && IsKnownRole(role))
-                return CodeOwner.Role(role);
+                return CodeOwner.Role(role.ToString());
 
             return null;
         }
 
-        // '@' is not valid inside a username on either host
-        if (name.AsSpan().Contains('@'))
+        // No user, group or team of either host has these names, such as "user," or "org/"
+        if (name.ContainsAnyExcept(NameSearchValues) || name[0] is '/' || name[^1] is '/' || name.Contains("//", StringComparison.Ordinal))
             return null;
 
-        return CodeOwner.Username(name);
+        return CodeOwner.Username(name.ToString());
     }
 
-    private static bool IsKnownRole(string role)
+    private static bool IsKnownRole(ReadOnlySpan<char> role)
     {
         var singular = role.Length > 0 && role[^1] is 's' or 'S' ? role[..^1] : role;
         return singular.Equals("developer", StringComparison.OrdinalIgnoreCase)

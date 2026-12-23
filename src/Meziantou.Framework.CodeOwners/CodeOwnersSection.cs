@@ -36,7 +36,8 @@ public sealed class CodeOwnersSection : IEquatable<CodeOwnersSection>
     /// <summary>Gets the name of the section.</summary>
     public string Name { get; }
 
-    /// <summary>Gets a value indicating whether this section is optional, meaning its owners are requested for review but their approval is not required.</summary>
+    /// <summary>Gets a value indicating whether the header of this section is optional, meaning its owners are requested for review but their approval is not required.</summary>
+    /// <remarks>GitLab merges the sections that have the same name. Use <see cref="CodeOwnersEntry.IsOptional"/> to know whether the merged section is optional.</remarks>
     public bool IsOptional { get; }
 
     /// <summary>Gets a value indicating whether the approval of this section's owners is required.</summary>

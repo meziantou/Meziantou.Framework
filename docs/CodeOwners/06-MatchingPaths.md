@@ -7,7 +7,7 @@ description: Find the entries and the owners of a path with the matching rules o
 
 ## Find the owners of a path
 
-[GetOwners](cref:Meziantou.Framework.CodeOwners.CodeOwnersFile.GetOwners) returns the owners of the entries that own a path, without duplicates:
+[GetOwners](cref:Meziantou.Framework.CodeOwners.CodeOwnersFile.GetOwners) returns the owners of the entries that own a path, without duplicates. The names are compared without case, as the hosts do, so `@User @user` gives the first one only:
 
 <!-- ref:../../tests/Meziantou.Framework.CodeOwners.Tests/CodeOwnersParserTests.cs;region=CodeOwnersFile_GetOwners;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -129,12 +129,13 @@ The same file can give other owners with the other dialect:
 
 With GitLab, each section has its own last-match-wins rule, and a path collects the owners of every section where an entry matches it. In the example of [Find the owners of a path](#find-the-owners-of-a-path), `src/Program.cs` is owned by the entries of the default section, of `Backend` and of `Docs`.
 
-- The entries written before the first section header form the default section.
-- The sections with the same name, ignoring case, are one section: `[Docs]` and `[docs]` share their last-match-wins rule. [FindEntries](cref:Meziantou.Framework.CodeOwners.CodeOwnersFile.FindEntries) orders the sections by their first header.
+- The entries written before the first section header form the default section. GitLab names it `codeowners`, so the entries that follow a `[codeowners]` header are in the default section too.
+- The sections with the same name, ignoring case, are one section: `[Docs]` and `[docs]` share their last-match-wins rule. [FindEntries](cref:Meziantou.Framework.CodeOwners.CodeOwnersFile.FindEntries) returns the entry of the default section first, then orders the sections by their first header.
+- In a section, an entry replaces the previous entries that have the same pattern. `*.md` and `/**/*.md` are the same pattern, because GitLab adds `/**/` before a pattern that does not start with a `/`.
 
 ## Exclusions
 
-In the GitLab dialect, a pattern that starts with `!` is an exclusion: its [IsExclusion](cref:Meziantou.Framework.CodeOwners.CodeOwnersEntry.IsExclusion) property is `true`. A path that matches an exclusion has no owners in its section, wherever the exclusion is in the section, and keeps the owners of the other sections:
+In the GitLab dialect, a pattern that starts with `!` is an exclusion: its [IsExclusion](cref:Meziantou.Framework.CodeOwners.CodeOwnersEntry.IsExclusion) property is `true`. A path that matches an exclusion has no owners in its section, whether the other entries are before or after the exclusion, and keeps the owners of the other sections:
 
 <!-- ref:../../tests/Meziantou.Framework.CodeOwners.Tests/CodeOwnersParserTests.cs;region=CodeOwners_GitLabExclusion;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -155,5 +156,6 @@ Assert.Equal(["vendor-team"], file.GetOwners("vendor/gems/gem.rb").Select(owner 
 <!-- endref -->
 
 - [FindEntries](cref:Meziantou.Framework.CodeOwners.CodeOwnersFile.FindEntries) never returns an exclusion, and the owners written after an exclusion are ignored.
+- An entry with the same pattern, later in the section, replaces the exclusion: after `!*.rb` and `*.rb @ruby-team`, `ruby-team` owns the Ruby files. The documentation of GitLab says that an excluded path cannot be included again, but its code replaces the exclusion in this case.
 - The [Pattern](cref:Meziantou.Framework.CodeOwners.CodeOwnersEntry.Pattern) of an exclusion keeps its `!`. [IsMatch](cref:Meziantou.Framework.CodeOwners.CodeOwnersEntry.IsMatch) tests the pattern without it.
 - `\!` is a pattern that starts with a literal `!`, not an exclusion. With GitHub, `!` is always an ordinary character.

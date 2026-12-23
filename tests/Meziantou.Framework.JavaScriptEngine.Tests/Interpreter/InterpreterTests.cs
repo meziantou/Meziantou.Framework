@@ -352,6 +352,8 @@ public sealed class InterpreterTests
     // Polymorphic sites (up to 4 receivers) and megamorphic sites (the cache of the engine): the entries are validated like a single entry
     [InlineData("function get(o) { return o.x; } var p = { x: 'p' }; var a = Object.create(p); a.a = 1; var b = Object.create(p); b.b = 1; var c = { x: 'c' }; var r = [get(a), get(b), get(c), get(a), get(b), get(c)]; p.x = 'q'; r.push(get(a), get(b), get(c)); Object.defineProperty(p, 'x', { get() { return 'g' + this.a; } }); r.push(get(a), get(b)); delete p.x; r.push(get(a)); r.join()", "p,p,c,p,p,c,q,q,c,g1,gundefined,")]
     [InlineData("class A { get v() { return 'A' + this.n; } } class B { get v() { return 'B' + this.n; } } function get(o) { return o.v; } var a = new A(); a.n = 1; var b = new B(); b.n = 2; var r = [get(a), get(b), get(a), get(b)]; Object.setPrototypeOf(b, A.prototype); r.push(get(b)); r.join()", "A1,B2,A1,B2,A2")]
+    [InlineData("class C { m() { return 'a'; } } var P = C.prototype; function call(o) { return o.m(); } var o = new C(); var r = ''; for (var i = 0; i < 400; i++) { if (i < 60 || i % 70 === 0) P['x' + i] = i; if (i === 50) P.m = () => 'b'; if (i === 150) delete P.m; if (i === 150) P.m = () => 'c'; if (i === 300) o.m = () => 'd'; r += call(o); } r.replace(/(.)\\1*/g, m => m[0] + m.length)", "a50b100c150d100")]
+    [InlineData("var P = { x: 1 }; var a = Object.create(P), b = Object.create(P); b.b = 1; function get(o) { return o.x; } function set(o, v) { o.y = v; } var s = 0; var log = 0; for (var i = 0; i < 300; i++) { if (i < 80) P['z' + i] = i; if (i === 100) P.x = 2; if (i === 200) Object.defineProperty(P, 'y', { set(v) { log++; }, configurable: true }); s += get(i & 1 ? a : b); set(Object.create(P), i); } [s, log].join()", "500,100")]
     [InlineData("function get(o) { return o.x; } function make(i) { var o = Object.create(i % 3 ? p : q); o['k' + i] = i; if (i % 3 === 0) o.x = i; return o; } var p = { x: 'p' }; var q = {}; var objs = []; for (var i = 0; i < 30; i++) objs.push(make(i)); var r = [objs.map(get).join(''), objs.map(get).join('')]; p.x = 'P'; q.x = 'Q'; r.push(objs.map(get).join('')); Object.setPrototypeOf(objs[1], q); Object.defineProperty(p, 'x', { get() { return this.k2 === undefined ? '-' : '+'; } }); r.push(objs.map(get).join('')); r.join()", "0pp3pp6pp9pp12pp15pp18pp21pp24pp27pp,0pp3pp6pp9pp12pp15pp18pp21pp24pp27pp,0PP3PP6PP9PP12PP15PP18PP21PP24PP27PP,0Q+3--6--9--12--15--18--21--24--27--")]
     [InlineData("function set(o, v) { o.x = v; } function make(i) { var o = Object.create(p); o['k' + i] = i; return o; } var p = {}; var objs = []; for (var i = 0; i < 30; i++) objs.push(make(i)); objs.forEach(o => set(o, 1)); objs.forEach(o => set(o, 2)); var fresh = []; for (var i = 0; i < 30; i++) fresh.push(make(i)); fresh.slice(0, 10).forEach(o => set(o, 3)); var log = []; Object.defineProperty(p, 'x', { set(v) { log.push(v); }, configurable: true }); fresh.forEach(o => set(o, 4)); [objs.every(o => o.x === 2), fresh.filter(o => Object.hasOwn(o, 'x')).length, log.length].join()", "true,10,20")]
     [InlineData("function set(o, v) { 'use strict'; o.x = v; } var objs = []; for (var i = 0; i < 30; i++) { var o = {}; o['k' + i] = i; o.x = 0; objs.push(o); } objs.forEach(o => set(o, 1)); Object.freeze(objs[3]); var r; try { objs.forEach(o => set(o, 2)); } catch (e) { r = e.constructor.name; } [r, objs[3].x, objs[2].x, objs[4].x].join()", "TypeError,1,2,1")]
@@ -1026,6 +1028,78 @@ public sealed class InterpreterTests
         Assert.All(script.Template.Caches, entry => Assert.Null(entry));
         Assert.NotSame(engine1.GetInlineCaches(script.Template), engine2.GetInlineCaches(script.Template));
         Assert.Contains(engine1.GetInlineCaches(script.Template), entry => entry is not null);
+    }
+
+    [Theory]
+    [InlineData("o.m")]
+    [InlineData("(i & 1 ? o : o2).m")]
+    [InlineData("o.missing")]
+    [InlineData("o.accessor")]
+    [InlineData("o.accessor = i")]
+    [InlineData("o['m']")]
+    [InlineData("'abc'.ownMethod")]
+    [InlineData("dictionary.m")]
+    public void InlineCaches_AChangeOfAPrototypeDoesNotDisableTheSite(string access)
+    {
+        var script = JsPreparedScript.Parse($$"""
+            var o = globalThis.o ??= (() => {
+              class C { get accessor() { return 1; } set accessor(value) { } }
+              C.prototype.m = 1;
+              String.prototype.ownMethod = 1;
+              globalThis.o2 = Object.assign(new C(), { other: 1 });
+              globalThis.dictionary = Object.assign(Object.create(C.prototype), { a: 1 });
+              delete dictionary.a;
+              var changes = 0;
+              globalThis.change = () => { C.prototype['x' + changes] = 1; String.prototype['x' + changes++] = 1; };
+              return new C();
+            })();
+            for (var i = 0; i < 1000; i++) {
+              if (i % period === 0) change();
+              {{access}};
+            }
+            """);
+        foreach (var options in (JsEngineOptions[])[new() { EnableCompilation = false }, new() { CompilationThreshold = 1 }])
+        {
+            using var engine = new JsEngine(options);
+            var realm = engine.CreateRealm();
+
+            // The prototype gets 100 properties, while the site always sees the same objects
+            for (var i = 0; i < 10; i++)
+            {
+                Execute(period: 100);
+            }
+
+            Assert.Equal(0, CountSuspendedSites());
+
+            // The prototype changes before each access: the site does not fill its cache each time
+            Execute(period: 1);
+            Assert.True(CountSuspendedSites() > 0);
+
+            // The cache is used again once the prototype is stable
+            Execute(period: 10000);
+            Assert.Equal(0, CountSuspendedSites());
+
+            void Execute(int period)
+            {
+                realm.Execute($"var period = {period}");
+                realm.Execute(script);
+            }
+
+            int CountSuspendedSites() => engine.GetInlineCaches(script.Template).Count(entry => entry is { Kind: PropertyCacheKind.Megamorphic });
+        }
+    }
+
+    [Fact]
+    public void InlineCaches_ASiteThatKeepsSeeingNewReceiversIsMegamorphic()
+    {
+        var script = JsPreparedScript.Parse("for (var i = 0; i < 200; i++) { objects[i % objects.length].x; }");
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        realm.Execute("var prototype = { x: 1 }; var objects = Array.from({ length: 20 }, (_, i) => { var o = Object.create(prototype); o['p' + i] = 1; return o; });");
+        realm.Execute(script);
+        realm.Execute("objects.length = 1;");
+        realm.Execute(script);
+        Assert.Contains(engine.GetInlineCaches(script.Template), entry => entry is { Kind: PropertyCacheKind.Megamorphic, IsSuspended: false });
     }
 
     [Fact]

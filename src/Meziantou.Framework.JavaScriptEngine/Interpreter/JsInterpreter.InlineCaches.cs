@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace Meziantou.Framework.JavaScriptEngine.Interpreter;
@@ -5,46 +6,114 @@ namespace Meziantou.Framework.JavaScriptEngine.Interpreter;
 /// <summary>The property accesses with an inline cache (<see cref="PropertyCacheEntry"/>): the fast path, then the lookup that fills the cache.</summary>
 internal static partial class JsInterpreter
 {
-    // A site that missed this many times (the objects it depends on keep changing) becomes megamorphic: each miss
-    // allocated an entry
+    // A site that missed this many times because of a new kind of receiver becomes megamorphic: each miss allocated an entry
     private const int MaxCacheMisses = 16;
+
+    // A site whose entries were invalidated this many times (a prototype keeps changing) is suspended: it is not filled
+    // again until the epoch of the engine is the same for a number of accesses
+    private const int MaxCacheRefills = 16;
+    private const byte StableAccessesToResume = 16;
 
     /// <summary>
     /// Stores the entry of a cache after a miss: it is the first entry of the chain of the site, followed by the previous
-    /// entries that are still valid (the site becomes megamorphic when it sees too many receivers, or misses too often).
+    /// entries (the site becomes megamorphic when it sees too many receivers, or misses too often).
     /// </summary>
     private static void StoreCacheEntry(Frame frame, int cache, PropertyCacheEntry entry, in PropertyKey key)
     {
+        if (!TryCountCacheMiss(frame, cache, entry, key))
+            return;
+
         var caches = frame.Caches;
         var previous = caches[cache];
-        var misses = previous is not null ? previous.Misses + 1 : 0;
-        if (misses > MaxCacheMisses)
+        if (!AppendPreviousEntries(entry, previous, frame.Realm.Engine.InlineCacheEpoch))
         {
             caches[cache] = PropertyCacheEntry.CreateMegamorphic(key);
             return;
         }
 
+        caches[cache] = entry;
+    }
+
+    /// <summary>
+    /// Counts a miss of a site in its new entry. A new entry for a receiver that the site already knows, whose previous entry
+    /// was invalidated (e.g. a script adds methods to a prototype while the site runs), is not a miss: the site still
+    /// sees the same objects. Returns false when the site misses too often: it is now megamorphic, or suspended.
+    /// </summary>
+    private static bool TryCountCacheMiss(Frame frame, int cache, PropertyCacheEntry entry, in PropertyKey key)
+    {
+        var caches = frame.Caches;
+        if (caches[cache] is not { } previous)
+            return true;
+
+        var isRefill = false;
+        var epoch = frame.Realm.Engine.InlineCacheEpoch;
+        for (var current = previous; current is not null && !isRefill; current = current.Next)
+        {
+            isRefill = current.IsStale(epoch) && current.IsReplacedBy(entry);
+        }
+
+        entry.Misses = (byte)(isRefill ? previous.Misses : previous.Misses + 1);
+        entry.Refills = (byte)(isRefill ? previous.Refills + 1 : previous.Refills);
+        if (entry.Misses > MaxCacheMisses)
+        {
+            caches[cache] = PropertyCacheEntry.CreateMegamorphic(key);
+            return false;
+        }
+
+        if (entry.Refills > MaxCacheRefills)
+        {
+            caches[cache] = PropertyCacheEntry.CreateSuspended(key, epoch);
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Appends the entries of the previous chain of a site to its new entry: the valid ones, then the invalidated ones while
+    /// there is room (the site knows their receivers, see <see cref="TryCountCacheMiss"/>). Returns false when there are too
+    /// many valid entries: the last ones are not in the chain.
+    /// </summary>
+    private static bool AppendPreviousEntries(PropertyCacheEntry entry, PropertyCacheEntry? previous, int epoch)
+    {
         // The stored entries are immutable: the entries kept from the previous chain are copied
         var count = 1;
         var last = entry;
-        for (var current = previous; current is not null; current = current.Next)
+        for (var pass = 0; pass < 2; pass++)
         {
-            if (current.IsStale(frame.Realm.Engine.InlineCacheEpoch) || current.IsReplacedBy(entry))
-                continue;
-
-            if (++count > InlineCache.MaxPolymorphicEntries)
+            var isStale = pass == 1;
+            for (var current = previous; current is not null; current = current.Next)
             {
-                caches[cache] = PropertyCacheEntry.CreateMegamorphic(key);
-                return;
-            }
+                if (current.IsStale(epoch) != isStale || current.IsReplacedBy(entry))
+                    continue;
 
-            var copy = current.CloneWithoutNext();
-            last.Next = copy;
-            last = copy;
+                if (++count > InlineCache.MaxPolymorphicEntries)
+                    return isStale;
+
+                var copy = current.CloneWithoutNext();
+                last.Next = copy;
+                last = copy;
+            }
         }
 
-        entry.Misses = misses;
-        caches[cache] = entry;
+        return true;
+    }
+
+    /// <summary>
+    /// Gets whether a site does not use its own entries, given its first one: it is megamorphic, or suspended. A suspended
+    /// site is resumed (its cache is empty again) once the epoch of the engine is stable.
+    /// </summary>
+    private static bool IsMegamorphic(Frame frame, int cache, [NotNullWhen(true)] ref PropertyCacheEntry? head)
+    {
+        if (head is not { Kind: PropertyCacheKind.Megamorphic })
+            return false;
+
+        if (!head.IsSuspended || !head.CountStableAccess(frame.Realm.Engine.InlineCacheEpoch, StableAccessesToResume))
+            return true;
+
+        head = null;
+        frame.Caches[cache] = null;
+        return false;
     }
 
     // ------------------------------------------------------------------------------------------------------------------
@@ -169,7 +238,7 @@ internal static partial class JsInterpreter
     {
         ref readonly var key = ref frame.Code.Keys[name];
         var head = frame.Caches[cache];
-        if (head is { Kind: PropertyCacheKind.Megamorphic })
+        if (IsMegamorphic(frame, cache, ref head))
         {
             // Not cached
         }
@@ -241,7 +310,7 @@ internal static partial class JsInterpreter
         if (obj.EvaluateLazySlotForCache(key) && head is not null && TryGetFromCache(head, obj, target, frame.Realm.Engine.InlineCacheEpoch, out var lazyValue))
             return lazyValue;
 
-        if (head is { Kind: PropertyCacheKind.Megamorphic })
+        if (IsMegamorphic(frame, cache, ref head))
             return GetPropertyMegamorphic(frame.Realm.Engine, head, obj, key, target);
 
         // The other entries of a polymorphic site (the first one was checked)
@@ -309,7 +378,7 @@ internal static partial class JsInterpreter
     {
         var key = keyCell is JsSymbol symbol ? new PropertyKey(symbol) : new PropertyKey(keyCell.ToString()!);
         var head = frame.Caches[cache];
-        if (head is { Kind: PropertyCacheKind.Megamorphic } || key.IsArrayIndex)
+        if (key.IsArrayIndex || IsMegamorphic(frame, cache, ref head))
             return obj.Get(key, target);
 
         // The other entries of a polymorphic site (the first one was checked)
@@ -336,31 +405,12 @@ internal static partial class JsInterpreter
     /// </summary>
     private static void StoreElementCacheEntry(Frame frame, int cache, PropertyCacheEntry entry, in PropertyKey key)
     {
-        var caches = frame.Caches;
-        var previous = caches[cache];
-        var misses = previous is not null ? previous.Misses + 1 : 0;
-        if (misses > MaxCacheMisses)
-        {
-            caches[cache] = PropertyCacheEntry.CreateMegamorphic(key);
+        if (!TryCountCacheMiss(frame, cache, entry, key))
             return;
-        }
 
-        var count = 1;
-        var last = entry;
-        var epoch = frame.Realm.Engine.InlineCacheEpoch;
-        for (var current = previous; current is not null && count < InlineCache.MaxPolymorphicEntries; current = current.Next)
-        {
-            if (current.IsStale(epoch) || (ReferenceEquals(current.ElementKey, entry.ElementKey) && current.IsReplacedBy(entry)))
-                continue;
-
-            var copy = current.CloneWithoutNext();
-            last.Next = copy;
-            last = copy;
-            count++;
-        }
-
-        entry.Misses = misses;
-        caches[cache] = entry;
+        // The last entries are dropped when there are too many of them
+        AppendPreviousEntries(entry, frame.Caches[cache], frame.Realm.Engine.InlineCacheEpoch);
+        frame.Caches[cache] = entry;
     }
 
     /// <summary>A Get of a megamorphic site: the entries are in the cache of the engine.</summary>
@@ -541,7 +591,7 @@ internal static partial class JsInterpreter
             if (obj.SkipLazySlotForSet(key) && head is not null && TrySetFromCache(head, obj, target, value, engine))
                 return;
 
-            if (head is { Kind: PropertyCacheKind.Megamorphic })
+            if (IsMegamorphic(frame, cache, ref head))
             {
                 var megamorphicCache = engine.MegamorphicCache;
                 if (obj.Map is { } map && megamorphicCache.FindSet(map, obj.PrototypeSlot, key, head.KeyHash) is { } cached && TrySetFromCache(cached, obj, target, value, engine))

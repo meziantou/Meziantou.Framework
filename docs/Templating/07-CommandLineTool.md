@@ -121,7 +121,7 @@ The type of an argument comes from its JSON value:
 | string | `string` |
 | `true`, `false` | `bool` |
 | integer | `long` |
-| other number | `decimal`, or `double` when the value does not fit in a `decimal` |
+| other number | `decimal`, or `double` when a `decimal` cannot hold the value or would lose most of its digits |
 | `null` | `object` |
 | object, array | `System.Text.Json.JsonElement` |
 
@@ -146,7 +146,7 @@ Each template generates its own file, so the standard output cannot be used. The
 
 A glob pattern always follows these rules, even when it matches a single template. `--output` names the file of a single template, so it cannot be used with several templates.
 
-Before it renders anything, the tool checks the inputs: a pattern that matches no file, a template whose output file is unknown, two templates that generate the same file, and a generated file that would replace its template are reported, and no file is written. A template that fails to compile or to run does not stop the others: the tool renders them and exits with code 1.
+Before it renders anything, the tool checks the inputs: a pattern that matches no file, a template whose output file is unknown, two templates that generate the same file, and a generated file that would replace a template of the run are reported, and no file is written. A template that fails to compile or to run, or whose file cannot be written, does not stop the others: the tool renders them and exits with code 1.
 
 ## Use T4-style templates
 
@@ -195,8 +195,8 @@ Pass both, unless you choose one of the known pairs: `--start-code-block-delimit
 | `--arguments-file <path>` | A JSON file whose root object holds the arguments passed to the templates. |
 | `--start-code-block-delimiter <text>` | The start delimiter of code blocks. When omitted, inferred from a known end delimiter or detected from the template. |
 | `--end-code-block-delimiter <text>` | The end delimiter of code blocks. When omitted, inferred from a known start delimiter or detected from the template. |
-| `--output-encoding <name>` | The encoding of the output file: `utf8` (the default, without byte order mark), `utf8-bom`, or a .NET encoding name such as `utf-16`, `unicode` or `utf-32`. |
-| `--line-ending <LF\|CRLF\|CR>` | Converts the line breaks of the output. By default, the output keeps the line breaks of the template. |
+| `--output-encoding <name>` | The encoding of the output file: `utf8` (the default, without byte order mark), `utf8-bom`, or a .NET encoding name such as `utf-16`, `unicode` or `utf-32`. A character that the encoding cannot write is an error. |
+| `--line-ending <LF\|CRLF\|CR>` | Converts the line breaks (LF, CRLF and CR) of the output. By default, the output keeps the line breaks of the template. |
 | `-?`, `-h`, `--help` | Shows the help. |
 | `--version` | Shows the version of the tool. |
 
@@ -206,5 +206,6 @@ The tool exits with code 0 when it succeeds, and 1 when it fails, with a message
 
 - a missing input file, an empty delimiter, a single unknown delimiter, an unknown line ending or encoding;
 - an invalid argument or arguments file, or a problem with the inputs of a run of several templates (see [Render several templates](#render-several-templates));
-- a compilation error of the template, reported with the path of the template, the line and the column of the error;
+- an output file that would replace a template, or that cannot be written;
+- a compilation error of the template, or a file that it references or includes and that cannot be read, reported with the path of the template, the line and the column of the error;
 - an exception thrown by the code of the template, reported as `path(line,column): error: message`, at the position of the code that threw it.

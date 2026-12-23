@@ -1,5 +1,10 @@
+using System.Buffers;
+using System.Collections.ObjectModel;
+using System.Dynamic;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
+using System.Security;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Emit;
@@ -29,11 +34,29 @@ public class Template : IDisposable
     private const string DefaultRunMethodName = "Run";
     private const string DefaultWriterParameterName = "__output__";
 
+    // The limits of the #line directive of C#
+    private const int MaxLineDirectiveLine = 16_707_565;
+    private const int MaxLineDirectiveColumn = 65_536;
+
+    // The files of the framework do not change while the application runs. Reading them is most of the cost of a small template,
+    // and the compiler only reuses what it decoded from a file when it gets the same reference. This mode does not keep the
+    // exception of a file that cannot be read for now, which would make all the next builds fail.
+    private static readonly Lazy<MetadataReference[]> FrameworkReferences = new(CreateFrameworkReferences, LazyThreadSafetyMode.PublicationOnly);
+
+    // A quote, or a line break of C#
+    private static readonly SearchValues<char> LineDirectiveFileNameTerminators = SearchValues.Create("\"\r\n\u0085\u2028\u2029");
+
     private readonly Lock _buildLock = new();
+
+    // The files that the compiler reads during a build, by full path
+    private Dictionary<string, ReferencedFile>? _referencedFiles;
 
     private MethodInfo? _runMethodInfo;
     private AssemblyLoadContext? _assemblyLoadContext;
     private string? _baseClassFullTypeName;
+    private string _outputParameterMetadataName = DefaultWriterParameterName;
+    private TextPosition _endPosition;
+    private DirectiveOrigins _directiveOrigins = new();
     private bool _disposed;
 
     [NotNull]
@@ -50,7 +73,8 @@ public class Template : IDisposable
         set;
     }
 
-    /// <summary>Gets or sets the name of the output parameter used in the generated code.</summary>
+    /// <summary>Gets or sets the name of the output parameter used in the generated code. A C# keyword is returned with an <c>@</c>, as the code must write it.</summary>
+    /// <exception cref="ArgumentException">The name is not a valid C# identifier.</exception>
     /// <exception cref="InvalidOperationException">The property is set while the template is built.</exception>
     [NotNull]
     public string? OutputParameterName
@@ -59,7 +83,18 @@ public class Template : IDisposable
         set
         {
             ThrowIfBuilt();
-            field = value;
+            if (string.IsNullOrEmpty(value))
+            {
+                field = null;
+                _outputParameterMetadataName = DefaultWriterParameterName;
+                return;
+            }
+
+            if (!CSharpIdentifier.IsValid(value))
+                throw new ArgumentException($"The output parameter name '{value}' is not a valid C# identifier.", nameof(value));
+
+            field = CSharpIdentifier.Escape(value);
+            _outputParameterMetadataName = CSharpIdentifier.GetMetadataName(value);
         }
     }
 
@@ -207,6 +242,9 @@ public class Template : IDisposable
         StringBuilder? pendingText = null;
         var pendingTextStart = position.Current;
 
+        // Whether the current line of the output holds more than spaces: some text, or a block that writes something
+        var lineHasContent = false;
+
         while (true)
         {
             // Text up to the next start delimiter
@@ -230,7 +268,8 @@ public class Template : IDisposable
                 continue;
             }
 
-            AddTextBlock(blocks, span, ref position, delimiterOffset, ref blockIndex, ref pendingText, pendingTextStart);
+            var blockText = AddTextBlock(blocks, span, ref position, delimiterOffset, ref blockIndex, ref pendingText, pendingTextStart);
+            lineHasContent = HasContentOnLastLine(blockText, lineHasContent);
 
             // Code up to the next end delimiter. An unterminated block falls back to a text block. The end delimiter is
             // searched for before consuming the start delimiter, so that fallback keeps the start delimiter in the text.
@@ -241,18 +280,20 @@ public class Template : IDisposable
 
             position.Advance(startCodeBlockDelimiter);
 
-            var canTrimLeadingWhitespaceForLineOnlyBlock = TryGetTrailingLineWhitespaceLengthFromLastTextBlock(blocks, out var trailingWhitespaceLength);
-            var block = AddBlock(blocks, codeBlock: true, span, ref position, delimiterOffset, ref blockIndex);
+            var block = AddCodeBlock(blocks, span, ref position, delimiterOffset, ref blockIndex);
             position.Advance(endCodeBlockDelimiter);
 
-            // A directive, class member or statement block sitting alone on its line swallows that line
-            if (canTrimLeadingWhitespaceForLineOnlyBlock && block is not null && IsLineOnlyTrimmableBlock(block))
+            if (block.WritesOutput)
             {
+                lineHasContent = true;
+            }
+            else if (!lineHasContent)
+            {
+                // A block that writes nothing and sits alone on its line swallows the end of that line
                 var lineEndLength = GetLineOnlyBlockTrailingLength(span, position.Index);
                 if (lineEndLength >= 0)
                 {
                     position.Advance(span.Slice(position.Index, lineEndLength));
-                    TrimTrailingWhitespaceFromLastTextBlock(blocks, trailingWhitespaceLength);
                 }
             }
         }
@@ -263,43 +304,44 @@ public class Template : IDisposable
             AddTextBlock(blocks, span, ref position, span.Length - position.Index, ref blockIndex, ref pendingText, pendingTextStart);
         }
 
+        _endPosition = position.Current;
         blocks.Sort(TemplateBlockComparer.IndexComparer);
         Blocks.Clear();
         Blocks.AddRange(blocks);
 
-        TemplateBlock? AddBlock(List<TemplateBlock> blocks, bool codeBlock, ReadOnlySpan<char> span, ref TextPositionTracker position, int length, ref int blockIndex)
+        TemplateBlock AddCodeBlock(List<TemplateBlock> blocks, ReadOnlySpan<char> span, ref TextPositionTracker position, int length, ref int blockIndex)
         {
             var start = position.Current;
             var content = span.Slice(position.Index, length);
             position.Advance(content);
-            var block = CreateBlock(codeBlock, content.ToString(), blockIndex++, start, position.Current);
-            if (block is not null)
-            {
-                blocks.Add(block);
-            }
-
+            var block = CreateBlock(codeBlock: true, content.ToString(), blockIndex++, start, position.Current);
+            blocks.Add(block);
             return block;
         }
 
-        void AddTextBlock(List<TemplateBlock> blocks, ReadOnlySpan<char> span, ref TextPositionTracker position, int length, ref int blockIndex, ref StringBuilder? pendingText, TextPosition pendingTextStart)
+        string AddTextBlock(List<TemplateBlock> blocks, ReadOnlySpan<char> span, ref TextPositionTracker position, int length, ref int blockIndex, ref StringBuilder? pendingText, TextPosition pendingTextStart)
         {
-            if (pendingText is null)
-            {
-                AddBlock(blocks, codeBlock: false, span, ref position, length, ref blockIndex);
-                return;
-            }
-
             // The span covers the escape sequences of the source, while the text contains the delimiters they write
+            var start = pendingText is null ? position.Current : pendingTextStart;
             var content = span.Slice(position.Index, length);
             position.Advance(content);
-            var text = pendingText.Append(content).ToString();
+            var text = pendingText is null ? content.ToString() : pendingText.Append(content).ToString();
             pendingText = null;
-            var block = CreateBlock(codeBlock: false, text, blockIndex++, pendingTextStart, position.Current);
-            if (block is not null)
-            {
-                blocks.Add(block);
-            }
+            blocks.Add(CreateBlock(codeBlock: false, text, blockIndex++, start, position.Current));
+            return text;
         }
+    }
+
+    private static bool HasContentOnLastLine(ReadOnlySpan<char> text, bool lineHasContent)
+    {
+        var newLineIndex = text.LastIndexOfAny('\r', '\n');
+        if (newLineIndex >= 0)
+        {
+            lineHasContent = false;
+            text = text[(newLineIndex + 1)..];
+        }
+
+        return lineHasContent || !text.IsWhiteSpace();
     }
 
     /// <summary>
@@ -340,11 +382,19 @@ public class Template : IDisposable
         private bool _previousIsCarriageReturn;
 
         public TextPositionTracker()
+            : this(new TextPosition(line: 1, column: 1, index: 0))
         {
         }
 
-        public int Line { get; private set; } = 1;
-        public int Column { get; private set; } = 1;
+        public TextPositionTracker(TextPosition start)
+        {
+            Line = start.Line;
+            Column = start.Column;
+            Index = start.Index;
+        }
+
+        public int Line { get; private set; }
+        public int Column { get; private set; }
         public int Index { get; private set; }
 
         public readonly TextPosition Current => new(Line, Column, Index);
@@ -392,69 +442,7 @@ public class Template : IDisposable
         }
     }
 
-    private static bool IsLineOnlyTrimmableBlock(TemplateBlock block)
-    {
-        return block is DirectiveBlock or ClassMemberBlock or CodeBlock { IsExpression: false };
-    }
-
-    private static bool TryGetTrailingLineWhitespaceLengthFromLastTextBlock(List<TemplateBlock> blocks, out int trailingWhitespaceLength)
-    {
-        trailingWhitespaceLength = 0;
-
-        if (blocks.Count == 0)
-        {
-            return true;
-        }
-
-        if (blocks[^1] is not TextBlock textBlock)
-        {
-            return false;
-        }
-
-        var text = textBlock.Text;
-        var lastCarriageReturnIndex = text.LastIndexOf('\r', StringComparison.Ordinal);
-        var lastLineFeedIndex = text.LastIndexOf('\n', StringComparison.Ordinal);
-        var lastNewLineIndex = Math.Max(lastCarriageReturnIndex, lastLineFeedIndex);
-        var trailingText = text.AsSpan(lastNewLineIndex + 1);
-        foreach (var character in trailingText)
-        {
-            if (!char.IsWhiteSpace(character))
-            {
-                return false;
-            }
-        }
-
-        trailingWhitespaceLength = trailingText.Length;
-        return true;
-    }
-
-    private void TrimTrailingWhitespaceFromLastTextBlock(List<TemplateBlock> blocks, int trailingWhitespaceLength)
-    {
-        if (trailingWhitespaceLength <= 0)
-        {
-            return;
-        }
-
-        if (blocks.Count == 0 || blocks[^1] is not TextBlock textBlock)
-        {
-            return;
-        }
-
-        var newLength = textBlock.Text.Length - trailingWhitespaceLength;
-        if (newLength <= 0)
-        {
-            blocks.RemoveAt(blocks.Count - 1);
-            return;
-        }
-
-        var newText = textBlock.Text[..newLength];
-        var end = new TextPosition(textBlock.End.Line, textBlock.End.Column - trailingWhitespaceLength, textBlock.End.Index - trailingWhitespaceLength);
-        var newBlock = CreateTextBlock(newText, textBlock.Index);
-        newBlock.Span = new TextSpan(textBlock.Start, end);
-        blocks[^1] = newBlock;
-    }
-
-    private TemplateBlock? CreateBlock(bool codeBlock, string text, int index, TextPosition start, TextPosition end)
+    private TemplateBlock CreateBlock(bool codeBlock, string text, int index, TextPosition start, TextPosition end)
     {
         TemplateBlock block;
         if (codeBlock && TryParseDirective(text, out var blockText, out var name, out var value))
@@ -554,6 +542,7 @@ public class Template : IDisposable
     /// <summary>Compiles the template into executable code.</summary>
     /// <param name="cancellationToken">A cancellation token to observe.</param>
     /// <exception cref="ObjectDisposedException">The template is disposed.</exception>
+    /// <exception cref="TemplateException">The template does not compile, a directive is not valid, or a file it references or includes cannot be read.</exception>
     public void Build(CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed), this);
@@ -572,6 +561,7 @@ public class Template : IDisposable
             // after loading corrected content, and applying them twice adds duplicate usings,
             // interfaces and references, which reports errors that hide the real diagnostic.
             var directiveState = CaptureDirectiveState();
+            _referencedFiles = new(StringComparer.Ordinal);
             try
             {
                 BuildCore(cancellationToken);
@@ -581,43 +571,30 @@ public class Template : IDisposable
                 RestoreDirectiveState(directiveState);
                 throw;
             }
+            finally
+            {
+                // The load context has the ones it needs
+                _referencedFiles = null;
+            }
         }
     }
 
     private void BuildCore(CancellationToken cancellationToken)
     {
         ApplyDirectives();
+        ValidateArguments();
 
         using var sw = new StringWriter();
         using (var tw = new IndentedTextWriter(sw))
         {
-            // A namespace imported by default can also be imported explicitly; emitting it twice would raise CS0105
-            foreach (var @using in Usings.Distinct(StringComparer.Ordinal))
-            {
-                tw.WriteLine("using " + @using + ";");
-            }
-
-            var inheritanceTypes = new List<string>();
-            if (!string.IsNullOrEmpty(BaseClassFullTypeName))
-            {
-                inheritanceTypes.Add(BaseClassFullTypeName);
-            }
-
-            foreach (var @interface in ImplementedInterfaces)
-            {
-                inheritanceTypes.Add(@interface);
-            }
-
-            tw.Write("public class " + ClassName);
-            if (inheritanceTypes.Count > 0)
-            {
-                tw.Write(" : " + string.Join(", ", inheritanceTypes));
-            }
-
-            tw.WriteLine();
+            WriteExternAliases(tw);
+            WriteUsings(tw);
+            WriteClassDeclaration(tw);
             tw.WriteLine("{");
             tw.Indent++;
 
+            // The errors of the signature come from the types that the application set
+            tw.WriteLineNoTabs(CreateLineDirective(new TextPosition(1, 1, 0), new TextPosition(1, 1, 0), MaxLineDirectiveColumn, "[Template.Arguments]"));
             tw.Write("public static void " + RunMethodName);
             tw.Write("(");
             tw.Write(OutputType is null ? "dynamic" : CSharpTypeName.Get(OutputType));
@@ -625,17 +602,15 @@ public class Template : IDisposable
 
             foreach (var argument in Arguments)
             {
-                if (argument is null)
-                    continue;
-
                 tw.Write(", ");
                 tw.Write(argument.Type is null ? "dynamic" : CSharpTypeName.Get(argument.Type));
                 tw.Write(" ");
-                tw.Write(argument.Name);
+                tw.Write(CSharpIdentifier.Escape(argument.Name));
             }
 
             tw.Write(")");
             tw.WriteLine();
+            tw.WriteLineNoTabs("#line default");
             tw.WriteLine("{");
             tw.Indent++;
 
@@ -648,7 +623,7 @@ public class Template : IDisposable
             }
 
             tw.Indent--;
-            tw.WriteLine("}");
+            WriteClosingBrace(tw);
 
             foreach (var block in Blocks)
             {
@@ -659,7 +634,7 @@ public class Template : IDisposable
             }
 
             tw.Indent--;
-            tw.WriteLine("}");
+            WriteClosingBrace(tw);
         }
 
         var source = sw.ToString();
@@ -671,43 +646,254 @@ public class Template : IDisposable
         }
     }
 
+    private void ValidateArguments()
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal) { _outputParameterMetadataName };
+        foreach (var argument in Arguments)
+        {
+            if (names.Add(argument.MetadataName))
+                continue;
+
+            throw new TemplateException(string.Equals(argument.MetadataName, _outputParameterMetadataName, StringComparison.Ordinal)
+                ? $"The argument '{argument.Name}' has the name of the output parameter."
+                : $"The argument '{argument.Name}' is declared more than once.");
+        }
+    }
+
+    // An assembly that has an alias is only visible through it, and C# requires its declaration before the using directives
+    private void WriteExternAliases(IndentedTextWriter writer)
+    {
+        var aliases = AssemblyReferences
+            .Select(reference => reference.Alias)
+            .OfType<string>()
+            .Where(alias => !string.Equals(alias, "global", StringComparison.Ordinal))
+            .Distinct(StringComparer.Ordinal);
+        foreach (var alias in aliases)
+        {
+            writer.WriteLine("extern alias " + CSharpIdentifier.Escape(alias) + ";");
+        }
+    }
+
+    private void WriteUsings(IndentedTextWriter writer)
+    {
+        // A namespace imported by default can also be imported explicitly; emitting it twice would raise CS0105
+        var writtenUsings = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < Usings.Count; i++)
+        {
+            if (writtenUsings.Add(Usings[i]))
+            {
+                WriteSetting(writer, "using ", Usings[i], ";", _directiveOrigins.GetUsing(i), "[Template.Usings]", i);
+            }
+        }
+    }
+
+    private void WriteClassDeclaration(IndentedTextWriter writer)
+    {
+        var hasBaseClass = !string.IsNullOrEmpty(BaseClassFullTypeName);
+        writer.WriteLine("public class " + ClassName + (hasBaseClass || ImplementedInterfaces.Count > 0 ? " :" : ""));
+        writer.Indent++;
+        if (hasBaseClass)
+        {
+            WriteSetting(writer, "", BaseClassFullTypeName!, ImplementedInterfaces.Count > 0 ? "," : "", _directiveOrigins.BaseClass, "[Template.BaseClassFullTypeName]", index: 0);
+        }
+
+        for (var i = 0; i < ImplementedInterfaces.Count; i++)
+        {
+            WriteSetting(writer, "", ImplementedInterfaces[i], i < ImplementedInterfaces.Count - 1 ? "," : "", _directiveOrigins.GetInterface(i), "[Template.ImplementedInterfaces]", i);
+        }
+
+        writer.Indent--;
+    }
+
+    /// <summary>
+    /// Writes a line that holds a value of a directive or of the application. An error in this line is reported at the position
+    /// of the value in the template, or in a file named after the property that the application set, on the line of its index.
+    /// </summary>
+    private void WriteSetting(IndentedTextWriter writer, string prefix, string value, string suffix, DirectiveValue? origin, string propertyName, int index)
+    {
+        var codeOffset = GetIndentLength(writer) + prefix.Length;
+        if (origin is var (directive, textOffset))
+        {
+            writer.WriteLineNoTabs(CreateLineDirective(GetPosition(directive, textOffset), GetPosition(directive, textOffset + value.Length), codeOffset, GetLineDirectiveFileName()));
+        }
+        else
+        {
+            writer.WriteLineNoTabs(CreateLineDirective(new TextPosition(index + 1, 1, 0), new TextPosition(index + 1, value.Length + 1, value.Length), codeOffset, propertyName));
+        }
+
+        writer.WriteLine(prefix + value + suffix);
+        writer.WriteLineNoTabs("#line default");
+    }
+
     private void WriteBlock(IndentedTextWriter writer, TemplateBlock block)
     {
         var code = block.BuildCode();
-        if (block is CodeBlock or ClassMemberBlock && code.Length > 0 && block.Text.Length > 0)
+
+        // A block that the application added to the list has no position
+        if (code.Length > 0 && block.Start.Line > 0 && block.GetCodeMapping(code) is { } mapping)
         {
-            // The block text is emitted last, after whatever prefix BuildCode adds (for an expression
-            // block, "<output>.Write("). Search backwards so a prefix that happens to contain the
-            // block text — "<%=__output__%>", say — does not win over the real occurrence.
-            var textOffset = code.LastIndexOf(block.Text, StringComparison.Ordinal);
-            if (textOffset >= 0)
-            {
-                var generatedCodeColumnOffset = (writer.Indent * IndentedTextWriter.DefaultTabString.Length) + textOffset;
-                writer.WriteLineNoTabs(CreateLineDirective(block.Span, generatedCodeColumnOffset));
-                writer.WriteLine(code);
-                writer.WriteLineNoTabs("#line default");
-                return;
-            }
+            var start = GetPosition(block, mapping.TextOffset);
+            var end = GetPosition(block, mapping.TextOffset + mapping.Length);
+            writer.WriteLineNoTabs(CreateLineDirective(start, end, GetIndentLength(writer) + mapping.CodeOffset, GetLineDirectiveFileName()));
+            writer.WriteLine(code);
+            writer.WriteLineNoTabs("#line default");
+            return;
         }
 
         writer.WriteLine(code);
     }
 
-    private string CreateLineDirective(TextSpan span, int generatedCodeColumnOffset)
+    // When a block does not close a brace, the compiler reports it at the end of the code: map it to the end of the template
+    private void WriteClosingBrace(IndentedTextWriter writer)
     {
-        var fileName = SyntaxFactory.Literal(SourceFileName ?? string.Empty).Text;
-        return string.Create(CultureInfo.InvariantCulture, $"#line ({span.Start.Line}, {span.Start.Column}) - ({span.End.Line}, {span.End.Column}) {generatedCodeColumnOffset} {fileName}");
+        if (_endPosition.Line is 0)
+        {
+            writer.WriteLine("}");
+            return;
+        }
+
+        writer.WriteLineNoTabs(CreateLineDirective(_endPosition, _endPosition, MaxLineDirectiveColumn, GetLineDirectiveFileName()));
+        writer.WriteLine("}");
+        writer.WriteLineNoTabs("#line default");
     }
+
+    private static int GetIndentLength(IndentedTextWriter writer) => writer.Indent * IndentedTextWriter.DefaultTabString.Length;
+
+    /// <summary>Creates a directive that maps the next line, from its character <paramref name="codeOffset"/>, to a span of a file. The characters before it are mapped to the whole span.</summary>
+    private static string CreateLineDirective(TextPosition start, TextPosition end, int codeOffset, string fileName)
+    {
+        // A wrong column in a diagnostic is better than a template that cannot be compiled
+        var startLine = Math.Min(start.Line, MaxLineDirectiveLine);
+        var endLine = Math.Min(end.Line, MaxLineDirectiveLine);
+        var startColumn = Math.Min(start.Column, MaxLineDirectiveColumn);
+        var endColumn = Math.Min(startLine == endLine ? Math.Max(end.Column, start.Column + 1) : end.Column, MaxLineDirectiveColumn);
+
+        // The compiler rejects 0, which is the default: the code starts at the beginning of the line
+        var offset = codeOffset <= 0 ? "" : string.Create(CultureInfo.InvariantCulture, $" {Math.Min(codeOffset, MaxLineDirectiveColumn)}");
+        return string.Create(CultureInfo.InvariantCulture, $"#line ({startLine}, {startColumn}) - ({endLine}, {endColumn}){offset} \"{fileName}\"");
+    }
+
+    /// <summary>
+    /// Gets the file name of the <c>#line</c> directives. It has no escape sequence, so the characters that would end it are
+    /// replaced. <see cref="FormatDiagnostic"/> restores them.
+    /// </summary>
+    private string GetLineDirectiveFileName()
+    {
+        const char Placeholder = '\uFFFD';
+        var fileName = SourceFileName ?? string.Empty;
+        return fileName.AsSpan().ContainsAny(LineDirectiveFileNameTerminators)
+            ? string.Create(fileName.Length, fileName, static (span, fileName) => fileName.AsSpan().ReplaceAny(span, LineDirectiveFileNameTerminators, Placeholder))
+            : fileName;
+    }
+
+    private string FormatDiagnostic(Diagnostic diagnostic)
+    {
+        var text = diagnostic.ToString();
+        var fileName = GetLineDirectiveFileName();
+        return !string.Equals(fileName, SourceFileName, StringComparison.Ordinal) && text.StartsWith(fileName + "(", StringComparison.Ordinal)
+            ? SourceFileName + text[fileName.Length..]
+            : text;
+    }
+
+    private static TextPosition GetPosition(TemplateBlock block, int textOffset)
+    {
+        // A derived template can create a block with another text than the one of the template
+        if (textOffset <= 0 || block.Span.Length != block.Text.Length)
+            return block.Start;
+
+        if (textOffset >= block.Text.Length)
+            return block.End;
+
+        var tracker = new TextPositionTracker(block.Start);
+        tracker.Advance(block.Text.AsSpan(0, textOffset));
+        return tracker.Current;
+    }
+
+    /// <summary>Creates the exception of a setting that is not valid, with the position of the directive it comes from, if any, in the format of the C# compiler.</summary>
+    private TemplateException CreateSettingException(DirectiveBlock? directive, string message, Exception innerException)
+    {
+        var prefix = SourceFileName;
+        if (directive is { Start.Line: > 0 })
+        {
+            var position = GetPosition(directive, directive.Text.Length - directive.Text.AsSpan().TrimStart().Length);
+            prefix = string.Create(CultureInfo.InvariantCulture, $"{prefix}({position.Line},{position.Column})");
+        }
+
+        return new TemplateException(string.IsNullOrEmpty(prefix) ? message : prefix + ": error: " + message, innerException);
+    }
+
+    private static bool IsFileException(Exception exception)
+        => exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or SecurityException;
 
     private void ApplyDirectives()
     {
-        foreach (var block in Blocks)
+        var origins = new DirectiveOrigins();
+        _directiveOrigins = origins;
+        foreach (var directive in Blocks.OfType<DirectiveBlock>())
         {
-            if (block is DirectiveBlock directive)
+            var usingCount = Usings.Count;
+            var interfaceCount = ImplementedInterfaces.Count;
+            var assemblyReferenceCount = AssemblyReferences.Count;
+            var includedSourceFileCount = IncludedSourceFiles.Count;
+            var baseClass = BaseClassFullTypeName;
+
+            try
             {
                 directive.ApplyDirective();
             }
+            catch (Exception ex) when (ex is ArgumentException or TemplateException)
+            {
+                throw CreateSettingException(directive, ex.Message, ex);
+            }
+
+            // The value comes last in the text of the directive, before spaces
+            var valueOffset = Math.Max(directive.Text.LastIndexOf(directive.Value, StringComparison.Ordinal), 0);
+            for (var i = usingCount; i < Usings.Count; i++)
+            {
+                origins.Usings[i] = FindValue(Usings[i], valueOffset);
+            }
+
+            // A directive adds its interfaces in the order of its text, and the name of one can start with the name of another
+            var interfaceOffset = valueOffset;
+            for (var i = interfaceCount; i < ImplementedInterfaces.Count; i++)
+            {
+                var value = FindValue(ImplementedInterfaces[i], interfaceOffset);
+                origins.Interfaces[i] = value;
+                interfaceOffset = Math.Min(value.TextOffset + ImplementedInterfaces[i].Length, directive.Text.Length);
+            }
+
+            foreach (var reference in AssemblyReferences.Skip(assemblyReferenceCount))
+            {
+                origins.Files[reference] = directive;
+            }
+
+            foreach (var file in IncludedSourceFiles.Skip(includedSourceFileCount))
+            {
+                origins.Files[file] = directive;
+            }
+
+            if (BaseClassFullTypeName is not null && !ReferenceEquals(baseClass, BaseClassFullTypeName))
+            {
+                origins.BaseClass = FindValue(BaseClassFullTypeName, valueOffset);
+            }
+
+            DirectiveValue FindValue(string value, int startIndex) => new(directive, Math.Max(directive.Text.IndexOf(value, startIndex, StringComparison.Ordinal), 0));
         }
+    }
+
+    /// <summary>A value that a directive adds to the settings of the template, at an offset of the text of the directive.</summary>
+    private readonly record struct DirectiveValue(DirectiveBlock Directive, int TextOffset);
+
+    /// <summary>The directives that the settings of the build come from. A setting that is not listed comes from the application.</summary>
+    private sealed class DirectiveOrigins
+    {
+        public Dictionary<int, DirectiveValue> Usings { get; } = [];
+        public Dictionary<int, DirectiveValue> Interfaces { get; } = [];
+        public Dictionary<object, DirectiveBlock> Files { get; } = new(ReferenceEqualityComparer.Instance);
+        public DirectiveValue? BaseClass { get; set; }
+
+        public DirectiveValue? GetUsing(int index) => Usings.TryGetValue(index, out var value) ? value : null;
+        public DirectiveValue? GetInterface(int index) => Interfaces.TryGetValue(index, out var value) ? value : null;
     }
 
     private DirectiveState CaptureDirectiveState()
@@ -841,66 +1027,111 @@ public class Template : IDisposable
     /// <returns>An array of metadata references.</returns>
     protected virtual MetadataReference[] CreateReferences()
     {
-        var references = new List<AssemblyReference>
-        {
-            new AssemblyReference(typeof(object).Assembly.Location),
-            new AssemblyReference(typeof(Template).Assembly.Location),
-            // Require to use dynamic keyword
-            new AssemblyReference(typeof(System.Runtime.CompilerServices.DynamicAttribute).Assembly.Location),
-            new AssemblyReference(typeof(Microsoft.CSharp.RuntimeBinder.CSharpArgumentInfo).Assembly.Location),
-            new AssemblyReference(typeof(System.Dynamic.DynamicObject).Assembly.Location),
-            new AssemblyReference(typeof(System.Linq.Expressions.ExpressionType).Assembly.Location),
-            // Types of the namespaces imported by default that are not defined in System.Private.CoreLib
-            new AssemblyReference(typeof(Enumerable).Assembly.Location),
-            new AssemblyReference(Assembly.Load(new AssemblyName("System.Collections")).Location),
-            new AssemblyReference(typeof(Uri).Assembly.Location),
-            new AssemblyReference(typeof(Console).Assembly.Location),
-            new AssemblyReference(Assembly.Load(new AssemblyName("mscorlib")).Location),
-            new AssemblyReference(Assembly.Load(new AssemblyName("System.Runtime")).Location),
-            new AssemblyReference(Assembly.Load(new AssemblyName("System.Dynamic.Runtime")).Location),
-            new AssemblyReference(Assembly.Load(new AssemblyName("netstandard")).Location),
-        };
-
+        var references = new List<AssemblyReference>();
         if (OutputType is not null)
         {
-            AddTypeReferences(OutputType);
+            references.AddRange(GetReferencedTypes(OutputType).Select(AssemblyReference.From));
         }
 
         references.AddRange(AssemblyReferences);
 
-        return references
-            .DistinctBy(reference => (reference.Path, reference.Alias))
-            .Select(CreateMetadataReference)
-            .ToArray();
+        var frameworkPaths = FrameworkReferences.Value.Select(reference => reference.Display).ToHashSet(StringComparer.Ordinal);
+        return
+        [
+            .. FrameworkReferences.Value,
+            .. references
+                .Where(reference => reference.Alias is not null || !frameworkPaths.Contains(reference.Path))
+                .DistinctBy(reference => (reference.Path, reference.Alias))
+                .Select(CreateMetadataReference),
+        ];
+    }
 
-        // The generic arguments of a type can come from other assemblies than the type
-        void AddTypeReferences(Type type)
+    private static MetadataReference[] CreateFrameworkReferences()
+    {
+        Assembly[] assemblies =
+        [
+            typeof(object).Assembly,
+            typeof(Template).Assembly,
+            // Require to use dynamic keyword
+            typeof(DynamicAttribute).Assembly,
+            typeof(Microsoft.CSharp.RuntimeBinder.CSharpArgumentInfo).Assembly,
+            typeof(DynamicObject).Assembly,
+            typeof(System.Linq.Expressions.ExpressionType).Assembly,
+            // Types of the namespaces imported by default that are not defined in System.Private.CoreLib
+            typeof(Enumerable).Assembly,
+            Assembly.Load(new AssemblyName("System.Collections")),
+            typeof(Uri).Assembly,
+            typeof(Console).Assembly,
+            Assembly.Load(new AssemblyName("mscorlib")),
+            Assembly.Load(new AssemblyName("System.Runtime")),
+            Assembly.Load(new AssemblyName("System.Dynamic.Runtime")),
+            Assembly.Load(new AssemblyName("netstandard")),
+        ];
+
+        return [.. assemblies.Select(assembly => assembly.Location).Distinct(StringComparer.Ordinal).Select(path => MetadataReference.CreateFromFile(path))];
+    }
+
+    /// <summary>Gets a type and its generic arguments, which can come from other assemblies than the type.</summary>
+    private static IEnumerable<Type> GetReferencedTypes(Type type)
+    {
+        yield return type;
+
+        var elementType = type;
+        while (elementType.HasElementType)
         {
-            references.Add(AssemblyReference.From(type));
-            var elementType = type;
-            while (elementType.HasElementType)
-            {
-                elementType = elementType.GetElementType()!;
-            }
+            elementType = elementType.GetElementType()!;
+        }
 
-            foreach (var genericArgument in elementType.GetGenericArguments())
+        foreach (var genericArgument in elementType.GetGenericArguments())
+        {
+            foreach (var referencedType in GetReferencedTypes(genericArgument))
             {
-                AddTypeReferences(genericArgument);
+                yield return referencedType;
             }
         }
     }
 
-    private static MetadataReference CreateMetadataReference(AssemblyReference reference)
+    // The file is read for each build, as it can change while the application runs
+    private PortableExecutableReference CreateMetadataReference(AssemblyReference reference)
     {
-        ArgumentNullException.ThrowIfNull(reference);
-
         var properties = MetadataReferenceProperties.Assembly;
-        if (!string.IsNullOrEmpty(reference.Alias))
+        if (reference.Alias is not null)
         {
             properties = properties.WithAliases([reference.Alias]);
         }
 
-        return MetadataReference.CreateFromFile(reference.Path, properties);
+        try
+        {
+            if (reference.Assembly is not null || _referencedFiles is not { } files)
+                return MetadataReference.CreateFromFile(reference.Path, properties);
+
+            // The compiler and the load context must use the same content
+            var path = Path.GetFullPath(reference.Path);
+            if (!files.TryGetValue(path, out var file))
+            {
+                file = new ReferencedFile(path);
+                file.Read();
+                files.Add(path, file);
+            }
+
+            return MetadataReference.CreateFromImage(file.Image, properties, documentation: null, reference.Path);
+        }
+        catch (Exception ex) when (IsFileException(ex))
+        {
+            throw CreateSettingException(_directiveOrigins.Files.GetValueOrDefault(reference), $"The assembly '{reference.Path}' cannot be read: {ex.Message}", ex);
+        }
+    }
+
+    private SyntaxTree CreateIncludedSyntaxTree(FileReference file, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return CreateIncludedSyntaxTree(file.Path, cancellationToken);
+        }
+        catch (Exception ex) when (IsFileException(ex))
+        {
+            throw CreateSettingException(_directiveOrigins.Files.GetValueOrDefault(file), $"The file '{file.Path}' cannot be read: {ex.Message}", ex);
+        }
     }
 
     /// <summary>Creates a C# compilation from the syntax tree.</summary>
@@ -941,9 +1172,7 @@ public class Template : IDisposable
         var compilation = CreateCompilation(syntaxTree);
         if (IncludedSourceFiles.Count > 0)
         {
-            var includedSyntaxTrees = IncludedSourceFiles
-                .Select(file => CreateIncludedSyntaxTree(file.Path, cancellationToken));
-            compilation = compilation.AddSyntaxTrees(includedSyntaxTrees);
+            compilation = compilation.AddSyntaxTrees(IncludedSourceFiles.Select(file => CreateIncludedSyntaxTree(file, cancellationToken)));
         }
 
         using var dllStream = new MemoryStream();
@@ -951,7 +1180,7 @@ public class Template : IDisposable
         var emitResult = compilation.Emit(dllStream, pdbStream, options: CreateEmitOptions(), cancellationToken: cancellationToken);
         if (!emitResult.Success)
         {
-            throw new TemplateException("Template file is not valid." + Environment.NewLine + string.Join(Environment.NewLine, emitResult.Diagnostics));
+            throw new TemplateException("Template file is not valid." + Environment.NewLine + string.Join(Environment.NewLine, emitResult.Diagnostics.Select(FormatDiagnostic)));
         }
 
         dllStream.Seek(0, SeekOrigin.Begin);
@@ -970,9 +1199,27 @@ public class Template : IDisposable
 
     /// <summary>Creates the load context the compiled template is loaded into.</summary>
     /// <returns>A new load context. It should be collectible, otherwise the compiled template can never be unloaded.</returns>
+    /// <remarks>
+    /// The default context finds the assemblies of <see cref="AssemblyReferences"/>: the loaded assemblies that the application added,
+    /// or the files of the other references when nothing else provides the assembly, <see cref="AppDomain.AssemblyResolve"/> included.
+    /// </remarks>
     protected virtual AssemblyLoadContext CreateAssemblyLoadContext()
     {
-        return new AssemblyLoadContext(GetAssemblyLoadContextName(), isCollectible: true);
+        // The types of the arguments must be the types of the application, even when it references their assembly by path
+        var types = Arguments.Select(argument => argument.Type).Append(OutputType).OfType<Type>().SelectMany(GetReferencedTypes);
+        var assemblies = AssemblyReferences.Select(reference => reference.Assembly).OfType<Assembly>()
+            .Concat(types.Select(type => type.Assembly))
+            .Append(typeof(Template).Assembly)
+            .Distinct();
+
+        // The compiler does not read a file when a derived class creates the references, or when the framework provides it.
+        // The current directory can change between the build and the first use of an assembly.
+        var files = AssemblyReferences
+            .Where(reference => reference.Assembly is null)
+            .Select(reference => Path.GetFullPath(reference.Path))
+            .Distinct(StringComparer.Ordinal)
+            .Select(path => _referencedFiles?.GetValueOrDefault(path) ?? new ReferencedFile(path));
+        return new TemplateAssemblyLoadContext(GetAssemblyLoadContextName(), [.. assemblies], [.. files]);
     }
 
     private string GetAssemblyLoadContextName()
@@ -1022,7 +1269,7 @@ public class Template : IDisposable
                 return false;
 
             var parameters = method.GetParameters();
-            return parameters.Length > 0 && string.Equals(parameters[0].Name, OutputParameterName, StringComparison.Ordinal);
+            return parameters.Length > 0 && string.Equals(parameters[0].Name, _outputParameterMetadataName, StringComparison.Ordinal);
         }
     }
 
@@ -1082,6 +1329,7 @@ public class Template : IDisposable
     /// <summary>Executes the template with named parameters and returns the result.</summary>
     /// <param name="parameters">A dictionary of parameter names and values.</param>
     /// <returns>The generated text from the template.</returns>
+    [OverloadResolutionPriority(1)] // Dictionary<,> implements the two interfaces
     public string Run(IReadOnlyDictionary<string, object?> parameters)
     {
         ArgumentNullException.ThrowIfNull(parameters);
@@ -1094,6 +1342,7 @@ public class Template : IDisposable
     /// <summary>Executes the template with named parameters and writes the result to a text writer.</summary>
     /// <param name="writer">The text writer to write the output to.</param>
     /// <param name="parameters">A dictionary of parameter names and values.</param>
+    [OverloadResolutionPriority(1)]
     public virtual void Run(TextWriter writer, IReadOnlyDictionary<string, object?> parameters)
     {
         ArgumentNullException.ThrowIfNull(writer);
@@ -1103,6 +1352,54 @@ public class Template : IDisposable
         var p = CreateMethodParameters(writer, parameters);
         InvokeRunMethod(p);
     }
+
+    /// <summary>Executes the template with named parameters and returns the result.</summary>
+    /// <param name="parameters">A dictionary of parameter names and values.</param>
+    /// <returns>The generated text from the template.</returns>
+    public string Run(IDictionary<string, object?> parameters)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+
+        // The wrapper keeps the comparer of the dictionary, which a copy would not
+        return Run(new ReadOnlyDictionary<string, object?>(parameters));
+    }
+
+    /// <summary>Executes the template with named parameters and writes the result to a text writer.</summary>
+    /// <param name="writer">The text writer to write the output to.</param>
+    /// <param name="parameters">A dictionary of parameter names and values.</param>
+    public void Run(TextWriter writer, IDictionary<string, object?> parameters)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+
+        Run(writer, new ReadOnlyDictionary<string, object?>(parameters));
+    }
+
+    // The runtime binder ignores OverloadResolutionPriorityAttribute: without the overloads that take a Dictionary<,>, a call that
+    // has a dynamic argument is ambiguous
+
+    /// <summary>Executes the template with named parameters and returns the result.</summary>
+    /// <param name="parameters">A dictionary of parameter names and values.</param>
+    /// <returns>The generated text from the template.</returns>
+    public string Run(Dictionary<string, object?> parameters)
+        => Run((IReadOnlyDictionary<string, object?>)parameters);
+
+    /// <summary>Executes the template with named parameters and writes the result to a text writer.</summary>
+    /// <param name="writer">The text writer to write the output to.</param>
+    /// <param name="parameters">A dictionary of parameter names and values.</param>
+    public void Run(TextWriter writer, Dictionary<string, object?> parameters)
+        => Run(writer, (IReadOnlyDictionary<string, object?>)parameters);
+
+    /// <summary>Executes the template with an object as its only positional parameter and returns the result.</summary>
+    /// <param name="parameter">The value of the first argument of the template. To use its members as named parameters, convert it to <see cref="IDictionary{TKey, TValue}"/>.</param>
+    /// <returns>The generated text from the template.</returns>
+    public string Run(ExpandoObject? parameter)
+        => Run([parameter]);
+
+    /// <summary>Executes the template with an object as its only positional parameter and writes the result to a text writer.</summary>
+    /// <param name="writer">The text writer to write the output to.</param>
+    /// <param name="parameter">The value of the first argument of the template. To use its members as named parameters, convert it to <see cref="IDictionary{TKey, TValue}"/>.</param>
+    public void Run(TextWriter writer, ExpandoObject? parameter)
+        => Run(writer, [parameter]);
 
     /// <summary>Creates the method parameters for template execution with named parameters.</summary>
     /// <param name="writer">The text writer for output.</param>
@@ -1120,11 +1417,11 @@ public class Template : IDisposable
         var p = new object?[parameterInfos.Length];
         foreach (var pi in parameterInfos)
         {
-            if (string.Equals(pi.Name, OutputParameterName, StringComparison.Ordinal))
+            if (string.Equals(pi.Name, _outputParameterMetadataName, StringComparison.Ordinal))
             {
                 p[pi.Position] = CreateOutput(writer);
             }
-            else if (parameters.TryGetValue(pi.Name!, out var value))
+            else if (TryGetValue(parameters, pi.Name!, out var value))
             {
                 p[pi.Position] = value;
             }
@@ -1135,6 +1432,16 @@ public class Template : IDisposable
         }
 
         return p;
+    }
+
+    private bool TryGetValue(IReadOnlyDictionary<string, object?> parameters, string metadataName, out object? value)
+    {
+        if (parameters.TryGetValue(metadataName, out value) || parameters.TryGetValue("@" + metadataName, out value))
+            return true;
+
+        // C# ignores the formatting characters of the names
+        var argument = Arguments.FirstOrDefault(argument => string.Equals(argument.MetadataName, metadataName, StringComparison.Ordinal));
+        return argument is not null && !string.Equals(argument.Name, metadataName, StringComparison.Ordinal) && parameters.TryGetValue(argument.Name, out value);
     }
 
     /// <summary>Invokes the compiled Run method with the specified parameters.</summary>

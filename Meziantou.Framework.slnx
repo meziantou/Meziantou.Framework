@@ -932,6 +932,8 @@
     <Project Path="fuzz/Meziantou.Framework.TaggedValues.Analyzer.Fuzz/Meziantou.Framework.TaggedValues.Analyzer.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.TdsServer.Fuzz/Meziantou.Framework.TdsServer.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Templating.Fuzz/Meziantou.Framework.Templating.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.Templating.Html.Fuzz/Meziantou.Framework.Templating.Html.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.Templating.Tool.Fuzz/Meziantou.Framework.Templating.Tool.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Temporal.Fuzz/Meziantou.Framework.Temporal.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.TemporaryContainers.Fuzz/Meziantou.Framework.TemporaryContainers.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.TextDiff.Fuzz/Meziantou.Framework.TextDiff.Fuzz.csproj" />

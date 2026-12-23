@@ -6,6 +6,8 @@ description: What the template engine, the HTML email templates and the command-
 ## General
 
 - **No trimming and no NativeAOT.** Templates are compiled and loaded while the application runs, which needs the C# compiler and the JIT compiler.
+- **No single-file applications.** The C# compiler reads the assemblies of the application and of the framework from their files, which a single-file application does not have.
+- **No `await`.** The template runs in a method that is not `async`. Get the values before you run the template, and pass them as arguments.
 - **No sandbox.** The code of a template runs with the permissions of your application. Never compile a template written by a user of your application.
 - **Templates do not compose.** A template cannot include another template, and there are no layouts or partial templates: `include` adds a C# file. Run the templates separately and pass the text of one as an argument of another.
 - **Restricted types.** The types of arguments, [OutputType](cref:Meziantou.Framework.Templating.Template.OutputType) and the base class must be public, and their generic arguments must be specified. See [Passing arguments](04-PassingArguments.md#pass-values-of-your-own-types).

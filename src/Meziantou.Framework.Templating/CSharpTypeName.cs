@@ -1,5 +1,3 @@
-using Microsoft.CodeAnalysis.CSharp;
-
 namespace Meziantou.Framework.Templating;
 
 /// <summary>Writes the C# syntax of the types used by the generated code.</summary>
@@ -92,11 +90,6 @@ internal static class CSharpTypeName
 
     private static void AppendIdentifier(StringBuilder builder, ReadOnlySpan<char> identifier)
     {
-        if (SyntaxFacts.GetKeywordKind(identifier.ToString()) is not SyntaxKind.None)
-        {
-            builder.Append('@');
-        }
-
-        builder.Append(identifier);
+        builder.Append(CSharpIdentifier.Escape(identifier.ToString()));
     }
 }

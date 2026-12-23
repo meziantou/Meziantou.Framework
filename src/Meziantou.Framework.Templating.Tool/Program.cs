@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("Meziantou.Framework.Templating.Tool.Tests")]
+[assembly: InternalsVisibleTo("Meziantou.Framework.Templating.Tool.Fuzz")]
 
 namespace Meziantou.Framework.Templating.Tool;
 
@@ -119,7 +120,10 @@ internal static partial class Program
 
         var invocationConfiguration = new InvocationConfiguration();
         configure?.Invoke(invocationConfiguration);
-        return rootCommand.Parse(args).InvokeAsync(invocationConfiguration);
+
+        // A path or a delimiter can start with '@', which System.CommandLine reads as the name of a response file by default
+        var parserConfiguration = new ParserConfiguration { ResponseFileTokenReplacer = null };
+        return rootCommand.Parse(args, parserConfiguration).InvokeAsync(invocationConfiguration);
     }
 
     private static async Task<int> RenderTemplatesAsync(RenderOptions options, TextWriter output, TextWriter error, CancellationToken cancellationToken)
@@ -163,6 +167,7 @@ internal static partial class Program
                 }
             }
 
+            ValidateOutputPaths(templates, inputs, errors);
             if (errors.Count > 0)
                 return await WriteErrorsAsync(error, errors, cancellationToken).ConfigureAwait(false);
 
@@ -179,13 +184,12 @@ internal static partial class Program
 
                 if (settings.LineEnding is not null)
                 {
-                    result = result.ReplaceLineEndings(settings.LineEnding);
+                    result = ReplaceLineBreaks(result, settings.LineEnding);
                 }
 
                 if (template.OutputPath is { } outputPath)
                 {
-                    outputPath.CreateParentDirectory();
-                    await File.WriteAllTextAsync(outputPath, result, settings.OutputEncoding, itemCancellationToken).ConfigureAwait(false);
+                    renderErrors[index] = await WriteOutputAsync(template.InputPath, outputPath, result, settings.OutputEncoding, itemCancellationToken).ConfigureAwait(false);
                 }
                 else
                 {
@@ -211,6 +215,50 @@ internal static partial class Program
             {
                 template.Template.Dispose();
             }
+        }
+    }
+
+    /// <summary>Reports the outputs that would replace a template of the run, whatever option or directive named them.</summary>
+    private static void ValidateOutputPaths(List<LoadedTemplate> templates, ResolvedInputs inputs, List<string> errors)
+    {
+        var inputPaths = inputs.Files.Select(input => input.Path).ToHashSet();
+        foreach (var template in templates)
+        {
+            if (template.OutputPath is { } outputPath && inputPaths.TryGetValue(outputPath, out var inputPath))
+            {
+                errors.Add(string.Create(CultureInfo.InvariantCulture, $"{template.InputPath}: error: The output file would overwrite the template '{inputPath}'"));
+            }
+        }
+    }
+
+    /// <summary>Replaces the line breaks of a template. The other line separators of Unicode, such as U+2028, are content.</summary>
+    internal static string ReplaceLineBreaks(string text, string lineEnding)
+    {
+        return text
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace('\r', '\n')
+            .Replace("\n", lineEnding, StringComparison.Ordinal);
+    }
+
+    /// <summary>Writes a generated file, and returns the error to report when it cannot be written.</summary>
+    private static async Task<string?> WriteOutputAsync(FullPath inputPath, FullPath outputPath, string content, Encoding encoding, CancellationToken cancellationToken)
+    {
+        try
+        {
+            // Encode before opening the file, so that a character that the encoding cannot write does not truncate it
+            byte[] bytes = [.. encoding.GetPreamble(), .. encoding.GetBytes(content)];
+            outputPath.CreateParentDirectory();
+            await File.WriteAllBytesAsync(outputPath, bytes, cancellationToken).ConfigureAwait(false);
+            return null;
+        }
+        catch (EncoderFallbackException ex)
+        {
+            var character = ex.CharUnknownHigh is '\0' ? ex.CharUnknown : char.ConvertToUtf32(ex.CharUnknownHigh, ex.CharUnknownLow);
+            return string.Create(CultureInfo.InvariantCulture, $"{inputPath}: error: The character U+{character:X4} cannot be written with the output encoding '{encoding.WebName}'");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return string.Create(CultureInfo.InvariantCulture, $"{inputPath}: error: The output file '{outputPath}' cannot be written: {ex.Message}");
         }
     }
 
@@ -280,7 +328,17 @@ internal static partial class Program
 
     private static async Task<LoadedTemplate?> LoadTemplateAsync(InputFile input, RenderSettings settings, IReadOnlyList<TemplateArgumentValue> arguments, bool isMultiple, List<string> errors, CancellationToken cancellationToken)
     {
-        var templateContent = await File.ReadAllTextAsync(input.Path, cancellationToken).ConfigureAwait(false);
+        string templateContent;
+        try
+        {
+            templateContent = await File.ReadAllTextAsync(input.Path, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            errors.Add(string.Create(CultureInfo.InvariantCulture, $"{input.Path}: error: The template cannot be read: {ex.Message}"));
+            return null;
+        }
+
         if (!TryResolveCodeBlockDelimiters(templateContent, settings.StartCodeBlockDelimiter, settings.EndCodeBlockDelimiter, out var startCodeBlockDelimiter, out var endCodeBlockDelimiter))
         {
             errors.Add("The start and end code block delimiters must be specified together, unless the one you specify belongs to a well-known pair (<% %> or <# #>)");
@@ -403,33 +461,34 @@ internal static partial class Program
         return lineEnding is not null;
     }
 
+    /// <summary>Gets an encoding that throws for a character it cannot write, instead of writing <c>?</c>.</summary>
     private static bool TryResolveOutputEncoding(string? value, out Encoding encoding)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
-            encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+            encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
             return true;
         }
 
         var normalized = value.Trim();
         if (string.Equals(normalized, "utf8", StringComparison.OrdinalIgnoreCase) || string.Equals(normalized, "utf-8", StringComparison.OrdinalIgnoreCase))
         {
-            encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+            encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
             return true;
         }
 
         if (string.Equals(normalized, "utf8-bom", StringComparison.OrdinalIgnoreCase) || string.Equals(normalized, "utf-8-bom", StringComparison.OrdinalIgnoreCase))
         {
-            encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
+            encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true, throwOnInvalidBytes: true);
             return true;
         }
 
         try
         {
-            encoding = Encoding.GetEncoding(normalized);
+            encoding = Encoding.GetEncoding(normalized, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
             return true;
         }
-        catch (ArgumentException)
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
         {
             encoding = null!;
             return false;
@@ -465,16 +524,10 @@ internal static partial class Program
             ? outputDirectory / input.RelativePath
             : input.Path;
         outputPath = path.WithExtension(extension);
-        if (outputPath == input.Path)
-        {
-            errorMessage = string.Create(CultureInfo.InvariantCulture, $"{input.Path}: error: The output file would overwrite the template");
-            return false;
-        }
-
         return true;
     }
 
-    private static bool TryResolveCodeBlockDelimiters(
+    internal static bool TryResolveCodeBlockDelimiters(
         string templateContent,
         string? startCodeBlockDelimiter,
         string? endCodeBlockDelimiter,
@@ -531,7 +584,7 @@ internal static partial class Program
         };
     }
 
-    private static string? GetDirectiveOutputExtension(Template template)
+    internal static string? GetDirectiveOutputExtension(Template template)
     {
         foreach (var directive in template.Blocks.OfType<DirectiveBlock>())
         {

@@ -39,7 +39,7 @@ Assert.Equal("logo.png", Assert.Single(metadata.ContentIdentifiers));
 - `{{#html userName}}` writes the value of `userName`, HTML-encoded.
 - `{{cid logo.png}}` writes the URL of an image attached to the email, and adds `logo.png` to `metadata.ContentIdentifiers`.
 - The `title` section gives the subject of the email in `metadata.Title`. Its content stays in the HTML.
-- `Run(out metadata, ...)` returns the HTML, and the metadata through its `out` parameter. It takes the values of the arguments by name, as above, by position, or none. The overloads that take a `TextWriter` write the HTML to it.
+- `Run(out metadata, ...)` returns the HTML, and the metadata through its `out` parameter. It takes the values of the arguments by name, as above (any `IDictionary` or `IReadOnlyDictionary`), by position, or none. The overloads that take a `TextWriter` write the HTML to it. An `ExpandoObject` is a dictionary for `Run(out metadata, ...)`, but the other overloads pass it by position.
 
 ## Syntax
 
@@ -51,9 +51,12 @@ Assert.Equal("logo.png", Assert.Single(metadata.ContentIdentifiers));
 | `{{#html expression }}` | The value, encoded for the text of an element |
 | `{{#attr expression }}` | The value, encoded for an attribute |
 | `{{#url expression }}` | The value, encoded for a part of a URL |
+| `{{#href expression }}` | A complete URL, encoded for an attribute, or `about:invalid` when its scheme is not allowed |
 | `{{html statements }}` | Nothing: runs C# statements written HTML-encoded (`&lt;` for `<`) |
 | `{{cid name }}` | `cid:name`, the URL of an embedded image |
 | `{{@begin_section name }}` … `{{@end_section }}` | Nothing: the content between them is written and captured |
+
+A block that writes a value keeps its line when it is alone on it, as `{{= expression }}` does. See [Line breaks](../03-TemplateSyntax.md#line-breaks).
 
 The keywords are case-sensitive and must be followed by a space: `{{#htmlName}}` is a `#` block that writes the variable `htmlName` without encoding it.
 

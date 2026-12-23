@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Net;
 using System.Text.Encodings.Web;
 
@@ -31,13 +32,18 @@ public class HtmlEmailOutput(Template template, TextWriter writer) : Output(temp
     /// <summary>The name of the section used for the email title.</summary>
     public const string TitleSectionName = "title";
 
+    // What the browsers do for a link that is not valid
+    private const string InvalidUrl = "about:invalid";
+
+    private static readonly SearchValues<char> UrlPathOrSchemeEnd = SearchValues.Create(":/?#\\");
     private static readonly HtmlEncoder HtmlAttributeEncoder = CreateHtmlAttributeEncoder();
 
     private readonly HtmlEncoder _htmlEncoder = HtmlEncoder.Default;
     private readonly UrlEncoder _urlEncoder = UrlEncoder.Default;
 
-    private readonly Dictionary<string, string> _sections = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _sections = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<HtmlEmailSection> _currentSections = [];
+    private readonly List<string> _unmatchedEndSections = [];
 
     /// <summary>Gets the list of content identifiers (CIDs) referenced in the template.</summary>
     public IList<string> ContentIdentifiers { get; } = new List<string>();
@@ -87,7 +93,7 @@ public class HtmlEmailOutput(Template template, TextWriter writer) : Output(temp
     /// <summary>Writes a formatted HTML-encoded string to the output.</summary>
     public virtual void WriteHtmlEncode(string format, params object?[] args)
     {
-        Write(_htmlEncoder.Encode(string.Format(provider: null, format, args)));
+        Write(_htmlEncoder.Encode(string.Format(Writer.FormatProvider, format, args)));
     }
 
     /// <summary>Writes an HTML attribute-encoded value to the output.</summary>
@@ -105,7 +111,7 @@ public class HtmlEmailOutput(Template template, TextWriter writer) : Output(temp
     /// <summary>Writes a formatted HTML attribute-encoded string to the output.</summary>
     public virtual void WriteHtmlAttributeEncode(string format, params object?[] args)
     {
-        Write(HtmlAttributeEncoder.Encode(string.Format(provider: null, format, args)));
+        Write(HtmlAttributeEncoder.Encode(string.Format(Writer.FormatProvider, format, args)));
     }
 
     /// <summary>Creates an encoder that escapes every character outside <c>[0-9A-Za-z]</c>. Unlike <see cref="HtmlEncoder.Default"/>, it also escapes the characters that terminate an unquoted attribute value, such as the space, so the result is safe in quoted and unquoted HTML attributes alike.</summary>
@@ -133,8 +139,47 @@ public class HtmlEmailOutput(Template template, TextWriter writer) : Output(temp
     /// <summary>Writes a formatted URL-encoded string to the output.</summary>
     public virtual void WriteUrlEncode(string format, params object?[] args)
     {
-        var urlEncode = _urlEncoder.Encode(string.Format(provider: null, format, args));
+        var urlEncode = _urlEncoder.Encode(string.Format(Writer.FormatProvider, format, args));
         Write(urlEncode);
+    }
+
+    /// <summary>Writes a complete URL, encoded for an attribute such as <c>href</c> or <c>src</c>.</summary>
+    /// <param name="value">The URL. See <see cref="WriteHref(string?)"/> for the accepted ones.</param>
+    public virtual void WriteHref(object? value)
+    {
+        WriteHref(value is Uri uri ? uri.OriginalString : string.Format(Writer.FormatProvider, "{0}", value));
+    }
+
+    /// <summary>
+    /// Writes a complete URL, encoded for an attribute such as <c>href</c> or <c>src</c>. A URL that is neither relative nor
+    /// <c>http</c>, <c>https</c>, <c>mailto</c>, <c>tel</c> or <c>cid</c>, such as a <c>javascript</c> one, is replaced by <c>about:invalid</c>.
+    /// </summary>
+    /// <param name="value">The URL to write.</param>
+    public virtual void WriteHref(string? value)
+    {
+        Write(HtmlAttributeEncoder.Encode(IsAllowedUrl(value) ? value ?? "" : InvalidUrl));
+    }
+
+    /// <summary>Determines whether a browser reads a URL as a relative one or as one of an allowed scheme.</summary>
+    private static bool IsAllowedUrl(string? url)
+    {
+        // The browsers ignore the spaces and the control characters before the scheme, and the tabs and line breaks everywhere
+        var start = url.AsSpan();
+        while (start is [<= ' ', ..])
+        {
+            start = start[1..];
+        }
+
+        // Without a colon before the path, the URL has no scheme
+        var schemeLength = start.IndexOfAny(UrlPathOrSchemeEnd);
+        if (schemeLength < 0 || start[schemeLength] is not ':')
+            return true;
+
+        var scheme = start[..schemeLength].ToString()
+            .Replace("\t", "", StringComparison.Ordinal)
+            .Replace("\r", "", StringComparison.Ordinal)
+            .Replace("\n", "", StringComparison.Ordinal);
+        return scheme.ToUpperInvariant() is "HTTP" or "HTTPS" or "MAILTO" or "TEL" or "CID";
     }
 
     /// <summary>Writes a content identifier (CID) reference for embedding resources in emails.</summary>
@@ -152,17 +197,17 @@ public class HtmlEmailOutput(Template template, TextWriter writer) : Output(temp
     /// <param name="name">The name of the section to begin.</param>
     public void BeginSection(string name)
     {
-        _currentSections.Add(new HtmlEmailSection(name, new StringWriter()));
+        _currentSections.Add(new HtmlEmailSection(name, new StringWriter(Writer.FormatProvider)));
     }
 
     /// <summary>Ends a named section and stores its captured content.</summary>
-    /// <param name="name">The name of the section to end.</param>
+    /// <param name="name">The name of the section to end, whose case is ignored, or an empty string to end the last section.</param>
     public void EndSection(string name)
     {
         HtmlEmailSection? section;
         if (!string.IsNullOrEmpty(name))
         {
-            section = _currentSections.LastOrDefault(_ => string.Equals(_.Name, name, StringComparison.Ordinal));
+            section = _currentSections.LastOrDefault(_ => string.Equals(_.Name, name, StringComparison.OrdinalIgnoreCase));
         }
         else
         {
@@ -174,21 +219,37 @@ public class HtmlEmailOutput(Template template, TextWriter writer) : Output(temp
             _sections[section.Name] = section.Writer.ToString();
             _currentSections.Remove(section);
         }
+        else
+        {
+            _unmatchedEndSections.Add(name);
+        }
     }
 
-    /// <summary>Throws when the template left a section open, which means an <c>end_section</c> directive is missing.</summary>
-    /// <exception cref="TemplateException">A section was started but never ended.</exception>
-    internal void ThrowIfSectionsAreOpen()
+    /// <summary>Throws when a <c>begin_section</c> or an <c>end_section</c> directive of the template has no counterpart.</summary>
+    /// <exception cref="TemplateException">A section was started but never ended, or ended but never started.</exception>
+    internal void ThrowIfSectionsAreNotBalanced()
     {
-        if (_currentSections.Count == 0)
+        if (_currentSections.Count == 0 && _unmatchedEndSections.Count == 0)
             return;
 
-        var sectionNames = string.Join(", ", _currentSections.Select(section => "'" + section.Name + "'"));
-        throw new TemplateException($"The template is invalid: no end_section directive for {sectionNames}.");
+        // A name that is not the same in the two directives gives both errors
+        var errors = new List<string>();
+        if (_currentSections.Count > 0)
+        {
+            errors.Add("no end_section directive for " + string.Join(", ", _currentSections.Select(section => "'" + section.Name + "'")));
+        }
+
+        if (_unmatchedEndSections.Count > 0)
+        {
+            var names = _unmatchedEndSections.Distinct(StringComparer.OrdinalIgnoreCase).Select(name => string.IsNullOrEmpty(name) ? "an end_section directive without a name" : "'" + name + "'");
+            errors.Add("no begin_section directive for " + string.Join(", ", names));
+        }
+
+        throw new TemplateException($"The template is invalid: {string.Join("; ", errors)}.");
     }
 
     /// <summary>Retrieves the content of a previously captured section.</summary>
-    /// <param name="name">The name of the section to retrieve.</param>
+    /// <param name="name">The name of the section to retrieve. The case is ignored.</param>
     /// <returns>The decoded content of the section, or <see langword="null"/> if the section does not exist.</returns>
     public string? GetSection(string name)
     {

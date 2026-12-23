@@ -371,8 +371,15 @@ public static class DevToolsFuzzTargets
         if (DevToolsServer.IsAllowedHost(host) && !string.IsNullOrEmpty(host))
         {
             var name = host.StartsWith('[', StringComparison.Ordinal) ? host : host.Split(':')[0];
-            FuzzAssert.True(name.StartsWith('[', StringComparison.Ordinal) || name.Equals("localhost", StringComparison.OrdinalIgnoreCase) || !name.Any(char.IsLetter), "the host " + FuzzText.Escape(host) + " is accepted but it is not an IP address");
+            FuzzAssert.True(name.StartsWith('[', StringComparison.Ordinal) || name.Equals("localhost", StringComparison.OrdinalIgnoreCase) || EndsInANumber(name), "the host " + FuzzText.Escape(host) + " is accepted but it is not an IP address");
         }
+    }
+
+    /// <summary>Whether the browsers parse the host as an IPv4 address, and never resolve it (https://url.spec.whatwg.org/#ends-in-a-number-checker): <c>127.0x0.1</c> is one.</summary>
+    private static bool EndsInANumber(string host)
+    {
+        var last = host.Split('.')[^1];
+        return last.Length > 0 && (last.All(char.IsAsciiDigit) || (last.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && last[2..].All(char.IsAsciiHexDigit)));
     }
 
     private static HttpRequest? ReadRequest(byte[] bytes) => ReadRequestAsync(bytes).GetAwaiter().GetResult();

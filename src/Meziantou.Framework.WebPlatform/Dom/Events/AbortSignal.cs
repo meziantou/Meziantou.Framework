@@ -120,7 +120,7 @@ public class AbortSignal : EventTarget
 
     private static void QueueTimeout(AbortSignal signal, GlobalScope window, ulong milliseconds)
     {
-        window.EventLoop.QueueTimer(TimeSpan.FromMilliseconds(milliseconds), () => window.QueueGlobalTask(() => signal.SignalAbort(new DomException("The operation timed out", "TimeoutError"))));
+        window.EventLoop.QueueTimer(DomEventLoop.GetDelay(milliseconds), () => window.QueueGlobalTask(() => signal.SignalAbort(new DomException("The operation timed out", "TimeoutError"))));
     }
 
     /// <summary>https://dom.spec.whatwg.org/#dom-abortsignal-any</summary>

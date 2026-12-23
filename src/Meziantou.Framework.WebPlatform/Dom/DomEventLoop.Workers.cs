@@ -439,7 +439,7 @@ public sealed partial class DomEventLoop
                     // The timer of the clock (a fake clock fires it when it is advanced, on the thread that advances it). The
                     // timers of another clock are also checked periodically: the time of a fake clock may also advance
                     // without firing its timers (e.g. FakeTimeProvider.AutoAdvanceAmount)
-                    using var timer = delay is { } next ? TimeProvider.CreateTimer(static state => ((ManualResetEventSlim)state!).Set(), signal, next < TimeSpan.Zero ? TimeSpan.Zero : next, Timeout.InfiniteTimeSpan) : null;
+                    using var timer = delay is { } next ? TimeProvider.CreateTimer(static state => ((ManualResetEventSlim)state!).Set(), signal, next < TimeSpan.Zero ? TimeSpan.Zero : next > MaximumWait ? MaximumWait : next, Timeout.InfiniteTimeSpan) : null;
                     var timeout = delay is not null && TimeProvider != TimeProvider.System ? FakeClockPollingInterval : Timeout.InfiniteTimeSpan;
                     signal.Wait(timeout, cancellationToken);
                 }

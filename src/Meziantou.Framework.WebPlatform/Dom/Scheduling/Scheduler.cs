@@ -118,7 +118,7 @@ public sealed class Scheduler
         if (options.Delay > 0)
         {
             // "run steps after a timeout given scheduler's relevant global object, "scheduler-postTask", delay"
-            eventLoop.QueueTimer(TimeSpan.FromMilliseconds(options.Delay), () =>
+            eventLoop.QueueTimer(DomEventLoop.GetDelay(options.Delay), () =>
             {
                 if (signal is null || !signal.Aborted)
                 {

@@ -147,7 +147,7 @@ public sealed partial class DomEventLoop
         // https://wicg.github.io/soft-navigations/#sec-interaction-context-intro: the timer runs in the interaction context of the code that queued it
         // (and is attributed to its script, see TaskAttribution)
         callback = TaskAttribution.Wrap(InteractionContext.Wrap(callback));
-        var due = ObserveClock(TimeProvider.GetTimestamp()) + (long)(delay.TotalSeconds * TimeProvider.TimestampFrequency);
+        var due = AddToTimestamp(ObserveClock(TimeProvider.GetTimestamp()), delay);
         lock (_timersLock)
         {
             _timers.Enqueue(callback, (due, _nextTimerSequence++));
@@ -160,6 +160,33 @@ public sealed partial class DomEventLoop
         }
 
         WorkSignal?.Invoke();
+    }
+
+    /// <summary>
+    /// The longest delay of the timers of the runtime (e.g. <see cref="Task.Delay(TimeSpan)"/>).
+    /// A page can wait longer (<c>AbortSignal.timeout()</c> takes any number of milliseconds): the wait is then split.
+    /// </summary>
+    private static readonly TimeSpan MaximumWait = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
+
+    /// <summary>
+    /// Converts a delay given by a page (an <c>unsigned long long</c>) to a <see cref="TimeSpan"/>. A delay that is too long
+    /// for this type (29,000 years) becomes the longest one.
+    /// </summary>
+    internal static TimeSpan GetDelay(ulong milliseconds)
+        => milliseconds < (ulong)(TimeSpan.MaxValue.Ticks / TimeSpan.TicksPerMillisecond) ? TimeSpan.FromMilliseconds((long)milliseconds) : TimeSpan.MaxValue;
+
+    /// <summary>Returns the timestamp of the clock after a delay, or the last one when the clock cannot represent it.</summary>
+    private long AddToTimestamp(long timestamp, TimeSpan delay)
+    {
+        var ticks = delay.TotalSeconds * TimeProvider.TimestampFrequency;
+        return ticks < long.MaxValue - (double)timestamp ? timestamp + (long)ticks : long.MaxValue;
+    }
+
+    /// <summary>Returns the time before a timestamp of the clock (negative once it is past).</summary>
+    private TimeSpan GetTimeUntil(long due, long now)
+    {
+        var seconds = (double)(due - now) / TimeProvider.TimestampFrequency;
+        return seconds < TimeSpan.MaxValue.TotalSeconds ? TimeSpan.FromSeconds(seconds) : TimeSpan.MaxValue;
     }
 
     /// <summary>
@@ -205,7 +232,7 @@ public sealed partial class DomEventLoop
                 QueueTask(callback);
             }
 
-            return _timers.TryPeek(out _, out var next) ? TimeSpan.FromSeconds((double)(next.Due - now) / TimeProvider.TimestampFrequency) : null;
+            return _timers.TryPeek(out _, out var next) ? GetTimeUntil(next.Due, now) : null;
         }
     }
 
@@ -218,7 +245,7 @@ public sealed partial class DomEventLoop
                 return null;
 
             _timers.TryPeek(out _, out var first);
-            var remaining = TimeSpan.FromSeconds((double)(first.Due - TimeProvider.GetTimestamp()) / TimeProvider.TimestampFrequency);
+            var remaining = GetTimeUntil(first.Due, TimeProvider.GetTimestamp());
             return remaining < TimeSpan.Zero ? TimeSpan.Zero : remaining;
         }
     }
@@ -242,8 +269,16 @@ public sealed partial class DomEventLoop
         if (delay is null)
             return false;
 
-        await Task.Delay(delay.Value < TimeSpan.Zero ? TimeSpan.Zero : delay.Value, TimeProvider, cancellationToken).ConfigureAwait(false);
-        PromoteDueTimers();
+        // The wait for a timer that is due after the longest delay of the runtime takes several delays
+        while (delay is { } remaining)
+        {
+            var wait = remaining < TimeSpan.Zero ? TimeSpan.Zero : remaining > MaximumWait ? MaximumWait : remaining;
+            await Task.Delay(wait, TimeProvider, cancellationToken).ConfigureAwait(false);
+            delay = PromoteDueTimers();
+            if (wait < MaximumWait || HasPendingWork)
+                break;
+        }
+
         return true;
     }
 

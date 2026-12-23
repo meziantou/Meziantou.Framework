@@ -257,6 +257,23 @@ public sealed class SchedulerTests : IDisposable
         Assert.Equal("NotSupportedError true,NotSupportedError", result);
     }
 
+    [Theory]
+    [InlineData("5e9")]
+    [InlineData("1e13")]
+    [InlineData("Number.MAX_SAFE_INTEGER")]
+    public void PostTask_LongDelay_DoesNotRunTheTask(string delay)
+    {
+        var result = Run($$"""
+            scheduler.postTask(() => { log.push('task'); }, { delay: {{delay}} });
+            AbortSignal.timeout({{delay}}).onabort = () => { log.push('abort'); };
+            setTimeout(done, 100);
+            log.push('posted');
+            """);
+
+        Assert.Equal("posted", result);
+        Assert.False(_contexts.EventLoop.WaitForNextTimerAsync(TestContext.Current.CancellationToken).IsCompleted);
+    }
+
     [Fact]
     public void Scheduler_IsReplaceable()
     {

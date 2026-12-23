@@ -851,6 +851,8 @@
     <Project Path="fuzz/Meziantou.AspNetCore.Components.Fuzz/Meziantou.AspNetCore.Components.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.AspNetCore.Components.LogViewer.Fuzz/Meziantou.AspNetCore.Components.LogViewer.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.AspNetCore.Testing.Fuzz/Meziantou.AspNetCore.Testing.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Extensions.Logging.FileLogger.Fuzz/Meziantou.Extensions.Logging.FileLogger.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Extensions.Logging.InMemory.Fuzz/Meziantou.Extensions.Logging.InMemory.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.FileReferencer.Fuzz/Meziantou.FileReferencer.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.AnsiFormatting.Fuzz/Meziantou.Framework.AnsiFormatting.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Assertions.Fuzz/Meziantou.Framework.Assertions.Fuzz.csproj" />

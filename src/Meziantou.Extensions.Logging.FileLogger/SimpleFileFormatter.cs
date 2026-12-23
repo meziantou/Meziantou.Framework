@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -7,6 +8,9 @@ namespace Meziantou.Extensions.Logging;
 /// <summary>A <see cref="FileFormatter"/> that writes one human-readable line per log entry.</summary>
 public sealed class SimpleFileFormatter : FileFormatter
 {
+    // The characters of char.IsControl, and the backslash that starts the escape sequences
+    private static readonly SearchValues<char> EscapedCharacters = SearchValues.Create([.. Enumerable.Range(0, 0x20).Concat(Enumerable.Range(0x7F, 0x21)).Select(c => (char)c), '\\']);
+
     /// <summary>Gets a shared instance of the <see cref="SimpleFileFormatter"/> class.</summary>
     public static SimpleFileFormatter Instance { get; } = new();
 
@@ -26,6 +30,7 @@ public sealed class SimpleFileFormatter : FileFormatter
         if (string.IsNullOrEmpty(message) && logEntry.Exception is null)
             return;
 
+        var escape = options.EscapeControlCharacters;
         if (options.TimestampFormat is not null)
         {
             Span<char> timestampBuffer = stackalloc char[64];
@@ -37,18 +42,18 @@ public sealed class SimpleFileFormatter : FileFormatter
             }
             else
             {
-                WriteSegment(textWriter, timestamp.ToString(options.TimestampFormat, CultureInfo.InvariantCulture));
+                WriteSegment(textWriter, timestamp.ToString(options.TimestampFormat, CultureInfo.InvariantCulture), escape: false);
             }
         }
 
         if (options.IncludeLogLevel)
         {
-            WriteSegment(textWriter, GetLogLevelString(logEntry.LogLevel));
+            WriteSegment(textWriter, GetLogLevelString(logEntry.LogLevel), escape: false);
         }
 
         if (options.IncludeCategory)
         {
-            WriteSegment(textWriter, logEntry.Category);
+            WriteSegment(textWriter, logEntry.Category, escape);
         }
 
         if (options.IncludeEventId)
@@ -58,7 +63,7 @@ public sealed class SimpleFileFormatter : FileFormatter
             if (logEntry.EventId.Name is not null)
             {
                 textWriter.Write(':');
-                textWriter.Write(logEntry.EventId.Name);
+                WriteValue(textWriter, logEntry.EventId.Name, escape);
             }
 
             textWriter.Write("] ");
@@ -80,7 +85,6 @@ public sealed class SimpleFileFormatter : FileFormatter
             textWriter.Write("] ");
         }
 
-        var escape = options.EscapeControlCharacters;
         scopeProvider?.ForEachScope(
             (scope, state) =>
             {
@@ -118,8 +122,11 @@ public sealed class SimpleFileFormatter : FileFormatter
             return;
         }
 
-        foreach (var c in value)
+        var remaining = value.AsSpan();
+        while (remaining.IndexOfAny(EscapedCharacters) is >= 0 and var index)
         {
+            textWriter.Write(remaining[..index]);
+            var c = remaining[index];
             switch (c)
             {
                 case '\\':
@@ -139,25 +146,21 @@ public sealed class SimpleFileFormatter : FileFormatter
                     break;
 
                 default:
-                    if (char.IsControl(c))
-                    {
-                        textWriter.Write("\\u");
-                        textWriter.Write(((int)c).ToString("x4", CultureInfo.InvariantCulture));
-                    }
-                    else
-                    {
-                        textWriter.Write(c);
-                    }
-
+                    textWriter.Write("\\u");
+                    textWriter.Write(((int)c).ToString("x4", CultureInfo.InvariantCulture));
                     break;
             }
+
+            remaining = remaining[(index + 1)..];
         }
+
+        textWriter.Write(remaining);
     }
 
-    private static void WriteSegment(TextWriter textWriter, string value)
+    private static void WriteSegment(TextWriter textWriter, string value, bool escape)
     {
         textWriter.Write('[');
-        textWriter.Write(value);
+        WriteValue(textWriter, value, escape);
         textWriter.Write("] ");
     }
 }

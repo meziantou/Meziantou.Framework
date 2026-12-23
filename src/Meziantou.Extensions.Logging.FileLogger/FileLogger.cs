@@ -14,7 +14,7 @@ internal sealed class FileLogger(FileLoggerProvider provider, string categoryNam
 
     private readonly string _shortCategoryName = GetShortCategoryName(categoryName);
 
-    public bool IsEnabled(LogLevel logLevel) => logLevel is not LogLevel.None && logLevel >= provider.CurrentOptions.MinLevel;
+    public bool IsEnabled(LogLevel logLevel) => logLevel is not LogLevel.None && logLevel >= provider.CurrentOptions.MinLevel && provider.AcceptsMessages;
 
     public IDisposable? BeginScope<TState>(TState state) where TState : notnull => provider.ScopeProvider.Push(state);
 
@@ -22,12 +22,12 @@ internal sealed class FileLogger(FileLoggerProvider provider, string categoryNam
     public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
     {
         var options = provider.CurrentOptions;
-        if (logLevel is LogLevel.None || logLevel < options.MinLevel)
+        if (logLevel is LogLevel.None || logLevel < options.MinLevel || !provider.AcceptsMessages)
             return;
 
         // The log file is rolled using the time at which the message is logged, so read the clock once here
         var utcNow = provider.TimeProvider.GetUtcNow();
-        var timestamp = options.UseUtcTimestamp ? utcNow : TimeZoneInfo.ConvertTime(utcNow, provider.TimeProvider.LocalTimeZone);
+        var timestamp = GetEntryTimestamp(utcNow, options, provider.TimeProvider);
         var category = options.UseShortCategoryName ? _shortCategoryName : categoryName;
         var logEntry = new LogEntry<TState>(logLevel, category, eventId, state, exception, formatter);
 
@@ -62,6 +62,12 @@ internal sealed class FileLogger(FileLoggerProvider provider, string categoryNam
                 s_stringWriter = writer;
             }
         }
+    }
+
+    /// <summary>Converts the time of a message to the time zone set by <see cref="FileLoggerOptions.UseUtcTimestamp"/>.</summary>
+    internal static DateTimeOffset GetEntryTimestamp(DateTimeOffset utcNow, FileLoggerOptions options, TimeProvider timeProvider)
+    {
+        return options.UseUtcTimestamp ? utcNow : TimeZoneInfo.ConvertTime(utcNow, timeProvider.LocalTimeZone);
     }
 
     private static string GetShortCategoryName(string categoryName)

@@ -78,13 +78,15 @@ Note that the options related to the log file itself (`Directory`, file name, `A
 | --- | --- |
 | `RollInterval` | Creates a new file every hour / day / month |
 | `MaxFileSizeInBytes` | Creates a new file when the current one reaches the size limit |
-| `MaxRetainedFiles` | Deletes the oldest files when a new file is created |
+| `MaxRetainedFiles` | Deletes the oldest files when the provider starts and when a new file is created. Only the files whose name is one that the provider creates are counted and deleted, and never the ones that a provider is writing |
 | `Compression` | Compresses the log files using gzip, Brotli, or Zstandard (.NET 11+) |
 | `Append` | Reuses an existing file instead of creating a new one at startup. See the note below |
 
-The log files are named `{FileNamePrefix}{timestamp}-{processId}{FileNameExtension}`, so they are ordered chronologically by name. When the name is already used, a suffix is added (`_001`, `_002`, …). With `CompressionMode.OnRoll`, a name is also considered used while its compressed file exists, so a rolled file never overwrites a compressed one. A period has at most 1,000 file names (up to `_999`), compressed files included: once they are all used, the messages are dropped until the next period.
+The log files are named `{FileNamePrefix}{timestamp}-{processId}{FileNameExtension}`, so they are ordered chronologically by name. When the name is already used, a suffix is added (`_001`, `_002`, …). A new file always gets the number that follows the highest one of its period, compressed files included. After `_999`, the numbers have more digits, so ordering the files by name is no longer chronological: choose the options so that a period needs fewer than 1,000 files.
 
-`Append` reuses a file only when its name matches the name computed at startup, so it needs a stable file name:
+The provider keeps the current file open: do not delete, move or truncate it with another tool, such as `logrotate`.
+
+`Append` continues the last file of the current period, and needs a stable file name:
 
 - `RollInterval` must be set. `RollInterval.None` includes the seconds in the name, so the name changes on every start.
 - `IncludeProcessIdInFileName` must be `false` to reuse a file across restarts, as the identifier of the process changes.
@@ -119,7 +121,9 @@ options.CompressionMode = LogFileCompressionMode.Continuous;
 
 `Append` is ignored when the messages are compressed continuously, as appending to a compressed file would produce a file that most tools cannot read entirely.
 
-`MaxFileSizeInBytes` is compared to the size of the file on disk, so it accounts for the compression. As the compressed size is only known once the data is flushed, the file may be rolled slightly before the limit.
+`MaxFileSizeInBytes` is compared to the size of the file on disk, so it accounts for the compression. The files can exceed it by a few bytes, for the end of the compressed stream.
+
+With `Continuous`, the messages are flushed after `FlushInterval` instead of as soon as the queue is empty, as compressing a few messages at a time makes the file much bigger.
 
 ## Permissions
 
@@ -131,7 +135,7 @@ options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
 ```
 <!-- endref -->
 
-The value is ignored on Windows, and it is still filtered by the umask of the process. The mode of the directory is not changed, so create the directory yourself when it must be private too.
+The value is ignored on Windows, and it is still filtered by the umask of the process. The mode of the directory is not changed, so create the directory yourself when it must be private too. `MaxRetainedFiles` deletes no file in a directory that the application is not allowed to list.
 
 ## Formatters
 
@@ -181,11 +185,12 @@ logger.LogInformation("User said: {Text}", "hello\n[2020-01-01 00:00:00.000] [CR
 ```
 <!-- endref -->
 
-Set `EscapeControlCharacters` to `true` to write `\n`, `\r`, `\t` and the other control characters as escape sequences, so an entry always spans a single line. The stack traces are then written on a single line, which is harder to read. `JsonFileFormatter` is not affected, as the JSON writer already escapes the control characters.
+Set `EscapeControlCharacters` to `true` to write `\n`, `\r`, `\t` and the other control characters as escape sequences, in the messages, the scopes, the exceptions, the categories and the event names, so an entry always spans a single line. The stack traces are then written on a single line, which is harder to read. `JsonFileFormatter` is not affected, as the JSON writer already escapes the control characters.
 
 ## Reliability
 
-- The messages are queued in a bounded queue. When it is full, `QueueFullMode` determines if the caller waits for room (default), or if the message is dropped.
-- The pending messages are flushed as soon as the queue is empty, and at most every `FlushInterval` when the logger cannot keep up.
+- The messages are queued in a bounded queue. When it is full, `QueueFullMode` determines if the caller waits for room (default), or if the message is dropped. The number of dropped messages is written to the file.
+- The pending messages are flushed as soon as the queue is empty, and at least every `FlushInterval` when the logger cannot keep up. To read the current file on Windows, open it with `FileShare.ReadWrite | FileShare.Delete`.
 - `FlushAsync` waits for the pending messages to be written.
 - When the log file cannot be created or written, a warning is written on the standard error stream and the application keeps running.
+- An invalid `TimestampFormat` or `FormatterName` throws when the provider is created. When the configuration changes, the provider keeps the previous options and writes a warning.

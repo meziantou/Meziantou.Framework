@@ -74,7 +74,7 @@ using var host = new HostBuilder()
 ```
 <!-- endref -->
 
-`AddXunit` has four overloads: no argument, an `ITestOutputHelper`, an `XUnitLoggerOptions`, or both. Use the
+`AddXunit` accepts an `ITestOutputHelper`, a `Func<ITestOutputHelper?>` called for each record, and an `XUnitLoggerOptions`, all optional. Use the
 parameterless one to write to whichever test is running, and pass an `ITestOutputHelper` only when you need to
 target a specific one.
 
@@ -115,7 +115,83 @@ public class UnitTest1(ITestOutputHelper testOutputHelper)
 ```
 <!-- endref -->
 
-If the factory outlives the test that created it, prefer `builder.AddXunit()` without the helper so each record
-goes to the test that is running when it is written.
+When a fixture shares the factory between several tests, use `AddXunit()` without the helper, and set
+`Server.PreserveExecutionContext` to `true`. Otherwise, the application does not know which test sent the request, and
+the records are dropped:
+
+<!-- ref:../../tests/Meziantou.Extensions.Logging.Xunit.v3.Tests/WebApplicationFactoryTests.cs;region=XUnitLogger_SharedWebApplicationFactory;format=md-fenced-code-block;dedent=true -->
+```csharp
+public sealed class ApplicationFixture : WebApplicationFactory<Program>
+{
+    public ApplicationFixture()
+    {
+        // The code that processes a request must know the test that sent it
+        Server.PreserveExecutionContext = true;
+    }
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.ConfigureLogging(logging => logging.AddXunit());
+    }
+}
+
+public sealed class SharedApplicationTests(ApplicationFixture application) : IClassFixture<ApplicationFixture>
+{
+    [Theory]
+    [InlineData("/?test=1")]
+    [InlineData("/?test=2")]
+    public async Task TheLogsOfTheRequestAreInTheOutputOfTheTest(string url)
+    {
+        using var client = application.CreateClient();
+        _ = await client.GetStringAsync(new Uri(url, UriKind.Relative), TestContext.Current.CancellationToken);
+
+        Assert.Contains(url, TestContext.Current.TestOutputHelper!.Output, StringComparison.Ordinal);
+    }
+}
+```
+<!-- endref -->
+
+The background services never know the test that is running: their records go to the test that started the host, then
+they are dropped. To get them too, let each test tell the fixture where to write. The tests that share the fixture must
+not run in parallel:
+
+<!-- ref:../../tests/Meziantou.Extensions.Logging.Xunit.v3.Tests/WebApplicationFactoryTests.cs;region=XUnitLogger_TestOutputHelperAccessor;format=md-fenced-code-block;dedent=true -->
+```csharp
+public sealed class ApplicationWithOutputFixture : WebApplicationFactory<Program>
+{
+    public ITestOutputHelper? TestOutputHelper { get; set; }
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.ConfigureLogging(logging => logging.AddXunit(() => TestOutputHelper));
+    }
+}
+
+public sealed class SharedApplicationWithOutputTests : IClassFixture<ApplicationWithOutputFixture>, IDisposable
+{
+    private readonly ApplicationWithOutputFixture _application;
+
+    public SharedApplicationWithOutputTests(ApplicationWithOutputFixture application, ITestOutputHelper testOutputHelper)
+    {
+        _application = application;
+        _application.TestOutputHelper = testOutputHelper;
+    }
+
+    public void Dispose() => _application.TestOutputHelper = null;
+
+    // The tests share the property of the fixture, so they must not run in parallel
+    [Theory(DisableParallelization = true)]
+    [InlineData("/?test=1")]
+    [InlineData("/?test=2")]
+    public async Task TheLogsOfTheRequestAreInTheOutputOfTheTest(string url)
+    {
+        using var client = _application.CreateClient();
+        _ = await client.GetStringAsync(new Uri(url, UriKind.Relative), TestContext.Current.CancellationToken);
+
+        Assert.Contains(url, TestContext.Current.TestOutputHelper!.Output, StringComparison.Ordinal);
+    }
+}
+```
+<!-- endref -->
 
 Blog post about this package: [How to write logs from ILogger to xUnit.net ITestOutputHelper](https://www.meziantou.net/how-to-view-logs-from-ilogger-in-xunitdotnet.htm)

@@ -45,6 +45,10 @@ public partial class JsObject
     private const int PooledStorageMinBytes = 85_000;
     private const int PooledStorageMaxLength = 1 << 24;
 
+    // The storages that are kept when the length of an array decreases: the array often gets its elements back (a reused
+    // buffer), and a small storage costs little
+    private const int ShrinkableStorageMinLength = 1 << 16;
+
     // Elements in which a hole is an absent property: the dense storage of the array indices (attributes: W/E/C). The
     // element i is at _elementStart + i in the storage: removing the first elements (shift) moves the start instead of the
     // other elements, and the free slots before the start take the elements inserted at the front (unshift). The slots
@@ -512,15 +516,65 @@ public partial class JsObject
         }
     }
 
-    /// <summary>Truncates the dense elements (the length of an array decreased: the elements are below the previous length).</summary>
+    /// <summary>
+    /// Truncates the dense elements (the length of an array decreased: the elements are below the previous length). A large
+    /// storage that is less than a quarter full is replaced with a storage that is about half full, or released when the
+    /// array is empty: at least as many elements as the new storage has must then be added before it grows, or half of them
+    /// removed before it shrinks again, so the copies cost a constant time per element.
+    /// </summary>
     internal void TruncateElements(uint length, uint previousLength)
     {
-        var end = (int)Math.Min(previousLength, (uint)DenseCapacity);
+        var storageLength = StorageLength;
+        if (storageLength >= ShrinkableStorageMinLength && length < (uint)storageLength / 4)
+        {
+            ShrinkStorage((int)Math.Min(length, (uint)DenseCapacity));
+            return;
+        }
+
+        var end = (int)Math.Min(previousLength, (uint)(storageLength - _elementStart));
         if (length < (uint)end)
         {
             _denseCount -= CountDenseElements((int)length, end);
             FillDenseHoles((int)length, end - (int)length);
         }
+    }
+
+    /// <summary>Moves the first elements to a smaller storage of the same kind, with room for a growth (no storage when they are all holes).</summary>
+    private void ShrinkStorage(int length)
+    {
+        var elements = CountDenseElements(0, length);
+        if (elements == 0)
+        {
+            length = 0;
+        }
+
+        _elements = _elementKind switch
+        {
+            ElementKind.Number => TruncateStorage((double[])_elements!, _elementStart, length, elementSize: 8, NumberHole),
+            ElementKind.Reference => TruncateStorage((CellSlot[])_elements!, _elementStart, length, elementSize: 8, new CellSlot(HoleCell.Instance)),
+            _ => TruncateStorage((JsValue[])_elements!, _elementStart, length, elementSize: 16, JsValue.Hole),
+        };
+
+        _elementStart = 0;
+        _denseCount = elements;
+        if (_elements is null)
+        {
+            _elementKind = ElementKind.None;
+        }
+    }
+
+    private static T[]? TruncateStorage<T>(T[] storage, int start, int length, int elementSize, T hole)
+    {
+        T[]? copy = null;
+        if (length > 0)
+        {
+            copy = AllocateStorage<T>(GetInitialStorageLength(length * 2, elementSize), elementSize);
+            storage.AsSpan(start, length).CopyTo(copy);
+            copy.AsSpan(length).Fill(hole);
+        }
+
+        ReleaseStorage(storage, elementSize);
+        return copy;
     }
 
     /// <summary>Gets whether at least one dense element is not a hole.</summary>

@@ -15,6 +15,9 @@ internal sealed class PropertyTable : PropertyMap
 {
     private const int IndexThreshold = 8;
 
+    // The number of entries that an empty table keeps for its next properties
+    private const int MaxEmptyTableLength = 1024;
+
     private Entry[] _entries;
 
     // The index: the position of an entry + 1 (0: an empty slot), at the slot of its hash code (linear probing). Its length
@@ -312,8 +315,17 @@ internal sealed class PropertyTable : PropertyMap
         _deletedCount++;
         if (_deletedCount == _count)
         {
-            // The table is empty: start again (keeps the enumeration cheap after many deletions)
-            Array.Clear(_entries, 0, _count);
+            // The table is empty: start again (keeps the enumeration cheap after many deletions). The storage of a large
+            // table is released.
+            if (_entries.Length > MaxEmptyTableLength)
+            {
+                _entries = new Entry[4];
+            }
+            else
+            {
+                Array.Clear(_entries, 0, _count);
+            }
+
             _count = 0;
             _deletedCount = 0;
             _index = null;

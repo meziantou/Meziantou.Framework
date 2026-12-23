@@ -908,6 +908,50 @@ public sealed class ArrayBuiltinsTests
         }
     }
 
+    [Theory]
+    [InlineData("i")]
+    [InlineData("'s' + i")]
+    [InlineData("i % 2 ? i : 's'")]
+    public void Length_DecreaseReleasesALargeStorage(string value)
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using var scope = engine.Enter();
+        var array = (JsArray)realm.Execute($"var a = []; for (let i = 0; i < 200000; i++) a.push({value}); delete a[50]; a").AsObject();
+        Assert.True(array.DenseCapacity >= 200000, $"DenseCapacity: {array.DenseCapacity}");
+
+        // The storage keeps room for a growth
+        realm.Execute("a.length = 100");
+        Assert.InRange(array.DenseCapacity, 100, 1000);
+        Assert.Equal("true", realm.Execute($"String(a.length === 100 && !(50 in a) && Object.keys(a).length === 99 && a.every((v, i) => v === ({value})))").AsString());
+
+        // The storage takes the kind of the next elements
+        realm.Execute($"for (let i = 100; i < 200000; i++) a.push({value}); a.length = 0;");
+        Assert.Equal(0, array.DenseCapacity);
+        Assert.Equal("true,1,x,1.5", realm.Execute("a[0] = 'x'; a[2] = 1.5; [!(1 in a), a.indexOf(undefined) + 2, a[0], a[2]].join()").AsString());
+
+        // The elements removed at the front, by splice or by shift
+        realm.Execute($"a = []; for (let i = 0; i < 200000; i++) a.push({value}); a.splice(5, 199980);");
+        Assert.InRange(((JsArray)realm.Execute("a").AsObject()).DenseCapacity, 15, 1000);
+        Assert.Equal("true", realm.Execute($"String(a.length === 20 && a.every((v, k) => {{ const i = k < 5 ? k : k + 199980; return v === ({value}); }}))").AsString());
+        realm.Execute($"for (let i = 20; i < 100000; i++) a.push({value}); while (a.length > 10) a.shift();");
+        Assert.InRange(((JsArray)realm.Execute("a").AsObject()).DenseCapacity, 10, 70_000);
+    }
+
+    [Fact]
+    public void Length_ChangesAroundABoundaryDoNotReallocateTheStorage()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        realm.Execute("var a = Array(400000).fill(1); a.length = 100001;");
+        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+
+        // 100,000 is a quarter of the storage
+        realm.Execute("for (let i = 0; i < 2000; i++) { a.length = 99999; a.push(1, 2, 3); a.pop(); a.shift(); a.unshift(1); }");
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+        Assert.InRange(allocated, 0, 20_000_000);
+    }
+
     [Fact]
     public void Packed_ShiftUnshiftSplice_ScaleLinearly()
     {

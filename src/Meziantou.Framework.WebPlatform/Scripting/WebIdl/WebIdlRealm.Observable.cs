@@ -103,10 +103,10 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                     }
                 }
 
-                signal.AddAbortAlgorithm(Algorithm);
+                var algorithm = signal.AddAbortAlgorithm(Algorithm);
                 return adapter.CreateFunction("removeAbortAlgorithm", 0, (_, _) =>
                 {
-                    signal.RemoveAbortAlgorithm(Algorithm);
+                    algorithm?.Remove();
                     return adapter.Undefined;
                 });
             }));
@@ -141,6 +141,11 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
             // The steps of the specification do nothing when the global object of the realm is a window whose document is
             // not fully active
+            // https://tc39.es/ecma262/#sec-ispromise; null when the adapter cannot tell whether a value has an internal slot
+            Adapter.Set(hooks, Key("isPromise"), Adapter.HasInternalSlot(Adapter.Undefined, JsInternalSlot.PromiseState) is null
+                ? Adapter.Null
+                : adapter.CreateFunction("isPromise", 1, (_, args) => adapter.FromBoolean(adapter.HasInternalSlot(args[0], JsInternalSlot.PromiseState) == true)));
+
             Adapter.Set(hooks, Key("isFullyActive"), adapter.CreateFunction("isFullyActive", 0, (_, _) => adapter.FromBoolean(Window is not { } window || window.Document.IsFullyActive)));
 
             var result = Adapter.Call(EvaluateBuiltIn(script), Adapter.Undefined, [hooks]);

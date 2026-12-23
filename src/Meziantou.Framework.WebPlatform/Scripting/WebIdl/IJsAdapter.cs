@@ -699,7 +699,7 @@ public delegate TValue JsHostFunction<TValue>(TValue thisValue, ReadOnlySpan<TVa
 /// <summary>A built-in constructor implemented in .NET (<see cref="IJsAdapter{TValue}.CreateConstructor"/>): <paramref name="newTarget"/> is undefined when it is called without <c>new</c>.</summary>
 public delegate TValue JsHostConstructor<TValue>(ReadOnlySpan<TValue> arguments, TValue newTarget);
 
-/// <summary>The internal slots of the built-in objects read by the structured serialization (<see cref="IJsAdapter{TValue}.HasInternalSlot"/>).</summary>
+/// <summary>The internal slots of the built-in objects read by the bindings, such as the structured serialization (<see cref="IJsAdapter{TValue}.HasInternalSlot"/>).</summary>
 public enum JsInternalSlot
 {
     /// <summary>[[BooleanData]] (a Boolean object)</summary>
@@ -740,6 +740,9 @@ public enum JsInternalSlot
 
     /// <summary>[[WeakSetData]] (a WeakSet)</summary>
     WeakSetData,
+
+    /// <summary>[[PromiseState]] (a Promise)</summary>
+    PromiseState,
 }
 
 /// <summary>The well-known symbols used by the bindings.</summary>

@@ -77,11 +77,10 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             {
                 var signal = (AbortSignal)Unwrap(args[0])!;
                 var callback = args[1];
-                void Algorithm() => adapter.Call(callback, adapter.Undefined, []);
-                signal.AddAbortAlgorithm(Algorithm);
+                var algorithm = signal.AddAbortAlgorithm(() => adapter.Call(callback, adapter.Undefined, []));
                 return adapter.CreateFunction("removeAbortAlgorithm", 0, (_, _) =>
                 {
-                    signal.RemoveAbortAlgorithm(Algorithm);
+                    algorithm?.Remove();
                     return adapter.Undefined;
                 });
             }));

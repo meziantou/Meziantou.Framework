@@ -1036,6 +1036,15 @@
     stream.storedError = undefined;
     stream.disturbed = false;
     stream.controller = undefined;
+    stream.settledSteps = undefined;
+  }
+
+  // Runs the steps of the body whose stream is closed or errored (see fetchSupport.onSettled)
+  function runSettledSteps(stream) {
+    const steps = stream.settledSteps;
+    if (steps === undefined) return;
+    stream.settledSteps = undefined;
+    steps();
   }
 
   const isReadableStreamLocked = (stream) => stream.reader !== undefined;
@@ -1059,6 +1068,7 @@
 
   function readableStreamClose(stream) {
     stream.state = 'closed';
+    runSettledSteps(stream);
     const reader = stream.reader;
     if (reader === undefined) return;
     resolvePromise(reader.closedPromise, undefined);
@@ -1072,6 +1082,7 @@
   function readableStreamError(stream, e) {
     stream.state = 'errored';
     stream.storedError = e;
+    runSettledSteps(stream);
     const reader = stream.reader;
     if (reader === undefined) return;
     rejectPromise(reader.closedPromise, e);
@@ -3676,7 +3687,7 @@
           if (getViewKind(chunk) !== 'Uint8Array') {
             const error = new TypeError_('The chunk is not a Uint8Array');
             failureSteps(error);
-            readableStreamReaderGenericCancel(reader, error);
+            setPromiseIsHandledToTrue(readableStreamReaderGenericCancel(reader, error));
             return;
           }
 
@@ -3724,6 +3735,8 @@
   fetchSupport.isDisturbed = (stream) => stream.disturbed;
   fetchSupport.isReadable = (stream) => stream.state === 'readable';
   fetchSupport.isErrored = (stream) => stream.state === 'errored';
+  // Calls the steps once, when a readable stream is closed (or canceled) or errored; undefined removes the steps
+  fetchSupport.onSettled = (stream, steps) => { stream.settledSteps = steps; };
   fetchSupport.storedError = (stream) => stream.storedError;
   fetchSupport.cancel = (stream, reason) => { setPromiseIsHandledToTrue(readableStreamCancel(stream, reason)); };
   fetchSupport.tee = (stream) => readableStreamTee(stream, true);

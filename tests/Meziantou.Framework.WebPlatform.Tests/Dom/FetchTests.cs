@@ -865,6 +865,33 @@ public sealed class FetchTests : IDisposable
     }
 
     [Fact]
+    public async Task Fetch_CompletedFetches_AreNotKeptByTheSignal()
+    {
+        _loader.Responses["https://example.com/data"] = new DocumentResource("abc"u8.ToArray());
+        var document = Load("""
+            <script>
+              const controller = new AbortController();
+              const references = [];
+              (async () => {
+                for (let i = 0; i < 30; i++) {
+                  const response = await fetch('data', { signal: controller.signal });
+                  references.push(new WeakRef(response));
+                  if (await response.text() !== 'abc') throw new Error('body');
+                }
+                document.title = 'done';
+              })();
+            </script>
+            """);
+
+        await WaitUntilAsync(() => document.Title == "done", () => document.Title);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        TestScriptEngines.Evaluate(_engine, document.DefaultView!, "document.title = references.filter(r => r.deref() !== undefined).length <= 3; controller.abort()");
+        Assert.Equal("true", document.Title);
+    }
+
+    [Fact]
     public async Task Fetch_AbortOfAnOpaqueResponse_StopsReadingTheBodyOfTheInternalResponse()
     {
         var body = new TrackedBody();

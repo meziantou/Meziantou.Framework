@@ -175,13 +175,17 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 return adapter.Undefined;
             });
 
-            // https://dom.spec.whatwg.org/#abortsignal-add
+            // https://dom.spec.whatwg.org/#abortsignal-add: returns a function that removes the algorithm
             Define("addAbortAlgorithm", 2, (_, args) =>
             {
                 var signal = (AbortSignal)Unwrap(args[0])!;
                 var callback = args[1];
-                signal.AddAbortAlgorithm(() => adapter.Call(callback, adapter.Undefined, []));
-                return adapter.Undefined;
+                var algorithm = signal.AddAbortAlgorithm(() => adapter.Call(callback, adapter.Undefined, []));
+                return adapter.CreateFunction("removeAbortAlgorithm", 0, (_, _) =>
+                {
+                    algorithm?.Remove();
+                    return adapter.Undefined;
+                });
             });
 
             Define("fetch", 2, (_, args) => Fetch(args[0], args[1]));

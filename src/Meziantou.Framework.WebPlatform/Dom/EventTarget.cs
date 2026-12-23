@@ -72,7 +72,8 @@ internal sealed class EventListenerEntry
 
     public bool Once { get; init; }
 
-    public AbortSignal? Signal { get; init; }
+    /// <summary>The algorithm of the signal of the listener that removes the listener when it is aborted, removed with the listener.</summary>
+    public AbortSignal.AbortAlgorithm? AbortAlgorithm { get; set; }
 
     public bool Removed { get; set; }
 }
@@ -96,15 +97,24 @@ public partial class EventTarget
         set => _listenersOrRareData = value;
     }
 
-    // Copy-on-write: dispatching an event uses the array as the clone of the event listener list
-    // (https://dom.spec.whatwg.org/#concept-event-listener-invoke) without copying it
-    private EventListenerEntry[]? EventListeners
+    /// <summary>A list that has more listeners than this grows geometrically, and keeps a tombstone instead of a removed listener.</summary>
+    private const int MaxCopiedListenerCount = 8;
+
+    /// <summary>Replaces a removed listener, so that the others keep their index.</summary>
+    private static readonly EventListenerEntry RemovedListenerTombstone = new() { Type = "", Callback = null, Removed = true };
+
+    // Dispatching an event uses the array as the clone of the event listener list
+    // (https://dom.spec.whatwg.org/#concept-event-listener-invoke) without copying it: an index of the array never gets another
+    // listener once it has one (it can only become a tombstone, which is not invoked), and the listeners added in the free
+    // slots at the end of the array are after the ones that the dispatch reads (see EventListenerList). The array of a list
+    // that has a few listeners has no free slot and no tombstone.
+    private EventListenerEntry?[]? EventListeners
     {
         get => _listenersOrRareData switch
         {
             NodeRareData rareData => rareData.EventListeners,
             EventTargetData data => data.Listeners,
-            var listeners => (EventListenerEntry[]?)listeners,
+            var listeners => (EventListenerEntry?[]?)listeners,
         };
         set
         {
@@ -158,7 +168,7 @@ public partial class EventTarget
         }
         else
         {
-            _listenersOrRareData = new EventTargetData { Listeners = (EventListenerEntry[]?)_listenersOrRareData, Global = global };
+            _listenersOrRareData = new EventTargetData { Listeners = (EventListenerEntry?[]?)_listenersOrRareData, Global = global };
         }
     }
 
@@ -168,13 +178,134 @@ public partial class EventTarget
     /// </summary>
     private sealed class EventTargetData
     {
-        public EventListenerEntry[]? Listeners { get; set; }
+        public EventListenerEntry?[]? Listeners { get; set; }
 
         public GlobalScope? Global { get; set; }
     }
 
-    /// <summary>The event listener list (https://dom.spec.whatwg.org/#eventtarget-event-listener-list). The array is never modified: adding or removing a listener replaces it.</summary>
-    internal EventListenerEntry[] EventListenerList => EventListeners ?? [];
+    /// <summary>
+    /// The event listener list (https://dom.spec.whatwg.org/#eventtarget-event-listener-list). The listeners added later are not
+    /// in the returned span, and the ones removed later are marked as removed (<see cref="EventListenerEntry.Removed"/>), or
+    /// replaced with an entry marked as removed.
+    /// </summary>
+    internal ReadOnlySpan<EventListenerEntry> EventListenerList
+    {
+        get
+        {
+            if (EventListeners is not { } listeners)
+                return default;
+
+            // The slots before the count are not null
+            return listeners.AsSpan(0, GetUsedSlotCount(listeners))!;
+        }
+    }
+
+    /// <summary>Returns the number of slots before the free ones, which are at the end of the array.</summary>
+    private static int GetUsedSlotCount(EventListenerEntry?[] listeners)
+    {
+        if (listeners[^1] is not null)
+            return listeners.Length;
+
+        var low = 0;
+        var high = listeners.Length - 1;
+        while (low < high)
+        {
+            var middle = (low + high) / 2;
+            if (listeners[middle] is null)
+            {
+                high = middle;
+            }
+            else
+            {
+                low = middle + 1;
+            }
+        }
+
+        return low;
+    }
+
+    private void AppendEventListener(EventListenerEntry listener)
+    {
+        if (EventListeners is not { } listeners)
+        {
+            EventListeners = [listener];
+            return;
+        }
+
+        var count = GetUsedSlotCount(listeners);
+        if (count < listeners.Length)
+        {
+            listeners[count] = listener;
+        }
+        else if (count < MaxCopiedListenerCount)
+        {
+            EventListeners = [.. listeners, listener];
+        }
+        else
+        {
+            EventListeners = CopyEventListeners(listeners, count * 2, listener);
+        }
+    }
+
+    /// <summary>Copies the listeners that are not removed, followed by <paramref name="addedListener"/>.</summary>
+    private static EventListenerEntry?[] CopyEventListeners(ReadOnlySpan<EventListenerEntry?> listeners, int capacity, EventListenerEntry? addedListener)
+    {
+        var result = new EventListenerEntry?[capacity];
+        var count = 0;
+        foreach (var listener in listeners)
+        {
+            if (listener is { Removed: false })
+            {
+                result[count++] = listener;
+            }
+        }
+
+        if (addedListener is not null)
+        {
+            result[count] = addedListener;
+        }
+
+        return result;
+    }
+
+    /// <summary>Removes a listener of the event listener list. Returns false when the list does not contain it.</summary>
+    private bool RemoveFromEventListenerList(EventListenerEntry listener)
+    {
+        if (EventListeners is not { } listeners)
+            return false;
+
+        var index = Array.IndexOf(listeners, listener);
+        if (index < 0)
+            return false;
+
+        if (listeners.Length <= MaxCopiedListenerCount)
+        {
+            EventListeners = listeners.Length == 1 ? null : [.. listeners.AsSpan(0, index), .. listeners.AsSpan(index + 1)];
+            return true;
+        }
+
+        listeners[index] = RemovedListenerTombstone;
+        var used = listeners.AsSpan(0, GetUsedSlotCount(listeners));
+        var remaining = 0;
+        foreach (var entry in used)
+        {
+            if (!ReferenceEquals(entry, RemovedListenerTombstone))
+            {
+                remaining++;
+            }
+        }
+
+        if (remaining == 0)
+        {
+            EventListeners = null;
+        }
+        else if (remaining <= listeners.Length / 4 || remaining <= MaxCopiedListenerCount)
+        {
+            EventListeners = CopyEventListeners(used, remaining, addedListener: null);
+        }
+
+        return true;
+    }
 
     /// <summary>Registers the listener for events of the given type with the given options.</summary>
     /// <seealso href="https://dom.spec.whatwg.org/#dom-eventtarget-addeventlistener"/>
@@ -212,14 +343,15 @@ public partial class EventTarget
             Capture = options?.Capture ?? false,
             Passive = options?.Passive,
             Once = options?.Once ?? false,
-            Signal = options?.Signal,
-        });
+        }, options?.Signal);
     }
 
     /// <summary>https://dom.spec.whatwg.org/#add-an-event-listener</summary>
-    internal void AddEventListener(EventListenerEntry listener)
+    /// <param name="listener">The listener.</param>
+    /// <param name="signal">The signal that removes the listener when it is aborted.</param>
+    internal void AddEventListener(EventListenerEntry listener, AbortSignal? signal = null)
     {
-        if (listener.Signal is { Aborted: true })
+        if (signal is { Aborted: true })
             return;
 
         if (listener.Callback is null)
@@ -231,15 +363,18 @@ public partial class EventTarget
             listener.PassiveByDefault = listener.Passive.Value;
         }
 
-        var list = EventListenerList;
-        foreach (var existing in list)
+        foreach (var existing in EventListenerList)
         {
             if (existing.Type == listener.Type && Equals(existing.Callback, listener.Callback) && existing.Capture == listener.Capture)
                 return;
         }
 
-        EventListeners = [.. list, listener];
-        listener.Signal?.AddAbortAlgorithm(() => RemoveEventListener(listener));
+        AppendEventListener(listener);
+        if (signal is not null)
+        {
+            listener.AbortAlgorithm = signal.AddAbortAlgorithm(() => RemoveEventListener(listener));
+        }
+
         if (listener.Type is "scroll" or "scrollend" or "scrollsnapchange" or "scrollsnapchanging")
         {
             Css.Layout.LayoutEngine.OnScrollEventListenerAdded(this, listener.Type);
@@ -263,7 +398,7 @@ public partial class EventTarget
     {
         foreach (var listener in EventListenerList)
         {
-            if (listener.Type == type)
+            if (listener.Type == type && !listener.Removed)
                 return true;
         }
 
@@ -374,12 +509,9 @@ public partial class EventTarget
     internal void RemoveEventListenerCore(string type, object? callback, bool capture)
     {
         ArgumentNullException.ThrowIfNull(type);
-        if (EventListeners is null)
-            return;
-
-        foreach (var listener in EventListeners)
+        foreach (var listener in EventListenerList)
         {
-            if (listener.Type == type && Equals(listener.Callback, callback) && listener.Capture == capture)
+            if (!listener.Removed && listener.Type == type && Equals(listener.Callback, callback) && listener.Capture == capture)
             {
                 RemoveEventListener(listener);
                 return;
@@ -391,11 +523,10 @@ public partial class EventTarget
     internal void RemoveEventListener(EventListenerEntry listener)
     {
         listener.Removed = true;
-        var list = EventListenerList;
-        var index = Array.IndexOf(list, listener);
-        if (index >= 0)
+        listener.AbortAlgorithm?.Remove();
+        listener.AbortAlgorithm = null;
+        if (RemoveFromEventListenerList(listener))
         {
-            EventListeners = list.Length == 1 ? null : [.. list.AsSpan(0, index), .. list.AsSpan(index + 1)];
             OnEventListenerRemoved(listener);
         }
     }
@@ -412,12 +543,18 @@ public partial class EventTarget
         }
 
         // https://dom.spec.whatwg.org/#remove-all-event-listeners
-        if (EventListeners is { Length: > 0 } removedListeners)
+        var removedListeners = EventListenerList;
+        if (removedListeners.Length > 0)
         {
             EventListeners = null;
             foreach (var listener in removedListeners)
             {
+                if (listener.Removed)
+                    continue;
+
                 listener.Removed = true;
+                listener.AbortAlgorithm?.Remove();
+                listener.AbortAlgorithm = null;
                 OnEventListenerRemoved(listener);
             }
         }
@@ -1001,7 +1138,7 @@ internal static class EventDispatcher
     };
 
     /// <summary>https://dom.spec.whatwg.org/#concept-event-listener-inner-invoke</summary>
-    private static bool InnerInvoke(Event @event, EventListenerEntry[] listeners, bool capturing, bool invocationTargetInShadowTree)
+    private static bool InnerInvoke(Event @event, ReadOnlySpan<EventListenerEntry> listeners, bool capturing, bool invocationTargetInShadowTree)
     {
         var found = false;
         foreach (var listener in listeners)

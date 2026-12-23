@@ -315,7 +315,7 @@ internal sealed class LockManagerState
         if (options.Signal is { } signal)
         {
             // "signal to abort the request request with signal": the request is removed from its queue, and its promise is rejected
-            request.AbortAlgorithm = () =>
+            request.AbortAlgorithm = signal.AddAbortAlgorithm(() =>
             {
                 lock (_gate)
                 {
@@ -326,8 +326,7 @@ internal sealed class LockManagerState
                 }
 
                 request.Promise.TrySetException(signal.AbortReason as Exception ?? new AbortSignalException(signal.AbortReason));
-            };
-            signal.AddAbortAlgorithm(request.AbortAlgorithm);
+            });
         }
 
         lock (_gate)
@@ -535,7 +534,7 @@ internal sealed class LockManagerState
                         return;
                     }
 
-                    signal.RemoveAbortAlgorithm(request.AbortAlgorithm!);
+                    request.AbortAlgorithm?.Remove();
                 }
 
                 InvokeCallback(request, heldLock);
@@ -614,7 +613,7 @@ internal sealed class LockManagerState
 
         public AbortSignal? Signal { get; } = signal;
 
-        public Action? AbortAlgorithm { get; set; }
+        public AbortSignal.AbortAlgorithm? AbortAlgorithm { get; set; }
 
         public TaskCompletionSource<object?> Promise { get; } = new(TaskCreationOptions.None);
     }

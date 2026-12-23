@@ -101,6 +101,8 @@
     Promise_: PromiseConstructor,
     promiseThen,
     promiseReject,
+    WeakRef_: WeakRef,
+    weakRefDeref: WeakRef.prototype.deref,
     WeakMap_: WeakMap,
     weakMapGet: WeakMap.prototype.get,
     weakMapSet: WeakMap.prototype.set,

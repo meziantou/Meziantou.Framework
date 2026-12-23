@@ -22488,6 +22488,7 @@ namespace Meziantou.Framework.WebPlatform.Scripting
         SetData = 10,
         WeakMapData = 11,
         WeakSetData = 12,
+        PromiseState = 13,
     }
 
     public readonly struct JsPropertyDescriptor<TValue> where TValue : class

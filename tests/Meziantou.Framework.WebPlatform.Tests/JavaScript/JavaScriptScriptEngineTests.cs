@@ -1781,6 +1781,107 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     }
 
     [Fact]
+    public void Observable_FlatMap_ManyQueuedValues()
+    {
+        // The inner observables of the queued values complete while they are subscribed to
+        var document = Load("""
+            <script>
+              const values = Array.from({ length: 20000 }, (_, i) => i);
+              let inOrder = true;
+              Observable.from(values)
+                .flatMap((x, index) => { inOrder &&= x === index; return x === 0 ? new Promise(r => setTimeout(() => r(0), 1)) : [x]; })
+                .toArray()
+                .then(a => { document.title = a.length + ' ' + inOrder + ' ' + a.every((x, i) => x === i); }, e => { document.title = 'failed ' + e; });
+            </script>
+            """);
+        for (var i = 0; i < 1000 && document.Title.Length == 0; i++)
+        {
+            _clock.Advance(TimeSpan.FromMilliseconds(5));
+            _contexts.EventLoop.RunUntilIdle();
+        }
+
+        Assert.Equal("20000 true true", document.Title);
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
+    public void Observable_FlatMap_EndsDuringTheQueue()
+    {
+        var document = Load("""
+            <script>
+              const log = [];
+              const run = (name, options, mapper) => {
+                let release;
+                const source = new Observable(s => { for (let i = 0; i < 5; i++) s.next(i); s.complete(); });
+                source.flatMap(x => x === 0 ? new Observable(s => { release = () => s.complete(); }) : mapper(x))
+                  .subscribe({ next: v => log.push(name + v), error: e => log.push(name + e), complete: () => log.push(name + 'complete') }, options);
+                release();
+              };
+              run('a', {}, x => { if (x === 3) throw 'thrown'; return [x]; });
+              run('b', {}, x => x === 3 ? new Observable(s => s.error('error')) : [x]);
+              const controller = new AbortController();
+              run('c', { signal: controller.signal }, x => { if (x === 3) controller.abort(); return [x]; });
+              run('d', {}, x => [x, x]);
+              run('e', {}, x => 0);
+              document.title = log.join();
+            </script>
+            """);
+        Assert.Equal("a1,a2,athrown,b1,b2,berror,c1,c2,d1,d1,d2,d2,d3,d3,d4,d4,dcomplete", string.Join(',', document.Title.Split(',').Where(item => item[0] != 'e')));
+        Assert.Contains("eTypeError", document.Title, StringComparison.Ordinal);
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
+    public void Observable_RejectedPromise_IsHandledByTheSubscription()
+    {
+        var document = Load("""
+            <script>
+              const log = [];
+              addEventListener('unhandledrejection', e => { log.push('unhandled ' + e.reason); e.preventDefault(); });
+              Observable.from(Promise.reject('a')).subscribe({ error: e => log.push('error ' + e) });
+              Observable.from([1]).flatMap(() => Promise.reject('b')).toArray().catch(e => log.push('error ' + e));
+              Observable.from(Promise.reject('c'));
+              setTimeout(() => { document.title = log.join(); }, 1);
+            </script>
+            """);
+        for (var i = 0; i < 1000 && document.Title.Length == 0; i++)
+        {
+            _clock.Advance(TimeSpan.FromMilliseconds(5));
+            _contexts.EventLoop.RunUntilIdle();
+        }
+
+        Assert.Equal("error a,error b,unhandled c", document.Title);
+        Assert.Empty(_errors);
+    }
+
+    [Theory]
+    [InlineData("source => source.switchMap(() => inner())")]
+    [InlineData("source => source.flatMap(() => inner())")]
+    [InlineData("source => source.takeUntil(new Observable(() => {}))")]
+    public void Observable_CompletedSubscription_IsNotKeptByTheSignal(string operation)
+    {
+        using var engine = new JavaScriptScriptEngine();
+        var document = Load($$"""
+            <script>
+              const controller = new AbortController();
+              const references = [];
+              const inner = () => new Observable(s => { references.push(new WeakRef(s)); s.next(1); s.complete(); });
+              const outer = ({{operation}})(new Observable(s => { references.push(new WeakRef(s)); window.next = () => s.next(0); window.complete = () => s.complete(); }));
+              let count = 0;
+              outer.subscribe({ next: () => count++ }, { signal: controller.signal });
+              for (let i = 0; i < 50; i++) next();
+              let completed = 0;
+              for (let i = 0; i < 50; i++) inner().subscribe({ complete: () => completed++ }, { signal: controller.signal });
+            </script>
+            """, engine);
+        Assert.Empty(_errors);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.Equal("50 50 true", TestScriptEngines.Evaluate(engine, document.DefaultView!, "completed + ' ' + count + ' ' + (references.filter(r => r.deref() !== undefined).length <= 3)"));
+    }
+
+    [Fact]
     public void Observable_UnhandledErrorsAreReportedToTheGlobal()
     {
         var document = Load("""

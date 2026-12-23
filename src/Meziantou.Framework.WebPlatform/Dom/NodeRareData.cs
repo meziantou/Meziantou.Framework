@@ -12,7 +12,7 @@ internal class NodeRareData
     public Dictionary<string, EventHandlerAttribute>? EventHandlers;
 
     /// <summary>The event listener list of the node (see <see cref="EventTarget.EventListenerList"/>).</summary>
-    public EventListenerEntry[]? EventListeners;
+    public EventListenerEntry?[]? EventListeners;
 
     /// <summary>
     /// Incremented whenever the children of the node change, once the version was requested (see <see cref="Node.ChildrenVersion"/>):

@@ -93,7 +93,7 @@ public sealed class WebSocketStream
     private readonly Queue<object> _receivedMessages = new();
     private readonly List<TaskCompletionSource> _writableCloseRequests = [];
     private AbortSignal? _signal;
-    private Action? _abortAlgorithm;
+    private AbortSignal.AbortAlgorithm? _abortAlgorithm;
     private IWebSocketStreamEndpoints? _endpoints;
     private bool _wasEverConnected;
     private bool _handshakeAborted;
@@ -143,8 +143,7 @@ public sealed class WebSocketStream
             }
 
             _signal = signal;
-            _abortAlgorithm = OnAbort;
-            signal.AddAbortAlgorithm(_abortAlgorithm);
+            _abortAlgorithm = signal.AddAbortAlgorithm(OnAbort);
         }
 
         // Step 10: the connection is established in parallel
@@ -408,11 +407,7 @@ public sealed class WebSocketStream
 
     private void RemoveAbortAlgorithm()
     {
-        if (_signal is { } signal && _abortAlgorithm is { } algorithm)
-        {
-            signal.RemoveAbortAlgorithm(algorithm);
-        }
-
+        _abortAlgorithm?.Remove();
         _signal = null;
         _abortAlgorithm = null;
     }

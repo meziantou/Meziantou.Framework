@@ -32,6 +32,7 @@
   const addAbortAlgorithm = hooks.addAbortAlgorithm;
   const hostReportException = hooks.reportException;
   const isFullyActive = hooks.isFullyActive;
+  const hostIsPromise = hooks.isPromise;
 
   // https://html.spec.whatwg.org/multipage/webappapis.html#report-an-exception: the host locates an error object where it
   // was created, and another value at the first frame of the stack that is in a script (this script has no URL)
@@ -226,12 +227,14 @@
   // Subscriber (https://wicg.github.io/observable/#subscriber-api)
   // ------------------------------------------------------------------------------------------------------------------
 
-  // https://wicg.github.io/observable/#internal-observer: the error steps default to the default error algorithm
+  // https://wicg.github.io/observable/#internal-observer: the error steps default to the default error algorithm. An observer
+  // subscribes once: removeAbortAlgorithm removes the algorithm that its subscription added to the signal of its options.
   function newInternalObserver() {
     const observer = ObjectCreate(null);
     observer.next = noop;
     observer.error = reportException;
     observer.complete = noop;
+    observer.removeAbortAlgorithm = noop;
     return observer;
   }
 
@@ -327,6 +330,11 @@
   function closeSubscription(subscriber, hasReason, reason) {
     if (!subscriber.active) return;
     subscriber.active = false;
+
+    // The signals of the observers have nothing to abort anymore: their algorithms would keep the subscription in memory as
+    // long as the signals (e.g. the signal of a component, or of an outer subscription)
+    const closedObservers = subscriber.observers;
+    for (let i = 0; i < closedObservers.length; i++) closedObservers[i].removeAbortAlgorithm();
 
     // The weak subscriber of the Observable is shared only while it is active: an inactive one does not keep its observers alive
     if (subscriber.observable.weakSubscriber === subscriber) subscriber.observable.weakSubscriber = null;
@@ -529,7 +537,7 @@
         if (isAborted(signal)) {
           remove(existing.observers, internalObserver);
         } else {
-          addAbortAlgorithm(signal, () => removeObserver(existing, internalObserver, signal));
+          internalObserver.removeAbortAlgorithm = addAbortAlgorithm(signal, () => removeObserver(existing, internalObserver, signal));
         }
       }
 
@@ -543,7 +551,7 @@
       if (isAborted(signal)) {
         closeSubscription(subscriber, true, abortReason(signal));
       } else {
-        addAbortAlgorithm(signal, () => removeObserver(subscriber, internalObserver, signal));
+        internalObserver.removeAbortAlgorithm = addAbortAlgorithm(signal, () => removeObserver(subscriber, internalObserver, signal));
       }
     }
 
@@ -799,10 +807,12 @@
     throw new TypeError_('The value cannot be converted to an Observable');
   }
 
-  // https://tc39.es/ecma262/#sec-ispromise
+  // https://tc39.es/ecma262/#sec-ispromise: when the host cannot read the internal slot, a call of then() checks it. The promise
+  // that then() returns is handled, or the rejection of the value would be reported although an observer handles it.
   function isPromise(value) {
+    if (hostIsPromise !== null) return hostIsPromise(value);
     try {
-      apply(promiseThen, value, [undefined, undefined]);
+      performPromiseThen(performPromiseThen(value, undefined, undefined), undefined, noop);
       return true;
     } catch {
       return false;
@@ -978,39 +988,58 @@
     }).object;
   }
 
-  // https://wicg.github.io/observable/#flatmap-process-next-value-steps
+  // https://wicg.github.io/observable/#flatmap-process-next-value-steps: the steps process the next value of the queue when the
+  // inner Observable completes. When it completes while it is subscribed to (e.g. an array), a loop processes the next value:
+  // a recursion would need one level of the call stack per value.
   function flatMapProcessNextValue(value, subscriber, mapper, state) {
+    if (flatMapSubscribe(value, subscriber, mapper, state)) flatMapProcessQueue(subscriber, mapper, state);
+  }
+
+  // Processes the queue when an inner Observable is complete, until one is not complete once it is subscribed to
+  function flatMapProcessQueue(subscriber, mapper, state) {
+    let nextValue;
+    do {
+      if (state.queue.length === state.queueHead) {
+        state.activeInnerSubscription = false;
+        if (state.outerSubscriptionHasCompleted) subscriberComplete(subscriber);
+        return;
+      }
+
+      nextValue = state.queue[state.queueHead];
+      state.queue[state.queueHead] = undefined;
+      state.queueHead++;
+      if (state.queueHead === state.queue.length) {
+        state.queue = [];
+        state.queueHead = 0;
+      }
+    } while (flatMapSubscribe(nextValue, subscriber, mapper, state));
+  }
+
+  // Subscribes to the inner Observable of a value. Returns whether it is already complete.
+  function flatMapSubscribe(value, subscriber, mapper, state) {
     let mappedResult;
     try {
       mappedResult = apply(mapper, undefined, [value, state.idx]);
     } catch (error) {
       subscriberError(subscriber, error);
-      return;
+      return false;
     }
 
     state.idx++;
     const innerObservable = tryConvertToObservable(subscriber, mappedResult);
-    if (innerObservable === undefined) return;
+    if (innerObservable === undefined) return false;
+    let subscribing = true;
+    let completed = false;
     const innerObserver = newInternalObserver();
     innerObserver.next = (v) => subscriberNext(subscriber, v);
     innerObserver.error = (error) => subscriberError(subscriber, error);
     innerObserver.complete = () => {
-      if (state.queue.length !== state.queueHead) {
-        const nextValue = state.queue[state.queueHead];
-        state.queue[state.queueHead] = undefined;
-        state.queueHead++;
-        if (state.queueHead === state.queue.length) {
-          state.queue = [];
-          state.queueHead = 0;
-        }
-
-        flatMapProcessNextValue(nextValue, subscriber, mapper, state);
-      } else {
-        state.activeInnerSubscription = false;
-        if (state.outerSubscriptionHasCompleted) subscriberComplete(subscriber);
-      }
+      completed = true;
+      if (!subscribing) flatMapProcessQueue(subscriber, mapper, state);
     };
     subscribeTo(innerObservable, innerObserver, signalOptions(subscriberSignal(subscriber)));
+    subscribing = false;
+    return completed;
   }
 
   function switchMap(sourceObservable, mapper) {
@@ -1178,14 +1207,23 @@
   // Promise-returning operators (https://wicg.github.io/observable/#promise-returning-operators)
   // ------------------------------------------------------------------------------------------------------------------
 
-  // Rejects the promise when the signal aborts; returns false when the signal is already aborted
+  // Rejects the promise when the signal aborts, unless it is settled; returns false when the signal is already aborted
   function rejectOnAbort(p, signal) {
     if (isAborted(signal)) {
       p.reject(abortReason(signal));
       return false;
     }
 
-    addAbortAlgorithm(signal, () => p.reject(abortReason(signal)));
+    const { resolve, reject } = p;
+    const removeAbortAlgorithm = addAbortAlgorithm(signal, () => reject(abortReason(signal)));
+    p.resolve = (value) => {
+      removeAbortAlgorithm();
+      resolve(value);
+    };
+    p.reject = (error) => {
+      removeAbortAlgorithm();
+      reject(error);
+    };
     return true;
   }
 

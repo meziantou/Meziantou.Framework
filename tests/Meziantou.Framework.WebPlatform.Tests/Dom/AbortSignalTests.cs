@@ -122,6 +122,133 @@ public sealed class AbortSignalTests
         GC.Collect();
     }
 
+    [Fact]
+    public void RemovedListener_IsNotKeptByItsSignal()
+    {
+        var document = HtmlDocumentParser.ParseDocument("");
+        var controller = new AbortController();
+        var element = CreateElementWithRemovedListener(document, controller.Signal);
+        CollectGarbage();
+        Assert.False(element.TryGetTarget(out _));
+        controller.Abort();
+    }
+
+    [Fact]
+    public void AbortAlgorithms_RemovedAlgorithmsDoNotRun()
+    {
+        var controller = new AbortController();
+        var log = new List<int>();
+        var algorithms = new List<AbortSignal.AbortAlgorithm>();
+        for (var i = 0; i < 6; i++)
+        {
+            var id = i;
+            algorithms.Add(controller.Signal.AddAbortAlgorithm(() =>
+            {
+                log.Add(id);
+
+                // An algorithm that already runs, or that another one removes
+                algorithms[id].Remove();
+            })!);
+        }
+
+        algorithms[0].Remove();
+        algorithms[3].Remove();
+        algorithms[3].Remove();
+        algorithms[5].Remove();
+        controller.Abort();
+        Assert.Equal([1, 2, 4], log);
+        Assert.Null(controller.Signal.AddAbortAlgorithm(() => log.Add(6)));
+        Assert.Equal([1, 2, 4], log);
+    }
+
+    [Fact]
+    public void ManyListeners_AddedRemovedAndDispatched()
+    {
+        // The list of the listeners is not copied for each listener
+        const int Count = 16_000;
+        var target = new EventTarget();
+        var log = new List<int>();
+        var listeners = Enumerable.Range(0, Count).Select(i => (Action<Event>)(_ => log.Add(i))).ToArray();
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        foreach (var listener in listeners)
+        {
+            target.AddEventListener("x", listener);
+        }
+
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 10_000_000);
+        target.DispatchEvent(new Event("x"));
+        Assert.Equal(Enumerable.Range(0, Count), log);
+
+        allocated = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < Count; i++)
+        {
+            if (i % 1000 != 1)
+            {
+                target.RemoveEventListener("x", listeners[i]);
+            }
+        }
+
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 10_000_000);
+        log.Clear();
+        target.DispatchEvent(new Event("x"));
+        Assert.Equal(Enumerable.Range(0, Count / 1000).Select(i => (i * 1000) + 1), log);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(8)]
+    [InlineData(9)]
+    [InlineData(17)]
+    [InlineData(40)]
+    public void Listeners_AddedAndRemovedDuringADispatch(int count)
+    {
+        // The listeners added during a dispatch are not called, and the removed ones neither
+        var target = new EventTarget();
+        var log = new List<int>();
+        var listeners = new Action<Event>[count];
+        var addedCount = 0;
+        for (var i = 0; i < count; i++)
+        {
+            var id = i;
+            listeners[i] = _ =>
+            {
+                log.Add(id);
+                for (var j = 0; j < 3; j++)
+                {
+                    var added = 1000 + addedCount++;
+                    target.AddEventListener("x", _ => log.Add(added));
+                }
+
+                if (id + 1 < count)
+                {
+                    target.RemoveEventListener("x", listeners[id + 1]);
+                }
+            };
+            target.AddEventListener("x", listeners[i]);
+        }
+
+        target.DispatchEvent(new Event("x"));
+        var remaining = Enumerable.Range(0, count).Where(i => i % 2 == 0).ToArray();
+        Assert.Equal(remaining, log);
+
+        log.Clear();
+        var expectedAdded = Enumerable.Range(1000, addedCount).ToArray();
+        target.DispatchEvent(new Event("x"));
+        Assert.Equal([.. remaining, .. expectedAdded], log);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference<Element> CreateElementWithRemovedListener(Document document, AbortSignal signal)
+    {
+        var element = document.CreateElement("div");
+        Action<Event> listener = _ => { };
+        element.AddEventListener("x", listener, new AddEventListenerOptions { Signal = signal });
+        element.RemoveEventListener("x", listener);
+        element.AddEventListener("x", listener, new AddEventListenerOptions { Signal = signal, Once = true });
+        element.DispatchEvent(new Event("x"));
+        return new WeakReference<Element>(element);
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static (AbortSignal DependentSignal, WeakReference<AbortSignal> SourceSignal) CreateDependentSignalOfCollectableSource()
     {

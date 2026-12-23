@@ -35,9 +35,12 @@ public class AbortController
 [IdlInterface("AbortSignal", "https://dom.spec.whatwg.org/#abortsignal")]
 public class AbortSignal : EventTarget
 {
-    private const int MinDependentSignalsPruneThreshold = 8;
+    private protected const int MinDependentSignalsPruneThreshold = 8;
 
-    private readonly List<Action> _abortAlgorithms = [];
+    // https://dom.spec.whatwg.org/#abortsignal-abort-algorithms: an ordered set, whose algorithms are removed in constant time (a
+    // page can keep a signal for its whole life, and use it for each of its listeners and requests)
+    private AbortAlgorithm? _firstAbortAlgorithm;
+    private AbortAlgorithm? _lastAbortAlgorithm;
 
     // https://dom.spec.whatwg.org/#abortsignal-source-signals and https://dom.spec.whatwg.org/#abortsignal-dependent-signals are weak sets:
     // a source signal that is collected can no longer be aborted, and a dependent signal that is collected can no longer be observed
@@ -206,7 +209,7 @@ public class AbortSignal : EventTarget
         if (!_dependent)
             return;
 
-        var retain = !Aborted && (_abortAlgorithms.Count > 0 || HasEventListener("abort"));
+        var retain = !Aborted && (_firstAbortAlgorithm is not null || HasEventListener("abort"));
         if (retain == _retainedBySourceSignals)
             return;
 
@@ -257,22 +260,87 @@ public class AbortSignal : EventTarget
         throw AbortReason as Exception ?? new AbortSignalException(AbortReason);
     }
 
-    /// <summary>https://dom.spec.whatwg.org/#abortsignal-add</summary>
-    internal void AddAbortAlgorithm(Action algorithm)
+    /// <summary>
+    /// https://dom.spec.whatwg.org/#abortsignal-add: returns the added algorithm, or null when the signal is already aborted. An
+    /// operation removes its algorithm once it ends (<see cref="AbortAlgorithm.Remove"/>): the algorithm keeps the state of the
+    /// operation in memory as long as the signal.
+    /// </summary>
+    internal AbortAlgorithm? AddAbortAlgorithm(Action steps)
     {
         if (Aborted)
-            return;
+            return null;
 
-        _abortAlgorithms.Add(algorithm);
+        var algorithm = new AbortAlgorithm(this, steps) { Previous = _lastAbortAlgorithm };
+        if (_lastAbortAlgorithm is null)
+        {
+            _firstAbortAlgorithm = algorithm;
+        }
+        else
+        {
+            _lastAbortAlgorithm.Next = algorithm;
+        }
+
+        _lastAbortAlgorithm = algorithm;
         UpdateRetentionBySourceSignals();
+        return algorithm;
     }
 
-    /// <summary>https://dom.spec.whatwg.org/#abortsignal-remove</summary>
-    internal void RemoveAbortAlgorithm(Action algorithm)
+    /// <summary>An algorithm that runs when a signal is aborted (https://dom.spec.whatwg.org/#abortsignal-abort-algorithms).</summary>
+    internal sealed class AbortAlgorithm(AbortSignal signal, Action steps)
     {
-        if (_abortAlgorithms.Remove(algorithm))
+        private AbortSignal? _signal = signal;
+
+        public Action Steps { get; } = steps;
+
+        public AbortAlgorithm? Previous { get; set; }
+
+        public AbortAlgorithm? Next { get; set; }
+
+        /// <summary>https://dom.spec.whatwg.org/#abortsignal-remove: does nothing when the algorithm was removed, or when the signal was aborted.</summary>
+        public void Remove()
         {
-            UpdateRetentionBySourceSignals();
+            if (_signal is not { } signal)
+                return;
+
+            _signal = null;
+            if (Previous is null)
+            {
+                signal._firstAbortAlgorithm = Next;
+            }
+            else
+            {
+                Previous.Next = Next;
+            }
+
+            if (Next is null)
+            {
+                signal._lastAbortAlgorithm = Previous;
+            }
+            else
+            {
+                Next.Previous = Previous;
+            }
+
+            Previous = null;
+            Next = null;
+            signal.UpdateRetentionBySourceSignals();
+        }
+
+        /// <summary>Detaches the algorithms of an aborted signal, whose list is emptied, and returns their steps.</summary>
+        public static List<Action> Detach(AbortAlgorithm? first)
+        {
+            var steps = new List<Action>();
+            while (first is not null)
+            {
+                var next = first.Next;
+                first._signal = null;
+                first.Previous = null;
+                first.Next = null;
+                steps.Add(first.Steps);
+                first = next;
+            }
+
+            return steps;
         }
     }
 
@@ -309,12 +377,15 @@ public class AbortSignal : EventTarget
     /// <summary>https://dom.spec.whatwg.org/#run-the-abort-steps</summary>
     private void RunAbortSteps()
     {
-        foreach (var algorithm in _abortAlgorithms.ToArray())
+        if (_firstAbortAlgorithm is { } firstAlgorithm)
         {
-            algorithm();
+            _firstAbortAlgorithm = null;
+            _lastAbortAlgorithm = null;
+            foreach (var steps in AbortAlgorithm.Detach(firstAlgorithm))
+            {
+                steps();
+            }
         }
-
-        _abortAlgorithms.Clear();
 
         // An aborted dependent signal no longer needs to be kept alive by its other source signals, and is not a dependent of them anymore
         UpdateRetentionBySourceSignals();

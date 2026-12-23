@@ -391,6 +391,7 @@ internal readonly struct JavaScriptAdapter(JavaScriptAdapterState state) : IJsAd
             WebIdlInternalSlot.SetData => obj.HasInternalSlot(EngineInternalSlot.SetData),
             WebIdlInternalSlot.WeakMapData => obj.HasInternalSlot(EngineInternalSlot.WeakMapData),
             WebIdlInternalSlot.WeakSetData => obj.HasInternalSlot(EngineInternalSlot.WeakSetData),
+            WebIdlInternalSlot.PromiseState => obj.HasInternalSlot(EngineInternalSlot.PromiseState),
             _ => null,
         };
     }

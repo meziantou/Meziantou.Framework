@@ -17,7 +17,7 @@
   // object before this script is evaluated
   const {
     apply, ObjectCreate, defineProperty, getOwnPropertyDescriptor, ownKeys, MathFloor, TypeError_, RangeError_, Promise_, promiseReject,
-    weakMapGet, weakMapSet, SymbolToStringTag, arrayBufferSlice, Uint8Array_, typedArrayName, typedArrayBuffer,
+    WeakRef_, weakRefDeref, weakMapGet, weakMapSet, SymbolToStringTag, arrayBufferSlice, Uint8Array_, typedArrayName, typedArrayBuffer,
     typedArrayByteOffset, typedArrayByteLength, typedArraySet, dataViewBuffer, dataViewByteOffset, dataViewByteLength,
     arrayBufferByteLength, arrayBufferResizable, JSONParse, JSONStringify, StringFromCharCode, RegExpTest,
   } = hooks.intrinsics;
@@ -258,6 +258,7 @@
   // stream of a body whose source is bytes is null until something needs it (see getBodyStream): most of the bodies are read
   // by json(), text()... without their stream, which costs more than a small body. Meanwhile, used is the state of the stream:
   // whether it is disturbed and locked. failRead is the function that fails the reading of the bytes in progress (see readBytes).
+  // endSteps are called once, when the body is entirely read, canceled or errored (see onBodyEnd).
   function createBody(stream, source, length) {
     const body = ObjectCreate(null);
     body.stream = stream;
@@ -265,6 +266,7 @@
     body.length = length;
     body.used = false;
     body.failRead = null;
+    body.endSteps = null;
     return body;
   }
 
@@ -275,9 +277,31 @@
     if (body.stream === null) {
       body.stream = streams.createByteStream(body.source);
       if (body.used) streams.lock(body.stream);
+      if (body.endSteps !== null) observeBodyStream(body);
     }
 
     return body.stream;
+  }
+
+  // Calls the steps when the body is entirely read, canceled or errored. The stream of the body keeps the body alive until then.
+  function onBodyEnd(body, steps) {
+    body.endSteps = steps;
+    if (body.stream !== null) observeBodyStream(body);
+  }
+
+  function observeBodyStream(body) {
+    if (streams.isReadable(body.stream)) {
+      streams.onSettled(body.stream, () => endBody(body));
+    } else {
+      endBody(body);
+    }
+  }
+
+  function endBody(body) {
+    const steps = body.endSteps;
+    if (steps === null) return;
+    body.endSteps = null;
+    steps();
   }
 
   const isBodyDisturbed = (body) => body.stream === null ? body.used : streams.isDisturbed(body.stream);
@@ -306,6 +330,7 @@
     streams.queueMicrotask(() => {
       if (body.failRead === null) return;
       body.failRead = null;
+      endBody(body);
       onBytes(body.source, false);
     });
   }
@@ -419,7 +444,9 @@
     // The bytes are read by the two bodies: the stream, which nothing got, does not have to be teed
     if (body.stream === null) return createBody(null, body.source, body.length);
     const [out1, out2] = streams.tee(body.stream);
+    if (body.endSteps !== null) streams.onSettled(body.stream, undefined);
     body.stream = out1;
+    if (body.endSteps !== null) observeBodyStream(body);
     return createBody(out2, body.source, body.length);
   }
 
@@ -982,9 +1009,9 @@
 
   // The body of the internal response of an opaque response that arrives over time: the scripts cannot read it, so it is
   // read in the background, and the body of the internal response is set at its end. The waiters are called once it is
-  // read (or failed, e.g. the fetch was aborted). Without waiters, the reading pauses after maxBufferedInternalBodyLength
-  // bytes, and the first waiter (e.g. cache.put() or respondWith()) resumes it.
-  function drainInternalBody(reader, internal) {
+  // read (or failed, e.g. the fetch was aborted), after endSteps. Without waiters, the reading pauses after
+  // maxBufferedInternalBodyLength bytes, and the first waiter (e.g. cache.put() or respondWith()) resumes it.
+  function drainInternalBody(reader, internal, endSteps) {
     const state = ObjectCreate(null);
     state.done = false;
     state.error = null;
@@ -1012,6 +1039,7 @@
 
       state.done = true;
       state.error = error;
+      endSteps();
       const waiters = state.waiters;
       state.waiters = [];
       for (let i = 0; i < waiters.length; i++) waiters[i]();
@@ -1035,13 +1063,44 @@
     return state;
   }
 
-  // https://fetch.spec.whatwg.org/#abort-fetch
-  function abortFetch(deferred, request, responseObject, error) {
-    deferred.reject(error);
-    if (request.body !== null && streams.isReadable(getBodyStream(request.body))) streams.cancel(request.body.stream, error);
-    if (responseObject === null) return;
-    const body = getRecord(responseObject, 'Response').body;
-    if (body !== null) errorBody(body, error);
+  // https://fetch.spec.whatwg.org/#abort-fetch: the promise is null when it is settled, the request when its body was sent, and
+  // the body of the response is undefined when there is no response, or when nothing can read the body anymore
+  function abortFetch(deferred, request, responseBody, error) {
+    if (deferred !== null) deferred.reject(error);
+    if (request !== null && request.body !== null && streams.isReadable(getBodyStream(request.body))) streams.cancel(request.body.stream, error);
+    if (responseBody !== undefined) errorBody(responseBody, error);
+  }
+
+  // The state of a fetch, for the abort algorithm of its signal. The algorithm is removed when the fetch ends (the body of the
+  // response is entirely read, canceled or errored): a page can use one signal for all its requests. Until then, the state
+  // only keeps what the abort needs: the body of a response that the page dropped without reading it can be collected.
+  function createFetchState(deferred, request, signal) {
+    const state = ObjectCreate(null);
+    state.deferred = deferred;
+    state.request = request;
+    state.responseBody = null;
+    state.controller = null;
+    state.aborted = false;
+    state.end = hooks.addAbortAlgorithm(signal, () => {
+      state.aborted = true;
+      const reason = apply(abortSignalReason, signal, []);
+      abortFetch(state.deferred, state.request, state.responseBody === null ? undefined : apply(weakRefDeref, state.responseBody, []), reason);
+      if (state.controller !== null) state.controller(reason);
+    });
+    return state;
+  }
+
+  // Called when the promise of the fetch is settled with a response whose reader (or null) gives the rest of the body
+  function onFetchResponse(state, body, reader) {
+    state.deferred = null;
+    if (state.request.body === null || state.request.body.source !== null) state.request = null;
+    if (reader === null) state.controller = null;
+    if (body !== null) {
+      state.responseBody = new WeakRef_(body);
+      onBodyEnd(body, state.end);
+    } else if (reader === null) {
+      state.end();
+    }
   }
 
   // The request given to the fetch algorithm of the library
@@ -1075,6 +1134,7 @@
   const global = globalThis;
   function fetch(input, init = undefined) {
     const deferred = newPromise();
+    let state = null;
     try {
       if (this !== undefined && this !== null && this !== global && !hooks.isWindow(this)) throw new TypeError_("Illegal invocation: 'this' does not implement interface Window");
       if (arguments.length < 1) throw new TypeError_("Failed to execute 'fetch' on 'Window': 1 argument required, but only 0 present.");
@@ -1083,32 +1143,26 @@
       const request = requestRecord.request;
       const signal = requestRecord.signal;
       if (apply(abortSignalAborted, signal, [])) {
-        abortFetch(deferred, request, null, apply(abortSignalReason, signal, []));
+        abortFetch(deferred, request, undefined, apply(abortSignalReason, signal, []));
         return deferred.promise;
       }
 
-      let responseObject = null;
-      let locallyAborted = false;
-      let controller = null;
-      hooks.addAbortAlgorithm(signal, () => {
-        locallyAborted = true;
-        abortFetch(deferred, request, responseObject, apply(abortSignalReason, signal, []));
-        if (controller !== null) controller(apply(abortSignalReason, signal, []));
-      });
-
+      state = createFetchState(deferred, request, signal);
       const start = (bodyBytes) => {
-        if (locallyAborted) return;
+        if (state.aborted) return;
         const serialized = serializeRequestForFetch(requestRecord, bodyBytes);
-        controller = hooks.fetch(serialized, (response) => {
-          if (locallyAborted) return;
+        state.controller = hooks.fetch(serialized, (response) => {
+          if (state.aborted) return;
 
           // A fetch aborted with its document (e.g. window.stop()) is rejected with an AbortError
           if (response.aborted) {
-            abortFetch(deferred, request, responseObject, new DOMException_('The operation was aborted.', 'AbortError'));
+            state.end();
+            abortFetch(deferred, request, undefined, new DOMException_('The operation was aborted.', 'AbortError'));
             return;
           }
 
           if (response.type === 'error') {
+            state.end();
             deferred.reject(new TypeError_('Failed to fetch'));
             return;
           }
@@ -1122,10 +1176,10 @@
           fetched.crossOriginResourcePolicy = response.crossOriginResourcePolicy;
           fetched.body = response.bodyReader !== null ? bodyFromReader(response.bodyReader) : response.body === null ? null : bodyFromBytes(response.body);
           fetched.internal = response.internal;
-          fetched.internalBody = response.internalBodyReader === null ? null : drainInternalBody(response.internalBodyReader, response.internal);
+          fetched.internalBody = response.internalBodyReader === null ? null : drainInternalBody(response.internalBodyReader, response.internal, state.end);
           fetched.internalHeaders = response.internalHeaders;
-          responseObject = createResponseObject(realm, fetched, hooks.createHeaders(response.headers, 'immutable'));
-          deferred.resolve(responseObject);
+          onFetchResponse(state, fetched.body, response.bodyReader ?? response.internalBodyReader);
+          deferred.resolve(createResponseObject(realm, fetched, hooks.createHeaders(response.headers, 'immutable')));
         });
       };
 
@@ -1143,10 +1197,13 @@
         start(request.body.source);
       } else {
         streams.readAllBytes(request.body.stream, start, (e) => {
-          if (!locallyAborted) deferred.reject(new TypeError_('Failed to fetch: ' + e));
+          if (state.aborted) return;
+          state.end();
+          deferred.reject(new TypeError_('Failed to fetch: ' + e));
         });
       }
     } catch (e) {
+      if (state !== null) state.end();
       deferred.reject(e);
     }
 

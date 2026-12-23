@@ -94,7 +94,7 @@ public sealed class Scheduler
             : signal as TaskSignal ?? TaskSignal.CreateFixedPriorityUnabortableSignal(TaskPriority.UserVisible);
         var state = new SchedulingState(signal, prioritySource);
         var handle = new TaskHandle(signal, reason => result.TrySetException(ToException(reason)));
-        signal?.AddAbortAlgorithm(handle.Abort);
+        handle.AbortAlgorithm = signal?.AddAbortAlgorithm(handle.Abort);
 
         var eventLoop = _global.EventLoop;
         void EnqueueSteps()
@@ -163,7 +163,7 @@ public sealed class Scheduler
 
         var prioritySource = inheritedState?.PrioritySource ?? TaskSignal.CreateFixedPriorityUnabortableSignal(TaskPriority.UserVisible);
         var handle = new TaskHandle(abortSource, reason => result.TrySetException(ToException(reason)));
-        abortSource?.AddAbortAlgorithm(handle.Abort);
+        handle.AbortAlgorithm = abortSource?.AddAbortAlgorithm(handle.Abort);
         handle.Queue = SelectTaskQueue(prioritySource, isContinuation: true);
 
         // The reactions of the promise run with the scheduling state the continuation inherited (see SchedulerTask.ContinuationState)
@@ -222,6 +222,8 @@ public sealed class Scheduler
 
         public SchedulerTaskQueue? Queue { get; set; }
 
+        public AbortSignal.AbortAlgorithm? AbortAlgorithm { get; set; }
+
         /// <summary>The abort steps: the promise is rejected with the abort reason, and the task is removed from its queue.</summary>
         public void Abort()
         {
@@ -236,7 +238,7 @@ public sealed class Scheduler
         /// <summary>The task complete steps.</summary>
         public void Complete()
         {
-            signal?.RemoveAbortAlgorithm(Abort);
+            AbortAlgorithm?.Remove();
             Queue?.RemoveIfEmpty();
         }
     }

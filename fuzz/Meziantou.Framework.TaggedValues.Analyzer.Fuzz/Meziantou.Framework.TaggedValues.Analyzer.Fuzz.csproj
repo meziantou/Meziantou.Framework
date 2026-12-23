@@ -1,5 +1,5 @@
 <Project Sdk="Meziantou.NET.Sdk.Test">
-  <!-- Fuzz targets of Meziantou.Framework.TaggedValues.Analyzer. See fuzz/README.md. -->
+  <!-- Fuzz targets of Meziantou.Framework.TaggedValues.Analyzer and Meziantou.Framework.TaggedValues.CodeFix. See fuzz/README.md. -->
   <PropertyGroup>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <IncludeDefaultTestReferences>false</IncludeDefaultTestReferences>
@@ -7,16 +7,21 @@
 
   <ItemGroup>
     <!-- The comments and the sources of the unit tests are the seeds -->
-    <EmbeddedResource Include="..\..\tests\Meziantou.Framework.TaggedValues.Analyzer.Tests\LocalTagTests.cs" LogicalName="LocalTagTests.cs" Link="Seeds\LocalTagTests.cs" />
-    <EmbeddedResource Include="..\..\tests\Meziantou.Framework.TaggedValues.Analyzer.Tests\InvalidAnnotationRuleTests.cs" LogicalName="InvalidAnnotationRuleTests.cs" Link="Seeds\InvalidAnnotationRuleTests.cs" />
+    <EmbeddedResource Include="..\..\tests\Meziantou.Framework.TaggedValues.Analyzer.Tests\*Tests.cs" LogicalName="%(Filename)%(Extension)" LinkBase="Seeds" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.12.0" />
+    <!-- Meziantou.Framework.TaggedValues.CodeFix (netstandard2.0) uses a later version than the one of Microsoft.CodeAnalysis.CSharp.Workspaces -->
+    <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.10" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Meziantou.Framework.Fuzzing\Meziantou.Framework.Fuzzing.csproj" />
+    <!-- The attributes that the analyzed sources use -->
+    <ProjectReference Include="..\..\src\Meziantou.Framework.TaggedValues\Meziantou.Framework.TaggedValues.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.TaggedValues.Analyzer\Meziantou.Framework.TaggedValues.Analyzer.csproj" />
+    <ProjectReference Include="..\..\src\Meziantou.Framework.TaggedValues.CodeFix\Meziantou.Framework.TaggedValues.CodeFix.csproj" />
   </ItemGroup>
 </Project>

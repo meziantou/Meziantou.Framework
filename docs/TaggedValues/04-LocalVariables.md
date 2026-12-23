@@ -21,6 +21,8 @@ Load(pair.Item2);     // MFTV0002
 ```
 <!-- endref -->
 
+A local declared as `object` or `dynamic` only takes the tag of a comment, as it can hold values of any kind. A `var` local takes the tag of its initializer, whatever its type.
+
 The same goes for the variable of a `foreach` (the tag of the collection), of an `out var` (the tag of the parameter), and of a pattern (the tag of the value matched). In a property pattern, a list pattern, a positional pattern, or a deconstruction, the variable takes the tag of the part it matches:
 
 - `order is { Id: var id }`: `id` is an OrderId.
@@ -28,6 +30,8 @@ The same goes for the variable of a `foreach` (the tag of the collection), of an
 - `var (id, projectId) = (order.Id, order.ProjectId)`: `id` is an OrderId.
 - `var (id, projectId) = order`: `id` is an OrderId when `Order` is a record, or has a `Deconstruct` method with tagged `out` parameters.
 - `var (id, projectId) = pair`: `id` is an OrderId when `pair` was created with `(order.Id, order.ProjectId)`.
+
+The range variables of a query keep their tags in every clause, including after `let`, `join`, or a second `from`: `id` is an OrderId in `from order in orders let id = order.Id where id == projectId select id`.
 
 The element of a tuple, such as `pair.Item1`, takes the tag of the element of the tuple literal it was created with. This follows copies of the tuple, such as `var copy = pair`, and nested tuples, such as `outer.Item1.Item1`. Each element keeps its own tag, so comparing two tuple variables, such as `pair == other`, or deconstructing one into existing variables, such as `(orderId, projectId) = pair`, checks each element separately.
 
@@ -47,7 +51,7 @@ The comment accepts three forms, written as `/* ... */` or `// ...`:
 
 ### Block comments
 
-A `/* ... */` comment must be part of the declaration: before the type, after the type, or next to the name. A comment before or after the type tags every variable of the declaration. A comment next to a name, or right after the comma that precedes it, tags only that variable:
+A `/* ... */` comment must be part of the declaration: before the type, after the type, or next to the name. A comment before the type can follow another statement on the same line, as in `{ /* ValueTag=OrderId */ Guid id = Guid.NewGuid(); }`. A comment before or after the type tags every variable of the declaration. A comment next to a name, or right after the comma that precedes it, tags only that variable:
 
 <!-- ref:../../samples/Meziantou.Framework.TaggedValues.Samples/LocalVariables.cs;region=TaggedValues_LocalBlockComments;format=md-fenced-code-block;dedent=true -->
 ```csharp

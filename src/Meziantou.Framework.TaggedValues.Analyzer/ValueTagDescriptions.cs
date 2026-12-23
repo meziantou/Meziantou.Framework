@@ -22,6 +22,13 @@ internal static class ValueTagDescriptions
             case IFieldReferenceOperation fieldReference:
                 return DescribeSymbol(fieldReference.Field);
 
+            case IPropertyReferenceOperation rangeVariable when TagResolver.IsRangeVariable(rangeVariable):
+                return "range variable '" + rangeVariable.Property.Name + "'";
+
+            // The operand of the pattern, whose syntax is the name of the property that reads it, e.g. IsNew in value is { IsNew: true }
+            case IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.PatternInput }:
+                return "the matched value";
+
             // The tags of list[0] come from list, so 'indexer List.this[]' would not say which list
             case IPropertyReferenceOperation propertyReference when !TagResolver.ContainsTypeParameter(propertyReference.Property.OriginalDefinition.Type):
                 return DescribeSymbol(propertyReference.Property);
@@ -35,6 +42,13 @@ internal static class ValueTagDescriptions
             // The tags of ids.First() come from ids, so 'the return value of Enumerable.First' would not say which collection
             case IInvocationOperation invocation when !TagResolver.ContainsTypeParameter(invocation.TargetMethod.OriginalDefinition.ReturnType):
                 return DescribeSymbol(invocation.TargetMethod);
+
+            // Like the indexer or the Slice method that list[^1] and span[1..] call
+            case IImplicitIndexerReferenceOperation { IndexerSymbol: IPropertySymbol indexer } when !TagResolver.ContainsTypeParameter(indexer.OriginalDefinition.Type):
+                return DescribeSymbol(indexer);
+
+            case IImplicitIndexerReferenceOperation { IndexerSymbol: IMethodSymbol sliceMethod } when !TagResolver.ContainsTypeParameter(sliceMethod.OriginalDefinition.ReturnType):
+                return DescribeSymbol(sliceMethod);
 
             case IPropertyReferenceOperation or IInvocationOperation:
                 return DescribeExpression(operation, operation switch
@@ -58,13 +72,14 @@ internal static class ValueTagDescriptions
 
     public static string DescribeSymbol(ISymbol symbol, bool qualified = false)
     {
-        return symbol switch
+        return TagResolver.GetTaggedSymbol(symbol) switch
         {
             IFieldSymbol field => "field '" + GetContainingTypeName(field, qualified) + field.Name + "'",
             IPropertySymbol { IsIndexer: true } indexer => "indexer '" + GetContainingTypeName(indexer, qualified) + "this[]'",
             IPropertySymbol property => "property '" + GetContainingTypeName(property, qualified) + property.Name + "'",
             IParameterSymbol { ContainingSymbol: IMethodSymbol { MethodKind: MethodKind.AnonymousFunction } } parameter => "parameter '" + parameter.Name + "' of the lambda",
             IParameterSymbol { ContainingSymbol: IMethodSymbol method } parameter => "parameter '" + parameter.Name + "' of '" + GetMethodName(method) + "'",
+            IParameterSymbol { ContainingSymbol: INamedTypeSymbol { ExtensionParameter: not null } extensionBlock } parameter => "parameter '" + parameter.Name + "' of the extension block of '" + GetTypeName(extensionBlock) + "'",
             IParameterSymbol parameter => "parameter '" + parameter.Name + "'",
             ILocalSymbol local => "local '" + local.Name + "'",
             IMethodSymbol { MethodKind: MethodKind.AnonymousFunction } => "the return value of the lambda",
@@ -106,15 +121,28 @@ internal static class ValueTagDescriptions
         if (symbol.ContainingType is null || symbol.ContainingType.IsAnonymousType)
             return "";
 
-        return (qualified ? symbol.ContainingType.ToDisplayString() : symbol.ContainingType.Name) + ".";
+        return (qualified ? GetNamedType(symbol.ContainingType).ToDisplayString() : GetTypeName(symbol.ContainingType)) + ".";
     }
 
-    private static string GetMethodName(IMethodSymbol method)
+    /// <summary>
+    /// Returns the name of a type, or of the static class that contains it for an extension block, which has no name.
+    /// </summary>
+    private static string GetTypeName(INamedTypeSymbol type)
+    {
+        return GetNamedType(type).Name;
+    }
+
+    private static INamedTypeSymbol GetNamedType(INamedTypeSymbol type)
+    {
+        return type is { ExtensionParameter: not null, ContainingType: { } containingType } ? containingType : type;
+    }
+
+    public static string GetMethodName(IMethodSymbol method)
     {
         if (method.MethodKind is MethodKind.LocalFunction)
             return method.Name;
 
-        var containingTypeName = method.ContainingType?.Name ?? "";
+        var containingTypeName = method.ContainingType is { } containingType ? GetTypeName(containingType) : "";
         return method.MethodKind switch
         {
             MethodKind.Constructor or MethodKind.StaticConstructor => containingTypeName + "." + containingTypeName,

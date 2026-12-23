@@ -8,6 +8,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
+using Microsoft.CodeAnalysis.Text;
 
 namespace Meziantou.Framework.TaggedValues.Analyzer;
 
@@ -131,6 +132,10 @@ internal sealed class TagResolver
             return GetDeclaredTags(property);
         }
 
+        // So does the backing field of a property, which the property reads and writes with the 'field' keyword
+        if (GetTaggedSymbol(symbol) is IPropertySymbol backedProperty && !ReferenceEquals(backedProperty, symbol))
+            return GetDeclaredTags(backedProperty);
+
         var tags = GetExplicitAndInheritedTags(symbol);
         if (!tags.IsEmpty)
             return tags;
@@ -143,6 +148,23 @@ internal sealed class TagResolver
         }
 
         return GetConventionTagsWithOverriddenMembers(symbol);
+    }
+
+    /// <summary>
+    /// Returns the declaration that carries the tags of a symbol: the property of a backing field, which the <c>field</c> keyword references, or the symbol itself.
+    /// </summary>
+    public static ISymbol GetTaggedSymbol(ISymbol symbol)
+    {
+        return symbol is IFieldSymbol { IsImplicitlyDeclared: true, AssociatedSymbol: IPropertySymbol property } ? property : symbol;
+    }
+
+    /// <summary>
+    /// Returns the receiver parameter of the extension block that declares <paramref name="member"/>, e.g. <c>orderId</c> for the members of
+    /// <c>extension(Guid orderId) { }</c>, or <see langword="null"/> when the member is not declared in an extension block.
+    /// </summary>
+    public static IParameterSymbol? GetExtensionParameter(ISymbol member)
+    {
+        return member.OriginalDefinition.ContainingType?.ExtensionParameter;
     }
 
     /// <summary>
@@ -209,11 +231,16 @@ internal sealed class TagResolver
         if (declared.IsEmpty || declared.IsExplicit || !IsConventionIdName(member))
             return declared;
 
-        // An inherited 'Id' is also an id of every type between the receiver and the declaring type
+        // An inherited 'Id' is also an id of every type between the receiver and the declaring type, or the type that an extension block extends
         var result = declared;
+        var declaringType = (GetExtensionParameter(member)?.Type ?? member.ContainingType)?.OriginalDefinition;
         for (var type = receiverType as INamedTypeSymbol; type is not null; type = type.BaseType)
         {
-            if (SymbolEqualityComparer.Default.Equals(type.OriginalDefinition, member.ContainingType?.OriginalDefinition))
+            if (SymbolEqualityComparer.Default.Equals(type.OriginalDefinition, declaringType))
+                break;
+
+            // The base types that do not implement the extended interface do not have the member
+            if (declaringType is { TypeKind: TypeKind.Interface } && !type.AllInterfaces.Any(@interface => SymbolEqualityComparer.Default.Equals(@interface.OriginalDefinition, declaringType)))
                 break;
 
             if (IsConventionType(type))
@@ -223,6 +250,15 @@ internal sealed class TagResolver
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Returns the type of the receiver of a member. The receiver of a member of an extension block is converted to the type that the block extends,
+    /// while the receiver of an inherited member keeps its type.
+    /// </summary>
+    private static ITypeSymbol? GetReceiverType(ISymbol member, IOperation? receiver)
+    {
+        return GetExtensionParameter(member) is null ? receiver?.Type : receiver?.UnwrapImplicitConversions().Type;
     }
 
     /// <summary>
@@ -288,8 +324,9 @@ internal sealed class TagResolver
                 name = name.TrimStart('_');
                 return name.Length is 0 ? null : name;
 
+            // The name of an explicit implementation contains the name of the interface, e.g. IEntity.Id
             case IPropertySymbol { IsIndexer: false } property:
-                return property.Name;
+                return property.ExplicitInterfaceImplementations is [var implementedProperty, ..] ? implementedProperty.Name : property.Name;
 
             case IParameterSymbol parameter:
                 return parameter.Name.Length is 0 ? null : parameter.Name;
@@ -323,6 +360,10 @@ internal sealed class TagResolver
         if (type is null || containingType is null || containingType.IsAnonymousType || KnownTypes.IsCollectionType(type))
             return TagInfo.None;
 
+        // The name of an enum member or of a constant says what the constant names: Column.OrderId is a column, not the id of an order
+        if (symbol is IFieldSymbol { IsConst: true })
+            return TagInfo.None;
+
         var name = GetConventionName(symbol);
         if (name is null)
             return TagInfo.None;
@@ -332,6 +373,10 @@ internal sealed class TagResolver
             // Foo(Bar id) is a BarId, while Id on Sample is a SampleId
             if (symbol is IParameterSymbol)
                 return GetIdParameterConventionTags(type);
+
+            // An extension block has no name: Id in extension(Order order) { } is an OrderId
+            if (GetExtensionParameter(symbol) is { } extensionParameter)
+                return GetIdParameterConventionTags(extensionParameter.Type);
 
             return TagInfo.Create([GetConventionTypeName(containingType) + "Id"], isExplicit: false);
         }
@@ -372,7 +417,7 @@ internal sealed class TagResolver
         return name;
     }
 
-    private static bool IsInSystemNamespace(INamedTypeSymbol type)
+    public static bool IsInSystemNamespace(INamedTypeSymbol type)
     {
         var ns = type.ContainingNamespace;
         while (ns is { ContainingNamespace.IsGlobalNamespace: false })
@@ -815,7 +860,7 @@ internal sealed class TagResolver
         foreach (var reference in references)
         {
             var declaration = reference.GetSyntax();
-            hasComment |= ContainsValueTagKeyword(reference.SyntaxTree, declaration.FirstAncestorOrSelf<StatementSyntax>() ?? declaration.SyntaxTree.GetRoot());
+            hasComment |= ContainsValueTagKeyword(reference.SyntaxTree, declaration.FirstAncestorOrSelf<StatementSyntax>() ?? declaration.SyntaxTree.GetRoot(), includePreviousToken: true);
         }
 
         var tags = hasComment ? ReadLocalCommentTags(local, references) : TagInfo.None;
@@ -841,14 +886,20 @@ internal sealed class TagResolver
     /// </summary>
     /// <remarks>
     /// The comments that can tag a local are in the statement that declares it: before its first token, between its tokens, or after the name of the variable.
+    /// A comment before the statement, on the same line as the previous token, is in the trailing trivia of this token: <paramref name="includePreviousToken"/> includes it.
     /// </remarks>
-    private bool ContainsValueTagKeyword(SyntaxTree tree, SyntaxNode node)
+    private bool ContainsValueTagKeyword(SyntaxTree tree, SyntaxNode node, bool includePreviousToken = false)
     {
         var positions = GetValueTagKeywordPositions(tree);
         if (positions.Length is 0)
             return false;
 
         var span = node.FullSpan;
+        if (includePreviousToken && node.GetFirstToken().GetPreviousToken() is { RawKind: not 0 } previousToken)
+        {
+            span = TextSpan.FromBounds(previousToken.Span.End, span.End);
+        }
+
         var index = Array.BinarySearch(positions, span.Start);
         if (index < 0)
         {
@@ -900,7 +951,8 @@ internal sealed class TagResolver
     /// Returns the comments that can tag the local declared by <paramref name="declaration"/>, the most specific first.
     /// </summary>
     /// <remarks>
-    /// <c>/* ... */</c> comments are accepted anywhere between the start of the declaration and the name of the variable.
+    /// <c>/* ... */</c> comments are accepted anywhere between the start of the declaration and the name of the variable, and before the declaration
+    /// on the same line, where the comment belongs to the previous token, e.g. <c>{ /* ValueTag=OrderId */ Guid id = ...; }</c>.
     /// <c>// ...</c> comments are only accepted on the lines before a statement that declares variables.
     /// </remarks>
     public static IEnumerable<SyntaxTrivia> GetLocalCommentTrivia(SyntaxNode declaration)
@@ -915,6 +967,7 @@ internal sealed class TagResolver
                 var separatorTrivia = declaratorIndex > 0 ? variableDeclaration.Variables.GetSeparator(declaratorIndex - 1).TrailingTrivia.Where(trivia => trivia.IsKind(SyntaxKind.MultiLineCommentTrivia)) : [];
                 return GetTokenTrivia(declarator.Identifier)
                     .Concat(separatorTrivia)
+                    .Concat(GetPreviousTokenTrivia(statement.GetFirstToken()))
                     .Concat(statement.DescendantTokens().TakeWhile(token => token.SpanStart < variableDeclaration.Variables[0].SpanStart).SelectMany(GetTokenTrivia).Where(trivia => !typeArgumentTrivia.Contains(trivia)))
                     .Concat(GetLineComments(statement.GetFirstToken()));
 
@@ -949,6 +1002,13 @@ internal sealed class TagResolver
             return token.LeadingTrivia.Concat(token.TrailingTrivia).Where(trivia => trivia.IsKind(SyntaxKind.MultiLineCommentTrivia));
         }
 
+        static IEnumerable<SyntaxTrivia> GetPreviousTokenTrivia(SyntaxToken firstToken)
+        {
+            // The trailing trivia of a token ends with its line, so a line break means that the statement is on another line
+            var trailingTrivia = firstToken.GetPreviousToken().TrailingTrivia;
+            return trailingTrivia.Any(SyntaxKind.EndOfLineTrivia) ? [] : trailingTrivia.Where(trivia => trivia.IsKind(SyntaxKind.MultiLineCommentTrivia));
+        }
+
         static IEnumerable<SyntaxTrivia> GetLineComments(SyntaxToken firstToken)
         {
             // The closest comment first
@@ -964,6 +1024,9 @@ internal sealed class TagResolver
                 continue;
 
             var syntax = reference.GetSyntax();
+            if (IsDeclaredAsObject(local, syntax))
+                return TagInfo.None;
+
             switch (syntax)
             {
                 case VariableDeclaratorSyntax declarator when semanticModel.GetOperation(declarator) is IVariableDeclaratorOperation declaratorOperation:
@@ -982,6 +1045,38 @@ internal sealed class TagResolver
         }
 
         return TagInfo.None;
+    }
+
+    /// <summary>
+    /// Returns whether the type of a local is written as <see langword="object"/> or <see langword="dynamic"/>, such as <c>object value = orderId</c>.
+    /// Such a local holds values of different kinds, so only a comment tags it, while <c>var</c> keeps the tags of a value that is already an object.
+    /// </summary>
+    private static bool IsDeclaredAsObject(ILocalSymbol local, SyntaxNode declaration)
+    {
+        return IsObjectOrDynamic(local.Type) && GetLocalDeclarationType(declaration) is { IsVar: false };
+    }
+
+    /// <summary>
+    /// Returns whether a value reads a local declared as <see langword="object"/> or <see langword="dynamic"/>, or a copy of such a local, e.g. <c>var copy = value</c>.
+    /// </summary>
+    public static bool IsLocalDeclaredAsObject(IOperation value)
+    {
+        while (value.UnwrapImplicitConversions() is ILocalReferenceOperation { Local: { DeclaringSyntaxReferences: [var reference, ..] } local, SemanticModel: { } semanticModel } && IsObjectOrDynamic(local.Type))
+        {
+            var declaration = reference.GetSyntax();
+            if (IsDeclaredAsObject(local, declaration))
+                return true;
+
+            if (reference.SyntaxTree != semanticModel.SyntaxTree || declaration is not VariableDeclaratorSyntax ||
+                semanticModel.GetOperation(declaration) is not IVariableDeclaratorOperation declarator || declarator.GetVariableInitializer()?.Value is not { } initializer)
+            {
+                return false;
+            }
+
+            value = initializer;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -1005,6 +1100,7 @@ internal sealed class TagResolver
                 local.DeclaringSyntaxReferences.Length is not 1 ||
                 local.DeclaringSyntaxReferences[0].SyntaxTree != semanticModel.SyntaxTree ||
                 local.DeclaringSyntaxReferences[0].GetSyntax() is not VariableDeclaratorSyntax declarator ||
+                IsDeclaredAsObject(local, declarator) ||
                 semanticModel.GetOperation(declarator) is not IVariableDeclaratorOperation declaratorOperation ||
                 declaratorOperation.GetVariableInitializer()?.Value is not { } initializer)
             {
@@ -1271,6 +1367,13 @@ internal sealed class TagResolver
             return (null, TagInfo.None);
         }
 
+        // not x, x and y, and the slice of a list pattern match the same value. Each alternative of a long 'or' pattern is one level deeper,
+        // so these patterns do not consume depth.
+        while (pattern.Parent is INegatedPatternOperation or IBinaryPatternOperation or ISlicePatternOperation)
+        {
+            pattern = (IPatternOperation)pattern.Parent;
+        }
+
         switch (pattern.Parent)
         {
             case IIsPatternOperation isPattern:
@@ -1282,9 +1385,6 @@ internal sealed class TagResolver
             case IPatternCaseClauseOperation { Parent: ISwitchCaseOperation { Parent: ISwitchOperation switchStatement } }:
                 return (switchStatement.Value, null);
 
-            // not x, x and y, and the slice of a list pattern match the same value
-            case INegatedPatternOperation or IBinaryPatternOperation or ISlicePatternOperation:
-                return GetPatternInput((IPatternOperation)pattern.Parent, depth + 1);
 
             // The tags of a collection describe its elements, so an element and a slice have the tags of the collection.
             // The tags of a string describe the string, not its characters.
@@ -1409,11 +1509,20 @@ internal sealed class TagResolver
                 if (!propertyTags.IsEmpty)
                     return propertyTags;
 
-                propertyTags = GetMemberTags(propertyReference.Property, propertyReference.Instance?.Type);
+                propertyTags = GetMemberTags(propertyReference.Property, GetReceiverType(propertyReference.Property, propertyReference.Instance));
                 if (!propertyTags.IsEmpty)
                     return propertyTags;
 
                 return GetBoundTag(propertyReference.Property.OriginalDefinition.Type, propertyReference.Property, propertyReference.Instance, propertyReference.Arguments, depth);
+
+            // list[^1] and span[1..] call an indexer or a Slice method that does not know Index and Range
+            case IImplicitIndexerReferenceOperation { IndexerSymbol: IPropertySymbol indexer } implicitIndexer:
+                var indexerTags = GetMemberTags(indexer, implicitIndexer.Instance.Type);
+                return indexerTags.IsEmpty ? GetBoundTag(indexer.OriginalDefinition.Type, indexer, implicitIndexer.Instance, [], depth) : indexerTags;
+
+            case IImplicitIndexerReferenceOperation { IndexerSymbol: IMethodSymbol sliceMethod } implicitIndexer:
+                var sliceTags = GetDeclaredOrReceiverInterfaceTags(sliceMethod, implicitIndexer.Instance.Type);
+                return sliceTags.IsEmpty ? GetBoundTag(sliceMethod.OriginalDefinition.ReturnType, sliceMethod, implicitIndexer.Instance, [], depth) : sliceTags;
 
             case IParameterReferenceOperation parameterReference:
                 var parameterTags = GetDeclaredTags(parameterReference.Parameter);
@@ -1490,6 +1599,9 @@ internal sealed class TagResolver
 
             case IArrayCreationOperation { Initializer: not null } arrayCreation:
                 return GetTag(arrayCreation.Initializer, depth + 1);
+
+            case IArrayInitializerOperation or ICollectionExpressionOperation when HasHeterogeneousElements(operation):
+                return TagInfo.None;
 
             case IArrayInitializerOperation arrayInitializer:
                 return Combine(arrayInitializer.ElementValues, depth);
@@ -1600,12 +1712,45 @@ internal sealed class TagResolver
         var values = new List<IOperation>();
         GetCollectionInitializerElements(objectCreation.Initializer, elements, keys, values);
         if (keys.Count is 0)
-            return Combine(elements, depth);
+            return CombineElements(elements);
 
         if (elements.Count is 0 && KnownTypes.IsKeyValueShaped(objectCreation.Type))
-            return TagInfo.KeyValue(Combine(keys, depth), Combine(values, depth));
+            return TagInfo.KeyValue(CombineElements(keys), CombineElements(values));
 
         return TagInfo.None;
+
+        TagInfo CombineElements(List<IOperation> addedValues) => HasHeterogeneousElements(addedValues) ? TagInfo.None : Combine(addedValues, depth);
+    }
+
+    /// <summary>
+    /// Returns whether the elements of an array initializer or of a collection expression are typed <see langword="object"/> or <see langword="dynamic"/>,
+    /// such as the elements of an <c>object[]</c>, which hold values of different kinds by design.
+    /// </summary>
+    public bool HasHeterogeneousElements(IOperation collection)
+    {
+        return collection switch
+        {
+            IArrayInitializerOperation arrayInitializer => HasHeterogeneousElements(arrayInitializer.ElementValues),
+
+            // The values of a spread keep their own type, so the type of the elements is read from the collection
+            ICollectionExpressionOperation { Type: IArrayTypeSymbol arrayType } => IsObjectOrDynamic(arrayType.ElementType),
+            ICollectionExpressionOperation { Type: INamedTypeSymbol collectionType } when KnownTypes.TryGetWrappedType(collectionType, out var elementType) => IsObjectOrDynamic(elementType),
+            ICollectionExpressionOperation collectionExpression => HasHeterogeneousElements(collectionExpression.Elements),
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    /// Returns whether the values added to a collection are converted to <see langword="object"/> or <see langword="dynamic"/>.
+    /// </summary>
+    public static bool HasHeterogeneousElements(IEnumerable<IOperation> values)
+    {
+        return IsObjectOrDynamic(values.FirstOrDefault() switch
+        {
+            ISpreadOperation spread => spread.ElementType,
+            { } value => value.Type,
+            null => null,
+        });
     }
 
     /// <summary>
@@ -1668,6 +1813,9 @@ internal sealed class TagResolver
         if (!property.ContainingType.IsAnonymousType || propertyReference.SemanticModel is not { } semanticModel)
             return TagInfo.None;
 
+        if (IsRangeVariable(propertyReference))
+            return GetRangeVariableTags(propertyReference, semanticModel, depth);
+
         // Anonymous types are shared by every creation with the same shape, so every initializer in this file must agree
         var initializers = new List<IOperation>();
         foreach (var reference in property.DeclaringSyntaxReferences)
@@ -1682,6 +1830,42 @@ internal sealed class TagResolver
         }
 
         return Combine(initializers, depth);
+    }
+
+    /// <summary>
+    /// Returns whether an operation reads a range variable of a query that has several of them, e.g. after <c>let</c>. The compiler stores
+    /// these variables in the properties of an anonymous type, which are not declared in the source.
+    /// </summary>
+    public static bool IsRangeVariable(IPropertyReferenceOperation propertyReference)
+    {
+        return propertyReference is { Property: { ContainingType.IsAnonymousType: true, DeclaringSyntaxReferences.IsEmpty: true }, Syntax: IdentifierNameSyntax identifier } &&
+            identifier.Identifier.ValueText == propertyReference.Property.Name;
+    }
+
+    /// <summary>
+    /// Returns the tags of a range variable: the tags of its value for <c>let</c>, and of the elements of its collection for <c>from</c> and <c>join</c>.
+    /// </summary>
+    private TagInfo GetRangeVariableTags(IPropertyReferenceOperation propertyReference, SemanticModel semanticModel, int depth)
+    {
+        if (semanticModel.GetSymbolInfo(propertyReference.Syntax).Symbol is not IRangeVariableSymbol { DeclaringSyntaxReferences: [var reference, ..] } || reference.SyntaxTree != semanticModel.SyntaxTree)
+            return TagInfo.None;
+
+        // from Guid id in ids calls ids.Cast<Guid>(), which drops the tag
+        var (expression, isElement) = reference.GetSyntax() switch
+        {
+            LetClauseSyntax letClause => (letClause.Expression, false),
+            FromClauseSyntax { Type: null } fromClause => (fromClause.Expression, true),
+            JoinClauseSyntax { Type: null } joinClause => (joinClause.InExpression, true),
+            JoinIntoClauseSyntax { Parent: JoinClauseSyntax { Type: null } joinClause } => (joinClause.InExpression, true),
+
+            // select value into variable, and group value by key into variable, whose tag describes the elements of the group
+            QueryContinuationSyntax { Parent: QueryBodySyntax { SelectOrGroup: SelectClauseSyntax selectClause } } => (selectClause.Expression, false),
+            QueryContinuationSyntax { Parent: QueryBodySyntax { SelectOrGroup: GroupClauseSyntax groupClause } } => (groupClause.GroupExpression, false),
+            _ => ((ExpressionSyntax?)null, false),
+        };
+
+        // The tags of a string describe the string, not its characters
+        return expression is null || semanticModel.GetOperation(expression) is not { } value || (isElement && IsString(value)) ? TagInfo.None : GetTag(value, depth + 1);
     }
 
     private TagInfo GetLambdaParameterTags(IParameterReferenceOperation parameterReference, int depth)
@@ -1730,27 +1914,38 @@ internal sealed class TagResolver
 
         var returnedValues = new List<IOperation>();
         CollectReturnedValues(anonymousFunction.Body, returnedValues);
-        return Combine(returnedValues, depth);
+
+        // Match<object>(() => orderId, () => projectId) returns values of different kinds
+        return returnedValues.Exists(IsConvertedToObject) ? TagInfo.None : Combine(returnedValues, depth);
     }
 
     /// <summary>
-    /// Collects the values of the <c>return</c> and <c>yield return</c> statements of a body, ignoring nested lambdas and local functions.
+    /// Collects the values of the <c>return</c> and <c>yield return</c> statements of a body, ignoring nested lambdas and local functions, in the order of the source.
     /// </summary>
+    /// <remarks>
+    /// A binary expression is as deep as its number of operands, e.g. a long string concatenation, so the operations are walked without recursion.
+    /// </remarks>
     public static void CollectReturnedValues(IOperation operation, List<IOperation> returnedValues)
     {
-        foreach (var child in operation.ChildOperations)
+        var operations = new Stack<IOperation>();
+        operations.Push(operation);
+        while (operations.Count > 0)
         {
-            switch (child)
+            var current = operations.Pop();
+            if (current is IReturnOperation { ReturnedValue: { } returnedValue })
             {
-                case IAnonymousFunctionOperation or ILocalFunctionOperation:
-                    continue;
-
-                case IReturnOperation { ReturnedValue: not null } returnOperation:
-                    returnedValues.Add(returnOperation.ReturnedValue);
-                    break;
+                // An expression only contains the return statements of nested lambdas
+                returnedValues.Add(returnedValue);
+                continue;
             }
 
-            CollectReturnedValues(child, returnedValues);
+            foreach (var child in current.ChildOperations.Reverse())
+            {
+                if (child is not (IAnonymousFunctionOperation or ILocalFunctionOperation))
+                {
+                    operations.Push(child);
+                }
+            }
         }
     }
 
@@ -1778,6 +1973,37 @@ internal sealed class TagResolver
 
         var typeParameters = BindTypeParameters(member, instance, arguments, arguments.IndexOf(argument), depth);
         return ComputeTag(parameterType, typeParameters);
+    }
+
+    /// <summary>
+    /// Returns the tags expected for the values returned by a delegate argument: the tags bound to the generic return type of the delegate by the receiver
+    /// and the previous arguments, e.g. <c>TKey</c> for the second key selector of <c>Join</c>.
+    /// </summary>
+    public TagInfo GetExpectedDelegateReturnTags(IArgumentOperation argument)
+    {
+        if (argument.Parameter is null ||
+            KnownTypes.GetDelegateType(argument.Parameter.OriginalDefinition.Type)?.DelegateInvokeMethod is not { } invokeMethod ||
+            !ContainsTypeParameter(invokeMethod.ReturnType) ||
+            !TryGetArgumentOwner(argument, out var member, out var instance, out var arguments))
+        {
+            return TagInfo.None;
+        }
+
+        var typeParameters = BindTypeParameters(member, instance, arguments, arguments.IndexOf(argument), depth: 0);
+        return ComputeTag(invokeMethod.ReturnType, typeParameters);
+    }
+
+    /// <summary>
+    /// Returns the lambda or the method group passed as an argument, without the conversions to the type of the parameter.
+    /// </summary>
+    public static IOperation UnwrapDelegate(IOperation value)
+    {
+        while (value is IConversionOperation { IsImplicit: true } or IDelegateCreationOperation)
+        {
+            value = value is IConversionOperation conversion ? conversion.Operand : ((IDelegateCreationOperation)value).Target;
+        }
+
+        return value;
     }
 
     public static bool TryGetArgumentOwner(IArgumentOperation argument, [NotNullWhen(true)] out ISymbol? member, out IOperation? instance, out ImmutableArray<IArgumentOperation> arguments)
@@ -1829,7 +2055,15 @@ internal sealed class TagResolver
         var definition = member.OriginalDefinition;
         if (instance is not null && !member.IsStatic && definition.ContainingType is { } containingType && ContainsTypeParameter(containingType))
         {
-            Bind(containingType, GetTag(instance, depth + 1), ref typeParameters);
+            if (containingType.ExtensionParameter is not { } extensionParameter)
+            {
+                Bind(containingType, GetTag(instance, depth + 1), ref typeParameters);
+            }
+            else if (extensionParameter.Type is ITypeParameterSymbol || !IsString(instance))
+            {
+                // The type parameters of an extension block are bound by its receiver, like the ones of a method by its 'this' parameter
+                Bind(extensionParameter.Type, GetTag(instance, depth + 1), ref typeParameters);
+            }
         }
 
         // new List</* ValueTag=OrderId */ Guid>(values) expects values tagged OrderId
@@ -1845,12 +2079,7 @@ internal sealed class TagResolver
             if (parameter is null || !ContainsTypeParameter(parameter.Type))
                 continue;
 
-            var value = argument.Value;
-            while (value is IConversionOperation { IsImplicit: true } or IDelegateCreationOperation)
-            {
-                value = value is IConversionOperation conversion ? conversion.Operand : ((IDelegateCreationOperation)value).Target;
-            }
-
+            var value = UnwrapDelegate(argument.Value);
             switch (value)
             {
                 case IAnonymousFunctionOperation anonymousFunction:
@@ -1872,6 +2101,10 @@ internal sealed class TagResolver
 
                 // The tags of a string describe the string, not the characters of the IEnumerable<char> parameter
                 case { } when parameter.Type is not ITypeParameterSymbol && IsString(value):
+                    break;
+
+                // objects.Append(orderId) is still a collection of values of different kinds
+                case { } when parameter.Type is ITypeParameterSymbol && IsConvertedToObject(argument.Value):
                     break;
 
                 default:
@@ -2007,6 +2240,14 @@ internal sealed class TagResolver
     private static bool IsString(IOperation operation)
     {
         return operation.UnwrapImplicitConversions().Type?.SpecialType is SpecialType.System_String;
+    }
+
+    /// <summary>
+    /// Returns whether a value of another type is implicitly converted to <see langword="object"/> or <see langword="dynamic"/>.
+    /// </summary>
+    private static bool IsConvertedToObject(IOperation value)
+    {
+        return IsObjectOrDynamic(value.Type) && value.UnwrapImplicitConversions().Type is { } type && !IsObjectOrDynamic(type);
     }
 
     private static bool IsObjectOrDynamic(ITypeSymbol? type)

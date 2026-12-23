@@ -20,7 +20,11 @@ public void M(Order order)
 ```
 <!-- endref -->
 
-The tag flows through indexers, `foreach`, LINQ, lambda parameters (including `IQueryable` expression trees), `ConfigureAwait`, `WithCancellation`, and any generic method whose signature preserves the element type.
+The tag flows through indexers, including `ids[^1]` and `span[1..]`, `foreach`, LINQ, lambda parameters (including `IQueryable` expression trees), `ConfigureAwait`, `WithCancellation`, and any generic method whose signature preserves the element type.
+
+The value that a lambda or a method group returns must have the tag that the call expects. The two key selectors of a `Join` must return values that share a tag, and the factory of `GetOrAdd` must return a value with the tag of the values of the dictionary ([MFTV0002](09-Rules/03-MFTV0002.md)).
+
+The receiver of an extension method or of an extension block is a parameter like any other: its `[ValueTag]` attribute tags it, and the values it is called on are checked.
 
 A string is not a collection: the tag of a string describes the string, not its characters.
 
@@ -61,4 +65,4 @@ In the same way, `new Dictionary<Guid, Guid> { [order.Id] = order.ProjectId }` m
 
 ## Elements that are checked
 
-Adding a value to a tagged collection is a flow: the value must have the tag of the elements ([MFTV0002](09-Rules/03-MFTV0002.md)). The elements of an array, a collection expression, or a collection initializer must share a tag ([MFTV0003](09-Rules/04-MFTV0003.md)). The arguments of `params` and the elements of a collection of `object` are not combined, as they hold values of different kinds, such as the arguments of a log message.
+Adding a value to a tagged collection is a flow: the value must have the tag of the elements ([MFTV0002](09-Rules/03-MFTV0002.md)). The elements of an array, a collection expression, or a collection initializer must share a tag ([MFTV0003](09-Rules/04-MFTV0003.md)). The arguments of `params` and the elements of a collection of `object` are not combined, as they hold values of different kinds, such as the arguments of a log message. For the same reason, a collection of `object` or `dynamic` does not take the tag of its elements.

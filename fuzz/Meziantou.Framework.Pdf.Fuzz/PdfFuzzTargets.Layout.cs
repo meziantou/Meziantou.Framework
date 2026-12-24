@@ -177,6 +177,103 @@ public static partial class PdfFuzzTargets
         yield return FuzzSeed.FromText("paragraphs", [8, 63, 3], "one\ntwo three|four");
     }
 
+    // The numbers of the operators: the usual ones, then those whose sums and products are not finite
+    private static readonly double[] OperandValues = [0, 1, -1, 0.5, 10, 100, -250.25, 1e-300, 1e10, 1e300, double.MaxValue, double.MinValue, double.NaN, double.PositiveInfinity, double.NegativeInfinity];
+
+    /// <summary>
+    /// Each operator is a byte, then a byte per number. An operator that throws leaves the content and the state of the
+    /// builder unchanged, and the content of a page drawn this way has balanced operators with finite operands.
+    /// </summary>
+    [FuzzTarget("pdf-content-operators", MaxLength = 512)]
+    [FuzzSeedSource(nameof(GetContentOperatorSeeds))]
+    internal static void ContentOperators(ReadOnlySpan<byte> data)
+    {
+        var embedded = TextWrappingFonts.Value[^2];
+        var helvetica = FallbackFonts.Value[3];
+        var page = new PdfDocument().Pages.Add(PdfSize.A4);
+        var builder = page.CreateContentBuilder();
+        var content = page.GetContentData();
+        for (var count = 0; count < 64 && data.Length > 0; count++)
+        {
+            var state = (builder.IsInTextObject, builder.GraphicsStateDepth, builder.MarkedContentDepth);
+            var name = data[0] % 24;
+            data = data[1..];
+            try
+            {
+                Run(name, ref data);
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+            {
+                FuzzAssert.Equal(state, (builder.IsInTextObject, builder.GraphicsStateDepth, builder.MarkedContentDepth), "An operator that is refused changes the state");
+                FuzzAssert.True(content.AsSpan().SequenceEqual(page.GetContentData()), "An operator that is refused changes the content");
+            }
+
+            content = page.GetContentData();
+        }
+
+        if (builder.IsInTextObject)
+        {
+            builder.EndText();
+        }
+
+        for (var depth = builder.MarkedContentDepth; depth > 0; depth--)
+        {
+            builder.EndMarkedContent();
+        }
+
+        for (var depth = builder.GraphicsStateDepth; depth > 0; depth--)
+        {
+            builder.RestoreGraphicsState();
+        }
+
+        builder.Complete();
+        page.ExtractText();
+
+        void Run(int name, ref ReadOnlySpan<byte> data)
+        {
+            switch (name)
+            {
+                case 0: builder.SaveGraphicsState(); break;
+                case 1: builder.RestoreGraphicsState(); break;
+                case 2: builder.BeginText(); break;
+                case 3: builder.EndText(); break;
+                case 4: builder.SetFont(helvetica, Next(ref data)); break;
+                case 5: builder.SetFont(embedded, Next(ref data)); break;
+                case 6: builder.SetTextRise(Next(ref data)); break;
+                case 7: builder.ShowText("AV fi"); break;
+                case 8: builder.ShowText(PdfTextSegment.FromText("a"), PdfTextSegment.FromText("b")); break;
+                case 9: builder.ShowText("a", embedded, Next(ref data), [helvetica]); break;
+                case 10: builder.ShowGlyphs([new PdfGlyph(1, Next(ref data), Next(ref data)), new PdfGlyph(2, Next(ref data), Next(ref data))], "ab"); break;
+                case 11: builder.SetTextMatrix(new PdfMatrix(1, 0, 0, Next(ref data), Next(ref data), 0)); break;
+                case 12: builder.SetDashPattern([Next(ref data), Next(ref data)], Next(ref data)); break;
+                case 13: builder.Ellipse(Next(ref data), Next(ref data), Next(ref data), Next(ref data)); break;
+                case 14: builder.Rectangle(new PdfRectangle(Next(ref data), Next(ref data), Next(ref data), Next(ref data))); break;
+                case 15: builder.DrawText("AV", (data.Length & 1) == 0 ? embedded : helvetica, Next(ref data), Next(ref data), Next(ref data)); break;
+                case 16: builder.DrawTextBox("a b\nc", (data.Length & 1) == 0 ? embedded : helvetica, Next(ref data), new PdfRectangle(Next(ref data), Next(ref data), Next(ref data), Next(ref data)), new PdfTextBoxOptions { Alignment = (PdfTextAlignment)(data.Length % 4), LineHeight = Next(ref data) }); break;
+                case 17: builder.DrawInvisibleText([new PdfTextCluster("a(", Next(ref data), Next(ref data), Next(ref data))], Next(ref data), new PdfMatrix(1, 0, 0, Next(ref data), Next(ref data), 0)); break;
+                case 18: builder.DrawImage(PdfImage.FromBilevel([0], 1, 1), Next(ref data), Next(ref data), Next(ref data), Next(ref data)); break;
+                case 19:
+                    var table = new PdfTable(new PdfTableColumn(PdfTableColumnWidth.Auto), new PdfTableColumn(PdfTableColumnWidth.Relative())) { FontSize = Next(ref data), CellPadding = Next(ref data) };
+                    table.AddRow("a", "b c").Background = PdfColor.Black;
+                    builder.DrawTable(table, new PdfRectangle(Next(ref data), Next(ref data), Next(ref data), Next(ref data)));
+                    break;
+                case 20: builder.BeginMarkedContent("Span"); break;
+                case 21: builder.EndMarkedContent(); break;
+                case 22: builder.SetFillColorComponents(Next(ref data), Next(ref data)); break;
+                default: builder.Transform(new PdfMatrix(Next(ref data), Next(ref data), Next(ref data), Next(ref data), Next(ref data), Next(ref data))); break;
+            }
+        }
+
+        static double Next(ref ReadOnlySpan<byte> data) => FuzzReader.Pick(OperandValues, FuzzReader.ReadByte(ref data));
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetContentOperatorSeeds()
+    {
+        yield return ("text", [0, 2, 5, 4, 6, 1, 11, 1, 5, 7, 8, 9, 4, 10, 0, 0, 5, 1, 3, 1]);
+        yield return ("not-finite", [22, 3, 13, 15, 12, 1, 1, 14, 4, 4, 13, 2, 5, 12, 3, 13, 4, 4, 13, 4, 19, 4, 1, 0, 0, 12, 5]);
+        yield return ("boxes", [16, 4, 0, 0, 5, 5, 1, 17, 1, 1, 1, 1, 1, 1, 18, 1, 1, 1, 1, 19, 1, 1, 0, 0, 5, 5, 20, 21]);
+    }
+
     /// <summary>The content the blocks of a flow document have, to find what the layout leaves out or draws twice.</summary>
     private sealed class FlowContent
     {

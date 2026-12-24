@@ -1300,6 +1300,162 @@ public sealed class PdfContentBuilderTests
         Assert.Equal("BT\n/F1 10 Tf\n[(A) -100 (B)] TJ\nET\n", Encoding.ASCII.GetString(page.GetContentData()));
     }
 
+    [Fact]
+    public void AnOperatorRefusedForANumberLeavesTheContentAndTheStateUnchanged()
+    {
+        var helvetica = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+        var embedded = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf");
+        using var pixels = new Image<Rgba32>(1, 1);
+        var image = PdfImage.FromImage(pixels);
+        var table = new PdfTable(new PdfTableColumn(PdfTableColumnWidth.Relative()));
+        table.AddRow("a b").Background = PdfColor.Black;
+
+        // Each public method that takes numbers, with their count
+        (string Name, int Count, Action<PdfContentBuilder, double[]> Call)[] operators =
+        [
+            ("Transform", 6, (b, n) => b.Transform(new PdfMatrix(n[0], n[1], n[2], n[3], n[4], n[5]))),
+            ("Translate", 2, (b, n) => b.Translate(n[0], n[1])),
+            ("Scale", 2, (b, n) => b.Scale(n[0], n[1])),
+            ("Rotate", 1, (b, n) => b.Rotate(n[0])),
+            ("SetLineWidth", 1, (b, n) => b.SetLineWidth(n[0])),
+            ("SetMiterLimit", 1, (b, n) => b.SetMiterLimit(n[0])),
+            ("SetDashPattern", 3, (b, n) => b.SetDashPattern([n[0], n[1]], n[2])),
+            ("SetFlatness", 1, (b, n) => b.SetFlatness(n[0])),
+            ("MoveTo", 2, (b, n) => b.MoveTo(n[0], n[1])),
+            ("LineTo", 2, (b, n) => b.LineTo(n[0], n[1])),
+            ("CurveTo", 6, (b, n) => b.CurveTo(n[0], n[1], n[2], n[3], n[4], n[5])),
+            ("CurveToFromCurrentPoint", 4, (b, n) => b.CurveToFromCurrentPoint(n[0], n[1], n[2], n[3])),
+            ("CurveToEndPoint", 4, (b, n) => b.CurveToEndPoint(n[0], n[1], n[2], n[3])),
+            ("Rectangle", 4, (b, n) => b.Rectangle(n[0], n[1], n[2], n[3])),
+            ("Rectangle(PdfRectangle)", 4, (b, n) => b.Rectangle(new PdfRectangle(n[0], n[1], n[2], n[3]))),
+            ("Ellipse", 4, (b, n) => b.Ellipse(n[0], n[1], n[2], n[3])),
+            ("Circle", 3, (b, n) => b.Circle(n[0], n[1], n[2])),
+            ("SetStrokeGray", 1, (b, n) => b.SetStrokeGray(n[0])),
+            ("SetFillGray", 1, (b, n) => b.SetFillGray(n[0])),
+            ("SetStrokeRgb", 3, (b, n) => b.SetStrokeRgb(n[0], n[1], n[2])),
+            ("SetFillRgb", 3, (b, n) => b.SetFillRgb(n[0], n[1], n[2])),
+            ("SetStrokeCmyk", 4, (b, n) => b.SetStrokeCmyk(n[0], n[1], n[2], n[3])),
+            ("SetFillCmyk", 4, (b, n) => b.SetFillCmyk(n[0], n[1], n[2], n[3])),
+            ("SetStrokeColorComponents", 2, (b, n) => b.SetStrokeColorComponents(n[0], n[1])),
+            ("SetFillColorComponents", 2, (b, n) => b.SetFillColorComponents(n[0], n[1])),
+            ("SetFont", 1, (b, n) => b.SetFont(embedded, n[0])),
+            ("SetCharacterSpacing", 1, (b, n) => b.SetCharacterSpacing(n[0])),
+            ("SetWordSpacing", 1, (b, n) => b.SetWordSpacing(n[0])),
+            ("SetHorizontalScaling", 1, (b, n) => b.SetHorizontalScaling(n[0])),
+            ("SetTextLeading", 1, (b, n) => b.SetTextLeading(n[0])),
+            ("SetTextRise", 1, (b, n) => b.SetTextRise(n[0])),
+            ("DrawInvisibleText", 10, (b, n) => b.DrawInvisibleText([new PdfTextCluster("a", n[0], n[1], n[2])], n[3], new PdfMatrix(n[4], n[5], n[6], n[7], n[8], n[9]))),
+            ("DrawText", 3, (b, n) => b.DrawText("x", helvetica, n[0], n[1], n[2])),
+            ("DrawText(embedded)", 3, (b, n) => b.DrawText("x", embedded, n[0], n[1], n[2])),
+            ("DrawTextBox", 2, (b, n) => b.DrawTextBox("a b", helvetica, n[0], new PdfRectangle(0, 0, 50, 5000), new PdfTextBoxOptions { LineHeight = n[1] })),
+            ("DrawTextBox(rectangle)", 2, (b, n) => b.DrawTextBox("a b", helvetica, 1, new PdfRectangle(n[0], 0, n[1], 50), new PdfTextBoxOptions { Alignment = PdfTextAlignment.Right })),
+            ("DrawImage", 4, (b, n) => b.DrawImage(image, n[0], n[1], n[2], n[3])),
+            ("DrawTable", 2, (b, n) => b.DrawTable(table, new PdfRectangle(n[0], 0, 50 + n[1], 50))),
+        ];
+        (string Name, int Count, Action<PdfContentBuilder, double[]> Call)[] textOperators =
+        [
+            ("MoveTextPosition", 2, (b, n) => b.MoveTextPosition(n[0], n[1])),
+            ("MoveTextPositionAndSetLeading", 2, (b, n) => b.MoveTextPositionAndSetLeading(n[0], n[1])),
+            ("SetTextMatrix", 6, (b, n) => b.SetTextMatrix(new PdfMatrix(n[0], n[1], n[2], n[3], n[4], n[5]))),
+            ("SetFont", 1, (b, n) => b.SetFont(embedded, n[0])),
+            ("SetTextRise", 1, (b, n) => b.SetTextRise(n[0])),
+            ("ShowText(fallback)", 1, (b, n) => b.ShowText("a", embedded, n[0], [helvetica])),
+            ("ShowText(segments)", 1, (b, n) => b.ShowText(PdfTextSegment.FromText("a"), PdfTextSegment.FromAdjustment(n[0]))),
+        ];
+        (string Name, int Count, Action<PdfContentBuilder, double[]> Call)[] glyphOperators =
+        [
+            ("ShowGlyphs", 2, (b, n) => b.ShowGlyphs([new PdfGlyph(1, n[0], n[1])], "a")),
+        ];
+
+        foreach (var (isInText, font, group) in new[] { (false, helvetica, operators), (true, helvetica, textOperators), (true, embedded, glyphOperators) })
+        {
+            foreach (var (name, count, call) in group)
+            {
+                foreach (var value in (double[])[double.NaN, double.PositiveInfinity, double.NegativeInfinity])
+                {
+                    for (var i = 0; i < count; i++)
+                    {
+                        var (page, builder) = Create();
+                        builder.SaveGraphicsState().SetFont(font, 10);
+                        if (isInText)
+                        {
+                            builder.BeginText();
+                        }
+
+                        // The other numbers are valid for all the methods
+                        var numbers = Enumerable.Repeat(1d, count).ToArray();
+                        numbers[i] = value;
+                        var content = page.GetContentData();
+
+                        Assert.ThrowsAny<ArgumentException>(() => call(builder, numbers));
+
+                        Assert.True(content.AsSpan().SequenceEqual(page.GetContentData()), $"{name} {i} {value}");
+                        Assert.Equal((isInText, 1, 0), (builder.IsInTextObject, builder.GraphicsStateDepth, builder.MarkedContentDepth));
+
+                        // The next operator is written alone, and the font is still the same
+                        if (!isInText)
+                        {
+                            builder.BeginText();
+                        }
+
+                        builder.ShowTextOnNextLine("a").EndText().RestoreGraphicsState().Complete();
+                        var next = Encoding.ASCII.GetString(page.GetContentData().AsSpan(content.Length));
+                        var text = ReferenceEquals(font, helvetica) ? "(a) '\n" : next[next.IndexOf("T*", StringComparison.Ordinal)..next.IndexOf("ET", StringComparison.Ordinal)];
+                        Assert.Equal((isInText ? "" : "BT\n") + text + "ET\nQ\n", next);
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void ACoordinateTooLargeLeavesTheContentUnchanged()
+    {
+        var embedded = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf");
+        var (page, builder) = Create();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => builder.Circle(double.MaxValue, 0, double.MaxValue));
+        Assert.Throws<ArgumentOutOfRangeException>(() => builder.DrawInvisibleText([new PdfTextCluster("a", double.MaxValue, 0, 1)], 1, PdfMatrix.CreateScale(10, 1)));
+        Assert.Empty(page.GetContentData());
+
+        builder.BeginText().SetFont(embedded, 1e-300);
+        var content = page.GetContentData();
+        Assert.Throws<ArgumentOutOfRangeException>(() => builder.ShowGlyphs([new PdfGlyph(1, 1e10, 0)]));
+        Assert.Equal(content, page.GetContentData());
+    }
+
+    [Fact]
+    public void AnInfiniteRectangleHasRoomForAllTheText()
+    {
+        var (page, builder) = Create();
+        builder.DrawTextBox("a b", PdfFont.GetStandardFont(PdfStandardFont.Helvetica), 10, new PdfRectangle(0, double.NegativeInfinity, double.PositiveInfinity, 100));
+
+        Assert.Equal("a b", page.ExtractText());
+
+        // A table starts at the top of its rectangle, which must be finite
+        (page, builder) = Create();
+        var table = new PdfTable(new PdfTableColumn(PdfTableColumnWidth.Relative()));
+        table.AddRow("a b");
+        Assert.Throws<ArgumentOutOfRangeException>(() => builder.DrawTable(table, new PdfRectangle(0, 0, 100, double.PositiveInfinity)));
+        Assert.Empty(page.GetContentData());
+        Assert.True(builder.DrawTable(table, new PdfRectangle(0, double.NegativeInfinity, 100, 100)).IsComplete);
+        Assert.Equal("a b", page.ExtractText());
+    }
+
+    [Fact]
+    public void ACompletedBuilderKeepsItsState()
+    {
+        var (page, builder) = Create();
+        builder.Rectangle(0, 0, 1, 1).Fill().Complete();
+
+        Assert.Throws<InvalidOperationException>(() => builder.SaveGraphicsState());
+        Assert.Throws<InvalidOperationException>(() => builder.BeginText());
+        Assert.Throws<InvalidOperationException>(() => builder.BeginMarkedContent("Span"));
+        Assert.Throws<InvalidOperationException>(() => builder.BeginMarkedContent("Span", new PdfDictionary()));
+        Assert.Equal((false, 0, 0), (builder.IsInTextObject, builder.GraphicsStateDepth, builder.MarkedContentDepth));
+        Assert.Equal("0 0 1 1 re\nf\n", Encoding.ASCII.GetString(page.GetContentData()));
+    }
+
     [Theory]
     [InlineData(1, 20)]
     [InlineData(2, 1024)]

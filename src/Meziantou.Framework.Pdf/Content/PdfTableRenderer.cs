@@ -15,6 +15,13 @@ internal static class PdfTableRenderer
         if (previous is { IsComplete: true })
             throw new ArgumentException("The table is already complete", nameof(previous));
 
+        // The bottom can be infinite, for a table drawn whole
+        PdfContentBuilder.ThrowIfNotFinite(rectangle.Left, nameof(rectangle));
+        PdfContentBuilder.ThrowIfNotFinite(rectangle.Width, nameof(rectangle));
+        PdfContentBuilder.ThrowIfNotFinite(rectangle.Top, nameof(rectangle));
+        if (double.IsNaN(rectangle.Bottom))
+            throw new ArgumentOutOfRangeException(nameof(rectangle), rectangle, "A PDF number must be finite");
+
         // Lay out first: a character a font does not have leaves the content unchanged
         var widths = previous is not null && previous.AvailableWidth == rectangle.Width && previous.ColumnWidths.Length == table.Columns.Count ? previous.ColumnWidths : table.GetColumnWidths(rectangle.Width);
         var offsets = new double[widths.Length + 1];
@@ -83,6 +90,16 @@ internal static class PdfTableRenderer
                 throw new InvalidOperationException("The rectangle is too small for the header rows of the table and a line of the next row");
 
             return new PdfTableDrawResult(isComplete: false, rectangle.Top, rowCount: 0, previous?.NextRow ?? headerCount, previous?.PendingTexts, drewNothing: true, rectangle.Width, widths);
+        }
+
+        // The coordinates can be too large even with a finite rectangle, as the widths of the columns
+        foreach (var placement in placements)
+        {
+            PdfContentBuilder.ThrowIfNotFinite(placement.Top - placement.Height, nameof(table));
+            foreach (var cell in placement.Row.Cells)
+            {
+                PdfContentBuilder.ThrowIfNotFinite(cell.X + cell.Width, nameof(table));
+            }
         }
 
         Render(builder, table, placements);

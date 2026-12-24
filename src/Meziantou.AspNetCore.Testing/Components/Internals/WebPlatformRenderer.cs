@@ -10,16 +10,19 @@ namespace Meziantou.AspNetCore.Testing.Components.Internals;
 internal sealed class WebPlatformRenderer : Renderer
 {
     private readonly EventLoopDispatcher _dispatcher;
+    private readonly PendingWork _pendingWork;
     private readonly IReadOnlyDictionary<string, Func<Event, EventArgs>> _customEventArgs;
-    private readonly List<Task> _pendingTasks = [];
-    private readonly List<Exception> _unhandledExceptions = [];
+    private readonly Func<IComponent, bool>? _isLongRunningComponent;
     private readonly Dictionary<int, int> _renderCounts = [];
+    private bool _isApplyingBatch;
 
-    public WebPlatformRenderer(IServiceProvider serviceProvider, ILoggerFactory loggerFactory, EventLoopDispatcher dispatcher, Document document, IReadOnlyDictionary<string, Func<Event, EventArgs>> customEventArgs)
+    public WebPlatformRenderer(IServiceProvider serviceProvider, ILoggerFactory loggerFactory, EventLoopDispatcher dispatcher, PendingWork pendingWork, Document document, ComponentTestHostOptions options)
         : base(serviceProvider, loggerFactory)
     {
         _dispatcher = dispatcher;
-        _customEventArgs = customEventArgs;
+        _pendingWork = pendingWork;
+        _customEventArgs = options.CustomEventArgs.AsReadOnly();
+        _isLongRunningComponent = options.IsLongRunningComponent;
         EventDelegator = new EventDelegator(document, DispatchDomEvent);
         Applier = new DomBatchApplier(document, EventDelegator);
     }
@@ -32,32 +35,7 @@ internal sealed class WebPlatformRenderer : Renderer
 
     protected override RendererInfo RendererInfo { get; } = new RendererInfo("WebPlatform", isInteractive: true);
 
-    public bool HasPendingTasks
-    {
-        get
-        {
-            _pendingTasks.RemoveAll(task => task.IsCompleted);
-            return _pendingTasks.Count > 0;
-        }
-    }
-
-    public Task[] GetPendingTasks()
-    {
-        _pendingTasks.RemoveAll(task => task.IsCompleted);
-        return [.. _pendingTasks];
-    }
-
     public int GetRenderCount(int componentId) => _renderCounts.GetValueOrDefault(componentId);
-
-    public Exception[] TakeUnhandledExceptions()
-    {
-        if (_unhandledExceptions.Count == 0)
-            return [];
-
-        var result = _unhandledExceptions.ToArray();
-        _unhandledExceptions.Clear();
-        return result;
-    }
 
     public new int AssignRootComponentId(IComponent component) => base.AssignRootComponentId(component);
 
@@ -65,12 +43,9 @@ internal sealed class WebPlatformRenderer : Renderer
 
     public void SetElementReferenceContext(ElementReferenceContext context) => ElementReferenceContext = context;
 
-    public Task RenderRootAsync(int componentId, ParameterView parameters)
-    {
-        var task = RenderRootComponentAsync(componentId, parameters);
-        TrackTask(task);
-        return task;
-    }
+    // The task completes with the lifecycle methods of the component and of its descendants: they are tracked one by one
+    // (see AddPendingTask), as some of them may never complete
+    public void RenderRoot(int componentId, ParameterView parameters) => _ = _pendingWork.Observe(RenderRootComponentAsync(componentId, parameters));
 
     public new void RemoveRootComponent(int componentId)
     {
@@ -80,7 +55,7 @@ internal sealed class WebPlatformRenderer : Renderer
 
     public new ArrayRange<RenderTreeFrame> GetCurrentRenderTreeFrames(int componentId) => base.GetCurrentRenderTreeFrames(componentId);
 
-    protected override void HandleException(Exception exception) => _unhandledExceptions.Add(exception);
+    protected override void HandleException(Exception exception) => _pendingWork.ReportException(exception);
 
     protected override Task UpdateDisplayAsync(in RenderBatch renderBatch)
     {
@@ -91,7 +66,16 @@ internal sealed class WebPlatformRenderer : Renderer
             _renderCounts[componentId] = _renderCounts.GetValueOrDefault(componentId) + 1;
         }
 
-        Applier.ApplyBatch(renderBatch);
+        _isApplyingBatch = true;
+        try
+        {
+            Applier.ApplyBatch(renderBatch);
+        }
+        finally
+        {
+            _isApplyingBatch = false;
+        }
+
         return Task.CompletedTask;
     }
 
@@ -101,16 +85,18 @@ internal sealed class WebPlatformRenderer : Renderer
 
     protected override void AddPendingTask(ComponentState? componentState, Task task)
     {
-        TrackTask(task);
-        base.AddPendingTask(componentState, task);
-    }
-
-    private void TrackTask(Task task)
-    {
-        if (!task.IsCompleted)
+        // The tasks of the event handlers are also tracked by DispatchDomEvent: an action waits for its event handlers, even
+        // when the lifecycle methods of the component never complete
+        if (componentState is null)
         {
-            _pendingTasks.Add(task);
+            _pendingWork.Track(task, "a component");
         }
+        else if (_isLongRunningComponent?.Invoke(componentState.Component) != true)
+        {
+            _pendingWork.Track(task, $"the component '{componentState.Component.GetType().Name}'");
+        }
+
+        base.AddPendingTask(componentState, task);
     }
 
     private void DispatchDomEvent(ulong eventHandlerId, EventFieldInfo? fieldInfo, Event domEvent, Element element)
@@ -118,10 +104,10 @@ internal sealed class WebPlatformRenderer : Renderer
         // The DOM events are dispatched synchronously by the input of the test or by the scripts: the handler runs on
         // the event loop, and its render batch is applied before the default action of the event
         using var scope = _dispatcher.Enter();
-        EventArgs eventArgs;
+        Type eventArgsType;
         try
         {
-            eventArgs = EventArgsFactory.Create(domEvent, GetEventArgsType(eventHandlerId), _customEventArgs);
+            eventArgsType = GetEventArgsType(eventHandlerId);
         }
         catch (ArgumentException)
         {
@@ -129,7 +115,40 @@ internal sealed class WebPlatformRenderer : Renderer
             return;
         }
 
-        var task = DispatchEventAsync(eventHandlerId, fieldInfo, eventArgs);
-        TrackTask(task);
+        EventArgs eventArgs;
+        try
+        {
+            eventArgs = EventArgsFactory.Create(domEvent, eventArgsType, _customEventArgs);
+        }
+        catch (Exception ex)
+        {
+            _pendingWork.ReportException(ex);
+            return;
+        }
+
+        // The changes of the DOM raise events too (an element that is removed loses the focus): the renderer cannot run a
+        // handler before the end of the batch
+        if (_isApplyingBatch)
+        {
+            _dispatcher.Post(() =>
+            {
+                try
+                {
+                    _ = GetEventArgsType(eventHandlerId);
+                }
+                catch (ArgumentException)
+                {
+                    // The handler was removed by the batch
+                    return;
+                }
+
+                Dispatch();
+            });
+            return;
+        }
+
+        Dispatch();
+
+        void Dispatch() => _pendingWork.Track(DispatchEventAsync(eventHandlerId, fieldInfo, eventArgs), $"a handler of the event '{domEvent.Type}'");
     }
 }

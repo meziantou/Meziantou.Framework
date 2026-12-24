@@ -26,7 +26,8 @@ public sealed record InlineSnapshotSettings
     /// <summary>Gets or sets the end-of-line string to use when writing snapshots. If null, the end-of-line is detected from the source file.</summary>
     public string? EndOfLine { get; set; }
 
-    /// <summary>Gets or sets the file encoding to use when writing snapshots. If null, the encoding is detected from the source file.</summary>
+    /// <summary>Gets or sets the encoding of the source files. If null, the encoding is the one of the byte order mark of the file, or UTF-8 when it has none.</summary>
+    /// <remarks>The property only applies to the files that have no byte order mark, and the files keep their encoding. A file that does not use the encoding is not updated, as some of its characters would be lost. Set this property when the source files are neither in UTF-8 nor start with a byte order mark.</remarks>
     public Encoding? FileEncoding { get; set; }
 
     internal const string AutoDetectContinuousEnvironmentVariableName = "INLINESNAPSHOTTESTING_AUTODETECT_CONTINUOUS_ENVIRONMENT";

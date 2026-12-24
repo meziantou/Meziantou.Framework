@@ -14,6 +14,11 @@ internal sealed class ParquetFile
     // The metadata of a file with thousands of row groups and columns is a few megabytes
     private const int MaxMetadataLength = 256 * 1024 * 1024;
 
+    // The decompressed pages that the columns of a row group hold at the same time. Real pages are about 1 MB, and columns
+    // of nearly constant values are compressed much more than 64 times, so a small file still has 1 GB.
+    private const long MinPageBudget = 1024 * 1024 * 1024;
+    private const int MaxPageBudgetRatio = 64;
+
     private static ReadOnlySpan<byte> Magic => "PAR1"u8;
 
     private readonly Stream _stream;
@@ -80,44 +85,117 @@ internal sealed class ParquetFile
                 throw new FormatException("A row group of the Parquet file has an invalid number of rows.");
         }
 
-        return new ParquetFile(stream, origin, length - FooterLength - metadataLength, metadata, columns);
+        var dataLength = length - FooterLength - metadataLength;
+        CheckOverlaps(metadata.RowGroups, dataLength);
+        return new ParquetFile(stream, origin, dataLength, metadata, columns);
     }
 
     public int GetRowCount(int rowGroup) => (int)_metadata.RowGroups[rowGroup].NumRows;
 
-    /// <summary>Gets the minimum and the maximum of a column of doubles in a row group, from its statistics.</summary>
-    public (double? Min, double? Max) GetDoubleStatistics(int rowGroup, int column)
+    /// <summary>Creates the limit of the decompressed pages that the columns of a row group hold at the same time, in proportion to the size of the file.</summary>
+    public ParquetPageBudget CreatePageBudget() => new(Math.Max(MinPageBudget, Math.Min(_dataLength, long.MaxValue / MaxPageBudgetRatio) * MaxPageBudgetRatio));
+
+    /// <summary>
+    /// Gets the minimum and the maximum of a column of floating-point numbers in a row group, from its statistics. The ones
+    /// of a FLOAT column contain the numbers that were rounded to the nearest <see cref="float"/> to write the column.
+    /// </summary>
+    public (double? Min, double? Max) GetStatistics(int rowGroup, int column)
     {
-        if (Columns[column].PhysicalType is not ParquetColumn.Double || _metadata.RowGroups[rowGroup].Columns[column]?.Statistics is not { } statistics)
+        if (_metadata.RowGroups[rowGroup].Columns[column].Metadata?.Statistics is not { } statistics)
             return (null, null);
 
-        return (ToDouble(statistics.MinValue ?? statistics.Min), ToDouble(statistics.MaxValue ?? statistics.Max));
+        var min = statistics.MinValue ?? statistics.Min;
+        var max = statistics.MaxValue ?? statistics.Max;
+        return Columns[column].PhysicalType switch
+        {
+            ParquetColumn.Double => (ToDouble(min), ToDouble(max)),
+            ParquetColumn.Float => (ToSingle(min) is { } value ? float.BitDecrement(value) : null, ToSingle(max) is { } value2 ? float.BitIncrement(value2) : null),
+            _ => (null, null),
+        };
 
         static double? ToDouble(byte[]? value) => value is { Length: 8 } && BinaryPrimitives.ReadDoubleLittleEndian(value) is var result && !double.IsNaN(result) ? result : null;
+        static float? ToSingle(byte[]? value) => value is { Length: 4 } && BinaryPrimitives.ReadSingleLittleEndian(value) is var result && !float.IsNaN(result) ? result : null;
     }
 
-    /// <summary>Reads the values of a column in a row group, <see langword="null"/> for a missing value.</summary>
-    public async ValueTask<object?[]> ReadColumnAsync(int rowGroup, int column, CancellationToken cancellationToken)
+    /// <summary>Reads the bytes of a column in a row group, and returns the reader of its values.</summary>
+    /// <param name="rowGroup">The index of the row group.</param>
+    /// <param name="column">The index of the column.</param>
+    /// <param name="budget">The limit of the decompressed bytes, shared by the columns of the row group.</param>
+    /// <param name="convertBytes">The conversion of the values of a binary column, or <see langword="null"/> for the one of the type of the column.</param>
+    /// <param name="cancellationToken">The token to cancel the reading.</param>
+    public async ValueTask<ParquetColumnReader> OpenColumnAsync(int rowGroup, int column, ParquetPageBudget budget, ParquetBytesConverter? convertBytes, CancellationToken cancellationToken)
     {
         var leaf = Columns[column];
         if (leaf.MaxRepetitionLevel > 0)
-            throw new NotSupportedException($"The column '{string.Join('.', leaf.Path)}' of the Parquet file is repeated, which is not supported.");
+            throw new NotSupportedException($"The column '{leaf.FullName}' of the Parquet file is repeated, which is not supported.");
 
         var rowCount = GetRowCount(rowGroup);
-        var chunk = _metadata.RowGroups[rowGroup].Columns[column]
-            ?? throw new NotSupportedException("A column chunk of the Parquet file is in another file, which is not supported.");
-        if (chunk.Type != leaf.PhysicalType)
-            throw new FormatException($"The column chunk of '{string.Join('.', leaf.Path)}' does not have the type of its column.");
+        var chunk = _metadata.RowGroups[rowGroup].Columns[column];
+        if (chunk.IsEncrypted)
+            throw new NotSupportedException($"The column '{leaf.FullName}' of the Parquet file is encrypted, which is not supported.");
 
-        // The dictionary page, when there is one, is before the data pages: some writers set its offset to 0 when there is none
-        var start = chunk.DictionaryPageOffset is { } dictionaryOffset && dictionaryOffset > 0 && dictionaryOffset < chunk.DataPageOffset ? dictionaryOffset : chunk.DataPageOffset;
-        if (start < Magic.Length || chunk.TotalCompressedSize <= 0 || chunk.TotalCompressedSize > _dataLength - start)
-            throw new FormatException($"The column chunk of '{string.Join('.', leaf.Path)}' is outside of the data of the Parquet file.");
+        if (chunk.IsExternal)
+            throw new NotSupportedException("A column chunk of the Parquet file is in another file, which is not supported.");
 
-        var data = new byte[chunk.TotalCompressedSize];
-        _stream.Seek(_origin + start, SeekOrigin.Begin);
+        if (chunk.Metadata is not { } metadata)
+            throw new FormatException($"The column chunk of '{leaf.FullName}' has no metadata.");
+
+        if (metadata.Type != leaf.PhysicalType)
+            throw new FormatException($"The column chunk of '{leaf.FullName}' does not have the type of its column.");
+
+        if (metadata.NumValues != rowCount)
+            throw new FormatException($"The column chunk of '{leaf.FullName}' does not have as many values as its row group has rows.");
+
+        if (GetRange(metadata, _dataLength) is not { } range)
+            throw new FormatException($"The column chunk of '{leaf.FullName}' is outside of the data of the Parquet file.");
+
+        var length = range.End - range.Start;
+        if (length > Array.MaxLength)
+            throw new NotSupportedException($"The column chunk of '{leaf.FullName}' has {length} bytes: the column chunks larger than {Array.MaxLength} bytes are not supported.");
+
+        var data = new byte[length];
+        _stream.Seek(_origin + range.Start, SeekOrigin.Begin);
         await ReadExactlyAsync(_stream, data, cancellationToken).ConfigureAwait(false);
-        return ParquetColumnChunkReader.Read(data, leaf, chunk.Codec, rowCount);
+        return new ParquetColumnReader(data, leaf, metadata.Codec, rowCount, budget, convertBytes);
+    }
+
+    // The bytes of a column chunk, or null when they are outside of the data
+    private static (long Start, long End)? GetRange(ColumnMetadata metadata, long dataLength)
+    {
+        // The dictionary page, when there is one, is before the data pages: some writers set its offset to 0 when there is none
+        var start = metadata.DictionaryPageOffset is { } dictionaryOffset && dictionaryOffset > 0 && dictionaryOffset < metadata.DataPageOffset ? dictionaryOffset : metadata.DataPageOffset;
+        if (start < Magic.Length || metadata.TotalCompressedSize <= 0 || metadata.TotalCompressedSize > dataLength - start)
+            return null;
+
+        return (start, start + metadata.TotalCompressedSize);
+    }
+
+    // A small file whose column chunks are all the same bytes would be decompressed as many times as the footer has chunks.
+    // The chunks outside of the data are reported when their column is read.
+    private static void CheckOverlaps(RowGroup[] rowGroups, long dataLength)
+    {
+        var ranges = new List<(long Start, long End)>();
+        foreach (var rowGroup in rowGroups)
+        {
+            // A row group without rows is not read
+            if (rowGroup.NumRows is 0)
+                continue;
+
+            foreach (var chunk in rowGroup.Columns)
+            {
+                if (!chunk.IsExternal && chunk.Metadata is { } metadata && GetRange(metadata, dataLength) is { } range)
+                {
+                    ranges.Add(range);
+                }
+            }
+        }
+
+        ranges.Sort();
+        for (var i = 1; i < ranges.Count; i++)
+        {
+            if (ranges[i].Start < ranges[i - 1].End)
+                throw new FormatException("Two column chunks of the Parquet file overlap.");
+        }
     }
 
     // Walks the schema, flattened depth-first, to find the leaves: an optional field adds a definition level, and a

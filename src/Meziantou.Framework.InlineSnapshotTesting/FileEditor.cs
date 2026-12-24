@@ -14,61 +14,9 @@ internal static class FileEditor
     // A merge tool can keep the lock of another process while the user resolves the merge.
     private static readonly TimeSpan InterProcessLockTimeout = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan StaleTemporaryFileAge = TimeSpan.FromDays(1);
-    private static readonly FullPath TemporaryDirectoryRoot = FullPath.GetTempPath() / "Meziantou.Framework.InlineSnapshotTesting";
     private static int s_staleTemporaryFilesDeleted;
 
-    private static readonly ConcurrentDictionary<FullPath, Lock> FileLocks = new();
-    private static readonly ConcurrentDictionary<FullPath, FullPath> TempFiles = new();
-
-    // Concurrent because the lock above is per file: two threads updating snapshots in two different files
-    // hold two different locks and would otherwise mutate this collection at the same time.
-    // The List<FileEdit> of a given file is only ever touched under that file's lock, so it stays a plain list.
-    private static readonly ConcurrentDictionary<FullPath, List<FileEdit>> Changes = new();
-
-    private static int GetActualLine(FullPath fullPath, int startLine)
-    {
-        if (Changes.TryGetValue(fullPath, out var edits))
-        {
-            var diff = 0;
-            foreach (var edit in edits)
-            {
-                if (edit.StartLine < startLine)
-                {
-                    diff += edit.AfterLineSpan - edit.BeforeLineSpan;
-                }
-            }
-
-            return startLine + diff;
-        }
-
-        return startLine;
-    }
-
-    private static SourceText GetSourceText(InlineSnapshotSettings settings, FullPath tempPath)
-    {
-        using var fs = File.OpenRead(tempPath);
-        using var stream = fs.CanSeek ? fs : CopyToMemoryStream(fs);
-        return SourceText.From(stream, settings.FileEncoding);
-
-        static Stream CopyToMemoryStream(Stream stream)
-        {
-            var ms = new MemoryStream();
-            try
-            {
-                stream.CopyTo(ms);
-
-                // The copy, not the source: this branch only runs for a source that cannot seek, and SourceText.From
-                // reads the returned stream from its current position, which CopyTo leaves at the end.
-                ms.Seek(0, SeekOrigin.Begin);
-                return ms;
-            }
-            catch
-            {
-                ms.Dispose();
-                throw;
-            }
-        }
-    }
+    private static readonly ConcurrentDictionary<FullPath, SourceFile> SourceFiles = new();
 
     public static void UpdateFile(CallerContext context, InlineSnapshotSettings settings, string? existingValue, string? newValue, CancellationToken cancellationToken = default)
     {
@@ -82,143 +30,177 @@ internal static class FileEditor
                 """);
         }
 
-        var lockObject = FileLocks.GetOrAdd(context.FilePath, _ => new());
-        lock (lockObject)
+        try
+        {
+            UpdateFileCore(context, settings, existingValue, newValue, cancellationToken);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new InlineSnapshotException($"Cannot update the snapshot of the call to '{context.MethodName}' at {context.FilePath}:line {context.LineNumber}: {ex.Message}", ex);
+        }
+    }
+
+    private static void UpdateFileCore(CallerContext context, InlineSnapshotSettings settings, string? existingValue, string? newValue, CancellationToken cancellationToken)
+    {
+        var sourceFile = SourceFiles.GetOrAdd(context.FilePath, _ => new());
+        lock (sourceFile.Lock)
         {
             // The lock above only covers this process, while the test processes of the other target frameworks run
             // the same tests at the same time and edit the same files.
-            using var interProcessLock = AcquireInterProcessLock(context.FilePath);
+            var temporaryDirectory = GetTemporaryDirectory();
+            using var interProcessLock = AcquireInterProcessLock(temporaryDirectory, context.FilePath);
+            var history = sourceFile.History;
+            history.Load(interProcessLock, File.GetLastWriteTimeUtc(interProcessLock.Name));
 
-            var tempPath = TempFiles.GetOrAdd(context.FilePath, CreateTemporaryFilePath);
-            var preprocessorSymbols = context.GetCompilationDefines();
-
-            // Find node to update
-            var options = new CSharpParseOptions(preprocessorSymbols: preprocessorSymbols);
+            var tempPath = sourceFile.TemporaryPath ??= CreateTemporaryFilePath(temporaryDirectory, context.FilePath);
             var reuseTemporaryFile = settings.SnapshotUpdateStrategy.ReuseTemporaryFile;
             var filePath = reuseTemporaryFile && File.Exists(tempPath) ? tempPath : context.FilePath;
-            var sourceText = GetSourceText(settings, filePath);
-            var tree = CSharpSyntaxTree.ParseText(sourceText, options, filePath, cancellationToken);
-            var root = tree.GetRoot(cancellationToken);
+            var content = SourceFileContent.Create(context.FilePath, File.ReadAllBytes(filePath), settings.FileEncoding);
 
-            var (invocationExpression, argumentExpression, isUpToDate) = FindInvocationToUpdate(context, sourceText, root, existingValue, newValue);
-
-            // The call was compiled with the previous snapshot, but the file already holds the new one. Another test
-            // process, such as the one of another target framework, or a previous execution of the same call in a loop
-            // or a theory already updated it.
-            if (isUpToDate)
+            var edit = CreateEdit(context, settings, content, history.GetLineMap(context.GetCompiledFileHash(), content.Hash), existingValue, newValue, cancellationToken);
+            if (edit is null)
                 return;
-
-            // Update node
-            var indentation = settings.Indentation ?? DetectIndentation(sourceText);
-            var eol = settings.EndOfLine ?? DetectEndOfLine(sourceText);
-            var startPosition = GetStartPosition(invocationExpression);
-
-            LiteralExpressionSyntax newArgumentExpression;
-            if (newValue is null)
-            {
-                newArgumentExpression = SyntaxFactory.LiteralExpression(SyntaxKind.NullLiteralExpression);
-            }
-            else
-            {
-                var formattedValue = CSharpStringLiteral.Create(newValue, context.FilterFormats(settings.AllowedStringFormats), indentation, startPosition, eol, settings.SnapshotComparer);
-                newArgumentExpression = SyntaxFactory.LiteralExpression(SyntaxKind.StringLiteralExpression, SyntaxFactory.Literal(formattedValue, newValue));
-            }
-
-            SyntaxNode oldNode;
-            SyntaxNode newNode;
-            if (argumentExpression is not null)
-            {
-                oldNode = argumentExpression;
-                newNode = newArgumentExpression
-                        .WithLeadingTrivia(argumentExpression.GetLeadingTrivia())
-                        .WithTrailingTrivia(argumentExpression.GetTrailingTrivia());
-            }
-            else
-            {
-                oldNode = invocationExpression;
-                newNode = invocationExpression.AddArgumentListArguments(CreateArgument(context, invocationExpression, newArgumentExpression));
-            }
-
-            // Reformatting a snapshot that is already written the preferred way changes nothing. Rewriting the file would
-            // still trigger a rebuild and the file watchers, and a merge tool strategy would open a diff with no difference.
-            var newNodeText = newNode.ToFullString();
-            if (oldNode.ToFullString() == newNodeText)
-                return;
-
-            var newRoot = root.ReplaceNode(oldNode, newNode);
-
-            if (reuseTemporaryFile)
-            {
-                AddFileEdit(context, oldNode, newNode);
-            }
 
             // Save the file
             // Create a temp file, show diff if needed, Move or let the tool update the file
-            var encoding = settings.FileEncoding ?? sourceText.Encoding ?? Encoding.UTF8;
+            var newText = content.Text.WithChanges(edit.Value);
+            var newContent = content.Encode(context.FilePath, newText.ToString());
 
-            tempPath.CreateParentDirectory();
+            TemporaryPaths.CreateDirectory(tempPath.Parent.Parent);
+            TemporaryPaths.CreateDirectory(tempPath.Parent);
             var tempFileInfo = new FileInfo(tempPath);
             if (tempFileInfo.Exists)
             {
                 tempFileInfo.TrySetReadOnly(false);
             }
 
-            // The tree holds the text it was parsed from, so the new text is the old one with the node replaced. Building it
-            // from the new tree would visit every token of the file.
-            var newSourceText = sourceText.WithChanges(new TextChange(oldNode.FullSpan, newNodeText));
-            using (var outputStream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
-            using (var textWriter = new StreamWriter(outputStream, encoding))
-            {
-                newSourceText.Write(textWriter, cancellationToken);
-            }
+            File.WriteAllBytes(tempPath, newContent);
 
             // The attributes were read before the file was written, when it may not have existed. Adding the read-only flag
             // to those would also set Hidden, System and the other flags, and Windows then refuses to overwrite the file.
             tempFileInfo.Refresh();
             tempFileInfo.TrySetReadOnly(true);
 
+            // The versions of the file are identified by their content, so this edit is only taken into account when the file
+            // holds it: the user may reject it, and the strategy may discard the temporary file.
+            var newHash = SourceFileContent.ComputeHash(newContent);
+            history.Add(interProcessLock, content.Hash, newHash, SourceFileEdit.Create(content.Text, newText, edit.Value.Span, edit.Value.NewText ?? ""));
+
             settings.SnapshotUpdateStrategy.UpdateFile(settings, context.FilePath, tempPath);
-
             if (reuseTemporaryFile)
-            {
-                // The strategy discarded the temporary file (for instance, because no merge tool could be started), so
-                // the next update reads the source file again, which contains none of the edits tracked so far.
-                if (!File.Exists(tempPath))
-                {
-                    Changes.TryRemove(context.FilePath, out _);
-                }
-
                 return;
-            }
 
-            // Track the changes
-            // note: Diff tools allow partial merge or custom edits => we need to reload the document to find the new expression
-            // The file usually holds what was written: the overwrite strategies copy it, and a merge tool may keep the whole
-            // change. Parsing it again would then build the tree that was written, which costs as much as the first parse.
-            var mergedSourceText = GetSourceText(settings, filePath);
-            var mergedRoot = mergedSourceText.ContentEquals(newSourceText)
-                ? newRoot
-                : CSharpSyntaxTree.ParseText(mergedSourceText, options, filePath, cancellationToken).GetRoot(cancellationToken);
+            // Diff tools allow partial merge or custom edits. Track these changes too, to locate the next snapshots.
+            AddMergeEdit(context, settings, history, interProcessLock, content.Hash, newHash, newText);
+        }
+    }
 
-            // Only the argument list is edited, so the updated call still has its argument list where it was. Looking for
-            // the largest call around that position instead would find the enclosing call when the snapshot is validated
-            // inside a lambda, and record a line shift that is much too large.
-            var argumentListStart = invocationExpression.ArgumentList.SpanStart;
-            var mergedInvocation = mergedRoot.DescendantNodes(new TextSpan(argumentListStart, 1))
-                .OfType<InvocationExpressionSyntax>()
-                .FirstOrDefault(invocation => invocation.ArgumentList.SpanStart == argumentListStart && IsInvocationOf(invocation, context.MethodName));
-
-            if (mergedInvocation is null)
-            {
-                // The merge changed the file in a way that cannot be tracked. The line of the next snapshots cannot be
-                // predicted anymore, so they are searched in the member containing the call.
-                Changes.TryRemove(context.FilePath, out _);
+    private static void AddMergeEdit(CallerContext context, InlineSnapshotSettings settings, SourceFileHistory history, FileStream interProcessLock, string oldHash, string newHash, SourceText newText)
+    {
+        SourceFileContent mergedContent;
+        try
+        {
+            var bytes = File.ReadAllBytes(context.FilePath);
+            if (SourceFileContent.ComputeHash(bytes) is var hash && (hash == oldHash || hash == newHash))
                 return;
-            }
 
-            // The positions in the merged tree are the positions in the merged text. Asking the tree built by ReplaceNode for
-            // them would build its text again, visiting every token of the file.
-            AddFileEdit(context, sourceText.Lines.GetLinePositionSpan(invocationExpression.Span), mergedSourceText.Lines.GetLinePositionSpan(mergedInvocation.Span));
+            mergedContent = SourceFileContent.Create(context.FilePath, bytes, settings.FileEncoding);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InlineSnapshotException)
+        {
+            // The snapshot is updated. The next ones are searched in the member containing the call.
+            return;
+        }
+
+        history.Add(interProcessLock, newHash, mergedContent.Hash, SourceFileEdit.Create(newText, mergedContent.Text, new TextSpan(0, newText.Length), mergedContent.Text.ToString()));
+    }
+
+    /// <summary>Returns the change that writes the snapshot in the source file, or <see langword="null"/> when there is nothing to change.</summary>
+    internal static TextChange? CreateEdit(CallerContext context, InlineSnapshotSettings settings, SourceFileContent content, SourceFileLineMap lineMap, string? existingValue, string? newValue, CancellationToken cancellationToken = default)
+    {
+        var sourceText = content.Text;
+        var options = new CSharpParseOptions(preprocessorSymbols: context.GetCompilationDefines());
+        var root = CSharpSyntaxTree.ParseText(sourceText, options, context.FilePath, cancellationToken).GetRoot(cancellationToken);
+
+        var (invocationExpression, argumentExpression, isUpToDate) = FindInvocationToUpdate(context, settings.SnapshotComparer, sourceText, lineMap, root, existingValue, newValue);
+
+        // The call was compiled with the previous snapshot, but the file already holds the new one. Another test
+        // process, such as the one of another target framework, or a previous execution of the same call in a loop
+        // or a theory already updated it.
+        if (isUpToDate)
+            return null;
+
+        // Update node
+        var indentation = settings.Indentation ?? DetectIndentation(root);
+        var eol = settings.EndOfLine ?? DetectEndOfLine(sourceText);
+        var startPosition = GetStartPosition(invocationExpression);
+
+        LiteralExpressionSyntax newArgumentExpression;
+        if (newValue is null)
+        {
+            newArgumentExpression = SyntaxFactory.LiteralExpression(SyntaxKind.NullLiteralExpression);
+        }
+        else
+        {
+            var formattedValue = CSharpStringLiteral.Create(newValue, context.FilterFormats(settings.AllowedStringFormats), indentation, startPosition, eol, settings.SnapshotComparer);
+            newArgumentExpression = SyntaxFactory.LiteralExpression(SyntaxKind.StringLiteralExpression, SyntaxFactory.Literal(formattedValue, newValue));
+        }
+
+        SyntaxNode oldNode;
+        SyntaxNode newNode;
+        if (argumentExpression is not null)
+        {
+            oldNode = argumentExpression;
+            newNode = newArgumentExpression
+                    .WithLeadingTrivia(argumentExpression.GetLeadingTrivia())
+                    .WithTrailingTrivia(argumentExpression.GetTrailingTrivia());
+        }
+        else
+        {
+            oldNode = invocationExpression;
+            newNode = invocationExpression.AddArgumentListArguments(CreateArgument(context, invocationExpression, newArgumentExpression));
+        }
+
+        // Reformatting a snapshot that is already written the preferred way changes nothing. Rewriting the file would
+        // still trigger a rebuild and the file watchers, and a merge tool strategy would open a diff with no difference.
+        var newNodeText = newNode.ToFullString();
+        if (oldNode.ToFullString() == newNodeText)
+            return null;
+
+        return new TextChange(oldNode.FullSpan, newNodeText);
+    }
+
+    /// <summary>
+    /// Returns the directory of the lock files and of the temporary copies of the source files. All the test processes of a
+    /// user share it, and no other user can access it.
+    /// </summary>
+    private static FullPath GetTemporaryDirectory()
+    {
+        // Windows and macOS have a temporary folder per user, while all the users of a Linux machine share /tmp
+        var name = "Meziantou.Framework.InlineSnapshotTesting";
+        if (!OperatingSystem.IsWindows())
+        {
+            name += string.Create(CultureInfo.InvariantCulture, $"-{TemporaryPaths.GetCurrentUserId()}");
+        }
+
+        var path = FullPath.GetTempPath() / name;
+        EnsureTemporaryDirectory(path);
+        return path;
+    }
+
+    /// <summary>Creates the directory, or checks that only the current user can change its content.</summary>
+    internal static void EnsureTemporaryDirectory(FullPath path)
+    {
+        try
+        {
+            TemporaryPaths.EnsureRootDirectory(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new InlineSnapshotException($"""
+                Cannot use the temporary folder '{path}', which holds the copies of the source files to update: it cannot be created, or it is not a folder that only the current user can access.
+                Delete it, or set the temporary folder of the process to a folder of the current user, for instance with the TMPDIR environment variable.
+                """, ex);
         }
     }
 
@@ -226,9 +208,9 @@ internal static class FileEditor
     /// Returns a path in a directory of its own, so the temporary file keeps the name of the source file, which is what a
     /// merge tool shows. The files a merge tool strategy leaves behind are deleted once they are old enough.
     /// </summary>
-    private static FullPath CreateTemporaryFilePath(FullPath sourceFilePath)
+    private static FullPath CreateTemporaryFilePath(FullPath temporaryDirectory, FullPath sourceFilePath)
     {
-        var root = TemporaryDirectoryRoot / "files";
+        var root = temporaryDirectory / "files";
         if (Interlocked.Exchange(ref s_staleTemporaryFilesDeleted, 1) == 0)
         {
             DeleteStaleTemporaryFiles(root);
@@ -282,11 +264,10 @@ internal static class FileEditor
         }
     }
 
-    private static FileStream AcquireInterProcessLock(FullPath filePath)
+    private static FileStream AcquireInterProcessLock(FullPath temporaryDirectory, FullPath filePath)
     {
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(filePath.Value)));
-        var lockPath = TemporaryDirectoryRoot / (hash + ".lock");
-        lockPath.CreateParentDirectory();
+        var lockPath = temporaryDirectory / (hash + ".lock");
 
         // The lock file is never deleted: deleting it while another process waits for it would let that process lock a
         // new file while a third one still holds the deleted one.
@@ -295,9 +276,10 @@ internal static class FileEditor
         {
             try
             {
-                return new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                // The file also holds the edits of the source file, which must be written before the lock is released
+                return new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, bufferSize: 0);
             }
-            catch (IOException ex)
+            catch (IOException ex) when (ex is not DirectoryNotFoundException)
             {
                 if (stopwatch.Elapsed >= InterProcessLockTimeout)
                 {
@@ -313,85 +295,164 @@ internal static class FileEditor
         }
     }
 
-    private static void AddFileEdit(CallerContext context, SyntaxNode oldNode, SyntaxNode newNode)
-    {
-        AddFileEdit(context, oldNode.GetLocation().GetLineSpan().Span, newNode.GetLocation().GetLineSpan().Span);
-    }
-
-    private static void AddFileEdit(CallerContext context, LinePositionSpan oldSpan, LinePositionSpan newSpan)
-    {
-        var fileEdit = new FileEdit(
-            context.LineNumber,
-            oldSpan.End.Line - oldSpan.Start.Line,
-            newSpan.End.Line - newSpan.Start.Line);
-        var fileEdits = Changes.GetOrAdd(context.FilePath, _ => []);
-
-        fileEdits.Add(fileEdit);
-    }
-
     /// <summary>Finds the call to update, and reports whether its snapshot already holds <paramref name="newValue"/>.</summary>
-    private static (InvocationExpressionSyntax Invocation, ExpressionSyntax? Argument, bool IsUpToDate) FindInvocationToUpdate(CallerContext context, SourceText sourceText, SyntaxNode root, string? existingValue, string? newValue)
+    private static (InvocationExpressionSyntax Invocation, ExpressionSyntax? Argument, bool IsUpToDate) FindInvocationToUpdate(CallerContext context, SnapshotComparer comparer, SourceText sourceText, SourceFileLineMap lineMap, SyntaxNode root, string? existingValue, string? newValue)
     {
         // The line comes from the build, while the file may have been edited since. The line may now hold a call of
         // another member with the same snapshot, so only the calls of the member that made the call are candidates.
         var (invocations, callerMembers) = FindInvocationsAndCallerMembers(context, root);
+        var candidates = FindInvocationsOnLine(context, lineMap, sourceText, root, invocations, callerMembers);
 
+        var result = lineMap.Accuracy is SourceFileLineMapAccuracy.Unknown
+            ? FindInvocationInMember(context, comparer, invocations, callerMembers, candidates, existingValue, newValue)
+            : FindInvocationOnLine(context, comparer, lineMap, invocations, callerMembers, candidates, existingValue, newValue);
+
+        return result ?? throw CreateInvocationNotFoundException(context, lineMap, candidates, existingValue);
+    }
+
+    /// <summary>Returns the calls that are on the line of the compiled call, in the current version of the file.</summary>
+    private static List<InvocationExpressionSyntax> FindInvocationsOnLine(CallerContext context, SourceFileLineMap lineMap, SourceText sourceText, SyntaxNode root, List<InvocationExpressionSyntax> invocations, HashSet<SyntaxNode>? callerMembers)
+    {
         // [CallerLineNumber] reports the line of the method name, which is not the first line of a multi-line call
-        var lineIndex = GetActualLine(context.FilePath, context.LineNumber) - 1;
-        List<InvocationExpressionSyntax> candidates = [];
-        if (lineIndex >= 0 && lineIndex < sourceText.Lines.Count)
+        if (lineMap.MapLine(context.LineNumber - 1) is not { } lines)
+            return [];
+
+        var invocationsOnLine = invocations.FindAll(invocation =>
         {
-            candidates.AddRange(invocations.Where(invocation =>
-                sourceText.Lines.GetLineFromPosition(GetMethodNameToken(invocation).SpanStart).LineNumber == lineIndex &&
-                IsLineCandidate(callerMembers, invocation)));
+            var line = sourceText.Lines.GetLineFromPosition(GetMethodNameToken(invocation).SpanStart).LineNumber;
+            return line >= lines.First && line <= lines.Last;
+        });
+
+        var candidates = invocationsOnLine.FindAll(invocation => IsLineCandidate(callerMembers, invocation));
+
+        // Nothing moved the call, so it is on the line even if its member cannot be matched from the syntax
+        if (candidates.Count == 0 && lineMap.Accuracy is SourceFileLineMapAccuracy.Exact)
+        {
+            candidates = invocationsOnLine;
         }
 
-        // Several calls on the same line: keep the ones in the statement the PDB attributes the call to
-        if (candidates.Count > 1 && TryGetSequencePointNode(context, sourceText, root) is { } sequencePointNode)
+        // Several calls on the same line: keep the ones in the statement the PDB attributes the call to. A lambda of this
+        // statement has its own statements.
+        if (candidates.Count > 1 && TryGetSequencePointNode(context, lineMap, sourceText, root) is { } sequencePointNode)
         {
-            var inStatement = candidates.Where(candidate => sequencePointNode.Span.Contains(candidate.Span)).ToList();
+            var inStatement = candidates.FindAll(candidate =>
+                sequencePointNode.Span.Contains(candidate.Span) &&
+                !candidate.AncestorsAndSelf().TakeWhile(ancestor => ancestor != sequencePointNode).Any(ancestor => ancestor is AnonymousFunctionExpressionSyntax));
             if (inStatement.Count > 0)
             {
                 candidates = inStatement;
             }
         }
 
-        if (TryFindUniqueMatch(context, candidates, existingValue, out var match, out var firstActualValue))
+        return candidates;
+    }
+
+    /// <summary>Finds the call when the edits of the file are known, so that the call is on the line it was compiled on, moved by these edits.</summary>
+    private static (InvocationExpressionSyntax Invocation, ExpressionSyntax? Argument, bool IsUpToDate)? FindInvocationOnLine(CallerContext context, SnapshotComparer comparer, SourceFileLineMap lineMap, List<InvocationExpressionSyntax> invocations, HashSet<SyntaxNode>? callerMembers, List<InvocationExpressionSyntax> candidates, string? existingValue, string? newValue)
+    {
+        var isExact = lineMap.Accuracy is SourceFileLineMapAccuracy.Exact;
+        if (TryFindUniqueMatch(context, candidates, existingValue, out var match))
         {
-            EnsureCallerMemberIsUnambiguous(context, callerMembers, invocations, match.Invocation, existingValue);
+            if (!isExact)
+            {
+                EnsureCallerMemberIsUnambiguous(context, callerMembers, invocations, match.Invocation, existingValue);
+            }
+
             return (match.Invocation, match.Argument, IsUpToDate: false);
         }
 
         // The snapshot on the expected line already holds the new value. It is checked before searching the member for
         // the previous value, which could belong to another call that still has to be updated.
-        if (TryFindUniqueMatch(context, candidates, newValue, out match, out _))
+        if (TryFindFirstMatch(context, candidates, newValue, comparer, out match))
         {
-            EnsureCallerMemberIsUnambiguous(context, callerMembers, invocations, match.Invocation, newValue);
+            if (!isExact)
+            {
+                EnsureCallerMemberIsUnambiguous(context, callerMembers, invocations, match.Invocation, newValue);
+            }
+
             return (match.Invocation, match.Argument, IsUpToDate: true);
         }
 
+        // This is the call to update, but its snapshot cannot be replaced. Another call of the member with the same snapshot
+        // is not the one that failed.
+        if (candidates.Count > 0 && (isExact || candidates.TrueForAll(candidate => GetNonLiteralSnapshot(context, candidate) is not null)))
+            return null;
+
         // The call is not where it is expected. The file may have been edited since the build, by the user, by another
         // test process, or by a merge tool. Search the whole member for a unique call whose snapshot is the expected one.
-        var memberInvocations = invocations.Where(invocation => !candidates.Contains(invocation) && IsInCallerMember(callerMembers, invocation)).ToList();
-        if (TryFindUniqueMatch(context, memberInvocations, existingValue, out match, out _))
+        var memberInvocations = invocations.FindAll(invocation => !candidates.Contains(invocation) && IsInCallerMember(callerMembers, invocation));
+        if (TryFindUniqueMatch(context, memberInvocations, existingValue, out match))
             return (match.Invocation, match.Argument, IsUpToDate: false);
 
-        if (TryFindUniqueMatch(context, memberInvocations, newValue, out match, out _))
+        if (TryFindFirstMatch(context, memberInvocations, newValue, comparer, out match))
             return (match.Invocation, match.Argument, IsUpToDate: true);
 
-        if (candidates.Count > 0)
+        return null;
+    }
+
+    /// <summary>
+    /// Finds the call when the file changed in an unknown way since the build. The call on the recorded line may be another
+    /// one that has the same snapshot, so the calls of the member are candidates whatever their line. The user may also have
+    /// moved the calls, so their order does not tell them apart.
+    /// </summary>
+    private static (InvocationExpressionSyntax Invocation, ExpressionSyntax? Argument, bool IsUpToDate)? FindInvocationInMember(CallerContext context, SnapshotComparer comparer, List<InvocationExpressionSyntax> invocations, HashSet<SyntaxNode>? callerMembers, List<InvocationExpressionSyntax> lineCandidates, string? existingValue, string? newValue)
+    {
+        // The snapshot is only written in another format, so it does not matter if the call is another one
+        var isSameSnapshot = existingValue == newValue || comparer.AreEqual(comparer.NormalizeValue(newValue), comparer.NormalizeValue(existingValue));
+        if (isSameSnapshot && lineCandidates.Count == 1 && TryFindUniqueMatch(context, lineCandidates, existingValue, out var match))
+            return (match.Invocation, match.Argument, IsUpToDate: false);
+
+        var members = invocations.FindAll(invocation => IsLineCandidate(callerMembers, invocation));
+        var existingMatches = FindMatches(context, members, existingValue);
+        var newMatches = isSameSnapshot ? [] : FindMatches(context, members, newValue, comparer);
+        if (existingMatches.Count == 0 && newMatches.Count == 0)
+            return null;
+
+        // The value of an expression, such as a constant, is unknown, so a call that has one may also be the one that failed
+        if (!members.Exists(member => GetNonLiteralSnapshot(context, member) is not null))
         {
-            throw new InlineSnapshotException($"""
-                Cannot update the snapshot of the call to '{context.MethodName}' at {context.FilePath}:line {context.LineNumber}: the snapshot in the source file is not the one the test ran with.
-                  - Snapshot the test ran with: <{existingValue}>
-                  - Snapshot in the source file: <{firstActualValue}>
+            // None of the calls has the previous value: whichever is the call, there is nothing to update
+            if (existingMatches.Count == 0)
+                return (newMatches[0].Invocation, newMatches[0].Argument, IsUpToDate: true);
+
+            if (existingMatches.Count == 1 && newMatches.Count == 0)
+                return (existingMatches[0].Invocation, existingMatches[0].Argument, IsUpToDate: false);
+        }
+
+        throw new InlineSnapshotException($"""
+            Cannot tell which call to '{context.MethodName}' to update in {context.FilePath}: the file changed since the project was built, and several calls may be the one of line {context.LineNumber}, whose snapshot is <{existingValue}>.
+            Rebuild the project and run the test again.
+            """);
+    }
+
+    private static InlineSnapshotException CreateInvocationNotFoundException(CallerContext context, SourceFileLineMap lineMap, List<InvocationExpressionSyntax> candidates, string? existingValue)
+    {
+        if (candidates.Count == 0)
+        {
+            return new InlineSnapshotException($"""
+                Cannot find the call to '{context.MethodName}' at {context.FilePath}:line {context.LineNumber} whose snapshot is <{existingValue}>.
                 The source file was probably modified after the project was built. Rebuild the project and run the test again.
                 """);
         }
 
-        throw new InlineSnapshotException($"""
-            Cannot find the call to '{context.MethodName}' at {context.FilePath}:line {context.LineNumber} whose snapshot is <{existingValue}>.
-            The source file was probably modified after the project was built. Rebuild the project and run the test again.
+        if (GetNonLiteralSnapshot(context, candidates[0]) is { } expression)
+        {
+            return new InlineSnapshotException($"""
+                Cannot update the snapshot of the call to '{context.MethodName}' at {context.FilePath}:line {context.LineNumber}: the snapshot is the expression '{expression}', and only a string literal or null can be updated.
+                Write the snapshot as a string literal in the call, or update the expression yourself.
+                If the call is in a helper method that receives the snapshot, decorate the method with [{nameof(InlineSnapshotAssertionAttribute)}] and forward the caller information to update the call to the helper.
+                """);
+        }
+
+        TryMatchArgument(context, candidates[0], existingValue, out _, out var actualValue);
+        var reason = lineMap.Accuracy is SourceFileLineMapAccuracy.Exact
+            ? "Another execution of the call, such as the one of another target framework or another iteration of a loop, already updated it with a different value. The value must be the same for all the executions of the call."
+            : "The source file was probably modified after the project was built. Rebuild the project and run the test again.";
+        return new InlineSnapshotException($"""
+            Cannot update the snapshot of the call to '{context.MethodName}' at {context.FilePath}:line {context.LineNumber}: the snapshot in the source file is not the one the test ran with.
+              - Snapshot the test ran with: <{existingValue}>
+              - Snapshot in the source file: <{actualValue}>
+            {reason}
             """);
     }
 
@@ -456,48 +517,57 @@ internal static class FileEditor
         }
     }
 
-    /// <param name="firstActualValue">The value of the snapshot of the first invocation, when none of them matches.</param>
-    private static bool TryFindUniqueMatch(CallerContext context, IEnumerable<InvocationExpressionSyntax> invocations, string? value, out (InvocationExpressionSyntax Invocation, ExpressionSyntax? Argument) match, out string? firstActualValue)
+    /// <param name="comparer">
+    /// The comparer to compare the snapshots with, or <see langword="null"/> to compare them exactly. The value that was compiled
+    /// is the one of the file, while the literal that was written for a new value may have other line endings.
+    /// </param>
+    private static List<(InvocationExpressionSyntax Invocation, ExpressionSyntax? Argument)> FindMatches(CallerContext context, List<InvocationExpressionSyntax> invocations, string? value, SnapshotComparer? comparer = null)
     {
-        match = default;
-        firstActualValue = null;
-        var found = false;
+        var result = new List<(InvocationExpressionSyntax Invocation, ExpressionSyntax? Argument)>();
         foreach (var invocation in invocations)
         {
-            if (TryMatchArgument(context, invocation, value, out var argument, out var actualValue))
+            if (TryMatchArgument(context, invocation, value, out var argument, out _, comparer))
             {
-                if (found)
-                {
-                    throw new InlineSnapshotException($"""
-                        Cannot tell which call to '{context.MethodName}' to update in {context.FilePath}: several calls near line {context.LineNumber} have the snapshot <{value}>.
-                        Write each call on its own line. If the source file was modified after the project was built, rebuild the project and run the test again.
-                        """);
-                }
-
-                match = (invocation, argument);
-                found = true;
-            }
-            else if (!found)
-            {
-                firstActualValue ??= actualValue;
+                result.Add((invocation, argument));
             }
         }
 
-        return found;
+        return result;
+    }
+
+    private static bool TryFindFirstMatch(CallerContext context, List<InvocationExpressionSyntax> invocations, string? value, SnapshotComparer comparer, out (InvocationExpressionSyntax Invocation, ExpressionSyntax? Argument) match)
+    {
+        var matches = FindMatches(context, invocations, value, comparer);
+        match = matches.Count > 0 ? matches[0] : default;
+        return matches.Count > 0;
+    }
+
+    private static bool TryFindUniqueMatch(CallerContext context, List<InvocationExpressionSyntax> invocations, string? value, out (InvocationExpressionSyntax Invocation, ExpressionSyntax? Argument) match)
+    {
+        var matches = FindMatches(context, invocations, value);
+        if (matches.Count > 1)
+        {
+            throw new InlineSnapshotException($"""
+                Cannot tell which call to '{context.MethodName}' to update in {context.FilePath}: several calls near line {context.LineNumber} have the snapshot <{value}>.
+                Write each call on its own line. If the source file was modified after the project was built, rebuild the project and run the test again.
+                """);
+        }
+
+        match = matches.Count > 0 ? matches[0] : default;
+        return matches.Count > 0;
     }
 
     /// <summary>Returns the outermost node starting where the PDB sequence point of the call starts, typically the statement.</summary>
-    private static SyntaxNode? TryGetSequencePointNode(CallerContext context, SourceText sourceText, SyntaxNode root)
+    private static SyntaxNode? TryGetSequencePointNode(CallerContext context, SourceFileLineMap lineMap, SourceText sourceText, SyntaxNode root)
     {
         if (context.SequencePointLineNumber <= 0 || context.SequencePointColumnNumber <= 0)
             return null;
 
-        var lineIndex = GetActualLine(context.FilePath, context.SequencePointLineNumber) - 1;
-        if (lineIndex < 0 || lineIndex >= sourceText.Lines.Count)
+        if (lineMap.MapPosition(new LinePosition(context.SequencePointLineNumber - 1, context.SequencePointColumnNumber - 1)) is not { } linePosition || linePosition.Line >= sourceText.Lines.Count)
             return null;
 
-        var line = sourceText.Lines[lineIndex];
-        var position = line.Start + context.SequencePointColumnNumber - 1;
+        var line = sourceText.Lines[linePosition.Line];
+        var position = line.Start + linePosition.Character;
         if (position >= line.End)
             return null;
 
@@ -715,7 +785,7 @@ internal static class FileEditor
 
     /// <summary>Finds the argument holding the snapshot and reports whether it matches the value the method received.</summary>
     /// <param name="argumentExpression">The argument holding the snapshot, or <see langword="null"/> when the argument is omitted.</param>
-    private static bool TryMatchArgument(CallerContext context, InvocationExpressionSyntax invocation, string? existingValue, out ExpressionSyntax? argumentExpression, out string? actualValue)
+    private static bool TryMatchArgument(CallerContext context, InvocationExpressionSyntax invocation, string? existingValue, out ExpressionSyntax? argumentExpression, out string? actualValue, SnapshotComparer? comparer = null)
     {
         var arguments = invocation.ArgumentList.Arguments;
         foreach (var argument in arguments)
@@ -723,7 +793,7 @@ internal static class FileEditor
             if (argument.NameColon is { Name.Identifier.ValueText: var name } && name == context.ParameterName)
             {
                 argumentExpression = argument.Expression;
-                return ExpressionSyntaxMatchesValue(argument.Expression, existingValue, out actualValue);
+                return ExpressionSyntaxMatchesValue(argument.Expression, existingValue, comparer, out actualValue);
             }
         }
 
@@ -735,7 +805,7 @@ internal static class FileEditor
         {
             if (index < arguments.Count && arguments[index].NameColon is null)
             {
-                if (ExpressionSyntaxMatchesValue(arguments[index].Expression, existingValue, out var value))
+                if (ExpressionSyntaxMatchesValue(arguments[index].Expression, existingValue, comparer, out var value))
                 {
                     // Updating the wrong one would change the input of the test instead of its snapshot
                     if (found)
@@ -792,20 +862,42 @@ internal static class FileEditor
         return lineText.Length - lineText.AsSpan().TrimStart().Length;
     }
 
-    private static bool ExpressionSyntaxMatchesValue(ExpressionSyntax? expression, string? value, out string? actualValue)
+    /// <summary>Returns the expression holding the snapshot when it is not a literal, which is the only expression that can be updated.</summary>
+    private static ExpressionSyntax? GetNonLiteralSnapshot(CallerContext context, InvocationExpressionSyntax invocation)
+    {
+        var arguments = invocation.ArgumentList.Arguments;
+        if (arguments.FirstOrDefault(argument => argument.NameColon?.Name.Identifier.ValueText == context.ParameterName) is { } namedArgument)
+            return IsLiteral(namedArgument.Expression) ? null : namedArgument.Expression;
+
+        // Several arguments may hold the snapshot when the receiver is unknown. One of the others may be the input of the test.
+        ExpressionSyntax? result = null;
+        foreach (var index in GetArgumentIndexes(context, invocation))
+        {
+            if (index >= arguments.Count || arguments[index].NameColon is not null || IsLiteral(arguments[index].Expression))
+                return null;
+
+            result ??= arguments[index].Expression;
+        }
+
+        return result;
+
+        static bool IsLiteral(ExpressionSyntax expression) => expression.IsKind(SyntaxKind.NullLiteralExpression) || expression.IsKind(SyntaxKind.StringLiteralExpression);
+    }
+
+    private static bool ExpressionSyntaxMatchesValue(ExpressionSyntax? expression, string? value, SnapshotComparer? comparer, out string? actualValue)
     {
         if (expression is not null)
         {
             if (expression.IsKind(SyntaxKind.NullLiteralExpression))
             {
                 actualValue = null;
-                return actualValue == value;
+                return actualValue == value || (comparer is not null && comparer.AreEqual(comparer.NormalizeValue(value), comparer.NormalizeValue(actualValue)));
             }
             else if (expression.IsKind(SyntaxKind.StringLiteralExpression))
             {
                 var literalExpression = (LiteralExpressionSyntax)expression;
                 actualValue = (string?)literalExpression.Token.Value;
-                return actualValue == value;
+                return actualValue == value || (comparer is not null && comparer.AreEqual(comparer.NormalizeValue(value), comparer.NormalizeValue(actualValue)));
             }
         }
 
@@ -813,27 +905,32 @@ internal static class FileEditor
         return false;
     }
 
-    internal static string DetectIndentation(SourceText sourceText)
+    /// <summary>
+    /// Returns the whitespace at the start of the first indented line. The lines that do not start with a token, such as the
+    /// ones of a comment or of a multi-line string, may be aligned differently.
+    /// </summary>
+    internal static string DetectIndentation(SyntaxNode root)
     {
-        foreach (var line in sourceText.Lines)
+        foreach (var token in root.DescendantTokens())
         {
-            // A text ending with a line break has a trailing empty line whose Start is past the last character.
-            if (line.Start == line.End)
+            // The trailing whitespace of a line belongs to the last token of the line, so the leading one starts a line
+            if (token.Span.IsEmpty || token.LeadingTrivia is not [.., var trivia] || !trivia.IsKind(SyntaxKind.WhitespaceTrivia) || !IsStartOfLine(token.LeadingTrivia))
                 continue;
 
-            if (sourceText[line.Start] is (' ' or '\t') and var space)
-            {
-                for (var i = line.Start + 1; i < line.End; i++)
-                {
-                    var c = sourceText[i];
-                    if (c != space)
-                        return sourceText.GetSubText(new TextSpan(line.Start, i - line.Start)).ToString();
-                }
-            }
+            var whitespace = trivia.ToString();
+            var length = whitespace.AsSpan().IndexOfAnyExcept(whitespace[0]);
+            if (whitespace[0] is ' ' or '\t')
+                return length < 0 ? whitespace : whitespace[..length];
         }
 
         // Fallback
         return "    ";
+
+        // The whitespace that follows a comment is not an indentation
+        static bool IsStartOfLine(SyntaxTriviaList trivia)
+        {
+            return trivia.Count < 2 || trivia[^2].IsKind(SyntaxKind.EndOfLineTrivia) || trivia[^2].IsDirective || trivia[^2].IsKind(SyntaxKind.DisabledTextTrivia) || trivia[^2].IsKind(SyntaxKind.SingleLineDocumentationCommentTrivia);
+        }
     }
 
     internal static string DetectEndOfLine(SourceText sourceText)
@@ -861,5 +958,13 @@ internal static class FileEditor
         DeclaringType,
     }
 
-    private sealed record FileEdit(int StartLine, int BeforeLineSpan, int AfterLineSpan);
+    private sealed class SourceFile
+    {
+        public Lock Lock { get; } = new();
+
+        /// <summary>The temporary copy of the file, which the strategies that reuse it keep between the updates.</summary>
+        public FullPath? TemporaryPath { get; set; }
+
+        public SourceFileHistory History { get; } = new();
+    }
 }

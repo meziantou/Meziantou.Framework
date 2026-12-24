@@ -35,11 +35,13 @@ namespace Meziantou.AspNetCore.Mvc.TagHelpers
     public sealed class RenderOnPageLoadTagHelper : Microsoft.AspNetCore.Razor.TagHelpers.TagHelper
     {
         public string? Id { get => throw null; set { } }
+        public string? Nonce { get => throw null; set { } }
         public override void Process(Microsoft.AspNetCore.Razor.TagHelpers.TagHelperContext context, Microsoft.AspNetCore.Razor.TagHelpers.TagHelperOutput output) { }
     }
 
     public sealed class ShowIfTagHelper : Microsoft.AspNetCore.Razor.TagHelpers.TagHelper
     {
+        public override int Order { get => throw null; }
         public bool Value { get => throw null; set { } }
         public override void Process(Microsoft.AspNetCore.Razor.TagHelpers.TagHelperContext context, Microsoft.AspNetCore.Razor.TagHelpers.TagHelperOutput output) { }
     }

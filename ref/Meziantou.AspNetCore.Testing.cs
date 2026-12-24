@@ -325,6 +325,13 @@ namespace Meziantou.AspNetCore.Testing
         public System.Threading.Tasks.Task WheelAsync(Meziantou.Framework.WebPlatform.Dom.Element element, double deltaX, double deltaY, System.Threading.CancellationToken cancellationToken = default) => throw null;
     }
 
+    public sealed class PageNavigationException : System.Exception
+    {
+        public PageNavigationException() { }
+        public PageNavigationException(string message) { }
+        public PageNavigationException(string message, System.Exception innerException) { }
+    }
+
     public sealed class StrictModeViolationException : System.Exception
     {
         public StrictModeViolationException() { }
@@ -416,6 +423,7 @@ namespace Meziantou.AspNetCore.Testing
 
     public sealed class WebAppBrowserOptions
     {
+        public System.Collections.Generic.IList<string> ApplicationHosts { get => throw null; }
         public System.Func<Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions, Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions>? ConfigureBrowsingContext { get => throw null; init { } }
         public System.TimeSpan DefaultTimeout { get => throw null; init { } }
         public Meziantou.AspNetCore.Testing.DialogController? Dialogs { get => throw null; init { } }
@@ -495,6 +503,7 @@ namespace Meziantou.AspNetCore.Testing.Components
         public Meziantou.Framework.WebPlatform.Dom.DocumentLoader? DocumentLoader { get => throw null; init { } }
         public bool EnableJavaScript { get => throw null; init { } }
         public string HostPage { get => throw null; init { } }
+        public System.Func<Microsoft.AspNetCore.Components.IComponent, bool>? IsLongRunningComponent { get => throw null; init { } }
         public System.Collections.Generic.IDictionary<string, string> StaticFiles { get => throw null; }
         public System.Collections.Generic.IList<string> StyleSheets { get => throw null; }
         public string TestIdAttribute { get => throw null; init { } }
@@ -559,8 +568,10 @@ namespace Meziantou.AspNetCore.Testing.Components.JSInterop
     public sealed class JSInvocation : System.IEquatable<Meziantou.AspNetCore.Testing.Components.JSInterop.JSInvocation>
     {
         public System.Collections.Generic.IReadOnlyList<object?> Arguments { get => throw null; init { } }
+        public Microsoft.JSInterop.Infrastructure.JSCallType CallType { get => throw null; init { } }
         public string Identifier { get => throw null; init { } }
         public System.Type ResultType { get => throw null; init { } }
+        public Microsoft.JSInterop.IJSObjectReference? Target { get => throw null; init { } }
         public JSInvocation(string Identifier, System.Collections.Generic.IReadOnlyList<object?> Arguments, System.Type ResultType) { }
         public void Deconstruct(out string Identifier, out System.Collections.Generic.IReadOnlyList<object?> Arguments, out System.Type ResultType) => throw null;
         public bool Equals(Meziantou.AspNetCore.Testing.Components.JSInterop.JSInvocation? other) => throw null;
@@ -603,5 +614,6 @@ namespace Meziantou.AspNetCore.Testing.Components.Navigation
         internal TestNavigationManager() { }
         protected override void HandleLocationChangingHandlerException(System.Exception ex, Microsoft.AspNetCore.Components.Routing.LocationChangingContext context) { }
         protected override void NavigateToCore(string uri, Microsoft.AspNetCore.Components.NavigationOptions options) { }
+        protected override void SetNavigationLockState(bool value) { }
     }
 }

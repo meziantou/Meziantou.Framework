@@ -61,6 +61,8 @@ Assert.Equal(["Geneva", "Lausanne"], cities.Select(city => (string)city.Properti
 ```
 <!-- endref -->
 
+A box can cross the 180th meridian: its west side is then east of its east side, such as `new GeoBounds(West: 177, South: -21, East: -178, North: -12)` around Fiji. The longitudes 180 and -180 are the same meridian. The [bounds](01-Introduction.md#bounds-of-a-region) of some regions are such a box.
+
 The features are not cut to the box: [Clip](cref:Meziantou.Framework.Geo.GeoGeometry.Clip) cuts them, see [geometry operations](../Geo/06-GeometryOperations.md).
 
 ## Draw a map

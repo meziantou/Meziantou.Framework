@@ -40,6 +40,7 @@ on:
           - diagrams
           - dns
           - email
+          - embedded-constants-generator
           - fast-enum-generator
           - file-conversion
           - fonts
@@ -59,6 +60,7 @@ on:
           - human-readable-serializer
           - iconify
           - imaging
+          - inline-snapshot-testing
           - javascript-engine
           - jsonpath
           - language

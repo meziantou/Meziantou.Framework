@@ -27,8 +27,16 @@ public sealed class WebAppBrowserOptions
     /// </summary>
     public TimeProvider? TimeProvider { get; init; }
 
-    /// <summary>Gets the maximum time the waits of the pages wait for. The default is 10 seconds.</summary>
+    /// <summary>Gets the maximum time the waits of the pages wait for (<see cref="Timeout.InfiniteTimeSpan"/> for no limit). The default is 10 seconds.</summary>
     public TimeSpan DefaultTimeout { get; init; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Gets the hosts that the application in memory answers, in addition to the host of its base address: a host name
+    /// (<c>admin.example.com</c>), the subdomains of a host (<c>*.example.com</c>), or <c>*</c> for all the hosts. The requests
+    /// for the other hosts (a script of a CDN, an external link) are network errors. Used by
+    /// <see cref="WebAppBrowser.Create(Microsoft.AspNetCore.TestHost.TestServer, WebAppBrowserOptions)"/> only.
+    /// </summary>
+    public IList<string> ApplicationHosts { get; } = [];
 
     /// <summary>
     /// Gets a function that returns whether a request is long-lived: such a request does not prevent a page from being

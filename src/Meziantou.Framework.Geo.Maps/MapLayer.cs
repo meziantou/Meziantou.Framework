@@ -29,14 +29,14 @@ public enum MapLayer
     /// <summary>The coastlines, as lines.</summary>
     Coastline,
 
-    /// <summary>The land, as polygons cut to the bounds of the region.</summary>
+    /// <summary>The land, as polygons cut to the surroundings of the region.</summary>
     Land,
 
-    /// <summary>The oceans and seas, as polygons cut to the bounds of the region.</summary>
+    /// <summary>The oceans and seas, as polygons cut to the surroundings of the region.</summary>
     Ocean,
 
     /// <summary>
-    /// The named areas of the oceans, such as seas, gulfs, bays and straits, as polygons cut to the bounds of the region,
+    /// The named areas of the oceans, such as seas, gulfs, bays and straits, as polygons cut to the surroundings of the region,
     /// to label the water: their <c>name</c>, their <c>kind</c> (<c>sea</c>, <c>gulf</c>, <c>bay</c>, <c>strait</c>,
     /// <c>sound</c>, <c>channel</c>, <c>lagoon</c>, <c>fjord</c>, <c>ocean</c>...) and their <c>scale_rank</c> (from 0,
     /// the most important, to 9, to choose the areas to label).
@@ -45,7 +45,7 @@ public enum MapLayer
 
     /// <summary>
     /// The named physical regions, such as mountain ranges, deserts, plateaus, islands and peninsulas, as polygons cut to
-    /// the bounds of the region, and as points for the features too small for a polygon, such as capes and waterfalls:
+    /// the surroundings of the region, and as points for the features too small for a polygon, such as capes and waterfalls:
     /// their <c>name</c>, as Natural Earth writes it (the largest regions are in capitals), their <c>kind</c> (the class
     /// of Natural Earth in lowercase, such as <c>range/mtn</c>, <c>desert</c>, <c>plateau</c>, <c>island</c> or
     /// <c>cape</c>) and their <c>scale_rank</c> (from 0, the most important, to 7).

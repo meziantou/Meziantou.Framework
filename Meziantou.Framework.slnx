@@ -852,6 +852,7 @@
     <Project Path="fuzz/Meziantou.AspNetCore.Authentication.HttpBasic.Fuzz/Meziantou.AspNetCore.Authentication.HttpBasic.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.AspNetCore.Components.Fuzz/Meziantou.AspNetCore.Components.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.AspNetCore.Components.LogViewer.Fuzz/Meziantou.AspNetCore.Components.LogViewer.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.AspNetCore.Mvc.Fuzz/Meziantou.AspNetCore.Mvc.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.AspNetCore.Testing.Fuzz/Meziantou.AspNetCore.Testing.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Extensions.Logging.FileLogger.Fuzz/Meziantou.Extensions.Logging.FileLogger.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Extensions.Logging.InMemory.Fuzz/Meziantou.Extensions.Logging.InMemory.Fuzz.csproj" />
@@ -877,6 +878,7 @@
     <Project Path="fuzz/Meziantou.Framework.Diagrams.Fuzz/Meziantou.Framework.Diagrams.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Dns.Fuzz/Meziantou.Framework.Dns.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Email.Fuzz/Meziantou.Framework.Email.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.EmbeddedConstantsGenerator.Fuzz/Meziantou.Framework.EmbeddedConstantsGenerator.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.FastEnumGenerator.Fuzz/Meziantou.Framework.FastEnumGenerator.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.FastEnumGenerator.FuzzEnums/Meziantou.Framework.FastEnumGenerator.FuzzEnums.csproj" />
     <Project Path="fuzz/Meziantou.Framework.FileConversion.Tool.Fuzz/Meziantou.Framework.FileConversion.Tool.Fuzz.csproj" />
@@ -909,6 +911,7 @@
     <Project Path="fuzz/Meziantou.Framework.Iconify.Fuzz/Meziantou.Framework.Iconify.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Imaging.Fuzz/Meziantou.Framework.Imaging.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Imaging.VectorGraphics.Fuzz/Meziantou.Framework.Imaging.VectorGraphics.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.InlineSnapshotTesting.Fuzz/Meziantou.Framework.InlineSnapshotTesting.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.JavaScriptEngine.Fuzz/Meziantou.Framework.JavaScriptEngine.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.JsonPath.Fuzz/Meziantou.Framework.JsonPath.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Language.Fuzz/Meziantou.Framework.Language.Fuzz.csproj" />

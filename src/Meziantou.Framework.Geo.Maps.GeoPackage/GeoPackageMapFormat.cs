@@ -19,9 +19,9 @@ namespace Meziantou.Framework.Geo.Maps.GeoPackage;
 /// <para>
 /// The property values get the type of their column: a <see cref="bool"/> for <c>BOOLEAN</c>, an <see cref="int"/> for
 /// <c>MEDIUMINT</c>, a <see cref="long"/> for <c>INTEGER</c>, a <see cref="double"/> for <c>DOUBLE</c>, a
-/// <see cref="DateTimeOffset"/> for <c>DATETIME</c>, an array of bytes for <c>BLOB</c> and a <see cref="string"/> for
-/// <c>TEXT</c>. The writer gives a column the type of its values, as the FlatGeobuf writer does, and the text of the
-/// values for other mixes.
+/// <see cref="DateTimeOffset"/> for <c>DATETIME</c>, a <see cref="DateOnly"/> for <c>DATE</c>, an array of bytes for
+/// <c>BLOB</c> and a <see cref="string"/> for <c>TEXT</c>. The writer gives a column the type of its values, as the
+/// FlatGeobuf writer does, and the text of the values for other mixes.
 /// </para>
 /// <para>Reading a file needs the native SQLite library of Microsoft.Data.Sqlite, with its R-tree module.</para>
 /// </remarks>
@@ -58,7 +58,10 @@ public sealed class GeoPackageMapFormat : MapFormat
     public override bool TryGetRegion(string path, [NotNullWhen(true)] out string? region)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
-        if (path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase) && File.Exists(path))
+
+        // GetPath writes the extension in lowercase: where the names of the files are case-sensitive, the map of a file such
+        // as France.GPKG could be listed but not opened by its region
+        if (path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase) && File.Exists(path) && (path.EndsWith(Extension, StringComparison.Ordinal) || File.Exists(string.Concat(path.AsSpan(0, path.Length - Extension.Length), Extension))))
         {
             region = Path.GetFileNameWithoutExtension(path);
             return region.Length > 0;
@@ -93,10 +96,15 @@ public sealed class GeoPackageMapFormat : MapFormat
 
     /// <inheritdoc/>
     /// <remarks>
-    /// The file is replaced. Its dates, the last change of the layers, are <see cref="MapMetadata.LastModified"/>, else
-    /// the current date: with the same date, the same map gives the same file.
+    /// The file is replaced once the new one is complete: when this method throws, the previous file is unchanged. Its dates,
+    /// the last change of the layers, are <see cref="MapMetadata.LastModified"/>, else the current date: with the same date,
+    /// the same map gives the same file.
     /// </remarks>
-    /// <exception cref="ArgumentException">A property cannot be a column of a table: its name is <c>fid</c> or <c>geom</c>, or differs from another one only by case.</exception>
+    /// <exception cref="ArgumentException">
+    /// A property cannot be a column of a table: its name is <c>fid</c> or <c>geom</c>, differs from another one only by case,
+    /// or has the character U+0000 or an unpaired surrogate. Or a layer has more than 1,997 properties, as SQLite limits the
+    /// columns of a table to 2,000. Or a longitude or a latitude is not a number.
+    /// </exception>
     public override void Write(string path, MapMetadata metadata, IReadOnlyDictionary<MapLayer, GeoFeatureCollection> layers)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);

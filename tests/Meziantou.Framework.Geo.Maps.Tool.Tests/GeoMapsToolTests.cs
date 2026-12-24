@@ -17,14 +17,14 @@ public sealed class GeoMapsToolTests(ITestOutputHelper testOutputHelper)
         var output = temp.FullPath / "maps";
         var (exitCode, console) = await RunAsync("build", "--all", "--pins", pins, "--cache", cache, "--output", output, "--previews", temp.FullPath / "previews");
         Assert.Equal(0, exitCode);
-        Assert.Contains("Built 4 regions (FlatGeobuf)", console.Output);
+        Assert.Contains("Built 6 regions (FlatGeobuf)", console.Output);
         Assert.Contains("  skip  Africa: no data", console.Output);
 
         // A folder of FlatGeobuf files per region, with the date of the pins
         var catalog = new MapCatalog(output);
-        Assert.Equal(["Europe", "France", "Switzerland", "World"], catalog.Regions);
+        Assert.Equal(["Europe", "Fiji", "France", "Oceania", "Switzerland", "World"], catalog.Regions);
         var world = catalog.GetMap("World");
-        Assert.HasCount(2, world.Load(MapLayer.Borders));
+        Assert.HasCount(3, world.Load(MapLayer.Borders));
         Assert.Equal(new DateTimeOffset(2026, 1, 2, 0, 0, 0, TimeSpan.Zero), world.Metadata.LastModified);
         Assert.StartsWith("© OpenStreetMap contributors", world.Attribution);
 
@@ -46,6 +46,15 @@ public sealed class GeoMapsToolTests(ITestOutputHelper testOutputHelper)
         Assert.Equal(["Bay of Biscay"], france.Load(MapLayer.MarineAreas).Select(area => (string)area.Properties["name"]!));
         Assert.Equal(["Pointe du Raz"], france.Load(MapLayer.PhysicalRegions).Select(region => (string)region.Properties["name"]!));
 
+        // The extent of Fiji crosses the 180th meridian, without its remote part, which the other layers cover too
+        var fiji = catalog.GetMap("Fiji");
+        Assert.Equal(new GeoBounds(177, -19, -178, -16), fiji.Bounds);
+        Assert.Equal(new GeoBounds(177, -19, -178, -16), catalog.GetMap("Oceania").Bounds);
+        Assert.Equal(["Suva"], fiji.Load(MapLayer.Cities, fiji.Bounds!.Value).Select(city => (string)city.Properties["name"]!));
+        Assert.Equal([new GeoBounds(-180, -17, -178, -17), new GeoBounds(170, -9.5, 171, -9.5), new GeoBounds(177, -17, 180, -17)], fiji.Load(MapLayer.Coastline).SelectMany(feature => feature.Geometry!.GetSimpleGeometries()).Select(line => line.GetBounds()!.Value).OrderBy(bounds => bounds.West));
+        Assert.HasCount(3, fiji.Load(MapLayer.Ocean).SelectMany(feature => feature.Geometry!.GetSimpleGeometries()));
+
+        Assert.True(File.Exists(temp.FullPath / "previews" / "Fiji.png"));
         Assert.True(File.Exists(temp.FullPath / "previews" / "France.png"));
         Assert.True(File.Exists(temp.FullPath / "previews" / "World.svg"));
 
@@ -76,6 +85,14 @@ public sealed class GeoMapsToolTests(ITestOutputHelper testOutputHelper)
         var cities = new MapCatalog(temp.FullPath / "cities").GetMap("France");
         Assert.Equal([MapLayer.Cities], cities.Layers);
         Assert.Equal(new GeoBounds(-2, 43, 6, 49), cities.Bounds);
+
+        // The packages have every file of the folder of a map: a new build leaves only the files of the map
+        var france = temp.FullPath / "cities" / "France";
+        File.WriteAllText(france / "old-layer.fgb", "");
+        File.WriteAllText(france / "borders.fgb", "");
+        Directory.CreateDirectory(france / ".tmp-previous-build" / "new");
+        Assert.Equal(0, (await RunAsync("build", "--region", "fr", "--layers", "cities", "--pins", pins, "--cache", cache, "--output", temp.FullPath / "cities")).ExitCode);
+        Assert.Equal(["cities.fgb", "metadata.json"], Directory.GetFileSystemEntries(france).Select(Path.GetFileName).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -260,6 +277,71 @@ public sealed class GeoMapsToolTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public void GeoBoxes_GetCountryBoxes()
+    {
+        // The largest part and the ones near it, step by step, then the remote parts
+        var country = new GeoMultiPolygon([Box(0, 0, 10, 10), Box(14, 0, 15, 1), Box(19, 0, 20, 1), Box(-60, 0, -58, 2), Box(-57, 3, -56, 4), Box(100, 50, 101, 51)]);
+        Assert.Equal([new GeoBounds(0, 0, 20, 10), new GeoBounds(100, 50, 101, 51), new GeoBounds(-60, 0, -56, 4)], GeoBoxes.GetCountryBoxes(country, []));
+
+        // A capital in a remote part is in the first box, as the parts near it
+        Assert.Equal([new GeoBounds(-60, 0, 20, 10), new GeoBounds(100, 50, 101, 51)], GeoBoxes.GetCountryBoxes(country, [new(-59, 1)]));
+
+        // The point of a capital can be just outside of the border, but not far from it
+        Assert.Equal(new GeoBounds(0, -0.5, 20, 10), GeoBoxes.GetCountryBoxes(country, [new(5, -0.5)])[0]);
+        Assert.Throws<InvalidOperationException>(() => GeoBoxes.GetCountryBoxes(country, [new(5, -50)]));
+        Assert.Empty(GeoBoxes.GetCountryBoxes(new GeoMultiPolygon([]), []));
+    }
+
+    [Fact]
+    public void GeoBoxes_GetCountryBoxes_Antimeridian()
+    {
+        // The parts on both sides of the meridian are near each other, whether they touch it or not
+        Assert.Equal([new GeoBounds(177, -19, -178, -16)], GeoBoxes.GetCountryBoxes(new GeoMultiPolygon([Box(177, -19, 180, -16), Box(-180, -19, -178, -16)]), [new(178.44, -18.14)]));
+        Assert.Equal([new GeoBounds(170, 0, -178, 2)], GeoBoxes.GetCountryBoxes(new GeoMultiPolygon([Box(170, 0, 178, 2), Box(-179, 0, -178, 1)]), []));
+
+        // A part around the globe
+        Assert.Equal([new GeoBounds(-180, -90, 180, -60)], GeoBoxes.GetCountryBoxes(new GeoMultiPolygon([Box(-180, -90, 180, -60), Box(0, -58, 1, -57.5)]), []).Select(box => box with { North = -60 }));
+    }
+
+    [Fact]
+    public void GeoBoxes_Union()
+    {
+        Assert.Equal(new GeoBounds(0, -5, 30, 10), GeoBoxes.Union([new GeoBounds(0, 0, 10, 10), new GeoBounds(20, -5, 30, 1)]));
+
+        // The shortest way, whatever the order of the boxes
+        GeoBounds[] boxes = [new(110, -40, 155, -10), new(-176, -20, -170, -10), new(166, -47, 178, -34), new(-155, -20, -150, -15)];
+        Assert.Equal(new GeoBounds(110, -47, -150, -10), GeoBoxes.Union(boxes));
+        Assert.Equal(new GeoBounds(110, -47, -150, -10), GeoBoxes.Union([.. boxes.Reverse()]));
+        Assert.Equal(new GeoBounds(177, 0, -178, 1), GeoBoxes.Union([new GeoBounds(177, 0, -178, 1)]));
+    }
+
+    [Fact]
+    public void GeoBoxes_GetClipBoxes()
+    {
+        // The boxes that overlap are merged, including with one that a merge extends
+        Assert.Equal([new GeoBounds(0, 0, 30, 10), new GeoBounds(50, 0, 60, 10)], GeoBoxes.GetClipBoxes([new(0, 0, 10, 10), new(20, 0, 30, 10), new(50, 0, 60, 10), new(5, 0, 25, 1)]).OrderBy(box => box.West));
+
+        // The data is cut along the 180th meridian
+        Assert.Equal([new GeoBounds(177, 0, 180, 1), new GeoBounds(-180, 0, -178, 1)], GeoBoxes.GetClipBoxes([new GeoBounds(177, 0, -178, 1)]));
+    }
+
+    [Fact]
+    public void GeoBoxes_Clip()
+    {
+        IReadOnlyList<GeoBounds> boxes = [new(0, 0, 1, 1), new(5, 0, 6, 1)];
+        var line = new GeoLineString([new(-1, 0.5), new(10, 0.5)]);
+        var clipped = Assert.IsType<GeoMultiLineString>(Clip(line));
+        Assert.Equal([new GeoBounds(0, 0.5, 1, 0.5), new GeoBounds(5, 0.5, 6, 0.5)], clipped.GetSimpleGeometries().Select(part => part.GetBounds()!.Value));
+        Assert.Equal(new GeoBounds(0, 0, 6, 1), Assert.IsType<GeoMultiPolygon>(Clip(Box(-1, -1, 10, 10))).GetBounds());
+        Assert.Equal(new GeoBounds(0, 0, 1, 1), Assert.IsType<GeoPolygon>(Clip(Box(-1, -1, 2, 2))).GetBounds());
+        Assert.Null(Clip(Box(2, 0, 3, 1)));
+
+        GeoGeometry? Clip(GeoGeometry geometry) => GeoBoxes.Clip(geometry, geometry.GetBounds()!.Value, boxes, (value, box) => value.Clip(box));
+    }
+
+    private static GeoPolygon Box(double west, double south, double east, double north) => new([[new(west, south), new(east, south), new(east, north), new(west, north), new(west, south)]]);
+
+    [Fact]
     public async Task RepositoryProjects_Update()
     {
         await using var temp = TemporaryDirectory.Create();
@@ -271,7 +353,7 @@ public sealed class GeoMapsToolTests(ITestOutputHelper testOutputHelper)
 
         // A project per region that has data, with the first version, the date of the pins, and the hashes of its layers
         var result = await UpdateRepositoryProjectsAsync(pins, cache, directory);
-        Assert.Equal(["Europe", "France", "Switzerland", "World"], result.Added);
+        Assert.Equal(["Europe", "Fiji", "France", "Oceania", "Switzerland", "World"], result.Added);
         var project = XDocument.Load(switzerlandProject);
         Assert.Equal("1.0.0", project.Descendants("Version").Single().Value);
         Assert.Equal("2026-01-02", project.Descendants("MapDataDate").Single().Value);
@@ -286,7 +368,7 @@ public sealed class GeoMapsToolTests(ITestOutputHelper testOutputHelper)
         var projectText = File.ReadAllText(switzerlandProject);
         var codeText = File.ReadAllText(switzerland / "SwitzerlandMap.g.cs");
         result = await UpdateRepositoryProjectsAsync(pins, cache, directory);
-        Assert.Equal(["Europe", "France", "Switzerland", "World"], result.Unchanged);
+        Assert.Equal(["Europe", "Fiji", "France", "Oceania", "Switzerland", "World"], result.Unchanged);
         Assert.Equal(projectText, File.ReadAllText(switzerlandProject));
         Assert.Equal(codeText, File.ReadAllText(switzerland / "SwitzerlandMap.g.cs"));
 

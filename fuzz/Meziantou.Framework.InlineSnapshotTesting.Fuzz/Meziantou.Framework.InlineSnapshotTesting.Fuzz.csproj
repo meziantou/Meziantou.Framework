@@ -1,0 +1,24 @@
+<Project Sdk="Meziantou.NET.Sdk.Test">
+  <!-- Fuzz targets of Meziantou.Framework.InlineSnapshotTesting. See fuzz/README.md. -->
+  <PropertyGroup>
+    <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
+    <IncludeDefaultTestReferences>false</IncludeDefaultTestReferences>
+    <RootNamespace>Meziantou.Framework.InlineSnapshotTestingFuzz</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The strings of the unit tests are the seeds -->
+    <EmbeddedResource Include="..\..\tests\Meziantou.Framework.InlineSnapshotTesting.Tests\CSharpStringLiteralTests.cs" LogicalName="CSharpStringLiteralTests.cs" Link="Seeds\CSharpStringLiteralTests.cs" />
+    <EmbeddedResource Include="..\..\tests\Meziantou.Framework.InlineSnapshotTesting.Tests\FileEditorTests.cs" LogicalName="FileEditorTests.cs" Link="Seeds\FileEditorTests.cs" />
+    <EmbeddedResource Include="..\..\tests\Meziantou.Framework.InlineSnapshotTesting.Tests\SnapshotComparerTests.cs" LogicalName="SnapshotComparerTests.cs" Link="Seeds\SnapshotComparerTests.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Meziantou.Framework.Fuzzing\Meziantou.Framework.Fuzzing.csproj" />
+    <ProjectReference Include="..\..\src\Meziantou.Framework.InlineSnapshotTesting\Meziantou.Framework.InlineSnapshotTesting.csproj" />
+  </ItemGroup>
+</Project>

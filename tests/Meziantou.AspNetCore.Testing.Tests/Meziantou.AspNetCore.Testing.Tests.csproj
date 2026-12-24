@@ -11,7 +11,8 @@
     <IsPackable>false</IsPackable>
     <OutputType>Exe</OutputType>
     <!-- The test components let the errors of the JavaScript calls fail the tests -->
-    <NoWarn>$(NoWarn);BL0016</NoWarn>
+    <!-- BL0011: Virtualize.ItemComparer does not exist before .NET 11, and the items are integers -->
+    <NoWarn>$(NoWarn);BL0011;BL0016</NoWarn>
     <WasmAppProject>$(MSBuildThisFileDirectory)../Meziantou.AspNetCore.Testing.WasmApp/Meziantou.AspNetCore.Testing.WasmApp.csproj</WasmAppProject>
     <WasmAppPublishDir>$(ArtifactsPath)/publish/Meziantou.AspNetCore.Testing.WasmApp/$(Configuration)_$(TargetFramework)/</WasmAppPublishDir>
   </PropertyGroup>

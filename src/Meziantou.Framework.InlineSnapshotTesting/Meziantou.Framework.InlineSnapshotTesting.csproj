@@ -13,6 +13,10 @@
 
   <ItemGroup>
     <Compile Include="../Meziantou.Framework.HumanReadableSerializer/Utils/StringUtils.cs" Link="Utils/StringUtils.cs" />
+    <Compile Include="../Meziantou.Framework.TemporaryDirectory/RootDirectoryCheck.cs" Link="Utils/RootDirectoryCheck.cs" />
+    <Compile Include="../Meziantou.Framework.TemporaryDirectory/RootDirectoryKind.cs" Link="Utils/RootDirectoryKind.cs" />
+    <Compile Include="../Meziantou.Framework.TemporaryDirectory/RootDirectoryStatus.cs" Link="Utils/RootDirectoryStatus.cs" />
+    <Compile Include="../Meziantou.Framework.TemporaryDirectory/TemporaryPaths.cs" Link="Utils/TemporaryPaths.cs" />
     <Compile Include="../Meziantou.Framework/ExecutableFinder.cs" Link="Utils/ExecutableFinder.cs" />
     <Compile Include="../Meziantou.Framework.CommandLine/CommandLineBuilder.cs" Link="Utils/CommandLineBuilder.cs" />
     <Compile Include="../Meziantou.Framework.SnapshotTesting/common/BuildServerDetector.cs" Link="Utils/BuildServerDetector.cs" />
@@ -40,6 +44,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Meziantou.Framework.InlineSnapshotTesting.Fuzz" />
     <InternalsVisibleTo Include="Meziantou.Framework.InlineSnapshotTesting.Tests" />
     <InternalsVisibleTo Include="Meziantou.Framework.InlineSnapshotTesting.TaskDialog.Tests" />
   </ItemGroup>

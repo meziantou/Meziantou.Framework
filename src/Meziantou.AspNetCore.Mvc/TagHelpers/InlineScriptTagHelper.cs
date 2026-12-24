@@ -18,10 +18,11 @@ namespace Meziantou.AspNetCore.Mvc.TagHelpers;
 /// This TagHelper is useful for embedding small, critical JavaScript files directly in HTML
 /// to eliminate additional HTTP requests and improve initial page load performance.
 /// The script content is cached in memory and automatically invalidated when the source file changes.
+/// The sequences of the file that would prevent the element from closing at its end are escaped.
 /// </remarks>
 public sealed class InlineScriptTagHelper : InlineTagHelper
 {
-    /// <summary>Gets or sets the path to the JavaScript file relative to the web root.</summary>
+    /// <summary>Gets or sets the path to the JavaScript file relative to the web root. It can start with <c>~/</c>.</summary>
     [HtmlAttributeName("src")]
     public string? Src { get; set; }
 
@@ -49,6 +50,6 @@ public sealed class InlineScriptTagHelper : InlineTagHelper
         output.TagName = "script";
         output.Attributes.RemoveAll("src");
         output.TagMode = TagMode.StartTagAndEndTag;
-        output.Content.AppendHtml(EscapeClosingTag(fileContent, "script"));
+        output.Content.AppendHtml(EscapeScript(fileContent));
     }
 }

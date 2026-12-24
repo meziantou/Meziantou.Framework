@@ -28,7 +28,8 @@ internal static class ValueMatcher
     /// The most repetitions of a component a value matches: each repetition nests an enumerator, and a value that does not
     /// match is backtracked through all of them, so the cost grows with the square of the repetitions. A fixed limit makes
     /// a value with more repetitions (e.g. 100,000 tracks) not match in the same way and in the same time on every
-    /// platform, rather than as deep as the stack of the thread allows (much deeper on Linux than on macOS).
+    /// platform, rather than as deep as the stack of the thread allows (much deeper on Linux than on macOS). The longer
+    /// comma-separated lists (e.g. the vertices of a polygon()) are matched without nesting, see <see cref="MatchLongList"/>.
     /// </summary>
     internal const int MaxRepetitions = 1000;
 
@@ -278,9 +279,80 @@ internal static class ValueMatcher
         if (node is { Min: 1, Max: 1, Required: false })
             return MatchOnce(node, context, position, depth, root, path);
 
+        if (node.CommaSeparated && node.Max > MaxRepetitions && HasMoreCommasThanRepetitions(context, position))
+            return MatchLongList(node, context, position, depth, path, root);
+
         // Repetitions
         return MatchRepeated(node, context, position, depth, 0, path, root, context.NextRepetitionId++);
     }
+
+    /// <summary>Returns whether a comma-separated list may have more components than <see cref="MatchRepeated"/> matches.</summary>
+    private static bool HasMoreCommasThanRepetitions(MatchContext context, int position)
+    {
+        // (a list of n components has n - 1 commas)
+        var values = context.Values;
+        var count = 0;
+        for (var i = position; i < values.Count; i++)
+        {
+            if (IsComma(values[i]) && ++count >= MaxRepetitions)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Matches a comma-separated list that is too long for <see cref="MatchRepeated"/>, in a time that is linear in the number of its
+    /// components: a component ends at the first comma where it matches, and the ways of matching the components before it are not
+    /// tried again. The longest list comes first, then the lists of its first components (the end of the values, e.g. a comma that
+    /// is not in the list, may be matched by what follows the list in the grammar).
+    /// </summary>
+    private static IEnumerable<(int End, CapturePath? Path)> MatchLongList(GrammarNode node, MatchContext context, int position, int depth, CapturePath? path, bool root)
+    {
+        var values = context.Values;
+        var results = new List<(int End, CapturePath? Path)>();
+        var start = position;
+        for (var count = 1; count <= node.Max; count++)
+        {
+            (int End, CapturePath? Path)? next = null;
+            var shorterResults = results.Count;
+            foreach (var (end, childPath) in MatchOnce(node, context, start, depth, root, path))
+            {
+                if (end == start)
+                    continue;
+
+                if (end < values.Count && IsComma(values[end]))
+                {
+                    next = (end, childPath);
+                    break;
+                }
+
+                // (the list ends with this component)
+                if (count >= node.Min)
+                {
+                    results.Insert(shorterResults, (end, childPath));
+                }
+            }
+
+            if (next is not { } component)
+                break;
+
+            if (count >= node.Min)
+            {
+                results.Add(component);
+            }
+
+            start = component.End + 1;
+            path = component.Path;
+        }
+
+        for (var i = results.Count - 1; i >= 0; i--)
+        {
+            yield return results[i];
+        }
+    }
+
+    private static bool IsComma(CssComponentValue value) => value is CssPreservedToken { Type: CssTokenType.Comma };
 
     /// <param name="repetitionId">Identifies the repetitions started by a call of <see cref="MatchNode"/>, whose states are recorded in <see cref="MatchContext.RepetitionStates"/>.</param>
     private static IEnumerable<(int End, CapturePath? Path)> MatchRepeated(GrammarNode node, MatchContext context, int position, int depth, int count, CapturePath? path, bool root, int repetitionId)
@@ -292,7 +364,7 @@ internal static class ValueMatcher
             var start = position;
             if (count > 0 && node.CommaSeparated)
             {
-                if (start < context.Values.Count && context.Values[start] is CssPreservedToken { Type: CssTokenType.Comma })
+                if (start < context.Values.Count && IsComma(context.Values[start]))
                 {
                     start++;
                 }

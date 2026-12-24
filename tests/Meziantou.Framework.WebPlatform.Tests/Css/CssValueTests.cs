@@ -160,6 +160,37 @@ public sealed class CssValueTests
         Assert.Equal(valid, ValueMatcher.Matches(grammar, values));
     }
 
+    /// <summary>The comma-separated lists have no limit: polygon() with 1,000 vertices was invalid, while path() accepts more of them.</summary>
+    [Theory]
+    [InlineData("shape-outside", "polygon(", "{0}px {0}px", ")", true)]
+    [InlineData("clip-path", "polygon(evenodd round 2px, ", "{0}% calc({0}px + 1%)", ")", true)]
+    [InlineData("clip-path", "polygon(", "{0}px", ")", false)]
+    [InlineData("clip-path", "polygon(", "{0}px {0}px", ",)", false)]
+    [InlineData("clip-path", "polygon(", "{0}px {0}px", ", 1px)", false)]
+    [InlineData("clip-path", "polygon(", "{0}px {0}px", ", 1px 2px 3px)", false)]
+    [InlineData("clip-path", "polygon(", "{0}px {0}px", ", , 1px 2px)", false)]
+    [InlineData("clip-path", "shape(from 0px 0px, ", "line to {0}px {0}px", ")", true)]
+    [InlineData("box-shadow", "", "{0}px 0px red", "", true)]
+    [InlineData("box-shadow", "", "{0}px 0px red", ", none", false)]
+    [InlineData("background-size", "", "{0}px", ", cover", true)]
+    [InlineData("cursor", "", "url(a{0}.png) 1 2", " auto", false)]
+    [InlineData("cursor", "", "url(a{0}.png) 1 2", "", false)]
+    public void Validation_LongCommaSeparatedLists(string property, string prefix, string component, string suffix, bool valid)
+    {
+        CpuTimeBudget.Run(property, TimeSpan.FromSeconds(10), () =>
+        {
+            var grammar = CssPropertyRegistry.GetGrammar(CssPropertyRegistry.Get(property)!)!;
+            foreach (var count in new[] { 5, ValueMatcher.MaxRepetitions - 1, ValueMatcher.MaxRepetitions, ValueMatcher.MaxRepetitions + 1, 20_000 })
+            {
+                var value = prefix + string.Join(", ", Enumerable.Range(0, count).Select(i => component.Replace("{0}", i.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal))) + suffix;
+                var values = ValueMatcher.RemoveWhitespace(CssParser.ParseListOfComponentValues(value));
+                Assert.Equal((count, valid), (count, ValueMatcher.Matches(grammar, values)));
+            }
+
+            return 0;
+        });
+    }
+
     // cross-fade() has two syntaxes: the arguments of each function were matched with each of them, so the time was multiplied
     // at each level (24 levels did not complete in 30 seconds)
     [Theory]

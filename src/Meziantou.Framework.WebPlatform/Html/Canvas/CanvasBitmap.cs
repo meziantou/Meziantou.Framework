@@ -19,7 +19,8 @@ internal sealed class CanvasBitmap
     private static int s_lastId;
 
     private readonly RenderingBackend _backend;
-    private readonly int _id = Interlocked.Increment(ref s_lastId);
+    // Identifies the images counted by CountImage: it changes when the drawings of counted images are dropped
+    private int _countId = Interlocked.Increment(ref s_lastId);
     private RenderingSurface? _surface;
     private DisplayListBuilder? _pending;
     private bool _pagePrecision;
@@ -192,12 +193,18 @@ internal sealed class CanvasBitmap
     /// </summary>
     public long CountImage(PaintImage image)
     {
-        if (image.CountedBy == _id || image.IsSvg || image.GetDecodedImage(_backend) is not { } decoded)
+        if (image.CountedBy == _countId || image.IsSvg || image.GetDecodedImage(_backend) is not { } decoded)
             return 0;
 
-        image.CountedBy = _id;
+        image.CountedBy = _countId;
         return (long)decoded.Width * decoded.Height * (decoded.PixelFormat == ImageDataPixelFormat.RgbaFloat16 ? 8 : 4);
     }
+
+    /// <summary>
+    /// The operations that draw images counted by <see cref="CountImage"/> were dropped, or replaced by their pixels, without
+    /// being added to the ones of the bitmap: the images are counted again when they are drawn again.
+    /// </summary>
+    public void ForgetCountedImages() => _countId = Interlocked.Increment(ref s_lastId);
 
     /// <summary>Records that the operations of <see cref="Builder"/> draw images, whose bytes were counted by <see cref="CountImage"/> (see <see cref="FlushRetainedImages"/>).</summary>
     public void RetainImages(long bytes) => _retainedImageBytes += bytes;

@@ -104,7 +104,7 @@ public sealed class AudioWorkletNode : AudioNode
     private bool _activeSource = true;
 
     // The processor is not constructed yet: the node stays in the nodes to render, whose buffers are counted
-    private bool _isConstructionPending = true;
+    private bool _isConstructionPending;
 
     /// <summary>Creates a node of a processor registered in the audio worklet of the context.</summary>
     /// <exception cref="DomException">
@@ -168,8 +168,10 @@ public sealed class AudioWorkletNode : AudioNode
         var hasProcessorOptions = options.ProcessorOptions is not null;
         var constructionOptions = options;
 
+        // (a node refused by the memory limit does not stay in the nodes to render)
         context.AddToRendering(this);
         context.EnsureCanAllocateRenderingBuffers(this);
+        _isConstructionPending = true;
 
         // https://webaudio.github.io/web-audio-api/#instantiation-of-AudioWorkletProcessor: the processor is constructed by a task
         context.QueueMediaElementTask(() => ConstructProcessor(globalScope, constructionOptions, hasProcessorOptions, serializedProcessorOptions));

@@ -59,6 +59,9 @@ public abstract class BaseAudioContext : EventTarget
     private int _suspendedPannerCount;
     private bool _hasPanner;
     private bool _graphChanged = true;
+
+    // Whether a node with a long delay line was added to the nodes to render: its buffer is counted whatever the render quantum
+    private bool _hasLongDelayLines;
     private AudioNode[] _order = [];
     private AudioNode[] _splitNodes = [];
     private AudioContextState _state = AudioContextState.Suspended;
@@ -489,6 +492,7 @@ public abstract class BaseAudioContext : EventTarget
             current.IsInRendering = true;
             _nodesNeedSort |= _nodes.Count > 0 && _nodes[^1].CreationIndex > current.CreationIndex;
             _nodes.Add(current);
+            _hasLongDelayLines |= current is DelayNode { HasLongDelayLine: true };
             if (_estimatedSamples is { } samples)
             {
                 _estimatedSamples = current.MaxIntrinsicOutputChannels > _estimatedChannels ? null : samples + current.EstimateRenderingSamples(_estimatedChannels);
@@ -524,8 +528,9 @@ public abstract class BaseAudioContext : EventTarget
     /// <param name="otherNode">The other node of the connection.</param>
     internal void EnsureCanAllocateRenderingBuffers(AudioNode? node = null, AudioNode? otherNode = null)
     {
-        // The buffers of a render quantum of the default size are not larger than the other objects of a node
-        if (RenderQuantumSizeInternal <= DefaultRenderQuantumSize)
+        // The buffers of a render quantum of the default size are not larger than the other objects of a node, except the long
+        // delay lines
+        if (RenderQuantumSizeInternal <= DefaultRenderQuantumSize && !_hasLongDelayLines)
             return;
 
         // The nodes added since the last estimate are already counted: a script that connects many nodes does not read all of

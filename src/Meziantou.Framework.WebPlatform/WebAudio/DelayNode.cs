@@ -73,6 +73,12 @@ public sealed class DelayNode : AudioNode
     /// <summary>The maximum delay time in seconds.</summary>
     internal double MaxDelayTime { get; }
 
+    /// <summary>
+    /// Whether the delay line uses much more memory than the other objects of a graph. The number of channels of its input is not
+    /// known when it is counted: the common delays are not, not to stop a script that uses many of them.
+    /// </summary>
+    internal bool HasLongDelayLine => MaxDelayTime > 10;
+
     /// <summary>Gets the delay time in seconds.</summary>
     /// <seealso href="https://webaudio.github.io/web-audio-api/#dom-delaynode-delaytime"/>
     [IdlMember("delayTime", "https://webaudio.github.io/web-audio-api/#dom-delaynode-delaytime")]

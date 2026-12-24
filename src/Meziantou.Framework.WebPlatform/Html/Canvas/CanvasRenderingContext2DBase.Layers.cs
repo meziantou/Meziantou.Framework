@@ -89,7 +89,10 @@ public abstract partial class CanvasRenderingContext2DBase
         _state = _stack[^1].State;
         _stack.RemoveAt(_stack.Count - 1);
         if (!layer.IsDrawn)
+        {
+            ForgetImages(imageBytes);
             return;
+        }
 
         // The layer is drawn as an image of the size of the canvas, in the coordinates of the canvas: its drawings are
         // composited with each other in an isolated group (a clearRect() clears the layer, not the canvas). Its own filter
@@ -110,6 +113,7 @@ public abstract partial class CanvasRenderingContext2DBase
                 builder.AddList(layerImage);
                 builder.Restore();
             }, mergeShadow: true);
+            ForgetImages(imageBytes);
             return;
         }
 
@@ -223,8 +227,11 @@ public abstract partial class CanvasRenderingContext2DBase
         return canvas.Union(canvas.Translate(new PhysicalOffset(-_state.ShadowOffsetX, -_state.ShadowOffsetY)).Expand(new Sides<double>(reach, reach, reach, reach)));
     }
 
-    /// <summary>Returns an image of the drawings in an area (rounded to whole pixels), or null when it cannot be created.</summary>
-    private DisplayList? Rasterize(PhysicalRect area, Action<DisplayListBuilder> addItems)
+    /// <summary>
+    /// Returns an image of the drawings in an area (rounded to whole pixels), or null when it cannot be created. Its pixels have
+    /// the precision of the page, or the one of the canvas (the images that are drawn into it are then not converted).
+    /// </summary>
+    private DisplayList? Rasterize(PhysicalRect area, Action<DisplayListBuilder> addItems, ImageSampling sampling = ImageSampling.Pixelated, bool hasCanvasPrecision = false)
     {
         var x = Math.Floor(area.X);
         var y = Math.Floor(area.Y);
@@ -233,7 +240,9 @@ public abstract partial class CanvasRenderingContext2DBase
         if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(width) || !double.IsFinite(height) || width < 1 || height < 1 || BitmapPixels.IsTooLarge(width, height))
             return null;
 
-        using var surface = Bitmap.Backend.CreateSurface((int)width, (int)height, new RenderingSurfaceOptions(HasAlpha: true, Bitmap.Options.ColorSpace));
+        using var surface = Bitmap.Backend.CreateSurface((int)width, (int)height, hasCanvasPrecision
+            ? Bitmap.Options with { HasAlpha = true, IsCanvasBitmap = true, KeepsPagePrecision = false }
+            : new RenderingSurfaceOptions(HasAlpha: true, Bitmap.Options.ColorSpace));
         if (surface is null)
             return null;
 
@@ -247,7 +256,7 @@ public abstract partial class CanvasRenderingContext2DBase
         var image = new PaintImage("", Bitmap.Backend, surface.CreateSnapshot());
         RetainImage(image);
         var builder = new DisplayListBuilder();
-        builder.Add(new DrawImageItem(image, new PhysicalRect(0, 0, width, height), new PhysicalRect(x, y, width, height), ImageSampling.Pixelated));
+        builder.Add(new DrawImageItem(image, new PhysicalRect(0, 0, width, height), new PhysicalRect(x, y, width, height), sampling));
         return builder.ToDisplayList(new PhysicalSize(Bitmap.Width, Bitmap.Height));
     }
 
@@ -322,6 +331,15 @@ public abstract partial class CanvasRenderingContext2DBase
     /// <summary>Counts the pixels of an image that a drawing operation of the innermost open layer, or of the bitmap, keeps in memory.</summary>
     private void RetainImage(PaintImage image) => RetainImages(Bitmap.CountImage(image));
 
+    /// <summary>The drawings of a layer that is not added to the display list no longer keep the images they draw.</summary>
+    private void ForgetImages(long bytes)
+    {
+        if (bytes > 0)
+        {
+            Bitmap.ForgetCountedImages();
+        }
+    }
+
     private void RetainImages(long bytes)
     {
         if (HasOpenLayers)
@@ -349,32 +367,54 @@ public abstract partial class CanvasRenderingContext2DBase
         {
             _layerBuilder = new DisplayListBuilder();
             _layerImages = default;
+            Bitmap.ForgetCountedImages();
             return;
         }
 
         var bytes = _layerImages.Bytes;
+        var images = new DisplayListBuilder();
+        var isReplaced = false;
         _layerImages.Bytes = 0;
-        if (Rasterize(GetVisibleLayerArea(), builder => builder.AddList(content)) is { } image)
+        try
         {
-            _layerBuilder = new DisplayListBuilder();
-            _layerBuilder.AddList(image);
+            // The filter of a layer applies in the coordinates of its transformation matrix: the image can be rotated or scaled
+            // (the precision is the one of the canvas: with the one of the page, a copy of each image would use twice its memory)
+            var sampling = _stack.Exists(entry => entry.Layer?.Filters is not null) ? ImageSampling.Smooth : ImageSampling.Pixelated;
+            isReplaced = GetVisibleLayerAreas().TrueForAll(area =>
+            {
+                if (Rasterize(area, builder => builder.AddList(content), sampling, hasCanvasPrecision: true) is not { } image)
+                    return false;
+
+                images.AddList(image);
+                return true;
+            });
         }
-        else
+        finally
         {
-            _layerImages.Bytes = bytes;
+            if (!isReplaced)
+            {
+                _layerImages.Bytes = bytes;
+            }
+
+            // The drawings are not replaced again before new ones use as much memory
+            _layerImages.FlushedBytes = _layerImages.Bytes;
         }
 
-        // The drawings are not replaced again before new ones use as much memory
-        _layerImages.FlushedBytes = _layerImages.Bytes;
+        if (isReplaced)
+        {
+            _layerBuilder = images;
+            Bitmap.ForgetCountedImages();
+        }
     }
 
     /// <summary>
-    /// Returns the area of the drawings of the innermost open layer that can be visible: the filters and the shadows of the open
-    /// layers move the drawings outside of the canvas into it.
+    /// Returns the areas of the drawings of the innermost open layer that can be visible: the filters and the shadows of the open
+    /// layers move the drawings outside of the canvas into it. They cover whole pixels and do not overlap, and the space between
+    /// the canvas and the source of a far shadow is not in them.
     /// </summary>
-    private PhysicalRect GetVisibleLayerArea()
+    private List<PhysicalRect> GetVisibleLayerAreas()
     {
-        var area = new PhysicalRect(0, 0, Bitmap.Width, Bitmap.Height);
+        List<PhysicalRect> areas = [new PhysicalRect(0, 0, Bitmap.Width, Bitmap.Height)];
         var state = _state;
         try
         {
@@ -388,14 +428,19 @@ public abstract partial class CanvasRenderingContext2DBase
                 if (ShadowsAreDrawn)
                 {
                     var reach = Math.Ceiling(_state.ShadowBlur * 1.5) + 1;
-                    area = area.Union(area.Translate(new PhysicalOffset(-_state.ShadowOffsetX, -_state.ShadowOffsetY)).Expand(new Sides<double>(reach, reach, reach, reach)));
+                    AddMovedAreas(new PhysicalOffset(-_state.ShadowOffsetX, -_state.ShadowOffsetY), reach);
                 }
 
-                area = GetArea(GetFilters(), area);
+                ApplyFilters(GetFilters());
                 if (layer.Filters is not null && Invert(_state.Transform) is { } inverse)
                 {
-                    area = MapBounds(_state.Transform, GetArea(layer.Filters, MapBounds(inverse, area)));
+                    var transform = _state.Transform;
+                    Replace(area => MapBounds(inverse, area));
+                    ApplyFilters(layer.Filters);
+                    Replace(area => MapBounds(transform, area));
                 }
+
+                MergeAreas();
             }
         }
         finally
@@ -403,17 +448,58 @@ public abstract partial class CanvasRenderingContext2DBase
             _state = state;
         }
 
-        return area;
+        return areas;
 
-        static PhysicalRect GetArea(DisplayFilter[]? filters, PhysicalRect area)
+        void Replace(Func<PhysicalRect, PhysicalRect> replace) => areas = areas.ConvertAll(area => replace(area));
+
+        void AddMovedAreas(PhysicalOffset offset, double reach)
+            => areas.AddRange(areas.ConvertAll(area => area.Translate(offset).Expand(new Sides<double>(reach, reach, reach, reach))));
+
+        void ApplyFilters(DisplayFilter[]? filters)
         {
             for (var i = (filters?.Length ?? 0) - 1; i >= 0; i--)
             {
-                // An SVG filter reads the drawings in its region only
-                area = filters![i] is FilterGraph graph ? graph.Region : GetSourceArea([filters[i]], area) ?? area;
+                switch (filters![i])
+                {
+                    case FilterGraph graph:
+                        // An SVG filter reads the drawings in its region only
+                        areas = [graph.Region];
+                        break;
+
+                    case DropShadowFilter { ShadowOnly: false } shadow:
+                        AddMovedAreas(-shadow.Offset, 3 * Math.Abs(shadow.Deviation));
+                        break;
+
+                    case var filter:
+                        Replace(area => GetSourceArea([filter], area) ?? area);
+                        break;
+                }
+
+                MergeAreas();
+            }
+        }
+
+        // The areas that share a pixel are merged (their drawings would be drawn twice), and all of them when there are too many
+        void MergeAreas()
+        {
+            var merged = new List<PhysicalRect>(areas.Count);
+            foreach (var area in areas)
+            {
+                var x = Math.Floor(area.Left);
+                var y = Math.Floor(area.Top);
+                var union = new PhysicalRect(x, y, Math.Ceiling(area.Right) - x, Math.Ceiling(area.Bottom) - y);
+
+                // (the union can overlap an area that did not overlap the merged one)
+                while (merged.FindIndex(other => other.Left < union.Right && union.Left < other.Right && other.Top < union.Bottom && union.Top < other.Bottom) is >= 0 and var index)
+                {
+                    union = union.Union(merged[index]);
+                    merged.RemoveAt(index);
+                }
+
+                merged.Add(union);
             }
 
-            return area;
+            areas = merged.Count <= 8 ? merged : [merged.Aggregate((first, second) => first.Union(second))];
         }
     }
 

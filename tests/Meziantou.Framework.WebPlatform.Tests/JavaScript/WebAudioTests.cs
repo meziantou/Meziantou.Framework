@@ -1033,6 +1033,55 @@ public sealed class WebAudioTests : IDisposable
         }
     }
 
+    // The delay lines are allocated by the rendering, and their size does not depend on the render quantum. A worklet node refused
+    // by the limit is not rendered.
+    [Theory]
+    [InlineData("", "for (let i = 0; i < 4; i++) source.connect(context.createDelay(179)).connect(context.destination);", false)]
+    [InlineData("", "for (let i = 0; i < 20; i++) source.connect(context.createDelay(1)).connect(context.destination);", true)]
+    [InlineData(", renderSizeHint: 288000", "new AudioWorkletNode(context, 'p');", false)]
+    public async Task Script_BuffersAllocatedByTheRenderingAboveTheMemoryLimitOfTheScript_AreRefused(string options, string script, bool isAllowed)
+    {
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { MemoryLimit = 64 * 1024 * 1024 });
+        var errors = new List<string>();
+        var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = engine, TimeProvider = _clock, UnhandledScriptError = (_, error) => errors.Add(error.Message) });
+        var document = context.Navigate("https://example.com/", _ => $$"""
+            <script>
+              const code = `registerProcessor('p', class extends AudioWorkletProcessor {
+                static get parameterDescriptors() { return Array.from({ length: 200 }, (_, i) => ({ name: 'p' + i })); }
+                process() { return true; }
+              });`;
+              const context = new OfflineAudioContext({ numberOfChannels: 1, length: 1152000, sampleRate: 48000 {{options}} });
+              const source = context.createBufferSource();
+              source.buffer = context.createBuffer(2, 128, 48000);
+              source.loop = true;
+              source.start();
+              (async () => {
+                await context.audioWorklet.addModule('data:text/javascript,' + encodeURIComponent(code));
+                context.suspend(context.renderQuantumSize / 48000).then(() => {
+                  document.title = 'started';
+                  setTimeout(() => context.resume(), 100);
+                  {{script}}
+                  document.title = 'continued';
+                });
+                await context.startRendering();
+                document.title += ',rendered';
+              })();
+            </script>
+            """);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 500 && !document.Title.EndsWith("rendered", StringComparison.Ordinal); i++)
+        {
+            using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            await _contexts.EventLoop.RunUntilIdleAsync(cancellation.Token);
+            _clock.Advance(TimeSpan.FromSeconds(1));
+        }
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(isAllowed ? "continued,rendered" : "started,rendered", document.Title);
+        Assert.Equal(isAllowed ? 0 : 1, errors.Count);
+        Assert.True(allocated < 150_000_000, $"{allocated} bytes");
+    }
+
     [Fact(DisableParallelization = true)]
     public void Script_ManyConnectionsWithALargeRenderQuantum_AreCountedInLinearTime()
     {

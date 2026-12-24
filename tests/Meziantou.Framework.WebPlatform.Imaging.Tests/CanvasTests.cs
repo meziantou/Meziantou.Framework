@@ -1403,10 +1403,15 @@ public sealed class CanvasTests : IDisposable
         var expected = Draw(imageCount: 0);
         var actual = Draw(imageCount: 40);
         Assert.Contains(expected, value => value is not 0 and not 255);
+
+        // The colors of the transparent pixels are less precise, and an SVG filter converts them to the linear color space
+        var tolerance = layerFilter is "url(#f)" ? 2 : 1.01;
         for (var i = 0; i < expected.Length; i++)
         {
-            Assert.True(Math.Abs(expected[i] - actual[i]) <= 1, $"{i}: {expected[i]}, {actual[i]}");
+            Assert.True(Math.Abs(Premultiply(expected, i) - Premultiply(actual, i)) <= tolerance, $"{i}: {expected[i]}, {actual[i]}");
         }
+
+        static double Premultiply(byte[] pixels, int index) => index % 4 == 3 ? pixels[index] : pixels[index] * pixels[index | 3] / 255d;
 
         byte[] Draw(int imageCount)
         {
@@ -1443,6 +1448,136 @@ public sealed class CanvasTests : IDisposable
             context.EndLayer();
             context.EndLayer();
             return context.GetImageData(0, 0, 80, 40).Data.ToArray();
+        }
+    }
+
+    // The images of a layer that is not added to the display list (its shadow is merged with it, or it is not drawn) are counted
+    // again when they are drawn after the layer
+    [Theory(DisableParallelization = true)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Layers_DoNotKeepTheImagesFirstDrawnInADroppedLayer(bool hasShadow)
+    {
+        var (_, canvas, context) = Create(100, 20);
+        var source = (HtmlCanvasElement)canvas.OwnerDocument!.CreateElement("canvas");
+        source.Width = 1000;
+        source.Height = 1000;
+        var sourceContext = (CanvasRenderingContext2D)source.GetContext("2d")!;
+        var before = GC.GetTotalMemory(forceFullCollection: true);
+        for (var i = 0; i < 60; i++)
+        {
+            sourceContext.ClearRect(i, 0, 1, 1);
+            context.Save();
+            if (hasShadow)
+            {
+                context.ShadowColor = "red";
+                context.ShadowOffsetX = 5;
+            }
+            else
+            {
+                context.Scale(0, 1);
+            }
+
+            context.BeginLayer();
+            context.SetTransform(1, 0, 0, 1, 0, 0);
+            context.DrawImage(source, 0, 0, 10, 10);
+            context.EndLayer();
+            context.Restore();
+            context.DrawImage(source, 0, 0, 10, 10);
+        }
+
+        // A copy of the canvas is 4 MB
+        Assert.InRange(GC.GetTotalMemory(forceFullCollection: true) - before, long.MinValue, 150_000_000);
+        GC.KeepAlive(context);
+    }
+
+    // The image that replaces the drawings of an open layer does not hold the space between the canvas and the source of a far
+    // shadow, and it does not convert the images to the precision of the page: the script has a memory limit
+    [Theory]
+    [InlineData("none", 0)]
+    [InlineData("none", 30_000)]
+    [InlineData("drop-shadow(30000px 0 0 lime)", 0)]
+    public void Layers_ReplacingTheDrawingsDoesNotUseMoreMemoryThanTheImages(string filter, int shadowOffset)
+    {
+        var (expected, _) = Draw(imageCount: 0);
+        var (actual, allocatedBytes) = Draw(imageCount: 40);
+        Assert.Contains(expected, value => value is not 0);
+        Assert.Equal(expected, actual);
+
+        // The copies of the canvas are 160 MB
+        Assert.InRange(allocatedBytes, 0, 250_000_000);
+
+        (byte[] Pixels, long AllocatedBytes) Draw(int imageCount)
+        {
+            var (_, canvas, context) = Create(300, 300);
+            var source = (HtmlCanvasElement)canvas.OwnerDocument!.CreateElement("canvas");
+            source.Width = 1000;
+            source.Height = 1000;
+            var sourceContext = (CanvasRenderingContext2D)source.GetContext("2d")!;
+            sourceContext.FillStyle = "red";
+            sourceContext.FillRect(0, 0, 1000, 1000);
+            var start = GC.GetAllocatedBytesForCurrentThread();
+            context.Filter = filter;
+            if (shadowOffset > 0)
+            {
+                context.ShadowColor = "lime";
+                context.ShadowOffsetX = shadowOffset;
+            }
+
+            context.BeginLayer();
+            context.FillStyle = "red";
+            context.FillRect(20, 20, 40, 40);
+            context.FillRect(-29_900, 100, 40, 40);
+            for (var i = 0; i < imageCount; i++)
+            {
+                sourceContext.ClearRect(999, i, 1, 1);
+                context.DrawImage(source, 20, 20, 40, 40);
+            }
+
+            context.EndLayer();
+            var pixels = context.GetImageData(0, 0, 300, 300).Data.ToArray();
+            return (pixels, GC.GetAllocatedBytesForCurrentThread() - start);
+        }
+    }
+
+    [Fact]
+    public void Layers_ManyImagesInARotatedFilteredLayerAreInterpolated()
+    {
+        // The filter applies in the coordinates of the rotated layer: the image of the drawings is resampled
+        var expected = Draw(imageCount: 0);
+        var actual = Draw(imageCount: 20);
+        var difference = 0L;
+        for (var i = 3; i < expected.Length; i += 4)
+        {
+            var delta = expected[i] - actual[i];
+            difference += delta * delta;
+        }
+
+        Assert.InRange(Math.Sqrt(difference / (expected.Length / 4d)), 0, 5);
+
+        byte[] Draw(int imageCount)
+        {
+            var (_, canvas, context) = Create(200, 200);
+            var source = (HtmlCanvasElement)canvas.OwnerDocument!.CreateElement("canvas");
+            source.Width = 1000;
+            source.Height = 1000;
+            var sourceContext = (CanvasRenderingContext2D)source.GetContext("2d")!;
+            context.Translate(100, 0);
+            context.Rotate(0.4);
+            context.BeginLayer(new BeginLayerOptions { Filter = "opacity(0.9)" });
+            for (var i = 0; i < 30; i++)
+            {
+                context.StrokeRect(20, 5 + (i * 5), 100, 2);
+            }
+
+            for (var i = 0; i < imageCount; i++)
+            {
+                sourceContext.ClearRect(i, 0, 1, 1);
+                context.DrawImage(source, 5000, 5000);
+            }
+
+            context.EndLayer();
+            return context.GetImageData(0, 0, 200, 200).Data.ToArray();
         }
     }
 

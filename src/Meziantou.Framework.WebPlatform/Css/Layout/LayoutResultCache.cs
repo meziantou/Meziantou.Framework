@@ -13,7 +13,7 @@ namespace Meziantou.Framework.WebPlatform.Css.Layout;
 /// <remarks>
 /// <para>
 /// The key of a result is its constraint space, and the size of the initial containing block (the orthogonal flows and the
-/// fixed positioned boxes depend on it). The results are valid while the generation of the layout engine does not change
+/// fixed positioned boxes depend on it; the orthogonal flows also depend on the nearest scroll container, see <see cref="ScrollportFallbackSizes"/>). The results are valid while the generation of the layout engine does not change
 /// (<see cref="LayoutEngine.LayoutCacheGeneration"/>): it changes when something that the cache does not track changes (an
 /// image is loaded, the box tree is built again...). A box that participates in the block formatting context of its parent
 /// (<see cref="ConstraintSpace.BlockFormattingContext"/>, a new state for each layout of the root of the context) is laid out
@@ -465,7 +465,9 @@ internal static class LayoutResultCache
     /// Drops the results of a box and of its ancestors, and their intrinsic sizes: the box changed (e.g. its children were
     /// built again), the boxes that contain it must be laid out again.
     /// </summary>
-    public static void Invalidate(LayoutBox? box)
+    /// <param name="box">The box.</param>
+    /// <param name="root">The last ancestor whose results are dropped, or null for all of them.</param>
+    public static void Invalidate(LayoutBox? box, ContainerBox? root = null)
     {
         for (var current = box; current is not null; current = current.Parent)
         {
@@ -473,13 +475,27 @@ internal static class LayoutResultCache
             {
                 Drop(container);
             }
+
+            if (ReferenceEquals(current, root))
+                break;
         }
     }
 
     /// <summary>
     /// Replaces the style of an anchor-positioned box by the one of a position option, or by its computed style, and drops its own
     /// results and its intrinsic sizes: they are the ones of its previous style. The ones of its ancestors do not depend on it (the
-    /// box is out of flow), and its contents only depend on the constraint space it gives them.
+    /// box is out of flow), and its contents only depend on the constraint space it gives them, except the orthogonal flows that use its
+    /// size when it is a scroll container (see <see cref="ScrollportFallbackSizes"/>).
+    /// </summary>
+    public static void SetPositionedBoxStyle(LayoutContext context, ContainerBox box, Cascade.ComputedStyle style)
+    {
+        SetPositionedBoxStyle(box, style);
+        context.Engine.BoxTree?.ScrollportFallbackSizes.Invalidate(box);
+    }
+
+    /// <summary>
+    /// Replaces the style of an anchor-positioned box before it is known whether its position is computed again: the layout sets the style that
+    /// it uses with <see cref="SetPositionedBoxStyle(LayoutContext, ContainerBox, Cascade.ComputedStyle)"/>.
     /// </summary>
     public static void SetPositionedBoxStyle(ContainerBox box, Cascade.ComputedStyle style)
     {

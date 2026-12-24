@@ -223,6 +223,12 @@ internal sealed partial class BoxTreeBuilder
             tree.Counters ??= builder._counters;
         }
 
+        // The sizes of the kept orthogonal flows depend on the nearest scroll container, which can be one of the new boxes
+        if (tree.Viewport is { } viewportBox)
+        {
+            tree.ScrollportFallbackSizes.Invalidate(viewportBox);
+        }
+
         // The places of the foreignObject elements depend on the bounding boxes of the other SVG elements (transform-box: fill-box)
         foreach (var svg in svgRoots?.Keys ?? Enumerable.Empty<Element>())
         {

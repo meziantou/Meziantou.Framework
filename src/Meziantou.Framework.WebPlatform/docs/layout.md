@@ -549,6 +549,10 @@ intrinsic block sizes (`IntrinsicSizesCache`, `IntrinsicBlockSizeCache`) are kep
   uses the result of its final layout. The measured sizes, unlike the fragments, are also valid in the pass that computed
   them, but only for the same initial containing block: a pass lays out the viewport again when its scrollbars change, and
   the orthogonal flows use the size of the initial containing block, which is not in the constraint space.
+- **Orthogonal flows.** An orthogonal flow in a containing block without definite block size uses the size of the nearest
+  scroll container (`FormattingContext.GetScrollportFallbackSize`), which is not in its constraint space either. The size that
+  each one used is recorded in the box tree (`ScrollportFallbackSizes`): when a patch of the tree or a position option changes the
+  size that a scroll container gives, the results of the orthogonal flows that used it, and the ones of their ancestors, are dropped.
 - **Trimmed lines.** The `text-box-trim` of an ancestor applies to its first and last formatted lines, which may be in a box that a
   patch of the box tree keeps: when a kept box starts or stops to have these lines, the results of the block container of
   the line are dropped (`InlineLayoutAlgorithm.GetTextBoxTrimContainer`).

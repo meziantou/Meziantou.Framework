@@ -452,12 +452,24 @@ internal abstract class FormattingContext
     }
 
     /// <summary>
+    /// Returns the available inline size of an orthogonal flow whose containing block has an indefinite block size: the smallest of the fixed
+    /// maximum block size of the containing block, the fixed size of the nearest scrollport and the size of the initial containing block
+    /// (https://drafts.csswg.org/css-writing-modes-4/#orthogonal-auto).
+    /// </summary>
+    private static double GetOrthogonalFallbackInlineSize(LayoutContext context, ContainerBox box, in ConstraintSpace space, bool horizontal)
+    {
+        var scrollportSize = GetScrollportFallbackSize(box, horizontal);
+        context.Engine.BoxTree?.ScrollportFallbackSizes.Record(box, scrollportSize, horizontal);
+        return Math.Min(Math.Min(space.OrthogonalFallbackInlineSize ?? double.PositiveInfinity, scrollportSize), horizontal ? context.InitialContainingBlockSize.Width : context.InitialContainingBlockSize.Height);
+    }
+
+    /// <summary>
     /// https://drafts.csswg.org/css-writing-modes-4/#orthogonal-auto: the fallback of the available inline space of an orthogonal
     /// flow includes "the nearest ancestor scrollport’s inner size (if that is fixed), capped by its inner max size (if that is
     /// fixed) and floored by its inner min size (if that is fixed)", in the physical axis of the inline axis of the box. Returns
     /// infinity when no size of the nearest scroll container limits it (the viewport is the initial containing block).
     /// </summary>
-    private static double GetScrollportFallbackSize(ContainerBox box, bool horizontal)
+    internal static double GetScrollportFallbackSize(ContainerBox box, bool horizontal)
     {
         for (var ancestor = box.Parent; ancestor is not null; ancestor = ancestor.Parent)
         {
@@ -607,11 +619,7 @@ internal abstract class FormattingContext
         // containing block, the fixed size of the nearest scrollport and the size of the initial containing block
         // (https://drafts.csswg.org/css-writing-modes-4/#orthogonal-auto; Blink and WebKit do not use the scrollport)
         var inlineIsHorizontal = writingDirection.IsHorizontal;
-        var availableInlineSize = isOrthogonal
-            ? space.AvailableBlockSize ?? Math.Min(
-                Math.Min(space.OrthogonalFallbackInlineSize ?? double.PositiveInfinity, GetScrollportFallbackSize(box, inlineIsHorizontal)),
-                inlineIsHorizontal ? context.InitialContainingBlockSize.Width : context.InitialContainingBlockSize.Height)
-            : space.AvailableInlineSize;
+        var availableInlineSize = isOrthogonal ? space.AvailableBlockSize ?? GetOrthogonalFallbackInlineSize(context, box, space, inlineIsHorizontal) : space.AvailableInlineSize;
         var inlineBasis = space.GetPercentageBasis(inlineIsHorizontal);
         if (isOrthogonal && inlineBasis is null && double.IsFinite(availableInlineSize))
         {

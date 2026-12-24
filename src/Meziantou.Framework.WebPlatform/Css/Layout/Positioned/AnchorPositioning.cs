@@ -230,7 +230,7 @@ internal static class AnchorPositioning
             if (styleEngine.IsQueriedWithAnotherFallback(container, option.Text))
             {
                 styleEngine.InvalidateQueryContainerDescendants(container);
-                LayoutResultCache.SetPositionedBoxStyle(box, baseStyle);
+                LayoutResultCache.SetPositionedBoxStyle(context, box, baseStyle);
                 engine.BoxTree?.RebuildContents(box);
                 chosen = layout.Try(option, hypothetical: false);
             }
@@ -253,7 +253,7 @@ internal static class AnchorPositioning
         state.TransitionValues = transitionValues;
         state.OptionDeclarations = layout.ComputesTransitionValues ? layout.GetDeclarations(chosen.Option) : null;
         state.OptionFallbacks = baseStyle.GetComputedValue("position-try-fallbacks");
-        LayoutResultCache.SetPositionedBoxStyle(box, chosen.Style);
+        LayoutResultCache.SetPositionedBoxStyle(context, box, chosen.Style);
         state.UsedOption = chosen.Option.Text;
         // The anchors of the options tried by the previous passes still influence the position of a box with position options
         if (options.Count == 1)
@@ -399,7 +399,7 @@ internal static class AnchorPositioning
         if (!CssTransitionUpdater.MayHaveTransitions(style) || !CssTransitionUpdater.UpdateFromLayout(style, previousValues, GetTransitionValues(style.CreateAfterChangeStyle(), option: null, state: null)))
             return false;
 
-        LayoutResultCache.SetPositionedBoxStyle(box, style.WithCurrentAnimations(includeNewAnimations: true));
+        LayoutResultCache.SetPositionedBoxStyle(context, box, style.WithCurrentAnimations(includeNewAnimations: true));
         return true;
     }
 
@@ -662,14 +662,14 @@ internal static class AnchorPositioning
             var resolution = Resolve(option, hypothetical: true, zeroAutoInsets: true);
             var box = query.Box;
             var previous = box.Style;
-            LayoutResultCache.SetPositionedBoxStyle(box, resolution.Style);
+            LayoutResultCache.SetPositionedBoxStyle(query.Context, box, resolution.Style);
             try
             {
                 return PositionedLayout.LayoutInContainingBlock(query.Context, query.Candidate, resolution.ContainingBlockRect, containingBlock, resolution.Parameters, measureOnly: true).InsetModifiedContainingBlock;
             }
             finally
             {
-                LayoutResultCache.SetPositionedBoxStyle(box, previous);
+                LayoutResultCache.SetPositionedBoxStyle(query.Context, box, previous);
             }
         }
 
@@ -677,7 +677,7 @@ internal static class AnchorPositioning
         {
             var resolution = Resolve(option, hypothetical, zeroAutoInsets: false);
             var box = query.Box;
-            LayoutResultCache.SetPositionedBoxStyle(box, resolution.Style);
+            LayoutResultCache.SetPositionedBoxStyle(query.Context, box, resolution.Style);
             UpdateInheritedStyles(box);
 
             // (the boxes with position options of the subtree are nested in this one, see IsNestedOptionBudgetUsedUp)

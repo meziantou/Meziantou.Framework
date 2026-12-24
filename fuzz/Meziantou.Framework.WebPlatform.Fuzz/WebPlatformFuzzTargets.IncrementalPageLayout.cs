@@ -29,15 +29,19 @@ public static partial class WebPlatformFuzzTargets
         .t { height: 50% } .u { min-height: 80%; max-height: calc(100% + 9px) } .v { writing-mode: vertical-rl } .r { position: relative; top: 10% } .d { display: table } .o { overflow: auto; height: stretch }
         .z { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid } .a { position: absolute; bottom: 10%; grid-column: 2 }
         .j { position: relative; left: 7px; z-index: 1 } .k { left: 5%; right: 4px; opacity: .5 } .l { transform: translate(4px, 2px) } .e { position: absolute; left: 30px } .y { position: fixed; top: 6px }
+        .tt { text-box: trim-both cap alphabetic } .sc { overflow: auto; height: 34px } .sm { max-height: 21px }
         """;
 
     private const string IncrementalPageLayoutBody = "<header id=e1>head</header><main id=e2 class=x><section id=e3><p id=e4>a a a</p><p id=e5>b <span id=e6>c</span></p><div id=e7><p>d</p><ul><li>x<li>y</ul></div></section></main><aside id=e8><p id=e9>side text</p></aside>";
 
     private const int IncrementalPageLayoutElementCount = 10;
 
-    private static readonly string[] IncrementalPageLayoutClasses = ["g", "f", "c", "x", "w", "b", "m", "n", "s", "h", "i", "p", "q", "t", "u", "v", "r", "d", "o", "z", "a", "j", "k", "l", "e", "y"];
+    // (the classes after the ones of the letters are the next characters: the other characters keep their class in the inputs of the regressions)
+    private const int IncrementalPageLayoutLetterCount = 26;
 
-    private static string[] IncrementalPageLayoutTokens => [.. Enumerable.Range(0, 26).Select(static i => ((char)('a' + i)).ToString())];
+    private static readonly string[] IncrementalPageLayoutClasses = ["g", "f", "c", "x", "w", "b", "m", "n", "s", "h", "i", "p", "q", "t", "u", "v", "r", "d", "o", "z", "a", "j", "k", "l", "e", "y", "tt", "sc", "sm"];
+
+    private static string[] IncrementalPageLayoutTokens => [.. Enumerable.Range(0, IncrementalPageLayoutClasses.Length).Select(static i => ((char)('a' + i)).ToString())];
 
     [FuzzTarget("webplatform-incremental-page-layout")]
     [FuzzSeedSource(nameof(GetIncrementalPageLayoutSeeds))]
@@ -60,7 +64,7 @@ public static partial class WebPlatformFuzzTargets
             for (var i = 0; i + 1 < input.Length; i += 2)
             {
                 var element = document.GetElementById("e" + Index(input[i], IncrementalPageLayoutElementCount).ToString(CultureInfo.InvariantCulture))!;
-                element.ClassList.Toggle(IncrementalPageLayoutClasses[Index(input[i + 1], IncrementalPageLayoutClasses.Length)]);
+                element.ClassList.Toggle(IncrementalPageLayoutClasses[input[i + 1] - 'a' is var index && index >= 0 && index < IncrementalPageLayoutClasses.Length ? index : Index(input[i + 1], IncrementalPageLayoutLetterCount)]);
 
                 // (the layout is verified when it is updated)
                 layoutEngine.EnsureLayout();
@@ -104,6 +108,12 @@ public static partial class WebPlatformFuzzTargets
 
             // Boxes that only move: insets, transforms (the containing blocks of the positioned descendants) and shrink-to-fit widths
             [(3, 21), (3, 22), (3, 23), (6, 24), (3, 23), (3, 22), (7, 25), (2, 23), (7, 22), (2, 23), (8, 24), (8, 22), (9, 5), (8, 22)],
+
+            // The first and the last formatted lines trimmed by an ancestor, in boxes that do not change
+            [(3, 26), (7, 7), (5, 7), (4, 7), (5, 7), (4, 7), (7, 7), (2, 26), (3, 26), (3, 11), (3, 11)],
+
+            // A vertical writing mode in a scroll container that is not its parent, whose size changes
+            [(4, 15), (2, 27), (2, 28), (2, 28), (8, 27), (9, 15), (8, 28), (8, 27)],
         ];
         for (var i = 0; i < values.Length; i++)
         {

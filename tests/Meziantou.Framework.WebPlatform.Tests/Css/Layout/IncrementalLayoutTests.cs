@@ -543,6 +543,50 @@ public sealed class IncrementalLayoutTests : IDisposable
         double GetHeight(string selector) => document.GetLayoutEngine().GetBorderBoxRect(Find(document, selector))!.Value.Height;
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("display: flow-root")]
+    [InlineData("float: left")]
+    public void Layout_OrthogonalFlow_UsesTheSizeOfTheNearestScrollContainerThatChanged(string containerStyle)
+    {
+        // The lines of #v are as long as the scroll container is tall, whose size is not the one of the containing blocks of #v. The
+        // container has the same scrollbars with both sizes: the available width of its contents does not change
+        var document = Parse($$"""
+            <style>body { margin: 0 } #s { width: 400px } .tall { overflow: auto; height: 300px } .short { overflow: auto; height: 500px; max-height: 200px } #v { writing-mode: vertical-rl; font: 20px/20px Ahem }</style>
+            <div id=s class=tall><div style="{{containerStyle}}"><div id=c><div id=v>{{string.Concat(Enumerable.Repeat("XX XX ", 60))}}</div></div></div></div><p id=after>x</p>
+            """);
+        Assert.Equal(300, GetHeight());
+        AssertVerified(document, () => Find(document, "#s").ClassName = "short");
+        Assert.Equal(200, GetHeight());
+        AssertVerified(document, () => Find(document, "#s").SetAttribute("style", "border: 1px solid"));
+        AssertVerified(document, () => Find(document, "#s").ClassName = "");
+        var height = GetHeight();
+        Assert.True(height > 300, height.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        AssertVerified(document, () => Find(document, "#s").ClassName = "tall");
+        Assert.Equal(300, GetHeight());
+
+        double GetHeight() => Math.Ceiling(document.GetLayoutEngine().GetBorderBoxRect(Find(document, "#v"))!.Value.Height / 100) * 100;
+    }
+
+    [Fact]
+    public void Layout_OrthogonalFlowInABoxWithPositionOptions_UsesTheSizeOfTheChosenOption()
+    {
+        // The option of #t has another height, which is the length of the lines of #v
+        var document = Parse($$"""
+            <style>body { margin: 0; height: 1000px } #a { anchor-name: --a; width: 10px; height: 10px } #v { writing-mode: vertical-rl; font: 20px/20px Ahem }
+            #t { position: fixed; position-anchor: --a; top: anchor(bottom); left: 20px; overflow: auto; width: 300px; height: 300px; position-try-fallbacks: --short } @position-try --short { height: 100px }</style>
+            <div id=before></div><div id=a></div><div id=t><div><div id=v>{{string.Concat(Enumerable.Repeat("XX XX ", 12))}}</div></div></div>
+            """);
+        var viewport = document.DocumentElement!.ClientHeight;
+        var tall = GetHeight();
+        AssertVerified(document, () => Find(document, "#before").SetAttribute("style", $"height: {viewport - 200}px"));
+        Assert.True(GetHeight() <= 100 && tall > 100, $"{GetHeight()}, {tall}");
+        AssertVerified(document, () => Find(document, "#before").SetAttribute("style", "height: 10px"));
+        Assert.Equal(tall, GetHeight());
+
+        double GetHeight() => document.GetLayoutEngine().GetBorderBoxRect(Find(document, "#v"))!.Value.Height;
+    }
+
     [Fact]
     public void Layout_TextBoxTrimOfAnAncestor_AppliesToTheBoxesThatDidNotChange()
     {

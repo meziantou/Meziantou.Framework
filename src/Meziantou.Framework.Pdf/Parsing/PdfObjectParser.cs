@@ -34,6 +34,12 @@ internal sealed class PdfObjectParser
     /// <summary>Gets or sets the list the parser adds the repairs it makes to, or <see langword="null"/> to not record them.</summary>
     public List<ParserNote>? Notes { get; set; }
 
+    /// <summary>
+    /// Gets a value indicating whether the parser reads the values of the dictionary of an inline image (8.9.7): a container
+    /// that is not closed before the ID operator is invalid, it does not read the data of the image and the content after it.
+    /// </summary>
+    public bool IsInlineImage { get; init; }
+
     /// <summary>Gets a value indicating whether the data of the last stream ends after the window: the stream is complete, the bytes after it are not read.</summary>
     public bool StreamEndsAfterWindow { get; private set; }
 
@@ -90,6 +96,9 @@ internal sealed class PdfObjectParser
 
                 if (IsStructureKeyword(bytes))
                     return null;
+
+                if (IsInlineImage && bytes.SequenceEqual("ID"u8))
+                    throw new InvalidPdfContentException("A value of the dictionary of an inline image is not closed before the ID operator");
 
                 // An unknown keyword where an object is expected: readers read it as null
                 Note(PdfDiagnosticKind.UnknownKeyword, "A keyword is where an object is expected: it is read as null", token.Start);
@@ -462,6 +471,8 @@ internal sealed class PdfObjectParser
                     Note(PdfDiagnosticKind.UnclosedContainer, "A dictionary is not closed: it ends with the object", token.Start);
                     Lexer.Position = token.Start;
                     return dictionary;
+                case PdfTokenKind.Keyword when IsInlineImage && Lexer.IsKeyword(token, "ID"u8):
+                    throw new InvalidPdfContentException("A dictionary of an inline image is not closed before the ID operator");
                 default:
                     // A key that is not a name: skip it and its value when it is a container
                     Note(PdfDiagnosticKind.InvalidDictionaryKey, "A key of a dictionary is not a name: it is skipped", token.Start);

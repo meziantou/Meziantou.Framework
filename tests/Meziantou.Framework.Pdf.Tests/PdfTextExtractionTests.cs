@@ -305,6 +305,30 @@ public sealed class PdfTextExtractionTests
         Assert.Equal("Before\nAfter", PdfDocument.Open(file.ToArray()).Pages[0].ExtractText());
     }
 
+    [Theory]
+    [InlineData("BI ", "/K [ ", " ID x EI ")]
+    [InlineData("BI ", "/K << ", " ID x EI ")]
+    [InlineData("", "BI /K [ /K [ ID x EI ", "")]
+    [InlineData("", "BI /K [ ", "")]
+    public void TheValuesOfAnInlineImageThatAreNotClosedAreNotParsedAgainForEachKey(string start, string repeated, string end)
+    {
+        // Each value reads the ones after it, up to the maximum depth: with a new attempt for each key, the arrays of the
+        // failed attempts alone take gigabytes
+        var content = Encoding.Latin1.GetBytes(start + string.Concat(Enumerable.Repeat(repeated, 40_000)) + end + "BT /F1 12 Tf (After) Tj ET");
+        var reader = new Content.ContentStreamReader(content, maxDepth: 256);
+        var operations = 0;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        while (reader.TryRead(out _))
+        {
+            operations++;
+        }
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.True(allocated < 100_000_000, $"{allocated} bytes allocated");
+        Assert.True(operations > 0);
+    }
+
     [Fact]
     public void VerticalMetricsOfTheCIDFont()
     {

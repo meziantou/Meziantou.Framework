@@ -166,6 +166,7 @@ public static class Slug
                 if (rune == letterWithTurkicCasing)
                 {
                     var marks = text.Slice(nextIndex, GetCombiningMarksLength(text[nextIndex..]));
+                    // U+0049 LATIN CAPITAL LETTER I
                     var dotOffset = rune.Value is 'I' ? IndexOfComposingDotAbove(marks) : -1;
                     if (dotOffset >= 0)
                     {
@@ -177,6 +178,7 @@ public static class Slug
                     // final case, which the transformation below does not change.
                     if (dotOffset >= 0 || ComposesWithCombiningMarks(text.Slice(index, 1 + marks.Length)))
                     {
+                        // U+0049 LATIN CAPITAL LETTER I, U+0069 LATIN SMALL LETTER I
                         rune = new Rune(rune.Value is 'I' ? 'i' : 'I');
                     }
                 }

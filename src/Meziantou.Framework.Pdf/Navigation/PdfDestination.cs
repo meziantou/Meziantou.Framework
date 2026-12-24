@@ -263,9 +263,9 @@ public sealed class PdfDestination
         switch (name)
         {
             case PdfName key:
-                return dests?.GetResolved(key) ?? (tree is null ? null : PdfNameTree.Find(tree, key.Value));
+                return dests?.GetResolved(key) ?? (tree is null ? null : PdfNameTree.Find(document, tree, key.Value));
             case PdfString key:
-                if (tree is not null && PdfNameTree.Find(tree, key) is { } found)
+                if (tree is not null && PdfNameTree.Find(document, tree, key) is { } found)
                     return found;
 
                 if (dests is not null)

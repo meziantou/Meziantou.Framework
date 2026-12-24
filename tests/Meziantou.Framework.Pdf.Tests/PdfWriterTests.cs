@@ -513,6 +513,122 @@ public sealed class PdfWriterTests
         Assert.Equal("Hello", read.Pages[0].ExtractText());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheVersionOfTheOptionsReplacesALaterVersionOfTheCatalog(bool linearize)
+    {
+        foreach (var version in new[] { "1.7", "1.3" })
+        {
+            var document = PdfDocument.Open(new HandWrittenPdf { Header = "%PDF-1.4\n" }
+                .Add(1, $"<< /Type /Catalog /Version /{version} /Pages 2 0 R /Lang (en) >>")
+                .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+                .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
+                .ToArray());
+            var saved = document.ToByteArray(new PdfSaveOptions { Version = PdfVersion.Pdf14, UseObjectStreams = false, Linearize = linearize });
+
+            var read = PdfDocument.Open(saved);
+            Assert.StartsWith("%PDF-1.4", Encoding.Latin1.GetString(saved), StringComparison.Ordinal);
+            Assert.Equal(PdfVersion.Pdf14, read.Version);
+            Assert.Equal("en", read.Language);
+            Assert.Single(read.Pages);
+            Assert.Empty(read.ValidateStructure());
+
+            // The document does not change
+            Assert.Equal(version, document.Catalog.GetName(PdfNames.Version)?.Value);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void IncrementalSaveKeepsTheOriginOfTheOffsets(bool countsFromHeader, bool useXrefStream)
+    {
+        const string Prefix = "9 bytes!\n";
+        var file = new HandWrittenPdf { UseXrefStream = useXrefStream, Header = (countsFromHeader ? "" : Prefix) + "%PDF-1.7\n" }
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
+            .ToArray();
+        if (countsFromHeader)
+        {
+            file = [.. Encoding.Latin1.GetBytes(Prefix), .. file];
+        }
+
+        var document = PdfDocument.Open(file);
+        document.Pages[0].Rotation = 90;
+        document.Pages.Add(PdfSize.A5).CreateContentBuilder().DrawText("Text", PdfFont.GetStandardFont(PdfStandardFont.Helvetica), 10, 10, 10);
+        using var output = new MemoryStream();
+        document.SaveIncremental(output);
+        var saved = output.ToArray();
+
+        // Every offset of the output has the origin of the original file: a file that counts from its header is right once
+        // the bytes before it are removed
+        var text = Encoding.Latin1.GetString(saved);
+        var origin = countsFromHeader ? Prefix.Length : 0;
+        var startXrefs = System.Text.RegularExpressions.Regex.Matches(text, @"startxref\n(\d+)\n", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(10));
+        Assert.HasCount(2, startXrefs);
+        foreach (System.Text.RegularExpressions.Match match in startXrefs)
+        {
+            var offset = int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) + origin;
+            Assert.StartsWith(useXrefStream ? "<<" : "xref\n", useXrefStream ? text[(text.IndexOf("obj\n", offset, StringComparison.Ordinal) + 4)..] : text[offset..], StringComparison.Ordinal);
+        }
+
+        var read = PdfDocument.Open(saved[origin..]);
+        Assert.HasCount(2, read.Pages);
+        Assert.Equal(90, read.Pages[0].Rotation);
+        Assert.Equal("Text", read.Pages[1].ExtractText());
+        Assert.DoesNotContain(read.ValidateStructure(), diagnostic => diagnostic.Kind != PdfDiagnosticKind.HeaderNotAtStart);
+        Assert.HasCount(2, PdfDocument.Open(saved).Pages);
+        Assert.False(PdfDocument.Open(saved).IsRepaired);
+    }
+
+    [Fact]
+    public void SavingALoadedDocumentAllocatesLittleForEachObject()
+    {
+        const int Count = 50_000;
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4);
+        var array = new PdfArray();
+        for (var i = 0; i < Count; i++)
+        {
+            array.Add(document.Objects.Add(new PdfDictionary { [PdfNames.N] = PdfInteger.Get(i), [PdfNames.S] = PdfNames.GoTo }));
+        }
+
+        document.Catalog[PdfName.Create("Private")] = array;
+        document.Save(Stream.Null);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        document.Save(Stream.Null);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        // A stack or a list for each object is about 160 bytes more
+        Assert.InRange(allocated / (double)Count, 0, 300);
+    }
+
+    [Fact]
+    public void NumbersReadFromAFileKeepTheirValue()
+    {
+        var file = HandWrittenPdf.CreateSimple()
+            .Add(6, "<< /Matrix [0.0000004 0 0 -0.0000004 0.5 +.25] /FontMatrix [0.00048828125 0 0 0.00048828125 0 0] /Large [123456789012345678901234567890.0 0.1 -0.0 4. 1.000000]>>")
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /Private 6 0 R >>")
+            .ToArray();
+        var options = new PdfSaveOptions { UseObjectStreams = false, CompressStreams = false };
+        var document = PdfDocument.Open(file);
+        document.Catalog.Get<PdfDictionary>(PdfName.Create("Private"))![PdfName.Create("New")] = PdfReal.Get(0.0000004);
+        var saved = document.ToByteArray(options);
+
+        var text = Encoding.Latin1.GetString(saved);
+        Assert.Contains("/Matrix [0.0000004 0 0 -0.0000004 0.5 0.25]", text, StringComparison.Ordinal);
+        Assert.Contains("/FontMatrix [0.00048828125 0 0 0.00048828125 0 0]", text, StringComparison.Ordinal);
+        Assert.Contains("/Large [123456789012345677877719597056 0.1 0 4 1]", text, StringComparison.Ordinal);
+
+        // The numbers of the application keep six decimals
+        Assert.Contains("/New 0>>", text, StringComparison.Ordinal);
+        Assert.Equal(PdfDocument.Open(file).ToByteArray(options)[^200..], PdfDocument.Open(PdfDocument.Open(file).ToByteArray(options)).ToByteArray(options)[^200..]);
+    }
+
     [Fact]
     public void ObjectStreamsNeedPdf15()
     {
@@ -828,6 +944,76 @@ public sealed class PdfWriterTests
         Assert.DoesNotContain("/ObjStm", text, StringComparison.Ordinal);
 
         Assert.Equal(bytes, document.ToByteArray(new PdfSaveOptions { Linearize = true }));
+    }
+
+    [Fact]
+    public void LinearizingAFormSharedByThePagesAllocatesInProportionToTheDocument()
+    {
+        Assert.InRange(Measure(200) / Measure(50), 0, 7);
+
+        static double Measure(int pageCount)
+        {
+            var document = new PdfDocument();
+            var kids = new PdfArray();
+            var root = document.Objects.Add(new PdfDictionary { [PdfName.Create("T")] = PdfString.FromText("form1"), [PdfNames.Kids] = kids });
+            for (var i = 0; i < pageCount; i++)
+            {
+                var page = document.Pages.Add(PdfSize.A4);
+                var annotations = new PdfArray();
+                page.Dictionary[PdfNames.Annots] = annotations;
+                for (var j = 0; j < 20; j++)
+                {
+                    var widget = document.Objects.Add(new PdfDictionary
+                    {
+                        [PdfNames.Subtype] = PdfName.Create("Widget"),
+                        [PdfName.Create("FT")] = PdfName.Create("Tx"),
+                        [PdfName.Create("T")] = PdfString.FromText("f" + i + "_" + j),
+                        [PdfNames.Rect] = PdfArray.FromNumbers(0, j * 10, 100, (j * 10) + 9),
+                        [PdfNames.Parent] = root,
+                    });
+                    annotations.Add(widget);
+                    kids.Add(widget);
+                }
+            }
+
+            document.Catalog[PdfName.Create("AcroForm")] = new PdfDictionary { [PdfName.Create("Fields")] = new PdfArray(root) };
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var saved = document.ToByteArray(new PdfSaveOptions { Linearize = true });
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            var read = PdfDocument.Open(saved);
+            Assert.HasCount(pageCount, read.Pages);
+            Assert.HasCount(pageCount * 20, read.Form.GetFields());
+            Assert.Empty(read.ValidateStructure());
+            return allocated;
+        }
+    }
+
+    [Fact]
+    public void LinearizedFilesHaveTheObjectsThatOnlyAWidgetOrAStructureDestinationReaches()
+    {
+        // The field is not one of the form, and the element is not in the structure tree
+        var document = PdfDocument.Open(new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [4 0 R 5 0 R] >>")
+            .Add(4, "<< /Type /Annot /Subtype /Widget /Rect [0 0 10 10] /Parent 6 0 R >>")
+            .Add(5, "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /A << /S /GoTo /D [3 0 R /Fit] /SD [7 0 R /Fit] >> >>")
+            .Add(6, "<< /T (Orphan) /Kids [4 0 R] /Private 8 0 R >>")
+            .Add(7, "<< /Type /StructElem /S /H1 /Pg 3 0 R >>")
+            .Add(8, "(Private)")
+            .ToArray());
+
+        var read = PdfDocument.Open(document.ToByteArray(new PdfSaveOptions { Linearize = true }));
+
+        var annotations = read.Pages[0].Annotations;
+        var field = annotations[0].Dictionary.Get<PdfDictionary>(PdfNames.Parent)!;
+        Assert.Equal("Orphan", field.GetText(PdfName.Create("T")));
+        Assert.Equal("Private", field.GetText(PdfName.Create("Private")));
+        Assert.Same(annotations[0].Dictionary, field.Get<PdfArray>(PdfNames.Kids)!.GetResolved(0));
+        var element = Assert.IsType<PdfDictionary>(annotations[1].Dictionary.Get<PdfDictionary>(PdfNames.A)!.Get<PdfArray>(PdfName.Create("SD"))!.GetResolved(0));
+        Assert.Equal("H1", element.GetName(PdfNames.S)?.Value);
+        Assert.Empty(read.ValidateStructure());
     }
 
     [Fact]

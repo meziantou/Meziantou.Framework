@@ -246,6 +246,10 @@ internal static class XmpPacketWriter
             Indent = true,
             IndentChars = " ",
             NewLineChars = "\n",
+
+            // A reader replaces the carriage returns with line feeds (XML, 2.11), unless they are character references:
+            // PDF/A-1 to PDF/A-3 need the values of the document information
+            NewLineHandling = NewLineHandling.Entitize,
             OmitXmlDeclaration = true,
         };
 

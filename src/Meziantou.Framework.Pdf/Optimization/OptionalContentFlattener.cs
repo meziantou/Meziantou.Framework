@@ -1,5 +1,7 @@
 using Meziantou.Framework.Pdf.Content;
 using Meziantou.Framework.Pdf.Objects;
+using Meziantou.Framework.Pdf.Rendering;
+using Meziantou.Framework.Pdf.Rendering.Graphics;
 using Meziantou.Framework.Pdf.Writing;
 
 namespace Meziantou.Framework.Pdf.Optimization;
@@ -12,59 +14,115 @@ namespace Meziantou.Framework.Pdf.Optimization;
 /// </summary>
 internal sealed class OptionalContentFlattener
 {
-    private const int MaxFormDepth = 16;
-
     private static readonly PdfName OCPropertiesName = PdfName.Create("OCProperties");
     private static readonly PdfName OCName = PdfName.Create("OC");
-    private static readonly PdfName OCGsName = PdfName.Create("OCGs");
+    private static readonly PdfName OCGName = PdfName.Create("OCG");
     private static readonly PdfName OCMDName = PdfName.Create("OCMD");
-    private static readonly PdfName BaseStateName = PdfName.Create("BaseState");
-    private static readonly PdfName OnName = PdfName.Create("ON");
-    private static readonly PdfName OffName = PdfName.Create("OFF");
-    private static readonly PdfName DName = PdfName.Create("D");
-    private static readonly PdfName PName = PdfName.Create("P");
     private static readonly PdfName APName = PdfName.Create("AP");
+    private static readonly PdfName GroupName = PdfName.Create("G");
+    private static readonly PdfName CharProcsName = PdfName.Create("CharProcs");
 
-    private readonly HashSet<PdfObject> _hidden = new(ReferenceEqualityComparer.Instance);
-    private readonly HashSet<PdfObject> _processedForms = new(ReferenceEqualityComparer.Instance);
+    // The states of the groups, as the pages are displayed: what is flattened is what they show
+    private readonly OptionalContent _optionalContent;
+
+    // The work of the evaluation of the groups, limited for each page. Nothing is cached: there is nothing to dispose
+    private readonly RenderCache _cache = new(PdfRenderOptions.Default);
+    private readonly HashSet<PdfObject> _processed = new(ReferenceEqualityComparer.Instance);
+    private readonly Stack<(PdfStream Stream, PdfDictionary? ParentResources)> _pending = new();
     private readonly PdfDocument _document;
+    private PdfReference? _emptyForm;
 
     public OptionalContentFlattener(PdfDocument document)
     {
         _document = document;
-        if (document.Catalog.GetResolved(OCPropertiesName) is not PdfDictionary properties)
-            return;
-
-        var configuration = properties.GetResolved(DName) as PdfDictionary;
-        if (configuration?.GetName(BaseStateName)?.Value == "OFF")
-        {
-            // Every group is hidden, except those listed in /ON
-            var on = ResolveAll(configuration.GetResolved(OnName) as PdfArray);
-            foreach (var group in ResolveAll(properties.GetResolved(OCGsName) as PdfArray))
-            {
-                if (!on.Contains(group))
-                {
-                    _hidden.Add(group);
-                }
-            }
-        }
-        else if (configuration is not null)
-        {
-            _hidden.UnionWith(ResolveAll(configuration.GetResolved(OffName) as PdfArray));
-        }
+        _optionalContent = new OptionalContent(document, _cache);
     }
 
-    /// <summary>Gets a value indicating whether a content could not be flattened: visible text continues hidden text on the same line. The optional content properties must then be kept.</summary>
+    /// <summary>Gets a value indicating whether a content could not be flattened: visible text continues hidden text on the same line, or the content cannot be decoded. The optional content properties must then be kept.</summary>
     public bool IsIncomplete { get; private set; }
 
     public static bool HasOptionalContent(PdfDocument document) => document.Catalog.ContainsKey(OCPropertiesName);
+
+    /// <summary>
+    /// Gets a value indicating whether an object that can be reached still belongs to a group: the document is not flat, and
+    /// the content of this object that is hidden would show without the optional content properties.
+    /// </summary>
+    public static bool IsUsed(PdfDocument document)
+    {
+        var visited = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<PdfObject>();
+        foreach (var (key, value) in document.Catalog)
+        {
+            if (key != OCPropertiesName)
+            {
+                pending.Push(value);
+            }
+        }
+
+        while (pending.TryPop(out var item))
+        {
+            PdfObject value;
+            try
+            {
+                value = PdfReference.ResolveIfReference(item);
+            }
+            catch (PdfException)
+            {
+                continue;
+            }
+
+            if (value is not (PdfDictionary or PdfArray or PdfStream) || !visited.Add(value))
+                continue;
+
+            if (value is PdfArray array)
+            {
+                foreach (var child in array)
+                {
+                    pending.Push(child);
+                }
+
+                continue;
+            }
+
+            var dictionary = value as PdfDictionary ?? ((PdfStream)value).Dictionary;
+            foreach (var (key, child) in dictionary)
+            {
+                // The property lists of the resources name the groups (8.7.2): the contents that use them were flattened,
+                // and a name can be OC
+                if (key == PdfNames.Properties)
+                    continue;
+
+                if (key == OCName && IsGroup(child))
+                    return true;
+
+                pending.Push(child);
+            }
+        }
+
+        return false;
+
+        static bool IsGroup(PdfObject value)
+        {
+            try
+            {
+                return PdfReference.ResolveIfReference(value) is PdfDictionary group && (group.IsType(OCGName) || group.IsType(OCMDName));
+            }
+            catch (PdfException)
+            {
+                return false;
+            }
+        }
+    }
 
     public static void RemoveProperties(PdfDocument document) => document.Catalog.Remove(OCPropertiesName);
 
     /// <summary>Flattens a page: its content, its forms, its patterns and its annotations, with their appearances.</summary>
     /// <returns><see langword="true"/> when the page changed.</returns>
-    public bool FlattenPage(PdfPage page)
+    public bool FlattenPage(PdfPage page, AnnotationRemovalBatch removals)
     {
+        // Another change can have removed annotations of the page
+        removals.CompletePage();
+        _cache.BeginPage();
         var changed = false;
         var resources = page.Resources;
         if (TryRewrite(page.GetContentData(), resources, out var content))
@@ -74,7 +132,8 @@ internal sealed class OptionalContentFlattener
             changed = true;
         }
 
-        changed |= FlattenForms(resources, depth: 0);
+        changed |= FlattenResources(resources);
+        changed |= FlattenPendingStreams();
         foreach (var annotation in page.Annotations.ToList())
         {
             var group = annotation.Dictionary.GetResolved(OCName);
@@ -87,7 +146,7 @@ internal sealed class OptionalContentFlattener
 
             if (IsHidden(group))
             {
-                page.Annotations.Remove(annotation);
+                removals.Remove(page, annotation);
             }
             else
             {
@@ -101,10 +160,13 @@ internal sealed class OptionalContentFlattener
         return changed;
     }
 
-    /// <summary>Flattens the forms and the tiling patterns of resources, and those they use.</summary>
-    private bool FlattenForms(PdfDictionary? resources, int depth)
+    /// <summary>
+    /// Flattens the XObjects of resources, and adds the contents they lead to to those to flatten: the forms, the cells of
+    /// the tiling patterns (8.7.3.1), the groups of the soft masks (11.6.5.2) and the glyphs of the Type 3 fonts (9.6.4).
+    /// </summary>
+    private bool FlattenResources(PdfDictionary? resources)
     {
-        if (depth > MaxFormDepth || resources is null)
+        if (resources is null || !_processed.Add(resources))
             return false;
 
         var changed = false;
@@ -112,68 +174,116 @@ internal sealed class OptionalContentFlattener
         {
             foreach (var name in xobjects.Keys.ToList())
             {
-                if (xobjects.GetResolved(name) is not PdfStream xobject || !_processedForms.Add(xobject))
+                if (xobjects.GetResolved(name) is not PdfStream xobject)
                     continue;
 
-                var dictionary = xobject.Dictionary;
-                if (dictionary.GetResolved(OCName) is { } group)
+                if (xobject.Dictionary.GetResolved(OCName) is { } group)
                 {
-                    dictionary.Remove(OCName);
                     changed = true;
                     if (IsHidden(group))
                     {
-                        // An empty form draws nothing: the operators that paint it stay valid
-                        var empty = CreateEmptyForm();
-                        if (xobjects[name] is PdfReference reference)
-                        {
-                            _document.Objects.Set(reference, empty);
-                        }
-                        else
-                        {
-                            xobjects[name] = empty;
-                        }
-
+                        // An empty form draws nothing: the operators that paint it stay valid. The object is not changed: a
+                        // soft mask can use it as its group, which is painted whatever its own optional content.
+                        xobjects[name] = GetEmptyForm();
                         continue;
                     }
+
+                    xobject.Dictionary.Remove(OCName);
                 }
 
-                if (dictionary.GetName(PdfNames.Subtype)?.Value != "Form")
-                    continue;
-
-                changed |= FlattenContentStream(xobject, resources, depth);
+                if (xobject.Dictionary.GetName(PdfNames.Subtype)?.Value == "Form")
+                {
+                    AddStream(xobject, resources);
+                }
             }
         }
 
-        // The cells of the tiling patterns are contents too (8.7.3.1)
-        if (resources.GetResolved(PdfNames.Pattern) is PdfDictionary patterns)
+        foreach (var pattern in GetValues(resources.GetResolved(PdfNames.Pattern)))
         {
-            foreach (var name in patterns.Keys.ToList())
+            AddStream(pattern as PdfStream, resources);
+        }
+
+        foreach (var font in GetValues(resources.GetResolved(PdfNames.Font)))
+        {
+            AddGlyphs(font as PdfDictionary, resources);
+        }
+
+        foreach (var value in GetValues(resources.GetResolved(PdfNames.ExtGState)))
+        {
+            if (value is not PdfDictionary state)
+                continue;
+
+            if (state.GetResolved(PdfNames.SMask) is PdfDictionary softMask)
             {
-                if (patterns.GetResolved(name) is PdfStream pattern && _processedForms.Add(pattern))
-                {
-                    changed |= FlattenContentStream(pattern, resources, depth);
-                }
+                AddStream(softMask.GetResolved(GroupName) as PdfStream, resources);
+            }
+
+            if (state.GetResolved(PdfNames.Font) is PdfArray { Count: > 0 } font)
+            {
+                AddGlyphs(font.GetResolved(0) as PdfDictionary, resources);
             }
         }
 
         return changed;
     }
 
-    /// <summary>Flattens a content stream (a form, a pattern cell, an appearance) and the forms and patterns it uses.</summary>
-    private bool FlattenContentStream(PdfStream stream, PdfDictionary? parentResources, int depth)
+    private void AddGlyphs(PdfDictionary? font, PdfDictionary resources)
+    {
+        if (font is null || !_processed.Add(font) || font.GetName(PdfNames.Subtype)?.Value != "Type3")
+            return;
+
+        var fontResources = font.GetResolved(PdfNames.Resources) as PdfDictionary ?? resources;
+        foreach (var glyph in GetValues(font.GetResolved(CharProcsName)))
+        {
+            AddStream(glyph as PdfStream, fontResources);
+        }
+    }
+
+    private void AddStream(PdfStream? stream, PdfDictionary? parentResources)
+    {
+        if (stream is not null && _processed.Add(stream))
+        {
+            _pending.Push((stream, parentResources));
+        }
+    }
+
+    private static IEnumerable<PdfObject> GetValues(PdfObject? value)
+    {
+        if (value is not PdfDictionary dictionary)
+            yield break;
+
+        foreach (var key in dictionary.Keys.ToList())
+        {
+            if (dictionary.GetResolved(key) is { } item)
+                yield return item;
+        }
+    }
+
+    /// <summary>Flattens the contents found in the resources, and those they lead to, however deep.</summary>
+    private bool FlattenPendingStreams()
     {
         var changed = false;
-        var dictionary = stream.Dictionary;
-        var streamResources = dictionary.GetResolved(PdfNames.Resources) as PdfDictionary ?? parentResources;
-        if (TryRewrite(stream.GetDecodedData(), streamResources, out var content))
+        while (_pending.TryPop(out var item))
         {
-            stream.SetData(content);
-            dictionary.Remove(PdfNames.Filter);
-            dictionary.Remove(PdfNames.DecodeParms);
-            changed = true;
+            var (stream, parentResources) = item;
+            var resources = stream.Dictionary.GetResolved(PdfNames.Resources) as PdfDictionary ?? parentResources;
+            try
+            {
+                if (TryRewrite(stream.GetDecodedData(), resources, out var content))
+                {
+                    stream.SetData(content);
+                    changed = true;
+                }
+            }
+            catch (PdfException)
+            {
+                // The content is kept as it is, with its groups
+                IsIncomplete = true;
+            }
+
+            changed |= FlattenResources(resources);
         }
 
-        changed |= FlattenForms(streamResources, depth + 1);
         return changed;
     }
 
@@ -210,39 +320,29 @@ internal sealed class OptionalContentFlattener
 
     private bool FlattenAppearance(PdfDictionary parent, PdfName key, PdfStream stream)
     {
-        if (!_processedForms.Add(stream))
-            return false;
-
+        var changed = false;
         if (stream.Dictionary.GetResolved(OCName) is { } group)
         {
-            stream.Dictionary.Remove(OCName);
             if (IsHidden(group))
             {
-                if (parent[key] is PdfReference reference)
-                {
-                    _document.Objects.Set(reference, CreateEmptyForm());
-                }
-                else
-                {
-                    parent[key] = CreateEmptyForm();
-                }
-
+                parent[key] = GetEmptyForm();
                 return true;
             }
 
-            FlattenContentStream(stream, parentResources: null, depth: 0);
-            return true;
+            stream.Dictionary.Remove(OCName);
+            changed = true;
         }
 
-        return FlattenContentStream(stream, parentResources: null, depth: 0);
+        AddStream(stream, parentResources: null);
+        return changed | FlattenPendingStreams();
     }
 
-    private static PdfStream CreateEmptyForm() => new(new PdfDictionary
+    private PdfReference GetEmptyForm() => _emptyForm ??= _document.Objects.Add(new PdfStream(new PdfDictionary
     {
         [PdfNames.Type] = PdfNames.XObject,
         [PdfNames.Subtype] = PdfName.Create("Form"),
         [PdfNames.BBox] = PdfArray.FromNumbers(0, 0, 0, 0),
-    });
+    }));
 
     /// <summary>
     /// Removes the painting of the hidden marked-content sequences of a content, and turns the visible ones into
@@ -358,48 +458,6 @@ internal sealed class OptionalContentFlattener
         return changed;
     }
 
-    /// <summary>Evaluates an optional content group or membership dictionary (8.11.2) in the default configuration. The visibility expressions (<c>/VE</c>) are not evaluated: the policy is used.</summary>
-    private bool IsHidden(PdfObject group)
-    {
-        if (group is not PdfDictionary dictionary)
-            return false;
-
-        if (!dictionary.IsType(OCMDName))
-            return _hidden.Contains(dictionary);
-
-        var groups = dictionary.GetResolved(OCGsName) switch
-        {
-            PdfDictionary single => [single],
-            PdfArray array => ResolveAll(array).ToList(),
-            _ => [],
-        };
-        if (groups.Count == 0)
-            return false;
-
-        var hiddenCount = groups.Count(_hidden.Contains);
-        return dictionary.GetName(PName)?.Value switch
-        {
-            "AllOn" => hiddenCount > 0,
-            "AnyOff" => hiddenCount == 0,
-            "AllOff" => hiddenCount != groups.Count,
-            _ => hiddenCount == groups.Count, // AnyOn
-        };
-    }
-
-    private static HashSet<PdfObject> ResolveAll(PdfArray? array)
-    {
-        var result = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
-        if (array is null)
-            return result;
-
-        for (var i = 0; i < array.Count; i++)
-        {
-            if (array.TryGetResolved<PdfDictionary>(i, out var group))
-            {
-                result.Add(group);
-            }
-        }
-
-        return result;
-    }
+    /// <summary>Evaluates an optional content group or membership dictionary (8.11.2).</summary>
+    private bool IsHidden(PdfObject group) => group is PdfDictionary dictionary && !_optionalContent.IsVisibleGroup(dictionary);
 }

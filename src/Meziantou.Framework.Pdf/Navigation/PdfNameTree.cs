@@ -19,11 +19,11 @@ internal static class PdfNameTree
     /// Finds the value of a text key. The keys are byte strings (7.9.6): the text is looked up in each of its encodings as
     /// a text string (7.9.2.2), PDFDocEncoding, UTF-16BE and UTF-8, since the tree is sorted by the bytes of its keys.
     /// </summary>
-    public static PdfObject? Find(PdfDictionary root, string key)
+    public static PdfObject? Find(PdfDocument document, PdfDictionary root, string key)
     {
         foreach (var candidate in GetEncodings(key))
         {
-            if (Find(root, candidate) is { } found)
+            if (Find(document, root, candidate) is { } found)
                 return found;
         }
 
@@ -31,19 +31,21 @@ internal static class PdfNameTree
     }
 
     /// <summary>Finds the value of a string key: the key with the same bytes, or, when there is none, the key with the same text in another encoding.</summary>
-    public static PdfObject? Find(PdfDictionary root, PdfString key) => Find(root, key.Span) ?? Find(root, key.ToText());
+    public static PdfObject? Find(PdfDocument document, PdfDictionary root, PdfString key) => Find(document, root, key.Span) ?? Find(document, root, key.ToText());
 
     /// <summary>Finds the value of the key that has these bytes. The limits of the nodes and the keys of the leaves are compared as bytes (7.9.6).</summary>
     /// <remarks>
     /// The binary search finds the keys of a sorted tree. The keys of a tree that is not sorted, or that has many nodes to
     /// search, are indexed once: the links of a document, whose names can be missing, do not read the tree for each of them.
     /// </remarks>
-    public static PdfObject? Find(PdfDictionary root, ReadOnlySpan<byte> key)
+    public static PdfObject? Find(PdfDocument document, PdfDictionary root, ReadOnlySpan<byte> key)
     {
-        var version = PdfObjectChangeTracker.Version;
-        if (!Caches.TryGetValue(root, out var cache) || cache.Version != version)
+        // Two documents can have the same tree: the counts of their changes are not comparable
+        var version = document.Objects.TrackedVersion;
+        var scope = document.Objects.ChangeScope;
+        if (!Caches.TryGetValue(root, out var cache) || cache.Scope != scope || cache.Version != version)
         {
-            cache = new Cache(version);
+            cache = new Cache(scope, version);
             Caches.AddOrUpdate(root, cache);
         }
 
@@ -56,17 +58,17 @@ internal static class PdfNameTree
             if (!search.NeedsIndex)
                 return null;
 
-            cache.Index = CreateIndex(root);
+            cache.Index = CreateIndex(document, root);
         }
 
         return cache.Index.TryGetValue(PdfString.FromBytes(key), out var value) ? PdfReference.ResolveIfReference(value) : null;
     }
 
     /// <summary>Indexes the entries of a tree by their keys, the first entry of each key.</summary>
-    private static Dictionary<PdfString, PdfObject> CreateIndex(PdfDictionary root)
+    private static Dictionary<PdfString, PdfObject> CreateIndex(PdfDocument document, PdfDictionary root)
     {
         var result = new Dictionary<PdfString, PdfObject>();
-        foreach (var (key, value) in GetEntries(root, track: true))
+        foreach (var (key, value) in GetEntries(root, trackedBy: document))
         {
             result.TryAdd(key, value);
         }
@@ -76,12 +78,12 @@ internal static class PdfNameTree
 
     /// <summary>Gets the entries of a name tree, in the order of the tree.</summary>
     /// <param name="root">The root node.</param>
-    /// <param name="track">Whether the changes of the nodes are reported to <see cref="PdfObjectChangeTracker"/>, for a caller that keeps the entries.</param>
-    public static List<(PdfString Key, PdfObject Value)> GetEntries(PdfDictionary root, bool track = false)
+    /// <param name="trackedBy">The document the changes of the nodes are reported to (<see cref="PdfObjectChangeTracker"/>), for a caller that keeps the entries.</param>
+    public static List<(PdfString Key, PdfObject Value)> GetEntries(PdfDictionary root, PdfDocument? trackedBy = null)
     {
         var result = new List<(PdfString Key, PdfObject Value)>();
         var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
-        AddEntries(root, result, visited, track, depth: 0);
+        AddEntries(root, result, visited, trackedBy?.Objects.ChangeScope, depth: 0);
         return result;
     }
 
@@ -123,15 +125,20 @@ internal static class PdfNameTree
         root[PdfNames.Names] = names;
     }
 
-    private static void AddEntries(PdfDictionary node, List<(PdfString Key, PdfObject Value)> result, HashSet<PdfDictionary> visited, bool track, int depth)
+    private static void AddEntries(PdfDictionary node, List<(PdfString Key, PdfObject Value)> result, HashSet<PdfDictionary> visited, byte? changeScope, int depth)
     {
         if (depth > MaxDepth || !visited.Add(node))
             return;
 
-        node.IsTracked |= track;
+        if (changeScope is { } scope)
+        {
+            node.Track(scope);
+            node.Get<PdfArray>(PdfNames.Names)?.Track(scope);
+            node.Get<PdfArray>(PdfNames.Kids)?.Track(scope);
+        }
+
         if (node.Get<PdfArray>(PdfNames.Names) is { } names)
         {
-            names.IsTracked |= track;
             for (var i = 0; i + 1 < names.Count; i += 2)
             {
                 if (names.TryGetResolved<PdfString>(i, out var name))
@@ -143,12 +150,11 @@ internal static class PdfNameTree
 
         if (node.Get<PdfArray>(PdfNames.Kids) is { } kids)
         {
-            kids.IsTracked |= track;
             foreach (var kid in kids)
             {
                 if (PdfReference.ResolveIfReference(kid) is PdfDictionary child)
                 {
-                    AddEntries(child, result, visited, track, depth + 1);
+                    AddEntries(child, result, visited, changeScope, depth + 1);
                 }
             }
         }
@@ -241,8 +247,10 @@ internal static class PdfNameTree
     }
 
     /// <summary>What the searches of a tree learned about it, valid while no object of a cache changes.</summary>
-    private sealed class Cache(long version)
+    private sealed class Cache(byte scope, long version)
     {
+        public byte Scope { get; } = scope;
+
         public long Version { get; } = version;
 
         /// <summary>Gets the /Names arrays whose keys were found to be sorted, or not.</summary>
@@ -272,7 +280,7 @@ internal static class PdfNameTree
             {
                 if (!cache.SortedNames.TryGetValue(names, out isSorted))
                 {
-                    names.IsTracked = true;
+                    names.Track(cache.Scope);
                     isSorted = IsSorted(names);
                     cache.SortedNames.Add(names, isSorted);
                 }

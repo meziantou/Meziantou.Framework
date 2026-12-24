@@ -151,6 +151,52 @@ public sealed class PdfObjectTests
     [InlineData(595.276, "595.276")]
     public void NumbersAreWrittenWithoutExponent(double value, string expected) => Assert.Equal(expected, PdfNumberFormatter.Format(value));
 
+    [Theory]
+    [InlineData(0.0, "0")]
+    [InlineData(-0.0, "0")]
+    [InlineData(612, "612")]
+    [InlineData(0.1, "0.1")]
+    [InlineData(-1.25, "-1.25")]
+    [InlineData(0.1234567, "0.1234567")]
+    [InlineData(-0.00048828125, "-0.00048828125")]
+    [InlineData(4e-7, "0.0000004")]
+    [InlineData(-1.5e-10, "-0.00000000015")]
+    [InlineData(123456.12345678, "123456.12345678")]
+    [InlineData(1e20, "100000000000000000000")]
+    public void NumbersReadFromAFileAreWrittenWithTheirValue(double value, string expected)
+    {
+        Span<byte> buffer = stackalloc byte[PdfNumberFormatter.MaxLength];
+        Assert.Equal(expected, Encoding.ASCII.GetString(buffer[..PdfNumberFormatter.FormatExact(value, buffer)]));
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void NumbersWrittenWithTheirValueAreReadAsTheSameValue()
+    {
+        var random = new Random(42);
+        Span<byte> buffer = stackalloc byte[PdfNumberFormatter.MaxLength];
+        foreach (var value in (double[])[double.Epsilon, -double.Epsilon, double.MaxValue, double.MinValue, -2.2250738585072014E-308, 1.7976931348623157E-300])
+        {
+            Check(value, buffer);
+        }
+
+        for (var i = 0; i < 100_000; i++)
+        {
+            var value = i % 2 == 0 ? BitConverter.Int64BitsToDouble(random.NextInt64()) : (random.NextDouble() - 0.5) * Math.Pow(10, random.Next(-12, 12));
+            if (double.IsFinite(value))
+            {
+                Check(value, buffer);
+            }
+        }
+
+        static void Check(double value, Span<byte> buffer)
+        {
+            var text = Encoding.ASCII.GetString(buffer[..PdfNumberFormatter.FormatExact(value, buffer)]);
+            Assert.DoesNotContain("E", text, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(value, double.Parse(text, CultureInfo.InvariantCulture));
+        }
+    }
+
     [Fact]
     public void NegativeZeroIsWrittenAsZero() => Assert.Equal("0", PdfNumberFormatter.Format(-0.0));
 

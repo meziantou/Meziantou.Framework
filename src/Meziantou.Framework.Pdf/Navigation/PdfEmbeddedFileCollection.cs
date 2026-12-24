@@ -53,7 +53,7 @@ public sealed class PdfEmbeddedFileCollection : IReadOnlyList<PdfEmbeddedFile>
             snapshot.Insert(index, key, file);
 
             // The snapshot has the changes made here
-            snapshot.Version = PdfObjectChangeTracker.Version;
+            snapshot.Version = _document.Objects.TrackedVersion;
         }
         else
         {
@@ -154,14 +154,14 @@ public sealed class PdfEmbeddedFileCollection : IReadOnlyList<PdfEmbeddedFile>
     private Snapshot GetSnapshot()
     {
         var tree = GetTree(create: false);
-        var version = PdfObjectChangeTracker.Version;
+        var version = _document.Objects.TrackedVersion;
         if (_snapshot is { } snapshot && ReferenceEquals(snapshot.Tree, tree) && snapshot.Version == version)
             return snapshot;
 
         snapshot = new Snapshot(tree) { Version = version };
         if (tree is not null)
         {
-            var entries = PdfNameTree.GetEntries(tree, track: true);
+            var entries = PdfNameTree.GetEntries(tree, trackedBy: _document);
             foreach (var (key, value) in entries)
             {
                 snapshot.Names.Add(key.ToText());

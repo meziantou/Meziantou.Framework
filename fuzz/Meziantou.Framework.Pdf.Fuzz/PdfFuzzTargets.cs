@@ -51,6 +51,19 @@ public static partial class PdfFuzzTargets
         "/CIDSet", "/CharSet", "/Version", "/ICCBased", "/JPXDecode", "/LZWDecode",
     ];
 
+    private static readonly string[] OptimizerRenderingTokens =
+    [
+        .. PdfTokens,
+        "/ExtGState", "/gs", "/SMask", "/S /Luminosity", "/S /Alpha", "/G", "/Group", "/S /Transparency", "/Pattern", "/PatternType 1", "/scn", "/Properties", "/OCG", "/OCMD", "/VE", "/Not", "/And", "/Or",
+        "/P /AllOn", "/P /AllOff", "/BaseState", "/ON", "/AS", "/Event /View", "/Usage", "/ViewState", "/Intent", "/Type3", "/CharProcs", "/Encoding", "/Differences", "/AP", "/N", "/Subtype /Form", "/Do", "BDC", "EMC", "BI", "ID", "EI",
+    ];
+
+    private static readonly string[] RemovePagesTokens =
+    [
+        .. PdfTokens,
+        "/Threads", "/B", "/V", "/N", "/T", "/P", "/F", "/Next", "/A", "/S /GoTo", "/S /URI", "/Dest", "/Dests", "/StructTreeRoot", "/StructElem", "/K", "/Pg", "/MCR", "/MCID", "/OBJR", "/Obj", "/ParentTree", "/Nums", "/StructParents", "/Annot", "/Widget", "/Fields",
+    ];
+
     private static readonly string[] AppearanceTokens =
     [
         "<body>", "</body>", "<p>", "</p>", "<b>", "</b>", "<i>", "</i>", "<span style=\"", "</span>", "<br/>", "<div>", "</div>",
@@ -586,6 +599,7 @@ public static partial class PdfFuzzTargets
                 PruneUnreachableObjects = true,
                 CompressStreams = true,
                 MaxImageResolution = 36,
+                MaxMaskResolution = 48,
                 AllowSignatureInvalidation = true,
             });
             using (System.Text.Json.JsonDocument.Parse(plan.ToJson()))

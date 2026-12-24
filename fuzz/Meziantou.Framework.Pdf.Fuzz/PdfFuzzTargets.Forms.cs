@@ -342,6 +342,7 @@ public static partial class PdfFuzzTargets
     [FuzzSeedSource(nameof(GetNameTreeSeeds))]
     internal static void NameTree(ReadOnlySpan<byte> data)
     {
+        var document = new PdfDocument();
         var root = new PdfDictionary();
         var nodes = new List<PdfDictionary> { root };
         var leaves = new List<PdfArray>();
@@ -396,7 +397,7 @@ public static partial class PdfFuzzTargets
             var entries = PdfNameTree.GetEntries(root).ToLookup(entry => entry.Key.Span[0], entry => ((PdfInteger)entry.Value).Value);
             for (var key = 0; key <= byte.MaxValue; key++)
             {
-                var found = PdfNameTree.Find(root, [(byte)key]);
+                var found = PdfNameTree.Find(document, root, [(byte)key]);
                 FuzzAssert.Equal(entries.Contains((byte)key), found is not null, "A search does not agree with the entries of the tree");
                 FuzzAssert.True(found is null || entries[(byte)key].Contains(((PdfInteger)found).Value), $"The value found for the key {key} is the value of another key");
             }

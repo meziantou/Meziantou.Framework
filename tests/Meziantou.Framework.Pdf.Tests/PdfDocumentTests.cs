@@ -9,6 +9,7 @@ using Meziantou.Framework.Pdf.Fonts;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Rendering;
 using Meziantou.Framework.Pdf.TestHarness;
+using Meziantou.Framework.Pdf.Writing;
 
 namespace Meziantou.Framework.Pdf.Tests;
 
@@ -2706,6 +2707,29 @@ public sealed class PdfDocumentTests
     }
 
     [Fact]
+    public void XmpMetadataKeepsTheLineBreaksOfTheInformation()
+    {
+        const string Text = "a\r\nb\rc\nd\te";
+        foreach (var conformance in new[] { PdfAConformance.PdfA2B, PdfAConformance.PdfA4 })
+        {
+            var document = new PdfDocument { PdfAConformance = conformance };
+            document.Information.Title = Text;
+            document.Information.Subject = Text;
+            document.Information.Author = Text;
+            document.Information.Keywords = Text;
+            document.Pages.Add(PdfSize.A5);
+
+            var read = PdfDocument.Open(document.ToByteArray());
+
+            // PDF/A-4 has the information in the packet only
+            Assert.Equal(conformance == PdfAConformance.PdfA4 ? null : Text, read.Information.Subject);
+            using var stream = new MemoryStream(read.GetXmpMetadata()!);
+            var packet = System.Xml.Linq.XDocument.Load(stream, System.Xml.Linq.LoadOptions.PreserveWhitespace);
+            Assert.HasCount(4, packet.Descendants().Where(element => !element.HasElements && element.Value == Text));
+        }
+    }
+
+    [Fact]
     public void XmpMetadataReplacesTheCharactersXmlDoesNotAllow()
     {
         var document = new PdfDocument();
@@ -3435,6 +3459,47 @@ public sealed class PdfDocumentTests
         var stored = uncompressed.Objects.GetReferences().Select(r => r.Resolve()).OfType<PdfStream>().First(s => s.Dictionary.Get<PdfName>(PdfNames.ColorSpace)?.Value == "DeviceRGB");
         Assert.Empty(stored.Filters);
         Assert.Equal(expected, stored.GetDecodedData());
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void ThePredictorsOfALargeImageAreChosenFromASample()
+    {
+        // A photo: colors that change slowly, with noise
+        const int Width = 1600;
+        const int Height = 1200;
+        var random = new Random(42);
+        var photo = new byte[Width * Height * 3];
+        for (var i = 0; i < photo.Length; i++)
+        {
+            var x = i / 3 % Width;
+            var y = i / 3 / Width;
+            photo[i] = (byte)(128 + (100 * Math.Sin((x + (i % 3 * 50)) / 200.0) * Math.Cos(y / 150.0)) + random.Next(-3, 4));
+        }
+
+        // Rows of a palette of colors that do not follow each other: the differences of the predictors have more values
+        var indexes = new byte[Width * Height * 3];
+        var palette = new byte[] { 100, 150, 117, 133, 166, 109 };
+        for (var i = 0; i < indexes.Length; i++)
+        {
+            indexes[i] = palette[random.Next(palette.Length)];
+        }
+
+        Assert.Equal(PngPredictorCandidates.Png, PngPredictorSelector.GetCandidates(photo, Width * 3, 3));
+        Assert.Equal(PngPredictorCandidates.Unfiltered, PngPredictorSelector.GetCandidates(indexes, Width * 3, 3));
+
+        // A sample does not tell them apart: a flat image, random bytes, a small image, few long rows
+        Assert.Equal(PngPredictorCandidates.Both, PngPredictorSelector.GetCandidates(new byte[Width * Height * 3], Width * 3, 3));
+        Assert.Equal(PngPredictorCandidates.Both, PngPredictorSelector.GetCandidates(RandomNumberGenerator.GetBytes(Width * Height * 3), Width * 3, 3));
+        Assert.Equal(PngPredictorCandidates.Both, PngPredictorSelector.GetCandidates(photo.AsSpan(0, Width * 3 * 100), Width * 3, 3));
+        Assert.Equal(PngPredictorCandidates.Both, PngPredictorSelector.GetCandidates(photo, Width * Height * 3 / 8, 3));
+
+        using var image = Image.ImportPixelData<Rgb24>([.. photo.Chunk(3).Select(pixel => new Rgb24(pixel[0], pixel[1], pixel[2]))], Width, Height);
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawImage(PdfImage.FromImage(image), 0, 0, 100, 100);
+        var stream = Assert.Single(PdfDocument.Open(document.ToByteArray()).Pages[0].GetImages()).Dictionary;
+        Assert.Equal(15, stream.Get<PdfDictionary>(PdfNames.DecodeParms)?.GetInteger(PdfNames.Predictor));
+        Assert.True(photo.AsSpan().SequenceEqual(Assert.Single(PdfDocument.Open(document.ToByteArray()).Pages[0].GetImages()).Stream!.GetDecodedData()));
     }
 
     [Fact]
@@ -6161,6 +6226,101 @@ public sealed class PdfDocumentTests
         Assert.False(document.Catalog.ContainsKey(PdfName.Create("OCProperties")));
     }
 
+    /// <summary>Creates a page of 100 x 100 points, all red, unless something of the hidden layer /H or of the visible layer /V changes it.</summary>
+    /// <param name="content">The content of the page, before which a gray background is painted.</param>
+    /// <param name="resources">The entries of the resources. The objects 10 (/H) and 11 (/V) are the groups.</param>
+    /// <param name="objects">The other objects, from 20.</param>
+    private static PdfDocument CreateLayeredPage(string content, string resources, params string[] objects)
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [10 0 R 11 0 R] /D << /OFF [10 0 R] >> >> >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R /Resources << /Properties << /H 10 0 R /V 11 0 R >> " + resources + " >> >>")
+            .Add(4, HandWrittenPdf.Stream("0.5 g 0 0 100 100 re f " + content))
+            .Add(10, "<< /Type /OCG /Name (Hidden) >>")
+            .Add(11, "<< /Type /OCG /Name (Visible) >>");
+        for (var i = 0; i < objects.Length; i++)
+        {
+            file.Add(20 + i, objects[i]);
+        }
+
+        return PdfDocument.Open(file.ToArray());
+    }
+
+    private static string Form(string content, string entries = "/Resources << /Properties << /H 10 0 R /V 11 0 R >> >>") => HandWrittenPdf.Stream(content, " /Type /XObject /Subtype /Form /BBox [0 0 100 100] " + entries);
+
+    public static TheoryData<string, string, string, string[], bool> LayeredPages() => new()
+    {
+        { "soft mask", "/GS1 gs 1 0 0 rg 0 0 100 100 re f", "/ExtGState << /GS1 << /SMask << /S /Luminosity /G 20 0 R >> >> >>", [Form("/OC /H BDC 1 g 0 0 100 100 re f EMC /OC /V BDC 1 g 0 0 20 20 re f EMC", "/Group << /S /Transparency /CS /DeviceGray >> /Resources << /Properties << /H 10 0 R /V 11 0 R >> >>")], true },
+
+        { "form of a soft mask", "/GS1 gs 1 0 0 rg 0 0 100 100 re f", "/ExtGState << /GS1 << /SMask << /S /Alpha /G 20 0 R >> >> >>", [Form("/Fm Do 0 0 20 20 re f", "/Group << /S /Transparency >> /Resources << /XObject << /Fm 21 0 R >> >>"), Form("0 0 100 100 re f", "/OC 10 0 R")], true },
+        { "type 3 font", "1 0 0 rg BT /F1 100 Tf 0 0 Td (a) Tj ET", "/Font << /F1 20 0 R >>", ["<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /FontMatrix [1 0 0 1 0 0] /FirstChar 97 /LastChar 97 /Widths [1] /Encoding << /Differences [97 /a] >> /CharProcs << /a 21 0 R >> /Resources << /Properties << /H 10 0 R >> >> >>", HandWrittenPdf.Stream("1 0 d0 /OC /H BDC 0 0 1 1 re f EMC 0 0 0.2 0.2 re f")], true },
+        { "membership", "/OC /M BDC 1 0 0 rg 0 0 50 100 re f EMC /OC /N BDC 1 0 0 rg 50 0 50 100 re f EMC", "/Properties << /M << /Type /OCMD /OCGs [11 0 R] /VE [/Not 11 0 R] >> /N << /Type /OCMD /OCGs [10 0 R] /VE [/Not 10 0 R] >> >>", [], true },
+
+        // The renderer paints the group of a soft mask whatever its own optional content, and the form is hidden elsewhere
+        { "group in a hidden layer", "/Fm Do /GS1 gs 1 0 0 rg 0 0 100 100 re f", "/XObject << /Fm 20 0 R >> /ExtGState << /GS1 << /SMask << /S /Alpha /G 20 0 R >> >> >>", [Form("0 0 1 rg 0 0 40 40 re f", "/OC 10 0 R /Group << /S /Transparency >>")], false },
+    };
+
+    [Theory]
+    [MemberData(nameof(LayeredPages))]
+    public void FlatteningOptionalContentDoesNotChangeTheRendering(string name, string content, string resources, string[] objects, bool isFlat)
+    {
+        _ = name;
+        var document = CreateLayeredPage(content, resources, objects);
+        var expected = Render(document);
+
+        PdfOptimizer.Apply(PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { FlattenOptionalContent = true, PruneUnusedResources = true, PruneUnreachableObjects = true }));
+        var read = PdfDocument.Open(document.ToByteArray());
+
+        Assert.Equal(expected, Render(read));
+        Assert.Equal(!isFlat, read.Catalog.ContainsKey(PdfName.Create("OCProperties")));
+
+        // The page has content that the layers do not hide, and content that they do
+        Assert.True(expected.Distinct().Count() > 1);
+
+        static byte[] Render(PdfDocument document)
+        {
+            using var image = document.Pages[0].Render();
+            var pixels = new byte[image.Width * image.Height * 4];
+            image.Frames[0].CopyPixelBytesTo(pixels);
+            return pixels;
+        }
+    }
+
+    [Fact]
+    public void FlatteningOptionalContentUsesTheResourcesOfThePageForTheContentsWithoutResources()
+    {
+        var document = CreateLayeredPage(
+            "/GS1 gs /Fm Do",
+            "/ExtGState << /GS1 << /SMask << /S /Alpha /G 20 0 R >> >> >> /XObject << /Fm 21 0 R >>",
+            Form("/OC /H BDC 0 0 100 100 re f EMC 0 0 20 20 re f", "/Group << /S /Transparency >>"),
+            Form("/OC /H BDC 0 0 100 100 re f EMC 0 0 30 30 re f", ""));
+        PdfOptimizer.Apply(PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { FlattenOptionalContent = true }));
+
+        Assert.False(document.Catalog.ContainsKey(PdfName.Create("OCProperties")));
+        Assert.Equal(
+            ["0 0 100 100 re n 0 0 20 20 re f", "0 0 100 100 re n 0 0 30 30 re f"],
+            new[] { 20, 21 }.Select(number => NormalizeContent(((PdfStream)document.Objects.Resolve(document.Objects.GetReferences().Single(reference => reference.ObjectNumber == number))).GetDecodedData())));
+    }
+
+    [Fact]
+    public void FlatteningOptionalContentReachesTheFormsNestedDeeply()
+    {
+        var objects = new string[60];
+        for (var i = 0; i < objects.Length; i++)
+        {
+            objects[i] = i == objects.Length - 1
+                ? Form("/OC /H BDC 1 0 0 rg 0 0 100 100 re f EMC")
+                : Form("/Fm Do", string.Create(CultureInfo.InvariantCulture, $"/Resources << /XObject << /Fm {21 + i} 0 R >> >>"));
+        }
+
+        var document = CreateLayeredPage("/Fm Do", "/XObject << /Fm 20 0 R >>", objects);
+        PdfOptimizer.Apply(PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { FlattenOptionalContent = true }));
+
+        Assert.False(document.Catalog.ContainsKey(PdfName.Create("OCProperties")));
+        Assert.DoesNotContain("BDC", Encoding.Latin1.GetString(document.ToByteArray(new PdfSaveOptions { CompressStreams = false })), StringComparison.Ordinal);
+    }
+
     private static PdfDocument CreateDocumentWithHiddenLayer(string content)
     {
         var document = new PdfDocument();
@@ -6266,6 +6426,80 @@ public sealed class PdfDocumentTests
     private static string NormalizeContent(ReadOnlyMemory<byte> content) => string.Join(' ', Encoding.Latin1.GetString(content.Span).Split((char[])[' ', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries));
 
     [Fact]
+    public void OptimizerKeepsTheResourcesOfTheContentsWithoutResources()
+    {
+        // The group of the soft mask, the cell of the pattern and the forms use the resources of the page
+        var document = PdfDocument.Open(new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R /Resources << /ExtGState << /GS1 << /SMask << /S /Luminosity /G 5 0 R >> >> /Unused << >> >> /XObject << /W 6 0 R /X 7 0 R /Y 6 0 R /Unused 6 0 R >> /Pattern << /P1 8 0 R >> >> >>")
+            .Add(4, HandWrittenPdf.Stream("/GS1 gs /Pattern cs /P1 scn 0 0 100 100 re f"))
+            .Add(5, Form("/X Do", "/Group << /S /Transparency /CS /DeviceGray >>"))
+            .Add(6, Form("1 g 0 0 100 100 re f", ""))
+            .Add(7, Form("/W Do", ""))
+            .Add(8, HandWrittenPdf.Stream("/Y Do", " /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10"))
+            .ToArray());
+        PdfOptimizer.Apply(PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { PruneUnusedResources = true }));
+
+        var resources = document.Pages[0].Resources!;
+        Assert.Equal(["W", "X", "Y"], resources.Get<PdfDictionary>(PdfNames.XObject)!.Keys.Select(key => key.Value));
+        Assert.Equal(["GS1"], resources.Get<PdfDictionary>(PdfNames.ExtGState)!.Keys.Select(key => key.Value));
+    }
+
+    [Fact]
+    public void OptimizerReadsEachNestedFormOnce()
+    {
+        // 10 ^ 40 paintings
+        const int Depth = 40;
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R /Resources << /XObject << " + string.Join(' ', Enumerable.Range(0, Depth + 1).Select(i => string.Create(CultureInfo.InvariantCulture, $"/Fm{i} {10 + i} 0 R"))) + " >> >> >>")
+            .Add(4, HandWrittenPdf.Stream("/Fm0 Do"));
+        for (var i = 0; i <= Depth; i++)
+        {
+            // The last form is painted by none
+            file.Add(10 + i, Form(i < Depth - 1 ? string.Concat(Enumerable.Repeat(string.Create(CultureInfo.InvariantCulture, $"/Fm{i + 1} Do "), 10)) : "0 0 1 1 re f", ""));
+        }
+
+        var plan = PdfOptimizer.CreatePlan(PdfDocument.Open(file.ToArray()), new PdfOptimizationOptions { PruneUnusedResources = true });
+
+        Assert.Equal("Fm40", Assert.Single(plan.Actions).ResourceName);
+    }
+
+    [Fact]
+    public void OptimizerRemovesTheScriptsOfRenditionsAndOfTheFieldsThatAreOnNoPage()
+    {
+        const string Script = "/S /JavaScript /JS (app.alert\\(1\\))";
+        var document = PdfDocument.Open(new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R 6 0 R 8 0 R] /CO [5 0 R 9 0 R] >> >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [4 0 R 6 0 R] >>")
+            .Add(4, "<< /Type /Annot /Subtype /Screen /Rect [0 0 10 10] /A << /S /Rendition /JS (app.alert\\(1\\)) >> >>")
+            .Add(5, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (merged) /Rect [0 0 10 10] /AA << /C << " + Script + " >> >> >>")
+            .Add(6, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (on a page) /Rect [0 0 10 10] /AA << /C << " + Script + " >> >> >>")
+            .Add(7, "<< /Type /Annot /Subtype /Widget /Rect [0 0 10 10] /Parent 8 0 R /A << " + Script + " >> >>")
+            .Add(8, "<< /FT /Btn /T (parent) /Kids [7 0 R] >>")
+            .Add(9, "<< /FT /Tx /T (calculated) /AA << /C << " + Script + " >> >> >>")
+            .ToArray());
+        var plan = PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { RemoveJavaScript = true });
+
+        Assert.Equal(
+            [
+                "Remove the JavaScript action /C of a Widget annotation of the page 1",
+                "Remove the JavaScript action /C of the field calculated",
+                "Remove the JavaScript action /C of the field merged",
+                "Remove the JavaScript action of a Screen annotation of the page 1",
+                "Remove the JavaScript action of a widget that is on no page",
+            ],
+            plan.Actions.Select(action => action.Description).Order(StringComparer.Ordinal));
+        Assert.HasCount(5, PdfOptimizer.Apply(plan));
+        var saved = Encoding.Latin1.GetString(document.ToByteArray(new PdfSaveOptions { CompressStreams = false }));
+        Assert.DoesNotContain("app.alert", saved, StringComparison.Ordinal);
+        Assert.Contains("(merged)", saved, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void OptimizerKeepsTheResourcesOfType3FontsSelectedByAGraphicsState()
     {
         var document = new PdfDocument();
@@ -6367,15 +6601,91 @@ public sealed class PdfDocumentTests
         page.CreateContentBuilder().DrawImage(PdfImage.FromImage(image), 10, 10, 100, 50);
         var read = PdfDocument.Open(document.ToByteArray());
 
+        // The image is transparent: it has a soft mask
         var plan = PdfOptimizer.CreatePlan(read, new PdfOptimizationOptions { MaxImageResolution = 144 });
-        var action = Assert.Single(plan.Actions);
-        Assert.Equal(PdfOptimizationActionKind.DownsampleImage, action.Kind);
+        Assert.Equal([PdfOptimizationActionKind.DownsampleImage, PdfOptimizationActionKind.DownsampleImage], plan.Actions.Select(action => action.Kind));
         PdfOptimizer.Apply(plan);
 
         var resampled = Assert.Single(PdfDocument.Open(read.ToByteArray()).Pages[0].GetImages());
         Assert.Equal(200, resampled.Width);
         Assert.Equal(100, resampled.Height);
+        Assert.Equal(200, resampled.SoftMask!.Dictionary.GetInteger(PdfNames.Width));
+        Assert.Equal(100, resampled.SoftMask.Dictionary.GetInteger(PdfNames.Height));
         Assert.Empty(PdfOptimizer.CreatePlan(read, new PdfOptimizationOptions { MaxImageResolution = 144 }).Actions);
+    }
+
+    /// <summary>Creates a page with a red image of 200 x 200 pixels on 72 x 72 points (200 pixels per inch), whose soft mask has 600 x 600 pixels: opaque on its left half.</summary>
+    private static PdfDocument CreateImageWithSharpMask(string maskEntries = "", int pixelsOfTheMask = 600)
+    {
+        var mask = string.Concat(Enumerable.Repeat(new string('\u00FF', pixelsOfTheMask / 2) + new string('\0', pixelsOfTheMask / 2), pixelsOfTheMask));
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 72 72] /Resources << /XObject << /Im1 5 0 R >> >> /Contents 4 0 R >>")
+            .Add(4, HandWrittenPdf.Stream("q 72 0 0 72 0 0 cm /Im1 Do Q"))
+            .Add(5, HandWrittenPdf.Stream(string.Concat(Enumerable.Repeat("\u00FF\0\0", 200 * 200)), " /Type /XObject /Subtype /Image /Width 200 /Height 200 /ColorSpace /DeviceRGB /BitsPerComponent 8 /SMask 6 0 R"))
+            .Add(6, HandWrittenPdf.Stream(mask, string.Create(CultureInfo.InvariantCulture, $" /Type /XObject /Subtype /Image /Width {pixelsOfTheMask} /Height {pixelsOfTheMask} /ColorSpace /DeviceGray /BitsPerComponent 8 {maskEntries}")));
+        return PdfDocument.Open(file.ToArray());
+    }
+
+    [Theory]
+    [InlineData(150.0, null, 150, 150)]
+    [InlineData(150.0, 300.0, 150, 300)]
+    [InlineData(150.0, 1200.0, 150, 600)]
+    [InlineData(300.0, null, 200, 300)]
+    [InlineData(null, 300.0, 200, 300)]
+    public void OptimizerDownsamplesAnImageAndItsSoftMaskSeparately(double? imageResolution, double? maskResolution, int imageWidth, int maskWidth)
+    {
+        var document = CreateImageWithSharpMask();
+        var plan = PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { MaxImageResolution = imageResolution, MaxMaskResolution = maskResolution });
+
+        var expected = new List<string>();
+        if (imageWidth != 200)
+        {
+            expected.Add("Resample the image 5 from 200 to 150 ppi (200 x 200 to 150 x 150 pixels)");
+        }
+
+        if (maskWidth != 600)
+        {
+            expected.Add(string.Create(CultureInfo.InvariantCulture, $"Resample the soft mask 6 of the image 5 from 600 to {maskWidth} ppi (600 x 600 to {maskWidth} x {maskWidth} pixels)"));
+        }
+
+        Assert.Equal(expected, plan.Actions.Select(action => action.Description));
+        Assert.HasCount(expected.Count, PdfOptimizer.Apply(plan));
+
+        var image = Assert.Single(PdfDocument.Open(document.ToByteArray()).Pages[0].GetImages());
+        Assert.Equal(imageWidth, image.Width);
+        Assert.Equal(maskWidth, image.SoftMask!.Dictionary.GetInteger(PdfNames.Width));
+        using var pixels = image.Decode()!;
+        Assert.Equal(new Rgba32(255, 0, 0, 255), pixels.Frames[0][pixels.Width / 4, pixels.Height / 2]);
+        Assert.Equal(0, pixels.Frames[0][pixels.Width * 3 / 4, pixels.Height / 2].A);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfOptimizationOptions { MaxMaskResolution = 0 });
+    }
+
+    [Fact]
+    public void OptimizerDownsamplesAnImageWithTheSoftMaskItIsBlendedWith()
+    {
+        // The samples of the image were blended with the matte color: the mask has the size of the image
+        var document = CreateImageWithSharpMask("/Matte [0 0 0]", pixelsOfTheMask: 200);
+        var plan = PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { MaxImageResolution = 150, MaxMaskResolution = 50 });
+
+        Assert.Equal("Resample the image 5 and its soft mask 6 from 200 to 150 ppi (200 x 200 to 150 x 150 pixels)", Assert.Single(plan.Actions).Description);
+        Assert.Single(PdfOptimizer.Apply(plan));
+        var image = Assert.Single(document.Pages[0].GetImages());
+        Assert.Equal(150, image.Width);
+        Assert.Equal(150, image.SoftMask!.Dictionary.GetInteger(PdfNames.Width));
+        Assert.False(image.SoftMask.Dictionary.ContainsKey(PdfName.Create("Matte")));
+    }
+
+    [Theory]
+    [InlineData("/Decode [1 0]")]
+    [InlineData("/Filter /RunLengthDecode")]
+    public void OptimizerKeepsTheSoftMasksItCannotResample(string maskEntries)
+    {
+        var plan = PdfOptimizer.CreatePlan(CreateImageWithSharpMask(maskEntries), new PdfOptimizationOptions { MaxImageResolution = 150 });
+
+        Assert.Equal("Resample the image 5 from 200 to 150 ppi (200 x 200 to 150 x 150 pixels)", Assert.Single(plan.Actions).Description);
     }
 
     [Fact]

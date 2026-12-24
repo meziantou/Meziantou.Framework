@@ -113,6 +113,26 @@ public sealed class PdfImageOccurrence
         return decoded?.Image.CloneAs<Rgba32>();
     }
 
+    /// <summary>Decodes the image as <see cref="Decode"/> does, without applying its soft mask. The image is not an inline image, which has none.</summary>
+    internal Image<Rgba32>? DecodeWithoutSoftMask()
+    {
+        if (_stream is null || !Dictionary.ContainsKey(PdfNames.SMask))
+            return Decode();
+
+        var dictionary = Dictionary.CloneShallow();
+        dictionary.Remove(PdfNames.SMask);
+        var stream = new PdfStream(dictionary) { DecodeLimits = _stream.DecodeLimits };
+        stream.SetEncodedData(EncodedData);
+        return DecodeStream(stream, _resources);
+    }
+
+    /// <summary>Decodes an image XObject to RGBA pixels. The caller disposes the image.</summary>
+    internal static Image<Rgba32>? DecodeStream(PdfStream stream, PdfDictionary? resources)
+    {
+        using var cache = new RenderCache(new PdfRenderOptions { UseSystemFonts = false });
+        return PdfImageDecoder.Decode(stream, resources, cache)?.Image.CloneAs<Rgba32>();
+    }
+
     /// <summary>Gets the limits of the decoding of the data.</summary>
     internal PdfDecodeLimits DecodeLimits => _stream?.DecodeLimits ?? Page.Document.Reader?.DecodeLimits ?? PdfDecodeLimits.Default;
 

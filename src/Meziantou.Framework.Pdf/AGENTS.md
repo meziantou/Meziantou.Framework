@@ -115,8 +115,8 @@ the XML documentation and `readme.md` consistent in the same change.
   `PdfDocument.PrepareForSave`, which only rewrites what changed).
 - **Deterministic output.** A save depends only on the document and the options: objects are numbered in the order
   they are reached from the trailer, dictionaries keep the order of their entries, the file identifier is a hash of the
-  content, numbers are written without exponent with at most six decimals. Never write a date, a random value or the
-  version of the library implicitly.
+  content, numbers are written without exponent with at most six decimals (those read from a file, `PdfReal.IsExact`,
+  with the decimals that keep their value). Never write a date, a random value or the version of the library implicitly.
 - A full save writes the objects reachable from `/Root`, `/Info` and the private entries of the trailer, with the
   `/Length` of the streams written direct (the indirect length objects of a file become unreachable). An incremental
   save keeps the kind of cross-reference of the original file (object streams with cross-reference streams), writes the

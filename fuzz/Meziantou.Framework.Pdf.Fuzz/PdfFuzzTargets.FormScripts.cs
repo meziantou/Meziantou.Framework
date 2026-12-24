@@ -7,7 +7,7 @@ namespace Meziantou.Framework.Pdf.Fuzz;
 /// <summary>The functions of the viewers that check and calculate the values of the fields (AFNumber_Keystroke, AFSpecial_KeystrokeEx, AFDate_KeystrokeEx, AFSimple_Calculate) do what an oracle written in C# does.</summary>
 public static partial class PdfFuzzTargets
 {
-    private static readonly string[] FormValueTokens =
+    private static readonly string[] FormScriptValueTokens =
     [
         "1,234", "1.234,5", "1'234.5", "1,5", "-", "(", ")", ",", ".", "'", "e", "E+", "%", "$", "€", " ", "\0", "9", "A", "O", "X", "AA99", "999-99-9999",
         "01/02/24", "10:75", "23:59", "am", "pm", "Friday", "January", "Mon", "Mar", "2024-02-29", "0.1", "1e308", "NaN", "Infinity",
@@ -22,10 +22,10 @@ public static partial class PdfFuzzTargets
     /// accepted is read back from its text, a value matches the mask when each of its characters does, and the total of a
     /// parent field is the total of the fields under it.
     /// </summary>
-    [FuzzTarget("pdf-form-values", MaxLength = 256)]
-    [FuzzSeedSource(nameof(GetFormValueSeeds))]
-    [FuzzDictionary(nameof(FormValueTokens))]
-    internal static void FormValues(string input)
+    [FuzzTarget("pdf-form-script-values", MaxLength = 256)]
+    [FuzzSeedSource(nameof(GetFormScriptValueSeeds))]
+    [FuzzDictionary(nameof(FormScriptValueTokens))]
+    internal static void FormScriptValues(string input)
     {
         var parts = input.Split('\0');
         var value = parts[0];
@@ -126,7 +126,7 @@ public static partial class PdfFuzzTargets
         }
     }
 
-    private static IEnumerable<(string Name, byte[] Data)> GetFormValueSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetFormScriptValueSeeds()
     {
         string[] values = ["1,234", "-1,234,567.5", "1,5", "1.234,5", "1234.5", "1'234.5", "(1,234.5)", "abc", "0.1", "01/02/24", "10:75", "12:30 am", "10:15:60", "Friday, January 5, 2024", "Mon 4 Mar 2024", "29-Feb-2024", "ab12\0AA99", "1234\0AA99", "4é-1\0OX-9"];
         for (var i = 0; i < values.Length; i++)

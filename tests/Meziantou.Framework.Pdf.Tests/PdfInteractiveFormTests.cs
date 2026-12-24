@@ -342,12 +342,16 @@ public sealed class PdfInteractiveFormTests
     public void ImportingValuesDoesNotReadTheFormForEachField()
     {
         // A form four times as large: the memory of an import that reads the form for each field is sixteen times as large
-        Import(50);
-        var small = Import(500);
-        var large = Import(2000);
+        Import(50, changeAnotherDocument: false);
+        var small = Import(500, changeAnotherDocument: false);
+        var large = Import(2000, changeAnotherDocument: false);
         Assert.True(large < small * 6, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{small} bytes for 500 fields, {large} for 2000"));
 
-        static long Import(int count)
+        // The changes of another document do not make the form be read again
+        large = Import(2000, changeAnotherDocument: true);
+        Assert.True(large < small * 6, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{small} bytes for 500 fields, {large} for 2000 while another document changes"));
+
+        static long Import(int count, bool changeAnotherDocument)
         {
             var document = new PdfDocument();
             var fields = new PdfArray();
@@ -360,7 +364,20 @@ public sealed class PdfInteractiveFormTests
             }
 
             document.Catalog[PdfName.Create("AcroForm")] = new PdfDictionary { [PdfName.Create("Fields")] = fields };
+            var other = new PdfDocument();
+            var otherReference = other.Objects.Add(PdfInteger.Get(0));
             var allocated = GC.GetAllocatedBytesForCurrentThread();
+            if (changeAnotherDocument)
+            {
+                foreach (var item in data.Fields)
+                {
+                    other.Objects.Set(otherReference, PdfInteger.Get(1));
+                    Assert.NotNull(document.Form.FindField(item.Name));
+                }
+
+                return GC.GetAllocatedBytesForCurrentThread() - allocated;
+            }
+
             var result = document.Form.ImportData(data);
             allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
             Assert.HasCount(count, result.UpdatedFields);

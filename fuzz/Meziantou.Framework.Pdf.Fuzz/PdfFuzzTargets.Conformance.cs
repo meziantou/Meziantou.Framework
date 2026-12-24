@@ -52,21 +52,13 @@ public static partial class PdfFuzzTargets
         CheckDate(expected.CreationDate, actual.CreationDate, read.Information.CreationDate);
         CheckDate(expected.ModificationDate, actual.ModificationDate, read.Information.ModificationDate);
 
-        // (the line breaks are written as line feeds: the second packet is the one that does not change)
         read.PdfAConformance = conformance;
-        var again = PdfDocument.Open(read.ToByteArray());
-        var second = again.GetXmpMetadata()!;
-        again.PdfAConformance = conformance;
-        FuzzAssert.True(PdfDocument.Open(again.ToByteArray()).GetXmpMetadata().AsSpan().SequenceEqual(second), "Another save changes the packet");
-        if (!text.Contains('\r', StringComparison.Ordinal) && !text.Contains("&#", StringComparison.Ordinal))
-        {
-            FuzzAssert.True(first.AsSpan().SequenceEqual(second), "The second save changes the packet");
-        }
+        FuzzAssert.True(PdfDocument.Open(read.ToByteArray()).GetXmpMetadata().AsSpan().SequenceEqual(first), "The second save changes the packet");
 
         void Check(XElement? before, XElement? after, string? information)
         {
-            FuzzAssert.Equal(Normalize(before?.ToString(SaveOptions.DisableFormatting)), Normalize(after?.ToString(SaveOptions.DisableFormatting)), "A value of the packet changed");
-            FuzzAssert.Equal(conformance == PdfAConformance.PdfA2B ? Normalize(XmpInformation.GetText(before)) : null, Normalize(information), "The information does not have the value of the packet");
+            FuzzAssert.Equal(before?.ToString(SaveOptions.DisableFormatting), after?.ToString(SaveOptions.DisableFormatting), "A value of the packet changed");
+            FuzzAssert.Equal(conformance == PdfAConformance.PdfA2B ? XmpInformation.GetText(before) : null, information, "The information does not have the value of the packet");
         }
 
         void CheckDate(XElement? before, XElement? after, DateTimeOffset? information)
@@ -82,8 +74,6 @@ public static partial class PdfFuzzTargets
             FuzzAssert.Equal(before?.Value, after?.Value, "A date of the packet changed");
             FuzzAssert.True(information is null, "The information has a date that the packet does not have");
         }
-
-        static string? Normalize(string? value) => value?.Replace("&#xD;", "\r", StringComparison.Ordinal).ReplaceLineEndings("\n");
     }
 
     /// <summary>
@@ -119,7 +109,7 @@ public static partial class PdfFuzzTargets
             {
                 using var before = Rendering.PdfRenderer.RenderPage(original.Pages[i], RenderOptions);
                 using var after = Rendering.PdfRenderer.RenderPage(converted.Pages[i], RenderOptions);
-                CheckSamePixels(before, after);
+                CheckSamePixels(before, after, "The conversion");
             }
         }
         catch (PdfException)
@@ -128,24 +118,6 @@ public static partial class PdfFuzzTargets
         catch (InvalidOperationException ex) when (IsObjectNumberExhausted(ex))
         {
             // The file uses the highest object numbers: no object can be added
-        }
-
-        static void CheckSamePixels(Image<Rgba32> before, Image<Rgba32> after)
-        {
-            // The rounding of the colors that go through a color space
-            const int Tolerance = 2;
-            FuzzAssert.Equal((before.Width, before.Height), (after.Width, after.Height), "The conversion changed the size of a page");
-            for (var y = 0; y < before.Height; y++)
-            {
-                for (var x = 0; x < before.Width; x++)
-                {
-                    var (expected, actual) = (before.Frames[0][x, y], after.Frames[0][x, y]);
-                    if (Math.Abs(expected.R - actual.R) > Tolerance || Math.Abs(expected.G - actual.G) > Tolerance || Math.Abs(expected.B - actual.B) > Tolerance || Math.Abs(expected.A - actual.A) > Tolerance)
-                    {
-                        FuzzAssert.Fail(string.Create(CultureInfo.InvariantCulture, $"The conversion changed the pixel ({x}, {y}) from {expected} to {actual}"));
-                    }
-                }
-            }
         }
     }
 

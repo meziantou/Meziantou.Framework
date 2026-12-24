@@ -385,6 +385,7 @@ internal static partial class ConformanceWriter
     {
         var part = PdfALevel.GetPart(conformance);
         var pageNumber = 0;
+        using var removals = new AnnotationRemovalBatch(document);
         foreach (var page in document.Pages)
         {
             pageNumber++;
@@ -394,7 +395,7 @@ internal static partial class ConformanceWriter
                 var subtype = annotation.Subtype;
                 if (!IsAllowedAnnotation(subtype, conformance))
                 {
-                    page.Annotations.Remove(annotation);
+                    removals.Remove(page, annotation);
                     change($"Removed the {subtype} annotations");
                     continue;
                 }
@@ -403,7 +404,7 @@ internal static partial class ConformanceWriter
                 {
                     if (subtype != "Widget")
                     {
-                        page.Annotations.Remove(annotation);
+                        removals.Remove(page, annotation);
                         change($"Removed the hidden {subtype} annotations: PDF/A shows every annotation");
                         continue;
                     }
@@ -493,6 +494,7 @@ internal static partial class ConformanceWriter
         if (part == 1 || embeddableParts is not null)
         {
             var removed = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
+            using var removals = new AnnotationRemovalBatch(document);
             foreach (var file in files)
             {
                 if (embeddableParts is not null && GetPdfAPart(document, file) is { } embeddedPart && embeddableParts.Contains(embeddedPart))
@@ -505,7 +507,7 @@ internal static partial class ConformanceWriter
                     {
                         if (annotation is PdfFileAttachmentAnnotation { File: { } attached } && ReferenceEquals(attached.Dictionary, file.Dictionary))
                         {
-                            page.Annotations.Remove(annotation);
+                            removals.Remove(page, annotation);
                         }
                     }
                 }

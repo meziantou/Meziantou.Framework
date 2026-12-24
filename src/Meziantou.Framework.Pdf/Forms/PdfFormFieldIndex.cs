@@ -26,13 +26,13 @@ internal sealed class PdfFormFieldIndex
     public PdfFormFieldIndex(PdfInteractiveForm form, PdfArray? fields)
     {
         // The version is read first: a change made while the index is built makes it obsolete
-        _version = PdfObjectChangeTracker.Version;
+        _version = form.Document.Objects.TrackedVersion;
         _form = form;
         _fields = fields;
         if (fields is null)
             return;
 
-        fields.IsTracked = true;
+        fields.Track(form.Document.Objects.ChangeScope);
         foreach (var item in fields)
         {
             if (PdfReference.ResolveIfReference(item) is PdfDictionary dictionary)
@@ -42,7 +42,7 @@ internal sealed class PdfFormFieldIndex
         }
     }
 
-    public bool IsValid(PdfArray? fields) => ReferenceEquals(fields, _fields) && _version == PdfObjectChangeTracker.Version;
+    public bool IsValid(PdfArray? fields) => ReferenceEquals(fields, _fields) && _version == _form.Document.Objects.TrackedVersion;
 
     /// <summary>Finds the fields of a full name, terminal or not, in the order of the hierarchy.</summary>
     public IEnumerable<PdfFormField> Find(string fullName)
@@ -68,7 +68,7 @@ internal sealed class PdfFormFieldIndex
             return;
 
         // A node without partial name adds nothing to the full names, as in PdfFormField.FullName
-        dictionary.IsFieldTracked = true;
+        dictionary.TrackField(_form.Document.Objects.ChangeScope);
         if (dictionary.GetText(PdfFormField.TName) is { } name)
         {
             if (hasName)
@@ -102,7 +102,7 @@ internal sealed class PdfFormFieldIndex
             return;
         }
 
-        kids.IsTracked = true;
+        kids.Track(_form.Document.Objects.ChangeScope);
         var children = new List<(PdfDictionary Dictionary, PdfReference? Reference)>();
         foreach (var item in kids)
         {
@@ -110,7 +110,7 @@ internal sealed class PdfFormFieldIndex
                 continue;
 
             // A widget becomes a field when it gets a partial name
-            kid.IsFieldTracked = true;
+            kid.TrackField(_form.Document.Objects.ChangeScope);
             if (!PdfFormField.IsWidgetOnly(kid))
             {
                 children.Add((kid, item as PdfReference));

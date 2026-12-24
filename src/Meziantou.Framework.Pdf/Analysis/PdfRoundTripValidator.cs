@@ -14,7 +14,7 @@ namespace Meziantou.Framework.Pdf;
 /// </remarks>
 public static class PdfRoundTripValidator
 {
-    /// <summary>The writer writes the numbers with at most six decimals: the boxes of the document validated may differ from those of the first output by that much.</summary>
+    /// <summary>The writer writes the numbers of an application with at most six decimals: the boxes of the document validated may differ from those of the first output by that much.</summary>
     private const double NumberTolerance = 1e-5;
 
     /// <summary>Validates the round trip of a document.</summary>

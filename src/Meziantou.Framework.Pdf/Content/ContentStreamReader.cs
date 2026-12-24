@@ -247,7 +247,7 @@ internal sealed class ContentStreamReader
             case PdfTokenKind.Integer:
                 return PdfInteger.Get(token.IntegerValue);
             case PdfTokenKind.Real:
-                return PdfReal.Get(token.RealValue);
+                return PdfReal.FromFile(token.RealValue);
             case PdfTokenKind.Name:
                 return ReadName(token);
             case PdfTokenKind.LiteralString:

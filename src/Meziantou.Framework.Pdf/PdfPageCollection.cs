@@ -1,5 +1,6 @@
 using System.Collections;
 using Meziantou.Framework.Pdf.Objects;
+using Meziantou.Framework.Pdf.Writing;
 
 namespace Meziantou.Framework.Pdf;
 
@@ -29,6 +30,10 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
     // Whether the pages know their index (PdfPage.CachedIndex), which IndexOf sets again after the pages moved
     private bool _areIndexesStale;
 
+    // The pages removed from the tree, whose references a full save writes as null, and the walk their removals share
+    private HashSet<IndirectObjectEntry>? _removedPages;
+    private StructureWalk? _removalWalk;
+
     // The pages whose /Parent is not the node of the page tree that holds them, with that node (null when the page is
     // the root of the tree), or the node itself when it is a direct object: the tree is repaired before it changes,
     // since the pages are inserted next to their parent
@@ -37,6 +42,10 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
     // The nodes held by a direct object in the kids of their parent, in the order of the tree: a node must be an
     // indirect object to be the /Parent of its kids, so the repair makes them indirect (fuzz regression)
     private List<(PdfArray? Kids, int Index, PdfDictionary Node, PdfReference? Parent, PdfDictionary? DirectParent)>? _directNodes;
+
+    // The kids that are a page the tree already has: the collection skips them, and the repair removes them. Otherwise, a
+    // page that is removed from the document would still be in the tree.
+    private List<(PdfArray Kids, int Index, PdfObject Kid, PdfDictionary Node)>? _repeatedPages;
 
     internal PdfPageCollection(PdfDocument document)
     {
@@ -158,19 +167,112 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
     /// Removes a page from the page tree. Its objects are not written by a full save anymore: the references of the
     /// document to the page are removed too. The outline items and the links that go to the page lose their destination
     /// (the items and the links stay), the named destinations of the page and the <c>/OpenAction</c> that goes to it are
-    /// removed, and so are its marked content and its annotations in the structure tree.
+    /// removed, and so are its article beads, and its marked content and its annotations in the structure tree. A full
+    /// save writes the other references to the page, such as those of the additional actions, as <c>null</c>.
     /// </summary>
     /// <param name="index">The index of the page.</param>
-    public void RemoveAt(int index)
+    /// <remarks>Each call reads the outline, the annotations of the pages and the structure tree: to remove several pages, <see cref="RemoveRange"/> and <see cref="RemoveAll"/> read them once.</remarks>
+    public void RemoveAt(int index) => RemovePages([_pages[index]]);
+
+    /// <summary>Removes consecutive pages from the page tree, as <see cref="RemoveAt"/> does, in one operation.</summary>
+    /// <param name="index">The index of the first page to remove.</param>
+    /// <param name="count">The number of pages to remove.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> or <paramref name="count"/> is negative, or the document does not have <paramref name="count"/> pages from <paramref name="index"/>.</exception>
+    public void RemoveRange(int index, int count)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(index, _pages.Count);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(count, _pages.Count - index);
+        RemovePages(_pages.GetRange(index, count));
+    }
+
+    /// <summary>Removes the pages that match a condition from the page tree, as <see cref="RemoveAt"/> does, in one operation.</summary>
+    /// <param name="match">The condition. It is evaluated for every page before the first one is removed.</param>
+    /// <returns>The number of pages removed.</returns>
+    /// <example>
+    /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.Pdf.Tests/PdfPageTests.cs" ref:region="PdfPageCollection_RemoveAll" ref:dedent="true">
+    /// </code>
+    /// </example>
+    public int RemoveAll(Predicate<PdfPage> match)
+    {
+        ArgumentNullException.ThrowIfNull(match);
+        var pages = _pages.FindAll(match);
+        RemovePages(pages);
+        return pages.Count;
+    }
+
+    private void RemovePages(List<PdfPage> pages)
+    {
+        if (pages.Count == 0)
+            return;
+
         RepairTree();
-        var page = _pages[index];
-        Detach(page);
-        _pages.RemoveAt(index);
-        page.CachedIndex = -1;
-        _areIndexesStale |= index < _pages.Count;
-        _pagesByReference.Remove(GetKey(page.Reference));
-        PdfPageReferenceRemover.Remove(_document, page);
+        Detach(pages);
+        if (pages.Count == 1)
+        {
+            _pages.Remove(pages[0]);
+        }
+        else
+        {
+            var removed = pages.ToHashSet();
+            _pages.RemoveAll(removed.Contains);
+        }
+
+        _areIndexesStale = true;
+        _removedPages ??= [];
+        foreach (var page in pages)
+        {
+            page.CachedIndex = -1;
+            _pagesByReference.Remove(GetKey(page.Reference));
+            // The page can be behind a reference to a reference (7.3.10)
+            if (PdfFileWriter.GetTargetEntry(_document.Objects, page.Reference) is { } entry)
+            {
+                _removedPages.Add(entry);
+            }
+        }
+
+        PdfPageReferenceRemover.Remove(_document, pages, _removalWalk ??= new StructureWalk());
+    }
+
+    /// <summary>
+    /// Gets the objects of the pages that were removed, or <see langword="null"/> when there is none: a full save does not
+    /// write them, wherever the document still refers to them. A page that the application put back in the page tree
+    /// through the object model is not one of them.
+    /// </summary>
+    internal HashSet<IndirectObjectEntry>? GetRemovedPages()
+    {
+        if (_removedPages is null)
+            return null;
+
+        // The object can have been replaced since, and a malformed page tree can hold the catalog
+        var result = _removedPages.Where(entry => entry.Value is PdfDictionary dictionary && !ReferenceEquals(dictionary, _document.Catalog)).ToHashSet();
+        var walk = new StructureWalk();
+        if (_document.Catalog.Get<PdfDictionary>(PdfNames.Pages) is { } root)
+        {
+            walk.Start(root);
+        }
+
+        while (result.Count > 0 && walk.TryPop(out var node))
+        {
+            if (node.Get<PdfArray>(PdfNames.Kids) is not { } kids)
+                continue;
+
+            for (var i = 0; i < kids.Count; i++)
+            {
+                if (kids.GetResolved(i) is not PdfDictionary kid)
+                    continue;
+
+                if (kids[i] is PdfReference reference && PdfFileWriter.GetTargetEntry(_document.Objects, reference) is { } entry)
+                {
+                    result.Remove(entry);
+                }
+
+                walk.Push(kid);
+            }
+        }
+
+        return result.Count > 0 ? result : null;
     }
 
     /// <summary>Gets the index of a page.</summary>
@@ -293,6 +395,56 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
                 kids.RemoveAt(position);
                 UpdateCounts(parent, delta: -1);
             }
+        }
+    }
+
+    /// <summary>Removes pages from the kids of their nodes: the kids of each node are read once.</summary>
+    private static void Detach(List<PdfPage> pages)
+    {
+        if (pages.Count == 1)
+        {
+            Detach(pages[0]);
+            return;
+        }
+
+        var references = new Dictionary<PdfDictionary, HashSet<PdfReference>>(ReferenceEqualityComparer.Instance);
+        foreach (var page in pages)
+        {
+            if (page.Dictionary.Get<PdfDictionary>(PdfNames.Parent) is { } parent)
+            {
+                if (!references.TryGetValue(parent, out var nodePages))
+                {
+                    nodePages = [];
+                    references.Add(parent, nodePages);
+                }
+
+                nodePages.Add(page.Reference);
+            }
+        }
+
+        foreach (var (parent, nodePages) in references)
+        {
+            var kids = Kids(parent);
+            var kept = new List<PdfObject>(kids.Count);
+            foreach (var kid in kids)
+            {
+                if (kid is not PdfReference reference || !nodePages.Contains(reference))
+                {
+                    kept.Add(kid);
+                }
+            }
+
+            var count = kids.Count - kept.Count;
+            if (count == 0)
+                continue;
+
+            kids.Clear();
+            foreach (var kid in kept)
+            {
+                kids.Add(kid);
+            }
+
+            UpdateCounts(parent, -count);
         }
     }
 
@@ -557,6 +709,11 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
                         (_directNodes ??= []).Add((kids, i, child, reference, nodeIsDirect ? node : null));
                     }
 
+                    if (visited.Contains(child) && (child.IsType(PdfNames.Page) || child.Get<PdfArray>(PdfNames.Kids) is null))
+                    {
+                        (_repeatedPages ??= []).Add((kids, i, kid, node));
+                    }
+
                     Collect(child, kid as PdfReference, reference, nodeIsDirect ? node : null, visited, depth + 1);
                 }
                 else
@@ -591,12 +748,12 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
 
     /// <summary>
     /// Makes the nodes held by direct objects indirect, sets the <c>/Parent</c> of the pages to the node of the page tree
-    /// that holds them, and adds a root to a tree that is a page. The pages keep the attributes they inherited from their
-    /// former parent.
+    /// that holds them, removes the pages that are again in the tree, and adds a root to a tree that is a page. The pages
+    /// keep the attributes they inherited from their former parent.
     /// </summary>
     private void RepairTree()
     {
-        if (_misplacedPages is null && _directNodes is null)
+        if (_misplacedPages is null && _directNodes is null && _repeatedPages is null)
             return;
 
         var directReferences = new Dictionary<PdfDictionary, PdfReference>(ReferenceEqualityComparer.Instance);
@@ -650,8 +807,20 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
             page.Dictionary[PdfNames.Parent] = reference;
         }
 
+        // From the last one, so that the positions of the others do not change
+        for (var i = (_repeatedPages?.Count ?? 0) - 1; i >= 0; i--)
+        {
+            var (kids, index, kid, node) = _repeatedPages![i];
+            if (index < kids.Count && ReferenceEquals(kids[index], kid))
+            {
+                kids.RemoveAt(index);
+                UpdateCounts(node, delta: -1);
+            }
+        }
+
         _misplacedPages = null;
         _directNodes = null;
+        _repeatedPages = null;
 
         PdfReference? GetDirectReference(PdfDictionary? node) => node is not null && directReferences.TryGetValue(node, out var reference) ? reference : null;
     }

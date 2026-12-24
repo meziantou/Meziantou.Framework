@@ -933,6 +933,7 @@
     <Project Path="fuzz/Meziantou.Framework.Roslyn.Fuzz/Meziantou.Framework.Roslyn.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Scheduling.Fuzz/Meziantou.Framework.Scheduling.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.SimpleQueryLanguage.Fuzz/Meziantou.Framework.SimpleQueryLanguage.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.SingleInstance.Fuzz/Meziantou.Framework.SingleInstance.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Slug.Fuzz/Meziantou.Framework.Slug.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.SnapshotTesting.Imaging.Fuzz/Meziantou.Framework.SnapshotTesting.Imaging.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.StronglyTypedId.Fuzz/Meziantou.Framework.StronglyTypedId.Fuzz.csproj" />

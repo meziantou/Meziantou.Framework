@@ -80,6 +80,7 @@ on:
           - roslyn
           - scheduling
           - simple-query-language
+          - single-instance
           - slug
           - snapshot-testing
           - strongly-typed-id

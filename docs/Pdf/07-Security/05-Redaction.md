@@ -96,7 +96,7 @@ The content of the page is rewritten, and so is the content of the forms it pain
 - **Paths**: the subpaths that lie inside an area are removed. A path that crosses an area is kept, clipped so that nothing of it is painted in the area.
 - **Images**: the pixels under an area are erased (transparent). The image is replaced by a copy without them, stored in sRGB, as JPEG when it was JPEG; an image without pixels left is removed.
 - **Forms**: a form XObject that loses content is replaced on this page by a redacted copy. The other pages that paint the form are not changed. A form whose `/BBox` touches no area shows nothing in the areas, but the text and the images it clips can be extracted: the glyphs whose box touches an area, and the pixels under it, are removed from it too.
-- **Annotations**: the annotations whose rectangle touches an area, with their pop-ups. A form field whose widgets are all removed is removed with its value. Set [RemoveAnnotations](cref:Meziantou.Framework.Pdf.PdfRedactionOptions.RemoveAnnotations) to `false` to keep them.
+- **Annotations**: the annotations whose rectangle touches an area, with their pop-ups. A form field whose widgets are all removed is removed with its value, its default value and its scripts, and it leaves the calculation order of the form. The XFA form of the document is removed as a whole when an area touches a widget, as its data holds the values of the fields too: the viewers then show the fields that are kept. Set [RemoveAnnotations](cref:Meziantou.Framework.Pdf.PdfRedactionOptions.RemoveAnnotations) to `false` to keep them.
 - **Replacement texts**: the `/ActualText`, `/Alt` and `/E` entries of the marked-content sequences that lose content, which could tell what was removed.
 
 [PdfRedactionResult](cref:Meziantou.Framework.Pdf.PdfRedactionResult) counts what was removed. The areas are painted black; set [FillColor](cref:Meziantou.Framework.Pdf.PdfRedactionOptions.FillColor) to another color, or to `null` to paint nothing.
@@ -123,6 +123,7 @@ To remove the content from the whole file, redact every place that shows it: the
 ## What is not removed
 
 - The content of the tiling patterns, the definitions of the shadings, the soft masks, the glyphs of Type 3 fonts, and the appearances of the annotations that are kept.
+- The value of a form field that has another widget, or another child, outside the areas: the field is kept with its value. Redact all its widgets, on every page.
 - The text of the document outside the pages: its metadata, its bookmarks, the names of its files, the alternate descriptions of its structure elements.
 - The paths of the forms whose `/BBox` touches no area: they are clipped out of the areas, but stay in the file.
 - The images of these forms that cannot be decoded, and the forms that cannot be decoded or that are nested more than 32 levels deep.

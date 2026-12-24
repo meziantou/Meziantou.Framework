@@ -489,6 +489,265 @@ public sealed class PdfInteractiveFormTests
         Assert.DoesNotContain("Secret", Encoding.Latin1.GetString(document.ToByteArray(new PdfSaveOptions { UseObjectStreams = false })), StringComparison.Ordinal);
     }
 
+    /// <summary>Checks that a saved file holds a text nowhere: neither in its bytes, in Latin-1 and UTF-16, nor in the strings, the names and the decoded streams of its objects, those that nothing refers to included.</summary>
+    private static void AssertDoesNotHold(byte[] file, string text)
+    {
+        AssertData(file, "the file");
+        var document = PdfDocument.Open(file);
+        foreach (var reference in document.Objects.GetReferences())
+        {
+            AssertObject(reference.Resolve(), reference.ToString(), depth: 0);
+        }
+
+        void AssertObject(PdfObject value, string path, int depth)
+        {
+            Assert.True(depth < 100);
+            switch (value)
+            {
+                case PdfString item:
+                    Assert.DoesNotContain(text, item.ToText(), StringComparison.Ordinal);
+                    break;
+                case PdfName item:
+                    Assert.DoesNotContain(text, item.Value, StringComparison.Ordinal);
+                    break;
+                case PdfArray array:
+                    foreach (var item in array)
+                    {
+                        AssertObject(item, path, depth + 1);
+                    }
+
+                    break;
+                case PdfDictionary dictionary:
+                    foreach (var entry in dictionary)
+                    {
+                        AssertObject(entry.Value, path + "/" + entry.Key.Value, depth + 1);
+                    }
+
+                    break;
+                case PdfStream stream:
+                    AssertObject(stream.Dictionary, path, depth + 1);
+                    AssertData(stream.GetDecodedData(), path);
+                    break;
+            }
+        }
+
+        void AssertData(byte[] data, string path)
+        {
+            Assert.True(data.AsSpan().IndexOf(Encoding.Latin1.GetBytes(text)) < 0, path);
+            Assert.True(data.AsSpan().IndexOf(Encoding.BigEndianUnicode.GetBytes(text)) < 0, path);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnIncrementalSaveDoesNotHoldTheReplacedValues(bool xrefStream)
+    {
+        var document = PdfDocument.Open(CreateForm());
+        var original = document.ToByteArray(new PdfSaveOptions { UseObjectStreams = xrefStream });
+        document = PdfDocument.Open(original);
+        var name = document.Form.FindField("name")!;
+        var country = (PdfChoiceField)document.Form.FindField("country")!;
+
+        name.Value = "SECRET-1";
+        ((PdfTextField)name).SetValue("SECRET-2", "SECRET-3");
+        country.Value = "fr";
+        name.Value = "public";
+        var first = Save();
+        var length = first.Length;
+        AssertDoesNotHold(first, "SECRET");
+        Assert.Equal("public", PdfDocument.Open(first).Form.FindField("name")!.Value);
+        Assert.Contains("(public) Tj", GetAppearance(PdfDocument.Open(first).Form.FindField("name")!), StringComparison.Ordinal);
+
+        // The document can be changed and saved again
+        for (var i = 0; i < 100; i++)
+        {
+            name.Value = "SECRET";
+        }
+
+        name.Value = "after!";
+        var second = Save();
+        AssertDoesNotHold(second, "SECRET");
+        Assert.Contains("(after!) Tj", GetAppearance(PdfDocument.Open(second).Form.FindField("name")!), StringComparison.Ordinal);
+        Assert.True(second.Length < length + 100, "The appearances replaced are not written");
+
+        // The files, the annotations and the appearances added then removed are not written either
+        var file = document.EmbeddedFiles.Add("SECRET.txt", "SECRET"u8);
+        document.EmbeddedFiles.Remove(file);
+        document.Pages[0].Annotations.Remove(document.Pages[0].Annotations.AddFreeText(new PdfRectangle(0, 0, 50, 50), "SECRET"));
+        AssertDoesNotHold(Save(), "SECRET");
+
+        byte[] Save()
+        {
+            using var output = new MemoryStream();
+            document.SaveIncremental(output);
+            Assert.Equal(original, output.ToArray()[..original.Length]);
+            return output.ToArray();
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARemovedWidgetLeavesTheCalculationOrder(bool redact)
+    {
+        string[] fields =
+        [
+            "<< /T (group) /Kids [11 0 R] >>",
+            "<< /FT /Tx /T (total) /V (SECRET) /Parent 10 0 R /Kids [12 0 R 13 0 R] >>",
+            "<< /Parent 11 0 R {widget} [10 250 50 270] /AP << /N 16 0 R >> >>",
+            "<< /Parent 11 0 R {widget} [60 250 100 270] /AP << /N 16 0 R >> >>",
+            "<< /FT /Tx /T (single) /V (SECRET) {widget} [110 250 150 270] >>",
+            "<< /FT /Tx /T (kept) /V (Kept) {widget} [10 10 50 30] >>",
+            HandWrittenPdf.Stream("BT (SECRET) Tj ET", " /Type /XObject /Subtype /Form /BBox [0 0 40 20]"),
+        ];
+        var data = CreateForm(fields, "/CO [11 0 R 14 0 R 10 0 R 15 0 R]", topFields: [10, 14, 15]);
+        var document = PdfDocument.Open(data);
+
+        // A field that still has a widget keeps its place
+        Remove(new PdfRectangle(0, 240, 55, 280));
+        Assert.HasCount(4, GetOrder()!);
+        Assert.Equal(["group.total", "single", "kept"], document.Form.GetFields().Select(field => field.FullName));
+
+        Remove(new PdfRectangle(0, 240, 300, 280));
+        Assert.Equal(["kept"], document.Form.GetFields().Select(field => field.FullName));
+        Assert.Equal(["kept"], document.Form.CalculationOrder.Select(field => field.FullName));
+        Assert.Single(GetOrder()!);
+        AssertDoesNotHold(document.ToByteArray(), "SECRET");
+
+        Remove(new PdfRectangle(0, 0, 300, 300));
+        Assert.Null(GetOrder());
+
+        PdfArray? GetOrder() => document.Form.Dictionary!.Get<PdfArray>(PdfName.Create("CO"));
+
+        void Remove(PdfRectangle area)
+        {
+            if (redact)
+            {
+                document.Pages[0].Redact([area]);
+            }
+            else
+            {
+                foreach (var annotation in document.Pages[0].Annotations.Where(item => item.Rectangle.Left >= area.Left && item.Rectangle.Right <= area.Right && item.Rectangle.Bottom >= area.Bottom).ToList())
+                {
+                    Assert.True(document.Pages[0].Annotations.Remove(annotation));
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("/Parent 15 0 R")]
+    [InlineData("/Parent 3 0 R")]
+    public void AWidgetWhoseParentIsMissingOrWrongIsRemovedFromItsField(string parent)
+    {
+        string[] fields =
+        [
+            "<< /T (group) /Kids [11 0 R] >>",
+            "<< /FT /Tx /T (total) /V (SECRET) /Kids [12 0 R] >>",
+            "<< " + parent + " {widget} [10 250 50 270] >>",
+            "<< /FT /Tx /T (kept) /V (Kept) {widget} [10 10 50 30] >>",
+            "null",
+            "<< /T (other) /Kids [13 0 R] >>",
+        ];
+        var document = PdfDocument.Open(CreateForm(fields, "/CO [11 0 R]", topFields: [10, 15]));
+
+        document.Pages[0].Redact([new PdfRectangle(0, 240, 55, 280)]);
+
+        Assert.Equal(["other.kept"], document.Form.GetFields().Select(field => field.FullName));
+        Assert.Empty(document.Form.CalculationOrder);
+        AssertDoesNotHold(document.ToByteArray(), "SECRET");
+    }
+
+    [Fact]
+    public void AnAncestorWithoutParentIsRemovedWithItsLastKid()
+    {
+        string[] fields =
+        [
+            "<< /T (group) /V (SECRET) /Kids [11 0 R] >>",
+            "<< /FT /Tx /T (total) /V (SECRET) /Kids [12 0 R] >>",
+            "<< /Parent 11 0 R {widget} [10 250 50 270] >>",
+        ];
+        var document = PdfDocument.Open(CreateForm(fields, "/CO [10 0 R 11 0 R]", topFields: [10]));
+
+        document.Pages[0].Redact([new PdfRectangle(0, 240, 55, 280)]);
+
+        Assert.Empty(document.Form.Fields);
+        Assert.Empty(document.Form.CalculationOrder);
+        AssertDoesNotHold(document.ToByteArray(), "SECRET");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARedactedFieldLeavesItsValueNowhere(bool applyRedactions)
+    {
+        // The reset button and the link refer to the field, and the value is in every entry that can hold it
+        string[] fields =
+        [
+            "<< /FT /Tx /T (ssn) /TU (Number) /V (SECRET) /DV (SECRET) /RV (<body><p>SECRET</p></body>) {widget} [10 250 50 270] /MK << /CA (SECRET) >> /AP << /N 14 0 R /D 14 0 R >> /AA << /F << /S /JavaScript /JS (SECRET) >> >> >>",
+            "<< /FT /Btn /Ff 65536 /T (reset) {widget} [10 10 50 30] /A << /S /ResetForm /Fields [10 0 R] >> >>",
+            "<< /FT /Tx /T (kept) /V (Kept) {widget} [60 10 100 30] >>",
+            HandWrittenPdf.Stream("<xfa:datasets xmlns:xfa=\"http://www.xfa.org/schema/xfa-data/1.0/\"><xfa:data><form1><ssn>SECRET</ssn></form1></xfa:data></xfa:datasets>"),
+            HandWrittenPdf.Stream("BT (SECRET) Tj ET", " /Type /XObject /Subtype /Form /BBox [0 0 40 20]"),
+        ];
+        foreach (var xfa in (string[])["/XFA [(datasets) 13 0 R]", "/XFA 13 0 R"])
+        {
+            var document = PdfDocument.Open(CreateForm(fields, xfa, topFields: [10, 11, 12]));
+            var area = new PdfRectangle(0, 240, 55, 280);
+            if (applyRedactions)
+            {
+                document.Pages[0].Annotations.AddRedaction([area]);
+                document.ApplyRedactions();
+            }
+            else
+            {
+                document.Pages[0].Redact([area]);
+            }
+
+            var saved = document.ToByteArray();
+            AssertDoesNotHold(saved, "SECRET");
+            var read = PdfDocument.Open(saved);
+            Assert.Null(read.Form.Xfa);
+            Assert.Equal(["reset", "kept"], read.Form.GetFields().Select(field => field.FullName));
+            Assert.Equal("Kept", read.Form.FindField("kept")!.Value);
+
+            // The action still names the field
+            var reset = read.Pages[0].Annotations.Select(annotation => annotation.Dictionary.Get<PdfDictionary>(PdfNames.A)).Single(action => action is not null)!;
+            Assert.Equal("ssn", reset.Get<PdfArray>(PdfName.Create("Fields"))!.TryGetResolved<PdfDictionary>(0, out var field) ? field.GetText(PdfFormField.TName) : null);
+        }
+    }
+
+    [Fact]
+    public void ARedactionThatRemovesNoFieldKeepsTheXfaForm()
+    {
+        var document = PdfDocument.Open(CreateXfaForm(singleStream: false));
+
+        document.Pages[0].Redact([new PdfRectangle(200, 200, 300, 300)]);
+
+        Assert.NotNull(PdfDocument.Open(document.ToByteArray()).Form.Xfa);
+    }
+
+    [Fact]
+    public void AFlattenedFormThatKeepsItsSignatureHasNoXfaForm()
+    {
+        string[] fields =
+        [
+            "<< /FT /Tx /T (name) /V (Flattened) {widget} [10 250 50 270] >>",
+            "<< /FT /Sig /T (signature) /V << /Type /Sig /Filter /Adobe.PPKLite >> {widget} [0 0 0 0] >>",
+            HandWrittenPdf.Stream("<xfa:datasets xmlns:xfa=\"http://www.xfa.org/schema/xfa-data/1.0/\"/>"),
+        ];
+        var document = PdfDocument.Open(CreateForm(fields, "/XFA [(datasets) 12 0 R]", topFields: [10, 11]));
+        document.Catalog[PdfName.Create("NeedsRendering")] = PdfBoolean.True;
+
+        document.Form.Flatten();
+
+        Assert.Equal(["signature"], document.Form.GetFields().Select(field => field.FullName));
+        Assert.Null(document.Form.Xfa);
+        Assert.Null(document.Catalog[PdfName.Create("NeedsRendering")]);
+    }
+
     [Fact]
     public void ATextLongerThanTheMaximumLengthIsCutButNotImported()
     {

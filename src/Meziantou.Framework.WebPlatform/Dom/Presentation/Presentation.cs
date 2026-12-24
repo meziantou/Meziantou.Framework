@@ -519,6 +519,7 @@ public sealed class PresentationConnection : EventTarget
     private PresentationChannel? _channel;
     private HostSessionOpening<PresentationChannel>? _opening;
     private bool _closeTaskQueued;
+    private bool _terminatesOnStart;
     private bool _destroyed;
 
     internal PresentationConnection(GlobalPresentation state, string id, string url, bool isReceiver)
@@ -627,10 +628,17 @@ public sealed class PresentationConnection : EventTarget
         {
             if (connection.Id == Id && connection.State is PresentationConnectionState.Connected or PresentationConnectionState.Connecting)
             {
+                // A presentation that the display has not started yet is terminated once it starts
+                connection._terminatesOnStart = connection.Session is null;
                 connection.QueueTermination();
             }
         }
 
+        TerminateSession();
+    }
+
+    private void TerminateSession()
+    {
         try
         {
             Session?.Terminate();
@@ -715,6 +723,12 @@ public sealed class PresentationConnection : EventTarget
     {
         Session = session;
         session.AddConnection(this);
+        if (_terminatesOnStart)
+        {
+            TerminateSession();
+            return;
+        }
+
         if (State != PresentationConnectionState.Connecting)
             return;
 

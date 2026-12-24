@@ -4050,6 +4050,51 @@ public sealed class HostDeviceApisTests : IDisposable
         Assert.Equal(3, chooser.Requests.Count);
     }
 
+    [Theory]
+    [InlineData("connection.terminate()", "terminated", 1)]
+    [InlineData("connection.terminate(); connection.terminate()", "terminated", 1)]
+    [InlineData("connection.close()", "closed", 0)]
+    public async Task Presentation_TerminateBeforeTheDisplayStartsThePresentation_TerminatesTheSession(string script, string state, int terminateCount)
+    {
+        var display = new PendingDisplay();
+        var presentation = new FirstDisplayChooser();
+        presentation.AddDisplay(display);
+        var document = Load("", new BrowsingContextOptions { Presentation = new PresentationOptions { Provider = presentation } });
+
+        Activate(document);
+        Assert.Equal("connecting", await RunAsync(document, "new PresentationRequest('slides.html').start().then(c => { window.connection = c; document.title = c.state; });"));
+        Assert.Equal(state, await RunAsync(document, script + "; setTimeout(() => document.title = connection.state)"));
+        display.Start.SetResult(display.Session);
+        Assert.Equal(state, await RunAsync(document, "setTimeout(() => document.title = connection.state)"));
+        Assert.Equal(terminateCount, display.Session.TerminateCount);
+        Assert.Equal(0, display.Session.ConnectCount);
+    }
+
+    // A display that starts the presentation when the test completes the task
+    private sealed class PendingDisplay() : PresentationDisplay("Pending screen")
+    {
+        public TaskCompletionSource<PresentationSession> Start { get; } = new();
+
+        public PendingSession Session { get; } = new();
+
+        public override Task<PresentationSession> StartAsync(PresentationStartRequest request, CancellationToken cancellationToken) => Start.Task;
+    }
+
+    private sealed class PendingSession() : PresentationSession("https://example.com/slides.html", "pending")
+    {
+        public int ConnectCount { get; private set; }
+
+        public int TerminateCount { get; private set; }
+
+        public override Task<PresentationChannel> ConnectAsync(CancellationToken cancellationToken)
+        {
+            ConnectCount++;
+            return Task.FromResult<PresentationChannel>(new FailingPresentationChannel());
+        }
+
+        public override void Terminate() => TerminateCount++;
+    }
+
     [Fact]
     public async Task Presentation_Send_TheErrorOfTheChannelIsNotExposed()
     {

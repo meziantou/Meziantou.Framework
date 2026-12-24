@@ -25,6 +25,10 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
     internal WebAssemblyRuntime? WebAssemblyRuntime => GlobalScope.Options.WebAssemblyRuntime;
 
+    /// <summary>Compiles a module for the realm.</summary>
+    /// <exception cref="WasmCompileException">The module is not valid.</exception>
+    internal WasmModule CompileWasmBytes(byte[] bytes) => WebAssemblyRuntime!.Compile(bytes, StorageKey.GetSitePartition(GlobalScope.EnvironmentDocument));
+
     /// <summary>The WebAssembly state of the agent: its store and its object caches.</summary>
     internal WebAssemblyAgentState<TValue> WebAssemblyState => Agent.WebAssemblyState ??= new(WebAssemblyRuntime!.CreateStore(new WebAssemblyHost(Agent.Host, CreateWasmSharedMemoryBytes)));
 
@@ -217,7 +221,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         WasmModule module;
         try
         {
-            module = WebAssemblyRuntime.Compile(bytes);
+            module = CompileWasmBytes(bytes);
         }
         catch (WasmCompileException)
         {
@@ -260,7 +264,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         {
             try
             {
-                module = WebAssemblyRuntime!.Compile(bytes);
+                module = CompileWasmBytes(bytes);
             }
             catch (WasmCompileException ex)
             {

@@ -9,7 +9,9 @@ namespace Meziantou.Framework.Http.Caching.Sqlite;
 /// </summary>
 public sealed class SqliteHttpCacheStore : IHttpCacheStore, IDisposable
 {
-    private const string SplitColumnsSql =
+    // The columns of an entry without its response. They are stored before SerializedResponse, so that SQLite does not read the
+    // pages of the response to get them.
+    private const string MetadataColumnsSql =
         "SecondaryKeyMatchNone, " +
         "SecondaryKeyHeadersJson, " +
         "NoVarySearch, " +
@@ -30,16 +32,23 @@ public sealed class SqliteHttpCacheStore : IHttpCacheStore, IDisposable
         "Immutable, " +
         "StaleIfErrorTicks, " +
         "ETag, " +
-        "LastModifiedUtcTicks, " +
-        "SerializedResponse, " +
-        "Payload";
+        "LastModifiedUtcTicks";
 
-    // The size of an entry. A row written by a version that only had the Payload column has no SerializedResponse.
-    private const string EntrySizeSql = "COALESCE(length(SerializedResponse), length(Payload), 0)";
+    private const string EntryColumnsSql = MetadataColumnsSql + ", SerializedResponse";
 
     // The access counter is the largest one of the table plus one, which the index on LastAccess answers directly. A
     // counter rather than a time keeps the order exact when several entries are written within the resolution of the clock.
-    private const string NextLastAccessSql = "(SELECT COALESCE(MAX(LastAccess), 0) + 1 FROM HttpCacheEntries)";
+    private const string NextLastAccessSql = "(SELECT COALESCE(MAX(LastAccess), 0) + 1 FROM HttpCacheRecency)";
+
+    // The number of accesses kept in memory until the next write. Beyond, the oldest ones are forgotten.
+    private const int MaximumPendingAccessCount = 4096;
+
+    // The entries read since the last write of this instance, with a number that gives their order. A lookup must neither wait for
+    // the write lock of the database nor fail because of it, so the recency of the entries is only written with the next entry,
+    // which is when it is needed to choose the ones to evict.
+    private readonly Dictionary<(string PrimaryKey, string SecondaryKey), long> _pendingAccesses = [];
+    private readonly Lock _pendingAccessesLock = new();
+    private long _accessCounter;
 
     private readonly Lock _initializationLock = new();
     private readonly string _connectionString;
@@ -87,35 +96,141 @@ public sealed class SqliteHttpCacheStore : IHttpCacheStore, IDisposable
 
         await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT " + SplitColumnsSql + " FROM HttpCacheEntries WHERE PrimaryKey = $primaryKey";
+        command.CommandText = "SELECT SecondaryKey, " + EntryColumnsSql + " FROM HttpCacheEntries WHERE PrimaryKey = $primaryKey";
         command.Parameters.AddWithValue("$primaryKey", primaryKey);
 
         var entries = new List<HttpCachePersistenceEntry>();
-        var hasRows = false;
-        await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            var ordinals = EntryColumnOrdinals.Create(reader);
+            if (TryReadEntry(reader, firstOrdinal: 1, hasResponse: true) is { } entry)
+            {
+                entries.Add(entry);
+                RecordAccess(primaryKey, reader.GetString(0));
+            }
+        }
+
+        return entries;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<IReadOnlyCollection<HttpCachePersistenceEntry>>?> GetEntriesMetadataAsync(IReadOnlyList<string> primaryKeys, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(primaryKeys);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
+
+        await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT " + MetadataColumnsSql + " FROM HttpCacheEntries WHERE PrimaryKey = $primaryKey";
+        var primaryKeyParameter = command.Parameters.Add("$primaryKey", SqliteType.Text);
+
+        var result = new IReadOnlyCollection<HttpCachePersistenceEntry>[primaryKeys.Count];
+        for (var i = 0; i < result.Length; i++)
+        {
+            var entries = new List<HttpCachePersistenceEntry>();
+            primaryKeyParameter.Value = primaryKeys[i];
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
-                hasRows = true;
-                var entry = TryReadEntry(reader, ordinals);
-                if (entry is not null)
+                if (TryReadEntry(reader, firstOrdinal: 0, hasResponse: false) is { } entry)
                 {
                     entries.Add(entry);
                 }
             }
+
+            result[i] = entries;
         }
 
-        // Only a bounded store needs the recency of the entries, so an unbounded one does not pay for a write on every read
-        if (hasRows && IsBounded)
+        return result;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<HttpCachePersistenceEntry?> GetEntryAsync(string primaryKey, HttpCachePersistenceEntry metadata, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(primaryKey);
+        ArgumentNullException.ThrowIfNull(metadata);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
+
+        var secondaryKey = metadata.ComputeSecondaryKeyHash();
+        await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT " + EntryColumnsSql + " FROM HttpCacheEntries WHERE PrimaryKey = $primaryKey AND SecondaryKey = $secondaryKey";
+        command.Parameters.AddWithValue("$primaryKey", primaryKey);
+        command.Parameters.AddWithValue("$secondaryKey", secondaryKey);
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false) || TryReadEntry(reader, firstOrdinal: 0, hasResponse: true) is not { } entry)
+            return null;
+
+        RecordAccess(primaryKey, secondaryKey);
+        return entry;
+    }
+
+    // Only a bounded store needs the recency of the entries
+    private void RecordAccess(string primaryKey, string secondaryKey)
+    {
+        if (!IsBounded)
+            return;
+
+        lock (_pendingAccessesLock)
         {
-            await using var touchCommand = connection.CreateCommand();
-            touchCommand.CommandText = "UPDATE HttpCacheEntries SET LastAccess = " + NextLastAccessSql + " WHERE PrimaryKey = $primaryKey";
-            touchCommand.Parameters.AddWithValue("$primaryKey", primaryKey);
-            await touchCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            _pendingAccesses[(primaryKey, secondaryKey)] = ++_accessCounter;
+            if (_pendingAccesses.Count > MaximumPendingAccessCount)
+            {
+                foreach (var access in _pendingAccesses.OrderBy(static access => access.Value).Take(MaximumPendingAccessCount / 2).ToArray())
+                {
+                    _pendingAccesses.Remove(access.Key);
+                }
+            }
         }
+    }
 
-        return entries;
+    /// <summary>Writes the accesses recorded in memory, the oldest first.</summary>
+    private static async ValueTask WriteAccessesAsync(SqliteConnection connection, SqliteTransaction transaction, KeyValuePair<(string PrimaryKey, string SecondaryKey), long>[] accesses, CancellationToken cancellationToken)
+    {
+        if (accesses.Length is 0)
+            return;
+
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "UPDATE HttpCacheRecency SET LastAccess = " + NextLastAccessSql + " WHERE PrimaryKey = $primaryKey AND SecondaryKey = $secondaryKey";
+        var primaryKeyParameter = command.Parameters.Add("$primaryKey", SqliteType.Text);
+        var secondaryKeyParameter = command.Parameters.Add("$secondaryKey", SqliteType.Text);
+        foreach (var ((primaryKey, secondaryKey), _) in accesses)
+        {
+            primaryKeyParameter.Value = primaryKey;
+            secondaryKeyParameter.Value = secondaryKey;
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private KeyValuePair<(string PrimaryKey, string SecondaryKey), long>[] GetPendingAccesses()
+    {
+        lock (_pendingAccessesLock)
+        {
+            return [.. _pendingAccesses.OrderBy(static access => access.Value)];
+        }
+    }
+
+    private void ForgetPendingAccesses(KeyValuePair<(string PrimaryKey, string SecondaryKey), long>[] accesses)
+    {
+        lock (_pendingAccessesLock)
+        {
+            foreach (var (key, value) in accesses)
+            {
+                // The entry may have been read again since
+                if (_pendingAccesses.TryGetValue(key, out var current) && current == value)
+                {
+                    _pendingAccesses.Remove(key);
+                }
+            }
+        }
     }
 
     /// <inheritdoc />
@@ -138,6 +253,12 @@ public sealed class SqliteHttpCacheStore : IHttpCacheStore, IDisposable
         // A bounded store writes the entry and evicts the others in one transaction, so that the limits hold for the
         // other connections too
         await using var transaction = IsBounded ? (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false) : null;
+        var accesses = transaction is null ? [] : GetPendingAccesses();
+        if (transaction is not null)
+        {
+            await WriteAccessesAsync(connection, transaction, accesses, cancellationToken).ConfigureAwait(false);
+        }
+
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText =
@@ -148,7 +269,7 @@ public sealed class SqliteHttpCacheStore : IHttpCacheStore, IDisposable
             "AgeValueTicks, MaxAgeTicks, SharedMaxAgeTicks, ExpiresUtcTicks, " +
             "MustRevalidate, ProxyRevalidate, ResponseNoCache, Public, Private, NoTransform, Immutable, " +
             "StaleIfErrorTicks, ETag, LastModifiedUtcTicks, SerializedResponse, " +
-            "StaleAtUtcTicks, DeleteWhenExpired, Payload, LastAccess) " +
+            "StaleAtUtcTicks, DeleteWhenExpired) " +
             "VALUES (" +
             "$primaryKey, $secondaryKey, " +
             "$secondaryKeyMatchNone, $secondaryKeyHeadersJson, $noVarySearch, $normalizedQuery, " +
@@ -156,7 +277,7 @@ public sealed class SqliteHttpCacheStore : IHttpCacheStore, IDisposable
             "$ageValueTicks, $maxAgeTicks, $sharedMaxAgeTicks, $expiresUtcTicks, " +
             "$mustRevalidate, $proxyRevalidate, $responseNoCache, $public, $private, $noTransform, $immutable, " +
             "$staleIfErrorTicks, $etag, $lastModifiedUtcTicks, $serializedResponse, " +
-            "$staleAtUtcTicks, $deleteWhenExpired, NULL, " + NextLastAccessSql + ") " +
+            "$staleAtUtcTicks, $deleteWhenExpired) " +
             "ON CONFLICT(PrimaryKey, SecondaryKey) DO UPDATE SET " +
             "SecondaryKeyMatchNone = excluded.SecondaryKeyMatchNone, " +
             "SecondaryKeyHeadersJson = excluded.SecondaryKeyHeadersJson, " +
@@ -181,9 +302,7 @@ public sealed class SqliteHttpCacheStore : IHttpCacheStore, IDisposable
             "LastModifiedUtcTicks = excluded.LastModifiedUtcTicks, " +
             "SerializedResponse = excluded.SerializedResponse, " +
             "StaleAtUtcTicks = excluded.StaleAtUtcTicks, " +
-            "DeleteWhenExpired = excluded.DeleteWhenExpired, " +
-            "Payload = NULL, " +
-            "LastAccess = excluded.LastAccess";
+            "DeleteWhenExpired = excluded.DeleteWhenExpired";
         command.Parameters.AddWithValue("$primaryKey", primaryKey);
         command.Parameters.AddWithValue("$secondaryKey", secondaryKey);
         command.Parameters.AddWithValue("$secondaryKeyMatchNone", entry.SecondaryKeyMatchNone ? 1 : 0);
@@ -207,7 +326,7 @@ public sealed class SqliteHttpCacheStore : IHttpCacheStore, IDisposable
         command.Parameters.AddWithValue("$staleIfErrorTicks", entry.StaleIfError?.Ticks ?? (object)DBNull.Value);
         command.Parameters.AddWithValue("$etag", (object?)entry.ETag ?? DBNull.Value);
         command.Parameters.AddWithValue("$lastModifiedUtcTicks", entry.LastModified?.UtcDateTime.Ticks ?? (object)DBNull.Value);
-        command.Parameters.AddWithValue("$serializedResponse", entry.SerializedResponse.ToArray());
+        command.Parameters.AddWithValue("$serializedResponse", GetArray(entry.SerializedResponse));
         command.Parameters.AddWithValue("$staleAtUtcTicks", staleAtUtcTicks);
         command.Parameters.AddWithValue("$deleteWhenExpired", deleteWhenExpired);
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
@@ -216,7 +335,16 @@ public sealed class SqliteHttpCacheStore : IHttpCacheStore, IDisposable
         {
             await EvictAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            ForgetPendingAccesses(accesses);
         }
+    }
+
+    private static byte[] GetArray(ReadOnlyMemory<byte> memory)
+    {
+        if (unsafe(MemoryMarshal.TryGetArray(memory, out var segment)) && segment.Array is { } array && segment.Offset is 0 && segment.Count == array.Length)
+            return array;
+
+        return memory.ToArray();
     }
 
     /// <summary>Removes the least recently used entries until the store is within its limits.</summary>
@@ -242,12 +370,15 @@ public sealed class SqliteHttpCacheStore : IHttpCacheStore, IDisposable
             return;
 
         // The entry that was just written is the most recently used, so it is evicted last: only when it alone exceeds the limits.
-        // The rows without LastAccess, written by a version that did not track it, come first.
         var rowsToDelete = new List<long>();
         await using (var selectCommand = connection.CreateCommand())
         {
             selectCommand.Transaction = transaction;
-            selectCommand.CommandText = "SELECT rowid, " + EntrySizeSql + " FROM HttpCacheEntries ORDER BY LastAccess, rowid";
+            selectCommand.CommandText =
+                "SELECT entry.rowid, length(entry.SerializedResponse) " +
+                "FROM HttpCacheRecency AS recency " +
+                "CROSS JOIN HttpCacheEntries AS entry ON entry.PrimaryKey = recency.PrimaryKey AND entry.SecondaryKey = recency.SecondaryKey " +
+                "ORDER BY recency.LastAccess";
             await using var reader = await selectCommand.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             while ((excessCount > 0 || excessSize > 0) && await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
@@ -306,96 +437,13 @@ public sealed class SqliteHttpCacheStore : IHttpCacheStore, IDisposable
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
 
         await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-
-        await using (var fastDeleteCommand = connection.CreateCommand())
-        {
-            fastDeleteCommand.Transaction = transaction;
-            fastDeleteCommand.CommandText =
-                "DELETE FROM HttpCacheEntries " +
-                "WHERE DeleteWhenExpired = 1 " +
-                "AND StaleAtUtcTicks IS NOT NULL " +
-                "AND StaleAtUtcTicks <= $nowUtcTicks";
-            fastDeleteCommand.Parameters.AddWithValue("$nowUtcTicks", nowUtcTicks);
-            await fastDeleteCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        var rowsToDelete = new List<long>();
-        var rowsToUpdate = new List<(long RowId, long StaleAtUtcTicks, int DeleteWhenExpired)>();
-        await using (var selectCommand = connection.CreateCommand())
-        {
-            selectCommand.Transaction = transaction;
-            selectCommand.CommandText =
-                "SELECT rowid, " + SplitColumnsSql + " FROM HttpCacheEntries " +
-                "WHERE DeleteWhenExpired IS NULL OR StaleAtUtcTicks IS NULL";
-
-            await using var reader = await selectCommand.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            var ordinals = EntryColumnOrdinals.Create(reader);
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-            {
-                var rowId = reader.GetInt64(0);
-                var entry = TryReadEntry(reader, ordinals);
-                if (entry is null)
-                {
-                    rowsToDelete.Add(rowId);
-                    continue;
-                }
-
-                var staleAtUtcTicks = entry.GetStaleTime().UtcDateTime.Ticks;
-                var deleteWhenExpired = entry.IsUnusableWhenStale ? 1 : 0;
-                if (deleteWhenExpired is 1 && staleAtUtcTicks <= nowUtcTicks)
-                {
-                    rowsToDelete.Add(rowId);
-                }
-                else
-                {
-                    rowsToUpdate.Add((rowId, staleAtUtcTicks, deleteWhenExpired));
-                }
-            }
-        }
-
-        if (rowsToDelete.Count is 0 && rowsToUpdate.Count is 0)
-        {
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-            return;
-        }
-
-        if (rowsToDelete.Count > 0)
-        {
-            await using var deleteCommand = connection.CreateCommand();
-            deleteCommand.Transaction = transaction;
-            deleteCommand.CommandText = "DELETE FROM HttpCacheEntries WHERE rowid = $rowId";
-            var rowIdParameter = deleteCommand.Parameters.Add("$rowId", SqliteType.Integer);
-
-            foreach (var rowId in rowsToDelete)
-            {
-                rowIdParameter.Value = rowId;
-                await deleteCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            }
-        }
-
-        if (rowsToUpdate.Count > 0)
-        {
-            await using var updateCommand = connection.CreateCommand();
-            updateCommand.Transaction = transaction;
-            updateCommand.CommandText =
-                "UPDATE HttpCacheEntries " +
-                "SET StaleAtUtcTicks = $staleAtUtcTicks, DeleteWhenExpired = $deleteWhenExpired, Payload = NULL " +
-                "WHERE rowid = $rowId";
-            var rowIdParameter = updateCommand.Parameters.Add("$rowId", SqliteType.Integer);
-            var staleAtUtcTicksParameter = updateCommand.Parameters.Add("$staleAtUtcTicks", SqliteType.Integer);
-            var deleteWhenExpiredParameter = updateCommand.Parameters.Add("$deleteWhenExpired", SqliteType.Integer);
-
-            foreach (var row in rowsToUpdate)
-            {
-                rowIdParameter.Value = row.RowId;
-                staleAtUtcTicksParameter.Value = row.StaleAtUtcTicks;
-                deleteWhenExpiredParameter.Value = row.DeleteWhenExpired;
-                await updateCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            }
-        }
-
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            "DELETE FROM HttpCacheEntries " +
+            "WHERE DeleteWhenExpired = 1 " +
+            "AND StaleAtUtcTicks <= $nowUtcTicks";
+        command.Parameters.AddWithValue("$nowUtcTicks", nowUtcTicks);
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private async ValueTask EnsureInitializedAsync(CancellationToken cancellationToken)
@@ -458,8 +506,52 @@ public sealed class SqliteHttpCacheStore : IHttpCacheStore, IDisposable
         }
 
         await using var connection = await OpenConnectionAsync(CancellationToken.None).ConfigureAwait(false);
+
+        // Creating the schema takes the write lock, even when there is nothing to create. An application that starts while another
+        // process writes to the database can still read it.
+        if (!await HasSchemaAsync(connection).ConfigureAwait(false))
+        {
+            await CreateSchemaAsync(connection).ConfigureAwait(false);
+        }
+
+        _initialized = true;
+    }
+
+    private static readonly string[] SchemaObjects =
+    [
+        "HttpCacheEntries",
+        "IX_HttpCacheEntries_Cleanup",
+        "HttpCacheStatistics",
+        "TR_HttpCacheEntries_Insert",
+        "TR_HttpCacheEntries_Delete",
+        "TR_HttpCacheEntries_Update",
+        "HttpCacheRecency",
+        "IX_HttpCacheRecency_LastAccess",
+        "TR_HttpCacheRecency_Insert",
+        "TR_HttpCacheRecency_Update",
+        "TR_HttpCacheRecency_Delete",
+    ];
+
+    /// <summary>Indicates whether the database has everything that <see cref="CreateSchemaAsync"/> creates. The objects are created in one transaction, after the columns.</summary>
+    private static async ValueTask<bool> HasSchemaAsync(SqliteConnection connection)
+    {
         await using var command = connection.CreateCommand();
-        command.CommandText =
+        command.CommandText = "SELECT name FROM sqlite_master WHERE type IN ('table', 'index', 'trigger')";
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        await using var reader = await command.ExecuteReaderAsync(CancellationToken.None).ConfigureAwait(false);
+        while (await reader.ReadAsync(CancellationToken.None).ConfigureAwait(false))
+        {
+            names.Add(reader.GetString(0));
+        }
+
+        return SchemaObjects.All(names.Contains);
+    }
+
+    private static async ValueTask CreateSchemaAsync(SqliteConnection connection)
+    {
+        // In one transaction, so that no row written by another connection in between is missed by the triggers
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(CancellationToken.None).ConfigureAwait(false);
+        await ExecuteAsync(
             "CREATE TABLE IF NOT EXISTS HttpCacheEntries (" +
             "PrimaryKey TEXT NOT NULL, " +
             "SecondaryKey TEXT NOT NULL, " +
@@ -484,39 +576,31 @@ public sealed class SqliteHttpCacheStore : IHttpCacheStore, IDisposable
             "StaleIfErrorTicks INTEGER NULL, " +
             "ETag TEXT NULL, " +
             "LastModifiedUtcTicks INTEGER NULL, " +
-            "SerializedResponse BLOB NOT NULL, " +
             "StaleAtUtcTicks INTEGER NULL, " +
             "DeleteWhenExpired INTEGER NULL, " +
-            "Payload BLOB NULL, " +
-            "LastAccess INTEGER NULL, " +
-            "PRIMARY KEY(PrimaryKey, SecondaryKey))";
-        await command.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
+            "SerializedResponse BLOB NOT NULL, " +
+            "PRIMARY KEY(PrimaryKey, SecondaryKey))").ConfigureAwait(false);
 
-        await EnsureSchemaColumnsAsync(connection, CancellationToken.None).ConfigureAwait(false);
+        // The columns that the table of an earlier version may not have
+        var existingColumns = await GetColumnsAsync().ConfigureAwait(false);
+        if (!existingColumns.Contains("NoVarySearch"))
+        {
+            await ExecuteAsync("ALTER TABLE HttpCacheEntries ADD COLUMN NoVarySearch TEXT NULL").ConfigureAwait(false);
+        }
 
-        await using var indexCommand = connection.CreateCommand();
-        indexCommand.CommandText =
+        if (!existingColumns.Contains("NormalizedQuery"))
+        {
+            await ExecuteAsync("ALTER TABLE HttpCacheEntries ADD COLUMN NormalizedQuery TEXT NULL").ConfigureAwait(false);
+        }
+
+        await ExecuteAsync(
             "CREATE INDEX IF NOT EXISTS IX_HttpCacheEntries_Cleanup " +
-            "ON HttpCacheEntries(DeleteWhenExpired, StaleAtUtcTicks); " +
-            "CREATE INDEX IF NOT EXISTS IX_HttpCacheEntries_LastAccess " +
-            "ON HttpCacheEntries(LastAccess)";
-        await indexCommand.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
+            "ON HttpCacheEntries(DeleteWhenExpired, StaleAtUtcTicks)").ConfigureAwait(false);
 
-        await EnsureStatisticsAsync(connection, CancellationToken.None).ConfigureAwait(false);
-
-        _initialized = true;
-    }
-
-    // The number of entries and their total size, kept up to date by triggers so that a bounded store does not scan the
-    // table on every write. The triggers are part of the database, so they also count the rows written by an unbounded
-    // store or by a version of the store that does not know them. The table is seeded and the triggers are created in
-    // one transaction, so no row written by another connection in between is missed.
-    private static async ValueTask EnsureStatisticsAsync(SqliteConnection connection, CancellationToken cancellationToken)
-    {
-        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        await using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText =
+        // The number of entries and their total size, kept up to date by triggers so that a bounded store does not scan the
+        // table on every write. The triggers are part of the database, so they also count the rows written by an unbounded
+        // store or by a version of the store that does not know them.
+        await ExecuteAsync(
             "CREATE TABLE IF NOT EXISTS HttpCacheStatistics (" +
             "Id INTEGER NOT NULL PRIMARY KEY CHECK (Id = 0), " +
             "EntryCount INTEGER NOT NULL, " +
@@ -524,81 +608,77 @@ public sealed class SqliteHttpCacheStore : IHttpCacheStore, IDisposable
 
             // The WHERE clause skips the scan of the table once the row exists
             "INSERT OR IGNORE INTO HttpCacheStatistics (Id, EntryCount, TotalSize) " +
-            "SELECT 0, COUNT(*), COALESCE(SUM(" + EntrySizeSql + "), 0) FROM HttpCacheEntries " +
+            "SELECT 0, COUNT(*), COALESCE(SUM(length(SerializedResponse)), 0) FROM HttpCacheEntries " +
             "WHERE NOT EXISTS (SELECT 1 FROM HttpCacheStatistics); " +
 
             "CREATE TRIGGER IF NOT EXISTS TR_HttpCacheEntries_Insert AFTER INSERT ON HttpCacheEntries BEGIN " +
             "UPDATE HttpCacheStatistics SET EntryCount = EntryCount + 1, " +
-            "TotalSize = TotalSize + COALESCE(length(NEW.SerializedResponse), length(NEW.Payload), 0) WHERE Id = 0; END; " +
+            "TotalSize = TotalSize + length(NEW.SerializedResponse) WHERE Id = 0; END; " +
 
             "CREATE TRIGGER IF NOT EXISTS TR_HttpCacheEntries_Delete AFTER DELETE ON HttpCacheEntries BEGIN " +
             "UPDATE HttpCacheStatistics SET EntryCount = EntryCount - 1, " +
-            "TotalSize = TotalSize - COALESCE(length(OLD.SerializedResponse), length(OLD.Payload), 0) WHERE Id = 0; END; " +
+            "TotalSize = TotalSize - length(OLD.SerializedResponse) WHERE Id = 0; END; " +
 
-            "CREATE TRIGGER IF NOT EXISTS TR_HttpCacheEntries_Update AFTER UPDATE OF SerializedResponse, Payload ON HttpCacheEntries BEGIN " +
+            "CREATE TRIGGER IF NOT EXISTS TR_HttpCacheEntries_Update AFTER UPDATE OF SerializedResponse ON HttpCacheEntries BEGIN " +
             "UPDATE HttpCacheStatistics SET " +
-            "TotalSize = TotalSize - COALESCE(length(OLD.SerializedResponse), length(OLD.Payload), 0) " +
-            "+ COALESCE(length(NEW.SerializedResponse), length(NEW.Payload), 0) WHERE Id = 0; END;";
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-    }
+            "TotalSize = TotalSize - length(OLD.SerializedResponse) + length(NEW.SerializedResponse) WHERE Id = 0; END").ConfigureAwait(false);
 
-    // Columns added to databases created by an earlier version. The names are compile-time constants, so
-    // building the ALTER TABLE statement from them is not an injection point.
-    private static readonly (string Name, string Type)[] MigratedColumns =
-    [
-        ("SecondaryKeyMatchNone", "INTEGER"),
-        ("SecondaryKeyHeadersJson", "TEXT"),
-        ("NoVarySearch", "TEXT"),
-        ("NormalizedQuery", "TEXT"),
-        ("RequestTimeUtcTicks", "INTEGER"),
-        ("ResponseTimeUtcTicks", "INTEGER"),
-        ("ResponseDateUtcTicks", "INTEGER"),
-        ("AgeValueTicks", "INTEGER"),
-        ("MaxAgeTicks", "INTEGER"),
-        ("SharedMaxAgeTicks", "INTEGER"),
-        ("ExpiresUtcTicks", "INTEGER"),
-        ("MustRevalidate", "INTEGER"),
-        ("ProxyRevalidate", "INTEGER"),
-        ("ResponseNoCache", "INTEGER"),
-        ("Public", "INTEGER"),
-        ("Private", "INTEGER"),
-        ("NoTransform", "INTEGER"),
-        ("Immutable", "INTEGER"),
-        ("StaleIfErrorTicks", "INTEGER"),
-        ("ETag", "TEXT"),
-        ("LastModifiedUtcTicks", "INTEGER"),
-        ("SerializedResponse", "BLOB"),
-        ("Payload", "BLOB"),
-        ("StaleAtUtcTicks", "INTEGER"),
-        ("DeleteWhenExpired", "INTEGER"),
-        ("LastAccess", "INTEGER"),
-    ];
+        // The recency of the entries is in its own table: SQLite writes a whole row when one of its columns changes, so updating
+        // it would write the response again. Every write goes through the triggers, whether the store is bounded or not, so each
+        // entry has a recency. An earlier version had it in the LastAccess column of the entries.
+        // The triggers delete the row before they insert it: INSERT OR REPLACE would fail when the entry is written by an
+        // INSERT ... ON CONFLICT DO UPDATE statement, whose conflict resolution applies to the statements of the triggers.
+        var lastAccessSql = existingColumns.Contains("LastAccess") ? "COALESCE(LastAccess, 0)" : "0";
+        await ExecuteAsync(
+            "CREATE TABLE IF NOT EXISTS HttpCacheRecency (" +
+            "PrimaryKey TEXT NOT NULL, " +
+            "SecondaryKey TEXT NOT NULL, " +
+            "LastAccess INTEGER NOT NULL, " +
+            "PRIMARY KEY(PrimaryKey, SecondaryKey)) WITHOUT ROWID; " +
 
-    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The column names and types come from MigratedColumns, which holds compile-time constants")]
-    private static async ValueTask EnsureSchemaColumnsAsync(SqliteConnection connection, CancellationToken cancellationToken)
-    {
-        var existingColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            "CREATE INDEX IF NOT EXISTS IX_HttpCacheRecency_LastAccess ON HttpCacheRecency(LastAccess); " +
 
-        await using (var pragmaCommand = connection.CreateCommand())
+            "INSERT OR IGNORE INTO HttpCacheRecency (PrimaryKey, SecondaryKey, LastAccess) " +
+            "SELECT PrimaryKey, SecondaryKey, " + lastAccessSql + " FROM HttpCacheEntries; " +
+
+            "CREATE TRIGGER IF NOT EXISTS TR_HttpCacheRecency_Insert AFTER INSERT ON HttpCacheEntries BEGIN " +
+            "DELETE FROM HttpCacheRecency WHERE PrimaryKey = NEW.PrimaryKey AND SecondaryKey = NEW.SecondaryKey; " +
+            "INSERT INTO HttpCacheRecency (PrimaryKey, SecondaryKey, LastAccess) " +
+            "VALUES (NEW.PrimaryKey, NEW.SecondaryKey, " + NextLastAccessSql + "); END; " +
+
+            "CREATE TRIGGER IF NOT EXISTS TR_HttpCacheRecency_Update AFTER UPDATE OF SerializedResponse ON HttpCacheEntries BEGIN " +
+            "DELETE FROM HttpCacheRecency WHERE PrimaryKey = NEW.PrimaryKey AND SecondaryKey = NEW.SecondaryKey; " +
+            "INSERT INTO HttpCacheRecency (PrimaryKey, SecondaryKey, LastAccess) " +
+            "VALUES (NEW.PrimaryKey, NEW.SecondaryKey, " + NextLastAccessSql + "); END; " +
+
+            "CREATE TRIGGER IF NOT EXISTS TR_HttpCacheRecency_Delete AFTER DELETE ON HttpCacheEntries BEGIN " +
+            "DELETE FROM HttpCacheRecency WHERE PrimaryKey = OLD.PrimaryKey AND SecondaryKey = OLD.SecondaryKey; END").ConfigureAwait(false);
+
+        await transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
+
+        [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The statements are made of constants")]
+        async ValueTask ExecuteAsync(string commandText)
         {
-            pragmaCommand.CommandText = "PRAGMA table_info(HttpCacheEntries)";
-
-            await using var reader = await pragmaCommand.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-            {
-                existingColumns.Add(reader.GetString(1));
-            }
+            await using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = commandText;
+            await command.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
         }
 
-        foreach (var (name, type) in MigratedColumns)
+        async ValueTask<HashSet<string>> GetColumnsAsync()
         {
-            if (existingColumns.Contains(name))
-                continue;
+            await using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = "PRAGMA table_info(HttpCacheEntries)";
 
-            await using var addColumnCommand = connection.CreateCommand();
-            addColumnCommand.CommandText = "ALTER TABLE HttpCacheEntries ADD COLUMN " + name + " " + type + " NULL";
-            await addColumnCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            await using var reader = await command.ExecuteReaderAsync(CancellationToken.None).ConfigureAwait(false);
+            while (await reader.ReadAsync(CancellationToken.None).ConfigureAwait(false))
+            {
+                columns.Add(reader.GetString(1));
+            }
+
+            return columns;
         }
     }
 
@@ -629,69 +709,49 @@ public sealed class SqliteHttpCacheStore : IHttpCacheStore, IDisposable
         return new Dictionary<string, string>(headers, StringComparer.OrdinalIgnoreCase);
     }
 
-    private static HttpCachePersistenceEntry? TryReadEntry(SqliteDataReader reader, EntryColumnOrdinals ordinals)
+    /// <summary>Reads the columns of <see cref="MetadataColumnsSql"/>, or of <see cref="EntryColumnsSql"/> when <paramref name="hasResponse"/> is set, from <paramref name="firstOrdinal"/>.</summary>
+    private static HttpCachePersistenceEntry? TryReadEntry(SqliteDataReader reader, int firstOrdinal, bool hasResponse)
     {
-        var entry = TryReadSplitEntry(reader, ordinals);
-        if (entry is not null)
-            return entry;
-
-        if (ordinals.Payload < 0 || reader.IsDBNull(ordinals.Payload))
-            return null;
-
         try
         {
-            var payload = reader.GetFieldValue<byte[]>(ordinals.Payload);
-            return JsonSerializer.Deserialize(payload, SqliteSerializationContext.Default.HttpCachePersistenceEntry);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
-
-    private static HttpCachePersistenceEntry? TryReadSplitEntry(SqliteDataReader reader, EntryColumnOrdinals ordinals)
-    {
-        if (ordinals.SerializedResponse < 0 || reader.IsDBNull(ordinals.SerializedResponse))
-            return null;
-
-        try
-        {
-            var headersJson = reader.IsDBNull(ordinals.SecondaryKeyHeadersJson) ? null : reader.GetString(ordinals.SecondaryKeyHeadersJson);
+            var ordinal = firstOrdinal;
             return new HttpCachePersistenceEntry
             {
-                SecondaryKeyMatchNone = ReadBoolean(reader, ordinals.SecondaryKeyMatchNone),
-                SecondaryKeyHeaders = DeserializeSecondaryKeyHeaders(headersJson),
-                NoVarySearch = ReadNullableString(reader, ordinals.NoVarySearch),
-                NormalizedQuery = ReadNullableString(reader, ordinals.NormalizedQuery),
-                RequestTime = FromUtcTicks(reader.GetInt64(ordinals.RequestTimeUtcTicks)),
-                ResponseTime = FromUtcTicks(reader.GetInt64(ordinals.ResponseTimeUtcTicks)),
-                ResponseDate = FromUtcTicks(reader.GetInt64(ordinals.ResponseDateUtcTicks)),
-                AgeValue = TimeSpan.FromTicks(reader.GetInt64(ordinals.AgeValueTicks)),
-                MaxAge = ReadNullableTimeSpan(reader, ordinals.MaxAgeTicks),
-                SharedMaxAge = ReadNullableTimeSpan(reader, ordinals.SharedMaxAgeTicks),
-                Expires = ReadNullableDateTimeOffset(reader, ordinals.ExpiresUtcTicks),
-                MustRevalidate = ReadBoolean(reader, ordinals.MustRevalidate),
-                ProxyRevalidate = ReadBoolean(reader, ordinals.ProxyRevalidate),
-                ResponseNoCache = ReadBoolean(reader, ordinals.ResponseNoCache),
-                Public = ReadBoolean(reader, ordinals.Public),
-                Private = ReadBoolean(reader, ordinals.Private),
-                NoTransform = ReadBoolean(reader, ordinals.NoTransform),
-                Immutable = ReadBoolean(reader, ordinals.Immutable),
-                StaleIfError = ReadNullableTimeSpan(reader, ordinals.StaleIfErrorTicks),
-                ETag = reader.IsDBNull(ordinals.ETag) ? null : reader.GetString(ordinals.ETag),
-                LastModified = ReadNullableDateTimeOffset(reader, ordinals.LastModifiedUtcTicks),
-                SerializedResponse = reader.GetFieldValue<byte[]>(ordinals.SerializedResponse),
+                // In the order of the columns
+                SecondaryKeyMatchNone = ReadBoolean(reader, ordinal++),
+                SecondaryKeyHeaders = DeserializeSecondaryKeyHeaders(ReadNullableString(reader, ordinal++)),
+                NoVarySearch = ReadNullableString(reader, ordinal++),
+                NormalizedQuery = ReadNullableString(reader, ordinal++),
+                RequestTime = FromUtcTicks(reader.GetInt64(ordinal++)),
+                ResponseTime = FromUtcTicks(reader.GetInt64(ordinal++)),
+                ResponseDate = FromUtcTicks(reader.GetInt64(ordinal++)),
+                AgeValue = TimeSpan.FromTicks(reader.GetInt64(ordinal++)),
+                MaxAge = ReadNullableTimeSpan(reader, ordinal++),
+                SharedMaxAge = ReadNullableTimeSpan(reader, ordinal++),
+                Expires = ReadNullableDateTimeOffset(reader, ordinal++),
+                MustRevalidate = ReadBoolean(reader, ordinal++),
+                ProxyRevalidate = ReadBoolean(reader, ordinal++),
+                ResponseNoCache = ReadBoolean(reader, ordinal++),
+                Public = ReadBoolean(reader, ordinal++),
+                Private = ReadBoolean(reader, ordinal++),
+                NoTransform = ReadBoolean(reader, ordinal++),
+                Immutable = ReadBoolean(reader, ordinal++),
+                StaleIfError = ReadNullableTimeSpan(reader, ordinal++),
+                ETag = ReadNullableString(reader, ordinal++),
+                LastModified = ReadNullableDateTimeOffset(reader, ordinal++),
+                SerializedResponse = hasResponse ? reader.GetFieldValue<byte[]>(ordinal) : default(ReadOnlyMemory<byte>),
             };
         }
-        catch (InvalidOperationException)
+        catch (Exception ex) when (ex is InvalidOperationException or InvalidCastException or JsonException or ArgumentOutOfRangeException)
         {
+            // The row is corrupted: it does not prevent the other ones from being used
             return null;
         }
     }
 
     private static string? ReadNullableString(SqliteDataReader reader, int ordinal)
     {
-        if (ordinal < 0 || reader.IsDBNull(ordinal))
+        if (reader.IsDBNull(ordinal))
             return null;
 
         return reader.GetString(ordinal);
@@ -699,25 +759,12 @@ public sealed class SqliteHttpCacheStore : IHttpCacheStore, IDisposable
 
     private static bool ReadBoolean(SqliteDataReader reader, int ordinal)
     {
-        if (ordinal < 0 || reader.IsDBNull(ordinal))
-            return false;
-
-        var value = reader.GetValue(ordinal);
-        return value switch
-        {
-            bool boolean => boolean,
-            byte byteValue => byteValue != 0,
-            short shortValue => shortValue != 0,
-            int intValue => intValue != 0,
-            long longValue => longValue != 0,
-            string stringValue when long.TryParse(stringValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedValue) => parsedValue != 0,
-            _ => Convert.ToInt64(value, CultureInfo.InvariantCulture) != 0,
-        };
+        return !reader.IsDBNull(ordinal) && reader.GetInt64(ordinal) is not 0;
     }
 
     private static TimeSpan? ReadNullableTimeSpan(SqliteDataReader reader, int ordinal)
     {
-        if (ordinal < 0 || reader.IsDBNull(ordinal))
+        if (reader.IsDBNull(ordinal))
             return null;
 
         return TimeSpan.FromTicks(reader.GetInt64(ordinal));
@@ -725,7 +772,7 @@ public sealed class SqliteHttpCacheStore : IHttpCacheStore, IDisposable
 
     private static DateTimeOffset? ReadNullableDateTimeOffset(SqliteDataReader reader, int ordinal)
     {
-        if (ordinal < 0 || reader.IsDBNull(ordinal))
+        if (reader.IsDBNull(ordinal))
             return null;
 
         return FromUtcTicks(reader.GetInt64(ordinal));
@@ -734,75 +781,6 @@ public sealed class SqliteHttpCacheStore : IHttpCacheStore, IDisposable
     private static DateTimeOffset FromUtcTicks(long ticks)
     {
         return new DateTimeOffset(ticks, TimeSpan.Zero);
-    }
-
-    [StructLayout(LayoutKind.Auto)]
-    private readonly struct EntryColumnOrdinals
-    {
-        public int SecondaryKeyMatchNone { get; init; }
-        public int SecondaryKeyHeadersJson { get; init; }
-        public int NoVarySearch { get; init; }
-        public int NormalizedQuery { get; init; }
-        public int RequestTimeUtcTicks { get; init; }
-        public int ResponseTimeUtcTicks { get; init; }
-        public int ResponseDateUtcTicks { get; init; }
-        public int AgeValueTicks { get; init; }
-        public int MaxAgeTicks { get; init; }
-        public int SharedMaxAgeTicks { get; init; }
-        public int ExpiresUtcTicks { get; init; }
-        public int MustRevalidate { get; init; }
-        public int ProxyRevalidate { get; init; }
-        public int ResponseNoCache { get; init; }
-        public int Public { get; init; }
-        public int Private { get; init; }
-        public int NoTransform { get; init; }
-        public int Immutable { get; init; }
-        public int StaleIfErrorTicks { get; init; }
-        public int ETag { get; init; }
-        public int LastModifiedUtcTicks { get; init; }
-        public int SerializedResponse { get; init; }
-        public int Payload { get; init; }
-
-        public static EntryColumnOrdinals Create(SqliteDataReader reader)
-        {
-            return new EntryColumnOrdinals
-            {
-                SecondaryKeyMatchNone = GetOrdinal(reader, "SecondaryKeyMatchNone"),
-                SecondaryKeyHeadersJson = GetOrdinal(reader, "SecondaryKeyHeadersJson"),
-                NoVarySearch = GetOrdinal(reader, "NoVarySearch"),
-                NormalizedQuery = GetOrdinal(reader, "NormalizedQuery"),
-                RequestTimeUtcTicks = GetOrdinal(reader, "RequestTimeUtcTicks"),
-                ResponseTimeUtcTicks = GetOrdinal(reader, "ResponseTimeUtcTicks"),
-                ResponseDateUtcTicks = GetOrdinal(reader, "ResponseDateUtcTicks"),
-                AgeValueTicks = GetOrdinal(reader, "AgeValueTicks"),
-                MaxAgeTicks = GetOrdinal(reader, "MaxAgeTicks"),
-                SharedMaxAgeTicks = GetOrdinal(reader, "SharedMaxAgeTicks"),
-                ExpiresUtcTicks = GetOrdinal(reader, "ExpiresUtcTicks"),
-                MustRevalidate = GetOrdinal(reader, "MustRevalidate"),
-                ProxyRevalidate = GetOrdinal(reader, "ProxyRevalidate"),
-                ResponseNoCache = GetOrdinal(reader, "ResponseNoCache"),
-                Public = GetOrdinal(reader, "Public"),
-                Private = GetOrdinal(reader, "Private"),
-                NoTransform = GetOrdinal(reader, "NoTransform"),
-                Immutable = GetOrdinal(reader, "Immutable"),
-                StaleIfErrorTicks = GetOrdinal(reader, "StaleIfErrorTicks"),
-                ETag = GetOrdinal(reader, "ETag"),
-                LastModifiedUtcTicks = GetOrdinal(reader, "LastModifiedUtcTicks"),
-                SerializedResponse = GetOrdinal(reader, "SerializedResponse"),
-                Payload = GetOrdinal(reader, "Payload"),
-            };
-        }
-
-        private static int GetOrdinal(SqliteDataReader reader, string columnName)
-        {
-            for (var i = 0; i < reader.FieldCount; i++)
-            {
-                if (string.Equals(reader.GetName(i), columnName, StringComparison.OrdinalIgnoreCase))
-                    return i;
-            }
-
-            return -1;
-        }
     }
 
     /// <inheritdoc />

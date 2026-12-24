@@ -58,6 +58,8 @@ on:
           - html-to-markdown
           - http-caching
           - http
+          - http-archive
+          - http-client-mock
           - human-readable-serializer
           - iconify
           - imaging
@@ -92,6 +94,7 @@ on:
           - templating
           - temporal
           - temporary-containers
+          - temporary-directory
           - text-diff
           - toml
           - type-converter

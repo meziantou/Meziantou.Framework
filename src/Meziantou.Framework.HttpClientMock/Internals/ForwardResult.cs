@@ -72,7 +72,8 @@ internal sealed class ForwardResult(HttpClient? httpClient) : IResult
 
         static void CopyResponseHeaders(HttpHeaders headers, HttpResponse response)
         {
-            foreach (var header in headers)
+            // The parsed values are not the ones the server sent: the parser rewrites the URL of "Location", for instance
+            foreach (var header in headers.NonValidated)
             {
                 if (HopByHopHeaders.Contains(header.Key))
                     continue;

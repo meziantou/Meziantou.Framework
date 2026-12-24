@@ -132,6 +132,10 @@ internal sealed unsafe partial class Machine
         var osr = Volatile.Read(ref code.Osr);
         if (osr is null)
         {
+            // The compilers need more stack than the interpreter: another iteration compiles the method
+            if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+                return false;
+
             // One thread compiles the method once
             if (Volatile.Read(ref code.OsrStarted) != 0 || Interlocked.Exchange(ref code.OsrStarted, 1) != 0)
                 return false;
@@ -168,12 +172,6 @@ internal sealed unsafe partial class Machine
             RunOsr(osr, code, function.Instance, fp, depth, entry);
             exception = TakePendingException();
             return true;
-        }
-        catch (InvalidProgramException) when (!JitOps.ThrowOnInvalidProgram)
-        {
-            // The .NET code is not valid: the exception is thrown before it runs, so the call continues in the interpreter
-            code.Osr = null;
-            return false;
         }
         catch (WasmThrowException ex) when (ex.Exception is ManagedException managed)
         {
@@ -251,9 +249,8 @@ internal sealed unsafe partial class Machine
     {
         if (callee.Entry is { } entry)
         {
-            // The code ran before: it cannot throw the exception of the invalid programs. The frames of the machine are the
-            // same as in the caller: its limit of depth is right, and the machine reads its other fields when the code
-            // calls it only
+            // The frames of the machine are the same as in the caller: its limit of depth is right, and the machine reads its
+            // other fields when the code calls it only
             if (depth >= _jitDepthLimit)
                 throw Traps.StackOverflow();
 
@@ -336,7 +333,7 @@ internal sealed unsafe partial class Machine
             case Op.RefI31:
             {
                 ref var slot = ref stack[sp - 1];
-                slot.R = new WasmI31Reference((int)(slot.A << 33 >> 33));
+                slot.R = CreateI31(slot.A);
                 break;
             }
 

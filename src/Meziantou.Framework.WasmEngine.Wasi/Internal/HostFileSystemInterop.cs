@@ -20,6 +20,9 @@ internal static partial class HostFileSystemInterop
 {
     private const ulong Mix = 0x9E3779B97F4A7C15;
 
+    /// <summary>Gets whether <see cref="GetIdentity"/> gives the serial number and the number of links of the files of the platform.</summary>
+    public static bool IsIdentitySupported { get; } = OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsAndroid() || OperatingSystem.IsMacOS() || OperatingSystem.IsIOS() || OperatingSystem.IsTvOS() || OperatingSystem.IsMacCatalyst();
+
     /// <summary>Returns the identity of a file, of a directory or of a symbolic link (not of its target), or null when it is not available.</summary>
     /// <param name="fullPath">The full path of the file.</param>
     public static HostFileIdentity? GetIdentity(string fullPath)

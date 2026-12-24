@@ -10,9 +10,11 @@ namespace Meziantou.Framework.WasmEngine.Wasi.Internal;
 /// </summary>
 internal sealed partial class WasiImplementation : IDisposable
 {
-    internal const int MaxFileDescriptors = 4096;
     internal const int MaxPathLength = 4096;
     internal const int MaxSymbolicLinks = 32;
+
+    /// <summary>The largest number of subscriptions of a call of <c>poll_oneoff</c>: a module has at most a clock and two subscriptions per descriptor to wait for.</summary>
+    internal const int MaxSubscriptions = 16 * 1024;
 
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
@@ -21,8 +23,15 @@ internal sealed partial class WasiImplementation : IDisposable
     private readonly TimeProvider _timeProvider;
     private readonly WasiRandomSource? _randomSource;
     private readonly long _startTimestamp;
+    private readonly int _maxOpenFiles;
+    private readonly int _maxTransferSize;
+    private readonly WasiDirectorySnapshots _snapshots = new();
     private readonly List<WasiFd?> _fds = [];
 
+    // The descriptors before this one are used
+    private int _firstFreeFd;
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The host owns its streams, and the wrappers have nothing to release")]
     public WasiImplementation(WasiOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -38,16 +47,22 @@ internal sealed partial class WasiImplementation : IDisposable
         _timeProvider = options.TimeProvider ?? throw new ArgumentException("The time provider is null", nameof(options));
         _randomSource = options.RandomSource;
         _startTimestamp = _timeProvider.GetTimestamp();
+        _maxOpenFiles = options.MaxOpenFiles;
+        _maxTransferSize = options.MaxTransferSize;
 
-        _fds.Add(new WasiStreamFd(options.StandardInput, isInput: true));
-        _fds.Add(new WasiStreamFd(options.StandardOutput, isInput: false));
-        _fds.Add(new WasiStreamFd(options.StandardError, isInput: false));
+        _fds.Add(new WasiStreamFd(WasiStandardInput.Create(options.StandardInput), isInput: true));
+        var outputLimit = WasiOutputLimit.Create(options);
+        _fds.Add(new WasiStreamFd(WasiLimitedOutputStream.Create(options.StandardOutput, outputLimit), isInput: false));
+        _fds.Add(new WasiStreamFd(WasiLimitedOutputStream.Create(options.StandardError, outputLimit), isInput: false));
         foreach (var directory in options.PreopenedDirectories)
         {
             ArgumentNullException.ThrowIfNull(directory, nameof(options));
             _fds.Add(new WasiDirectoryFd(directory.FileSystem, "", directory.GuestPath, WasiRights.Directory, WasiRights.DirectoryInheriting));
         }
     }
+
+    /// <summary>The store of the function that runs, whose interruption the long operations check, or null.</summary>
+    public WasmStore? CurrentStore { get; set; }
 
     private static byte[] EncodeString(string value, string parameterName)
     {
@@ -78,25 +93,44 @@ internal sealed partial class WasiImplementation : IDisposable
 
     private WasiFd GetFd(int fd) => (uint)fd < (uint)_fds.Count && _fds[fd] is { } entry ? entry : throw new WasiException(WasiErrno.BadFileDescriptor);
 
+    /// <summary>Fails when the module has its maximum number of descriptors (see <see cref="WasiOptions.MaxOpenFiles"/>).</summary>
+    private void ThrowIfTooManyFiles()
+    {
+        _ = FindFreeFd();
+        if (_firstFreeFd >= _maxOpenFiles)
+            throw new WasiException(WasiErrno.TooManyOpenFiles);
+    }
+
+    /// <summary>Returns the lowest descriptor that is not used, as POSIX.</summary>
+    private int FindFreeFd()
+    {
+        while (_firstFreeFd < _fds.Count && _fds[_firstFreeFd] is not null)
+        {
+            _firstFreeFd++;
+        }
+
+        return _firstFreeFd;
+    }
+
     private int AddFd(WasiFd entry)
     {
-        for (var i = 0; i < _fds.Count; i++)
+        var fd = FindFreeFd();
+        if (fd == _fds.Count)
         {
-            if (_fds[i] is null)
-            {
-                _fds[i] = entry;
-                return i;
-            }
+            _fds.Add(entry);
+        }
+        else
+        {
+            _fds[fd] = entry;
         }
 
-        if (_fds.Count >= MaxFileDescriptors)
-        {
-            entry.Close();
-            throw new WasiException(WasiErrno.TooManyOpenFiles);
-        }
+        return fd;
+    }
 
-        _fds.Add(entry);
-        return _fds.Count - 1;
+    private void RemoveFd(int fd)
+    {
+        _fds[fd] = null;
+        _firstFreeFd = Math.Min(_firstFreeFd, fd);
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -289,7 +323,7 @@ internal sealed partial class WasiImplementation : IDisposable
     public WasiErrno PollOneoff(Span<byte> bytes, uint subscriptionsAddress, uint eventsAddress, uint count, uint eventCountAddress, WasmStore? store = null)
     {
         var memory = new WasiMemory(bytes);
-        if (count == 0)
+        if (count is 0 or > MaxSubscriptions)
             return WasiErrno.InvalidArgument;
 
         var subscriptions = memory.Slice(subscriptionsAddress, (ulong)count * SubscriptionSize).ToArray();
@@ -297,9 +331,10 @@ internal sealed partial class WasiImplementation : IDisposable
         _ = memory.Slice(eventCountAddress, 4);
 
         // The files are always ready: the events of the files, and the clocks that expired, are reported at once; else the
-        // function waits for the first clock
+        // function waits for the first clock, or for the standard input
         var events = new List<(ulong UserData, WasiErrno Error, byte Type, ulong Bytes)>();
         var clocks = new List<(ulong UserData, ulong Delay)>();
+        var inputs = new List<(ulong UserData, WasiStandardInput Input)>();
         for (var i = 0; i < count; i++)
         {
             var subscription = new WasiMemory(subscriptions.AsSpan(i * SubscriptionSize, SubscriptionSize));
@@ -325,7 +360,16 @@ internal sealed partial class WasiImplementation : IDisposable
 
                 case EventTypeFdRead or EventTypeFdWrite:
                     var fd = (int)subscription.ReadUInt32(16);
-                    events.Add(GetFdEvent(userData, type, fd));
+                    var fdEvent = GetFdEvent(userData, type, fd);
+                    if (type == EventTypeFdRead && fdEvent.Error == WasiErrno.Success && _fds[fd] is WasiStreamFd { Stream: WasiStandardInput input })
+                    {
+                        inputs.Add((userData, input));
+                    }
+                    else
+                    {
+                        events.Add(fdEvent);
+                    }
+
                     break;
 
                 default:
@@ -333,10 +377,20 @@ internal sealed partial class WasiImplementation : IDisposable
             }
         }
 
+        AddInputEvents();
         if (events.Count == 0)
         {
-            var delay = clocks.Min(clock => clock.Delay);
-            Sleep(delay, store);
+            var delay = clocks.Count > 0 ? clocks.Min(clock => clock.Delay) : ulong.MaxValue;
+            if (inputs.Count == 0)
+            {
+                Sleep(delay, store ?? CurrentStore);
+            }
+            else if (WaitForInput(inputs[0].Input, delay, store ?? CurrentStore))
+            {
+                AddInputEvents();
+                delay = 0;
+            }
+
             foreach (var clock in clocks)
             {
                 if (clock.Delay <= delay)
@@ -369,6 +423,38 @@ internal sealed partial class WasiImplementation : IDisposable
 
         memory.WriteUInt32(eventCountAddress, (uint)events.Count);
         return WasiErrno.Success;
+
+        void AddInputEvents()
+        {
+            foreach (var (userData, input) in inputs)
+            {
+                if (input.IsReady())
+                {
+                    events.Add((userData, WasiErrno.Success, EventTypeFdRead, (ulong)input.AvailableBytes));
+                }
+            }
+        }
+    }
+
+    /// <summary>Waits until a read of the standard input does not have to wait: returns false when the delay (in nanoseconds) elapsed first. The wait checks the interruption of <paramref name="store"/>.</summary>
+    private bool WaitForInput(WasiStandardInput input, ulong nanoseconds, WasmStore? store)
+    {
+        if (OperatingSystem.IsBrowser())
+            throw new WasiException(WasiErrno.NotSupported);
+
+        var start = _timeProvider.GetTimestamp();
+        var delay = TimeSpan.FromTicks((long)Math.Min(nanoseconds / 100, (ulong)TimeSpan.MaxValue.Ticks));
+        while (!input.IsReady())
+        {
+            WasiSleep.CheckInterrupt(store);
+            var remaining = delay - _timeProvider.GetElapsedTime(start);
+            if (remaining <= TimeSpan.Zero)
+                return false;
+
+            input.WaitUntilReady(remaining < WasiSleep.InterruptionCheckInterval ? remaining : WasiSleep.InterruptionCheckInterval);
+        }
+
+        return true;
     }
 
     private (ulong UserData, WasiErrno Error, byte Type, ulong Bytes) GetFdEvent(ulong userData, byte type, int fd)

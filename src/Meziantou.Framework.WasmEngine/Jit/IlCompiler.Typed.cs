@@ -278,7 +278,7 @@ internal sealed partial class IlCompiler
     /// </summary>
     private JitFunction CreateEntry(Delegate typed)
     {
-        var parameters = _code.Locals.AsSpan(0, _code.ParameterCount);
+        var parameters = _code.Locals.Parameters;
         if (HasOnlyNumbers(parameters, _code.Results) && JitEntry.Create(typed, _code.Results.Length > 0) is { } entry)
             return entry;
 
@@ -300,7 +300,7 @@ internal sealed partial class IlCompiler
     /// <summary>Creates the method of the entries of a signature: the result (<c>-</c> when there is none), then the parameters. Its first argument is the delegate of the typed method.</summary>
     private static DynamicMethod CreateEntryMethod(string signature, MethodInfo invoke)
     {
-        var entry = new DynamicMethod("wasm$entry$" + signature, typeof(void), [invoke.DeclaringType!, typeof(Machine), typeof(ManagedInstance), typeof(int), typeof(int)], typeof(IlCompiler).Module, skipVisibility: true);
+        var entry = new DynamicMethod("wasm$entry$" + signature, typeof(void), [invoke.DeclaringType!, typeof(Machine), typeof(ManagedInstance), typeof(int), typeof(int)], restrictedSkipVisibility: true);
         var il = entry.GetILGenerator();
         var slots = il.DeclareLocal(typeof(Slot[]));
         il.Emit(OpCodes.Ldarg_1);

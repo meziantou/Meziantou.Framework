@@ -155,7 +155,12 @@ internal static class TemporalHelpers
     public static bool TryCopyUtf8(string value, Span<byte> destination, out int bytesWritten)
     {
         // The strings are ASCII, except the identifiers of the custom time zones
-        return Utf8.FromUtf16(value, destination, out _, out bytesWritten) == System.Buffers.OperationStatus.Done;
+        if (Utf8.FromUtf16(value, destination, out _, out bytesWritten) == System.Buffers.OperationStatus.Done)
+            return true;
+
+        // FromUtf16 returns the length of the part that fits
+        bytesWritten = 0;
+        return false;
     }
 
     public static string? ToUtf16(ReadOnlySpan<byte> utf8Text)

@@ -49,6 +49,17 @@ Assert.Equal(markdown, tree.GetRoot().ToFullString());
 ```
 <!-- endref -->
 
+## Limit the size of the HTML
+
+A short text can refer many times to a long definition, or have many short rows in a wide table. The renderer limits what a document adds this way to its HTML, and the cells of its grid tables share the limits, which have no option:
+
+- **References.** The URLs and the titles that the links and the images copy from the link reference definitions, and the identifiers of the headings they link to, are limited to the length of the text, or to 100,000 characters when the text is shorter. Past the limit, a reference is written as its text, with its brackets.
+- **Abbreviations.** The titles of the [abbreviations](05-Extensions/13-Abbreviations.md) have the same limit, counted apart.
+- **Tables.** The empty cells that complete the short rows are limited to 524,288.
+- **Formulas.** The macros, the nesting and the lengths of the [formulas](05-Extensions/12-Mathematics.md) are limited.
+
+Limit the length of the text yourself: the time to parse and to render it, and the size of its HTML, grow with it.
+
 ## Filter the URL schemes
 
 `[link](javascript:alert(1))` produces a `javascript:` URL, with or without raw HTML. [AllowedUrlSchemes](cref:Meziantou.Framework.Markdown.MarkdownHtmlRendererOptions.AllowedUrlSchemes) lists the schemes that the URLs of the links and of the images can have. A URL with another scheme is written empty, and a relative URL is kept:

@@ -11,7 +11,8 @@ namespace Meziantou.Framework.WasmEngine.Fuzz;
 /// <list type="bullet">
 /// <item>A reader only throws a <see cref="WasmDescriptionException"/>, at a position of the input.</item>
 /// <item>A module that the engine compiles is read, and the reader returns the exports and the types of the engine.</item>
-/// <item>The names of the members and of the parameters of the generated class are C# identifiers.</item>
+/// <item>A module of the text format gives the bytes of <see cref="WasmRuntime.WatToWasm(string)"/>.</item>
+/// <item>The names of the members and of the parameters of the generated class are C# identifiers, and are unique.</item>
 /// </list>
 /// </summary>
 public static class WasmSourceGeneratorFuzzTargets
@@ -63,14 +64,15 @@ public static class WasmSourceGeneratorFuzzTargets
     public static void TextTarget(string text)
     {
         WasmModuleDescription? description = null;
+        byte[]? bytes = null;
         try
         {
-            description = WatDescriptionReader.Read(text);
+            description = WasmTextDescriptionReader.Read(text, out bytes, CancellationToken.None);
         }
         catch (WasmDescriptionException ex)
         {
-            // The error of a binary module (module binary "...") is a position in its bytes
-            FuzzAssert.True(ex.Position >= 0, $"The position {ex.Position} of the error is negative");
+            // The error of a quoted module (module quote "...") is a position in its text, whose escapes are decoded
+            FuzzAssert.True(ex.Position >= 0 && (ex.Position <= text.Length || text.Contains("quote", StringComparison.Ordinal)), $"The position {ex.Position} of the error is not in the text");
         }
 
         if (description is not null)
@@ -81,7 +83,13 @@ public static class WasmSourceGeneratorFuzzTargets
         WasmModule module;
         try
         {
-            module = Runtime.Compile(WasmRuntime.WatToWasm(text));
+            var expectedBytes = WasmRuntime.WatToWasm(text);
+            if (description is not null)
+            {
+                FuzzAssert.True(expectedBytes.AsSpan().SequenceEqual(bytes), "The generator does not embed the bytes of the engine");
+            }
+
+            module = Runtime.Compile(expectedBytes);
         }
         catch (Exception ex) when (ex is FormatException or WasmCompileException)
         {
@@ -102,6 +110,12 @@ public static class WasmSourceGeneratorFuzzTargets
 
     public static IEnumerable<(string Name, byte[] Data)> GetTextSeeds()
     {
+        // A type added by a type use that follows, the names of the parameters, the segments, the custom sections and the numbers
+        yield return FuzzSeed.FromText("implicit-types", """(module (func (export "f") (type 1) (local $x i32) (local.get $x)) (func (i32.const 1) (block (param i32) (result i32)) drop) (func (export "g") (type 0)))""");
+        yield return FuzzSeed.FromText("parameter-names", """(module (type $t (func (param $a i32) (param $b i32))) (func (export "f") (param $class2 i32) (param $class i32) (param $Class i32)) (func (export "g") (type $t)) (func (export "h") (type $t) (param i32 i32)))""");
+        yield return FuzzSeed.FromText("segments", """(module (func $f) (table $t 1 funcref) (memory (data "a")) (table funcref (elem $f (item (ref.func $f)))) (elem (table $t) (offset (i32.const 0)) func $f) (elem declare func $f) (elem 0 (i32.const 0) $f) (data (memory 0) (i32.const 0) "\u{1F600}") (data "p"))""");
+        yield return FuzzSeed.FromText("custom-sections", """(module (@custom "a" (before first) "1") (@custom "b" (after code) "2") (@custom "c" "3") (@other (x)) (func))""");
+        yield return FuzzSeed.FromText("numbers", """(module (func (drop (f32.const 0x1.8p-149)) (drop (f64.const 1_0.5e-3)) (drop (f32.const nan:0x1)) (drop (f64.const -inf)) (drop (i64.const -0x8000_0000_0000_0000)) (drop (v128.const f32x4 1 inf -0 nan))))""");
         foreach (var (name, content) in GetTestModules())
         {
             if (name.EndsWith(".wat", StringComparison.Ordinal))
@@ -155,20 +169,25 @@ public static class WasmSourceGeneratorFuzzTargets
 
     private static void CheckNames(WasmModuleDescription description)
     {
-        var names = new HashSet<string>(StringComparer.Ordinal);
+        var names = new UniqueNames();
+        var uniqueNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var export in description.Exports)
         {
-            var name = CSharpNaming.MakeUnique(CSharpNaming.ToPascalCase(export.Name, "Export"), names);
+            var name = names.Add(CSharpNaming.ToPascalCase(export.Name, "Export"));
             FuzzAssert.True(CSharpNaming.IsValidIdentifier(name), $"The member name {FuzzAssert.Format(name)} of the export {FuzzAssert.Format(export.Name)} is not an identifier");
+            FuzzAssert.True(uniqueNames.Add(name), $"The member name {FuzzAssert.Format(name)} is used twice");
             if (export.Function is { } function)
             {
+                var parameterNames = new UniqueNames();
+                var uniqueParameterNames = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var parameterName in function.ParameterNames)
                 {
-                    if (parameterName is null)
-                        continue;
+                    var identifier = parameterNames.Add(CSharpNaming.ToCamelCase(parameterName ?? "", "arg0"));
+                    var parameter = CSharpNaming.Escape(identifier);
+                    FuzzAssert.True(SyntaxFacts.IsValidIdentifier(identifier) && (parameter[0] == '@' || SyntaxFacts.GetKeywordKind(parameter) == SyntaxKind.None), $"The parameter name {FuzzAssert.Format(parameter)} of {FuzzAssert.Format(parameterName ?? "")} is not an identifier");
 
-                    var parameter = CSharpNaming.ToCamelCase(parameterName, "arg0");
-                    FuzzAssert.True(SyntaxFacts.IsValidIdentifier(parameter.TrimStart('@')) && (parameter[0] == '@' || SyntaxFacts.GetKeywordKind(parameter) == SyntaxKind.None), $"The parameter name {FuzzAssert.Format(parameter)} of {FuzzAssert.Format(parameterName)} is not an identifier");
+                    // @class and class are the same identifier
+                    FuzzAssert.True(uniqueParameterNames.Add(parameter.TrimStart('@')), $"The parameter name {FuzzAssert.Format(parameter)} is used twice");
                 }
             }
         }

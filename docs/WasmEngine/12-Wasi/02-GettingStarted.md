@@ -40,7 +40,7 @@ Assert.Equal("Hello, WASI!\n", Encoding.UTF8.GetString(output.ToArray()));
 
 - [DefineImports](cref:Meziantou.Framework.WasmEngine.Wasi.WasiContext.DefineImports) defines the functions of the module `wasi_snapshot_preview1` in a [WasmImports](cref:Meziantou.Framework.WasmEngine.WasmImports). Give it the imports of your own modules to link them together.
 - [Run](cref:Meziantou.Framework.WasmEngine.Wasi.WasiContext.Run) calls the export `_start` of a command, and returns its exit code. A library (a reactor) exports `_initialize` instead: call [Initialize](cref:Meziantou.Framework.WasmEngine.Wasi.WasiContext.Initialize), then its exports.
-- The functions read and write the memory that the module exports as `memory`.
+- The functions read and write the memory that the module exports as `memory`: a call from a module that has no such export traps.
 - Use one context per instance, from the thread of its store. Dispose it to close the files the program left open.
 
 ## The options
@@ -49,10 +49,22 @@ Assert.Equal("Hello, WASI!\n", Encoding.UTF8.GetString(output.ToArray()));
 
 - [Arguments](cref:Meziantou.Framework.WasmEngine.Wasi.WasiOptions.Arguments): the command line. By convention, the first argument is the name of the program.
 - [EnvironmentVariables](cref:Meziantou.Framework.WasmEngine.Wasi.WasiOptions.EnvironmentVariables): the environment variables. The program sees none of the variables of your process unless you copy them.
-- [StandardInput](cref:Meziantou.Framework.WasmEngine.Wasi.WasiOptions.StandardInput), [StandardOutput](cref:Meziantou.Framework.WasmEngine.Wasi.WasiOptions.StandardOutput) and [StandardError](cref:Meziantou.Framework.WasmEngine.Wasi.WasiOptions.StandardError): the streams of the file descriptors 0, 1 and 2. Without a stream, the input is empty and the output is discarded. Pass `Console.OpenStandardOutput()` to show the output of the program in the console. The context does not close the streams.
+- [StandardInput](cref:Meziantou.Framework.WasmEngine.Wasi.WasiOptions.StandardInput), [StandardOutput](cref:Meziantou.Framework.WasmEngine.Wasi.WasiOptions.StandardOutput) and [StandardError](cref:Meziantou.Framework.WasmEngine.Wasi.WasiOptions.StandardError): the streams of the file descriptors 0, 1 and 2. Without a stream, the input is empty and the output is discarded. Pass `Console.OpenStandardOutput()` to show the output of the program in the console, and `Console.OpenStandardInput()` to read the console. The context does not close the streams.
 - [PreopenedDirectories](cref:Meziantou.Framework.WasmEngine.Wasi.WasiOptions.PreopenedDirectories): the directories the program can access (see [File system](03-FileSystem.md)).
 - [TimeProvider](cref:Meziantou.Framework.WasmEngine.Wasi.WasiOptions.TimeProvider): the clocks. The monotonic clock counts from the creation of the context.
 - [RandomSource](cref:Meziantou.Framework.WasmEngine.Wasi.WasiOptions.RandomSource): the random bytes, by default from a cryptographically secure generator. Give a deterministic source to replay a program.
+
+### Limits
+
+The options also limit what a program can use. The defaults are high enough for the usual programs; lower them for a program that you do not trust:
+
+- [MaxOpenFiles](cref:Meziantou.Framework.WasmEngine.Wasi.WasiOptions.MaxOpenFiles): the files and directories open at the same time, 4,096 by default. Opening another one fails with `mfile` (`insufficient-memory` for a component).
+- [MaxTransferSize](cref:Meziantou.Framework.WasmEngine.Wasi.WasiOptions.MaxTransferSize): the bytes that one call reads or writes, 256 MiB by default. A call with more bytes is not an error: it transfers this number and returns it, and the program calls the function again for the rest.
+- [MaxOutputSize](cref:Meziantou.Framework.WasmEngine.Wasi.WasiOptions.MaxOutputSize): the bytes written to the standard output and the standard error together, without limit by default. Set it when your streams keep the bytes, such as a `MemoryStream`: the writes beyond fail with `nospc` (`insufficient-space` for a component).
+
+The components of WASI 0.3 have other limits, for their [sockets](05-Network.md#limits) and their [HTTP requests](06-Http.md#limits).
+
+A call of `poll_oneoff` has 16,384 subscriptions at most (`inval`). The file systems have their own limits: see [File system](03-FileSystem.md).
 
 ## The exit code
 
@@ -83,4 +95,4 @@ When you call the exports of the instance yourself, catch the `WasiExitException
 
 ## Limits
 
-The engine limits the stack, the memories and the time of the program (see [Limits, interruption and compilation](../06-LimitsAndInterruption.md)). A program that sleeps in `poll_oneoff` is interrupted too: the sleep calls the [CheckInterrupt](cref:Meziantou.Framework.WasmEngine.WasmStoreOptions.CheckInterrupt) action of the store at least every 50 milliseconds, and the exception of the action is thrown by the call into WebAssembly, as when the code runs.
+The engine limits the stack, the memories and the time of the program (see [Limits, interruption and compilation](../06-LimitsAndInterruption.md)). A program that sleeps in `poll_oneoff`, or that waits for the standard input (`fd_read`, `poll_oneoff`), is interrupted too: the wait calls the [CheckInterrupt](cref:Meziantou.Framework.WasmEngine.WasmStoreOptions.CheckInterrupt) action of the store at least every 50 milliseconds, and the exception of the action is thrown by the call into WebAssembly, as when the code runs.

@@ -74,7 +74,7 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
             // An inner handler that follows redirections modifies the request: a POST answered by a 302 becomes a GET to
             // another URL. What is invalidated depends on the request the caller sent.
             var method = request.Method;
-            var targetUri = request.RequestUri;
+            var target = CacheTarget.TryCreate(request);
             var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
 
             // Set RequestMessage if it's not already set by the base handler
@@ -83,23 +83,17 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
             // RFC 7234 Section 4.4: Invalidation on unsafe methods
             if (!IsMethodSafe(method) && IsNonErrorStatusCode(response.StatusCode))
             {
+                // The server has already applied the change, so the caller cannot cancel the invalidation: the next requests would still
+                // get the previous response. It only stops waiting for it.
+                var invalidation = InvalidateAsync(GetInvalidatedTargets(target, request, response));
                 try
                 {
-                    await _cache.InvalidateAsync(targetUri, cancellationToken).ConfigureAwait(false);
-
-                    // A 307 or 308 redirection repeats the unsafe request on the URI it redirects to
-                    if (request.RequestUri != targetUri && !IsMethodSafe(request.Method))
-                    {
-                        await _cache.InvalidateAsync(request.RequestUri, cancellationToken).ConfigureAwait(false);
-                    }
-
-                    var responseUri = response.RequestMessage.RequestUri ?? request.RequestUri;
-                    await InvalidateRelatedUriAsync(responseUri, response.Headers.Location, cancellationToken).ConfigureAwait(false);
-                    await InvalidateRelatedUriAsync(responseUri, response.Content.Headers.ContentLocation, cancellationToken).ConfigureAwait(false);
+                    await invalidation.WaitAsync(cancellationToken).ConfigureAwait(false);
                 }
-                catch (Exception ex) when (IsStoreFailure(ex, cancellationToken))
+                catch (OperationCanceledException)
                 {
-                    ReportStoreError(ex);
+                    response.Dispose();
+                    throw;
                 }
             }
 
@@ -108,44 +102,48 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
 
         // RFC 9111 Section 5.2.1.7: the origin must not be contacted, so the request cannot be forwarded as is: it is answered
         // by a stored response or 504. RFC 9111 Section 5.2.1.5: no-store does not apply to an already stored response.
-        var onlyIfCached = (request.Headers.CacheControl?.OnlyIfCached) is true;
+        var requestCacheControl = CacheControlDirectives.Parse(request.Headers);
+        var onlyIfCached = requestCacheControl?.OnlyIfCached is true;
+
+        // RFC 9110 Section 9.3.1: the content of a GET request has no defined semantics, but some APIs use it. It is not part of
+        // the key of the entries, so the response cannot be reused for a request with another content.
+        var hasContent = HasContent(request);
 
         // RFC 9111 Section 4.3.2: a cache must not evaluate If-Match and If-Unmodified-Since, which are meant for the origin
         // server: no stored response is known to satisfy them.
-        if (onlyIfCached && HasOriginPreconditions(request.Headers))
+        if (onlyIfCached && (hasContent || HasOriginPreconditions(request.Headers)))
             return CreateGatewayTimeoutResponse(request);
+
+        // The target is only known when the request has a valid URL and Host header: otherwise, no entry can be found for it
+        var cacheTarget = CacheTarget.TryCreate(request);
 
         // RFC 9111 Section 4.3.2: the caller is performing its own validation. Evaluating the precondition
         // against the stored response would turn a conditional request into an unconditional 200, and adding
         // our own validators on top of the caller's would send conflicting preconditions. Forward to origin
         // so the caller gets the 304 or 200 it asked for.
-        if (!onlyIfCached && HasConditionalHeaders(request.Headers))
-        {
-            var conditionalPassthroughResponse = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            conditionalPassthroughResponse.RequestMessage ??= request;
-            return conditionalPassthroughResponse;
-        }
-
         // RFC 7234 Section 5.2.1.5: no-store request directive
-        if (!onlyIfCached && (request.Headers.CacheControl?.NoStore) is true)
+        if (!onlyIfCached && (hasContent || cacheTarget is null || HasConditionalHeaders(request.Headers) || requestCacheControl?.NoStore is true))
         {
-            var noStoreResponse = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            noStoreResponse.RequestMessage ??= request;
-            return noStoreResponse;
+            var passthroughResponse = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            passthroughResponse.RequestMessage ??= request;
+            return passthroughResponse;
         }
 
-        var coalescing = CreateCoalescingState(request);
+        if (cacheTarget is null)
+            return CreateGatewayTimeoutResponse(request);
+
+        var coalescing = CreateCoalescingState(request, cacheTarget);
         if (coalescing is not null)
         {
             try
             {
-                var coalescedResponse = await SendThroughCacheAsync(request, requestTime, coalescing, cancellationToken).ConfigureAwait(false);
+                var coalescedResponse = await SendThroughCacheAsync(request, cacheTarget, requestCacheControl, requestTime, coalescing, cancellationToken).ConfigureAwait(false);
 
                 // This request has just registered as the one going to the server. A concurrent request may have stored a
                 // response between the lookup and the registration, so the cache is looked up again before going.
                 if (coalescedResponse is null && coalescing.HasStarted)
                 {
-                    coalescedResponse = await SendThroughCacheAsync(request, _timeProvider.GetUtcNow(), coalescing, cancellationToken).ConfigureAwait(false);
+                    coalescedResponse = await SendThroughCacheAsync(request, cacheTarget, requestCacheControl, _timeProvider.GetUtcNow(), coalescing, cancellationToken).ConfigureAwait(false);
                 }
 
                 if (coalescedResponse is not null)
@@ -153,7 +151,7 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
             }
             finally
             {
-                // The response is stored by now, so the requests waiting for this one can look it up
+                // The response is stored by now, or will not be, so the requests waiting for this one can look it up
                 coalescing.Complete();
             }
 
@@ -164,14 +162,14 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
             requestTime = _timeProvider.GetUtcNow();
         }
 
-        var cachedResponse = await SendThroughCacheAsync(request, requestTime, coalescing: null, cancellationToken).ConfigureAwait(false);
+        var cachedResponse = await SendThroughCacheAsync(request, cacheTarget, requestCacheControl, requestTime, coalescing: null, cancellationToken).ConfigureAwait(false);
         return cachedResponse!;
     }
 
     /// <summary>Returns the state that lets concurrent requests share a single request to the server, or <see langword="null"/> when the request is not coalesced.</summary>
-    private CoalescingState? CreateCoalescingState(HttpRequestMessage request)
+    private CoalescingState? CreateCoalescingState(HttpRequestMessage request, CacheTarget target)
     {
-        if (!_coalesceRequests || request.RequestUri is null)
+        if (!_coalesceRequests)
             return null;
 
         // A range request asks the server for part of the representation, whose response is not stored: the requests that
@@ -179,7 +177,7 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
         if (request.Headers.Range is not null)
             return null;
 
-        return new CoalescingState(_inFlightRequests, HttpCache.ComputePrimaryKey(request.Method, request.RequestUri));
+        return new CoalescingState(_inFlightRequests, target.GetPrimaryKey(request.Method));
     }
 
     /// <summary>
@@ -187,21 +185,20 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
     /// server, but waited for a concurrent request to do it instead, or has just registered as the one going to the server
     /// (<see cref="CoalescingState.HasStarted"/>) and must look the cache up again first.
     /// </summary>
-    private async Task<HttpResponseMessage?> SendThroughCacheAsync(HttpRequestMessage request, DateTimeOffset requestTime, CoalescingState? coalescing, CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage?> SendThroughCacheAsync(HttpRequestMessage request, CacheTarget target, CacheControlDirectives? requestCacheControl, DateTimeOffset requestTime, CoalescingState? coalescing, CancellationToken cancellationToken)
     {
         // Started before the lookup: an invalidation that happens from now on also prevents the stored response this request
         // revalidates from being written back
         using var operation = _cache.BeginOperation();
 
         // Check request-level cache directives
-        var requestCacheControl = request.Headers.CacheControl;
         var hasPragmaNoCache = HasPragmaNoCache(request.Headers);
 
         // Try to get a cached response
         CacheEntry? cacheResult;
         try
         {
-            cacheResult = await _cache.TryGetAsync(request, cancellationToken).ConfigureAwait(false);
+            cacheResult = await _cache.TryGetAsync(target, request, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (IsStoreFailure(ex, cancellationToken))
         {
@@ -337,11 +334,37 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
                     catch (Exception ex) when (IsOriginUnreachable(ex, cancellationToken) && CanServeStaleOnError(cacheResult, currentAge, freshnessLifetime))
                     {
                         // RFC 5861: the origin could not be reached at all, which is the case stale-if-error
-                        // exists for. RFC 7234 Section 5.5: Add Warning headers
-                        return CreateCachedResponse(request, cacheResult, currentAge, "110 - \"Response is Stale\", 111 - \"Revalidation Failed\"");
+                        // exists for.
+                        return CreateStaleOnErrorResponse(request, cacheResult, currentAge);
                     }
 
                     var responseTime = _timeProvider.GetUtcNow();
+
+                    // An inner handler that follows redirections returns the response of another URL, which says nothing about the
+                    // stored one: it neither validates it, nor replaces it, nor is an error of its URL. An inner handler that always sends
+                    // its own message, for instance to the address of a server, gave the stored response from that other URL too.
+                    var isRedirected = target.GetOtherPrimaryKey(request.Method, conditionalRequest) is not null;
+                    var answeredKey = target.GetOtherPrimaryKey(request.Method, conditionalResponse.RequestMessage);
+                    if (conditionalResponse.StatusCode is HttpStatusCode.NotModified && (isRedirected || !string.Equals(answeredKey, cacheResult.AnsweredKey, StringComparison.Ordinal)))
+                    {
+                        // The validators of the stored response happen to match the ones of the other URL. The caller did not
+                        // send any, so it needs the complete response.
+                        conditionalResponse.Dispose();
+                        return await SendAndStoreAsync(operation, target, request, cacheResult, cancellationToken).ConfigureAwait(false);
+                    }
+
+                    // When the stored response already came from another URL, any answer replaces it: the address of the server can change
+                    if (isRedirected || (answeredKey is not null && cacheResult.AnsweredKey is null))
+                    {
+                        // The request has the final URL when the inner handler modified it, so the response is stored under that URL
+                        if (isRedirected)
+                        {
+                            await StoreAsync(operation, target, conditionalRequest, conditionalRequest, conditionalResponse, supersededEntry: null, validationRequestTime, responseTime, cancellationToken).ConfigureAwait(false);
+                        }
+
+                        conditionalResponse.RequestMessage ??= request;
+                        return conditionalResponse;
+                    }
 
                     // RFC 7234 Section 4.3.3: Handle 304 Not Modified
                     if (conditionalResponse.StatusCode is HttpStatusCode.NotModified)
@@ -352,31 +375,16 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
                         if (HasMismatchedValidator(cacheResult, conditionalResponse))
                         {
                             conditionalResponse.Dispose();
-
-                            var replacementRequestTime = _timeProvider.GetUtcNow();
-                            var replacementResponse = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
-                            var replacementResponseTime = _timeProvider.GetUtcNow();
-                            await StoreAsync(operation, request, replacementResponse, replacementRequestTime, replacementResponseTime, cancellationToken).ConfigureAwait(false);
-                            replacementResponse.RequestMessage ??= request;
-                            return replacementResponse;
+                            return await SendAndStoreAsync(operation, target, request, cacheResult, cancellationToken).ConfigureAwait(false);
                         }
 
-                        // Update cached entry with new headers from 304 response
-                        var isStorable = await cacheResult.UpdateFromValidationResponse(conditionalResponse, validationRequestTime, responseTime, _isSharedCache, cancellationToken).ConfigureAwait(false);
-
-                        // RFC 9111 Sections 3 and 3.5: the updated response may no longer be storable by a shared cache. It
-                        // still answers this request, but the stored entry must not answer the next users.
-                        isStorable &= !_isSharedCache || request.Headers.Authorization is null || cacheResult.MustRevalidate || cacheResult.Public || cacheResult.SharedMaxAge is not null;
+                        // Update cached entry with new headers from 304 response. RFC 9111 Sections 3 and 3.5: the updated
+                        // response may no longer be storable. It still answers this request, but the stored entry must not
+                        // answer the next ones.
+                        var update = _cache.UpdateEntry(request, conditionalRequest, cacheResult, conditionalResponse, validationRequestTime, responseTime);
                         try
                         {
-                            if (isStorable)
-                            {
-                                await _cache.PersistEntryAsync(operation, request.Method, request.RequestUri, cacheResult, cancellationToken).ConfigureAwait(false);
-                            }
-                            else
-                            {
-                                await _cache.RemoveEntriesAsync(request.Method, request.RequestUri, cacheResult, cancellationToken).ConfigureAwait(false);
-                            }
+                            await _cache.WriteUpdatedEntryAsync(operation, target, request.Method, cacheResult, update, cancellationToken).ConfigureAwait(false);
                         }
                         catch (Exception ex) when (IsStoreFailure(ex, cancellationToken))
                         {
@@ -395,15 +403,19 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
                     if (IsStaleIfErrorStatus(conditionalResponse.StatusCode) && CanServeStaleOnError(cacheResult, currentAge, freshnessLifetime))
                     {
                         conditionalResponse.Dispose();
-
-                        // RFC 7234 Section 5.5: Add Warning headers
-                        var warnings = "110 - \"Response is Stale\", 111 - \"Revalidation Failed\"";
-                        return CreateCachedResponse(request, cacheResult, currentAge, warnings);
+                        return CreateStaleOnErrorResponse(request, cacheResult, currentAge);
                     }
 
                     // Use fresh response and cache it. The timing of the validation request is used so the
                     // stored entry is not aged by the time the previous entry spent in the cache.
-                    await StoreAsync(operation, request, conditionalResponse, validationRequestTime, responseTime, cancellationToken).ConfigureAwait(false);
+                    if (!await StoreAsync(operation, target, request, conditionalRequest, conditionalResponse, supersededEntry: cacheResult, validationRequestTime, responseTime, cancellationToken).ConfigureAwait(false) &&
+                        CanServeStaleOnError(cacheResult, currentAge, freshnessLifetime))
+                    {
+                        // RFC 5861: the server failed before the end of its response
+                        conditionalResponse.Dispose();
+                        return CreateStaleOnErrorResponse(request, cacheResult, currentAge);
+                    }
+
                     conditionalResponse.RequestMessage ??= request;
                     return conditionalResponse;
                 }
@@ -427,6 +439,7 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
             return null;
 
         // No suitable cached response, send request to origin
+        var method = request.Method;
         HttpResponseMessage freshResponse;
         try
         {
@@ -437,46 +450,105 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
                                    CanServeStaleOnError(cacheResult, cacheResult.CalculateCurrentAge(_timeProvider.GetUtcNow()), cacheResult.GetFreshnessLifetime(_isSharedCache)))
         {
             // RFC 5861: serve the stale entry rather than propagating the transport failure.
-            var staleAge = cacheResult.CalculateCurrentAge(_timeProvider.GetUtcNow());
-            return CreateCachedResponse(request, cacheResult, staleAge, "110 - \"Response is Stale\", 111 - \"Revalidation Failed\"");
+            return CreateStaleOnErrorResponse(request, cacheResult, cacheResult.CalculateCurrentAge(_timeProvider.GetUtcNow()));
         }
 
         var freshResponseTime = _timeProvider.GetUtcNow();
 
         // RFC 5861: an error status from the origin is the situation stale-if-error exists for, exactly as
         // it is on the conditional path. An entry without a validator must not lose the fallback merely
-        // because the request could not be made conditional.
-        if (cacheResult is not null && IsStaleIfErrorStatus(freshResponse.StatusCode))
+        // because the request could not be made conditional. The error of the target of a redirection is not one of this URL.
+        var staleEntry = cacheResult is not null &&
+                         target.GetOtherPrimaryKey(method, request) is null &&
+                         CanServeStaleOnError(cacheResult, cacheResult.CalculateCurrentAge(freshResponseTime), cacheResult.GetFreshnessLifetime(_isSharedCache))
+            ? cacheResult
+            : null;
+
+        // When the server fails before the end of its response, the caller gets the error by reading the response
+        var isError = IsStaleIfErrorStatus(freshResponse.StatusCode) && staleEntry is not null;
+        isError = isError || !await StoreAsync(operation, target, request, request, freshResponse, supersededEntry: cacheResult, requestTime, freshResponseTime, cancellationToken).ConfigureAwait(false);
+        if (isError && staleEntry is not null)
         {
-            var errorAge = cacheResult.CalculateCurrentAge(freshResponseTime);
-            if (CanServeStaleOnError(cacheResult, errorAge, cacheResult.GetFreshnessLifetime(_isSharedCache)))
-            {
-                freshResponse.Dispose();
-
-                // RFC 7234 Section 5.5: Add Warning headers
-                var warnings = "110 - \"Response is Stale\", 111 - \"Revalidation Failed\"";
-                return CreateCachedResponse(request, cacheResult, errorAge, warnings);
-            }
+            freshResponse.Dispose();
+            return CreateStaleOnErrorResponse(request, staleEntry, staleEntry.CalculateCurrentAge(freshResponseTime));
         }
-
-        await StoreAsync(operation, request, freshResponse, requestTime, freshResponseTime, cancellationToken).ConfigureAwait(false);
 
         // Set RequestMessage if it's not already set by the base handler
         freshResponse.RequestMessage ??= request;
         return freshResponse;
     }
 
-    /// <summary>Stores the response, reporting rather than propagating a store failure.</summary>
-    private async ValueTask StoreAsync(CacheInvalidationTracker.Operation operation, HttpRequestMessage request, HttpResponseMessage response, DateTimeOffset requestTime, DateTimeOffset responseTime, CancellationToken cancellationToken)
+    /// <summary>Sends the request without validators, and stores the response, which replaces <paramref name="supersededEntry"/>.</summary>
+    private async ValueTask<HttpResponseMessage> SendAndStoreAsync(CacheInvalidationTracker.Operation operation, CacheTarget target, HttpRequestMessage request, CacheEntry supersededEntry, CancellationToken cancellationToken)
+    {
+        var requestTime = _timeProvider.GetUtcNow();
+        var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        await StoreAsync(operation, target, request, request, response, supersededEntry, requestTime, _timeProvider.GetUtcNow(), cancellationToken).ConfigureAwait(false);
+        response.RequestMessage ??= request;
+        return response;
+    }
+
+    /// <summary>RFC 9111 Section 4.4: gets the targets of the stored responses that a successful unsafe request may have changed.</summary>
+    /// <param name="target">The target of the request that the caller sent.</param>
+    /// <param name="request">The request, as modified by the inner handlers.</param>
+    /// <param name="response">The response.</param>
+    private static List<CacheTarget> GetInvalidatedTargets(CacheTarget? target, HttpRequestMessage request, HttpResponseMessage response)
+    {
+        List<CacheTarget> targets = [];
+        Add(target);
+
+        // A 307 or 308 redirection repeats the unsafe request on the URI it redirects to
+        var finalTarget = GetFinalTarget(request);
+        if (!ReferenceEquals(finalTarget, target) && !IsMethodSafe(request.Method))
+        {
+            Add(finalTarget);
+        }
+
+        var responseTarget = response.RequestMessage?.RequestUri is null ? finalTarget : GetFinalTarget(response.RequestMessage);
+        Add(responseTarget?.TryResolveSameOrigin(response.Headers.Location));
+        Add(responseTarget?.TryResolveSameOrigin(response.Content.Headers.ContentLocation));
+        return targets;
+
+        CacheTarget? GetFinalTarget(HttpRequestMessage request) => target is null ? CacheTarget.TryCreate(request) : target.GetFinalTarget(request);
+
+        void Add(CacheTarget? invalidatedTarget)
+        {
+            if (invalidatedTarget is not null)
+            {
+                targets.Add(invalidatedTarget);
+            }
+        }
+    }
+
+    /// <summary>Invalidates the targets, reporting rather than propagating a store failure.</summary>
+    private async Task InvalidateAsync(List<CacheTarget> targets)
     {
         try
         {
-            await _cache.StoreAsync(operation, request, response, requestTime, responseTime, cancellationToken).ConfigureAwait(false);
+            foreach (var target in targets)
+            {
+                await _cache.InvalidateAsync(target, CancellationToken.None).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex)
+        {
+            ReportStoreError(ex);
+        }
+    }
+
+    /// <summary>Stores the response, reporting rather than propagating a store failure.</summary>
+    /// <returns><see langword="false"/> when the server failed before the end of the response.</returns>
+    private async ValueTask<bool> StoreAsync(CacheInvalidationTracker.Operation operation, CacheTarget target, HttpRequestMessage request, HttpRequestMessage sentRequest, HttpResponseMessage response, CacheEntry? supersededEntry, DateTimeOffset requestTime, DateTimeOffset responseTime, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _cache.StoreAsync(operation, target, request, sentRequest, response, supersededEntry, requestTime, responseTime, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (IsStoreFailure(ex, cancellationToken))
         {
             // The origin answered. Failing to remember the answer must not turn that into a failed request.
             ReportStoreError(ex);
+            return true;
         }
         catch
         {
@@ -527,37 +599,6 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
         return false;
     }
 
-    /// <summary>Invalidates the URI of a <c>Location</c> or <c>Content-Location</c> header (RFC 9111 Section 4.4).</summary>
-    private async ValueTask InvalidateRelatedUriAsync(Uri? responseUri, Uri? relatedUri, CancellationToken cancellationToken)
-    {
-        if (responseUri is null || relatedUri is null)
-            return;
-
-        var absoluteUri = GetAbsoluteUri(responseUri, relatedUri);
-        if (absoluteUri is not null && IsSameOrigin(responseUri, absoluteUri))
-        {
-            await _cache.InvalidateAsync(absoluteUri, cancellationToken).ConfigureAwait(false);
-        }
-    }
-
-    private static Uri? GetAbsoluteUri(Uri baseUri, Uri relativeOrAbsolute)
-    {
-        if (relativeOrAbsolute.IsAbsoluteUri)
-            return relativeOrAbsolute;
-
-        // The header comes from the origin: a reference that cannot be resolved against the request URI, such as
-        // "//host:port" with an invalid port, names no URI to invalidate.
-        return Uri.TryCreate(baseUri, relativeOrAbsolute, out var absoluteUri) ? absoluteUri : null;
-    }
-
-    private static bool IsSameOrigin(Uri uri1, Uri uri2)
-    {
-        // RFC 9111 Section 4.4: a cache must not invalidate the URIs of another origin, to prevent denial-of-service attacks
-        return string.Equals(uri1.Scheme, uri2.Scheme, StringComparison.OrdinalIgnoreCase) &&
-               string.Equals(uri1.Host, uri2.Host, StringComparison.OrdinalIgnoreCase) &&
-               uri1.Port == uri2.Port;
-    }
-
     private static HttpResponseMessage CreateGatewayTimeoutResponse(HttpRequestMessage request)
     {
         return new HttpResponseMessage(HttpStatusCode.GatewayTimeout)
@@ -568,7 +609,7 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
 
     private HttpResponseMessage CreateCachedResponse(HttpRequestMessage request, CacheEntry entry, TimeSpan currentAge, string? warningHeaders = null)
     {
-        var response = entry.CreateResponse(out var content);
+        var response = entry.CreateResponse();
 
         // RFC 9111 Section 4.3.2: evaluate the preconditions of the request, before Range (RFC 9110 Section 13.2.2). Only the
         // requests with only-if-cached have some: the others are forwarded to the origin.
@@ -584,7 +625,7 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
             response.StatusCode is HttpStatusCode.OK &&
             ByteRanges.EvaluateIfRange(request, entry))
         {
-            ByteRanges.Apply(response, content ?? [], range);
+            ByteRanges.Apply(response, entry.Body, range);
         }
 
         // RFC 7234 Section 5.5.4: Add Warning 113 for heuristic expiration exceeding 24 hours
@@ -610,6 +651,13 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
         // Set RequestMessage on the response
         response.RequestMessage = request;
         return response;
+    }
+
+    /// <summary>RFC 5861: creates the response served instead of an error of the server.</summary>
+    private HttpResponseMessage CreateStaleOnErrorResponse(HttpRequestMessage request, CacheEntry entry, TimeSpan currentAge)
+    {
+        // RFC 7234 Section 5.5: Add Warning headers
+        return CreateCachedResponse(request, entry, currentAge, "110 - \"Response is Stale\", 111 - \"Revalidation Failed\"");
     }
 
     private static HttpRequestMessage CloneRequest(HttpRequestMessage original)
@@ -667,6 +715,12 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
             return false;
 
         return exception is HttpRequestException or TaskCanceledException;
+    }
+
+    private static bool HasContent(HttpRequestMessage request)
+    {
+        // An empty content is not sent, and some clients use one to set the content headers
+        return request.Content is not null && request.Content.Headers.ContentLength is not 0;
     }
 
     private static bool HasConditionalHeaders(HttpRequestHeaders headers)
@@ -735,16 +789,7 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
         if (validator is not null)
             return !string.Equals(entry.ETag, validator.ToString(), StringComparison.Ordinal);
 
-        var lastModified = validationResponse.Content.Headers.LastModified;
-        if (lastModified is null && validationResponse.Headers.TryGetValues("Last-Modified", out var values))
-        {
-            var value = values.FirstOrDefault();
-            if (value is not null && DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, out var parsedDate))
-            {
-                lastModified = parsedDate;
-            }
-        }
-
+        var lastModified = CacheEntry.GetLastModified(validationResponse);
         return lastModified is not null && entry.LastModified != lastModified;
     }
 

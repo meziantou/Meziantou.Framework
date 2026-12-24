@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Meziantou.Framework.WasmEngine;
 
 /// <summary>Decodes and validates a module (https://webassembly.github.io/spec/core/binary/modules.html).</summary>
@@ -5,20 +7,36 @@ internal sealed class ModuleDecoder
 {
     private const int MaxPages32 = 65536;
     private const ulong MaxPages64 = 1UL << 48;
-    private const int MaxLocals = 50000;
+    // The limits of the JavaScript API of WebAssembly (https://webassembly.github.io/spec/js-api/#limits) that are not options
+    internal const int MaxLocals = 50000;
     private const int MaxFunctionSize = 7654321;
+    private const int MaxParameters = 1000;
+    private const int MaxResults = 1000;
+    private const int MaxStructFields = 10_000;
+    private const int MaxSubtypingDepth = 63;
+    private const int MaxImports = 1_000_000;
+    private const int MaxExports = 1_000_000;
+    private const int MaxGlobals = 1_000_000;
+    private const int MaxTags = 1_000_000;
+    private const int MaxDataSegments = 100_000;
+    private const int MaxSegmentElements = 10_000_000;
+
+    // The cancellation is checked each time a loop read this number of items
+    private const int CancellationInterval = 1024;
 
     private readonly byte[] _bytes;
     private readonly TypeRegistry _registry;
     private readonly ModuleInfo _module;
     private readonly bool _skipCode;
+    private readonly CompilationContext _context;
     private int _functionCount = -1;
 
-    // The locals of the function being read, reused by the functions of the module
-    private readonly List<ValType> _locals = [];
+    // The runs of the locals of the function being read, reused by the functions of the module
+    private readonly List<LocalRun> _locals = [];
 
-    private ModuleDecoder(byte[] bytes, TypeRegistry registry, bool skipCode)
+    private ModuleDecoder(byte[] bytes, TypeRegistry registry, CompilationContext context, bool skipCode)
     {
+        _context = context;
         _bytes = bytes;
         _module = new ModuleInfo { Bytes = bytes };
         _registry = registry;
@@ -26,7 +44,7 @@ internal sealed class ModuleDecoder
     }
 
     /// <exception cref="WasmDecodeException">The module is malformed or invalid.</exception>
-    public static ModuleInfo Decode(byte[] bytes, TypeRegistry registry) => new ModuleDecoder(bytes, registry, skipCode: false).Decode();
+    public static ModuleInfo Decode(byte[] bytes, TypeRegistry registry, CompilationContext context) => new ModuleDecoder(bytes, registry, context, skipCode: false).Decode();
 
     /// <summary>
     /// Decodes a module without the code of its functions (<see cref="ModuleInfo.Code"/> stays empty, and
@@ -34,7 +52,43 @@ internal sealed class ModuleDecoder
     /// the same binary (<see cref="CodeCache"/>), which was valid.
     /// </summary>
     /// <exception cref="WasmDecodeException">The module is malformed or invalid.</exception>
-    public static ModuleInfo DecodeWithoutCode(byte[] bytes, TypeRegistry registry) => new ModuleDecoder(bytes, registry, skipCode: true).Decode();
+    public static ModuleInfo DecodeWithoutCode(byte[] bytes, TypeRegistry registry, CompilationContext context) => new ModuleDecoder(bytes, registry, context, skipCode: true).Decode();
+
+    /// <summary>Checks the cancellation periodically in a loop: <paramref name="index"/> is the index of the item.</summary>
+    private void CheckCancellation(int index)
+    {
+        if (index % CancellationInterval == 0)
+        {
+            _context.ThrowIfCancellationRequested();
+        }
+    }
+
+    /// <summary>Checks that the module can have <paramref name="count"/> more items of a kind.</summary>
+    private static void CheckLimit(int current, int count, int maximum, string kind)
+    {
+        if (count > maximum - current)
+            throw new WasmDecodeException("too many " + kind + ": the maximum is " + maximum.ToString(CultureInfo.InvariantCulture));
+    }
+
+    private CompiledCode CompileConstant(ref WasmReader reader, ValType type) => FunctionCompiler.CompileConstant(_module, ref reader, type, _module.Globals.Count, _context.CancellationToken);
+
+    private void AddFunction(DefinedType type)
+    {
+        CheckLimit(_module.Functions.Count, 1, _context.Options.MaxModuleFunctions, "functions");
+        _module.Functions.Add(type);
+    }
+
+    private void AddTable(TableInfo table)
+    {
+        CheckLimit(_module.Tables.Count, 1, _context.Options.MaxModuleTables, "tables");
+        _module.Tables.Add(table);
+    }
+
+    private void AddMemory(MemoryInfo memory)
+    {
+        CheckLimit(_module.Memories.Count, 1, _context.Options.MaxModuleMemories, "memories");
+        _module.Memories.Add(memory);
+    }
 
     private ModuleInfo Decode()
     {
@@ -53,6 +107,7 @@ internal sealed class ModuleDecoder
         var lastOrder = 0;
         while (!reader.AtEnd)
         {
+            _context.ThrowIfCancellationRequested();
             var id = reader.ReadByte();
             var size = reader.ReadU32();
             if (size > (uint)(reader.End - reader.Position))
@@ -157,22 +212,27 @@ internal sealed class ModuleDecoder
 
     private void ReadTypeSection(ref WasmReader reader)
     {
+        var maxTypes = _context.Options.MaxModuleTypes;
         var count = reader.ReadCount();
         for (var i = 0; i < count; i++)
         {
+            CheckCancellation(i);
             RawSubType[] group;
             if (reader.PeekByte() == 0x4E)
             {
                 reader.ReadByte();
                 var groupCount = reader.ReadCount();
+                CheckLimit(_module.Types.Count, groupCount, maxTypes, "types");
                 group = new RawSubType[groupCount];
                 for (var j = 0; j < groupCount; j++)
                 {
+                    CheckCancellation(j);
                     group[j] = ReadSubType(ref reader);
                 }
             }
             else
             {
+                CheckLimit(_module.Types.Count, 1, maxTypes, "types");
                 group = [ReadSubType(ref reader)];
             }
 
@@ -183,14 +243,33 @@ internal sealed class ModuleDecoder
                 ValidateTypeReferences(group[j], groupStart + j, groupEnd);
             }
 
-            var types = _registry.Canonicalize(group, groupStart, index => _module.Types[index]);
+            ValidateSubtypingDepth(group, groupStart);
+            var types = _registry.Canonicalize(group, groupStart, index => _module.Types[index], _context.CancellationToken);
             for (var j = 0; j < group.Length; j++)
             {
+                CheckCancellation(j);
                 if (types[j].Super is { } super && !TypeRelations.IsValidSubtype(types[j], super))
                     throw new WasmDecodeException("sub type " + (groupStart + j) + " does not match super type");
             }
 
             _module.Types.AddRange(types);
+        }
+    }
+
+    private void ValidateSubtypingDepth(RawSubType[] group, int groupStart)
+    {
+        // The number of supertypes of each type of the group: the supertypes are previous types
+        int[]? depths = null;
+        for (var i = 0; i < group.Length; i++)
+        {
+            var super = group[i].Super;
+            if (super < 0)
+                continue;
+
+            depths ??= new int[group.Length];
+            depths[i] = 1 + (super >= groupStart ? depths[super - groupStart] : _module.Types[super].Depth);
+            if (depths[i] > MaxSubtypingDepth)
+                throw new WasmDecodeException("sub type " + (groupStart + i) + " has too many super types: the maximum depth is " + MaxSubtypingDepth);
         }
     }
 
@@ -244,12 +323,13 @@ internal sealed class ModuleDecoder
         switch (kind)
         {
             case 0x60:
-                var parameters = ReadRawValTypes(ref reader);
-                var results = ReadRawValTypes(ref reader);
+                var parameters = ReadRawValTypes(ref reader, MaxParameters, "parameters");
+                var results = ReadRawValTypes(ref reader, MaxResults, "results");
                 return new RawSubType { Final = final, Super = super, Kind = CompositeKind.Func, Parameters = parameters, Results = results };
 
             case 0x5F:
                 var fieldCount = reader.ReadCount();
+                CheckLimit(0, fieldCount, MaxStructFields, "fields");
                 var fields = new (RawValType, bool)[fieldCount];
                 for (var i = 0; i < fieldCount; i++)
                 {
@@ -292,9 +372,10 @@ internal sealed class ModuleDecoder
         return (type, mutability == 1);
     }
 
-    private static RawValType[] ReadRawValTypes(ref WasmReader reader)
+    private static RawValType[] ReadRawValTypes(ref WasmReader reader, int maximum, string kind)
     {
         var count = reader.ReadCount();
+        CheckLimit(0, count, maximum, kind);
         var result = new RawValType[count];
         for (var i = 0; i < count; i++)
         {
@@ -406,8 +487,10 @@ internal sealed class ModuleDecoder
     private void ReadImportSection(ref WasmReader reader)
     {
         var count = reader.ReadCount();
+        CheckLimit(0, count, MaxImports, "imports");
         for (var i = 0; i < count; i++)
         {
+            CheckCancellation(i);
             var moduleName = reader.ReadName();
             var name = reader.ReadName();
             var kind = reader.ReadByte();
@@ -415,17 +498,17 @@ internal sealed class ModuleDecoder
             {
                 case 0x00:
                     _module.Imports.Add(new ImportInfo(moduleName, name, WasmExternKind.Function, _module.Functions.Count));
-                    _module.Functions.Add(GetFunctionType(reader.ReadU32()));
+                    AddFunction(GetFunctionType(reader.ReadU32()));
                     _module.ImportedFunctionCount++;
                     break;
                 case 0x01:
                     _module.Imports.Add(new ImportInfo(moduleName, name, WasmExternKind.Table, _module.Tables.Count));
-                    _module.Tables.Add(ReadTableType(ref reader, init: null));
+                    AddTable(ReadTableType(ref reader, init: null));
                     _module.ImportedTableCount++;
                     break;
                 case 0x02:
                     _module.Imports.Add(new ImportInfo(moduleName, name, WasmExternKind.Memory, _module.Memories.Count));
-                    _module.Memories.Add(ReadMemoryType(ref reader));
+                    AddMemory(ReadMemoryType(ref reader));
                     _module.ImportedMemoryCount++;
                     break;
                 case 0x03:
@@ -513,9 +596,11 @@ internal sealed class ModuleDecoder
     private void ReadFunctionSection(ref WasmReader reader)
     {
         var count = reader.ReadCount();
+        CheckLimit(_module.Functions.Count, count, _context.Options.MaxModuleFunctions, "functions");
         _functionCount = count;
         for (var i = 0; i < count; i++)
         {
+            CheckCancellation(i);
             _module.Functions.Add(GetFunctionType(reader.ReadU32()));
         }
     }
@@ -523,8 +608,10 @@ internal sealed class ModuleDecoder
     private void ReadTableSection(ref WasmReader reader)
     {
         var count = reader.ReadCount();
+        CheckLimit(_module.Tables.Count, count, _context.Options.MaxModuleTables, "tables");
         for (var i = 0; i < count; i++)
         {
+            CheckCancellation(i);
             if (reader.PeekByte() == 0x40)
             {
                 reader.ReadByte();
@@ -533,7 +620,7 @@ internal sealed class ModuleDecoder
 
                 var start = reader.Position;
                 var table = ReadTableType(ref reader, init: null);
-                var init = FunctionCompiler.CompileConstant(_module, ref reader, table.ElementType, _module.Globals.Count);
+                var init = CompileConstant(ref reader, table.ElementType);
                 _ = start;
                 _module.Tables.Add(new TableInfo { ElementType = table.ElementType, Minimum = table.Minimum, Maximum = table.Maximum, Is64 = table.Is64, Init = init });
             }
@@ -553,15 +640,17 @@ internal sealed class ModuleDecoder
         var count = reader.ReadCount();
         for (var i = 0; i < count; i++)
         {
-            _module.Memories.Add(ReadMemoryType(ref reader));
+            AddMemory(ReadMemoryType(ref reader));
         }
     }
 
     private void ReadTagSection(ref WasmReader reader)
     {
         var count = reader.ReadCount();
+        CheckLimit(0, count, MaxTags, "tags");
         for (var i = 0; i < count; i++)
         {
+            CheckCancellation(i);
             _module.Tags.Add(ReadTagType(ref reader));
         }
     }
@@ -569,10 +658,12 @@ internal sealed class ModuleDecoder
     private void ReadGlobalSection(ref WasmReader reader)
     {
         var count = reader.ReadCount();
+        CheckLimit(0, count, MaxGlobals, "globals");
         for (var i = 0; i < count; i++)
         {
+            CheckCancellation(i);
             var (type, mutable) = ReadGlobalType(ref reader);
-            var init = FunctionCompiler.CompileConstant(_module, ref reader, type, _module.Globals.Count);
+            var init = CompileConstant(ref reader, type);
             _module.Globals.Add(new GlobalInfo { Type = type, Mutable = mutable, Init = init });
         }
     }
@@ -580,9 +671,11 @@ internal sealed class ModuleDecoder
     private void ReadExportSection(ref WasmReader reader)
     {
         var count = reader.ReadCount();
+        CheckLimit(0, count, MaxExports, "exports");
         var names = new HashSet<string>(StringComparer.Ordinal);
         for (var i = 0; i < count; i++)
         {
+            CheckCancellation(i);
             var name = reader.ReadName();
             var kind = reader.ReadByte();
             var index = reader.ReadU32();
@@ -629,6 +722,7 @@ internal sealed class ModuleDecoder
         var count = reader.ReadCount();
         for (var i = 0; i < count; i++)
         {
+            CheckCancellation(i);
             var flags = reader.ReadU32();
             if (flags > 7)
                 throw new WasmDecodeException("malformed elements segment kind");
@@ -646,7 +740,7 @@ internal sealed class ModuleDecoder
                 if (table >= _module.Tables.Count)
                     throw new WasmDecodeException("unknown table " + table);
 
-                offset = FunctionCompiler.CompileConstant(_module, ref reader, _module.Tables[table].AddressType, _module.Globals.Count);
+                offset = CompileConstant(ref reader, _module.Tables[table].AddressType);
             }
 
             var usesExpressions = (flags & 0x04) != 0;
@@ -668,13 +762,15 @@ internal sealed class ModuleDecoder
             }
 
             var itemCount = reader.ReadCount();
+            CheckLimit(0, itemCount, MaxSegmentElements, "elements in a segment");
             ElementSegment segment;
             if (usesExpressions)
             {
                 var items = new CompiledCode[itemCount];
                 for (var j = 0; j < itemCount; j++)
                 {
-                    items[j] = FunctionCompiler.CompileConstant(_module, ref reader, type, _module.Globals.Count);
+                    CheckCancellation(j);
+                    items[j] = CompileConstant(ref reader, type);
                 }
 
                 segment = new ElementSegment { Mode = mode, Table = table, Offset = offset, Type = type, Items = items };
@@ -684,6 +780,7 @@ internal sealed class ModuleDecoder
                 var indices = new int[itemCount];
                 for (var j = 0; j < itemCount; j++)
                 {
+                    CheckCancellation(j);
                     var index = reader.ReadU32();
                     if (index >= (uint)_module.Functions.Count)
                         throw new WasmDecodeException("unknown function " + index);
@@ -710,6 +807,7 @@ internal sealed class ModuleDecoder
 
         for (var i = 0; i < count; i++)
         {
+            CheckCancellation(i);
             var size = reader.ReadU32();
             if (size > (uint)(reader.End - reader.Position))
                 throw new WasmDecodeException("unexpected end of section or function");
@@ -730,7 +828,7 @@ internal sealed class ModuleDecoder
             var functionIndex = _module.ImportedFunctionCount + i;
             var type = _module.Functions[functionIndex];
             var locals = ReadLocals(_module, ref body, type, _locals);
-            var code = FunctionCompiler.CompileFunction(_module, ref body, type, locals);
+            var code = FunctionCompiler.CompileFunction(_module, ref body, type, locals, _context.CancellationToken);
             code.FunctionIndex = functionIndex;
             code.BodyStart = start;
             code.BodyEnd = end;
@@ -738,14 +836,15 @@ internal sealed class ModuleDecoder
                 throw new WasmDecodeException("section size mismatch");
 
             _module.Code.Add(code);
+            _module.CodeSize += code.EstimateSize();
         }
     }
 
     /// <summary>Reads the locals at the start of the body of a function, after its parameters; <paramref name="buffer"/> is a list to reuse.</summary>
-    private static ValType[] ReadLocals(ModuleInfo module, ref WasmReader body, DefinedType type, List<ValType> buffer)
+    private static LocalTypes ReadLocals(ModuleInfo module, ref WasmReader body, DefinedType type, List<LocalRun> buffer)
     {
         buffer.Clear();
-        buffer.AddRange(type.Parameters);
+        var length = type.Parameters.Length;
         var groupCount = body.ReadCount();
         long total = 0;
         for (var i = 0; i < groupCount; i++)
@@ -756,13 +855,10 @@ internal sealed class ModuleDecoder
                 throw new WasmDecodeException("too many locals");
 
             var localType = Resolve(module, ReadRawValType(ref body));
-            for (var k = 0; k < localCount; k++)
-            {
-                buffer.Add(localType);
-            }
+            LocalTypes.AddRun(buffer, ref length, localType, (int)localCount);
         }
 
-        return [.. buffer];
+        return new LocalTypes(type.Parameters, [.. buffer]);
     }
 
     /// <summary>Computes the operands of the instructions of a function from the binary of its module (see <see cref="CompiledCode.GetStack"/>), or returns null.</summary>
@@ -788,8 +884,10 @@ internal sealed class ModuleDecoder
     private void ReadDataSection(ref WasmReader reader)
     {
         var count = reader.ReadCount();
+        CheckLimit(0, count, MaxDataSegments, "data segments");
         for (var i = 0; i < count; i++)
         {
+            CheckCancellation(i);
             var flags = reader.ReadU32();
             DataSegment segment;
             switch (flags)
@@ -800,7 +898,7 @@ internal sealed class ModuleDecoder
                     if (memory >= _module.Memories.Count)
                         throw new WasmDecodeException("unknown memory " + memory);
 
-                    var offset = FunctionCompiler.CompileConstant(_module, ref reader, _module.Memories[memory].AddressType, _module.Globals.Count);
+                    var offset = CompileConstant(ref reader, _module.Memories[memory].AddressType);
                     segment = new DataSegment { Mode = SegmentMode.Active, Memory = memory, Offset = offset, Bytes = ReadData(ref reader) };
                     break;
                 case 1:
@@ -814,12 +912,15 @@ internal sealed class ModuleDecoder
         }
     }
 
-    private static byte[] ReadData(ref WasmReader reader)
+    /// <summary>Reads the bytes of a segment, which stay in the binary of the module.</summary>
+    private static ReadOnlyMemory<byte> ReadData(ref WasmReader reader)
     {
         var length = reader.ReadU32();
         if (length > (uint)(reader.End - reader.Position))
             throw new WasmDecodeException("unexpected end of section or function");
 
-        return reader.ReadBytes((int)length).ToArray();
+        var data = reader.Bytes.AsMemory(reader.Position, (int)length);
+        reader.Position += (int)length;
+        return data;
     }
 }

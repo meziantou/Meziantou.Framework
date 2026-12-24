@@ -35,6 +35,7 @@ namespace Meziantou.Framework
         public Microsoft.AspNetCore.Builder.IEndpointConventionBuilder MapPost(string url, System.Delegate handler) => throw null;
         public Microsoft.AspNetCore.Builder.IEndpointConventionBuilder MapPut(string url, Microsoft.AspNetCore.Http.RequestDelegate handler) => throw null;
         public Microsoft.AspNetCore.Builder.IEndpointConventionBuilder MapPut(string url, System.Delegate handler) => throw null;
+        public System.Threading.Tasks.Task StartAsync(System.Threading.CancellationToken cancellationToken = default) => throw null;
     }
 
     public sealed class HttpMockServiceBuilder

@@ -486,7 +486,9 @@ for the same object, and the conversions of the values, the types and the except
   and the buffer is detached when the memory grows (by `grow()` or by `memory.grow`). The buffers cannot be transferred.
 - The modules are compiled on the thread of the agent, and the promises are settled by a task.
 - `WasmWebAssemblyRuntime` keeps the compiled modules of the engine by the content of their binary (`WasmModuleCache`,
-  bounded by `ModuleCacheCapacity`, least recently used first): the pages that share the runtime and compile the same
+  bounded by `ModuleCacheCapacity` and `ModuleCacheMemoryCapacity`, least recently used first), for each partition
+  (`StorageKey.GetSitePartition`, so that the time of a compilation tells nothing about the pages of the other sites): the
+  pages of a site that share the runtime and compile the same
   bytes get the same module of the engine, so its functions compiled to IL are shared too, and a new `AdapterModule`
   (and `WebAssembly.Module` object) for each compilation. The binaries that are not valid are not kept.
 - A `WebAssembly.Module` is serializable within its agent cluster (`postMessage()` to a window, a dedicated worker or a worklet):

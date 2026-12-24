@@ -193,29 +193,35 @@ internal sealed partial class WindowsHostFileSystemBackend : HostFileSystemBacke
     }
 
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The returned object owns the handle, which is disposed on failure")]
-    public override HostDirectory OpenDirectory(HostDirectory parent, string name)
+    public override HostDirectory? TryOpenDirectory(HostDirectory parent, string name, out WasiErrno errno)
     {
         var handle = TryOpen(parent, name, Traverse | ReadAttributes | Synchronize, FileOpen, DirectoryFile | SynchronousIo | OpenReparsePoint, out var status);
         if (handle is null)
         {
-            if (status != StatusNotADirectory)
-                throw Error(status);
-
             // A symbolic link to a file is not a directory: it is a link, which is not followed
-            throw new WasiException(GetStat(parent, name) is { Type: WasiFileType.SymbolicLink } ? WasiErrno.NotCapable : WasiErrno.NotDirectory);
+            errno = IsMissing(status)
+                ? WasiErrno.NoEntry
+                : status != StatusNotADirectory
+                    ? throw Error(status)
+                    : GetStat(parent, name) is { Type: WasiFileType.SymbolicLink } ? WasiErrno.NotCapable : WasiErrno.NotDirectory;
+            return null;
         }
 
         // A symbolic link to a directory, or a junction, is a directory that the handle opened as a link
         if (IsLink(GetReparseTag(handle, out _)))
         {
             handle.Dispose();
-            throw new WasiException(WasiErrno.NotCapable);
+            errno = WasiErrno.NotCapable;
+            return null;
         }
 
+        errno = WasiErrno.Success;
         return new WindowsDirectory(handle);
     }
 
-    public override WasiFileStat? GetStat(HostDirectory directory, string? name)
+    public override WasiFileStat? GetStat(HostDirectory directory, string? name) => GetEntryStat(directory, name);
+
+    private static WasiFileStat? GetEntryStat(HostDirectory directory, string? name)
     {
         using var handle = TryOpen(directory, name, ReadAttributes | Synchronize, FileOpen, SynchronousIo | OpenReparsePoint, out var status);
         if (handle is null)
@@ -396,7 +402,11 @@ internal sealed partial class WindowsHostFileSystemBackend : HostFileSystemBacke
         }
     }
 
-    public override List<WasiDirectoryEntry> EnumerateDirectory(HostDirectory directory, string? name)
+    public override List<WasiDirectoryEntry> EnumerateDirectory(HostDirectory directory, string? name) => EnumerateDirectory(directory, name, onlyFirst: false);
+
+    public override bool IsEmptyDirectory(HostDirectory directory, string name) => EnumerateDirectory(directory, name, onlyFirst: true).Count == 0;
+
+    private static List<WasiDirectoryEntry> EnumerateDirectory(HostDirectory directory, string? name, bool onlyFirst)
     {
         unsafe
         {
@@ -406,7 +416,7 @@ internal sealed partial class WindowsHostFileSystemBackend : HostFileSystemBacke
                 if (status != StatusNotADirectory || name is null)
                     throw Error(status);
 
-                throw new WasiException(GetStat(directory, name) is { Type: WasiFileType.SymbolicLink } ? WasiErrno.NotCapable : WasiErrno.NotDirectory);
+                throw new WasiException(GetEntryStat(directory, name) is { Type: WasiFileType.SymbolicLink } ? WasiErrno.NotCapable : WasiErrno.NotDirectory);
             }
 
             using (handle)
@@ -450,6 +460,8 @@ internal sealed partial class WindowsHostFileSystemBackend : HostFileSystemBacke
                         {
                             var type = IsLink(tag) ? WasiFileType.SymbolicLink : (attributes & AttributeDirectory) != 0 ? WasiFileType.Directory : WasiFileType.RegularFile;
                             entries.Add(new WasiDirectoryEntry(entryName, type, GetInode(fileId, volume)));
+                            if (onlyFirst)
+                                return entries;
                         }
 
                         if (next == 0)

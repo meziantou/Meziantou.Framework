@@ -4,7 +4,7 @@ using System.Runtime.Versioning;
 
 namespace Meziantou.Framework.WasmEngine.Wasi.Internal;
 
-/// <summary>The sleeps of the host functions: they check the interruption of the store of the caller while they wait.</summary>
+/// <summary>The interruption of the host functions that wait or do a long work: they check the interruption of the store of the caller.</summary>
 internal static class WasiSleep
 {
     /// <summary>The longest wait between two checks of the interruption of the store (as the waits of the components).</summary>
@@ -41,7 +41,11 @@ internal static class WasiSleep
         }
     }
 
-    private static void CheckInterrupt(WasmStore? store)
+    /// <summary>
+    /// Calls the interruption action of a store: its exception is wrapped in an <see cref="InterruptedException"/>, whose
+    /// <see cref="InterruptedException.Interruption"/> the function of WASI throws.
+    /// </summary>
+    public static void CheckInterrupt(WasmStore? store)
     {
         if (store is null)
             return;
@@ -63,7 +67,7 @@ internal static class WasiSleep
     public sealed class InterruptedException : Exception
     {
         public InterruptedException(ExceptionDispatchInfo interruption)
-            : base("The interruption action of the store stopped the sleep", interruption.SourceException)
+            : base("The interruption action of the store stopped the function", interruption.SourceException)
         {
             Interruption = interruption;
         }

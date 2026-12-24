@@ -44,7 +44,7 @@ public sealed class WebAssemblyTests : IDisposable
     private static string Wasm(string text) => "new Uint8Array([" + string.Join(',', WasmEngine.WasmRuntime.WatToWasm(text)) + "])";
 
     // Runs a script whose promise sets the title of the document
-    private async Task<string> RunAsync(string script, WebPlatformFeatures? features = null, bool withRuntime = true, bool crossOriginIsolated = false, bool waitForTitle = false, WebAssemblyRuntime? runtime = null, Random? random = null)
+    private async Task<string> RunAsync(string script, WebPlatformFeatures? features = null, bool withRuntime = true, bool crossOriginIsolated = false, bool waitForTitle = false, WebAssemblyRuntime? runtime = null, Random? random = null, string url = "https://example.com/")
     {
         var context = _contexts.Create(new BrowsingContextOptions
         {
@@ -63,8 +63,8 @@ public sealed class WebAssemblyTests : IDisposable
 
         var html = $"<script>({script})().then(r => document.title = String(r), e => document.title = 'error: ' + e);</script>";
         var document = crossOriginIsolated
-            ? context.Navigate("https://example.com/", _ => new DocumentResource(html) { Headers = CrossOriginIsolationHeaders })
-            : context.Navigate("https://example.com/", _ => html);
+            ? context.Navigate(url, _ => new DocumentResource(html) { Headers = CrossOriginIsolationHeaders })
+            : context.Navigate(url, _ => html);
 
         // The modules are compiled on the thread pool, and the workers run on their own threads
         await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
@@ -1029,7 +1029,7 @@ public sealed class WebAssemblyTests : IDisposable
             (module
               (import "env" "f" (func $f (result i32)))
               (func (export "run") (result i32) (i32.add (call $f) (i32.const 1))))
-            """));
+            """), Site);
         using var store = Runtime.CreateStore(new NoInterruptHost());
         var hostFunction = store.CreateHostFunction(new WasmFunctionType([], [WasmValueType.I32]), hostFunction: null, (_, results) =>
         {
@@ -1328,7 +1328,7 @@ public sealed class WebAssemblyTests : IDisposable
     {
         #region WebPlatformWasm_ModuleCache
         // Share the runtime between the pages: it keeps the modules it compiled (16 MiB of binaries by default), so the next
-        // pages that load a large module, such as the runtime of .NET, do not compile it again
+        // pages of the same site that load a large module, such as the runtime of .NET, do not compile it again
         using var runtime = new WasmWebAssemblyRuntime { ModuleCacheCapacity = 64 * 1024 * 1024 };
         using var engine = new JavaScriptScriptEngine();
 
@@ -1357,6 +1357,9 @@ public sealed class WebAssemblyTests : IDisposable
         }
         #endregion
     }
+
+    /// <summary>The partition of the modules that the tests compile without a page.</summary>
+    private const string Site = "https://example.com";
 
     /// <summary>A module whose binary is large enough to be kept by the module cache (a data segment of 1,100 bytes).</summary>
     private static string LargeModule(string fields) => "(module (memory 1) (data (i32.const 0) \"" + new string('a', 1100) + "\") " + fields + ")";
@@ -1387,9 +1390,9 @@ public sealed class WebAssemblyTests : IDisposable
         var bytes = WasmEngine.WasmRuntime.WatToWasm(LargeModule("""(func (export "f") (result i32) i32.const 1)"""));
         var other = WasmEngine.WasmRuntime.WatToWasm(LargeModule("""(func (export "f") (result i32) i32.const 2)"""));
 
-        var first = (AdapterModule)runtime.Compile(bytes);
-        var second = (AdapterModule)runtime.Compile([.. bytes]);
-        var third = (AdapterModule)runtime.Compile(other);
+        var first = (AdapterModule)runtime.Compile(bytes, Site);
+        var second = (AdapterModule)runtime.Compile([.. bytes], Site);
+        var third = (AdapterModule)runtime.Compile(other, Site);
 
         Assert.NotSame(first, second);
         Assert.Same(first.Value, second.Value);
@@ -1402,12 +1405,91 @@ public sealed class WebAssemblyTests : IDisposable
     }
 
     [Fact]
+    public async Task ModuleCache_OnlyThePagesOfTheSameSiteShareTheModules()
+    {
+        using var runtime = new WasmWebAssemblyRuntime();
+        var module = Wasm(LargeModule("""(func (export "f") (result i32) i32.const 1)"""));
+        var compile = $"async () => new WebAssembly.Module({module}) instanceof WebAssembly.Module";
+
+        Assert.Equal("true", await RunAsync(compile, runtime: runtime, url: "https://a.example.com/"));
+        Assert.Equal("true", await RunAsync(compile, runtime: runtime, url: "https://b.example.com:8080/page"));
+        Assert.Equal(1, runtime.ModuleCache.Count);
+
+        Assert.Equal("true", await RunAsync(compile, runtime: runtime, url: "https://example.org/"));
+        Assert.Equal(2, runtime.ModuleCache.Count);
+
+        Assert.Equal("true", await RunAsync(compile, runtime: runtime, url: "http://a.example.com/"));
+        Assert.Equal(3, runtime.ModuleCache.Count);
+
+        // The origin of a sandboxed frame is opaque: it does not share the modules of the page that embeds it
+        var frame = $$"""
+            async () => {
+              const frame = document.createElement('iframe');
+              frame.srcdoc = `<script>new WebAssembly.Module({{module}})<` + `/script>`;
+              frame.sandbox = 'allow-scripts';
+              document.documentElement.append(frame);
+              await new Promise(resolve => frame.onload = resolve);
+              return true;
+            }
+            """;
+        Assert.Equal("true", await RunAsync(frame, runtime: runtime, url: "https://example.org/"));
+        Assert.Equal(4, runtime.ModuleCache.Count);
+    }
+
+    [Fact]
+    public void ModuleCache_ThePartitionsDoNotShareTheModules()
+    {
+        using var runtime = new WasmWebAssemblyRuntime();
+        var bytes = WasmEngine.WasmRuntime.WatToWasm(LargeModule("""(func (export "f"))"""));
+
+        var first = ((AdapterModule)runtime.Compile(bytes, Site)).Value;
+        Assert.NotSame(first, ((AdapterModule)runtime.Compile(bytes, "https://example.org")).Value);
+        Assert.Same(first, ((AdapterModule)runtime.Compile(bytes, Site)).Value);
+        Assert.Equal(2, runtime.ModuleCache.Count);
+        Assert.Equal(bytes.Length * 2, runtime.ModuleCache.Size);
+    }
+
+    [Fact]
+    public void ModuleCache_MemoryCapacity_RemovesTheLeastRecentlyUsedModules()
+    {
+        // The compiled modules use much more memory than their binaries
+        static byte[] Module(string name) => WasmEngine.WasmRuntime.WatToWasm("(module " + string.Concat(Enumerable.Repeat("(func)", 2000)) + $"(func (export \"{name}\")))");
+        var a = Module("a");
+        var b = Module("b");
+        long memorySize;
+        using (var defaults = new WasmWebAssemblyRuntime())
+        {
+            memorySize = ((AdapterModule)defaults.Compile(a, Site)).Value.EstimatedMemorySize;
+            Assert.Equal(memorySize, defaults.ModuleCache.MemorySize);
+            Assert.True(memorySize > a.Length * 4);
+            Assert.Equal(WasmWebAssemblyRuntime.DefaultModuleCacheMemoryCapacity, defaults.ModuleCacheMemoryCapacity);
+        }
+
+        using var runtime = new WasmWebAssemblyRuntime { ModuleCacheMemoryCapacity = memorySize * 3 / 2, ModuleCacheCapacity = 1024 * 1024 };
+        Assert.Equal(memorySize * 3 / 2, runtime.ModuleCacheMemoryCapacity);
+        _ = runtime.Compile(a, Site);
+        var moduleB = ((AdapterModule)runtime.Compile(b, Site)).Value;
+        Assert.Equal(1, runtime.ModuleCache.Count);
+        Assert.Equal(moduleB.EstimatedMemorySize, runtime.ModuleCache.MemorySize);
+        Assert.Same(moduleB, ((AdapterModule)runtime.Compile(b, Site)).Value);
+
+        using var small = new WasmWebAssemblyRuntime { ModuleCacheMemoryCapacity = memorySize / 2 };
+        _ = small.Compile(a, Site);
+        Assert.Equal(0, small.ModuleCache.Count);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+        {
+            using var negative = new WasmWebAssemblyRuntime { ModuleCacheMemoryCapacity = -1 };
+        });
+    }
+
+    [Fact]
     public void ModuleCache_SmallModulesAreNotCached()
     {
         using var runtime = new WasmWebAssemblyRuntime();
         var bytes = WasmEngine.WasmRuntime.WatToWasm("""(module (func (export "f") (result i32) i32.const 1))""");
 
-        Assert.NotSame(((AdapterModule)runtime.Compile(bytes)).Value, ((AdapterModule)runtime.Compile(bytes)).Value);
+        Assert.NotSame(((AdapterModule)runtime.Compile(bytes, Site)).Value, ((AdapterModule)runtime.Compile(bytes, Site)).Value);
         Assert.Equal(0, runtime.ModuleCache.Count);
     }
 
@@ -1417,8 +1499,8 @@ public sealed class WebAssemblyTests : IDisposable
         using var runtime = new WasmWebAssemblyRuntime();
         var bytes = WasmEngine.WasmRuntime.WatToWasm(LargeModule("""(func (export "f"))"""))[..^1];
 
-        Assert.Throws<WasmCompileException>(() => runtime.Compile(bytes));
-        Assert.Throws<WasmCompileException>(() => runtime.Compile(bytes));
+        Assert.Throws<WasmCompileException>(() => runtime.Compile(bytes, Site));
+        Assert.Throws<WasmCompileException>(() => runtime.Compile(bytes, Site));
         Assert.Equal(0, runtime.ModuleCache.Count);
     }
 
@@ -1432,15 +1514,15 @@ public sealed class WebAssemblyTests : IDisposable
         Assert.Equal(a.Length, c.Length);
         using var runtime = new WasmWebAssemblyRuntime { ModuleCacheCapacity = a.Length * 2 };
 
-        var moduleA = ((AdapterModule)runtime.Compile(a)).Value;
-        var moduleB = ((AdapterModule)runtime.Compile(b)).Value;
-        Assert.Same(moduleA, ((AdapterModule)runtime.Compile(a)).Value); // a is now the most recently used module
-        _ = runtime.Compile(c); // removes b
+        var moduleA = ((AdapterModule)runtime.Compile(a, Site)).Value;
+        var moduleB = ((AdapterModule)runtime.Compile(b, Site)).Value;
+        Assert.Same(moduleA, ((AdapterModule)runtime.Compile(a, Site)).Value); // a is now the most recently used module
+        _ = runtime.Compile(c, Site); // removes b
 
         Assert.Equal(2, runtime.ModuleCache.Count);
         Assert.Equal(a.Length * 2, runtime.ModuleCache.Size);
-        Assert.Same(moduleA, ((AdapterModule)runtime.Compile(a)).Value);
-        Assert.NotSame(moduleB, ((AdapterModule)runtime.Compile(b)).Value);
+        Assert.Same(moduleA, ((AdapterModule)runtime.Compile(a, Site)).Value);
+        Assert.NotSame(moduleB, ((AdapterModule)runtime.Compile(b, Site)).Value);
     }
 
     [Fact]
@@ -1451,8 +1533,8 @@ public sealed class WebAssemblyTests : IDisposable
         using var disabled = new WasmWebAssemblyRuntime { ModuleCacheCapacity = 0 };
         using var defaults = new WasmWebAssemblyRuntime();
 
-        Assert.NotSame(((AdapterModule)runtime.Compile(bytes)).Value, ((AdapterModule)runtime.Compile(bytes)).Value);
-        Assert.NotSame(((AdapterModule)disabled.Compile(bytes)).Value, ((AdapterModule)disabled.Compile(bytes)).Value);
+        Assert.NotSame(((AdapterModule)runtime.Compile(bytes, Site)).Value, ((AdapterModule)runtime.Compile(bytes, Site)).Value);
+        Assert.NotSame(((AdapterModule)disabled.Compile(bytes, Site)).Value, ((AdapterModule)disabled.Compile(bytes, Site)).Value);
         Assert.Equal(0, runtime.ModuleCache.Count);
         Assert.Equal(0, disabled.ModuleCache.Count);
         Assert.Equal(WasmWebAssemblyRuntime.DefaultModuleCacheCapacity, defaults.ModuleCacheCapacity);

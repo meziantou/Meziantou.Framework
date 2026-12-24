@@ -63,7 +63,7 @@ public sealed class ConditionalRequestsAndRevalidationTests
         await context.SnapshotResponse("http://example.com/resource", """
             StatusCode: 200 (OK)
             Headers:
-              Age: 3
+              Age: 0
               Cache-Control: max-age=2
               ETag: "abc123"
             Content:
@@ -264,7 +264,7 @@ public sealed class ConditionalRequestsAndRevalidationTests
         await context.SnapshotResponse("http://example.com/resource", """
             StatusCode: 200 (OK)
             Headers:
-              Age: 3
+              Age: 0
               Cache-Control: max-age=2
               ETag: W/"weak-tag"
             Content:
@@ -306,7 +306,7 @@ public sealed class ConditionalRequestsAndRevalidationTests
         await context.SnapshotResponse("http://example.com/resource", """
             StatusCode: 200 (OK)
             Headers:
-              Age: 3
+              Age: 0
               Cache-Control: max-age=2
             Content:
               Headers:
@@ -348,7 +348,7 @@ public sealed class ConditionalRequestsAndRevalidationTests
         await context.SnapshotResponse("http://example.com/resource", """
             StatusCode: 200 (OK)
             Headers:
-              Age: 3
+              Age: 0
               Cache-Control: max-age=2
               ETag: "v1"
             Content:
@@ -659,12 +659,14 @@ public sealed class ConditionalRequestsAndRevalidationTests
         using var firstRequest = new HttpRequestMessage(HttpMethod.Get, "http://example.com/resource");
         using var firstResponse = await client.SendAsync(firstRequest, CancellationToken.None);
 
-        using var content = new StringContent("payload");
+        // A request with a content that is not empty does not use the cache
+        using var content = new StringContent("");
         using var secondRequest = new HttpRequestMessage(HttpMethod.Get, "http://example.com/resource") { Content = content };
         using var secondResponse = await client.SendAsync(secondRequest, CancellationToken.None);
 
         // The revalidation request shares the content of the caller request, so it must not dispose it.
-        Assert.Equal("payload", await content.ReadAsStringAsync(CancellationToken.None));
+        Assert.Equal("original", await secondResponse.Content.ReadAsStringAsync(CancellationToken.None));
+        Assert.Equal("", await content.ReadAsStringAsync(CancellationToken.None));
     }
 
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Ownership is transferred to the caller")]
@@ -700,6 +702,166 @@ public sealed class ConditionalRequestsAndRevalidationTests
             Requests.Add(request);
             return Task.FromResult(_responses.Dequeue()());
         }
+    }
+
+    #endregion
+
+    #region Redirection of the conditional request
+
+    public enum RedirectionKind
+    {
+        /// <summary>The inner handler changes the URL of the request, as <see cref="SocketsHttpHandler"/> does.</summary>
+        ModifiesTheRequest,
+
+        /// <summary>The inner handler sends another request, which the response references.</summary>
+        SendsAnotherRequest,
+    }
+
+    [Theory]
+    [InlineData(RedirectionKind.ModifiesTheRequest, HttpStatusCode.OK)]
+    [InlineData(RedirectionKind.ModifiesTheRequest, HttpStatusCode.NotModified)]
+    [InlineData(RedirectionKind.ModifiesTheRequest, HttpStatusCode.ServiceUnavailable)]
+    [InlineData(RedirectionKind.SendsAnotherRequest, HttpStatusCode.OK)]
+    [InlineData(RedirectionKind.SendsAnotherRequest, HttpStatusCode.NotModified)]
+    [InlineData(RedirectionKind.SendsAnotherRequest, HttpStatusCode.ServiceUnavailable)]
+    public async Task WhenTheConditionalRequestIsRedirectedThenItsResponseIsNotTheOneOfTheOriginalUrl(RedirectionKind kind, HttpStatusCode redirectedStatusCode)
+    {
+        var isMoved = false;
+        using var origin = new CallbackHandler((request, _) =>
+        {
+            if (!isMoved)
+                return CallbackHandler.CreateResponse(HttpStatusCode.OK, "original", ("Cache-Control", "max-age=0, stale-if-error=3600"), ("ETag", "\"v1\""));
+
+            // The first request with validators is redirected to /login
+            var isConditional = request.Headers.IfNoneMatch.Count > 0;
+            HttpRequestMessage redirectedRequest;
+            if (kind is RedirectionKind.ModifiesTheRequest)
+            {
+                request.RequestUri = new Uri("http://example.com/login");
+                redirectedRequest = request;
+            }
+            else
+            {
+                redirectedRequest = new HttpRequestMessage(HttpMethod.Get, "http://example.com/login");
+            }
+
+            var response = isConditional
+                ? CallbackHandler.CreateResponse(redirectedStatusCode, "login", ("Cache-Control", "max-age=3600"), ("ETag", "\"v1\""))
+                : CallbackHandler.CreateResponse(HttpStatusCode.OK, "login page", ("Cache-Control", "no-store"));
+            response.RequestMessage = redirectedRequest;
+            return response;
+        });
+        using var handler = new HttpCachingDelegateHandler(origin, new InMemoryHttpCacheStore());
+        using var client = new HttpClient(handler);
+
+        Assert.Equal("original", await client.GetStringAsync("http://example.com/resource", CancellationToken.None));
+
+        isMoved = true;
+        using (var redirectedResponse = await client.GetAsync("http://example.com/resource", CancellationToken.None))
+        {
+            // The caller did not send validators, so it gets the complete response instead of the 304. An error of the other URL
+            // is not hidden by the stored response of this one.
+            Assert.Equal(redirectedStatusCode is HttpStatusCode.NotModified ? HttpStatusCode.OK : redirectedStatusCode, redirectedResponse.StatusCode);
+            Assert.Equal(redirectedStatusCode is HttpStatusCode.NotModified ? "login page" : "login", await redirectedResponse.Content.ReadAsStringAsync(CancellationToken.None));
+            Assert.Equal("http://example.com/login", redirectedResponse.RequestMessage?.RequestUri?.AbsoluteUri);
+        }
+
+        // The stored response was neither refreshed nor replaced: the next request goes to the server
+        isMoved = false;
+        var requestCount = origin.RequestCount;
+        Assert.Equal("original", await client.GetStringAsync("http://example.com/resource", CancellationToken.None));
+        Assert.Equal(requestCount + 1, origin.RequestCount);
+
+        // The response is stored under the URL that gave it, when it is known
+        if (redirectedStatusCode is HttpStatusCode.OK && kind is RedirectionKind.ModifiesTheRequest)
+        {
+            Assert.Equal("login", await client.GetStringAsync("http://example.com/login", CancellationToken.None));
+            Assert.Equal(requestCount + 1, origin.RequestCount);
+        }
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotModified, "original", 2)]
+    [InlineData(HttpStatusCode.OK, "new", 2)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "original", 3)]
+    public async Task WhenTheInnerHandlerAlwaysSendsItsOwnRequestToAServerThenTheStoredResponseIsRevalidated(HttpStatusCode statusCode, string expected, int expectedRequestCount)
+    {
+        // The inner handler maps the URL to the address of a server, and the response references the request that it sent
+        using var origin = new CallbackHandler((request, _) =>
+        {
+            var response = request.Headers.IfNoneMatch.Count is 0
+                ? CallbackHandler.CreateResponse(HttpStatusCode.OK, "original", ("Cache-Control", "max-age=0, stale-if-error=3600"), ("ETag", "\"v1\""))
+                : statusCode is HttpStatusCode.OK
+                    ? CallbackHandler.CreateResponse(statusCode, "new", ("Cache-Control", "max-age=3600"), ("ETag", "\"v2\""))
+                    : CallbackHandler.CreateResponse(statusCode, content: null, ("Cache-Control", "max-age=3600"));
+            response.RequestMessage = new HttpRequestMessage(request.Method, "http://10.0.0.5/resource");
+            return response;
+        });
+        using var handler = new HttpCachingDelegateHandler(origin, new InMemoryHttpCacheStore());
+        using var client = new HttpClient(handler);
+
+        Assert.Equal("original", await client.GetStringAsync("http://example.com/resource", CancellationToken.None));
+        Assert.Equal(expected, await client.GetStringAsync("http://example.com/resource", CancellationToken.None));
+        Assert.Equal(2, origin.RequestCount);
+
+        // The 304 and the 200 made the entry fresh, and the error did not change it
+        Assert.Equal(expected, await client.GetStringAsync("http://example.com/resource", CancellationToken.None));
+        Assert.Equal(expectedRequestCount, origin.RequestCount);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotModified, "new", 3)]
+    [InlineData(HttpStatusCode.OK, "new", 2)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "original", 3)]
+    public async Task WhenTheInnerHandlerSendsItsOwnRequestToAnotherServerThanBeforeThenItsResponseIsStored(HttpStatusCode statusCode, string expected, int expectedRequestCount)
+    {
+        using var origin = new CallbackHandler((request, count) =>
+        {
+            var response = count is 1 ? CallbackHandler.CreateResponse(HttpStatusCode.OK, "original", ("Cache-Control", "max-age=0, stale-if-error=3600"), ("ETag", "\"v1\""))
+                : request.Headers.IfNoneMatch.Count > 0 && statusCode is not HttpStatusCode.OK ? CallbackHandler.CreateResponse(statusCode, content: null, ("Cache-Control", "max-age=3600"))
+                : CallbackHandler.CreateResponse(HttpStatusCode.OK, "new", ("Cache-Control", "max-age=3600"));
+            response.RequestMessage = new HttpRequestMessage(request.Method, count is 1 ? "http://10.0.0.5/resource" : "http://10.0.0.6/resource");
+            return response;
+        });
+        using var handler = new HttpCachingDelegateHandler(origin, new InMemoryHttpCacheStore());
+        using var client = new HttpClient(handler);
+
+        Assert.Equal("original", await client.GetStringAsync("http://example.com/resource", CancellationToken.None));
+
+        // The other server does not know the stored response, so its 304 is not trusted, but its complete response is stored
+        Assert.Equal(expected, await client.GetStringAsync("http://example.com/resource", CancellationToken.None));
+        Assert.Equal(expected, await client.GetStringAsync("http://example.com/resource", CancellationToken.None));
+        Assert.Equal(expectedRequestCount, origin.RequestCount);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotModified)]
+    [InlineData(HttpStatusCode.OK)]
+    public async Task WhenTheStoredResponseComesFromARedirectionThatStoppedThenTheUrlIsUsedAgain(HttpStatusCode statusCode)
+    {
+        using var origin = new CallbackHandler((request, count) =>
+        {
+            if (count is 1)
+            {
+                var redirectedResponse = CallbackHandler.CreateResponse(HttpStatusCode.OK, "login", ("Cache-Control", "max-age=0"), ("ETag", "\"v1\""));
+                redirectedResponse.RequestMessage = new HttpRequestMessage(HttpMethod.Get, "http://example.com/login");
+                return redirectedResponse;
+            }
+
+            return request.Headers.IfNoneMatch.Count > 0 && statusCode is HttpStatusCode.NotModified
+                ? CallbackHandler.CreateResponse(HttpStatusCode.NotModified, content: null, ("Cache-Control", "max-age=3600"))
+                : CallbackHandler.CreateResponse(HttpStatusCode.OK, "original", ("Cache-Control", "max-age=3600"), ("ETag", "\"v1\""));
+        });
+        using var handler = new HttpCachingDelegateHandler(origin, new InMemoryHttpCacheStore());
+        using var client = new HttpClient(handler);
+
+        Assert.Equal("login", await client.GetStringAsync("http://example.com/resource", CancellationToken.None));
+
+        // The 304 of the URL does not validate the response of the other one
+        Assert.Equal("original", await client.GetStringAsync("http://example.com/resource", CancellationToken.None));
+        var requestCount = origin.RequestCount;
+        Assert.Equal("original", await client.GetStringAsync("http://example.com/resource", CancellationToken.None));
+        Assert.Equal(requestCount, origin.RequestCount);
     }
 
     #endregion

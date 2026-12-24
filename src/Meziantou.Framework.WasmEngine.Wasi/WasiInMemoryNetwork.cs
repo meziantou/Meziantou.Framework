@@ -1,8 +1,7 @@
-using System.Buffers;
-using System.IO.Pipelines;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading.Channels;
+using Meziantou.Framework.WasmEngine.Wasi.Internal;
 
 namespace Meziantou.Framework.WasmEngine.Wasi;
 
@@ -58,8 +57,8 @@ public sealed class WasiInMemoryNetwork : WasiNetwork
     internal const int DatagramOverhead = 256;
 
     private readonly Lock _lock = new();
-    private readonly List<InMemoryTcpSocket> _tcpSockets = [];
-    private readonly List<InMemoryUdpSocket> _udpSockets = [];
+    private readonly PortTable _tcpPorts = new();
+    private readonly PortTable _udpPorts = new();
 
     /// <summary>Gets the addresses of the network, in addition to the loopback addresses. The default is no address.</summary>
     public IList<IPAddress> LocalAddresses { get; } = [];
@@ -144,100 +143,102 @@ public sealed class WasiInMemoryNetwork : WasiNetwork
 
     private bool IsLocal(IPAddress address) => IPAddress.IsLoopback(address) || LocalAddresses.Contains(address);
 
-    private static bool IsUnspecified(IPAddress address) => address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any);
+    private static bool IsUnspecified(IPAddress address) => WasiAddresses.IsUnspecified(address);
 
     /// <summary>Whether a socket bound to <paramref name="bound"/> receives the packets sent to <paramref name="destination"/>.</summary>
     private static bool Matches(IPEndPoint bound, IPEndPoint destination) => bound.AddressFamily == destination.AddressFamily && bound.Port == destination.Port && (IsUnspecified(bound.Address) || bound.Address.Equals(destination.Address));
 
     private static bool Conflicts(IPEndPoint left, IPEndPoint right) => left.AddressFamily == right.AddressFamily && left.Port == right.Port && (IsUnspecified(left.Address) || IsUnspecified(right.Address) || left.Address.Equals(right.Address));
 
-    /// <summary>Allocates a local address: the port 0 is a free port.</summary>
-    private IPEndPoint Bind<T>(List<T> sockets, Func<T, IPEndPoint?> getEndPoint, IPEndPoint endPoint)
+    /// <summary>Allocates a local address to a socket: the port 0 is a free port. The lock of the network is held.</summary>
+    private IPEndPoint Bind(PortTable ports, IBoundSocket socket, IPEndPoint endPoint)
     {
         if (!IsUnspecified(endPoint.Address) && !IsLocal(endPoint.Address))
             throw new SocketException((int)SocketError.AddressNotAvailable);
 
-        lock (_lock)
+        return ports.Add(socket, endPoint) ?? throw new SocketException((int)SocketError.AddressAlreadyInUse);
+    }
+
+    /// <summary>A socket bound to an address. The address can change while the socket is bound, but not the port.</summary>
+    private interface IBoundSocket
+    {
+        IPEndPoint? BoundEndPoint { get; }
+    }
+
+    /// <summary>The bound sockets of a protocol, by address family and port.</summary>
+    private sealed class PortTable
+    {
+        private const int EphemeralPortCount = IPEndPoint.MaxPort - FirstEphemeralPort + 1;
+
+        private readonly Dictionary<(AddressFamily Family, int Port), List<IBoundSocket>> _sockets = [];
+        private int _nextPort;
+
+        /// <summary>Adds a socket: returns its address, whose port 0 is replaced with a free port, or null when the address is in use.</summary>
+        public IPEndPoint? Add(IBoundSocket socket, IPEndPoint endPoint)
         {
             if (endPoint.Port != 0)
-            {
-                if (sockets.Exists(socket => getEndPoint(socket) is { } bound && Conflicts(bound, endPoint)))
-                    throw new SocketException((int)SocketError.AddressAlreadyInUse);
+                return TryAdd(socket, endPoint) ? endPoint : null;
 
-                return endPoint;
-            }
-
-            for (var port = FirstEphemeralPort; port <= IPEndPoint.MaxPort; port++)
+            // The search starts after the last port that was allocated: the ports before it are probably in use
+            for (var i = 0; i < EphemeralPortCount; i++)
             {
-                var candidate = new IPEndPoint(endPoint.Address, port);
-                if (!sockets.Exists(socket => getEndPoint(socket) is { } bound && Conflicts(bound, candidate)))
+                var candidate = new IPEndPoint(endPoint.Address, FirstEphemeralPort + _nextPort);
+                _nextPort = (_nextPort + 1) % EphemeralPortCount;
+                if (TryAdd(socket, candidate))
                     return candidate;
             }
 
-            throw new SocketException((int)SocketError.AddressAlreadyInUse);
+            return null;
+        }
+
+        private bool TryAdd(IBoundSocket socket, IPEndPoint endPoint)
+        {
+            var key = (endPoint.AddressFamily, endPoint.Port);
+            if (!_sockets.TryGetValue(key, out var sockets))
+            {
+                _sockets.Add(key, [socket]);
+                return true;
+            }
+
+            if (sockets.Exists(other => Conflicts(other.BoundEndPoint!, endPoint)))
+                return false;
+
+            sockets.Add(socket);
+            return true;
+        }
+
+        public void Remove(IBoundSocket socket)
+        {
+            var endPoint = socket.BoundEndPoint!;
+            var key = (endPoint.AddressFamily, endPoint.Port);
+            if (_sockets.TryGetValue(key, out var sockets) && sockets.Remove(socket) && sockets.Count == 0)
+            {
+                _sockets.Remove(key);
+            }
+        }
+
+        /// <summary>Returns the socket that receives the packets sent to an address, or null.</summary>
+        public T? Find<T>(IPEndPoint destination, Predicate<T> match)
+            where T : class, IBoundSocket
+        {
+            if (_sockets.TryGetValue((destination.AddressFamily, destination.Port), out var sockets))
+            {
+                foreach (var socket in sockets)
+                {
+                    if (socket is T result && Matches(result.BoundEndPoint!, destination) && match(result))
+                        return result;
+                }
+            }
+
+            return null;
         }
     }
 
-    /// <summary>A pipe of bytes, from a socket to its peer.</summary>
-    private sealed class BytePipe
-    {
-        private readonly Pipe _pipe = new(new PipeOptions(useSynchronizationContext: false));
-
-        public async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken)
-        {
-            FlushResult result;
-            try
-            {
-                result = await _pipe.Writer.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
-            }
-            catch (InvalidOperationException)
-            {
-                // The writer is completed: the socket shut down its side of the connection
-                throw new SocketException((int)SocketError.Shutdown);
-            }
-
-            if (result.IsCompleted)
-                throw new SocketException((int)SocketError.ConnectionReset);
-        }
-
-        public async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken)
-        {
-            ReadResult result;
-            try
-            {
-                result = await _pipe.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
-            }
-            catch (InvalidOperationException)
-            {
-                throw new SocketException((int)SocketError.Shutdown);
-            }
-
-            var data = result.Buffer;
-            if (data.IsEmpty)
-            {
-                _pipe.Reader.AdvanceTo(data.End);
-                if (result.IsCompleted)
-                    return 0;
-
-                return await ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
-            }
-
-            var count = (int)Math.Min(data.Length, buffer.Length);
-            data.Slice(0, count).CopyTo(buffer.Span);
-            _pipe.Reader.AdvanceTo(data.GetPosition(count));
-            return count;
-        }
-
-        public void CompleteWriter() => _pipe.Writer.Complete();
-
-        public void CompleteReader() => _pipe.Reader.Complete();
-    }
-
-    private sealed class InMemoryTcpSocket(WasiInMemoryNetwork network, AddressFamily family) : WasiTcpSocket
+    private sealed class InMemoryTcpSocket(WasiInMemoryNetwork network, AddressFamily family) : WasiTcpSocket, IBoundSocket
     {
         private Channel<InMemoryTcpSocket>? _pending;
-        private BytePipe? _send;
-        private BytePipe? _receive;
+        private WasiBytePipe? _send;
+        private WasiBytePipe? _receive;
         private bool _registered;
 
         public override IPEndPoint? LocalEndPoint => BoundEndPoint;
@@ -257,8 +258,7 @@ public sealed class WasiInMemoryNetwork : WasiNetwork
 
             lock (network._lock)
             {
-                BoundEndPoint = network.Bind(network._tcpSockets, socket => socket.BoundEndPoint, localEndPoint);
-                network._tcpSockets.Add(this);
+                BoundEndPoint = network.Bind(network._tcpPorts, this, localEndPoint);
                 _registered = true;
             }
         }
@@ -282,7 +282,7 @@ public sealed class WasiInMemoryNetwork : WasiNetwork
             InMemoryTcpSocket? listener;
             lock (network._lock)
             {
-                listener = network._tcpSockets.Find(socket => socket.IsListening && Matches(socket.BoundEndPoint!, remoteEndPoint));
+                listener = network._tcpPorts.Find<InMemoryTcpSocket>(remoteEndPoint, static socket => socket.IsListening);
             }
 
             if (listener is null)
@@ -295,8 +295,8 @@ public sealed class WasiInMemoryNetwork : WasiNetwork
                 Peer = BoundEndPoint,
             };
 
-            var toServer = new BytePipe();
-            var toClient = new BytePipe();
+            var toServer = new WasiBytePipe();
+            var toClient = new WasiBytePipe();
             server._receive = toServer;
             server._send = toClient;
 
@@ -334,9 +334,41 @@ public sealed class WasiInMemoryNetwork : WasiNetwork
             }
         }
 
-        public override ValueTask SendAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken) => (_send ?? throw new SocketException((int)SocketError.NotConnected)).WriteAsync(buffer, cancellationToken);
+        public override async ValueTask SendAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken)
+        {
+            var pipe = _send ?? throw new SocketException((int)SocketError.NotConnected);
+            bool isOpen;
+            try
+            {
+                isOpen = await pipe.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
+            }
+            catch (InvalidOperationException)
+            {
+                // The writer is completed: the socket shut down its side of the connection
+                throw new SocketException((int)SocketError.Shutdown);
+            }
 
-        public override ValueTask<int> ReceiveAsync(Memory<byte> buffer, CancellationToken cancellationToken) => (_receive ?? throw new SocketException((int)SocketError.NotConnected)).ReadAsync(buffer, cancellationToken);
+            if (!isOpen)
+                throw new SocketException((int)SocketError.ConnectionReset);
+        }
+
+        public override async ValueTask<int> ReceiveAsync(Memory<byte> buffer, CancellationToken cancellationToken)
+        {
+            var pipe = _receive ?? throw new SocketException((int)SocketError.NotConnected);
+            try
+            {
+                return await pipe.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+            }
+            catch (InvalidOperationException)
+            {
+                throw new SocketException((int)SocketError.Shutdown);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                // The socket is closed
+                throw new SocketException((int)SocketError.OperationAborted);
+            }
+        }
 
         public override void ShutdownSend() => _send?.CompleteWriter();
 
@@ -349,7 +381,7 @@ public sealed class WasiInMemoryNetwork : WasiNetwork
             {
                 if (_registered)
                 {
-                    network._tcpSockets.Remove(this);
+                    network._tcpPorts.Remove(this);
                     _registered = false;
                 }
             }
@@ -367,7 +399,7 @@ public sealed class WasiInMemoryNetwork : WasiNetwork
         }
     }
 
-    private sealed class InMemoryUdpSocket(WasiInMemoryNetwork network, AddressFamily family) : WasiUdpSocket
+    private sealed class InMemoryUdpSocket(WasiInMemoryNetwork network, AddressFamily family) : WasiUdpSocket, IBoundSocket
     {
         private const int MaxDatagramSize = 65507;
 
@@ -388,9 +420,8 @@ public sealed class WasiInMemoryNetwork : WasiNetwork
 
             lock (network._lock)
             {
-                BoundEndPoint = network.Bind(network._udpSockets, socket => socket.BoundEndPoint, localEndPoint);
+                BoundEndPoint = network.Bind(network._udpPorts, this, localEndPoint);
                 _boundAddress = BoundEndPoint.Address;
-                network._udpSockets.Add(this);
                 _registered = true;
             }
         }
@@ -440,7 +471,7 @@ public sealed class WasiInMemoryNetwork : WasiNetwork
             InMemoryUdpSocket? destination;
             lock (network._lock)
             {
-                destination = network._udpSockets.Find(socket => Matches(socket.BoundEndPoint!, remoteEndPoint));
+                destination = network._udpPorts.Find<InMemoryUdpSocket>(remoteEndPoint, static _ => true);
             }
 
             destination?.Enqueue(datagram.Span, source);
@@ -500,7 +531,7 @@ public sealed class WasiInMemoryNetwork : WasiNetwork
             {
                 if (_registered)
                 {
-                    network._udpSockets.Remove(this);
+                    network._udpPorts.Remove(this);
                     _registered = false;
                 }
             }

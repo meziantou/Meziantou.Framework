@@ -41,7 +41,7 @@ internal static class WebAssemblyBindings<TAdapter, TValue>
             if (ContentSecurityPolicyEval.IsWasmByteCompilationBlocked(r.GlobalScope))
                 throw r.CreateWasmError("CompileError", WebIdlRealm<TAdapter, TValue>.WasmCompilationBlockedMessage);
 
-            var module = r.WasmCall(() => r.WebAssemblyRuntime!.Compile(bytes));
+            var module = r.WasmCall(() => r.CompileWasmBytes(bytes));
             if (!WebIdlRealm<TAdapter, TValue>.ValidateWasmBuiltinsAndImportedStrings(module, options.BuiltinSets, options.ImportedStringModule))
                 throw r.CreateWasmError("CompileError", "The builtins or the imported string constants of the module are not valid");
 

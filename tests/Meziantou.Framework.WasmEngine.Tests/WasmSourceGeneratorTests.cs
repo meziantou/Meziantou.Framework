@@ -586,6 +586,118 @@ public sealed partial class WasmSourceGeneratorTests
         Assert.Contains("public long Fifth(long arg0)", source);
     }
 
+    [Theory]
+    // The text is converted at build time
+    [InlineData("""(module (func (export "f") (param $x i32) (local $y i32) (local.get $y) (drop)))""")]
+    [InlineData("""(module (func $a (param i32) (result i32) (local.get 0)) (func (export "f") (type 0) (local $x i32) (local.get $x)))""")]
+    [InlineData("""(module (func (export "f") (type 0) (local $x i32) (local.get $x)) (func $a (param i32) (result i32) (local.get 0)))""")]
+    [InlineData("""(func (export "f")) (memory (export "m") (data "a"))""")]
+    [InlineData("""(module quote "(func (export \"f\"))")""")]
+    [InlineData("""(module binary "\00asm\01\00\00\00")""")]
+    public void Generator_TextModule_EmbedsTheBinaryFormat(string text)
+    {
+        var result = RunGenerator("", [("/project/text.wat", text, null)]);
+
+        Assert.Empty(result.Diagnostics);
+        var source = Assert.Single(result.Sources);
+        Assert.Equal(WasmRuntime.WatToWasm(text), GetEmbeddedModule(source));
+        Assert.DoesNotContain("WatToWasm", source);
+    }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "The fixed seed makes the inputs reproducible")]
+    public void Generator_TextModule_Numbers()
+    {
+        // The generator, which targets .NET Standard, rounds the numbers as the engine does
+        List<string> numbers = ["0", "-0", "1e-999", "0.1", "1_000.5e-3", "3.4028234664e38", "1.401298464e-45", "7.0064923216240854e-46", "7.0064923216240853e-46", "16777217", "16777219", "0x1.000001p0", "0x1.0000010000000000000000000000001p0", "0x1p-149", "nan", "-inf", "nan:0x12345"];
+        var random = new Random(42);
+        for (var i = 0; i < 2_000; i++)
+        {
+            var digits = string.Concat(Enumerable.Range(0, random.Next(1, 25)).Select(_ => (char)('0' + random.Next(10))));
+            var exponent = random.Next(-60, 38 - digits.Length);
+            numbers.Add(digits.Insert(random.Next(1, digits.Length + 1), ".") + "e" + exponent.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        var text = "(module (func (export \"f\")\n" + string.Join('\n', numbers.Select(number => "(drop (f32.const " + number + ")) (drop (f64.const " + number + "))")) + "))";
+        var result = RunGenerator("", [("/project/numbers.wat", text, null)]);
+
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal(WasmRuntime.WatToWasm(text), GetEmbeddedModule(Assert.Single(result.Sources)));
+    }
+
+    [Fact]
+    public void Generator_ParameterNames_AreUnique()
+    {
+        // @class2 and class2 are the same identifier
+        var result = RunGenerator("", [("/project/names.wat", """
+            (module
+              (func (export "f") (param $class2 i32) (param $class i32) (param $Class i32) unreachable)
+              (func (export "g") (param $class i32) (param $Class i32) (param $class2 i32) (param i32) (param $arg3 i32) unreachable)
+              (type $t (func (param $first i32) (param $second i32)))
+              (func (export "h") (type $t) unreachable)
+              (func (export "i") (type $t) (param i32 i32) unreachable))
+            """, null)]);
+
+        Assert.Empty(result.Diagnostics);
+        var source = Assert.Single(result.Sources);
+        Assert.Contains("public void F(int class2, int @class, int class3)", source);
+        Assert.Contains("public void G(int @class, int class2, int class22, int arg3, int arg32)", source);
+        Assert.Contains("public void H(int first, int second)", source);
+        Assert.Contains("public void I(int arg0, int arg1)", source);
+    }
+
+    [Fact]
+    public void Generator_UniqueNames_IsLinear()
+    {
+        // It takes minutes when each collision tries all the numbers
+        var names = new UniqueNames();
+        for (var i = 0; i < 300_000; i++)
+        {
+            Assert.Equal(i == 0 ? "Name" : "Name" + (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), names.Add("Name"));
+        }
+    }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "The fixed seed makes the inputs reproducible")]
+    public void Generator_LargeBinaryModule_HasASmallSyntaxTree()
+    {
+        // A custom section of 1 MB: the compiler needs gigabytes for a literal per byte
+        const int Size = 1 << 20;
+        var data = new byte[Size];
+        new Random(42).NextBytes(data);
+        data[0] = 0;
+        byte[] module = [0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00, 0x00, 0x80, 0x80, 0xC0, 0x00, .. data];
+        using var directory = TemporaryDirectory.Create();
+        var path = directory.CreateEmptyFile("large.wasm").Value;
+        File.WriteAllBytes(path, module);
+
+        var result = RunGenerator("", [(path, "", null)]);
+
+        Assert.Empty(result.Diagnostics);
+        var source = Assert.Single(result.Sources);
+        Assert.Equal(module, GetEmbeddedModule(source));
+        Assert.HasCountLessThan(1_000, CSharpSyntaxTree.ParseText(source).GetRoot().DescendantNodes());
+    }
+
+    [Fact]
+    public void Generator_Component_ReportsAWarning()
+    {
+        using var directory = TemporaryDirectory.Create();
+        var path = directory.CreateEmptyFile("component.wasm").Value;
+        File.WriteAllBytes(path, WasmRuntime.WatToWasm("(component)"));
+
+        var result = RunGenerator("", [(path, "", null), ("/project/text.wat", "(component (type u8))", null), ("/project/fib.wat", "(module)", null)]);
+
+        // The class of the module is generated
+        Assert.Single(result.Sources);
+        Assert.HasCount(2, result.Diagnostics);
+        Assert.All(result.Diagnostics, diagnostic =>
+        {
+            Assert.Equal("MFWASM009", diagnostic.Id);
+            Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
+        });
+    }
+
     [Fact]
     public void Generator_Metadata()
     {
@@ -619,13 +731,18 @@ public sealed partial class WasmSourceGeneratorTests
         var source = Assert.Single(result.Sources);
         Assert.Contains("internal sealed partial class MathModule", source);
         Assert.Contains("public float F(int arg0, long arg1)", source);
-        Assert.Contains("private static global::System.ReadOnlySpan<byte> __ModuleBytes => [0x00, 0x61, 0x73, 0x6D,", source);
+        Assert.Equal(File.ReadAllBytes(path), GetEmbeddedModule(source));
     }
 
     [Theory]
     [InlineData("(module (func (export \"f\") (param i33)))", 1, 35)]
     [InlineData("(module\n  (export \"f\" (func $missing)))", 2, 21)]
     [InlineData("(module (func (export \"f\")) (func (export \"f\")))", 1, 35)]
+    [InlineData("(module\n  (func)\n  (export \"f\" (func 5)))", 3, 3)]
+    [InlineData("(module (func (export \"f\")\n  (i32.bogus)))", 2, 4)]
+    [InlineData("(module (func (export \"f\") (local.get $x)))", 1, 39)]
+    [InlineData("(module (func (type 3)))", 1, 1)]
+    [InlineData("(component", 1, 1)]
     [InlineData("(module", 1, 1)]
     public void Generator_InvalidTextModule_ReportsADiagnostic(string text, int line, int column)
     {
@@ -683,6 +800,14 @@ public sealed partial class WasmSourceGeneratorTests
 
         Assert.Equal("MFWASM008", Assert.Single(result.Diagnostics).Id);
         Assert.Empty(result.Sources);
+    }
+
+    /// <summary>The bytes of the module that the generated class compiles.</summary>
+    private static byte[] GetEmbeddedModule(string source)
+    {
+        const string Prefix = "__EncodedModule => \"";
+        var start = source.IndexOf(Prefix, StringComparison.Ordinal) + Prefix.Length;
+        return Convert.FromBase64String(source[start..source.IndexOf("\"", start, StringComparison.Ordinal)]);
     }
 
     private static GeneratorResult RunGenerator(string source, (string Path, string Text, Dictionary<string, string>? Options)[]? files = null)

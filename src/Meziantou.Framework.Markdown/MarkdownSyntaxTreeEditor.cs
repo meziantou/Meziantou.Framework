@@ -52,6 +52,7 @@ public sealed class MarkdownSyntaxTreeEditor
     private readonly Dictionary<MarkdownBlockSyntax, int> _attributesEditIndexes = [];
     private readonly Dictionary<MarkdownListItemSyntax, int> _itemWidths = [];
     private readonly HashSet<MarkdownBlockSyntax> _blocksWithEditedStart = [];
+    private readonly Dictionary<SyntaxNode, (List<MarkdownBlockSyntax> Blocks, Dictionary<MarkdownBlockSyntax, int> Indexes)> _siblings = [];
     private Dictionary<MarkdownBlockSyntax, List<MarkdownGenericAttributesSyntax>>? _attributesTargets;
 
     /// <summary>Initializes a new instance of the <see cref="MarkdownSyntaxTreeEditor"/> class, without changes.</summary>
@@ -81,8 +82,9 @@ public sealed class MarkdownSyntaxTreeEditor
         ArgumentNullException.ThrowIfNull(markdown);
         EnsureBlockOfTree(block);
 
-        // The first line goes where the block starts, after the markers of its line, and the block moves to a line of its own
-        var (start, end, lead, afterLine) = GetEditStart(block);
+        // The first line goes after the markers of the line of the block, and the block moves to a line of its own, with its
+        // indentation, which its other lines can depend on
+        var (start, end, lead, afterLine) = GetEditStart(block, withIndentation: true);
         var prefix = GetContinuationPrefix(block);
         var lines = SplitLines(markdown);
         var inserted = new StringBuilder(lead);
@@ -107,7 +109,7 @@ public sealed class MarkdownSyntaxTreeEditor
         }
         else
         {
-            inserted.Append(prefix);
+            inserted.Append(GetPrefixOfMovedLine(block, start, lead));
         }
 
         _changes.Add(new Change(start, end, inserted.ToString(), InsertBeforeOrder));
@@ -127,7 +129,7 @@ public sealed class MarkdownSyntaxTreeEditor
         EnsureBlockOfTree(block);
 
         var prefix = GetContinuationPrefix(block);
-        var (lineEnd, nextLine) = GetEndOfLastLine(_text, block);
+        var (lineEnd, nextLine) = GetEndOfLastMarkersLine(block, prefix);
         var inserted = new StringBuilder();
         if (nextLine == lineEnd)
         {
@@ -182,9 +184,9 @@ public sealed class MarkdownSyntaxTreeEditor
         ArgumentNullException.ThrowIfNull(markdown);
         EnsureBlockOfTree(block);
 
-        var (start, _, lead, _) = GetEditStart(block);
+        var (start, _, lead, _) = GetEditStart(block, withIndentation: true);
         var prefix = GetContinuationPrefix(block);
-        var (lineEnd, _) = GetEndOfLastLine(_text, block);
+        var (lineEnd, _) = GetEndOfLastMarkersLine(block, prefix);
         var lines = SplitLines(markdown);
         var replacement = new StringBuilder(lead);
         for (var i = 0; i < lines.Length; i++)
@@ -549,21 +551,13 @@ public sealed class MarkdownSyntaxTreeEditor
 
         var removed = new HashSet<MarkdownBlockSyntax>(_removedBlocks);
         var handled = new HashSet<MarkdownBlockSyntax>();
-        var siblingsByParent = new Dictionary<SyntaxNode, List<MarkdownBlockSyntax>>();
         foreach (var block in _removedBlocks.OrderBy(block => block.SpanStart))
         {
             // A block in a removed block is removed with it
             if (handled.Contains(block) || block.Ancestors().Any(ancestor => ancestor is MarkdownBlockSyntax container && removed.Contains(container)))
                 continue;
 
-            var parent = block.Parent!;
-            if (!siblingsByParent.TryGetValue(parent, out var siblings))
-            {
-                siblings = [.. parent.ChildNodes().OfType<MarkdownBlockSyntax>()];
-                siblingsByParent.Add(parent, siblings);
-            }
-
-            var last = siblings.IndexOf(block);
+            var (siblings, last) = GetSiblings(block);
             while (last + 1 < siblings.Count && removed.Contains(siblings[last + 1]))
             {
                 last++;
@@ -576,6 +570,24 @@ public sealed class MarkdownSyntaxTreeEditor
         }
     }
 
+    // The blocks of the container of the block, and the index of the block in them
+    private (List<MarkdownBlockSyntax> Blocks, int Index) GetSiblings(MarkdownBlockSyntax block)
+    {
+        var parent = block.Parent!;
+        if (!_siblings.TryGetValue(parent, out var siblings))
+        {
+            siblings = ([.. parent.ChildNodes().OfType<MarkdownBlockSyntax>()], []);
+            for (var i = 0; i < siblings.Blocks.Count; i++)
+            {
+                siblings.Indexes.Add(siblings.Blocks[i], i);
+            }
+
+            _siblings.Add(parent, siblings);
+        }
+
+        return (siblings.Blocks, siblings.Indexes[block]);
+    }
+
     // Removes the lines of the blocks from first to last, which follow each other in their container
     private void AddRemoval(List<Change> changes, MarkdownBlockSyntax first, MarkdownBlockSyntax last, MarkdownBlockSyntax? next)
     {
@@ -585,7 +597,7 @@ public sealed class MarkdownSyntaxTreeEditor
         // definition, the indentation would make it an indented code block, and the markers of its containers are needed when it is a
         // lazy continuation line
         // The edits of the paragraph write its start with the markers
-        if (wholeLines && next is MarkdownParagraphSyntax && !_blocksWithEditedStart.Contains(next) && GetLineStart(_text, next.SpanStart) == nextLine && GetEditStart(next) is { AfterLine: false } nextStart && (nextStart.Start < next.SpanStart || nextStart.Lead.Length > 0))
+        if (wholeLines && next is MarkdownParagraphSyntax && !_blocksWithEditedStart.Contains(next) && GetLineStart(_text, next.SpanStart) == nextLine && GetEditStart(next, withIndentation: false) is { AfterLine: false } nextStart && (nextStart.Start < next.SpanStart || nextStart.Lead.Length > 0))
         {
             changes.Add(new Change(nextStart.Start, Math.Max(nextStart.End, next.SpanStart), nextStart.Lead, ReplaceOrder));
         }
@@ -595,6 +607,7 @@ public sealed class MarkdownSyntaxTreeEditor
     {
         wholeLines = false;
         var lineStart = GetLineStart(_text, first.SpanStart);
+        var prefix = GetContinuationPrefix(first);
         (var lineEnd, nextLine) = GetEndOfLastLine(_text, last);
 
         // The line of the kind of an alert stays
@@ -605,12 +618,12 @@ public sealed class MarkdownSyntaxTreeEditor
         // container moves to the line of the marker, so that it stays in the container
         if (_text.AsSpan(lineStart, first.SpanStart - lineStart).ContainsAnyExcept(" \t>"))
         {
-            var (start, _, lead, _) = GetEditStart(first);
+            var (start, _, lead, _) = GetEditStart(first, withIndentation: false);
             if (next is null)
                 return new Change(start, lineEnd, lead, ReplaceOrder);
 
             // The marker and the first line of the next block can be a thematic break, such as - and - -: the next block stays on its line
-            var nextStart = GetEditStart(next).Start;
+            var nextStart = GetEditStart(next, withIndentation: false).Start;
             var nextLineEnd = GetEndOfLine(_text, nextStart);
             var line = string.Concat(_text.AsSpan(lineStart, start - lineStart), lead, _text.AsSpan(nextStart, nextLineEnd - nextStart));
             return IsThematicBreak(line)
@@ -618,21 +631,7 @@ public sealed class MarkdownSyntaxTreeEditor
                 : new Change(start, nextStart, lead, ReplaceOrder);
         }
 
-        // The lines after a block quote or a footer that the blocks end with, which have only their markers, are removed with them, or
-        // they would start a new one
-        var prefix = GetContinuationPrefix(first);
-        if (last.DescendantNodesAndSelf().Any(node => node is MarkdownBlockQuoteSyntax or MarkdownAlertSyntax or MarkdownFooterSyntax && node.Span.End == last.Span.End))
-        {
-            var nextBlockLine = next is null ? int.MaxValue : GetLineStart(_text, next.SpanStart);
-            while (nextLine < _text.Length && nextLine < nextBlockLine)
-            {
-                var line = _text.AsSpan(nextLine, GetEndOfLine(_text, nextLine) - nextLine);
-                if (line.ContainsAnyExcept(" \t>^") || IsBlankLine(nextLine, prefix))
-                    break;
-
-                nextLine = GetNextLineStart(_text, nextLine);
-            }
-        }
+        (_, nextLine) = GetEndOfLastMarkersLine(last, prefix);
 
         // The lines around the blocks can be read as one block once the blocks are removed, such as two paragraphs, or a paragraph and
         // a thematic break that makes it a setext heading: a blank line separates them. The items of a list, of a definition list and
@@ -659,6 +658,40 @@ public sealed class MarkdownSyntaxTreeEditor
         }
 
         return new Change(lineStart, nextLine, replacement, ReplaceOrder);
+    }
+
+    // Where the last line of the block ends, and where the next line starts, as GetEndOfLastLine. The lines after a block quote or a
+    // footer that the block ends with, which have only their markers, are lines of the block: they would start a new one without it.
+    private (int LineEnd, int NextLine) GetEndOfLastMarkersLine(MarkdownBlockSyntax block, string prefix)
+    {
+        var (lineEnd, nextLine) = GetEndOfLastLine(_text, block);
+        if (nextLine == lineEnd || !IsMarkersLine(nextLine) || !block.DescendantNodesAndSelf().Any(node => node is MarkdownBlockQuoteSyntax or MarkdownAlertSyntax or MarkdownFooterSyntax && node.Span.End == block.Span.End))
+            return (lineEnd, nextLine);
+
+        // The next block can start with such lines too
+        var nextBlockLine = GetNextBlock(block) is { } next ? GetLineStart(_text, next.SpanStart) : int.MaxValue;
+        while (nextLine < nextBlockLine && IsMarkersLine(nextLine))
+        {
+            lineEnd = GetEndOfLine(_text, nextLine);
+            nextLine = GetNextLineStart(_text, nextLine);
+        }
+
+        return (lineEnd, nextLine);
+
+        bool IsMarkersLine(int lineStart) => lineStart < _text.Length && !_text.AsSpan(lineStart, GetEndOfLine(_text, lineStart) - lineStart).ContainsAnyExcept(" \t>^") && !IsBlankLine(lineStart, prefix);
+    }
+
+    // The block after the block in the document, in its container or after it
+    private MarkdownBlockSyntax? GetNextBlock(MarkdownBlockSyntax block)
+    {
+        for (var current = block; current is { Parent: not null }; current = current.Parent as MarkdownBlockSyntax)
+        {
+            var (siblings, index) = GetSiblings(current);
+            if (index + 1 < siblings.Count)
+                return siblings[index + 1];
+        }
+
+        return null;
     }
 
     // Whether the line, after the markers of block quotes, is a thematic break: 3 or more -, * or _ and whitespace
@@ -784,16 +817,17 @@ public sealed class MarkdownSyntaxTreeEditor
 
         // On a line before the block, with the markers of its containers, and a blank line before it or after it when it is needed
         var lineStart = GetLineStart(text, block.SpanStart);
-        var (start, end, lead, _) = GetEditStart(block);
+        var (start, end, lead, afterLine) = GetEditStart(block, withIndentation: true);
         var prefix = GetContinuationPrefix(block);
+        var blockPrefix = afterLine ? prefix : GetPrefixOfMovedLine(block, start, lead);
         var blank = prefix.TrimEnd();
-        yield return new Change(start, end, lead + markdown + _newLine + prefix, InsertBeforeOrder);
-        yield return new Change(start, end, lead + markdown + _newLine + blank + _newLine + prefix, InsertBeforeOrder);
+        yield return new Change(start, end, lead + markdown + _newLine + blockPrefix, InsertBeforeOrder);
+        yield return new Change(start, end, lead + markdown + _newLine + blank + _newLine + blockPrefix, InsertBeforeOrder);
 
         // The blank line before is written with the markers of the line without trailing whitespace, unless the line has the marker of
         // a list item, which stays on it
         var hasListMarker = text.AsSpan(lineStart, start - lineStart).ContainsAnyExcept(" \t>");
-        foreach (var after in (string[])[prefix, blank + _newLine + prefix])
+        foreach (var after in (string[])[blockPrefix, blank + _newLine + blockPrefix])
         {
             yield return hasListMarker
                 ? new Change(start, end, lead + _newLine + prefix + markdown + _newLine + after, InsertBeforeOrder)
@@ -839,17 +873,18 @@ public sealed class MarkdownSyntaxTreeEditor
 
     // Where an edit of the block starts on its first line: where the block starts, after the markers of its containers. The
     // indentation of 4 columns or more of the block, such as the one of an indented code block, is part of the block: the edit starts
-    // before it. When a container takes a part of a tab, the edit starts at the tab, and the lead is the spaces of the part the
-    // container takes. The first line of a paragraph can lack the markers of its containers, when it continues a link reference
+    // before it, and before any indentation when withIndentation is true. When a container takes a part of a tab, the edit starts at
+    // the tab, and the lead is the spaces of the part the container takes. The first line of a paragraph can lack the markers of its containers, when it continues a link reference
     // definition: the edit replaces its start with them. The first paragraph of an alert starts with the kind of the alert, which
     // stays: the edit starts on a new line after it. The text from Start to End is replaced.
-    private (int Start, int End, string Lead, bool AfterLine) GetEditStart(MarkdownBlockSyntax block)
+    private (int Start, int End, string Lead, bool AfterLine) GetEditStart(MarkdownBlockSyntax block, bool withIndentation)
     {
         if (GetAlertKind(block) is { } kind)
             return (kind.Span.End, kind.Span.End, _newLine + GetContinuationPrefix(block), true);
 
         var lineStart = GetLineStart(_text, block.SpanStart);
-        var cursor = ConsumeContainers(lineStart, GetContainers(block));
+        var containers = GetContainers(block);
+        var cursor = ConsumeContainers(lineStart, containers);
         if (cursor.Lazy)
             return (lineStart, block.SpanStart, GetContinuationPrefix(block), false);
 
@@ -858,10 +893,41 @@ public sealed class MarkdownSyntaxTreeEditor
         if (gap.ContainsAnyExcept(" \t") && gap.IsWhiteSpace())
             return cursor.PartialTab ? (cursor.Position, block.SpanStart, new string(' ', cursor.Column - cursor.TabStartColumn), false) : (cursor.Position, block.SpanStart, "", false);
 
-        if (cursor.Position > block.SpanStart || cursor.GetIndentation(block.SpanStart) < CodeIndent)
+        // The spaces after the label of a footnote separate it from the block: they are not its indentation
+        if (containers is [.., MarkdownFootnoteDefinitionSyntax footnote] && footnote.SpanStart >= lineStart)
+        {
+            withIndentation = false;
+        }
+
+        if (cursor.Position > block.SpanStart || cursor.GetIndentation(block.SpanStart) < (withIndentation ? 1 : CodeIndent))
             return (block.SpanStart, block.SpanStart, "", false);
 
         return cursor.PartialTab ? (cursor.Position, cursor.Position, new string(' ', cursor.Column - cursor.TabStartColumn), false) : (cursor.Position, cursor.Position, "", false);
+    }
+
+    // What goes before the text at editStart, on the first line of the block, when the line is moved after other lines: the markers as
+    // they are on the line, as the tabs after them depend on their width, with spaces instead of the markers of the list items that
+    // start on it
+    private string GetPrefixOfMovedLine(MarkdownBlockSyntax block, int editStart, string lead)
+    {
+        var lineStart = GetLineStart(_text, block.SpanStart);
+        var prefix = new StringBuilder(_text, lineStart, editStart - lineStart, editStart - lineStart + lead.Length);
+        foreach (var container in GetContainers(block))
+        {
+            if (container is MarkdownListItemSyntax item && item.MarkerToken.SpanStart >= lineStart && item.MarkerToken.Span.End <= editStart)
+            {
+                // A block quote without a space after its marker would take the first of the spaces
+                var markerStart = item.MarkerToken.SpanStart - lineStart;
+                if (markerStart > 0 && prefix[markerStart - 1] is '>' or '^')
+                    return GetContinuationPrefix(block);
+
+                prefix.Remove(markerStart, item.MarkerToken.Span.Length).Insert(markerStart, " ", item.MarkerToken.Span.Length);
+            }
+        }
+
+        // A lazy line lacks markers, and the other containers do not continue as they start
+        var result = prefix.Append(lead).ToString();
+        return result.AsSpan().ContainsAnyExcept(" \t>^") || ConsumeContainers(lineStart, GetContainers(block)).Lazy ? GetContinuationPrefix(block) : result;
     }
 
     // The kind that starts the first paragraph of an alert

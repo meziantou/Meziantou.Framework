@@ -64,7 +64,8 @@ using var response = await httpClient.GetAsync("https://example.com/data");
 ```
 <!-- endref -->
 
-- The constructor takes a SQLite connection string. The store creates its table, `HttpCacheEntries`, on first use, and every operation is written to the database as it happens.
+- The constructor takes a SQLite connection string. The store creates its tables on first use, and every write goes to the database as it happens.
+- A lookup only reads the database: it neither writes to it nor waits for the write lock, so the stored responses are served while another connection writes. It loads the response of the variant it selected, not the ones of the other variants of the URL.
 - The store keeps one connection open for its lifetime, and [Dispose](cref:Meziantou.Framework.Http.Caching.Sqlite.SqliteHttpCacheStore.Dispose) closes it. With `Pooling = false`, the other connections are closed after each operation, so the database file is released when the store is disposed.
 - A shared in-memory database (`Mode = SqliteOpenMode.Memory` and `Cache = SqliteCacheMode.Shared`) works too: the connection the store keeps open keeps the database alive until the store is disposed.
 
@@ -89,6 +90,9 @@ await cacheStore.PruneObsoleteEntriesAsync();
 <!-- endref -->
 
 - Every key the store writes starts with `keyPrefix`, `Meziantou:HttpCache` by default. Use a different prefix for each cache that shares a Redis database.
+- The store updates its keys with Lua scripts, so an entry is written, replaced or removed as a whole. With Redis Cluster, the keys of the store must be in one slot: use a key prefix with a hash tag, such as `{MyApp}:HttpCache`.
+- A lookup reads the metadata of the entries in one round trip, then the response of the variant it selected. A miss does not load any response.
+- The entries written by the versions of the package that kept the response with the metadata are not used: they are misses until the server answers again, and [PruneObsoleteEntriesAsync](cref:Meziantou.Framework.Http.Caching.IHttpCacheStore.PruneObsoleteEntriesAsync) removes them.
 - The store does not set an expiration on the keys it writes: Redis keeps the entries until a request replaces or invalidates them, or until [PruneObsoleteEntriesAsync](cref:Meziantou.Framework.Http.Caching.IHttpCacheStore.PruneObsoleteEntriesAsync) removes them.
 
 ## Bounding the size of a store
@@ -117,16 +121,18 @@ using var response = await httpClient.GetAsync("https://example.com/data");
 
 Both are `null`, no limit, by default, and you can set one or both. When a write exceeds a limit, the store evicts the least recently used entries until it is within its limits again:
 
-- Reading the entries of a URL and writing an entry make them the most recently used.
-- The size of an entry is the length of its serialized response: the status, the headers and the body. The metadata of the entry, and what the store adds around it (indexes, JSON, keys), are not counted, so the store takes somewhat more space than the limit.
+- Reading an entry and writing it make it the most recently used.
+- The size of an entry is the length of its serialized response: the status, the headers and the body. The metadata of the entry, and what the store adds around it (indexes, keys), are not counted, so the store takes somewhat more space than the limit.
 - An entry larger than [MaximumTotalSize](cref:Meziantou.Framework.Http.Caching.HttpCacheStoreLimits.MaximumTotalSize) is not kept. To skip reading such responses at all, set [MaximumResponseSize](cref:Meziantou.Framework.Http.Caching.HttpCachingOptions.MaximumResponseSize) in [the options](09-Options.md#limit-the-size-of-the-stored-responses) too.
 - The limits are enforced when an entry is written, and by [LoadFromFileAsync](cref:Meziantou.Framework.Http.Caching.InMemory.InMemoryHttpCacheStore.LoadFromFileAsync) for the in-memory store. A database that already holds more entries, for instance one written with higher limits, is trimmed on the next write.
 
 Each store keeps the recency of its entries where it keeps the entries:
 
 - [InMemoryHttpCacheStore](cref:Meziantou.Framework.Http.Caching.InMemory.InMemoryHttpCacheStore) tracks them in memory. A bounded store takes a lock for each operation, where an unbounded one takes none. The JSON file does not record the recency: [LoadFromFileAsync](cref:Meziantou.Framework.Http.Caching.InMemory.InMemoryHttpCacheStore.LoadFromFileAsync) uses the entries in the order of the file.
-- [SqliteHttpCacheStore](cref:Meziantou.Framework.Http.Caching.Sqlite.SqliteHttpCacheStore) adds a `LastAccess` column to `HttpCacheEntries`, and keeps the number of entries and their total size in a `HttpCacheStatistics` table, maintained by triggers. A database created by an earlier version is upgraded on first use; its entries are the least recently used ones. A write and the evictions it causes are one transaction, so the limits hold for every process that uses the database. A bounded store writes to the database when it reads entries, to record their recency.
-- [RedisHttpCacheStore](cref:Meziantou.Framework.Http.Caching.Redis.RedisHttpCacheStore) keeps the recency in a sorted set, `<keyPrefix>:recency`, and the sizes and the statistics in two hashes, `<keyPrefix>:sizes` and `<keyPrefix>:statistics`, which Lua scripts update atomically. With Redis Cluster, the keys of the store must be in one slot: use a key prefix with a hash tag, such as `{MyApp}:HttpCache`. The entries written by an unbounded store are not counted.
+- [SqliteHttpCacheStore](cref:Meziantou.Framework.Http.Caching.Sqlite.SqliteHttpCacheStore) keeps the recency in a `HttpCacheRecency` table, and the number of entries and their total size in a `HttpCacheStatistics` table, both maintained by triggers. A database created by an earlier version is upgraded on first use. A write and the evictions it causes are one transaction, so the limits hold for every process that uses the database.
+
+  The order is close to the least recently used one, not exact. A read is recorded in memory, and saved with the next write of the same store, before it evicts entries. The reads that no write follows are lost when the store is disposed, another process does not see them until they are saved, and only the last few thousand entries read between two writes are remembered.
+- [RedisHttpCacheStore](cref:Meziantou.Framework.Http.Caching.Redis.RedisHttpCacheStore) keeps the recency in a sorted set, `<keyPrefix>:recency`, and the sizes and the statistics in two hashes, `<keyPrefix>:sizes` and `<keyPrefix>:statistics`, which the scripts update with the entries. The entries written by an unbounded store are not counted.
 
 Give the same limits to every store that shares a SQLite database or a Redis key prefix.
 
@@ -140,7 +146,7 @@ The stores do not prune on their own. To prune periodically, call it from a back
 
 ## Write your own store
 
-[IHttpCacheStore](cref:Meziantou.Framework.Http.Caching.IHttpCacheStore) has four methods:
+[IHttpCacheStore](cref:Meziantou.Framework.Http.Caching.IHttpCacheStore) has three methods to implement, and three optional ones:
 
 | Method | What it does |
 | --- | --- |
@@ -148,6 +154,8 @@ The stores do not prune on their own. To prune periodically, call it from a back
 | `SetEntryAsync(primaryKey, entry, cancellationToken)` | Adds an entry, or replaces the entry stored for the same variant |
 | `RemoveEntriesAsync(primaryKey, cancellationToken)` | Removes every entry stored under a key |
 | `PruneObsoleteEntriesAsync(cancellationToken)` | Removes the obsolete entries. Optional: the default implementation does nothing |
+| `GetEntriesMetadataAsync(primaryKeys, cancellationToken)` | Returns the entries of several keys without their serialized responses. Optional: the default implementation returns `null`, and the cache calls `GetEntriesAsync` |
+| `GetEntryAsync(primaryKey, metadata, cancellationToken)` | Returns one of these entries, with its serialized response. Optional, used with `GetEntriesMetadataAsync` |
 
 A key identifies a request method and URL. Several entries can share a key: one per variant of the response, for instance one per `Accept-Language` when the response has `Vary: Accept-Language` (see [Vary and No-Vary-Search](05-VaryAndNoVarySearch.md)). This store keeps them in a dictionary:
 
@@ -187,5 +195,16 @@ private sealed class DictionaryHttpCacheStore : IHttpCacheStore
 - `HasSameSecondaryKey(left, right)` tells whether two entries are the same variant, so [SetEntryAsync](cref:Meziantou.Framework.Http.Caching.IHttpCacheStore.SetEntryAsync) knows which entry to replace. [ComputeSecondaryKeyHash()](cref:Meziantou.Framework.Http.Caching.HttpCachePersistenceEntry.ComputeSecondaryKeyHash) gives a stable hash of the variant, to use as a storage key.
 - `IsObsolete(now)` tells whether the entry can be removed, and [GetStaleTime()](cref:Meziantou.Framework.Http.Caching.HttpCachePersistenceEntry.GetStaleTime) when it becomes stale, which a store can index to prune without reading every entry. [IsUnusableWhenStale](cref:Meziantou.Framework.Http.Caching.HttpCachePersistenceEntry.IsUnusableWhenStale) tells whether it can be removed as soon as it is stale.
 - [Clone()](cref:Meziantou.Framework.Http.Caching.HttpCachePersistenceEntry.Clone) copies the entry, for a store that keeps the instances it receives and must not share them.
+
+### Avoid loading every variant
+
+A lookup only needs the response of one variant, and none on a miss. When reading a response is expensive, for instance over the network, implement [GetEntriesMetadataAsync](cref:Meziantou.Framework.Http.Caching.IHttpCacheStore.GetEntriesMetadataAsync) and [GetEntryAsync](cref:Meziantou.Framework.Http.Caching.IHttpCacheStore.GetEntryAsync):
+
+- `GetEntriesMetadataAsync` receives the two keys of a request (the exact URL, and the one of the `No-Vary-Search` responses), and returns the entries of each key, in the same order, with an empty [SerializedResponse](cref:Meziantou.Framework.Http.Caching.HttpCachePersistenceEntry.SerializedResponse).
+- `GetEntryAsync` receives the entry the cache selected, and returns the current entry for the same variant, or `null` when it was removed in the meantime. Its metadata and its response must come from the same write: do not combine the metadata read earlier with a response that may have been replaced since.
+
+The cache does not copy the serialized response of an entry: the responses it serves read the memory the store returned. Do not change that memory afterwards, for instance by returning it to a pool.
+
+### Store failures
 
 A store can fail: the cache treats a failed lookup as a miss and skips a failed write, so the request still succeeds. See [Options](09-Options.md#observe-store-failures).

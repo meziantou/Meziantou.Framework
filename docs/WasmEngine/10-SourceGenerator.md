@@ -43,7 +43,16 @@ Set metadata on the item to change the class:
 | `WasmVisibility` | `internal` | `public` to make the class public |
 | `WasmEmbed` | `true` | `false` to not embed the module in the assembly: the class has no `Compile` method, and wraps the instances of a module you load |
 
-An invalid module is reported at build time (MFWASM005), at its position for the text format.
+The module is embedded in the binary format: a `.wat` file is converted at build time, so `Compile` does not parse any text. In the assembly, it uses a third more bytes than the binary module. For a module of several megabytes, `WasmEmbed="false"` keeps the assembly small and the build fast.
+
+These diagnostics are reported at build time:
+
+| Diagnostic | Severity | Description |
+| --- | --- | --- |
+| MFWASM005 | Error | The module is malformed. For the text format, it is any error of [WatToWasm](cref:Meziantou.Framework.WasmEngine.WasmRuntime.WatToWasm), such as an unknown instruction or an unknown name, at its position. For the binary format, it is an error in the types, the imports or the exports. |
+| MFWASM009 | Warning | The file is a [component](13-Components/01-Overview.md): the generator only writes the classes of the modules. Remove the file from the `AdditionalFiles` items, or add `MFWASM009` to the `NoWarn` property when other tools need it there. |
+
+The generator does not validate the code of the functions. An instruction whose operands have the wrong type, or a malformed function body in a `.wasm` file, builds without a diagnostic: `Compile` throws a [WasmCompileException](cref:Meziantou.Framework.WasmEngine.WasmCompileException) at run time. Compile the module in a unit test to detect it earlier.
 
 A type can be defined after it is used. The generator numbers the types the way the engine does, so `(type x)` can refer to a type that the text format adds. A type use with only parameters and results, such as `(func (param i32))`, refers to the first function type of the module with the same parameters and results. When there is none, it adds a new type after the types of the module:
 

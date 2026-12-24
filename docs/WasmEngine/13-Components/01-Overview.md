@@ -118,7 +118,13 @@ A value that does not match the type of the parameter (a string for a `u32`, an 
 
 ## Traps
 
-A trap of a component, or of the canonical ABI (an invalid string, a pointer out of the bounds of the memory, an unknown handle), throws a [WasmTrapException](cref:Meziantou.Framework.WasmEngine.WasmTrapException). After a call fails, the components of the store cannot be called anymore: their state is unknown. Create a new store to run them again.
+A trap of a component, or of the canonical ABI (an invalid string, a pointer out of the bounds of the memory, an unknown handle), throws a [WasmTrapException](cref:Meziantou.Framework.WasmEngine.WasmTrapException). When the code of a component is aborted, by a trap, by an exception of a function of the host or by an [interruption](../06-LimitsAndInterruption.md), the components of the store cannot be called anymore, because their state is unknown. The next calls throw a [WasmTrapException](cref:Meziantou.Framework.WasmEngine.WasmTrapException) (`the store is locked down`). Create a new store to run them again. This applies to every method that runs the components:
+
+- [ComponentFunction.Call](cref:Meziantou.Framework.WasmEngine.Components.ComponentFunction.Call).
+- [InstantiateComponent](cref:Meziantou.Framework.WasmEngine.WasmStore.InstantiateComponent), except when an import is missing or does not match (a [WasmLinkException](cref:Meziantou.Framework.WasmEngine.WasmLinkException)).
+- [WasmComponentInstance.Run](cref:Meziantou.Framework.WasmEngine.Components.WasmComponentInstance.Run), when a component fails while the operation waits. An exception of the operation itself does not lock the store.
+
+A WebAssembly exception does not go from a component to another one, or from the host to a component: it becomes a trap, which the code of the caller cannot catch.
 
 ## Pages
 
@@ -129,5 +135,6 @@ A trap of a component, or of the canonical ABI (an invalid string, a pointer out
 
 ## Limitations
 
+- A component whose types are too large is refused with a [WasmCompileException](cref:Meziantou.Framework.WasmEngine.WasmCompileException): a type has at most 100 levels of nested types and 1,000,000 types in total (a type used twice counts twice), and the instantiations of the nested components create at most 2,000,000 types. The constructors of the types, such as [ComponentTupleType](cref:Meziantou.Framework.WasmEngine.Components.ComponentTupleType), throw an `ArgumentException` for a larger type.
 - The value definitions and the start definitions (gated features of the component model) are not supported.
-- The asynchronous functions and the threads of the components run on threads of the operating system: they are not supported on the browser (WebAssembly), where they throw a `PlatformNotSupportedException`. The synchronous functions are supported everywhere.
+- The threads of the components, and the asynchronous functions whose code can block, run on threads of the operating system: they are not supported on the browser (WebAssembly), where they throw a `PlatformNotSupportedException` (see [Threads](04-Concurrency.md#threads)). The other functions are supported everywhere.

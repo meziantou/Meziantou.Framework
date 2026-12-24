@@ -1,4 +1,5 @@
 using Meziantou.Framework.WasmEngine.Components;
+using Meziantou.Framework.WasmEngine.Wasi.Internal;
 using static Meziantou.Framework.WasmEngine.Wasi.Components.WasiComponentValues;
 
 namespace Meziantou.Framework.WasmEngine.Wasi.Components;
@@ -22,7 +23,7 @@ internal sealed class WasiPreview3
     {
         _state = state;
         _descriptor = new("descriptor", resource => ((WasiFileDescriptor)resource.Representation!).Close());
-        Http = new WasiHttp(state.HttpClient, state.MaxHttpResponseBodySize);
+        Http = new WasiHttp(state.HttpClient, state.MaxHttpResponseBodySize, state.Limits);
     }
 
     /// <summary>The interfaces of wasi:http, whose resource types the calls of the handlers of the components use.</summary>
@@ -36,12 +37,12 @@ internal sealed class WasiPreview3
         DefineClocks(imports);
         DefineRandom(imports);
         DefineFilesystem(imports);
-        new WasiSockets(_state.Network).Define(imports, Name);
+        new WasiSockets(_state.Network, _state.Limits).Define(imports, Name);
         Http.Define(imports, Name);
     }
 
     /// <summary>Creates an asynchronous function of the host whose result is computed synchronously.</summary>
-    private static ComponentFunction Async(Func<ComponentValue[], ComponentValue?> function) => AsyncFunction((context, arguments) => ValueTask.FromResult(function(arguments)));
+    private static ComponentFunction Async(Func<ComponentValue[], ComponentValue?> function) => AsyncFunction((context, arguments, cancellationToken) => ValueTask.FromResult(function(arguments)));
 
     private static (ComponentValueType? StreamElement, ComponentValueType? FutureElement) GetStreamAndFutureTypes(ComponentFunctionType type)
     {
@@ -60,8 +61,12 @@ internal sealed class WasiPreview3
     // ------------------------------------------------------------------------------------------------------------
 
     /// <summary>Copies a .NET stream to a new <c>stream&lt;u8&gt;</c>: returns the readable end and the future of the result of the copy.</summary>
+    /// <param name="context">The call.</param>
+    /// <param name="open">Opens the stream, or returns null for an empty stream.</param>
+    /// <param name="getError">Converts an exception to an error of the interface.</param>
+    /// <param name="keepUnread">Whether the bytes that the component does not read go back to the stream, for its next reader.</param>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The background copy disposes the writer")]
-    private static ComponentValue ReadViaStream(ComponentCallContext context, Func<Stream?> open, Func<Exception, ComponentValue> getError)
+    private ComponentValue ReadViaStream(ComponentCallContext context, Func<Stream?> open, Func<Exception, ComponentValue> getError, bool keepUnread = false)
     {
         var (streamType, futureType) = GetStreamAndFutureTypes(context.Type);
         var writer = ComponentStreamWriter.Create(streamType, out var readable);
@@ -75,16 +80,12 @@ internal sealed class WasiPreview3
                 if (stream is not null)
                 {
                     // The copy ends when the component drops the stream: the data that follows stays in the .NET stream
-                    using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken, writer.ReaderDroppedToken);
-                    var buffer = new byte[BufferSize];
-                    while (!writer.IsReaderDropped)
-                    {
-                        var read = await stream.ReadAsync(buffer, cancellation.Token).ConfigureAwait(true);
-                        if (read == 0)
-                            break;
-
-                        await writer.WriteAsync(buffer.AsMemory(0, read), context.CancellationToken).ConfigureAwait(true);
-                    }
+                    using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(context.StoreDisposedToken, writer.ReaderDroppedToken);
+                    await _state.Limits.ReadBuffers.CopyAsync(
+                        buffer => stream.ReadAsync(buffer, cancellation.Token),
+                        writer,
+                        context.StoreDisposedToken,
+                        keepUnread ? bytes => WasiStandardInput.Unread(stream, bytes.Span) : null).ConfigureAwait(true);
                 }
 
                 status = ComponentValue.Ok();
@@ -166,7 +167,7 @@ internal sealed class WasiPreview3
 
         imports.Define(Name("wasi:cli/types"), new ComponentImports());
         imports.Define(Name("wasi:cli/stdin"), new ComponentImports()
-            .Define("read-via-stream", Function((context, arguments) => ReadViaStream(context, () => _state.StandardInput, StdioError))));
+            .Define("read-via-stream", Function((context, arguments) => ReadViaStream(context, () => _state.StandardInput, StdioError, keepUnread: true))));
         imports.Define(Name("wasi:cli/stdout"), new ComponentImports()
             .Define("write-via-stream", Function((context, arguments) => WriteViaStream(context, arguments[0], () => _state.StandardOutput, StdioError))));
         imports.Define(Name("wasi:cli/stderr"), new ComponentImports()
@@ -191,16 +192,16 @@ internal sealed class WasiPreview3
         imports.Define(Name("wasi:clocks/monotonic-clock"), new ComponentImports()
             .Define("now", Function((context, arguments) => ComponentValue.FromU64(_state.MonotonicNow())))
             .Define("get-resolution", Function((context, arguments) => ComponentValue.FromU64(_state.MonotonicResolution)))
-            .Define("wait-until", AsyncFunction(async (context, arguments) =>
+            .Define("wait-until", AsyncFunction(async (context, arguments, cancellationToken) =>
             {
-                await _state.DelayUntilAsync(arguments[0].AsU64(), context.CancellationToken).ConfigureAwait(true);
+                await _state.DelayUntilAsync(arguments[0].AsU64(), cancellationToken).ConfigureAwait(true);
                 return null;
             }))
-            .Define("wait-for", AsyncFunction(async (context, arguments) =>
+            .Define("wait-for", AsyncFunction(async (context, arguments, cancellationToken) =>
             {
                 var now = _state.MonotonicNow();
                 var duration = arguments[0].AsU64();
-                await _state.DelayUntilAsync(duration > ulong.MaxValue - now ? ulong.MaxValue : now + duration, context.CancellationToken).ConfigureAwait(true);
+                await _state.DelayUntilAsync(duration > ulong.MaxValue - now ? ulong.MaxValue : now + duration, cancellationToken).ConfigureAwait(true);
                 return null;
             })));
 
@@ -245,6 +246,11 @@ internal sealed class WasiPreview3
         try
         {
             return ComponentValue.Ok(operation());
+        }
+        catch (WasiSleep.InterruptedException ex)
+        {
+            ex.Interruption.Throw();
+            throw;
         }
         catch (Exception ex) when (WasiComponentFiles.IsError(ex))
         {
@@ -320,27 +326,6 @@ internal sealed class WasiPreview3
         return ComponentValue.FromRecord(ComponentValue.FromU64(lower), ComponentValue.FromU64(upper));
     }
 
-    private static ComponentValue Flags(WasiFileDescriptor descriptor)
-    {
-        var flags = new List<string>();
-        if (descriptor.CanRead)
-        {
-            flags.Add("read");
-        }
-
-        if (descriptor.CanWrite)
-        {
-            flags.Add("write");
-        }
-
-        if (descriptor.CanMutate)
-        {
-            flags.Add("mutate-directory");
-        }
-
-        return ComponentValue.FromFlags(flags);
-    }
-
     private static void Advise(WasiFileDescriptor descriptor)
     {
         if (descriptor.IsDirectory)
@@ -370,8 +355,11 @@ internal sealed class WasiPreview3
         if (!descriptor.CanWrite)
             throw new WasiException(WasiErrno.BadFileDescriptor);
 
-        return new WasiFileRangeStream(stream, (long)Math.Min(offset, long.MaxValue), append);
+        return new WasiFileRangeStream(stream, (long)Math.Min(offset, long.MaxValue), append, descriptor.IsSynchronized);
     }
+
+    /// <summary>The number of entries that a write to the stream of the entries of a directory has.</summary>
+    private const int DirectoryEntriesPerWrite = 256;
 
     /// <summary>Writes the entries of a directory to a new <c>stream&lt;directory-entry&gt;</c>.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The background copy disposes the writer")]
@@ -385,12 +373,32 @@ internal sealed class WasiPreview3
             ComponentValue status;
             try
             {
-                var entries = WasiComponentFiles.ReadDirectory(descriptor)
-                    .Where(entry => entry.Name is not "." and not "..")
-                    .Select(entry => ComponentValue.FromRecord(GetType(entry.Type), String(entry.Name)))
-                    .ToArray();
-                await writer.WriteAsync(entries, context.CancellationToken).ConfigureAwait(true);
+                // The entries are converted to values when the component reads them: their list uses less memory
+                using var listing = WasiComponentFiles.ListDirectory(descriptor);
+                var values = new List<ComponentValue>();
+                while (!writer.IsReaderDropped)
+                {
+                    values.Clear();
+                    while (values.Count < DirectoryEntriesPerWrite && listing.Next() is { } entry)
+                    {
+                        if (entry.Name is not ("." or ".."))
+                        {
+                            values.Add(ComponentValue.FromRecord(GetType(entry.Type), String(entry.Name)));
+                        }
+                    }
+
+                    if (values.Count == 0)
+                        break;
+
+                    await writer.WriteAsync(values.ToArray(), context.CancellationToken).ConfigureAwait(true);
+                }
+
                 status = ComponentValue.Ok();
+            }
+            catch (WasiSleep.InterruptedException ex)
+            {
+                ex.Interruption.Throw();
+                throw;
             }
             catch (Exception ex) when (WasiComponentFiles.IsError(ex))
             {
@@ -434,7 +442,7 @@ internal sealed class WasiPreview3
             .Define("[method]descriptor.advise", Async(arguments => Unit(() => Advise(D(arguments[0])))))
             .Define("[method]descriptor.sync-data", Async(arguments => Unit(() => WasiComponentFiles.Sync(D(arguments[0])))))
             .Define("[method]descriptor.sync", Async(arguments => Unit(() => WasiComponentFiles.Sync(D(arguments[0])))))
-            .Define("[method]descriptor.get-flags", Async(arguments => ComponentValue.Ok(Flags(D(arguments[0])))))
+            .Define("[method]descriptor.get-flags", Async(arguments => ComponentValue.Ok(ComponentValue.FromFlags(WasiComponentFiles.GetFlags(D(arguments[0]))))))
             .Define("[method]descriptor.get-type", Async(arguments => Result(() => GetType(WasiComponentFiles.Stat(D(arguments[0])).Type))))
             .Define("[method]descriptor.set-size", Async(arguments => Unit(() => WasiComponentFiles.SetSize(D(arguments[0]), arguments[1].AsU64()))))
             .Define("[method]descriptor.set-times", Async(arguments => Unit(() => WasiComponentFiles.SetTimes(D(arguments[0]), NewTimestamp(arguments[1]), NewTimestamp(arguments[2])))))
@@ -460,7 +468,8 @@ internal sealed class WasiPreview3
                     truncate: HasFlag(openFlags, "truncate"),
                     read: HasFlag(flags, "read"),
                     write: HasFlag(flags, "write"),
-                    mutate: HasFlag(flags, "mutate-directory"))));
+                    mutate: HasFlag(flags, "mutate-directory"),
+                    WasiComponentFiles.GetSyncFlags(flags.AsFlags()))));
             }))
             .Define("[method]descriptor.readlink-at", Async(arguments => Result(() => String(WasiComponentFiles.ReadlinkAt(D(arguments[0]), arguments[1].AsString())))))
             .Define("[method]descriptor.remove-directory-at", Async(arguments => Unit(() => WasiComponentFiles.RemoveDirectoryAt(D(arguments[0]), arguments[1].AsString()))))
@@ -481,8 +490,8 @@ internal sealed class WasiPreview3
 
         imports.Define(Name("wasi:filesystem/types"), types);
         imports.Define(Name("wasi:filesystem/preopens"), new ComponentImports()
-            .Define("get-directories", Function((context, arguments) => ComponentValue.FromList(_state.Preopens.Select(preopen => ComponentValue.FromTuple(
-                Resource(_descriptor, new WasiFileDescriptor(preopen.FileSystem, "", isDirectory: true, stream: null, canRead: true, canWrite: false, canMutate: !preopen.FileSystem.IsReadOnly)),
+            .Define("get-directories", Function((context, arguments) => ComponentValue.FromList(_state.OpenPreopens(context.Store, context.StoreDisposedToken).Select(preopen => ComponentValue.FromTuple(
+                Resource(_descriptor, preopen.Descriptor),
                 String(preopen.GuestPath)))))));
     }
 }

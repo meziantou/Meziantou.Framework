@@ -13,7 +13,9 @@ namespace Meziantou.Framework.WasmEngine.Wasi;
 /// <para>
 /// The imports are the interfaces of <c>wasi:cli</c>, <c>wasi:io</c>, <c>wasi:clocks</c>, <c>wasi:random</c> and
 /// <c>wasi:filesystem</c>, in version 0.2.12 and 0.3.2: a component that imports an older version of the same major
-/// version (0.2.x or 0.3.x) uses them too. The sockets and HTTP are not supported.
+/// version (0.2.x or 0.3.x) uses them too. The sockets (<c>wasi:sockets</c>, see <see cref="WasiOptions.Network"/>) and
+/// HTTP (<c>wasi:http</c>, see <see cref="WasiOptions.HttpClient"/> and <see cref="HandleHttpRequest"/>) are the interfaces
+/// of WASI 0.3 only.
 /// </para>
 /// <para>
 /// A context is the state of one program: use one context per instance, from the thread of the store. The asynchronous
@@ -99,8 +101,17 @@ public sealed class WasiComponentContext
     /// its body. The component sends its own requests with <see cref="WasiOptions.HttpClient"/>.
     /// </summary>
     /// <remarks>
-    /// The call runs on the current thread, as the thread of the store: handle the requests of a store one at a time. The
-    /// body of the response is read before the method returns. An error of the handler is a response with the status 500.
+    /// <para>
+    /// The call runs on the current thread, as the thread of the store: handle the requests of a store one at a time.
+    /// </para>
+    /// <para>
+    /// The body of the response is read before the method returns, so that a body that is not complete is never a successful
+    /// response. The method returns a response with the status 500 and without body when the handler returns an error, when
+    /// the component reports an error in the trailers of the body, when the server whose response the component forwards
+    /// closes the connection before the end of the body, when the body is larger than
+    /// <see cref="WasiOptions.MaxHttpResponseBodySize"/> or does not have the declared length, and when the component calls
+    /// <c>wasi:cli/exit</c>, whatever the exit code.
+    /// </para>
     /// </remarks>
     /// <param name="instance">The instance of the component, whose imports are the imports of this context.</param>
     /// <param name="request">The request: its URI is absolute, or its header Host gives the authority.</param>
@@ -108,6 +119,7 @@ public sealed class WasiComponentContext
     /// <returns>The response.</returns>
     /// <exception cref="InvalidOperationException">The component does not export <c>wasi:http/handler</c>.</exception>
     /// <exception cref="WasmTrapException">The component trapped.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is cancelled.</exception>
     /// <example>
     /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.WasmEngine.Wasi.Tests/WasiComponentContextTests.cs" ref:region="WasiHttp_Service" ref:dedent="true">
     /// using var runtime = new WasmRuntime();
@@ -130,7 +142,14 @@ public sealed class WasiComponentContext
         ArgumentNullException.ThrowIfNull(request);
         var export = FindExport(instance, "wasi:http/handler@", "0.3.") ?? throw new InvalidOperationException("The component does not export wasi:http/handler");
         var handle = instance.GetFunction(export + "#handle") ?? throw new InvalidOperationException("The export " + export + " has no function handle");
-        return instance.Run(() => _preview3.Http.HandleAsync(handle, request, cancellationToken));
+        try
+        {
+            return instance.Run(() => _preview3.Http.HandleAsync(handle, request, cancellationToken));
+        }
+        catch (WasiExitException)
+        {
+            return WasiHttp.InternalServerError();
+        }
     }
 
     private static string? FindRunExport(WasmComponentInstance instance, string versionPrefix) => FindExport(instance, "wasi:cli/run@", versionPrefix);

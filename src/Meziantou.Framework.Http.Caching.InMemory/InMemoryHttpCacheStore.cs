@@ -72,7 +72,7 @@ public sealed class InMemoryHttpCacheStore : IHttpCacheStore
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            snapshot.Entries[primaryKey] = entries.Select(static entry => entry.Clone()).ToList();
+            snapshot.Entries[primaryKey] = [.. entries.Select(static entry => entry.Clone())];
         }
 
         var directoryPath = Path.GetDirectoryName(filePath);
@@ -168,7 +168,10 @@ public sealed class InMemoryHttpCacheStore : IHttpCacheStore
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                _entries[primaryKey] = [.. entries.Select(static entry => entry.Clone())];
+                if (entries is not null)
+                {
+                    _entries[primaryKey] = [.. entries.OfType<HttpCachePersistenceEntry>().Select(static entry => entry.Clone())];
+                }
             }
 
             return;
@@ -184,7 +187,10 @@ public sealed class InMemoryHttpCacheStore : IHttpCacheStore
             // The file does not record the recency of the entries: they are used in the order of the file
             foreach (var (primaryKey, entries) in snapshot.Entries)
             {
-                foreach (var entry in entries)
+                if (entries is null)
+                    continue;
+
+                foreach (var entry in entries.OfType<HttpCachePersistenceEntry>())
                 {
                     SetEntryCore(primaryKey, entry.Clone(), _lru);
                 }

@@ -987,6 +987,67 @@ public sealed class WebAudioTests : IDisposable
         Assert.True(allocated < 50_000_000, $"{allocated} bytes");
     }
 
+    [Theory]
+    [InlineData("gain.connect(context.destination);")]
+    [InlineData("const target = context.createGain(); gain.connect(target.gain);")]
+    [InlineData("gain.channelCountMode = 'max'; gain.connect(context.destination); gain.channelCountMode = 'explicit';")]
+    [InlineData("gain.channelCount = 1; gain.connect(context.destination); gain.channelCount = 32;")]
+    [InlineData("const source = context.createBufferSource(); source.connect(context.destination); source.buffer = context.createBuffer(32, 1, 48000);")]
+    [InlineData("const source = context.createBufferSource(); source.buffer = context.createBuffer(32, 1, 48000); source.start();")]
+    [InlineData("gain.channelCount = 1; for (let i = 0; i < 20; i++) { const other = context.createGain(); other.channelCount = 8; other.channelCountMode = 'explicit'; gain.connect(other); }")]
+    public void Script_BuffersOfARunningContextAboveTheMemoryLimitOfTheScript_AreRefused(string script)
+    {
+        foreach (var createContext in (string[])["new AudioContext({ sampleRate: 48000, renderSizeHint: 288000 })", "new OfflineAudioContext({ numberOfChannels: 1, length: 2880000, sampleRate: 48000, renderSizeHint: 288000 }); context.suspend(0).then(steps); context.startRendering()"])
+        {
+            using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { MemoryLimit = 32 * 1024 * 1024 });
+            var errors = new List<string>();
+            var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = engine, TimeProvider = _clock, UnhandledScriptError = (_, error) => errors.Add(error.Message) });
+            var document = context.Navigate("https://example.com/", _ => $$"""
+                <script>
+                  function steps() {
+                    document.title = 'started';
+                    const gain = context.createGain();
+                    gain.channelCount = 32;
+                    gain.channelCountMode = 'explicit';
+                    {{script}}
+                    document.title = 'continued';
+                  }
+
+                  const context = {{createContext}};
+                  if (context instanceof AudioContext) setTimeout(steps, 100);
+                </script>
+                """);
+
+            // The context renders after the script is stopped, without the buffers that the script asked for
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 20; i++)
+            {
+                _contexts.EventLoop.RunUntilIdle();
+                _clock.Advance(TimeSpan.FromSeconds(1));
+            }
+
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.Equal("started", document.Title);
+            Assert.Single(errors);
+            Assert.True(allocated < 50_000_000, $"{createContext}: {allocated} bytes");
+        }
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void Script_ManyConnectionsWithALargeRenderQuantum_AreCountedInLinearTime()
+    {
+        var document = CpuTimeBudget.Run("Connecting the nodes", TimeSpan.FromSeconds(10), () => Load("""
+            <script>
+              const context = new OfflineAudioContext({ numberOfChannels: 1, length: 256, sampleRate: 8000, renderSizeHint: 129 });
+              const source = context.createConstantSource();
+              for (let i = 0; i < 50_000; i++) source.connect(context.createGain());
+              document.title = 'done';
+            </script>
+            """));
+
+        Assert.Equal("done", document.Title);
+    }
+
     [Fact]
     public void Script_TheTimersRunDuringALongRendering()
     {

@@ -60,10 +60,11 @@ public abstract class AudioScheduledSourceNode : AudioNode
     /// <summary>Marks the source as started at a time (for the overloads of start that take more arguments).</summary>
     private protected void MarkStarted(double when)
     {
+        Context.AddToRendering(this);
+        Context.EnsureCanAllocateRenderingBuffers(this);
         IsStarted = true;
         StartTime = when;
         OnStarted();
-        Context.AddToRendering(this);
         Context.OnGraphChanged();
         Context.OnSourceStarted();
     }

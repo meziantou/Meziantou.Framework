@@ -97,8 +97,7 @@ public abstract class AudioNode : EventTarget
         set
         {
             ValidateChannelCount(value);
-            _channelCount = value;
-            OnChannelPropertiesChanged();
+            SetChannels(value, _channelCountMode);
         }
     }
 
@@ -111,8 +110,7 @@ public abstract class AudioNode : EventTarget
         set
         {
             ValidateChannelCountMode(value);
-            _channelCountMode = value;
-            OnChannelPropertiesChanged();
+            SetChannels(_channelCount, value);
         }
     }
 
@@ -147,6 +145,23 @@ public abstract class AudioNode : EventTarget
     /// <summary>Validates a new channel interpretation. The default accepts every interpretation.</summary>
     private protected virtual void ValidateChannelInterpretation(ChannelInterpretation value)
     {
+    }
+
+    private void SetChannels(uint channelCount, ChannelCountMode channelCountMode)
+    {
+        var previous = (_channelCount, _channelCountMode);
+        (_channelCount, _channelCountMode) = (channelCount, channelCountMode);
+        try
+        {
+            Context.OnChannelsChanged(this);
+        }
+        catch
+        {
+            (_channelCount, _channelCountMode) = previous;
+            throw;
+        }
+
+        OnChannelPropertiesChanged();
     }
 
     private protected virtual void OnChannelPropertiesChanged()
@@ -196,6 +211,7 @@ public abstract class AudioNode : EventTarget
         {
             Context.AddToRendering(this);
             Context.AddToRendering(destinationNode);
+            Context.EnsureCanAllocateRenderingBuffers(this, destinationNode);
             var order = Context.GetNextConnectionIndex();
             connections.Add((destinationNode, (int)input, order));
             destinationNode._inputs[input].Connections.Add(new AudioConnection(this, (int)output, order));
@@ -227,6 +243,8 @@ public abstract class AudioNode : EventTarget
             {
                 Context.AddToRendering(owner);
             }
+
+            Context.EnsureCanAllocateRenderingBuffers(this, destinationParam.Owner);
 
             var order = Context.GetNextConnectionIndex();
             connections.Add((destinationParam, order));

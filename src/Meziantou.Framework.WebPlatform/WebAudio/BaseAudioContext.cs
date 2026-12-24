@@ -45,6 +45,11 @@ public abstract class BaseAudioContext : EventTarget
     // suspended ones. They are in the order of their creation, or sorted by the next update of the rendering order.
     private readonly List<AudioNode> _nodes = [];
     private bool _nodesNeedSort;
+
+    // The samples that the rendering of the nodes allocates when they have this number of channels, or null when they must be
+    // counted (see EnsureCanAllocateRenderingBuffers)
+    private long? _estimatedSamples;
+    private int _estimatedChannels;
     private long _nextNodeIndex;
     private long _nextConnectionIndex;
     private int _quantaUntilIdleNodesCheck = IdleNodesCheckInterval;
@@ -484,6 +489,11 @@ public abstract class BaseAudioContext : EventTarget
             current.IsInRendering = true;
             _nodesNeedSort |= _nodes.Count > 0 && _nodes[^1].CreationIndex > current.CreationIndex;
             _nodes.Add(current);
+            if (_estimatedSamples is { } samples)
+            {
+                _estimatedSamples = current.MaxIntrinsicOutputChannels > _estimatedChannels ? null : samples + current.EstimateRenderingSamples(_estimatedChannels);
+            }
+
             if (current.IsSuspended)
             {
                 _suspendedPannerCount -= current is PannerNode ? 1 : 0;
@@ -507,30 +517,65 @@ public abstract class BaseAudioContext : EventTarget
 
     /// <summary>
     /// Throws when the memory limit of the running script does not allow the rendering of the graph: the nodes allocate a part
-    /// of their buffers when they process their first render quantum, outside of the script.
+    /// of their buffers when they process their first render quantum, outside of the script. It is called before the steps of
+    /// the script that make the rendering use more buffers: the rendering must not allocate them when the script is stopped.
     /// </summary>
-    private protected void EnsureCanAllocateRenderingBuffers()
+    /// <param name="node">The node that the script connects or starts, which is already added to the rendering.</param>
+    /// <param name="otherNode">The other node of the connection.</param>
+    internal void EnsureCanAllocateRenderingBuffers(AudioNode? node = null, AudioNode? otherNode = null)
     {
         // The buffers of a render quantum of the default size are not larger than the other objects of a node
         if (RenderQuantumSizeInternal <= DefaultRenderQuantumSize)
             return;
 
-        var channels = 1;
-        foreach (var node in _nodes)
+        // The nodes added since the last estimate are already counted: a script that connects many nodes does not read all of
+        // them each time. The estimate does not decrease when nodes are disconnected: it is computed again before the script
+        // is stopped.
+        if (_estimatedSamples is { } estimatedSamples && Scripting.RunningScript.CanAllocate(estimatedSamples * sizeof(float)))
+            return;
+
+        RemoveUnusedNodes(node, otherNode);
+        _estimatedChannels = 1;
+        foreach (var current in _nodes)
         {
-            channels = Math.Max(channels, node.MaxIntrinsicOutputChannels);
+            _estimatedChannels = Math.Max(_estimatedChannels, current.MaxIntrinsicOutputChannels);
         }
 
         var samples = 0L;
-        foreach (var node in _nodes)
+        foreach (var current in _nodes)
         {
-            if (node.HasConnections || node.RequiresProcessing)
-            {
-                samples += node.EstimateRenderingSamples(channels);
-            }
+            samples += current.EstimateRenderingSamples(_estimatedChannels);
         }
 
+        _estimatedSamples = samples;
         EnsureCanAllocateSamples(samples);
+    }
+
+    /// <summary>
+    /// Checks the memory limit of the running script after the number of channels of a node changed (see
+    /// <see cref="EnsureCanAllocateRenderingBuffers"/>): the caller restores the number of channels when it throws.
+    /// </summary>
+    internal void OnChannelsChanged(AudioNode node)
+    {
+        if (!node.IsInRendering)
+            return;
+
+        if (node.MaxIntrinsicOutputChannels > _estimatedChannels)
+        {
+            _estimatedSamples = null;
+        }
+
+        EnsureCanAllocateRenderingBuffers(node);
+    }
+
+    /// <summary>Removes the nodes without connections, which output silence, except those that must run (e.g. a started source).</summary>
+    private void RemoveUnusedNodes(AudioNode? keptNode = null, AudioNode? otherKeptNode = null)
+    {
+        _nodes.RemoveAll(node =>
+        {
+            node.IsInRendering = node == Destination || node == keptNode || node == otherKeptNode || node.HasConnections || node.RequiresProcessing;
+            return !node.IsInRendering;
+        });
     }
 
     /// <summary>Called when a connection is added or removed, or when a node starts or stops requiring the rendering.</summary>
@@ -616,12 +661,7 @@ public abstract class BaseAudioContext : EventTarget
     {
         _graphChanged = false;
 
-        // The nodes without connections are skipped (they output silence), except those that must run (e.g. a started source)
-        _nodes.RemoveAll(node =>
-        {
-            node.IsInRendering = node == Destination || node.HasConnections || node.RequiresProcessing;
-            return !node.IsInRendering;
-        });
+        RemoveUnusedNodes();
         if (_nodesNeedSort)
         {
             _nodesNeedSort = false;

@@ -52,6 +52,7 @@ The web APIs have limits of their own, as in the browsers:
 - The output of a `DecompressionStream` counts toward [MemoryLimit](cref:Meziantou.Framework.WebPlatform.JavaScript.JavaScriptScriptEngineOptions.MemoryLimit) while it is produced: a small chunk that decompresses to gigabytes stops the script when it reaches the limit.
 - A browsing context group runs at most 512 dedicated and shared workers at the same time (the limit of Firefox for a site), each on its own thread. A worker created beyond it fails: an `error` event is fired at the `Worker` or `SharedWorker` object.
 - `decodeAudioData()` rejects with an `EncodingError` a file whose decoded samples take more than [BrowsingContextOptions.MaxDecodedAudioSize](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.MaxDecodedAudioSize) bytes: a compressed file of a few kilobytes can describe hours of audio. The default is about 2 GB, the size of the largest `AudioBuffer` channel: set a lower value for untrusted pages. The decoding runs in several tasks, outside of the time and memory limits of the scripts.
+- A page chooses the size of the render quantum of an audio context (`renderSizeHint`). The rendering runs outside of the scripts, but the memory limit of a script applies to the buffers of the graph: the script that connects a node, starts a source, or sets a number of channels is terminated when the rendering of the graph would need more memory than the script can still allocate.
 
 ## Filter the requests
 

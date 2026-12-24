@@ -103,6 +103,9 @@ public sealed class AudioWorkletNode : AudioNode
     private bool _callableProcess = true;
     private bool _activeSource = true;
 
+    // The processor is not constructed yet: the node stays in the nodes to render, whose buffers are counted
+    private bool _isConstructionPending = true;
+
     /// <summary>Creates a node of a processor registered in the audio worklet of the context.</summary>
     /// <exception cref="DomException">
     /// The processor is not registered (an <c>InvalidStateError</c>), the numbers of inputs and outputs are both 0 or an output
@@ -165,6 +168,9 @@ public sealed class AudioWorkletNode : AudioNode
         var hasProcessorOptions = options.ProcessorOptions is not null;
         var constructionOptions = options;
 
+        context.AddToRendering(this);
+        context.EnsureCanAllocateRenderingBuffers(this);
+
         // https://webaudio.github.io/web-audio-api/#instantiation-of-AudioWorkletProcessor: the processor is constructed by a task
         context.QueueMediaElementTask(() => ConstructProcessor(globalScope, constructionOptions, hasProcessorOptions, serializedProcessorOptions));
     }
@@ -217,7 +223,7 @@ public sealed class AudioWorkletNode : AudioNode
     private protected override IEnumerable<AudioParam> NodeParameters => _parameters;
 
     // The active source flag keeps the node processing without connected inputs
-    internal override bool RequiresProcessing => _processorObject is not null && _callableProcess && _activeSource;
+    internal override bool RequiresProcessing => _isConstructionPending || (_processorObject is not null && _callableProcess && _activeSource);
 
     private void OnProcessingRequirementChanged()
     {
@@ -230,6 +236,8 @@ public sealed class AudioWorkletNode : AudioNode
     /// <summary>Constructs the processor in the global scope of the worklet (https://webaudio.github.io/web-audio-api/#instantiation-of-AudioWorkletProcessor).</summary>
     private void ConstructProcessor(AudioWorkletGlobalScope globalScope, AudioWorkletNodeOptions options, bool hasProcessorOptions, object? serializedProcessorOptions)
     {
+        _isConstructionPending = false;
+        Context.OnGraphChanged();
         if (globalScope.IsTerminated || !globalScope.ProcessorConstructors.TryGetValue(_name, out var constructor))
             return;
 

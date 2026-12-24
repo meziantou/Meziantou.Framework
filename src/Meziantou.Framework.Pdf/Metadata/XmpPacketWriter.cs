@@ -126,8 +126,12 @@ internal static class XmpPacketWriter
         var schemaElements = new List<XElement>();
         if (existingPacket is not null && Parse(existingPacket) is { } existing)
         {
-            foreach (var existingDescription in existing.Descendants(Rdf + "Description").Where(element => element.Parent?.Name == Rdf + "RDF"))
+            foreach (var existingDescription in existing.Descendants(Rdf + "RDF").Elements(Rdf + "Description"))
             {
+                // The description of a packet nested in a property is kept with the property
+                if (existingDescription.Parent!.Ancestors(Rdf + "Description").Any())
+                    continue;
+
                 foreach (var attribute in existingDescription.AncestorsAndSelf().SelectMany(element => element.Attributes()).Where(attribute => attribute.IsNamespaceDeclaration))
                 {
                     if (attribute.Value is not (RdfNamespace or MetaNamespace))
@@ -344,7 +348,7 @@ internal static class XmpPacketWriter
         {
             using var stream = new MemoryStream(packet, writable: false);
             using var reader = XmlReader.Create(stream, settings);
-            return XDocument.Load(reader);
+            return DepthLimitedXmlReader.Load(reader, XmpIdentification.MaxDepth);
         }
         catch (XmlException)
         {

@@ -186,7 +186,7 @@ var result = form.SynchronizeXfaData();
 
 - Each field is matched with the field of the template that has its name, without the indexes of the names generated from a template: `form1[0].Page1[0].Name[0]` is the field `Name` of the subform `Page1` of `form1`. The indexes choose the data nodes of the repeated subforms.
 - The value is written to the data node of the binding of the template field: the names of its subforms (a subform without a name or without data binding adds none), or the path of names of a `dataRef` binding (`$.Contact.Email`, `$record.Phone`). A check box writes the on or off value of its items.
-- [PdfXfaSynchronizationResult](cref:Meziantou.Framework.Pdf.PdfXfaSynchronizationResult) lists the fields written and the fields skipped, with the reason: a field the template does not have, rich text, a list box with several choices, a field without data binding or with a global binding, a binding that is not a path of names, a name of the template that is not an XML name, a push button or a signature.
+- [PdfXfaSynchronizationResult](cref:Meziantou.Framework.Pdf.PdfXfaSynchronizationResult) lists the fields written and the fields skipped, with the reason: a field the template does not have, rich text, a list box with several choices, a field without data binding or with a global binding, a binding that is not a path of names or whose path has more than 256 parts, a name of the template that is not an XML name, a push button or a signature.
 - Only the data changes: the template, the scripts and the layout of the form are not changed.
 
 ### Remove the XFA form

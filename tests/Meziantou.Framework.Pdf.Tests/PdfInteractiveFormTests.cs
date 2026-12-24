@@ -1227,6 +1227,53 @@ public sealed class PdfInteractiveFormTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnXfaPacketWithDeeplyNestedElementsIsRejected(bool singleStream)
+    {
+        const int Depth = 100_000;
+        var document = PdfDocument.Open(CreateXfaForm(singleStream));
+        var datasets = "<xfa:datasets xmlns:xfa=\"http://www.xfa.org/schema/xfa-data/1.0/\"><xfa:data>" + string.Concat(Enumerable.Repeat("<a>", Depth)) + string.Concat(Enumerable.Repeat("</a>", Depth)) + "</xfa:data></xfa:datasets>";
+        var form = document.Catalog.Get<PdfDictionary>(PdfNames.AcroForm)!;
+        var stream = singleStream ? form.Get<PdfStream>(PdfName.Create("XFA"))! : (PdfStream)form.Get<PdfArray>(PdfName.Create("XFA"))!.GetResolved(5);
+        stream.SetData(Encoding.UTF8.GetBytes(singleStream ? "<xdp:xdp xmlns:xdp=\"http://ns.adobe.com/xdp/\">" + XfaTemplate + datasets + "</xdp:xdp>" : datasets));
+
+        var xfa = document.Form.Xfa!;
+        Assert.Throws<InvalidPdfContentException>(() => xfa.GetValue("b"));
+        Assert.Throws<InvalidPdfContentException>(() => xfa.SetValue("b", "value"));
+        Assert.Throws<InvalidPdfContentException>(xfa.LoadData);
+        Assert.Throws<InvalidPdfContentException>(() => xfa.FindPacket("datasets")!.Load());
+        Assert.Throws<InvalidPdfContentException>(document.Form.SynchronizeXfaData);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheLongestXfaPathIsReadBack(bool singleStream)
+    {
+        var path = string.Join('.', Enumerable.Repeat("a", 256));
+        var document = PdfDocument.Open(CreateXfaForm(singleStream));
+        document.Form.Xfa!.SetValue(path, "value");
+
+        Assert.Equal("value", PdfDocument.Open(document.ToByteArray()).Form.Xfa!.GetValue(path));
+    }
+
+    [Fact]
+    public void AnXfaFieldWhoseDataPathIsTooLongIsSkipped()
+    {
+        // Each subform is bound to a path of 200 parts below the one of its parent
+        var reference = string.Join('.', Enumerable.Repeat("a", 200));
+        var template = "<template xmlns=\"http://www.xfa.org/schema/xfa-template/3.3/\"><subform name=\"form1\"><bind match=\"dataRef\" ref=\"$." + reference + "\"/><subform name=\"Page1\"><bind match=\"dataRef\" ref=\"$." + reference + "\"/><field name=\"Name\"/></subform></subform></template>";
+        var document = PdfDocument.Open(CreateXfaForm(singleStream: true));
+        document.Form.Xfa!.FindPacket("template")!.Save(XDocument.Parse(template));
+
+        var result = document.Form.SynchronizeXfaData();
+
+        Assert.Empty(result.UpdatedFields);
+        Assert.Contains("more than 256 parts", result.SkippedFields.Single(field => field.Key.Contains("Name", StringComparison.Ordinal)).Value, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void Example_SynchronizeXfaData(bool singleStream)

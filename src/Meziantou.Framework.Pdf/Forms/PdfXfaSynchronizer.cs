@@ -77,7 +77,11 @@ internal static class PdfXfaSynchronizer
         if (field is PdfChoiceField { IsMultiSelect: true, IsComboBox: false })
             return "The field is a list box with several choices, which is not written to the data";
 
+        // The references of the subforms add up: the data would be nested deeper than the library reads
         var scope = templateField.Path!;
+        if (scope.Segments.Count > PdfXfaPath.MaxSegments)
+            return $"The data path of the XFA field has more than {PdfXfaPath.MaxSegments} parts";
+
         var path = PdfXfaPath.Create(scope.FromRecord, scope.Segments.Select(segment => segment.NamePart >= 0 && segment.NamePart < indexes.Count ? (segment.Name, indexes[segment.NamePart]) : (segment.Name, segment.Index)));
         var node = PdfXfaForm.Find(data, path, create: true, dataIndex, out var error);
         if (node is null)

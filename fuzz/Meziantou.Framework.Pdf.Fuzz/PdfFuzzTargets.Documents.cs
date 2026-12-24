@@ -768,6 +768,14 @@ public static partial class PdfFuzzTargets
             yield return ("electronic-invoice-" + name, document.ToByteArray(new PdfSaveOptions { CompressStreams = false }));
         }
 
+        // The packet compresses well: a small file holds enough levels to overflow the stack
+        var deep = CreateDocument();
+        deep.EmbeddedFiles.Add("factur-x.xml", CreateXml("urn:cen.eu:en16931:2017"), new PdfEmbeddedFileOptions { MimeType = "text/xml" });
+        var packet = new PdfStream(new PdfDictionary { [PdfNames.Type] = PdfNames.Metadata, [PdfNames.Subtype] = PdfName.Create("XML") });
+        packet.SetData(Encoding.UTF8.GetBytes("<x:xmpmeta xmlns:x='adobe:ns:meta/'><rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'><rdf:Description rdf:about='' xmlns:fx='urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#'>" + CreateNestedElements("fx:Version", 100_000) + "</rdf:Description></rdf:RDF></x:xmpmeta>"));
+        deep.Catalog[PdfNames.Metadata] = deep.Objects.Add(packet);
+        yield return ("electronic-invoice-deep-metadata", deep.ToByteArray());
+
         foreach (var seed in GetSeeds(".pdf"))
         {
             yield return seed;

@@ -3905,6 +3905,41 @@ public sealed class PdfDocumentTests
     }
 
     [Fact]
+    public void AnXmpPacketWithDeeplyNestedElementsIsReadAsAnInvalidPacket()
+    {
+        const int Depth = 100_000;
+        var packet = Encoding.UTF8.GetBytes("<x:xmpmeta xmlns:x='adobe:ns:meta/'><rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'><rdf:Description rdf:about='' xmlns:fx='urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#'>"
+            + string.Concat(Enumerable.Repeat("<fx:a>", Depth)) + string.Concat(Enumerable.Repeat("</fx:a>", Depth))
+            + "</rdf:Description></rdf:RDF></x:xmpmeta>");
+        PdfDocument Create()
+        {
+            var document = new PdfDocument();
+            document.Information.Title = "Title";
+            document.Pages.Add(PdfSize.A4);
+            document.EmbeddedFiles.Add("factur-x.xml", "<Invoice/>"u8, new PdfEmbeddedFileOptions { MimeType = "text/xml", Relationship = PdfAssociatedFileRelationship.Alternative });
+            document.SetXmpMetadata(packet);
+            return document;
+        }
+
+        // The file name identifies the invoice, as in a document without metadata
+        var invoice = Create().GetElectronicInvoice();
+        Assert.NotNull(invoice);
+        Assert.False(invoice.IsDeclaredInMetadata);
+
+        var updated = Create();
+        updated.UpdateXmpMetadata();
+        Assert.DoesNotContain("fx:a", Encoding.UTF8.GetString(updated.GetXmpMetadata()!), StringComparison.Ordinal);
+
+        var archived = Create();
+        archived.PdfAConformance = PdfAConformance.PdfA3B;
+        Assert.DoesNotContain("fx:a", Encoding.UTF8.GetString(PdfDocument.Open(archived.ToByteArray()).GetXmpMetadata()!), StringComparison.Ordinal);
+
+        var attached = Create();
+        attached.AttachElectronicInvoice("<Invoice/>"u8, PdfElectronicInvoiceProfile.Basic);
+        Assert.Equal(PdfElectronicInvoiceProfile.Basic, attached.GetElectronicInvoice()!.Profile);
+    }
+
+    [Fact]
     public void ElectronicInvoice_HandWrittenZugferd10()
     {
         // ZUGFeRD 1.0: the zf schema in the abbreviated form, a file in the name tree only, without /AF

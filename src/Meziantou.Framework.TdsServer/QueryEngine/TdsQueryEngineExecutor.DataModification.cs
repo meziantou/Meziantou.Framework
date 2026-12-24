@@ -305,12 +305,15 @@ internal sealed partial class TdsQueryEngineExecutor
             throw new TdsQueryEngineException($"The rows of the query root '{tableName}' are not of type '{writer.RowType.Name}'.");
         }
 
+        // As SQL Server, reading a column of the target requires the permission to read it: the condition and the new values
+        // reveal the values of the columns, for instance through the number of modified rows
+        var isReadAuthorized = false;
         var source = new QuerySource(
             query,
             query.ElementType,
             new Dictionary<string, AliasBinding>(StringComparer.OrdinalIgnoreCase)
             {
-                [table.Alias?.Value ?? tableName] = new AliasBinding(query.ElementType, expression => expression),
+                [table.Alias?.Value ?? tableName] = new AliasBinding(query.ElementType, AccessRow),
             });
         if (specification.WhereClause?.Expression is not null)
         {
@@ -324,6 +327,17 @@ internal sealed partial class TdsQueryEngineExecutor
         }
 
         return new UpdateDeleteTarget(tableName, writer, source, RenameQueryParameters(rowsQuery));
+
+        Expression AccessRow(Expression row)
+        {
+            if (!isReadAuthorized)
+            {
+                EnsureAuthorized(queryExecutionContext.QueryContext, TdsQueryEngineResourceKind.QueryRoot, queryRoot.Name);
+                isReadAuthorized = true;
+            }
+
+            return row;
+        }
     }
 
     private (TdsQueryRoot QueryRoot, TdsQueryRootWriter Writer) GetQueryRootWriter(string tableName, IReadOnlyDictionary<string, TdsQueryRoot> cteRoots, QueryExecutionContext queryExecutionContext, TdsQueryEngineResourceKind resourceKind, string statementName)
@@ -338,7 +352,7 @@ internal sealed partial class TdsQueryEngineExecutor
             throw new TdsQueryEngineException($"Unknown query root '{tableName}'.");
         }
 
-        EnsureAuthorized(queryExecutionContext.QueryContext, resourceKind, tableName);
+        EnsureAuthorized(queryExecutionContext.QueryContext, resourceKind, queryRoot.Name);
         return (queryRoot, queryRoot.Writer ?? throw CreateStatementNotSupportedError(tableName, statementName));
     }
 

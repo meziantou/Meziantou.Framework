@@ -65,6 +65,10 @@ public sealed class TdsQueryEngineOptions
     public IDictionary<string, TdsQueryScalarFunction> ScalarFunctions { get; }
 
     /// <summary>Gets or sets the authorization callback used for stored procedures and query roots.</summary>
+    /// <remarks>
+    /// The name of the resource is the one it was registered with, whatever the casing the client uses. An <c>UPDATE</c> or
+    /// <c>DELETE</c> statement that reads a column of its target also needs <see cref="TdsQueryEngineResourceKind.QueryRoot"/>.
+    /// </remarks>
     public TdsQueryEngineAuthorizationHandler IsAuthorized { get; set; } = DefaultIsAuthorized;
 
     /// <summary>Gets or sets the factory used to build permission-denied errors.</summary>

@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using System.Text.RegularExpressions;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.Tds;
 using Meziantou.Framework.Tds.Handler;
@@ -16,6 +17,9 @@ public static partial class TdsServerFuzzTargets
     private const ushort DoneCount = 0x0010;
 
     private const string InsertBulkPrefix = "insert bulk ";
+
+    /// <summary>The length of the longest text that is compared with the reference expressions, whose time is quadratic.</summary>
+    private const int MaxReferenceLength = 512;
 
     /// <summary>The columns of every destination table of the connection-level targets, some of which declare their size.</summary>
     private static readonly TdsColumn[] BulkLoadTableColumns =
@@ -341,6 +345,13 @@ public static partial class TdsServerFuzzTargets
             FuzzAssert.True(options.SequenceEqual(formattedOptions), $"The formatted statement {FuzzAssert.Format(formatted)} must have the same options");
         }
 
+        if (text.Length <= MaxReferenceLength)
+        {
+            // The scans are linear. These expressions, which are not, define what they find.
+            FuzzAssert.Equal(ObjectIdRegex().Match(text) is { Success: true } objectId ? objectId.Groups["name"].Value.Replace("''", "'", StringComparison.Ordinal) : null, TdsBulkCopyCommandParser.FindObjectIdArgument(text), "The argument of OBJECT_ID must be the one the reference finds");
+            FuzzAssert.Equal(FmtOnlySelectRegex().Match(text) is { Success: true } fmtOnly ? fmtOnly.Groups["name"].Value : null, TdsBulkCopyCommandParser.FindFmtOnlySelectTable(text), "The table of SET FMTONLY ON must be the one the reference finds");
+        }
+
         var isMetadataQuery = TdsBulkCopyCommandParser.TryParseMetadataQuery(text, out var metadataTableName, out var readsColumnAliases);
         FuzzAssert.Equal(isMetadataQuery, TdsBulkCopyCommandParser.TryParseMetadataQuery(text, out var metadataTableNameAgain, out var readsColumnAliasesAgain), "The metadata query must be recognized the same way every time");
         if (!isMetadataQuery)
@@ -372,6 +383,12 @@ public static partial class TdsServerFuzzTargets
             FuzzAssert.Equal(expectedReadsColumnAliases, readsColumnAliases, $"Whether the formatted query {FuzzAssert.Format(query)} reads the column aliases");
         }
     }
+
+    [GeneratedRegex(@"OBJECT_ID\('(?<name>(?:[^']|'')+)'\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: -1)]
+    private static partial Regex ObjectIdRegex();
+
+    [GeneratedRegex(@"SET FMTONLY ON\s+select \* from (?<name>.+?)\s+SET FMTONLY OFF", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture | RegexOptions.Singleline, matchTimeoutMilliseconds: -1)]
+    private static partial Regex FmtOnlySelectRegex();
 
     /// <summary>Checks a name of at most four parts, the last one not empty, each of which is in the text, quoted or not.</summary>
     private static void CheckTableName(string text, IReadOnlyList<string> tableName)
@@ -409,9 +426,13 @@ public static partial class TdsServerFuzzTargets
         private int _tableIndex;
         private int _loadIndex;
 
+        /// <summary>Any message between an insert bulk statement and its rows cancels the statement.</summary>
+        public void OnOtherMessage() => _pendingBulkLoad = null;
+
         /// <summary>Checks the response of a SQL batch that is a statement of a bulk copy.</summary>
         public void CheckSqlBatch(byte[] payload, byte[] response)
         {
+            _pendingBulkLoad = null;
             var commandText = TdsQueryRequestParser.Parse(new TdsPacket { Type = TdsPacketType.SqlBatch, Payload = payload }, ConnectionId, RemoteEndPoint, userContext: null).CommandText;
             if (commandText is null)
                 return;
@@ -443,7 +464,7 @@ public static partial class TdsServerFuzzTargets
             if (pendingBulkLoad is null || parsed is null)
             {
                 var decoded = TdsWire.ReadTabularResult(response, protocol: protocol);
-                FuzzAssert.True(decoded.Errors is [(4804, _)], pendingBulkLoad is null ? "A BULK LOAD message that does not follow insert bulk must be rejected" : "Bulk load data the parser rejects must be rejected");
+                FuzzAssert.True(decoded.Errors is [(4804, _)], pendingBulkLoad is null ? "A BULK LOAD message that does not directly follow insert bulk must be rejected" : "Bulk load data the parser rejects must be rejected");
                 return;
             }
 

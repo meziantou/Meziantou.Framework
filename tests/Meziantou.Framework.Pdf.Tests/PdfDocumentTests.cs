@@ -822,6 +822,39 @@ public sealed class PdfDocumentTests
         Assert.True(dark > 200, $"{dark} dark pixels");
     }
 
+    [Fact]
+    public void ConvertToPdfA_ReadsTheSoftMasks()
+    {
+        // The group of the soft mask shows a text in Helvetica, and has an interpolated inline image
+        const string Mask = "BT /F1 12 Tf 10 10 Td (Text) Tj ET BI /W 1 /H 1 /CS /G /BPC 8 /I true ID 0 EI";
+        var document = Create(Mask);
+
+        var errors = GetPdfAErrors(document, PdfAConformance.PdfA2B);
+        Assert.Contains("The font 'Helvetica' is not embedded", errors, StringComparison.Ordinal);
+        Assert.Contains("does not allow the interpolation of images", errors, StringComparison.Ordinal);
+        document.PdfAConformance = PdfAConformance.None;
+        var result = document.ConvertToPdfA(PdfAConformance.PdfA2B);
+
+        Assert.True(result.Succeeded, string.Join('\n', result.Violations));
+        Assert.Contains("Embedded a substitute of the standard font Helvetica (Liberation, with its widths)", result.Changes);
+        Assert.Contains("Turned off the interpolation of the images", result.Changes);
+        var read = PdfDocument.Open(document.ToByteArray());
+        var states = read.Pages[0].Resources!.Get<PdfDictionary>(PdfNames.ExtGState)!;
+        var group = states.Get<PdfDictionary>(PdfName.Create("GS"))!.Get<PdfDictionary>(PdfNames.SMask)!.Get<PdfStream>(PdfName.Create("G"))!;
+        var font = group.Dictionary.Get<PdfDictionary>(PdfNames.Resources)!.Get<PdfDictionary>(PdfNames.Font)!.Get<PdfDictionary>(PdfName.Create("F1"))!;
+        Assert.True(font.Get<PdfDictionary>(PdfNames.FontDescriptor)!.ContainsKey(PdfNames.FontFile2));
+
+        // DeviceCMYK in the mask needs a CMYK output intent
+        var violations = Create("0 0 0 1 k 0 0 100 100 re f").ConvertToPdfA(PdfAConformance.PdfA2B).Violations;
+        Assert.Contains("The document paints with DeviceCMYK: PDF/A needs a CMYK output intent (PdfAConversionOptions.OutputIntentProfile)", violations);
+        Assert.Contains(violations, violation => violation.Contains("page 1 uses DeviceCMYK", StringComparison.Ordinal));
+
+        static PdfDocument Create(string mask) => OpenForPdfA(
+            content: "/GS gs 0 0 100 100 re f",
+            resources: "<< /ExtGState << /GS << /SMask << /S /Luminosity /G 5 0 R >> >> >> >>",
+            objects: [HandWrittenPdf.Stream(mask, " /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Group << /S /Transparency /CS /DeviceGray >> /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> >> >>")]);
+    }
+
     [Theory]
     [InlineData(PdfAConformance.PdfA1B)]
     [InlineData(PdfAConformance.PdfA2B)]

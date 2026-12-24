@@ -821,7 +821,7 @@ internal static partial class ConformanceWriter
     /// Checks the use of the device color spaces (ISO 19005-1, 6.2.3.3; ISO 19005-2 and ISO 19005-4, 6.2.4.3):
     /// DeviceRGB needs an RGB output intent, DeviceCMYK a CMYK one, unless a <c>DefaultRGB</c> or <c>DefaultCMYK</c>
     /// color space replaces them; DeviceGray goes with any output intent. The content streams of the pages, forms,
-    /// patterns, Type 3 glyphs and annotation appearances are read for the operators that select a color space.
+    /// patterns, soft masks, Type 3 glyphs and annotation appearances are read for the operators that select a color space.
     /// </summary>
     internal static void CheckDeviceColorSpaces(PdfDocument document, int part, string outputColorSpace, List<string> errors)
     {
@@ -968,6 +968,13 @@ internal static partial class ConformanceWriter
                         break;
                     case "Do" when operands.Length == 1 && reader.TryGetName(operands[0], out var xobject):
                         UseXObject(resources?.Get<PdfDictionary>(PdfNames.XObject)?[xobject], scope, depth);
+                        break;
+                    case "gs" when operands.Length == 1 && reader.TryGetName(operands[0], out var state):
+                        if (GetSoftMaskGroup(resources?.Get<PdfDictionary>(PdfNames.ExtGState)?[state]) is { } mask)
+                        {
+                            UseForm(mask, scope, where: null, depth);
+                        }
+
                         break;
                     case "BI" when operands.Length > 0 && operands[0].Object is PdfDictionary image:
                         if (image.GetResolved(PdfNames.ImageMask) is not PdfBoolean { Value: true } && image.GetResolved(InlineImageMaskName) is not PdfBoolean { Value: true })

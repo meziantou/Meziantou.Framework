@@ -25,6 +25,7 @@ internal static partial class ConformanceWriter
     private static readonly PdfName CaName = PdfName.Create("ca");
     private static readonly PdfName StrokeAlphaName = PdfName.Create("CA");
     private static readonly PdfName BMName = PdfName.Create("BM");
+    private static readonly PdfName SoftMaskGroupName = PdfName.Create("G");
     private static readonly PdfName TRName = PdfName.Create("TR");
     private static readonly PdfName TR2Name = PdfName.Create("TR2");
 
@@ -868,8 +869,11 @@ internal static partial class ConformanceWriter
         return result;
     }
 
-    /// <summary>Runs an action on each resource dictionary of the pages, forms, patterns, Type 3 fonts and annotation appearances, once.</summary>
-    internal static void ForEachResources(PdfDocument document, Action<PdfDictionary> action)
+    /// <summary>Runs an action on each resource dictionary of the pages, forms, patterns, soft masks, Type 3 fonts and annotation appearances, once.</summary>
+    /// <param name="document">The document.</param>
+    /// <param name="action">The action.</param>
+    /// <param name="includeSoftMasks">Whether the groups of the soft masks of the graphics states are visited.</param>
+    internal static void ForEachResources(PdfDocument document, Action<PdfDictionary> action, bool includeSoftMasks = true)
     {
         var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
         void VisitResources(PdfDictionary? resources, int depth)
@@ -906,6 +910,14 @@ internal static partial class ConformanceWriter
                     }
                 }
             }
+
+            if (includeSoftMasks && resources.GetResolved(PdfNames.ExtGState) is PdfDictionary states)
+            {
+                foreach (var (_, value) in states)
+                {
+                    VisitResources(GetSoftMaskGroup(value)?.Dictionary.GetResolved(PdfNames.Resources) as PdfDictionary, depth + 1);
+                }
+            }
         }
 
         foreach (var page in document.Pages)
@@ -921,6 +933,10 @@ internal static partial class ConformanceWriter
             }
         }
     }
+
+    /// <summary>Gets the form of the soft mask of a graphics state (11.6.5.2), or <see langword="null"/> when it has none.</summary>
+    private static PdfStream? GetSoftMaskGroup(PdfObject? graphicsState)
+        => ((Resolve(graphicsState) as PdfDictionary)?.GetResolved(PdfNames.SMask) as PdfDictionary)?.GetResolved(SoftMaskGroupName) as PdfStream;
 
     /// <summary>Gets the appearance streams of an annotation (12.5.5): the normal, rollover and down appearances, and their states.</summary>
     private static List<PdfStream> GetAppearanceStreams(PdfAnnotation annotation)

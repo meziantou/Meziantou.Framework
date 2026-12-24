@@ -870,8 +870,10 @@ internal static partial class ConformanceWriter
         static bool IsLzw(PdfObject filter) => filter is PdfName { Value: "LZW" or "LZWDecode" };
     }
 
-    /// <summary>Gets the content streams other than those of the pages: of the forms and tiling patterns of their resources, of the glyphs of the Type 3 fonts, and of the annotation appearances.</summary>
-    internal static List<PdfStream> GetContentStreams(PdfDocument document)
+    /// <summary>Gets the content streams other than those of the pages: of the forms and tiling patterns of their resources, of the groups of the soft masks, of the glyphs of the Type 3 fonts, and of the annotation appearances.</summary>
+    /// <param name="document">The document.</param>
+    /// <param name="includeSoftMasks">Whether the groups of the soft masks, and the content they use, are returned.</param>
+    internal static List<PdfStream> GetContentStreams(PdfDocument document, bool includeSoftMasks = true)
     {
         var result = new List<PdfStream>();
         var visited = new HashSet<PdfStream>(ReferenceEqualityComparer.Instance);
@@ -923,7 +925,15 @@ internal static partial class ConformanceWriter
                     }
                 }
             }
-        });
+
+            if (includeSoftMasks && resources.GetResolved(PdfNames.ExtGState) is PdfDictionary states)
+            {
+                foreach (var (_, value) in states)
+                {
+                    Add(GetSoftMaskGroup(value));
+                }
+            }
+        }, includeSoftMasks);
 
         return result;
     }

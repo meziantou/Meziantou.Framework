@@ -58,6 +58,7 @@ on:
           - html-to-markdown
           - http-caching
           - http
+          - http-archive
           - human-readable-serializer
           - iconify
           - imaging

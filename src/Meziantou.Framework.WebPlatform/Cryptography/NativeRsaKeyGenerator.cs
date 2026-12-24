@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using System.Security.Cryptography;
 
 namespace Meziantou.Framework.WebPlatform.Cryptography;
@@ -16,16 +17,17 @@ internal sealed class NativeRsaKeyGenerator
 
     private readonly SemaphoreSlim _slots = new(MaxConcurrentGenerations);
 
-    /// <summary>Gets or sets the function that generates a key pair from the length of its modulus (replaced by the tests).</summary>
-    internal Func<int, RSAParameters> GenerateKey { get; set; } = GenerateWithBaseClassLibrary;
+    /// <summary>Gets or sets the function that generates a key pair from the length of its modulus, or null for the base class library (replaced by the tests).</summary>
+    internal Func<int, RSAParameters>? GenerateKey { get; set; }
 
     /// <summary>Generates a key pair with the public exponent 65537. The token only stops the wait for the other generations.</summary>
+    [UnsupportedOSPlatform("browser")]
     public RSAParameters Generate(int modulusLength, CancellationToken cancellationToken)
     {
         _slots.Wait(cancellationToken);
         try
         {
-            return GenerateKey(modulusLength);
+            return GenerateKey is { } generateKey ? generateKey(modulusLength) : GenerateWithBaseClassLibrary(modulusLength);
         }
         finally
         {
@@ -33,6 +35,7 @@ internal sealed class NativeRsaKeyGenerator
         }
     }
 
+    [UnsupportedOSPlatform("browser")]
     private static RSAParameters GenerateWithBaseClassLibrary(int modulusLength)
     {
         using var rsa = RSA.Create();

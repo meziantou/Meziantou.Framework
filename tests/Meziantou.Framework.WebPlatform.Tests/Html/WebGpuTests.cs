@@ -1473,7 +1473,7 @@ public sealed class WebGpuTests : IDisposable
             document.title = [info.reason, await lost].join().slice(0, 100);
             """, options => options with { WebGpuBackend = new WebGpu.SoftwareWebGpuBackend { ShaderStepBudget = 100_000 } });
 
-        Assert.StartsWith("unknown,AbortError", result);
+        Assert.StartsWith("unknown,AbortError", result, StringComparison.Ordinal);
     }
 
     [Theory]

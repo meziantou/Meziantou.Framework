@@ -1,5 +1,6 @@
 using System.Formats.Asn1;
 using System.Numerics;
+using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using Meziantou.Framework.WebPlatform.Infra;
 
@@ -134,6 +135,7 @@ internal sealed class RsaKey
         }
     }
 
+    [UnsupportedOSPlatform("browser")]
     private static bool IsLegalKeySize(int modulusLength)
     {
         using var rsa = RSA.Create();

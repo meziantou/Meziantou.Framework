@@ -252,7 +252,7 @@ internal static class ParquetMetadata
 
     private static RowGroup ReadRowGroup(ref ThriftCompactReader reader)
     {
-        var columns = new List<ColumnMetadata?>();
+        var columns = new List<ColumnChunk>();
         var numRows = 0L;
         reader.BeginStruct();
         short id = 0;
@@ -283,11 +283,11 @@ internal static class ParquetMetadata
         return new RowGroup([.. columns], numRows);
     }
 
-    // The metadata of a column chunk; a chunk in another file (file_path) is not supported
-    private static ColumnMetadata? ReadColumnChunk(ref ThriftCompactReader reader)
+    private static ColumnChunk ReadColumnChunk(ref ThriftCompactReader reader)
     {
         ColumnMetadata? metadata = null;
         var isExternal = false;
+        var isEncrypted = false;
         reader.BeginStruct();
         short id = 0;
         while (reader.ReadFieldHeader(ref id, out var type))
@@ -300,6 +300,11 @@ internal static class ParquetMetadata
                 case 3:
                     metadata = ReadColumnMetadata(ref reader);
                     break;
+                case 8 or 9:
+                    // crypto_metadata, and encrypted_column_metadata for a column that has its own key
+                    isEncrypted = true;
+                    reader.Skip(type);
+                    break;
                 default:
                     reader.Skip(type);
                     break;
@@ -307,7 +312,7 @@ internal static class ParquetMetadata
         }
 
         reader.EndStruct();
-        return isExternal ? null : metadata;
+        return new ColumnChunk(metadata, isExternal, isEncrypted);
     }
 
     private static ColumnMetadata ReadColumnMetadata(ref ThriftCompactReader reader)
@@ -466,7 +471,10 @@ internal static class ParquetMetadata
     internal sealed record FileMetadata(SchemaElement[] Schema, long NumRows, RowGroup[] RowGroups, Dictionary<string, string> KeyValues);
 
     /// <summary>A row group: the metadata of its column chunks, in the order of the leaf columns of the schema, and its number of rows.</summary>
-    internal sealed record RowGroup(ColumnMetadata?[] Columns, long NumRows);
+    internal sealed record RowGroup(ColumnChunk[] Columns, long NumRows);
+
+    /// <summary>A column chunk: its metadata, whether it is in another file, and whether it is encrypted.</summary>
+    internal sealed record ColumnChunk(ColumnMetadata? Metadata, bool IsExternal, bool IsEncrypted);
 
     internal sealed class SchemaElement
     {

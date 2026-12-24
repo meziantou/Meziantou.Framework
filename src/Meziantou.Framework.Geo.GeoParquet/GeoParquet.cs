@@ -24,12 +24,15 @@ namespace Meziantou.Framework.Geo;
 /// <para>
 /// The Parquet files are read without dependency: the pages of versions 1 and 2, with the PLAIN, dictionary, RLE, delta and
 /// BYTE_STREAM_SPLIT encodings, uncompressed or compressed with Snappy, GZIP, Brotli, LZ4 or Zstandard. LZO, encrypted
-/// files and column chunks stored in other files throw a <see cref="NotSupportedException"/>.
+/// files and columns, column chunks stored in other files and column chunks larger than <see cref="Array.MaxLength"/>
+/// bytes (about 2 GB) throw a <see cref="NotSupportedException"/>. So do the row groups whose columns need, at the same time,
+/// decompressed pages of more than 64 times the size of the file (1 GB for a small file).
 /// </para>
 /// <para>
-/// The file is read one row group at a time: the memory holds the columns of a row group, not the whole file. With
+/// The file is read one row group at a time: the memory holds the columns of a row group as they are in the file, and the
+/// dictionary and one decompressed page of each column, not the whole file. The values are decoded as the features are returned. With
 /// <see cref="GeoParquetReaderOptions.Bounds"/>, the row groups whose bbox covering statistics are outside of the box
-/// are skipped.
+/// are skipped, and the properties of a row group are read only when one of its geometries is in the box.
 /// </para>
 /// </remarks>
 public static class GeoParquet
@@ -39,9 +42,14 @@ public static class GeoParquet
     /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
     /// <param name="cancellationToken">The token to cancel the reading.</param>
     /// <returns>The features, in the order of the file, in a collection named after the file, without its extension.</returns>
+    /// <remarks>
+    /// A small file can declare a very large number of rows, or share a long value between many rows. To read a file that is
+    /// not trusted, use <see cref="ReadFeaturesAsync(string, GeoParquetReaderOptions?, CancellationToken)"/>, and stop after
+    /// as many features as the application accepts.
+    /// </remarks>
     /// <exception cref="ArgumentException">The file has no geometry column named <see cref="GeoParquetReaderOptions.GeometryColumn"/>.</exception>
     /// <exception cref="FormatException">The file is not a valid GeoParquet file, its geometry column is not encoded as WKB, or a geometry is not valid.</exception>
-    /// <exception cref="NotSupportedException">The file uses a feature that is not supported: LZO, encryption, or column chunks in other files.</exception>
+    /// <exception cref="NotSupportedException">The file uses a feature that is not supported: LZO, encryption, or column chunks that are in other files or larger than <see cref="Array.MaxLength"/> bytes.</exception>
     public static async Task<GeoFeatureCollection> ReadAsync(string path, GeoParquetReaderOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
@@ -59,9 +67,14 @@ public static class GeoParquet
     /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
     /// <param name="cancellationToken">The token to cancel the reading.</param>
     /// <returns>The features, in the order of the data.</returns>
+    /// <remarks>
+    /// Small data can declare a very large number of rows, or share a long value between many rows. To read data that is not
+    /// trusted, use <see cref="ReadFeaturesAsync(Stream, GeoParquetReaderOptions?, CancellationToken)"/>, and stop after as
+    /// many features as the application accepts.
+    /// </remarks>
     /// <exception cref="ArgumentException">The data has no geometry column named <see cref="GeoParquetReaderOptions.GeometryColumn"/>.</exception>
     /// <exception cref="FormatException">The data is not valid GeoParquet, its geometry column is not encoded as WKB, or a geometry is not valid.</exception>
-    /// <exception cref="NotSupportedException">The stream cannot seek, or the file uses a feature that is not supported: LZO, encryption, or column chunks in other files.</exception>
+    /// <exception cref="NotSupportedException">The stream cannot seek, or the file uses a feature that is not supported: LZO, encryption, or column chunks that are in other files or larger than <see cref="Array.MaxLength"/> bytes.</exception>
     public static async Task<GeoFeatureCollection> ReadAsync(Stream stream, GeoParquetReaderOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
@@ -84,7 +97,7 @@ public static class GeoParquet
     /// <returns>The features, in the order of the file. The file is opened when the enumeration starts, and closed when it ends.</returns>
     /// <exception cref="ArgumentException">The file has no geometry column named <see cref="GeoParquetReaderOptions.GeometryColumn"/>.</exception>
     /// <exception cref="FormatException">The file is not a valid GeoParquet file, its geometry column is not encoded as WKB, or a geometry is not valid. The features read before the error are returned first.</exception>
-    /// <exception cref="NotSupportedException">The file uses a feature that is not supported: LZO, encryption, or column chunks in other files.</exception>
+    /// <exception cref="NotSupportedException">The file uses a feature that is not supported: LZO, encryption, or column chunks that are in other files or larger than <see cref="Array.MaxLength"/> bytes.</exception>
     public static IAsyncEnumerable<GeoFeature> ReadFeaturesAsync(string path, GeoParquetReaderOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
@@ -101,7 +114,7 @@ public static class GeoParquet
     /// <returns>The features, in the order of the data.</returns>
     /// <exception cref="ArgumentException">The data has no geometry column named <see cref="GeoParquetReaderOptions.GeometryColumn"/>.</exception>
     /// <exception cref="FormatException">The data is not valid GeoParquet, its geometry column is not encoded as WKB, or a geometry is not valid. The features read before the error are returned first.</exception>
-    /// <exception cref="NotSupportedException">The stream cannot seek, or the file uses a feature that is not supported: LZO, encryption, or column chunks in other files.</exception>
+    /// <exception cref="NotSupportedException">The stream cannot seek, or the file uses a feature that is not supported: LZO, encryption, or column chunks that are in other files or larger than <see cref="Array.MaxLength"/> bytes.</exception>
     public static IAsyncEnumerable<GeoFeature> ReadFeaturesAsync(Stream stream, GeoParquetReaderOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);

@@ -1822,6 +1822,34 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     }
 
     [Theory]
+    [InlineData("<script defer src=1.js></script><script defer src=2.js></script><script type=module src=3.js></script>")]
+    [InlineData("<script src=1.js></script><script src=2.js></script><script src=3.js></script>")]
+    public async Task CanceledParser_StopsBeforeTheNextExternalScript(string markup)
+    {
+        using var source = new CancellationTokenSource();
+        var log = new List<string>();
+        using var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            TimeProvider = _clock,
+            DocumentLoader = new DelegateDocumentLoader((url, _) => ValueTask.FromResult<DocumentResource?>(new DocumentResource($"throw '{url[^4]}'") { Headers = [new("Content-Type", "text/javascript")] })),
+            UnhandledScriptError = (_, error) =>
+            {
+                log.Add(error.Message);
+                source.Cancel();
+            },
+        });
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => context.NavigateAsync("https://example.com/", _ => markup, source.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => context.EventLoop.RunUntilIdleAsync(source.Token));
+        Assert.Single(log);
+        Assert.NotEqual(DocumentReadyState.Complete, context.Window.Document.ReadyState);
+
+        await context.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(["1", "2", "3"], log.Select(message => message[^1..]));
+        Assert.Equal(DocumentReadyState.Complete, context.Window.Document.ReadyState);
+    }
+
+    [Theory]
     // The whole document, its first chunk, its last chunk, and a chunk that ends with the end tag of the script
     [InlineData("text/html", "<body><script>run(1)</script><script>run(2)</script><p>run('text')</p><script>run(3)</script>")]
     [InlineData("text/html", "<body><script>run(1)</script><script>run(2)</script><p>run('t|ext')</p><script>run(3)</script>")]

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Rendering;
@@ -1404,6 +1405,25 @@ public sealed class PagedMediaTests : IDisposable
             Assert.Equal((2 * (itemLines + nextLines)) - 1, pages.Sum(page => CountWords(page.Content)));
             Assert.Equal([(1, new PhysicalRect(0, after, 300, 10))], GetPageRects(pages, document.GetElementById("after")!));
         }
+    }
+
+    [Theory]
+    // A block that does not fit in the last columns of the box overflows them beside the lines before it, as on the screen
+    [InlineData("columns: 2; height: 100px", "XXXX<div class=whole>#6</div>", 1, 600)]
+    // An item taller than the columns of the next page starts in the first one after the previous item
+    [InlineData("columns: 3; height: 300px", "<div style='display: flex; flex-direction: column'><div>#27</div><div class=whole>#8</div></div>", 2, 500)]
+    [InlineData("columns: 2; max-height: 240px", "<div style='display: flex; flex-direction: column'><div class=whole>#19</div><div class=whole>#6</div></div>", 3, 900)]
+    public void Pages_UnbreakableContentInTheLastColumnsOfADefiniteHeight_StaysNearThePage(string columns, string content, int pageCount, int maxRight)
+    {
+        content = Regex.Replace(content, "#([0-9]+)", match => string.Join("<br>", Enumerable.Repeat("XXXX", int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture))), RegexOptions.None, TimeSpan.FromSeconds(10));
+        var document = Parse($$"""
+            <style>@page { size: 300px 179px; margin: 0 } .columns { column-gap: 0; line-height: 20px; {{columns}} } .whole { break-inside: avoid }</style>
+            <div style="line-height: 20px">XXXX</div><div class=columns>{{content}}</div>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(pageCount, pages.Count);
+        Assert.True(pages.SelectMany(page => GetLineRects(page.Content)).Max(rect => rect.X + rect.Width) <= maxRight);
     }
 
     [Theory]

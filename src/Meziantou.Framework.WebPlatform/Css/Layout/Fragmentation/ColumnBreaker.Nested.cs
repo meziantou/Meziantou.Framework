@@ -380,8 +380,9 @@ internal static partial class ColumnBreaker
 
                     // As in Blink, a column that would break where a rule is violated (or overflow) is moved to the next outer
                     // fragmentainer, where it may have more space: the row ends before it, unless a break that is as bad was already
-                    // taken (in the columns before it, or instead of a break before the row)
-                    if (!isEmpty && !isAtStart)
+                    // taken (in the columns before it, or instead of a break before the row). The columns of a container that ends in
+                    // this outer fragmentainer are not moved: the container has no other row, they overflow it in the inline direction
+                    if (!isEmpty && !isAtStart && !overflows)
                     {
                         maxColumns = CountColumnsWithoutViolation(position, _columns.DisplayOffset, end, columnBlockSize, maxColumns, _hasContentInFragmentainer ? BreakAppeal.Perfect : _item.BreakBeforeAppeal, resumes);
                     }
@@ -401,7 +402,10 @@ internal static partial class ColumnBreaker
                 {
                     var lastStart = _columns.Position;
                     var lastDisplayOffset = _columns.DisplayOffset;
-                    _columns.StartBreakAppeal = columns == 0 ? null : rowAppeal;
+
+                    // (nor is an item pushed alone from the start of a column of a container that ends in this outer fragmentainer: the
+                    // next columns are not taller)
+                    _columns.StartBreakAppeal = columns == 0 || overflows ? null : rowAppeal;
 
                     // (as the last fragmentainer of FindBreaks, the last column of the container has the rest of the content of the
                     // row: a guard against degenerate inputs, e.g. rows of 1px for a tall content)

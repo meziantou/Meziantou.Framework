@@ -961,6 +961,17 @@ public sealed class CssomTests
         Assert.Equal(serialized, CreateElement(serialized).Style.CssText);
     }
 
+    [Theory]
+    [InlineData("--/**/>")]
+    [InlineData("-/**/->")]
+    [InlineData("-->")]
+    [InlineData("a-->")]
+    [InlineData("-- >")]
+    public void Serialization_KeepsTheTokensOfACommentEnd(string value)
+    {
+        Assert.Equal($"link-parameters: param(--a: {value});", CreateElement($"link-parameters: param(--a: {value})").Style.CssText);
+    }
+
     [Fact]
     public void Hue_MathFunctionWithPercentage_IsInvalid()
     {

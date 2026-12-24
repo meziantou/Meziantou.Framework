@@ -581,6 +581,13 @@ internal static partial class CssSerializer
                 builder.Insert(start, "/**/");
             }
 
+            else if (!pendingSpace && adjacent && start == componentEnd && i > 0 && values[i - 1] is CssPreservedToken { Type: CssTokenType.Ident, Value: "--" }
+                && value is CssPreservedToken end && end.IsDelim('>'))
+            {
+                // "--/**/>" is not the token "-->"
+                builder.Insert(start, "/**/");
+            }
+
             pendingSpace = false;
             componentEnd = builder.Length;
         }

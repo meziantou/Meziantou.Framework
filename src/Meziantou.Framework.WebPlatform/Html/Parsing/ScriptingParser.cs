@@ -181,6 +181,9 @@ internal abstract class ScriptingParser
                             return;
                         }
 
+                        if (IsRunCanceled())
+                            return;
+
                         _parsingBlockingScript = null;
                         if (IsAborted())
                             return;
@@ -246,6 +249,9 @@ internal abstract class ScriptingParser
                         return;
                     }
 
+                    if (IsRunCanceled())
+                        return;
+
                     script.Execute();
 
                     // The script may have changed the list (e.g. document.open() aborts the parser)
@@ -261,6 +267,27 @@ internal abstract class ScriptingParser
         {
             _running = false;
         }
+    }
+
+    /// <summary>
+    /// Whether the host canceled the call that runs the parser: the next script must not run now (as the scripts between the tags,
+    /// see <see cref="IsInterrupted"/>). The parser resumes in the next call of the host.
+    /// </summary>
+    private bool IsRunCanceled()
+    {
+        if (Document.BrowsingContext?.EventLoop is not { IsRunCanceled: true, IsScriptRunning: false } eventLoop)
+            return false;
+
+        HasPaused = true;
+        eventLoop.QueueTask(() =>
+        {
+            if (!IsFinished && !IsAborted())
+            {
+                using var activityScope = Document.EnterNavigationActivity();
+                Continue();
+            }
+        });
+        return true;
     }
 
     /// <summary>Resumes the parser, unless the input that arrived meanwhile did, or the parser was aborted.</summary>

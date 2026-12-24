@@ -7,6 +7,7 @@ using Meziantou.Extensions.Logging.InMemory;
 using Meziantou.Extensions.Logging.Xunit.v3;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing.Patterns;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -361,6 +362,152 @@ public sealed class MockTests(ITestOutputHelper testOutputHelper)
         await ExpectString(mock, "http://dummy.com:3333/", "b");
     }
 
+    [Theory]
+    [InlineData("https://e.com/caf\u00E9")]
+    [InlineData("https://e.com/caf%C3%A9")]
+    [InlineData("https://e.com/a b")]
+    [InlineData("https://e.com/a%20b")]
+    [InlineData("https://e.com/a%2Fb")]
+    [InlineData("https://e.com/100%25")]
+    [InlineData("https://e.com/%7Bid%7D")]
+    [InlineData("https://e.com/a/../b")]
+    [InlineData("https://e.com/\uE000")]
+    [InlineData("https://e.com")]
+    [InlineData("https://e.com?a=b c")]
+    [InlineData("https://caf\u00E9.com/a")]
+    [InlineData("https://user@e.com/a")]
+    [InlineData("https://e.com/a\\b")]
+    [InlineData(" https://e.com/a ")]
+    [InlineData("http://[::1]/a")]
+    [InlineData("http://[::1]:5000/a")]
+    [InlineData("http://[0:0:0:0:0:0:0:1]:5000/a?b=c")]
+    public async Task MapGet_AbsoluteUrl_MatchesTheSameUrl(string url)
+    {
+        await using var mock = new HttpClientMock(XUnitLogger.CreateLogger(testOutputHelper));
+        mock.MapGet(url, () => "matched");
+
+        await ExpectString(mock, url, "matched");
+    }
+
+    [Theory]
+    [InlineData("https://e.com/a%2Fb", "https://e.com/a/b")]
+    [InlineData("https://e.com/%7Bid%7D", "https://e.com/id")]
+    [InlineData("http://[::1]:5000/a", "http://[::1]:5001/a")]
+    [InlineData("http://[::1]:5000/a", "http://[::2]:5000/a")]
+    [InlineData("http://e.com/a", "http://e.com:8080/a")]
+    [InlineData("http://e.com:80/a", "http://e.com:8080/a")]
+    [InlineData("http://e.com/a", "http://e.com:443/a")]
+    [InlineData("https://e.com/a", "https://e.com:80/a")]
+    [InlineData("http://e.com:8080/a", "http://e.com/a")]
+    [InlineData("http://e.com/a", "http://sub.e.com/a")]
+    public async Task MapGet_AbsoluteUrl_DoesNotMatchAnotherUrl(string url, string requestUrl)
+    {
+        await using var mock = new HttpClientMock(XUnitLogger.CreateLogger(testOutputHelper));
+        mock.MapGet(url, () => "matched");
+
+        await ExpectNotFound(mock, requestUrl);
+    }
+
+    [Theory]
+    [InlineData("http://e.com/a", "http://e.com:80/a")]
+    [InlineData("http://e.com:80/a", "http://e.com/a")]
+    [InlineData("https://e.com/a", "https://e.com:443/a")]
+    [InlineData("https://e.com:443/a", "https://E.COM/a")]
+    public async Task MapGet_AbsoluteUrl_DefaultPort(string url, string requestUrl)
+    {
+        await using var mock = new HttpClientMock(XUnitLogger.CreateLogger(testOutputHelper));
+        mock.MapGet(url, () => "matched");
+
+        await ExpectString(mock, requestUrl, "matched");
+    }
+
+    [Theory]
+    [InlineData("e.com")]
+    [InlineData("E.com:443")]
+    public async Task MapGet_AbsoluteUrl_HostHeader(string host)
+    {
+        await using var mock = new HttpClientMock(XUnitLogger.CreateLogger(testOutputHelper));
+        mock.MapGet("https://e.com/a", () => "matched");
+
+        using var client = mock.CreateHttpClient();
+        client.DefaultRequestHeaders.Host = host;
+        Assert.Equal("matched", await client.GetStringAsync("https://127.0.0.1/a", XunitCancellationToken));
+    }
+
+    [Theory]
+    [InlineData("https://e.com/users/{id}", "https://e.com/users/42", "42")]
+    [InlineData("https://e.com/users/{id}", "https://e.com/users/a%20b", "a b")]
+    [InlineData("https://e.com/caf\u00E9/{id}/a%20b", "https://e.com/caf\u00E9/42/a%20b", "42")]
+    [InlineData("https://e.com/users/{id?}", "https://e.com/users/42", "42")]
+    [InlineData("https://e.com/users/{id?}", "https://e.com/users", "<null>")]
+    [InlineData("https://e.com/users/{id?}?a=b", "https://e.com/users/42?a=b", "42")]
+    [InlineData("https://e.com/users/{id:int}", "https://e.com/users/42", "42")]
+    [InlineData("https://e.com/users/{id:regex(^\\d{{2}}?$)}", "https://e.com/users/42", "42")]
+    [InlineData("https://e.com/files/{**id}", "https://e.com/files/a/b", "a/b")]
+    [InlineData("https://e.com/files/{id}.json", "https://e.com/files/a.json", "a")]
+    [InlineData("https://e.com/\uE000/{id}", "https://e.com/\uE000/42", "42")]
+    [InlineData("https://e.com/{{{id}", "https://e.com/%7B42", "42")]
+    [InlineData("https://e.com/%7B{id}-%7D", "https://e.com/%7B42-%7D", "42")]
+    [InlineData("/users/{id?}", "https://e.com/users/42", "42")]
+    [InlineData("/users/{id?}", "https://e.com/users", "<null>")]
+    [InlineData("/users/{id?}?a=b", "https://e.com/users/42?a=b", "42")]
+    public async Task MapGet_RouteParameters(string url, string requestUrl, string expectedValue)
+    {
+        await using var mock = new HttpClientMock(XUnitLogger.CreateLogger(testOutputHelper));
+        mock.MapGet(url, (HttpContext context) => context.Request.RouteValues["id"]?.ToString() ?? "<null>");
+
+        await ExpectString(mock, requestUrl, expectedValue);
+    }
+
+    [Theory]
+    [InlineData("https://e.com/users/{id:int}", "https://e.com/users/abc")]
+    [InlineData("https://e.com/users/{id}", "https://other.com/users/42")]
+    [InlineData("https://e.com/users/{id?}?a=b", "https://e.com/users/42?a=c")]
+    public async Task MapGet_RouteParameters_NoMatch(string url, string requestUrl)
+    {
+        await using var mock = new HttpClientMock(XUnitLogger.CreateLogger(testOutputHelper));
+        mock.MapGet(url, () => "matched");
+
+        await ExpectNotFound(mock, requestUrl);
+    }
+
+    [Theory]
+    [InlineData("https://e.com/a#b")]
+    [InlineData("https://e.com/a%00b")]
+    [InlineData("https://e.com/{id}%7D")]
+    [InlineData("http://[::1];5000/a")]
+    [InlineData("http://*.e.com/a")]
+    [InlineData("https://{host}/a")]
+    public async Task MapGet_InvalidUrl(string url)
+    {
+        await using var mock = new HttpClientMock();
+        Assert.Throws<ArgumentException>(() => mock.MapGet(url, () => "matched"));
+    }
+
+    [Theory]
+    [InlineData("https://e.com/{id")]
+    [InlineData("https://e.com/id}")]
+    [InlineData("https://e.com/a%3Fb")]
+    public async Task MapGet_InvalidRouteTemplate(string url)
+    {
+        await using var mock = new HttpClientMock();
+        Assert.Throws<RoutePatternException>(() => mock.MapGet(url, () => "matched"));
+    }
+
+    [Theory]
+    [InlineData("https://e.com/a")]
+    [InlineData("https://e.com/{id}")]
+    [InlineData("https://e.com/{**path}")]
+    public async Task MapGet_AbsoluteUrl_TakesPrecedenceOverRelativeUrlWithQueryString(string absoluteUrl)
+    {
+        await using var mock = new HttpClientMock(XUnitLogger.CreateLogger(testOutputHelper));
+        mock.MapGet("/a?b=c", () => "relative");
+        mock.MapGet(absoluteUrl, () => "absolute");
+
+        await ExpectString(mock, "https://e.com/a?b=c", "absolute");
+        await ExpectString(mock, "https://other.com/a?b=c", "relative");
+    }
+
     [Fact]
     [SuppressMessage("Usage", "ASP0022:Route conflict detected between route handlers", Justification = "false-positive")]
     public async Task MultipleMocks()
@@ -479,6 +626,93 @@ public sealed class MockTests(ITestOutputHelper testOutputHelper)
         mock.ForwardUnknownRequestsToUpstream(upstreamClient);
 
         await ExpectString(mock, "https://example.com/probe", "<null>|<null>");
+    }
+
+    [Fact]
+    public async Task Forward_DoesNotFollowRedirectsNorKeepCookies()
+    {
+        await using var upstream = await StartUpstreamServer();
+        await using var mock = new HttpClientMock(XUnitLogger.CreateLogger(testOutputHelper));
+        mock.ForwardUnknownRequestsToUpstream();
+        using var client = mock.CreateHttpClient();
+        var baseAddress = new Uri(upstream.Urls.Single());
+
+        using var response = await client.GetAsync(new Uri(baseAddress, "/redirect"), XunitCancellationToken);
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.Equal("/target", response.Headers.Location?.OriginalString);
+        Assert.Equal(["sid=user1", "lang=en"], response.Headers.GetValues("Set-Cookie"));
+
+        Assert.Equal("<none>", await client.GetStringAsync(new Uri(baseAddress, "/cookie"), XunitCancellationToken));
+
+        // The cookies that the client sends are forwarded
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(baseAddress, "/cookie"));
+        request.Headers.Add("Cookie", "sid=user2");
+        using var cookieResponse = await client.SendAsync(request, XunitCancellationToken);
+        Assert.Equal("sid=user2", await cookieResponse.Content.ReadAsStringAsync(XunitCancellationToken));
+    }
+
+    [Theory]
+    [InlineData("https://example.com")]
+    [InlineData("https://example.com:443/a?s=%7Eb%2Dc%2F")]
+    [InlineData("/a/../b?c=%7e")]
+    public async Task Forward_DoesNotRewriteTheLocationHeader(string location)
+    {
+        await using var upstream = await StartUpstreamServer();
+        await using var mock = new HttpClientMock(XUnitLogger.CreateLogger(testOutputHelper));
+        mock.ForwardUnknownRequestsToUpstream();
+        using var client = mock.CreateHttpClient();
+
+        using var response = await client.GetAsync(upstream.Urls.Single() + "/redirect?location=" + Uri.EscapeDataString(location), XunitCancellationToken);
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.Equal(location, response.Headers.NonValidated["Location"].ToString());
+    }
+
+    [Fact]
+    public async Task Forward_HttpClientOfTheCaller_KeepsItsConfiguration()
+    {
+        await using var upstream = await StartUpstreamServer();
+        using var upstreamClient = new HttpClient();
+        await using var mock = new HttpClientMock(XUnitLogger.CreateLogger(testOutputHelper));
+        mock.ForwardUnknownRequestsToUpstream(upstreamClient);
+
+        await ExpectString(mock, upstream.Urls.Single() + "/redirect", "target");
+    }
+
+    [Fact]
+    public async Task Forward_UsesTheConfigurationOfTheDefaultClient()
+    {
+        await using var upstream = new HttpClientMock(XUnitLogger.CreateLogger(testOutputHelper));
+        upstream.MapGet("https://example.com/", (HttpContext context) => context.Request.Headers["X-Test"].ToString());
+
+        await using var mock = new HttpClientMock(XUnitLogger.CreateLogger(testOutputHelper), services =>
+            services.AddHttpClient("", client => client.DefaultRequestHeaders.Add("X-Test", "configured"))
+                .ConfigurePrimaryHttpMessageHandler(upstream.CreateHttpMessageHandler));
+        mock.ForwardUnknownRequestsToUpstream();
+
+        await ExpectString(mock, "https://example.com/", "configured");
+    }
+
+    [Fact]
+    public async Task NamedClientOfTheMock_FollowsRedirects()
+    {
+        await using var upstream = await StartUpstreamServer();
+        await using var mock = new HttpClientMock(XUnitLogger.CreateLogger(testOutputHelper));
+        mock.MapGet("/", (IHttpClientFactory factory) => factory.CreateClient("other").GetStringAsync(upstream.Urls.Single() + "/redirect"));
+
+        await ExpectString(mock, "/", "target");
+    }
+
+    [Fact]
+    public async Task Forward_DefaultMockOfTheServices()
+    {
+        await using var upstream = new HttpClientMock(XUnitLogger.CreateLogger(testOutputHelper));
+        upstream.MapGet("https://example.com/", () => "test");
+
+        await using var mock = new HttpClientMock(XUnitLogger.CreateLogger(testOutputHelper), services =>
+            services.AddHttpClientMock(builder => builder.AddHttpClientMock(upstream).ThrowOnUnknownHttpClient()));
+        mock.ForwardUnknownRequestsToUpstream();
+
+        await ExpectString(mock, "https://example.com/", "test");
     }
 
     [Theory]
@@ -615,6 +849,83 @@ public sealed class MockTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task StartupFailure_AfterAnAwait_ReportsActualError()
+    {
+        await using var mock = new HttpClientMock(configureLogging: null, configureServices: services => services.AddHostedService<ThrowingAsyncHostedService>());
+        mock.MapGet("/", () => "ok");
+
+        var exception = Assert.Throws<InvalidOperationException>(() => mock.CreateHttpClient().Dispose());
+        Assert.Equal("async startup boom", exception.Message);
+
+        // The next calls report the same error
+        exception = Assert.Throws<InvalidOperationException>(() => mock.CreateHttpMessageHandler().Dispose());
+        Assert.Equal("async startup boom", exception.Message);
+    }
+
+    [Fact]
+    public async Task HostedService_StartsAsynchronously()
+    {
+        await using var mock = new HttpClientMock(configureLogging: null, configureServices: services => services.AddHostedService<SlowHostedService>());
+        mock.MapGet("/", () => "ok");
+
+        await ExpectString(mock, "/", "ok");
+    }
+
+    [Fact]
+    public async Task HostedService_DoesNotUseTheSynchronizationContextOfTheCaller()
+    {
+        await using var mock = new HttpClientMock(configureLogging: null, configureServices: services => services.AddHostedService<SlowHostedService>());
+        mock.MapGet("/", () => "ok");
+
+        // The callbacks posted to this context never run, as on a UI thread that CreateHttpClient blocks
+        var synchronizationContext = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new BlockedSynchronizationContext());
+        HttpClient client;
+        try
+        {
+            client = mock.CreateHttpClient();
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(synchronizationContext);
+        }
+
+        using (client)
+        {
+            Assert.Equal("ok", await client.GetStringAsync("/", XunitCancellationToken));
+        }
+    }
+
+    [Fact]
+    public async Task StartAsync_ReportsActualError()
+    {
+        await using var mock = new HttpClientMock(configureLogging: null, configureServices: services => services.AddHostedService<ThrowingAsyncHostedService>());
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => mock.StartAsync(XunitCancellationToken));
+        Assert.Equal("async startup boom", exception.Message);
+    }
+
+    [Fact]
+    public async Task StartAsync_CanceledWait_DoesNotStopTheServer()
+    {
+        await using var mock = new HttpClientMock(configureLogging: null, configureServices: services => services.AddHostedService<SlowHostedService>());
+        mock.MapGet("/", () => "ok");
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => mock.StartAsync(new CancellationToken(canceled: true)));
+        await ExpectString(mock, "/", "ok");
+    }
+
+    [Fact]
+    public async Task ApplicationStartedByTheCaller()
+    {
+        await using var mock = new HttpClientMock(configureLogging: null, configureServices: services => services.AddHostedService<SlowHostedService>());
+        mock.MapGet("/", () => "ok");
+
+        await mock.Application.StartAsync(XunitCancellationToken);
+        await ExpectString(mock, "/", "ok");
+    }
+
+    [Fact]
     public async Task HostConfiguration_IsIsolatedFromTheAmbientEnvironment()
     {
         await using var mock = new HttpClientMock();
@@ -671,12 +982,14 @@ public sealed class MockTests(ITestOutputHelper testOutputHelper)
         mock.MapGet("https://api.example.com/status", () => "api");
         mock.MapGet("https://www.example.com/status", () => "www");
         mock.MapGet("http://www.example.com/status", () => "www over http");
+        mock.MapGet("https://api.example.com/users/{id}", (string id) => "user " + id);
         mock.MapGet("/status", () => "any other host");
 
         using var httpClient = mock.CreateHttpClient();
         Assert.Equal("api", await httpClient.GetStringAsync(new Uri("https://api.example.com/status")));
         Assert.Equal("www", await httpClient.GetStringAsync(new Uri("https://www.example.com/status")));
         Assert.Equal("www over http", await httpClient.GetStringAsync(new Uri("http://www.example.com/status")));
+        Assert.Equal("user 42", await httpClient.GetStringAsync(new Uri("https://api.example.com/users/42")));
         Assert.Equal("any other host", await httpClient.GetStringAsync(new Uri("https://cdn.example.com/status")));
         #endregion
     }
@@ -901,6 +1214,38 @@ public sealed class MockTests(ITestOutputHelper testOutputHelper)
         #endregion
     }
 
+    [Fact]
+    public async Task Documentation_StartAsync()
+    {
+        #region HttpClientMock_StartAsync
+        await using var mock = new HttpClientMock();
+        mock.MapGet("/", () => "ok");
+        await mock.StartAsync();
+
+        // The mock is already started, so creating the client does not block
+        using var httpClient = mock.CreateHttpClient();
+        Assert.Equal("ok", await httpClient.GetStringAsync(new Uri("/", UriKind.Relative)));
+        #endregion
+    }
+
+    private static async Task<WebApplication> StartUpstreamServer()
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        var application = builder.Build();
+        application.Urls.Add("http://127.0.0.1:0");
+        application.MapGet("/redirect", (HttpContext context, string location = "/target") =>
+        {
+            context.Response.StatusCode = StatusCodes.Status302Found;
+            context.Response.Headers.Location = location;
+            context.Response.Headers.SetCookie = new(["sid=user1", "lang=en"]);
+        });
+        application.MapGet("/target", () => "target");
+        application.MapGet("/cookie", (HttpContext context) => context.Request.Headers.Cookie.FirstOrDefault() ?? "<none>");
+        await application.StartAsync(TestContext.Current.CancellationToken);
+        return application;
+    }
+
     private static async Task ExpectString(HttpClientMock mock, string url, string expectedValue)
     {
         using var client = mock.CreateHttpClient();
@@ -938,4 +1283,29 @@ public sealed class MockTests(ITestOutputHelper testOutputHelper)
         public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
+    private sealed class ThrowingAsyncHostedService : IHostedService
+    {
+        public async Task StartAsync(CancellationToken cancellationToken)
+        {
+            await Task.Delay(50, cancellationToken);
+            throw new InvalidOperationException("async startup boom");
+        }
+
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    private sealed class SlowHostedService : IHostedService
+    {
+        [SuppressMessage("Reliability", "CA2007:Consider calling ConfigureAwait on the awaited task", Justification = "The service resumes on the current synchronization context")]
+        public async Task StartAsync(CancellationToken cancellationToken) => await Task.Delay(50, cancellationToken);
+
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    private sealed class BlockedSynchronizationContext : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+        }
+    }
 }

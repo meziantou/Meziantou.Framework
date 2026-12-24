@@ -59,6 +59,7 @@ on:
           - http-caching
           - http
           - http-archive
+          - http-client-mock
           - human-readable-serializer
           - iconify
           - imaging

@@ -460,6 +460,8 @@ internal static class PaintOrder
     /// </summary>
     private static void CollectInlineLayersOfPage(BoxFragment page)
     {
+        // A page can be painted several times: each collection starts new lists
+        var collection = new object();
         var stack = new Stack<Fragment>();
         stack.Push(page);
         while (stack.TryPop(out var fragment))
@@ -495,9 +497,9 @@ internal static class PaintOrder
 
         PageInlineLayer Get(ContainerBox firstPart)
         {
-            if (firstPart.PageInlineLayer is not { } result || !ReferenceEquals(result.Page, page))
+            if (firstPart.PageInlineLayer is not { } result || !ReferenceEquals(result.Collection, collection))
             {
-                firstPart.PageInlineLayer = result = new PageInlineLayer(page);
+                firstPart.PageInlineLayer = result = new PageInlineLayer(page, collection);
             }
 
             return result;
@@ -1881,8 +1883,11 @@ internal sealed class BoxTreeIndex
 }
 
 /// <summary>The fragments painted in the layer of an inline box that are in a page (see <see cref="ContainerBox.PageInlineLayer"/>).</summary>
-internal sealed class PageInlineLayer(BoxFragment page)
+internal sealed class PageInlineLayer(BoxFragment page, object collection)
 {
+    /// <summary>The identity of the collection of the painting order that found the fragments.</summary>
+    public object Collection { get; } = collection;
+
     /// <summary>The root of the fragment tree of the page.</summary>
     public BoxFragment Page { get; } = page;
 

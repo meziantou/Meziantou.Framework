@@ -491,6 +491,26 @@ public sealed class PaintingTests : IDisposable
     }
 
     [Fact]
+    public void GetDisplayList_PrintMediaPaintsTheBlocksOfAnInlineLayerOnceInEachPainting()
+    {
+        // The painting order of a document of the print media is collected by each painting and by the hit testing
+        using var context = new BrowsingContext(new BrowsingContextOptions { TimeProvider = _clock, Viewport = new ViewportOptions { Width = 800, Height = 600, MediaType = "print" } });
+        var document = context.Navigate("https://example.com/", _ => """
+            <!DOCTYPE html>
+            <span style="position: relative">a<div style="background: rgba(0, 0, 0, 0.2)">Block</div>b</span>
+            <span style="opacity: 0.5">a<div style="background: rgba(0, 0, 0, 0.2)">Block</div><div><div style="float: left">Float</div></div>b</span>
+            """);
+        var expected = Paint();
+        Assert.Equal(2, expected.Split("fill #00000033").Length - 1);
+        Assert.Equal(expected, Paint());
+
+        Assert.NotNull(document.ElementFromPoint(20, 40));
+        Assert.Equal(expected, Paint());
+
+        string Paint() => document.PaintScreenshot(transparentCanvas: false, fullPage: true)!.Dump();
+    }
+
+    [Fact]
     public void Text_RightToLeftAndPositions()
     {
         var document = Parse("<div style='direction: rtl; unicode-bidi: bidi-override; width: 100px'>abc</div><div>x<span style='color: rgb(255, 0, 0)'>yz</span></div>");

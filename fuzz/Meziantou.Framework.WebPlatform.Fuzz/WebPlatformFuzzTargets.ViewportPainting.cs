@@ -13,6 +13,7 @@ namespace Meziantou.Framework.WebPlatform.Fuzz;
 /// The target of the painting of the viewport, which skips the content outside of it: the input is decoded to nested boxes, texts and tables with
 /// what moves the pixels out of the boxes (shadows, outlines, filters, transforms...) or the boxes themselves (positions, scroll containers). For
 /// several scroll positions, the viewport has the same pixels as when the whole document is painted, and the display list is not larger.
+/// Painting the document again gives the same display list, also with the print media type.
 /// </summary>
 public static partial class WebPlatformFuzzTargets
 {
@@ -68,8 +69,9 @@ public static partial class WebPlatformFuzzTargets
     [FuzzSeedSource(nameof(GetViewportPaintingSeeds))]
     internal static void ViewportPainting(ReadOnlySpan<byte> data)
     {
-        // The scroll positions are 4 bytes. Each box is 4 bytes: its content and its position (a first byte of 0 ends a box), its
-        // effect and its overflow, its decoration and its margin, its size
+        // The scroll positions are 4 bytes (the document is printed when the second one is 128 or more). Each box is 4 bytes:
+        // its content and its position (a first byte of 0 ends a box), its effect and its overflow, its decoration and its
+        // margin, its size
         if (data.Length < 4)
             return;
 
@@ -105,7 +107,7 @@ public static partial class WebPlatformFuzzTargets
         using var context = new BrowsingContext(new BrowsingContextOptions
         {
             TimeProvider = FrozenTimeProvider.Instance,
-            Viewport = new ViewportOptions { Width = ViewportPaintingWidth, Height = ViewportPaintingHeight },
+            Viewport = new ViewportOptions { Width = ViewportPaintingWidth, Height = ViewportPaintingHeight, MediaType = scrolls[1] >= 128 ? "print" : "screen" },
             RenderingBackend = ViewportPaintingBackend,
         });
         var document = context.Navigate("https://example.com/", _ => markup.ToString());
@@ -142,6 +144,8 @@ public static partial class WebPlatformFuzzTargets
             const int Inset = 62;
             var window = new PhysicalRect(Inset, Inset, ViewportPaintingWidth - (2 * Inset), ViewportPaintingHeight - (2 * Inset));
             var expected = Paint(null);
+            var again = Paint(null);
+            FuzzAssert.True(expected.Items.Length == again.Items.Length && (expected.Items.Length > 10_000 || expected.Dump() == again.Dump()), $"the document is painted with {expected.Items.Length} items, then with {again.Items.Length} other items: {markup}");
             var actual = Paint(window);
             FuzzAssert.True(expected.Items.Length <= ViewportPaintingMaxItems, $"{boxCount} boxes are painted with {expected.Items.Length} items: {markup}");
             FuzzAssert.True(actual.Items.Length <= expected.Items.Length, $"the viewport is painted with {actual.Items.Length} items, and the document with {expected.Items.Length}: {markup}");
@@ -174,6 +178,12 @@ public static partial class WebPlatformFuzzTargets
             yield return ($"position-{i}", [.. scrolls, .. spacer, (byte)(1 + (i * 8)), 0, 3, 0x22, (byte)(2 + (i * 8)), (byte)i, 4, 0x33, 0, .. spacer]);
             yield return ($"effect-{i}", [.. scrolls, .. spacer, 1, (byte)i, (byte)i, 0x33, 3, (byte)(15 - i), 0x24, 0x11, 0, 0, .. spacer]);
             yield return ($"decoration-{i}", [.. scrolls, .. spacer, 3, 0, (byte)(i + 0x30), 0x35, 0, 1, (byte)(0x30 + i), (byte)(15 - i), 0x26, .. spacer]);
+        }
+
+        for (var i = 0; i < 16; i++)
+        {
+            // A block and floats in an inline box of a printed document, with each effect
+            yield return ($"print-inline-{i}", [0, 128, 0, 0, (byte)(2 + (i * 8)), (byte)i, 0, 0x33, 1, 0, 0, 0x33, 0, 105, 0, 0, 0x22, 0, 2, 0, 0, 0, 1, (byte)(i * 16), 0, 0x22, 0, 0, 0, .. spacer]);
         }
 
         for (var i = 0; i < 8; i++)

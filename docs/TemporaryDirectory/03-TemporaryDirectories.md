@@ -108,9 +108,10 @@ Assert.Equal(root, directory.FullPath.Parent);
 ```
 <!-- endref -->
 
-- The root folder is created if it does not exist. It is not deleted: only the unique folder created in it is.
+- The root folder is created if it does not exist, with the missing folders above it. It is not deleted: only the unique folder created in it is.
 - The name of the unique folder is the UTC date and time (`yyyyMMdd_HHmmss`), an underscore and a GUID.
 - On Linux and macOS, only the current user can access the root folder. The root folder must be a folder of the current user: [Create](cref:Meziantou.Framework.TemporaryDirectory.Create) throws an `UnauthorizedAccessException` when it belongs to another user, or when it is a symbolic link, even one that points to a folder of the current user, and an `IOException` when it is a file. When the root folder belongs to the current user and other users can access it, its permissions are tightened.
+- On Linux and macOS, the folders above the root folder are checked too: see [the folders above the root folder](#the-folders-above-the-root-folder).
 
 ### The shared root folder on Linux
 
@@ -122,7 +123,31 @@ When the `TMPDIR` environment variable is not set, the temporary folder of every
 
 When another user created `/tmp/MezTD` first, [Create](cref:Meziantou.Framework.TemporaryDirectory.Create) throws an `UnauthorizedAccessException`. Set `TMPDIR` to a folder of your own, or pass a root folder of your own. On macOS, `TMPDIR` is usually a folder of the current user.
 
-The owner of the root folder is read with `statx` on Linux and `lstat` on macOS. With an older C library that has no `statx` function, the owner is not known: symbolic links are still rejected, and a root folder that other users can access is accepted only when the current user can tighten its permissions.
+### The folders above the root folder
+
+A user who can write to a folder can rename what it contains, and put something else in its place. On Linux and macOS, [Create](cref:Meziantou.Framework.TemporaryDirectory.Create) therefore checks every folder above the root folder, up to `/`, as `sshd` does for the keys of a user. Each one must:
+
+- belong to the current user or to root,
+- not be writable by other users, unless it has the sticky bit, as `/tmp` does: only the owner of a file or folder can then rename it. A folder that its group can write to is accepted when the current user is the only member of this group in `/etc/passwd` and `/etc/group`, which is the default on many Linux distributions. On Linux, it must not have an access control list (`setfacl`), which could name other users.
+
+Otherwise, [Create](cref:Meziantou.Framework.TemporaryDirectory.Create) throws an `UnauthorizedAccessException` whose message names the folder. Symbolic links above the root folder are followed, such as `/tmp` on macOS, and the folders above their target are checked too. The missing folders are created so that only the current user can write to them. The access control lists of macOS are not read.
+
+The usual root folders, such as `/tmp/MyApp` or a folder of your home folder, follow this rule. These ones do not:
+
+| Root folder | What to do |
+| --- | --- |
+| Below a folder of `/tmp` that another user created, such as `/tmp/MyApp/Tests` | Use a folder directly in `/tmp` with a name of your own, or a folder of your home folder |
+| In a container that runs as root, below a mounted folder that belongs to a user of the host | Use a folder of the container, such as `/tmp/MyApp` |
+| Below a volume that every user can write to without the sticky bit, such as an `emptyDir` volume of Kubernetes mounted on `/tmp` | Set the sticky bit on the volume: with `mode: 01777` in the `emptyDir` volume when the cluster has the `EmptyDirVolumeMode` feature, or with `chmod +t /tmp` in an init container that runs as root. Or set `TMPDIR` to a folder outside the volume that only the current user can write to. A folder in the volume is rejected too |
+
+On Android, iOS and tvOS, the system isolates the folders of each application, so the folders above the root folder are not checked.
+
+### When the owner of a folder is not known
+
+The owner of the folders is read with `statx` on Linux and `lstat` on macOS. In two cases, it is not known, and the permissions are the only check:
+
+- With an older C library that has no `statx` function. Symbolic links are still rejected as a root folder, a root folder that other users can access is accepted only when the current user can tighten its permissions, and the folders above it must not be writable by other users.
+- In a sandbox (Bubblewrap, Flatpak) or a rootless container (Podman, Toolbox) that does not give an identifier to every user of the host. The folders of these users, root included, all seem to belong to the user 65534 (`nobody`). A folder above the root folder that belongs to this user is accepted when the other users cannot write to it, or when it has the sticky bit. The root folder must still belong to the current user.
 
 ## Deletion
 

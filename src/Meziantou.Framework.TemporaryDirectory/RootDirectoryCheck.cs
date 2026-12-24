@@ -1,6 +1,6 @@
 namespace Meziantou.Framework;
 
-/// <summary>The result of the checks of a root directory.</summary>
+/// <summary>The result of the checks of a root directory, or of a directory above it.</summary>
 internal enum RootDirectoryCheck
 {
     Valid,
@@ -9,4 +9,5 @@ internal enum RootDirectoryCheck
     NotADirectory,
     OwnedByAnotherUser,
     AccessibleByOtherUsers,
+    WritableByOtherUsers,
 }

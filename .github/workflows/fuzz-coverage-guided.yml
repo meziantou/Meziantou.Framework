@@ -92,6 +92,7 @@ on:
           - templating
           - temporal
           - temporary-containers
+          - temporary-directory
           - text-diff
           - toml
           - type-converter

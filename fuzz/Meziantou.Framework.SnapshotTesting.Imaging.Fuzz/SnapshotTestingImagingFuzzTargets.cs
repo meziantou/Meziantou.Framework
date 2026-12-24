@@ -310,6 +310,13 @@ public static class SnapshotTestingImagingFuzzTargets
             yield return CreateSeed("rgba64-low-byte", mask: 1, position: 40, Encode(sixteenBit, new PngEncoder()));
         }
 
+        using (var floats = new Image<RgbaFloat>(3, 2, new RgbaFloat(1.5f, 0.25f, 1e-6f, 1)))
+        {
+            var file = Encode(floats, new TiffEncoder());
+            yield return CreateSeed("floats-low-byte", mask: 1, position: 40, file);
+            yield return CreateSeed("floats-high-byte", mask: 0x80, position: 43, file);
+        }
+
         using (var rgb = new Image<Rgb24>(3, 2, new Rgb24(4, 5, 6)))
         {
             yield return CreateSeed("rgb24-last-byte", mask: 1, position: 17, Encode(rgb, new BmpEncoder()));

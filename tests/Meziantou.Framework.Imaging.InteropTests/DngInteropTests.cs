@@ -23,7 +23,7 @@ public sealed class DngInteropTests
     // The scenes the rendering of the DNG SDK is not compared with: an orientation it applies, a monochrome image it renders
     // in gray gamma 2.2, highlights its exposure rolls off, and the larger windows of the 6x6 pattern, which it interpolates
     // with another algorithm
-    private static readonly HashSet<string> RenderingNotCompared = new(StringComparer.Ordinal) { "thumbnail-exif-xmp", "monochrome", "baseline-exposure", "cfa-6x6", "cfa-cmyg", "opcodes-list1", "opcodes-list2", "opcodes-list3" };
+    private static readonly HashSet<string> RenderingNotCompared = new(StringComparer.Ordinal) { "thumbnail-exif-xmp", "monochrome", "baseline-exposure", "cfa-6x6", "opcodes-list1", "opcodes-list2", "opcodes-list3" };
 
     public static TheoryData<string> Scenes => [.. DngScenes.All.Select(scene => scene.Name)];
 

@@ -339,6 +339,32 @@ public sealed class GifDecoderTests
         Assert.NotEmpty(description);
     }
 
+    [Theory]
+    [InlineData(DecodingStrictness.Strict, false)]
+    [InlineData(DecodingStrictness.Strict, true)]
+    [InlineData(DecodingStrictness.Lenient, false)]
+    [InlineData(DecodingStrictness.Lenient, true)]
+    public void LiteralCodesThatAreNotAByteAreInvalid(DecodingStrictness strictness, bool afterClearCode)
+    {
+        // Minimum code size 9: clear 512, end 513, 10-bit codes, and literals that no color table of 256 entries has. The low
+        // byte of 300 is an entry of the table: the decoders do not agree on such a file, and the index is never truncated
+        var palette = Enumerable.Range(0, 256).Select(i => new Rgba32((byte)i, (byte)(255 - i), 7)).ToArray();
+        var options = new ImageDecodeOptions { Configuration = new ImageConfiguration { DecodingStrictness = strictness } };
+        using (var valid = Image.Load<Rgba32>(Create(44), options))
+        {
+            Assert.Equal(palette[44], valid.Frames[0][1, 0]);
+        }
+
+        foreach (var code in new[] { 256, 300, 511 })
+        {
+            Assert.Throws<InvalidImageContentException>(() => Image.Load(Create(code), options));
+        }
+
+        byte[] Create(int code) => new GifTestBuilder(2, 1, palette)
+            .ImageCodes(0, 0, 2, 1, 9, afterClearCode ? [(512, 10), (1, 10), (512, 10), (code, 10), (513, 10)] : [(512, 10), (1, 10), (code, 10), (513, 10)])
+            .ToArray();
+    }
+
     [Fact]
     public void EndCodesPaddingAndTrailingDataAreTolerated()
     {

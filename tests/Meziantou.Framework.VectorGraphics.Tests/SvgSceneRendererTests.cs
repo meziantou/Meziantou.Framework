@@ -420,11 +420,11 @@ public sealed class SvgSceneRendererTests
         // The defaults, a miter limit that does not apply, and invalid values write nothing
         scene.Root.Add(new SceneLine(0, 20, 90, 20) { Stroke = SceneColor.Black, StrokeDashOffset = 3, MiterLimit = 10, LineJoin = SceneLineJoin.Round });
         scene.Root.Add(new SceneLine(0, 30, 90, 30) { Stroke = SceneColor.Black, StrokeDashArray = [4, 2], StrokeDashOffset = double.NaN, MiterLimit = 0.5 });
-        scene.Root.Add(new SceneLine(0, 40, 90, 40) { Stroke = new SceneColor(10, 240, 155), StrokeDashArray = [2.5, 1.125, 0.004, -3, 1e20] });
+        scene.Root.Add(new SceneLine(0, 40, 90, 40) { Stroke = new SceneColor(10, 240, 155), StrokeDashArray = [2.5, 1.125, 0.004, 3, 1e20] });
         var svg = SvgSceneRenderer.Render(scene);
 
         Assert.Contains("stroke-dasharray=\"4 2\" stroke-dashoffset=\"3\"", svg, StringComparison.Ordinal);
-        Assert.Contains("stroke=\"#0af09b\" stroke-dasharray=\"2.5 1.13 0 -3 100000000000000000000\"/>", svg, StringComparison.Ordinal);
+        Assert.Contains("stroke=\"#0af09b\" stroke-dasharray=\"2.5 1.13 0 3 100000000000000000000\"/>", svg, StringComparison.Ordinal);
         Assert.Contains("stroke-miterlimit=\"10\"", svg, StringComparison.Ordinal);
         Assert.Equal(1, svg.Split("stroke-dashoffset").Length - 1);
         Assert.Equal(1, svg.Split("stroke-miterlimit").Length - 1);
@@ -1306,6 +1306,11 @@ public sealed class SvgSceneRendererTests
         Assert.Equal(10, x, 1e-9);
         Assert.Equal(23, y, 1e-9);
         Assert.Equal(new SceneTransform(1, 0, 0, 1, 10, 20), new SceneMarker { Orientation = SceneMarkerOrientation.Angle, Angle = double.NaN, Units = SceneMarkerUnits.UserSpace }.GetTransform(new PathPoint(10, 20, 45), 3));
+        foreach (var width in new[] { 0, -3, double.NaN, double.PositiveInfinity })
+        {
+            Assert.Equal((10.0, 20.0), new SceneMarker().GetTransform(new PathPoint(10, 20, 45), width).Apply(5, 5));
+        }
+
         (x, y) = new SceneMarker { Orientation = SceneMarkerOrientation.AutoStartReverse }.GetTransform(new PathPoint(0, 0, 0), 1, isStart: true).Apply(1, 0);
         Assert.Equal(-1, x, 1e-9);
     }
@@ -2480,6 +2485,33 @@ public sealed class SvgSceneRendererTests
         Assert.Contains("transform=\"translate(-30 -40)\"><use href=\"#", svg, StringComparison.Ordinal);
 
         Assert.DoesNotContain("translate(", Render(new SceneImagePrimitive(circle), new SceneBounds(0, 0, 180, 90)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ValuesThatAreNotValidAreWrittenAsTheOtherRenderersDrawThem()
+    {
+        static string Render(SceneElement element) => SvgSceneRenderer.Render(Single(element));
+
+        // A viewer reads a negative width or size as the default one
+        Assert.Contains("stroke-width=\"0\"", Render(new SceneLine(0, 0, 10, 10) { Stroke = SceneColor.Black, StrokeWidth = -5 }), StringComparison.Ordinal);
+        Assert.Contains("font-size=\"0\"", Render(new SceneText(0, 10, "a", new SceneFont(-12), SceneColor.Black)), StringComparison.Ordinal);
+
+        // The dashes that are not valid are not written: a length that is not a number is not 0
+        foreach (var dashes in new double[][] { [], [5, -5], [10, double.NaN, 5], [5, double.PositiveInfinity], [0, 0] })
+        {
+            Assert.DoesNotContain("stroke-dasharray", Render(new SceneLine(0, 0, 10, 10) { Stroke = SceneColor.Black, StrokeDashArray = dashes }), StringComparison.Ordinal);
+            Assert.DoesNotContain("stroke-dasharray", Render(new SceneText(0, 10, "a", new SceneFont(12), SceneColor.Black) { Stroke = SceneColor.Black, StrokeDashArray = dashes }), StringComparison.Ordinal);
+        }
+
+        // A path starts at the origin when it does not start with a move
+        Assert.Contains("d=\"M0,0 L10,5\"", Render(new ScenePath(new PathBuilder().LineTo(10, 5).Build()) { Stroke = SceneColor.Black }), StringComparison.Ordinal);
+
+        var clipped = new SceneGroup { Clip = new SceneBounds(5, 5, double.PositiveInfinity, 10) };
+        Assert.Contains("<rect x=\"0\" y=\"0\" width=\"0\" height=\"0\"/></clipPath>", Render(clipped), StringComparison.Ordinal);
+
+        SceneGradientStop[] stops = [new(0, SceneColor.Black), new(double.PositiveInfinity, SceneColor.White)];
+        Assert.Contains("<stop offset=\"1\"", Render(new SceneCircle(0, 0, 5) { Fill = new LinearGradientPaint(0, 0, 10, 0, stops) }), StringComparison.Ordinal);
+        Assert.Contains("x1=\"0\" y1=\"0\" x2=\"0\" y2=\"0\"", Render(new SceneCircle(0, 0, 5) { Fill = new LinearGradientPaint(5, 0, double.NaN, 0, stops) }), StringComparison.Ordinal);
     }
 
     [Fact]

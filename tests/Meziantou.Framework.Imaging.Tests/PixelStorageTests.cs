@@ -13,6 +13,79 @@ public sealed class PixelStorageTests
     private static StorageOwner CreateOwner(long limit = long.MaxValue, SlabPool? pool = null)
         => new(new AllocationScope(new ImageResourceLimits { MaxLiveAllocationBytes = limit }, pool ?? new SlabPool()));
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(int.MaxValue)]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The test disposes the transaction, whose Dispose method throws.")]
+    public void AnAllocatorThatFailsToTakeABufferBackLeaksNoOtherBuffer(int failures)
+    {
+        var allocator = new ThrowingAllocator { Failures = failures };
+        var owner = new StorageOwner(AllocationScope.Create(new ImageConfiguration { BufferAllocator = allocator }));
+        var storage = owner.Allocate(7, 10, 3, SegmentedOptions);
+        Assert.Equal(5, storage.SlabCount);
+        Assert.Equal(5, allocator.Rented);
+        Assert.Equal("Return 1", Assert.Throws<InvalidOperationException>(storage.Dispose).Message);
+        Assert.Equal(5, allocator.Returned);
+        Assert.Equal(0, owner.Scope.LiveBytes);
+        storage.Dispose();
+        Assert.Equal(5, allocator.Returned);
+
+        // The storages of a transaction that is not committed
+        allocator.Reset();
+        var transaction = new PixelStorageTransaction(owner, "test");
+        _ = transaction.Allocate(7, 10, 3, SegmentedOptions);
+        _ = transaction.Allocate(7, 10, 3, SegmentedOptions);
+        Assert.Equal("Return 1", Assert.Throws<InvalidOperationException>(transaction.Dispose).Message);
+        Assert.Equal(10, allocator.Returned);
+
+        Assert.Equal(0, owner.Scope.LiveBytes);
+        Assert.Equal(allocator.Rented, allocator.Returned);
+
+        // A storage that cannot be allocated: the error is the one of the allocation
+        allocator.Reset();
+        allocator.Failures = failures;
+        allocator.RentsBeforeFailure = 3;
+        Assert.Throws<NotSupportedException>(() => owner.Allocate(7, 10, 3, SegmentedOptions));
+        Assert.Equal(3, allocator.Returned);
+        Assert.Equal(0, owner.Scope.LiveBytes);
+
+        // A temporary buffer
+        allocator.Reset();
+        allocator.RentsBeforeFailure = int.MaxValue;
+        var buffer = owner.Scope.Rent(100, AllocationKind.Temporary);
+        Assert.Throws<InvalidOperationException>(buffer.Dispose);
+        Assert.Equal(0, owner.Scope.LiveBytes);
+    }
+
+    private sealed class ThrowingAllocator : ImageBufferAllocator
+    {
+        public int Failures { get; set; }
+
+        public int RentsBeforeFailure { get; set; } = int.MaxValue;
+
+        public int Rented { get; private set; }
+
+        public int Returned { get; private set; }
+
+        public void Reset() => (Rented, Returned) = (0, 0);
+
+        public override byte[] Rent(int length)
+        {
+            if (Rented == RentsBeforeFailure)
+                throw new NotSupportedException();
+
+            Rented++;
+            return new byte[length];
+        }
+
+        public override void Return(byte[] buffer)
+        {
+            Returned++;
+            if (Returned <= Failures)
+                throw new InvalidOperationException($"Return {Returned}");
+        }
+    }
+
     [Fact]
     public void DefaultLayoutIsTightlyPackedInOneSlab()
     {

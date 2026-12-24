@@ -98,6 +98,10 @@ internal static class PsdFormat
     public static bool IsLayerInfoBlock(ReadOnlySpan<byte> key)
         => key.SequenceEqual("Layr"u8) || key.SequenceEqual("Lr16"u8) || key.SequenceEqual("Lr32"u8);
 
+    /// <summary>Determines whether a tagged block, which has no data, says that the composite has a transparency channel ("Saving Merged Transparency").</summary>
+    public static bool IsMergedTransparencyBlock(ReadOnlySpan<byte> key)
+        => key.SequenceEqual("Mtrn"u8) || key.SequenceEqual("Mt16"u8) || key.SequenceEqual("Mt32"u8);
+
     public static InvalidImageContentException Invalid(string message) => new("The PSD file is invalid: " + message, ImageFormat.Psd);
 
     public static UnsupportedImageFeatureException Unsupported(string message, string feature) => new(message, ImageFormat.Psd, feature);

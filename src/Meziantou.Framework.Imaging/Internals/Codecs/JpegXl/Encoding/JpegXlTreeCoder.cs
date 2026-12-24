@@ -20,17 +20,19 @@ internal static class JpegXlTreeCoder
     private const int SelectablePredictors = (1 << 0) | (1 << 1) | (1 << 2) | (1 << 4) | (1 << 5) | (1 << 13);
 
     /// <summary>
-    /// Adds the samples of some rows of a channel to a set: the values of the properties of the set and the tokens of the
-    /// residuals of its predictors.
+    /// Writes the samples of some rows of a channel to a set: the values of the properties of the set and the tokens of the
+    /// residuals of its predictors. Several threads may write different samples of a set.
     /// </summary>
     /// <param name="image">The channels of the sub-bitstream.</param>
     /// <param name="channelIndex">The channel.</param>
     /// <param name="streamIndex">The index of the sub-bitstream.</param>
     /// <param name="set">The set.</param>
+    /// <param name="start">The index of the first sample that is written.</param>
     /// <param name="rowStep">The distance between two rows that are sampled.</param>
     /// <param name="rowPhase">The first row that is sampled.</param>
     /// <param name="scope">The scope of the working memory.</param>
-    public static void Sample(JpegXlModularImage image, int channelIndex, int streamIndex, JpegXlTreeLearner.SampleSet set, int rowStep, int rowPhase, AllocationScope scope)
+    /// <returns>The number of samples written: the width of the channel times <see cref="GetSampledRowCount"/>.</returns>
+    public static int Sample(JpegXlModularImage image, int channelIndex, int streamIndex, JpegXlTreeLearner.SampleSet set, int start, int rowStep, int rowPhase, AllocationScope scope)
     {
         var channel = image.Channels[channelIndex];
         var width = channel.Width;
@@ -54,7 +56,12 @@ internal static class JpegXlTreeCoder
         Span<int> values = stackalloc int[propertyIds.Length];
         Span<byte> tokens = stackalloc byte[predictors.Length];
         var samples = channel.Samples;
-        for (var y = 0; y < height; y++)
+        var position = start;
+
+        // The weighted predictor learns from the rows above a row that is sampled; the rows below the last one are not read
+        var rowCount = GetSampledRowCount(height, rowStep, rowPhase);
+        var end = rowCount == 0 ? 0 : rowPhase + ((rowCount - 1) * rowStep) + 1;
+        for (var y = 0; y < end; y++)
         {
             var isSampled = y % rowStep == rowPhase;
             if (!isSampled && weighted is null)
@@ -126,13 +133,18 @@ internal static class JpegXlTreeCoder
                         tokens[i] = JpegXlTreeLearner.GetToken(PackSigned(row[x] - prediction));
                     }
 
-                    set.Add(values, tokens);
+                    set.Set(position++, values, tokens);
                 }
 
                 weighted?.Update(row[x], x, y);
             }
         }
+
+        return position - start;
     }
+
+    /// <summary>Gets the number of rows of a channel that are sampled (<see cref="Sample"/>).</summary>
+    public static int GetSampledRowCount(int height, int rowStep, int rowPhase) => height > rowPhase ? ((height - 1 - rowPhase) / rowStep) + 1 : 0;
 
     /// <summary>
     /// Computes the context and the residual of every sample of a channel with a tree, in the order of the samples, as

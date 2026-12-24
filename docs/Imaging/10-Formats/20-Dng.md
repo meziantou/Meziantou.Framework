@@ -40,12 +40,18 @@ public static (Image<RgbaFloat> Rendering, Image<Rgba32> Display, string? Camera
 | Samples | 8 to 16-bit integers, 16, 24 and 32-bit floating-point numbers (high dynamic range DNG) |
 | Compression | Uncompressed, Deflate, lossless JPEG, lossy JPEG and JPEG XL, in strips or tiles |
 | Processing | Linearization table, black and white levels, active area, default crop, white balance, camera profiles of one or two illuminants, baseline exposure, the common corrections of the opcode lists (lens distortion and vignetting, bad pixels, gain maps, tables and polynomials) |
-| Metadata | The version and the camera ([DngProperties](cref:Meziantou.Framework.Imaging.Metadata.DngProperties)), EXIF, XMP, the orientation (reported, not applied) |
+| Metadata | The version and the camera ([DngProperties](cref:Meziantou.Framework.Imaging.Metadata.DngProperties)), EXIF (with the GPS location), XMP, the orientation (reported, not applied) |
 | Previews | The previews, depth maps and masks, through [AuxiliaryImageCollection](cref:Meziantou.Framework.Imaging.AuxiliaryImageCollection) |
 
-The rendering is scene-referred: highlights above the white of the scene are values above 1, and colors outside the gamut of BT.709 have negative components. To display it, convert it with a tone mapping, as the example does, or keep the floating-point pixels for further processing. The look of the camera profile (its tone curve and its color tables) is not applied, and the missing colors of a color filter array are interpolated bilinearly: the rendering is close to, but not the same as, the rendering of a raw converter.
+The rendering is scene-referred: a baseline exposure above 0 gives highlights above 1, and colors outside the gamut of BT.709 have negative components. To display it, convert it with a tone mapping, as the example does, or keep the floating-point pixels for further processing. The look of the camera profile (its tone curve and its color tables) is not applied, and the missing colors of a color filter array are interpolated bilinearly: the rendering is close to, but not the same as, the rendering of a raw converter.
+
+The sensor values are clipped to the white balance before the color conversion, as the DNG SDK does, so an overexposed area is white instead of magenta.
 
 The raw formats of camera vendors (CR2, CR3, NEF, ARW, RAF, ORF and others) are not read: they are not documented. Convert them to DNG first, for example with the free Adobe DNG Converter.
+
+## Memory
+
+An image is rendered by bands of rows, so a load holds little more than its pixels: 16 bytes per pixel for [RgbaFloat](cref:Meziantou.Framework.Imaging.RgbaFloat), which is about 33 megapixels with the default [MaxLiveAllocationBytes](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxLiveAllocationBytes) (512 MiB). `Image.Load<Rgba32>` holds 4 bytes per pixel; with a tone mapping, it needs 4 more bytes per pixel for a color filter array, and 12 more for linear raw data of three samples. Raise the limit to load larger images.
 
 ## Save a DNG file
 

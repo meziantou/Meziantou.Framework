@@ -62,7 +62,7 @@ The structure tensor is made of the products of the gradients, smoothed by a Gau
 
 ## What they read
 
-Both analyses read the Rec. 709 luma of the frame, premultiplied by alpha for the corners, so a transparent area has no corner. The results do not depend on the platform: the votes are integers, and equal votes or responses are sorted in a fixed order. The working memory is charged to the image: for the lines, 18 bytes per pixel for the edges and 12 bytes per cell of the accumulator; for the corners, up to 48 bytes per pixel.
+Both analyses read the Rec. 709 luma of the frame, premultiplied by alpha for the corners, so a transparent area has no corner. The results do not depend on the platform: the votes are integers, and equal votes or responses are sorted in a fixed order. The working memory is charged to the image: for the lines, 18 bytes per pixel for the edges and 12 bytes per cell of the accumulator; for the corners, a few rows of the frame and the local maxima of the responses.
 
 ## Coordinates and settings
 

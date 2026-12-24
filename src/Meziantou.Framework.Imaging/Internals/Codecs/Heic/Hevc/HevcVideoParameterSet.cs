@@ -84,11 +84,12 @@ internal sealed class HevcVideoParameterSet
             }
 
             var numHrdParameters = reader.ReadUE(numLayerSetsMinus1 + 1, "vps_num_hrd_parameters");
+            HevcHrdParameters.CommonFlags? commonFlags = null;
             for (var i = 0; i < numHrdParameters; i++)
             {
                 reader.ReadUE(numLayerSetsMinus1, "hrd_layer_set_idx");
                 var cprmsPresentFlag = i is 0 || reader.ReadFlag();
-                HevcHrdParameters.Skip(ref reader, cprmsPresentFlag, maxSubLayersMinus1);
+                commonFlags = HevcHrdParameters.Skip(ref reader, cprmsPresentFlag ? null : commonFlags, maxSubLayersMinus1);
             }
         }
 

@@ -42,8 +42,12 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// key are <see cref="UnsupportedImageFeatureException"/>: no tool writes them and their layout is not known. The
 /// compressed metadata of a CgBI file (<c>iCCP</c>, <c>zTXt</c>, compressed <c>iTXt</c>) is a zlib datastream or, as
 /// Xcode's <c>pngcrush -iphone</c> writes <c>iCCP</c> and <c>zTXt</c>, a raw deflate datastream.
+/// A text chunk gives an entry that a PNG file can store: its value ends at a NUL character, its keyword is cleaned
+/// (<see cref="CleanKeyword"/>), and a language tag that is not well-formed is ignored.
 /// Lenient decoding (<see cref="ImageCodecContext.IsLenient"/>) ignores a grayscale or RGB <c>tRNS</c> chunk shorter than
-/// its color key, and accepts an APNG with fewer frames than <c>acTL</c> declares (one at least): the animation is the
+/// its color key, a <c>pHYs</c> chunk whose length is wrong, the <c>PLTE</c> chunk of a grayscale image, the data of
+/// <c>IEND</c>, and an ancillary chunk whose CRC is wrong when the decoders agree to ignore it (<see cref="IsIgnoredWhenCorrupted"/>).
+/// It also accepts an APNG with fewer frames than <c>acTL</c> declares (one at least): the animation is the
 /// frames present, while a header walk still reports the declared count.
 /// </remarks>
 internal sealed class PngStructureParser : ImageParser<ImageInfo>
@@ -85,6 +89,7 @@ internal sealed class PngStructureParser : ImageParser<ImageInfo>
     private bool _defaultImageStarted;
     private bool _inIdatRun;
     private bool _idatRunEnded;
+    private bool _seenPlte;
     private bool _seenTrns;
     private bool _seenPhys;
     private bool _seenIccp;
@@ -239,7 +244,13 @@ internal sealed class PngStructureParser : ImageParser<ImageInfo>
 
                         var crc = Crc32.Compute(remaining.Slice(4, 4 + (int)length));
                         if (crc != BinaryPrimitives.ReadUInt32BigEndian(remaining[(8 + (int)length)..]))
-                            throw CrcMismatch(type);
+                        {
+                            if (!_context.IsLenient || !IsIgnoredWhenCorrupted(type))
+                                throw CrcMismatch(type);
+
+                            consumed += total;
+                            break;
+                        }
 
                         consumed += total;
                         ProcessBufferedChunk(type, remaining.Slice(8, (int)length));
@@ -304,10 +315,17 @@ internal sealed class PngStructureParser : ImageParser<ImageInfo>
                     if (remaining.Length < 4)
                         return ParseStatus.NeedMoreData(4);
 
-                    if (_runningCrc != BinaryPrimitives.ReadUInt32BigEndian(remaining))
+                    if (_runningCrc != BinaryPrimitives.ReadUInt32BigEndian(remaining) && !(_context.IsLenient && IsIgnoredWhenCorrupted(_chunkType)))
                         throw CrcMismatch(_chunkType);
 
                     consumed += 4;
+                    if (_chunkType == ChunkIend)
+                    {
+                        // Lenient: an IEND chunk with data, which was skipped
+                        OnEnd();
+                        return ParseStatus.Complete;
+                    }
+
                     _state = State.ChunkHeader;
                     break;
 
@@ -380,7 +398,7 @@ internal sealed class PngStructureParser : ImageParser<ImageInfo>
                 if (_seenIdat)
                     throw Invalid("The PLTE chunk must precede the image data.");
 
-                if (!Palette.IsEmpty)
+                if (_seenPlte)
                     throw Invalid("The PNG file has several PLTE chunks.");
 
                 if (length is 0 or > 768 || length % 3 != 0)
@@ -416,7 +434,8 @@ internal sealed class PngStructureParser : ImageParser<ImageInfo>
                 return ChunkAction.Stream;
 
             case ChunkIend:
-                if (length != 0)
+                // Lenient: its data is skipped, as libpng, FFmpeg, Apple ImageIO and the browsers do
+                if (length != 0 && !_context.IsLenient)
                     throw Invalid("The IEND chunk must be empty.");
 
                 if (!_seenIdat)
@@ -431,7 +450,7 @@ internal sealed class PngStructureParser : ImageParser<ImageInfo>
                         return ChunkAction.Yield;
                 }
 
-                return ChunkAction.Buffer;
+                return length == 0 ? ChunkAction.Buffer : ChunkAction.Stream;
 
             case ChunkActl:
                 if (_seenIdat)
@@ -507,7 +526,13 @@ internal sealed class PngStructureParser : ImageParser<ImageInfo>
                     return ChunkAction.Stream;
 
                 if (length != 9)
+                {
+                    // Lenient: the chunk is ignored, as libpng, FFmpeg, Apple ImageIO and the browsers do
+                    if (_context.IsLenient)
+                        return ChunkAction.Stream;
+
                     throw Invalid("The pHYs chunk must be 9 bytes long.");
+                }
 
                 return ChunkAction.Buffer;
 
@@ -569,8 +594,15 @@ internal sealed class PngStructureParser : ImageParser<ImageInfo>
                 break;
 
             case ChunkPlte:
-                if (ColorType is 0 or 4)
+                _seenPlte = true;
+                if (IsGrayscale)
+                {
+                    // Lenient: the chunk is ignored, as libpng, FFmpeg, Apple ImageIO and the browsers do
+                    if (_context.IsLenient)
+                        break;
+
                     throw Invalid("A PLTE chunk is not allowed for grayscale images.");
+                }
 
                 if (ColorType == 3 && data.Length / 3 > 1 << BitDepth)
                     throw Invalid("The palette has more entries than the bit depth allows.");
@@ -596,7 +628,7 @@ internal sealed class PngStructureParser : ImageParser<ImageInfo>
                 var xDensity = BinaryPrimitives.ReadUInt32BigEndian(data);
                 var yDensity = BinaryPrimitives.ReadUInt32BigEndian(data[4..]);
                 _metadata.TrySetResolution(ResolutionConversion.FromPngPhys(xDensity, yDensity, data[8]));
-                _metadata.Metadata.PixelAspectRatio ??= ResolutionConversion.FromPngPhysAspectRatio(xDensity, yDensity, data[8]);
+                _metadata.TrySetPixelAspectRatio(ResolutionConversion.FromPngPhysAspectRatio(xDensity, yDensity, data[8]));
                 break;
 
             case ChunkIccp:
@@ -972,7 +1004,7 @@ internal sealed class PngStructureParser : ImageParser<ImageInfo>
             return;
 
         _metadata.Charge(data.Length);
-        _metadata.AddText(Encoding.Latin1.GetString(data[..separator]), Encoding.Latin1.GetString(data[(separator + 1)..]));
+        AddText(data[..separator], Encoding.Latin1.GetString(CutAtNul(data[(separator + 1)..])));
     }
 
     private void ProcessCompressedText(ReadOnlySpan<byte> data)
@@ -986,7 +1018,7 @@ internal sealed class PngStructureParser : ImageParser<ImageInfo>
             return;
 
         _metadata.Charge(separator);
-        _metadata.AddText(Encoding.Latin1.GetString(data[..separator]), Encoding.Latin1.GetString(text));
+        AddText(data[..separator], Encoding.Latin1.GetString(CutAtNul(text)));
     }
 
     private void ProcessInternationalText(ReadOnlySpan<byte> data)
@@ -1035,7 +1067,58 @@ internal sealed class PngStructureParser : ImageParser<ImageInfo>
         }
 
         _metadata.Charge(keywordEnd + language.Length + translated.Length + (inflated is null ? payload.Length : 0));
-        _metadata.AddText(keyword, Encoding.UTF8.GetString(payload), Encoding.ASCII.GetString(language), Encoding.UTF8.GetString(translated));
+        var languageTag = Encoding.ASCII.GetString(language);
+        AddText(data[..keywordEnd], Encoding.UTF8.GetString(CutAtNul(payload)), LanguageTagSyntax.IsWellFormed(languageTag) ? languageTag : null, Encoding.UTF8.GetString(translated));
+    }
+
+    /// <summary>
+    /// Adds the entry of a text chunk, whose bytes were charged, unless its keyword has no printable character or is the
+    /// one of the XMP packet, which only an <c>iTXt</c> chunk stores: a PNG file could not store the entry again.
+    /// </summary>
+    private void AddText(ReadOnlySpan<byte> keyword, string value, string? languageTag = null, string? translatedKeyword = null)
+    {
+        var cleaned = CleanKeyword(keyword);
+        if (cleaned.Length != 0 && !string.Equals(cleaned, XmpKeyword, StringComparison.Ordinal))
+        {
+            _metadata.AddText(cleaned, value, languageTag, translatedKeyword);
+        }
+    }
+
+    /// <summary>
+    /// Makes a keyword valid, as libpng does before it writes one: each run of spaces and of characters that a keyword cannot
+    /// have (PNG specification, section 11.3.3.1: only the printable Latin-1 characters) is one space, and there is none at
+    /// either end.
+    /// </summary>
+    private static string CleanKeyword(ReadOnlySpan<byte> keyword)
+    {
+        var cleaned = new StringBuilder(keyword.Length);
+        var space = false;
+        foreach (var value in keyword)
+        {
+            if (value is (> (byte)' ' and <= (byte)'~') or >= 0xA1)
+            {
+                if (space && cleaned.Length != 0)
+                {
+                    cleaned.Append(' ');
+                }
+
+                cleaned.Append((char)value);
+                space = false;
+            }
+            else
+            {
+                space = true;
+            }
+        }
+
+        return cleaned.ToString();
+    }
+
+    /// <summary>Gets the bytes of a text before its first NUL, which a text cannot hold: it ends there, as for libpng.</summary>
+    private static ReadOnlySpan<byte> CutAtNul(ReadOnlySpan<byte> text)
+    {
+        var end = text.IndexOf((byte)0);
+        return end < 0 ? text : text[..end];
     }
 
     /// <summary>
@@ -1050,6 +1133,15 @@ internal sealed class PngStructureParser : ImageParser<ImageInfo>
             ? BoundedInflater.TryInflateRawDeflate(compressed, _context.Tracker)
             : BoundedInflater.TryInflateZlib(compressed, _context.Tracker);
     }
+
+    /// <summary>
+    /// Gets a value indicating whether lenient decoding ignores a chunk whose CRC is wrong: an ancillary chunk that libpng, Apple
+    /// ImageIO and the browsers ignore, and whose content does not change the image that FFmpeg, which does not check it,
+    /// gives. A color key and an orientation change the image of FFmpeg, a color profile, a color description or a light
+    /// level the colors of ImageIO, and the decoders play the animation chunks in different ways.
+    /// </summary>
+    private static bool IsIgnoredWhenCorrupted(uint type)
+        => (type & 0x20000000) != 0 && type is not (ChunkTrns or ChunkExif or ChunkIccp or ChunkCicp or ChunkMdcv or ChunkClli or ChunkActl or ChunkFctl or ChunkFdat);
 
     private static string ChunkName(uint type)
     {

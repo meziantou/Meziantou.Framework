@@ -38,7 +38,7 @@ public sealed class SceneMarker
     /// <param name="strokeWidth">The width of the stroke of the shape, which scales the content when <see cref="Units"/> is <see cref="SceneMarkerUnits.StrokeWidth"/>.</param>
     /// <param name="isStart">Whether the vertex is the first vertex of the shape, which <see cref="SceneMarkerOrientation.AutoStartReverse"/> turns back.</param>
     /// <returns>The transform from the coordinates of the content to the coordinates of the shape.</returns>
-    /// <remarks>A direction or an angle that is not finite is 0.</remarks>
+    /// <remarks>A direction or an angle that is not finite is 0, and so is a width that is negative or not finite: the content then has no size.</remarks>
     public SceneTransform GetTransform(PathPoint vertex, double strokeWidth, bool isStart = false)
     {
         var angle = Orientation switch
@@ -48,7 +48,7 @@ public sealed class SceneMarker
             _ => Angle,
         };
 
-        var scale = Units is SceneMarkerUnits.UserSpace ? 1 : strokeWidth;
+        var scale = Units is SceneMarkerUnits.UserSpace ? 1 : SceneValues.HasStrokeWidth(strokeWidth) ? strokeWidth : 0;
         return SceneTransform.Translate(-RefX, -RefY)
             .Then(SceneTransform.Scale(scale, scale))
             .Then(SceneTransform.Rotate(double.IsFinite(angle) ? angle : 0))

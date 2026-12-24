@@ -20,7 +20,10 @@ namespace Meziantou.Framework.Imaging;
 /// It clears the bytes it exposes, so <see cref="Rent"/> may return arrays with any content. An array whose length is not
 /// the one <see cref="GetBufferLength"/> declared is returned and the operation fails with an
 /// <see cref="InvalidOperationException"/>. An exception of <see cref="Rent"/>, such as an
-/// <see cref="OutOfMemoryException"/>, fails the operation and releases what it acquired.
+/// <see cref="OutOfMemoryException"/>, fails the operation and releases what it acquired. <see cref="Return"/> must not
+/// throw: the buffer counts as returned, and the exception reaches the caller of the operation or of
+/// <see cref="Image.Dispose()"/>. The other buffers of the pixels of the image are still returned, but an operation, such as a
+/// decoder, may not return the rest of its working memory.
 /// </para>
 /// <para>
 /// The methods are called concurrently by the images and the operations that use the configuration (and by the
@@ -61,7 +64,7 @@ public abstract class ImageBufferAllocator
     /// <returns>An array of exactly <see cref="GetBufferLength"/> bytes, with any content.</returns>
     public abstract byte[] Rent(int length);
 
-    /// <summary>Returns an array that <see cref="Rent"/> gave. The library does not use it afterward.</summary>
+    /// <summary>Returns an array that <see cref="Rent"/> gave. The library does not use it afterward. This method must not throw.</summary>
     /// <param name="buffer">The array.</param>
     public abstract void Return(byte[] buffer);
 }

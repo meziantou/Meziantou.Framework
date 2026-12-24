@@ -9,11 +9,13 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 /// <list type="bullet">
 /// <item><description><see cref="ImageDecodeOptions.FrameLimit"/> returns the first frame of the load;</description></item>
 /// <item><description><see cref="ImageDecodeOptions.Region"/> gives the pixels of the load in the area for the formats that
-/// decode an area (JPEG, JPEG 2000, TIFF, AVIF and HEIC), also at a reduced scale for JPEG, and is refused by the others;</description></item>
+/// decode an area (JPEG, JPEG 2000, TIFF, AVIF and HEIC), also at a reduced scale for JPEG and JPEG 2000, and is refused by the others;</description></item>
 /// <item><description><see cref="ImageDecodeOptions.ScaleDenominator"/> gives the size it documents, or is refused; an
 /// interlaced PNG image has the pixels of the load at the top left of each block;</description></item>
 /// <item><description><see cref="ImageDecodeOptions.TargetSize"/> gives an image between the target and the load (a TIFF
 /// reduced-resolution image can be damaged where the page is not);</description></item>
+/// <item><description>the lenient decoding of a JPEG file changes nothing for a file that the strict decoding accepts, and
+/// its loads and its reader agree for the others;</description></item>
 /// <item><description>a JPEG file recompressed as a JPEG XL file comes back byte for byte, and the reconstruction of a JPEG XL
 /// file writes nothing when it fails;</description></item>
 /// <item><description>the OpenEXR options that reach what the default options reject (a part, deep data, other layers, a
@@ -61,8 +63,8 @@ internal static partial class DecoderChecks
             return;
         }
 
-        // A JPEG file decodes an area of the image at a reduced scale too
-        var scale = detected == ImageFormat.Jpeg ? 1 << ((variant >> 2) & 3) : 1;
+        // JPEG and JPEG 2000 files decode an area of the image at a reduced scale too
+        var scale = detected is ImageFormat.Jpeg or ImageFormat.Jpeg2000 ? 1 << ((variant >> 2) & 3) : 1;
         Image full;
         if (scale == 1)
         {
@@ -76,7 +78,7 @@ internal static partial class DecoderChecks
             }
             catch (UnsupportedImageFeatureException exception) when (exception.Feature == "Scaled decoding")
             {
-                // A lossless frame has no blocks to scale
+                // A lossless frame has no blocks to scale, and a JPEG 2000 file has a smallest resolution level
                 return;
             }
         }
@@ -86,8 +88,67 @@ internal static partial class DecoderChecks
             // The region decode skips blocks, rows and tiles: it succeeds when the full decode does
             using var decoded = Image.Load(input, WithOptions(region: region, scale: scale));
             var scaledArea = Rectangle.FromLTRB(area.X / scale, area.Y / scale, (area.Right + scale - 1) / scale, (area.Bottom + scale - 1) / scale);
+            if (detected == ImageFormat.Jpeg2000 && scale > 1)
+            {
+                scaledArea = GetReferenceGridArea(input, area, full.Size, scale);
+            }
+
             FuzzAssert.True(decoded.Size == scaledArea.Size && decoded.PixelFormat == full.PixelFormat && decoded.Frames.Count == full.Frames.Count, $"The region {region} at 1/{scale} of a {detected} file decodes as {decoded.Size} {decoded.PixelFormat} with {decoded.Frames.Count} frame(s), the area {scaledArea} of the {full.Size} {full.PixelFormat} image of {full.Frames.Count} frame(s) was expected");
             CheckArea(full.Frames[0], decoded.Frames[0], scaledArea, $"the region {region} at 1/{scale} of a {detected} file");
+        }
+    }
+
+    /// <summary>
+    /// Gets the pixels of an area of a JPEG 2000 image that is reduced on its reference grid: an area from <c>x</c> to
+    /// <c>r</c> of an image at <c>x0</c> goes from <c>ceil((x0 + x) / scale) - ceil(x0 / scale)</c> to
+    /// <c>ceil((x0 + r) / scale) - ceil(x0 / scale)</c>, and has at least one pixel.
+    /// </summary>
+    private static Rectangle GetReferenceGridArea(byte[] input, Rectangle area, Size reduced, int scale)
+    {
+        // The offset of the image follows SOC, the marker, the length and the capabilities of SIZ, and the size of the grid
+        var siz = input.AsSpan().IndexOf([(byte)0xFF, (byte)0x4F, (byte)0xFF, (byte)0x51]);
+        var x0 = BinaryPrimitives.ReadUInt32BigEndian(input.AsSpan(siz + 16));
+        var y0 = BinaryPrimitives.ReadUInt32BigEndian(input.AsSpan(siz + 20));
+        var (left, right) = GetRange(x0, area.X, area.Right, reduced.Width);
+        var (top, bottom) = GetRange(y0, area.Y, area.Bottom, reduced.Height);
+        return Rectangle.FromLTRB(left, top, right, bottom);
+
+        (int Start, int End) GetRange(long origin, int start, int end, int length)
+        {
+            var first = Divide(origin);
+            var from = Math.Min((int)(Divide(origin + start) - first), length - 1);
+            return (from, Math.Max(from + 1, (int)(Divide(origin + end) - first)));
+        }
+
+        long Divide(long value) => (value + scale - 1) / scale;
+    }
+
+    /// <summary>
+    /// Checks the lenient decoding of a JPEG file, which reads files without Huffman tables: it has the pixels of the strict
+    /// decoding when that one succeeds; otherwise the untyped load, the typed one and the reader still agree.
+    /// </summary>
+    private static void CheckLenientDecoding(byte[] input, Outcome<DecodedSummary> strict, Outcome<DecodedSummary> strictTyped)
+    {
+        var configuration = new ImageConfiguration { Limits = Configuration.Limits, DecodingStrictness = DecodingStrictness.Lenient };
+        var options = new ImageDecodeOptions { Configuration = configuration, Conversion = DecodeOptions.Conversion, CmykConversion = DecodeOptions.CmykConversion };
+        var eager = Run(() =>
+        {
+            using var image = Image.Load(input, options);
+            return DecodedSummary.Capture(image);
+        });
+        var typed = Run(() =>
+        {
+            using var image = Image.Load<Rgba64>(input, options);
+            return DecodedSummary.Capture(image);
+        });
+        FuzzAssert.True(!strict.Succeeded || (eager.Succeeded && strict.Value!.Matches(eager.Value!)), $"The strict load ({strict.Value}) differs from the lenient one ({eager.Value}, {Describe(eager.Exception)})");
+        FuzzAssert.True(!strictTyped.Succeeded || (typed.Succeeded && strictTyped.Value!.Matches(typed.Value!)), $"The strict Rgba64 load ({strictTyped.Value}) differs from the lenient one ({typed.Value}, {Describe(typed.Exception)})");
+        FuzzAssert.True(eager.Succeeded == typed.Succeeded || IsLiveAllocationLimit(eager.Exception) || IsLiveAllocationLimit(typed.Exception), $"The lenient load {Describe(eager.Exception)}, the lenient Rgba64 load {Describe(typed.Exception)}");
+        if (typed.Succeeded)
+        {
+            var readerOptions = new ImageReaderOptions { Configuration = configuration, Conversion = DecodeOptions.Conversion, CmykConversion = DecodeOptions.CmykConversion };
+            var sequential = Run(() => ReadAll(input, readerOptions).GetAwaiter().GetResult());
+            FuzzAssert.True(sequential.Succeeded ? typed.Value!.Matches(sequential.Value!) : IsLiveAllocationLimit(sequential.Exception), $"The lenient Rgba64 load ({typed.Value}) differs from the reader ({sequential.Value}, {Describe(sequential.Exception)})");
         }
     }
 

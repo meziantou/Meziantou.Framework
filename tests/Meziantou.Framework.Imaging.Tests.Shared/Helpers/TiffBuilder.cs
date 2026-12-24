@@ -24,6 +24,8 @@ internal sealed class TiffBuilder(bool bigEndian)
         return bytes;
     });
 
+    public static TiffEntry Rational(ushort tag, uint numerator, uint denominator) => new(tag, 5, 1, be => [.. Long(tag, numerator).Payload(be), .. Long(tag, denominator).Payload(be)]);
+
     public static TiffEntry Ascii(ushort tag, string value) => new(tag, 2, (uint)value.Length + 1, _ => [.. Encoding.ASCII.GetBytes(value), 0]);
 
     private TiffEntry[] _ifd0 = [];

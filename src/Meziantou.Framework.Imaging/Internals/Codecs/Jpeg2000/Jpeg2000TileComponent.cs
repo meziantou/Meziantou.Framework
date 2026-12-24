@@ -16,9 +16,10 @@ internal sealed class Jpeg2000TileComponent : IDisposable
     private Av1PooledArray<int>? _bandCoefficients;
     private int _sampleCount;
 
-    public Jpeg2000TileComponent(int index, long x0, long y0, long x1, long y1, Jpeg2000CodingStyle style, int guardBits, int regionShift, int precision, int firstResolution, int decodedLevels)
+    public Jpeg2000TileComponent(int index, long x0, long y0, long x1, long y1, Jpeg2000CodingStyle style, int guardBits, int regionShift, int precision, int firstResolution, int decodedLevels, int missingLevels)
     {
         DecodedLevels = decodedLevels;
+        MissingLevels = missingLevels;
         Index = index;
         X0 = x0;
         Y0 = y0;
@@ -30,6 +31,7 @@ internal sealed class Jpeg2000TileComponent : IDisposable
         Precision = precision;
         FirstResolution = firstResolution;
         SampleArea = new Jpeg2000Area(x0, y0, x1, y1);
+        OutputArea = SampleArea.Reduce(missingLevels);
     }
 
     public int Index { get; }
@@ -39,6 +41,16 @@ internal sealed class Jpeg2000TileComponent : IDisposable
     /// the resolution levels it discards. The resolution levels above it are read from the packets but not decoded.
     /// </summary>
     public int DecodedLevels { get; }
+
+    /// <summary>
+    /// Gets the number of times the decoder halves the samples of the tile-component once they are rebuilt, because it has
+    /// fewer decomposition levels than the decoder discards: 0 in most files. The bounds are then those of the lowest
+    /// resolution level, and <see cref="OutputArea"/> those of the samples at the decoded resolution.
+    /// </summary>
+    public int MissingLevels { get; }
+
+    /// <summary>Gets the area of the tile-component at the resolution of the decoded image.</summary>
+    public Jpeg2000Area OutputArea { get; }
 
     /// <summary>Gets the left edge of the tile-component (tcx0), at the highest resolution level that is decoded.</summary>
     public long X0 { get; }

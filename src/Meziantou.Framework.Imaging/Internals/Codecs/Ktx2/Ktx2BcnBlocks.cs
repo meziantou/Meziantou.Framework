@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Imaging.Internals;
 
@@ -111,14 +112,12 @@ internal static class Ktx2BcnBlocks
     {
         Span<ushort> texels = stackalloc ushort[64];
         BlockDecoder.DecodeBc6H(block, texels, isSigned);
+
+        // BC6H has no alpha: the block decoder writes 1
+        var bytes = unsafe(MemoryMarshal.AsBytes(texels));
         for (var y = 0; y < 4; y++)
         {
-            var row = destination.Slice(y * stride, 32);
-            for (var i = 0; i < 16; i++)
-            {
-                // BC6H has no alpha: the block decoder writes 1
-                BinaryPrimitives.WriteUInt16LittleEndian(row[(i * 2)..], texels[(y * 16) + i]);
-            }
+            bytes.Slice(y * 32, 32).CopyTo(destination.Slice(y * stride, 32));
         }
     }
 

@@ -190,14 +190,23 @@ public sealed class MorphologyTests
     {
         var random = new Random(3767);
         ConvolutionEdgeMode[] modes = [ConvolutionEdgeMode.Clamp, ConvolutionEdgeMode.Mirror, ConvolutionEdgeMode.Wrap, ConvolutionEdgeMode.Zero];
-        // The last iterations have rows of several vectors and windows of several doubling steps
-        for (var iteration = 0; iteration < 220; iteration++)
+        // The next iterations have rows of several vectors and windows of several doubling steps, and the last ones elements
+        // larger than the frame
+        for (var iteration = 0; iteration < 280; iteration++)
         {
-            var large = iteration >= 160;
+            var large = iteration is >= 160 and < 220;
             var width = random.Next(1, large ? 80 : 20);
             var height = random.Next(1, 20);
             var rx = random.Next(0, large ? 13 : 7);
             var ry = random.Next(0, 7);
+            if (iteration >= 220)
+            {
+                width = random.Next(1, 9);
+                height = random.Next(1, 9);
+                rx = random.Next(0, 30);
+                ry = random.Next(0, 30);
+            }
+
             var element = random.Next(2) == 0 ? StructuringElement.CreateRectangle(rx, ry) : StructuringElement.CreateEllipse(rx, ry);
             var mode = modes[random.Next(modes.Length)];
             var dilate = random.Next(2) == 0;
@@ -381,6 +390,26 @@ public sealed class MorphologyTests
 
         floats.PercentileFilter(1, 75, cancellationToken: Ct);
         Assert.Equal(new RgbaFloat(6, -2, 3, 1), floats.Frames[0][1, 1]);
+    }
+
+    [Theory]
+    [InlineData(ConvolutionEdgeMode.Clamp)]
+    [InlineData(ConvolutionEdgeMode.Mirror)]
+    [InlineData(ConvolutionEdgeMode.Wrap)]
+    [InlineData(ConvolutionEdgeMode.Zero)]
+    public void Morphology_TheCostOfALargeElementIsLimitedByTheSizeOfTheFrame(ConvolutionEdgeMode mode)
+    {
+        // The whole frame is in the element of every pixel. The rows of an ellipse of radius 1000, filtered by each of its
+        // half-widths, would need tens of megabytes
+        var limits = new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = 256 * 1024 } };
+        using var image = new Image<Gray8>(16, 16, new Gray8(100), limits);
+        image.Frames[0][3, 12] = new Gray8(20);
+        image.Frames[0][9, 1] = new Gray8(200);
+        using var dilated = image.Clone();
+        image.Erode(StructuringElement.CreateEllipse(1000, 1000), mode, Ct);
+        dilated.Dilate(StructuringElement.CreateEllipse(1000, 1000), mode, Ct);
+        Assert.All(ReadGray8(image), value => value == (mode is ConvolutionEdgeMode.Zero ? 0 : 20));
+        Assert.All(ReadGray8(dilated), value => value == 200);
     }
 
     [Fact]

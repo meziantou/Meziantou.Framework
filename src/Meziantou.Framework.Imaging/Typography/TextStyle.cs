@@ -158,7 +158,9 @@ public sealed class TextStyle
     /// <summary>Gets the space added after each character, in pixels; negative to tighten. 0 by default.</summary>
     /// <remarks>
     /// The space is added after each cluster: a character with its marks, a ligature. Ligatures the font forms by
-    /// default are still formed; turn the feature <c>liga</c> off to space their letters.
+    /// default are still formed; turn the feature <c>liga</c> off to space their letters. No space is added after a
+    /// character that draws nothing (a zero width joiner, a soft hyphen that is not shown), nor after the hyphen or the
+    /// ellipsis that ends a line.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is not finite, or its magnitude exceeds 65536.</exception>
     public double LetterSpacing

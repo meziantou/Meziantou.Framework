@@ -47,7 +47,7 @@ The target format may lack something that the image has. Each case has its own s
 | 16-bit samples | JPEG, GIF, WebP, QOI, AVIF and HEIC (12 bits at most), and others | `AllowBitDepthReduction` on the encoders that have it (JPEG, WebP, AVIF, HEIC, QOI...); GIF reduces the colors to a palette anyway |
 | Several frames (an animation) | JPEG, BMP, QOI, static PNG... | Save one frame: `image.Frames[i].Save(...)` |
 | Metadata (EXIF, XMP, ICC profile, text) | GIF, BMP, QOI, TGA, Netpbm, and partly the others | `MetadataHandling = MetadataHandling.DiscardUnsupported` drops what the format cannot store; [Strip](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling.Strip) writes none |
-| Floating-point samples (OpenEXR) | Every format but OpenEXR and TIFF | [FloatingPointConversion](cref:Meziantou.Framework.Imaging.Formats.ImageEncoder.FloatingPointConversion): how the samples are reduced to integers |
+| Floating-point samples (OpenEXR, Radiance HDR, DNG...) | Every format but [the ones that store them](../05-LoadingAndSaving/04-SavingImages.md#floating-point-images) | [FloatingPointConversion](cref:Meziantou.Framework.Imaging.Formats.ImageEncoder.FloatingPointConversion): how the samples are reduced to integers |
 
 For example, to export one frame of an animation as a JPEG file:
 

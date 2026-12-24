@@ -19,6 +19,19 @@ internal static class Ktx2UncompressedTexels
 {
     public static void DecodeRow(Ktx2VkFormat format, ReadOnlySpan<byte> source, int width, Span<byte> destination)
     {
+        var stored = source[..(width * format.BytesPerBlock)];
+        if (HasStoredOrder(format, Ktx2Format.ChannelRed))
+        {
+            stored.CopyTo(destination);
+            return;
+        }
+
+        if (format.Precision == Ktx2OutputPrecision.Byte && HasStoredOrder(format, Ktx2Format.ChannelBlue))
+        {
+            PixelConverter.SwapRedAndBlue32(stored, destination);
+            return;
+        }
+
         switch (format.Precision)
         {
             case Ktx2OutputPrecision.Byte:
@@ -34,6 +47,27 @@ internal static class Ktx2UncompressedTexels
                 DecodeFloats(format, source, width, unsafe(MemoryMarshal.Cast<byte, float>(destination)));
                 break;
         }
+    }
+
+    /// <summary>
+    /// Determines whether the texels are four samples of the precision of the rows, one after the other: red or blue first
+    /// (<paramref name="first"/>), green, the other one, then alpha.
+    /// </summary>
+    private static bool HasStoredOrder(Ktx2VkFormat format, int first)
+    {
+        var bits = format.Precision switch { Ktx2OutputPrecision.Byte => 8, Ktx2OutputPrecision.Float => 32, _ => 16 };
+        var samples = format.Samples;
+        if (samples.Length != 4 || format.BytesPerBlock * 8 != 4 * bits || (bits != 8 && !BitConverter.IsLittleEndian))
+            return false;
+
+        for (var i = 0; i < samples.Length; i++)
+        {
+            var component = i switch { 0 => first, 2 => 2 - first, _ => i };
+            if (samples[i].BitLength != bits || samples[i].BitOffset != i * bits || GetComponent(samples[i].Channel) != component)
+                return false;
+        }
+
+        return true;
     }
 
     private static int GetComponent(int channel) => channel == Ktx2Format.ChannelAlpha ? 3 : channel;

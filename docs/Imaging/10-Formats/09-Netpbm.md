@@ -16,7 +16,7 @@ The Netpbm formats are minimal uncompressed formats for tools and test fixtures:
 
 ## Save a Netpbm file
 
-With the default settings, gray pixel formats are written as PGM, pixel formats with alpha as PAM, and the others as PPM:
+With the default settings, gray pixel formats are written as PGM, pixel formats with alpha as PAM, and the others ([Rgb24](cref:Meziantou.Framework.Imaging.Rgb24) and the 16-bit [Rgb48](cref:Meziantou.Framework.Imaging.Rgb48)) as PPM:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_SaveAssetFormats;format=md-fenced-code-block;dedent=true -->
 ```csharp

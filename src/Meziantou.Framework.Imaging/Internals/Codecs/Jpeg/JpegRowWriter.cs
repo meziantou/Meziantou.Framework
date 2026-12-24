@@ -378,7 +378,7 @@ internal sealed class JpegRowWriter : JpegBandWriter
 
     /// <summary>Writes 16 interleaved triples (48 bytes): each output byte comes from one of the three vectors (an index of 0xFF selects zero).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void Interleave16(Vector128<byte> r, Vector128<byte> g, Vector128<byte> b, ref byte output)
+    internal static void Interleave16(Vector128<byte> r, Vector128<byte> g, Vector128<byte> b, ref byte output)
     {
         var out0 = Vector128.Shuffle(r, Vector128.Create((byte)0, 0xFF, 0xFF, 1, 0xFF, 0xFF, 2, 0xFF, 0xFF, 3, 0xFF, 0xFF, 4, 0xFF, 0xFF, 5))
             | Vector128.Shuffle(g, Vector128.Create((byte)0xFF, 0, 0xFF, 0xFF, 1, 0xFF, 0xFF, 2, 0xFF, 0xFF, 3, 0xFF, 0xFF, 4, 0xFF, 0xFF))

@@ -232,6 +232,20 @@ public sealed class ProcessingTests
             Assert.Equal(new Rgb24(1, 2, 3), opaque.Frames[0][0, 0]);
         }
 
+        // The alpha of the replacement is lost on a format without alpha
+        CheckAlphaIsLost(new Gray8(10), new Gray8(200));
+        CheckAlphaIsLost(new Gray16(2570), new Gray16(51400));
+        CheckAlphaIsLost(new Rgb24(10, 10, 10), new Rgb24(200, 200, 200));
+        CheckAlphaIsLost(new Rgb48(2570, 2570, 2570), new Rgb48(51400, 51400, 51400));
+        CheckAlphaIsLost(new GrayFloat(2570 / 65535f), new GrayFloat(51400 / 65535f));
+        CheckAlphaIsLost(new GrayHalf((Half)(2570 / 65535f)), new GrayHalf((Half)(51400 / 65535f)));
+        using (var packed = new Image<Bgr565>(1, 1))
+        {
+            packed.ReplaceColor(new Rgba32(0, 0, 0), new Rgba32(255, 0, 0, 0), cancellationToken: Ct);
+            using var converted = packed.CloneAs<Rgb24>();
+            Assert.Equal(new Rgb24(255, 0, 0), converted.Frames[0][0, 0]);
+        }
+
         // Floating-point pixels are compared through their 16-bit colors, which must exist
         using (var floats = new Image<RgbaFloat>(1, 1, new RgbaFloat(1, 0, 0, 1)))
         {
@@ -246,6 +260,19 @@ public sealed class ProcessingTests
         Assert.Throws<ArgumentOutOfRangeException>("tolerance", () => invalid.ReplaceColor(default, default, 1.5, Ct));
         Assert.Throws<ArgumentOutOfRangeException>("tolerance", () => invalid.Frames[0].ReplaceColor(default, default, double.NaN, Ct));
         Assert.Throws<ArgumentNullException>("image", () => ((Image)null!).ReplaceColor(default, default, cancellationToken: Ct));
+
+        static void CheckAlphaIsLost<TPixel>(TPixel color, TPixel replacement)
+            where TPixel : unmanaged
+        {
+            foreach (var alpha in new byte[] { 0, 128, 255 })
+            {
+                using var image = new Image<TPixel>(2, 1, color);
+                image.Frames[0][1, 0] = default;
+                image.ReplaceColor(new Rgba32(10, 10, 10), new Rgba32(200, 200, 200, alpha), 1.0 / 255, Ct);
+                Assert.Equal(replacement, image.Frames[0][0, 0]);
+                Assert.Equal(default, image.Frames[0][1, 0]);
+            }
+        }
 
         static void Write(Image<Rgba32> image, Rgba32[] values)
         {
@@ -3749,6 +3776,48 @@ public sealed class ProcessingTests
         }
     }
     #endregion
+
+    [Fact]
+    public void AProcessorThatChangesTheFramesWhileItMapsAPointFails()
+    {
+        Action<Image<Gray8>>[] changes =
+        [
+            static image => image.InsertFrame(1, image.Frames[0]),
+            static image => image.SetPosterFrame(image.Frames[0]),
+            static image => image.Crop(new Rectangle(0, 0, 4, 4)),
+        ];
+        foreach (var change in changes)
+        {
+            using var image = new Image<Gray8>(8, 8, new Gray8(7));
+            image.Frames[0].Metadata.Hotspot = new Point(1, 1);
+            var exception = Assert.Throws<InvalidOperationException>(() => image.ApplyProcessor<Gray8, ChangingProcessor>(new ChangingProcessor(() => change(image)), Ct));
+            Assert.Contains("TryMapPoint", exception.Message);
+            Assert.All(((IEnumerable<ImageFrame<Gray8>>)image.Frames).ToArray(), frame => Assert.Equal(image.Size, frame.Size));
+            Assert.Equal(new Gray8(7), image.Frames[0][3, 3]);
+        }
+
+        // The image is not changed: the same processor works
+        using var unchanged = new Image<Gray8>(8, 8);
+        unchanged.Frames[0].Metadata.Hotspot = new Point(1, 1);
+        unchanged.ApplyProcessor<Gray8, ChangingProcessor>(new ChangingProcessor(static () => { }), Ct);
+        Assert.Equal(new Size(4, 4), unchanged.Size);
+    }
+
+    private readonly struct ChangingProcessor(Action change) : IImageProcessor<Gray8>
+    {
+        public Size GetOutputSize(Size size) => new(4, 4);
+
+        public void Process(int frameIndex, PixelRowSource<Gray8> source, PixelAccessor<Gray8> destination, CancellationToken cancellationToken)
+        {
+        }
+
+        public bool TryMapPoint(Point source, Size sourceSize, Size destinationSize, out Point destination)
+        {
+            change();
+            destination = source;
+            return true;
+        }
+    }
 
     [Fact]
     public void ProcessorsProcessEveryFrameAndThePosterThroughAWorkingFormat()

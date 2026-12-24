@@ -47,7 +47,8 @@ internal sealed class ConvolutionPlan : IDisposable
     /// They make a blur, whose weights add up to 1 (<see cref="IsBlur"/>). Without them, a separable kernel provides its own.
     /// </param>
     /// <param name="bias">The value added to every color sum, a fraction of the range of a color (<see cref="ConvolutionOptions.Bias"/>).</param>
-    public ConvolutionPlan(ConvolutionKernel kernel, ConvolutionEdgeMode edgeMode, bool preserveAlpha, bool linear, PixelFormat format, Size size, int maxDegreeOfParallelism = 1, byte transfer = CicpTransfer.Srgb, double[]? rowWeights = null, double bias = 0)
+    /// <param name="ignoreAlpha">Whether the alpha of <paramref name="format"/> is not part of the image (<see cref="ProcessingBridge.AddsAlpha"/>): the colors alone are filtered, like those of a format without alpha.</param>
+    public ConvolutionPlan(ConvolutionKernel kernel, ConvolutionEdgeMode edgeMode, bool preserveAlpha, bool linear, PixelFormat format, Size size, int maxDegreeOfParallelism = 1, byte transfer = CicpTransfer.Srgb, double[]? rowWeights = null, double bias = 0, bool ignoreAlpha = false)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxDegreeOfParallelism);
         if (rowWeights is not null && (kernel.Width != 1 || rowWeights.Length % 2 != 1))
@@ -80,7 +81,7 @@ internal sealed class ConvolutionPlan : IDisposable
         Transfer = linear ? transfer : (byte)0;
         Size = size;
         Channels = PixelFormats.GetComponentCount(format);
-        Alpha = !PixelFormats.HasAlpha(format) ? WorkingAlpha.None : preserveAlpha ? WorkingAlpha.Preserved : WorkingAlpha.Premultiplied;
+        Alpha = !PixelFormats.HasAlpha(format) ? WorkingAlpha.None : ignoreAlpha ? WorkingAlpha.Opaque : preserveAlpha ? WorkingAlpha.Preserved : WorkingAlpha.Premultiplied;
         MaxValue = WorkingSamples.GetMaxValue(format);
         Workers = RowBands.GetWorkerCount(size, maxDegreeOfParallelism);
         KernelCount = 1;
@@ -371,6 +372,46 @@ internal sealed class ConvolutionPlan : IDisposable
         }
 
         return count;
+    }
+
+    /// <summary>
+    /// Counts how many of the positions from <c>-radius</c> to <paramref name="radius"/> read the index
+    /// <paramref name="index"/>, inside the image, through <see cref="MapIndex"/>.
+    /// </summary>
+    internal static int CountReads(int index, int length, int radius, ConvolutionEdgeMode mode)
+    {
+        switch (mode)
+        {
+            case ConvolutionEdgeMode.Clamp:
+            {
+                var count = index <= radius ? 1 : 0;
+                if (index == 0)
+                {
+                    count += radius;
+                }
+
+                if (index == length - 1)
+                {
+                    count += Math.Max(0, radius - index);
+                }
+
+                return count;
+            }
+
+            case ConvolutionEdgeMode.Mirror:
+                // The index and its reflection, repeated with the period
+                return CountCongruent(index, 2L * length, radius) + CountCongruent((2L * length) - 1 - index, 2L * length, radius);
+
+            case ConvolutionEdgeMode.Wrap:
+                return CountCongruent(index, length, radius);
+
+            default:
+                return index <= radius ? 1 : 0;
+        }
+
+        // The integers k with -radius <= index + k period <= radius, for an index from 0 to period - 1
+        static int CountCongruent(long index, long period, int radius)
+            => (int)((index <= radius ? ((radius - index) / period) + 1 : 0) + ((radius + index) / period));
     }
 
     /// <summary>

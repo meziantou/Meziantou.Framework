@@ -22,6 +22,10 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// without the code-blocks that do not reach the coefficients the areas need (zeros instead), then cut to its samples.
 /// Both give the samples of a full decode.
 /// </para>
+/// <para>
+/// A tile-component that holds none of the samples of the window is not decoded at all: the luminance of a tile that only
+/// gives chrominances to the pixels of the next one (<see cref="Jpeg2000TileEdges"/>).
+/// </para>
 /// </remarks>
 internal sealed class Jpeg2000RegionPlan
 {
@@ -48,10 +52,9 @@ internal sealed class Jpeg2000RegionPlan
     /// <summary>Computes what a tile decodes for an area of the image.</summary>
     /// <param name="siz">The image and tile size.</param>
     /// <param name="geometry">The partition of the tile.</param>
-    /// <param name="window">The area of the reference grid, at the decoded resolution, that the frame holds: it meets the tile.</param>
+    /// <param name="window">The area of the reference grid, at the decoded resolution, that the frame holds.</param>
     public static Jpeg2000RegionPlan Create(Jpeg2000Siz siz, Jpeg2000TileGeometry geometry, Jpeg2000Area window)
     {
-        var area = new Jpeg2000Area(geometry.OutputX0, geometry.OutputY0, geometry.OutputX1, geometry.OutputY1).Intersect(window);
         var bands = new Jpeg2000Area[geometry.Bands.Length];
         var bandOffsets = new long[geometry.Bands.Length];
         var components = new ComponentPlan?[geometry.Components.Length];
@@ -60,14 +63,29 @@ internal sealed class Jpeg2000RegionPlan
             if (component.Width == 0 || component.Height == 0)
                 continue;
 
-            // The samples that the row writer reads for the area: a sub-sampled column of the reference grid takes the
-            // sample floor(x / XRsiz), and the first or the last sample of the tile-component out of it
-            var size = siz.Components[component.Index];
-            var samples = new Jpeg2000Area(
-                Math.Clamp(area.X0 / size.XSubsampling, component.X0, component.X1 - 1),
-                Math.Clamp(area.Y0 / size.YSubsampling, component.Y0, component.Y1 - 1),
-                Math.Clamp((area.X1 - 1) / size.XSubsampling, component.X0, component.X1 - 1) + 1,
-                Math.Clamp((area.Y1 - 1) / size.YSubsampling, component.Y0, component.Y1 - 1) + 1);
+            // The samples that the row writer reads: those of the window, whose pixels may be in another tile when the
+            // component is sub-sampled (Jpeg2000TileEdges)
+            var samples = siz.GetSampleWindow(component.Index, geometry.Reduction, window).Intersect(component.OutputArea);
+            if (samples.IsEmpty)
+            {
+                components[component.Index] = new ComponentPlan(Samples: default, [], [], [], Stride: 0, Height: 0, PlaneLength: 0, StoreLength: 0, IsWindowed: true);
+                continue;
+            }
+
+            if (component.MissingLevels > 0)
+            {
+                // The samples are rebuilt whole before they are reduced: every coefficient is needed
+                foreach (ref readonly var resolution in geometry.Resolutions.AsSpan(component.FirstResolution, component.DecodedLevels + 1))
+                {
+                    for (var b = resolution.FirstBand; b < resolution.FirstBand + resolution.BandCount; b++)
+                    {
+                        bands[b] = new Jpeg2000Area(0, 0, geometry.Bands[b].X1 - geometry.Bands[b].X0, geometry.Bands[b].Y1 - geometry.Bands[b].Y0);
+                    }
+                }
+
+                components[component.Index] = new ComponentPlan(samples, [], [], [], Stride: 0, Height: 0, PlaneLength: 0, StoreLength: 0, IsWindowed: false);
+                continue;
+            }
 
             var levels = component.DecodedLevels;
             var margin = component.Style.IsReversible ? ReversibleMargin : IrreversibleMargin;
@@ -156,11 +174,18 @@ internal sealed class Jpeg2000RegionPlan
         if (_components[component.Index] is not { } plan)
             return;
 
+        if (plan.Samples.IsEmpty)
+        {
+            component.SetSampleArea(default);
+            return;
+        }
+
         var plane = component.Plane!;
         if (!plan.IsWindowed)
         {
             // The whole plane is transformed: its samples are cut from it
-            Cut(plane.Span, component.Width, plan.Samples.X0 - component.X0, plan.Samples.Y0 - component.Y0, plan.Samples, plan.Samples.X1 - plan.Samples.X0);
+            var whole = component.OutputArea;
+            Cut(plane.Span, Width(whole), plan.Samples.X0 - whole.X0, plan.Samples.Y0 - whole.Y0, plan.Samples, plan.Samples.X1 - plan.Samples.X0);
             component.SetSampleArea(plan.Samples);
             return;
         }

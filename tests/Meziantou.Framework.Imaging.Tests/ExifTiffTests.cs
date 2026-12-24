@@ -440,6 +440,269 @@ public sealed class ExifTiffTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ADirectoryWithoutRoomForTheOrientationIsRejected(bool bigEndian)
+    {
+        // The count of the entries of a directory is a 16-bit number
+        var entries = Enumerable.Range(0, ushort.MaxValue).Select(i => TiffBuilder.Short((ushort)(0xB000 + (i / 4)), 1)).ToArray();
+        var full = new TiffBuilder(bigEndian).Ifd0(entries).Build();
+        Assert.True(ExifTiff.IsValid(full));
+        Assert.Throws<InvalidImageContentException>(() => ExifTiff.Rewrite(full, ExifOrientation.RightTop, pixelSize: null, removeThumbnail: false, ImageFormat.Png));
+
+        using var image = new Image<Rgba32>(2, 1);
+        image.Metadata.ExifProfile = new ExifProfile(new MetadataBlob(full));
+        image.Metadata.Orientation = ExifOrientation.RightTop;
+        using var stream = new MemoryStream();
+        Assert.Throws<InvalidImageContentException>(() => image.Save(stream, new PngEncoder()));
+        Assert.Equal(0, stream.Length);
+
+        // No tag is needed for the default orientation: the image is saved with its data
+        image.Metadata.Orientation = ExifOrientation.TopLeft;
+        image.Save(stream, new PngEncoder());
+        using var saved = Image.Load(stream.ToArray());
+        Assert.Equal(full, saved.Metadata.ExifProfile!.Data.ToArray());
+        Assert.Equal(ExifOrientation.TopLeft, saved.Metadata.Orientation);
+
+        // One entry less leaves room for the tag
+        var almostFull = new TiffBuilder(bigEndian).Ifd0(entries[1..]).Build();
+        var rewritten = ExifTiff.Rewrite(almostFull, ExifOrientation.RightTop, pixelSize: null, removeThumbnail: false);
+        Assert.Equal(ExifOrientation.RightTop, ExifTiff.ReadOrientation(rewritten));
+    }
+
+    [Theory]
+    [InlineData(300u, 1u, 150u, 1u, 2, 300, 150)]
+    [InlineData(720000u, 10000u, 720000u, 10000u, 2, 72, 72)]
+    [InlineData(100u, 1u, 200u, 1u, 3, 254, 508)]
+    [InlineData(300u, 1u, 300u, 1u, null, 300, 300)]
+    public void TheResolutionOfTheFirstDirectoryIsRead(uint x, uint xDenominator, uint y, uint yDenominator, int? unit, double horizontal, double vertical)
+    {
+        foreach (var bigEndian in new[] { true, false })
+        {
+            var builder = new TiffBuilder(bigEndian);
+            TiffEntry[] entries = [TiffBuilder.Rational(0x011A, x, xDenominator), TiffBuilder.Rational(0x011B, y, yDenominator)];
+            var data = builder.Ifd0(unit is { } value ? [.. entries, TiffBuilder.Short(0x0128, (ushort)value)] : entries).Build();
+            var resolution = ExifTiff.ReadResolution(data);
+            Assert.NotNull(resolution);
+            Assert.Equal(horizontal, resolution.HorizontalDpi, 9);
+            Assert.Equal(vertical, resolution.VerticalDpi, 9);
+        }
+    }
+
+    [Fact]
+    public void ValuesThatAreNoResolutionAreIgnored()
+    {
+        var x = TiffBuilder.Rational(0x011A, 300, 1);
+        var y = TiffBuilder.Rational(0x011B, 300, 1);
+        TiffEntry[][] directories =
+        [
+            [],
+            [x],
+            [y],
+            [x, y, TiffBuilder.Short(0x0128, 1)], // no absolute unit
+            [x, y, TiffBuilder.Short(0x0128, 9)],
+            [x, y, TiffBuilder.Ascii(0x0128, "in")],
+            [x, TiffBuilder.Rational(0x011B, 300, 0)],
+            [x, TiffBuilder.Rational(0x011B, 0, 1)],
+            [x, TiffBuilder.Short(0x011B, 300)],
+        ];
+        Assert.All(directories, entries => Assert.Null(ExifTiff.ReadResolution(new TiffBuilder(bigEndian: false).Ifd0(entries).Build())));
+        Assert.Null(ExifTiff.ReadResolution([1, 2, 3]));
+    }
+
+    [Theory]
+    [InlineData(300, 300)]
+    [InlineData(72, 600)]
+    [InlineData(96.5, 1200.25)]
+    [InlineData(0.01, 4000000000)]
+    [InlineData(5000000.5, 0.0001)]
+    public void RewriteStoresTheResolutionInADirectoryThatHasOne(double horizontal, double vertical)
+    {
+        var resolution = new ImageResolution(horizontal, vertical);
+        foreach (var bigEndian in new[] { true, false })
+        {
+            foreach (var hasOrientation in new[] { true, false })
+            {
+                TiffEntry[] others = [TiffBuilder.Ascii(0x010F, "Camera"), TiffBuilder.Ascii(0x0131, "Software"), .. hasOrientation ? [TiffBuilder.Short(0x0112, 1)] : Array.Empty<TiffEntry>()];
+                TiffEntry[][] layouts =
+                [
+                    [TiffBuilder.Rational(0x011A, 180, 1), TiffBuilder.Rational(0x011B, 180, 1), TiffBuilder.Short(0x0128, 3)],
+                    [TiffBuilder.Rational(0x011A, 180, 1), TiffBuilder.Rational(0x011B, 180, 1)],
+                    [TiffBuilder.Rational(0x011B, 0, 0)],
+                ];
+                foreach (var layout in layouts)
+                {
+                    var data = new TiffBuilder(bigEndian).Ifd0([.. others, .. layout]).ExifIfd(TiffBuilder.Short(0xA002, 640), TiffBuilder.Short(0xA003, 480)).Thumbnail("THUMB"u8.ToArray()).Build();
+                    var rewritten = ExifTiff.Rewrite(data, ExifOrientation.RightTop, pixelSize: null, removeThumbnail: false, resolution: resolution);
+                    Assert.True(ExifTiff.HasResolution(rewritten, resolution));
+                    Assert.Equal(1, ExifTiff.ReadResolution(rewritten)!.HorizontalDpi / horizontal, 0.001);
+                    Assert.Equal(1, ExifTiff.ReadResolution(rewritten)!.VerticalDpi / vertical, 0.001);
+                    Assert.Equal(ExifOrientation.RightTop, ExifTiff.ReadOrientation(rewritten));
+                    Assert.Equal((640u, 480u), ExifTiff.ReadPixelDimensions(rewritten));
+                    Assert.True(ExifTiff.HasThumbnail(rewritten));
+                    Assert.Contains("Software", Encoding.Latin1.GetString(rewritten));
+
+                    // The value is stored: writing it again changes nothing
+                    Assert.Equal(rewritten, ExifTiff.Rewrite(rewritten, ExifOrientation.RightTop, pixelSize: null, removeThumbnail: false, resolution: resolution));
+                }
+
+                // No resolution is added to data that has none
+                var without = new TiffBuilder(bigEndian).Ifd0([.. others, TiffBuilder.Short(0x0128, 2)]).Build();
+                Assert.Equal(ExifTiff.Rewrite(without, ExifOrientation.TopLeft, pixelSize: null, removeThumbnail: false), ExifTiff.Rewrite(without, ExifOrientation.TopLeft, pixelSize: null, removeThumbnail: false, resolution: resolution));
+            }
+        }
+    }
+
+    [Fact]
+    public void AResolutionRoundedByTheContainerDoesNotChangeTheExifData()
+    {
+        // 72 dpi is 2834.6 pixels per meter: the pHYs chunk stores 2835, which is 72.009 dpi
+        var data = new TiffBuilder(bigEndian: true).Ifd0(TiffBuilder.Short(0x0112, 1), TiffBuilder.Rational(0x011A, 72, 1), TiffBuilder.Rational(0x011B, 72, 1)).Build();
+        using var image = new Image<Rgba32>(2, 1);
+        image.Metadata.ExifProfile = new ExifProfile(new MetadataBlob(data));
+        image.Metadata.Resolution = new ImageResolution(72, 72);
+        using var stream = new MemoryStream();
+        image.Save(stream, new PngEncoder());
+        using var saved = Image.Load(stream.ToArray());
+        Assert.NotEqual(72, saved.Metadata.Resolution!.HorizontalDpi);
+        using var again = new MemoryStream();
+        saved.Save(again, new PngEncoder());
+        using var last = Image.Load(again.ToArray());
+        Assert.Equal(data, last.Metadata.ExifProfile!.Data.ToArray());
+        Assert.Equal(saved.Metadata.Resolution, last.Metadata.Resolution);
+    }
+
+    [Theory]
+    [InlineData(ImageFormat.Jpeg)]
+    [InlineData(ImageFormat.Png)]
+    [InlineData(ImageFormat.WebP)]
+    [InlineData(ImageFormat.JpegXl)]
+    [InlineData(ImageFormat.Jpeg2000)]
+    [InlineData(ImageFormat.Psd)]
+    public void TheResolutionOfAnImageAndOfItsExifDataAgreeOnceSaved(ImageFormat format)
+    {
+        var data = new TiffBuilder(bigEndian: false).Ifd0(TiffBuilder.Short(0x0112, 1), TiffBuilder.Rational(0x011A, 72, 1), TiffBuilder.Rational(0x011B, 72, 1), TiffBuilder.Short(0x0128, 2)).Build();
+        using var image = new Image<Rgb24>(16, 8);
+        image.Metadata.ExifProfile = new ExifProfile(new MetadataBlob(data));
+        image.Metadata.Resolution = new ImageResolution(300, 150);
+        using var turned = SaveAndLoad(image);
+        AssertResolution(turned, 300, 150);
+
+        // A quarter turn swaps the two densities
+        turned.Rotate(RotateMode.Rotate90, XunitCancellationToken);
+        using var result = SaveAndLoad(turned);
+        AssertResolution(result, 150, 300);
+
+        // Without a resolution, the EXIF data is left alone, and it is what the file gives
+        result.Metadata.Resolution = null;
+        using var unchanged = SaveAndLoad(result);
+        AssertResolution(unchanged, 150, 300);
+
+        Image SaveAndLoad(Image source)
+        {
+            using var stream = new MemoryStream();
+            source.Save(stream, ImageEncoder.Create(format));
+            return Image.Load(stream.ToArray());
+        }
+
+        static void AssertResolution(Image image, double horizontal, double vertical)
+        {
+            Assert.Equal(horizontal, image.Metadata.Resolution!.HorizontalDpi, 0.02);
+            Assert.Equal(vertical, image.Metadata.Resolution.VerticalDpi, 0.02);
+            var exif = ExifTiff.ReadResolution(image.Metadata.ExifProfile!.Data.Span);
+            Assert.Equal(horizontal, exif!.HorizontalDpi, 0.02);
+            Assert.Equal(vertical, exif.VerticalDpi, 0.02);
+        }
+    }
+
+    [Theory]
+    [InlineData(ImageFormat.Jpeg)]
+    [InlineData(ImageFormat.Png)]
+    [InlineData(ImageFormat.WebP)]
+    [InlineData(ImageFormat.JpegXl)]
+    public void AResolutionThatOnlyTheExifDataGivesDoesNotPreventItsRemoval(ImageFormat source)
+    {
+        var data = new TiffBuilder(bigEndian: false).Ifd0(TiffBuilder.Short(0x0112, 6), TiffBuilder.Rational(0x011A, 72, 1), TiffBuilder.Rational(0x011B, 144, 1), TiffBuilder.Short(0x0128, 2)).Build();
+        using var image = new Image<Rgb24>(16, 8);
+        image.Metadata.ExifProfile = new ExifProfile(new MetadataBlob(data));
+        image.Metadata.Orientation = ExifOrientation.RightTop;
+        using var loaded = Image.Load(Save(image, source));
+        Assert.Equal(new ImageResolution(72, 144), loaded.Metadata.Resolution);
+
+        // The quarter turn swaps the densities, and a copy keeps where they come from
+        loaded.AutoOrient(XunitCancellationToken);
+        using var copy = loaded.Clone();
+        copy.Metadata.ExifProfile = null;
+        Assert.Equal(new ImageResolution(144, 72), copy.Metadata.Resolution);
+        foreach (var format in new[] { ImageFormat.WebP, ImageFormat.Avif, ImageFormat.Heic, ImageFormat.JpegXl, ImageFormat.Gif, ImageFormat.Qoi, ImageFormat.Tga })
+        {
+            using var saved = Image.Load(Save(copy, format));
+            Assert.Null(saved.Metadata.Resolution);
+        }
+
+        // The formats that have a field for the resolution store it
+        foreach (var format in new[] { ImageFormat.Jpeg, ImageFormat.Png, ImageFormat.Bmp })
+        {
+            using var saved = Image.Load(Save(copy, format));
+            Assert.Equal(144, saved.Metadata.Resolution!.HorizontalDpi, 0.02);
+            Assert.Equal(72, saved.Metadata.Resolution.VerticalDpi, 0.02);
+        }
+
+        // A resolution that the caller sets, or that the container of the file gives, is not dropped
+        copy.Metadata.Resolution = new ImageResolution(144, 72);
+        Assert.Throws<UnsupportedImageFeatureException>(() => Save(copy, ImageFormat.WebP));
+        loaded.Metadata.Resolution = new ImageResolution(300, 300);
+        using var withContainerResolution = Image.Load(Save(loaded, ImageFormat.Png));
+        withContainerResolution.Metadata.ExifProfile = null;
+        Assert.Throws<UnsupportedImageFeatureException>(() => Save(withContainerResolution, ImageFormat.WebP));
+
+        static byte[] Save(Image image, ImageFormat format)
+        {
+            using var stream = new MemoryStream();
+            image.Save(stream, ImageEncoder.Create(format));
+            return stream.ToArray();
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheContainerHasTheLastWordOnTheResolution(bool exifFirst)
+    {
+        var exif = new TiffBuilder(bigEndian: false).Ifd0(TiffBuilder.Rational(0x011A, 300, 1), TiffBuilder.Rational(0x011B, 300, 1)).Build();
+        var square = new PixelAspectRatio(1, 1);
+        var wide = new PixelAspectRatio(2, 1);
+        Assert.Equal(new ImageResolution(300, 300), Read(resolution: null, ratio: null).Resolution);
+        Assert.Equal(new ImageResolution(96, 96), Read(new ImageResolution(96, 96), ratio: null).Resolution);
+        Assert.Equal(new ImageResolution(300, 300), Read(resolution: null, square).Resolution);
+
+        // The shape of pixels that are not square replaces a resolution that says they are
+        var metadata = Read(resolution: null, wide);
+        Assert.Null(metadata.Resolution);
+        Assert.Equal(wide, metadata.PixelAspectRatio);
+
+        ImageMetadata Read(ImageResolution? resolution, PixelAspectRatio? ratio)
+        {
+            var builder = new DecodedMetadataBuilder(new InputResourceTracker(ImageResourceLimits.Default), ImageFormat.Png);
+            if (exifFirst)
+            {
+                Assert.True(builder.TryAdoptExif(exif));
+            }
+
+            builder.TrySetResolution(resolution);
+            builder.TrySetPixelAspectRatio(ratio);
+            if (!exifFirst)
+            {
+                Assert.True(builder.TryAdoptExif(exif));
+            }
+
+            // The first value of the container is kept
+            builder.TrySetResolution(resolution is null ? null : new ImageResolution(10, 10));
+            return builder.Metadata;
+        }
+    }
+
     [Fact]
     public void ImageMetadataReconcilesGeometry()
     {

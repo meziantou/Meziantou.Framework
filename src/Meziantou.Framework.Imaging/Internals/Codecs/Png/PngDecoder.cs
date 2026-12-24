@@ -22,7 +22,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// piece: every pixel that was not decoded takes the value of the pixel of its block (the top left pixel) in the passes that
 /// were completed. The passes are then decoded in an image of the decoder, from which every rendering and the frame are
 /// written: the image of the caller may change between two reads. When the input ends before the image, the rendering
-/// shows what was decoded the same way (rows that were not decoded are zero when the image is not interlaced).
+/// shows what was decoded the same way (rows that were not decoded are zero when the image is not interlaced): every pixel
+/// when the image data is complete and the input ends in the chunks that follow it.
 /// </description></item>
 /// <item><description>
 /// Scaled decoding (<see cref="ImageDecodeRequest.ScaleDenominator"/>, <see cref="ImageDecodeRequest.TargetSize"/>): an
@@ -224,7 +225,17 @@ internal sealed class PngDecoder : PngDecodeObserver, IPartialFrameRenderer
     /// <summary>The image as far as it was decoded, when the input ends before it.</summary>
     public bool TryRenderPartialFrame()
     {
-        if (_data is not { } data || _sink is not { } sink)
+        if (_sink is not { } sink)
+            return false;
+
+        if (_imageDecoded)
+        {
+            // The input ends after the image data: every row is in the frame, which is not complete without IEND
+            sink.EndRefinement(downsampling: 1, _structure!.InterlaceMethod == 1 ? PngInterlace.PassCount : 0);
+            return true;
+        }
+
+        if (_data is not { } data)
             return false;
 
         if (_image is not null)

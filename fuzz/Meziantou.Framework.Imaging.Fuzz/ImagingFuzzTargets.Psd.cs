@@ -18,7 +18,7 @@ public static partial class ImagingFuzzTargets
         "8BPS", "8BIM", "8B64", "MeSa", "\0\x01", "\0\x02", "\0\0\0\0\0\0", "\0\x03", "\0\x04", "\0\x05", "\0\x38",
         "\0\x01\0\0", "\0\x08", "\0\x10", "\0\x20", "\0\0", "\0\x03\0\0", "\0\x09", "\0\x07",
         "\x03\xed", "\x04\x0f", "\x04\x17", "\x04\x21", "\x04\x22", "\x04\x24", "\x04\x0c", "\x04\x04",
-        "Layr", "Lr16", "Lr32", "LMsk", "\xff\xff", "\0\0\0\x02", "\0\0\x03\0", "\0\x02\x78\x9c", "\0\x03\x78\x9c", "\x7f", "\x80", "\x81", "\xff",
+        "Layr", "Lr16", "Lr32", "LMsk", "Mtrn", "Mt16", "Mt32", "Patt", "\xff\xff", "\0\0\0\x02", "\0\0\x03\0", "\0\x02\x78\x9c", "\0\x03\x78\x9c", "\x7f", "\x80", "\x81", "\xff",
     ]);
 
     private static readonly ImageConfiguration PsdConfiguration = new()
@@ -96,5 +96,16 @@ public static partial class ImagingFuzzTargets
             stream.CopyTo(buffer);
             yield return (name["Seeds/psd/".Length..^".psd".Length], buffer.ToArray());
         }
+
+        // A gray and an extra channel after an empty layer info: a tagged block padded to 4 bytes, then the one that makes the extra channel the transparency
+        yield return ("tagged-block-merged-transparency",
+        [
+            .. "8BPS\0\x01\0\0\0\0\0\0\0\x02"u8, 0, 0, 0, 1, 0, 0, 0, 2, 0, 8, 0, 1, // 2x1, 8 bits, grayscale
+            0, 0, 0, 0, 0, 0, 0, 0, // no color mode data, no image resource
+            0, 0, 0, 40, 0, 0, 0, 0, 0, 0, 0, 0,
+            .. "8BIMPatt\0\0\0\x05"u8, 1, 2, 3, 4, 5, 0, 0, 0,
+            .. "8BIMMtrn\0\0\0\0"u8,
+            0, 0, 227, 10, 128, 255,
+        ]);
     }
 }

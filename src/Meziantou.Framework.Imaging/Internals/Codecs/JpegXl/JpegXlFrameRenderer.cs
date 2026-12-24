@@ -131,7 +131,7 @@ internal sealed class JpegXlFrameRenderer : IDisposable
                 if (buffer.ColorChannelCount != 3)
                     throw JpegXlFormat.Invalid("a frame without three color channels has noise.");
 
-                JpegXlNoise.Apply(buffer, noiseStrengths, (int)frame.GroupDimension, visibleFrameIndex, invisibleFrameIndex, decoded.BaseCorrelationX, decoded.BaseCorrelationB, _scope, _cancellationToken);
+                JpegXlNoise.Apply(buffer, noiseStrengths, (int)frame.GroupDimension, visibleFrameIndex, invisibleFrameIndex, decoded.BaseCorrelationX, decoded.BaseCorrelationB, _maxDegreeOfParallelism, _scope, _cancellationToken);
             }
 
             if (frame.Type == JpegXlFrameHeader.TypeLf)

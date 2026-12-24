@@ -16,8 +16,14 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <c>Y' - Y</c> to the three colors of the pixel, clamped. Fully transparent pixels are not counted, but are remapped.
 /// </para>
 /// <para>
-/// The working memory (a row of samples, the histograms of a tile, the tables of every tile and, for the adaptive mode,
-/// the interpolation of every column) is rented from the scope as <see cref="AllocationKind.Temporary"/> at creation,
+/// The adaptive mode goes down the rows of tiles: once the mappings of a row of tiles are known, the pixels between the
+/// centers of the previous row and of this one are remapped, so that only two rows of mappings are kept, and the pixels a
+/// later row of tiles counts are not remapped yet. A mapping is a table of every level, or, for tiles of few 16-bit samples,
+/// the levels of the tile (<see cref="SparseTileCurves"/>): the same values, computed when a pixel looks them up.
+/// </para>
+/// <para>
+/// The working memory (a row of samples, the histograms of a tile, the mappings of two rows of tiles and, for the adaptive
+/// mode, the interpolation of every column) is rented from the scope as <see cref="AllocationKind.Temporary"/> at creation,
 /// before a pixel changes.
 /// </para>
 /// </remarks>
@@ -25,6 +31,8 @@ internal sealed class ToneCurveMapper : IDisposable
 {
     /// <summary>The number of bins of the histogram of a tile when it is clipped: one per level of 8-bit samples.</summary>
     internal const int ClipBinCount = 256;
+
+    private static readonly AsyncLocal<bool> TestForceTablesValue = new();
 
     private readonly PixelFormat _format;
     private readonly int _bytesPerPixel;
@@ -46,6 +54,9 @@ internal sealed class ToneCurveMapper : IDisposable
     private PooledBuffer? _columnTiles;
     private PooledBuffer? _columnWeights;
     private PooledBuffer? _partialCounts;
+    private SparseTileCurves? _sparseCurves;
+    private PooledBuffer? _sparseSamples;
+    private readonly int _sparseCapacity;
 
     /// <summary>Rents the working memory of the operation.</summary>
     /// <param name="scope">The scope charged for the working memory.</param>
@@ -53,8 +64,9 @@ internal sealed class ToneCurveMapper : IDisposable
     /// <param name="size">The size of the frames.</param>
     /// <param name="colorMode">The samples that are remapped.</param>
     /// <param name="adaptive">The options of an adaptive equalization, or <see langword="null"/> for one table per plane.</param>
+    /// <param name="groupLength">The largest number of frames whose histograms are combined.</param>
     /// <exception cref="ImageResourceLimitException">The working memory exceeds the allocation limit.</exception>
-    public ToneCurveMapper(AllocationScope scope, PixelFormat format, Size size, HistogramColorMode colorMode, HistogramEqualizationOptions? adaptive)
+    public ToneCurveMapper(AllocationScope scope, PixelFormat format, Size size, HistogramColorMode colorMode, HistogramEqualizationOptions? adaptive, int groupLength)
     {
         _format = format;
         _bytesPerPixel = PixelFormats.GetBytesPerPixel(format);
@@ -71,15 +83,29 @@ internal sealed class ToneCurveMapper : IDisposable
         _edgesY = GetTileEdges(_height, _tilesY);
         _clipLimit = adaptive?.ClipLimit ?? double.PositiveInfinity;
 
-        var tableBytes = (long)_tilesX * _tilesY * _planes * _levels * sizeof(ushort);
+        // Two rows of tiles at most (GetTableOffset)
+        var mappings = _tilesX * Math.Min(_tilesY, 2) * _planes;
+        var tileSamples = (long)GetLongestTile(_edgesX) * GetLongestTile(_edgesY) * groupLength;
+        var sparse = _adaptive && _levels > 256 && tileSamples <= SparseTileCurves.MaxSampleCount && !TestForceTables;
+        var tableBytes = sparse ? 0 : (long)mappings * _levels * sizeof(ushort);
         if (tableBytes > CheckedSizes.MaxBufferLength || (_adaptive && (long)_width * sizeof(double) > CheckedSizes.MaxBufferLength))
             throw CheckedSizes.CreateOverflowException(scope.Limits);
 
         try
         {
             _row = ToneSamples.RentRow(scope, _width);
-            _histogram = scope.Rent(_planes * _levels * sizeof(long), AllocationKind.Temporary, clear: false);
-            _tables = scope.Rent((int)tableBytes, AllocationKind.Temporary, clear: false);
+            if (sparse)
+            {
+                _sparseCapacity = (int)tileSamples;
+                _sparseCurves = new SparseTileCurves(scope, mappings, _sparseCapacity);
+                _sparseSamples = scope.Rent(_planes * _sparseCapacity * sizeof(ushort), AllocationKind.Temporary, clear: false);
+            }
+            else
+            {
+                _histogram = scope.Rent(_planes * _levels * sizeof(long), AllocationKind.Temporary, clear: false);
+                _tables = scope.Rent((int)tableBytes, AllocationKind.Temporary, clear: false);
+            }
+
             if (_levels == 256)
             {
                 _partialCounts = ToneSamples.RentPartialCounts(scope, _planes);
@@ -102,6 +128,13 @@ internal sealed class ToneCurveMapper : IDisposable
             Dispose();
             throw;
         }
+    }
+
+    /// <summary>Gets or sets a value indicating whether the small tiles use tables too, to compare both computations in a test.</summary>
+    internal static bool TestForceTables
+    {
+        get => TestForceTablesValue.Value;
+        set => TestForceTablesValue.Value = value;
     }
 
     private Span<ushort> Row => ToneSamples.GetSamples(GetBuffer(_row), _width);
@@ -133,10 +166,17 @@ internal sealed class ToneCurveMapper : IDisposable
             return;
         }
 
+        var nextRow = 0;
         for (var tileY = 0; tileY < _tilesY; tileY++)
         {
             for (var tileX = 0; tileX < _tilesX; tileX++)
             {
+                if (_sparseCurves is not null)
+                {
+                    BuildSparseCurves(group, tileX, tileY, cancellationToken);
+                    continue;
+                }
+
                 Histogram.Clear();
                 foreach (var frame in group)
                 {
@@ -149,12 +189,77 @@ internal sealed class ToneCurveMapper : IDisposable
                     BuildTileTable(Histogram.Slice(plane * _levels, _levels), Tables.Slice(GetTableOffset(tileX, tileY, plane), _levels));
                 }
             }
-        }
 
+            // The rows that read this row of tiles and the previous one: up to the center of this one, or to the last row
+            var end = nextRow;
+            while (end < _height && GetLowerTile(end) <= tileY)
+            {
+                end++;
+            }
+
+            foreach (var frame in group)
+            {
+                using var lease = frame.GetStorage().AcquireLease();
+                ApplyAdaptive(lease, nextRow, end, cancellationToken);
+            }
+
+            nextRow = end;
+        }
+    }
+
+    /// <summary>Gets the lower of the two tiles that a row interpolates.</summary>
+    private int GetLowerTile(int y)
+    {
+        Locate(y, _edgesY, out var top, out _);
+        return Math.Min(top + 1, _tilesY - 1);
+    }
+
+    /// <summary>Computes the mappings of a tile from the samples of its pixels that are not fully transparent.</summary>
+    private void BuildSparseCurves(ImageFrame[] group, int tileX, int tileY, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var tileSamples = unsafe(MemoryMarshal.Cast<byte, ushort>(GetBuffer(_sparseSamples).Span));
+        var left = _edgesX[tileX];
+        var width = _edgesX[tileX + 1] - left;
+        var samples = Row[..(4 * width)];
+        var luma = LumaRow[..width];
+        var count = 0;
         foreach (var frame in group)
         {
             using var lease = frame.GetStorage().AcquireLease();
-            ApplyAdaptive(lease, cancellationToken);
+            for (var y = _edgesY[tileY]; y < _edgesY[tileY + 1]; y++)
+            {
+                var pixels = lease.GetRowBytes(y).Slice(left * _bytesPerPixel, width * _bytesPerPixel);
+                ToneSamples.Read(_format, pixels, samples);
+                if (_planes == 1)
+                {
+                    ToneSamples.ComputeLuma(samples, luma);
+                }
+
+                for (var x = 0; x < width; x++)
+                {
+                    if (_hasAlpha && samples[(4 * x) + 3] == 0)
+                        continue;
+
+                    if (_planes == 1)
+                    {
+                        tileSamples[count] = luma[x];
+                    }
+                    else
+                    {
+                        tileSamples[count] = samples[4 * x];
+                        tileSamples[_sparseCapacity + count] = samples[(4 * x) + 1];
+                        tileSamples[(2 * _sparseCapacity) + count] = samples[(4 * x) + 2];
+                    }
+
+                    count++;
+                }
+            }
+        }
+
+        for (var plane = 0; plane < _planes; plane++)
+        {
+            _sparseCurves!.Build(GetMappingIndex(tileX, tileY, plane), tileSamples.Slice(plane * _sparseCapacity, count), _clipLimit);
         }
     }
 
@@ -188,6 +293,10 @@ internal sealed class ToneCurveMapper : IDisposable
         _columnWeights = null;
         _partialCounts?.Dispose();
         _partialCounts = null;
+        _sparseCurves?.Dispose();
+        _sparseCurves = null;
+        _sparseSamples?.Dispose();
+        _sparseSamples = null;
     }
 
     /// <summary>
@@ -424,6 +533,17 @@ internal sealed class ToneCurveMapper : IDisposable
         return edges;
     }
 
+    private static int GetLongestTile(int[] edges)
+    {
+        var longest = 0;
+        for (var k = 1; k < edges.Length; k++)
+        {
+            longest = Math.Max(longest, edges[k] - edges[k - 1]);
+        }
+
+        return longest;
+    }
+
     /// <summary>Gets <c>round(numerator * max / denominator)</c>, ties upward, for a numerator from 0 to the denominator.</summary>
     private static ushort Scale(long numerator, int max, long denominator)
         => Scale((UInt128)(ulong)numerator, max, (UInt128)(ulong)denominator);
@@ -453,7 +573,10 @@ internal sealed class ToneCurveMapper : IDisposable
 
     private static PooledBuffer GetBuffer(PooledBuffer? buffer) => buffer ?? throw new ObjectDisposedException(nameof(ToneCurveMapper));
 
-    private int GetTableOffset(int tileX, int tileY, int plane) => ((((tileY * _tilesX) + tileX) * _planes) + plane) * _levels;
+    /// <summary>Gets the index of the mapping of a tile: only the ones of two consecutive rows of tiles are kept.</summary>
+    private int GetMappingIndex(int tileX, int tileY, int plane) => ((((tileY % 2 * _tilesX) + tileX) * _planes) + plane);
+
+    private int GetTableOffset(int tileX, int tileY, int plane) => GetMappingIndex(tileX, tileY, plane) * _levels;
 
     /// <summary>Clears the histograms and counts every pixel of a group of frames.</summary>
     private void Accumulate(ImageFrame[] group, CancellationToken cancellationToken)
@@ -676,15 +799,16 @@ internal sealed class ToneCurveMapper : IDisposable
         }
     }
 
-    /// <summary>Remaps every pixel of a leased frame with the bilinear interpolation of the tables of the four nearest tiles.</summary>
-    private void ApplyAdaptive(scoped in PixelLease lease, CancellationToken cancellationToken)
+    /// <summary>Remaps the pixels of the rows <paramref name="start"/> to <paramref name="end"/> - 1 of a leased frame with the bilinear interpolation of the mappings of the four nearest tiles.</summary>
+    private void ApplyAdaptive(scoped in PixelLease lease, int start, int end, CancellationToken cancellationToken)
     {
-        var tables = Tables;
+        var curves = _sparseCurves;
+        var tables = curves is null ? Tables : default;
         var samples = Row;
         var lumaRow = LumaRow;
         var columnTiles = ColumnTiles;
         var columnWeights = ColumnWeights;
-        for (var y = 0; y < _height; y++)
+        for (var y = start; y < end; y++)
         {
             if (y % ProcessingKernels.RowsPerCancellationCheck == 0)
             {
@@ -700,22 +824,30 @@ internal sealed class ToneCurveMapper : IDisposable
                 ToneSamples.ComputeLuma(samples, lumaRow);
             }
 
+            var upperMapping = GetMappingIndex(0, top, 0);
+            var lowerMapping = GetMappingIndex(0, bottom, 0);
             for (var x = 0; x < _width; x++)
             {
-                var left = columnTiles[x];
-                var right = Math.Min(left + 1, _tilesX - 1);
+                var left = columnTiles[x] * _planes;
+                var right = Math.Min(columnTiles[x] + 1, _tilesX - 1) * _planes;
                 var weightX = columnWeights[x];
                 var i = 4 * x;
                 if (_planes == 1)
                 {
                     int luma = lumaRow[x];
-                    Shift(samples.Slice(i, 3), Interpolate(tables, left, right, top, bottom, 0, luma, weightX, weightY) - luma);
+                    var mapped = curves is null
+                        ? Interpolate(tables, upperMapping + left, upperMapping + right, lowerMapping + left, lowerMapping + right, luma, weightX, weightY)
+                        : Interpolate(curves, upperMapping + left, upperMapping + right, lowerMapping + left, lowerMapping + right, luma, weightX, weightY);
+                    Shift(samples.Slice(i, 3), mapped - luma);
                 }
                 else
                 {
                     for (var plane = 0; plane < 3; plane++)
                     {
-                        samples[i + plane] = (ushort)Interpolate(tables, left, right, top, bottom, plane, samples[i + plane], weightX, weightY);
+                        int level = samples[i + plane];
+                        samples[i + plane] = (ushort)(curves is null
+                            ? Interpolate(tables, upperMapping + left + plane, upperMapping + right + plane, lowerMapping + left + plane, lowerMapping + right + plane, level, weightX, weightY)
+                            : Interpolate(curves, upperMapping + left + plane, upperMapping + right + plane, lowerMapping + left + plane, lowerMapping + right + plane, level, weightX, weightY));
                     }
                 }
             }
@@ -724,13 +856,25 @@ internal sealed class ToneCurveMapper : IDisposable
         }
     }
 
-    /// <summary>Interpolates the mappings of a level by four tiles, rounded to the nearest level, ties upward.</summary>
-    private int Interpolate(ReadOnlySpan<ushort> tables, int left, int right, int top, int bottom, int plane, int level, double weightX, double weightY)
+    /// <summary>Interpolates the tables of four tiles at a level, rounded to the nearest level, ties upward.</summary>
+    private int Interpolate(ReadOnlySpan<ushort> tables, int topLeft, int topRight, int bottomLeft, int bottomRight, int level, double weightX, double weightY)
     {
-        var upper = (tables[GetTableOffset(left, top, plane) + level] * (1 - weightX)) + (tables[GetTableOffset(right, top, plane) + level] * weightX);
-        var lower = (tables[GetTableOffset(left, bottom, plane) + level] * (1 - weightX)) + (tables[GetTableOffset(right, bottom, plane) + level] * weightX);
+        var upper = (tables[(topLeft * _levels) + level] * (1 - weightX)) + (tables[(topRight * _levels) + level] * weightX);
+        var lower = (tables[(bottomLeft * _levels) + level] * (1 - weightX)) + (tables[(bottomRight * _levels) + level] * weightX);
         var value = (upper * (1 - weightY)) + (lower * weightY);
         return (int)Math.Min(value + 0.5, _max);
+    }
+
+    /// <summary>Interpolates the mappings of four small tiles at a level, as the tables: a mapping whose weight is 0 is not computed.</summary>
+    private int Interpolate(SparseTileCurves curves, int topLeft, int topRight, int bottomLeft, int bottomRight, int level, double weightX, double weightY)
+    {
+        var upper = InterpolateRow(topLeft, topRight);
+        var lower = weightY == 0 ? 0 : InterpolateRow(bottomLeft, bottomRight);
+        var value = (upper * (1 - weightY)) + (lower * weightY);
+        return (int)Math.Min(value + 0.5, _max);
+
+        double InterpolateRow(int left, int right)
+            => (curves.Map(left, level) * (1 - weightX)) + (weightX == 0 ? 0 : curves.Map(right, level) * weightX);
     }
 
     /// <summary>

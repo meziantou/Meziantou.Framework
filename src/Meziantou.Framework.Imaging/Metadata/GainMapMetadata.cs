@@ -15,10 +15,15 @@ namespace Meziantou.Framework.Imaging.Metadata;
 /// an interpolation in the log domain between them (<see cref="GetWeight(double)"/>).
 /// </para>
 /// <para>
+/// The gain is always the one of the rendition of the larger headroom over the other one, whichever of them is the base
+/// image: when <see cref="AlternateHdrHeadroom"/> is less than <see cref="BaseHdrHeadroom"/>, the base image is divided by
+/// the gain (<see cref="GainMapChannel"/>).
+/// </para>
+/// <para>
 /// A file stores the values as fractions (ISO 21496-1) or decimal numbers (XMP): they are converted to
 /// <see cref="double"/>, and an Ultra HDR description with a high dynamic range base rendition
 /// (<c>BaseRenditionIsHDR</c>) is expressed with the headrooms and the offsets of the base and alternate renditions
-/// swapped, which gives the same colors.
+/// swapped. The gains are the same in both descriptions.
 /// </para>
 /// </remarks>
 public sealed class GainMapMetadata : IEquatable<GainMapMetadata>
@@ -116,7 +121,9 @@ public sealed class GainMapMetadata : IEquatable<GainMapMetadata>
     /// The base image is converted to linear light with its color description: an RGB ICC profile whose primaries are
     /// those of sRGB, Display P3, DCI-P3 or BT.2020, a CICP description whose transfer characteristics are not high dynamic
     /// range ones, the linear transfer function, or else sRGB. The samples of both images are read with 16-bit precision,
-    /// and the samples of the gain map are its coded values, whatever its color description.
+    /// and the samples of the gain map are its coded values, whatever its color description. An image of at least 65,536
+    /// pixels is computed by bands of rows, by up to <see cref="ImageConfiguration.MaxDegreeOfParallelism"/> workers (the
+    /// configuration of the base image): the result does not depend on their number.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="baseImage"/> or <paramref name="gainMap"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="hdrHeadroom"/> is negative or not finite.</exception>

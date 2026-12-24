@@ -1,3 +1,4 @@
+using System.Text;
 using Meziantou.Framework.Imaging.Formats;
 using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.Imaging.Metadata;
@@ -473,6 +474,281 @@ public sealed class ImageSaveTests
         }
     }
 
+    [Theory]
+    [InlineData("rw-rw-r--", false)]
+    [InlineData("rw-rw-r--", true)]
+    [InlineData("rw-rw-rw-", false)]
+    [InlineData("rw-rw-rw-", true)]
+    [InlineData("r--r--r--", false)]
+    [InlineData("r--r--r--", true)]
+    [InlineData("rwxrwxrwx", false)]
+    [InlineData("rwxrwxrwx", true)]
+    public async Task APathSaveKeepsThePermissionsThatTheUmaskRemovesFromNewFiles(string permissions, bool asynchronous)
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+
+        var directory = TestFiles.CreateDirectory();
+        try
+        {
+            var mode = UnixFileMode.None;
+            for (var i = 0; i < permissions.Length; i++)
+            {
+                mode |= permissions[i] is '-' ? UnixFileMode.None : (UnixFileMode)(1 << (permissions.Length - 1 - i));
+            }
+
+            var path = directory / "shared.png";
+            await File.WriteAllBytesAsync(path, [1], XunitCancellationToken);
+            File.SetUnixFileMode(path, mode);
+            using var image = new Image<Rgba32>(3, 1, new Rgba32(4, 5, 6));
+            await SaveAsync(image, path, asynchronous);
+            Assert.Equal(mode, File.GetUnixFileMode(path));
+            using var saved = Image.Load(path);
+            Assert.Equal(3, saved.Width);
+
+            // A file that replaces nothing has the mode of the files that the process creates
+            var reference = directory / "reference.bin";
+            await File.WriteAllBytesAsync(reference, [1], XunitCancellationToken);
+            var created = directory / "new.png";
+            await SaveAsync(image, created, asynchronous);
+            Assert.Equal(File.GetUnixFileMode(reference), File.GetUnixFileMode(created));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task APathSaveThroughASymbolicLinkReplacesItsTargetAndKeepsTheLink(bool asynchronous)
+    {
+        var directory = TestFiles.CreateDirectory();
+        try
+        {
+            var links = directory / "links";
+            var files = directory / "files";
+            Directory.CreateDirectory(links);
+            Directory.CreateDirectory(files);
+            var target = files / "photo.png";
+            await File.WriteAllBytesAsync(target, [1], XunitCancellationToken);
+            var absolute = links / "absolute.png";
+            var relative = links / "relative.png";
+            var chain = links / "chain.png";
+            try
+            {
+                File.CreateSymbolicLink(absolute, target);
+                File.CreateSymbolicLink(relative, Path.Combine("..", "files", "photo.png"));
+                File.CreateSymbolicLink(chain, "relative.png");
+            }
+            catch (Exception exception) when (OperatingSystem.IsWindows() && exception is IOException or UnauthorizedAccessException)
+            {
+                // Windows needs a privilege to create a link
+                return;
+            }
+
+            var width = 1;
+            foreach (var link in new[] { absolute, relative, chain })
+            {
+                width++;
+                using var image = new Image<Rgba32>(width, 1, new Rgba32(4, 5, 6));
+                await SaveAsync(image, link, asynchronous);
+                Assert.NotNull(new FileInfo(link).LinkTarget);
+                Assert.Null(new FileInfo(target).LinkTarget);
+                using var saved = Image.Load(target);
+                Assert.Equal(width, saved.Width);
+            }
+
+            // A link to a missing file creates this file, as opening the link does
+            var dangling = links / "dangling.png";
+            File.CreateSymbolicLink(dangling, Path.Combine("..", "files", "new.png"));
+            using (var image = new Image<Rgba32>(9, 1))
+            {
+                await SaveAsync(image, dangling, asynchronous);
+            }
+
+            Assert.NotNull(new FileInfo(dangling).LinkTarget);
+            using (var saved = Image.Load(files / "new.png"))
+            {
+                Assert.Equal(9, saved.Width);
+            }
+
+            // Nothing else is left in the two directories
+            Assert.HasCount(4, Directory.GetFileSystemEntries(links));
+            Assert.HasCount(2, Directory.GetFileSystemEntries(files));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AFailedPathSaveThroughASymbolicLinkLeavesItsTargetUntouched(bool asynchronous)
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+
+        var directory = TestFiles.CreateDirectory();
+        try
+        {
+            var target = directory / "photo.gif";
+            var link = directory / "link.gif";
+            await File.WriteAllBytesAsync(target, [1, 2, 3], XunitCancellationToken);
+            File.CreateSymbolicLink(link, "photo.gif");
+            using var codecs = TestCodecs.UseAll(out _, out _, out var gif, out _);
+            gif.FailAt = (2, 1);
+            using var image = StreamImages.CreateAnimation(Width, Height, 3);
+            await Assert.ThrowsAsync<InjectedEncoderException>(() => SaveAsync(image, link, asynchronous));
+            Assert.Equal([1, 2, 3], await File.ReadAllBytesAsync(target, XunitCancellationToken));
+            Assert.Equal("photo.gif", new FileInfo(link).LinkTarget);
+            Assert.HasCount(2, Directory.GetFileSystemEntries(directory));
+
+            // Links that form a loop lead to no file
+            File.CreateSymbolicLink(directory / "a.gif", "b.gif");
+            File.CreateSymbolicLink(directory / "b.gif", "a.gif");
+            await Assert.ThrowsAsync<IOException>(() => SaveAsync(image, directory / "a.gif", asynchronous));
+            Assert.HasCount(4, Directory.GetFileSystemEntries(directory));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheParentInTheTargetOfALinkIsTheOneOfTheRealDirectory(bool asynchronous)
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+
+        // shortcut leads to real/inner: "shortcut/../photo.png" is real/photo.png, not photo.png
+        var directory = TestFiles.CreateDirectory();
+        try
+        {
+            Directory.CreateDirectory(directory / "real" / "inner");
+            Directory.CreateSymbolicLink(directory / "shortcut", Path.Combine("real", "inner"));
+            var target = directory / "real" / "photo.png";
+            await File.WriteAllBytesAsync(target, [1], XunitCancellationToken);
+            File.CreateSymbolicLink(directory / "link.png", "shortcut/../photo.png");
+            using var image = new Image<Rgba32>(5, 1);
+            await SaveAsync(image, directory / "link.png", asynchronous);
+            using var saved = Image.Load(target);
+            Assert.Equal(5, saved.Width);
+            Assert.False(File.Exists(directory / "photo.png"));
+
+            // The same for a link that is in a linked directory
+            File.CreateSymbolicLink(directory / "real" / "inner" / "nested.png", "../photo.png");
+            using var other = new Image<Rgba32>(6, 1);
+            await SaveAsync(other, directory / "shortcut" / "nested.png", asynchronous);
+            using var replaced = Image.Load(target);
+            Assert.Equal(6, replaced.Width);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("a", 238, false)]
+    [InlineData("a", 238, true)]
+    [InlineData("a", 255, false)]
+    [InlineData("a", 255, true)]
+    [InlineData("\u6F22", 85, false)]
+    [InlineData("\u6F22", 85, true)]
+    [InlineData("\U0001F600", 63, false)]
+    [InlineData("\U0001F600", 63, true)]
+    [InlineData("x\U0001F600", 51, false)]
+    public async Task APathSaveAcceptsEveryNameThatTheFileSystemAccepts(string text, int count, bool asynchronous)
+    {
+        var directory = TestFiles.CreateDirectory();
+        try
+        {
+            // The temporary file has a name of its own: the longest names leave no room for a suffix
+            var stem = string.Concat(Enumerable.Repeat(text, count));
+            stem = stem[..^(text is "a" ? 4 : 0)];
+            while (Encoding.UTF8.GetByteCount(stem) > 251)
+            {
+                stem = stem[..^text.Length];
+            }
+
+            var path = directory / (stem + ".png");
+            try
+            {
+                await File.WriteAllBytesAsync(path, [1], XunitCancellationToken);
+            }
+            catch (IOException)
+            {
+                // The file system or the length of the temporary folder does not allow the name
+                return;
+            }
+
+            using var image = new Image<Rgba32>(5, 1);
+            await SaveAsync(image, path, asynchronous);
+            using var saved = Image.Load(path);
+            Assert.Equal(5, saved.Width);
+            Assert.Single(Directory.GetFileSystemEntries(directory));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    public static TheoryData<string, ImageEncoder, bool> OutputsAndTheirStreams => new()
+    {
+        { "PNG", new PngEncoder(), false },
+        { "GIF", new GifEncoder(), false },
+        { "WebP animation", new WebPEncoder(), false },
+        { "TIFF", new TiffEncoder { Compression = TiffCompression.None }, false },
+        { "TIFF, compressed", new TiffEncoder(), true },
+        { "OpenEXR, compressed", new OpenExrEncoder(), true },
+        { "OpenEXR", new OpenExrEncoder { Compression = OpenExrCompression.None }, false },
+        { "DNG", new DngEncoder(), true },
+        { "ANI", new AniEncoder(), true },
+        { "AVIF animation", new AvifEncoder(), true },
+        { "HEIC animation", new HeicEncoder(), true },
+        { "JPEG", new JpegEncoder(), false },
+    };
+
+    [Theory]
+    [MemberData(nameof(OutputsAndTheirStreams))]
+    public async Task OnlySomeOutputsNeedASeekableStream(string name, ImageEncoder encoder, bool needsSeekableStream)
+    {
+        // The list is in the documentation of Save(Stream)
+        _ = name;
+        using var image = new Image<Rgb24>(16, 16);
+        if (encoder is GifEncoder or WebPEncoder or AniEncoder or AvifEncoder or HeicEncoder)
+        {
+            image.AppendFrame();
+        }
+
+        if (encoder is OpenExrEncoder or DngEncoder)
+        {
+            image.Metadata.TransferFunction = ColorTransferFunction.Linear;
+        }
+
+        using var seekable = new TestOutputStream { Seekable = true, AllowPatching = true };
+        image.Save(seekable, encoder);
+        using var stream = new TestOutputStream();
+        Assert.False(stream.CanSeek);
+        if (needsSeekableStream)
+        {
+            Assert.ThrowsAny<ArgumentException>(() => image.Save(stream, encoder));
+            await Assert.ThrowsAnyAsync<ArgumentException>(() => image.SaveAsync(stream, encoder, XunitCancellationToken));
+        }
+        else
+        {
+            image.Save(stream, encoder);
+        }
+    }
+
     [Fact]
     public async Task PreCanceledSavesCreateNoOutput()
     {
@@ -600,9 +876,9 @@ public sealed class ImageSaveTests
             image.Metadata.TransferFunction = ColorTransferFunction.Linear;
         }
 
-        if (encoder is PngEncoder or TiffEncoder)
+        if (encoder is PngEncoder or TiffEncoder || (encoder is PnmEncoder && format == PixelFormat.Rgb48))
         {
-            // Stored as they are (an alpha mask as gray with alpha), and read back so
+            // Stored as they are (an alpha mask as gray with alpha, 16-bit RGB as a portable pixmap), and read back so
             using var stream = new MemoryStream();
             image.Save(stream, encoder);
             stream.Position = 0;
@@ -1059,5 +1335,17 @@ public sealed class ImageSaveTests
         var exception = Record.Exception(() => { task = action(); });
         Assert.Null(task);
         return exception;
+    }
+
+    private static async Task SaveAsync(Image image, string path, bool asynchronous)
+    {
+        if (asynchronous)
+        {
+            await image.SaveAsync(path, cancellationToken: XunitCancellationToken);
+        }
+        else
+        {
+            image.Save(path);
+        }
     }
 }

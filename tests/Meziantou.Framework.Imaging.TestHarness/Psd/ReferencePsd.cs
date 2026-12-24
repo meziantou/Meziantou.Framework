@@ -77,6 +77,7 @@ public static class ReferencePsd
         var sectionLength = large ? reader.U64() : reader.U32();
         var sectionEnd = reader.Position + checked((int)sectionLength);
         int? layerCount = null;
+        var hasMergedTransparencyBlock = false;
         if (sectionLength > 0)
         {
             var layerInfoLength = checked((int)(large ? reader.U64() : reader.U32()));
@@ -100,11 +101,15 @@ public static class ReferencePsd
                     var longLength = large && key is "LMsk" or "Lr16" or "Lr32" or "Layr" or "Mt16" or "Mt32" or "Mtrn" or "Alph" or "FMsk" or "lnk2" or "FEid" or "FXid" or "PxSD";
                     var length = checked((int)(longLength ? reader.U64() : reader.U32()));
                     var block = reader.Bytes(length);
+                    hasMergedTransparencyBlock |= key is "Mtrn" or "Mt16" or "Mt32";
                     if (key is "Layr" or "Lr16" or "Lr32" && length >= 2)
                     {
                         layerCount = BinaryPrimitives.ReadInt16BigEndian(block);
                         break;
                     }
+
+                    // The blocks are padded to 4 bytes, which their length does not count
+                    reader.Bytes(Math.Min(-length & 3, sectionEnd - reader.Position));
                 }
             }
 
@@ -190,6 +195,7 @@ public static class ReferencePsd
             ColorModeData = colorModeData,
             Resources = resources,
             LayerCount = layerCount,
+            HasMergedTransparencyBlock = hasMergedTransparencyBlock,
             Compression = compression,
             Channels = planes,
         };

@@ -35,7 +35,18 @@ internal static class TextureValidation
     public static void Validate(TexturePixels pixels, TextureTarget target, bool allowChannelReduction, ImageFormat format, string formatName, string encoderName, CancellationToken cancellationToken)
     {
         Span<float> texel = stackalloc float[4];
-        var checksFloats = pixels.Precision == TexturePrecision.Float && target.Encoding != TextureEncoding.RgbaFloat;
+
+        // A half is always within the range of a format of halves
+        var checksFloats = pixels.Precision switch
+        {
+            TexturePrecision.Half => target.Encoding is not (TextureEncoding.RgbaFloat or TextureEncoding.RgbaHalf),
+            TexturePrecision.Float => target.Encoding != TextureEncoding.RgbaFloat,
+            _ => false,
+        };
+        if (!checksFloats && (allowChannelReduction || target.Channels == TextureChannels.Rgba))
+            return;
+
+        using var lease = pixels.AcquireLease();
         for (var y = 0; y < pixels.Height; y++)
         {
             cancellationToken.ThrowIfCancellationRequested();

@@ -19,7 +19,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// Payloads are either a still PNG, produced by the PNG encoder itself with its metadata stripped, or a 32-bit
 /// <c>BITMAPINFOHEADER</c> DIB: bottom-up <c>BGRA</c> rows with straight alpha, a doubled stored height, and an all-zero
 /// AND mask (the alpha channel already carries the transparency, and a decoder that reads a real alpha channel ignores
-/// the mask).
+/// the mask). An image whose pixels are all fully transparent is the exception: the readers take an alpha channel of zeros
+/// for an unused one (<see cref="IcoEntryDecoder"/>), so its mask selects every pixel.
 /// </para>
 /// <para>
 /// A DIB stores 8-bit samples, a PNG up to 16: pixels with 16-bit samples are therefore written as a PNG, and asking for a
@@ -257,14 +258,34 @@ internal static class IcoDocumentWriter
             var colors = span.Slice(BmpFormat.InfoHeaderLength, colorLength);
             using var lease = entry.Frame.GetStorage().AcquireLease();
             var sourceLength = size.Width * PixelFormats.GetBytesPerPixel(entry.PixelFormat);
+            var hasVisiblePixel = false;
             for (var y = 0; y < size.Height; y++)
             {
                 // Rows are stored bottom-up
                 var destination = colors.Slice((size.Height - 1 - y) * colorRowLength, size.Width * 4);
                 PixelConverter.ConvertRow(entry.PixelFormat, lease.GetRowBytes(y)[..sourceLength], PixelFormat.Bgra32, destination, background: null, ImageFormat.Ico);
+                for (var x = 3; x < destination.Length && !hasVisiblePixel; x += 4)
+                {
+                    hasVisiblePixel = destination[x] != 0;
+                }
             }
 
-            // The AND mask stays zero: every pixel is "not masked" and the alpha channel carries the transparency
+            // The AND mask stays zero (every pixel is "not masked" and the alpha channel carries the transparency), unless
+            // the alpha channel is: it then says nothing, and the mask makes every pixel transparent
+            if (!hasVisiblePixel)
+            {
+                var mask = span.Slice(BmpFormat.InfoHeaderLength + colorLength, maskLength);
+                for (var y = 0; y < size.Height; y++)
+                {
+                    var row = mask.Slice(y * maskRowLength, maskRowLength);
+                    row[..(size.Width / 8)].Fill(0xFF);
+                    if (size.Width % 8 != 0)
+                    {
+                        row[size.Width / 8] = (byte)(0xFF00 >> (size.Width % 8));
+                    }
+                }
+            }
+
             return payload;
         }
         catch

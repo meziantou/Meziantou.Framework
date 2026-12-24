@@ -4,6 +4,9 @@ using System.Runtime.Serialization.Formatters.Binary;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using SensitiveDataSamples;
 
 namespace Meziantou.Framework.Tests;
 
@@ -406,6 +409,49 @@ public sealed class SensitiveDataTests
         Assert.NotNull(options.ApiKey);
         Assert.Equal("my-api-key", options.ApiKey.RevealToString());
         #endregion
+
+        options.ApiKey.Dispose();
+    }
+
+    [Theory]
+    [InlineData("my-api-key")]
+    [InlineData(null)]
+    public void Documentation_ConfigurationSourceGenerator(string? apiKey)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal)
+            {
+                ["Payment:MerchantId"] = "my-merchant",
+                ["Payment:ApiKey"] = apiKey,
+            })
+            .Build();
+
+        var services = new ServiceCollection();
+        ConfigurationExamples.ConfigurePaymentOptions(services, configuration);
+        using var serviceProvider = services.BuildServiceProvider();
+        var options = serviceProvider.GetRequiredService<IOptions<SensitiveDataSamples.PaymentOptions>>().Value;
+        Assert.Equal("my-merchant", options.MerchantId);
+        Assert.Equal(apiKey, options.ApiKey?.RevealToString());
+
+        options.ApiKey?.Dispose();
+    }
+
+    [Fact]
+    public void Documentation_ConfigurationSourceGeneratorStringProperty()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal)
+            {
+                ["Api:ApiKey"] = "my-api-key",
+            })
+            .Build();
+
+        var options = ConfigurationExamples.GetApiOptions(configuration);
+        Assert.NotNull(options);
+        Assert.NotNull(options.ApiKey);
+        Assert.Equal("my-api-key", options.ApiKey.RevealToString());
+        Assert.Null(options.ApiKeyValue);
+        Assert.DoesNotContain("my-api-key", JsonSerializer.Serialize(options), StringComparison.Ordinal);
 
         options.ApiKey.Dispose();
     }

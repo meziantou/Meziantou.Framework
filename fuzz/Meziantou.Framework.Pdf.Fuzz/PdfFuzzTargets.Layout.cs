@@ -1,6 +1,7 @@
 using System.Text;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.Pdf.Layout;
+using Meziantou.Framework.Pdf.Objects;
 
 namespace Meziantou.Framework.Pdf.Fuzz;
 
@@ -174,5 +175,72 @@ public static partial class PdfFuzzTargets
         yield return FuzzSeed.FromText("embedded", [14, 70, 40], "AVATAR|Office|To");
         yield return FuzzSeed.FromText("soft-hyphens", [4, 60, 0], "co\u00ADop\u00ADi|a\u00AD|x\u200By\tz");
         yield return FuzzSeed.FromText("paragraphs", [8, 63, 3], "one\ntwo three|four");
+    }
+
+    /// <summary>The content the blocks of a flow document have, to find what the layout leaves out or draws twice.</summary>
+    private sealed class FlowContent
+    {
+        private readonly Dictionary<char, int> _characters = [];
+
+        public int Images { get; set; }
+
+        public int Drawings { get; set; }
+
+        public void Add(string text) => Count(_characters, text, 1);
+
+        /// <summary>Checks that the pages show the characters and the images once, apart from the artifacts: the repeated header rows, the header and the footer.</summary>
+        public void CheckIsDrawnOnce(PdfDocument document)
+        {
+            var characters = new Dictionary<char, int>(_characters);
+            var images = 0;
+            foreach (var page in document.Pages)
+            {
+                RemoveArtifacts(page);
+                images += page.GetImages().Count;
+                foreach (var line in page.ExtractTextLayout().Lines)
+                {
+                    foreach (var glyph in line.Glyphs)
+                    {
+                        Count(characters, glyph.Text, -1);
+                    }
+                }
+            }
+
+            var differences = string.Join(", ", characters.Where(item => item.Value != 0).Select(item => $"U+{(int)item.Key:X4}: {-item.Value}"));
+            FuzzAssert.Equal("", differences, "The characters are not drawn once");
+            FuzzAssert.Equal(Images, images, "The images are not drawn once");
+        }
+
+        // The hyphens at the ends of the lines are not in the text, the zero width spaces are not shown, and a control character
+        // has no text in WinAnsiEncoding
+        private static void Count(Dictionary<char, int> characters, string text, int value)
+        {
+            foreach (var c in text)
+            {
+                if (!char.IsWhiteSpace(c) && !char.IsControl(c) && c is not ('-' or PdfTextWrapper.SoftHyphen or PdfTextWrapper.ZeroWidthSpace))
+                {
+                    characters[c] = characters.GetValueOrDefault(c) + value;
+                }
+            }
+        }
+
+        // The flow documents write an operator per line, and an artifact has no other marked content
+        private static void RemoveArtifacts(PdfPage page)
+        {
+            var result = new StringBuilder();
+            var isArtifact = false;
+            foreach (var line in Encoding.Latin1.GetString(page.GetContentData()).Split('\n'))
+            {
+                isArtifact |= line.StartsWith("/Artifact", StringComparison.Ordinal);
+                if (!isArtifact)
+                {
+                    result.Append(line).Append('\n');
+                }
+
+                isArtifact &= line != "EMC";
+            }
+
+            page.Dictionary[PdfNames.Contents] = new PdfStream(new PdfDictionary(), Encoding.Latin1.GetBytes(result.ToString()));
+        }
     }
 }

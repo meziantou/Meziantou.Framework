@@ -5,6 +5,9 @@ namespace Meziantou.Framework.Pdf;
 /// <summary>The options of a flow document (<see cref="PdfFlowDocument"/>): its pages, its default text style, and the metadata of the document it builds.</summary>
 public sealed class PdfFlowOptions
 {
+    /// <summary>The largest number of columns of <see cref="PdfFlowDocument.Columns"/>.</summary>
+    internal const int MaxColumnCount = 16;
+
     private double _fontSize = 11;
     private double _lineHeight = 1.25;
 

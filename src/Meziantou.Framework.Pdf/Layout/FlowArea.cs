@@ -47,13 +47,43 @@ internal abstract class FlowArea
     /// </summary>
     public abstract (double Height, bool NewPage) PeekBreaks(int count);
 
-    /// <summary>Breaks when a block of a height does not fit and is not the first one of the column.</summary>
-    public void EnsureSpace(double height)
+    /// <summary>
+    /// Breaks to a column that holds a height when the rest of the current one does not: the next column, or the first of
+    /// the following ones that is high enough, as the columns that start below other blocks are lower than those of the
+    /// next page. A block that fits no column starts at the top of a column.
+    /// </summary>
+    /// <param name="height">The height of the block.</param>
+    /// <param name="minimum">The height the block can be reduced to at the top of a column, or <see langword="null"/>.</param>
+    public void EnsureSpace(double height, double? minimum = null)
     {
-        if (height > Available && CanBreak && !AtTop)
+        if (height <= Available || !CanBreak)
+            return;
+
+        if (!AtTop)
         {
             Break();
         }
+
+        if ((minimum ?? height) <= Available)
+            return;
+
+        for (var breaks = FindBreaks(minimum ?? height); breaks > 0; breaks--)
+        {
+            Break();
+        }
+    }
+
+    /// <summary>Gets the number of breaks to the first of the next columns that holds a height, or 0 when none does.</summary>
+    public int FindBreaks(double height)
+    {
+        // The columns after those of this page and of the next one are not higher
+        for (var count = 1; count <= PdfFlowOptions.MaxColumnCount + 1; count++)
+        {
+            if (PeekBreaks(count).Height >= height)
+                return count;
+        }
+
+        return 0;
     }
 
     /// <summary>

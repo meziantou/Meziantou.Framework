@@ -61,7 +61,7 @@ public static partial class PdfFuzzTargets
 
     private static readonly string[] LineEndings = ["None", "Square", "Circle", "Diamond", "OpenArrow", "ClosedArrow", "Butt", "ROpenArrow", "RClosedArrow", "Slash"];
 
-    private static readonly string[] FlowLayoutTokens = ["\n", "# ", "## ", "- ", "|", "---", " ", "W", "tion", "ation", "\u00AD", "\n@"];
+    private static readonly string[] FlowLayoutTokens = ["\n", "# ", "## ", "- ", "|", "---", " ", "W", "tion", "ation", "\u00AD", "\n@", "\n!", "|@", "|!"];
 
     // A media box can be thousands of inches wide: the limit of the image rejects the pages larger than 2000 x 2000 pixels at 18 dpi,
     // as the renderer would spend most of the time of an input painting their background
@@ -1716,25 +1716,54 @@ public static partial class PdfFuzzTargets
     }
 
     /// <summary>
-    /// The input is an option byte (the page size, the alignment, the columns, the hyphenation), then a text whose lines are blocks: a
-    /// heading (<c>#</c>), a list item (<c>-</c>), a table row (<c>|</c>), a rule (<c>---</c>), a drawing (<c>@</c>), or a paragraph. The text is
-    /// laid out without an exception, every line of every page is inside the margins, and the document reads back with
-    /// its tags.
+    /// The input is an option byte (the page size, the alignment, the columns, the hyphenation, the font), then a text whose lines
+    /// are blocks: a heading (<c>#</c>), a list item (<c>-</c>), a table row (<c>|</c>), a rule (<c>---</c>), a drawing (<c>@</c>), an image
+    /// (<c>!</c>), or a paragraph; a cell can also be a drawing or an image. The text is laid out without an exception, the lines, the
+    /// images and the drawings are inside the margins, each of them is drawn once, and the document reads back with its tags.
     /// </summary>
     [FuzzTarget("pdf-flow-layout")]
     [FuzzSeedSource(nameof(GetFlowLayoutSeeds))]
     [FuzzDictionary(nameof(FlowLayoutTokens))]
     internal static void FlowLayout(byte options, string input)
     {
-        var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+        var font = (options & 128) == 0 ? PdfFont.GetStandardFont(PdfStandardFont.Helvetica) : TextWrappingFonts.Value[^2];
 
-        // The characters of the standard font: the others are an argument error of the caller
+        // The characters of the font: the others are an argument error of the caller
         var text = new string([.. input.Take(4000).Where(c => c is '\n' || (c >= ' ' && font.CanEncode(c.ToString())))]);
         var size = (options & 1) == 0 ? new PdfSize(200, 220) : PdfSize.A5;
         var alignment = (PdfTextAlignment)((options >> 1) & 3);
         // The words that do not fit are hyphenated with the dictionary of English
-        var flow = new PdfFlowDocument(new PdfFlowOptions { PageSize = size, MarginLeft = 20, MarginRight = 20, MarginTop = 20, MarginBottom = 20, Footer = (page, count) => $"{page}/{count}", Language = "en-US", Hyphenate = (options & 64) != 0 });
+        var flow = new PdfFlowDocument(new PdfFlowOptions { Font = font, PageSize = size, MarginLeft = 20, MarginRight = 20, MarginTop = 20, MarginBottom = 20, Footer = (page, count) => $"{page}/{count}", Language = "en-US", Hyphenate = (options & 64) != 0 });
         var style = new PdfParagraphStyle { Alignment = alignment };
+        var image = PdfImage.FromBilevel([0x50, 0xA0], 4, 2);
+        var expected = new FlowContent();
+        var drawingCount = 0;
+
+        // A drawing whose size comes from the line: it is scaled down to its column and to a page
+        void AddDrawing(PdfFlowContainer container, string line, bool isRepeated)
+        {
+            var drawingWidth = 1 + (line.Length * 37 % 500);
+            var drawingHeight = 1 + (line.Length * 53 % 900);
+            expected.Drawings += isRepeated ? 0 : 1;
+            container.Drawing(drawingWidth, drawingHeight, context =>
+            {
+                var bounds = context.Bounds;
+                CheckIsInsideMargins(bounds, "A drawing");
+                FuzzAssert.True(context.Scale is > 0 and <= 1 && Math.Abs((bounds.Width / context.Scale) - drawingWidth) < 1e-6, $"The scale of a drawing is not the one of its box: {context.Scale} {bounds}");
+                context.Content.Rectangle(bounds).Fill();
+                drawingCount += isRepeated ? 0 : 1;
+            }, line.Length % 2 == 0 ? line : null);
+        }
+
+        void AddImage(PdfFlowContainer container, string line)
+        {
+            expected.Images++;
+            container.Image(image, "An image", 1 + (line.Length * 97 % 1200));
+        }
+
+        void CheckIsInsideMargins(PdfRectangle bounds, string name)
+            => FuzzAssert.True(bounds.Left >= 19.99 && bounds.Right <= size.Width - 19.99 && bounds.Bottom >= 19.99 && bounds.Top <= size.Height - 19.99, $"{name} is outside of the margins: {bounds}");
+
         void AddBlocks(PdfFlowContainer container, IEnumerable<string> lines)
         {
             var items = new List<string>();
@@ -1744,6 +1773,12 @@ public static partial class PdfFuzzTargets
                 if (items.Count > 0)
                 {
                     container.List([.. items], ordered: (options & 8) != 0);
+                    for (var i = 0; i < items.Count; i++)
+                    {
+                        expected.Add((options & 8) != 0 ? $"{i + 1}." : "•");
+                        expected.Add(items[i]);
+                    }
+
                     items.Clear();
                 }
 
@@ -1752,16 +1787,32 @@ public static partial class PdfFuzzTargets
                     container.Table(table =>
                     {
                         // The first row gives the columns; the cells of a longer row do not fit
-                        table.HeaderRow(rows[0]);
+                        table.HeaderRow(cells => AddCells(cells, rows[0], isHeader: true));
                         foreach (var row in rows.Skip(1))
                         {
-                            table.Row(cells =>
+                            table.Row(cells => AddCells(cells, row, isHeader: false));
+                        }
+
+                        void AddCells(PdfFlowRowBuilder cells, string[] row, bool isHeader)
+                        {
+                            for (var i = 0; i < row.Length; i++)
                             {
-                                for (var i = 0; i < row.Length; i++)
+                                var cell = row[i];
+                                var rowSpan = !isHeader && i == 0 && row.Length < rows[0].Length ? 2 : 1;
+                                if (cell.StartsWith('@', StringComparison.Ordinal))
                                 {
-                                    cells.Cell(row[i], rowSpan: i == 0 && row.Length < rows[0].Length ? 2 : 1);
+                                    cells.Cell(content => AddDrawing(content, cell, isHeader), rowSpan: rowSpan);
                                 }
-                            });
+                                else if (cell.StartsWith('!', StringComparison.Ordinal))
+                                {
+                                    cells.Cell(content => AddImage(content, cell), rowSpan: rowSpan);
+                                }
+                                else
+                                {
+                                    expected.Add(cell);
+                                    cells.Cell(cell, rowSpan: rowSpan);
+                                }
+                            }
                         }
                     });
                     rows.Clear();
@@ -1789,23 +1840,20 @@ public static partial class PdfFuzzTargets
                 }
                 else if (line.StartsWith('@', StringComparison.Ordinal))
                 {
-                    // A drawing whose size comes from the line: it is scaled down to its column and to a page
-                    var drawingWidth = 1 + (line.Length * 37 % 500);
-                    var drawingHeight = 1 + (line.Length * 53 % 900);
-                    container.Drawing(drawingWidth, drawingHeight, context =>
-                    {
-                        var bounds = context.Bounds;
-                        FuzzAssert.True(bounds.Left >= 19.99 && bounds.Right <= size.Width - 19.99 && bounds.Bottom >= 19.99 && bounds.Top <= size.Height - 19.99, $"A drawing is outside of the margins: {bounds}");
-                        FuzzAssert.True(context.Scale is > 0 and <= 1 && Math.Abs((bounds.Width / context.Scale) - drawingWidth) < 1e-6, $"The scale of a drawing is not the one of its box: {context.Scale} {bounds}");
-                        context.Content.Rectangle(bounds).Fill();
-                    }, line.Length % 2 == 0 ? line : null);
+                    AddDrawing(container, line, isRepeated: false);
+                }
+                else if (line.StartsWith('!', StringComparison.Ordinal))
+                {
+                    AddImage(container, line);
                 }
                 else if (line.StartsWith('#', StringComparison.Ordinal))
                 {
+                    expected.Add(line.TrimStart('#'));
                     container.Heading(Math.Clamp(line.TakeWhile(c => c == '#').Count(), 1, 6), line.TrimStart('#'));
                 }
                 else
                 {
+                    expected.Add(line);
                     container.Paragraph(line, style);
                 }
             }
@@ -1865,6 +1913,18 @@ public static partial class PdfFuzzTargets
 
                 FuzzAssert.True(line.Bounds.Bottom >= 0 && line.Bounds.Top <= size.Height, $"A line is outside of the page: {line.Text} {line.Bounds}");
             }
+
+            foreach (var occurrence in page.GetImages())
+            {
+                CheckIsInsideMargins(occurrence.Bounds, "An image");
+            }
+        }
+
+        // Each text, image and drawing is drawn once. The table of contents has the text of the headings again
+        FuzzAssert.Equal(expected.Drawings, drawingCount, "The drawings are not drawn once");
+        if ((options & 16) == 0)
+        {
+            expected.CheckIsDrawnOnce(read);
         }
     }
 
@@ -2777,6 +2837,8 @@ public static partial class PdfFuzzTargets
         yield return FuzzSeed.FromText("columns", [0x26], "# Columns\nThe quick brown fox jumps over the lazy dog.\nThe quick brown fox jumps over the lazy dog.\n- item");
         yield return FuzzSeed.FromText("long-word", [0x00], new string('W', 200));
         yield return FuzzSeed.FromText("drawings", [0x20], "@ a drawing\n@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\nText\n|a|@\n- item");
+        yield return FuzzSeed.FromText("images", [0xA0], "Office AVATAR\n!!!!\n!!!\n|a|!!!!!|@@\n|b|c|!\n- To\n## Title\n!!!!!!!!!!!!!");
+        yield return FuzzSeed.FromText("headings", [0x00], string.Concat(Enumerable.Repeat("text\n", 7)) + "# Chapter\n## Section\n|a|b\n|@@@@|c\n# Chapter\n!!!");
         yield return FuzzSeed.FromText("hyphenation", [0x40], "Hyphenation of the internationalization documentation is straightforward.\nincomprehensibilities\n- characteristically\n|responsibilities|b");
 
         // The rows taller than a page or a column, split between them (PdfFlowDocumentTests)

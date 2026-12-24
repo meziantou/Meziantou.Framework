@@ -113,6 +113,7 @@ internal static class FlowText
         private int _lineEnd;
         private double _lineWidth;
         private int[] _hyphenPositions = [];
+        private readonly List<int> _clusterEnds = [];
 
         // The zero width spaces are not shown: a font without a glyph for them still shows the text
         private readonly bool[] _hasZeroWidthSpace = Array.ConvertAll(styles, style => style.Font.CanEncode("\u200B"));
@@ -311,19 +312,35 @@ internal static class FlowText
         {
             // The clusters are read in place, up to the first one that does not fit
             var pieceWidth = 0d;
+            var minimumCount = 0;
+            _clusterEnds.Clear();
             var elementStart = start;
             while (elementStart < end)
             {
                 var elementEnd = elementStart + Math.Max(1, StringInfo.GetNextTextElementLength(text.AsSpan(elementStart, end - elementStart)));
                 var elementWidth = Measure(elementStart, elementEnd);
                 if (pieceWidth > 0 && elementWidth > 0 && pieceWidth + elementWidth > width)
-                    return elementStart;
+                    break;
+
+                // At least one visible cluster, with the ones without a width after it, such as a soft hyphen
+                _clusterEnds.Add(elementEnd);
+                if (pieceWidth <= 0 || (elementWidth <= 0 && minimumCount == _clusterEnds.Count - 1))
+                {
+                    minimumCount = _clusterEnds.Count;
+                }
 
                 pieceWidth += elementWidth;
                 elementStart = elementEnd;
             }
 
-            return end;
+            // The kerning of a font can move letters away from each other: the text is then wider than its clusters
+            const double Tolerance = 1e-6;
+            while (_clusterEnds.Count > minimumCount && Measure(start, _clusterEnds[^1]) > width + Tolerance)
+            {
+                _clusterEnds.RemoveAt(_clusterEnds.Count - 1);
+            }
+
+            return _clusterEnds.Count > 0 ? _clusterEnds[^1] : end;
         }
 
         /// <summary>Finds the last hyphenation point of the first word of a text where the line, ended by a hyphen, fits.</summary>

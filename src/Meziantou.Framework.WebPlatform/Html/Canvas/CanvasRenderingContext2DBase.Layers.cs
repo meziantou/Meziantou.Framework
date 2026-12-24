@@ -19,6 +19,9 @@ public abstract partial class CanvasRenderingContext2DBase
     // The display list of the innermost open layer, or null when no layer is open
     private DisplayListBuilder? _layerBuilder;
 
+    // The images that the drawing operations of _layerBuilder draw
+    private RetainedLayerImages _layerImages;
+
     /// <summary>The display list that the drawing operations are added to: the one of the innermost open layer, or the one of the bitmap.</summary>
     private DisplayListBuilder Builder => _layerBuilder ?? Bitmap.Builder;
 
@@ -58,10 +61,11 @@ public abstract partial class CanvasRenderingContext2DBase
             : cssFilter is not null && ParseFilter(cssFilter) is { } parsed ? GetFilters(parsed) : null;
 
         // A layer opened with a non-invertible transformation matrix is not drawn
-        var layer = new CanvasLayer(_layerBuilder, filter, IsDrawn: Invert(_state.Transform) is not null);
+        var layer = new CanvasLayer(_layerBuilder, _layerImages, filter, IsDrawn: Invert(_state.Transform) is not null);
         _stack.Add(new StackEntry(_state.Clone(), layer));
         _state.ResetLayerRenderingState();
         _layerBuilder = new DisplayListBuilder();
+        _layerImages = default;
     }
 
     /// <summary>
@@ -78,7 +82,9 @@ public abstract partial class CanvasRenderingContext2DBase
             throw new DomException("There is no layer to end: the last state of the stack was not saved by beginLayer()", "InvalidStateError");
 
         var content = Builder.ToDisplayList(new PhysicalSize(Bitmap.Width, Bitmap.Height));
+        var imageBytes = _layerImages.Bytes;
         _layerBuilder = layer.ParentBuilder;
+        _layerImages = layer.ParentImages;
         _state = _stack[^1].State;
         _stack.RemoveAt(_stack.Count - 1);
         if (!layer.IsDrawn)
@@ -105,6 +111,9 @@ public abstract partial class CanvasRenderingContext2DBase
             }, mergeShadow: true);
             return;
         }
+
+        // The images that the layer draws are now the ones of its parent
+        RetainImages(imageBytes);
 
         // With a shadow, the drawings of the layer must not be added twice to the parent (once for the shadow, once for the
         // layer): a shadow at each nested layer would double the size of the display list at each level. The shadow is drawn
@@ -235,7 +244,7 @@ public abstract partial class CanvasRenderingContext2DBase
         surface.Draw(drawings.ToDisplayList(new PhysicalSize(width, height)));
 
         var image = new PaintImage("", Bitmap.Backend, surface.CreateSnapshot());
-        Bitmap.RetainImage(image);
+        RetainImage(image);
         var builder = new DisplayListBuilder();
         builder.Add(new DrawImageItem(image, new PhysicalRect(0, 0, width, height), new PhysicalRect(x, y, width, height), ImageSampling.Pixelated));
         return builder.ToDisplayList(new PhysicalSize(Bitmap.Width, Bitmap.Height));
@@ -309,6 +318,104 @@ public abstract partial class CanvasRenderingContext2DBase
         return new PhysicalRect(minX, minY, maxX - minX, maxY - minY);
     }
 
+    /// <summary>Counts the pixels of an image that a drawing operation of the innermost open layer, or of the bitmap, keeps in memory.</summary>
+    private void RetainImage(PaintImage image) => RetainImages(Bitmap.CountImage(image));
+
+    private void RetainImages(long bytes)
+    {
+        if (HasOpenLayers)
+        {
+            _layerImages.Bytes += bytes;
+        }
+        else
+        {
+            Bitmap.RetainImages(bytes);
+        }
+    }
+
+    /// <summary>
+    /// Replaces the drawings of the innermost open layer by an image of them when the images they draw use too much memory, as
+    /// <see cref="CanvasBitmap.FlushRetainedImages"/> does for the drawings of the bitmap.
+    /// </summary>
+    private void FlushRetainedLayerImages()
+    {
+        // (a recording bitmap is drawn at any resolution: its operations are kept)
+        if (_layerImages.Bytes - _layerImages.FlushedBytes <= CanvasBitmap.MaxRetainedImageBytes || Bitmap.IsRecording)
+            return;
+
+        var content = Builder.ToDisplayList(new PhysicalSize(Bitmap.Width, Bitmap.Height));
+        if (_stack.Exists(entry => entry.Layer is { IsDrawn: false }))
+        {
+            _layerBuilder = new DisplayListBuilder();
+            _layerImages = default;
+            return;
+        }
+
+        var bytes = _layerImages.Bytes;
+        _layerImages.Bytes = 0;
+        if (Rasterize(GetVisibleLayerArea(), builder => builder.AddList(content)) is { } image)
+        {
+            _layerBuilder = new DisplayListBuilder();
+            _layerBuilder.AddList(image);
+        }
+        else
+        {
+            _layerImages.Bytes = bytes;
+        }
+
+        // The drawings are not replaced again before new ones use as much memory
+        _layerImages.FlushedBytes = _layerImages.Bytes;
+    }
+
+    /// <summary>
+    /// Returns the area of the drawings of the innermost open layer that can be visible: the filters and the shadows of the open
+    /// layers move the drawings outside of the canvas into it.
+    /// </summary>
+    private PhysicalRect GetVisibleLayerArea()
+    {
+        var area = new PhysicalRect(0, 0, Bitmap.Width, Bitmap.Height);
+        var state = _state;
+        try
+        {
+            foreach (var entry in _stack)
+            {
+                if (entry.Layer is not { } layer)
+                    continue;
+
+                // (the filters depend on the font of the state)
+                _state = entry.State;
+                if (ShadowsAreDrawn)
+                {
+                    var reach = Math.Ceiling(_state.ShadowBlur * 1.5) + 1;
+                    area = area.Union(area.Translate(new PhysicalOffset(-_state.ShadowOffsetX, -_state.ShadowOffsetY)).Expand(new Sides<double>(reach, reach, reach, reach)));
+                }
+
+                area = GetArea(GetFilters(), area);
+                if (layer.Filters is not null && Invert(_state.Transform) is { } inverse)
+                {
+                    area = MapBounds(_state.Transform, GetArea(layer.Filters, MapBounds(inverse, area)));
+                }
+            }
+        }
+        finally
+        {
+            _state = state;
+        }
+
+        return area;
+
+        static PhysicalRect GetArea(DisplayFilter[]? filters, PhysicalRect area)
+        {
+            for (var i = (filters?.Length ?? 0) - 1; i >= 0; i--)
+            {
+                // An SVG filter reads the drawings in its region only
+                area = filters![i] is FilterGraph graph ? graph.Region : GetSourceArea([filters[i]], area) ?? area;
+            }
+
+            return area;
+        }
+    }
+
     /// <summary>Closes the open layers (and the states saved in them), as <see cref="EndLayer"/> does, e.g. at the end of a paint callback.</summary>
     internal void EndLayers()
     {
@@ -335,9 +442,20 @@ public abstract partial class CanvasRenderingContext2DBase
 
     /// <summary>A layer opened by <see cref="BeginLayer"/>.</summary>
     /// <param name="ParentBuilder">The display list of the parent layer, or null for the bitmap.</param>
+    /// <param name="ParentImages">The images that the drawings of the parent layer draw.</param>
     /// <param name="Filters">The filters of the layer, applied in the coordinates of its transformation matrix before the filters of the state, or null.</param>
     /// <param name="IsDrawn">Whether the layer is drawn: false when it was opened with a non-invertible transformation matrix.</param>
-    private sealed record CanvasLayer(DisplayListBuilder? ParentBuilder, DisplayFilter[]? Filters, bool IsDrawn);
+    private sealed record CanvasLayer(DisplayListBuilder? ParentBuilder, RetainedLayerImages ParentImages, DisplayFilter[]? Filters, bool IsDrawn);
+
+    /// <summary>The images that the drawings of a layer keep in memory.</summary>
+    private struct RetainedLayerImages
+    {
+        /// <summary>The bytes of the images.</summary>
+        public long Bytes;
+
+        /// <summary>The value of <see cref="Bytes"/> after the drawings were last replaced by an image of them.</summary>
+        public long FlushedBytes;
+    }
 }
 
 /// <summary>The options of <see cref="CanvasRenderingContext2DBase.BeginLayer"/> (https://github.com/whatwg/html/pull/9537).</summary>

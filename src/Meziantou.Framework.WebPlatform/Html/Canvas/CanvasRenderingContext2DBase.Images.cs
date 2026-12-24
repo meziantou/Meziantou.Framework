@@ -123,7 +123,7 @@ public abstract partial class CanvasRenderingContext2DBase
         // The image is painted with the global alpha, sampled per the image smoothing settings
         var paint = new DisplayPaint(new DisplayColor(0, 0, 0, (float)_state.GlobalAlpha));
         sourceRect = sourceRect.Translate(new PhysicalOffset(-source.ImageX, -source.ImageY));
-        Bitmap.RetainImage(source.Image);
+        RetainImage(source.Image);
         DrawInUserSpace(new DrawImageItem(source.Image, sourceRect, destinationRect, ImageSampling, paint), mergeShadow: true);
     }
 

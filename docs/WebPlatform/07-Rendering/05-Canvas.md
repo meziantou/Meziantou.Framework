@@ -55,7 +55,7 @@ using var screenshot = canvas.TakeScreenshot();
 
 The drawing operations are recorded, and rasterized together when the pixels are needed: when a script reads them, when the canvas is drawn into another one, or when the page is drawn.
 
-`drawImage()` keeps the pixels that the source has at the time of the call. When the source is a canvas that changed, only the source rectangle is copied. The recorded operations are also rasterized when the images they draw use more than 64 MB.
+`drawImage()` keeps the pixels that the source has at the time of the call. When the source is a canvas that changed, only the source rectangle is copied. The recorded operations are also rasterized when the images they draw use more than 64 MB, in a layer (`beginLayer()`) too.
 
 ## Size and memory limits
 

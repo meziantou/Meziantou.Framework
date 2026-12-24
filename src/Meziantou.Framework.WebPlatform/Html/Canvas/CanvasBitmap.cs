@@ -13,8 +13,8 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// </summary>
 internal sealed class CanvasBitmap
 {
-    /// <summary>The most bytes of images that the operations that are not rasterized yet keep in memory (see <see cref="RetainImage"/>).</summary>
-    private const long MaxRetainedImageBytes = 64L * 1024 * 1024;
+    /// <summary>The most bytes of images that the operations that are not rasterized yet keep in memory (see <see cref="CountImage"/>).</summary>
+    internal const long MaxRetainedImageBytes = 64L * 1024 * 1024;
 
     private static int s_lastId;
 
@@ -186,17 +186,21 @@ internal sealed class CanvasBitmap
     }
 
     /// <summary>
-    /// Counts the pixels of an image that a drawing operation keeps in memory until it is rasterized (see <see cref="FlushRetainedImages"/>).
-    /// An image is counted the first time the bitmap draws it: the image of a source that does not change is kept by its source.
+    /// Returns the bytes of the pixels of an image that a drawing operation keeps in memory until it is rasterized. An image is
+    /// counted the first time the bitmap draws it (0 is returned the next times): the image of a source that does not change is kept
+    /// by its source.
     /// </summary>
-    public void RetainImage(PaintImage image)
+    public long CountImage(PaintImage image)
     {
         if (image.CountedBy == _id || image.IsSvg || image.GetDecodedImage(_backend) is not { } decoded)
-            return;
+            return 0;
 
         image.CountedBy = _id;
-        _retainedImageBytes += (long)decoded.Width * decoded.Height * (decoded.PixelFormat == ImageDataPixelFormat.RgbaFloat16 ? 8 : 4);
+        return (long)decoded.Width * decoded.Height * (decoded.PixelFormat == ImageDataPixelFormat.RgbaFloat16 ? 8 : 4);
     }
+
+    /// <summary>Records that the operations of <see cref="Builder"/> draw images, whose bytes were counted by <see cref="CountImage"/> (see <see cref="FlushRetainedImages"/>).</summary>
+    public void RetainImages(long bytes) => _retainedImageBytes += bytes;
 
     /// <summary>
     /// Rasterizes the recorded operations when the images they draw use too much memory: each drawing of a canvas that changes

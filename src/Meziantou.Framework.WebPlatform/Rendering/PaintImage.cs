@@ -109,7 +109,7 @@ internal sealed class PaintImage
     /// <summary>The MIME type essence of the resource, or null.</summary>
     public string? MimeType => _resource.MimeType;
 
-    /// <summary>The last bitmap of a canvas that counted the pixels of the image (see <see cref="Dom.CanvasBitmap.RetainImage"/>), or 0.</summary>
+    /// <summary>The last bitmap of a canvas that counted the pixels of the image (see <see cref="Dom.CanvasBitmap.CountImage"/>), or 0.</summary>
     internal int CountedBy { get; set; }
 
     /// <summary>Whether the image is an SVG image (https://svgwg.org/svg2-draft/conform.html#processing-modes), painted by its document (<see cref="Css.Layout.SvgImage"/>) instead of being decoded by the backend.</summary>

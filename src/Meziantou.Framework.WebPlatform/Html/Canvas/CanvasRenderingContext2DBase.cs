@@ -126,6 +126,7 @@ public abstract partial class CanvasRenderingContext2DBase
         _state = new DrawingState();
         _stack.Clear();
         _layerBuilder = null;
+        _layerImages = default;
         BeginPath();
     }
 
@@ -1092,7 +1093,7 @@ public abstract partial class CanvasRenderingContext2DBase
                 if (pattern.CreateShader(ImageSampling) is not { } shader)
                     return null;
 
-                Bitmap.RetainImage(pattern.Image);
+                RetainImage(pattern.Image);
 
                 paint = new DisplayPaint(new DisplayColor(0, 0, 0, (float)_state.GlobalAlpha)) { Shader = shader };
                 break;
@@ -1225,7 +1226,11 @@ public abstract partial class CanvasRenderingContext2DBase
         Bitmap.OnChanged();
 
         // The operations of an open layer are not in the display list of the bitmap yet
-        if (!HasOpenLayers)
+        if (HasOpenLayers)
+        {
+            FlushRetainedLayerImages();
+        }
+        else
         {
             Bitmap.FlushRetainedImages();
         }

@@ -1346,6 +1346,106 @@ public sealed class CanvasTests : IDisposable
     }
 
 #pragma warning disable WEBPLATEXP0017 // The canvas layers are a proposal
+    [Theory(DisableParallelization = true)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Layers_DoNotKeepTheCopiesOfACanvasThatChanges(int layerCount)
+    {
+        var (_, canvas, context) = Create(900, 20);
+        var source = (HtmlCanvasElement)canvas.OwnerDocument!.CreateElement("canvas");
+        source.Width = 1000;
+        source.Height = 1000;
+        var sourceContext = (CanvasRenderingContext2D)source.GetContext("2d")!;
+        sourceContext.FillStyle = "#f00";
+        for (var i = 0; i < layerCount; i++)
+        {
+            context.BeginLayer();
+        }
+
+        var before = GC.GetTotalMemory(forceFullCollection: true);
+        for (var i = 0; i < 60; i++)
+        {
+            sourceContext.ClearRect(0, 0, 20, 20);
+            sourceContext.FillRect(i % 10, 0, 10, 10);
+            context.DrawImage(source, 0, 0, 1000, 1000, i * 15, 0, 1000, 1000);
+            if (layerCount > 1 && i % 10 == 9)
+            {
+                // The images of a closed layer are the ones of its parent
+                context.EndLayer();
+                context.BeginLayer();
+            }
+        }
+
+        // A copy of the canvas is 4 MB
+        Assert.InRange(GC.GetTotalMemory(forceFullCollection: true) - before, long.MinValue, 150_000_000);
+        for (var i = 0; i < layerCount; i++)
+        {
+            context.EndLayer();
+        }
+
+        for (var i = 0; i < 59; i++)
+        {
+            Assert.Equal([255, 0, 0, 255], GetPixel(context, (i * 15) + (i % 10) + 2, 5));
+        }
+    }
+
+    [Theory]
+    [InlineData("none", null, false)]
+    [InlineData("blur(6px)", null, false)]
+    [InlineData("none", "drop-shadow(-50px 0 2px blue)", false)]
+    [InlineData("none", null, true)]
+    [InlineData("drop-shadow(-50px 0 0 blue)", "blur(3px)", true)]
+    [InlineData("url(#f)", null, false)]
+    [InlineData("none", "url(#f)", true)]
+    public void Layers_ManyImagesAreDrawnAsAFewImages(string filter, string? layerFilter, bool hasShadow)
+    {
+        // The large images outside of the canvas do not change the pixels, but their memory does
+        var expected = Draw(imageCount: 0);
+        var actual = Draw(imageCount: 40);
+        Assert.Contains(expected, value => value is not 0 and not 255);
+        for (var i = 0; i < expected.Length; i++)
+        {
+            Assert.True(Math.Abs(expected[i] - actual[i]) <= 1, $"{i}: {expected[i]}, {actual[i]}");
+        }
+
+        byte[] Draw(int imageCount)
+        {
+            var (_, canvas, context) = Create(80, 40);
+            canvas.OwnerDocument!.Body!.InsertAdjacentHtml("beforeend", "<svg><filter id=f x=0 y=0 width=1 height=1><feGaussianBlur stdDeviation=3 /><feOffset dx=5 /></filter></svg>");
+            var source = (HtmlCanvasElement)canvas.OwnerDocument!.CreateElement("canvas");
+            source.Width = 1000;
+            source.Height = 1000;
+            var sourceContext = (CanvasRenderingContext2D)source.GetContext("2d")!;
+            context.Scale(1.5, 1.5);
+            context.Filter = filter;
+            if (hasShadow)
+            {
+                context.ShadowColor = "lime";
+                context.ShadowOffsetX = -20;
+                context.ShadowOffsetY = 5;
+                context.ShadowBlur = 4;
+            }
+
+            context.GlobalAlpha = 0.7;
+            context.BeginLayer(new BeginLayerOptions { Filter = layerFilter });
+            context.BeginLayer();
+            context.FillStyle = "rgba(255, 0, 0, 0.6)";
+            context.FillRect(10, 5, 20, 15);
+            context.FillRect(56, 5, 20, 15);
+            for (var i = 0; i < imageCount; i++)
+            {
+                sourceContext.ClearRect(i, 0, 1, 1);
+                context.DrawImage(source, 0, 0, 1000, 1000, 5000, 5000, 1000, 1000);
+            }
+
+            context.GlobalCompositeOperation = "destination-out";
+            context.FillRect(15, 10, 5, 5);
+            context.EndLayer();
+            context.EndLayer();
+            return context.GetImageData(0, 0, 80, 40).Data.ToArray();
+        }
+    }
+
     [Fact]
     public void Layers_FilteredLayerOnAnOpaqueCanvasMatchesTheShadowOfDrawImage()
     {

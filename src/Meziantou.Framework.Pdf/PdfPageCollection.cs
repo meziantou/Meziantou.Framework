@@ -107,9 +107,9 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
     /// change the original.
     /// </para>
     /// <para>
-    /// A page of this document shares its content streams and its resources with the copy. A page of another document
-    /// is copied with the objects it uses, renumbered: the objects shared by several imported pages of a document, such
-    /// as the fonts, are copied once. The document must stay open until the copy is saved. The destinations of the links
+    /// A page of another document is copied with the objects it uses, renumbered: the objects shared by several imported
+    /// pages of a document, such as the fonts, are copied once.
+    /// The document must stay open until the copy is saved. The destinations of the links
     /// go to the copies of their pages: a destination to a page that is not imported yet goes to it when it is, and has
     /// no page (null) otherwise; a named destination is replaced by the destination it names, and a structure destination
     /// (<see cref="PdfDestination.StructureElement"/>) by the destination to its page. When the page has optional

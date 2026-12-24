@@ -1,5 +1,3 @@
-using System.Buffers.Binary;
-
 namespace Meziantou.Framework.WasmEngine.Text;
 
 // The canonical definitions, the start definitions and the value definitions
@@ -123,7 +121,7 @@ internal sealed partial class ComponentWatParser
             content.Append(options);
             content.U32(type);
             _scope.Add(ItemKind.Canon, content, canon.Position);
-            return _scope[Sort.Func].Add(id, Sort.Func, canon.Position);
+            return AddItem(Sort.Func, id, canon.Position);
         }
 
         if (target is not null && targetStart != target.Items!.Count)
@@ -131,7 +129,7 @@ internal sealed partial class ComponentWatParser
 
         EncodeBuiltin(canon, name, items, end, content);
         _scope.Add(ItemKind.Canon, content, canon.Position);
-        return _scope[Sort.CoreFunc].Add(id, Sort.CoreFunc, canon.Position);
+        return AddItem(Sort.CoreFunc, id, canon.Position);
     }
 
     private void EncodeBuiltin(SNode canon, string name, List<SNode> items, int end, ByteWriter content)
@@ -230,7 +228,7 @@ internal sealed partial class ComponentWatParser
                         throw new WatException("malformed " + name + ": expected a type and an index", canon.Position);
 
                     content.Byte(name == "context.get" ? (byte)0x0A : (byte)0x0B);
-                    CreateCoreTypeEncoder().EncodeCoreValueType(valueType, content);
+                    GetCoreTypeEncoder().EncodeCoreValueType(valueType, content);
                     content.U32(ParseIndex(items[index + 1]));
                     index += 2;
                     break;
@@ -333,7 +331,8 @@ internal sealed partial class ComponentWatParser
         for (var i = start; i < end; i++)
         {
             var option = items[i];
-            if (!option.IsList)
+            CheckCancellation();
+            if (option is { IsList: false, Kind: TokenKind.Keyword })
             {
                 options.Byte(option.Text switch
                 {
@@ -346,8 +345,8 @@ internal sealed partial class ComponentWatParser
                 continue;
             }
 
-            var optionItems = option.Items!;
-            if (optionItems.Count != 2)
+            var optionItems = option.Items;
+            if (optionItems is not { Count: 2 })
                 throw new WatException("malformed canonical option", option.Position);
 
             switch (option.Head)
@@ -411,6 +410,8 @@ internal sealed partial class ComponentWatParser
 
             var valueIndex = 1;
             results.Add(ReadId(result[1].Items!, ref valueIndex));
+            if (valueIndex != result[1].Items!.Count)
+                throw new WatException("malformed start result", items[index].Position);
         }
 
         if (index != items.Count)
@@ -423,7 +424,7 @@ internal sealed partial class ComponentWatParser
         _scope.Add(ItemKind.Start, content, field.Position);
         foreach (var result in results)
         {
-            _scope[Sort.Value].Add(result, Sort.Value, field.Position);
+            AddItem(Sort.Value, result, field.Position);
         }
     }
 
@@ -441,7 +442,7 @@ internal sealed partial class ComponentWatParser
         var bytes = new ByteWriter();
         if (value.IsListOf("binary"))
         {
-            bytes.Bytes(ConcatenateStrings(value.Items!, 1));
+            bytes.Bytes(WatParser.ConcatenateStrings(value.Items!, 1));
         }
         else
         {
@@ -451,7 +452,7 @@ internal sealed partial class ComponentWatParser
         content.U32((uint)bytes.Length);
         content.Append(bytes);
         _scope.Add(ItemKind.Value, content, field.Position);
-        return _scope[Sort.Value].Add(id, Sort.Value, field.Position);
+        return AddItem(Sort.Value, id, field.Position);
     }
 
     private static void EncodePrimitiveValue(SNode type, SNode value, ByteWriter writer)
@@ -462,10 +463,10 @@ internal sealed partial class ComponentWatParser
         switch (type.Text)
         {
             case "bool":
-                writer.Byte(value.Text switch
+                writer.Byte(value switch
                 {
-                    "true" => 1,
-                    "false" => 0,
+                    { Kind: TokenKind.Keyword, Text: "true" } => 1,
+                    { Kind: TokenKind.Keyword, Text: "false" } => 0,
                     _ => throw new WatException("malformed bool value", value.Position),
                 });
                 break;
@@ -473,9 +474,7 @@ internal sealed partial class ComponentWatParser
             case "s8" or "u8" or "s16" or "u16" or "s32" or "u32" or "s64" or "u64":
             {
                 var bits = int.Parse(type.Text.AsSpan(1), System.Globalization.CultureInfo.InvariantCulture);
-                if (!WatNumbers.TryParseInteger(value.Text, bits, out var integer))
-                    throw new WatException("malformed integer value", value.Position);
-
+                var integer = WatParser.ReadInteger(value, bits);
                 if (bits == 8)
                 {
                     writer.Byte((byte)integer);
@@ -493,26 +492,12 @@ internal sealed partial class ComponentWatParser
             }
 
             case "f32":
-            {
-                if (!WatNumbers.TryParseF32(value.Text, out var bits))
-                    throw new WatException("malformed f32 value", value.Position);
-
-                Span<byte> buffer = stackalloc byte[4];
-                BinaryPrimitives.WriteUInt32LittleEndian(buffer, bits);
-                writer.Bytes(buffer);
+                WatParser.WriteLittleEndian(WatParser.ReadFloat(value, bits: 32), 4, writer);
                 break;
-            }
 
             case "f64":
-            {
-                if (!WatNumbers.TryParseF64(value.Text, out var bits))
-                    throw new WatException("malformed f64 value", value.Position);
-
-                Span<byte> buffer = stackalloc byte[8];
-                BinaryPrimitives.WriteUInt64LittleEndian(buffer, bits);
-                writer.Bytes(buffer);
+                WatParser.WriteLittleEndian(WatParser.ReadFloat(value, bits: 64), 8, writer);
                 break;
-            }
 
             case "char" when value.Kind == TokenKind.String:
                 writer.Bytes(value.Bytes);

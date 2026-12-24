@@ -22,7 +22,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         WasmModule module;
         try
         {
-            module = WebAssemblyRuntime!.Compile(bytes);
+            module = CompileWasmBytes(bytes);
         }
         catch (WasmCompileException ex)
         {

@@ -31,5 +31,6 @@
     <InternalsVisibleTo Include="Meziantou.Framework.WasmEngine.Tests" />
     <InternalsVisibleTo Include="Meziantou.Framework.WasmEngine.SpecTests" />
     <InternalsVisibleTo Include="Meziantou.Framework.WasmEngine.Fuzz" />
+    <InternalsVisibleTo Include="Meziantou.Framework.WasmEngine.Wasi" />
   </ItemGroup>
 </Project>

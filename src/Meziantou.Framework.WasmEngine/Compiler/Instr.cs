@@ -114,12 +114,39 @@ internal sealed class HandlerInfo
 }
 
 /// <summary>The compiled code of a function or of a constant expression.</summary>
+/// <remarks>
+/// The code of a function of a code cache is decoded when it is used the first time (<see cref="Code"/>,
+/// <see cref="BranchTables"/> and <see cref="Handlers"/>), by any thread: each one of these properties is null until a
+/// thread sees its decoded value. The other properties are always available.
+/// </remarks>
 internal sealed class CompiledCode
 {
     private Instr[]? _interpreted;
     private StackInfo? _stack;
+    private Instr[]? _code;
+    private BranchTarget[]? _branchTables;
+    private HandlerInfo[]? _handlers;
 
-    public Instr[] Code { get; set; } = [];
+    public CompiledCode(Instr[] code, BranchTarget[] branchTables, HandlerInfo[] handlers)
+    {
+        _code = code;
+        _branchTables = branchTables;
+        _handlers = handlers;
+    }
+
+    /// <summary>Creates the code of a function that is decoded from a code cache when it is used.</summary>
+    public CompiledCode(CachedCode cached)
+    {
+        Cached = cached;
+    }
+
+    /// <summary>The position of the code in the code cache of its module, or the default value when it does not come from a code cache.</summary>
+    public CachedCode Cached { get; }
+
+    public Instr[] Code => _code ?? Load()._code!;
+
+    /// <summary>Whether the code is available, or is still to be decoded from the code cache.</summary>
+    public bool IsDecoded => Volatile.Read(ref _code) is not null;
 
     /// <summary>
     /// The instructions that the interpreter runs: <see cref="Code"/> with fused operations (see <see cref="InstructionFuser"/>),
@@ -138,12 +165,12 @@ internal sealed class CompiledCode
     /// </summary>
     public Instr[] InterpretedOfCaller => _interpreted!;
 
-    public BranchTarget[] BranchTables { get; set; } = [];
+    public BranchTarget[] BranchTables => _branchTables ?? Load()._branchTables!;
 
-    public HandlerInfo[] Handlers { get; set; } = [];
+    public HandlerInfo[] Handlers => _handlers ?? Load()._handlers!;
 
     /// <summary>The types of the locals (the parameters first).</summary>
-    public ValType[] Locals { get; set; } = [];
+    public LocalTypes Locals { get; init; } = LocalTypes.Empty;
 
     /// <summary>The maximum height of the operand stack.</summary>
     public int MaxStackHeight { get; set; }
@@ -152,8 +179,47 @@ internal sealed class CompiledCode
 
     public ValType[] Results { get; set; } = [];
 
+    /// <summary>The type of the function that evaluates a constant expression, or null before its first evaluation (see <see cref="Machine.Evaluate"/>).</summary>
+    public DefinedType? ConstantExpressionType { get; set; }
+
     /// <summary>The number of slots of a frame: the locals and the operands.</summary>
     public int FrameSize => Locals.Length + MaxStackHeight;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private CompiledCode Load()
+    {
+        // Two threads can decode the code at the same time: the results are the same
+        Instr[] code;
+        BranchTarget[] branchTables;
+        HandlerInfo[] handlers;
+        try
+        {
+            (code, branchTables, handlers) = CodeCache.Decode(Cached);
+        }
+        catch (CodeCacheFormatException ex)
+        {
+            // The hash of the cache was checked: only a cache written on purpose is malformed
+            throw new InvalidOperationException("The code cache of the module is malformed", ex);
+        }
+
+        Volatile.Write(ref _branchTables, branchTables);
+        Volatile.Write(ref _handlers, handlers);
+        Volatile.Write(ref _code, code);
+        return this;
+    }
+
+    /// <summary>An estimate of the memory of the code, in bytes, without what is created when the function runs.</summary>
+    public long EstimateSize()
+    {
+        // The object, its arrays and their headers
+        var size = 250 + Locals.EstimateSize() + ((long)Code.Length * Unsafe.SizeOf<Instr>()) + ((long)BranchTables.Length * Unsafe.SizeOf<BranchTarget>());
+        foreach (var handler in Handlers)
+        {
+            size += 64 + ((long)handler.Catches.Length * Unsafe.SizeOf<CatchClause>());
+        }
+
+        return size;
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private Instr[] CreateInterpreted()

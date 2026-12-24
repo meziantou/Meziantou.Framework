@@ -9,8 +9,9 @@ namespace Meziantou.Framework.WasmEngine;
 /// zeroed pages of a large block when they are used, so an instance that uses a part of its memory does not pay for the
 /// rest, and the GC does not manage the memories of the short-lived instances. The bytes given to the host (<see cref="Data"/>
 /// and <see cref="GetSpan"/>) are a pinned .NET array, which stays valid for as long as the host keeps it: the native
-/// memory is copied to the array once, and only the engine uses its address. The bytes of a shared memory are a
-/// <see cref="WasmSharedMemoryBlock"/> reserved for the maximum size of the memory, which never moves.
+/// memory is copied to the array once, and only the engine uses its address (see <see cref="GetEngineSpan"/> and
+/// <see cref="Lease"/>). The bytes of a shared memory are a <see cref="WasmSharedMemoryBlock"/> reserved for the maximum size
+/// of the memory, which never moves.
 /// </summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "MA0055:Do not use finalizer", Justification = "The memory usage metric is decremented when the memory is collected")]
 internal sealed unsafe class ManagedMemory : WasmMemory
@@ -20,10 +21,23 @@ internal sealed unsafe class ManagedMemory : WasmMemory
 
     private readonly WasmEngineTelemetry _telemetry;
     private readonly Lock _growLock = new();
-    private readonly ulong _maxByteLength;
+    private ulong _maxByteLength;
 
-    // The bytes given to the host, or null while the bytes of a memory that is not shared are native memory
+    // The size of the memories of the store that created the memory, and the part of this memory
+    private readonly ResourceBudget _budget;
+    private long _budgetSize;
+
+    // The array that has the bytes given to the host, or null while the bytes of a memory that is not shared are native
+    // memory. The bytes after the size of the memory are zeros, as nothing can write them
     private byte[]? _data;
+
+    // Whether the host read Data, whose length is the size of the memory: the array has no spare bytes when the memory grows
+    private bool _isDataRead;
+
+    // The number of leases of the native memory, and what is released when they end (see Lease)
+    private int _leaseCount;
+    private bool _isReleaseRequested;
+    private List<nint>? _replacedNativeMemories;
 
     // The size of the memory when its native memory was released, or null (see Release)
     private ulong? _releasedByteLength;
@@ -34,13 +48,14 @@ internal sealed unsafe class ManagedMemory : WasmMemory
     // The size of the native memory: the bytes after the size of the memory are zeros, as nothing can write them
     private ulong _nativeCapacity;
 
-    private ManagedMemory(ManagedStore? store, WasmMemoryType type, MemoryInfo info, WasmEngineTelemetry telemetry, ulong maxByteLength)
+    private ManagedMemory(ManagedStore? store, WasmMemoryType type, MemoryInfo info, WasmEngineTelemetry telemetry, ResourceBudget budget, ulong maxByteLength)
     {
         Store = store;
         Type = type;
         Info = info;
         Is64 = info.Is64;
         _telemetry = telemetry;
+        _budget = budget;
         _maxByteLength = maxByteLength;
     }
 
@@ -48,6 +63,7 @@ internal sealed unsafe class ManagedMemory : WasmMemory
     {
         Release();
         _telemetry.RecordMemoryUsage(-_reportedBytes, Info.Shared);
+        ReleaseBudget();
     }
 
     /// <summary>The store of a memory that is not shared, or null.</summary>
@@ -69,11 +85,88 @@ internal sealed unsafe class ManagedMemory : WasmMemory
     /// <summary>The size in bytes of a memory that is not shared (the compiled code reads it, see <see cref="IlCompiler"/>).</summary>
     public ulong UnsharedByteLength => _byteLength;
 
-    public override byte[] Data => Info.Shared ? throw new NotSupportedException("The bytes of a shared memory are a shared memory block (see SharedBlock)") : _data ?? CopyToArray();
+    public override byte[] Data
+    {
+        get
+        {
+            if (Info.Shared)
+                throw new NotSupportedException("The bytes of a shared memory are a shared memory block (see SharedBlock)");
+
+            return _isDataRead && _data is { } data && (ulong)data.LongLength == _byteLength ? data : CopyToArray(withoutSpareBytes: true);
+        }
+    }
 
     public override WasmSharedMemoryBlock? SharedBlock => _sharedBlock;
 
-    public override Span<byte> GetSpan() => Info.Shared ? _sharedBlock!.GetSpan() : _data ?? CopyToArray();
+    public override Span<byte> GetSpan() => Info.Shared ? _sharedBlock!.GetSpan() : (_data ?? CopyToArray(withoutSpareBytes: false)).AsSpan(0, (int)_byteLength);
+
+    internal override Span<byte> GetEngineSpan()
+    {
+        if (Info.Shared)
+            return _sharedBlock!.GetSpan();
+
+        // The span keeps an array alive when another one replaces it
+        if (_data is { } data)
+            return data.AsSpan(0, (int)_byteLength);
+
+        ObjectDisposedException.ThrowIf(_releasedByteLength is not null, this);
+        return new Span<byte>(Base, (int)_byteLength);
+    }
+
+    internal override WasmMemoryLease Lease()
+    {
+        if (Info.Shared)
+            return new WasmMemoryLease(this, GetEngineSpan());
+
+        lock (_growLock)
+        {
+            var bytes = GetEngineSpan();
+            _leaseCount++;
+            return new WasmMemoryLease(this, bytes);
+        }
+    }
+
+    internal override void EndLease()
+    {
+        if (Info.Shared)
+            return;
+
+        lock (_growLock)
+        {
+            _leaseCount--;
+            if (_leaseCount > 0)
+                return;
+
+            if (_replacedNativeMemories is { } replaced)
+            {
+                _replacedNativeMemories = null;
+                foreach (var address in replaced)
+                {
+                    NativeMemory.Free((void*)address);
+                }
+            }
+
+            if (_isReleaseRequested)
+            {
+                Release();
+            }
+        }
+    }
+
+    /// <summary>Frees a native memory that another block replaces, or keeps it until the end of the leases.</summary>
+    private void FreeReplacedNativeMemory(byte* address)
+    {
+        if (_leaseCount > 0)
+        {
+            (_replacedNativeMemories ??= []).Add((nint)address);
+        }
+        else
+        {
+            NativeMemory.Free(address);
+        }
+    }
+
+    private void ReleaseBudget() => _budget.Remove(Interlocked.Exchange(ref _budgetSize, 0));
 
     public override ulong Size => (_releasedByteLength ?? ByteLength) / WasmMemoryType.PageSize;
 
@@ -90,43 +183,77 @@ internal sealed unsafe class ManagedMemory : WasmMemory
         var maxByteLength = pageLimit >= limit / WasmMemoryType.PageSize ? limit / WasmMemoryType.PageSize * WasmMemoryType.PageSize : pageLimit * WasmMemoryType.PageSize;
         var initial = info.Minimum > maxByteLength / WasmMemoryType.PageSize ? throw new WasmAllocationException("The memory cannot be larger than " + maxByteLength + " bytes") : info.Minimum * WasmMemoryType.PageSize;
         var type = new WasmMemoryType(info.Minimum, info.Maximum, info.Is64, info.Shared);
-        if (info.Shared)
-        {
-            var block = (store.Options.SharedMemoryAllocator ?? PinnedArraySharedMemoryBlock.CreateDefault)(initial, maxByteLength);
-            if (block.ByteLength < initial || block.Capacity < block.ByteLength)
-                throw new WasmAllocationException("The shared memory allocator returned a block smaller than the memory");
+        var budget = store.Resources.Memories;
+        if (!budget.TryAddObject((long)initial))
+            throw new WasmAllocationException("The memories of the store cannot be larger than " + store.Options.MaxTotalMemorySize + " bytes");
 
-            var shared = new ManagedMemory(store: null, type, info, runtime.Telemetry, Math.Min(maxByteLength, block.Capacity / WasmMemoryType.PageSize * WasmMemoryType.PageSize))
-            {
-                Base = (byte*)block.Address,
-                _sharedBlock = block,
-                _reportedBytes = (long)block.Capacity,
-            };
-            runtime.Telemetry.RecordMemoryUsage((long)block.Capacity, shared: true);
-            return shared;
-        }
-
-        var memory = new ManagedMemory(store, type, info, runtime.Telemetry, maxByteLength);
-        if (useNativeMemory && initial > 0 && !info.IsReadByHost)
+        // The memory owns its part of the budget from now on: the finalizer gives it back when the bytes cannot be allocated
+        var memory = new ManagedMemory(info.Shared ? null : store, type, info, runtime.Telemetry, budget, maxByteLength) { _budgetSize = (long)initial };
+        try
         {
-            var native = AllocateNativeMemory(initial);
-            GC.AddMemoryPressure((long)initial);
-            memory._nativeCapacity = initial;
-            memory.SetBytes(native, initial);
-            store.AddNativeMemory(memory);
+            memory.Allocate(store, initial, useNativeMemory);
         }
-        else
+        catch (OutOfMemoryException ex)
         {
-            memory.SetData(GC.AllocateArray<byte>(checked((int)initial), pinned: true));
+            throw new WasmAllocationException("The memory of " + initial + " bytes cannot be allocated", ex);
         }
 
         return memory;
     }
 
-    private void SetData(byte[] data)
+    private void Allocate(ManagedStore store, ulong byteLength, bool useNativeMemory)
+    {
+        if (Info.Shared)
+        {
+            var block = (store.Options.SharedMemoryAllocator ?? PinnedArraySharedMemoryBlock.CreateDefault)(byteLength, _maxByteLength);
+            if (block.ByteLength < byteLength || block.Capacity < block.ByteLength)
+                throw new WasmAllocationException("The shared memory allocator returned a block smaller than the memory");
+
+            // An array has all its bytes
+            var allocated = block is PinnedArraySharedMemoryBlock ? block.Capacity : block.ByteLength;
+            if (allocated > byteLength && !TryAddToBudget((long)(allocated - byteLength)))
+                throw new WasmAllocationException("The memories of the store cannot be larger than " + store.Options.MaxTotalMemorySize + " bytes");
+
+            Base = (byte*)block.Address;
+            _sharedBlock = block;
+            _reportedBytes = (long)block.Capacity;
+            _maxByteLength = Math.Min(_maxByteLength, block.Capacity / WasmMemoryType.PageSize * WasmMemoryType.PageSize);
+            _telemetry.RecordMemoryUsage(_reportedBytes, shared: true);
+        }
+        else if (useNativeMemory && byteLength > 0 && !Info.IsReadByHost)
+        {
+            var native = AllocateNativeMemory(byteLength);
+            GC.AddMemoryPressure((long)byteLength);
+            _nativeCapacity = byteLength;
+            SetBytes(native, byteLength);
+            store.AddNativeMemory(this);
+        }
+        else
+        {
+            SetData(GC.AllocateArray<byte>(checked((int)byteLength), pinned: true), byteLength);
+        }
+    }
+
+    private bool TryAddToBudget(long size)
+    {
+        if (!_budget.TryGrow(size))
+            return false;
+
+        Interlocked.Add(ref _budgetSize, size);
+        return true;
+    }
+
+    private void RemoveFromBudget(long size)
+    {
+        Interlocked.Add(ref _budgetSize, -size);
+        _budget.Remove(size);
+    }
+
+    /// <summary>Sets the array of the bytes, which can have spare bytes after the memory.</summary>
+    private void SetData(byte[] data, ulong length)
     {
         _data = data;
-        SetBytes((byte*)Unsafe.AsPointer(ref MemoryMarshal.GetArrayDataReference(data)), (ulong)data.LongLength);
+        SetBytes((byte*)Unsafe.AsPointer(ref MemoryMarshal.GetArrayDataReference(data)), length);
     }
 
     private void SetBytes(byte* address, ulong length)
@@ -142,33 +269,36 @@ internal sealed unsafe class ManagedMemory : WasmMemory
     /// <exception cref="OutOfMemoryException">The memory cannot be allocated.</exception>
     private static byte* AllocateNativeMemory(ulong length) => (byte*)NativeMemory.AllocZeroed(checked((nuint)length));
 
-    private static void FreeNativeMemory(byte* address, ulong length)
-    {
-        NativeMemory.Free(address);
-        GC.RemoveMemoryPressure((long)length);
-    }
-
     /// <summary>
-    /// Copies the native memory to the array given to the host, and releases it. The running code reads the address of the
+    /// Copies the bytes to the array given to the host, and releases the native memory. The running code reads the address of the
     /// memory again after each call of the host, as when the memory grows.
     /// </summary>
+    /// <param name="withoutSpareBytes">Whether the length of the array must be the size of the memory (see <see cref="Data"/>): an array that has spare bytes is copied too.</param>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private byte[] CopyToArray()
+    private byte[] CopyToArray(bool withoutSpareBytes)
     {
         // The threads of the host can read the memory at the same time, while the store does not run
         lock (_growLock)
         {
-            if (_data is { } existing)
+            _isDataRead |= withoutSpareBytes;
+            var existing = _data;
+            var length = _byteLength;
+            if (existing is not null && (!withoutSpareBytes || (ulong)existing.Length == length))
                 return existing;
 
             ObjectDisposedException.ThrowIf(_releasedByteLength is not null, this);
             var native = Base;
-            var length = _byteLength;
             var data = GC.AllocateUninitializedArray<byte>((int)length, pinned: true);
             new ReadOnlySpan<byte>(native, data.Length).CopyTo(data);
-            SetData(data);
-            FreeNativeMemory(native, length);
-            Info.IsReadByHost = true;
+            SetData(data, length);
+            if (existing is null)
+            {
+                FreeReplacedNativeMemory(native);
+                GC.RemoveMemoryPressure((long)length);
+                Info.IsReadByHost = true;
+            }
+
+            GC.KeepAlive(existing);
             return data;
         }
     }
@@ -186,10 +316,18 @@ internal sealed unsafe class ManagedMemory : WasmMemory
             if (_data is not null || Info.Shared || native is null)
                 return;
 
+            if (_leaseCount > 0)
+            {
+                _isReleaseRequested = true;
+                return;
+            }
+
             var length = _byteLength;
             _releasedByteLength = length;
             SetBytes(null, 0);
-            FreeNativeMemory(native, length);
+            NativeMemory.Free(native);
+            GC.RemoveMemoryPressure((long)length);
+            ReleaseBudget();
 
             // The size of the memory is already removed from the metric
             GC.SuppressFinalize(this);
@@ -211,7 +349,25 @@ internal sealed unsafe class ManagedMemory : WasmMemory
                 if (delta > (_maxByteLength - size) / WasmMemoryType.PageSize)
                     return -1;
 
-                return _sharedBlock.TryGrow(size + (delta * WasmMemoryType.PageSize)) ? (long)pages : -1;
+                // The bytes of an array are already in the budget
+                var added = _sharedBlock is PinnedArraySharedMemoryBlock ? 0 : (long)(delta * WasmMemoryType.PageSize);
+                if (!TryAddToBudget(added))
+                    return -1;
+
+                var grown = false;
+                try
+                {
+                    grown = _sharedBlock.TryGrow(size + (delta * WasmMemoryType.PageSize));
+                }
+                finally
+                {
+                    if (!grown)
+                    {
+                        RemoveFromBudget(added);
+                    }
+                }
+
+                return grown ? (long)pages : -1;
             }
         }
 
@@ -228,40 +384,69 @@ internal sealed unsafe class ManagedMemory : WasmMemory
             return -1;
 
         var newLength = length + (delta * WasmMemoryType.PageSize);
+        if (!TryAddToBudget((long)(newLength - length)))
+            return -1;
+
         try
         {
-            if (_data is { } data)
-            {
-                var newData = GC.AllocateArray<byte>(checked((int)newLength), pinned: true);
-                data.AsSpan().CopyTo(newData);
-                SetData(newData);
-            }
-            else
-            {
-                var native = Base;
-                if (newLength > _nativeCapacity)
-                {
-                    // A memory that grows once likely grows again: the next growths do not copy it. The pages of the
-                    // spare bytes are not used until the memory has them
-                    var capacity = Math.Min(_maxByteLength, newLength + Math.Min(newLength, MaxSpareBytes));
-                    native = AllocateNativeMemory(capacity);
-                    Buffer.MemoryCopy(Base, native, capacity, length);
-                    NativeMemory.Free(Base);
-                    _nativeCapacity = capacity;
-                }
-
-                // Only the difference: adding the whole size at each growth makes the GC run for memory that is released
-                GC.AddMemoryPressure((long)(newLength - length));
-                SetBytes(native, newLength);
-            }
+            GrowTo(length, newLength, spareLength: Math.Min(newLength, MaxSpareBytes));
         }
         catch (OutOfMemoryException)
         {
-            return -1;
+            try
+            {
+                GrowTo(length, newLength, spareLength: 0);
+            }
+            catch (OutOfMemoryException)
+            {
+                RemoveFromBudget((long)(newLength - length));
+                return -1;
+            }
         }
 
         OnDataChanged();
         return (long)previous;
+    }
+
+    /// <summary>
+    /// Grows a memory that is not shared. A memory that grows once likely grows again: the new block has spare bytes, so that the next
+    /// growths do not copy it. The pages of the spare bytes are not used until the memory has them.
+    /// </summary>
+    /// <exception cref="OutOfMemoryException">The bytes cannot be allocated.</exception>
+    private void GrowTo(ulong length, ulong newLength, ulong spareLength)
+    {
+        if (_data is { } data)
+        {
+            if (newLength > (ulong)data.Length)
+            {
+                // The length of the array given to the host by Data is the size of the memory
+                var capacity = _isDataRead ? newLength : Math.Min(_maxByteLength, newLength + spareLength);
+                var newData = GC.AllocateArray<byte>(checked((int)capacity), pinned: true);
+                data.AsSpan(0, (int)length).CopyTo(newData);
+                data = newData;
+            }
+
+            SetData(data, newLength);
+            return;
+        }
+
+        var native = Base;
+        if (newLength > _nativeCapacity)
+        {
+            var capacity = Math.Min(_maxByteLength, newLength + spareLength);
+            native = AllocateNativeMemory(capacity);
+            Buffer.MemoryCopy(Base, native, capacity, length);
+            lock (_growLock)
+            {
+                FreeReplacedNativeMemory(Base);
+            }
+
+            _nativeCapacity = capacity;
+        }
+
+        // Only the difference: adding the whole size at each growth makes the GC run for memory that is released
+        GC.AddMemoryPressure((long)(newLength - length));
+        SetBytes(native, newLength);
     }
 
     public override ulong Grow(ulong delta)
@@ -358,116 +543,4 @@ internal sealed unsafe class ManagedMemory : WasmMemory
     }
 
     internal void RaiseDataChanged() => OnDataChanged();
-}
-
-/// <summary>
-/// The waiters of the addresses of the shared memories (memory.atomic.wait and memory.atomic.notify). The lists of
-/// waiters are protected by one lock, and each waiter waits on its own lock: a notification wakes only the waiters it
-/// notifies. The locks are taken in this order: the lock of the lists, then the lock of a waiter.
-/// </summary>
-internal static unsafe class AtomicWaiters
-{
-    private static readonly Lock ListsLock = new();
-    private static readonly Dictionary<nint, List<Waiter>> Waiters = [];
-
-    private sealed class Waiter
-    {
-        public bool Notified;
-    }
-
-    public static WasmWaitResult Wait(byte* address, long expected, int size, TimeSpan? timeout, WasmWaitSignal? signal)
-    {
-        // The browser (WebAssembly) cannot block its thread
-        if (OperatingSystem.IsBrowser())
-            throw new PlatformNotSupportedException("memory.atomic.wait is not supported on the browser.");
-
-        var waiter = new Waiter();
-        lock (ListsLock)
-        {
-            // The value is compared under the lock of the lists, which the notifications take: no notification is lost
-            var value = size == 4 ? Volatile.Read(ref *(int*)address) : Volatile.Read(ref *(long*)address);
-            if (size == 4 ? (int)value != (int)expected : value != expected)
-                return WasmWaitResult.NotEqual;
-
-            if (!Waiters.TryGetValue((nint)address, out var list))
-            {
-                list = [];
-                Waiters.Add((nint)address, list);
-            }
-
-            list.Add(waiter);
-            signal?.Attach([1]);
-        }
-
-        var deadline = timeout is { } duration ? System.Diagnostics.Stopwatch.GetTimestamp() + (long)(Math.Min(duration.TotalSeconds, 1e9) * System.Diagnostics.Stopwatch.Frequency) : long.MaxValue;
-        while (true)
-        {
-            lock (waiter)
-            {
-                if (waiter.Notified)
-                    return WasmWaitResult.Ok;
-
-                var remaining = deadline == long.MaxValue ? Timeout.Infinite : (int)Math.Clamp((deadline - System.Diagnostics.Stopwatch.GetTimestamp()) * 1000 / System.Diagnostics.Stopwatch.Frequency, 0, int.MaxValue - 1);
-                if (remaining != 0)
-                {
-                    Monitor.Wait(waiter, remaining);
-                    continue;
-                }
-            }
-
-            // The timeout elapsed: the waiter leaves the list, unless a notification took it meanwhile
-            lock (ListsLock)
-            {
-                lock (waiter)
-                {
-                    if (waiter.Notified)
-                        return WasmWaitResult.Ok;
-                }
-
-                if (Waiters.TryGetValue((nint)address, out var list))
-                {
-                    list.Remove(waiter);
-                    if (list.Count == 0)
-                    {
-                        Waiters.Remove((nint)address);
-                    }
-                }
-
-                return WasmWaitResult.TimedOut;
-            }
-        }
-    }
-
-    public static uint Notify(nint address, uint count)
-    {
-        if (count == 0)
-            return 0;
-
-        lock (ListsLock)
-        {
-            if (!Waiters.TryGetValue(address, out var list))
-                return 0;
-
-            uint notified = 0;
-            while (notified < count && list.Count > 0)
-            {
-                var waiter = list[0];
-                list.RemoveAt(0);
-                lock (waiter)
-                {
-                    waiter.Notified = true;
-                    Monitor.Pulse(waiter);
-                }
-
-                notified++;
-            }
-
-            if (list.Count == 0)
-            {
-                Waiters.Remove(address);
-            }
-
-            return notified;
-        }
-    }
 }

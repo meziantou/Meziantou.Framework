@@ -29,6 +29,16 @@ internal abstract class HostFileSystemBackend
     /// <summary>Gets whether the operations are relative to open directories: a process that changes the directories during an operation cannot make it follow a link.</summary>
     public abstract bool IsRelativeToOpenDirectories { get; }
 
+    /// <summary>
+    /// Gets whether an open directory stays open for the descriptors of the module: it designates the same directory after it
+    /// is moved, and <see cref="OpenParent"/>, <see cref="GetStat(FileStream)"/> and <see cref="TrySetTimes"/> are supported.
+    /// On Windows, a directory cannot be moved while one of its files or directories is open: the module holds only the root.
+    /// </summary>
+    public virtual bool KeepsOpenDirectories => false;
+
+    /// <summary>Gets whether the status of a file has its number of hard links.</summary>
+    public virtual bool ReportsLinks => true;
+
     private static HostFileSystemBackend CreateDefault()
     {
         if (OperatingSystem.IsWindows())
@@ -43,9 +53,28 @@ internal abstract class HostFileSystemBackend
     /// <summary>Opens the root of a file system, following the links of its path (the path is given by the host).</summary>
     public abstract HostDirectory OpenRoot(string fullPath);
 
+    /// <summary>
+    /// Opens a directory of a directory, without following a link. The result is null when the entry does not exist
+    /// (<see cref="WasiErrno.NoEntry"/>), is a symbolic link (<see cref="WasiErrno.NotCapable"/>), or is not a directory
+    /// (<see cref="WasiErrno.NotDirectory"/>).
+    /// </summary>
+    public abstract HostDirectory? TryOpenDirectory(HostDirectory parent, string name, out WasiErrno errno);
+
     /// <summary>Opens a directory of a directory, without following a link.</summary>
-    /// <exception cref="WasiException">The entry does not exist (<see cref="WasiErrno.NoEntry"/>), is a symbolic link (<see cref="WasiErrno.NotCapable"/>), or is not a directory (<see cref="WasiErrno.NotDirectory"/>).</exception>
-    public abstract HostDirectory OpenDirectory(HostDirectory parent, string name);
+    /// <exception cref="WasiException">The error of <see cref="TryOpenDirectory"/>.</exception>
+    public HostDirectory OpenDirectory(HostDirectory parent, string name) => TryOpenDirectory(parent, name, out var errno) ?? throw new WasiException(errno);
+
+    /// <summary>Opens a directory again: the result is disposed separately.</summary>
+    public virtual HostDirectory OpenAgain(HostDirectory directory) => throw new NotSupportedException();
+
+    /// <summary>Opens the parent of a directory, or returns null for the root that <see cref="OpenRoot"/> opened (see <see cref="KeepsOpenDirectories"/>).</summary>
+    public virtual HostDirectory? OpenParent(HostDirectory directory) => throw new NotSupportedException();
+
+    /// <summary>Returns the status of an open file, or null when the backend needs its path.</summary>
+    public virtual WasiFileStat? GetStat(FileStream stream) => null;
+
+    /// <summary>Changes the times of an open file, or returns false when the backend needs its path.</summary>
+    public virtual bool TrySetTimes(FileStream stream, DateTimeOffset? lastAccessTime, DateTimeOffset? lastWriteTime) => false;
 
     /// <summary>Returns the status of an entry (of a symbolic link, not of its target), or null when it does not exist.</summary>
     public abstract WasiFileStat? GetStat(HostDirectory directory, string? name);
@@ -60,6 +89,9 @@ internal abstract class HostFileSystemBackend
     /// <summary>Returns the entries of a directory, without <c>.</c> and <c>..</c>; a symbolic link is not listed (<see cref="WasiErrno.NotCapable"/>).</summary>
     public abstract List<WasiDirectoryEntry> EnumerateDirectory(HostDirectory directory, string? name);
 
+    /// <summary>Returns whether a directory has no entry.</summary>
+    public abstract bool IsEmptyDirectory(HostDirectory directory, string name);
+
     /// <summary>Creates a directory (<see cref="WasiErrno.Exists"/> when the entry exists).</summary>
     public abstract void CreateDirectory(HostDirectory directory, string name);
 
@@ -69,8 +101,45 @@ internal abstract class HostFileSystemBackend
     /// <summary>Deletes a file or a symbolic link (not its target), but not a directory (<see cref="WasiErrno.IsDirectory"/>).</summary>
     public abstract void DeleteFile(HostDirectory directory, string name);
 
-    /// <summary>Moves an entry, a symbolic link and not its target. Without <paramref name="replace"/>, an existing destination fails with <see cref="WasiErrno.Exists"/>.</summary>
+    /// <summary>
+    /// Moves an entry, a symbolic link and not its target. Without <paramref name="replace"/>, an existing destination fails
+    /// with <see cref="WasiErrno.Exists"/>. The destination of a directory does not exist, or is the source with another
+    /// case (see <see cref="ReplaceDirectory"/>).
+    /// </summary>
     public abstract void Move(HostDirectory sourceDirectory, string sourceName, HostDirectory destinationDirectory, string destinationName, bool replace);
+
+    /// <summary>
+    /// Moves a directory over another directory, which is empty (<see cref="WasiErrno.NotEmpty"/>). The default
+    /// implementation is for the platforms without such a rename: it moves the destination aside, so that the two directories
+    /// come back when the move, or the deletion of the destination, fails.
+    /// </summary>
+    public virtual void ReplaceDirectory(HostDirectory sourceDirectory, string sourceName, HostDirectory destinationDirectory, string destinationName)
+    {
+        if (!IsEmptyDirectory(destinationDirectory, destinationName))
+            throw new WasiException(WasiErrno.NotEmpty);
+
+        var asideName = ".wasi-" + Guid.NewGuid().ToString("N");
+        Move(destinationDirectory, destinationName, destinationDirectory, asideName, replace: false);
+        var isMoved = false;
+        try
+        {
+            Move(sourceDirectory, sourceName, destinationDirectory, destinationName, replace: false);
+            isMoved = true;
+
+            // Another process can have added a file to the directory since the check, or can use it
+            DeleteDirectory(destinationDirectory, asideName);
+        }
+        catch
+        {
+            if (isMoved)
+            {
+                Move(destinationDirectory, destinationName, sourceDirectory, sourceName, replace: false);
+            }
+
+            Move(destinationDirectory, asideName, destinationDirectory, destinationName, replace: false);
+            throw;
+        }
+    }
 
     /// <summary>Changes the times of an entry (of a symbolic link, not of its target).</summary>
     public abstract void SetTimes(HostDirectory directory, string? name, DateTimeOffset? lastAccessTime, DateTimeOffset? lastWriteTime);

@@ -8,6 +8,7 @@ namespace Meziantou.Framework.WasmEngine.Wasi.Components;
 internal sealed class WasiComponentState
 {
     private readonly long _startTimestamp;
+    private readonly (string GuestPath, WasiFileSystem FileSystem)[] _preopens;
     private (ulong, ulong)? _insecureSeed;
 
     public WasiComponentState(WasiOptions options)
@@ -28,14 +29,18 @@ internal sealed class WasiComponentState
 
         Arguments = [.. options.Arguments];
         EnvironmentVariables = [.. options.EnvironmentVariables];
-        StandardInput = options.StandardInput;
-        StandardOutput = options.StandardOutput;
-        StandardError = options.StandardError;
+        StandardInput = Internal.WasiStandardInput.Create(options.StandardInput);
+        var outputLimit = Internal.WasiOutputLimit.Create(options);
+        StandardOutput = Internal.WasiLimitedOutputStream.Create(options.StandardOutput, outputLimit);
+        StandardError = Internal.WasiLimitedOutputStream.Create(options.StandardError, outputLimit);
         TimeProvider = options.TimeProvider ?? throw new ArgumentException("The time provider is null", nameof(options));
         RandomSource = options.RandomSource;
-        Preopens = [.. options.PreopenedDirectories.Select(directory => (directory.GuestPath, directory.FileSystem))];
+        _preopens = [.. options.PreopenedDirectories.Select(directory => (directory.GuestPath, directory.FileSystem))];
+        MaxOpenFiles = options.MaxOpenFiles;
+        FileLimits = new WasiComponentFileLimits(options.MaxOpenFiles, options.MaxTransferSize);
         Network = options.Network;
         HttpClient = options.HttpClient;
+        Limits = new WasiComponentLimits(options.MaxOpenSockets, options.MaxConcurrentHttpRequests, options.MaxConcurrentNameLookups, options.MaxHttpFieldsSize);
         MaxHttpResponseBodySize = Math.Min(options.MaxHttpResponseBodySize, Array.MaxLength);
         _startTimestamp = TimeProvider.GetTimestamp();
     }
@@ -44,6 +49,7 @@ internal sealed class WasiComponentState
 
     public KeyValuePair<string, string>[] EnvironmentVariables { get; }
 
+    /// <summary>The standard input: a <see cref="Internal.WasiStandardInput"/> when its reads can wait.</summary>
     public Stream? StandardInput { get; }
 
     public Stream? StandardOutput { get; }
@@ -54,7 +60,25 @@ internal sealed class WasiComponentState
 
     public WasiRandomSource? RandomSource { get; }
 
-    public (string GuestPath, WasiFileSystem FileSystem)[] Preopens { get; }
+    private int MaxOpenFiles { get; }
+
+    /// <summary>The limits of the files of the component.</summary>
+    public WasiComponentFileLimits FileLimits { get; }
+
+    /// <summary>Returns the preopened directories: a path of the component, and a new descriptor.</summary>
+    /// <param name="store">The store of the component, whose interruption the operations of the descriptors check.</param>
+    /// <param name="storeDisposed">The token that is cancelled when the store is disposed: the descriptors that the component did not drop are closed then.</param>
+    /// <exception cref="WasmTrapException">The component has too many open files: the function has no error to return.</exception>
+    public IReadOnlyList<(string GuestPath, WasiFileDescriptor Descriptor)> OpenPreopens(WasmStore store, CancellationToken storeDisposed)
+    {
+        if (_preopens.Length > MaxOpenFiles - FileLimits.OpenFileCount)
+            throw new WasmTrapException("The component has more than " + MaxOpenFiles.ToString(System.Globalization.CultureInfo.InvariantCulture) + " open files");
+
+        return _preopens.Select(preopen => (preopen.GuestPath, WasiFileDescriptor.CreatePreopened(preopen.FileSystem, FileLimits, store, storeDisposed))).ToList();
+    }
+
+    /// <summary>The limits of the sockets, of HTTP and of the streams of the component.</summary>
+    public WasiComponentLimits Limits { get; }
 
     public WasiNetwork? Network { get; }
 
@@ -189,7 +213,38 @@ internal static class WasiComponentValues
 
     public static ComponentFunction Function(ComponentHostCallback callback) => ComponentFunction.FromCallback(callback);
 
-    public static ComponentFunction AsyncFunction(ComponentHostAsyncCallback callback) => ComponentFunction.FromAsyncCallback(callback);
+    /// <summary>
+    /// Creates an asynchronous function of the host. The token is cancelled when the component cancels the call and when
+    /// the store is disposed: an operation that waits does not keep the store, its memory and its connections alive.
+    /// </summary>
+    public static ComponentFunction AsyncFunction(Func<ComponentCallContext, ComponentValue[], CancellationToken, ValueTask<ComponentValue?>> callback) => ComponentFunction.FromAsyncCallback((context, arguments) =>
+    {
+        var cancellation = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken, context.StoreDisposedToken);
+        ValueTask<ComponentValue?> pending;
+        try
+        {
+            pending = callback(context, arguments, cancellation.Token);
+        }
+        catch
+        {
+            cancellation.Dispose();
+            throw;
+        }
+
+        if (!pending.IsCompleted)
+            return WaitAsync(pending, cancellation);
+
+        cancellation.Dispose();
+        return pending;
+
+        static async ValueTask<ComponentValue?> WaitAsync(ValueTask<ComponentValue?> pending, CancellationTokenSource cancellation)
+        {
+            using (cancellation)
+            {
+                return await pending.ConfigureAwait(true);
+            }
+        }
+    });
 
     public static string Decode(ReadOnlySpan<byte> bytes) => Encoding.UTF8.GetString(bytes);
 }

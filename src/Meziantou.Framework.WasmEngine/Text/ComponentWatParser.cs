@@ -1,4 +1,4 @@
-using System.Text;
+using System.Runtime.CompilerServices;
 
 namespace Meziantou.Framework.WasmEngine.Text;
 
@@ -16,6 +16,12 @@ namespace Meziantou.Framework.WasmEngine.Text;
 /// </remarks>
 internal sealed partial class ComponentWatParser
 {
+    /// <summary>
+    /// The maximum number of nested components, component types, instance types and defined value types: the limit of the binary
+    /// format (ComponentDecoder), which a small stack can hold.
+    /// </summary>
+    private const int MaxNesting = 100;
+
     private static readonly byte[] Preamble = [0x00, 0x61, 0x73, 0x6D, 0x0D, 0x00, 0x01, 0x00];
 
     private enum Sort
@@ -60,25 +66,10 @@ internal sealed partial class ComponentWatParser
         Value = 12,
     }
 
-    private sealed class Namespace
-    {
-        public Dictionary<string, uint> Names { get; } = new(StringComparer.Ordinal);
-
-        public uint Count { get; private set; }
-
-        public uint Add(string? name, Sort sort, int position)
-        {
-            if (name is not null && !Names.TryAdd(name, Count))
-                throw new WatException("duplicate " + SortName(sort) + " identifier $" + name, position);
-
-            return Count++;
-        }
-    }
-
     /// <summary>A component, a component type, an instance type or a core module type: the index spaces, and the encoded definitions or declarations.</summary>
     private sealed class Scope(ScopeKind kind, string? id, Scope? parent)
     {
-        private readonly Namespace[] _namespaces = [.. Enumerable.Range(0, 13).Select(_ => new Namespace())];
+        private readonly IndexSpace?[] _indexSpaces = new IndexSpace?[13];
 
         public ScopeKind Kind { get; } = kind;
 
@@ -86,10 +77,16 @@ internal sealed partial class ComponentWatParser
 
         public Scope? Parent { get; } = parent;
 
-        public Namespace this[Sort sort] => _namespaces[(int)sort];
+        public IndexSpace this[Sort sort] => _indexSpaces[(int)sort] ??= new(SortName(sort), SortName(sort) + " identifier");
+
+        /// <summary>The encoder of the core types, which adds the types to the index space of the scope.</summary>
+        public WatParser? CoreTypeEncoder { get; set; }
 
         /// <summary>The function types of a module type, that an inline function type with the same signature reuses (the key is the signature).</summary>
         public Dictionary<string, uint> FunctionTypes { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>The signatures of the function types of a module type, by index.</summary>
+        public Dictionary<uint, string> FunctionSignatures { get; } = [];
 
         public List<(byte Id, ByteWriter Content, int Count)> Sections { get; } = [];
 
@@ -173,31 +170,46 @@ internal sealed partial class ComponentWatParser
 
     /// <summary>The inline definitions (types and instances) that are defined before the definition that uses them, and their indices.</summary>
     private readonly Dictionary<SNode, uint> _hoisted = [];
+    private readonly CancellationToken _cancellationToken;
     private Scope _scope;
+    private int _nesting;
+    private int _steps;
 
-    private ComponentWatParser(Scope scope)
+    private ComponentWatParser(Scope scope, CancellationToken cancellationToken)
     {
         _scope = scope;
+        _cancellationToken = cancellationToken;
     }
 
-    /// <summary>Converts a text that is a component: <c>(component ...)</c>.</summary>
-    /// <exception cref="FormatException">The text is not valid.</exception>
-    public static byte[] ParseComponent(string text)
+    private void CheckCancellation()
     {
-        var nodes = SExpressionReader.Parse(text);
-        if (nodes is not [var node] || !node.IsListOf("component"))
-            throw new WatException("expected a component", nodes.Count > 0 ? nodes[0].Position : 0);
-
-        return ParseComponent(node);
+        if ((++_steps & 0xFFF) == 0)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+        }
     }
+
+    /// <summary>Starts a nested component or a nested type: <see cref="_nesting"/> must be decremented after it.</summary>
+    private void EnterNested(int position)
+    {
+        _cancellationToken.ThrowIfCancellationRequested();
+        if (_nesting > MaxNesting || !RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            throw new WatException("nesting too deep", position);
+
+        _nesting++;
+    }
+
+    /// <summary>Adds an item to an index space of the scope, and returns its index.</summary>
+    private uint AddItem(Sort sort, string? id, int position) => (uint)_scope[sort].Add(id, position);
 
     /// <summary>
     /// Converts a <c>(component ...)</c> node: the text format, <c>(component binary "..."*)</c> or <c>(component quote "..."*)</c>,
     /// optionally with the <c>definition</c> keyword of the scripts (<c>(component definition $id? ...)</c>).
     /// </summary>
     /// <exception cref="FormatException">The text is not valid.</exception>
-    public static byte[] ParseComponent(SNode component)
+    public static byte[] ParseComponent(SNode component, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (!component.IsListOf("component"))
             throw new WatException("expected a component", component.Position);
 
@@ -209,7 +221,7 @@ internal sealed partial class ComponentWatParser
         }
 
         var id = ReadId(items, ref index);
-        var parser = new ComponentWatParser(new Scope(ScopeKind.Component, id, parent: null));
+        var parser = new ComponentWatParser(new Scope(ScopeKind.Component, id, parent: null), cancellationToken);
         return parser.EncodeComponentContent(items, index, id, parent: null);
     }
 
@@ -217,44 +229,21 @@ internal sealed partial class ComponentWatParser
     private byte[] EncodeComponentContent(List<SNode> items, int index, string? id, Scope? parent)
     {
         if (index < items.Count && items[index].IsKeyword("binary"))
-            return ConcatenateStrings(items, index + 1);
+            return WatParser.ConcatenateStrings(items, index + 1);
 
         if (index < items.Count && items[index].IsKeyword("quote"))
         {
-            string text;
-            var position = items[index].Position;
-            try
-            {
-                text = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(ConcatenateStrings(items, index + 1));
-            }
-            catch (DecoderFallbackException)
-            {
-                throw new WatException("malformed UTF-8 encoding", position);
-            }
-
-            var fields = SExpressionReader.Parse(text);
+            var text = WatParser.DecodeUtf8(WatParser.ConcatenateStrings(items, index + 1), items[index].Position);
+            var fields = SExpressionReader.Parse(text, _cancellationToken);
             return EncodeComponentFields(fields, 0, id, parent);
         }
 
         return EncodeComponentFields(items, index, id, parent);
     }
 
-    private static byte[] ConcatenateStrings(List<SNode> items, int start)
-    {
-        var bytes = new List<byte>();
-        for (var i = start; i < items.Count; i++)
-        {
-            if (items[i] is not { IsList: false, Kind: TokenKind.String } part)
-                throw new WatException("expected a string", items[i].Position);
-
-            bytes.AddRange(part.Bytes);
-        }
-
-        return [.. bytes];
-    }
-
     private byte[] EncodeComponentFields(List<SNode> fields, int start, string? id, Scope? parent)
     {
+        EnterNested(start < fields.Count ? fields[start].Position : 0);
         var scope = parent is null ? _scope : new Scope(ScopeKind.Component, id, parent);
         var previous = _scope;
         _scope = scope;
@@ -262,7 +251,7 @@ internal sealed partial class ComponentWatParser
         {
             for (var i = start; i < fields.Count; i++)
             {
-                WatException.ThrowIfNestedTooDeeply(fields[i].Position);
+                CheckCancellation();
                 EncodeComponentField(fields[i]);
             }
 
@@ -271,6 +260,7 @@ internal sealed partial class ComponentWatParser
         finally
         {
             _scope = previous;
+            _nesting--;
         }
 
         var writer = new ByteWriter();
@@ -456,7 +446,7 @@ internal sealed partial class ComponentWatParser
             {
                 var sort = CoreSorts[kind.Text];
                 var header = ReadDefinitionHeader(items, 2);
-                if (header.Alias is not null)
+                if (header.Alias is not null && header.Exports.Count == 0)
                 {
                     EncodeAliasTarget(header.Alias, sort, header.Id);
                 }
@@ -501,9 +491,9 @@ internal sealed partial class ComponentWatParser
         }
 
         var content = new ByteWriter();
-        content.Bytes(WatParser.EncodeModule(SNode.List(field.Position, module)));
+        content.Bytes(WatParser.EncodeModule(SNode.List(field.Position, module), cancellationToken: _cancellationToken));
         _scope.Add(ItemKind.CoreModule, content, field.Position);
-        var index = _scope[Sort.CoreModule].Add(header.Id, Sort.CoreModule, field.Position);
+        var index = AddItem(Sort.CoreModule, header.Id, field.Position);
         EncodeInlineExports(header.Exports, Sort.CoreModule, index);
     }
 
@@ -511,14 +501,14 @@ internal sealed partial class ComponentWatParser
     {
         var items = field.Items!;
         var header = ReadDefinitionHeader(items, 2);
+        if (header.Exports.Count > 0 || header.Import is not null)
+            throw new WatException("a core instance cannot be imported or exported", field.Position);
+
         if (header.Alias is not null)
         {
             EncodeAliasTarget(header.Alias, Sort.CoreInstance, header.Id);
             return;
         }
-
-        if (header.Exports.Count > 0 || header.Import is not null)
-            throw new WatException("a core instance cannot be imported or exported", field.Position);
 
         var content = new ByteWriter();
         var index = header.BodyStart;
@@ -554,7 +544,7 @@ internal sealed partial class ComponentWatParser
             content.U32(module);
             content.Vector(arguments, instantiate.Count - 2);
             _scope.Add(ItemKind.CoreInstance, content, field.Position);
-            _scope[Sort.CoreInstance].Add(header.Id, Sort.CoreInstance, field.Position);
+            AddItem(Sort.CoreInstance, header.Id, field.Position);
             return;
         }
 
@@ -587,7 +577,7 @@ internal sealed partial class ComponentWatParser
         content.Byte(0x01);
         content.Vector(exports, items.Count - start);
         _scope.Add(ItemKind.CoreInstance, content, node.Position);
-        return _scope[Sort.CoreInstance].Add(id, Sort.CoreInstance, node.Position);
+        return AddItem(Sort.CoreInstance, id, node.Position);
     }
 
     private void EncodeNestedComponent(SNode field)
@@ -611,7 +601,7 @@ internal sealed partial class ComponentWatParser
         var content = new ByteWriter();
         content.Bytes(bytes);
         _scope.Add(ItemKind.Component, content, field.Position);
-        var index = _scope[Sort.Component].Add(header.Id, Sort.Component, field.Position);
+        var index = AddItem(Sort.Component, header.Id, field.Position);
         EncodeInlineExports(header.Exports, Sort.Component, index);
     }
 
@@ -676,7 +666,7 @@ internal sealed partial class ComponentWatParser
             content.U32(component);
             content.Vector(arguments, instantiate.Count - 2);
             _scope.Add(ItemKind.Instance, content, field.Position);
-            instanceIndex = _scope[Sort.Instance].Add(header.Id, Sort.Instance, field.Position);
+            instanceIndex = AddItem(Sort.Instance, header.Id, field.Position);
         }
         else
         {
@@ -711,7 +701,7 @@ internal sealed partial class ComponentWatParser
         content.Byte(0x01);
         content.Vector(exports, items.Count - start);
         _scope.Add(ItemKind.Instance, content, node.Position);
-        return _scope[Sort.Instance].Add(id, Sort.Instance, node.Position);
+        return AddItem(Sort.Instance, id, node.Position);
     }
 
     private void EncodeFuncField(SNode field)
@@ -811,7 +801,7 @@ internal sealed partial class ComponentWatParser
         PrepareExternType(externType);
         var (sort, id) = EncodeExternType(externType, content);
         _scope.Add(kind, content, field.Position);
-        return (sort, _scope[sort].Add(id, sort, externType.Position));
+        return (sort, AddItem(sort, id, externType.Position));
     }
 
     /// <summary>Encodes an export definition: <c>(export $id? "name" attribute* (sort idx) externtype?)</c>.</summary>
@@ -847,7 +837,7 @@ internal sealed partial class ComponentWatParser
         }
 
         _scope.Add(ItemKind.Export, content, field.Position);
-        _scope[sort].Add(id, sort, field.Position);
+        AddItem(sort, id, field.Position);
     }
 
     /// <summary>
@@ -874,7 +864,7 @@ internal sealed partial class ComponentWatParser
             content.U32(index);
             content.Byte(0x00);
             _scope.Add(ItemKind.Export, content, export.Position);
-            _scope[sort].Add(null, sort, export.Position);
+            AddItem(sort, null, export.Position);
         }
     }
 
@@ -926,6 +916,8 @@ internal sealed partial class ComponentWatParser
         if (node is not { IsList: false, Kind: TokenKind.String })
             throw new WatException("expected a string", node.Position);
 
+        // A name is valid UTF-8
+        _ = WatParser.DecodeUtf8(node.Bytes, node.Position);
         writer.U32((uint)node.Bytes.Length);
         writer.Bytes(node.Bytes);
     }
@@ -985,7 +977,7 @@ internal sealed partial class ComponentWatParser
         }
 
         _scope.Add(ItemKind.Alias, content, node.Position);
-        return _scope[sort].Add(id, sort, node.Position);
+        return AddItem(sort, id, node.Position);
     }
 
     private void WriteOuterAlias(Sort sort, uint depth, uint index, ByteWriter writer)
@@ -1036,10 +1028,10 @@ internal sealed partial class ComponentWatParser
 
         if (indexNode is { IsList: false, Kind: TokenKind.Id })
         {
-            if (target is null || !target[sort].Names.TryGetValue(indexNode.Text, out var index))
+            if (target is null || !target[sort].TryGetIndex(indexNode.Text, out var index))
                 throw new WatException("unknown " + SortName(sort) + " $" + indexNode.Text, indexNode.Position);
 
-            return (depth, index);
+            return (depth, (uint)index);
         }
 
         return (depth, ParseIndex(indexNode));
@@ -1064,7 +1056,7 @@ internal sealed partial class ComponentWatParser
 
     private static uint ParseIndex(SNode node)
     {
-        if (node is { IsList: false, Kind: TokenKind.Number } && WatNumbers.TryParseUnsigned(node.Text, uint.MaxValue, out var value))
+        if (node is { IsList: false, Kind: TokenKind.Number } && WatNumbers.TryParseUnsigned(node.Text.AsSpan(), uint.MaxValue, out var value))
             return (uint)value;
 
         throw new WatException("expected an index", node.Position);
@@ -1149,19 +1141,19 @@ internal sealed partial class ComponentWatParser
         var depth = 0u;
         for (var scope = _scope; scope is not null; scope = scope.Parent, depth++)
         {
-            if (!scope[sort].Names.TryGetValue(node.Text, out var index))
+            if (!scope[sort].TryGetIndex(node.Text, out var index))
                 continue;
 
             if (depth == 0)
-                return index;
+                return (uint)index;
 
             if (sort is not (Sort.CoreModule or Sort.CoreType or Sort.Type or Sort.Component))
                 throw new WatException("outer item `" + node.Text + "` is not a module, type, or component", node.Position);
 
             var content = new ByteWriter();
-            WriteOuterAlias(sort, depth, index, content);
+            WriteOuterAlias(sort, depth, (uint)index, content);
             _scope.Add(ItemKind.Alias, content, node.Position);
-            return _scope[sort].Add(node.Text, sort, node.Position);
+            return AddItem(sort, node.Text, node.Position);
         }
 
         throw new WatException("unknown " + SortName(sort) + " $" + node.Text, node.Position);
@@ -1221,7 +1213,7 @@ internal sealed partial class ComponentWatParser
             content.U32(coreInstance);
             WriteName(items[index], content);
             _scope.Add(ItemKind.Alias, content, node.Position);
-            return _scope[sort].Add(null, sort, node.Position);
+            return AddItem(sort, null, node.Position);
         }
 
         var instance = ResolveIndex(target, Sort.Instance);
@@ -1234,7 +1226,7 @@ internal sealed partial class ComponentWatParser
             content.U32(instance);
             WriteName(items[i], content);
             _scope.Add(ItemKind.Alias, content, node.Position);
-            instance = _scope[aliasSort].Add(null, aliasSort, node.Position);
+            instance = AddItem(aliasSort, null, node.Position);
         }
 
         return instance;

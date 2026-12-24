@@ -70,9 +70,13 @@ internal static class Traps
 
     public static WasmTrapException ExpectedSharedMemory() => new("expected shared memory");
 
+    public static WasmTrapException CannotWait() => new("atomic wait is not allowed on this thread");
+
     public static WasmTrapException StackOverflow() => new("call stack exhausted", WasmTrapKind.StackOverflow);
 
     public static WasmTrapException ArrayTooLarge() => new("allocation failure: array is too large");
+
+    public static WasmTrapException GcObjectsTooLarge() => new("allocation failure: the objects of the store are too large");
 }
 
 /// <summary>The numeric instructions whose semantics differ from .NET (https://webassembly.github.io/spec/core/exec/numerics.html).</summary>

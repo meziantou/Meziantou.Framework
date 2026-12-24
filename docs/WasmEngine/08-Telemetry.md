@@ -48,6 +48,7 @@ The status of an activity is `Error` when the operation fails, with the message 
 | `meziantou.framework.wasm_engine.memory.usage` | UpDownCounter | `By` | `wasm.memory.shared` |
 | `meziantou.framework.wasm_engine.stores.active` | UpDownCounter | `{store}` | |
 
+- The durations have the `error.type` tag only when the operation fails or is canceled: its value is the type of the exception.
 - The memory usage counts the bytes of the memories, and the capacity of the shared memories. The bytes of a memory are removed from it when the memory is collected.
 - A store is active until it is disposed or collected.
 - Set [MeterFactory](cref:Meziantou.Framework.WasmEngine.WasmRuntimeOptions.MeterFactory) to create the meter from an `IMeterFactory` (for instance the one of the dependency injection container of ASP.NET Core); by default, the runtimes share one meter.

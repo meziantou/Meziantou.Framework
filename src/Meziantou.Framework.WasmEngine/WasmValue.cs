@@ -136,6 +136,34 @@ public sealed class WasmHostReference(object value)
 /// <param name="value">The signed value, in the range [-2^30, 2^30 - 1].</param>
 public sealed class WasmI31Reference(int value)
 {
+    private const int MinCachedValue = -128;
+
+    /// <summary>The references to the small values: they are compared by value (<c>ref.eq</c>), and they are often tags or characters.</summary>
+    private static readonly WasmI31Reference[] Cache = CreateCache();
+
+    private static WasmI31Reference[] CreateCache()
+    {
+        var cache = new WasmI31Reference[1024 - MinCachedValue];
+        for (var i = 0; i < cache.Length; i++)
+        {
+            cache[i] = new WasmI31Reference(MinCachedValue + i);
+        }
+
+        return cache;
+    }
+
+    /// <summary>The size of a reference that is not in the cache.</summary>
+    internal const int ObjectSize = 24;
+
+    /// <summary>Returns the reference to a small value, or null.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    internal static WasmI31Reference? GetCached(int value)
+    {
+        var cache = Cache;
+        var index = (uint)(value - MinCachedValue);
+        return index < (uint)cache.Length ? cache[index] : null;
+    }
+
     /// <summary>Gets the signed value, in the range [-2^30, 2^30 - 1].</summary>
     public int Value { get; } = value;
 

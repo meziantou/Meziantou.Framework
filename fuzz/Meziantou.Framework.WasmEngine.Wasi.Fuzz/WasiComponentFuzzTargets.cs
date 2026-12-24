@@ -13,8 +13,11 @@ namespace Meziantou.Framework.WasmEngine.Wasi.Fuzz;
 public static class WasiComponentFuzzTargets
 {
     private const int MaxOperations = 128;
+    private const string Secret = "The secret of the host";
+    private const long MaxHostSize = 10_000;
+    private const int MaxHostEntryCount = 16;
 
-    private static readonly string[] Tokens = ["\n", "/", "..", ".", "//", "../", "./", "\\", "\0", "dir", "file.txt", "link", "secret.txt", "new", "CON", "a.", "é"];
+    private static readonly string[] Tokens = ["\n", "/", "..", ".", "//", "../", "./", "\\", "\0", "dir", "file.txt", "link", "secret.txt", "new", "Dir", "File.txt", "self", "CON", "a.", "é"];
 
     private enum Operation
     {
@@ -56,8 +59,9 @@ public static class WasiComponentFuzzTargets
 
     /// <summary>
     /// The operations of <see cref="FilesTarget"/> on a directory of the disk (<see cref="WasiHostFileSystem"/>, whose
-    /// operations are relative to the open directories): the files next to the directory never change, and the directory
-    /// stays a directory.
+    /// operations are relative to the open directories): the files next to the directory never change, the directory stays
+    /// a directory, and the files hold no more bytes and entries than the limits. As long as no entry is moved or deleted,
+    /// no link gives a program of the host that follows it the files next to the directory.
     /// </summary>
     [FuzzTarget("wasi-component-host-files")]
     [FuzzSeedSource(nameof(GetSeeds))]
@@ -68,12 +72,12 @@ public static class WasiComponentFuzzTargets
         try
         {
             var secretPath = Path.Join(parent.FullName, "secret.txt");
-            File.WriteAllText(secretPath, "secret");
+            File.WriteAllText(secretPath, Secret);
             var rootPath = Path.Join(parent.FullName, "root");
             Directory.CreateDirectory(Path.Join(rootPath, "dir"));
             File.WriteAllText(Path.Join(rootPath, "dir", "file.txt"), "content");
             File.WriteAllText(Path.Join(rootPath, "file.txt"), "content");
-            var fileSystem = new WasiHostFileSystem(rootPath);
+            var fileSystem = new WasiHostFileSystem(rootPath) { MaxSize = MaxHostSize, MaxEntryCount = MaxHostEntryCount };
             try
             {
                 fileSystem.CreateSymbolicLink("link", "dir/file.txt");
@@ -83,11 +87,12 @@ public static class WasiComponentFuzzTargets
                 // This machine does not allow creating symbolic links
             }
 
-            RunOperations(fileSystem, data);
+            var movedOrDeleted = RunOperations(fileSystem, data);
+            CheckHostDirectory(rootPath, movedOrDeleted);
 
             var entries = string.Join(", ", parent.EnumerateFileSystemInfos().Select(entry => entry.Name).Order(StringComparer.Ordinal));
             FuzzAssert.Equal("root, secret.txt", entries, "The entries next to the preopened directory changed");
-            FuzzAssert.Equal("secret", File.ReadAllText(secretPath), "The secret file changed");
+            FuzzAssert.Equal(Secret, File.ReadAllText(secretPath), "The secret file changed");
             var root = new DirectoryInfo(rootPath);
             FuzzAssert.True(root.LinkTarget is null && root.Attributes.HasFlag(FileAttributes.Directory), "The preopened directory is not a directory anymore");
         }
@@ -97,8 +102,62 @@ public static class WasiComponentFuzzTargets
         }
     }
 
-    private static void RunOperations(WasiFileSystem fileSystem, ReadOnlySpan<byte> data)
+    private static void CheckHostDirectory(string rootPath, bool movedOrDeleted)
     {
+        // The three entries of the target, with their 14 bytes, are not counted
+        var count = 0;
+        var size = 0L;
+        var directories = new Stack<DirectoryInfo>([new DirectoryInfo(rootPath)]);
+        while (directories.TryPop(out var directory))
+        {
+            foreach (var entry in directory.EnumerateFileSystemInfos("*", new EnumerationOptions { AttributesToSkip = FileAttributes.None }))
+            {
+                count++;
+                if (entry.LinkTarget is not null)
+                {
+                    CheckLink(entry);
+                }
+                else if (entry is DirectoryInfo child)
+                {
+                    directories.Push(child);
+                }
+                else
+                {
+                    size += ((FileInfo)entry).Length;
+                }
+            }
+        }
+
+        FuzzAssert.True(count <= MaxHostEntryCount + 3, $"The preopened directory has {count} entries");
+
+        // The files have at most the links of the module: each byte counts once in the limit, and once per link here
+        FuzzAssert.True(size <= (MaxHostSize + 14) * (MaxHostEntryCount + 1), $"The preopened directory has {size} bytes");
+
+        void CheckLink(FileSystemInfo entry)
+        {
+            if (!movedOrDeleted)
+            {
+                FuzzAssert.True(!IsSecret(entry.FullName) && !IsSecret(entry.FullName + "/secret.txt"), "The link " + FuzzAssert.Format(entry.Name) + " to " + FuzzAssert.Format(entry.LinkTarget) + " leaves the preopened directory");
+            }
+        }
+
+        static bool IsSecret(string path)
+        {
+            try
+            {
+                return string.Equals(File.ReadAllText(path), Secret, StringComparison.Ordinal);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+    }
+
+    /// <summary>Runs the operations of the input, and returns whether one of them moved or deleted an entry.</summary>
+    private static bool RunOperations(WasiFileSystem fileSystem, ReadOnlySpan<byte> data)
+    {
+        var movedOrDeleted = false;
         var descriptors = new List<WasiFileDescriptor> { new(fileSystem, "", isDirectory: true, stream: null, canRead: true, canWrite: false, canMutate: true) };
         for (var count = 0; count < MaxOperations && !data.IsEmpty; count++)
         {
@@ -110,6 +169,7 @@ public static class WasiComponentFuzzTargets
             try
             {
                 Run(operation, descriptor, other, flags, path, ref data, descriptors);
+                movedOrDeleted |= operation is Operation.RenameAt or Operation.RemoveDirectoryAt or Operation.UnlinkFileAt;
             }
             catch (Exception ex) when (ex is not FuzzAssertionException)
             {
@@ -117,10 +177,15 @@ public static class WasiComponentFuzzTargets
             }
         }
 
+        FuzzAssert.Equal(descriptors.Count, descriptors[0].Limits.OpenFileCount, "The number of open descriptors");
         foreach (var descriptor in descriptors)
         {
             descriptor.Close();
         }
+
+        FuzzAssert.Equal(0, descriptors[0].Limits.OpenFileCount, "The number of open descriptors once they are closed");
+        FuzzAssert.Equal(0L, descriptors[0].Limits.ListingSize, "The size of the listings once they are closed");
+        return movedOrDeleted;
     }
 
     private static string ReadText(ref ReadOnlySpan<byte> data) => FuzzText.Decode(FuzzReader.ReadUntil(ref data, (byte)'\n'));
@@ -157,8 +222,18 @@ public static class WasiComponentFuzzTargets
                 break;
 
             case Operation.RenameAt:
-                WasiComponentFiles.RenameAt(descriptor, path, other, ReadText(ref data));
+            {
+                // The destination is the entry of the source, even when a file system that ignores the case gives them the same name
+                var destination = ReadText(ref data);
+                WasiFileStat? source = path.Contains('/', StringComparison.Ordinal) || destination.Contains('/', StringComparison.Ordinal) ? null : WasiComponentFiles.StatAt(descriptor, follow: false, path);
+                WasiComponentFiles.RenameAt(descriptor, path, other, destination);
+                if (source is { } stat)
+                {
+                    FuzzAssert.Equal(stat.Inode, WasiComponentFiles.StatAt(other, follow: false, destination).Inode, "The entry of the destination of a rename");
+                }
+
                 break;
+            }
 
             case Operation.SymlinkAt:
                 WasiComponentFiles.SymlinkAt(descriptor, path, ReadText(ref data));
@@ -188,9 +263,12 @@ public static class WasiComponentFuzzTargets
                 break;
 
             case Operation.ReadDirectory:
-                foreach (var entry in WasiComponentFiles.ReadDirectory(descriptor))
+                using (var listing = WasiComponentFiles.ListDirectory(descriptor))
                 {
-                    FuzzAssert.True(entry.Name.Length > 0 && !entry.Name.Contains('/', StringComparison.Ordinal), "An entry of a directory has the name " + FuzzAssert.Format(entry.Name));
+                    while (listing.Next() is { } entry)
+                    {
+                        FuzzAssert.True(entry.Name.Length > 0 && !entry.Name.Contains('/', StringComparison.Ordinal), "An entry of a directory has the name " + FuzzAssert.Format(entry.Name));
+                    }
                 }
 
                 break;
@@ -237,6 +315,32 @@ public static class WasiComponentFuzzTargets
             (Operation.IsSameObject, 1, 2, 0, ""),
             (Operation.RenameAt, 0, 0, 0, "hard\nrenamed"),
             (Operation.UnlinkFileAt, 0, 0, 0, "renamed"));
+        yield return Seed("same-entry",
+            (Operation.RenameAt, 0, 0, 0, "dir\nDir"),
+            (Operation.RenameAt, 0, 0, 0, "file.txt\nFile.txt"),
+            (Operation.StatAt, 0, 0, 0, "Dir/file.txt"),
+            (Operation.LinkAt, 0, 0, 0, "File.txt\nhard"),
+            (Operation.RenameAt, 0, 0, 0, "File.txt\nhard"),
+            (Operation.CreateDirectoryAt, 0, 0, 0, "new"),
+            (Operation.RenameAt, 0, 0, 0, "Dir\nnew"));
+        yield return Seed("links-that-climb",
+            (Operation.SymlinkAt, 0, 0, 0, ".\nself"),
+            (Operation.SymlinkAt, 0, 0, 0, "self/../secret.txt\nescape"),
+            (Operation.SymlinkAt, 0, 0, 0, "missing/../secret.txt\nescape"),
+            (Operation.CreateDirectoryAt, 0, 0, 0, "dir/new"),
+            (Operation.SymlinkAt, 0, 0, 0, "../../secret.txt\ndir/new/link"),
+            (Operation.LinkAt, 0, 0, 0, "dir/new/link\nhard"),
+            (Operation.SymlinkAt, 0, 0, 0, "dir/../file.txt\ninside"));
+        yield return Seed("limits",
+            (Operation.OpenAt, 0, 0, 2 | 32 | 64, "new.txt"),
+            (Operation.SetSize, 1, 0, 99, ""),
+            (Operation.SetSize, 1, 0, 101, ""),
+            (Operation.OpenAt, 0, 0, 2 | 32 | 64, "second.txt"),
+            (Operation.SetSize, 2, 0, 2, ""),
+            (Operation.UnlinkFileAt, 0, 0, 0, "new.txt"),
+            (Operation.SetSize, 2, 0, 2, ""),
+            (Operation.Close, 1, 0, 0, ""),
+            (Operation.SetSize, 1, 0, 2, ""));
         yield return Seed("escapes",
             (Operation.OpenAt, 0, 0, 1, "../secret.txt"),
             (Operation.StatAt, 0, 0, 1, "/secret.txt"),

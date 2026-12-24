@@ -40,6 +40,8 @@ The callback receives the values of the parameters, and returns the value of the
 
 A function of the host takes the type of the import it is given to: the canonical ABI converts the values of the component to this type, and checks the values that the callback returns against it. Give a [ComponentFunctionType](cref:Meziantou.Framework.WasmEngine.Components.ComponentFunctionType) to `FromCallback` to check the type of the import when the component is instantiated: an import of another type throws a [WasmLinkException](cref:Meziantou.Framework.WasmEngine.WasmLinkException).
 
+Always give the type when you do not trust the component. Without it, the component chooses the number and the types of the arguments, and the type of the result: a callback that reads `arguments[0].AsU32()` fails with an exception of .NET when the component imports a function without parameters.
+
 ## Interfaces
 
 The imports of the interfaces, such as `wasi:cli/stdout@0.2.0`, are instances: define their functions and types in a nested [ComponentImports](cref:Meziantou.Framework.WasmEngine.Components.ComponentImports), and give it the name of the interface. A version of an interface is given to the imports of the compatible versions: the same major version, the same minor version for the versions `0.x`, and the same patch version for the versions `0.0.x`. For instance, the interfaces defined as `@0.2.12` are given to the imports of `@0.2.0`.

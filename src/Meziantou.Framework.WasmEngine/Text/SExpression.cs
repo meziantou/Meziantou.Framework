@@ -1,5 +1,5 @@
 using System.Globalization;
-using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Meziantou.Framework.WasmEngine.Text;
@@ -16,6 +16,8 @@ internal enum TokenKind : byte
 /// <summary>A node of the text format: a token, or a parenthesized list of nodes (https://webassembly.github.io/spec/core/text/lexical.html).</summary>
 internal sealed class SNode
 {
+    private string? _text;
+
     private SNode(int position)
     {
         Position = position;
@@ -30,13 +32,15 @@ internal sealed class SNode
     public TokenKind Kind { get; private init; }
 
     /// <summary>The text of a token (the content of an id without the '$', the bytes of a string are in <see cref="Bytes"/>).</summary>
-    public string Text { get; private init; } = "";
+    public string Text => _text ??= Encoding.UTF8.GetString(Bytes);
 
     public byte[] Bytes { get; private init; } = [];
 
-    public static SNode List(int position, List<SNode> items) => new(position) { Items = items };
+    public static SNode List(int position, List<SNode> items) => new(position) { Items = items, _text = "" };
 
-    public static SNode Token(int position, TokenKind kind, string text, byte[]? bytes = null) => new(position) { Kind = kind, Text = text, Bytes = bytes ?? [] };
+    public static SNode Token(int position, TokenKind kind, string text) => new(position) { Kind = kind, _text = text };
+
+    public static SNode String(int position, byte[] bytes) => new(position) { Kind = TokenKind.String, Bytes = bytes };
 
     public bool IsKeyword(string keyword) => !IsList && Kind == TokenKind.Keyword && Text == keyword;
 
@@ -46,8 +50,7 @@ internal sealed class SNode
     /// <summary>The keyword of a list (its first item), or null.</summary>
     public string? Head => IsList && Items!.Count > 0 && Items[0] is { IsList: false, Kind: TokenKind.Keyword } head ? head.Text : null;
 
-    // The lists nested too deeply for the stack are elided
-    public override string ToString() => IsList ? (RuntimeHelpers.TryEnsureSufficientExecutionStack() ? "(" + string.Join(' ', Items!) + ")" : "(...)") : Kind switch
+    public override string ToString() => IsList ? "(" + (Head is { } head ? head + " " : "") + "...)" : Kind switch
     {
         TokenKind.Id => "$" + Text,
         TokenKind.String => "\"" + Text + "\"",
@@ -61,12 +64,8 @@ internal sealed class WatException(string message, int position) : FormatExcepti
 {
     public int Position { get; } = position;
 
-    /// <summary>Throws when the stack is too small to read or encode a nested node: deeply nested text is malformed, rather than a stack overflow.</summary>
-    public static void ThrowIfNestedTooDeeply(int position)
-    {
-        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
-            throw new WatException("nesting too deep", position);
-    }
+    /// <summary>The message without the position.</summary>
+    public string Reason { get; } = message;
 }
 #pragma warning restore CA1032
 
@@ -74,45 +73,196 @@ internal sealed class WatException(string message, int position) : FormatExcepti
 /// Reads the tokens and the lists of the text format. The annotations (<c>(@id ...)</c>) are skipped, except the custom
 /// annotations of a module (<c>(@custom ...)</c>), which are lists whose head is the keyword <c>@custom</c>.
 /// </summary>
-internal static class SExpressionReader
+internal sealed class SExpressionReader
 {
-    public static List<SNode> Parse(string text)
+    /// <summary>
+    /// The maximum number of nested lists, and of nested blocks. The reader and the encoder of the instructions do not
+    /// use the stack of the thread for the nesting, so a text is valid or not whatever the thread. The limit is above
+    /// the nesting of the programs that the tools write (a chain of operators or a large <c>switch</c> nests an
+    /// expression or a block per item).
+    /// </summary>
+    public const int MaxNesting = 10_000;
+
+    /// <summary>A list being read: its items are the items of the reader from <see cref="FirstItem"/>.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private struct OpenList
     {
-        var position = 0;
-        var result = new List<SNode>();
+        public int Position;
+        public int FirstItem;
+
+        /// <summary>Whether the list is an annotation, or is in an annotation: its tokens can be any reserved token.</summary>
+        public bool InAnnotation;
+
+        /// <summary>Whether the list is an annotation that is skipped.</summary>
+        public bool Skipped;
+    }
+
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
+    private readonly string _text;
+    private readonly CancellationToken _cancellationToken;
+    private int _position;
+    private int _steps;
+
+    // The items of the open lists: the items of a list follow the items of the list that contains it
+    private readonly List<SNode> _items = [];
+    private OpenList[] _lists = new OpenList[16];
+    private int _listCount;
+
+    // The recent tokens, by hash: the keywords and the names are repeated
+    private readonly string?[] _tokens = new string?[1024];
+    private byte[] _string = new byte[64];
+
+    private SExpressionReader(string text, CancellationToken cancellationToken)
+    {
+        _text = text;
+        _cancellationToken = cancellationToken;
+    }
+
+    /// <exception cref="WatException">The text is malformed.</exception>
+    public static List<SNode> Parse(string text, CancellationToken cancellationToken = default) => new SExpressionReader(text, cancellationToken).Read();
+
+    private List<SNode> Read()
+    {
+        _cancellationToken.ThrowIfCancellationRequested();
         while (true)
         {
-            SkipWhitespace(text, ref position);
-            if (position >= text.Length)
-                return result;
-
-            if (ReadNode(text, ref position, inAnnotation: false, keepCustom: true) is { } node)
+            SkipWhitespace();
+            if (_position >= _text.Length)
             {
-                result.Add(node);
+                if (_listCount == 0)
+                    return _items;
+
+                ref readonly var unclosed = ref _lists[_listCount - 1];
+                throw new WatException(unclosed.InAnnotation ? "unclosed annotation" : "unclosed parenthesis", unclosed.Position);
+            }
+
+            CheckCancellation();
+            switch (_text[_position])
+            {
+                case '(':
+                    StartList();
+                    break;
+
+                case ')':
+                    EndList();
+                    break;
+
+                default:
+                    _items.Add(_listCount > 0 && _lists[_listCount - 1].InAnnotation ? ReadReservedToken() : ReadToken());
+                    break;
             }
         }
     }
 
-    private static void SkipWhitespace(string text, ref int position)
+    private void CheckCancellation()
     {
-        while (position < text.Length)
+        if ((++_steps & 0xFFF) == 0)
         {
-            var c = text[position];
+            _cancellationToken.ThrowIfCancellationRequested();
+        }
+    }
+
+    private void StartList()
+    {
+        var start = _position;
+        if (_listCount >= MaxNesting)
+            throw new WatException("nesting too deep", start);
+
+        _position++;
+        var inAnnotation = _listCount > 0 && _lists[_listCount - 1].InAnnotation;
+        var custom = false;
+        var skipped = false;
+
+        // The lists of an annotation are not annotations: (@a (@) (@ x)) is valid
+        if (!inAnnotation && _position < _text.Length && _text[_position] == '@')
+        {
+            inAnnotation = true;
+            custom = ReadAnnotationId(start) == "custom" && KeepsCustomAnnotations();
+            skipped = !custom;
+        }
+
+        if (_listCount == _lists.Length)
+        {
+            Array.Resize(ref _lists, _lists.Length * 2);
+        }
+
+        _lists[_listCount++] = new OpenList { Position = start, FirstItem = _items.Count, InAnnotation = inAnnotation, Skipped = skipped };
+        if (custom)
+        {
+            _items.Add(SNode.Token(start, TokenKind.Keyword, "@custom"));
+        }
+    }
+
+    /// <summary>Whether the custom annotations of the list being read are kept: at the root, in a module, and in a core module of a component, <c>(core module ...)</c>.</summary>
+    private bool KeepsCustomAnnotations()
+    {
+        if (_listCount == 0)
+            return true;
+
+        var first = _lists[_listCount - 1].FirstItem;
+        return first < _items.Count && (_items[first].IsKeyword("module") || (first + 1 < _items.Count && _items[first].IsKeyword("core") && _items[first + 1].IsKeyword("module")));
+    }
+
+    /// <summary>Reads the id of an annotation: <c>(@id ...)</c> or <c>(@"name" ...)</c>.</summary>
+    private string ReadAnnotationId(int start)
+    {
+        _position++;
+        var idStart = _position;
+        if (_position < _text.Length && _text[_position] == '"')
+        {
+            var name = ReadString();
+            if (name.Length == 0)
+                throw new WatException("empty annotation id", start);
+
+            return DecodeName(name, idStart);
+        }
+
+        while (_position < _text.Length && IsIdChar(_text[_position]))
+        {
+            _position++;
+        }
+
+        if (_position == idStart)
+            throw new WatException("empty annotation id", start);
+
+        return _text.Substring(idStart, _position - idStart);
+    }
+
+    private void EndList()
+    {
+        if (_listCount == 0)
+            throw new WatException("unexpected token", _position);
+
+        _position++;
+        var list = _lists[--_listCount];
+        var items = list.Skipped ? null : _items.GetRange(list.FirstItem, _items.Count - list.FirstItem);
+        _items.RemoveRange(list.FirstItem, _items.Count - list.FirstItem);
+        if (items is not null)
+        {
+            _items.Add(SNode.List(list.Position, items));
+        }
+    }
+
+    private void SkipWhitespace()
+    {
+        while (_position < _text.Length)
+        {
+            var c = _text[_position];
             if (c is ' ' or '\t' or '\n' or '\r')
             {
-                position++;
+                _position++;
             }
-            else if (c == ';' && position + 1 < text.Length && text[position + 1] == ';')
+            else if (c == ';' && _position + 1 < _text.Length && _text[_position + 1] == ';')
             {
                 // A line comment ends at a newline: \n, \r or \r\n
-                while (position < text.Length && text[position] is not '\n' and not '\r')
-                {
-                    position++;
-                }
+                CheckCancellation();
+                var length = _text.AsSpan(_position).IndexOfAny('\n', '\r');
+                _position = length < 0 ? _text.Length : _position + length;
             }
-            else if (c == '(' && position + 1 < text.Length && text[position + 1] == ';')
+            else if (c == '(' && _position + 1 < _text.Length && _text[_position + 1] == ';')
             {
-                SkipBlockComment(text, ref position);
+                SkipBlockComment();
             }
             else
             {
@@ -121,156 +271,103 @@ internal static class SExpressionReader
         }
     }
 
-    private static void SkipBlockComment(string text, ref int position)
+    private void SkipBlockComment()
     {
-        var start = position;
+        var start = _position;
         var depth = 0;
-        while (position < text.Length)
+        while (_position + 1 < _text.Length)
         {
-            if (text[position] == '(' && position + 1 < text.Length && text[position + 1] == ';')
+            var c = _text[_position];
+            var next = _text[_position + 1];
+            if (c == '(' && next == ';')
             {
+                CheckCancellation();
                 depth++;
-                position += 2;
+                _position += 2;
             }
-            else if (text[position] == ';' && position + 1 < text.Length && text[position + 1] == ')')
+            else if (c == ';' && next == ')')
             {
                 depth--;
-                position += 2;
+                _position += 2;
                 if (depth == 0)
                     return;
             }
             else
             {
-                position++;
+                _position++;
             }
         }
 
         throw new WatException("unclosed comment", start);
     }
 
-    /// <summary>Reads a node, or returns null for an annotation. The tokens of an annotation can be any reserved token.</summary>
-    private static SNode? ReadNode(string text, ref int position, bool inAnnotation, bool keepCustom)
+    private SNode ReadToken()
     {
-        var start = position;
-        var c = text[position];
-        if (c == '(')
-        {
-            WatException.ThrowIfNestedTooDeeply(start);
-            position++;
-            var annotation = false;
-            var custom = false;
-            // The lists of an annotation are not annotations: (@a (@) (@ x)) is valid
-            if (!inAnnotation && position < text.Length && text[position] == '@')
-            {
-                // The id of the annotation: (@id ...) or (@"name" ...)
-                annotation = true;
-                position++;
-                var idStart = position;
-                if (position < text.Length && text[position] == '"')
-                {
-                    var name = ReadString(text, ref position);
-                    if (name.Length == 0)
-                        throw new WatException("empty annotation id", start);
-
-                    custom = keepCustom && DecodeName(name, idStart) == "custom";
-                }
-                else
-                {
-                    while (position < text.Length && IsIdChar(text[position]))
-                    {
-                        position++;
-                    }
-
-                    custom = keepCustom && text.AsSpan(idStart, position - idStart).SequenceEqual("custom");
-                    if (position == idStart)
-                        throw new WatException("empty annotation id", start);
-                }
-            }
-
-            var items = new List<SNode>();
-            if (custom)
-            {
-                items.Add(SNode.Token(start, TokenKind.Keyword, "@custom"));
-            }
-
-            while (true)
-            {
-                SkipWhitespace(text, ref position);
-                if (position >= text.Length)
-                    throw new WatException(annotation || inAnnotation ? "unclosed annotation" : "unclosed parenthesis", start);
-
-                if (text[position] == ')')
-                {
-                    position++;
-                    return annotation && !custom ? null : SNode.List(start, items);
-                }
-
-                // The custom annotations are kept in a module, and in a core module of a component: (core module ...)
-                var inModule = items.Count > 0 && (items[0].IsKeyword("module") || (items.Count > 1 && items[0].IsKeyword("core") && items[1].IsKeyword("module")));
-                if (ReadNode(text, ref position, inAnnotation || annotation, keepCustom: !annotation && !inAnnotation && inModule) is { } item)
-                {
-                    items.Add(item);
-                }
-            }
-        }
-
-        if (c == ')')
-            throw new WatException("unexpected token", start);
-
-        if (inAnnotation)
-            return ReadReservedToken(text, ref position);
-
+        var start = _position;
+        var c = _text[start];
         if (c == '"')
         {
-            var bytes = ReadString(text, ref position);
-            CheckSeparated(text, position, start);
-            return SNode.Token(start, TokenKind.String, Encoding.UTF8.GetString(bytes), bytes);
+            var bytes = ReadString();
+            CheckSeparated(start);
+            return SNode.String(start, bytes);
         }
 
-        while (position < text.Length && IsIdChar(text[position]))
+        var hash = 0u;
+        while (_position < _text.Length && IsIdChar(_text[_position]))
         {
-            position++;
+            hash = (hash * 31) + _text[_position++];
         }
 
         // An id can be a string: $"name"
-        if (position < text.Length && text[position] == '"' && position == start + 1 && c == '$')
+        if (_position < _text.Length && _text[_position] == '"' && _position == start + 1 && c == '$')
         {
-            var bytes = ReadString(text, ref position);
+            var bytes = ReadString();
             if (bytes.Length == 0)
                 throw new WatException("empty identifier", start);
 
-            CheckSeparated(text, position, start);
+            CheckSeparated(start);
             return SNode.Token(start, TokenKind.Id, DecodeName(bytes, start));
         }
 
-        if (position == start)
-            throw new WatException(text[start] is < ' ' or > '~' ? "illegal character" : "unknown operator", start);
+        if (_position == start)
+            throw new WatException(c is < ' ' or > '~' ? "illegal character" : "unknown operator", start);
 
-        CheckSeparated(text, position, start);
-
-        var token = text[start..position];
+        CheckSeparated(start);
         if (c == '$')
         {
-            if (token.Length == 1)
+            if (_position == start + 1)
                 throw new WatException("empty identifier", start);
 
-            return SNode.Token(start, TokenKind.Id, token[1..]);
+            return SNode.Token(start, TokenKind.Id, GetTokenText(start + 1, hash));
         }
 
-        if (c is >= 'a' and <= 'z')
-            return SNode.Token(start, TokenKind.Keyword, token);
+        var kind = c switch
+        {
+            >= 'a' and <= 'z' => TokenKind.Keyword,
+            (>= '0' and <= '9') or '+' or '-' => TokenKind.Number,
+            _ => TokenKind.Reserved,
+        };
+        return SNode.Token(start, kind, GetTokenText(start, hash));
+    }
 
-        if (c is >= '0' and <= '9' or '+' or '-')
-            return SNode.Token(start, TokenKind.Number, token);
+    /// <summary>The text from <paramref name="start"/> to the current position: the same string for the equal tokens that follow each other closely.</summary>
+    private string GetTokenText(int start, uint hash)
+    {
+        var token = _text.AsSpan(start, _position - start);
+        ref var recent = ref _tokens[(hash ^ (hash >> 10)) & 1023];
+        if (recent is not null && token.SequenceEqual(recent.AsSpan()))
+            return recent;
 
-        return SNode.Token(start, TokenKind.Reserved, token);
+        var text = token.ToString();
+        recent = text;
+        return text;
     }
 
     private static string DecodeName(byte[] bytes, int position)
     {
         try
         {
-            return new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(bytes);
+            return StrictUtf8.GetString(bytes);
         }
         catch (DecoderFallbackException)
         {
@@ -279,29 +376,29 @@ internal static class SExpressionReader
     }
 
     /// <summary>The tokens must be separated by whitespace, a comment or a parenthesis.</summary>
-    private static void CheckSeparated(string text, int position, int start)
+    private void CheckSeparated(int start)
     {
-        if (position < text.Length && text[position] is not (' ' or '\t' or '\n' or '\r' or '(' or ')' or ';'))
+        if (_position < _text.Length && _text[_position] is not (' ' or '\t' or '\n' or '\r' or '(' or ')' or ';'))
             throw new WatException("unknown operator", start);
     }
 
     /// <summary>A token of an annotation: a sequence of id characters, strings and the characters , ; [ ] { } (https://webassembly.github.io/spec/core/text/lexical.html#tokens).</summary>
-    private static SNode ReadReservedToken(string text, ref int position)
+    private SNode ReadReservedToken()
     {
-        var start = position;
+        var start = _position;
         byte[]? singleString = null;
         var parts = 0;
-        while (position < text.Length)
+        while (_position < _text.Length)
         {
-            var c = text[position];
-            if (IsIdChar(c) || c is ',' or '[' or ']' or '{' or '}' || (c == ';' && (position + 1 >= text.Length || text[position + 1] != ';')))
+            var c = _text[_position];
+            if (IsIdChar(c) || c is ',' or '[' or ']' or '{' or '}' || (c == ';' && (_position + 1 >= _text.Length || _text[_position + 1] != ';')))
             {
-                position++;
+                _position++;
                 parts++;
             }
             else if (c == '"')
             {
-                singleString = ReadString(text, ref position);
+                singleString = ReadString();
                 parts++;
             }
             else
@@ -310,94 +407,146 @@ internal static class SExpressionReader
             }
         }
 
-        if (position == start)
-            throw new WatException(text[start] is < ' ' or > '~' ? "illegal character" : "unknown operator", start);
+        if (_position == start)
+            throw new WatException(_text[start] is < ' ' or > '~' ? "illegal character" : "unknown operator", start);
 
         // A string alone is a string token (the data of a custom annotation)
         if (parts == 1 && singleString is not null)
-            return SNode.Token(start, TokenKind.String, Encoding.UTF8.GetString(singleString), singleString);
+            return SNode.String(start, singleString);
 
-        return SNode.Token(start, TokenKind.Reserved, text[start..position]);
+        return SNode.Token(start, TokenKind.Reserved, _text.Substring(start, _position - start));
     }
 
-    public static bool IsIdChar(char c) => c is >= '0' and <= '9' or >= 'a' and <= 'z' or >= 'A' and <= 'Z' or '!' or '#' or '$' or '%' or '&' or '\'' or '*' or '+' or '-' or '.' or '/' or ':' or '<' or '=' or '>' or '?' or '@' or '\\' or '^' or '_' or '`' or '|' or '~';
+    // The characters ! # $ % & ' * + - . / 0-9 : < = > ? @ A-Z \ ^ _ ` a-z | ~, as a bit per character
+    private const ulong IdChars0 = 0xF7FF_ECFA_0000_0000;
+    private const ulong IdChars64 = 0x57FF_FFFF_D7FF_FFFF;
 
-    private static byte[] ReadString(string text, ref int position)
+    public static bool IsIdChar(char c) => c < 128 && (((c < 64 ? IdChars0 : IdChars64) >> (c & 63)) & 1) != 0;
+
+    private byte[] ReadString()
     {
-        var start = position;
-        position++;
-        var result = new List<byte>();
-        Span<byte> buffer = stackalloc byte[4];
+        var start = _position++;
+        var length = 0;
         while (true)
         {
-            if (position >= text.Length)
+            if (_position >= _text.Length)
                 throw new WatException("unclosed string", start);
 
-            var c = text[position++];
+            if (length + 4 > _string.Length)
+            {
+                CheckCancellation();
+                Array.Resize(ref _string, _string.Length * 2);
+            }
+
+            var c = _text[_position++];
             if (c == '"')
-                return [.. result];
+                return _string.AsSpan(0, length).ToArray();
 
             if (c < 0x20 || c == 0x7F)
-                throw new WatException("malformed string: control character", position - 1);
+                throw new WatException("malformed string: control character", _position - 1);
 
-            if (c != '\\')
+            if (c == '\\')
             {
-                if (char.IsHighSurrogate(c) && position < text.Length && char.IsLowSurrogate(text[position]))
-                {
-                    var length = Encoding.UTF8.GetBytes([c, text[position++]], buffer);
-                    result.AddRange(buffer[..length].ToArray());
-                }
-                else if (c < 0x80)
-                {
-                    result.Add((byte)c);
-                }
-                else
-                {
-                    var length = Encoding.UTF8.GetBytes([c], buffer);
-                    result.AddRange(buffer[..length].ToArray());
-                }
-
-                continue;
+                length = ReadEscape(start, length);
             }
-
-            if (position >= text.Length)
-                throw new WatException("unclosed string", start);
-
-            var escape = text[position++];
-            switch (escape)
+            else if (c < 0x80)
             {
-                case 't': result.Add((byte)'\t'); break;
-                case 'n': result.Add((byte)'\n'); break;
-                case 'r': result.Add((byte)'\r'); break;
-                case '"': result.Add((byte)'"'); break;
-                case '\'': result.Add((byte)'\''); break;
-                case '\\': result.Add((byte)'\\'); break;
-                case 'u':
-                {
-                    if (position >= text.Length || text[position] != '{')
-                        throw new WatException("malformed escape", position);
-
-                    var end = text.IndexOf("}", position, StringComparison.Ordinal);
-                    if (end < 0)
-                        throw new WatException("malformed escape", position);
-
-                    var digits = text[(position + 1)..end].Replace("_", "", StringComparison.Ordinal);
-                    if (digits.Length == 0 || !int.TryParse(digits, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var codePoint) || codePoint is < 0 or > 0x10FFFF or (>= 0xD800 and <= 0xDFFF))
-                        throw new WatException("malformed escape: invalid code point", position);
-
-                    var length = Encoding.UTF8.GetBytes(char.ConvertFromUtf32(codePoint), buffer);
-                    result.AddRange(buffer[..length].ToArray());
-                    position = end + 1;
-                    break;
-                }
-
-                default:
-                    if (position >= text.Length || !Uri.IsHexDigit(escape) || !Uri.IsHexDigit(text[position]))
-                        throw new WatException("malformed escape", position - 1);
-
-                    result.Add((byte)((Uri.FromHex(escape) << 4) | Uri.FromHex(text[position++])));
-                    break;
+                _string[length++] = (byte)c;
+            }
+            else if (!char.IsSurrogate(c))
+            {
+                length = AppendCodePoint(c, length);
+            }
+            else if (char.IsHighSurrogate(c) && _position < _text.Length && char.IsLowSurrogate(_text[_position]))
+            {
+                length = AppendCodePoint(char.ConvertToUtf32(c, _text[_position++]), length);
+            }
+            else
+            {
+                throw new WatException("malformed string: unpaired surrogate", _position - 1);
             }
         }
+    }
+
+    /// <summary>Reads an escape after its backslash, and returns the new length of the string.</summary>
+    private int ReadEscape(int start, int length)
+    {
+        if (_position >= _text.Length)
+            throw new WatException("unclosed string", start);
+
+        var escape = _text[_position++];
+        switch (escape)
+        {
+            case 't':
+                _string[length] = (byte)'\t';
+                return length + 1;
+
+            case 'n':
+                _string[length] = (byte)'\n';
+                return length + 1;
+
+            case 'r':
+                _string[length] = (byte)'\r';
+                return length + 1;
+
+            case '"' or '\'' or '\\':
+                _string[length] = (byte)escape;
+                return length + 1;
+
+            case 'u':
+            {
+                if (_position >= _text.Length || _text[_position] != '{')
+                    throw new WatException("malformed escape", _position);
+
+                var digits = _text.AsSpan(_position + 1);
+                var end = digits.IndexOf('}');
+                if (end < 0)
+                    throw new WatException("malformed escape", _position);
+
+                if (!WatNumbers.TryParseHexDigits(digits[..end], 0x10FFFF, out var codePoint) || codePoint is >= 0xD800 and <= 0xDFFF)
+                    throw new WatException("malformed escape: invalid code point", _position);
+
+                _position += end + 2;
+                return AppendCodePoint((int)codePoint, length);
+            }
+
+            default:
+                if (_position >= _text.Length || !Uri.IsHexDigit(escape) || !Uri.IsHexDigit(_text[_position]))
+                    throw new WatException("malformed escape", _position - 1);
+
+                _string[length] = (byte)((Uri.FromHex(escape) << 4) | Uri.FromHex(_text[_position++]));
+                return length + 1;
+        }
+    }
+
+    private int AppendCodePoint(int codePoint, int length)
+    {
+        if (codePoint < 0x80)
+        {
+            _string[length++] = (byte)codePoint;
+            return length;
+        }
+
+        if (codePoint < 0x800)
+        {
+            _string[length++] = (byte)(0xC0 | (codePoint >> 6));
+        }
+        else
+        {
+            if (codePoint < 0x10000)
+            {
+                _string[length++] = (byte)(0xE0 | (codePoint >> 12));
+            }
+            else
+            {
+                _string[length++] = (byte)(0xF0 | (codePoint >> 18));
+                _string[length++] = (byte)(0x80 | ((codePoint >> 12) & 0x3F));
+            }
+
+            _string[length++] = (byte)(0x80 | ((codePoint >> 6) & 0x3F));
+        }
+
+        _string[length++] = (byte)(0x80 | (codePoint & 0x3F));
+        return length;
     }
 }

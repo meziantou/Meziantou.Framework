@@ -21,7 +21,12 @@ public sealed partial class PdfPage
     /// </remarks>
     public int FlattenAnnotations(PdfAnnotationFlattenOptions? options = null)
     {
-        options ??= PdfAnnotationFlattenOptions.Default;
+        using var batch = new AnnotationRemovalBatch(Document);
+        return FlattenAnnotations(options ?? PdfAnnotationFlattenOptions.Default, batch);
+    }
+
+    internal int FlattenAnnotations(PdfAnnotationFlattenOptions options, AnnotationRemovalBatch batch)
+    {
         var selected = new List<PdfAnnotation>();
         foreach (var annotation in Annotations)
         {
@@ -57,7 +62,7 @@ public sealed partial class PdfPage
         }
 
         builder?.Complete();
-        AnnotationRemover.Remove(this, selected.Select(annotation => ((PdfObject?)annotation.Reference ?? annotation.Dictionary, annotation.Dictionary)));
+        batch.Remove(this, selected.Select(annotation => ((PdfObject?)annotation.Reference ?? annotation.Dictionary, annotation.Dictionary)));
         return selected.Count;
     }
 

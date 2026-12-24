@@ -39,6 +39,9 @@ internal sealed partial class PdfFileWriter : IDisposable
     private SecurityHandler? _security;
     private byte[]? _firstId;
 
+    // The pages removed from the document that something still refers to: they are written as the null object
+    private HashSet<IndirectObjectEntry>? _removedPages;
+
     // The position the offsets of an incremental update count from: the header of the file, when bytes come before it
     // and the offsets of the file count from it
     private long _offsetOrigin;
@@ -76,6 +79,7 @@ internal sealed partial class PdfFileWriter : IDisposable
 
     private void WriteFull()
     {
+        _removedPages = _document.LoadedPages?.GetRemovedPages();
         if (_options.Linearize)
         {
             WriteLinearized();
@@ -105,7 +109,7 @@ internal sealed partial class PdfFileWriter : IDisposable
                     continue;
 
                 var target = objects.Load(entry);
-                if (!IsNullObject(target))
+                if (!IsNullObject(entry, target))
                 {
                     numbers.Add(entry, numbers.Count + 1);
                     ordered.Add((entry, target));
@@ -747,6 +751,28 @@ internal sealed partial class PdfFileWriter : IDisposable
     }
 
     /// <summary>
+    /// Gets a value indicating whether a full save writes an object as the null object: it is the null object, or a page
+    /// removed from the document, or a chain of references that ends with one of them. A removed page that something
+    /// still refers to would otherwise be written with its content.
+    /// </summary>
+    private bool IsNullObject(IndirectObjectEntry entry, PdfObject value)
+    {
+        if (_removedPages is not null)
+        {
+            var current = entry;
+            for (var i = 0; i < PdfReference.MaxReferenceChain && current is not null; i++)
+            {
+                if (_removedPages.Contains(current))
+                    return true;
+
+                current = _document.Objects.Load(current) is PdfReference next && ReferenceEquals(next.Owner, _document.Objects) ? _document.Objects.GetEntry(next) : null;
+            }
+        }
+
+        return IsNullObject(value);
+    }
+
+    /// <summary>
     /// Gets a value indicating whether a value is the null object: <c>null</c>, or a chain of references that ends with
     /// <c>null</c> or with an object that does not exist (7.3.10). An indirect object whose value is a reference to the
     /// null object is not written, and the references to it are written as <c>null</c>, as they will be read.
@@ -769,7 +795,7 @@ internal sealed partial class PdfFileWriter : IDisposable
     }
 
     /// <summary>Gets the entries of the trailer the writer does not compute: the private ones, and the standard ones it has no rule for.</summary>
-    private static List<KeyValuePair<PdfName, PdfObject>> GetOtherTrailerEntries(PdfDictionary trailer)
+    private List<KeyValuePair<PdfName, PdfObject>> GetOtherTrailerEntries(PdfDictionary trailer)
     {
         var result = new List<KeyValuePair<PdfName, PdfObject>>();
         foreach (var entry in trailer)
@@ -779,7 +805,7 @@ internal sealed partial class PdfFileWriter : IDisposable
                 continue;
 
             // A null value would be written as null, which a reader leaves out of the dictionary (7.3.7)
-            if (IsNullObject(entry.Value))
+            if (IsNullObject(entry.Value) || (_removedPages is not null && entry.Value is PdfReference reference && GetTargetEntry(_document.Objects, reference) is { } target && _removedPages.Contains(target)))
                 continue;
 
             result.Add(entry);

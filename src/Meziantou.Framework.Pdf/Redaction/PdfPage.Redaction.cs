@@ -137,7 +137,7 @@ public sealed partial class PdfPage
             _saveStream = null;
         }
 
-        RemoveAnnotations(annotations);
+        batch.Annotations.Remove(this, annotations);
         result.RemovedAnnotationCount = annotations.Count;
         Document.HasRedactions = true;
         return result;
@@ -198,10 +198,4 @@ public sealed partial class PdfPage
 
         return result;
     }
-
-    /// <summary>
-    /// Removes annotations from the page, the widgets from their fields, and the references that would keep them in a
-    /// saved file: the structure elements that point to them, the replies and pop-ups of the other annotations.
-    /// </summary>
-    private void RemoveAnnotations(List<(PdfObject Item, PdfDictionary Dictionary)> annotations) => AnnotationRemover.Remove(this, annotations);
 }

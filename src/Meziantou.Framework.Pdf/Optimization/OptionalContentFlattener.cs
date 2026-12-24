@@ -63,8 +63,10 @@ internal sealed class OptionalContentFlattener
 
     /// <summary>Flattens a page: its content, its forms, its patterns and its annotations, with their appearances.</summary>
     /// <returns><see langword="true"/> when the page changed.</returns>
-    public bool FlattenPage(PdfPage page)
+    public bool FlattenPage(PdfPage page, AnnotationRemovalBatch removals)
     {
+        // Another change can have removed annotations of the page
+        removals.CompletePage();
         var changed = false;
         var resources = page.Resources;
         if (TryRewrite(page.GetContentData(), resources, out var content))
@@ -87,7 +89,7 @@ internal sealed class OptionalContentFlattener
 
             if (IsHidden(group))
             {
-                page.Annotations.Remove(annotation);
+                removals.Remove(page, annotation);
             }
             else
             {

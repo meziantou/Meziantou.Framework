@@ -388,6 +388,250 @@ public sealed class PdfPageTests
         }
     }
 
+    [Theory]
+    [InlineData("/Threads [<< /F 11 0 R >>]", "", "")]
+    [InlineData("/AA << /WC << /S /GoTo /D [4 0 R /Fit] >> >>", "", "")]
+    [InlineData("/OpenAction << /S /URI /URI (u) /Next << /S /GoTo /D [4 0 R /Fit] >> >>", "", "")]
+    [InlineData("/AcroForm << /Fields [<< /FT /Tx /T (f) /AA << /C << /S /GoTo /D [4 0 R /Fit] >> >> >>] >>", "", "")]
+    [InlineData("", "/AA << /O << /S /GoTo /D [4 0 R /Fit] >> >>", "")]
+    [InlineData("", "/B [10 0 R]", "")]
+    [InlineData("", "", "/A << /S /URI /URI (u) /Next << /S /GoTo /D [4 0 R /Fit] >> >>")]
+    [InlineData("", "", "/AA << /E << /S /GoTo /D [4 0 R /Fit] >> >>")]
+    [InlineData("", "", "/Private 9 0 R")]
+    [InlineData("/PieceInfo << /App << /Private 8 0 R >> >>", "", "")]
+    public void AFullSaveDoesNotWriteAPageThatTheRemainingObjectsReferTo(string catalog, string page, string annotation)
+    {
+        // The objects 8 and 9 are references to the page removed: a chain
+        var original = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R " + catalog + " >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [5 0 R] " + page + " >>")
+            .Add(4, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 6 0 R /B [11 0 R] >>")
+            .Add(5, "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] " + annotation + " >>")
+            .Add(6, HandWrittenPdf.Stream("% The content of the removed page"))
+            .Add(8, "9 0 R")
+            .Add(9, "4 0 R")
+            .Add(10, "<< /Type /Bead /P 3 0 R /R [0 0 50 50] /N 11 0 R /V 11 0 R >>")
+            .Add(11, "<< /Type /Bead /P 4 0 R /R [0 0 50 50] /N 10 0 R /V 10 0 R >>")
+            .ToArray();
+        foreach (var linearize in new[] { false, true })
+        {
+            var document = PdfDocument.Open(original);
+            document.Pages.RemoveAt(1);
+            var saved = document.ToByteArray(new PdfSaveOptions { CompressStreams = false, Linearize = linearize });
+
+            Assert.DoesNotContain("The content of the removed page", Encoding.Latin1.GetString(saved), StringComparison.Ordinal);
+            var read = PdfDocument.Open(saved);
+            Assert.Single(read.Pages);
+            Assert.Empty(read.Diagnostics);
+        }
+    }
+
+    [Fact]
+    public void RemovingAPageRemovesItsBeadsFromTheArticleThreads()
+    {
+        var document = PdfDocument.Open(new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /Threads [10 0 R 20 0 R] >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /B [11 0 R 21 0 R] >>")
+            .Add(4, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /B [12 0 R] >>")
+            .Add(5, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /B [13 0 R] >>")
+            .Add(10, "<< /Type /Thread /F 11 0 R /I << /Title (Article) >> >>")
+            .Add(11, "<< /Type /Bead /T 10 0 R /P 3 0 R /R [0 0 50 50] /N 12 0 R /V 13 0 R >>")
+            .Add(12, "<< /Type /Bead /P 4 0 R /R [0 0 50 50] /N 13 0 R /V 11 0 R >>")
+            .Add(13, "<< /Type /Bead /P 5 0 R /R [0 0 50 50] /N 11 0 R /V 12 0 R >>")
+            .Add(20, "<< /Type /Thread /F 21 0 R >>")
+            .Add(21, "<< /Type /Bead /T 20 0 R /P 3 0 R /R [0 0 50 50] /N 21 0 R /V 21 0 R >>")
+            .ToArray());
+        document.Pages.RemoveAt(0);
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        var threads = read.Catalog.Get<PdfArray>(PdfName.Create("Threads"))!;
+        var thread = Assert.IsType<PdfDictionary>(threads.GetResolved(0));
+        Assert.HasCount(1, threads);
+        var first = thread.Get<PdfDictionary>(PdfNames.F)!;
+        var second = first.Get<PdfDictionary>(PdfNames.N)!;
+        Assert.Same(read.Pages[0].Dictionary, first.Get<PdfDictionary>(PdfNames.P));
+        Assert.Same(read.Pages[1].Dictionary, second.Get<PdfDictionary>(PdfNames.P));
+        Assert.Same(thread, first.Get<PdfDictionary>(PdfName.Create("T")));
+        Assert.Same(first, second.Get<PdfDictionary>(PdfNames.N));
+        Assert.Same(second, first.Get<PdfDictionary>(PdfName.Create("V")));
+        Assert.Same(first, second.Get<PdfDictionary>(PdfName.Create("V")));
+
+        document.Pages.RemoveRange(0, 2);
+        Assert.False(PdfDocument.Open(document.ToByteArray()).Catalog.ContainsKey(PdfName.Create("Threads")));
+    }
+
+    [Theory]
+    [InlineData("[3 0 R 3 0 R 4 0 R]", "[]", 3)]
+    [InlineData("[3 0 R 5 0 R 4 0 R]", "[3 0 R 6 0 R 3 0 R]", 5)]
+    [InlineData("[7 0 R 4 0 R]", "[]", 2)]
+    [InlineData("[7 0 R 3 0 R 4 0 R]", "[]", 3)]
+    public void APageSeveralTimesInThePageTreeIsRemoved(string kids, string otherKids, int count)
+    {
+        // The object 7 is a reference to the page removed, which the catalog refers to
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /Private [3 0 R 7 0 R] >>")
+            .Add(2, $"<< /Type /Pages /Kids {kids} /Count {count} /MediaBox [0 0 100 100] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Private (Removed) >>")
+            .Add(4, "<< /Type /Page /Parent 2 0 R >>")
+            .Add(5, $"<< /Type /Pages /Parent 2 0 R /Kids {otherKids} /Count 3 >>")
+            .Add(6, "<< /Type /Page /Parent 5 0 R >>")
+            .Add(7, "3 0 R")
+            .ToArray();
+        foreach (var together in new[] { false, true })
+        {
+            var document = PdfDocument.Open(file);
+            var pageCount = document.Pages.Count;
+            if (together)
+            {
+                Assert.Equal(1, document.Pages.RemoveAll(page => page.Dictionary.ContainsKey(PdfName.Create("Private"))));
+            }
+            else
+            {
+                document.Pages.RemoveAt(0);
+            }
+
+            var saved = document.ToByteArray(new PdfSaveOptions { UseObjectStreams = false });
+            Assert.DoesNotContain("(Removed)", Encoding.Latin1.GetString(saved), StringComparison.Ordinal);
+            var read = PdfDocument.Open(saved);
+            Assert.Equal(pageCount - 1, read.Pages.Count);
+            Assert.Equal(pageCount - 1, read.Catalog.Get<PdfDictionary>(PdfNames.Pages)!.GetInteger(PdfNames.Count));
+            Assert.Empty(read.Diagnostics);
+        }
+    }
+
+    [Fact]
+    public void APagePutBackInThePageTreeIsWritten()
+    {
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A5);
+        var page = document.Pages.Add(PdfSize.A4);
+        document.Pages.RemoveAt(1);
+        document.Catalog.Get<PdfDictionary>(PdfNames.Pages)!.Get<PdfArray>(PdfNames.Kids)!.Add(page.Reference);
+
+        Assert.HasCount(2, PdfDocument.Open(document.ToByteArray()).Pages);
+    }
+
+    /// <summary>Creates a tagged file: each page has a bookmark, a link, and elements nested in a chain under its own element.</summary>
+    private static byte[] CreateTaggedPages(int pageCount, int elementsPerPage)
+    {
+        const int First = 10;
+        var stride = elementsPerPage + 3;
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /Outlines 3 0 R /StructTreeRoot 4 0 R >>")
+            .Add(2, string.Create(CultureInfo.InvariantCulture, $"<< /Type /Pages /Count {pageCount} /Kids [{string.Join(' ', Enumerable.Range(0, pageCount).Select(i => $"{First + (i * stride)} 0 R"))}] >>"))
+            .Add(3, string.Create(CultureInfo.InvariantCulture, $"<< /Type /Outlines /First {First + 1} 0 R /Last {First + ((pageCount - 1) * stride) + 1} 0 R >>"))
+            .Add(4, string.Create(CultureInfo.InvariantCulture, $"<< /Type /StructTreeRoot /K [{string.Join(' ', Enumerable.Range(0, pageCount).Select(i => $"{First + (i * stride) + 3} 0 R"))}] >>"));
+        for (var i = 0; i < pageCount; i++)
+        {
+            var page = First + (i * stride);
+            var next = i + 1 < pageCount ? string.Create(CultureInfo.InvariantCulture, $"/Next {page + stride + 1} 0 R") : "";
+            file.Add(page, string.Create(CultureInfo.InvariantCulture, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 {100 + i}] /Annots [{page + 2} 0 R] >>"));
+            file.Add(page + 1, string.Create(CultureInfo.InvariantCulture, $"<< /Title (Page) /Parent 3 0 R /Dest [{page} 0 R /Fit] {next} >>"));
+            file.Add(page + 2, string.Create(CultureInfo.InvariantCulture, $"<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /Dest [{First} 0 R /Fit] >>"));
+            for (var j = 0; j < elementsPerPage; j++)
+            {
+                var element = page + 3 + j;
+                var kid = j + 1 < elementsPerPage ? string.Create(CultureInfo.InvariantCulture, $"{element + 1} 0 R") : "0";
+                file.Add(element, string.Create(CultureInfo.InvariantCulture, $"<< /Type /StructElem /S /P /P {(j == 0 ? 4 : element - 1)} 0 R /Pg {page} 0 R /K {kid} >>"));
+            }
+        }
+
+        return file.ToArray();
+    }
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(70)]
+    [InlineData(1000)]
+    public void RemovingAPageRemovesItsContentFromTheDeepStructureElements(int depth)
+    {
+        var document = PdfDocument.Open(CreateTaggedPages(pageCount: 2, elementsPerPage: depth));
+        document.Pages.RemoveAt(1);
+
+        // The save writes the references left as null: the elements must not have them anymore
+        var kid = document.Catalog.Get<PdfDictionary>(PdfNames.StructTreeRoot)!.Get<PdfArray>(PdfNames.K)!.GetResolved(1) as PdfDictionary;
+        var count = 0;
+        for (; kid is not null; kid = kid.Get<PdfDictionary>(PdfNames.K))
+        {
+            Assert.False(kid.ContainsKey(PdfName.Create("Pg")));
+            count++;
+        }
+
+        Assert.Equal(depth, count);
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.Single(read.Objects.GetReferences(), reference => reference.Resolve() is PdfDictionary dictionary && dictionary.IsType(PdfNames.Page));
+    }
+
+    [Fact]
+    public void RemovingPagesTogetherGivesTheResultOfRemovingThemOneByOne()
+    {
+        var file = CreateTaggedPages(pageCount: 12, elementsPerPage: 3);
+        var expected = PdfDocument.Open(file);
+        foreach (var index in new[] { 11, 7, 6, 5, 2, 0 })
+        {
+            expected.Pages.RemoveAt(index);
+        }
+
+        var all = PdfDocument.Open(file);
+        var heights = new HashSet<double> { 100, 102, 105, 106, 107, 111 };
+        #region PdfPageCollection_RemoveAll
+        // Read the structures of the document once, whatever the number of pages
+        var removedCount = all.Pages.RemoveAll(page => heights.Contains(page.MediaBox.Height));
+        #endregion
+
+        var ranges = PdfDocument.Open(file);
+        ranges.Pages.RemoveRange(11, 1);
+        ranges.Pages.RemoveRange(5, 3);
+        ranges.Pages.RemoveRange(2, 1);
+        ranges.Pages.RemoveRange(4, 0);
+        ranges.Pages.RemoveRange(0, 1);
+
+        Assert.Equal(6, removedCount);
+        Assert.Equal([101, 103, 104, 108, 109, 110], all.Pages.Select(page => page.MediaBox.Height));
+        Assert.Equal([0, 1, 2, 3, 4, 5], all.Pages.Select(all.Pages.IndexOf));
+        var options = new PdfSaveOptions { CompressStreams = false };
+        Assert.Equal(expected.ToByteArray(options), all.ToByteArray(options));
+        Assert.Equal(expected.ToByteArray(options), ranges.ToByteArray(options));
+        Assert.Equal(0, all.Pages.RemoveAll(_ => false));
+        Assert.Throws<ArgumentOutOfRangeException>(() => all.Pages.RemoveRange(-1, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => all.Pages.RemoveRange(0, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => all.Pages.RemoveRange(5, 2));
+        Assert.Throws<ArgumentOutOfRangeException>(() => all.Pages.RemoveRange(7, 0));
+        Assert.HasCount(6, all.Pages);
+    }
+
+    [Fact]
+    public void RemovingManyTaggedPagesAllocatesInProportionToTheDocument()
+    {
+        Assert.InRange(Measure(400, removeAll: true) / Measure(100, removeAll: true), 0, 7);
+
+        // One by one too: the memory of the walks is reused
+        Assert.InRange(Measure(400, removeAll: false) / Measure(100, removeAll: false), 0, 7);
+
+        static double Measure(int pageCount, bool removeAll)
+        {
+            var document = PdfDocument.Open(CreateTaggedPages(pageCount, elementsPerPage: 20));
+            Assert.HasCount(pageCount, document.Pages);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            if (removeAll)
+            {
+                document.Pages.RemoveAll(page => page.MediaBox.Height > 100);
+            }
+            else
+            {
+                while (document.Pages.Count > 1)
+                {
+                    document.Pages.RemoveAt(document.Pages.Count - 1);
+                }
+            }
+
+            Assert.Single(document.Pages);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
     [Fact]
     public void RemovingAPageRemovesItsContentFromTheStructureTree()
     {

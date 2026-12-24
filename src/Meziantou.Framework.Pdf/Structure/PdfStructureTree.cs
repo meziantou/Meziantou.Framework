@@ -148,7 +148,7 @@ public sealed class PdfStructureTree
         if (parent is null)
         {
             dictionary[PdfNames.P] = _document.Catalog[StructTreeRootName];
-            if (root[PdfNames.K] is not PdfArray kids)
+            if (root.GetResolved(PdfNames.K) is not PdfArray kids)
             {
                 kids = [];
                 if (root[PdfNames.K] is { } existing)
@@ -172,10 +172,11 @@ public sealed class PdfStructureTree
 
     internal IEnumerable<PdfStructureElement> GetChildren(PdfDictionary parent)
     {
-        IEnumerable<PdfObject> kids = parent[PdfNames.K] switch
+        // The kids can be an array held by a reference
+        IEnumerable<PdfObject> kids = parent.GetResolved(PdfNames.K) switch
         {
             PdfArray array => array,
-            { } kid => [kid],
+            not null => [parent[PdfNames.K]!],
             _ => [],
         };
         foreach (var kid in kids)
@@ -281,89 +282,102 @@ public sealed class PdfStructureTree
     }
 
     /// <summary>
-    /// Removes the content of a page removed from the document (14.7.5): its entries in the parent tree (the marked
-    /// content of the page and its annotations), and the marked-content and object references of the elements whose page
-    /// (<c>/Pg</c> of the reference or of its element) is the page. The elements stay.
+    /// Removes the content of pages removed from the document (14.7.5): their entries in the parent tree (the marked
+    /// content of the pages and their annotations), and the marked-content and object references of the elements whose
+    /// page (<c>/Pg</c> of the reference or of its element) is one of the pages. The elements stay.
     /// </summary>
-    internal void RemovePage(PdfPage page)
+    /// <param name="pages">The pages.</param>
+    /// <param name="dictionaries">The dictionaries of the pages.</param>
+    /// <param name="walk">The walk to use.</param>
+    internal void RemovePages(List<PdfPage> pages, HashSet<PdfDictionary> dictionaries, StructureWalk walk)
     {
         if (_root is null)
             return;
 
         _modified = true;
-        if (page.Dictionary.GetResolved(StructParentsName) is PdfInteger key)
+        foreach (var page in pages)
         {
-            _parentTree.Remove((int)key.Value);
+            RemoveParentTreeEntries(page);
         }
 
-        if (page.Dictionary.Get<PdfArray>(PdfNames.Annots) is { } annotations)
+        // Every element, however deep: an element skipped would keep its content
+        walk.Start(_root);
+        while (walk.TryPop(out var element))
         {
-            for (var i = 0; i < annotations.Count; i++)
-            {
-                if (annotations.GetResolved(i) is PdfDictionary annotation && annotation.GetResolved(StructParentName) is PdfInteger annotationKey)
-                {
-                    _parentTree.Remove((int)annotationKey.Value);
-                }
-            }
-        }
-
-        var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
-        void Visit(PdfDictionary element, int depth)
-        {
-            if (depth > 64 || !visited.Add(element))
-                return;
-
-            var elementPage = element[PgName] as PdfReference;
-            bool IsOnPage(PdfObject kid)
-            {
-                return PdfReference.ResolveIfReference(kid) switch
-                {
-                    PdfInteger => page.Reference.Equals(elementPage),
-                    PdfDictionary dictionary when dictionary.IsType(McrName) || dictionary.IsType(ObjrName) || dictionary.ContainsKey(McidName) => page.Reference.Equals(dictionary[PgName] as PdfReference ?? elementPage),
-                    _ => false,
-                };
-            }
-
-            // The marked content of a form painted on the page has its own entry in the parent tree
-            void RemoveForm(PdfObject kid)
-            {
-                if (PdfReference.ResolveIfReference(kid) is PdfDictionary dictionary && dictionary.GetResolved(StmName) is PdfStream form && form.Dictionary.GetResolved(StructParentsName) is PdfInteger formKey)
-                {
-                    _parentTree.Remove((int)formKey.Value);
-                }
-            }
-
-            switch (element[PdfNames.K])
+            var isElementRemoved = PdfPageReferenceRemover.IsPage(element[PgName], dictionaries);
+            switch (element.GetResolved(PdfNames.K))
             {
                 case PdfArray kids:
                     for (var i = kids.Count - 1; i >= 0; i--)
                     {
-                        if (IsOnPage(kids[i]))
+                        if (RemoveOrPush(PdfReference.ResolveIfReference(kids[i]), isElementRemoved))
                         {
-                            RemoveForm(kids[i]);
                             kids.RemoveAt(i);
                         }
                     }
 
                     break;
-                case { } kid when IsOnPage(kid):
-                    RemoveForm(kid);
+                case { } kid when RemoveOrPush(kid, isElementRemoved):
                     element.Remove(PdfNames.K);
                     break;
             }
 
-            if (page.Reference.Equals(elementPage))
+            if (isElementRemoved)
             {
                 element.Remove(PgName);
             }
-
-            foreach (var child in GetChildren(element))
-            {
-                Visit(child.Dictionary, depth + 1);
-            }
         }
 
-        Visit(_root, depth: 0);
+        walk.Clear();
+
+        // Gets whether a kid is content of the pages; a kid that is an element is visited
+        bool RemoveOrPush(PdfObject kid, bool isElementRemoved)
+        {
+            switch (kid)
+            {
+                case PdfInteger:
+                    return isElementRemoved;
+
+                case PdfDictionary content when content.IsType(McrName) || content.IsType(ObjrName) || content.ContainsKey(McidName):
+                    if (content[PgName] is PdfReference page ? !PdfPageReferenceRemover.IsPage(page, dictionaries) : !isElementRemoved)
+                        return false;
+
+                    // The marked content of a form painted on the page has its own entry in the parent tree
+                    if (content.GetResolved(StmName) is PdfStream form && form.Dictionary.GetResolved(StructParentsName) is PdfInteger formKey)
+                    {
+                        _parentTree.Remove((int)formKey.Value);
+                    }
+
+                    return true;
+
+                case PdfDictionary element:
+                    walk.Push(element);
+                    return false;
+
+                default:
+                    return false;
+            }
+        }
+    }
+
+    /// <summary>Removes the marked content and the annotations of a page from the parent tree.</summary>
+    private void RemoveParentTreeEntries(PdfPage page)
+    {
+        if (page.Dictionary.GetResolved(StructParentsName) is PdfInteger key)
+        {
+            _parentTree.Remove((int)key.Value);
+        }
+
+        if (page.Dictionary.Get<PdfArray>(PdfNames.Annots) is not { } annotations)
+            return;
+
+        for (var i = 0; i < annotations.Count; i++)
+        {
+            if (annotations.GetResolved(i) is PdfDictionary annotation && annotation.GetResolved(StructParentName) is PdfInteger annotationKey)
+            {
+                _parentTree.Remove((int)annotationKey.Value);
+            }
+        }
     }
 
     /// <summary>
@@ -393,27 +407,19 @@ public sealed class PdfStructureTree
             namespaces.Add(reference);
         }
 
-        var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
-        void Visit(PdfDictionary parent, int depth)
+        // Every element, however deep
+        var walk = new StructureWalk();
+        walk.Start(_root);
+        while (walk.TryPop(out var parent))
         {
-            if (depth > 64)
-                return;
-
             foreach (var element in GetChildren(parent))
             {
-                if (!visited.Add(element.Dictionary))
-                    continue;
-
-                if (!element.Dictionary.ContainsKey(NSName) && IsPdf2Type(element.Type))
+                if (walk.Push(element.Dictionary) && !element.Dictionary.ContainsKey(NSName) && IsPdf2Type(element.Type))
                 {
                     element.Dictionary[NSName] = reference;
                 }
-
-                Visit(element.Dictionary, depth + 1);
             }
         }
-
-        Visit(_root, depth: 0);
     }
 
     /// <summary>Gets a value indicating whether a type is a standard type of PDF 2.0: the types of the table, and the headings <c>H1</c>, <c>H2</c>... (14.8.4.3.2).</summary>

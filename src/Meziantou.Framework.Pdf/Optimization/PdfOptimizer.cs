@@ -111,7 +111,7 @@ public static class PdfOptimizer
 
         if (options.RemoveFormFields && catalog.ContainsKey(AcroFormName))
         {
-            actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveFormFields, "Remove the interactive form and the widgets of its fields", () => RemoveFormFields(document)));
+            actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveFormFields, "Remove the interactive form and the widgets of its fields", removals => RemoveFormFields(document, removals)));
         }
 
         if (options.RemoveBookmarks && catalog.ContainsKey(OutlinesName))
@@ -132,7 +132,7 @@ public static class PdfOptimizer
         {
             var flattener = new OptionalContentFlattener(document);
             var pageActions = new List<PdfOptimizationAction>();
-            ForEachPage(document, (page, index) => pageActions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.FlattenOptionalContent, $"Flatten the optional content of the page {index + 1}", () => flattener.FlattenPage(page), index)));
+            ForEachPage(document, (page, index) => pageActions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.FlattenOptionalContent, $"Flatten the optional content of the page {index + 1}", removals => flattener.FlattenPage(page, removals), index)));
             actions.AddRange(pageActions);
             actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveOptionalContentProperties, "Remove the optional content properties (layers) of the document, when the optional content of every page was flattened", () =>
             {
@@ -184,9 +184,10 @@ public static class PdfOptimizer
             throw new InvalidOperationException("The document is signed, and the plan changes it: the signatures would no longer be valid. Set AllowSignatureInvalidation to apply it anyway.");
 
         var applied = new List<PdfOptimizationAction>();
+        using var removals = new AnnotationRemovalBatch(plan.Document);
         foreach (var action in plan.Actions)
         {
-            if (action.IsEnabled && action.Apply())
+            if (action.IsEnabled && action.Apply(removals))
             {
                 applied.Add(action);
             }
@@ -628,12 +629,12 @@ public static class PdfOptimizer
                     continue;
 
                 var text = annotation.Subtype == "Popup" ? "pop-up" : $"{description} ({annotation.Subtype})";
-                actions.Add(new PdfOptimizationAction(kind, $"Remove a {text} annotation of the page {index + 1}", () => page.Annotations.Remove(annotation), index, annotation.Reference?.ObjectNumber));
+                actions.Add(new PdfOptimizationAction(kind, $"Remove a {text} annotation of the page {index + 1}", removals => removals.Remove(page, annotation), index, annotation.Reference?.ObjectNumber));
             }
         });
     }
 
-    private static bool RemoveFormFields(PdfDocument document)
+    private static bool RemoveFormFields(PdfDocument document, AnnotationRemovalBatch removals)
     {
         if (!document.Catalog.Remove(AcroFormName))
             return false;
@@ -642,7 +643,7 @@ public static class PdfOptimizer
         {
             foreach (var annotation in page.Annotations.Where(annotation => annotation.Subtype == "Widget").ToList())
             {
-                page.Annotations.Remove(annotation);
+                removals.Remove(page, annotation);
             }
         }
 

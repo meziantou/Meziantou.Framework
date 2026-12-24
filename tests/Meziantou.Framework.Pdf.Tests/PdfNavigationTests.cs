@@ -689,6 +689,135 @@ public sealed class PdfNavigationTests
         Assert.False(square.UpdateAppearance());
     }
 
+    /// <summary>Creates a tagged document: each page has a note with its pop-up and a reply, a link, and elements, one of which refers to the note.</summary>
+    private static byte[] CreateTaggedAnnotations(int pageCount, int elementsPerPage)
+    {
+        var document = new PdfDocument();
+        var parent = document.StructureTree.AddElement("Document");
+        for (var i = 0; i < pageCount; i++)
+        {
+            var page = document.Pages.Add(new PdfSize(200, 200));
+            var note = page.Annotations.AddNote(new PdfPoint(10, 10), "note");
+            page.Annotations.AddPopup(note, new PdfRectangle(50, 50, 150, 100));
+            page.Annotations.AddReply(note, "reply");
+            var link = page.Annotations.AddLink(new PdfRectangle(100, 100, 110, 110), new Uri("https://example.com"));
+            for (var j = 0; j < elementsPerPage; j++)
+            {
+                parent.AddElement("P");
+            }
+
+            var element = parent.AddElement("Annot");
+            element.AddAnnotation(note);
+            element.AddAnnotation(link);
+        }
+
+        return document.ToByteArray();
+    }
+
+    private static List<string> GetRemainingAnnotations(PdfDocument document)
+    {
+        var read = PdfDocument.Open(document.ToByteArray());
+        var result = read.Pages.Select(page => string.Join(' ', page.Annotations.Select(annotation => annotation.Subtype + (annotation.Dictionary.ContainsKey(PdfName.Create("IRT")) ? " (reply)" : "")))).ToList();
+        result.AddRange(read.StructureTree.Elements[0].Children.Where(element => element.Type == "Annot").Select(element => "OBJR " + element.Dictionary.Get<PdfArray>(PdfNames.K)!.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        return result;
+    }
+
+    [Fact]
+    public void TheAnnotationsRemovedTogetherLeaveNoReference()
+    {
+        var file = CreateTaggedAnnotations(pageCount: 3, elementsPerPage: 1);
+
+        // The pop-up leaves with its note, whose action comes first: its own action has nothing left to remove
+        var document = PdfDocument.Open(file);
+        var plan = PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { RemoveComments = true });
+        Assert.HasCount(9, plan.Actions);
+        plan.Actions[^1].IsEnabled = false;
+        var applied = PdfOptimizer.Apply(plan);
+        Assert.Equal(["Text", "Text", "Text", "Text", "Text"], applied.Select(action => action.Description.Split('(', ')')[1]));
+        Assert.Equal(["Link", "Link", "Text Link", "OBJR 1", "OBJR 1", "OBJR 1"], GetRemainingAnnotations(document));
+
+        // The same as one by one
+        document = PdfDocument.Open(file);
+        foreach (var page in document.Pages)
+        {
+            var annotations = page.Annotations.ToList();
+            Assert.True(page.Annotations.Remove(annotations[0]));
+            Assert.False(page.Annotations.Remove(annotations[1]));
+            if (page != document.Pages[2])
+            {
+                Assert.True(page.Annotations.Remove(annotations[2]));
+            }
+        }
+
+        Assert.Equal(["Link", "Link", "Text Link", "OBJR 1", "OBJR 1", "OBJR 1"], GetRemainingAnnotations(document));
+
+        document = PdfDocument.Open(file);
+        Assert.Equal(6, document.FlattenAnnotations());
+        Assert.Equal(["Link", "Link", "Link", "OBJR 1", "OBJR 1", "OBJR 1"], GetRemainingAnnotations(document));
+
+        document = PdfDocument.Open(file);
+        document.Pages[0].Annotations.AddRedaction([new PdfRectangle(100, 100, 120, 120)]);
+        document.Pages[2].Annotations.AddRedaction([new PdfRectangle(100, 100, 120, 120)]);
+        Assert.Equal(2, document.ApplyRedactions());
+        Assert.Equal(["Text Popup Text (reply)", "Text Popup Text (reply) Link", "Text Popup Text (reply)", "OBJR 1", "OBJR 2", "OBJR 1"], GetRemainingAnnotations(document));
+    }
+
+    [Theory]
+    [InlineData("comments")]
+    [InlineData("flatten")]
+    [InlineData("redact")]
+    [InlineData("page")]
+    public void RemovingAnnotationsAllocatesInProportionToTheDocument(string operation)
+    {
+        Assert.InRange(Measure(400) / Measure(100), 0, 7);
+
+        double Measure(int count)
+        {
+            PdfDocument document;
+            if (operation == "page")
+            {
+                // The annotations of one page
+                var source = new PdfDocument();
+                var page = source.Pages.Add(new PdfSize(200, 200));
+                for (var i = 0; i < count * 5; i++)
+                {
+                    page.Annotations.AddNote(new PdfPoint(10, 10), "note");
+                }
+
+                document = PdfDocument.Open(source.ToByteArray());
+            }
+            else
+            {
+                document = PdfDocument.Open(CreateTaggedAnnotations(count, elementsPerPage: 40));
+            }
+
+            if (operation == "redact")
+            {
+                foreach (var page in document.Pages)
+                {
+                    page.Annotations.AddRedaction([new PdfRectangle(0, 0, 200, 200)]);
+                }
+            }
+
+            document.ValidateStructure();
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            switch (operation)
+            {
+                case "flatten":
+                    document.FlattenAnnotations();
+                    break;
+                case "redact":
+                    document.ApplyRedactions();
+                    break;
+                default:
+                    PdfOptimizer.Apply(PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { RemoveComments = true }));
+                    break;
+            }
+
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
     [Fact]
     public void RemovingAnAnnotationRemovesItsPopupAndTheReferencesToIt()
     {

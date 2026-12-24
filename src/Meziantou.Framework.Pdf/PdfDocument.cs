@@ -255,6 +255,9 @@ public sealed partial class PdfDocument
     /// <summary>Gets the pages of the document.</summary>
     public PdfPageCollection Pages => _pages ??= new PdfPageCollection(this);
 
+    /// <summary>Gets the pages when they were read, or <see langword="null"/>.</summary>
+    internal PdfPageCollection? LoadedPages => _pages;
+
     /// <summary>Gets the page labels of the document (ISO 32000-2, 12.4.2): the labels viewers show instead of the page numbers, such as <c>i</c>, <c>ii</c> for the front matter.</summary>
     public PdfPageLabelCollection PageLabels => _pageLabels ??= new PdfPageLabelCollection(this);
 

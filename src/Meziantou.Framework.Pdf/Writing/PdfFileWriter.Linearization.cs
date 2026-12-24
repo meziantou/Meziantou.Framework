@@ -512,7 +512,7 @@ internal sealed partial class PdfFileWriter
 
     /// <summary>Gets the entry of the object a reference points to, following a chain of references to references.</summary>
     /// <returns>The entry, or <see langword="null"/> when the object does not exist, belongs to another document, or the chain is too long.</returns>
-    private static IndirectObjectEntry? GetTargetEntry(PdfIndirectObjectCollection objects, PdfReference reference)
+    internal static IndirectObjectEntry? GetTargetEntry(PdfIndirectObjectCollection objects, PdfReference reference)
     {
         for (var i = 0; i < PdfReference.MaxReferenceChain; i++)
         {
@@ -653,7 +653,7 @@ internal sealed partial class PdfFileWriter
                     continue;
 
                 var value = GetValue(entry);
-                if (IsNullObject(value) || (value is PdfDictionary target && ((target.IsType(PageName) && entry != startPage) || target.IsType(PagesName))))
+                if (writer.IsNullObject(entry, value) || (value is PdfDictionary target && ((target.IsType(PageName) && entry != startPage) || target.IsType(PagesName))))
                     continue;
 
                 writer._cancellationToken.ThrowIfCancellationRequested();

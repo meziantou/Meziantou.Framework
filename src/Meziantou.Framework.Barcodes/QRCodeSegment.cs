@@ -61,9 +61,15 @@ public sealed class QRCodeSegment
     internal int UnitCount => EncodingMode switch
     {
         EncodingMode.Byte => _bytes!.Length,
-        EncodingMode.Eci => 0,
+        EncodingMode.Eci or EncodingMode.Fnc1First => 0,
         _ => _text!.Length,
     };
+
+    /// <summary>
+    /// Gets the FNC1 mode indicator in first position, which precedes the data of a GS1 QR code. It has no data, and is never
+    /// in the segments that the library returns.
+    /// </summary>
+    internal static QRCodeSegment Fnc1First { get; } = new(EncodingMode.Fnc1First, text: null, bytes: null, eciAssignmentNumber: 0);
 
     /// <summary>
     /// Creates a segment of digits, in numeric mode.
@@ -204,6 +210,10 @@ public sealed class QRCodeSegment
         if (EncodingMode is EncodingMode.Eci)
             return type is QRCodeType.MicroQR ? -1 : DataEncoder.GetEciBitCount(_eciAssignmentNumber, QRSymbolFormat.GetModeIndicatorBits(type, version));
 
+        // The library creates standard GS1 QR codes only
+        if (EncodingMode is EncodingMode.Fnc1First)
+            return type is QRCodeType.Standard ? QRSymbolFormat.GetModeIndicatorBits(type, version) : -1;
+
         var countBits = QRSymbolFormat.GetCharacterCountBits(type, version, EncodingMode);
         if (countBits < 0 || UnitCount >= (1 << countBits))
             return -1;
@@ -242,6 +252,9 @@ public sealed class QRCodeSegment
             return;
         }
 
+        if (EncodingMode is EncodingMode.Fnc1First)
+            return;
+
         buffer.Append(UnitCount, QRSymbolFormat.GetCharacterCountBits(type, version, EncodingMode));
         if (EncodingMode is EncodingMode.Byte)
         {
@@ -257,7 +270,8 @@ public sealed class QRCodeSegment
     }
 
     /// <summary>Gets the XOR of the bytes of the data, for the parity of a structured append sequence (ISO/IEC 18004, 8.3).</summary>
-    internal byte GetParity()
+    /// <param name="unescapeFnc1">Whether the <c>%</c> of an alphanumeric segment are the FNC1 separators of a symbol that has a FNC1 mode indicator.</param>
+    internal byte GetParity(bool unescapeFnc1 = false)
     {
         var parity = 0;
         switch (EncodingMode)
@@ -279,7 +293,7 @@ public sealed class QRCodeSegment
                 break;
 
             case EncodingMode.Numeric or EncodingMode.Alphanumeric:
-                foreach (var c in _text!)
+                foreach (var c in unescapeFnc1 && EncodingMode is EncodingMode.Alphanumeric ? QRFnc1.Unescape(_text!) : _text!)
                 {
                     parity ^= c;
                 }

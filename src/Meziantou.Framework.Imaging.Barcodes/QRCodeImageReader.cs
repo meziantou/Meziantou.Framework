@@ -17,13 +17,16 @@ public static class QRCodeImageReader
     /// <para>
     /// The reader reads generated, printed and scanned images, and photographs. It finds the finder patterns of the
     /// symbols, which can be rotated, mirrored, scaled, blurred, unevenly lit or in perspective: the corners of the finder
-    /// patterns and the alignment patterns give the perspective of a symbol photographed at an angle. It samples their
-    /// modules and decodes them with <see cref="QRCodeDecoder"/>. A transparent background reads as white.
+    /// patterns, the alignment patterns, the timing patterns of a Micro QR code, and the timing pattern and the finder
+    /// sub-pattern of an rMQR code give the perspective of a symbol photographed at an angle. It samples their modules and
+    /// decodes them with <see cref="QRCodeDecoder"/>. A transparent background reads as white.
     /// </para>
     /// <para>
-    /// A symbol needs its quiet zone and modules of at least 2 pixels. The pixels are classified as dark or light with a
+    /// A symbol needs its quiet zone and modules of about 1.5 pixels or more (2 pixels for a Micro QR code). The pixels are classified as dark or light with a
     /// local threshold (from the blocks of 8x8 pixels around them, which follows shadows and gradients), then with the
-    /// Otsu threshold of the image and a Sauvola threshold when no symbol is found.
+    /// Otsu threshold of the image and a Sauvola threshold when no symbol is found, or when the patterns of a symbol are
+    /// found but not its data. An image of up to 1.7 million pixels that shows finder patterns with small modules, but no
+    /// symbol that could be read, is then enlarged 3 times and searched again.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="image"/> is <see langword="null"/>.</exception>
@@ -49,13 +52,12 @@ public static class QRCodeImageReader
         var types = options.Types;
         bool IsIncluded(QRCodeType type) => types is null || types.Contains(type);
 
-        var results = new List<QRCodeImageResult>();
-        BinarizationPasses.Run(image, options.TryInverted, binary =>
-        {
-            QRCodeLocator.Locate(binary, IsIncluded, results, options.MaximumResults, cancellationToken);
-            return results.Count > 0;
-        }, cancellationToken);
-
-        return results;
+        return SymbolReader.Read<QRCodeImageResult>(
+            image,
+            options.TryInverted,
+            options.MaximumResults,
+            (binary, results) => QRCodeLocator.Locate(binary, IsIncluded, results, options.MaximumResults, cancellationToken),
+            (result, factor) => result.Scale(factor),
+            cancellationToken);
     }
 }

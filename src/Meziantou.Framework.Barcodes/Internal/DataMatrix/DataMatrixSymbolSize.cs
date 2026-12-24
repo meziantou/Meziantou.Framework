@@ -1,9 +1,10 @@
 namespace Meziantou.Framework.Barcodes.Internal.DataMatrix;
 
-// ISO/IEC 16022:2006, Table 7: the ECC 200 symbol attributes
+// ISO/IEC 16022:2006, Table 7: the ECC 200 symbol attributes, and ISO/IEC 21471:2020: the ones of the rectangular extension (DMRE)
 internal sealed record DataMatrixSymbolSize(int Rows, int Columns, int RegionRows, int RegionColumns, int DataCodewords, int ErrorCorrectionCodewords, int Blocks)
 {
-    // Ordered by the number of data codewords, then by the number of modules
+    // The sizes of ISO/IEC 16022, ordered by the number of data codewords, then by the number of modules, and the ones of the
+    // rectangular extension, ordered by height, then by width
     public static IReadOnlyList<DataMatrixSymbolSize> All { get; } =
     [
         new(10, 10, 8, 8, 3, 5, 1),
@@ -36,9 +37,30 @@ internal sealed record DataMatrixSymbolSize(int Rows, int Columns, int RegionRow
         new(120, 120, 18, 18, 1050, 408, 6),
         new(132, 132, 20, 20, 1304, 496, 8),
         new(144, 144, 22, 22, 1558, 620, 10),
+        new(8, 48, 6, 22, 18, 15, 1) { IsExtension = true },
+        new(8, 64, 6, 14, 24, 18, 1) { IsExtension = true },
+        new(8, 80, 6, 18, 32, 22, 1) { IsExtension = true },
+        new(8, 96, 6, 22, 38, 28, 1) { IsExtension = true },
+        new(8, 120, 6, 18, 49, 32, 1) { IsExtension = true },
+        new(8, 144, 6, 22, 63, 36, 1) { IsExtension = true },
+        new(12, 64, 10, 14, 43, 27, 1) { IsExtension = true },
+        new(12, 88, 10, 20, 64, 36, 1) { IsExtension = true },
+        new(16, 64, 14, 14, 62, 36, 1) { IsExtension = true },
+        new(20, 36, 18, 16, 44, 28, 1) { IsExtension = true },
+        new(20, 44, 18, 20, 56, 34, 1) { IsExtension = true },
+        new(20, 64, 18, 14, 84, 42, 1) { IsExtension = true },
+        new(22, 48, 20, 22, 72, 38, 1) { IsExtension = true },
+        new(24, 48, 22, 22, 80, 41, 1) { IsExtension = true },
+        new(24, 64, 22, 14, 108, 46, 1) { IsExtension = true },
+        new(26, 40, 24, 18, 70, 38, 1) { IsExtension = true },
+        new(26, 48, 24, 22, 90, 42, 1) { IsExtension = true },
+        new(26, 64, 24, 14, 118, 50, 1) { IsExtension = true },
     ];
 
     public bool IsSquare => Rows == Columns;
+
+    /// <summary>Gets a value indicating whether the size is one of the rectangular extension (DMRE), which not every reader supports.</summary>
+    public bool IsExtension { get; private init; }
 
     /// <summary>Gets the number of data regions in a column of regions (vertically).</summary>
     public int VerticalRegions => Rows / (RegionRows + 2);
@@ -50,8 +72,12 @@ internal sealed record DataMatrixSymbolSize(int Rows, int Columns, int RegionRow
 
     public static bool IsWidth(int value) => All.Any(size => size.Columns == value);
 
-    public bool Matches(DataMatrixShape shape, int? height, int? width)
+    public bool Matches(DataMatrixShape shape, int? height, int? width, bool allowExtension)
     {
+        // The extension is an opt-in, or an exact height and width that no other size has
+        if (IsExtension && !allowExtension && (height is null || width is null))
+            return false;
+
         // An exact height or width takes precedence over the shape
         if (height is not null || width is not null)
             return (height is null || height == Rows) && (width is null || width == Columns);

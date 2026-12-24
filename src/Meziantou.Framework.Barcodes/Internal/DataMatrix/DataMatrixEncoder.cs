@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Barcodes.Internal.DataMatrix;
 
-// ISO/IEC 16022:2006
+// ISO/IEC 16022:2006, and ISO/IEC 21471:2020 for the rectangular extension
 internal static class DataMatrixEncoder
 {
     public static bool[,] Encode(ReadOnlySpan<byte> data, bool gs1, int? eci, DataMatrixOptions? options)
@@ -10,7 +10,8 @@ internal static class DataMatrixEncoder
         var shape = options?.Shape ?? DataMatrixShape.Square;
         var height = options?.Height;
         var width = options?.Width;
-        var sizes = height is null && width is null && (uint)shape < (uint)SizesByShape.Length ? SizesByShape[(int)shape] : GetSizes(shape, height, width);
+        var allowExtension = options?.AllowRectangularExtension ?? false;
+        var sizes = height is null && width is null && !allowExtension && (uint)shape < (uint)SizesByShape.Length ? SizesByShape[(int)shape] : GetSizes(shape, height, width, allowExtension);
         if (sizes.Length == 0)
             throw new ArgumentException($"No Data Matrix size is {height?.ToString(CultureInfo.InvariantCulture) ?? "any height"} × {width?.ToString(CultureInfo.InvariantCulture) ?? "any width"} modules.", nameof(options));
 
@@ -46,16 +47,17 @@ internal static class DataMatrixEncoder
         return new InvalidOperationException($"The data does not fit in a Data Matrix symbol of the allowed sizes (the largest one holds {sizes[^1].DataCodewords.ToString(CultureInfo.InvariantCulture)} codewords).");
     }
 
-    // The sizes of each shape, without a height or a width, which most symbols use
-    private static readonly DataMatrixSymbolSize[][] SizesByShape = [GetSizes(DataMatrixShape.Square, null, null), GetSizes(DataMatrixShape.Rectangle, null, null), GetSizes(DataMatrixShape.Any, null, null)];
+    // The sizes of each shape, without a height, a width or the rectangular extension, which most symbols use
+    private static readonly DataMatrixSymbolSize[][] SizesByShape = [GetSizes(DataMatrixShape.Square, null, null, allowExtension: false), GetSizes(DataMatrixShape.Rectangle, null, null, allowExtension: false), GetSizes(DataMatrixShape.Any, null, null, allowExtension: false)];
 
     // The sizes that match the options, from the smallest
-    private static DataMatrixSymbolSize[] GetSizes(DataMatrixShape shape, int? height, int? width)
+    private static DataMatrixSymbolSize[] GetSizes(DataMatrixShape shape, int? height, int? width, bool allowExtension)
     {
         return [.. DataMatrixSymbolSize.All
-            .Where(size => size.Matches(shape, height, width))
+            .Where(size => size.Matches(shape, height, width, allowExtension))
             .OrderBy(size => size.Rows * size.Columns)
-            .ThenBy(size => size.IsSquare ? 0 : 1)];
+            .ThenBy(size => size.IsSquare ? 0 : 1)
+            .ThenBy(size => size.IsExtension ? 1 : 0)];
     }
 
     // The modules of all the codewords of a symbol: those of the data, then those of the error correction

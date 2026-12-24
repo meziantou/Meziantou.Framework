@@ -25,4 +25,7 @@ public sealed class Barcode2DImageResult
 
     /// <inheritdoc/>
     public override string ToString() => Text;
+
+    /// <summary>Creates the same result in an image of another size.</summary>
+    internal Barcode2DImageResult Scale(double factor) => new(Result, [.. Corners.Select(corner => new PointD(corner.X * factor, corner.Y * factor))]);
 }

@@ -8,32 +8,64 @@ namespace Meziantou.Framework.Imaging.Barcodes.Internal;
 /// <item>standard QR codes: three finder patterns at the corners of a right isosceles triangle, and the bottom-right
 /// alignment pattern for the perspective;</item>
 /// <item>Micro QR codes: one finder pattern, whose orientation the corners of its outer ring give;</item>
-/// <item>rMQR codes: the finder pattern and the finder sub-pattern of the opposite corner.</item>
+/// <item>rMQR codes: the finder pattern and the finder sub-pattern of the opposite corner, whose corners give the
+/// perspective.</item>
 /// </list>
 /// </summary>
 internal static class QRCodeLocator
 {
-    public static void Locate(BinaryImage image, Func<QRCodeType, bool> isIncluded, List<QRCodeImageResult> results, int maximumResults, CancellationToken cancellationToken)
+    /// <summary>Adds the symbols of a binary image to the results.</summary>
+    /// <returns>
+    /// Whether the image has the finder patterns and the timing patterns of a symbol that is not in the results, or a finder
+    /// pattern with small modules.
+    /// </returns>
+    public static UnreadSymbols Locate(BinaryImage image, Func<QRCodeType, bool> isIncluded, List<QRCodeImageResult> results, int maximumResults, CancellationToken cancellationToken)
     {
         var finders = PatternFinder.Find(image, PatternFinder.FinderRatios, cancellationToken);
         var used = new bool[finders.Count];
+        var unread = new List<PointD>();
+        for (var i = 0; i < finders.Count; i++)
+        {
+            // Read in another binary image
+            used[i] = IsInResult(results, finders[i].Point);
+        }
+
         if (isIncluded(QRCodeType.Standard))
         {
-            LocateStandard(image, finders, used, results, maximumResults, cancellationToken);
+            LocateStandard(image, finders, used, results, unread, maximumResults, cancellationToken);
         }
 
         if (isIncluded(QRCodeType.RMQR))
         {
-            LocateSingleFinder(image, finders, used, results, maximumResults, rmqr: true, cancellationToken);
+            LocateSingleFinder(image, finders, used, results, unread, maximumResults, rmqr: true, cancellationToken);
         }
 
         if (isIncluded(QRCodeType.MicroQR))
         {
-            LocateSingleFinder(image, finders, used, results, maximumResults, rmqr: false, cancellationToken);
+            LocateSingleFinder(image, finders, used, results, unread, maximumResults, rmqr: false, cancellationToken);
         }
+
+        var symbols = unread.Exists(point => !IsInResult(results, point)) ? UnreadSymbols.WithPatterns : UnreadSymbols.None;
+        if (finders.Exists(finder => UnreadPattern.IsSmall(finder.ModuleSize) && !IsInResult(results, finder.Point)))
+        {
+            symbols |= UnreadSymbols.WithSmallModules;
+        }
+
+        return symbols;
     }
 
-    private static void LocateStandard(BinaryImage image, List<PatternCenter> finders, bool[] used, List<QRCodeImageResult> results, int maximumResults, CancellationToken cancellationToken)
+    private static bool IsInResult(List<QRCodeImageResult> results, PointD point)
+    {
+        foreach (var result in results)
+        {
+            if (Geometry.IsInsideConvexPolygon(result.Corners, point))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static void LocateStandard(BinaryImage image, List<PatternCenter> finders, bool[] used, List<QRCodeImageResult> results, List<PointD> unread, int maximumResults, CancellationToken cancellationToken)
     {
         var triples = FindTriples(finders, cancellationToken);
 
@@ -69,9 +101,16 @@ internal static class QRCodeLocator
                 return;
 
             var (topLeft, topRight, bottomLeft) = Orient(finders[a], finders[b], finders[c]);
-            if (TryDecodeStandard(image, topLeft, topRight, bottomLeft, GetRawCorners, ref sampledModules) is { } result && Add(results, result))
+            if (TryDecodeStandard(image, topLeft, topRight, bottomLeft, GetRawCorners, ref sampledModules, out var hasTimingPatterns) is { } result)
             {
-                used[a] = used[b] = used[c] = true;
+                if (Add(results, result))
+                {
+                    used[a] = used[b] = used[c] = true;
+                }
+            }
+            else if (hasTimingPatterns)
+            {
+                unread.Add(topLeft.Point);
             }
         }
     }
@@ -156,6 +195,10 @@ internal static class QRCodeLocator
     // The modules sampled in an image: 500 symbols of the largest version, or 38,000 of the smallest one. The textures of a
     // photograph that pass the checks before the sampling take a hundredth of it.
     private const long MaximumSampledModules = 1 << 24;
+
+    // The finder patterns followed by a timing pattern that are not the ones of an rMQR code: each one is searched for the
+    // finder sub-pattern of the 32 sizes. The textures, and the other symbols of an image, rarely have more than a few.
+    private const int MaximumFailedRMQRSearches = 128;
 
     // The triples looked at: all those of 350 patterns that can all be in the same symbol
     private const long MaximumTripleTests = 1 << 23;
@@ -285,8 +328,12 @@ internal static class QRCodeLocator
         return cross > 0 ? (corner, first, second) : (corner, second, first);
     }
 
-    private static QRCodeImageResult? TryDecodeStandard(BinaryImage image, PatternCenter topLeft, PatternCenter topRight, PatternCenter bottomLeft, Func<PatternCenter, PointD[]?> getRawCorners, ref long sampledModules)
+    private static QRCodeImageResult? TryDecodeStandard(BinaryImage image, PatternCenter topLeft, PatternCenter topRight, PatternCenter bottomLeft, Func<PatternCenter, PointD[]?> getRawCorners, ref long sampledModules, out bool hasTimingPatterns)
     {
+        // The modules between the finder patterns of different symbols can look like damaged timing patterns, not like intact ones
+        const double IntactTimingPatternScore = 0.9;
+        hasTimingPatterns = false;
+
         // The finder patterns are 3.5 modules from the edges: their distance gives the number of modules, then the version
         var moduleSize = GetTurnedModuleSize(topLeft, topRight, bottomLeft);
         var estimate = ((topLeft.Point.DistanceTo(topRight.Point) + topLeft.Point.DistanceTo(bottomLeft.Point)) / 2 / moduleSize) + 7;
@@ -303,7 +350,9 @@ internal static class QRCodeLocator
                 continue;
 
             // The timing patterns between the finder patterns alternate: a cheap check of the version, and of the triangle
-            if (GetTimingPatternScore(image, affine, size) >= 0.65)
+            var score = GetTimingPatternScore(image, affine, size);
+            hasTimingPatterns |= score >= IntactTimingPatternScore;
+            if (score >= 0.65)
             {
                 // The bottom-right alignment pattern gives the perspective
                 var transform = affine;
@@ -319,8 +368,9 @@ internal static class QRCodeLocator
             // In a photograph taken at an angle, the centers of the finder patterns do not give the perspective: their
             // corners do, and the alignment patterns
             finderCorners ??= GetFinderCorners(topLeft, topRight, bottomLeft, getRawCorners);
-            if (FitToFinderCorners(finderCorners, size) is { } fitted && GetTimingPatternScore(image, fitted, size) >= 0.65)
+            if (FitToFinderCorners(finderCorners, size) is { } fitted && GetTimingPatternScore(image, fitted, size) is >= 0.65 and var fittedScore)
             {
+                hasTimingPatterns |= fittedScore >= IntactTimingPatternScore;
                 fitted = RefineWithAlignmentPatterns(image, fitted, finderCorners, size, candidate);
                 if (TryDecode(image, fitted, size, candidate, ref sampledModules) is { } fittedResult)
                     return fittedResult;
@@ -343,7 +393,8 @@ internal static class QRCodeLocator
     // A symbol of an image holds some text; an empty one is a misread. The modules sampled from the textures of a
     // photograph, or from the data of another symbol, can be corrected into a symbol whose data starts with the
     // terminator (ISO/IEC 18004, 7.4.9): only 3 or 4 zero bits, and the padding after it is not checked.
-    private static bool HasData(QRCodeDecodeResult result) => result.Text.Length > 0;
+    // The text starts with the application indicator, which is not data.
+    private static bool HasData(QRCodeDecodeResult result) => result.Text.Length > (result.ApplicationIndicator?.Length ?? 0);
 
     // The outer corners of the finder patterns, in the order (-, -), (+, -), (+, +), (-, +) along the axes of the symbol
     private static PointD[]?[] GetFinderCorners(PatternCenter topLeft, PatternCenter topRight, PatternCenter bottomLeft, Func<PatternCenter, PointD[]?> getRawCorners)
@@ -463,8 +514,9 @@ internal static class QRCodeLocator
     }
 
     // Micro QR and rMQR codes: one finder pattern, the orientation from its corners
-    private static void LocateSingleFinder(BinaryImage image, List<PatternCenter> finders, bool[] used, List<QRCodeImageResult> results, int maximumResults, bool rmqr, CancellationToken cancellationToken)
+    private static void LocateSingleFinder(BinaryImage image, List<PatternCenter> finders, bool[] used, List<QRCodeImageResult> results, List<PointD> unread, int maximumResults, bool rmqr, CancellationToken cancellationToken)
     {
+        var remainingSearches = MaximumFailedRMQRSearches;
         for (var i = 0; i < finders.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -477,18 +529,24 @@ internal static class QRCodeLocator
             // Symbols do not overlap: a finder-like pattern in the modules of a symbol already read (its data can draw one) is
             // not the finder pattern of a Micro QR or rMQR code, even if the modules around it decode as one
             var finder = finders[i];
-            if (results.Exists(result => Geometry.IsInsideConvexPolygon(result.Corners, finder.Point)))
+            if (IsInResult(results, finder.Point))
                 continue;
 
-            if (TryDecodeSingleFinder(image, finder, rmqr) is { } symbol && Add(results, symbol))
+            if (TryDecodeSingleFinder(image, finder, rmqr, ref remainingSearches, out var hasTimingPattern) is { } symbol)
             {
-                used[i] = true;
+                used[i] |= Add(results, symbol);
+            }
+            else if (hasTimingPattern)
+            {
+                unread.Add(finder.Point);
             }
         }
     }
 
-    private static QRCodeImageResult? TryDecodeSingleFinder(BinaryImage image, PatternCenter finder, bool rmqr)
+    private static QRCodeImageResult? TryDecodeSingleFinder(BinaryImage image, PatternCenter finder, bool rmqr, ref int remainingSearches, out bool hasTimingPattern)
     {
+        hasTimingPattern = false;
+
         // The middle of the outer ring first: the spread of the ink does not move it. The outer edge is farther from the center:
         // in a photograph where the modules are a few pixels wide, it can be more accurate.
         var (angle, moduleSize, outerModuleSize) = EstimateOrientation(image, finder);
@@ -497,15 +555,15 @@ internal static class QRCodeLocator
             for (var quarter = 0; quarter < 4; quarter++)
             {
                 var u = new PointD(Math.Cos(angle + (quarter * Math.PI / 2)), Math.Sin(angle + (quarter * Math.PI / 2)));
-                if ((rmqr ? TryDecodeRMQR(image, finder.Point, u, size) : TryDecodeMicroQR(image, finder.Point, u, size)) is { } result)
+                if ((rmqr ? TryDecodeRMQR(image, finder.Point, u, size, ref hasTimingPattern) : TryDecodeMicroQR(image, finder.Point, u, size, ref hasTimingPattern)) is { } result)
                     return result;
             }
         }
 
-        return null;
+        return rmqr ? TryDecodeRMQRInPerspective(image, finder, ref remainingSearches, ref hasTimingPattern) : TryDecodeMicroQRInPerspective(image, finder, ref hasTimingPattern);
     }
 
-    private static QRCodeImageResult? TryDecodeMicroQR(BinaryImage image, PointD finder, PointD u, double moduleSize)
+    private static QRCodeImageResult? TryDecodeMicroQR(BinaryImage image, PointD finder, PointD u, double moduleSize, ref bool hasTimingPattern)
     {
         // The finder pattern is at the top left: the symbol extends along u and v from 3.5 modules before its center.
         // A mirrored symbol is the transpose, which the decoder reads.
@@ -514,9 +572,16 @@ internal static class QRCodeLocator
 
         // The timing patterns of row 0 and column 0 continue the finder pattern: dark at the even modules from 8. Most of
         // the finder-like patterns of a photograph are not followed by them.
-        if (CountTimingMatches(image, transform, 8, 11, row: true) + CountTimingMatches(image, transform, 8, 11, row: false) < 5)
+        var timing = CountTimingMatches(image, transform, 8, 11, row: true) + CountTimingMatches(image, transform, 8, 11, row: false);
+        if (timing < 5)
             return null;
 
+        hasTimingPattern |= timing is 6;
+        return TryDecodeMicroQR(image, transform);
+    }
+
+    private static QRCodeImageResult? TryDecodeMicroQR(BinaryImage image, Homography transform)
+    {
         // The modules of a smaller symbol are a corner of a larger one, which can decode as a valid symbol: try the largest
         // size first, among the sizes whose timing patterns run to the edge of the symbol (the quiet zone ends them), then
         // the other sizes, whose timing patterns may be damaged (the decoder does not read them)
@@ -543,7 +608,75 @@ internal static class QRCodeLocator
         return null;
     }
 
-    private static QRCodeImageResult? TryDecodeRMQR(BinaryImage image, PointD finder, PointD u, double moduleSize)
+    /// <summary>
+    /// Decodes a Micro QR code photographed at an angle, whose sides are not at right angles: the corners of the finder
+    /// pattern give the directions of the sides, and the timing patterns of the top and left edges, up to the ends of the
+    /// symbol, give the perspective.
+    /// </summary>
+    private static QRCodeImageResult? TryDecodeMicroQRInPerspective(BinaryImage image, PatternCenter finder, ref bool hasTimingPattern)
+    {
+        const int MaximumSize = 17;
+
+        // The dark modules 8 and 10 of the timing patterns of the smallest symbol, 11 modules wide
+        const int MinimumFollowedModules = 2;
+        if (FindSingleFinderCorners(image, finder) is not { } corners)
+            return null;
+
+        var finderCorners = new PointD[4];
+        var transposedCorners = new PointD[4];
+        for (var first = 0; first < 4; first++)
+        {
+            // Top-left, top-right, bottom-right, bottom-left. A mirrored symbol is the transpose, which the decoder reads.
+            for (var k = 0; k < 4; k++)
+            {
+                finderCorners[k] = corners[(first + k) % 4];
+                transposedCorners[k] = corners[(first + 4 - k) % 4];
+            }
+
+            var (u, v) = GetModuleVectors(finderCorners);
+            var estimate = CreateTransform(finder.Point, u, v, moduleSize: 1);
+            var (source, destination) = FollowTimingPattern(image, finderCorners, estimate.Transform(6.5, 0.5), u, v, MaximumSize);
+            if (source.Count - 4 < MinimumFollowedModules)
+                continue;
+
+            var (columnSource, columnDestination) = FollowTimingPattern(image, transposedCorners, estimate.Transform(0.5, 6.5), v, u, MaximumSize);
+            if (columnSource.Count - 4 < MinimumFollowedModules)
+                continue;
+
+            // The corners of the finder pattern are in both lists
+            source.AddRange(columnSource.Skip(4).Select(point => new PointD(point.Y, point.X)));
+            destination.AddRange(columnDestination.Skip(4));
+            if (Homography.Fit([.. source], [.. destination]) is not { } transform)
+                continue;
+
+            var timing = CountTimingMatches(image, transform, 8, 11, row: true) + CountTimingMatches(image, transform, 8, 11, row: false);
+            if (timing < 5)
+                continue;
+
+            hasTimingPattern |= timing is 6;
+            if (TryDecodeMicroQR(image, transform) is { } result)
+                return result;
+        }
+
+        return null;
+    }
+
+    // The corners of the finder pattern of a symbol that has only one. The rows that cross the center of a finder pattern, 3
+    // modules high, find it: the textures of a photograph, and the data of other symbols, give patterns that a single row finds.
+    private static PointD[]? FindSingleFinderCorners(BinaryImage image, PatternCenter finder)
+    {
+        return finder.Count < finder.ModuleSize * 0.75 ? null : PatternCorners.Find(image, finder.Point, finder.ModuleSize, transitions: 3);
+    }
+
+    // The size of a module along the rows and the columns, from the top-left, top-right, bottom-right and bottom-left corners
+    // of a finder pattern
+    private static (PointD U, PointD V) GetModuleVectors(PointD[] finderCorners)
+    {
+        var (a, b, c, d) = (finderCorners[0], finderCorners[1], finderCorners[2], finderCorners[3]);
+        return (new PointD((b.X - a.X + c.X - d.X) / 14, (b.Y - a.Y + c.Y - d.Y) / 14), new PointD((d.X - a.X + c.X - b.X) / 14, (d.Y - a.Y + c.Y - b.Y) / 14));
+    }
+
+    private static QRCodeImageResult? TryDecodeRMQR(BinaryImage image, PointD finder, PointD u, double moduleSize, ref bool hasTimingPattern)
     {
         foreach (var mirror in (ReadOnlySpan<int>)[1, -1])
         {
@@ -552,8 +685,11 @@ internal static class QRCodeLocator
 
             // The timing pattern of the top edge continues the finder pattern: dark at the even modules from 8 (the
             // narrowest symbols are 27 modules wide, their alignment pattern is further)
-            if (CountTimingMatches(image, estimate, 8, 16, row: true) < 6)
+            var timing = CountTimingMatches(image, estimate, 8, 16, row: true);
+            if (timing < 6)
                 continue;
+
+            hasTimingPattern |= timing is 8;
 
             foreach (var (height, width) in RMQRSizes)
             {
@@ -586,6 +722,147 @@ internal static class QRCodeLocator
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Decodes an rMQR code photographed at an angle, whose sides are not at right angles: the corners of the finder pattern
+    /// give the directions of the sides, the timing pattern of the top edge leads to the finder sub-pattern, and the corners
+    /// of both patterns give the perspective.
+    /// </summary>
+    private static QRCodeImageResult? TryDecodeRMQRInPerspective(BinaryImage image, PatternCenter finder, ref int remainingSearches, ref bool hasTimingPattern)
+    {
+        const int MaximumWidth = 139;
+        const int MinimumFollowedModules = 4;
+        if (FindSingleFinderCorners(image, finder) is not { } corners)
+            return null;
+
+        var finderCorners = new PointD[4];
+        foreach (var mirror in (ReadOnlySpan<int>)[1, 3])
+        {
+            for (var first = 0; first < 4; first++)
+            {
+                // Top-left, top-right, bottom-right, bottom-left
+                for (var k = 0; k < 4; k++)
+                {
+                    finderCorners[k] = corners[(first + (k * mirror)) % 4];
+                }
+
+                var (u, v) = GetModuleVectors(finderCorners);
+                var estimate = CreateTransform(finder.Point, u, v, moduleSize: 1);
+                var timing = CountTimingMatches(image, estimate, 8, 16, row: true);
+
+                // The timing pattern is up to 139 modules long: its modules, followed one by one, correct the directions, and
+                // the size of the modules, which are smaller the farther they are
+                var (source, destination) = FollowTimingPattern(image, finderCorners, estimate.Transform(6.5, 0.5), u, v, MaximumWidth);
+                var isFollowed = source.Count - 4 >= MinimumFollowedModules;
+                if (timing < 6 && !isFollowed)
+                    continue;
+
+                hasTimingPattern |= timing is 8;
+                if (remainingSearches is 0)
+                    continue;
+
+                if (isFollowed && Homography.Fit([.. source], [.. destination]) is { } followed)
+                {
+                    estimate = followed;
+                }
+
+                foreach (var (height, width) in RMQRSizes)
+                {
+                    if (FindSquarePattern(image, estimate, width - 2.5, height - 2.5, searchModules: 4) is not { } subFinder ||
+                        FitToRMQRPatterns(image, source, destination, subFinder, u, v, finder.ModuleSize, height, width) is not { } transform ||
+                        CountTimingMatches(image, transform, 8, width, row: true) < (width - 8) * 0.7)
+                    {
+                        continue;
+                    }
+
+                    var modules = Sample(image, transform, height, width);
+                    if (QRCodeDecoder.TryDecode(modules, out var result) && HasData(result) && result.Type is QRCodeType.RMQR)
+                        return new QRCodeImageResult(result, GetCorners(transform, height, width));
+                }
+
+                remainingSearches--;
+            }
+        }
+
+        return null;
+    }
+
+    // The corners of the finder pattern and the centers of the dark modules of the timing pattern of the top edge, from the
+    // center of the last module of the finder pattern on this edge. Each module corrects the position of the next ones: its
+    // middle along the edge, and its side next to the quiet zone.
+    private static (List<PointD> Source, List<PointD> Destination) FollowTimingPattern(BinaryImage image, PointD[] finderCorners, PointD start, PointD u, PointD v, int maximumWidth)
+    {
+        const int Window = 8;
+        List<PointD> source = [new(0, 0), new(7, 0), new(7, 7), new(0, 7)];
+        List<PointD> destination = [.. finderCorners];
+        Span<PointD> positions = stackalloc PointD[maximumWidth];
+        positions[6] = start;
+        var step = u;
+        var misses = 0;
+        for (var column = 7; column < maximumWidth && misses < 3; column++)
+        {
+            var position = new PointD(positions[column - 1].X + step.X, positions[column - 1].Y + step.Y);
+            positions[column] = position;
+            if (image.IsDark(position) != (column % 2 is 0))
+            {
+                misses++;
+                continue;
+            }
+
+            if (column % 2 is not 0)
+                continue;
+
+            misses = 0;
+            var before = GetDarkLength(image, position, new PointD(-step.X, -step.Y));
+            var after = GetDarkLength(image, position, step);
+            var outside = GetDarkLength(image, position, new PointD(-v.X, -v.Y));
+
+            // An alignment pattern is 3 modules wide: it does not give the middle of a module
+            if (before + after > 1.6 || outside > 1.1)
+                continue;
+
+            var along = (after - before) / 2;
+            var across = 0.5 - outside;
+            position = new PointD(position.X + (along * step.X) + (across * v.X), position.Y + (along * step.Y) + (across * v.Y));
+            positions[column] = position;
+            source.Add(new PointD(column + 0.5, 0.5));
+            destination.Add(position);
+
+            var first = Math.Max(6, column - Window);
+            step = new PointD((position.X - positions[first].X) / (column - first), (position.Y - positions[first].Y) / (column - first));
+        }
+
+        return (source, destination);
+    }
+
+    // The distance from a dark point to the first light one along a direction, in lengths of the direction, 2 at most
+    private static double GetDarkLength(BinaryImage image, PointD from, PointD direction)
+    {
+        const double Step = 1 / 16d;
+        var length = Step;
+        while (length < 2 && image.IsDark(from.X + (direction.X * length), from.Y + (direction.Y * length)))
+        {
+            length += Step;
+        }
+
+        return length - (Step / 2);
+    }
+
+    private static Homography? FitToRMQRPatterns(BinaryImage image, List<PointD> patternSource, List<PointD> patternDestination, PointD subFinder, PointD u, PointD v, double moduleSize, int height, int width)
+    {
+        List<PointD> source = [.. patternSource, new(width - 2.5, height - 2.5)];
+        List<PointD> destination = [.. patternDestination, subFinder];
+
+        // The inner edge of the dark ring of the finder sub-pattern, a square of 3 modules: the modules of the data touch its
+        // outer edge
+        if (PatternCorners.Find(image, subFinder, moduleSize, transitions: 2) is { } corners && PatternCorners.MatchToAxes(corners, subFinder, u, v) is { } subFinderCorners)
+        {
+            source.AddRange([new(width - 4, height - 4), new(width - 1, height - 4), new(width - 1, height - 1), new(width - 4, height - 1)]);
+            destination.AddRange(subFinderCorners);
+        }
+
+        return Homography.Fit([.. source], [.. destination]);
     }
 
     // The modules of row 0 (or column 0) from `start` to `end` (excluded) that match a timing pattern dark at the even modules

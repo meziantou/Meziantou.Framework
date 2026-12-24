@@ -1,6 +1,6 @@
 ---
 title: QR codes
-description: Create standard QR codes, Micro QR codes and rectangular Micro QR codes, choose the error correction level and the segments, split data across several codes, and read the modules.
+description: Create standard QR codes, Micro QR codes and rectangular Micro QR codes, choose the error correction level and the segments, encode GS1 data, split data across several codes, and read the modules.
 ---
 
 ## Choose the kind of QR code
@@ -223,6 +223,27 @@ Assert.Equal((3, 4), (qrCode.Version, singleSegment.Version));
 - Each segment has a header of 12 to 20 bits in a standard QR code (fewer in Micro QR and rMQR codes), so a short segment can take more room than it saves. The automatic segmentation of a text takes these headers into account.
 - [QRCodeOptions.EciAssignmentNumber](cref:Meziantou.Framework.Barcodes.QRCodeOptions.EciAssignmentNumber) and [RMQRCodeOptions.EciAssignmentNumber](cref:Meziantou.Framework.Barcodes.RMQRCodeOptions.EciAssignmentNumber) add an ECI designator before the segments, with any assignment number.
 - Micro QR codes have no ECI designator: a segment from [CreateEci](cref:Meziantou.Framework.Barcodes.QRCodeSegment.CreateEci) throws an `ArgumentException`. Micro QR version M1 holds a single numeric segment, and M2 numeric and alphanumeric segments only.
+
+## GS1 QR codes
+
+[CreateGs1](cref:Meziantou.Framework.Barcodes.QRCode.CreateGs1) takes [Gs1Element](cref:Meziantou.Framework.Barcodes.Gs1Element) values, like [GS1-128](04-LinearBarcodes.md) and [GS1 Data Matrix](09-TwoDimensionalBarcodes.md). The code starts with the FNC1 mode indicator that identifies GS1 data, and a FNC1 separates an element of variable length from the next one:
+
+<!-- ref:../../tests/Meziantou.Framework.Barcodes.Tests/QRCodeTests.cs;region=QRCode_CreateGs1;format=md-fenced-code-block;dedent=true -->
+```csharp
+// GTIN, expiration date, batch and serial number: a FNC1 separates the batch, of variable length, from the serial number
+var qrCode = QRCode.CreateGs1(
+    new Gs1Element("01", "09521234543213"),
+    new Gs1Element("17", "250101"),
+    new Gs1Element("10", "ABC123"),
+    new Gs1Element("21", "XYZ"));
+
+Assert.Equal((QRCodeType.Standard, 25, 25), (qrCode.Type, qrCode.Width, qrCode.Height));
+```
+<!-- endref -->
+
+A reader returns the data with the separators as the group separator character (U+001D), and the symbology identifier `]Q3`. Put the elements of variable length last to save separators.
+
+A second overload takes the error correction level and the [QRCodeOptions](cref:Meziantou.Framework.Barcodes.QRCodeOptions) that set the versions. An ECI assignment number throws an `ArgumentException`: the characters of element strings are ASCII. A GS1 QR code is always a standard QR code, not a Micro QR or an rMQR code.
 
 ## Split the data across several codes
 

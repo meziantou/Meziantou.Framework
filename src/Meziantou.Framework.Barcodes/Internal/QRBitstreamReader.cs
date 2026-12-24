@@ -11,9 +11,11 @@ internal static class QRBitstreamReader
     private const string AlphanumericCharacters = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
 
     /// <summary>Reads the segments, or returns an error message.</summary>
-    public static string? TryRead(byte[] dataCodewords, int dataBitCount, QRCodeType type, int version, List<QRCodeSegment> segments, out QRCodeStructuredAppend? structuredAppend)
+    public static string? TryRead(byte[] dataCodewords, int dataBitCount, QRCodeType type, int version, List<QRCodeSegment> segments, out QRCodeStructuredAppend? structuredAppend, out bool isGs1, out string? applicationIndicator)
     {
         structuredAppend = null;
+        isGs1 = false;
+        applicationIndicator = null;
         var reader = new BitReader(dataCodewords, dataBitCount);
         var modeIndicatorBits = QRSymbolFormat.GetModeIndicatorBits(type, version);
         var terminatorBits = type switch
@@ -38,7 +40,7 @@ internal static class QRBitstreamReader
             switch (mode)
             {
                 case EncodingMode.StructuredAppend:
-                    if (segments.Count > 0 || structuredAppend is not null)
+                    if (segments.Count > 0 || structuredAppend is not null || isGs1 || applicationIndicator is not null)
                         return "The structured append header is not at the start of the data.";
 
                     var index = reader.Read(4);
@@ -51,6 +53,23 @@ internal static class QRBitstreamReader
                         return "The structured append header has a symbol position greater than the number of symbols.";
 
                     structuredAppend = new QRCodeStructuredAppend(index, count + 1, (byte)parity);
+                    break;
+
+                // After the structured append header and the ECI designators, before the data (ISO/IEC 18004, 7.4.8)
+                case EncodingMode.Fnc1First or EncodingMode.Fnc1Second:
+                    if (isGs1 || applicationIndicator is not null || segments.Exists(segment => segment.EncodingMode is not EncodingMode.Eci))
+                        return "The FNC1 mode indicator is not at the start of the data.";
+
+                    if (mode is EncodingMode.Fnc1First)
+                    {
+                        isGs1 = true;
+                        break;
+                    }
+
+                    applicationIndicator = GetApplicationIndicator(reader.Read(8));
+                    if (applicationIndicator is null)
+                        return "The application indicator that follows the FNC1 mode indicator is not valid.";
+
                     break;
 
                 case EncodingMode.Eci:
@@ -90,8 +109,10 @@ internal static class QRBitstreamReader
                 2 => EncodingMode.Alphanumeric,
                 3 => EncodingMode.StructuredAppend,
                 4 => EncodingMode.Byte,
+                5 => EncodingMode.Fnc1First,
                 7 => EncodingMode.Eci,
                 8 => EncodingMode.Kanji,
+                9 => EncodingMode.Fnc1Second,
                 _ => null,
             },
             QRCodeType.MicroQR => indicator switch
@@ -108,11 +129,21 @@ internal static class QRBitstreamReader
                 2 => EncodingMode.Alphanumeric,
                 3 => EncodingMode.Byte,
                 4 => EncodingMode.Kanji,
+                5 => EncodingMode.Fnc1First,
+                6 => EncodingMode.Fnc1Second,
                 7 => EncodingMode.Eci,
                 _ => null,
             },
         };
     }
+
+    // ISO/IEC 18004, 7.4.8.3: two digits, or a letter as its ASCII code plus 100
+    private static string? GetApplicationIndicator(int value) => value switch
+    {
+        >= 0 and < 100 => value.ToString("00", CultureInfo.InvariantCulture),
+        >= 'A' + 100 and <= 'Z' + 100 or >= 'a' + 100 and <= 'z' + 100 => ((char)(value - 100)).ToString(),
+        _ => null,
+    };
 
     // ISO/IEC 18004, 7.4.2.2: 0bbbbbbb, 10bbbbbb bbbbbbbb, or 110bbbbb bbbbbbbb bbbbbbbb
     private static int ReadEciDesignator(BitReader reader)

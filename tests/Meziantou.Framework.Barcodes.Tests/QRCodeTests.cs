@@ -1,4 +1,6 @@
 using Meziantou.Framework.Barcodes.Internal;
+using Meziantou.Framework.Barcodes.Internal.RMQR;
+using Meziantou.Framework.Imaging;
 using Meziantou.Framework.Imaging.Barcodes;
 using Meziantou.Framework.SnapshotTesting;
 
@@ -1798,7 +1800,7 @@ public class QRCodeTests
         const int Version = 9;
         const int MaskPattern = 5;
         var data = new byte[QRCodeVersion.GetDataCodewords(Version, ErrorCorrectionLevel.M)];
-        data[0] = 0x90; // FNC1 in second position, which the decoder does not read
+        data[0] = 0x60; // A reserved mode indicator
         data[1] = 0x27;
         var builder = new MatrixBuilder(Version);
         builder.PlaceFunctionPatternsAndData(ErrorCorrectionEncoder.AddErrorCorrection(data, Version, ErrorCorrectionLevel.M));
@@ -1806,6 +1808,280 @@ public class QRCodeTests
         builder.PlaceFormatInfo(ErrorCorrectionLevel.M, MaskPattern);
 
         Assert.False(QRCodeDecoder.TryDecode(builder.Modules, out _));
+    }
+
+    [Fact]
+    public void Documentation_CreateGs1()
+    {
+        #region QRCode_CreateGs1
+        // GTIN, expiration date, batch and serial number: a FNC1 separates the batch, of variable length, from the serial number
+        var qrCode = QRCode.CreateGs1(
+            new Gs1Element("01", "09521234543213"),
+            new Gs1Element("17", "250101"),
+            new Gs1Element("10", "ABC123"),
+            new Gs1Element("21", "XYZ"));
+
+        Assert.Equal((QRCodeType.Standard, 25, 25), (qrCode.Type, qrCode.Width, qrCode.Height));
+        #endregion
+    }
+
+    [Fact]
+    public void Documentation_DecodeGs1()
+    {
+        #region QRCodeDecoder_DecodeGs1
+        var qrCode = QRCode.CreateGs1(
+            new Gs1Element("01", "09521234543213"),
+            new Gs1Element("10", "ABC123"),
+            new Gs1Element("21", "XYZ"));
+
+        var result = QRCodeDecoder.Decode(qrCode);
+
+        Assert.True(result.IsGs1);
+        Assert.Equal("(01)09521234543213(10)ABC123(21)XYZ", result.Text);
+        #endregion
+    }
+
+    [Theory]
+    [InlineData("10", "ABC123", "21", "XYZ", "(10)ABC123(21)XYZ")]
+    [InlineData("10", "abc", "21", "def", "(10)abc(21)def")]
+    [InlineData("10", "123456789012", "21", "123456789012", "(10)123456789012(21)123456789012")]
+    [InlineData("10", "%", "21", "%%", "(10)%(21)%%")]
+    [InlineData("10", "ABCDEFGH%", "21", "%IJKLMNOPQ", "(10)ABCDEFGH%(21)%IJKLMNOPQ")]
+    [InlineData("10", "a%b", "21", "ABCDEF%GHIJKL%", "(10)a%b(21)ABCDEF%GHIJKL%")]
+    [InlineData("01", "09521234543213", "21", "50%", "(01)09521234543213(21)50%")]
+    public void CreateGs1_IsDecoded(string firstIdentifier, string firstValue, string secondIdentifier, string secondValue, string expected)
+    {
+        foreach (var level in Enum.GetValues<ErrorCorrectionLevel>())
+        {
+            var qrCode = QRCode.CreateGs1([new Gs1Element(firstIdentifier, firstValue), new Gs1Element(secondIdentifier, secondValue)], level);
+
+            var result = QRCodeDecoder.Decode(qrCode);
+
+            Assert.Equal((expected, true, null, level), (result.Text, result.IsGs1, result.ApplicationIndicator, result.ErrorCorrectionLevel));
+            Assert.All(result.Segments, segment => Assert.NotEqual(QRCodeSegmentMode.Eci, segment.Mode));
+        }
+    }
+
+    [Fact]
+    public void CreateGs1_EncodesTheFnc1InTheAlphanumericMode()
+    {
+        // FNC1 in first position: 0101, then an alphanumeric segment whose % are the separators
+        var (segments, version) = QRSegmentOptimizer.OptimizeGs1("10ABC%\u001D21XYZ", ErrorCorrectionLevel.M, 1, 40);
+        var codewords = DataEncoder.Encode(segments, version, ErrorCorrectionLevel.M, structuredAppend: null);
+
+        Assert.Equal(0b0101_0010, codewords[0]);
+        Assert.Equal(["", "10ABC%%%21XYZ"], segments.Select(segment => segment.Text ?? "").ToArray());
+    }
+
+    [Fact]
+    public void CreateGs1_Options()
+    {
+        var element = new Gs1Element("21", "ABC");
+
+        Assert.Equal(5, QRCode.CreateGs1([element], ErrorCorrectionLevel.L, new QRCodeOptions { MinimumVersion = 5 }).Version);
+        Assert.Equal(1, QRCode.CreateGs1(element).Version);
+        Assert.Throws<ArgumentException>(() => QRCode.CreateGs1());
+        Assert.Throws<ArgumentException>(() => QRCode.CreateGs1(element, null!));
+        Assert.Throws<ArgumentException>(() => QRCode.CreateGs1([element], ErrorCorrectionLevel.L, new QRCodeOptions { EciAssignmentNumber = 26 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => QRCode.CreateGs1([element], (ErrorCorrectionLevel)4));
+        Assert.Throws<InvalidOperationException>(() => QRCode.CreateGs1([new Gs1Element("21", new string('a', 20))], ErrorCorrectionLevel.H, new QRCodeOptions { MaximumVersion = 1 }));
+    }
+
+    [Theory]
+    [InlineData(9)]
+    [InlineData(10)]
+    [InlineData(26)]
+    [InlineData(27)]
+    [InlineData(40)]
+    public void CreateGs1_LargeVersions(int version)
+    {
+        var elements = Enumerable.Range(0, 12).Select(index => new Gs1Element("21", "Ab%" + index.ToString(CultureInfo.InvariantCulture))).ToArray();
+
+        var qrCode = QRCode.CreateGs1(elements, ErrorCorrectionLevel.M, new QRCodeOptions { MinimumVersion = version });
+
+        Assert.Equal(version, qrCode.Version);
+        Assert.Equal(string.Concat(elements.Select(element => "(21)" + element.Value)), QRCodeDecoder.Decode(qrCode).Text);
+    }
+
+    // The mode indicators are on 4 bits in a QR code and 3 bits in an rMQR code
+    private static QRCodeDecodeResult DecodeSegments(QRCodeType type, Action<BitBuffer> writeHeader, params QRCodeSegment[] segments)
+    {
+        var modules = CreateModules(type, writeHeader, segments);
+        Assert.True(QRCodeDecoder.TryDecode(modules, out var result));
+        return result;
+    }
+
+    private static bool[,] CreateModules(QRCodeType type, Action<BitBuffer> writeHeader, params QRCodeSegment[] segments)
+    {
+        var version = type is QRCodeType.RMQR ? 32 : 5;
+        var buffer = new BitBuffer();
+        writeHeader(buffer);
+        QRSymbolFormat.Write(buffer, segments, type, version);
+        if (type is QRCodeType.RMQR)
+        {
+            var data = new byte[RMQRVersion.GetDataCodewords(version, ErrorCorrectionLevel.M)];
+            buffer.ToByteArray().CopyTo(data, 0);
+            var rmqrBuilder = new RMQRMatrixBuilder(version);
+            rmqrBuilder.Build(RMQREncoder.AddErrorCorrection(data, version, ErrorCorrectionLevel.M), ErrorCorrectionLevel.M);
+            return rmqrBuilder.Modules;
+        }
+
+        var codewords = new byte[QRCodeVersion.GetDataCodewords(version, ErrorCorrectionLevel.M)];
+        buffer.ToByteArray().CopyTo(codewords, 0);
+        var builder = new MatrixBuilder(version);
+        builder.PlaceFunctionPatternsAndData(ErrorCorrectionEncoder.AddErrorCorrection(codewords, version, ErrorCorrectionLevel.M));
+        builder.ApplyMask(0);
+        builder.PlaceFormatInfo(ErrorCorrectionLevel.M, 0);
+        return builder.Modules;
+    }
+
+    private static void AppendFnc1First(BitBuffer buffer, QRCodeType type) => buffer.Append(5, type is QRCodeType.RMQR ? 3 : 4);
+
+    private static void AppendFnc1Second(BitBuffer buffer, QRCodeType type, int applicationIndicator)
+    {
+        buffer.Append(type is QRCodeType.RMQR ? 6 : 9, type is QRCodeType.RMQR ? 3 : 4);
+        buffer.Append(applicationIndicator, 8);
+    }
+
+    [Theory]
+    [InlineData(QRCodeType.Standard)]
+    [InlineData(QRCodeType.RMQR)]
+    public void Decode_Fnc1First(QRCodeType type)
+    {
+        // The separator is a % in the alphanumeric mode, and a GS byte in the byte mode
+        var result = DecodeSegments(type, buffer => AppendFnc1First(buffer, type), QRCodeSegment.CreateAlphanumeric("10A%%B%21C%"), QRCodeSegment.CreateByte("10d%\u001D21e"));
+
+        Assert.True(result.IsGs1);
+        Assert.Null(result.ApplicationIndicator);
+        Assert.Equal("(10)A%B(21)C(10)d%(21)e", result.Text);
+        Assert.Equal(["10A%%B%21C%", null], result.Segments.Select(segment => segment.Text).ToArray());
+    }
+
+    [Fact]
+    public void Decode_Fnc1First_UnknownApplicationIdentifier_GivesTheElementStrings()
+    {
+        var result = DecodeSegments(QRCodeType.Standard, buffer => AppendFnc1First(buffer, QRCodeType.Standard), QRCodeSegment.CreateAlphanumeric("XX1%21A"));
+
+        Assert.True(result.IsGs1);
+        Assert.Equal("XX1\u001D21A", result.Text);
+    }
+
+    [Theory]
+    [InlineData(QRCodeType.Standard, 37, "37")]
+    [InlineData(QRCodeType.Standard, 5, "05")]
+    [InlineData(QRCodeType.Standard, 165, "A")]
+    [InlineData(QRCodeType.Standard, 222, "z")]
+    [InlineData(QRCodeType.RMQR, 99, "99")]
+    public void Decode_Fnc1Second(QRCodeType type, int value, string applicationIndicator)
+    {
+        var result = DecodeSegments(type, buffer => AppendFnc1Second(buffer, type, value), QRCodeSegment.CreateAlphanumeric("AA%%1%B"));
+
+        Assert.False(result.IsGs1);
+        Assert.Equal(applicationIndicator, result.ApplicationIndicator);
+        Assert.Equal(applicationIndicator + "AA%1\u001DB", result.Text);
+    }
+
+    [Fact]
+    public void ReadQRCodes_Fnc1SecondWithoutData_IsAMisread()
+    {
+        const int ModuleSize = 4;
+        foreach (var (segments, expected) in new (QRCodeSegment[], string[])[] { ([], []), ([QRCodeSegment.CreateNumeric("12")], ["3712"]) })
+        {
+            var modules = CreateModules(QRCodeType.Standard, buffer => AppendFnc1Second(buffer, QRCodeType.Standard, 37), segments);
+            Assert.True(QRCodeDecoder.TryDecode(modules, out var result));
+            Assert.Equal("37", result.ApplicationIndicator);
+
+            var size = modules.GetLength(0) + 8;
+            using var image = new Image<Rgba32>(size * ModuleSize, size * ModuleSize, Colors.White);
+            for (var y = 0; y < image.Height; y++)
+            {
+                for (var x = 0; x < image.Width; x++)
+                {
+                    var (row, column) = ((y / ModuleSize) - 4, (x / ModuleSize) - 4);
+                    if (row >= 0 && column >= 0 && row < size - 8 && column < size - 8 && modules[row, column])
+                    {
+                        image.Frames[0][x, y] = Colors.Black;
+                    }
+                }
+            }
+
+            Assert.Equal(expected, image.ReadQRCodes().Select(symbol => symbol.Text));
+        }
+    }
+
+    [Theory]
+    [InlineData(100)]
+    [InlineData(164)]
+    [InlineData(191)]
+    [InlineData(223)]
+    [InlineData(255)]
+    public void Decode_Fnc1Second_InvalidApplicationIndicator(int value)
+    {
+        var modules = CreateModules(QRCodeType.Standard, buffer => AppendFnc1Second(buffer, QRCodeType.Standard, value), QRCodeSegment.CreateNumeric("1"));
+
+        Assert.False(QRCodeDecoder.TryDecode(modules, out _));
+    }
+
+    [Fact]
+    public void Decode_Fnc1_FollowsTheEciDesignatorsAndPrecedesTheData()
+    {
+        const QRCodeType Type = QRCodeType.Standard;
+        var afterEci = DecodeSegments(Type, buffer =>
+        {
+            QRSymbolFormat.Write(buffer, [QRCodeSegment.CreateEci(26)], Type, version: 5);
+            AppendFnc1First(buffer, Type);
+        }, QRCodeSegment.CreateNumeric("2112"));
+        var afterData = CreateModules(Type, buffer =>
+        {
+            QRSymbolFormat.Write(buffer, [QRCodeSegment.CreateNumeric("2112")], Type, version: 5);
+            AppendFnc1First(buffer, Type);
+        }, QRCodeSegment.CreateNumeric("2112"));
+        var repeated = CreateModules(Type, buffer =>
+        {
+            AppendFnc1First(buffer, Type);
+            AppendFnc1Second(buffer, Type, 37);
+        }, QRCodeSegment.CreateNumeric("2112"));
+
+        Assert.Equal((true, "(21)12"), (afterEci.IsGs1, afterEci.Text));
+        Assert.False(QRCodeDecoder.TryDecode(afterData, out _));
+        Assert.False(QRCodeDecoder.TryDecode(repeated, out _));
+    }
+
+    [Fact]
+    public void Decode_WithoutFnc1_PercentSignsAreText()
+    {
+        var result = QRCodeDecoder.Decode(QRCode.Create("100%%"));
+
+        Assert.Equal(("100%%", false, null), (result.Text, result.IsGs1, result.ApplicationIndicator));
+    }
+
+    // The parity is the one of the data, or of the characters of the segments
+    [Theory]
+    [InlineData("10AB\u001D21CD")]
+    [InlineData("10AB%21CD")]
+    public void MergeStructuredAppend_Gs1(string parityData)
+    {
+        const QRCodeType Type = QRCodeType.Standard;
+        var parity = parityData.Aggregate(0, (value, c) => value ^ c);
+
+        // The FNC1 mode indicator is in the first symbol only
+        QRCodeDecodeResult Create(int index, string text) => DecodeSegments(Type, buffer =>
+        {
+            buffer.Append(3, 4);
+            buffer.Append(index, 4);
+            buffer.Append(1, 4);
+            buffer.Append(parity, 8);
+            if (index is 0)
+            {
+                AppendFnc1First(buffer, Type);
+            }
+        }, QRCodeSegment.CreateAlphanumeric(text));
+
+        var first = Create(0, "10AB%");
+        var second = Create(1, "21CD");
+
+        Assert.Equal((true, "10AB\u001D"), (first.IsGs1, first.Text));
+        Assert.Equal("(10)AB(21)CD", QRCodeDecoder.MergeStructuredAppend([second, first]));
     }
 
     [Fact]

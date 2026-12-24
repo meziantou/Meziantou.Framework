@@ -121,15 +121,21 @@ public static class QRCodeDecoder
 
         var segments = parts.SelectMany(part => part.Segments).ToArray();
         var actualParity = 0;
+        var unescapedParity = 0;
         foreach (var segment in segments)
         {
-            actualParity ^= segment.GetParity();
+            actualParity ^= segment.GetParity(unescapeFnc1: false);
+            unescapedParity ^= segment.GetParity(unescapeFnc1: true);
         }
 
-        if (actualParity != parity)
+        // The FNC1 mode indicator is in the first symbol. The parity can be the one of the data, with GS characters, or the one
+        // of the characters of the segments, with the % that stand for them: both are accepted.
+        var (isGs1, applicationIndicator) = (parts[0].IsGs1, parts[0].ApplicationIndicator);
+        var hasFnc1 = isGs1 || applicationIndicator is not null;
+        if (actualParity != parity && (!hasFnc1 || unescapedParity != parity))
             throw new ArgumentException("The parity of the data does not match the parity of the sequence.", nameof(results));
 
-        return EciCharacterSets.GetText(segments);
+        return GetText(segments, isGs1, applicationIndicator, formatGs1: true);
     }
 
     private static bool TryDecode(bool[,] modules, [NotNullWhen(true)] out QRCodeDecodeResult? result, out string error)
@@ -319,12 +325,20 @@ public static class QRCodeDecoder
         result = null;
         isIntact = correctedErrorCount is 0;
         var segments = new List<QRCodeSegment>();
-        var error = QRBitstreamReader.TryRead(data, dataBitCount, type, version, segments, out var structuredAppend);
+        var error = QRBitstreamReader.TryRead(data, dataBitCount, type, version, segments, out var structuredAppend, out var isGs1, out var applicationIndicator);
         if (error is not null)
             return error;
 
-        result = new QRCodeDecodeResult(type, version, ecLevel, maskPattern, structuredAppend, segments, EciCharacterSets.GetText(segments), correctedErrorCount, isMirrored);
+        // A symbol of a sequence can start or end in the middle of an element: its element strings are not interpreted
+        var text = GetText(segments, isGs1, applicationIndicator, formatGs1: structuredAppend is null);
+        result = new QRCodeDecodeResult(type, version, ecLevel, maskPattern, structuredAppend, segments, text, isGs1, applicationIndicator, correctedErrorCount, isMirrored);
         return null;
+    }
+
+    private static string GetText(IEnumerable<QRCodeSegment> segments, bool isGs1, string? applicationIndicator, bool formatGs1)
+    {
+        var text = applicationIndicator + EciCharacterSets.GetText(segments, hasFnc1: isGs1 || applicationIndicator is not null);
+        return isGs1 && formatGs1 ? Gs1ElementStrings.FormatHumanReadable(text) ?? text : text;
     }
 
     /// <summary>

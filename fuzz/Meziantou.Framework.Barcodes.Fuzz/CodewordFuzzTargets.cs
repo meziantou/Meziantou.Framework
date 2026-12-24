@@ -74,10 +74,26 @@ public static class CodewordFuzzTargets
             yield return ($"codewords-pdf417-byte-eci-{index}", [5, (byte)index, (byte)(index * 7), .. bytes.SelectMany(value => GetPdf417Bytes(value * 3))]);
         }
 
+        // The FNC1 mode indicators: GS1 element strings, whose separators are % in the alphanumeric mode, and industry data
+        QRCodeSegment[] gs1 = [QRCodeSegment.Fnc1First, QRCodeSegment.CreateAlphanumeric("10AB%%C%21D"), QRCodeSegment.CreateByte("e\u001D17260101")];
+        yield return ("codewords-qrcode-gs1", [0, 5, 0, .. DataEncoder.Encode(gs1, version: 6, ErrorCorrectionLevel.L, structuredAppend: null)]);
+        foreach (var (kind, size, type, version, indicator, indicatorBits) in new (byte, byte, QRCodeType, int, int, int)[] { (0, 5, QRCodeType.Standard, 6, 9, 4), (4, 31, QRCodeType.RMQR, 32, 6, 3) })
+        {
+            var industry = new BitBuffer();
+            industry.Append(indicator, indicatorBits);
+            industry.Append('A' + 100, 8);
+            QRSymbolFormat.Write(industry, gs1.AsSpan(1).ToArray(), type, version);
+            yield return ($"codewords-{type}-fnc1-second", [kind, size, 0, .. industry.ToByteArray()]);
+        }
+
         // "abcdef", an ECI designator, then "ghijkl" after a latch to the Byte compaction
         int[] byteGroup = [201, 387, 632, 146, 802];
         yield return ("codewords-pdf417-eci-in-bytes", [2, 2, 2, .. ((int[])[Pdf417ByteLatchMultipleOf6, .. byteGroup, 927, 26, .. byteGroup]).SelectMany(GetPdf417Bytes)]);
         yield return ("codewords-pdf417-eci-in-digits", [2, 2, 2, .. ((int[])[Pdf417NumericLatch, 1, 624, 434, 632, 282, 200, 927, 26, 1, 624, 434, 632, 282, 200]).SelectMany(GetPdf417Bytes)]);
+
+        // A Macro PDF417 control block at the end of the data: the place of the symbol and the file identifier, then all the fields
+        yield return ("codewords-pdf417-macro", [2, 2, 2, .. ((int[])[1, 89, 928, 111, 101, 17, 53]).SelectMany(GetPdf417Bytes)]);
+        yield return ("codewords-pdf417-macro-fields", [2, 2, 2, .. ((int[])[Pdf417ByteLatch, 195, 169, 927, 26, 928, 111, 100, 1, 923, 0, 1, 923, 1, 111, 101, 923, 2, 11, 923, 3, 63, 923, 4, 125, 923, 5, 12, 200, 923, 6, 1, 400, 922]).SelectMany(GetPdf417Bytes)]);
     }
 
     [FuzzTarget("barcodes-decode-codewords")]
@@ -143,7 +159,7 @@ public static class CodewordFuzzTargets
         if (mirrored is { CorrectedErrorCount: 0 })
         {
             FuzzAssert.True(decoded, "The mirrored symbol is decoded, but not the symbol");
-            FuzzAssert.Equal((result!.Text, result.Version), (mirrored.Text, mirrored.Version), "The result of the mirrored symbol");
+            FuzzAssert.Equal((result!.Text, result.Version, result.IsGs1, result.ApplicationIndicator), (mirrored.Text, mirrored.Version, mirrored.IsGs1, mirrored.ApplicationIndicator), "The result of the mirrored symbol");
         }
     }
 

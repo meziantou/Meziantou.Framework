@@ -56,6 +56,34 @@ internal static class QRSegmentOptimizer
         throw DataAnalyzer.CreateDataTooLongException(minVersion, maxVersion);
     }
 
+    /// <summary>
+    /// Gets the segments of the smallest GS1 QR code that holds element strings, after their FNC1 mode indicator, and its
+    /// version. The FNC1 separators are GS characters.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The data does not fit in the largest version.</exception>
+    public static (QRCodeSegment[] Segments, int Version) OptimizeGs1(string data, ErrorCorrectionLevel ecLevel, int minVersion, int maxVersion)
+    {
+        QRCodeSegment[]? segments = null;
+        var bitCount = -1;
+        for (var version = minVersion; version <= maxVersion; version++)
+        {
+            // The sizes of the character count indicators change after the versions 9 and 26
+            if (segments is null || version is 10 or 27)
+            {
+                var optimized = ComputeSegments(data, QRCodeType.Standard, version, allowKanji: false, hasFnc1: true)!;
+                segments = [QRCodeSegment.Fnc1First, .. optimized.Select(segment => ToGs1Segment(data.Substring(segment.Start, segment.Length), segment.Mode))];
+                bitCount = QRSymbolFormat.GetBitCount(segments, QRCodeType.Standard, version);
+            }
+
+            if (bitCount >= 0 && bitCount <= QRCodeVersion.GetDataCodewords(version, ecLevel) * 8)
+                return (segments, version);
+        }
+
+        throw DataAnalyzer.CreateDataTooLongException(minVersion, maxVersion);
+
+        static QRCodeSegment ToGs1Segment(string text, EncodingMode mode) => QRCodeSegment.FromValidatedText(mode, mode is EncodingMode.Alphanumeric ? QRFnc1.Escape(text) : text);
+    }
+
     /// <summary>Gets the segments of the text, ready to encode.</summary>
     public static QRCodeSegment[] ToSegments(string data, QRSegment[] segments)
     {
@@ -191,7 +219,11 @@ internal static class QRSegmentOptimizer
     /// another mode pays its mode and character count indicators, after rounding the cost of the current segment up to a
     /// whole bit. This is the algorithm of Project Nayuki's QR Code generator.
     /// </remarks>
-    internal static QRSegment[]? ComputeSegments(string data, QRCodeType type, int version, bool allowKanji)
+    /// <param name="hasFnc1">
+    /// Whether a FNC1 mode indicator precedes the data: the alphanumeric mode then encodes a GS character, the FNC1 separator,
+    /// as one character, and a <c>%</c> as two (see <see cref="QRFnc1"/>).
+    /// </param>
+    internal static QRSegment[]? ComputeSegments(string data, QRCodeType type, int version, bool allowKanji, bool hasFnc1 = false)
     {
         // The cost of starting a segment of each mode, or Unreachable when the symbol does not support the mode
         Span<int> headerCosts = stackalloc int[ModeCount];
@@ -218,7 +250,7 @@ internal static class QRSegmentOptimizer
             // The cost of continuing the segment of each mode with the code point, or Unreachable when the mode cannot
             // encode it
             stayCosts[0] = previousCosts[0] < Unreachable && char.IsAsciiDigit(c) ? previousCosts[0] + 20 : Unreachable;
-            stayCosts[1] = previousCosts[1] < Unreachable && DataAnalyzer.IsAlphanumeric(c) ? previousCosts[1] + 33 : Unreachable;
+            stayCosts[1] = previousCosts[1] < Unreachable && (DataAnalyzer.IsAlphanumeric(c) || (hasFnc1 && c is QRFnc1.Separator)) ? previousCosts[1] + (hasFnc1 && c is '%' ? 66 : 33) : Unreachable;
             stayCosts[2] = previousCosts[2] < Unreachable ? previousCosts[2] + (GetUtf8ByteCount(c, length) * 48) : Unreachable;
             stayCosts[3] = previousCosts[3] < Unreachable && length is 1 && DataAnalyzer.IsKanji(c) ? previousCosts[3] + 78 : Unreachable;
 

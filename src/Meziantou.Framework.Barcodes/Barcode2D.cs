@@ -157,6 +157,70 @@ public sealed class Barcode2D
     }
 
     /// <summary>
+    /// Creates a Macro PDF417 sequence: PDF417 symbols that each hold a part of a text, for data too large for one symbol or
+    /// to print several smaller symbols.
+    /// </summary>
+    /// <param name="data">The text to encode.</param>
+    /// <param name="options">The options of the symbols, or <see langword="null"/> for the defaults. <see cref="Pdf417Options.Columns"/> and <see cref="Pdf417Options.MaximumRows"/> limit their size; by default, a symbol holds as much data as possible.</param>
+    /// <param name="macroOptions">The options of the sequence, or <see langword="null"/> for an identifier computed from the data and no description of the file.</param>
+    /// <returns>The symbols of the sequence, in order.</returns>
+    /// <remarks>
+    /// <para>
+    /// The symbols have the same size, and each one holds as much data as it can, without splitting a character. Data that
+    /// fits in one symbol gives a sequence of one symbol.
+    /// </para>
+    /// <para>
+    /// Readers that support Macro PDF417 put the data back together; other readers read each symbol alone, or none.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.Barcodes.Tests/Pdf417Tests.cs" ref:region="Barcode2D_MacroPdf417" ref:dedent="true">
+    /// var data = string.Concat(Enumerable.Repeat("The quick brown fox jumps over the lazy dog. ", 30));
+    ///
+    /// // Symbols of 6 columns and 30 rows at most, instead of one symbol of 16 columns and 50 rows
+    /// var options = new Pdf417Options { Columns = 6, MaximumRows = 30 };
+    /// var macroOptions = new MacroPdf417Options { FileId = "017053", FileName = "fox.txt" };
+    /// IReadOnlyList&lt;Barcode2D&gt; symbols = Barcode2D.CreateMacroPdf417(data, options, macroOptions);
+    /// Assert.Equal(5, symbols.Count);
+    ///
+    /// // Each symbol knows its place in the sequence, and the first one describes the file
+    /// var first = Barcode2DDecoder.Decode(symbols[0]).MacroPdf417!;
+    /// Assert.Equal((0, 5, "017053"), (first.SegmentIndex, first.SegmentCount, first.FileId));
+    /// Assert.Equal("fox.txt", first.FileName);
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException"><paramref name="data"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="data"/> is empty.</exception>
+    /// <exception cref="InvalidOperationException">The symbols are too small for a part of the data, or the data does not fit in 99,999 symbols.</exception>
+    /// <seealso cref="Barcode2DDecoder.MergeMacroPdf417(IEnumerable{Barcode2DDecodeResult})"/>
+    public static IReadOnlyList<Barcode2D> CreateMacroPdf417(string data, Pdf417Options? options = null, MacroPdf417Options? macroOptions = null)
+    {
+        var (bytes, eci) = GetTextBytes(data);
+        return CreateSequence(Pdf417MacroEncoder.Encode(bytes, eci, isText: true, options, macroOptions));
+    }
+
+    /// <summary>
+    /// Creates a Macro PDF417 sequence: PDF417 symbols that each hold a part of binary data, such as a file.
+    /// </summary>
+    /// <param name="data">The bytes to encode.</param>
+    /// <param name="options">The options of the symbols, or <see langword="null"/> for the defaults. <see cref="Pdf417Options.Columns"/> and <see cref="Pdf417Options.MaximumRows"/> limit their size; by default, a symbol holds as much data as possible.</param>
+    /// <param name="macroOptions">The options of the sequence, or <see langword="null"/> for an identifier computed from the data and no description of the file.</param>
+    /// <returns>The symbols of the sequence, in order.</returns>
+    /// <remarks>The symbols are chosen as by <see cref="CreateMacroPdf417(string, Pdf417Options?, MacroPdf417Options?)"/>. A symbol can end in the middle of a multi-byte character.</remarks>
+    /// <exception cref="ArgumentException"><paramref name="data"/> is empty.</exception>
+    /// <exception cref="InvalidOperationException">The symbols are too small for a part of the data, or the data does not fit in 99,999 symbols.</exception>
+    /// <seealso cref="Barcode2DDecoder.MergeMacroPdf417(IEnumerable{Barcode2DDecodeResult})"/>
+    public static IReadOnlyList<Barcode2D> CreateMacroPdf417(ReadOnlySpan<byte> data, Pdf417Options? options = null, MacroPdf417Options? macroOptions = null)
+    {
+        if (data.IsEmpty)
+            throw new ArgumentException("The data cannot be empty.", nameof(data));
+
+        return CreateSequence(Pdf417MacroEncoder.Encode(data, eci: null, isText: false, options, macroOptions));
+    }
+
+    private static Barcode2D[] CreateSequence(List<bool[,]> symbols) => [.. symbols.Select(modules => new Barcode2D(modules, Barcode2DType.Pdf417))];
+
+    /// <summary>
     /// Creates an Aztec symbol from the specified text.
     /// </summary>
     /// <param name="data">The text to encode.</param>

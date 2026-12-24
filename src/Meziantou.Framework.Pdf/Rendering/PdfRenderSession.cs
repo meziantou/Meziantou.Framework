@@ -167,7 +167,7 @@ public sealed class PdfRenderSession : IDisposable
                 // The magnification: 100% is one pixel per point
                 var userUnit = page.UserUnit is > 0 and var unit && double.IsFinite(unit) ? unit : 1;
                 var zoom = Math.Sqrt(Math.Abs((matrix.A * matrix.D) - (matrix.B * matrix.C))) / userUnit * 100;
-                var optionalContent = new OptionalContent(page.Document, options, zoom);
+                var optionalContent = new OptionalContent(page.Document, _cache, zoom);
 
                 // A knockout page group (11.4.7): the objects of the page are elements composited with the paper
                 var pageGroup = page.Dictionary.Get<PdfDictionary>(PdfNames.Group);

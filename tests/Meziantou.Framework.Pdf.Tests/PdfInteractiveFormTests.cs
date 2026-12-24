@@ -345,6 +345,35 @@ public sealed class PdfInteractiveFormTests
         Assert.Equal("ABCDEF", read.Pages[0].ExtractText().Replace("\n", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheAppearanceOfAValueHasTheOpacityOfTheWidget(bool flatten)
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>")
+            .Add(4, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (field) /Rect [20 0 40 100] /P 3 0 R /CA 0.5 /MK << /R 90 /BG [1 0 0] >> >>");
+        var document = PdfDocument.Open(file.ToArray());
+
+        Assert.IsType<PdfTextField>(document.Form.FindField("field")).Value = "a";
+        if (flatten)
+        {
+            document.Form.Flatten();
+        }
+
+        using var image = PdfDocument.Open(document.ToByteArray()).Pages[0].Render(new Meziantou.Framework.Pdf.Rendering.PdfRenderOptions { UseSystemFonts = false });
+        foreach (var y in new[] { 2, 50 })
+        {
+            var pixel = image.Frames[0][30, y];
+            Assert.True(pixel.R == 255 && pixel.G is >= 126 and <= 129 && pixel.B == pixel.G, $"({pixel.R}, {pixel.G}, {pixel.B})");
+        }
+
+        Assert.Equal(255, image.Frames[0][10, 50].G);
+        Assert.Equal(255, image.Frames[0][50, 50].G);
+    }
+
     [Fact]
     public void RemovingAPageRemovesItsFields()
     {

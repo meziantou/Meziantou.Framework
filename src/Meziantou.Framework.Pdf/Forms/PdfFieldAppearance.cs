@@ -107,7 +107,7 @@ internal static class PdfFieldAppearance
         }
 
         builder.RestoreGraphicsState().EndMarkedContent().Complete();
-        widget[PdfFormField.APName] = new PdfDictionary { [PdfNames.N] = form.Reference };
+        AnnotationOpacity.SetAppearance(document, widget, form.Reference);
     }
 
     private static void DrawText(PdfContentBuilder builder, PdfTextField field, string? displayText, PdfFont font, double fontSize, PdfRectangle box, int alignment)

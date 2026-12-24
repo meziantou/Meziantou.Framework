@@ -22,8 +22,8 @@ internal static class AppearanceDrawer
 
     /// <summary>
     /// Paints an appearance stream as a form XObject in the rectangle of its annotation (12.5.5, the algorithm of the
-    /// appearance streams), with the constant opacity of the annotation (<c>/CA</c>, <c>/ca</c>) and in the optional
-    /// content of the annotation (<c>/OC</c>).
+    /// appearance streams), in the optional content of the annotation (<c>/OC</c>). The appearance has the opacity of the
+    /// annotation: its <c>/CA</c> entry does not apply to it (12.5.2, table 166).
     /// </summary>
     public static void Draw(PdfDocument document, PdfContentBuilder builder, PdfDictionary annotation, PdfObject appearance)
     {
@@ -58,36 +58,10 @@ internal static class AppearanceDrawer
             builder.BeginMarkedContentWithResource("OC", optionalContent!);
         }
 
-        builder.SaveGraphicsState();
-
-        // The constant opacity of the annotation (12.5.2) applies to the appearance as a whole, as viewers draw it: the
-        // appearance is painted in a transparency group (11.6.6) painted with the opacity, so that its overlapping parts
-        // do not darken. The opacity of the non-stroking operations of PDF 2.0 (ca), when it differs, is the alpha of
-        // what they paint, as the renderer does.
-        var strokeAlpha = ReadAlpha(annotation, AnnotationNames.CA) ?? 1;
-        var fillAlpha = ReadAlpha(annotation, AnnotationNames.CALower) ?? strokeAlpha;
-        if (strokeAlpha == fillAlpha && strokeAlpha < 1)
-        {
-            var group = document.CreateForm(rectangle, group: new PdfTransparencyGroup());
-            var groupBuilder = group.CreateContentBuilder();
-            var groupName = groupBuilder.AddResource(PdfNames.XObject, "Fm", reference);
-            groupBuilder.Transform(transform).PaintXObject(groupName).Complete();
-            builder.SetGraphicsState(new PdfExtGState { StrokeAlpha = strokeAlpha, FillAlpha = fillAlpha }).DrawForm(group).RestoreGraphicsState();
-        }
-        else
-        {
-            if (strokeAlpha < 1 || fillAlpha < 1)
-            {
-                builder.SetGraphicsState(new PdfExtGState { StrokeAlpha = strokeAlpha, FillAlpha = fillAlpha });
-            }
-
-            builder.Transform(transform).PaintXObject(name).RestoreGraphicsState();
-        }
+        builder.SaveGraphicsState().Transform(transform).PaintXObject(name).RestoreGraphicsState();
         if (hasOptionalContent)
         {
             builder.EndMarkedContent();
         }
     }
-
-    private static double? ReadAlpha(PdfDictionary annotation, PdfName key) => annotation.GetResolved(key) is PdfNumber number && double.IsFinite(number.DoubleValue) ? Math.Clamp(number.DoubleValue, 0, 1) : null;
 }

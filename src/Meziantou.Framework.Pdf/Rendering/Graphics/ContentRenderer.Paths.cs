@@ -135,28 +135,17 @@ internal sealed partial class ContentRenderer
 
         if (_optionalContent.IsVisible)
         {
-            if (fill is { } rule && stroke && IsKnockoutContext && _element is null)
+            if (fill is { } rule && stroke)
             {
-                // In a knockout group, the fill and the stroke of a path are one element: the stroke composites over
-                // the fill instead of knocking it out (11.7.4.4). Their alphas are their own: the element has an
-                // opacity of 1, and the alpha of what it draws is its shape
-                PaintElement(canvas, 1, element =>
-                {
-                    FillUserPath(element, path, rule);
-                    StrokeUserPath(element, path);
-                });
+                FillAndStrokeUserPath(canvas, path, rule);
             }
-            else
+            else if (fill is { } fillRule)
             {
-                if (fill is { } fillRule)
-                {
-                    FillUserPath(canvas, path, fillRule);
-                }
-
-                if (stroke)
-                {
-                    StrokeUserPath(canvas, path);
-                }
+                FillUserPath(canvas, path, fillRule);
+            }
+            else if (stroke)
+            {
+                StrokeUserPath(canvas, path);
             }
         }
 
@@ -189,8 +178,10 @@ internal sealed partial class ContentRenderer
         if (!(right > left && bottom > top))
             return EmptyPath;
 
-        return new VectorPathBuilder().MoveTo(left, top).LineTo(right, top).LineTo(right, bottom).LineTo(left, bottom).Close().Build();
+        return CreateDeviceRectangle(left, top, right, bottom);
     }
+
+    private static VectorPath CreateDeviceRectangle(double left, double top, double right, double bottom) => new VectorPathBuilder().MoveTo(left, top).LineTo(right, top).LineTo(right, bottom).LineTo(left, bottom).Close().Build();
 
     private static VectorPath EmptyPath => new VectorPathBuilder().Build();
 
@@ -198,6 +189,10 @@ internal sealed partial class ContentRenderer
     private void AddClip(VectorPath devicePath, FillRule fillRule)
     {
         var previous = _state.Clip;
+        var clip = new ClipPath(devicePath, fillRule, previous);
+        if (clip.Rectangle is { } rectangle && TryAddClipRectangle(devicePath, rectangle, previous))
+            return;
+
         if (previous is not null && previous.Depth >= MaxClipDepth)
         {
             // Too many nested clips: the new path is intersected with the innermost one. Paths whose boxes do not overlap
@@ -223,8 +218,39 @@ internal sealed partial class ContentRenderer
             }
         }
 
-        _state.Clip = new ClipPath(devicePath, fillRule, previous);
+        _state.Clip = clip;
     }
+
+    /// <summary>
+    /// Intersects the clipping region with a rectangle whose sides are those of the device without a clipping path more:
+    /// each path is applied to each drawing, and the rectangles of a page, of a frame and of a cell are often nested. The
+    /// rectangle is intersected with the innermost clipping path when it is one too, and does nothing when the device is
+    /// inside it. Returns <see langword="false"/> when it is a clipping path of its own.
+    /// </summary>
+    private bool TryAddClipRectangle(VectorPath devicePath, RectangleD rectangle, ClipPath? previous)
+    {
+        if (previous is null)
+            return Contains(rectangle, new RectangleD(0, 0, DeviceSize.Width, DeviceSize.Height));
+
+        if (previous.Rectangle is not { } innermost)
+            return false;
+
+        if (Contains(rectangle, innermost))
+            return true;
+
+        var path = devicePath;
+        if (!Contains(innermost, rectangle))
+        {
+            var (left, top) = (Math.Max(innermost.Left, rectangle.Left), Math.Max(innermost.Top, rectangle.Top));
+            var (right, bottom) = (Math.Min(innermost.Right, rectangle.Right), Math.Min(innermost.Bottom, rectangle.Bottom));
+            path = right > left && bottom > top ? CreateDeviceRectangle(left, top, right, bottom) : EmptyPath;
+        }
+
+        _state.Clip = new ClipPath(path, FillRule.NonZero, previous.Previous);
+        return true;
+    }
+
+    private static bool Contains(RectangleD outer, RectangleD inner) => outer.Left <= inner.Left && outer.Top <= inner.Top && outer.Right >= inner.Right && outer.Bottom >= inner.Bottom;
 
     private void FillUserPath(DrawingCanvas canvas, VectorPath path, FillRule fillRule)
     {
@@ -238,17 +264,60 @@ internal sealed partial class ContentRenderer
         Paint(canvas, stroke: false, (Path: devicePath, FillRule: fillRule), static (target, brush, fill) => target.Fill(brush, fill.Path, fill.FillRule), devicePath.Bounds);
     }
 
+    // Apart from PaintPath, whose other operators then allocate no closure
+    private void FillAndStrokeUserPath(DrawingCanvas canvas, VectorPath path, FillRule fillRule) => PaintFillAndStroke(canvas, path, target =>
+    {
+        FillUserPath(target, path, fillRule);
+        StrokeUserPath(target, path);
+    });
+
     private void StrokeUserPath(DrawingCanvas canvas, VectorPath path)
     {
         if (!TryGetDeviceTransform(_state.Ctm, out var transform) || TransformPath(path, transform) is not { } devicePath)
             return;
 
         var pen = CreatePen(_state.LineWidth, transform, scalesWithTransform: true);
+        Paint(
+            canvas,
+            stroke: true,
+            (target, brush) =>
+            {
+                if (ToUserSpace(brush, transform) is { } userBrush)
+                {
+                    target.Transform(transform, c => c.Stroke(pen(userBrush), path));
+                }
+            },
+            devicePath.Bounds,
+            GetStrokeMargin(transform));
+    }
 
-        // The half width of the line in device space, as far as the miters of its joins and the squares of its caps go
+    /// <summary>Gets the pixels a line paints around its path: its half width in device space, as far as the miters of its joins and the squares of its caps go.</summary>
+    private double GetStrokeMargin(AffineTransform transform)
+    {
         var width = Math.Max(_state.LineWidth * (Math.Abs(transform.M11) + Math.Abs(transform.M12) + Math.Abs(transform.M21) + Math.Abs(transform.M22)), 1);
-        var margin = width / 2 * Math.Max(_state.LineJoin == LineJoin.Miter ? _state.MiterLimit : 1, 1.5);
-        Paint(canvas, stroke: true, (target, brush) => target.Transform(transform, c => c.Stroke(pen(brush), path)), devicePath.Bounds, margin);
+        return width / 2 * Math.Max(_state.LineJoin == LineJoin.Miter ? _state.MiterLimit : 1, 1.5);
+    }
+
+    /// <summary>
+    /// Converts a brush in device space to one that a canvas transformed to user space paints at the same place: the canvas
+    /// applies its transform to the brushes too. Returns <see langword="null"/> when the transform cannot be inverted.
+    /// </summary>
+    private static Brush? ToUserSpace(Brush brush, AffineTransform transform)
+    {
+        if (brush is not ImageBrush image)
+            return brush;
+
+        try
+        {
+            return transform.TryInvert(out var inverse)
+                ? new ImageBrush(image.Source) { Transform = image.Transform.Then(inverse), WrapModeX = image.WrapModeX, WrapModeY = image.WrapModeY, Sampling = image.Sampling, Opacity = image.Opacity, BlendMode = image.BlendMode }
+                : null;
+        }
+        catch (ArgumentException)
+        {
+            // The composition is beyond the values of a transform
+            return null;
+        }
     }
 
     /// <summary>Transforms a path to device space; <see langword="null"/> for a path that the transform takes beyond the coordinates the canvas draws (2^24), which is not drawn.</summary>

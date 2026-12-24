@@ -33,6 +33,7 @@ annotations.AddStamp(new PdfRectangle(400, 750, 550, 800), "APPROVED", PdfColor.
 
 - Each annotation has an appearance stream, so that every viewer shows and prints it the same way. A highlight is multiplied with the content, so that the text under it stays readable.
 - The markup annotations have an [Author](cref:Meziantou.Framework.Pdf.PdfMarkupAnnotation.Author), a [Subject](cref:Meziantou.Framework.Pdf.PdfMarkupAnnotation.Subject), a [CreationDate](cref:Meziantou.Framework.Pdf.PdfMarkupAnnotation.CreationDate) and an [Opacity](cref:Meziantou.Framework.Pdf.PdfMarkupAnnotation.Opacity).
+- The viewers draw the appearance of an annotation, not its opacity: setting [Opacity](cref:Meziantou.Framework.Pdf.PdfMarkupAnnotation.Opacity) changes the appearance too when the library drew it. For an annotation read from a file, call [UpdateAppearance](cref:Meziantou.Framework.Pdf.PdfAnnotation.UpdateAppearance) after it, as for the other properties.
 - [Color](cref:Meziantou.Framework.Pdf.PdfAnnotation.Color) is the color of any annotation: the border of a shape, the color of a line or of a text markup.
 
 ## Shapes, lines and ink
@@ -108,7 +109,7 @@ var flattened = document.FlattenAnnotations();
 - [PdfDocument.FlattenAnnotations](cref:Meziantou.Framework.Pdf.PdfDocument.FlattenAnnotations) flattens every page, [PdfPage.FlattenAnnotations](cref:Meziantou.Framework.Pdf.PdfPage.FlattenAnnotations) one page.
 - By default, the markup annotations are flattened, except the redactions. [Filter](cref:Meziantou.Framework.Pdf.PdfAnnotationFlattenOptions.Filter) selects others, such as the links or the widgets. The widgets of signed signature fields are never flattened.
 - The annotations hidden for the [Intent](cref:Meziantou.Framework.Pdf.PdfAnnotationFlattenOptions.Intent) are removed without being drawn: those with the `NoView` flag for the screen, those without the `Print` flag for printing.
-- The appearance is drawn with the opacity of the annotation, as a whole (a transparency group), and in its optional content (its layer). An annotation without an appearance gets the one [UpdateAppearance](cref:Meziantou.Framework.Pdf.PdfAnnotation.UpdateAppearance) draws.
+- The appearance is drawn in the optional content of the annotation (its layer). It is drawn as it is: the opacity of the annotation (`/CA`) does not apply to the appearance it already has. An annotation without an appearance gets the one [UpdateAppearance](cref:Meziantou.Framework.Pdf.PdfAnnotation.UpdateAppearance) draws, with its opacity.
 - The pop-up of a flattened annotation is removed, and its replies no longer point to it.
 
 To flatten the form fields with their values, use [PdfInteractiveForm.Flatten](cref:Meziantou.Framework.Pdf.PdfInteractiveForm.Flatten): see [Forms](../05-ReadingAndModifying/09-Forms.md).

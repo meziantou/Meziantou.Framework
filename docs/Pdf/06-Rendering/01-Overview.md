@@ -65,7 +65,7 @@ foreach (var page in document.Pages)
 ```
 <!-- endref -->
 
-The work of each page is counted alone against [MaxOperations](cref:Meziantou.Framework.Pdf.Rendering.PdfRenderOptions.MaxOperations). The caches are emptied between two pages when they hold more than about 256 MB, and when the session is disposed of: dispose of it once the pages are rendered. A session renders one page at a time, from one thread. It finds the cached objects by the objects of the document, so a change made to the document after a page is rendered may not be seen by the next pages: create a new session after changing the document.
+The work of each page is counted alone against [MaxOperations](cref:Meziantou.Framework.Pdf.Rendering.PdfRenderOptions.MaxOperations). When the caches hold more than about 256 MB, they drop the images that were painted the longest ago, even in the middle of a page: a page that paints them again decodes them again. The caches are emptied when the session is disposed of: dispose of it once the pages are rendered. A session renders one page at a time, from one thread. It finds the cached objects by the objects of the document, so a change made to the document after a page is rendered may not be seen by the next pages: create a new session after changing the document.
 
 ## Render text faster
 
@@ -115,7 +115,7 @@ foreach (var page in document.Pages)
 - **Colors**: the device color spaces, ICC profiles, `CalRGB`, `CalGray`, `Lab`, `Indexed`, `Separation` and `DeviceN`; CMYK colors are converted with a CMYK profile.
 - **Images**: every filter (JPEG, CMYK JPEG included, JPEG 2000, CCITT fax, JBIG2), 1 to 16 bits per component, the masks and soft masks, and the inline images. The color space, the decode array and the color key mask of an image apply to the samples of a JPEG file as they apply to samples that are not compressed: a CMYK JPEG file whose inks are stored inverted needs `/Decode [1 0 1 0 1 0 1 0]`, which [PdfImage.FromJpeg](cref:Meziantou.Framework.Pdf.PdfImage.FromJpeg) writes for the files of Adobe applications.
 - **Shadings and patterns**: the functions, the seven types of shadings, and the colored and uncolored tiling patterns.
-- **Transparency**: opacity, the blend modes, the transparency groups (isolated and knockout), the soft masks, the transfer functions, the alpha that is shape in knockout groups, and the text knockout. Overprint is not simulated: the page is composited in sRGB, for a screen.
+- **Transparency**: opacity, the blend modes, the transparency groups (isolated and knockout), the soft masks, the transfer functions, the alpha that is shape in knockout groups, and the text knockout. The fill of a path or of a text that is also stroked is not seen through a translucent stroke. Overprint is not simulated: the page is composited in sRGB, for a screen.
 - **Halftones**: ignored by default, as viewers do; applied on request (see [Halftones](05-Halftones.md)).
 
 ## Damaged and hostile pages

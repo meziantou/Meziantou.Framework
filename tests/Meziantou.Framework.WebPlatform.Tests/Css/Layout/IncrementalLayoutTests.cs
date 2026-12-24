@@ -636,6 +636,35 @@ public sealed class IncrementalLayoutTests : IDisposable
     }
 
     [Fact]
+    public void Layout_AnchorInTheTransformedBoxOfAPositionedBox_IsFoundWhenTheBoxWasNotLaidOutAgain()
+    {
+        // The fixed positioned box is not laid out again, and it is not yet a child of the new fragment of the viewport when the box
+        // that is positioned relative to its contents is laid out: the anchor box is in the coordinates of the viewport
+        var document = Parse("""
+            <style>body { margin: 0 } .on { font-size: 24px } #f { position: fixed; top: 30px; left: 20px } #m { transform: translate(5px, 7px) scale(0.5); width: 100px; height: 40px } #a { anchor-name: --a; height: 20px } #t { position: absolute; position-anchor: --a; top: anchor(bottom); left: anchor(right); width: 10px; height: 10px }</style>
+            <p id=before>text</p><div id=f><div id=m><div id=a></div></div></div><div id=t></div>
+            """);
+        AssertAnchored();
+        var engine = document.GetLayoutEngine();
+        foreach (var change in new Action[] { () => Find(document, "#before").ClassList.Add("on"), () => Find(document, "#before").ClassList.Remove("on"), () => Find(document, "#t").ClassList.Add("on") })
+        {
+            var hits = engine.LayoutCacheHitCount;
+            AssertVerified(document, change);
+            Assert.True(engine.LayoutCacheHitCount > hits);
+            AssertAnchored();
+        }
+
+        void AssertAnchored()
+        {
+            var anchor = Find(document, "#a").GetBoundingClientRect();
+            var positioned = Find(document, "#t").GetBoundingClientRect();
+            Assert.Equal(50, anchor.Width);
+            Assert.Equal(anchor.Right, positioned.X, 0.01);
+            Assert.Equal(anchor.Bottom, positioned.Y, 0.01);
+        }
+    }
+
+    [Fact]
     public void Layout_RememberedSizes_AreUsedWhenTheContentsAreSkipped()
     {
         var document = Parse("""

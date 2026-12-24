@@ -212,6 +212,9 @@ internal abstract class Fragment
         Offset = offset;
     }
 
+    /// <summary>Removes the fragment from its parent, which keeps it in its <see cref="Children"/>: it is placed again by another parent.</summary>
+    private protected void Detach() => Parent = null;
+
     /// <summary>Whether the fragment is a copy of a fragment that is painted elsewhere (see <see cref="CloneSubtree"/>).</summary>
     internal bool IsRepeated { get; private set; }
 
@@ -727,10 +730,12 @@ internal sealed class BoxFragment : Fragment
     /// Restores the state of a fragment kept by the layout result cache before it is used again by a new layout pass: its parent
     /// sets its used margins (a flex or grid item, an absolutely positioned box), adds the relative offset of the inline box that is
     /// its containing block to its own one, hides it, or moves its children and its baselines (the alignment of the contents of a
-    /// table cell); the sticky offsets are applied after each pass.
+    /// table cell); the sticky offsets are applied after each pass. As a fragment that was just laid out, it has no parent until it is
+    /// placed: its position in the previous fragment tree is not the one of the layout in progress (see <see cref="AnchorQuery"/>).
     /// </summary>
     internal void PrepareForReuse(in ReuseState state)
     {
+        Detach();
         Margin = state.Margin;
         RelativeOffset = state.RelativeOffset;
         FirstBaseline = state.FirstBaseline;

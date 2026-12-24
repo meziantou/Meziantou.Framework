@@ -1659,9 +1659,9 @@ public sealed class PdfDocumentTests
         var read = PdfDocument.Open(document.ToByteArray());
         var page = read.Pages[0];
         var content = Encoding.Latin1.GetString(page.GetContentData());
-        var identifiers = Regex.Matches(content, @"/MCID (\d+)", RegexOptions.None, TimeSpan.FromSeconds(1)).Select(match => int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)).ToList();
+        var identifiers = Regex.Matches(content, @"/MCID (?<id>\d+)", RegexOptions.None, TimeSpan.FromSeconds(1)).Select(match => int.Parse(match.Groups["id"].Value, CultureInfo.InvariantCulture)).ToList();
         Assert.Equal(Enumerable.Range(0, identifiers.Count), identifiers);
-        Assert.Equal(4, identifiers.Count);
+        Assert.HasCount(4, identifiers);
         Assert.Contains("/OC /MC0 BDC", content, StringComparison.Ordinal);
         Assert.Contains("(Accents)", content, StringComparison.Ordinal);
         Assert.Contains("(en)", content, StringComparison.Ordinal);
@@ -1687,7 +1687,7 @@ public sealed class PdfDocumentTests
         target.AutoTag();
 
         var content = Encoding.Latin1.GetString(PdfDocument.Open(target.ToByteArray()).Pages[0].GetContentData());
-        var identifiers = Regex.Matches(content, @"/MCID (\d+)", RegexOptions.None, TimeSpan.FromSeconds(1)).Select(match => match.Groups[1].Value).ToList();
+        var identifiers = Regex.Matches(content, @"/MCID (?<id>\d+)", RegexOptions.None, TimeSpan.FromSeconds(1)).Select(match => match.Groups["id"].Value).ToList();
         Assert.Equal(["0", "1"], identifiers);
 
         static byte[] CreateTaggedSource()

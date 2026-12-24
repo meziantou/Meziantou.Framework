@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -1618,7 +1619,7 @@ public sealed class PdfPageTests
 
         var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
         Assert.DoesNotMatch(@"-\d+(\.\d+)?\s*\]", Encoding.Latin1.GetString(page.GetContentData()));
-        Assert.Equal(text.Replace("secret", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal) + "next", Regex.Replace(page.ExtractText(), @"\s", ""));
+        Assert.Equal(text.Replace("secret", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal) + "next", Regex.Replace(page.ExtractText(), @"\s", "", RegexOptions.None, TimeSpan.FromSeconds(1)));
         Assert.Equal(86, FindGlyph(page, "x").Bounds.Bottom + 2, tolerance: 1);
         Assert.Equal(21.12, FindGlyph(page, "x").Bounds.Left, tolerance: 0.01);
     }
@@ -1761,13 +1762,14 @@ public sealed class PdfPageTests
 
         Assert.Equal((int)Math.Pow(fanOut, depth), result.RemovedGlyphCount);
         var bytes = document.ToByteArray();
-        Assert.True(bytes.Length < 2 * length);
+        Assert.HasCountLessThan(2 * length, bytes);
         using var image = PdfDocument.Open(bytes).Pages[0].Render(new PdfRenderOptions { Dpi = 72, UseSystemFonts = false });
         AssertColor(Pixel(image, 11, 53), 0, 0, 0, tolerance: 200);
         Assert.Empty(result.FindRetainedResources());
     }
 
     [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
     public void Redact_StoresAnImagePaintedSeveralTimesOnce()
     {
         // 80 paintings at a place, 2 at another
@@ -2259,7 +2261,7 @@ public sealed class PdfPageTests
 
         Assert.Equal(200, result.ClippedPathCount);
         var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
-        Assert.True(page.GetContentData().Length < 10 * content.Length);
+        Assert.HasCountLessThan(10 * content.Length, page.GetContentData());
         using var image = page.Render(new PdfRenderOptions { Dpi = 72, UseSystemFonts = false });
         Assert.All(Enumerable.Range(0, 200), y =>
         {
@@ -3237,7 +3239,7 @@ public sealed class PdfPageTests
 
         Assert.Empty(result.SkippedMatches);
         var bytes = document.ToByteArray();
-        Assert.True(bytes.Length < 2 * length, $"{bytes.Length} bytes, {length} before");
+        Assert.HasCountLessThan(2 * length, bytes);
         Assert.DoesNotContain("S", PdfDocument.Open(bytes).Pages[0].ExtractText(), StringComparison.Ordinal);
     }
 
@@ -3460,6 +3462,7 @@ public sealed class PdfPageTests
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(2)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
     public void AnImageThatReplacesAHiddenImage_StaysHidden(int operation)
     {
         // A page of dark dots, large enough to compress
@@ -4029,6 +4032,42 @@ public sealed class PdfPageTests
         Assert.True(actual < (2 * expected) + 10_000, $"{actual} bytes, {expected} for a page");
         var references = PdfDocument.Open(document.ToByteArray()).Pages.SelectMany(page => page.GetImages()).Select(item => item.Reference).Distinct();
         Assert.HasCount(4, references);
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void CompressScannedImages_AScanWhoseColorsAreThoseOfEachPage()
+    {
+        // The default color space of the second page replaces the white of the scan by pink
+        var random = new Random(0);
+        var pixels = string.Create(400 * 400, random, static (span, random) =>
+        {
+            for (var i = 0; i < span.Length; i++)
+            {
+                var isInk = i % 400 % 20 < 4 && i / 400 % 20 < 4;
+                span[i] = (char)(isInk ? 10 : random.Next(225, 250));
+            }
+        });
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 200 200] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Im1 6 0 R >> >> /Contents 5 0 R >>")
+            .Add(4, "<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Im1 6 0 R >> /ColorSpace << /DefaultGray [/Separation /Red /DeviceRGB << /FunctionType 2 /Domain [0 1] /C0 [0 0 0] /C1 [1 0.7 0.7] /N 1 >>] >> >> /Contents 5 0 R >>")
+            .Add(5, HandWrittenPdf.Stream("q 200 0 0 200 0 0 cm /Im1 Do Q"))
+            .Add(6, HandWrittenPdf.Stream(pixels, " /Type /XObject /Subtype /Image /Width 400 /Height 400 /ColorSpace /DeviceGray /BitsPerComponent 8"));
+        var document = PdfDocument.Open(file.ToArray());
+
+        Assert.Equal(2, document.CompressScannedImages());
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        AssertPaper(read.Pages[0], 237, 237);
+        AssertPaper(read.Pages[1], 237, 166);
+
+        static void AssertPaper(PdfPage page, byte red, byte green)
+        {
+            using var image = page.Render(new PdfRenderOptions { Dpi = 72, UseSystemFonts = false });
+            AssertColor(Pixel(image, 106, 106), red, green, green, tolerance: 20);
+        }
     }
 
     [Fact]

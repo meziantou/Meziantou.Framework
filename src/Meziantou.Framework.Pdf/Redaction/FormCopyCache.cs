@@ -30,7 +30,7 @@ internal sealed class FormCopyCache
 
         public bool Equals(Key other) => _hashCode == other._hashCode && ReferenceEquals(_form, other._form) && ReferenceEquals(_resources, other._resources) && _content.IsSame(other._content);
 
-        public override bool Equals(object? obj) => obj is Key other && Equals(other);
+        public override bool Equals([NotNullWhen(true)] object? obj) => obj is Key other && Equals(other);
 
         public override int GetHashCode() => _hashCode;
 

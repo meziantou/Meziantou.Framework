@@ -245,7 +245,7 @@ internal sealed class TextReplacer : ContentEditor, IDisposable
     }
 
     /// <summary>Tells the content which glyphs of an operator that clips are left, and whether some are removed.</summary>
-    private void TrackTextClip(EditRun run, TextShow show, (MatchEdit Edit, int Index)?[] targets)
+    private static void TrackTextClip(EditRun run, TextShow show, (MatchEdit Edit, int Index)?[] targets)
     {
         var state = show.Before;
         if (state.TextRenderingMode < 4)

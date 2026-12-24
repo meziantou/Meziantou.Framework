@@ -56,6 +56,10 @@ The pages are rendered by this engine: the scripts run with the [JavaScript engi
 
 The counts and the durations start at `Performance.enable`. The durations are the ones of the event loop of the page, which the pages of a browser context opened by each other (`window.open`) share. The style computation is part of the layout: there is no `RecalcStyleCount`. The JavaScript heap sizes are not reported. To collect these measures without a client, use the [telemetry](../11-Telemetry.md).
 
+## End of the navigations
+
+As in Chromium, `Page.navigate` returns the error `net::ERR_ABORTED` when the navigation ends without a document: another navigation replaces it, the page or the client stops it, its response is a download or has no content (204 or 205), or it is redirected to a URL of another application (`mailto:`). A navigation to a fragment of the document has no `loaderId`: it replaces the ongoing navigation, and the navigations that the page starts next (e.g. in a `hashchange` event handler) continue. `Page.frameRequestedNavigation` is only sent for the navigations that the page starts.
+
 ## Responses kept for the clients
 
 While a client has the `Network` domain enabled (Playwright and Puppeteer enable it), the server keeps the bodies of the responses of each page for `Network.getResponseBody` (`response.TextAsync()`). As in Chromium, it keeps 200 MB per page: the oldest bodies are removed first, and a larger body is not kept. Nothing is kept for the pages without the `Network` domain.

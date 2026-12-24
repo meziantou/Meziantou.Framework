@@ -244,8 +244,7 @@ internal sealed partial class PageTarget
         {
             try
             {
-                MainFrame.IsClientNavigation = true;
-                BrowsingContext!.Navigate(url);
+                MainFrame.SetClientNavigation(BrowsingContext!.NavigateFromBrowserUI(url));
             }
             catch (ArgumentException)
             {
@@ -277,6 +276,7 @@ internal sealed partial class PageTarget
         browsingContext.IsScriptExecutionDisabled = Emulation.ScriptExecutionDisabled;
         Context.Engine.AddEventLoop(browsingContext.EventLoop);
         MainFrame.BrowsingContext = browsingContext;
+        browsingContext.NavigationEndedWithoutDocument += () => OnNavigationEndedWithoutDocument(MainFrame);
         Context.RegisterFrame(MainFrame);
         using var scope = Context.ScriptEngine.Engine.Enter();
         OnDocumentCommitted(MainFrame, browsingContext.Document);

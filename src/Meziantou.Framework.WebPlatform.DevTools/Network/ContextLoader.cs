@@ -94,6 +94,11 @@ internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? 
         var target = frame?.Target;
         var resourceType = GetResourceType(request, isWebSocket);
         var isNavigation = frame is not null && request.Mode == RequestMode.Navigate && resourceType == "Document";
+        if (isNavigation)
+        {
+            // A navigation replaced before its request starts does not change the state of the frame
+            cancellationToken.ThrowIfCancellationRequested();
+        }
 
         var headers = new List<KeyValuePair<string, string>>(request.Headers);
         if (target is not null)
@@ -102,12 +107,6 @@ internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? 
             {
                 SetHeader(headers, name, value);
             }
-        }
-
-        if (isNavigation && frame!.PendingReferrer is { } referrer)
-        {
-            frame.PendingReferrer = null;
-            SetHeader(headers, "Referer", referrer);
         }
 
         PendingRedirect? redirect = null;
@@ -120,17 +119,18 @@ internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? 
         }
 
         var requestId = redirect?.RequestId ?? (isNavigation ? CdpConnection.CreateId() : "R" + Interlocked.Increment(ref _nextRequestId).ToString(CultureInfo.InvariantCulture));
-        var info = new RequestInfo(requestId, request, frame, headers, resourceType, isNavigation);
-        if (isNavigation)
+        if (isNavigation && redirect is null)
         {
-            if (redirect is null)
+            var navigationId = frame!.BrowsingContext!.OngoingNavigationId;
+            frame.OnNavigationRequested(navigationId, requestId);
+            if (frame.IsClientNavigation(navigationId, out var referrer))
             {
-                frame!.OnNavigationRequested(requestId);
+                if (referrer is not null)
+                {
+                    SetHeader(headers, "Referer", referrer);
+                }
             }
-
-            frame!.PendingLoaderId = requestId;
-            frame.PendingNavigationError = null;
-            if (!frame.IsClientNavigation && redirect is null)
+            else
             {
                 target!.Broadcast(session => session.PageEnabled, "Page.frameRequestedNavigation", new JsonObject
                 {
@@ -141,13 +141,12 @@ internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? 
                 });
             }
 
-            if (redirect is null)
-            {
-                frame.IsLoading = true;
-                target!.Broadcast(session => session.PageEnabled, "Page.frameStartedLoading", new JsonObject { ["frameId"] = frame.FrameId });
-            }
+            frame.IsLoading = true;
+            frame.IsLoadingNavigation = true;
+            target!.Broadcast(session => session.PageEnabled, "Page.frameStartedLoading", new JsonObject { ["frameId"] = frame.FrameId });
         }
 
+        var info = new RequestInfo(requestId, request, frame, headers, resourceType, isNavigation);
         if (frame is not null)
         {
             target!.OnRequestStarted(frame);
@@ -504,12 +503,6 @@ internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? 
             ["timestamp"] = PageTarget.Timestamp,
             ["encodedDataLength"] = length,
         });
-
-        // A navigation that creates no document (a 204 or 205 response) ends with an error
-        if (info.IsNavigation && resource.StatusCode is 204 or 205)
-        {
-            EndNavigation(info, "net::ERR_ABORTED");
-        }
     }
 
     /// <summary>The request of a navigation ended without a document of the page: an error document follows, except when the navigation is aborted.</summary>
@@ -530,6 +523,9 @@ internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? 
             if (errorText == "net::ERR_ABORTED")
             {
                 frame.OnNavigationAborted(info.RequestId);
+
+                // The frame stops loading, unless another navigation replaces this one: it starts once this one is canceled
+                context.Engine.Post(_ => frame.Target.OnNavigationEndedWithoutDocument(frame), state: null);
             }
             else if (frame.PendingLoaderId == info.RequestId)
             {

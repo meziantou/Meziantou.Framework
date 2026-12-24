@@ -19,6 +19,7 @@ internal sealed partial class PageTarget
             return;
 
         var frame = new FrameState(this, CdpConnection.CreateId(), parentFrame) { BrowsingContext = browsingContext };
+        browsingContext.NavigationEndedWithoutDocument += () => OnNavigationEndedWithoutDocument(frame);
         _frames.Add(frame.FrameId, frame);
         Context.RegisterFrame(frame);
         Broadcast(session => session.PageEnabled, "Page.frameAttached", new JsonObject { ["frameId"] = frame.FrameId, ["parentFrameId"] = parentFrame.FrameId });
@@ -91,7 +92,7 @@ internal sealed partial class PageTarget
         var navigationError = document.IsNetworkErrorDocument ? frame.PendingNavigationError ?? (IsOffline() ? "net::ERR_INTERNET_DISCONNECTED" : "net::ERR_FAILED") : null;
         frame.PendingLoaderId = null;
         frame.PendingNavigationError = null;
-        frame.IsClientNavigation = false;
+        frame.IsLoadingNavigation = false;
         frame.LifecycleEvents.Clear();
         frame.NetworkIdleGeneration++;
 
@@ -147,16 +148,11 @@ internal sealed partial class PageTarget
         if (frame.Document is not { } document)
             return;
 
+        frame.SameDocumentNavigationCount++;
         var previousUrl = frame.Url;
         frame.Url = document.Url;
         var navigationType = StripFragment(previousUrl) == StripFragment(frame.Url) ? "fragment" : "historyApi";
         Broadcast(session => session.PageEnabled, "Page.navigatedWithinDocument", new JsonObject { ["frameId"] = frame.FrameId, ["url"] = frame.Url, ["navigationType"] = navigationType });
-
-        // A navigation of the client (Page.navigate) to a fragment ends here: the next navigations are the ones of the page
-        if (frame.CompleteSameDocumentNavigation() || frame.PendingLoaderId is null)
-        {
-            frame.IsClientNavigation = false;
-        }
 
         if (frame.ParentFrame is null)
         {
@@ -306,6 +302,7 @@ internal sealed partial class PageTarget
     private void OnStoppedLoading(FrameState frame)
     {
         frame.IsLoading = false;
+        frame.IsLoadingNavigation = false;
         Broadcast(session => session.PageEnabled, "Page.frameStoppedLoading", new JsonObject { ["frameId"] = frame.FrameId });
     }
 
@@ -318,28 +315,34 @@ internal sealed partial class PageTarget
         browsingContext.StopLoading();
         foreach (var frame in GetFrames())
         {
-            OnNavigationStopped(frame);
+            // The documents stop the navigations of their frames that they started, and not the ones of the client
+            if (frame.BrowsingContext is { IsNavigating: true } navigatingContext)
+            {
+                navigatingContext.StopOngoingNavigation();
+            }
+
+            OnNavigationEndedWithoutDocument(frame);
+            if (frame.IsLoading)
+            {
+                OnStoppedLoading(frame);
+            }
         }
     }
 
-    /// <summary>Cancels the ongoing navigation of a frame: its current document stays, and continues to load.</summary>
-    public void CancelNavigation(FrameState frame)
+    /// <summary>
+    /// The ongoing navigation of a frame ended without document (e.g. it was stopped, or its response is a download or a redirect
+    /// to a URL of another application): the current document stays. Nothing happens when the frame navigates, as another
+    /// navigation replaced it, or when the end of the navigation was already handled.
+    /// </summary>
+    internal void OnNavigationEndedWithoutDocument(FrameState frame)
     {
-        if (frame is { PendingLoaderId: not null, BrowsingContext: { } browsingContext })
-        {
-            browsingContext.CancelOngoingNavigation();
-            OnNavigationStopped(frame);
-        }
-    }
+        // A navigation started while the document is unloaded (e.g. in a pagehide event handler) is ignored: the navigation that
+        // unloads the document ends with a document
+        if (_closed || frame.IsDetached || frame.BrowsingContext is not { IsNavigating: false, Document.UnloadCounter: 0 })
+            return;
 
-    private void OnNavigationStopped(FrameState frame)
-    {
-        if (frame.PendingLoaderId is { } loaderId)
-        {
-            frame.OnNavigationAborted(loaderId);
-        }
-
-        if (frame.IsLoading)
+        frame.OnNavigationEndedWithoutDocument();
+        if (frame.IsLoadingNavigation)
         {
             OnStoppedLoading(frame);
         }

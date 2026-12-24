@@ -12,6 +12,9 @@ internal sealed class FrameState(PageTarget target, string frameId, FrameState? 
 {
     private readonly List<NavigationWaiter> _navigationWaiters = [];
 
+    /// <summary>The last navigation started by the client (<c>Page.navigate</c>, <c>Page.reload</c>), and the referrer that it gave.</summary>
+    private (int Id, string? Referrer) _clientNavigation;
+
     public PageTarget Target { get; } = target;
 
     public string FrameId { get; } = frameId;
@@ -45,14 +48,17 @@ internal sealed class FrameState(PageTarget target, string frameId, FrameState? 
     /// <summary>Gets or sets the error of the request of the ongoing navigation (e.g. <c>net::ERR_FAILED</c>).</summary>
     public string? PendingNavigationError { get; set; }
 
-    /// <summary>Gets or sets the referrer of the next navigation (<c>Page.navigate</c>), consumed by its request.</summary>
-    public string? PendingReferrer { get; set; }
-
-    /// <summary>Gets or sets whether the ongoing navigation was started by the client (<c>Page.navigate</c>, <c>Page.reload</c>).</summary>
-    public bool IsClientNavigation { get; set; }
-
     /// <summary>Gets or sets whether the frame loads a document: <c>Page.frameStartedLoading</c> was sent, and not <c>Page.frameStoppedLoading</c>.</summary>
     public bool IsLoading { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether <see cref="IsLoading"/> is the one of a navigation whose document is not committed yet: the frame stops
+    /// loading when the navigation ends without document. Once the document is committed, the frame loads until its load event.
+    /// </summary>
+    public bool IsLoadingNavigation { get; set; }
+
+    /// <summary>Gets or sets the number of navigations of the frame that did not change its document.</summary>
+    public int SameDocumentNavigationCount { get; set; }
 
     public ScriptContext? MainWorld { get; set; }
 
@@ -124,37 +130,67 @@ internal sealed class FrameState(PageTarget target, string frameId, FrameState? 
         return payload;
     }
 
-    /// <summary>Adds a navigation started by the client, that ends with a result.</summary>
-    public NavigationWaiter AddNavigationWaiter()
+    /// <summary>
+    /// Sets the navigation that the client started: its request is not reported as a navigation of the page
+    /// (<c>Page.frameRequestedNavigation</c>).
+    /// </summary>
+    /// <param name="navigationId">The identifier that <see cref="Dom.BrowsingContext.NavigateFromBrowserUI"/> returned: 0 when no navigation started.</param>
+    /// <param name="referrer">The referrer of the request, or null for the one of the page.</param>
+    public void SetClientNavigation(int navigationId, string? referrer = null)
     {
-        var waiter = new NavigationWaiter();
+        // A navigation to a fragment does not replace the ongoing navigation
+        if (navigationId != 0)
+        {
+            _clientNavigation = (navigationId, referrer);
+        }
+    }
+
+    /// <summary>Returns whether the client started a navigation, and the referrer that it gave.</summary>
+    public bool IsClientNavigation(int navigationId, out string? referrer)
+    {
+        referrer = _clientNavigation.Id == navigationId ? _clientNavigation.Referrer : null;
+        return _clientNavigation.Id == navigationId;
+    }
+
+    /// <summary>Adds a navigation started by the client (<c>Page.navigate</c>), that ends with a result.</summary>
+    public NavigationWaiter AddNavigationWaiter(int navigationId)
+    {
+        var waiter = new NavigationWaiter(navigationId);
         _navigationWaiters.Add(waiter);
         return waiter;
     }
 
     public void RemoveNavigationWaiter(NavigationWaiter waiter) => _navigationWaiters.Remove(waiter);
 
-    /// <summary>The request of a navigation starts: it is the one of the last navigation of the client that has no request, and it aborts the previous navigations.</summary>
-    public void OnNavigationRequested(string loaderId)
+    /// <summary>The request of a navigation starts: the navigations that the client started before are aborted.</summary>
+    public void OnNavigationRequested(int navigationId, string loaderId)
     {
-        var waiter = _navigationWaiters is [.., { LoaderId: null } last] ? last : null;
+        var waiter = _navigationWaiters.Find(waiter => waiter.NavigationId == navigationId);
         waiter?.LoaderId = loaderId;
         AbortNavigations(waiter);
+        PendingLoaderId = loaderId;
+        PendingNavigationError = null;
     }
 
-    /// <summary>A navigation ended without document (e.g. it was canceled).</summary>
+    /// <summary>The request of a navigation was canceled: the navigation ended without document.</summary>
     public void OnNavigationAborted(string loaderId)
     {
         if (PendingLoaderId == loaderId)
         {
             PendingLoaderId = null;
-            IsClientNavigation = false;
         }
 
         if (_navigationWaiters.Find(waiter => waiter.LoaderId == loaderId) is { } waiter)
         {
             Abort(waiter);
         }
+    }
+
+    /// <summary>The frame does not navigate anymore, and its document was not replaced: all the navigations of the client are aborted.</summary>
+    public void OnNavigationEndedWithoutDocument()
+    {
+        PendingLoaderId = null;
+        AbortNavigations(next: null);
     }
 
     /// <summary>A document was committed: it ends the navigation of its request, or the last navigation when it has no request (e.g. <c>about:blank</c>), and aborts the previous ones.</summary>
@@ -169,17 +205,6 @@ internal sealed class FrameState(PageTarget target, string frameId, FrameState? 
         }
     }
 
-    /// <summary>The URL of the document changed without a new document: it ends the last navigation when it has no request. Returns whether it ended a navigation.</summary>
-    public bool CompleteSameDocumentNavigation()
-    {
-        if (_navigationWaiters is not [.., { LoaderId: null } waiter])
-            return false;
-
-        _navigationWaiters.Remove(waiter);
-        waiter.Completion.TrySetResult(new NavigationResult(LoaderId: null, ErrorText: null));
-        return true;
-    }
-
     /// <summary>Aborts the navigations of the client that were started before a navigation, or all of them.</summary>
     private void AbortNavigations(NavigationWaiter? next)
     {
@@ -189,7 +214,8 @@ internal sealed class FrameState(PageTarget target, string frameId, FrameState? 
         }
     }
 
-    private void Abort(NavigationWaiter waiter)
+    /// <summary>Aborts a navigation of the client that has not ended.</summary>
+    public void Abort(NavigationWaiter waiter)
     {
         _navigationWaiters.Remove(waiter);
         waiter.Completion.TrySetResult(new NavigationResult(waiter.LoaderId ?? Protocol.CdpConnection.CreateId(), "net::ERR_ABORTED"));
@@ -208,13 +234,16 @@ internal sealed class FrameState(PageTarget target, string frameId, FrameState? 
 }
 
 /// <summary>A navigation started by the client (<c>Page.navigate</c>) that has not ended.</summary>
-internal sealed class NavigationWaiter
+/// <param name="navigationId">The identifier of the navigation (<see cref="BrowsingContext.OngoingNavigationId"/> until it ends).</param>
+internal sealed class NavigationWaiter(int navigationId)
 {
+    public int NavigationId { get; } = navigationId;
+
     /// <summary>Gets or sets the identifier of the request of the navigation, or null when it has none yet.</summary>
     public string? LoaderId { get; set; }
 
     public TaskCompletionSource<NavigationResult> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 }
 
-/// <summary>The end of a navigation started by the client: a new document (its identifier, or an error), or a same-document navigation.</summary>
-internal sealed record NavigationResult(string? LoaderId, string? ErrorText);
+/// <summary>The end of a navigation started by the client: the identifier of the new document, or an error.</summary>
+internal sealed record NavigationResult(string LoaderId, string? ErrorText);

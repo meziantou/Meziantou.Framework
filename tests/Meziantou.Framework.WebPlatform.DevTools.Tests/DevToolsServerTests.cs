@@ -1477,6 +1477,306 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
         }
     }
 
+    /// <summary>
+    /// A loader of <c>https://test.local/</c> that answers from another thread: <c>/hang</c> never ends, and the title of the
+    /// other pages is their path.
+    /// </summary>
+    private sealed class NavigationLoader : DocumentLoader
+    {
+        public override async ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken)
+        {
+            var path = new Uri(request.Url).AbsolutePath;
+            await Task.Delay(path is "/hang" ? Timeout.InfiniteTimeSpan : TimeSpan.FromMilliseconds(10), cancellationToken);
+            return path switch
+            {
+                "/external" => new DocumentResource("") { StatusCode = 302, Headers = [new("Location", "mailto:a@example.com")] },
+                "/external-after-redirect" => new DocumentResource("") { StatusCode = 302, Headers = [new("Location", "/external")] },
+                "/no-content" => new DocumentResource("") { StatusCode = 204 },
+                "/download" => new DocumentResource("content") { Headers = [new("Content-Type", "text/plain"), new("Content-Disposition", "attachment")] },
+                "/critical-hints" => new DocumentResource("<title>/critical-hints</title>") { Headers = [new("Content-Type", "text/html"), new("Accept-CH", "Sec-CH-UA-Model"), new("Critical-CH", "Sec-CH-UA-Model")] },
+                "/frame" => new DocumentResource("<title>/frame</title><iframe src='/hang'></iframe>") { Headers = [new("Content-Type", "text/html")] },
+                _ => new DocumentResource("<title>" + path + "</title>") { Headers = [new("Content-Type", "text/html")] },
+            };
+        }
+    }
+
+    /// <summary>A page of a server that a client navigated to a URL (its events are not kept), with the <c>Page</c> and <c>Network</c> domains enabled.</summary>
+    private sealed class ProtocolPage(DevToolsServer server, CdpClient client, string sessionId) : IAsyncDisposable
+    {
+        public CdpClient Client { get; } = client;
+
+        public string SessionId { get; } = sessionId;
+
+        public static async Task<ProtocolPage> OpenAsync(DocumentLoader loader, string url)
+        {
+#pragma warning disable CA2000 // The returned page disposes the server and the client
+            var server = new DevToolsServer(new DevToolsServerOptions { DocumentLoader = loader });
+#pragma warning restore CA2000
+            await server.StartAsync(TestContext.Current.CancellationToken);
+            var client = await CdpClient.ConnectAsync(server.WebSocketEndpoint);
+            var sessionId = await client.AttachToNewPageAsync();
+            await client.CallAsync(sessionId, "Page.enable");
+            await client.CallAsync(sessionId, "Network.enable");
+            await client.CallAsync(sessionId, "Page.navigate", "{\"url\":\"" + url + "\"}");
+            client.Events.Clear();
+            return new ProtocolPage(server, client, sessionId);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            Client.Dispose();
+            await server.DisposeAsync();
+        }
+    }
+
+    private static async Task WaitForTitleAsync(CdpClient client, string sessionId, string title)
+    {
+        for (var i = 0; i < 200 && (await client.EvaluateAsync(sessionId, "document.title")).GetString() != title; i++)
+        {
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(title, (await client.EvaluateAsync(sessionId, "document.title")).GetString());
+    }
+
+    private static int CountEvents(CdpClient client, string method) => client.Events.Count(e => e.GetProperty("method").GetString() == method);
+
+    [Theory]
+    [InlineData("onbeforeunload = () => { history.replaceState(null, '', '#x'); }")]
+    [InlineData("onbeforeunload = () => { location.hash = 'x'; }")]
+    [InlineData("onbeforeunload = () => { queueMicrotask(() => history.pushState(null, '', '/state')); }")]
+    [InlineData("onbeforeunload = () => { setTimeout(() => history.pushState(null, '', '/state')); }")]
+    [InlineData("onpagehide = () => { history.replaceState(null, '', '#x'); location.href = 'file:///blocked'; }")]
+    public async Task Protocol_Navigate_HistoryUpdateOfThePage_DoesNotEndTheNavigation(string script)
+    {
+        await using var page = await ProtocolPage.OpenAsync(new NavigationLoader(), "https://test.local/page");
+        var (client, sessionId) = (page.Client, page.SessionId);
+        await client.EvaluateAsync(sessionId, script);
+
+        var response = (await client.CallAsync(sessionId, "Page.navigate", """{"url":"https://test.local/other"}""")).GetProperty("result");
+
+        Assert.False(response.TryGetProperty("errorText", out _), response.GetRawText());
+        var navigated = await client.WaitForEventAsync("Page.frameNavigated");
+        Assert.Equal(navigated.GetProperty("frame").GetProperty("loaderId").GetString(), response.GetProperty("loaderId").GetString());
+        Assert.Equal("https://test.local/other", (await client.EvaluateAsync(sessionId, "location.href")).GetString());
+        Assert.Equal(1, CountEvents(client, "Page.navigatedWithinDocument"));
+        Assert.Equal(0, CountEvents(client, "Page.frameRequestedNavigation"));
+    }
+
+    [Theory]
+    [InlineData("onhashchange = () => { location.href = '/next'; }")]
+    [InlineData("onpopstate = () => { location.href = '/next'; }")]
+    public async Task Protocol_Navigate_NavigationStartedByAFragmentNavigationContinues(string script)
+    {
+        await using var page = await ProtocolPage.OpenAsync(new NavigationLoader(), "https://test.local/page");
+        var (client, sessionId) = (page.Client, page.SessionId);
+        await client.EvaluateAsync(sessionId, script);
+
+        var response = (await client.CallAsync(sessionId, "Page.navigate", """{"url":"https://test.local/page#a"}""")).GetProperty("result");
+
+        Assert.False(response.TryGetProperty("loaderId", out _), response.GetRawText());
+        Assert.False(response.TryGetProperty("errorText", out _), response.GetRawText());
+        await WaitForTitleAsync(client, sessionId, "/next");
+        Assert.Equal("https://test.local/next", (await client.WaitForEventAsync("Page.frameRequestedNavigation")).GetProperty("url").GetString());
+    }
+
+    [Fact]
+    public async Task Protocol_Navigate_NavigationSentRightAfterAFragmentNavigationContinues()
+    {
+        await using var page = await ProtocolPage.OpenAsync(new NavigationLoader(), "https://test.local/page");
+        var (client, sessionId) = (page.Client, page.SessionId);
+
+        // The commands wait for the script: they run in the same iteration of the thread of the page
+        await client.PostAsync(sessionId, "Runtime.evaluate", """{"expression":"for (const end = Date.now() + 300; Date.now() < end;) { }"}""");
+        var fragment = await client.PostAsync(sessionId, "Page.navigate", """{"url":"https://test.local/page#a"}""");
+        var next = await client.PostAsync(sessionId, "Page.navigate", """{"url":"https://test.local/next"}""");
+
+        Assert.False((await client.ReceiveResponseAsync(fragment)).GetProperty("result").TryGetProperty("errorText", out _));
+        var response = (await client.ReceiveResponseAsync(next)).GetProperty("result");
+        Assert.False(response.TryGetProperty("errorText", out _), response.GetRawText());
+        Assert.Equal("/next", (await client.EvaluateAsync(sessionId, "document.title")).GetString());
+    }
+
+    [Fact]
+    public async Task Protocol_Navigate_FragmentNavigationWithPrecommitHandler()
+    {
+        await using var page = await ProtocolPage.OpenAsync(new NavigationLoader(), "https://test.local/page");
+        var (client, sessionId) = (page.Client, page.SessionId);
+        await client.EvaluateAsync(sessionId, """
+            navigation.onnavigate = e => {
+              if (e.destination.url.endsWith('#prevented')) e.preventDefault();
+              else e.intercept({ precommitHandler: () => new Promise((resolve, reject) => setTimeout(e.destination.url.endsWith('#rejected') ? reject : resolve, 200)) });
+            };
+            0
+            """);
+
+        var committed = (await client.CallAsync(sessionId, "Page.navigate", """{"url":"https://test.local/page#committed"}""")).GetProperty("result");
+        Assert.False(committed.TryGetProperty("errorText", out _), committed.GetRawText());
+        Assert.False(committed.TryGetProperty("loaderId", out _), committed.GetRawText());
+        Assert.Equal("#committed", (await client.EvaluateAsync(sessionId, "location.hash")).GetString());
+        foreach (var fragment in (string[])["prevented", "rejected"])
+        {
+            var aborted = (await client.CallAsync(sessionId, "Page.navigate", "{\"url\":\"https://test.local/page#" + fragment + "\"}")).GetProperty("result");
+            Assert.Equal("net::ERR_ABORTED", aborted.GetProperty("errorText").GetString());
+            Assert.Equal("#committed", (await client.EvaluateAsync(sessionId, "location.hash")).GetString());
+        }
+    }
+
+    [Theory]
+    [InlineData("Page.navigate", """{"url":"https://test.local/other"}""", 0)]
+    [InlineData("Page.reload", "{}", 0)]
+    [InlineData("Runtime.evaluate", """{"expression":"location.href = '/other'"}""", 1)]
+    public async Task Protocol_FrameRequestedNavigation_IsSentForTheNavigationsOfThePageOnly(string method, string parameters, int expectedCount)
+    {
+        await using var page = await ProtocolPage.OpenAsync(new NavigationLoader(), "https://test.local/page");
+        var (client, sessionId) = (page.Client, page.SessionId);
+        var replaced = await client.PostAsync(sessionId, "Page.navigate", """{"url":"https://test.local/hang"}""");
+        await client.WaitForEventAsync("Network.requestWillBeSent");
+
+        await client.CallAsync(sessionId, method, parameters);
+        var navigated = await client.WaitForEventAsync("Page.frameNavigated");
+
+        Assert.Equal(method is "Page.reload" ? "https://test.local/page" : "https://test.local/other", navigated.GetProperty("frame").GetProperty("url").GetString());
+        Assert.Equal("net::ERR_ABORTED", (await client.ReceiveResponseAsync(replaced)).GetProperty("result").GetProperty("errorText").GetString());
+        Assert.Equal(expectedCount, CountEvents(client, "Page.frameRequestedNavigation"));
+    }
+
+    [Fact]
+    public async Task Protocol_Navigate_NavigationRestartedForTheClientHints_ReturnsItsDocument()
+    {
+        await using var page = await ProtocolPage.OpenAsync(new NavigationLoader(), "https://test.local/page");
+        var (client, sessionId) = (page.Client, page.SessionId);
+
+        var response = (await client.CallAsync(sessionId, "Page.navigate", """{"url":"https://test.local/critical-hints"}""")).GetProperty("result");
+
+        Assert.Equal(2, CountEvents(client, "Network.requestWillBeSent"));
+        Assert.False(response.TryGetProperty("errorText", out _), response.GetRawText());
+        Assert.Equal((await client.WaitForEventAsync("Page.frameNavigated")).GetProperty("frame").GetProperty("loaderId").GetString(), response.GetProperty("loaderId").GetString());
+    }
+
+    [Fact]
+    public async Task Protocol_StopLoading_StopsTheNavigationOfAChildFrameStartedByTheClient()
+    {
+        await using var page = await ProtocolPage.OpenAsync(new NavigationLoader(), "https://test.local/page");
+        var (client, sessionId) = (page.Client, page.SessionId);
+        await client.EvaluateAsync(sessionId, "document.body.append(document.createElement('iframe'))");
+        var frameId = (await client.WaitForEventAsync("Page.frameAttached")).GetProperty("frameId").GetString();
+        var navigation = await client.PostAsync(sessionId, "Page.navigate", "{\"url\":\"https://test.local/hang\",\"frameId\":\"" + frameId + "\"}");
+        var request = await client.WaitForEventAsync("Network.requestWillBeSent");
+
+        await client.CallAsync(sessionId, "Page.stopLoading");
+
+        Assert.Equal("net::ERR_ABORTED", (await client.ReceiveResponseAsync(navigation)).GetProperty("result").GetProperty("errorText").GetString());
+        await client.WaitForEventAsync("Network.loadingFailed", e => e.GetProperty("requestId").GetString() == request.GetProperty("requestId").GetString());
+    }
+
+    [Theory]
+    [InlineData("about:blank#fragment")]
+    [InlineData("https://test.local/no-content")]
+    [InlineData("mailto:a@example.com")]
+    public async Task Protocol_Navigate_ChildFrameWhoseNavigationEndsWithoutDocument_DoesNotDelayTheLoadEvent(string url)
+    {
+        await using var page = await ProtocolPage.OpenAsync(new NavigationLoader(), "about:blank");
+        var (client, sessionId) = (page.Client, page.SessionId);
+        await client.CallAsync(sessionId, "Page.navigate", """{"url":"https://test.local/frame"}""");
+        var request = await client.WaitForEventAsync("Network.requestWillBeSent", e => e.GetProperty("request").GetProperty("url").GetString() == "https://test.local/hang");
+        Assert.Equal(0, CountEvents(client, "Page.loadEventFired"));
+        var frameId = request.GetProperty("frameId").GetString()!;
+
+        await client.CallAsync(sessionId, "Page.navigate", "{\"url\":\"" + url + "\",\"frameId\":\"" + frameId + "\"}");
+
+        await client.WaitForEventAsync("Page.loadEventFired");
+        await client.WaitForEventAsync("Page.frameStoppedLoading", e => e.GetProperty("frameId").GetString() == frameId);
+    }
+
+    [Theory]
+    [InlineData("external")]
+    [InlineData("external-after-redirect")]
+    [InlineData("no-content")]
+    [InlineData("download")]
+    public async Task Protocol_Navigate_NavigationThatEndsWithoutDocument_IsAborted(string path)
+    {
+        await using var page = await ProtocolPage.OpenAsync(new NavigationLoader(), "https://test.local/page");
+        var (client, sessionId) = (page.Client, page.SessionId);
+
+        var response = (await client.CallAsync(sessionId, "Page.navigate", "{\"url\":\"https://test.local/" + path + "\"}")).GetProperty("result");
+
+        Assert.Equal("net::ERR_ABORTED", response.GetProperty("errorText").GetString());
+        Assert.Equal((await client.WaitForEventAsync("Network.requestWillBeSent")).GetProperty("loaderId").GetString(), response.GetProperty("loaderId").GetString());
+        await client.WaitForEventAsync("Page.frameStoppedLoading");
+        Assert.Equal("/page", (await client.EvaluateAsync(sessionId, "document.title")).GetString());
+
+        // The next navigation is not affected, and the events of the previous one are sent once
+        await client.CallAsync(sessionId, "Page.navigate", """{"url":"https://test.local/other"}""");
+        await client.WaitForEventAsync("Page.loadEventFired");
+        Assert.Equal("/other", (await client.EvaluateAsync(sessionId, "document.title")).GetString());
+        Assert.Equal(["Page.frameStartedLoading", "Page.frameStoppedLoading", "Page.frameStartedLoading", "Page.frameNavigated"], client.Events.Select(e => e.GetProperty("method").GetString()!).Where(name => name is "Page.frameStartedLoading" or "Page.frameStoppedLoading" or "Page.frameNavigated").Take(4));
+    }
+
+    [Theory]
+    [InlineData("window.stop()")]
+    [InlineData("history.back()")]
+    public async Task Protocol_Navigate_NavigationStoppedByThePage_IsAborted(string script)
+    {
+        await using var page = await ProtocolPage.OpenAsync(new NavigationLoader(), "https://test.local/page");
+        var (client, sessionId) = (page.Client, page.SessionId);
+        await client.CallAsync(sessionId, "Page.navigate", """{"url":"https://test.local/page#a"}""");
+        await client.WaitForEventAsync("Page.navigatedWithinDocument");
+        var navigation = await client.PostAsync(sessionId, "Page.navigate", """{"url":"https://test.local/hang"}""");
+        await client.WaitForEventAsync("Page.frameStartedLoading");
+
+        await client.EvaluateAsync(sessionId, script);
+
+        Assert.Equal("net::ERR_ABORTED", (await client.ReceiveResponseAsync(navigation)).GetProperty("result").GetProperty("errorText").GetString());
+        await client.WaitForEventAsync("Page.frameStoppedLoading");
+    }
+
+    [Theory]
+    [InlineData("https://test.local/other")]
+    [InlineData("https://test.local/hang#a")]
+    public async Task Protocol_Navigate_ReplacesAnOngoingReload(string url)
+    {
+        var hang = false;
+        await using var page = await ProtocolPage.OpenAsync(new SwitchLoader(() => hang), "https://test.local/hang");
+        var (client, sessionId) = (page.Client, page.SessionId);
+        hang = true;
+        await client.CallAsync(sessionId, "Page.reload");
+        await client.WaitForEventAsync("Network.requestWillBeSent");
+
+        var response = (await client.CallAsync(sessionId, "Page.navigate", "{\"url\":\"" + url + "\"}")).GetProperty("result");
+
+        Assert.False(response.TryGetProperty("errorText", out _), response.GetRawText());
+        Assert.Equal(url, (await client.EvaluateAsync(sessionId, "location.href")).GetString());
+    }
+
+    /// <summary>A loader whose requests of <c>/hang</c> never end while a function returns true.</summary>
+    private sealed class SwitchLoader(Func<bool> hangs) : DocumentLoader
+    {
+        public override async ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken)
+        {
+            await Task.Delay(request.Url.Contains("/hang", StringComparison.Ordinal) && hangs() ? Timeout.InfiniteTimeSpan : TimeSpan.FromMilliseconds(10), cancellationToken);
+            return new DocumentResource("<p>page</p>") { Headers = [new("Content-Type", "text/html")] };
+        }
+    }
+
+    [Theory]
+    [InlineData("external")]
+    [InlineData("no-content")]
+    public async Task Protocol_PopupWhoseNavigationEndsWithoutDocument_IsReportedAsAboutBlank(string path)
+    {
+        await using var page = await ProtocolPage.OpenAsync(new NavigationLoader(), "https://test.local/page");
+        var (client, sessionId) = (page.Client, page.SessionId);
+        await client.CallAsync(sessionId: null, "Target.setAutoAttach", """{"autoAttach":true,"waitForDebuggerOnStart":true,"flatten":true}""");
+        await client.EvaluateAsync(sessionId, "window.open('/" + path + "'); 0");
+        var popupId = (await client.WaitForEventAsync("Target.attachedToTarget", e => e.GetProperty("waitingForDebugger").GetBoolean())).GetProperty("sessionId").GetString()!;
+        await client.CallAsync(popupId, "Page.enable");
+        await client.CallAsync(popupId, "Runtime.runIfWaitingForDebugger");
+
+        var navigated = await client.WaitForEventAsync("Page.frameNavigated");
+
+        Assert.Equal("about:blank", navigated.GetProperty("frame").GetProperty("url").GetString());
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

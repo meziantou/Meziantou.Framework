@@ -14,7 +14,8 @@ namespace Meziantou.Framework.WebPlatform.DevTools.Fuzz;
 /// commands that a JSON reader sees as commands), the URL patterns of the interception of the requests (they match as a
 /// reference regular expression does), the URLs that a client blocks, the challenges of the HTTP authentication that the servers
 /// of the pages send, the bodies of the responses kept for the clients, and the HTTP requests that open a connection (parsing never throws, and the hosts
-/// it accepts are IP addresses or <c>localhost</c>).
+/// it accepts are IP addresses or <c>localhost</c>), and the sequences of navigations of a page, started by a client and by its scripts
+/// (every command gets an answer).
 /// </summary>
 public static class DevToolsFuzzTargets
 {
@@ -464,6 +465,170 @@ public static class DevToolsFuzzTargets
         foreach (var (id, body) in expected)
         {
             FuzzAssert.True(store.TryGetValue(id, out var actual) && ReferenceEquals(actual, body), "the body " + id + " is not the last one");
+        }
+    }
+
+    /// <summary>The commands of <see cref="Navigations"/>: a method, and the URL or the script it gets.</summary>
+    private static readonly (string Method, string? Argument)[] NavigationCommands =
+    [
+        ("Page.navigate", "https://test.local/page"),
+        ("Page.navigate", "https://test.local/other"),
+        ("Page.navigate", "https://test.local/hang"),
+        ("Page.navigate", "https://test.local/page#fragment"),
+        ("Page.navigate", "https://test.local/no-content"),
+        ("Page.navigate", "https://test.local/external"),
+        ("Page.navigate", "https://test.local/redirect"),
+        ("Page.navigate", "https://test.local/frame"),
+        ("Page.navigate", "about:blank"),
+        ("Page.navigate", "about:blank#fragment"),
+        ("Page.navigate", "data:text/html,data"),
+        ("Page.navigate", "javascript:location.href = '/other'"),
+        ("Page.navigate", "https://["),
+        ("Page.reload", null),
+        ("Page.stopLoading", null),
+        ("Runtime.evaluate", "location.href = 'https://test.local/other'"),
+        ("Runtime.evaluate", "location.href = 'https://test.local/hang'"),
+        ("Runtime.evaluate", "location.hash = 'script'"),
+        ("Runtime.evaluate", "history.pushState(null, '', '#state')"),
+        ("Runtime.evaluate", "setTimeout(() => history.replaceState(null, '', '#timer'))"),
+        ("Runtime.evaluate", "history.back()"),
+        ("Runtime.evaluate", "location.reload()"),
+        ("Runtime.evaluate", "window.stop()"),
+        ("Runtime.evaluate", "document.open(); document.write('written'); document.close()"),
+        ("Runtime.evaluate", "onbeforeunload = () => { history.replaceState(null, '', '#beforeunload'); }"),
+        ("Runtime.evaluate", "onbeforeunload = () => { location.href = 'https://test.local/other'; }"),
+        ("Runtime.evaluate", "onhashchange = () => { location.href = 'https://test.local/other'; }"),
+        ("Runtime.evaluate", "onpopstate = () => { location.href = 'https://test.local/hang'; }"),
+        ("Runtime.evaluate", "onpagehide = () => { location.href = 'file:///blocked'; }"),
+        ("Runtime.evaluate", "navigation.onnavigate = e => { if (e.cancelable) e.preventDefault(); }"),
+        ("Runtime.evaluate", "navigation.onnavigate = e => { if (e.canIntercept) e.intercept(); }"),
+        ("Runtime.evaluate", "for (const end = Date.now() + 5; Date.now() < end;) { }"),
+    ];
+
+    private static IEnumerable<(string Name, byte[] Data)> GetNavigationSeeds() =>
+    [
+        ("beforeunload-history", GetSequence("onbeforeunload = () => { history", "https://test.local/other")),
+        ("hashchange-navigation", GetSequence("onhashchange", "https://test.local/page#fragment")),
+        ("popstate-navigation", GetSequence("onpopstate", "https://test.local/page#fragment")),
+        ("fragment-then-navigation", GetSequence("for (", "https://test.local/page#fragment", "https://test.local/other")),
+        ("replaced", GetSequence("https://test.local/hang", "https://test.local/other")),
+        ("replaced-by-fragment", GetSequence("https://test.local/hang", "https://test.local/page#fragment")),
+        ("replaced-by-script", GetSequence("https://test.local/hang", "location.href = 'https://test.local/other'")),
+        ("replaced-reload", GetSequence("location.href = 'https://test.local/hang'", "Page.reload", "https://test.local/other")),
+        ("without-document", GetSequence("https://test.local/external", "https://test.local/redirect", "https://test.local/no-content")),
+        ("stopped", GetSequence("https://test.local/hang", "Page.stopLoading", "https://test.local/hang", "window.stop()")),
+        ("traversal", GetSequence("https://test.local/other", "history.back()", "https://test.local/other")),
+        ("canceled", GetSequence("navigation.onnavigate = e => { if (e.cancelable)", "https://test.local/page#fragment", "https://test.local/other")),
+        ("intercepted", GetSequence("navigation.onnavigate = e => { if (e.canIntercept)", "https://test.local/page#fragment")),
+        ("pagehide", GetSequence("onpagehide", "https://test.local/other")),
+    ];
+
+    /// <summary>The bytes of the first commands whose method or argument starts with the texts: the client does not wait for their answers.</summary>
+    private static byte[] GetSequence(params string[] commands)
+        => [.. commands.Select(text => (byte)Array.FindIndex(NavigationCommands, command => command.Method == text || command.Argument?.StartsWith(text, StringComparison.Ordinal) == true))];
+
+    /// <summary>
+    /// The input is a sequence of navigations of a page, by the client and by its scripts (each byte is a command, whose high bit
+    /// tells whether the client waits for its answer): each command gets an answer, a navigation of the client ends with the
+    /// identifier of its document unless its URL has a fragment, and the page has no pending navigation once it stops loading.
+    /// </summary>
+    [FuzzTarget("devtools-navigations", MaxLength = 16)]
+    [FuzzSeedSource(nameof(GetNavigationSeeds))]
+    internal static void Navigations(ReadOnlySpan<byte> data) => RunNavigationsAsync(data.ToArray()).GetAwaiter().GetResult();
+
+    private static async Task RunNavigationsAsync(byte[] data)
+    {
+        // An answer does not depend on the time: a command that is not answered after this time never is
+        var timeout = TimeSpan.FromSeconds(20);
+        using var connection = new CdpConnection(new DevToolsServerOptions { DocumentLoader = new NavigationLoader() });
+        var created = await connection.RootSession.InvokeAsync("Target.createTarget", Parse(new JsonObject { ["url"] = "about:blank" })).ConfigureAwait(false);
+        var attached = await connection.RootSession.InvokeAsync("Target.attachToTarget", Parse(new JsonObject { ["targetId"] = (string)created!["targetId"]! })).ConfigureAwait(false);
+        var session = (Targets.PageSession)connection.FindSession((string)attached!["sessionId"]!)!;
+        await session.InvokeAsync("Page.navigate", Parse(new JsonObject { ["url"] = "https://test.local/page" })).WaitAsync(timeout).ConfigureAwait(false);
+
+        var answers = new List<(string Command, Task Answer)>();
+        foreach (var value in data)
+        {
+            var (method, argument) = NavigationCommands[(value & 0x7F) % NavigationCommands.Length];
+            var parameters = argument is null ? new JsonObject() : new JsonObject { [method is "Page.navigate" ? "url" : "expression"] = argument };
+            var answer = InvokeAsync(method, argument, session.InvokeAsync(method, Parse(parameters)));
+            answers.Add((method + " " + argument, answer));
+            if (value >= 0x80 && argument?.EndsWith("/hang", StringComparison.Ordinal) != true)
+            {
+                await Task.WhenAny(answer, Task.Delay(TimeSpan.FromMilliseconds(100))).ConfigureAwait(false);
+            }
+        }
+
+        // The commands are answered without the help of the client, unless a response never ends: the client then stops the page,
+        // which can start other navigations meanwhile (a timer, a hashchange event...)
+        var canHang = answers.Exists(item => item.Command.Contains("/hang", StringComparison.Ordinal));
+        var start = Environment.TickCount64;
+        while (answers.Exists(item => !item.Answer.IsCompleted))
+        {
+            FuzzAssert.True(Environment.TickCount64 - start < timeout.TotalMilliseconds, "a command is not answered: " + string.Join(", ", answers.Where(item => !item.Answer.IsCompleted).Select(item => item.Command)));
+            if (canHang)
+            {
+                await session.InvokeAsync("Page.stopLoading", default).WaitAsync(timeout).ConfigureAwait(false);
+            }
+
+            await Task.WhenAny(Task.WhenAll(answers.Select(item => item.Answer)), Task.Delay(TimeSpan.FromMilliseconds(100))).ConfigureAwait(false);
+        }
+
+        await Task.WhenAll(answers.Select(item => item.Answer)).ConfigureAwait(false);
+        await session.InvokeAsync("Page.stopLoading", default).WaitAsync(timeout).ConfigureAwait(false);
+        var isPending = await session.Target.Context.Engine.InvokeAsync(() =>
+        {
+            session.Target.StopLoading();
+            return session.Target.GetFrames().Any(frame => frame.BrowsingContext!.IsNavigating || frame.IsLoading || frame.PendingLoaderId is not null);
+        }).ConfigureAwait(false);
+        FuzzAssert.False(isPending, "the page has a pending navigation once it stopped loading");
+
+        static JsonElement Parse(JsonObject parameters)
+        {
+            using var document = JsonDocument.Parse(parameters.ToJsonString());
+            return document.RootElement.Clone();
+        }
+
+        static async Task InvokeAsync(string method, string? argument, Task<JsonObject?> command)
+        {
+            JsonObject? result;
+            try
+            {
+                result = await command.ConfigureAwait(false);
+            }
+            catch (ProtocolException)
+            {
+                FuzzAssert.True(method != "Page.navigate" || argument == "https://[", "the navigation to " + argument + " is an error of the protocol");
+                return;
+            }
+
+            if (method == "Page.navigate" && !argument!.StartsWith("javascript:", StringComparison.Ordinal) && !argument.Contains('#', StringComparison.Ordinal))
+            {
+                FuzzAssert.True(result!["loaderId"] is not null, "the navigation to " + argument + " has no document");
+            }
+        }
+    }
+
+    /// <summary>A loader that answers from another thread: <c>/hang</c> never ends.</summary>
+    private sealed class NavigationLoader : Dom.DocumentLoader
+    {
+        public override async ValueTask<Dom.DocumentResource?> LoadAsync(Dom.DocumentRequest request, CancellationToken cancellationToken)
+        {
+            var path = new Uri(request.Url).AbsolutePath;
+            if (path is "/hang")
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
+            }
+
+            await Task.Yield();
+            return path switch
+            {
+                "/no-content" => new Dom.DocumentResource("") { StatusCode = 204 },
+                "/external" => new Dom.DocumentResource("") { StatusCode = 302, Headers = [new("Location", "mailto:a@example.com")] },
+                "/redirect" => new Dom.DocumentResource("") { StatusCode = 302, Headers = [new("Location", "/other")] },
+                "/frame" => new Dom.DocumentResource("<iframe src='/hang'></iframe><iframe src='/external'></iframe><iframe src='/other'></iframe>") { Headers = [new("Content-Type", "text/html")] },
+                _ => new Dom.DocumentResource("<p id='fragment'>" + path + "</p>") { Headers = [new("Content-Type", "text/html")] },
+            };
         }
     }
 

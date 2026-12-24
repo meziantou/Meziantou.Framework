@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Meziantou.Framework.WebPlatform.DevTools.Protocol;
+using Meziantou.Framework.WebPlatform.Dom;
 
 namespace Meziantou.Framework.WebPlatform.DevTools.Targets;
 
@@ -57,8 +58,7 @@ internal sealed partial class PageSession
 
             case "Page.reload":
                 Target.EnsureLive();
-                Target.MainFrame.IsClientNavigation = true;
-                Target.BrowsingContext!.Reload();
+                Target.MainFrame.SetClientNavigation(Target.BrowsingContext!.ReloadNavigable(userInvolvement: UserNavigationInvolvement.BrowserUI));
                 return null;
 
             case "Page.stopLoading":
@@ -187,70 +187,109 @@ internal sealed partial class PageSession
         var frame = Target.GetFrame(parameters.GetString("frameId"));
         var url = parameters.GetRequiredString("url");
         var browsingContext = frame.BrowsingContext ?? throw new ProtocolException("No frame for given id found");
-        var waiter = frame.AddNavigationWaiter();
+        var previousNavigationId = browsingContext.OngoingNavigationId;
+        var previousNavigateEvent = GetOngoingNavigateEvent(browsingContext);
+        var sameDocumentNavigationCount = frame.SameDocumentNavigationCount;
+        int navigationId;
         try
         {
-            frame.PendingReferrer = parameters.GetString("referrer") is { Length: > 0 } referrer ? referrer : null;
-            frame.IsClientNavigation = true;
-            browsingContext.Navigate(url);
+            navigationId = browsingContext.NavigateFromBrowserUI(url);
         }
         catch (ArgumentException ex)
         {
-            frame.RemoveNavigationWaiter(waiter);
-            frame.IsClientNavigation = false;
             throw new ProtocolException("Cannot navigate to invalid URL", ex);
         }
 
+        frame.SetClientNavigation(navigationId, parameters.GetString("referrer") is { Length: > 0 } referrer ? referrer : null);
         var result = new JsonObject { ["frameId"] = frame.FrameId };
         if (url.StartsWith("javascript:", StringComparison.OrdinalIgnoreCase))
+            return result;
+
+        if (navigationId != 0)
         {
-            frame.RemoveNavigationWaiter(waiter);
+            var navigation = await WaitForDocumentAsync(frame, browsingContext, navigationId).ConfigureAwait(true);
+            result["loaderId"] = navigation.LoaderId;
+            if (navigation.ErrorText is not null)
+            {
+                result["errorText"] = navigation.ErrorText;
+            }
+
             return result;
         }
 
-        // The navigation ends with a new document, a same-document navigation, or an error. A navigation that does not
-        // happen (e.g. canceled by a beforeunload handler) ends when the browsing context stops navigating.
-        await Task.Yield();
-        var navigationTask = waiter.Completion.Task;
-        while (!navigationTask.IsCompleted)
+        // No document is loaded: the URL is a fragment of the document, whose navigation is synchronous, or the navigation was
+        // canceled. The updates of the history during a navigation that loads a document (e.g. history.replaceState() in a
+        // beforeunload event handler) do not end it.
+        if (frame.SameDocumentNavigationCount == sameDocumentNavigationCount && !await WaitForPrecommitHandlersAsync(frame, browsingContext, previousNavigateEvent).ConfigureAwait(true))
         {
-            var winner = await Task.WhenAny(navigationTask, Task.Delay(TimeSpan.FromMilliseconds(50), Connection.Closed)).ConfigureAwait(true);
-            if (winner == navigationTask)
-                break;
-
-            if (Connection.IsClosed || Target.IsClosed || frame.IsDetached)
-            {
-                frame.RemoveNavigationWaiter(waiter);
-                throw new ProtocolException("Target closed");
-            }
-
-            if (!browsingContext.IsNavigating && frame.PendingLoaderId is null && !navigationTask.IsCompleted)
-            {
-                frame.RemoveNavigationWaiter(waiter);
-                frame.IsClientNavigation = false;
-                result["loaderId"] = CdpConnection.CreateId();
-                result["errorText"] = "net::ERR_ABORTED";
-                return result;
-            }
+            result["loaderId"] = CdpConnection.CreateId();
+            result["errorText"] = "net::ERR_ABORTED";
+            return result;
         }
 
-        var navigation = await navigationTask.ConfigureAwait(true);
-        if (navigation is { LoaderId: null })
+        // The navigation of the client to a fragment of the document replaces the ongoing one, unlike the ones of the scripts. A
+        // navigation that started since (e.g. in a popstate event handler) continues.
+        if (previousNavigationId != 0 && browsingContext.OngoingNavigationId == previousNavigationId)
         {
-            // The navigation of the client to a fragment of the document replaces the ongoing one, unlike the ones of the scripts
-            Target.CancelNavigation(frame);
-        }
-
-        if (navigation.LoaderId is not null)
-        {
-            result["loaderId"] = navigation.LoaderId;
-        }
-
-        if (navigation.ErrorText is not null)
-        {
-            result["errorText"] = navigation.ErrorText;
+            browsingContext.StopOngoingNavigation();
         }
 
         return result;
+    }
+
+    /// <summary>Waits for the document of a navigation of the client: the navigation ends with a document, or with an error.</summary>
+    private async Task<NavigationResult> WaitForDocumentAsync(FrameState frame, BrowsingContext browsingContext, int navigationId)
+    {
+        var waiter = frame.AddNavigationWaiter(navigationId);
+        var completion = waiter.Completion.Task;
+        try
+        {
+            // A navigation that no document ended is not the ongoing one anymore when e.g. the user canceled it (the beforeunload
+            // event), or another navigation replaced it before its request
+            while (!completion.IsCompleted && browsingContext.OngoingNavigationId == navigationId)
+            {
+                await WaitForPageAsync(frame, completion).ConfigureAwait(true);
+            }
+
+            if (!completion.IsCompleted)
+            {
+                frame.Abort(waiter);
+                Target.OnNavigationEndedWithoutDocument(frame);
+            }
+
+            return await completion.ConfigureAwait(true);
+        }
+        finally
+        {
+            frame.RemoveNavigationWaiter(waiter);
+        }
+    }
+
+    /// <summary>
+    /// Waits for the handlers that delay the commit of a navigation to a fragment (the <c>precommitHandler</c> of
+    /// <c>NavigateEvent.intercept()</c>). Returns whether the navigation is committed.
+    /// </summary>
+    private async Task<bool> WaitForPrecommitHandlersAsync(FrameState frame, BrowsingContext browsingContext, NavigateEvent? previousNavigateEvent)
+    {
+        var navigateEvent = GetOngoingNavigateEvent(browsingContext);
+        if (navigateEvent is null || ReferenceEquals(navigateEvent, previousNavigateEvent))
+            return false;
+
+        while (navigateEvent.InterceptionState == NavigateEventInterceptionState.Intercepted && ReferenceEquals(navigateEvent, GetOngoingNavigateEvent(browsingContext)))
+        {
+            await WaitForPageAsync(frame, Task.Delay(TimeSpan.FromMilliseconds(10))).ConfigureAwait(true);
+        }
+
+        return navigateEvent.InterceptionState is not (NavigateEventInterceptionState.None or NavigateEventInterceptionState.Intercepted);
+    }
+
+    private static NavigateEvent? GetOngoingNavigateEvent(BrowsingContext browsingContext) => browsingContext.Document.RelevantWindow?.NavigationIfCreated?.OngoingNavigateEvent;
+
+    /// <summary>Waits for a task, or for a short time. It throws when the page or the connection closes.</summary>
+    private async Task WaitForPageAsync(FrameState frame, Task task)
+    {
+        await Task.WhenAny(task, Task.Delay(TimeSpan.FromMilliseconds(50), Connection.Closed)).ConfigureAwait(true);
+        if (!task.IsCompleted && (Connection.IsClosed || Target.IsClosed || frame.IsDetached))
+            throw new ProtocolException("Target closed");
     }
 }

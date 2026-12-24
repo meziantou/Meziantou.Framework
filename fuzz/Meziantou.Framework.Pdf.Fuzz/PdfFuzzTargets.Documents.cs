@@ -438,7 +438,7 @@ public static partial class PdfFuzzTargets
         foreach (var line in lines)
         {
             var lineText = string.Concat(line.Fragments.Select(fragment => fragment.Text));
-            FuzzAssert.False(lineText.Contains(PdfTextWrapper.SoftHyphen, StringComparison.Ordinal) || lineText.Any(PdfTextWrapper.IsMandatoryBreak), "A character of a break is shown");
+            FuzzAssert.False(lineText.AsSpan().ContainsAny(PdfTextWrapper.SoftHyphen, PdfTextWrapper.ZeroWidthSpace, '\t') || lineText.Any(PdfTextWrapper.IsMandatoryBreak), "A character of a break is shown");
             shown.Append(lineText);
         }
 
@@ -483,7 +483,7 @@ public static partial class PdfFuzzTargets
     private static string GetEncodableText(ReadOnlySpan<byte> data)
     {
         var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
-        return new string([.. FuzzText.Decode(data).Take(1000).Where(c => c is PdfTextWrapper.SoftHyphen || PdfTextWrapper.IsMandatoryBreak(c) || (c >= ' ' && font.CanEncode(c.ToString())))]);
+        return new string([.. FuzzText.Decode(data).Take(1000).Where(c => c is PdfTextWrapper.SoftHyphen or PdfTextWrapper.ZeroWidthSpace or '\t' || PdfTextWrapper.IsMandatoryBreak(c) || (c >= ' ' && font.CanEncode(c.ToString())))]);
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetFlowTextSeeds()
@@ -492,6 +492,7 @@ public static partial class PdfFuzzTargets
         yield return ("separators", [100, 3, .. "a\u2028b\fc\vd\u0085e\u2029"u8]);
         yield return ("blank-lines", [80, 0, .. "\n\nHello\n\nworld\n"u8]);
         yield return ("lines", [200, 5, .. "a\r\nb\rc\nd e f"u8]);
+        yield return ("zero-width-spaces", [30, 7, .. "path/\u200Bto/\u200Bfile\ta\tb"u8]);
         yield return ("narrow", [0, 0, .. "narrow\u00ADwords- and\u00AD "u8]);
     }
 

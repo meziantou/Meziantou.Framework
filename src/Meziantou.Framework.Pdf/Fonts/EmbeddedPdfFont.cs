@@ -26,9 +26,10 @@ internal sealed class EmbeddedPdfFont : PdfFont
     private const uint Os2Tag = ((uint)'O' << 24) | ((uint)'S' << 16) | ((uint)'/' << 8) | '2';
 
     // The shaped texts and the text widths the font keeps: measuring the candidate lines of a layout measures the same
-    // words many times, and a text measured is usually shown next. The font is shared by threads: the caches are behind
-    // a lock.
-    private const int MaxCachedShapes = 512;
+    // words many times, and a text measured is usually shown next. The widths are small: the ones of the vocabulary of a
+    // long document are kept. The font is shared by threads: the caches are behind a lock.
+    private const int MaxCachedShapes = 256;
+    private const int MaxCachedWidths = 8192;
     private const int MaxCachedTextLength = 256;
 
     // The widths of the glyphs are kept in chunks of 256 glyphs, created when a glyph of the chunk is first measured: a
@@ -39,10 +40,13 @@ internal sealed class EmbeddedPdfFont : PdfFont
     // A buffer that shaped a text longer than this is not kept: it would keep the storage of that text alive
     private const int MaxRetainedBufferTextLength = 4096;
 
+    // The texts of the clusters of one letter
+    private static readonly string[] LetterTexts = [.. Enumerable.Range(0, 0x250).Select(c => ((char)c).ToString())];
+
     private readonly double _scale;
     private readonly Lock _shapesLock = new();
-    private readonly Dictionary<string, ShapedText> _shapes = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, double> _textWidths = new(StringComparer.Ordinal);
+    private readonly RecentTextCache<(string Text, bool? RightToLeft), ShapedText> _shapes = new(MaxCachedShapes);
+    private readonly RecentTextCache<string, double> _textWidths = new(MaxCachedWidths);
     private double[]?[]? _widthChunks;
     private ShapingState? _shapingState;
     private Dictionary<int, string>? _characterTexts;
@@ -56,10 +60,12 @@ internal sealed class EmbeddedPdfFont : PdfFont
 
         if (!options.IgnoreEmbeddingRestrictions && face.TryGetTable(Os2Tag, out var os2) && os2.Length >= 10)
         {
-            // The embedding permissions (OpenType specification, "OS/2", fsType): restricted license, or bitmaps only
+            // The embedding permissions (OpenType specification, "OS/2", fsType): restricted license, bitmaps only, or no subsetting
             var type = (os2.Span[8] << 8) | os2.Span[9];
             if ((type & 0x000F) == 0x0002 || ((type & 0x0200) != 0 && !face.IsBitmapOnly))
                 throw new UnsupportedPdfFeatureException($"The license of the font '{face.FamilyName}' does not allow embedding its outlines");
+
+            ForbidsSubsetting = (type & 0x0100) != 0;
         }
 
         Face = face;
@@ -77,6 +83,9 @@ internal sealed class EmbeddedPdfFont : PdfFont
 
     /// <summary>Gets the italic angle: the one of the slant axis of an instance of a variable font, or the one of the font.</summary>
     public double ItalicAngle { get; }
+
+    /// <summary>Gets a value indicating whether the license of the font only allows embedding all its glyphs.</summary>
+    public bool ForbidsSubsetting { get; }
 
     public override string PostScriptName { get; }
 
@@ -149,6 +158,11 @@ internal sealed class EmbeddedPdfFont : PdfFont
     public override bool CanEncode(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
+        return CanEncode(text.AsSpan());
+    }
+
+    internal override bool CanEncode(ReadOnlySpan<char> text)
+    {
         foreach (var rune in text.EnumerateRunes())
         {
             if (Face.MapCodePoint(rune.Value) == 0 && !IsInvisible(rune))
@@ -278,7 +292,7 @@ internal sealed class EmbeddedPdfFont : PdfFont
     {
         if (!document.EmbeddedFonts.TryGetValue(this, out var usage))
         {
-            usage = new EmbeddedFontUsage(this, document.Objects.Add(new PdfDictionary()));
+            usage = new EmbeddedFontUsage(this, document.Objects.Add(new PdfDictionary())) { EmbedAllGlyphs = ForbidsSubsetting };
             document.EmbeddedFonts.Add(this, usage);
         }
 
@@ -286,34 +300,34 @@ internal sealed class EmbeddedPdfFont : PdfFont
     }
 
     /// <summary>Shapes a text: the glyphs from left to right, with the adjustments of their positions.</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="rightToLeft">
+    /// The direction of the whole text, when it is a part of a line whose directions are resolved, or
+    /// <see langword="null"/> to resolve the directions of the text on its own, as a paragraph.
+    /// </param>
     /// <remarks>The result is shared by the callers that shape the same text: it must not be modified.</remarks>
     /// <exception cref="ArgumentException">A character of the text has no glyph in the font.</exception>
-    internal ShapedText Shape(string text)
+    internal ShapedText Shape(string text, bool? rightToLeft = null)
     {
         if (text.Length > MaxCachedTextLength)
-            return ShapeCore(text);
+            return ShapeCore(text, rightToLeft);
 
         lock (_shapesLock)
         {
-            if (_shapes.TryGetValue(text, out var cached))
+            if (_shapes.TryGet((text, rightToLeft), out var cached))
                 return cached;
         }
 
-        var shaped = ShapeCore(text);
+        var shaped = ShapeCore(text, rightToLeft);
         lock (_shapesLock)
         {
-            if (_shapes.Count >= MaxCachedShapes)
-            {
-                _shapes.Clear();
-            }
-
-            _shapes[text] = shaped;
+            _shapes.Set((text, rightToLeft), shaped);
         }
 
         return shaped;
     }
 
-    private ShapedText ShapeCore(string text)
+    private ShapedText ShapeCore(string text, bool? rightToLeft)
     {
         if (text.Length == 0)
             return new ShapedText([], 0, [], NeedsActualText: false);
@@ -323,7 +337,7 @@ internal sealed class EmbeddedPdfFont : PdfFont
         var state = Interlocked.Exchange(ref _shapingState, value: null) ?? new ShapingState(new GlyphBuffer(Face.Data.Environment.Limits), new ShapingCache());
         try
         {
-            return ShapeRuns(text, state.Buffer, state.Cache);
+            return ShapeRuns(text, rightToLeft, state.Buffer, state.Cache);
         }
         finally
         {
@@ -337,14 +351,49 @@ internal sealed class EmbeddedPdfFont : PdfFont
         }
     }
 
-    private ShapedText ShapeRuns(string text, GlyphBuffer buffer, ShapingCache cache)
+    // The runs of one script and one direction, from left to right
+    private static ShapingRun[] SplitRuns(string text, bool? rightToLeft)
     {
-        var glyphs = new List<ShapedGlyph>(text.Length);
-        var mappings = new List<(int Glyph, string Text)>(text.Length);
+        if (rightToLeft is null && UnicodeBidi.MayRequireBidi(text))
+            return TextShaper.SplitRuns(text);
+
+        var level = rightToLeft is true ? (byte)1 : (byte)0;
+        ShapingRun? first = null;
+        List<ShapingRun>? runs = null;
+        foreach (var scriptRun in Unicode.EnumerateScriptRuns(text))
+        {
+            var run = new ShapingRun(scriptRun.Index, scriptRun.Length, scriptRun.Script, level);
+            if (first is null)
+            {
+                first = run;
+                continue;
+            }
+
+            runs ??= [first.Value];
+            runs.Add(run);
+        }
+
+        if (runs is null)
+            return first is null ? [] : [first.Value];
+
+        if (rightToLeft is true)
+        {
+            runs.Reverse();
+        }
+
+        return [.. runs];
+    }
+
+    private ShapedText ShapeRuns(string text, bool? rightToLeft, GlyphBuffer buffer, ShapingCache cache)
+    {
+        ShapedGlyph[] glyphs = [];
+        (int Glyph, string Text)[] mappings = [];
+        var glyphCount = 0;
+        var mappingCount = 0;
         var needsActualText = false;
         var pen = 0d;
         var previousEnd = 0d;
-        foreach (var run in TextShaper.SplitRuns(text))
+        foreach (var run in SplitRuns(text, rightToLeft))
         {
             var (start, length, script, _) = run;
             var isRightToLeft = run.IsRightToLeft;
@@ -355,13 +404,9 @@ internal sealed class EmbeddedPdfFont : PdfFont
 
             var info = buffer.Info;
             var positions = buffer.Positions;
-            var clusters = new SortedDictionary<int, int>();
-            foreach (var item in info)
-            {
-                clusters[item.Cluster] = clusters.GetValueOrDefault(item.Cluster) + 1;
-            }
-
-            var clusterStarts = clusters.Keys.ToArray();
+            Array.Resize(ref glyphs, glyphCount + info.Length);
+            Array.Resize(ref mappings, mappingCount + info.Length);
+            var clusters = new ClusterReader(info, start + length);
             for (var i = 0; i < info.Length; i++)
             {
                 var glyph = info[i].Glyph;
@@ -378,11 +423,10 @@ internal sealed class EmbeddedPdfFont : PdfFont
                     continue;
                 }
 
-                var clusterIndex = Array.BinarySearch(clusterStarts, cluster);
-                var clusterEnd = clusterIndex + 1 < clusterStarts.Length ? clusterStarts[clusterIndex + 1] : start + length;
-                if (clusters[cluster] == 1 && clusterEnd - cluster <= MaxMappedTextLength)
+                if (clusters.TryGetEnd(info, i, out var clusterEnd) && clusterEnd - cluster <= MaxMappedTextLength)
                 {
-                    mappings.Add((glyph, text[cluster..clusterEnd]));
+                    mappings[mappingCount] = (glyph, GetClusterText(text, cluster, clusterEnd));
+                    mappingCount++;
                 }
                 else
                 {
@@ -392,13 +436,94 @@ internal sealed class EmbeddedPdfFont : PdfFont
                 // The position of the glyph from the position after the previous glyph: TJ moves the next glyph by
                 // minus the adjustment (9.4.3)
                 var target = pen + (position.XOffset * _scale);
-                glyphs.Add(new ShapedGlyph(glyph, Round(previousEnd - target), Round(position.YOffset * _scale)));
+                glyphs[glyphCount] = new ShapedGlyph(glyph, Round(previousEnd - target), Round(position.YOffset * _scale));
+                glyphCount++;
                 previousEnd = target + GetWidth(glyph);
                 pen += position.XAdvance * _scale;
             }
         }
 
-        return new ShapedText([.. glyphs], Round(previousEnd - pen), [.. mappings], needsActualText);
+        Array.Resize(ref glyphs, glyphCount);
+        Array.Resize(ref mappings, mappingCount);
+        return new ShapedText(glyphs, Round(previousEnd - pen), mappings, needsActualText);
+    }
+
+    // The clusters of one letter share their strings
+    private static string GetClusterText(string text, int start, int end)
+    {
+        return end == start + 1 && text[start] < LetterTexts.Length
+            ? LetterTexts[text[start]]
+            : text[start..end];
+    }
+
+    /// <summary>
+    /// Reads the end of the cluster of the glyphs of a run that are the only one of their cluster: the start of the next
+    /// cluster in the text. The clusters of a shaped run are in the order of the text, or in the reverse one: those of a
+    /// glyph and of its neighbors are enough. They are sorted otherwise.
+    /// </summary>
+    private readonly struct ClusterReader
+    {
+        private readonly int _end;
+        private readonly bool _isDescending;
+        private readonly int[]? _sorted;
+
+        public ClusterReader(ReadOnlySpan<GlyphInfo> info, int end)
+        {
+            _end = end;
+            var isAscending = true;
+            _isDescending = true;
+            for (var i = 1; i < info.Length; i++)
+            {
+                isAscending &= info[i].Cluster >= info[i - 1].Cluster;
+                _isDescending &= info[i].Cluster <= info[i - 1].Cluster;
+            }
+
+            if (isAscending)
+            {
+                _isDescending = false;
+            }
+            else if (!_isDescending)
+            {
+                _sorted = new int[info.Length];
+                for (var i = 0; i < info.Length; i++)
+                {
+                    _sorted[i] = info[i].Cluster;
+                }
+
+                Array.Sort(_sorted);
+            }
+        }
+
+        /// <summary>Gets the end of the cluster of a glyph, or <see langword="false"/> when the cluster has several glyphs.</summary>
+        public bool TryGetEnd(ReadOnlySpan<GlyphInfo> info, int index, out int end)
+        {
+            var cluster = info[index].Cluster;
+            end = _end;
+            if (_sorted is not null)
+            {
+                index = Array.BinarySearch(_sorted, cluster);
+                if ((index > 0 && _sorted[index - 1] == cluster) || (index + 1 < _sorted.Length && _sorted[index + 1] == cluster))
+                    return false;
+
+                if (index + 1 < _sorted.Length)
+                {
+                    end = _sorted[index + 1];
+                }
+
+                return true;
+            }
+
+            if ((index > 0 && info[index - 1].Cluster == cluster) || (index + 1 < info.Length && info[index + 1].Cluster == cluster))
+                return false;
+
+            var next = _isDescending ? index - 1 : index + 1;
+            if ((uint)next < (uint)info.Length)
+            {
+                end = info[next].Cluster;
+            }
+
+            return true;
+        }
     }
 
     private protected override double GetTextWidthInGlyphUnits(string text)
@@ -408,7 +533,7 @@ internal sealed class EmbeddedPdfFont : PdfFont
 
         lock (_shapesLock)
         {
-            if (_textWidths.TryGetValue(text, out var cached))
+            if (_textWidths.TryGet(text, out var cached))
                 return cached;
         }
 
@@ -416,20 +541,17 @@ internal sealed class EmbeddedPdfFont : PdfFont
         var width = ComputeTextWidthInGlyphUnits(text);
         lock (_shapesLock)
         {
-            if (_textWidths.Count >= MaxCachedShapes)
-            {
-                _textWidths.Clear();
-            }
-
-            _textWidths[text] = width;
+            _textWidths.Set(text, width);
         }
 
         return width;
     }
 
-    private double ComputeTextWidthInGlyphUnits(string text)
+    private double ComputeTextWidthInGlyphUnits(string text) => GetWidth(Shape(text));
+
+    /// <summary>Gets the width of a shaped text, in glyph space units.</summary>
+    internal double GetWidth(ShapedText shaped)
     {
-        var shaped = Shape(text);
         var width = -shaped.TrailingAdjustment;
         foreach (var glyph in shaped.Glyphs)
         {

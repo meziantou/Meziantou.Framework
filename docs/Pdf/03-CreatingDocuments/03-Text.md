@@ -73,7 +73,7 @@ if (remaining.Length > 0)
 
 ## Hyphenate words
 
-A soft hyphen (U+00AD) in a text marks where a word can be broken: it is not drawn, unless the line ends there, where a hyphen is drawn. To hyphenate the words automatically, set a hyphenator:
+A soft hyphen (U+00AD) in a text marks where a word can be broken: it is not drawn, unless the line ends there, where a hyphen is drawn. A zero width space (U+200B) is also a break opportunity, without a hyphen, and a tab is drawn as a space: the font does not need glyphs for them. To hyphenate the words automatically, set a hyphenator:
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfContentBuilderTests.cs;region=Pdf_TextBoxHyphenation;format=md-fenced-code-block;dedent=true -->
 ```csharp

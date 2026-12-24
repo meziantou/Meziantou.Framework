@@ -1,4 +1,4 @@
-using System.Globalization;
+using System.Buffers;
 using System.Text;
 using Meziantou.Framework.Fonts;
 
@@ -14,6 +14,16 @@ internal static class PdfTextWrapper
 {
     internal const char SoftHyphen = '\u00AD';
     internal const string Hyphen = "-";
+    internal const char ZeroWidthSpace = '\u200B';
+
+    // The characters of a line that are not shown as they are: see GetLineText
+    private static readonly SearchValues<char> ReplacedCharacters = SearchValues.Create([SoftHyphen, ZeroWidthSpace, '\t']);
+
+    // The characters that end a paragraph (classes BK, CR, LF and NL)
+    private static readonly SearchValues<char> MandatoryBreaks = SearchValues.Create("\n\r\v\f\u0085\u2028\u2029");
+
+    // The characters the font of a text does not need to have
+    private static readonly SearchValues<char> UnshownCharacters = SearchValues.Create([SoftHyphen, ZeroWidthSpace, '\t', .. "\n\r\v\f\u0085\u2028\u2029"]);
 
     // The first prefix of a candidate line that is measured before the whole line: the next ones are twice as long
     private const int MinPrefixLength = 32;
@@ -39,58 +49,93 @@ internal static class PdfTextWrapper
     /// font shapes the text. The lines are those of the whole texts, unless what follows such a start makes the text
     /// narrower than a line.
     /// </param>
-    /// <param name="maxLines">The number of lines that are used: the text after them may not be broken.</param>
-    internal static List<Line> Wrap(string text, PdfFont font, double fontSize, double width, IPdfHyphenator? hyphenator, bool useCharacterWidths, bool usePrefixes = true, int maxLines = int.MaxValue)
+    /// <param name="maxLines">The number of lines that are used: the text after them may not be broken, nor read.</param>
+    /// <param name="start">Where the lines start in the text: the text before it is not read.</param>
+    /// <param name="canShowText">Whether the font is known to have the characters of the text (<see cref="CanShow"/>).</param>
+    internal static List<Line> Wrap(string text, PdfFont font, double fontSize, double width, IPdfHyphenator? hyphenator, bool useCharacterWidths, bool usePrefixes = true, int maxLines = int.MaxValue, int start = 0, bool canShowText = false)
     {
-        var context = new WrapContext(text, font, fontSize, width, hyphenator, font.CanEncode(Hyphen), useCharacterWidths, usePrefixes, maxLines);
-        if (text.Length == 0)
+        var context = new WrapContext(text, start, font, fontSize, width, hyphenator, useCharacterWidths, usePrefixes, maxLines, canShowText);
+        if (start == text.Length)
         {
-            context.Lines.Add(new Line("", 0, EndsParagraph: true));
+            context.Lines.Add(new Line("", start, EndsParagraph: true));
             return context.Lines;
         }
 
-        var opportunities = new List<int>();
-        var paragraphStart = 0;
-        foreach (var lineBreak in Unicode.EnumerateLineBreaks(text, UnicodeLineBreakStrictness.Normal))
+        // The break opportunities are read as the lines need them: the text after the last line used costs nothing
+        var lineBreaks = new LineBreakReader(text, start);
+        var paragraphStart = start;
+        do
         {
-            if (!lineBreak.IsMandatory)
-            {
-                opportunities.Add(lineBreak.Index);
-                continue;
-            }
-
-            var paragraphEnd = lineBreak.Index;
-            while (paragraphEnd > paragraphStart && IsMandatoryBreak(text[paragraphEnd - 1]))
-            {
-                paragraphEnd--;
-            }
-
-            context.WrapParagraph(paragraphStart, paragraphEnd, opportunities);
+            var length = text.AsSpan(paragraphStart).IndexOfAny(MandatoryBreaks);
+            context.WrapParagraph(paragraphStart, length < 0 ? text.Length : paragraphStart + length, ref lineBreaks);
             if (context.HasEnoughLines)
                 break;
 
-            opportunities.Clear();
-            paragraphStart = lineBreak.Index;
+            paragraphStart = lineBreaks.ReadToMandatoryBreak();
         }
+        while (paragraphStart < text.Length);
 
         return context.Lines;
+    }
+
+    /// <summary>
+    /// Indicates whether the font has every character of a text, from a position, that the lines show: breaking the text does
+    /// not throw. <see langword="false"/> when it is not known, for a text with an unpaired surrogate next to a character
+    /// that is not shown.
+    /// </summary>
+    internal static bool CanShow(string text, int start, PdfFont font)
+    {
+        var span = text.AsSpan(start);
+        while (true)
+        {
+            var length = span.IndexOfAny(UnshownCharacters);
+            var part = length < 0 ? span : span[..length];
+            if (part.Length > 0 && (char.IsLowSurrogate(part[0]) || char.IsHighSurrogate(part[^1]) || !font.CanEncode(part)))
+                return false;
+
+            if (length < 0)
+                return true;
+
+            // A tab is shown as a space
+            if (span[length] == '\t' && !font.CanEncode(" "))
+                return false;
+
+            span = span[(length + 1)..];
+        }
     }
 
     /// <summary>Gets the widest text of a paragraph without breaks, and the widest text between two break opportunities, for the automatic widths of the columns of a table.</summary>
     public static (double Min, double Max) MeasureWidths(string text, PdfFont font, double fontSize)
     {
         var canShowHyphen = font.CanEncode(Hyphen);
+        var hasZeroWidthSpace = font.CanEncode("\u200B");
         var min = 0d;
         var max = 0d;
         var segmentStart = 0;
         var paragraphStart = 0;
+
+        // The end of the last segment of the paragraph that ends with a soft hyphen, or -1
+        var softHyphenEnd = -1;
         foreach (var lineBreak in Unicode.EnumerateLineBreaks(text, UnicodeLineBreakStrictness.Normal))
         {
-            min = Math.Max(min, font.GetTextWidth(GetLineText(text, segmentStart, lineBreak.Index, canShowHyphen), fontSize));
+            min = Math.Max(min, font.GetTextWidth(GetLineText(text, segmentStart, lineBreak.Index, canShowHyphen, hasZeroWidthSpace), fontSize));
+            if (canShowHyphen && EndsWithSoftHyphen(text, segmentStart, lineBreak.Index))
+            {
+                softHyphenEnd = lineBreak.Index;
+            }
+
             segmentStart = lineBreak.Index;
             if (lineBreak.IsMandatory)
             {
-                max = Math.Max(max, font.GetTextWidth(GetLineText(text, paragraphStart, lineBreak.Index, hyphenAtSoftHyphen: false), fontSize));
+                max = Math.Max(max, font.GetTextWidth(GetLineText(text, paragraphStart, lineBreak.Index, hyphenAtSoftHyphen: false, hasZeroWidthSpace), fontSize));
+
+                // A line fits up to a soft hyphen when it fits with the hyphen, which can be wider than the text after it
+                if (softHyphenEnd >= 0)
+                {
+                    max = Math.Max(max, font.GetTextWidth(GetLineText(text, paragraphStart, softHyphenEnd, canShowHyphen, hasZeroWidthSpace), fontSize));
+                    softHyphenEnd = -1;
+                }
+
                 paragraphStart = lineBreak.Index;
             }
         }
@@ -98,8 +143,28 @@ internal static class PdfTextWrapper
         return (min, max);
     }
 
-    /// <summary>Gets the text shown for the characters of a line: without the spaces and the mandatory breaks at its ends, and without soft hyphens except the last one, shown as a hyphen.</summary>
-    private static string GetLineText(string text, int start, int end, bool hyphenAtSoftHyphen)
+    private static bool EndsWithSoftHyphen(string text, int start, int end) => GetLastCharacter(text, start, end) is SoftHyphen;
+
+    private static bool EndsWithHiddenCharacter(string text, int start, int end) => GetLastCharacter(text, start, end) is SoftHyphen or ZeroWidthSpace;
+
+    // The last character of a line, without the spaces and the mandatory break at its end
+    private static char? GetLastCharacter(string text, int start, int end)
+    {
+        while (end > start && (IsSpace(text[end - 1]) || IsMandatoryBreak(text[end - 1])))
+        {
+            end--;
+        }
+
+        return end > start ? text[end - 1] : null;
+    }
+
+    /// <summary>
+    /// Gets the text shown for the characters of a line: without the spaces and the mandatory breaks at its ends, and
+    /// without soft hyphens except the last one, shown as a hyphen. A tab is shown as a space. The zero width spaces are
+    /// only break opportunities: they are left out when the font does not have them, and kept otherwise, as the letters
+    /// around them do not join.
+    /// </summary>
+    private static string GetLineText(string text, int start, int end, bool hyphenAtSoftHyphen, bool hasZeroWidthSpace)
     {
         while (start < end && IsSpace(text[start]))
         {
@@ -113,15 +178,15 @@ internal static class PdfTextWrapper
 
         var span = text.AsSpan(start, end - start);
         var hyphenate = hyphenAtSoftHyphen && span.Length > 0 && span[^1] == SoftHyphen;
-        if (!span.Contains(SoftHyphen))
+        if (!span.ContainsAny(ReplacedCharacters))
             return span.ToString();
 
         var builder = new StringBuilder(span.Length);
         foreach (var c in span)
         {
-            if (c != SoftHyphen)
+            if (c != SoftHyphen && (c != ZeroWidthSpace || hasZeroWidthSpace))
             {
-                builder.Append(c);
+                builder.Append(c == '\t' ? ' ' : c);
             }
         }
 
@@ -136,16 +201,15 @@ internal static class PdfTextWrapper
     // The spaces after which UAX #14 allows a break (classes SP, ZW and the spaces of BA): they are not shown at the end of a line
     internal static bool IsSpace(char c) => c is ' ' or '\t' or '\u200B' or '\u1680' or '\u205F' or '\u3000' or (>= '\u2000' and <= '\u200A' and not '\u2007');
 
-    // The characters that end a paragraph (classes BK, CR, LF and NL)
     internal static bool IsMandatoryBreak(char c) => c is '\n' or '\r' or '\v' or '\f' or '\u0085' or '\u2028' or '\u2029';
 
-    /// <summary>Gets the text without the characters that are not shown: the soft hyphens and the mandatory breaks.</summary>
-    internal static string RemoveBreakCharacters(ReadOnlySpan<char> text)
+    /// <summary>Gets the text without the characters that are not shown: the soft hyphens, the mandatory breaks, and the zero width spaces the font does not have.</summary>
+    internal static string RemoveBreakCharacters(ReadOnlySpan<char> text, bool hasZeroWidthSpace)
     {
         var builder = new StringBuilder(text.Length);
         foreach (var c in text)
         {
-            if (c != SoftHyphen && !IsMandatoryBreak(c))
+            if (c != SoftHyphen && (c != ZeroWidthSpace || hasZeroWidthSpace) && !IsMandatoryBreak(c))
             {
                 builder.Append(c);
             }
@@ -154,64 +218,150 @@ internal static class PdfTextWrapper
         return builder.ToString();
     }
 
-    /// <summary>The sums of the widths of the characters of a text, to measure a candidate line without reading its characters.</summary>
+    /// <summary>Reads the break opportunities of a text, one after the other.</summary>
+    private ref struct LineBreakReader(string text, int start)
+    {
+        private readonly int _start = start;
+        private readonly int _length = text.Length;
+        private UnicodeLineBreakEnumerator _enumerator = Unicode.EnumerateLineBreaks(text.AsSpan(start), UnicodeLineBreakStrictness.Normal);
+        private int _mandatoryBreak = -1;
+
+        /// <summary>Gets the next break opportunity of a paragraph after a position, or the end of the paragraph.</summary>
+        public int ReadOpportunity(int position, int paragraphEnd)
+        {
+            while (_mandatoryBreak < 0 && _enumerator.MoveNext())
+            {
+                var index = _start + _enumerator.Current.Index;
+                if (_enumerator.Current.IsMandatory)
+                {
+                    _mandatoryBreak = index;
+                    break;
+                }
+
+                if (index > position && index < paragraphEnd)
+                    return index;
+            }
+
+            return paragraphEnd;
+        }
+
+        /// <summary>Moves after the mandatory break that ends the paragraph, and gets its position.</summary>
+        public int ReadToMandatoryBreak()
+        {
+            while (_mandatoryBreak < 0 && _enumerator.MoveNext())
+            {
+                if (_enumerator.Current.IsMandatory)
+                {
+                    _mandatoryBreak = _start + _enumerator.Current.Index;
+                }
+            }
+
+            var result = _mandatoryBreak < 0 ? _length : _mandatoryBreak;
+            _mandatoryBreak = -1;
+            return result;
+        }
+    }
+
+    /// <summary>
+    /// The sums of the widths of the characters of a text, to measure a candidate line without reading its characters. They
+    /// are computed up to the last candidate line only.
+    /// </summary>
     private sealed class CharacterWidths
     {
+        private const int MinMeasuredLength = 256;
+
         private readonly string _text;
+        private readonly int _start;
+        private readonly PdfFont _font;
         private readonly int _hyphenWidth;
 
-        // The sum of the widths of the characters before each position, without the soft hyphens
-        private readonly long[] _widths;
+        // The end of the text measured
+        private int _measuredEnd;
 
-        // The number of soft hyphens, and of characters without width, before each position; null when the text has none
-        private readonly int[]? _softHyphens;
-        private readonly int[]? _unknowns;
+        // The sum of the widths of the characters before each position from the start, without those that are not shown
+        private long[] _widths = [0];
+
+        // The number of characters that are not shown (soft hyphens, zero width spaces), and of characters without width,
+        // before each position; null when the text measured has none
+        private int[]? _hiddenCharacters;
+        private int[]? _unknowns;
 
         // The spaces found by the last trims: the same ends are trimmed for many candidate lines
         private int _leadingSpacesStart = -1;
         private int _leadingSpacesEnd = -1;
-        private int _trailingSpacesStart;
-        private int _trailingSpacesEnd;
+        private int _trailingSpacesStart = -1;
+        private int _trailingSpacesEnd = -1;
 
-        public CharacterWidths(string text, PdfFont font)
+        public CharacterWidths(string text, int start, PdfFont font, bool measureAll)
         {
             _text = text;
-            _widths = new long[text.Length + 1];
+            _start = start;
+            _font = font;
+            _measuredEnd = start;
             font.TryGetCharacterWidth('-', out _hyphenWidth);
-            var sum = 0L;
-            var softHyphens = 0;
-            var unknowns = 0;
-            for (var i = 0; i < text.Length; i++)
+            if (measureAll)
             {
-                if (text[i] == SoftHyphen)
+                Measure(text.Length);
+            }
+        }
+
+        public double HyphenWidth => _hyphenWidth;
+
+        private void Measure(int end)
+        {
+            if (end <= _measuredEnd)
+                return;
+
+            // The length measured doubles, so that the arrays are not copied for each line
+            end = Math.Min(_text.Length, Math.Max(end, _start + (int)Math.Min(Math.Max(MinMeasuredLength, 2L * (_measuredEnd - _start)), _text.Length - _start)));
+            var count = end - _start + 1;
+            Array.Resize(ref _widths, count);
+            if (_hiddenCharacters is not null)
+            {
+                Array.Resize(ref _hiddenCharacters, count);
+            }
+
+            if (_unknowns is not null)
+            {
+                Array.Resize(ref _unknowns, count);
+            }
+
+            var position = _measuredEnd - _start;
+            var sum = _widths[position];
+            var hiddenCharacters = _hiddenCharacters?[position] ?? 0;
+            var unknowns = _unknowns?[position] ?? 0;
+            for (; position < count - 1; position++)
+            {
+                var c = _text[_start + position];
+                if (c is SoftHyphen or ZeroWidthSpace)
                 {
-                    _softHyphens ??= new int[text.Length + 1];
-                    softHyphens++;
+                    _hiddenCharacters ??= new int[count];
+                    hiddenCharacters++;
                 }
-                else if (font.TryGetCharacterWidth(text[i], out var characterWidth))
+                else if (_font.TryGetCharacterWidth(c == '\t' ? ' ' : c, out var characterWidth))
                 {
                     sum += characterWidth;
                 }
                 else
                 {
-                    _unknowns ??= new int[text.Length + 1];
+                    _unknowns ??= new int[count];
                     unknowns++;
                 }
 
-                _widths[i + 1] = sum;
-                if (_softHyphens is not null)
+                _widths[position + 1] = sum;
+                if (_hiddenCharacters is not null)
                 {
-                    _softHyphens[i + 1] = softHyphens;
+                    _hiddenCharacters[position + 1] = hiddenCharacters;
                 }
 
                 if (_unknowns is not null)
                 {
-                    _unknowns[i + 1] = unknowns;
+                    _unknowns[position + 1] = unknowns;
                 }
             }
-        }
 
-        public double HyphenWidth => _hyphenWidth;
+            _measuredEnd = end;
+        }
 
         /// <summary>Gets the width of the text <see cref="GetLineText"/> returns for a range whose ends are trimmed, in glyph space units; <see langword="null"/> when the font must measure the text, because it has a surrogate or a character without glyph.</summary>
         public double? GetWidth(int start, int end, bool hyphenAtSoftHyphen, out bool isEmpty)
@@ -220,17 +370,20 @@ internal static class PdfTextWrapper
             if (isEmpty)
                 return 0;
 
-            if (_unknowns is not null && _unknowns[end] != _unknowns[start])
+            Measure(end);
+            var from = start - _start;
+            var to = end - _start;
+            if (_unknowns is not null && _unknowns[to] != _unknowns[from])
                 return null;
 
-            var result = _widths[end] - _widths[start];
+            var result = _widths[to] - _widths[from];
             if (hyphenAtSoftHyphen && _text[end - 1] == SoftHyphen)
             {
                 result += _hyphenWidth;
             }
             else
             {
-                isEmpty = _softHyphens is not null && _softHyphens[end] - _softHyphens[start] == end - start;
+                isEmpty = _hiddenCharacters is not null && _hiddenCharacters[to] - _hiddenCharacters[from] == to - from;
             }
 
             return result;
@@ -259,7 +412,7 @@ internal static class PdfTextWrapper
             if (end < _trailingSpacesStart || end > _trailingSpacesEnd)
             {
                 var position = end;
-                while (position > 0 && (IsSpace(_text[position - 1]) || IsMandatoryBreak(_text[position - 1])))
+                while (position > _start && (IsSpace(_text[position - 1]) || IsMandatoryBreak(_text[position - 1])))
                 {
                     position--;
 
@@ -278,10 +431,14 @@ internal static class PdfTextWrapper
         }
     }
 
-    private sealed class WrapContext(string text, PdfFont font, double fontSize, double width, IPdfHyphenator? hyphenator, bool canShowHyphen, bool useCharacterWidths, bool usePrefixes, int maxLines)
+    private sealed class WrapContext(string text, int textStart, PdfFont font, double fontSize, double width, IPdfHyphenator? hyphenator, bool useCharacterWidths, bool usePrefixes, int maxLines, bool canShowText)
     {
-        // Without them, each line of a word longer than the line measures the rest of the word
-        private readonly CharacterWidths? _characterWidths = useCharacterWidths && font.HasCharacterWidths ? new CharacterWidths(text, font) : null;
+        private readonly bool _canShowHyphen = font.CanEncode(Hyphen);
+        private readonly bool _hasZeroWidthSpace = font.CanEncode("\u200B");
+
+        // Without them, each line of a word longer than the line measures the rest of the word. The zero width spaces have no
+        // width: the fonts that have the widths of the characters do not have them
+        private readonly CharacterWidths? _characterWidths = useCharacterWidths && font.HasCharacterWidths ? new CharacterWidths(text, textStart, font, measureAll: maxLines == int.MaxValue) : null;
 
         // A prefix wider than two lines is wider than one line whatever follows it only when the lines have a width
         private readonly bool _usePrefixes = usePrefixes && !font.HasCharacterWidths && fontSize > 0 && double.IsFinite(fontSize) && width >= 0 && double.IsFinite(width);
@@ -312,7 +469,7 @@ internal static class PdfTextWrapper
         // One more line than what is used, as the line before the end of a paragraph may become its last line
         public bool HasEnoughLines => Lines.Count > maxLines;
 
-        public void WrapParagraph(int start, int end, List<int> opportunities)
+        public void WrapParagraph(int start, int end, ref LineBreakReader lineBreaks)
         {
             (_paragraphStart, _paragraphEnd, _glyphsEnd) = (start, end, -1);
             var first = Lines.Count;
@@ -322,58 +479,54 @@ internal static class PdfTextWrapper
                 lineStart++;
             }
 
-            // The break opportunities after the start of the line, then the end of the paragraph
-            var candidates = new List<int>(opportunities.Count + 1);
-            foreach (var opportunity in opportunities)
-            {
-                if (opportunity > lineStart && opportunity < end)
-                {
-                    candidates.Add(opportunity);
-                }
-            }
-
-            candidates.Add(end);
-
-            // The last break opportunity where the line fits, or -1
+            // The last break opportunity where the line fits, or -1. The candidates are the break opportunities after the
+            // start of the paragraph, then its end
             var fittingEnd = -1;
-            var index = 0;
-            while (index < candidates.Count)
+            var candidate = lineBreaks.ReadOpportunity(lineStart, end);
+            while (true)
             {
                 if (HasEnoughLines)
                     return;
 
-                var candidate = candidates[index];
                 if (Fits(lineStart, candidate))
                 {
+                    if (candidate == end)
+                        break;
+
                     fittingEnd = candidate;
-                    index++;
+                    candidate = lineBreaks.ReadOpportunity(fittingEnd, end);
                     continue;
                 }
+
+                // The text before a soft hyphen or a zero width space can be wider than the whole paragraph: the letters around
+                // it have other forms when the line does not end there. The fonts with the widths of the characters do not join
+                if (candidate != end && !font.HasCharacterWidths && EndsWithHiddenCharacter(text, lineStart, candidate) && Fits(lineStart, end))
+                    break;
 
                 // The text from the last fitting break to the candidate does not fit: hyphenate its word, end the line at
                 // the last fitting break, or break the text between its grapheme clusters when it is alone on the line
                 var segmentStart = fittingEnd >= 0 ? fittingEnd : lineStart;
                 if (TryHyphenate(lineStart, segmentStart, candidate, out var hyphenIndex))
                 {
-                    AddLine(lineStart, GetLineText(text, lineStart, hyphenIndex, hyphenAtSoftHyphen: false) + Hyphen, endsParagraph: false);
+                    AddLine(lineStart, GetLineText(text, lineStart, hyphenIndex, hyphenAtSoftHyphen: false, _hasZeroWidthSpace) + Hyphen, endsParagraph: false);
                     lineStart = hyphenIndex;
                 }
                 else if (fittingEnd >= 0)
                 {
-                    AddLine(lineStart, GetLineText(text, lineStart, fittingEnd, hyphenAtSoftHyphen: canShowHyphen), endsParagraph: false);
+                    AddLine(lineStart, GetLineText(text, lineStart, fittingEnd, hyphenAtSoftHyphen: _canShowHyphen, _hasZeroWidthSpace), endsParagraph: false);
                     lineStart = fittingEnd;
                 }
                 else
                 {
                     var pieceEnd = GetFittingClusters(lineStart, candidate);
-                    AddLine(lineStart, GetLineText(text, lineStart, pieceEnd, hyphenAtSoftHyphen: false), endsParagraph: false);
+                    AddLine(lineStart, GetLineText(text, lineStart, pieceEnd, hyphenAtSoftHyphen: false, _hasZeroWidthSpace), endsParagraph: false);
                     lineStart = pieceEnd;
                 }
 
                 fittingEnd = -1;
             }
 
-            var lastText = GetLineText(text, lineStart, end, hyphenAtSoftHyphen: false);
+            var lastText = GetLineText(text, lineStart, end, hyphenAtSoftHyphen: false, _hasZeroWidthSpace);
             if (lastText.Length > 0 || Lines.Count == first)
             {
                 AddLine(lineStart, lastText, endsParagraph: true);
@@ -392,14 +545,14 @@ internal static class PdfTextWrapper
             {
                 var trimmedStart = _characterWidths.TrimStart(start, end);
                 var trimmedEnd = _characterWidths.TrimEnd(trimmedStart, end);
-                if (_characterWidths.GetWidth(trimmedStart, trimmedEnd, canShowHyphen, out var isEmpty) is { } glyphUnits)
+                if (_characterWidths.GetWidth(trimmedStart, trimmedEnd, _canShowHyphen, out var isEmpty) is { } glyphUnits)
                     return isEmpty || PdfFont.ScaleWidth(glyphUnits, fontSize) <= width;
             }
 
             if (IsWiderThanTwoLines(start, end))
                 return false;
 
-            var lineText = GetLineText(text, start, end, hyphenAtSoftHyphen: canShowHyphen);
+            var lineText = GetLineText(text, start, end, hyphenAtSoftHyphen: _canShowHyphen, _hasZeroWidthSpace);
             var result = lineText.Length == 0 || font.GetTextWidth(lineText, fontSize) <= width;
             _measuredEnd = Math.Max(_measuredEnd, end);
             return result;
@@ -429,7 +582,7 @@ internal static class PdfTextWrapper
                 _nextPrefixLength = (int)Math.Min(2L * _nextPrefixLength, int.MaxValue);
                 try
                 {
-                    if (font.GetTextWidth(GetLineText(text, start, prefixEnd, hyphenAtSoftHyphen: false), fontSize) > width + Math.Max(width, fontSize))
+                    if (font.GetTextWidth(GetLineText(text, start, prefixEnd, hyphenAtSoftHyphen: false, _hasZeroWidthSpace), fontSize) > width + Math.Max(width, fontSize))
                     {
                         _wideEnd = prefixEnd;
                     }
@@ -461,7 +614,7 @@ internal static class PdfTextWrapper
                 return _glyphsEnd;
 
             _glyphsEnd = _paragraphEnd;
-            if (!font.CanEncode(text[_paragraphStart.._paragraphEnd]))
+            if (!canShowText && !font.CanEncode(text.AsSpan(_paragraphStart, _paragraphEnd - _paragraphStart)))
             {
                 var position = _paragraphStart;
                 while (position < _paragraphEnd)
@@ -538,7 +691,7 @@ internal static class PdfTextWrapper
             var textStart = Math.Min(trimmedStart, end);
             return _characterWidths?.GetWidth(textStart, Math.Max(textStart, trimmedEnd), hyphenAtSoftHyphen: false, out _) is { } glyphUnits
                 ? PdfFont.ScaleWidth(glyphUnits, fontSize)
-                : font.GetTextWidth(GetLineText(text, start, end, hyphenAtSoftHyphen: false), fontSize);
+                : font.GetTextWidth(GetLineText(text, start, end, hyphenAtSoftHyphen: false, _hasZeroWidthSpace), fontSize);
         }
 
         // The width of the text of a line, with a hyphen at its end
@@ -558,14 +711,14 @@ internal static class PdfTextWrapper
                     return PdfFont.ScaleWidth(glyphUnits + _characterWidths.HyphenWidth, fontSize);
             }
 
-            return font.GetTextWidth(GetLineText(text, start, end, hyphenAtSoftHyphen: false) + Hyphen, fontSize);
+            return font.GetTextWidth(GetLineText(text, start, end, hyphenAtSoftHyphen: false, _hasZeroWidthSpace) + Hyphen, fontSize);
         }
 
         // Finds the last position of the word of a segment where the line, ended by a hyphen, still fits
         private bool TryHyphenate(int lineStart, int segmentStart, int segmentEnd, out int hyphenIndex)
         {
             hyphenIndex = -1;
-            if (hyphenator is null || !canShowHyphen)
+            if (hyphenator is null || !_canShowHyphen)
                 return false;
 
             var (wordStart, wordEnd) = FindWord(segmentStart, segmentEnd);

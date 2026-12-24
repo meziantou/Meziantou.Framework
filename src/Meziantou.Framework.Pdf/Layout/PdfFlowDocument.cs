@@ -89,7 +89,7 @@ public sealed class PdfFlowDocument : PdfFlowContainer
     public PdfFlowDocument Columns(int count, double gap, Action<PdfFlowContainer> content)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(count, 16);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(count, PdfFlowOptions.MaxColumnCount);
         ArgumentOutOfRangeException.ThrowIfNegative(gap);
         ArgumentNullException.ThrowIfNull(content);
         var container = new PdfFlowContainer(Options);

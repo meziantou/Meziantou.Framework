@@ -416,6 +416,63 @@ public sealed class PdfFlowDocumentTests
         Assert.True(line.Bounds.Right > 265 && line.Bounds.Left > 150, line.Bounds.ToString());
     }
 
+    [Theory]
+    [InlineData(PdfTextAlignment.Left)]
+    [InlineData(PdfTextAlignment.Center)]
+    [InlineData(PdfTextAlignment.Right)]
+    [InlineData(PdfTextAlignment.Justify)]
+    public void TheWordsOfMixedDirectionsAreInTheOrderOfTheParagraph(PdfTextAlignment alignment)
+    {
+        // The Hebrew words are written with capital letters in the expected lines, which are from left to right (UAX #9)
+        AssertLines(
+            "ABCD EFGH IJKL ABCD EFG HI JKL ABCDE word FGH IJKL ABCD red green blue EFG (12) HI JKL ABCD EFG.",
+            ["word ABCDE JKL HI EFG ABCD IJKL EFGH ABCD", "JKL HI )12( EFG red green blue ABCD IJKL FGH", ".EFG ABCD"],
+            rightToLeft: true);
+        AssertLines(
+            "word word ABCD EFGH IJKL word word word ABCD EFGH IJKL ABCD red ABCD 12 EFGH green.",
+            ["word word IJKL EFGH ABCD word word word", "ABCD IJKL EFGH ABCD red EFGH 12 ABCD green."],
+            rightToLeft: false);
+
+        // A line break does not change the direction of the paragraph
+        AssertLines("ABCD\nword EFGH\nred green", ["ABCD", "EFGH word", "red green"], rightToLeft: true);
+
+        void AssertLines(string text, string[] expected, bool rightToLeft)
+        {
+            var hebrew = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-sans-hebrew" / "NotoSansHebrew-Regular.ttf");
+            var options = new PdfFlowOptions { Font = hebrew, FallbackFonts = [PdfFont.GetStandardFont(PdfStandardFont.Helvetica)], PageSize = new PdfSize(265, 400), MarginLeft = 20, MarginRight = 20 };
+            var logical = new string([.. text.Select(c => char.IsAsciiLetterUpper(c) ? (char)(c - 'A' + '\u05D0') : c)]);
+            var page = PdfDocument.Open(new PdfFlowDocument(options).Paragraph(logical, new PdfParagraphStyle { Alignment = alignment }).Build().ToByteArray()).Pages[0];
+
+            var lines = page.ExtractTextLayout().Lines;
+            Assert.Equal(string.Join('|', expected), string.Join('|', lines.Select(GetVisualText)));
+            for (var i = 0; i < lines.Count; i++)
+            {
+                var isLast = i == lines.Count - 1 || text.Contains('\n');
+                var isLeft = alignment == PdfTextAlignment.Left || (alignment == PdfTextAlignment.Justify && (!isLast || !rightToLeft));
+                var isRight = alignment == PdfTextAlignment.Right || (alignment == PdfTextAlignment.Justify && (!isLast || rightToLeft));
+                Assert.Equal(isLeft, lines[i].Bounds.Left < 21.5);
+                Assert.Equal(isRight, lines[i].Bounds.Right > 243.5);
+            }
+        }
+
+        // The glyphs of a line from left to right: a part of Hebrew text is one glyph with its text in logical order
+        static string GetVisualText(PdfTextLine line)
+        {
+            var result = new System.Text.StringBuilder();
+            var right = double.PositiveInfinity;
+            foreach (var glyph in line.Glyphs.OrderBy(glyph => glyph.Bounds.Left))
+            {
+                // The spaces of a justified line are not drawn
+                result.Append(glyph.Bounds.Left > right + 1 ? " " : "");
+                right = glyph.Bounds.Right;
+                var text = new string([.. glyph.Text.Select(c => c >= '\u05D0' ? (char)(c - '\u05D0' + 'A') : c)]);
+                result.AppendJoin(' ', text.Split(' ').Reverse());
+            }
+
+            return string.Join(' ', result.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        }
+    }
+
     [Fact]
     public void AlignmentsAndJustification()
     {
@@ -628,6 +685,79 @@ public sealed class PdfFlowDocumentTests
     }
 
     [Fact]
+    public void TheFallbackFontsAreUsedForTheListsTheHeadersAndTheFooters()
+    {
+        var hebrew = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-sans-hebrew" / "NotoSansHebrew-Regular.ttf");
+        var emoji = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-color-emoji" / "Noto-COLRv1.subset.ttf");
+        var helvetica = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+        PdfFont[] fallbackFonts = [helvetica, emoji];
+        var flow = new PdfFlowDocument(new PdfFlowOptions
+        {
+            Font = hebrew,
+            FallbackFonts = fallbackFonts,
+            Header = (_, _) => "\u05D0\u05D1 header",
+            Footer = (page, count) => $"Page {page}/{count} \U0001F600",
+        });
+        flow.TableOfContents().Heading(1, "Heading").List(["item"]).List(["one", "two"], ordered: true);
+
+        var page = PdfDocument.Open(flow.Build().ToByteArray()).Pages[0];
+
+        var lines = page.ExtractTextLayout().Lines;
+        Assert.Contains(lines, line => line.Text == "\u2022 item");
+        Assert.Contains(lines, line => line.Text == "1. one");
+        var footer = lines.Single(line => line.Text == "Page 1/1 \U0001F600");
+        Assert.Equal(hebrew.GetTextWidth("Page 1/1 \U0001F600", 11 * 0.9, fallbackFonts), footer.Bounds.Width, tolerance: 0.5);
+        Assert.Equal(PdfSize.A4.Width / 2, (footer.Bounds.Left + footer.Bounds.Right) / 2, tolerance: 0.5);
+
+        // The Hebrew word of the header is on the right: the header is a right-to-left text
+        var header = lines.Single(line => line.Text.Contains("header", StringComparison.Ordinal)).Glyphs.OrderBy(glyph => glyph.Bounds.Left).ToArray();
+        Assert.Equal("h", header[0].Text);
+        Assert.Contains("\u05D0", header[^1].Text);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheLinesAreShapedOnce(bool tableOfContents)
+    {
+        var font = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-sans" / "NotoSans-Regular.subset.ttf");
+        Build();
+
+        // Shaping a text is most of the memory a document allocates: about 150 bytes for each character
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var length = Build();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.True(allocated < 260L * length, string.Create(CultureInfo.InvariantCulture, $"{allocated / (double)length} bytes for each character"));
+
+        int Build()
+        {
+            var random = new Random(7560);
+            var flow = new PdfFlowDocument(new PdfFlowOptions { Font = font });
+            if (tableOfContents)
+            {
+                flow.TableOfContents("AVATAR");
+            }
+
+            var characters = 0;
+            for (var i = 0; i < 100; i++)
+            {
+                if (i % 10 == 0)
+                {
+                    flow.Heading(1, "Office");
+                }
+
+                // Many different words, so that the widths of the words are not the ones of the last words
+                var text = string.Join(' ', Enumerable.Range(0, 80).Select(_ => new string([.. Enumerable.Range(0, 7).Select(_ => "ATVRoficex"[random.Next(10)])])));
+                characters += text.Length;
+                flow.Paragraph(text);
+            }
+
+            Assert.HasCountGreaterThanOrEqual(10, flow.Build().Pages);
+            return characters;
+        }
+    }
+
+    [Fact]
     public void Example_FlowDocumentDrawing()
     {
         #region PdfFlowDocument_Drawing
@@ -691,17 +821,193 @@ public sealed class PdfFlowDocumentTests
     }
 
     [Fact]
-    public void ADrawingAtTheTopOfColumnsBelowAParagraphFitsTheRestOfThePage()
+    public void ADrawingAtTheTopOfColumnsBelowAParagraphMovesToTheNextPage()
     {
-        PdfRectangle? bounds = null;
+        var calls = new List<(PdfPage Page, PdfRectangle Bounds, double Scale)>();
+        void Draw(PdfFlowDrawingContext context) => calls.Add((context.Page, context.Bounds, context.Scale));
         var flow = new PdfFlowDocument(SmallPages)
             .Paragraph("Introduction")
-            .Columns(2, 10, columns => columns.Drawing(20, 1000, context => bounds = context.Bounds));
+            .Spacer(100)
+            .Columns(2, 10, columns => columns.Drawing(100, 200, Draw).Drawing(100, 100, Draw).Drawing(20, 1000, Draw));
 
-        flow.Build();
+        var document = flow.Build();
 
-        Assert.NotNull(bounds);
-        Assert.True(bounds.Value.Bottom >= 30 - 1e-6 && bounds.Value.Top < 270, bounds.ToString());
+        // The columns below the paragraph are too low for the first drawing, which has its size at the top of the next page
+        Assert.HasCount(3, calls);
+        Assert.Same(document.Pages[1], calls[0].Page);
+        Assert.Equal(1, calls[0].Scale);
+        Assert.Equal(new PdfRectangle(30, 70, 130, 270), calls[0].Bounds);
+
+        // The next one is in the second column
+        Assert.Same(document.Pages[1], calls[1].Page);
+        Assert.Equal(new PdfRectangle(155, 170, 255, 270), calls[1].Bounds);
+
+        // A drawing taller than a page is as tall as a column of a page
+        Assert.Same(document.Pages[2], calls[2].Page);
+        Assert.Equal(240, calls[2].Bounds.Height, tolerance: 1e-6);
+    }
+
+    [Fact]
+    public void AnImageAtTheTopOfColumnsBelowAParagraphMovesToTheNextPage()
+    {
+        using var pixels = new Image<Rgba32>(4, 4);
+        var image = PdfImage.FromImage(pixels);
+        var flow = new PdfFlowDocument()
+            .Spacer(1)
+            .Paragraph("Intro")
+            .Paragraph("x", new PdfParagraphStyle { SpaceAfter = 560 })
+            .Columns(2, 20, columns => columns.Image(image, "alt", 200).Paragraph("after"));
+
+        var document = flow.Build();
+
+        Assert.HasCount(2, document.Pages);
+        Assert.DoesNotContain(" Do", GetContent(document.Pages[0]));
+        Assert.Contains("200 0 0 200 72 569.889764 cm", GetContent(document.Pages[1]));
+        Assert.Equal("after", document.Pages[1].ExtractText());
+    }
+
+    private static string GetContent(PdfPage page) => System.Text.Encoding.ASCII.GetString(page.GetContentData());
+
+    [Theory]
+    [InlineData("image")]
+    [InlineData("drawing")]
+    [InlineData("heading")]
+    [InlineData("table")]
+    [InlineData("table-header")]
+    [InlineData("list")]
+    [InlineData("columns")]
+    [InlineData("spacer")]
+    public void AHeadingIsOnThePageOfTheBlockThatFollowsIt(string block)
+    {
+        using var pixels = new Image<Rgba32>(4, 4);
+        var image = PdfImage.FromImage(pixels);
+
+        // For every place of the heading on the page
+        for (var space = 0; space <= 230; space += 10)
+        {
+            var drawingPages = new List<PdfPage>();
+            void AddFigure(PdfFlowContainer container) => container.Drawing(50, 80, context => drawingPages.Add(context.Page));
+            var flow = new PdfFlowDocument(SmallPages).Paragraph("Intro", new PdfParagraphStyle { SpaceAfter = space }).Heading(1, "Chapter").Heading(2, "Section");
+            switch (block)
+            {
+                case "image":
+                    flow.Image(image, "alt", 100);
+                    break;
+                case "drawing":
+                    AddFigure(flow);
+                    break;
+                case "heading":
+                    flow.Heading(3, "Paragraph");
+                    AddFigure(flow);
+                    break;
+                case "table":
+                    flow.Table(table => table.Row(row => row.Cell("first").Cell(AddFigure)).Row("a", "b"));
+                    break;
+                case "table-header":
+                    flow.Table(table => table.HeaderRow("first", "h").Row(row => row.Cell(AddFigure).Cell("b")));
+                    break;
+                case "list":
+                    flow.List([AddFigure, item => item.Paragraph("b")]);
+                    break;
+                case "columns":
+                    flow.Columns(2, 10, AddFigure);
+                    break;
+                case "spacer":
+                    flow.Spacer(20);
+                    AddFigure(flow);
+                    break;
+            }
+
+            var document = flow.Build();
+
+            var page = document.Pages.Single(page => page.ExtractText().Contains("Chapter", StringComparison.Ordinal));
+            Assert.Contains("Section", page.ExtractText());
+            if (block == "image")
+            {
+                Assert.Contains(" Do", GetContent(page));
+            }
+            else
+            {
+                Assert.Same(page, drawingPages[0]);
+            }
+
+            // No page is empty, and the header rows are not repeated
+            Assert.InRange(document.Pages.Count, 1, 2);
+            Assert.Contains("Intro", document.Pages[0].ExtractText());
+            Assert.True(CountWords(document, "first") <= 1);
+        }
+    }
+
+    [Fact]
+    public void AHeadingBeforeABlockAsTallAsThePageDoesNotLeaveAnEmptyPage()
+    {
+        var pages = new List<PdfPage>();
+        var document = new PdfFlowDocument(SmallPages).Heading(1, "Title").Heading(2, "Figure").Drawing(100, 1000, context => pages.Add(context.Page)).Build();
+
+        Assert.HasCount(2, document.Pages);
+        Assert.Equal("Title\nFigure", document.Pages[0].ExtractText().ReplaceLineEndings("\n"));
+        Assert.Same(document.Pages[1], Assert.Single(pages));
+
+        // More headings than a page has room for
+        var flow = new PdfFlowDocument(SmallPages);
+        for (var i = 0; i < 300; i++)
+        {
+            flow.Heading(1, "Title");
+        }
+
+        document = flow.Build();
+        Assert.Equal(300, CountWords(document, "Title"));
+        Assert.All(document.Pages, page => Assert.Contains("Title", page.ExtractText()));
+    }
+
+    [Fact]
+    public void TheHeaderRowsOfATableAreNotAloneAtTheBottomOfAPage()
+    {
+        var flow = new PdfFlowDocument().Paragraph("Intro", new PdfParagraphStyle { SpaceAfter = 640 }).Table(table => table.HeaderRow("H1", "H2").Row("a\nb\nc", "d"));
+
+        var document = flow.Build();
+
+        Assert.HasCount(2, document.Pages);
+        Assert.Equal("Intro", document.Pages[0].ExtractText());
+        Assert.Equal(1, CountWords(document, "H1"));
+
+        // The first row is taller than a page: it starts below its header, on the first page when it has room for a line
+        foreach (var (space, isOnFirstPage) in ((double, bool)[])[(100, true), (660, false)])
+        {
+            document = new PdfFlowDocument()
+                .Paragraph("Intro", new PdfParagraphStyle { SpaceAfter = space })
+                .Table(table => table.HeaderRow("H1", "H2").Row(string.Join('\n', Enumerable.Repeat("line", 100)), "d"))
+                .Build();
+
+            Assert.Equal(100, CountWords(document, "line"));
+            Assert.Equal(isOnFirstPage, document.Pages[0].ExtractText().Contains("H1", StringComparison.Ordinal));
+            Assert.All(document.Pages.Skip(isOnFirstPage ? 0 : 1), page => Assert.Contains("line", page.ExtractText()));
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheLinksOfTheRepeatedHeaderRowsAreInTheStructureTree(bool tagged)
+    {
+        var flow = new PdfFlowDocument(new PdfFlowOptions { PageSize = new PdfSize(300, 300), Tagged = tagged }).Table(table =>
+        {
+            table.Columns(1).HeaderRow(row => row.Cell(cell => cell.Paragraph(paragraph => paragraph.Link("site", new Uri("https://example.com/")))));
+            for (var i = 0; i < 30; i++)
+            {
+                table.Row(row => row.Cell(cell => cell.Paragraph(paragraph => paragraph.Link("row", new Uri("https://example.com/row")))));
+            }
+        });
+
+        var read = PdfDocument.Open(flow.Build().ToByteArray());
+
+        // The header rows are repeated on all the pages. The annotation of a link must be tagged (ISO 14289-1, 7.18.5), and an
+        // artifact cannot be: a tagged document has the links of the header row on its first page only
+        Assert.HasCountGreaterThanOrEqual(3, read.Pages);
+        Assert.All(read.Pages, page => Assert.StartsWith("site", page.ExtractText()));
+        var annotations = read.Pages.SelectMany(page => page.Annotations).ToList();
+        Assert.HasCount(30 + (tagged ? 1 : read.Pages.Count), annotations);
+        Assert.All(annotations, annotation => Assert.Equal(tagged, annotation.Dictionary.ContainsKey(PdfName.Create("StructParent"))));
     }
 
     [Fact]
@@ -757,11 +1063,51 @@ public sealed class PdfFlowDocumentTests
     [InlineData("a\rb\nc", "a\nb\nc")]
     [InlineData("a \u2029", "a")]
     [InlineData("\u00AD", "")]
+    [InlineData("path/\u200Bto/\u200Bfile", "path/to/file")]
+    [InlineData("a\tb", "a b")]
+    [InlineData("\u200B", "")]
     public void TheBreakCharactersAreNotShown(string text, string expected)
     {
         var document = new PdfFlowDocument(SmallPages).Paragraph(text).Build();
 
         Assert.Equal(expected, document.Pages[0].ExtractText());
+    }
+
+    [Fact]
+    public void AParagraphOfManyRunsHasTheLinesOfItsText()
+    {
+        // The runs of a source listing with colors: words, empty runs, and a line break after some of them
+        var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+        var random = new Random(7561);
+        var texts = Enumerable.Range(0, 20_000).Select(_ => random.Next(10) switch { 0 => "", 1 => "\n", 2 => "\n\n", 3 => "ab\u00ADcd", 4 => " ", _ => new string('x', random.Next(1, 8)) + " " }).ToArray();
+
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        var lines = FlowText.Break([.. texts.Select(text => new FlowRun(text, null, null))], _ => (font, 10, PdfColor.Black), 150, 1.2);
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromMinutes(1), stopwatch.Elapsed.ToString());
+
+        var expected = FlowText.Break([new FlowRun(string.Concat(texts), null, null)], _ => (font, 10, PdfColor.Black), 150, 1.2);
+        Assert.Equal(expected.Select(GetText), lines.Select(GetText));
+        Assert.Equal(expected.Select(line => line.EndsParagraph), lines.Select(line => line.EndsParagraph));
+        Assert.Equal(expected.Select(line => line.Height), lines.Select(line => line.Height));
+
+        static string GetText(FlowLine line) => string.Concat(line.Fragments.Select(fragment => fragment.Text));
+    }
+
+    [Fact]
+    public void ThePartsOfALongWordFitTheLineWithTheirKerning()
+    {
+        // The kerning of the font moves some of these letters away from each other
+        var font = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf");
+        for (var size = 8; size <= 20; size++)
+        {
+            var flow = new PdfFlowDocument(new PdfFlowOptions { Font = font, FontSize = size, PageSize = new PdfSize(115, 400), MarginLeft = 20, MarginRight = 20 });
+            flow.Paragraph(string.Concat(Enumerable.Repeat("TTTTTTT[", 8)));
+
+            var document = flow.Build();
+
+            Assert.Equal(64, document.Pages.Sum(page => page.ExtractTextLayout().Lines.Sum(line => line.Glyphs.Count)));
+            Assert.All(document.Pages.SelectMany(page => page.ExtractTextLayout().Lines), line => Assert.True(line.Bounds.Right <= 95.05, $"{size}: {line.Text} {line.Bounds}"));
+        }
     }
 
     [Fact]

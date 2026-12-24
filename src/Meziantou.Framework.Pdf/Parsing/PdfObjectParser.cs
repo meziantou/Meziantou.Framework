@@ -66,7 +66,7 @@ internal sealed class PdfObjectParser
 
                 return PdfInteger.Get(token.IntegerValue);
             case PdfTokenKind.Real:
-                return PdfReal.Get(token.RealValue);
+                return PdfReal.FromFile(token.RealValue);
             case PdfTokenKind.Name:
                 return ParseName(token);
             case PdfTokenKind.LiteralString:

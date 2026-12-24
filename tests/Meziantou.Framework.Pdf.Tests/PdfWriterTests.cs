@@ -513,6 +513,29 @@ public sealed class PdfWriterTests
         Assert.Equal("Hello", read.Pages[0].ExtractText());
     }
 
+
+    [Fact]
+    public void NumbersReadFromAFileKeepTheirValue()
+    {
+        var file = HandWrittenPdf.CreateSimple()
+            .Add(6, "<< /Matrix [0.0000004 0 0 -0.0000004 0.5 +.25] /FontMatrix [0.00048828125 0 0 0.00048828125 0 0] /Large [123456789012345678901234567890.0 0.1 -0.0 4. 1.000000]>>")
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /Private 6 0 R >>")
+            .ToArray();
+        var options = new PdfSaveOptions { UseObjectStreams = false, CompressStreams = false };
+        var document = PdfDocument.Open(file);
+        document.Catalog.Get<PdfDictionary>(PdfName.Create("Private"))![PdfName.Create("New")] = PdfReal.Get(0.0000004);
+        var saved = document.ToByteArray(options);
+
+        var text = Encoding.Latin1.GetString(saved);
+        Assert.Contains("/Matrix [0.0000004 0 0 -0.0000004 0.5 0.25]", text, StringComparison.Ordinal);
+        Assert.Contains("/FontMatrix [0.00048828125 0 0 0.00048828125 0 0]", text, StringComparison.Ordinal);
+        Assert.Contains("/Large [123456789012345677877719597056 0.1 0 4 1]", text, StringComparison.Ordinal);
+
+        // The numbers of the application keep six decimals
+        Assert.Contains("/New 0>>", text, StringComparison.Ordinal);
+        Assert.Equal(PdfDocument.Open(file).ToByteArray(options)[^200..], PdfDocument.Open(PdfDocument.Open(file).ToByteArray(options)).ToByteArray(options)[^200..]);
+    }
+
     [Fact]
     public void ObjectStreamsNeedPdf15()
     {

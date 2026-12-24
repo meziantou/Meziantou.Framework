@@ -2,13 +2,17 @@ using System.Globalization;
 
 namespace Meziantou.Framework.Pdf.Writing;
 
-/// <summary>Formats numbers as the PDF syntax writes them (ISO 32000-2, 7.3.3): no exponent, at most six decimals, no negative zero.</summary>
+/// <summary>
+/// Formats numbers as the PDF syntax writes them (ISO 32000-2, 7.3.3): no exponent, no negative zero, and at most six
+/// decimals, except for the numbers that must keep their value.
+/// </summary>
 internal static class PdfNumberFormatter
 {
     public const int MaxDecimals = 6;
 
-    // The longest double written without exponent: 309 digits, a sign, a point and six decimals
-    public const int MaxLength = 320;
+    // The longest double written without exponent: a sign, a zero, a point, the 323 zeros of the smallest numbers and 17
+    // digits; the largest ones have 309 digits, a sign, a point and six decimals
+    public const int MaxLength = 344;
 
     // Below this magnitude, the distance between two doubles is less than half a millionth: a double that is a number of
     // millionths within that distance is written with the digits of that number by the general format
@@ -32,6 +36,71 @@ internal static class PdfNumberFormatter
             return FormatMillionths((long)Math.Round(rounded * 1_000_000, MidpointRounding.AwayFromZero), destination);
 
         return FormatRounded(rounded, destination);
+    }
+
+    /// <summary>
+    /// Formats a value with the fewest digits that are read as the same value: the text of <see cref="Format(double, Span{byte})"/>
+    /// when it is.
+    /// </summary>
+    public static int FormatExact(double value, Span<byte> destination)
+    {
+        if (!double.IsFinite(value) || Math.Round(value, MaxDecimals, MidpointRounding.AwayFromZero) == value)
+            return Format(value, destination);
+
+        // The shortest text of a double: "-0.00048828125", or "-4.5E-07" for the small and the large ones
+        Span<byte> text = stackalloc byte[32];
+        if (!value.TryFormat(text, out var length, default, CultureInfo.InvariantCulture))
+            throw new InvalidOperationException("The buffer is too small");
+
+        text = text[..length];
+        var exponentIndex = text.IndexOf((byte)'E');
+        if (exponentIndex < 0)
+        {
+            text.CopyTo(destination);
+            return length;
+        }
+
+        var exponent = int.Parse(text[(exponentIndex + 1)..], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+        var position = 0;
+        var mantissa = text[..exponentIndex];
+        if (mantissa[0] == (byte)'-')
+        {
+            destination[position++] = (byte)'-';
+            mantissa = mantissa[1..];
+        }
+
+        // The digits of the mantissa: one before the point
+        Span<byte> digits = stackalloc byte[32];
+        var count = 0;
+        foreach (var c in mantissa)
+        {
+            if (c != (byte)'.')
+            {
+                digits[count++] = c;
+            }
+        }
+
+        // The number of digits before the point, or minus the number of zeros after it
+        var integerDigits = exponent + 1;
+        if (integerDigits <= 0)
+        {
+            destination[position++] = (byte)'0';
+            destination[position++] = (byte)'.';
+            destination.Slice(position, -integerDigits).Fill((byte)'0');
+            position -= integerDigits;
+        }
+
+        for (var i = 0; i < Math.Max(count, integerDigits); i++)
+        {
+            if (i > 0 && i == integerDigits)
+            {
+                destination[position++] = (byte)'.';
+            }
+
+            destination[position++] = i < count ? digits[i] : (byte)'0';
+        }
+
+        return position;
     }
 
     /// <summary>Formats a value rounded to six decimals with the general format of a double.</summary>

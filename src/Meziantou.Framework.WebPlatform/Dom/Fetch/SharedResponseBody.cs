@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Meziantou.Framework.WebPlatform.Dom;
 
 /// <summary>
@@ -103,6 +105,7 @@ internal sealed class SharedResponseBody(IAsyncEnumerable<ReadOnlyMemory<byte>> 
         public Task<Position?>? Next { get; set; }
     }
 
+    [SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "The cancellation token source has no timer and no linked token, so there is nothing to release, and a branch can be discarded while it is read")]
     private sealed class Branch(SharedResponseBody body, Position start) : IDiscardableBody
     {
         private readonly CancellationTokenSource _discarded = new();

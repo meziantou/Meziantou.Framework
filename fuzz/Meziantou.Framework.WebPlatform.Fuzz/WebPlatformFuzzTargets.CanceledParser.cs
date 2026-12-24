@@ -115,7 +115,7 @@ public static partial class WebPlatformFuzzTargets
             _depth++;
             try
             {
-                if (script.SourceText.StartsWith(CanceledParserWriteMarker) && script.Global is Window window)
+                if (script.SourceText is [CanceledParserWriteMarker, ..] && script.Global is Window window)
                 {
                     window.Document.Write(script.SourceText[1..]);
                 }

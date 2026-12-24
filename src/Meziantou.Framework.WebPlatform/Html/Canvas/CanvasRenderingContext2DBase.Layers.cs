@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Rendering;
 
@@ -448,6 +449,7 @@ public abstract partial class CanvasRenderingContext2DBase
     private sealed record CanvasLayer(DisplayListBuilder? ParentBuilder, RetainedLayerImages ParentImages, DisplayFilter[]? Filters, bool IsDrawn);
 
     /// <summary>The images that the drawings of a layer keep in memory.</summary>
+    [StructLayout(LayoutKind.Auto)]
     private struct RetainedLayerImages
     {
         /// <summary>The bytes of the images.</summary>

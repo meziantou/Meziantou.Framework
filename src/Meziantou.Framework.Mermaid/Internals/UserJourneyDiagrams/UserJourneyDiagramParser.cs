@@ -51,7 +51,7 @@ internal sealed class UserJourneyDiagramParser
         if (StartsWithWord("title"))
         {
             _scanner.Position += "title".Length;
-            var title = ReadText().Trim();
+            var title = ReadText(stopAtComment: false).Trim();
             _diagram.Title = title.Length is 0 ? null : title;
             ExpectStatementEnd();
             return;
@@ -60,7 +60,7 @@ internal sealed class UserJourneyDiagramParser
         if (StartsWithWord("section"))
         {
             _scanner.Position += "section".Length;
-            var name = ReadText(stopAtColon: true).Trim();
+            var name = ReadText(stopAtColon: true, stopAtComment: false).Trim();
             if (name.Length is 0)
                 throw _scanner.Error(start, "The name of the section is expected.");
 
@@ -76,7 +76,7 @@ internal sealed class UserJourneyDiagramParser
             throw _scanner.Error("'journey' starts the diagram and cannot start a task.");
 
         // A task: name: score: actors
-        var taskName = ReadText(stopAtColon: true).Trim();
+        var taskName = ReadText(stopAtColon: true, stopAtComment: false).Trim();
         if (_scanner.Current != ':')
             throw _scanner.Error(start, "A task is written 'name: score: actor, actor'.");
 
@@ -122,11 +122,11 @@ internal sealed class UserJourneyDiagramParser
         _section.Tasks.Add(task);
     }
 
-    /// <summary>Reads up to the end of the statement: a line feed, a semicolon, a <c>#</c> or a <c>%%</c> comment, or a colon.</summary>
-    private string ReadText(bool stopAtColon = false)
+    /// <summary>Reads up to the end of the statement: a line feed, a semicolon, a <c>#</c> comment, a <c>%%</c> comment or a colon. The titles and the names can contain <c>%%</c>.</summary>
+    private string ReadText(bool stopAtColon = false, bool stopAtComment = true)
     {
         var start = _scanner.Position;
-        while (!_scanner.IsEnd && _scanner.Current is not ('\n' or ';' or '#') && !(stopAtColon && _scanner.Current == ':') && !_scanner.IsCommentAt(_scanner.Position))
+        while (!_scanner.IsEnd && _scanner.Current is not ('\n' or ';' or '#') && !(stopAtColon && _scanner.Current == ':') && !(stopAtComment && _scanner.IsCommentAt(_scanner.Position)))
         {
             _scanner.Position++;
         }

@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Meziantou.Framework.Mermaid.Tests;
 
 public sealed class FlowchartParserTests
@@ -283,5 +285,94 @@ public sealed class FlowchartParserTests
         Assert.Equal(["hot"], result.Edges[0].CssClasses);
         Assert.Equal((FlowchartLineStyle.Thick, FlowchartArrowHead.Cross, 3), (result.Edges[2].LineStyle, result.Edges[2].StartArrowHead, result.Edges[2].Length));
         Assert.IsType<FlowchartSubgraph>(result.Edges[1].Target);
+    }
+
+    [Fact]
+    public void SubgraphNamedInAnotherSubgraphIsNested()
+    {
+        var diagram = (FlowchartDiagram)MermaidDocument.Parse("""
+            flowchart TD
+            subgraph one
+            a1
+            end
+            subgraph two
+            one
+            b1
+            end
+            """).Content;
+        var two = Assert.Single(diagram.Subgraphs);
+        Assert.Equal(("two", "one"), (two.Id, Assert.Single(two.Subgraphs).Id));
+        Assert.Equal("a1", Assert.Single(two.Subgraphs[0].Nodes).Id);
+        Assert.Equal("b1", Assert.Single(two.Nodes).Id);
+        var written = MermaidWriter.Write(diagram);
+        Assert.Equal(written, MermaidWriter.Write(MermaidDocument.Parse(written).Content));
+    }
+
+    [Fact]
+    public void SubgraphsThatNameEachOtherKeepTheirNodes()
+    {
+        var diagram = (FlowchartDiagram)MermaidDocument.Parse("flowchart TD\nsubgraph one\ntwo\na1\nend\nsubgraph two\none\nb1\nend").Content;
+        Assert.Equal(["one", "two"], diagram.EnumerateSubgraphs().Select(subgraph => subgraph.Id).Order(StringComparer.Ordinal));
+        Assert.Equal(["a1", "b1"], diagram.EnumerateSubgraphs().SelectMany(subgraph => subgraph.Nodes).Select(node => node.Id).Order(StringComparer.Ordinal));
+        Assert.Contains(">b1<", diagram.ToSvg(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NamedSubgraphsCountInTheDepth()
+    {
+        var text = "flowchart TD\nsubgraph s0\na\nend\n" + string.Concat(Enumerable.Range(1, 40).Select(i => string.Create(CultureInfo.InvariantCulture, $"subgraph s{i}\ns{i - 1}\nend\n")));
+        Assert.Throws<MermaidParseException>(() => MermaidDocument.Parse(text));
+        Assert.HasCount(41, ((FlowchartDiagram)MermaidDocument.Parse(text, new MermaidParseOptions { MaxDepth = 60 }).Content).EnumerateSubgraphs());
+    }
+
+    [Fact]
+    public void TextsOnSeveralLines()
+    {
+        var diagram = (FlowchartDiagram)MermaidDocument.Parse("flowchart TD\nA[first\nsecond] -->|x\ny| B\nsubgraph\nC\nend").Content;
+        Assert.Equal("first\nsecond", diagram.Nodes[0].Label?.Text);
+        Assert.Equal("x\ny", diagram.Edges[0].Label?.Text);
+        Assert.Equal("C", Assert.Single(Assert.Single(diagram.Subgraphs).Nodes).Id);
+        var written = MermaidWriter.Write(diagram);
+        Assert.Equal(written, MermaidWriter.Write(MermaidDocument.Parse(written).Content));
+    }
+
+    [Fact]
+    public void IdentifiersWithPunctuation()
+    {
+        var diagram = (FlowchartDiagram)MermaidDocument.Parse("flowchart TD\nBob's --> x1\nA,b --> a`b").Content;
+        Assert.Equal(["Bob's", "x1", "A,b", "a`b"], diagram.Nodes.Select(node => node.Id));
+        var written = MermaidWriter.Write(diagram);
+        Assert.Equal(written, MermaidWriter.Write(MermaidDocument.Parse(written).Content));
+    }
+
+    [Fact]
+    public void EllipseIsReportedAndDrawnAsAStadium()
+    {
+        var document = MermaidDocument.Parse("flowchart TD\nA(-text-)");
+        var node = Assert.Single(((FlowchartDiagram)document.Content).Nodes);
+        Assert.Equal(("text", FlowchartNodeShape.Stadium), (node.Label?.Text, node.Shape));
+        Assert.Contains("ellipse", Assert.Single(document.Warnings).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("A@{ shape: rect, label: don't }", "don't")]
+    [InlineData("A@{\n  shape: rect\n  label: \"x\"\n}", "x")]
+    [InlineData("A@{\n  shape: rect,\n  label: 'it''s'\n}", "it's")]
+    public void ShapeDataForms(string statement, string expected)
+    {
+        var node = Assert.Single(((FlowchartDiagram)MermaidDocument.Parse("flowchart TD\n" + statement).Content).Nodes);
+        Assert.Equal(expected, node.Label?.Text);
+    }
+
+    [Fact]
+    public void DuplicateIdentifiersAreNotWritten()
+    {
+        var diagram = new FlowchartDiagram();
+        diagram.Nodes.Add(new FlowchartNode("a", "First"));
+        diagram.Nodes.Add(new FlowchartNode("a", "Second"));
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
+        diagram.Nodes.RemoveAt(1);
+        diagram.Subgraphs.Add(new FlowchartSubgraph("a"));
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
     }
 }

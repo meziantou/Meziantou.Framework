@@ -80,7 +80,7 @@ internal sealed class TimelineDiagramParser
 
         if (TryKeyword("title"))
         {
-            var title = _scanner.ReadRestOfLine().Trim();
+            var title = _scanner.ReadLine().Trim();
             _diagram.Title = title.Length is 0 ? null : title;
             ExpectLineEnd();
             return;
@@ -89,7 +89,7 @@ internal sealed class TimelineDiagramParser
         if (TryKeyword("section"))
         {
             var titleStart = _scanner.Position;
-            while (!_scanner.IsEnd && _scanner.Current is not ('\n' or ':') && !_scanner.IsCommentAt(_scanner.Position))
+            while (!_scanner.IsEnd && _scanner.Current is not ('\n' or ':'))
             {
                 _scanner.Position++;
             }
@@ -105,7 +105,7 @@ internal sealed class TimelineDiagramParser
         }
 
         // A period: up to a colon, a '#' comment or the end of the line
-        while (!_scanner.IsEnd && _scanner.Current is not ('\n' or ':' or '#') && !_scanner.IsCommentAt(_scanner.Position))
+        while (!_scanner.IsEnd && _scanner.Current is not ('\n' or ':' or '#'))
         {
             _scanner.Position++;
         }
@@ -142,7 +142,7 @@ internal sealed class TimelineDiagramParser
                 throw _scanner.Error(start, "An event starts with a colon and a space: ': event'.");
 
             var textStart = _scanner.Position;
-            while (!_scanner.IsEnd && _scanner.Current != '\n' && !_scanner.IsCommentAt(_scanner.Position)
+            while (!_scanner.IsEnd && _scanner.Current != '\n'
                 && !(_scanner.Current == ':' && (_scanner.Position + 1 >= _scanner.Text.Length || char.IsWhiteSpace(_scanner.Text[_scanner.Position + 1]))))
             {
                 _scanner.Position++;
@@ -175,8 +175,13 @@ internal sealed class TimelineDiagramParser
         if (position + keyword.Length >= text.Length || !StartsWithIgnoreCase(keyword) || !IsKeywordSeparator(text[position + keyword.Length]))
             return false;
 
+        // A %% after the keyword is in the text, not a comment
         _scanner.Position += keyword.Length;
-        _scanner.SkipSpaces();
+        while (_scanner.Current is ' ' or '\t')
+        {
+            _scanner.Position++;
+        }
+
         return true;
     }
 

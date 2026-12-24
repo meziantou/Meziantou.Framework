@@ -299,21 +299,34 @@ internal sealed class RadarDiagramParser
     /// <summary>Puts the values given by axis in the order of the axes, as Mermaid does once every axis is read.</summary>
     private void ResolveCurves()
     {
+        // Axes with the same name share an entry: the number of values can be much larger than the text
+        var maximum = _context.Options.MaxNodes * 20L;
+        var count = 0L;
         foreach (var curve in _curves)
         {
             if (curve.Entries.Count is 0)
                 continue;
+
+            count += _diagram.Axes.Count;
+            if (count > maximum)
+                throw _scanner.Error(curve.Position, $"The curves have more than {maximum} values.");
+
+            // The first entry of an axis wins
+            var values = new Dictionary<string, double>(StringComparer.Ordinal);
+            foreach (var entry in curve.Entries)
+            {
+                values.TryAdd(entry.Axis, entry.Value);
+            }
 
             if (_diagram.Axes.Count is 0)
                 throw _scanner.Error(curve.Position, "Axes must be populated before curves for reference entries.");
 
             foreach (var axis in _diagram.Axes)
             {
-                var index = curve.Entries.FindIndex(entry => string.Equals(entry.Axis, axis.Name, StringComparison.Ordinal));
-                if (index < 0)
+                if (!values.TryGetValue(axis.Name, out var value))
                     throw _scanner.Error(curve.Position, $"Missing entry for axis {axis.Label ?? axis.Name}.");
 
-                curve.Curve.Values.Add(curve.Entries[index].Value);
+                curve.Curve.Values.Add(value);
             }
         }
     }

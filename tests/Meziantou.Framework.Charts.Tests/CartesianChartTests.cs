@@ -688,6 +688,18 @@ public sealed class CartesianChartTests
     }
 
     [Fact]
+    public void LabelsOfTheColorLegend()
+    {
+        Sale[] changes = [new("North", 1, 10), new("North", 2, 4), new("South", 1, 6)];
+        var plot = new Plot { ColorScale = new OrdinalColorScale { LabelFormat = category => category is "1" ? "First" : "Other" } };
+        plot.Add(new BarMark<Sale>(changes, x: sale => sale.Region, y: sale => sale.Amount) { Fill = sale => sale.Year, Transform = new StackTransform() });
+        var svg = plot.ToSvg();
+        Assert.Contains(">First<", svg, StringComparison.Ordinal);
+        Assert.Contains(">Other<", svg, StringComparison.Ordinal);
+        Assert.DoesNotContain(">1<", svg, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void DivergingStackedBars()
     {
         Sale[] changes = [new("North", 1, 10), new("North", 2, -4), new("South", 1, -6), new("South", 2, 8), new("East", 1, 3), new("East", 2, -9)];

@@ -1,4 +1,5 @@
 using System.Text;
+using Meziantou.Framework.Mermaid.Internals;
 using Meziantou.Framework.Mermaid.Internals.ArchitectureDiagrams;
 using Meziantou.Framework.Mermaid.Internals.BlockDiagrams;
 using Meziantou.Framework.Mermaid.Internals.C4Diagrams;
@@ -144,6 +145,26 @@ public static class MermaidWriter
                 throw new NotSupportedException($"The diagram '{diagram.GetType().Name}' cannot be written as Mermaid.");
         }
 
-        return builder.ToString();
+        // A directive changes the configuration of the diagram, wherever it is: no text of the model can write one
+        var text = builder.ToString();
+        if (text.IndexOf("%%{", GetHeaderLength(text), StringComparison.Ordinal) >= 0)
+            throw new ArgumentException("A text of the diagram cannot be written as Mermaid: it contains '%%{', which starts a directive.", nameof(diagram));
+
+        return text;
+    }
+
+    /// <summary>
+    /// Returns the length of the front matter and of the directive of the theme variables that some writers add before the
+    /// keyword of the diagram: no text of the model precedes this directive but the title, whose <c>%%</c> are escaped.
+    /// </summary>
+    private static int GetHeaderLength(string text)
+    {
+        var position = 0;
+        if (text.StartsWith("---\n", StringComparison.Ordinal))
+        {
+            position = text.IndexOf("\n---\n", 3, StringComparison.Ordinal) + "\n---\n".Length;
+        }
+
+        return string.CompareOrdinal(text, position, "%%{init: ", 0, "%%{init: ".Length) is 0 ? text.IndexOfOrdinal('\n', position) : position;
     }
 }

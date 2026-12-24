@@ -172,4 +172,13 @@ public sealed class GitGraphDiagramParserTests
         diagram.Branch("develop", order: -1);
         Assert.Throws<ArgumentException>("diagram", () => MermaidWriter.Write(diagram));
     }
+
+    [Theory]
+    [InlineData("default")]
+    [InlineData("base")]
+    public void FontSizeVariablesAreReported(string theme)
+    {
+        var document = MermaidDocument.Parse("%%{init: { 'theme': '" + theme + "', 'themeVariables': { 'commitLabelFontSize': '16px', 'tagLabelFontSize': '12px' } }}%%\ngitGraph\ncommit");
+        Assert.Equal(["The theme variable 'commitLabelFontSize' is not supported: it is ignored.", "The theme variable 'tagLabelFontSize' is not supported: it is ignored."], document.Warnings.Select(warning => warning.Message));
+    }
 }

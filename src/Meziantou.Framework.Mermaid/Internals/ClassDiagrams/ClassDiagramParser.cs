@@ -8,6 +8,7 @@ internal sealed class ClassDiagramParser
     private readonly ClassDiagram _diagram = new();
     private readonly Dictionary<string, ClassDiagramElement> _elements = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ClassDiagramNamespace> _namespaces = new(StringComparer.Ordinal);
+    private readonly Dictionary<ClassDiagramNamespace, int> _namespaceDepths = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<ClassDiagramClass> _inNamespace = new(ReferenceEqualityComparer.Instance);
     private readonly Stack<ClassDiagramNamespace> _open = new();
     private readonly bool _hierarchicalNamespaces;
@@ -28,7 +29,7 @@ internal sealed class ClassDiagramParser
         if (keyword is not ("classDiagram" or "classDiagram-v2"))
             throw _scanner.Error(keywordStart, $"'{keyword}' is not a class diagram.");
 
-        _scanner.ExpectStatementEnd();
+        ExpectStatementEnd();
         MermaidCommon.ApplyCommonConfiguration(_diagram, _context, "class");
         _diagram.HideEmptyMembersBox = _context.Configuration.GetBoolean("class", "hideEmptyMembersBox") ?? false;
         while (true)
@@ -58,7 +59,7 @@ internal sealed class ClassDiagramParser
 
             _scanner.Position++;
             _open.Pop();
-            _scanner.ExpectStatementEnd();
+            ExpectStatementEnd();
             return;
         }
 
@@ -68,7 +69,7 @@ internal sealed class ClassDiagramParser
             _scanner.SkipSpaces();
             var start = _scanner.Position;
             _diagram.Direction = MermaidCommon.ParseDirection(ReadWord()) ?? throw _scanner.Error(start, "A direction is expected: TB, TD, BT, LR or RL.");
-            _scanner.ExpectStatementEnd();
+            ExpectStatementEnd();
             return;
         }
 
@@ -120,15 +121,15 @@ internal sealed class ClassDiagramParser
             if (className.Length is 0 || !className.All(c => char.IsLetterOrDigit(c) || c is '_' or '-'))
                 throw _scanner.Error(classNameStart, "A class name of letters, digits, '_' and '-' is expected.");
 
-            foreach (var id in ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            foreach (var id in ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.Ordinal))
             {
                 if (id.AsSpan().IndexOfAny("`\r\n") >= 0)
                     throw _scanner.Error(classNameStart, $"'{id}' is not a valid class name.");
 
-                GetElement(id, _scanner.Position).CssClasses.Add(className);
+                _context.AssignClass(GetElement(id, classNameStart).CssClasses, className, classNameStart);
             }
 
-            _scanner.ExpectStatementEnd();
+            ExpectStatementEnd();
             return;
         }
 
@@ -157,7 +158,7 @@ internal sealed class ClassDiagramParser
             _scanner.SkipSpaces();
             var id = ReadClassName();
             GetClass(id, _scanner.Position).Annotations.Add(annotation);
-            _scanner.ExpectStatementEnd();
+            ExpectStatementEnd();
             return;
         }
 
@@ -174,7 +175,7 @@ internal sealed class ClassDiagramParser
         if (_scanner.Current == ':' && !_scanner.StartsWith(":::"))
         {
             _scanner.Position++;
-            var member = _scanner.ReadRestOfLine().Trim();
+            var member = _scanner.ReadLine().Trim();
             var item = GetClass(name, start);
             ApplyGeneric(item, generic);
             AddMember(item, member);
@@ -186,7 +187,7 @@ internal sealed class ClassDiagramParser
             var item = GetClass(name, start);
             ApplyGeneric(item, generic);
             ReadCssClasses(item);
-            _scanner.ExpectStatementEnd();
+            ExpectStatementEnd();
             return;
         }
 
@@ -200,10 +201,10 @@ internal sealed class ClassDiagramParser
         var operatorStart = _scanner.Position;
         if (!TryReadRelation(out var fromEnd, out var dashed, out var toEnd))
         {
-            if (fromCardinality is null && _scanner.IsAtStatementEnd())
+            if (fromCardinality is null && (_scanner.IsAtStatementEnd() || IsAtNamespaceEnd()))
             {
                 ApplyGeneric(GetClass(name, start), generic);
-                _scanner.ExpectStatementEnd();
+                ExpectStatementEnd();
                 return;
             }
 
@@ -226,12 +227,12 @@ internal sealed class ClassDiagramParser
         if (_scanner.Current == ':')
         {
             _scanner.Position++;
-            var text = _scanner.ReadRestOfLine().Trim();
+            var text = _scanner.ReadLine().Trim();
             label = text.Length is 0 ? null : new DiagramText(MermaidText.DecodePlain(text));
         }
         else
         {
-            _scanner.ExpectStatementEnd();
+            ExpectStatementEnd();
         }
 
         var from = fromEnd is ClassRelationEnd.Lollipop ? GetInterfaceOrClass(name, start) : GetClass(name, start);
@@ -376,7 +377,7 @@ internal sealed class ClassDiagramParser
             _scanner.Position = close + 1;
         }
 
-        _scanner.ExpectStatementEnd();
+        ExpectStatementEnd();
     }
 
     private int FindClosingBrace(int open)
@@ -482,24 +483,52 @@ internal sealed class ClassDiagramParser
         }
 
         _scanner.SkipSpaces();
+
+        // The statements, or a comment, can follow the brace on the same line
         _scanner.Expect("{");
-        _scanner.ExpectStatementEnd();
+        _scanner.SkipSpaces();
         var ns = GetNamespace(id, idStart);
         if (label is not null)
         {
             ns.Label = label;
         }
 
-        if (_open.TryPeek(out var parent) && !ContainsNamespace(parent, ns))
-        {
-            RemoveNamespace(ns);
-            parent.Namespaces.Add(ns);
-        }
-
         _open.Push(ns);
     }
 
+    /// <summary>
+    /// Gets the namespace that a block opens. As in Mermaid, its identifier is qualified by the one of the open namespace, and
+    /// A.B.C belongs to A.B, which is created when missing. A namespace that exists never moves.
+    /// </summary>
     private ClassDiagramNamespace GetNamespace(string id, int offset)
+    {
+        _open.TryPeek(out var parent);
+        if (!_hierarchicalNamespaces)
+        {
+            // The identifiers are kept as they are written, unless this would open a namespace of another parent
+            while (parent is not null && _namespaces.TryGetValue(id, out var other) && !parent.Namespaces.Contains(other))
+            {
+                id = parent.Id + "." + id;
+            }
+
+            return GetNamespace(parent, id, label: null, offset);
+        }
+
+        var parts = id.Split('.');
+        if (parts.Contains(string.Empty, StringComparer.Ordinal))
+        {
+            parts = [id];
+        }
+
+        foreach (var part in parts)
+        {
+            parent = parent is null ? GetNamespace(parent: null, part, label: null, offset) : GetNamespace(parent, parent.Id + "." + part, new DiagramText(part), offset);
+        }
+
+        return parent!;
+    }
+
+    private ClassDiagramNamespace GetNamespace(ClassDiagramNamespace? parent, string id, DiagramText? label, int offset)
     {
         if (_namespaces.TryGetValue(id, out var existing))
             return existing;
@@ -507,32 +536,15 @@ internal sealed class ClassDiagramParser
         if (_namespaces.Count >= _context.Options.MaxNodes)
             throw _scanner.Error(offset, $"The class diagram has more than {_context.Options.MaxNodes} namespaces.");
 
-        var dot = id.AsSpan().LastIndexOf('.');
-        var ns = new ClassDiagramNamespace(id, _hierarchicalNamespaces && dot > 0 && dot < id.Length - 1 ? new DiagramText(id[(dot + 1)..]) : null);
-        _namespaces[id] = ns;
+        var depth = parent is null ? 1 : _namespaceDepths[parent] + 1;
+        if (depth > _context.Options.MaxDepth)
+            throw _scanner.Error(offset, $"The namespaces are nested deeper than {_context.Options.MaxDepth} levels.");
 
-        // A.B.C belongs to A.B, which is created when missing
-        if (_hierarchicalNamespaces && dot > 0 && dot < id.Length - 1 && _open.Count is 0)
-        {
-            GetNamespace(id[..dot], offset).Namespaces.Add(ns);
-        }
-        else if (_open.Count is 0)
-        {
-            _diagram.Namespaces.Add(ns);
-        }
-
-        return ns;
-    }
-
-    private static bool ContainsNamespace(ClassDiagramNamespace parent, ClassDiagramNamespace child) => parent.Namespaces.Contains(child);
-
-    private void RemoveNamespace(ClassDiagramNamespace ns)
-    {
-        _diagram.Namespaces.Remove(ns);
-        foreach (var other in _namespaces.Values)
-        {
-            other.Namespaces.Remove(ns);
-        }
+        var result = new ClassDiagramNamespace(id, label);
+        _namespaces[id] = result;
+        _namespaceDepths[result] = depth;
+        (parent?.Namespaces ?? _diagram.Namespaces).Add(result);
+        return result;
     }
 
     private void ParseNote()
@@ -553,7 +565,7 @@ internal sealed class ClassDiagramParser
             throw _scanner.Error("The quoted text of the note is expected.");
 
         var text = new DiagramText(MermaidText.DecodePlain(_scanner.ReadQuoted()));
-        _scanner.ExpectStatementEnd();
+        ExpectStatementEnd();
         if (_diagram.Notes.Count >= _context.Options.MaxNodes)
             throw _scanner.Error(start, $"The class diagram has more than {_context.Options.MaxNodes} notes.");
 
@@ -617,7 +629,7 @@ internal sealed class ClassDiagramParser
             ReadWord();
         }
 
-        _scanner.ExpectStatementEnd();
+        ExpectStatementEnd();
         if (link is not null)
         {
             element.Link = link;
@@ -642,7 +654,7 @@ internal sealed class ClassDiagramParser
             if (_scanner.Position == start)
                 throw _scanner.Error("A class name is expected after ':::'.");
 
-            item.CssClasses.Add(_scanner.Text[start.._scanner.Position]);
+            _context.AssignClass(item.CssClasses, _scanner.Text[start.._scanner.Position], start);
         }
     }
 
@@ -719,34 +731,37 @@ internal sealed class ClassDiagramParser
             return null;
 
         var start = _scanner.Position;
+        var end = FindGenericEnd(_scanner.Text, start);
+        if (end < 0)
+            throw _scanner.Error(start, "The generic type is not closed by '~'.");
+
+        _scanner.Position = end + 1;
+        var generic = _scanner.Text[(start + 1)..end];
+        return generic.Length is 0 ? null : generic;
+    }
+
+    /// <summary>Returns the position of the tilde that closes the generic type that starts at a position, or -1 when none does.</summary>
+    internal static int FindGenericEnd(string text, int start)
+    {
         var depth = 0;
-        var i = start;
-        for (; i < _scanner.Text.Length && _scanner.Text[i] != '\n'; i++)
+        for (var i = start; i < text.Length && text[i] != '\n'; i++)
         {
-            if (_scanner.Text[i] != '~')
+            if (text[i] != '~')
                 continue;
 
-            var next = i + 1 < _scanner.Text.Length ? _scanner.Text[i + 1] : ' ';
-            if (i == start || char.IsLetterOrDigit(next) || next == '_')
+            var next = i + 1 < text.Length ? text[i + 1] : ' ';
+            if (i == start || ((char.IsLetterOrDigit(next) || next == '_') && char.IsLetterOrDigit(text[i - 1])))
             {
-                if (i == start || char.IsLetterOrDigit(_scanner.Text[i - 1]))
-                {
-                    depth++;
-                    continue;
-                }
+                depth++;
+                continue;
             }
 
             depth--;
             if (depth == 0)
-                break;
+                return i;
         }
 
-        if (depth != 0 || i >= _scanner.Text.Length || _scanner.Text[i] != '~')
-            throw _scanner.Error(start, "The generic type is not closed by '~'.");
-
-        _scanner.Position = i + 1;
-        var generic = _scanner.Text[(start + 1)..i];
-        return generic.Length is 0 ? null : generic;
+        return -1;
     }
 
     private static void ApplyGeneric(ClassDiagramClass item, string? generic)
@@ -755,6 +770,21 @@ internal sealed class ClassDiagramParser
         {
             item.GenericType = generic;
         }
+    }
+
+    /// <summary>Checks that the statement ends here: at the end of the line, at a semicolon, or at the brace that closes the namespace.</summary>
+    private void ExpectStatementEnd()
+    {
+        if (!IsAtNamespaceEnd())
+        {
+            _scanner.ExpectStatementEnd();
+        }
+    }
+
+    private bool IsAtNamespaceEnd()
+    {
+        _scanner.SkipSpaces();
+        return _open.Count > 0 && _scanner.Current == '}';
     }
 
     private string ReadWord()

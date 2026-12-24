@@ -15,7 +15,8 @@ namespace Meziantou.Framework.Diagrams.Fuzz;
 /// TryParse. A diagram that reads writes back as a text that reads to the same diagram (the second writing is the same
 /// as the first). Drawing a diagram gives finite coordinates and a well-formed, deterministic SVG, which shows all the
 /// elements: nothing is outside of the view box, and no arrowhead is hidden by a node. The layered layout keeps the nodes
-/// apart, inside their clusters, at finite positions. The end of a Gantt task is the one that a search day by day finds.
+/// apart, inside their clusters, at finite positions. A text of a model is written as Mermaid that reads to the same
+/// drawing, or is rejected with an <see cref="ArgumentException"/>: it cannot change the configuration of the diagram. The end of a Gantt task is the one that a search day by day finds.
 /// </summary>
 public static partial class DiagramsFuzzTargets
 {
@@ -77,6 +78,8 @@ public static partial class DiagramsFuzzTargets
         "treemap", "treemap-beta", "\"Section\"", "\"Leaf\": 12", ": 1,000.5", ", 0.5", ": 1_000", ":::class1", "classDef class1 fill:red,color:blue;", "'single'", "valueFormat: '$0,0'", "valueFormat: '.1%'", "nodeWidth: 50", "padding: 4",
         "sankey", "sankey-beta", "A,B,10", "\"a, b\"", "\"\"\"\"", ",", "1e3", "linkColor: source", "linkColor: '#a1a1a1'", "nodeAlignment: center", "labelStyle: outlined", "nodeColors:\n      A: red", "prefix: $", "showValues: false",
         "venn-beta", "set ", "union ", "text ", "style ", "title ", "A,B", "A,B,C", "[\"label\"]", "[label]", "[\" \"]", ":10", ":0", ":2.5", "\n  text ", "\n    text ",
+        "[[fork]]", "hide empty description", "scale 350 width", "o--o", "x--o", "x==x", "o-.-o", "#37;", "100%% done", "user@host", "C++", "YYYY-MM-DDTHH:mm:ssZ", "ZZ", "SS", "+02:00", "+0200", "2024/1/5", "2024-01-01 10:00",
+        "fill:none", "stroke-dasharray: 9\\,5", "namespace A.B {", "namespace N { class A }", "(-text-)", "commitLabelFontSize: 16px", "\uFEFF", "%%{init: {\"theme\":\"dark\"}}%%",
         "fill:#ff6b6b", "fill-opacity: 0.5", "stroke: rgba(0,0,255,0.5)", "stroke-width: 3", "color:red", "\"%%\"", "style A fill:#f00;", "venn1: '#ff0000'", "vennSetTextColor: blue", "width: 400", "height: 300",
     ];
 
@@ -133,6 +136,234 @@ public static partial class DiagramsFuzzTargets
 
         var again = MermaidWriter.Write(reparsed.Content);
         FuzzAssert.Equal(written, again, $"Writing the diagram of {FuzzAssert.Format(text)} twice gives different texts");
+    }
+
+    /// <summary>
+    /// The input is a text of the models, on each member that takes a text: the writer throws an <see cref="ArgumentException"/>,
+    /// or writes a text that reads to the same drawing, in the same theme.
+    /// </summary>
+    [FuzzTarget("mermaid-write-text")]
+    [FuzzSeedSource(nameof(GetTextSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void WriteTextTarget(string text)
+    {
+        if (text.Length > 200)
+            return;
+
+        // YAML cannot hold a lone surrogate: the writer replaces it
+        text = Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(text));
+
+        // Mermaid trims the texts and their lines
+        text = string.Join('\n', text.Split('\n').Select(line => line.Trim())).Trim();
+        foreach (var (name, create) in TextModels)
+        {
+            ISceneSource content;
+            string written;
+            try
+            {
+                content = create(text);
+                written = MermaidWriter.Write(content);
+            }
+            catch (ArgumentException)
+            {
+                continue;
+            }
+
+            if (!MermaidDocument.TryParse(written, options: null, out var reparsed, out var error))
+            {
+                FuzzAssert.Fail($"{name}: the text {FuzzAssert.Format(text)} does not read back: {error}\n{written}");
+                return;
+            }
+
+            FuzzAssert.True(ReferenceEquals(((Diagram)content).Theme, ((Diagram)reparsed.Content).Theme), $"{name}: the text {FuzzAssert.Format(text)} changes the theme\n{written}");
+            FuzzAssert.Equal(((Diagram)content).ToSvg(), ((Diagram)reparsed.Content).ToSvg(), $"{name}: the text {FuzzAssert.Format(text)} is not the same after the round trip\n{written}");
+        }
+    }
+
+    private static readonly (string Name, Func<string, ISceneSource> Create)[] TextModels =
+    [
+        ("flowchart", text =>
+        {
+            var diagram = new FlowchartDiagram();
+            var node = diagram.AddNode("a", text);
+            node.Tooltip = text;
+            diagram.AddEdge(node, diagram.AddNode("b"), text);
+            diagram.AddSubgraph("s", text).Nodes.Add(new FlowchartNode("c"));
+            return diagram;
+        }),
+        ("title", text => AddNode(new FlowchartDiagram { Title = text })),
+        ("accessible title", text => AddNode(new FlowchartDiagram { AccessibleTitle = text.Trim() })),
+
+        // Mermaid trims the lines of the description
+        ("description", text => AddNode(new FlowchartDiagram { Description = string.Join('\n', text.Split('\n').Select(line => line.Trim())).Trim() })),
+        ("link", text =>
+        {
+            var diagram = new FlowchartDiagram();
+            diagram.AddNode("a").Link = ("https://example.com/" + text).Trim();
+            return diagram;
+        }),
+        ("class", text =>
+        {
+            var diagram = new ClassDiagram();
+            var a = diagram.AddClass("a", text);
+            diagram.AddRelation(a, diagram.AddClass("b"), label: text);
+            diagram.AddNote(text, a);
+            return diagram;
+        }),
+        ("class member", text =>
+        {
+            var diagram = new ClassDiagram();
+            diagram.AddClass("a").AddMember(text);
+            return diagram;
+        }),
+        ("generic type", text =>
+        {
+            var diagram = new ClassDiagram();
+            diagram.AddClass("a").GenericType = text;
+            return diagram;
+        }),
+        ("state", text =>
+        {
+            var diagram = new StateDiagram();
+            var a = diagram.AddState("a", text);
+            diagram.AddTransition(a, diagram.AddState("b"), text);
+            diagram.AddNote(a, text);
+            return diagram;
+        }),
+        ("entity", text =>
+        {
+            var diagram = new ErDiagram();
+            var a = diagram.AddEntity("a", text);
+            a.AddAttribute("string", "name", comment: text);
+            diagram.AddRelationship(a, diagram.AddEntity("b"), ErCardinality.ExactlyOne, ErCardinality.ZeroOrMore, text);
+            return diagram;
+        }),
+        ("entity name", text =>
+        {
+            var diagram = new ErDiagram();
+            diagram.AddEntity(text);
+            return diagram;
+        }),
+        ("attribute", text =>
+        {
+            var diagram = new ErDiagram();
+            diagram.AddEntity("a").AddAttribute(text, text);
+            return diagram;
+        }),
+        ("requirement", text =>
+        {
+            var diagram = new RequirementDiagram();
+            var requirement = diagram.AddRequirement(text);
+            requirement.RequirementId = text;
+            requirement.Text = text;
+            return diagram;
+        }),
+        ("use case", text =>
+        {
+            var diagram = new UseCaseDiagram();
+            var a = diagram.AddActor("a", text);
+            diagram.AddRelationship(a, diagram.AddUseCase("b", text), label: text);
+            diagram.AddNote(a, text);
+            return diagram;
+        }),
+        ("stereotype", text =>
+        {
+            var diagram = new UseCaseDiagram();
+            diagram.AddUseCase("b").Stereotype = text;
+            return diagram;
+        }),
+        ("C4", text =>
+        {
+            var diagram = new C4Diagram();
+            diagram.AddRelationship(diagram.AddElement("a", C4ElementKind.Person, text, text), diagram.AddElement("b", C4ElementKind.System, "B"), text, text);
+            return diagram;
+        }),
+        ("C4 title", text =>
+        {
+            var diagram = new C4Diagram { Title = text };
+            diagram.AddElement("a", C4ElementKind.Person, "A");
+            return diagram;
+        }),
+        ("block", text =>
+        {
+            var diagram = new BlockDiagram();
+            diagram.AddEdge(diagram.AddBlock("a", text), diagram.AddBlock("b"), text);
+            return diagram;
+        }),
+        ("architecture", text =>
+        {
+            var diagram = new ArchitectureDiagram();
+            var a = diagram.AddService("a", text);
+            diagram.AddEdge(a, ArchitectureSide.Right, diagram.AddService("b", "B"), ArchitectureSide.Left).Label = text;
+            diagram.AddGroup("g", text).Nodes.Add(new ArchitectureService("c") { Title = "C", IconText = text });
+            return diagram;
+        }),
+        ("sequence", text =>
+        {
+            var diagram = new SequenceDiagram();
+            var a = diagram.AddParticipant("a", text);
+            diagram.AddMessage(a, a, text);
+            diagram.AddNote(text, SequenceNotePosition.Over, a);
+            diagram.AddBlock(SequenceBlockKind.Loop, text);
+            return diagram;
+        }),
+        ("participant", text =>
+        {
+            var diagram = new SequenceDiagram();
+            var a = diagram.AddParticipant(text);
+            diagram.AddMessage(a, diagram.AddParticipant("other"), "x");
+            return diagram;
+        }),
+        ("kanban", text =>
+        {
+            var diagram = new KanbanDiagram();
+            var card = diagram.AddColumn("a", text).AddCard("b", text);
+            card.Ticket = text;
+            card.Assigned = text;
+            return diagram;
+        }),
+        ("gantt", text =>
+        {
+            var diagram = new GanttDiagram();
+            var task = diagram.AddSection(text).AddTask(text);
+            task.Start = new DateTime(2024, 1, 1);
+            task.Duration = new GanttDuration(1, GanttTimeUnit.Day);
+            return diagram;
+        }),
+        ("timeline", text =>
+        {
+            var diagram = new TimelineDiagram();
+            diagram.AddSection(text).AddPeriod("a").Events.Add(text);
+            return diagram;
+        }),
+        ("period", text =>
+        {
+            var diagram = new TimelineDiagram();
+            diagram.AddPeriod(text);
+            return diagram;
+        }),
+        ("journey", text =>
+        {
+            var diagram = new UserJourneyDiagram();
+            diagram.AddSection(text).AddTask(text, 3, text);
+            return diagram;
+        }),
+        ("mind map", text => new MindmapDiagram { Root = new MindmapNode(text) }),
+    ];
+
+    private static FlowchartDiagram AddNode(FlowchartDiagram diagram)
+    {
+        diagram.AddNode("a");
+        return diagram;
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetTextSeeds()
+    {
+        string[] seeds = ["Text", "%%{init: {\"theme\":\"dark\"}}%%", "%% x", "a%%20b", "a #35; \"b\" #1 'c'", "first\n%% second\nthird", "a;b:c,d", "a]b}c)d|e", "#quot;x~y`z\\", "Bob's", "C++", "user@host", "<<x>>", "2024 : x", "a <br> b", "end"];
+        for (var i = 0; i < seeds.Length; i++)
+        {
+            yield return FuzzSeed.FromText("text-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
+        }
     }
 
     /// <summary>
@@ -487,6 +718,19 @@ public static partial class DiagramsFuzzTargets
         yield return FuzzSeed.FromText("packet-of-many-rows", "packet\n0-6399: \"" + new string('x', 200) + "\"\n");
         yield return FuzzSeed.FromText("script-link", "flowchart TB\n a[x]\n click a href \"java\tscript:alert(1)\"\n");
         yield return FuzzSeed.FromText("lone-markdown-delimiters", "flowchart TB\n a[\"`2 * 3 = 6, **4 * 5 and a_b_c, *5* * x`\"]\n");
+
+        // The texts that were rejected, cut or read as something else
+        yield return FuzzSeed.FromText("many-classes", "flowchart TD\nclass A,A,A,B c,c,c,d\nstyle A fill:none,stroke-dasharray:9\\,5\n");
+        yield return FuzzSeed.FromText("subgraphs-that-name-each-other", "flowchart TD\nsubgraph one\ntwo\na1\nend\nsubgraph two\none\nb1\nend\n");
+        yield return FuzzSeed.FromText("flowchart-punctuation", "\uFEFFflowchart TD\nBob's[first\nsecond] -->|x\ny| A,b\nC(-text-)\nD@{ shape: rect, label: don't }\n");
+        yield return FuzzSeed.FromText("nested-namespaces", "classDiagram\nnamespace A {\nnamespace A { class X }\n}\nX : foo %% bar\n");
+        yield return FuzzSeed.FromText("state-statements", "stateDiagram-v2\n[*] --> root\nstate root { [*] --> a }\nstate f [[fork]]\nclick a href \"https://example.com\"\nhide empty description\nscale 350 width\nnote \"floating\" as N1\n# comment\nStill/Moving --> X : 50%% done\n");
+        yield return FuzzSeed.FromText("block-heads", "block\na x--x b\nb o-- \"text\" --o c\nx --> a\n");
+        yield return FuzzSeed.FromText("sequence-names", "sequenceDiagram\n# comment\nparticipant C++\nuser@host->>Links: 100%% done;# comment\nparticipant \"Alice Smith\"\ntitle->>Bob: hi #59;\n");
+        yield return FuzzSeed.FromText("gantt-offsets", "gantt\ntitle 100%% ready\ndateFormat YYYY-MM-DDTHH:mm:ss.SZ\nA: 2024-01-01T10:00:00.2+02:00, 1d\nB: 2024/1/5 10:00, 1d\n");
+        yield return FuzzSeed.FromText("kanban-metadata", "kanban\n todo\n  kanbanBoard@{\n    ticket: T-1\n    assigned: O'Neil\n  }\n");
+        yield return FuzzSeed.FromText("requirement-entities", "requirementDiagram\nrequirement \"a #quot;b\" {\nid: \"x #35;1\"\ntext: the test #35; text.\n}\n");
+        yield return FuzzSeed.FromText("ebnf-special-on-two-lines", "railroad-ebnf-beta\nx = a?\n b? ;\n");
 
         var assembly = typeof(DiagramsFuzzTargets).Assembly;
         foreach (var name in assembly.GetManifestResourceNames().Where(name => name.EndsWith(".mmd", StringComparison.Ordinal)).Order(StringComparer.Ordinal))

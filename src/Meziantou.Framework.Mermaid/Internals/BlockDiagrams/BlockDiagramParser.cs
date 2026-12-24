@@ -68,13 +68,13 @@ internal sealed class BlockDiagramParser
 
         foreach (var (ids, classes, offset) in _classAssignments)
         {
-            foreach (var id in ids)
+            foreach (var id in ids.Distinct(StringComparer.Ordinal))
             {
                 if (_blocks.TryGetValue(id, out var block))
                 {
                     foreach (var className in classes)
                     {
-                        block.CssClasses.Add(className);
+                        _context.AssignClass(block.CssClasses, className, offset);
                     }
                 }
                 else
@@ -228,7 +228,7 @@ internal sealed class BlockDiagramParser
             var save = _scanner.Position;
             SkipWhiteSpace();
             var linkStart = _scanner.Position;
-            if (!TryReadLink(out var lineStyle, out var startHead, out var endHead, out var label))
+            if (!TryReadLink(isSameLine: !_scanner.Text.AsSpan(save, linkStart - save).Contains('\n'), out var lineStyle, out var startHead, out var endHead, out var label))
             {
                 _scanner.Position = save;
                 return;
@@ -420,8 +420,8 @@ internal sealed class BlockDiagramParser
         return new DiagramText(MermaidText.DecodePlain(text));
     }
 
-    /// <summary>Reads a link: <c>--&gt;</c>, <c>---</c>, <c>==&gt;</c>, <c>-.-&gt;</c>, <c>~~~</c>, <c>&lt;--&gt;</c>... or a link with a text, <c>-- "text" --&gt;</c>.</summary>
-    private bool TryReadLink(out FlowchartLineStyle lineStyle, out FlowchartArrowHead startHead, out FlowchartArrowHead endHead, out DiagramText? label)
+    /// <summary>Reads a link: <c>--&gt;</c>, <c>---</c>, <c>==&gt;</c>, <c>-.-&gt;</c>, <c>~~~</c>, <c>&lt;--&gt;</c>, <c>x--x</c>... or a link with a text, <c>-- "text" --&gt;</c>.</summary>
+    private bool TryReadLink(bool isSameLine, out FlowchartLineStyle lineStyle, out FlowchartArrowHead startHead, out FlowchartArrowHead endHead, out DiagramText? label)
     {
         var start = _scanner.Position;
         label = null;
@@ -442,6 +442,12 @@ internal sealed class BlockDiagramParser
         if (_scanner.Current == '<' && _scanner.Peek() is '-' or '=')
         {
             startHead = FlowchartArrowHead.Arrow;
+            _scanner.Position++;
+        }
+        else if (isSameLine && _scanner.Current is 'x' or 'o' && (_scanner.Peek(), _scanner.Peek(2)) is ('-', '-') or ('=', '=') or ('-', '.'))
+        {
+            // As in Mermaid, the letter that touches the line is its head, not a block. On its own line, it is a block: x--> b
+            startHead = _scanner.Current == 'x' ? FlowchartArrowHead.Cross : FlowchartArrowHead.Circle;
             _scanner.Position++;
         }
 
@@ -467,6 +473,7 @@ internal sealed class BlockDiagramParser
         }
 
         _scanner.Position = start;
+        startHead = FlowchartArrowHead.None;
         return false;
     }
 

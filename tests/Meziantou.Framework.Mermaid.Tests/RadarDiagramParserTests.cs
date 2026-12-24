@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Meziantou.Framework.Mermaid.Tests;
 
 public sealed class RadarDiagramParserTests
@@ -229,5 +231,14 @@ public sealed class RadarDiagramParserTests
         var negative = new RadarChart();
         negative.AddCurve("c", null, -1);
         Assert.Throws<ArgumentException>("diagram", () => MermaidWriter.Write(negative));
+    }
+
+    [Fact]
+    public void ValuesOfAxesWithTheSameNameAreLimited()
+    {
+        static string Create(int count) => "radar-beta\naxis " + string.Join(",", Enumerable.Repeat("a", count)) + "\ncurve " + string.Join(",", Enumerable.Range(0, count).Select(i => string.Create(CultureInfo.InvariantCulture, $"c{i}{{a 1}}")));
+        var exception = Assert.Throws<MermaidParseException>(() => Parse(Create(990)));
+        Assert.Equal(3, exception.Error.Line);
+        Assert.HasCount(20, Parse(Create(20)).Curves[19].Values);
     }
 }

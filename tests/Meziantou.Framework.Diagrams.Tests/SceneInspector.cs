@@ -109,7 +109,7 @@ internal sealed class SceneInspector
                 var outlines = GetOutlines(shape).Select(outline => outline.Select(point => transform.Apply(point.X, point.Y)).ToArray()).ToList();
                 if (outlines.Count > 0)
                 {
-                    Shapes.Add(new DrawnShape(shape, classes, outlines, Clip(GetBounds(outlines, GetHalfStrokeWidth(shape)), clip)));
+                    Shapes.Add(new DrawnShape(shape, classes, outlines, Clip(IsOpenLine(shape) ? GetLineBounds(outlines, GetHalfStrokeWidth(shape)) : GetBounds(outlines, GetHalfStrokeWidth(shape)), clip)));
                 }
 
                 break;
@@ -205,17 +205,31 @@ internal sealed class SceneInspector
         var points = outlines.SelectMany(outline => outline).ToList();
         var left = points.Min(point => point.X) - margin;
         var top = points.Min(point => point.Y) - margin;
+        return new SceneBounds(left, top, points.Max(point => point.X) + margin - left, points.Max(point => point.Y) + margin - top);
+    }
 
-        // The ends of a horizontal or a vertical line are cut square: its width goes only across it
-        var width = points.Max(point => point.X) + margin - left;
-        var height = points.Max(point => point.Y) + margin - top;
-        if (points.Count is 2 && points[0].Y == points[1].Y)
-            return new SceneBounds(left + margin, top, width - (2 * margin), height);
+    private static bool IsOpenLine(SceneShape shape) => shape is SceneLine || (shape is ScenePath { Fill: null } path && path.Data.Commands.All(command => command.Kind is not PathCommandKind.Close));
 
-        if (points.Count is 2 && points[0].X == points[1].X)
-            return new SceneBounds(left, top + margin, width, height - (2 * margin));
+    /// <summary>Returns the bounds of lines whose ends are cut square: the width of a segment goes only across it.</summary>
+    private static SceneBounds GetLineBounds(IReadOnlyList<(double X, double Y)[]> outlines, double margin)
+    {
+        var points = new List<(double X, double Y)>();
+        foreach (var outline in outlines)
+        {
+            points.AddRange(outline);
+            for (var i = 1; i < outline.Length; i++)
+            {
+                var (start, end) = (outline[i - 1], outline[i]);
+                var length = Math.Sqrt(((end.X - start.X) * (end.X - start.X)) + ((end.Y - start.Y) * (end.Y - start.Y)));
+                if (length is 0)
+                    continue;
 
-        return new SceneBounds(left, top, width, height);
+                var (x, y) = ((start.Y - end.Y) / length * margin, (end.X - start.X) / length * margin);
+                points.AddRange([(start.X + x, start.Y + y), (start.X - x, start.Y - y), (end.X + x, end.Y + y), (end.X - x, end.Y - y)]);
+            }
+        }
+
+        return GetBounds([[.. points]]);
     }
 
     private static SceneBounds Clip(SceneBounds bounds, SceneBounds? clip)

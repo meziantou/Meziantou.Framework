@@ -389,6 +389,7 @@ public sealed partial class BrowsingContext
         var stickyActivationToCarryOver = ShouldCarryOverStickyActivation(oldDocument, document, NavigationType.Traverse, entry.DocumentState.RequestInitiatorOrigin, entry.DocumentState.WasCreatedViaCrossOriginRedirects);
 
         // https://html.spec.whatwg.org/multipage/browsing-the-web.html#deactivate-a-document-for-a-cross-document-navigation
+        _isTraversalCommitting = _isTraversalOngoing;
         FirePageSwap(oldDocument, document, NavigationHistoryBehavior.Replace, entry);
         var blockingReasons = GetBackForwardCacheBlockingReasons(oldDocument, NavigationHistoryBehavior.Replace, entry);
         var keepOldDocument = blockingReasons.Count == 0;
@@ -413,6 +414,7 @@ public sealed partial class BrowsingContext
         var previousEntry = ActiveEntry;
         IsDelayingLoadEvents = false;
         _isTraversalOngoing = false;
+        _isTraversalCommitting = false;
         Document = document;
         SetActiveEntry(entry);
         if (oldDocument.RelevantWindow?.NavigationIfCreated is { } previousNavigation)

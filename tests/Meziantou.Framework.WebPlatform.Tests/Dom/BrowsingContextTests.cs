@@ -2739,6 +2739,156 @@ public sealed class BrowsingContextTests
         Assert.Equal("https://example.com/b", context.Document.Url);
     }
 
+    // The traversal ends without document, or another navigation replaces it: the session history stays at the entry of the
+    // active document, and the page can navigate. "same-document" entries of the page do not stop the traversal.
+    [Theory]
+    [InlineData("history.back();", "", "/c", "/b")]
+    [InlineData("history.back();", "location.reload();", "/c", "/b")]
+    [InlineData("history.back();", "location.href = 'javascript:void 0';", "/c", "/b")]
+    [InlineData("navigation.traverseTo(navigation.entries()[1].key); navigation.traverseTo(navigation.entries()[0].key);", "stop();", "/c", "/b")]
+    [InlineData("history.back();", "history.pushState(null, '', '#1');", "/c#1", "/c")]
+    [InlineData("history.back();", "history.replaceState(null, '', '#1');", "/c#1", "/b")]
+    public void Traversal_EndsWithoutDocument_KeepsTheEntryOfTheActiveDocument(string traversal, string action, string expectedUrl, string expectedPreviousUrl)
+    {
+        var hangs = false;
+        var response = new TaskCompletionSource<DocumentResource?>();
+        var loader = new DelegateDocumentLoader(async (url, cancellationToken) =>
+            hangs ? await response.Task.WaitAsync(cancellationToken) : new DocumentResource("<title>" + url + "</title>"));
+        using var engine = TestScriptEngines.CreateDisposable();
+        using var context = new BrowsingContext(new BrowsingContextOptions { DocumentLoader = loader, BackForwardCacheSize = 0, ScriptEngine = engine });
+        foreach (var name in new[] { "a", "b", "c" })
+        {
+            context.Navigate("https://example.com/" + name);
+            context.EventLoop.RunUntilIdle();
+        }
+
+        hangs = true;
+        TestScriptEngines.Evaluate(engine, context.Window, traversal);
+        context.EventLoop.RunUntilIdle();
+        Assert.True(context.IsNavigating);
+        TestScriptEngines.Evaluate(engine, context.Window, action);
+        context.EventLoop.RunUntilIdle();
+
+        // A response without content
+        response.SetResult(new DocumentResource("") { StatusCode = 204 });
+        context.EventLoop.RunUntilIdle();
+        Assert.False(context.IsNavigating);
+        Assert.Equal("https://example.com" + expectedUrl, context.Document.Url);
+
+        hangs = false;
+        context.Window.History.Back();
+        context.EventLoop.RunUntilIdle();
+        Assert.Equal("https://example.com" + expectedPreviousUrl, context.Document.Url);
+        context.Window.Location.Assign("https://example.com/d");
+        context.EventLoop.RunUntilIdle();
+        Assert.Equal("https://example.com/d", context.Document.Url);
+    }
+
+    // https://html.spec.whatwg.org/multipage/browsing-the-web.html#sync-navigations-jump-queue: the entries that the page adds
+    // or replaces before the document of a traversal is loaded belong to the active document
+    [Theory]
+    [InlineData("history.replaceState(null, '', '#1');", "/a /b /c#1", 1)]
+    [InlineData("location.replace('#1');", "/a /b /c#1", 1)]
+    [InlineData("history.pushState(null, '', '#1');", "/a /b /c /c#1", 1)]
+    [InlineData("location.hash = '#1';", "/a /b /c /c#1", 1)]
+    public void Traversal_SameDocumentNavigationsBeforeTheDocumentIsLoaded(string action, string expectedEntries, int expectedIndex)
+    {
+        // The task queued by the page runs after the traversal starts, and before (or after) the one that loads the document
+        foreach (var backForwardCacheSize in new[] { 0, 5 })
+        {
+            foreach (var isLoading in new[] { false, true })
+            {
+                var response = new TaskCompletionSource();
+                var waits = false;
+                var loader = new DelegateDocumentLoader(async (url, cancellationToken) =>
+                {
+                    if (waits)
+                    {
+                        await response.Task;
+                    }
+
+                    return new DocumentResource("<title>" + url + "</title>");
+                });
+                using var engine = TestScriptEngines.CreateDisposable();
+                using var context = new BrowsingContext(new BrowsingContextOptions { DocumentLoader = loader, BackForwardCacheSize = backForwardCacheSize, ScriptEngine = engine });
+                foreach (var name in new[] { "a", "b", "c" })
+                {
+                    context.Navigate("https://example.com/" + name);
+                    context.EventLoop.RunUntilIdle();
+                }
+
+                waits = isLoading && backForwardCacheSize == 0;
+                TestScriptEngines.Evaluate(engine, context.Window, "history.back();" + (waits ? "" : "setTimeout(() => { " + action + " }, 0);"));
+                context.EventLoop.RunUntilIdle();
+                if (waits)
+                {
+                    TestScriptEngines.Evaluate(engine, context.Window, action);
+                    context.EventLoop.RunUntilIdle();
+                    response.SetResult();
+                    context.EventLoop.RunUntilIdle();
+                }
+
+                Assert.Equal("https://example.com/b", context.Document.Url);
+                Assert.Equal(expectedEntries, string.Join(' ', context.Window.Navigation.Entries().Select(entry => entry.Url!.Replace("https://example.com", "", StringComparison.Ordinal))));
+                Assert.Equal(expectedIndex, (int)context.Window.Navigation.CurrentEntry!.Index);
+                context.Window.History.Back();
+                context.EventLoop.RunUntilIdle();
+                Assert.Equal("https://example.com/a", context.Document.Url);
+            }
+        }
+    }
+
+    // The last events of a document cannot stop the traversal that replaces it: its step is not restored
+    [Theory]
+    [InlineData("pagehide")]
+    [InlineData("pageswap")]
+    [InlineData("visibilitychange")]
+    public void Traversal_StopInTheLastEventsOfTheDocument_DoesNotRestoreItsStep(string eventName)
+    {
+        foreach (var backForwardCacheSize in new[] { 0, 5 })
+        {
+            var loader = new DelegateDocumentLoader((url, _) => ValueTask.FromResult<DocumentResource?>(new DocumentResource("<title>" + url + "</title>")));
+            using var engine = TestScriptEngines.CreateDisposable();
+            using var context = new BrowsingContext(new BrowsingContextOptions { DocumentLoader = loader, BackForwardCacheSize = backForwardCacheSize, ScriptEngine = engine });
+            foreach (var name in new[] { "a", "b", "c" })
+            {
+                context.Navigate("https://example.com/" + name);
+                context.EventLoop.RunUntilIdle();
+            }
+
+            TestScriptEngines.Evaluate(engine, context.Window, "addEventListener('" + eventName + "', () => window.stop(), true); history.back();");
+            context.EventLoop.RunUntilIdle();
+            Assert.Equal("https://example.com/b", context.Document.Url);
+
+            context.Window.Location.Assign("https://example.com/d");
+            context.EventLoop.RunUntilIdle();
+            Assert.Equal(3u, context.Window.History.Length);
+            context.Window.History.Back();
+            context.EventLoop.RunUntilIdle();
+            Assert.Equal("https://example.com/b", context.Document.Url);
+        }
+    }
+
+    // A reload that ends without document does not prevent the next navigations of the page
+    [Fact]
+    public void Reload_RedirectedToAnExternalScheme_LetsThePageNavigate()
+    {
+        var isRedirected = false;
+        var loader = new DelegateDocumentLoader((url, _) => ValueTask.FromResult<DocumentResource?>(isRedirected && url.EndsWith("/a", StringComparison.Ordinal)
+            ? new DocumentResource("") { StatusCode = 302, Headers = [new("Location", "mailto:a@example.com")] }
+            : new DocumentResource("<title>" + url + "</title>")));
+        using var context = new BrowsingContext(new BrowsingContextOptions { DocumentLoader = loader });
+        context.Navigate("https://example.com/a");
+        context.EventLoop.RunUntilIdle();
+        isRedirected = true;
+        context.Window.Location.Reload();
+        context.EventLoop.RunUntilIdle();
+        context.Window.Location.Assign("https://example.com/b");
+        context.EventLoop.RunUntilIdle();
+
+        Assert.Equal("https://example.com/b", context.Document.Url);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -3055,20 +3205,6 @@ public sealed class BrowsingContextTests
         context.EventLoop.RunUntilIdle();
         Assert.True(hasStorageAccess.IsCompleted);
         Assert.True(await hasStorageAccess);
-    }
-
-    private sealed class DelegateDocumentLoader(Func<string, CancellationToken, ValueTask<DocumentResource?>> load) : DocumentLoader
-    {
-        public DocumentRequest? LastRequest { get; private set; }
-
-        public List<DocumentRequest> Requests { get; } = [];
-
-        public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken)
-        {
-            LastRequest = request;
-            Requests.Add(request);
-            return load(request.Url, cancellationToken);
-        }
     }
 
     [Fact]

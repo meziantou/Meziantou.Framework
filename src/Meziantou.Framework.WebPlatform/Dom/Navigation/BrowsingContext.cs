@@ -1641,6 +1641,7 @@ public sealed partial class BrowsingContext : IDisposable
                 var javaScriptNavigationId = 0;
                 if (sourceDocument is null || Document.IsSameOriginDomain(sourceDocument, activeDocument))
                 {
+                    AbandonOngoingTraversal();
                     CancelOngoingNavigation();
                     javaScriptNavigationId = Interlocked.Increment(ref s_nextNavigationId);
                     _ongoingNavigation = javaScriptNavigationId;
@@ -1714,7 +1715,8 @@ public sealed partial class BrowsingContext : IDisposable
         if (activeDocument.UnloadCounter > 0)
             return 0;
 
-        if (traversalEntry is null)
+        // A new navigation, or a reload of the active entry
+        if (traversalEntry is null || ReferenceEquals(traversalEntry, ActiveEntry))
         {
             AbandonOngoingTraversal();
         }
@@ -2744,6 +2746,7 @@ public sealed partial class BrowsingContext : IDisposable
             // The navigation ends: the active document stays. The container reports the timing of a response without content
             // (its load event is not fired); a download is not reported. The rest of a body that arrives over time is not read,
             // unless the response is handled as a download.
+            AbandonOngoingTraversal();
             _isTraversalOngoing = false;
             if (!(resource.StatusCode is not (204 or 205) && TryHandleNavigationAsDownload(url, parameters, resource)))
             {
@@ -2885,6 +2888,8 @@ public sealed partial class BrowsingContext : IDisposable
     /// <summary>The navigation ends without a new document: the active document stays.</summary>
     private void EndNavigationWithoutDocument()
     {
+        AbandonOngoingTraversal();
+        _isTraversalOngoing = false;
         _ongoingNavigation = 0;
         EndNavigationTelemetry(WebPlatformTelemetry.NavigationOutcomeNoDocument);
         Document.FireSuppressedContainerLoadEvent();
@@ -3590,6 +3595,7 @@ public sealed partial class BrowsingContext : IDisposable
         // the previous document and its descendants are unloaded while they are still active. An eligible document is kept
         // in the back/forward cache (its pagehide event is persisted, and its unload event is not fired).
         var keepOldDocument = false;
+        _isTraversalCommitting = _isTraversalOngoing;
         if (oldDocument is not null)
         {
             FirePageSwap(oldDocument, document, historyHandling, traversalEntry);
@@ -3617,6 +3623,7 @@ public sealed partial class BrowsingContext : IDisposable
         var previousEntry = ActiveEntry;
         IsDelayingLoadEvents = false;
         _isTraversalOngoing = false;
+        _isTraversalCommitting = false;
         window.Document = document;
         document.RelevantWindow = window;
         document.BrowsingContext = this;

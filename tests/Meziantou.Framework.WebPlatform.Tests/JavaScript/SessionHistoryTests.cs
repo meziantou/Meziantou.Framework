@@ -19,12 +19,12 @@ public sealed class SessionHistoryTests : IDisposable
         TestScriptEngines.Dispose(_engine);
     }
 
-    private Document Load(string html)
+    private Document Load(string html, DocumentLoader? loader = null)
     {
         var context = _contexts.Create(new BrowsingContextOptions
         {
             ScriptEngine = _engine,
-            DocumentLoader = _loader,
+            DocumentLoader = loader ?? _loader,
             UnhandledScriptError = (_, error) => _errors.Add(error),
         });
 
@@ -137,10 +137,16 @@ public sealed class SessionHistoryTests : IDisposable
     [Fact]
     public void FragmentNavigationDuringAPendingTraversal_KeepsTheEntriesOfTheChildNavigables()
     {
-        _loader.Resources["https://example.com/a.html"] = new DocumentResource("a");
-        _loader.Resources["https://example.com/b.html"] = new DocumentResource("<iframe src=child.html></iframe>");
-        _loader.Resources["https://example.com/child.html"] = new DocumentResource("child");
-        _loader.Resources["https://example.com/away.html"] = new DocumentResource("away");
+        // The traversal does not replace the document: a.html has no content anymore
+        var requestCount = 0;
+        var loader = new DelegateDocumentLoader((url, _) => ValueTask.FromResult<DocumentResource?>(url switch
+        {
+            "https://example.com/a.html" => ++requestCount == 1 ? new DocumentResource("a") : new DocumentResource("") { StatusCode = 204 },
+            "https://example.com/b.html" => new DocumentResource("<iframe src=child.html></iframe>"),
+            "https://example.com/child.html" => new DocumentResource("child"),
+            "https://example.com/away.html" => new DocumentResource("away"),
+            _ => null,
+        }));
         var document = Load("""
             <iframe src="a.html"></iframe>
             <script>
@@ -151,7 +157,7 @@ public sealed class SessionHistoryTests : IDisposable
                   history.pushState(null, '', '#top');
                   const child = frames[0].document.querySelector('iframe');
                   onpopstate = () => {
-                    // The traversal of the iframe to a.html is pending: b.html is still displayed
+                    // The traversal of the iframe to a.html is pending: b.html is displayed
                     frames[0].location.hash = '#fragment';
                     child.onload = () => {
                       document.title = child.contentWindow.location.pathname;
@@ -165,8 +171,9 @@ public sealed class SessionHistoryTests : IDisposable
                 setTimeout(() => frame.src = 'b.html', 0);
               };
             </script>
-            """);
+            """, loader);
 
+        Assert.Equal(2, requestCount);
         Assert.Equal("/away.html,/child.html,/b.html#fragment", document.Title);
     }
 

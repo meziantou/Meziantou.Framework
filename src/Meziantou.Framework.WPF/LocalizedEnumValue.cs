@@ -6,6 +6,7 @@ namespace Meziantou.Framework.WPF;
 public sealed class LocalizedEnumValue
 {
     private readonly DisplayAttribute? _displayAttribute;
+    private readonly string _name;
 
     /// <summary>Initializes a new instance of the <see cref="LocalizedEnumValue"/> class using the enum value's string representation as the name.</summary>
     /// <param name="value">The enum value.</param>
@@ -20,29 +21,25 @@ public sealed class LocalizedEnumValue
     public LocalizedEnumValue(Enum value, string name)
     {
         Value = value;
-        Name = name;
+        _name = name;
     }
 
     /// <summary>Initializes a new instance of the <see cref="LocalizedEnumValue"/> class using a <see cref="DisplayAttribute"/> for localization.</summary>
     /// <param name="value">The enum value.</param>
     /// <param name="displayAttribute">The display attribute containing localization information.</param>
     public LocalizedEnumValue(Enum value, DisplayAttribute displayAttribute)
+        : this(value, value.ToString(), displayAttribute)
     {
-        Value = value;
+    }
+
+    internal LocalizedEnumValue(Enum value, string memberName, DisplayAttribute? displayAttribute)
+        : this(value, memberName)
+    {
         _displayAttribute = displayAttribute;
     }
 
     /// <summary>Gets the localized display name of the enum value.</summary>
-    public string Name
-    {
-        get
-        {
-            if (_displayAttribute is not null)
-                return _displayAttribute.GetName() ?? Value.ToString()!;
-
-            return field!;
-        }
-    }
+    public string Name => _displayAttribute?.GetName() ?? _name;
 
     /// <summary>Gets the enum value.</summary>
     public object Value { get; private set; }

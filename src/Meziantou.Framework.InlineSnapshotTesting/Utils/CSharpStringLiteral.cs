@@ -110,8 +110,14 @@ internal static class CSharpStringLiteral
     {
         for (var i = 0; i < value.Length; i++)
         {
-            if (char.IsSurrogate(value[i]) && RequiresEscaping(value, i))
+            if (IsSurrogatePair(value, i))
+            {
+                i++;
+            }
+            else if (char.IsSurrogate(value[i]))
+            {
                 return true;
+            }
         }
 
         return false;
@@ -183,7 +189,15 @@ internal static class CSharpStringLiteral
                 default:
                     if (RequiresEscaping(value, i))
                     {
-                        sb.Append(CultureInfo.InvariantCulture, $"\\u{(int)c:X4}");
+                        if (IsSurrogatePair(value, i))
+                        {
+                            sb.Append(CultureInfo.InvariantCulture, $"\\U{char.ConvertToUtf32(value, i):X8}");
+                            i++;
+                        }
+                        else
+                        {
+                            sb.Append(CultureInfo.InvariantCulture, $"\\u{(int)c:X4}");
+                        }
                     }
                     else
                     {
@@ -288,7 +302,7 @@ internal static class CSharpStringLiteral
     /// <summary>
     /// Reports whether the value contains characters that cannot be written literally in a source file without being
     /// invisible or altered: control characters other than tab, CR and LF, format characters such as zero-width
-    /// characters or the byte order mark, the Unicode newline characters, and unpaired surrogates that no encoding can store.
+    /// characters, tag characters or the byte order mark, the Unicode newline characters, and unpaired surrogates that no encoding can store.
     /// </summary>
     private static bool HasCharactersRequiringEscaping(string value)
     {
@@ -307,14 +321,17 @@ internal static class CSharpStringLiteral
         if (c is '\t' or '\r' or '\n')
             return false;
 
-        if (char.IsHighSurrogate(c))
-            return index + 1 >= value.Length || !char.IsLowSurrogate(value[index + 1]);
+        // The first code unit of a pair gives the category of the character
+        if (char.IsLowSurrogate(c) && index > 0 && char.IsHighSurrogate(value[index - 1]))
+            return false;
 
-        if (char.IsLowSurrogate(c))
-            return index == 0 || !char.IsHighSurrogate(value[index - 1]);
+        if (char.IsSurrogate(c) && !IsSurrogatePair(value, index))
+            return true;
 
-        return char.GetUnicodeCategory(c) is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator;
+        return CharUnicodeInfo.GetUnicodeCategory(value, index) is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator;
     }
+
+    private static bool IsSurrogatePair(string value, int index) => index + 1 < value.Length && char.IsSurrogatePair(value[index], value[index + 1]);
 
     private static bool HasVerbatimStringEscapableCharacters(string value)
     {

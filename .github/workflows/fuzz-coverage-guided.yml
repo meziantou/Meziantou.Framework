@@ -57,6 +57,7 @@ on:
           - http
           - human-readable-serializer
           - imaging
+          - inline-snapshot-testing
           - javascript-engine
           - jsonpath
           - language

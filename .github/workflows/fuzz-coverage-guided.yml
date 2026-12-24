@@ -36,14 +36,17 @@ on:
           - compression
           - csv
           - dependency-scanning
+          - diagnostics
           - diagrams
           - diff-engine
           - dns
           - email
+          - embedded-constants-generator
           - fast-enum-generator
           - file-conversion
           - fonts
           - framework
+          - full-path
           - geo
           - geo-geoparquet
           - geo-maps
@@ -56,15 +59,21 @@ on:
           - html-to-markdown
           - http-caching
           - http
+          - http-archive
+          - http-client-mock
           - human-readable-serializer
+          - iconify
           - imaging
+          - inline-snapshot-testing
           - javascript-engine
           - jsonpath
           - language
           - markdown
           - media-tags
           - quic
+          - nodejs
           - ntp
+          - nuget-package-validation
           - opentelemetry-collector
           - pdf
           - pooled-memory-stream
@@ -76,6 +85,7 @@ on:
           - roslyn
           - scheduling
           - simple-query-language
+          - single-instance
           - slug
           - snapshot-testing
           - strongly-typed-id
@@ -85,6 +95,7 @@ on:
           - templating
           - temporal
           - temporary-containers
+          - temporary-directory
           - text-diff
           - toml
           - type-converter

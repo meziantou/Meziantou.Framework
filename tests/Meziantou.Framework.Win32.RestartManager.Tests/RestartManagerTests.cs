@@ -263,6 +263,53 @@ public class RestartManagerTests
         }
     }
 
+    [Theory, RunIf(TestOperatingSystems.Windows)]
+    [InlineData("")]
+    [InlineData("\0")]
+    [InlineData("C:\\file.txt\0.bak")]
+    public void Register_WithAPathTheRestartManagerCannotRead_ThrowsArgumentException(string path)
+    {
+        using var session = RestartManager.CreateSession();
+
+        Assert.Equal("path", Assert.Throws<ArgumentException>(() => session.RegisterFile(path)).ParamName);
+        Assert.Equal("paths", Assert.Throws<ArgumentException>(() => session.RegisterFiles([@"C:\does-not-matter.txt", path])).ParamName);
+        Assert.Equal("path", Assert.Throws<ArgumentException>(() => RestartManager.IsFileLocked(path)).ParamName);
+        Assert.Equal("path", Assert.Throws<ArgumentException>(() => RestartManager.GetProcessesLockingFile(path)).ParamName);
+        Assert.Equal("paths", Assert.Throws<ArgumentException>(() => RestartManager.GetProcessesLockingFiles([path])).ParamName);
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public void ADirectoryMakesTheQueryFail()
+    {
+        const int ERROR_ACCESS_DENIED = 5;
+
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(directory.FullName, "file.txt");
+            using (File.Open(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
+            {
+                Assert.Equal(ERROR_ACCESS_DENIED, Assert.Throws<Win32Exception>(() => RestartManager.IsFileLocked(directory.FullName)).NativeErrorCode);
+
+                // The query fails for the locked file too
+                Assert.Equal(ERROR_ACCESS_DENIED, Assert.Throws<Win32Exception>(() => RestartManager.GetProcessesLockingFiles([path, directory.FullName])).NativeErrorCode);
+            }
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public void AMissingFileIsNotLocked()
+    {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".txt");
+
+        Assert.False(RestartManager.IsFileLocked(path));
+        Assert.Empty(RestartManager.GetProcessesLockingFile(path));
+    }
+
     [Fact, RunIf(TestOperatingSystems.Windows)]
     public void JoinSession_WithUnknownKey_ReportsTheFailingFunction()
     {

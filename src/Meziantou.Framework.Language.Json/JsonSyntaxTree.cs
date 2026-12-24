@@ -19,11 +19,16 @@ public sealed class JsonSyntaxTree : SyntaxTree
 {
     private readonly SourceText _text;
     private readonly JsonDocumentSyntax _root;
+
+    /// <summary>Whether <see cref="_root"/> is what parsing <see cref="_text"/> gave, rather than a root the tree was made from.</summary>
+    private readonly bool _isParsed;
+
     private ImmutableArray<Diagnostic> _diagnostics;
 
-    private JsonSyntaxTree(SourceText text, Green.JsonDocumentSyntax green, string? path, int reusedNodeCount = 0)
+    private JsonSyntaxTree(SourceText text, Green.JsonDocumentSyntax green, string? path, bool isParsed, int reusedNodeCount = 0)
     {
         _text = text;
+        _isParsed = isParsed;
         FilePath = path;
         ReusedNodeCount = reusedNodeCount;
         _root = (JsonDocumentSyntax)green.CreateRed();
@@ -57,7 +62,7 @@ public sealed class JsonSyntaxTree : SyntaxTree
     {
         ArgumentNullException.ThrowIfNull(text);
 
-        return new JsonSyntaxTree(text, new Green.LanguageParser(text).ParseDocument(), path);
+        return new JsonSyntaxTree(text, new Green.LanguageParser(text).ParseDocument(), path, isParsed: true);
     }
 
     /// <summary>Creates a tree over <paramref name="root"/>, taking its text from the root itself.</summary>
@@ -66,7 +71,7 @@ public sealed class JsonSyntaxTree : SyntaxTree
     {
         ArgumentNullException.ThrowIfNull(root);
 
-        return new JsonSyntaxTree(SourceText.From(root.ToFullString()), (Green.JsonDocumentSyntax)root.Green, path);
+        return new JsonSyntaxTree(SourceText.From(root.ToFullString()), (Green.JsonDocumentSyntax)root.Green, path, isParsed: false);
     }
 
     /// <summary>Gets every diagnostic in the tree, in source order.</summary>
@@ -123,15 +128,16 @@ public sealed class JsonSyntaxTree : SyntaxTree
         if (changes.Length == 0)
             return this;
 
-        // Reusing needs somewhere to reuse from, and a document that was mostly rewritten has nothing worth keeping.
+        // Reusing needs somewhere to reuse from, and a document that was mostly rewritten has nothing worth keeping. The nodes
+        // of a tree made from a root may not be what their text reads as.
         var change = changes[0];
-        if (_text.Length == 0 || newText.Length == 0 || change.Span.Length > _text.Length * 4 / 5)
+        if (!_isParsed || _text.Length == 0 || newText.Length == 0 || change.Span.Length > _text.Length * 4 / 5)
             return ParseText(newText, FilePath);
 
-        var blender = new Green.Blender(_text, newText, change, _root);
+        var blender = new Green.Blender(_text, newText, change, _root.Green);
         var green = new Green.LanguageParser(newText, blender).ParseDocument();
 
-        return new JsonSyntaxTree(newText, green, FilePath, blender.ReusedNodeCount);
+        return new JsonSyntaxTree(newText, green, FilePath, isParsed: true, blender.ReusedNodeCount);
     }
 
     protected override SyntaxTree WithRootCore(SyntaxNode root) => Create((JsonDocumentSyntax)root, FilePath);

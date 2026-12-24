@@ -39,7 +39,10 @@ public sealed class DropShadowFilter : Filter
     public bool ShadowOnly { get; init; }
 
     internal override void Apply(FilterProcessor processor, FilterSurface surface)
-        => processor.DropShadow(surface, Color.R / 65535.0, Color.G / 65535.0, Color.B / 65535.0, Color.A / 65535.0, Offset, Sigma, Sigma, ShadowOnly);
+    {
+        var (red, green, blue, alpha) = processor.GetColor(Color);
+        processor.DropShadow(surface, red, green, blue, alpha, Offset, Sigma, Sigma, ShadowOnly);
+    }
 
     internal override (double X, double Y) GetReach() => (GaussianKernel.GetRadius(Sigma) + Math.Abs(Offset.X), GaussianKernel.GetRadius(Sigma) + Math.Abs(Offset.Y));
 

@@ -1,4 +1,6 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Imaging.Internals;
 
@@ -22,7 +24,15 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </remarks>
 internal static class TextureMipmaps
 {
-    private static readonly float[] ByteToLinear = CreateByteTable();
+    /// <summary>The number of equal intervals of [0, 1] whose codes <see cref="FirstByteCodes"/> and <see cref="WordCodes"/> give.</summary>
+    private const int CodeIntervals = 4096;
+
+    private static readonly float[] ByteToFraction = CreateByteTable(linear: false);
+
+    private static readonly float[] ByteToLinear = CreateByteTable(linear: true);
+
+    /// <summary>The 8-bit code of the start of each interval of linear values, then the one of 1.</summary>
+    private static readonly byte[] FirstByteCodes = [.. Enumerable.Range(0, CodeIntervals + 1).Select(i => (byte)SearchByte(i / (double)CodeIntervals, 0, 255))];
 
     /// <summary>Gets the number of levels of a full chain, down to 1×1.</summary>
     public static int GetLevelCount(int width, int height)
@@ -49,12 +59,21 @@ internal static class TextureMipmaps
     /// <returns>The next level, owned by the caller.</returns>
     public static TexturePixels Downsample(TexturePixels source, bool srgb, AllocationScope scope, CancellationToken cancellationToken)
     {
-        var width = Math.Max(1, source.Width / 2);
-        var height = Math.Max(1, source.Height / 2);
-        var linear = srgb && source.Precision != TexturePrecision.Float;
-        var destination = TexturePixels.Create(width, height, source.Precision, scope);
+        if ((source.Width & 1) == 0 && (source.Height & 1) == 0)
+            return DownsampleEvenSize(source, srgb, scope, cancellationToken);
+
+        return DownsampleAreas(source, srgb, scope, cancellationToken);
+    }
+
+    /// <summary>Creates the next level of a surface of any size: the reference of <see cref="DownsampleEvenSize"/>.</summary>
+    internal static TexturePixels DownsampleAreas(TexturePixels source, bool srgb, AllocationScope scope, CancellationToken cancellationToken)
+    {
+        var linear = IsLinearized(source, srgb);
+        var destination = CreateNextLevel(source, scope);
+        var (width, height) = (destination.Width, destination.Height);
         try
         {
+            using var lease = source.AcquireLease();
             // The accumulated premultiplied colors and alpha of a destination row, and the unweighted colors
             var accumulatorLength = (long)width * 8 * sizeof(double);
             if (accumulatorLength > CheckedSizes.MaxBufferLength)
@@ -121,6 +140,184 @@ internal static class TextureMipmaps
         }
     }
 
+    /// <summary>
+    /// Creates the next level of a surface of even dimensions, each of whose texels is the average of 2x2 texels: the same
+    /// sums, in the same order and precision, as those of the exact areas, whose weights are equal here.
+    /// </summary>
+    private static TexturePixels DownsampleEvenSize(TexturePixels source, bool srgb, AllocationScope scope, CancellationToken cancellationToken)
+    {
+#pragma warning disable CA2000 // The caller disposes the result, which is disposed here when an exception is thrown
+        var destination = CreateNextLevel(source, scope);
+#pragma warning restore CA2000
+        try
+        {
+            using var lease = source.AcquireLease();
+            AverageTexels(source, destination, IsLinearized(source, srgb), scope, cancellationToken);
+            return destination;
+        }
+        catch
+        {
+            destination.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Creates the uninitialized surface of the next level: the averages of halves are floats, from which the level after it is generated.</summary>
+    private static TexturePixels CreateNextLevel(TexturePixels source, AllocationScope scope)
+        => TexturePixels.Create(Math.Max(1, source.Width / 2), Math.Max(1, source.Height / 2), source.Precision == TexturePrecision.Half ? TexturePrecision.Float : source.Precision, scope);
+
+    /// <summary>Gets a value indicating whether the colors of a surface are averaged in linear light.</summary>
+    private static bool IsLinearized(TexturePixels source, bool srgb) => srgb && source.Precision is TexturePrecision.Byte or TexturePrecision.UInt16;
+
+    private static void AverageTexels(TexturePixels source, TexturePixels destination, bool linear, AllocationScope scope, CancellationToken cancellationToken)
+    {
+        var rowLength = (long)source.Width * 4 * sizeof(float);
+        if (2 * rowLength > CheckedSizes.MaxBufferLength)
+            throw CheckedSizes.CreateOverflowException(scope.Limits);
+
+        using var rows = scope.Rent((int)(2 * rowLength), AllocationKind.Temporary, clear: false);
+        var top = unsafe(MemoryMarshal.Cast<byte, float>(rows.Span[..(int)rowLength]));
+        var bottom = unsafe(MemoryMarshal.Cast<byte, float>(rows.Span[(int)rowLength..]));
+        var weight = Vector256.Create((double)destination.Width * destination.Height);
+        var total = Vector256.Create((double)source.Width * source.Height);
+        for (var y = 0; y < destination.Height; y++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            LoadRow(source, 2 * y, linear, top);
+            LoadRow(source, (2 * y) + 1, linear, bottom);
+            switch (destination.Precision)
+            {
+                case TexturePrecision.Byte:
+                {
+                    var texels = destination.GetBytes(y);
+                    for (var i = 0; i < texels.Length; i += 4)
+                    {
+                        var average = Average(top.Slice(i * 2, 8), bottom.Slice(i * 2, 8), weight, total);
+                        texels[i + 3] = (byte)Quantize(average[3], 255);
+                        for (var c = 0; c < 3; c++)
+                        {
+                            texels[i + c] = (byte)(linear ? EncodeByte(average[c]) : Quantize(average[c], 255));
+                        }
+                    }
+
+                    break;
+                }
+
+                case TexturePrecision.UInt16:
+                {
+                    var texels = destination.GetWords(y);
+                    for (var i = 0; i < texels.Length; i += 4)
+                    {
+                        var average = Average(top.Slice(i * 2, 8), bottom.Slice(i * 2, 8), weight, total);
+                        texels[i + 3] = (ushort)Quantize(average[3], 65535);
+                        for (var c = 0; c < 3; c++)
+                        {
+                            texels[i + c] = (ushort)(linear ? EncodeWord(average[c]) : Quantize(average[c], 65535));
+                        }
+                    }
+
+                    break;
+                }
+
+                default:
+                {
+                    var texels = destination.GetFloats(y);
+                    for (var i = 0; i < texels.Length; i += 4)
+                    {
+                        var average = Average(top.Slice(i * 2, 8), bottom.Slice(i * 2, 8), weight, total);
+                        Vector128.Narrow(average.GetLower(), average.GetUpper()).CopyTo(texels[i..]);
+                    }
+
+                    break;
+                }
+            }
+        }
+    }
+
+    /// <summary>Averages two texels of a row and the two texels below, in double precision, the colors weighted by alpha.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector256<double> Average(ReadOnlySpan<float> top, ReadOnlySpan<float> bottom, Vector256<double> weight, Vector256<double> total)
+    {
+        var p0 = Widen(top);
+        var p1 = Widen(top[4..]);
+        var p2 = Widen(bottom);
+        var p3 = Widen(bottom[4..]);
+        var plain = Vector256<double>.Zero + (weight * p0) + (weight * p1) + (weight * p2) + (weight * p3);
+        if (top[3] == 1f && top[7] == 1f && bottom[3] == 1f && bottom[7] == 1f)
+        {
+            // Opaque texels: the weighted sums are the unweighted ones, and the sum of the alphas is the total
+            return plain / total;
+        }
+
+        var alpha = plain[3];
+        var averages = plain / total;
+        if (!(alpha > 0))
+            return averages;
+
+        var weighted = Vector256<double>.Zero
+            + (weight * Vector256.Create(p0[3]) * p0)
+            + (weight * Vector256.Create(p1[3]) * p1)
+            + (weight * Vector256.Create(p2[3]) * p2)
+            + (weight * Vector256.Create(p3[3]) * p3);
+        return (weighted / Vector256.Create(alpha)).WithElement(3, averages[3]);
+
+        static Vector256<double> Widen(ReadOnlySpan<float> texel)
+        {
+            var (lower, upper) = Vector128.Widen(Vector128.Create(texel[..4]));
+            return Vector256.Create(lower, upper);
+        }
+    }
+
+    /// <summary>Reads a row as four floats per texel: integer samples as fractions of their maximum, the colors in linear light when <paramref name="linear"/>.</summary>
+    private static void LoadRow(TexturePixels source, int y, bool linear, Span<float> samples)
+    {
+        switch (source.Precision)
+        {
+            case TexturePrecision.Byte:
+            {
+                var bytes = source.GetBytes(y)[..samples.Length];
+                var colors = linear ? ByteToLinear : ByteToFraction;
+                var fractions = ByteToFraction;
+                for (var i = 0; i + 3 < samples.Length; i += 4)
+                {
+                    samples[i] = colors[bytes[i]];
+                    samples[i + 1] = colors[bytes[i + 1]];
+                    samples[i + 2] = colors[bytes[i + 2]];
+                    samples[i + 3] = fractions[bytes[i + 3]];
+                }
+
+                break;
+            }
+
+            case TexturePrecision.UInt16:
+            {
+                var words = source.GetWords(y)[..samples.Length];
+                for (var i = 0; i < samples.Length; i++)
+                {
+                    var value = words[i] / 65535f;
+                    samples[i] = linear && (i & 3) != 3 ? LinearRgbLoader.ToLinear(value) : value;
+                }
+
+                break;
+            }
+
+            case TexturePrecision.Half:
+            {
+                var halves = source.GetWords(y)[..samples.Length];
+                for (var i = 0; i < samples.Length; i++)
+                {
+                    samples[i] = TexturePixels.ToSingle(halves[i]);
+                }
+
+                break;
+            }
+
+            default:
+                source.GetFloats(y).CopyTo(samples);
+                break;
+        }
+    }
+
     private static long Overlap(long start, long end, long otherStart, long otherEnd) => Math.Max(0, Math.Min(end, otherEnd) - Math.Max(start, otherStart));
 
     private static double ToLinear(TexturePixels source, int x, int y, int channel, float value) => source.Precision == TexturePrecision.Byte
@@ -147,11 +344,29 @@ internal static class TextureMipmaps
 
     private static int Quantize(double value, int max) => value >= 1 ? max : value <= 0 ? 0 : (int)((value * max) + 0.5);
 
-    /// <summary>Gets the 8-bit code whose linear value is nearest: the codes are increasing, so a binary search over the midpoints.</summary>
-    private static int EncodeByte(double value)
+    /// <summary>Gets the 8-bit code whose linear value is nearest: it is between those of the ends of the interval of the value.</summary>
+    internal static int EncodeByte(double value)
     {
-        var low = 0;
-        var high = 255;
+        if (!(value is >= 0 and < 1))
+            return SearchByte(value, 0, 255);
+
+        var interval = (int)(value * CodeIntervals);
+        return SearchByte(value, FirstByteCodes[interval], FirstByteCodes[interval + 1]);
+    }
+
+    /// <summary>Gets the 16-bit code whose linear value is nearest: it is between those of the ends of the interval of the value.</summary>
+    internal static int EncodeWord(double value)
+    {
+        if (!(value is >= 0 and < 1))
+            return SearchWord(value, 0, 65535);
+
+        var interval = (int)(value * CodeIntervals);
+        return SearchWord(value, WordCodes.First[interval], WordCodes.First[interval + 1]);
+    }
+
+    /// <summary>Gets the 8-bit code whose linear value is nearest: the codes are increasing, so a binary search over the midpoints.</summary>
+    internal static int SearchByte(double value, int low, int high)
+    {
         while (low < high)
         {
             var middle = (low + high) >> 1;
@@ -169,10 +384,8 @@ internal static class TextureMipmaps
     }
 
     /// <summary>Gets the 16-bit code whose linear value is nearest, by a binary search over the codes.</summary>
-    private static int EncodeWord(double value)
+    internal static int SearchWord(double value, int low, int high)
     {
-        var low = 0;
-        var high = 65535;
         while (low < high)
         {
             var middle = (low + high) >> 1;
@@ -190,14 +403,22 @@ internal static class TextureMipmaps
         return low;
     }
 
-    private static float[] CreateByteTable()
+    private static float[] CreateByteTable(bool linear)
     {
         var table = new float[256];
         for (var i = 0; i < table.Length; i++)
         {
-            table[i] = LinearRgbLoader.ToLinear(i / 255f);
+            var value = i / 255f;
+            table[i] = linear ? LinearRgbLoader.ToLinear(value) : value;
         }
 
         return table;
+    }
+
+    /// <summary>The table of the 16-bit codes, created when a surface of 16-bit sRGB samples needs it.</summary>
+    private static class WordCodes
+    {
+        /// <summary>The 16-bit code of the start of each interval of linear values, then the one of 1.</summary>
+        public static readonly ushort[] First = [.. Enumerable.Range(0, CodeIntervals + 1).Select(i => (ushort)SearchWord(i / (double)CodeIntervals, 0, 65535))];
     }
 }

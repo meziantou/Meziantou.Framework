@@ -1,20 +1,42 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.WasmEngine;
 
 internal sealed class ManagedTable : WasmTable
 {
+    private readonly ResourceAllotment _allotment;
     private object?[] _elements;
     private ulong _size;
 
-    public ManagedTable(ManagedStore store, TableInfo info, object? initialValue)
+    /// <summary>Creates a table.</summary>
+    /// <param name="store">The store.</param>
+    /// <param name="allotment">The part of the resources of the store that the table uses.</param>
+    /// <param name="info">The type of the table.</param>
+    /// <param name="initialValue">The value of the elements.</param>
+    /// <exception cref="WasmAllocationException">The table cannot be allocated.</exception>
+    public ManagedTable(ManagedStore store, ResourceAllotment allotment, TableInfo info, object? initialValue)
     {
         Store = store;
+        _allotment = allotment;
         Info = info;
         if (info.Minimum > (ulong)store.Options.MaxTableElements || info.Minimum > (ulong)Array.MaxLength)
             throw new WasmAllocationException("The table cannot have more than " + store.Options.MaxTableElements + " elements");
 
-        _elements = new object?[(int)info.Minimum];
+        if (!allotment.TryAddTable((long)info.Minimum))
+            throw new WasmAllocationException("The tables of the store cannot have more than " + store.Options.MaxTotalTableElements + " elements");
+
+        try
+        {
+            _elements = new object?[(int)info.Minimum];
+        }
+        catch (OutOfMemoryException ex)
+        {
+            allotment.RemoveTableElements((long)info.Minimum);
+            throw new WasmAllocationException("The table of " + info.Minimum + " elements cannot be allocated", ex);
+        }
+
         if (initialValue is not null)
         {
             Array.Fill(_elements, initialValue);
@@ -46,10 +68,23 @@ internal sealed class ManagedTable : WasmTable
         if (delta > maximum - Math.Min(size, maximum))
             return -1;
 
+        if (!_allotment.TryGrowTable((long)delta))
+            return -1;
+
         var newSize = size + delta;
         if (newSize > (ulong)_elements.Length)
         {
-            var elements = new object?[(int)Math.Max(newSize, Math.Min((ulong)_elements.Length * 2, maximum))];
+            object?[] elements;
+            try
+            {
+                elements = new object?[(int)Math.Max(newSize, Math.Min((ulong)_elements.Length * 2, maximum))];
+            }
+            catch (OutOfMemoryException)
+            {
+                _allotment.RemoveTableElements((long)delta);
+                return -1;
+            }
+
             Array.Copy(_elements, elements, (int)size);
             _elements = elements;
         }
@@ -141,6 +176,9 @@ internal sealed class ManagedTag(ManagedStore store, DefinedType type) : WasmTag
 
 internal sealed class ManagedException(ManagedTag tag, Slot[] payload) : WasmExceptionReference
 {
+    /// <summary>The size of an exception that has <paramref name="count"/> values: the object, and its array.</summary>
+    public static long GetSize(int count) => 32 + (count == 0 ? 0 : 24 + ((long)count * Unsafe.SizeOf<Slot>()));
+
     public ManagedTag ManagedTag { get; } = tag;
 
     public Slot[] Payload { get; } = payload;
@@ -158,13 +196,93 @@ internal sealed class ManagedException(ManagedTag tag, Slot[] payload) : WasmExc
     }
 }
 
-internal sealed class GcStruct(DefinedType type, Slot[] fields) : WasmGcObject
+/// <summary>
+/// The type of a struct or of an array, and its store: an object references both with one field. The type alone does not identify the
+/// store, as the instances of several stores share the types of their module. Each instance creates its own objects (see
+/// <see cref="ManagedInstance.GetObjectType"/>): compare their <see cref="DefinedType"/>.
+/// </summary>
+internal sealed class GcObjectType(ManagedStore store, DefinedType type)
 {
-    public DefinedType DefinedType { get; } = type;
+    public ManagedStore Store { get; } = store;
 
-    public Slot[] Fields { get; } = fields;
+    public DefinedType DefinedType { get; } = type;
+}
+
+/// <summary>
+/// A part of the fields of a struct: a number and a reference, which belong to different fields (see <see cref="GcStructLayout"/>).
+/// </summary>
+internal struct FieldSlot
+{
+    public long A;
+
+    public object? R;
+}
+
+/// <summary>
+/// A struct: its numbers and its references are in an array of <see cref="FieldSlot"/>, at the positions that the
+/// <see cref="GcStructLayout"/> of its type gives.
+/// </summary>
+internal sealed class GcStruct(GcObjectType type, FieldSlot[] fields) : WasmGcObject
+{
+    private readonly GcObjectType _type = type;
+
+    public ManagedStore Store => _type.Store;
+
+    public DefinedType DefinedType => _type.DefinedType;
+
+    public FieldSlot[] Fields { get; } = fields;
 
     public override bool IsArray => false;
+
+    /// <summary>The size of a struct whose fields are in <paramref name="slots"/> slots: the object, and the array.</summary>
+    public static long GetSize(int slots) => 32 + 24 + ((long)slots * Unsafe.SizeOf<FieldSlot>());
+
+    /// <summary>Reads a field (a packed field keeps the bits of the value that was written).</summary>
+    public Slot Get(int index)
+    {
+        var layout = DefinedType.StructLayout.Fields[index];
+        ref readonly var field = ref Fields[layout.Position];
+        return layout.Code switch
+        {
+            ValueCode.Ref => new Slot { R = field.R },
+            ValueCode.V128 => new Slot { A = field.A, B = Fields[layout.Position + 1].A },
+            _ => new Slot { A = field.A },
+        };
+    }
+
+    public void Set(int index, in Slot value) => Set(Fields, DefinedType.StructLayout.Fields[index], in value);
+
+    /// <summary>Creates the slots of a struct that has the given values.</summary>
+    public static FieldSlot[] CreateFields(GcStructLayout layout, ReadOnlySpan<Slot> values)
+    {
+        var slots = new FieldSlot[layout.SlotCount];
+        var fields = layout.Fields;
+        for (var i = 0; i < fields.Length; i++)
+        {
+            Set(slots, fields[i], in values[i]);
+        }
+
+        return slots;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void Set(FieldSlot[] slots, GcFieldLayout layout, in Slot value)
+    {
+        ref var field = ref slots[layout.Position];
+        switch (layout.Code)
+        {
+            case ValueCode.Ref:
+                field.R = value.R;
+                break;
+            case ValueCode.V128:
+                field.A = value.A;
+                slots[layout.Position + 1].A = value.B;
+                break;
+            default:
+                field.A = value.A;
+                break;
+        }
+    }
 }
 
 /// <summary>An array: the elements are stored in an array of their storage type.</summary>
@@ -173,11 +291,13 @@ internal sealed class GcArray : WasmGcObject
     // An array of bytes, shorts, integers (i32 and f32), longs (i64 and f64, and two for each v128), or references
     private readonly Array _elements;
 
-    public GcArray(DefinedType type, int length)
+    private readonly GcObjectType _type;
+
+    public GcArray(GcObjectType type, int length)
     {
-        DefinedType = type;
+        _type = type;
         Length = length;
-        Code = type.Element.Type.Code;
+        Code = type.DefinedType.Element.Type.Code;
         _elements = Code switch
         {
             ValueCode.I8 => new byte[length],
@@ -189,6 +309,13 @@ internal sealed class GcArray : WasmGcObject
         };
     }
 
+    /// <summary>The size of an array: the object, and the array of its elements.</summary>
+    public static long GetSize(DefinedType type, int length) => 40 + 24 + ((long)length * type.ElementSize);
+
+    public ManagedStore Store => _type.Store;
+
+    public DefinedType DefinedType => _type.DefinedType;
+
     public byte[] Bytes => (byte[])_elements;
 
     public short[] Shorts => (short[])_elements;
@@ -198,8 +325,6 @@ internal sealed class GcArray : WasmGcObject
     public long[] Longs => (long[])_elements;
 
     public object?[] References => (object?[])_elements;
-
-    public DefinedType DefinedType { get; }
 
     public ValueCode Code { get; }
 
@@ -262,18 +387,17 @@ internal sealed class GcArray : WasmGcObject
             case ValueCode.I64 or ValueCode.F64:
                 Longs.AsSpan(offset, count).Fill(value.A);
                 break;
-            case ValueCode.Ref:
-                References.AsSpan(offset, count).Fill(value.R);
+            case ValueCode.V128:
+                MemoryMarshal.Cast<long, Vector128<long>>(Longs.AsSpan(offset * 2, count * 2)).Fill(Vector128.Create(value.A, value.B));
                 break;
             default:
-                for (var i = 0; i < count; i++)
-                {
-                    Set(offset + i, value);
-                }
-
+                References.AsSpan(offset, count).Fill(value.R);
                 break;
         }
     }
+
+    /// <summary>Copies references into an array of references.</summary>
+    public void CopyFrom(ReadOnlySpan<object?> source, int destinationOffset) => source.CopyTo(References.AsSpan(destinationOffset));
 
     /// <summary>Copies elements of an array of the same storage type (the ranges may overlap).</summary>
     public void CopyFrom(GcArray source, int sourceOffset, int destinationOffset, int count)
@@ -305,6 +429,20 @@ internal sealed class GcArray : WasmGcObject
     public void InitializeFromBytes(int offset, ReadOnlySpan<byte> bytes, int count)
     {
         var size = DefinedType.Element.Type.StorageSize;
+        if (BitConverter.IsLittleEndian || size == 1)
+        {
+            // The elements are stored as in the segment
+            bytes[..(count * size)].CopyTo(Code switch
+            {
+                ValueCode.I8 => Bytes.AsSpan(offset),
+                ValueCode.I16 => MemoryMarshal.AsBytes(Shorts.AsSpan(offset)),
+                ValueCode.I32 or ValueCode.F32 => MemoryMarshal.AsBytes(Ints.AsSpan(offset)),
+                ValueCode.V128 => MemoryMarshal.AsBytes(Longs.AsSpan(offset * 2)),
+                _ => MemoryMarshal.AsBytes(Longs.AsSpan(offset)),
+            });
+            return;
+        }
+
         for (var i = 0; i < count; i++)
         {
             var chunk = bytes.Slice(i * size, size);
@@ -398,8 +536,20 @@ internal sealed class ManagedInstance : WasmInstance
 {
     private IReadOnlyList<(string Name, WasmExtern Value)>? _exports;
 
-    public ManagedInstance(ManagedModule module)
+#pragma warning disable IDE0052 // Remove unread private members: the field keeps the allotment alive as long as the instance
+    // The part of the resources of the store that the instance uses: it is given back when nothing references the instance
+    private readonly ResourceAllotment _allotment;
+#pragma warning restore IDE0052
+
+    private readonly ManagedStore _store;
+
+    // The types of the GC objects, by index of the type in the module: they are created with the first object of each type
+    private GcObjectType?[] _objectTypes = [];
+
+    public ManagedInstance(ManagedStore store, ManagedModule module, ResourceAllotment allotment)
     {
+        _store = store;
+        _allotment = allotment;
         Module = module;
         Types = module.Types;
         var info = module.Info;
@@ -409,7 +559,26 @@ internal sealed class ManagedInstance : WasmInstance
         Globals = new ManagedGlobal[info.Globals.Count];
         Tags = new ManagedTag[info.Tags.Count];
         Elements = new object?[info.Elements.Count][];
-        Data = new byte[info.Data.Count][];
+        Data = new ReadOnlyMemory<byte>[info.Data.Count];
+    }
+
+    /// <summary>The type of the structs or of the arrays that the instance creates with the type <paramref name="index"/> of its module.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public GcObjectType GetObjectType(int index)
+    {
+        var types = _objectTypes;
+        return (uint)index < (uint)types.Length && types[index] is { } type ? type : CreateObjectType(index);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private GcObjectType CreateObjectType(int index)
+    {
+        if (_objectTypes.Length == 0)
+        {
+            _objectTypes = new GcObjectType?[Types.Length];
+        }
+
+        return _objectTypes[index] = new GcObjectType(_store, Types[index]);
     }
 
     public ManagedModule Module { get; }
@@ -431,7 +600,7 @@ internal sealed class ManagedInstance : WasmInstance
     public object?[][] Elements { get; }
 
     /// <summary>The bytes of the data segments (empty once dropped).</summary>
-    public byte[][] Data { get; }
+    public ReadOnlyMemory<byte>[] Data { get; }
 
     /// <summary>The concrete type of an instruction, or null when its heap type is abstract (its index is -1).</summary>
     public DefinedType? GetHeapType(int index) => index < 0 ? null : Types[index];
@@ -482,6 +651,8 @@ internal sealed class ManagedModule : WasmModule
     public bool LoadedFromCodeCache { get; init; }
 
     public override bool IsLoadedFromCodeCache => LoadedFromCodeCache;
+
+    public override long EstimatedMemorySize => Info.EstimateSize();
 
     public override byte[] CreateCodeCache() => CodeCache.Serialize(Info, SourceBytes);
 

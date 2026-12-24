@@ -33,6 +33,9 @@ Assert.Contains("de-1996", HyphenationDictionary.SupportedLanguages);
 <!-- endref -->
 
 - A word shorter than 5 or longer than `HyphenationDictionary.MaxWordLength` UTF-16 code units has no break.
+- A break is never before a combining mark or a joiner (U+200C and U+200D).
+- The patterns of the German orthography of 1901 are not included, except the Swiss ones (`de-CH-1901`): `Get("de-1901")`
+  returns `null`, and `de-DE-1901` and `de-AT-1901` give the dictionary of the 1996 orthography.
 - `HyphenatesCapitalizedWords` is `false` for English: the words that start with an uppercase letter are usually proper
   nouns.
 - The patterns keep their licenses, listed in the `hyphenation/LICENSES.txt` file of the package.

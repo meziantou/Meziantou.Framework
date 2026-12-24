@@ -83,7 +83,7 @@ These extension methods of [SnapshotSettings](cref:Meziantou.Framework.SnapshotT
 | [ScrubUserName()](cref:Meziantou.Framework.SnapshotTesting.SnapshotSettingsScrubberExtensions.ScrubUserName) | Replaces the name of the current user with `TheUserName` |
 | [ScrubMachineName()](cref:Meziantou.Framework.SnapshotTesting.SnapshotSettingsScrubberExtensions.ScrubMachineName) | Replaces the name of the machine with `TheMachineName` |
 
-The line scrubbers split the text on `\r\n`, `\r` and `\n` only, and keep the line endings. A text that ends with a line break has no empty last line: `ScrubLinesWithReplace(line => "// " + line)` turns `"a\nb\n"` into `"// a\n// b\n"`. A leading UTF-8 byte order mark is removed before the scrubbers run, so a pattern anchored at the start of the first line matches.
+The line scrubbers split the text on `\r\n`, `\r` and `\n` only, and keep the line endings. A text that ends with a line break has no empty last line: `ScrubLinesWithReplace(line => "// " + line)` turns `"a\nb\n"` into `"// a\n// b\n"`. Removing the last line of a text that does not end with a line break keeps the line break of the line before it. A leading UTF-8 byte order mark is removed before the scrubbers run, so a pattern anchored at the start of the first line matches.
 
 [ScrubUserName](cref:Meziantou.Framework.SnapshotTesting.SnapshotSettingsScrubberExtensions.ScrubUserName) and [ScrubMachineName](cref:Meziantou.Framework.SnapshotTesting.SnapshotSettingsScrubberExtensions.ScrubMachineName) only replace whole words, ignoring case: with the user `runner`, `/home/runner/work` is scrubbed but `xunit.runner.visualstudio` is not.
 
@@ -129,3 +129,5 @@ line␉2
 - The other space characters have no control picture and are written as their code point, such as `<U+00A0>` for a no-break space. So are the zero-width characters U+200B, U+200C, U+2060 and U+FEFF, and U+200D (zero-width joiner), except when it joins emoji into a single one.
 - The control pictures of a line ending are followed by a real line break, written with `NewLine`, so each value keeps its lines.
 - Every value and property name is converted, including single-line ones.
+
+Whether or not the option is set, an unpaired surrogate, which UTF-8 cannot store, is written as its escape sequence (`\ud800`), so that two strings that only differ by it do not have the same snapshot.

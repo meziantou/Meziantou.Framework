@@ -1,5 +1,6 @@
 using System.Collections;
 using Meziantou.Framework.Imaging.Internals;
+using Meziantou.Framework.Imaging.Metadata;
 
 namespace Meziantou.Framework.Imaging;
 
@@ -148,7 +149,8 @@ public sealed class AuxiliaryImageCollection : IReadOnlyList<AuxiliaryImage>
     /// <exception cref="InvalidImageContentException">An image or the parameters of the gain map are malformed.</exception>
     /// <exception cref="UnsupportedImageFeatureException">
     /// The parameters of the gain map are not known (a gain map of Apple without ISO 21496-1 metadata, a newer version of
-    /// the metadata), or an image uses a feature that is not supported.
+    /// the metadata), the gain map applies in the color space of the alternate rendition and the file has neither a CICP
+    /// description nor an ICC profile of known primaries for it, or an image uses a feature that is not supported.
     /// </exception>
     /// <exception cref="ImageResourceLimitException">An image exceeds a resource limit.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
@@ -169,7 +171,7 @@ public sealed class AuxiliaryImageCollection : IReadOnlyList<AuxiliaryImage>
         options = GetOptions(options);
         using var baseImage = ImageIO.Load(_data, options, pixelFormat: null, cancellationToken);
         using var map = DecodeEntry(gainMap, options, pixelFormat: null, cancellationToken);
-        return GainMapRenderer.Render(baseImage, map, metadata, metadata.GetWeight(hdrHeadroom), gainMap.AlternatePrimaries, cancellationToken);
+        return GainMapRenderer.Render(baseImage, map, metadata, metadata.GetWeight(hdrHeadroom), metadata.UseBaseColorSpace ? null : GetAlternatePrimaries(gainMap), cancellationToken);
     }
 
     /// <summary>Returns an enumerator over the images.</summary>
@@ -193,6 +195,30 @@ public sealed class AuxiliaryImageCollection : IReadOnlyList<AuxiliaryImage>
         var request = ImageDecodeRequest.Create(options, pixelFormat) with { HeifItemId = image.HeifItemId, OpenExrLevel = image.Level is { } level ? (level.X, level.Y) : null, DngDirectoryIndex = image.DngDirectoryIndex };
         using var parser = codec.CreateDecodeParser(request, context);
         return ImageInputPump.Run(_data, parser, context);
+    }
+
+    // The color space of the alternate rendition: the CICP description or the ICC profile of the tone map item of a HEIF
+    // file, or the ICC profile of the gain map image of a JPEG file
+    private byte? GetAlternatePrimaries(AuxiliaryImage gainMap)
+    {
+        if (gainMap.AlternatePrimaries is { } primaries)
+            return primaries;
+
+        byte[] profile;
+        if (gainMap.JpegRange is var (imageOffset, imageLength))
+        {
+            profile = JpegAuxiliaryScanner.ReadIccProfile(_data.AsSpan(imageOffset, imageLength));
+        }
+        else if (gainMap.AlternateIccProfileRange is var (offset, length))
+        {
+            profile = _data.AsSpan(offset, length).ToArray();
+        }
+        else
+        {
+            return null;
+        }
+
+        return MetadataValidation.TryValidateIccProfile(profile, out _) ? GainMapRenderer.TryGetPrimaries(new IccProfile(MetadataBlob.FromOwnedArray(profile))) : null;
     }
 
     private static ImageCodecContext CreateContext(ImageConfiguration configuration) => new(configuration, "AuxiliaryImages", CancellationToken.None);

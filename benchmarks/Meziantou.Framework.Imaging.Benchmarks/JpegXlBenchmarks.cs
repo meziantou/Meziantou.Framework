@@ -177,7 +177,7 @@ public class JpegXlBenchmarks : IDisposable
 
     [Benchmark]
     [Workload("JPEG XL noise synthesis on 1024x768 XYB float samples (strength 0.5 at every intensity)")]
-    public void SynthesizeNoise() => JpegXlNoise.Apply(_noiseFrame, [0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f], 256, 1, 0, 0, 1, _stageScope, CancellationToken.None);
+    public void SynthesizeNoise() => JpegXlNoise.Apply(_noiseFrame, [0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f], 256, 1, 0, 0, 1, maxDegreeOfParallelism: 1, _stageScope, CancellationToken.None);
 
     [Benchmark]
     [Workload("1024x768 Rgb24 -> lossless JPEG XL, effort 0", ReturnsOutputBytes = true)]

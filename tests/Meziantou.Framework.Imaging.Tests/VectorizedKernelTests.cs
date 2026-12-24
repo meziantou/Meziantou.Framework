@@ -1129,6 +1129,89 @@ public sealed class VectorizedKernelTests
 
     [Fact]
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void TiffPlaneInterleavingMatchesTheScalarReference()
+    {
+        var random = new Random(6924);
+        foreach (var samplesPerPixel in new[] { 1, 2, 3, 4, 5 })
+        {
+            foreach (var bytesPerSample in new[] { 1, 2, 3, 4 })
+            {
+                foreach (var pixels in new[] { 0, 1, 3, 4, 7, 8, 15, 16, 17, 31, 32, 33, 100 })
+                {
+                    // The bytes after the row must not change
+                    var expected = new byte[(pixels * samplesPerPixel * bytesPerSample) + 7];
+                    random.NextBytes(expected);
+                    var actual = expected.ToArray();
+                    var length = expected.Length - 7;
+                    for (var plane = 0; plane < samplesPerPixel; plane++)
+                    {
+                        var samples = new byte[pixels * bytesPerSample];
+                        random.NextBytes(samples);
+                        TiffPlaneInterleaver.InterleaveScalar(samples, expected.AsSpan(0, length), plane, samplesPerPixel, bytesPerSample);
+                        TiffPlaneInterleaver.Interleave(samples, actual.AsSpan(0, length), plane, samplesPerPixel, bytesPerSample);
+                        Assert.Equal(expected, actual);
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void TiffYCbCrConversionMatchesTheScalarReferenceExhaustively()
+    {
+        // Every color once: a block of 256 rows of 256 pixels for each Cb value, one data unit per pixel
+        var converter = TiffYCbCrConverter.Create(coefficients: null, reference: null, 1, 1)!;
+        var units = new byte[256 * 256 * 3];
+        var expected = new byte[units.Length];
+        var actual = new byte[units.Length];
+        for (var blue = 0; blue < 256; blue++)
+        {
+            for (var i = 0; i < 256 * 256; i++)
+            {
+                units[i * 3] = (byte)i;
+                units[(i * 3) + 1] = (byte)blue;
+                units[(i * 3) + 2] = (byte)(i >> 8);
+            }
+
+            converter.ConvertScalar(units, expected, 256, 256);
+            converter.Convert(units, actual, 256, 256);
+            Assert.True(expected.AsSpan().SequenceEqual(actual), $"Cb {blue}");
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void TiffYCbCrConversionMatchesTheScalarReferenceForEverySubsampling()
+    {
+        var random = new Random(6923);
+        foreach (var horizontal in new[] { 1, 2, 4 })
+        {
+            foreach (var vertical in new[] { 1, 2, 4 })
+            {
+                foreach (var width in new[] { 1, 15, 16, 17, 31, 32, 47, 63, 64, 65, 130, 511, 512, 513, 1027 })
+                {
+                    foreach (var rowCount in new[] { 1, 3, 8 })
+                    {
+                        // The defaults, then other coefficients, which only the scalar code converts
+                        foreach (var coefficients in new[] { null, new double[] { 0.2126, 0.7152, 0.0722 } })
+                        {
+                            var converter = TiffYCbCrConverter.Create(coefficients, reference: null, horizontal, vertical)!;
+                            var units = new byte[converter.GetStoredLength(width, rowCount)];
+                            random.NextBytes(units);
+                            var expected = new byte[width * rowCount * 3];
+                            var actual = new byte[width * rowCount * 3];
+                            converter.ConvertScalar(units, expected, width, rowCount);
+                            converter.Convert(units, actual, width, rowCount);
+                            Assert.Equal(expected, actual);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
     public void TiffSixteenBitDifferencingMatchesTheScalarReference()
     {
         var random = new Random(41);
@@ -1496,6 +1579,62 @@ public sealed class VectorizedKernelTests
             }
         }
 
+        // The FLOAT samples, at an odd address, and the pixels written back as FLOAT samples; the bits are compared, those of
+        // the values that are not numbers included
+        for (var count = 0; count <= 40; count++)
+        {
+            for (var round = 0; round < 12; round++)
+            {
+                var red = CreateSingles(random, count, round);
+                var green = CreateSingles(random, count, round + 1);
+                var blue = CreateSingles(random, count, round / 2);
+                var alpha = CreateSingles(random, count, (round % 4) + 2);
+                foreach (var hasAlpha in new[] { true, false })
+                {
+                    var expected = Enumerable.Repeat(-7f, (count * 4) + 3).ToArray();
+                    var actual = (float[])expected.Clone();
+                    ExrLineKernels.WriteSinglePixelsScalar(red.AsSpan(1), green.AsSpan(1), blue.AsSpan(1), hasAlpha ? alpha.AsSpan(1) : [], expected);
+                    ExrLineKernels.WriteSinglePixels(red.AsSpan(1), green.AsSpan(1), blue.AsSpan(1), hasAlpha ? alpha.AsSpan(1) : [], actual);
+                    Assert.Equal(expected.Select(BitConverter.SingleToInt32Bits), actual.Select(BitConverter.SingleToInt32Bits));
+
+                    var pixels = new float[count * 4];
+                    for (var i = 0; i < pixels.Length; i++)
+                    {
+                        pixels[i] = BitConverter.ToSingle((i & 3) switch { 0 => red, 1 => green, 2 => blue, _ => alpha }, 1 + (4 * (i / 4)));
+                    }
+
+                    foreach (var components in new int[][] { [3, 2, 1, 0], [2, 1, 0], [3, 0], [0] })
+                    {
+                        var expectedLine = Enumerable.Repeat(-7f, (count * components.Length) + 3).ToArray();
+                        var actualLine = (float[])expectedLine.Clone();
+                        ExrLineKernels.WriteSingleSamplesScalar(pixels, expectedLine, components, hasAlpha, 0, count);
+                        ExrLineKernels.WriteSingleSamples(pixels, actualLine, components, hasAlpha);
+                        Assert.Equal(expectedLine.Select(BitConverter.SingleToInt32Bits), actualLine.Select(BitConverter.SingleToInt32Bits));
+                    }
+                }
+            }
+        }
+
+        static byte[] CreateSingles(Random random, int count, int kind)
+        {
+            var bytes = new byte[(count * 4) + 1];
+            for (var i = 0; i < count; i++)
+            {
+                uint bits = (kind % 6) switch
+                {
+                    0 => (uint)random.NextInt64(1L << 32),
+                    1 => (uint)random.Next(1 << 23) | ((uint)random.Next(2) << 31),
+                    2 => 0x3F80_0000,
+                    3 => random.Next(6) switch { 0 => 0x7F80_0000, 1 => 0xFFC1_2345, 2 => 0x7F81_2345, 3 => 0x8000_0000, 4 => 0u, _ => BitConverter.SingleToUInt32Bits((float)random.NextDouble()) },
+                    4 => BitConverter.SingleToUInt32Bits((float)random.NextDouble()),
+                    _ => random.Next(3) switch { 0 => 0x3F80_0000, 1 => (uint)random.Next(2) << 31, _ => (uint)random.NextInt64(1L << 32) },
+                };
+                BitConverter.TryWriteBytes(bytes.AsSpan(1 + (4 * i)), bits);
+            }
+
+            return bytes;
+        }
+
         static ushort[] CreateHalves(Random random, int count, int kind)
         {
             var halves = new ushort[count];
@@ -1555,6 +1694,39 @@ public sealed class VectorizedKernelTests
     }
 
     [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void RadianceRowChecksMatchTheScalarReference()
+    {
+        var random = new Random(4131);
+        float[] colors = [0f, -0f, float.Epsilon, -float.Epsilon, MathF.BitDecrement(MathF.ScaleB(1f, 127)), MathF.ScaleB(1f, 127), float.PositiveInfinity, float.NegativeInfinity, float.NaN, 65504f];
+        float[] alphas = [1f, MathF.BitIncrement(1f), MathF.BitDecrement(1f), 0f, -1f, float.NaN, float.PositiveInfinity];
+        ushort[] halfColors = [0, 1, 0x3C00, 0x7BFF, 0x7C00, 0x7E00, 0x8000, 0x8001, 0xFC00, 0xFFFF];
+        ushort[] halfAlphas = [0x3C00, 0x3BFF, 0x3C01, 0, 0xBC00, 0x7C00, 0x7E00];
+        for (var count = 0; count <= 9; count++)
+        {
+            for (var round = 0; round < 200; round++)
+            {
+                // Valid pixels but for one sample, at any position
+                var floats = Enumerable.Range(0, count * 4).Select(i => (i & 3) == 3 ? 1f : (float)random.NextDouble() * 100).ToArray();
+                var halves = floats.Select(value => BitConverter.HalfToUInt16Bits((Half)value)).ToArray();
+                Assert.True(RadianceFormat.AreOpaqueAndStorable(floats));
+                Assert.True(RadianceFormat.AreOpaqueAndStorable(halves));
+                if (count == 0)
+                    continue;
+
+                var position = random.Next(floats.Length);
+                floats[position] = (position & 3) == 3 ? alphas[random.Next(alphas.Length)] : colors[random.Next(colors.Length)];
+                Assert.Equal(RadianceFormat.AreOpaqueAndStorableScalar(floats), RadianceFormat.AreOpaqueAndStorable(floats));
+
+                // The check of the halves only refuses more than the one of the floats for a negative zero
+                halves[position] = (position & 3) == 3 ? halfAlphas[random.Next(halfAlphas.Length)] : halfColors[random.Next(halfColors.Length)];
+                var expected = halves[position] != 0x8000 && RadianceFormat.AreOpaqueAndStorableScalar(halves.Select(value => (float)BitConverter.UInt16BitsToHalf(value)).ToArray());
+                Assert.Equal(expected, RadianceFormat.AreOpaqueAndStorable(halves));
+            }
+        }
+    }
+
+    [Fact]
     public void FloatingPointConversionsMatchTheScalarReference()
     {
         CheckFloatConversion<RgbaFloat, Rgba32>();
@@ -1562,6 +1734,7 @@ public sealed class VectorizedKernelTests
         CheckFloatConversion<RgbaFloat, Rgb24>();
         CheckFloatConversion<RgbaFloat, Gray8>();
         CheckFloatConversion<RgbaFloat, RgbaHalf>();
+        CheckFloatConversion<RgbaHalf, RgbaFloat>();
         CheckFloatConversion<RgbaHalf, Rgba32>();
         CheckFloatConversion<RgbaHalf, Rgba64>();
         CheckFloatConversion<RgbaHalf, Rgb48>();
@@ -1691,6 +1864,19 @@ public sealed class VectorizedKernelTests
                     }
                 }
 
+                // The same kinds of samples as halves, with random bits (values that are not numbers included) in some rounds
+                var halves = pixels.Select(value => BitConverter.HalfToUInt16Bits((Half)value)).ToArray();
+                if (round % 4 >= 2)
+                {
+                    for (var i = 0; i < halves.Length; i++)
+                    {
+                        if (random.Next(4) == 0)
+                        {
+                            halves[i] = (ushort)random.Next(round % 4 == 2 ? 0x7C00 : 0x10000);
+                        }
+                    }
+                }
+
                 foreach (var components in layouts)
                 {
                     foreach (var hasAlpha in new[] { true, false })
@@ -1699,6 +1885,17 @@ public sealed class VectorizedKernelTests
                         var actual = (ushort[])expected.Clone();
                         ExrLineKernels.WriteHalfSamplesScalar(pixels, expected, components, hasAlpha, 0, width);
                         ExrLineKernels.WriteHalfSamples(pixels, actual, components, hasAlpha);
+                        Assert.Equal(expected, actual);
+
+                        // Half pixels: the bits of the pixels converted to floats first
+                        expected.AsSpan().Fill(0xA5A5);
+                        actual.AsSpan().Fill(0xA5A5);
+                        var singles = halves.Select(value => (float)BitConverter.UInt16BitsToHalf(value)).ToArray();
+                        ExrLineKernels.WriteHalfSamplesScalar(singles, expected, components, hasAlpha, 0, width);
+                        ExrLineKernels.WriteHalfSamples(halves, actual, components, hasAlpha);
+                        Assert.Equal(expected, actual);
+                        actual.AsSpan().Fill(0xA5A5);
+                        ExrLineKernels.WriteHalfSamplesScalar(halves, actual, components, hasAlpha, 0, width);
                         Assert.Equal(expected, actual);
                     }
                 }
@@ -3493,8 +3690,14 @@ public sealed class VectorizedKernelTests
 
             var expected = new float[plane.Length];
             var actual = new float[plane.Length];
-            JpegXlNoise.HighPassScalar(plane, expected, width, height, TestContext.Current.CancellationToken);
-            JpegXlNoise.HighPass(plane, actual, width, height, TestContext.Current.CancellationToken);
+            for (var y = 0; y < height; y++)
+            {
+                // The rows that the filter reads, or more
+                var firstRow = random.Next(0, Math.Max(0, y - 2) + 1);
+                JpegXlNoise.HighPassRowScalar(plane, 0, expected.AsSpan(y * width, width), width, height, y);
+                JpegXlNoise.HighPassRow(plane.AsSpan(firstRow * width), firstRow, actual.AsSpan(y * width, width), width, height, y);
+            }
+
             Assert.Equal(Array.ConvertAll(expected, BitConverter.SingleToInt32Bits), Array.ConvertAll(actual, BitConverter.SingleToInt32Bits));
         }
     }

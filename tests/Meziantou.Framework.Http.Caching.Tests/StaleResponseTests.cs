@@ -6,6 +6,82 @@ namespace Meziantou.Framework.Http.Caching.Tests;
 
 public class StaleResponseTests
 {
+    [Theory]
+    [InlineData(null, null, "\"v1\"")]
+    [InlineData(null, null, null)]
+    [InlineData("Cache-Control", "no-cache", null)]
+    [InlineData("Cache-Control", "no-store", "\"v1\"")]
+    [InlineData("Content-Type", "text/event-stream", null)]
+    [InlineData("Vary", "Cookie", "\"v1\"")]
+    public async Task WhenARefreshGivesAResponseThatIsNotStoredThenTheOlderOneIsNotServedAnyMore(string? headerName, string? headerValue, string? etag)
+    {
+        using var origin = new CallbackHandler((_, count) =>
+        {
+            var content = "v" + count.ToString(CultureInfo.InvariantCulture);
+            if (count > 1)
+                return headerName is null ? CallbackHandler.CreateResponse(HttpStatusCode.OK, content) : CallbackHandler.CreateResponse(HttpStatusCode.OK, content, (headerName, headerValue!));
+
+            return etag is null
+                ? CallbackHandler.CreateResponse(HttpStatusCode.OK, content, ("Cache-Control", "max-age=3600"))
+                : CallbackHandler.CreateResponse(HttpStatusCode.OK, content, ("Cache-Control", "max-age=3600"), ("ETag", etag));
+        });
+        using var handler = new HttpCachingDelegateHandler(origin, new InMemoryHttpCacheStore());
+        using var client = new HttpClient(handler);
+
+        Assert.Equal("v1", await client.GetStringAsync("http://example.com/resource", CancellationToken.None));
+        Assert.Equal("v1", await client.GetStringAsync("http://example.com/resource", CancellationToken.None));
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, "http://example.com/resource");
+        request.Headers.TryAddWithoutValidation("Cache-Control", "no-cache");
+        using var refreshed = await client.SendAsync(request, CancellationToken.None);
+        Assert.Equal("v2", await refreshed.Content.ReadAsStringAsync(CancellationToken.None));
+
+        Assert.Equal("v3", await client.GetStringAsync("http://example.com/resource", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task WhenARefreshGivesAResponseWithNoVarySearchThenTheOlderOneIsNotServedAnyMore()
+    {
+        using var origin = new CallbackHandler((_, count) => count is 1
+            ? CallbackHandler.CreateResponse(HttpStatusCode.OK, "v1", ("Cache-Control", "max-age=3600"))
+            : CallbackHandler.CreateResponse(HttpStatusCode.OK, "v2", ("Cache-Control", "max-age=3600"), ("No-Vary-Search", "params")));
+        using var handler = new HttpCachingDelegateHandler(origin, new InMemoryHttpCacheStore());
+        using var client = new HttpClient(handler);
+
+        Assert.Equal("v1", await client.GetStringAsync("http://example.com/resource?a=1", CancellationToken.None));
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, "http://example.com/resource?a=1");
+        request.Headers.TryAddWithoutValidation("Cache-Control", "no-cache");
+        using var refreshed = await client.SendAsync(request, CancellationToken.None);
+        Assert.Equal("v2", await refreshed.Content.ReadAsStringAsync(CancellationToken.None));
+
+        Assert.Equal("v2", await client.GetStringAsync("http://example.com/resource?a=1", CancellationToken.None));
+        Assert.Equal(2, origin.RequestCount);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.PartialContent)]
+    public async Task WhenARefreshDoesNotGiveTheResourceThenTheStoredResponseIsKept(HttpStatusCode statusCode)
+    {
+        using var origin = new CallbackHandler((_, count) => count is 1
+            ? CallbackHandler.CreateResponse(HttpStatusCode.OK, "v1", ("Cache-Control", "max-age=3600"))
+            : CallbackHandler.CreateResponse(statusCode, "other"));
+        using var handler = new HttpCachingDelegateHandler(origin, new InMemoryHttpCacheStore());
+        using var client = new HttpClient(handler);
+
+        Assert.Equal("v1", await client.GetStringAsync("http://example.com/resource", CancellationToken.None));
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, "http://example.com/resource");
+        request.Headers.TryAddWithoutValidation("Cache-Control", "no-cache");
+        using var refreshed = await client.SendAsync(request, CancellationToken.None);
+        Assert.Equal(statusCode, refreshed.StatusCode);
+
+        Assert.Equal("v1", await client.GetStringAsync("http://example.com/resource", CancellationToken.None));
+        Assert.Equal(2, origin.RequestCount);
+    }
+
     [Fact]
     public async Task Documentation_StaleIfError()
     {
@@ -125,7 +201,7 @@ public class StaleResponseTests
         await context.SnapshotResponse(request, """
             StatusCode: 200 (OK)
             Headers:
-              Age: 10
+              Age: 0
               Cache-Control: max-age=1
               ETag: "v1"
             Content:
@@ -205,7 +281,7 @@ public class StaleResponseTests
         await context.SnapshotResponse(request, """
             StatusCode: 200 (OK)
             Headers:
-              Age: 10
+              Age: 0
               Cache-Control: must-revalidate, max-age=1
               ETag: "v1"
             Content:

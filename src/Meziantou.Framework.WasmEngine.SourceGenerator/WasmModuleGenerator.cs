@@ -89,8 +89,8 @@ public sealed class WasmModuleGenerator : IIncrementalGenerator
         var embed = !string.Equals(GetOption(options, "build_metadata.AdditionalFiles.WasmEmbed"), "false", StringComparison.OrdinalIgnoreCase);
 
         string? text = null;
-        byte[]? bytes = null;
-        WasmModuleDescription description;
+        byte[] bytes;
+        WasmModuleDescription? description;
         try
         {
             if (isText)
@@ -99,7 +99,7 @@ public sealed class WasmModuleGenerator : IIncrementalGenerator
                 if (text is null)
                     return ModuleOutput.Failed(path, DiagnosticInfo.Create(WasmDiagnostics.CannotReadModule, Location.None, path, "the file is not available"));
 
-                description = WatDescriptionReader.Read(text);
+                description = WasmTextDescriptionReader.Read(text, out bytes, cancellationToken);
             }
             else
             {
@@ -107,7 +107,7 @@ public sealed class WasmModuleGenerator : IIncrementalGenerator
 #pragma warning disable RS1035 // The bytes of the module are not available from the compilation
                 bytes = File.ReadAllBytes(path);
 #pragma warning restore RS1035
-                description = WasmBinaryDescriptionReader.Read(bytes);
+                description = WasmBinaryDescriptionReader.IsComponent(bytes) ? null : WasmBinaryDescriptionReader.Read(bytes);
             }
         }
         catch (WasmDescriptionException ex)
@@ -119,8 +119,11 @@ public sealed class WasmModuleGenerator : IIncrementalGenerator
             return ModuleOutput.Failed(path, DiagnosticInfo.Create(WasmDiagnostics.CannotReadModule, Location.None, path, ex.Message));
         }
 
+        if (description is null)
+            return ModuleOutput.Failed(path, DiagnosticInfo.Create(WasmDiagnostics.ComponentIsNotSupported, new LocationInfo(path, default, default), path));
+
         cancellationToken.ThrowIfCancellationRequested();
-        var source = Emit(description, Path.GetFileName(path), namespaceName, className, visibility, embed ? text : null, embed ? bytes : null);
+        var source = Emit(description, Path.GetFileName(path), namespaceName, className, visibility, embed ? bytes : null);
         var fullClassName = namespaceName is null ? className : namespaceName + "." + className;
         return new ModuleOutput(path, fullClassName, fullClassName + "." + StableHash.Compute(fullClassName) + ".WasmModule.g.cs", source, ImmutableEquatableArray<DiagnosticInfo>.Empty);
     }
@@ -138,7 +141,7 @@ public sealed class WasmModuleGenerator : IIncrementalGenerator
         return new LocationInfo(path, span, sourceText.Lines.GetLinePositionSpan(span));
     }
 
-    private static string Emit(WasmModuleDescription description, string fileName, string? namespaceName, string className, string visibility, string? text, byte[]? bytes)
+    private static string Emit(WasmModuleDescription description, string fileName, string? namespaceName, string className, string visibility, byte[]? bytes)
     {
         const string Ns = WasmCode.Namespace;
         var writer = new CodeWriter();
@@ -206,8 +209,9 @@ public sealed class WasmModuleGenerator : IIncrementalGenerator
         writer.WriteLine("/// <summary>Gets the instance of the module.</summary>");
         writer.WriteLine("public " + Ns + "WasmInstance Instance { get; }");
 
-        if (text is not null || bytes is not null)
+        if (bytes is not null)
         {
+            var length = bytes.Length.ToString(CultureInfo.InvariantCulture);
             writer.WriteLine();
             writer.WriteLine("/// <summary>Compiles the module <c>" + fileText + "</c>.</summary>");
             writer.WriteLine("/// <param name=\"runtime\">The runtime that compiles the module.</param>");
@@ -215,14 +219,18 @@ public sealed class WasmModuleGenerator : IIncrementalGenerator
             writer.WriteLine("public static " + Ns + "WasmModule Compile(" + Ns + "WasmRuntime runtime)");
             writer.OpenBlock();
             writer.WriteLine("global::System.ArgumentNullException.ThrowIfNull(runtime);");
-            writer.WriteLine(text is not null ? "return runtime.Compile(" + Ns + "WasmRuntime.WatToWasm(" + WasmCode.Literal(text) + "));" : "return runtime.Compile(__ModuleBytes);");
+            writer.WriteLine("var bytes = new byte[" + length + "];");
+            writer.WriteLine("if (global::System.Buffers.Text.Base64.DecodeFromUtf8(__EncodedModule, bytes, out _, out var length) != global::System.Buffers.OperationStatus.Done || length != " + length + ")");
+            writer.WriteLine("    throw new global::System.InvalidOperationException(\"The embedded module is not valid\");");
+            writer.WriteLine();
+            writer.WriteLine("return runtime.Compile(bytes);");
             writer.CloseBlock();
 
-            if (bytes is not null)
-            {
-                writer.WriteLine();
-                writer.WriteLine("private static global::System.ReadOnlySpan<byte> __ModuleBytes => " + FormatBytes(bytes) + ";");
-            }
+            // The compiler reads a literal in a time and a memory proportional to its length. The expression of an array has a
+            // syntax node and a bound node per byte: gigabytes for a module of some megabytes.
+            writer.WriteLine();
+            writer.WriteLine("// The bytes of the module, in base64");
+            writer.WriteLine("private static global::System.ReadOnlySpan<byte> __EncodedModule => \"" + Convert.ToBase64String(bytes) + "\"u8;");
         }
 
         writer.WriteLine();
@@ -296,13 +304,13 @@ public sealed class WasmModuleGenerator : IIncrementalGenerator
 
     private static void WriteFunction(CodeWriter writer, MemberModel member, WasmFunctionSignature function)
     {
-        var parameterNames = new HashSet<string>(StringComparer.Ordinal);
+        var parameterNames = new UniqueNames();
         var parameters = new List<(string Name, ValueMarshalling Marshalling)>();
         for (var i = 0; i < function.Parameters.Count; i++)
         {
             var fallback = "arg" + i.ToString(CultureInfo.InvariantCulture);
             var name = function.ParameterNames[i] is { } parameterName ? CSharpNaming.ToCamelCase(parameterName, fallback) : fallback;
-            parameters.Add((CSharpNaming.MakeUnique(name, parameterNames), WasmCode.GetMarshalling(function.Parameters[i])));
+            parameters.Add((CSharpNaming.Escape(parameterNames.Add(name)), WasmCode.GetMarshalling(function.Parameters[i])));
         }
 
         var resultTypes = function.Results.Select(result => WasmCode.GetClrType(WasmCode.GetMarshalling(result), result.Nullable)).ToList();
@@ -357,15 +365,20 @@ public sealed class WasmModuleGenerator : IIncrementalGenerator
 
     private static List<MemberModel> CreateMembers(WasmModuleDescription description, string className)
     {
-        var names = new HashSet<string>(StringComparer.Ordinal) { className };
-        names.UnionWith(ReservedNames);
+        var names = new UniqueNames();
+        names.Reserve(className);
+        foreach (var name in ReservedNames)
+        {
+            names.Reserve(name);
+        }
+
         var members = new List<MemberModel>();
         var functionIndex = 0;
         foreach (var export in description.Exports)
         {
-            var name = CSharpNaming.MakeUnique(CSharpNaming.ToPascalCase(export.Name, "Export"), names);
+            var memberName = names.Add(CSharpNaming.ToPascalCase(export.Name, "Export"));
             var fieldName = export.Kind == WasmExportKind.Function ? "__function" + (functionIndex++).ToString(CultureInfo.InvariantCulture) : "";
-            members.Add(new MemberModel(export, name, fieldName));
+            members.Add(new MemberModel(export, memberName, fieldName));
         }
 
         return members;
@@ -381,23 +394,6 @@ public sealed class WasmModuleGenerator : IIncrementalGenerator
     };
 
     private static string GetKindName(WasmExportKind kind) => kind.ToString().ToLowerInvariant();
-
-    private static string FormatBytes(byte[] bytes)
-    {
-        var builder = new StringBuilder(bytes.Length * 6 + 2);
-        builder.Append('[');
-        for (var i = 0; i < bytes.Length; i++)
-        {
-            if (i > 0)
-            {
-                builder.Append(", ");
-            }
-
-            builder.Append("0x").Append(bytes[i].ToString("X2", CultureInfo.InvariantCulture));
-        }
-
-        return builder.Append(']').ToString();
-    }
 
     private sealed class MemberModel(WasmExportDescription export, string name, string fieldName)
     {

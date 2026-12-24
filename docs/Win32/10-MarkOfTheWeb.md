@@ -59,6 +59,12 @@ Assert.Null(MarkOfTheWeb.GetFileZoneIdentifier(path));
 
 Use [GetFileZone](cref:Meziantou.Framework.Win32.MarkOfTheWeb.GetFileZone) or [IsUntrusted](cref:Meziantou.Framework.Win32.MarkOfTheWeb.IsUntrusted) to decide whether to trust a file. They ask Windows for the zone of the file, which takes the security settings of the machine into account. [GetFileZoneIdentifier](cref:Meziantou.Framework.Win32.MarkOfTheWeb.GetFileZoneIdentifier) and [GetFileZoneContent](cref:Meziantou.Framework.Win32.MarkOfTheWeb.GetFileZoneContent) report what the stream records, which is not always the zone Windows applies.
 
+- A symbolic link is evaluated as the file it points to, and a path that goes through a link to a directory as the path of the file in this directory: a file of a network share has the zone of the share. When the target of a link cannot be found, [GetFileZone](cref:Meziantou.Framework.Win32.MarkOfTheWeb.GetFileZone) returns [UrlZone.Invalid](cref:Meziantou.Framework.Win32.UrlZone.Invalid) and [IsUntrusted](cref:Meziantou.Framework.Win32.MarkOfTheWeb.IsUntrusted) returns `true`.
+- The zone is evaluated on each call, so a mark that is added, changed or removed is taken into account the next time.
+- Paths with the `\\?\` prefix are supported. A path that only this prefix can express, such as a file name that ends with a dot, cannot be evaluated.
+
+The `Zone.Identifier` stream comes with the file, so its content and its size are not trusted: [GetFileZoneContent](cref:Meziantou.Framework.Win32.MarkOfTheWeb.GetFileZoneContent) and [GetFileZoneIdentifier](cref:Meziantou.Framework.Win32.MarkOfTheWeb.GetFileZoneIdentifier) throw an `InvalidDataException` when the stream is larger than 1 MB.
+
 The zones are:
 
 | [UrlZone](cref:Meziantou.Framework.Win32.UrlZone) | Zone |

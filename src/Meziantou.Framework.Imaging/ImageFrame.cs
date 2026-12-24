@@ -328,7 +328,7 @@ public abstract class ImageFrame
     /// <param name="stream">The writable destination stream.</param>
     /// <param name="encoder">The encoder. Required, as a stream has no file name to infer the format from.</param>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> or <paramref name="encoder"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="stream"/> is not writable, or not seekable and the output needs to seek (TIFF, ANI, compressed OpenEXR).</exception>
+    /// <exception cref="ArgumentException"><paramref name="stream"/> is not writable, or not seekable and the output needs to seek (compressed TIFF and OpenEXR, DNG, ANI).</exception>
     /// <exception cref="UnsupportedImageFeatureException">The frame cannot be encoded without a loss that the encoder settings do not allow.</exception>
     /// <exception cref="InvalidOperationException">A pixel lease is active on this frame.</exception>
     /// <exception cref="IOException">An I/O error occurred.</exception>

@@ -39,10 +39,13 @@ public abstract class Map
     public string? Attribution => Metadata.Attribution;
 
     /// <summary>
-    /// Gets the bounds of the region: the box of its borders, which the other layers are cut to. It comes from the
-    /// metadata of the map, else from the <see cref="MapLayer.Borders"/> layer; <see langword="null"/> without either.
+    /// Gets the bounds of the region. They come from the metadata of the map (see <see cref="MapMetadata.Bounds"/>), else
+    /// they are the box of the <see cref="MapLayer.Borders"/> layer; <see langword="null"/> without either.
     /// </summary>
-    /// <remarks>Use it as the extent of a map of the region.</remarks>
+    /// <remarks>
+    /// Use it as the extent of a map of the region. In the published bundles, it is the box of the main part of the region,
+    /// without its remote parts, and it can cross the 180th meridian (see <see cref="GeoBounds.CrossesAntimeridian()"/>).
+    /// </remarks>
     public GeoBounds? Bounds => _bounds.Value;
 
     /// <summary>Gets the layers the map has: the layers whose source has nothing in the region, such as the coastline of a country without sea, are not there.</summary>
@@ -63,7 +66,7 @@ public abstract class Map
 
     /// <summary>Reads the features of a layer whose bounds intersect a box, such as the cities of the part of the region a map shows.</summary>
     /// <param name="layer">The layer.</param>
-    /// <param name="bounds">The box.</param>
+    /// <param name="bounds">The box. It can cross the 180th meridian (see <see cref="GeoBounds.CrossesAntimeridian()"/>).</param>
     /// <returns>The features, in a collection named after the layer. They are not cut to the box: use <see cref="GeoGeometry.Clip"/> to cut them.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="layer"/> is not a layer.</exception>
     /// <exception cref="KeyNotFoundException">The map does not have the layer.</exception>
@@ -91,11 +94,9 @@ public abstract class Map
         var features = LoadLayer(layer, bounds);
         if (bounds is { } box)
         {
-            features = features.Where(feature => feature.Geometry?.GetBounds() is { } featureBounds && Intersects(featureBounds, box));
+            features = features.Where(feature => feature.Geometry?.GetBounds() is { } featureBounds && box.Intersects(featureBounds));
         }
 
         return new GeoFeatureCollection(features.Select(feature => MapLayerProperties.Normalize(layer, feature))) { Name = layer.ToString() };
     }
-
-    private static bool Intersects(GeoBounds a, GeoBounds b) => a.West <= b.East && a.East >= b.West && a.South <= b.North && a.North >= b.South;
 }

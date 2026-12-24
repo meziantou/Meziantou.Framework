@@ -34,7 +34,8 @@ Conditionally renders an element.
 
 ### `inline-style`
 
-Inlines a CSS file from `wwwroot` into a `<style>` element.
+Inlines a CSS file from `wwwroot` into a `<style>` element. The relative URLs of the file are not modified: use absolute
+paths in the files to inline.
 
 <!-- ref:../../samples/Meziantou.AspNetCore.Samples/Views/MvcReadme/InlineStyle.cshtml;format=md-fenced-code-block -->
 ```cshtml
@@ -64,8 +65,9 @@ Inlines an image from `wwwroot` as a base64 data URI.
 
 ### `render-on-page-load`
 
-Defers rendering of non-critical content until the page loads. The `id` attribute is optional and only used
-if you need to reference the `<noscript>` element yourself.
+Defers rendering of non-critical content until the page loads. The scripts of the content run then, in the order of the
+document. The `id` attribute is optional and only used if you need to reference the `<noscript>` element yourself. The
+optional `nonce` attribute is the nonce of the generated script, for a strict Content Security Policy.
 
 <!-- ref:../../samples/Meziantou.AspNetCore.Samples/Views/MvcReadme/RenderOnPageLoad.cshtml;format=md-fenced-code-block -->
 ```cshtml

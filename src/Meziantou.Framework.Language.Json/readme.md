@@ -278,6 +278,9 @@ Assert.Equal("""{"a":2}""", updated.GetRoot().ToFullString());
 ```
 <!-- endref -->
 
+The result is the tree a parse of the whole new text gives, but only the part of the text the change reaches is parsed.
+The values and the members the change does not touch, and that have no diagnostic, are shared with the old tree.
+
 ## Coming from version 3
 
 Version 4 moved the tree onto the same model Roslyn uses, which changed most of the API.

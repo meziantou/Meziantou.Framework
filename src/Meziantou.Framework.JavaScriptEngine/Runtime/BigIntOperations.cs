@@ -120,34 +120,54 @@ internal static class BigIntOperations
     /// <summary>NumberToBigInt(number): a RangeError when the number is not an integer.</summary>
     public static BigInteger NumberToBigInt(double number)
     {
-        if (!NumberBuiltins.IsIntegralNumber(number))
-            return ThrowHelper.ThrowRangeError<BigInteger>($"The number {NumberFormatting.ToString(number)} cannot be converted to a BigInt because it is not an integer");
+        var result = NumberToBigIntCompletion(number, out var value);
+        ThrowCompletion.ThrowIfError(result);
+        return value;
+    }
 
-        return CheckSize(new BigInteger(number));
+    /// <summary>NumberToBigInt(number): the result is the <see cref="ThrowCompletion"/> of the RangeError when the number is not an integer, undefined otherwise.</summary>
+    public static JsValue NumberToBigIntCompletion(double number, out BigInteger value)
+    {
+        if (!NumberBuiltins.IsIntegralNumber(number))
+        {
+            value = default;
+            return ThrowHelper.ReturnRangeError($"The number {NumberFormatting.ToString(number)} cannot be converted to a BigInt because it is not an integer");
+        }
+
+        value = CheckSize(new BigInteger(number));
+        return default;
     }
 
     /// <summary>ToBigInt(argument)</summary>
     public static BigInteger ToBigInt(JsValue value)
     {
-        var prim = JsOperations.ToPrimitive(value, JsOperations.PreferredType.Number);
-        switch (prim.Cell)
+        var result = PrimitiveToBigIntCompletion(JsOperations.ToPrimitive(value, JsOperations.PreferredType.Number), out var bigint);
+        ThrowCompletion.ThrowIfError(result);
+        return bigint;
+    }
+
+    /// <summary>ToBigInt(argument) of a primitive value: the result is the <see cref="ThrowCompletion"/> of the error, or undefined.</summary>
+    public static JsValue PrimitiveToBigIntCompletion(JsValue primitive, out BigInteger value)
+    {
+        value = default;
+        switch (primitive.Cell)
         {
             case JsBigInt bigint:
-                return bigint.Value;
+                value = bigint.Value;
+                return default;
             case BooleanCell boolean:
-                return boolean.Value ? BigInteger.One : BigInteger.Zero;
+                value = boolean.Value ? BigInteger.One : BigInteger.Zero;
+                return default;
             case JsString str:
-                var result = JsOperations.StringToBigInt(str.ToString());
-                if (result is null)
-                {
-                    ThrowHelper.ThrowSyntaxError($"Cannot convert {str} to a BigInt");
-                }
+                if (JsOperations.StringToBigInt(str.ToString()) is not { } result)
+                    return ThrowHelper.ReturnSyntaxError($"Cannot convert {str} to a BigInt");
 
-                return result.Value;
+                value = result;
+                return default;
             case JsSymbol:
-                return ThrowHelper.ThrowTypeError<BigInteger>("Cannot convert a Symbol value to a BigInt");
+                return ThrowHelper.ReturnTypeError("Cannot convert a Symbol value to a BigInt");
             default:
-                return ThrowHelper.ThrowTypeError<BigInteger>($"Cannot convert {prim} to a BigInt");
+                return ThrowHelper.ReturnTypeError($"Cannot convert {primitive} to a BigInt");
         }
     }
 

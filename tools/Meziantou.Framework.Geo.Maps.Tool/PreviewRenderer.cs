@@ -23,20 +23,24 @@ internal static class PreviewRenderer
             _ when bounds.North - bounds.South > 100 || bounds.South < -80 || bounds.North > 80 => new EqualEarthProjection(),
             _ => new MercatorProjection(),
         };
-        // The aspect ratio of the projected box, from positions along its edges: on the map of a pole, the box is a disc
+
+        // The aspect ratio of the projected box, from positions along its edges: on the map of a pole, the box is a disc. The
+        // other maps are centered on a box that crosses the 180th meridian
+        var width = bounds.CrossesAntimeridian() ? bounds.East - bounds.West + 360 : bounds.East - bounds.West;
+        var west = bounds.CrossesAntimeridian() && projection is not AzimuthalEquidistantProjection ? projection.CenterLongitude - (width / 2) : bounds.West;
         var edges = Enumerable.Range(0, 101).Select(i => i / 100.0).SelectMany(t => new[]
         {
-            new GeoPosition(bounds.West + ((bounds.East - bounds.West) * t), bounds.South),
-            new GeoPosition(bounds.West + ((bounds.East - bounds.West) * t), bounds.North),
-            new GeoPosition(bounds.West, bounds.South + ((bounds.North - bounds.South) * t)),
-            new GeoPosition(bounds.East, bounds.South + ((bounds.North - bounds.South) * t)),
+            new GeoPosition(west + (width * t), bounds.South),
+            new GeoPosition(west + (width * t), bounds.North),
+            new GeoPosition(west, bounds.South + ((bounds.North - bounds.South) * t)),
+            new GeoPosition(west + width, bounds.South + ((bounds.North - bounds.South) * t)),
         }).Select(projection.Project).ToList();
         var projectedWidth = edges.Max(point => point.X) - edges.Min(point => point.X);
         var projectedHeight = edges.Max(point => point.Y) - edges.Min(point => point.Y);
         var height = Math.Clamp(Width * projectedHeight / Math.Max(projectedWidth, 1e-9), 256, 2048);
 
         // Half a pixel of the preview: smaller details are not visible, and would make the SVG files very large
-        var tolerance = (bounds.East - bounds.West) / Width / 2;
+        var tolerance = width / Width / 2;
         var plot = new Plot
         {
             Title = region.Name,

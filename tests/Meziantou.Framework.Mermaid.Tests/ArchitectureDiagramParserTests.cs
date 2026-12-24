@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Meziantou.Framework.Mermaid.Tests;
 
 public sealed class ArchitectureDiagramParserTests
@@ -100,5 +102,34 @@ public sealed class ArchitectureDiagramParserTests
         Assert.Equal("A\\B", ((ArchitectureService)resultOuter.Groups[0].Nodes[0]).IconText);
         Assert.Equal(("uses", true), (result.Edges[0].Label?.Text, result.Edges[0].FromArrow));
         Assert.False(Assert.Single(result.Alignments).IsRow);
+    }
+
+    [Fact]
+    public void EntityCodesAndPercentSigns()
+    {
+        var diagram = (ArchitectureDiagram)MermaidDocument.Parse("architecture-beta\ngroup g(cloud)[G #35;0]\nservice a(database)[\"DB #35;1\"] in g\nservice b(server)[B]\na:R -[\"x #35;2\"]- L:b").Content;
+        diagram.AddService("c", "%% x");
+        diagram.AddService("d", "a [b] \"c\"").IconText = "%%{T}%%";
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Equal("G #0", Assert.Single(diagram.Groups).Title?.Text);
+            Assert.Equal("DB #1", ((ArchitectureService)diagram.Groups[0].Nodes[0]).Title?.Text);
+            Assert.Equal("x #2", Assert.Single(diagram.Edges).Label?.Text);
+            Assert.Equal(["B", "%% x", "a [b] \"c\""], diagram.Nodes.Cast<ArchitectureService>().Select(service => service.Title?.Text));
+            Assert.Equal("%%{T}%%", ((ArchitectureService)diagram.Nodes[2]).IconText);
+            diagram = (ArchitectureDiagram)MermaidDocument.Parse(MermaidWriter.Write(diagram)).Content;
+        }
+    }
+
+    [Fact]
+    public void GroupsAreLimited()
+    {
+        static string Nested(int count) => "architecture-beta\ngroup g1\n" + string.Concat(Enumerable.Range(2, count - 1).Select(i => string.Create(CultureInfo.InvariantCulture, $"group g{i} in g{i - 1}\n")));
+        var exception = Assert.Throws<MermaidParseException>(() => MermaidDocument.Parse(Nested(33)));
+        Assert.Equal(34, exception.Error.Line);
+        MermaidWriter.Write(MermaidDocument.Parse(Nested(32)).Content);
+
+        var many = "architecture-beta\n" + string.Concat(Enumerable.Range(1, 2001).Select(i => string.Create(CultureInfo.InvariantCulture, $"group g{i}\n")));
+        Assert.Equal(2002, Assert.Throws<MermaidParseException>(() => MermaidDocument.Parse(many)).Error.Line);
     }
 }

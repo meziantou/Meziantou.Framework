@@ -1545,17 +1545,21 @@ public sealed class Av1EncoderRoundTripTests
     }
 
     [Theory]
-    [InlineData(40, 24, 8, "444", "photo", -1, 4)]
-    [InlineData(150, 77, 10, "420", "blocks", -1, 2)]
-    [InlineData(4160, 70, 8, "400", "blocks", -1, 0)]
-    [InlineData(4100, 80, 8, "420", "photo", 60, 3)]
-    [InlineData(130, 70, 12, "422", "photo", 30, 5)]
-    [InlineData(64, 64, 8, "444", "noise", 90, 7)]
-    public void SyntaxElementsWrittenAfterTheFrameAreTheSameBytes(int width, int height, int bitDepth, string format, string content, int quality, int effort)
+    [InlineData(40, 24, 8, "444", "photo", -1, 4, 2)]
+    [InlineData(150, 77, 10, "420", "blocks", -1, 2, 2)]
+    [InlineData(4160, 70, 8, "400", "blocks", -1, 0, 2)]
+    [InlineData(4100, 80, 8, "420", "photo", 60, 3, 2)]
+    [InlineData(130, 70, 12, "422", "photo", 30, 5, 2)]
+    [InlineData(64, 64, 8, "444", "noise", 90, 7, 2)]
+    [InlineData(300, 300, 12, "444", "noise", -1, 0, 1)]
+    [InlineData(200, 200, 8, "420", "gradient", 60, 3, 32)]
+    [InlineData(200, 72, 8, "400", "flat", 60, 3, 40)]
+    public void SyntaxElementsWrittenAfterTheFrameAreTheSameBytes(int width, int height, int bitDepth, string format, string content, int quality, int effort, int frameCount)
     {
         // The syntax elements of a frame are written as its superblocks are encoded, or kept and written once the frame
         // is filtered, when the units of the loop restoration are coded with them: the tiles are the same bytes either
-        // way, in every tile of a frame that has several, and for the frames that follow the first one
+        // way, in every tile of a frame that has several, for the frames that follow the first one, and once the
+        // distributions of a long sequence of predictable frames have adapted to the point of excluding a symbol
         var lossless = quality < 0;
         var name = $"deferred-{width}x{height}-{bitDepth}-{format}-{content}-q{quality}-e{effort}";
         var scope = AllocationScope.Create(ImageConfiguration.Default, name);
@@ -1568,7 +1572,7 @@ public sealed class Av1EncoderRoundTripTests
         {
             payloads[deferred] = [];
             using var encoder = new Av1Encoder(scope, settings) { DefersSymbols = deferred is 1 };
-            for (var index = 0; index < 2; index++)
+            for (var index = 0; index < frameCount; index++)
             {
                 for (var plane = 0; plane < (monochrome ? 1 : 3); plane++)
                 {
@@ -1589,7 +1593,7 @@ public sealed class Av1EncoderRoundTripTests
             }
         }
 
-        for (var index = 0; index < 2; index++)
+        for (var index = 0; index < frameCount; index++)
         {
             Assert.True(payloads[0][index].AsSpan().SequenceEqual(payloads[1][index]), $"{name}: frame {index} has {payloads[0][index].Length} bytes, and {payloads[1][index].Length} other bytes when its syntax elements are written last");
         }

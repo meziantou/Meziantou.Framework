@@ -9,13 +9,13 @@ internal sealed class LocationHumanReadableConverter : HumanReadableConverter<Lo
     protected override void WriteValue(HumanReadableTextWriter writer, Location? value, HumanReadableSerializerOptions options)
     {
         Debug.Assert(value is not null);
-        if (!value.IsInSource)
+        var lineSpan = value.GetLineSpan();
+        if (!lineSpan.IsValid)
         {
             writer.WriteValue(value.Kind.ToString());
             return;
         }
 
-        var lineSpan = value.GetLineSpan();
         writer.WriteValue(lineSpan.Path + RoslynFormatter.FormatSpan(lineSpan.Span));
     }
 }

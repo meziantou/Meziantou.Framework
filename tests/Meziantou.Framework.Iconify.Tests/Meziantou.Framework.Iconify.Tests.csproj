@@ -12,6 +12,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Meziantou.Framework.Iconify/Meziantou.Framework.Iconify.csproj" />
     <ProjectReference Include="../../src/Meziantou.Framework.Iconify.SourceGenerator/Meziantou.Framework.Iconify.SourceGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" SetTargetFramework="TargetFramework=netstandard2.0" />
+    <ProjectReference Include="../../src/Meziantou.Framework.ProcessWrapper/Meziantou.Framework.ProcessWrapper.csproj" />
+    <ProjectReference Include="../../src/Meziantou.Framework.TemporaryDirectory/Meziantou.Framework.TemporaryDirectory.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -22,6 +24,10 @@
   <ItemGroup>
     <None Include="Fixtures/*.json" CopyToOutputDirectory="PreserveNewest" />
     <IconifyIconSet Include="Fixtures/test-icons.json" ClassName="TestIcons" />
+    <IconifyIconSet Include="Fixtures/filtered-icons.json" Icons="home;settings*" />
+
+    <!-- The tests build projects that import the targets -->
+    <None Include="../../src/Meziantou.Framework.Iconify/Meziantou.Framework.Iconify.targets" CopyToOutputDirectory="PreserveNewest" Link="Meziantou.Framework.Iconify.targets" />
   </ItemGroup>
 
   <!-- Use the targets shipped in the package, so the MSBuild logic is also tested -->

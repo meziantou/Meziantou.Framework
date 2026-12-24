@@ -120,7 +120,8 @@ internal static class Pdf417HighLevelEncoder
 
     private static bool IsDigit(byte value) => value is >= (byte)'0' and <= (byte)'9';
 
-    private static bool IsText(byte value) => value is (byte)'\t' or (byte)'\n' or (byte)'\r' or (>= 32 and <= 126);
+    /// <summary>Gets whether the Text compaction has the character.</summary>
+    public static bool IsText(byte value) => value is (byte)'\t' or (byte)'\n' or (byte)'\r' or (>= 32 and <= 126);
 
     private static int CountDigits(ReadOnlySpan<byte> data)
     {
@@ -181,6 +182,9 @@ internal static class Pdf417HighLevelEncoder
 
         return index;
     }
+
+    /// <summary>Encodes characters of the Text compaction, from its initial sub-mode.</summary>
+    public static void EncodeText(ReadOnlySpan<byte> data, List<int> codewords) => EncodeText(data, TextSubMode.Alpha, codewords);
 
     private static TextSubMode EncodeText(ReadOnlySpan<byte> data, TextSubMode subMode, List<int> codewords)
     {
@@ -349,7 +353,8 @@ internal static class Pdf417HighLevelEncoder
         }
     }
 
-    private static void EncodeNumeric(ReadOnlySpan<byte> digits, List<int> codewords)
+    /// <summary>Encodes digits with the Numeric compaction, without the codeword that latches to it.</summary>
+    public static void EncodeNumeric(ReadOnlySpan<byte> digits, List<int> codewords)
     {
         // Each group of up to 44 digits, preceded by the digit 1, is a number written in base 900
         Span<byte> number = stackalloc byte[45];

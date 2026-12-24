@@ -84,7 +84,7 @@ public sealed class EventModelingDiagramParserTests
     [Fact]
     public void Write()
     {
-        var diagram = new EventModelingDiagram { Title = "Cart", Description = "Not written" };
+        var diagram = new EventModelingDiagram { Title = "Cart" };
         var block = new EventModelingDataBlock("Item", new EventModelingData("{\n  \"a\": 1\n},", EventModelingDataFormat.Json));
         diagram.DataBlocks.Add(block);
         var ui = diagram.AddFrame("1", EventModelingEntityKind.Ui, "CartUI");
@@ -106,7 +106,7 @@ public sealed class EventModelingDiagramParserTests
         var parsed = MermaidDocument.Parse(text);
         Assert.Equal(text, MermaidWriter.Write(parsed.Content));
         var result = (EventModelingDiagram)parsed.Content;
-        Assert.Equal(("Cart", null), (result.Title, result.Description));
+        Assert.Equal("Cart", result.Title);
         var resultCommand = result.Find("02")!;
         Assert.Equal(("Cart.AddItem", "inline } data", EventModelingDataFormat.Text), (resultCommand.Entity, resultCommand.Data?.Content, resultCommand.Data?.Format));
         Assert.Equal("{\n  \"a\": 1\n},", resultCommand.DataBlock?.Data.Content);
@@ -126,6 +126,25 @@ public sealed class EventModelingDiagramParserTests
         Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
         diagram.Frames.Clear();
         diagram.DataBlocks.Add(new EventModelingDataBlock("D", new EventModelingData("}\nend")));
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(new EventModelingDiagram { AccessibleTitle = "Title" }));
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(new EventModelingDiagram { Description = "Description" }));
+    }
+
+    [Theory]
+    [InlineData("\u0085 %% text")]
+    [InlineData("\u00A0%%")]
+    [InlineData("\u2003%% text")]
+    public void DataLineThatIsNotACommentIsWritten(string line)
+    {
+        // A comment starts after spaces and tabs only
+        var diagram = new EventModelingDiagram();
+        diagram.DataBlocks.Add(new EventModelingDataBlock("D", new EventModelingData("a\n" + line)));
+
+        var result = (EventModelingDiagram)MermaidDocument.Parse(MermaidWriter.Write(diagram)).Content;
+        Assert.Contains(line.Trim(), Assert.Single(result.DataBlocks).Data.Content, StringComparison.Ordinal);
+
+        diagram.DataBlocks[0] = new EventModelingDataBlock("D", new EventModelingData("a\n \t%% comment"));
         Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
     }
 }

@@ -12,6 +12,11 @@ public static class TemporalFuzzTargets
 
     private static readonly string[] Calendars = ["iso8601", "gregory", "japanese", "buddhist", "roc", "hebrew", "islamic-civil", "islamic-tbla", "islamic-umalqura", "chinese", "dangi", "persian", "indian", "coptic", "ethiopic", "ethioaa"];
 
+    /// <summary>The number of bytes that describe the rules of a custom time zone.</summary>
+    private const int CustomTimeZoneLength = 7;
+
+    private static readonly string[] CustomTimeZoneIds = ["Custom/Zone", "+01:00", "Zone é"];
+
     private static readonly string[] Tokens =
     [
         "T", "Z", "z", "t", " ", "-", "+", ":", ".", ",", "−", "--", "[", "]", "[!", "=", "u-ca=", "[u-ca=", "[!u-ca=", "[_foo=bar]",
@@ -208,6 +213,90 @@ public static class TemporalFuzzTargets
         }
     }
 
+    /// <summary>
+    /// Two custom time zones with the same identifier, and an instant, read from the input: a zone is equal to another instance
+    /// with the same rules, and two equal zones have the same hash code, offsets and transitions.
+    /// </summary>
+    [FuzzTarget("temporal-custom-time-zone", MaxLength = 19)]
+    [FuzzSeedSource(nameof(GetCustomTimeZoneSeeds))]
+    internal static void CustomTimeZone(ReadOnlySpan<byte> data)
+    {
+        var id = FuzzReader.Pick(CustomTimeZoneIds, FuzzReader.ReadByte(ref data));
+        var leftData = ReadBytes(ref data, CustomTimeZoneLength);
+        var rightData = ReadBytes(ref data, CustomTimeZoneLength);
+        if (CreateCustomTimeZone(id, leftData) is not { } leftInfo || CreateCustomTimeZone(id, rightData) is not { } rightInfo)
+            return;
+
+        TemporalTimeZone left = leftInfo;
+        TemporalTimeZone right = rightInfo;
+        TemporalTimeZone copy = CreateCustomTimeZone(id, leftData)!;
+        FuzzAssert.True(left.Equals(copy) && copy.Equals(left), $"{left} is not equal to a time zone with the same rules");
+        FuzzAssert.Equal(left.GetHashCode(), copy.GetHashCode(), "The hash codes of two equal time zones differ");
+
+        var areEqual = left.Equals(right);
+        FuzzAssert.Equal(areEqual, right.Equals(left), "The equality of the time zones is not symmetric");
+
+        // An instant from 1970 to 2106, where the rules apply
+        var seconds = ((uint)FuzzReader.ReadByte(ref data) << 24) | ((uint)FuzzReader.ReadByte(ref data) << 16) | ((uint)FuzzReader.ReadByte(ref data) << 8) | FuzzReader.ReadByte(ref data);
+        var instant = Instant.FromEpochNanoseconds((Int128)seconds * 1_000_000_000);
+        var leftValue = instant.ToZonedDateTime(left);
+        var rightValue = instant.ToZonedDateTime(right);
+        FuzzAssert.Equal(areEqual, leftValue.Equals(rightValue), "The equality of the values is not the one of their time zones");
+        if (areEqual)
+        {
+            FuzzAssert.Equal(left.GetHashCode(), right.GetHashCode(), "The hash codes of two equal time zones differ");
+            FuzzAssert.Equal(leftValue.GetHashCode(), rightValue.GetHashCode(), "The hash codes of two equal values differ");
+            FuzzAssert.Equal(leftValue.Offset, rightValue.Offset, $"Two equal time zones have different offsets at {instant}");
+            FuzzAssert.Equal(left.GetNextTransition(instant), right.GetNextTransition(instant), $"Two equal time zones have different transitions after {instant}");
+            FuzzAssert.Equal(left.GetPreviousTransition(instant), right.GetPreviousTransition(instant), $"Two equal time zones have different transitions before {instant}");
+        }
+
+        // The identifier of the text is not always in ASCII
+        var text = leftValue.ToString();
+        Span<byte> bytes = stackalloc byte[Encoding.UTF8.GetByteCount(text)];
+        FuzzAssert.True(leftValue.TryFormat(bytes, out var bytesWritten) && bytesWritten == bytes.Length && Encoding.UTF8.GetString(bytes) == text, "The UTF-8 TryFormat differs from ToString");
+        FuzzAssert.True(!leftValue.TryFormat(bytes[..^1], out bytesWritten) && bytesWritten == 0, "The UTF-8 TryFormat writes in a buffer too small");
+    }
+
+    /// <summary>Creates a time zone from its base offset, the size, the start and the end of its daylight saving time, and the first year of its rule.</summary>
+    private static TimeZoneInfo? CreateCustomTimeZone(string id, ReadOnlySpan<byte> data)
+    {
+        var baseOffset = TimeSpan.FromMinutes(15 * (data[0] % 97 - 48));
+        var delta = TimeSpan.FromMinutes(30 * (data[1] % 5 - 2));
+        var start = ReadTransition(data[2], data[3]);
+        var end = ReadTransition(data[4], data[5]);
+        var firstYear = 1970 + (data[6] % 64);
+        try
+        {
+            var rule = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(new DateTime(firstYear, 1, 1, 0, 0, 0, DateTimeKind.Unspecified), DateTime.MaxValue.Date, delta, start, end);
+            return TimeZoneInfo.CreateCustomTimeZone(id, baseOffset, id, id, id, [rule]);
+        }
+        catch (ArgumentException)
+        {
+            return null; // The start is the end, or the offset is more than 14 hours
+        }
+
+        static TimeZoneInfo.TransitionTime ReadTransition(byte date, byte time)
+        {
+            var timeOfDay = new DateTime(1, 1, 1, time % 24, 0, 0, DateTimeKind.Unspecified);
+            var month = 1 + (date % 12);
+            return (date & 0x80) == 0
+                ? TimeZoneInfo.TransitionTime.CreateFixedDateRule(timeOfDay, month, 1 + (time / 24))
+                : TimeZoneInfo.TransitionTime.CreateFloatingDateRule(timeOfDay, month, 1 + (time / 24 % 5), (DayOfWeek)(((date >> 4) & 7) % 7));
+        }
+    }
+
+    private static byte[] ReadBytes(ref ReadOnlySpan<byte> data, int count)
+    {
+        var result = new byte[count];
+        for (var i = 0; i < result.Length; i++)
+        {
+            result[i] = FuzzReader.ReadByte(ref data);
+        }
+
+        return result;
+    }
+
     private static void CheckParse<T>(string text)
         where T : struct, ISpanParsable<T>, IUtf8SpanParsable<T>, ISpanFormattable, IUtf8SpanFormattable, IEquatable<T>
     {
@@ -290,11 +379,15 @@ public static class TemporalFuzzTargets
         FuzzAssert.True(value.TryFormat(chars, out var charsWritten, format: default, provider: null) && charsWritten == text.Length && chars.SequenceEqual(text), "TryFormat differs from ToString");
         if (text.Length > 0)
         {
-            FuzzAssert.False(value.TryFormat(chars[..^1], out _, format: default, provider: null), "TryFormat writes in a buffer too small");
+            FuzzAssert.True(!value.TryFormat(chars[..^1], out charsWritten, format: default, provider: null) && charsWritten == 0, "TryFormat writes in a buffer too small");
         }
 
         Span<byte> bytes = stackalloc byte[text.Length];
         FuzzAssert.True(value.TryFormat(bytes, out var bytesWritten, format: default, provider: null) && bytesWritten == text.Length && Encoding.ASCII.GetString(bytes) == text, "The UTF-8 TryFormat differs from ToString");
+        if (text.Length > 0)
+        {
+            FuzzAssert.True(!value.TryFormat(bytes[..^1], out bytesWritten, format: default, provider: null) && bytesWritten == 0, "The UTF-8 TryFormat writes in a buffer too small");
+        }
     }
 
     private static PlainDate ReadDate(ref ReadOnlySpan<byte> data)
@@ -368,6 +461,23 @@ public static class TemporalFuzzTargets
             {
                 yield return ($"{unit}-{mode}", [unit, mode, (byte)(mode * 7), 0x05, 0xF5, 0xE1, 0x00, 0x00, 0x2E, 0x5A, 0x7B, 0x12, 0x34, 0x56, 0x78]);
             }
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetCustomTimeZoneSeeds()
+    {
+        // Base offset +01:00 (52), daylight saving time of 1 hour (4) from March 1 to October 1 at 02:00, from 2000 (30)
+        byte[] rules = [52, 4, 2, 2, 9, 2, 30];
+        byte[] instant = [0x66, 0x5A, 0x64, 0x80]; // 2024-06-01
+        for (byte id = 0; id < CustomTimeZoneIds.Length; id++)
+        {
+            yield return ($"{id}-same", [id, .. rules, .. rules, .. instant]);
+            yield return ($"{id}-base-offset", [id, .. rules, 68, 4, 2, 2, 9, 2, 30, .. instant]);
+            yield return ($"{id}-delta", [id, .. rules, 52, 3, 2, 2, 9, 2, 30, .. instant]);
+            yield return ($"{id}-no-delta", [id, .. rules, 52, 2, 2, 2, 9, 2, 30, .. instant]);
+            yield return ($"{id}-start", [id, .. rules, 52, 4, 3, 2, 9, 2, 30, .. instant]);
+            yield return ($"{id}-floating", [id, .. rules, 52, 4, 0x82, 98, 0x89, 99, 30, .. instant]);
+            yield return ($"{id}-first-year", [id, .. rules, 52, 4, 2, 2, 9, 2, 31, .. instant]);
         }
     }
 

@@ -17,6 +17,12 @@ public abstract class TestPage : LocatorScope, IAsyncDisposable, IDisposable
 {
     private static readonly ConditionalWeakTable<Document, TestPage> Pages = [];
 
+    // How long the event loop runs before a wait checks its condition, its timeout and its cancellation token
+    private static readonly TimeSpan EventLoopSlice = TimeSpan.FromMilliseconds(50);
+
+    // The maximum delay of a timer of .NET is about 49 days
+    private static readonly TimeSpan MaximumDelay = TimeSpan.FromDays(1);
+
     private readonly BrowsingContext _browsingContext;
     private readonly ScriptEngine? _scriptEngine;
     private readonly List<string> _consoleMessages = [];
@@ -25,6 +31,10 @@ public abstract class TestPage : LocatorScope, IAsyncDisposable, IDisposable
     private readonly Queue<PageDialog> _unreadDialogs = [];
     private readonly List<Exception> _dialogFailures = [];
     private readonly Lock _signalLock = new();
+
+    // The document and the event loop of the page are used by one thread at a time: the overlapping operations of a test
+    // (Task.WhenAll) take turns. The lock is never held across an await
+    private readonly Lock _pageLock = new();
     private TaskCompletionSource _workSignal = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _disposed;
 
@@ -169,7 +179,7 @@ public abstract class TestPage : LocatorScope, IAsyncDisposable, IDisposable
     /// </summary>
     public DialogController Dialogs { get; }
 
-    /// <summary>Gets the maximum time the waits of the page wait for.</summary>
+    /// <summary>Gets the maximum time the waits of the page wait for (<see cref="Timeout.InfiniteTimeSpan"/> for no limit).</summary>
     public TimeSpan DefaultTimeout { get; }
 
     /// <summary>Gets the name of the attribute that <see cref="LocatorScope.GetByTestId(string)"/> matches.</summary>
@@ -217,7 +227,7 @@ public abstract class TestPage : LocatorScope, IAsyncDisposable, IDisposable
     /// <returns>The PNG image.</returns>
     public byte[] TakeScreenshotAsPng(ScreenshotOptions? options = null)
     {
-        using (EnterEventLoop())
+        using (EnterPage())
         {
             return _browsingContext.TakeScreenshotAsPng(options);
         }
@@ -234,7 +244,7 @@ public abstract class TestPage : LocatorScope, IAsyncDisposable, IDisposable
         => WaitCoreAsync(condition: null, timeout, cancellationToken);
 
     /// <summary>Runs the event loop of the page until a condition is true.</summary>
-    /// <param name="condition">The condition, evaluated after each task of the event loop.</param>
+    /// <param name="condition">The condition, evaluated each time the event loop has no task to run, and periodically while it has tasks.</param>
     /// <param name="timeout">The maximum time to wait, or null for <see cref="DefaultTimeout"/>.</param>
     /// <param name="cancellationToken">A token to cancel the wait.</param>
     /// <returns>A task completed once the condition is true.</returns>
@@ -355,12 +365,60 @@ public abstract class TestPage : LocatorScope, IAsyncDisposable, IDisposable
 
     private protected override Locator CreateLocator(LocatorStep step) => Testing.Locator.Create(this, GetRoots, step);
 
+    /// <summary>
+    /// Describes the work that prevents the page from being idle, for the error of a wait that times out (<c>"the component
+    /// 'Clock'"</c>), or returns null.
+    /// </summary>
+    private protected virtual string? DescribePendingWork() => null;
+
+    /// <summary>Uses the page exclusively, on its event loop (see <see cref="EnterEventLoop"/>), until the result is disposed.</summary>
+    internal PageScope EnterPage()
+    {
+        _pageLock.Enter();
+        try
+        {
+            return new PageScope(this, EnterEventLoop());
+        }
+        catch
+        {
+            _pageLock.Exit();
+            throw;
+        }
+    }
+
     /// <summary>Runs the tasks of the event loop of the page until there is none.</summary>
+    /// <exception cref="TimeoutException">The event loop still has tasks after <see cref="DefaultTimeout"/>.</exception>
     protected internal void RunEventLoop()
     {
-        using (EnterEventLoop())
+        var deadline = new Deadline(DefaultTimeout);
+        while (!RunEventLoopSlice(out var taskCount))
         {
-            _browsingContext.EventLoop.RunUntilIdle();
+            if (deadline.IsExpiredWithTasks(taskCount))
+                throw new TimeoutException($"The event loop of the page still has tasks to run after {DefaultTimeout}");
+        }
+    }
+
+    /// <summary>Runs the tasks of the event loop of the page for a short time: a task that always queues another one never ends the event loop.</summary>
+    /// <param name="taskCount">The number of tasks that ran.</param>
+    /// <returns>True when the event loop has no task left.</returns>
+    private bool RunEventLoopSlice(out int taskCount)
+    {
+        taskCount = 0;
+        using (EnterPage())
+        {
+            var eventLoop = _browsingContext.EventLoop;
+            var start = Stopwatch.GetTimestamp();
+            eventLoop.PerformMicrotaskCheckpoint();
+            eventLoop.PromoteDueTimers();
+            while (eventLoop.RunTask())
+            {
+                taskCount++;
+                eventLoop.PromoteDueTimers();
+                if (Stopwatch.GetElapsedTime(start) >= EventLoopSlice)
+                    return false;
+            }
+
+            return true;
         }
     }
 
@@ -368,7 +426,7 @@ public abstract class TestPage : LocatorScope, IAsyncDisposable, IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         var actualTimeout = timeout ?? DefaultTimeout;
-        var stopwatch = Stopwatch.StartNew();
+        var deadline = new Deadline(actualTimeout);
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -378,29 +436,37 @@ public abstract class TestPage : LocatorScope, IAsyncDisposable, IDisposable
                 signal = _workSignal.Task;
             }
 
-            RunEventLoop();
+            var hasNoTask = RunEventLoopSlice(out var taskCount);
             ThrowIfDialogFailed();
             ThrowIfFailed();
 
             bool done;
-            using (EnterEventLoop())
+            TimeSpan? nextTimer;
+            using (EnterPage())
             {
                 done = condition is null ? IsIdle() : condition();
+                nextTimer = done ? null : _browsingContext.EventLoop.PromoteDueTimers();
             }
 
             if (done)
                 return;
 
-            var remaining = actualTimeout - stopwatch.Elapsed;
-            if (remaining <= TimeSpan.Zero)
-                throw new TimeoutException(condition is null ? $"The page is not idle after {actualTimeout}" : $"The condition is not true after {actualTimeout}");
+            if (hasNoTask ? deadline.IsExpired : deadline.IsExpiredWithTasks(taskCount))
+                throw new TimeoutException(GetTimeoutMessage(condition is null, actualTimeout));
+
+            if (!hasNoTask)
+            {
+                // The other operations of the test on the page can run between two slices
+                await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+                continue;
+            }
 
             // Wake up when a task is queued (a continuation, a response...), when a pending task completes, when the next
             // timer of the page is due, or periodically to evaluate the condition again
-            var delay = remaining;
-            if (_browsingContext.EventLoop.PromoteDueTimers() is { } nextTimer && nextTimer < delay)
+            var delay = deadline.Remaining is { } remaining && remaining < MaximumDelay ? remaining : MaximumDelay;
+            if (nextTimer < delay)
             {
-                delay = nextTimer;
+                delay = nextTimer.Value;
             }
 
             if (condition is not null && delay > TimeSpan.FromMilliseconds(50))
@@ -416,6 +482,15 @@ public abstract class TestPage : LocatorScope, IAsyncDisposable, IDisposable
 
             await Task.WhenAny(waits).ConfigureAwait(false);
         }
+    }
+
+    private string GetTimeoutMessage(bool isIdleWait, TimeSpan timeout)
+    {
+        if (!isIdleWait)
+            return $"The condition is not true after {timeout}";
+
+        var message = $"The page is not idle after {timeout}";
+        return DescribePendingWork() is { } pendingWork ? message + ": it waits for " + pendingWork : message;
     }
 
     internal void OnDialogShown(PageDialog dialog)
@@ -477,8 +552,17 @@ public abstract class TestPage : LocatorScope, IAsyncDisposable, IDisposable
         _disposed = true;
         if (disposing)
         {
-            _browsingContext.Dispose();
-            (_scriptEngine as IDisposable)?.Dispose();
+            try
+            {
+                using (EnterPage())
+                {
+                    _browsingContext.Dispose();
+                }
+            }
+            finally
+            {
+                (_scriptEngine as IDisposable)?.Dispose();
+            }
         }
     }
 
@@ -502,5 +586,49 @@ public abstract class TestPage : LocatorScope, IAsyncDisposable, IDisposable
     {
         await DisposeAsyncCore().ConfigureAwait(false);
         GC.SuppressFinalize(this);
+    }
+
+    /// <summary>Leaves the event loop of the page, then lets the other operations use the page.</summary>
+    internal readonly struct PageScope(TestPage page, IDisposable? eventLoopScope) : IDisposable
+    {
+        public void Dispose()
+        {
+            try
+            {
+                eventLoopScope?.Dispose();
+            }
+            finally
+            {
+                page._pageLock.Exit();
+            }
+        }
+    }
+
+    /// <summary>The end of a wait.</summary>
+    private sealed class Deadline(TimeSpan timeout)
+    {
+        // The tasks that run after the timeout: a slow page (the first use of the engine in a process) completes its last
+        // tasks, and a page that always queues another task fails soon after the timeout
+        private const int MaximumLateTaskCount = 1000;
+        private static readonly TimeSpan MaximumLateTime = TimeSpan.FromSeconds(10);
+
+        private readonly Stopwatch _stopwatch = Stopwatch.StartNew();
+        private int _lateTaskCount;
+
+        /// <summary>Gets the remaining time, or null for an infinite timeout.</summary>
+        public TimeSpan? Remaining => timeout == Timeout.InfiniteTimeSpan ? null : timeout > _stopwatch.Elapsed ? timeout - _stopwatch.Elapsed : TimeSpan.Zero;
+
+        public bool IsExpired => Remaining == TimeSpan.Zero;
+
+        /// <summary>Gets whether the wait ends although the event loop still has tasks.</summary>
+        /// <param name="taskCount">The number of tasks that ran since the previous call.</param>
+        public bool IsExpiredWithTasks(int taskCount)
+        {
+            if (!IsExpired)
+                return false;
+
+            _lateTaskCount += taskCount;
+            return _lateTaskCount >= MaximumLateTaskCount || _stopwatch.Elapsed - timeout >= MaximumLateTime;
+        }
     }
 }

@@ -130,6 +130,7 @@ public sealed class SequenceDiagramParserTests
     [InlineData("sequenceDiagram\nA->>B: x\ncreate participant B\nA->>B: y", "The participant 'B' already exists")]
     [InlineData("sequenceDiagram\nparticipant A@{ \"type\": \"unknown\" }", "'unknown' is not a type of participant")]
     [InlineData("sequenceDiagram\nend", "'end' closes no block.")]
+    [InlineData("sequenceDiagram\nparticipant over\nparticipant A\nover->>A: x", "'over' is not a valid participant")]
     public void InvalidSequenceDiagrams(string text, string expected)
     {
         var exception = Assert.Throws<MermaidParseException>(() => MermaidDocument.Parse(text));
@@ -186,7 +187,134 @@ public sealed class SequenceDiagramParserTests
         diagram.Steps.Add(new SequenceMessage(a, a) { StartArrowHead = SequenceArrowHead.Cross });
         Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
         diagram.Steps.Clear();
-        diagram.AddParticipant("end");
+        diagram.AddMessage(diagram.AddParticipant("end"), a);
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
+    }
+
+    [Theory]
+    [InlineData("A->>B: x\n# full line comment\nB->>A: y")]
+    [InlineData("A->>B: x;# comment\nB->>A: y")]
+    [InlineData("A->>B: x\n  # comment; B->>A: z\nB->>A: y")]
+    [InlineData("A->>B: x# comment\nB->>A: y")]
+    public void HashStartsAComment(string statements)
+    {
+        var diagram = (SequenceDiagram)MermaidDocument.Parse("sequenceDiagram\n" + statements).Content;
+        Assert.Equal(["x", "y"], diagram.Steps.Cast<SequenceMessage>().Select(message => message.Text?.Text));
+    }
+
+    [Theory]
+    [InlineData("note over A: hi;# c")]
+    [InlineData("loop hi;# c\nA->>A: x\nend")]
+    [InlineData("opt hi;# c\nA->>A: x\nend")]
+    [InlineData("alt hi;# c\nA->>A: x\nelse hi;# c\nA->>A: y\nend")]
+    [InlineData("par hi;# c\nA->>A: x\nand hi;# c\nA->>A: y\nend")]
+    public void CommentAfterTheTextsOfTheBlocks(string statements)
+    {
+        var expected = MermaidDocument.Parse("sequenceDiagram\nparticipant A\n" + statements.Replace(";# c", "", StringComparison.Ordinal)).Content;
+        var actual = MermaidDocument.Parse("sequenceDiagram\nparticipant A\n" + statements).Content;
+        Assert.Equal(MermaidWriter.Write(expected), MermaidWriter.Write(actual));
+    }
+
+    [Fact]
+    public void PercentSignsAndEntityCodesInTexts()
+    {
+        var diagram = (SequenceDiagram)MermaidDocument.Parse("sequenceDiagram\n%% comment\nA->>B: 100%% done #59; #35;1\nNote over A: 5%% x\nloop 20%% y\nA->>B: z\nend").Content;
+        Assert.Equal("100%% done ; #1", ((SequenceMessage)diagram.Steps[0]).Text?.Text);
+        Assert.Equal("5%% x", ((SequenceNote)diagram.Steps[1]).Text.Text);
+        Assert.Equal("20%% y", ((SequenceBlock)diagram.Steps[2]).Sections[0].Label?.Text);
+        var written = MermaidWriter.Write(diagram);
+        Assert.Equal(written, MermaidWriter.Write(MermaidDocument.Parse(written).Content));
+    }
+
+    [Theory]
+    [InlineData("participant Link as Channel\nLink->>A: x", "Link")]
+    [InlineData("Links->>A: x", "Links")]
+    [InlineData("properties->>A: x", "properties")]
+    [InlineData("Details->>A: x", "Details")]
+    [InlineData("\"Alice Smith\"->>A: x", "\"Alice Smith\"")]
+    [InlineData("title->>A: x", "title")]
+    public void NamesOfMessages(string statements, string expected)
+    {
+        var diagram = (SequenceDiagram)MermaidDocument.Parse("sequenceDiagram\n" + statements).Content;
+        Assert.Null(diagram.Title);
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Equal([expected, "A"], diagram.Participants.Select(participant => participant.Id));
+            Assert.Equal((expected, "A"), (Assert.IsType<SequenceMessage>(Assert.Single(diagram.Steps)).From.Id, ((SequenceMessage)diagram.Steps[0]).To.Id));
+            diagram = (SequenceDiagram)MermaidDocument.Parse(MermaidWriter.Write(diagram)).Content;
+        }
+    }
+
+    [Theory]
+    [InlineData("user@host->>B: hi", "user@host, B")]
+    [InlineData("participant A\nuser@host->>B: hi\nparticipant C as Label\nC->>D: x", "A, user@host, B, C, D")]
+    [InlineData("loop x\nNote over a@b: hi\nend\nbox X\nparticipant C\nend\nC->>+a@b: x", "a@b, C")]
+    public void NameThatCannotBeDeclaredIsWrittenInTheSteps(string statements, string expected)
+    {
+        // Mermaid reads the @ in a message or a note, but not in a declaration
+        var diagram = (SequenceDiagram)MermaidDocument.Parse("sequenceDiagram\n" + statements).Content;
+        var written = MermaidWriter.Write(diagram);
+        Assert.Equal(expected, string.Join(", ", diagram.Participants.Select(participant => participant.Id)));
+        diagram = (SequenceDiagram)MermaidDocument.Parse(written).Content;
+        Assert.Equal(expected, string.Join(", ", diagram.Participants.Select(participant => participant.Id)));
+        Assert.Equal(written, MermaidWriter.Write(diagram));
+    }
+
+    [Fact]
+    public void NameThatCannotBeDeclaredNeedsAStep()
+    {
+        var diagram = new SequenceDiagram();
+        var a = diagram.AddParticipant("a@b");
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
+        var c = diagram.AddParticipant("c");
+        diagram.AddMessage(c, a);
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
+        diagram.Steps.Clear();
+        diagram.AddMessage(a, c);
+        MermaidWriter.Write(diagram);
+    }
+
+    [Theory]
+    [InlineData("\"Alice Smith\"")]
+    [InlineData("C++")]
+    [InlineData("Foo (web)")]
+    [InlineData("a/b")]
+    [InlineData("A+I@{ \"type\": \"boundary\" } as Public API", "A+I")]
+    [InlineData("C++ as Language", "C++")]
+    [InlineData("Alice Smith as Alice")]
+    [InlineData("A as", "A")]
+    [InlineData("over")]
+    public void DeclaredNames(string declaration, string? expected = null)
+    {
+        var name = expected ?? declaration;
+        var diagram = (SequenceDiagram)MermaidDocument.Parse("sequenceDiagram\nparticipant " + declaration).Content;
+        Assert.Equal(name, Assert.Single(diagram.Participants).Id);
+        Assert.Equal(name, Assert.Single(((SequenceDiagram)MermaidDocument.Parse(MermaidWriter.Write(diagram)).Content).Participants).Id);
+    }
+
+    [Fact]
+    public void ActivationOfADeclaredName()
+    {
+        const string Text = "sequenceDiagram\n    participant C++\n    activate C++\n    deactivate C++\n";
+        Assert.Equal(Text, MermaidWriter.Write(MermaidDocument.Parse(Text).Content));
+    }
+
+    [Fact]
+    public void MenusOfTheActorsAreIgnored()
+    {
+        var document = MermaidDocument.Parse("sequenceDiagram\nparticipant A\nlink A: Dash @ https://example.com");
+        Assert.Equal("A", Assert.Single(((SequenceDiagram)document.Content).Participants).Id);
+        Assert.Single(document.Warnings);
+    }
+
+    [Fact]
+    public void LabelOfARectIsNotWritten()
+    {
+        var diagram = new SequenceDiagram();
+        var block = diagram.AddBlock(SequenceBlockKind.Rectangle);
+        block.Color = SceneColor.White;
+        MermaidWriter.Write(diagram);
+        block.Sections[0].Label = "label";
         Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
     }
 }

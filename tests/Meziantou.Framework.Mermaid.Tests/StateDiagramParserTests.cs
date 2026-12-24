@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Meziantou.Framework.Mermaid.Tests;
 
 public sealed class StateDiagramParserTests
@@ -135,5 +137,105 @@ public sealed class StateDiagramParserTests
         Assert.Equal("a < b", result.Transitions[^1].Label?.Text);
         Assert.Equal("line 1\nline 2", Assert.Single(result.Notes).Text.Text);
         Assert.Equal(["hot"], result.Find("Other")!.CssClasses);
+    }
+
+    [Fact]
+    public void StateNamedRootHasItsOwnStartAndEnd()
+    {
+        var diagram = (StateDiagram)MermaidDocument.Parse("""
+            stateDiagram-v2
+            [*] --> root
+            state root {
+            [*] --> a
+            a --> [*]
+            }
+            root --> [*]
+            """).Content;
+        var root = diagram.Find("root")!;
+        Assert.Equal([StateKind.Start, StateKind.Normal, StateKind.End], diagram.States.Select(state => state.Kind));
+        Assert.Equal([StateKind.Start, StateKind.Normal, StateKind.End], Assert.Single(root.Regions).States.Select(state => state.Kind));
+        Assert.HasCount(4, diagram.EnumerateStates().Where(state => state.Kind is not StateKind.Normal).Distinct());
+        var written = MermaidWriter.Write(diagram);
+        Assert.Equal(written, MermaidWriter.Write(MermaidDocument.Parse(written).Content));
+    }
+
+    [Theory]
+    [InlineData("state f [[fork]]", StateKind.Fork)]
+    [InlineData("state f [[join]]", StateKind.Join)]
+    [InlineData("state f [[choice]]", StateKind.Choice)]
+    public void KindsBetweenDoubleBrackets(string statement, StateKind expected)
+    {
+        Assert.Equal(expected, ((StateDiagram)MermaidDocument.Parse("stateDiagram-v2\n" + statement).Content).Find("f")!.Kind);
+    }
+
+    [Theory]
+    [InlineData("click A \"https://example.com\" \"Tip\"", 1)]
+    [InlineData("click A href \"https://example.com\"", 1)]
+    [InlineData("hide empty description", 0)]
+    [InlineData("scale 350 width", 0)]
+    [InlineData("note \"floating\" as N1", 1)]
+    [InlineData("# a comment", 0)]
+    public void StatementsWithoutEquivalent(string statement, int warnings)
+    {
+        var document = MermaidDocument.Parse("stateDiagram-v2\nA --> B # comment\n" + statement + "\nB --> C");
+        Assert.Equal(["A", "B", "C"], ((StateDiagram)document.Content).States.Select(state => state.Id));
+        Assert.HasCount(warnings, document.Warnings);
+    }
+
+    [Fact]
+    public void CompositeStateOnOneLineAndIdentifierWithSlash()
+    {
+        var diagram = (StateDiagram)MermaidDocument.Parse("stateDiagram-v2\nstate A { B --> C }\nStill/Moving --> X").Content;
+        Assert.Equal(["B", "C"], Assert.Single(diagram.Find("A")!.Regions).States.Select(state => state.Id));
+        Assert.Equal("Still/Moving", diagram.Transitions[^1].From.Id);
+    }
+
+    [Fact]
+    public void PercentSignsInTexts()
+    {
+        var diagram = (StateDiagram)MermaidDocument.Parse("stateDiagram-v2\n%% comment\nA --> B : 50%% done\nA : 10%%20\nB --> C %% comment").Content;
+        Assert.Equal(["50%% done", null], diagram.Transitions.Select(transition => transition.Label?.Text));
+        Assert.Equal("10%%20", diagram.Find("A")!.Label?.Text);
+        var written = MermaidWriter.Write(diagram);
+        Assert.Equal(written, MermaidWriter.Write(MermaidDocument.Parse(written).Content));
+    }
+
+    [Fact]
+    public void ReopenedStatesCountInTheDepth()
+    {
+        static string Create(int count) => "stateDiagram-v2\n" + string.Concat(Enumerable.Range(0, count - 1).Select(i => string.Create(CultureInfo.InvariantCulture, $"state s{i} {{\nstate s{i + 1} {{\nx{i}\n}}\n}}\n")));
+        Assert.Throws<MermaidParseException>(() => MermaidDocument.Parse(Create(33)));
+        Assert.Contains(">x30<", ((StateDiagram)MermaidDocument.Parse(Create(32)).Content).ToSvg(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LabelOfAStartStateOfSeveralTransitionsIsWrittenOnce()
+    {
+        // The start state is in no region
+        var diagram = new StateDiagram();
+        var start = new StateDiagramState("s", "go", StateKind.Start);
+        diagram.Transitions.Add(new StateTransition(start, diagram.AddState("a")));
+        diagram.Transitions.Add(new StateTransition(start, diagram.AddState("b")));
+        var result = (StateDiagram)MermaidDocument.Parse(MermaidWriter.Write(diagram)).Content;
+        Assert.Equal("go", result.Transitions[0].From.Label?.Text);
+        Assert.Same(result.Transitions[0].From, result.Transitions[1].From);
+    }
+
+    [Fact]
+    public void WriteRejectsTheSpecialStatesOfMermaidInOtherPlaces()
+    {
+        var toStart = new StateDiagram();
+        toStart.AddTransition(toStart.AddState("b"), toStart.AddState("start", kind: StateKind.Start));
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(toStart));
+
+        var lonely = new StateDiagram();
+        lonely.AddState("end", kind: StateKind.End);
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(lonely));
+
+        var two = new StateDiagram();
+        var b = two.AddState("b");
+        two.AddTransition(two.AddState("start1", kind: StateKind.Start), b);
+        two.AddTransition(two.AddState("start2", kind: StateKind.Start), b);
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(two));
     }
 }

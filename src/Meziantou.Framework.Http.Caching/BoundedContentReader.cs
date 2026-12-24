@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Net;
+using System.Runtime.ExceptionServices;
 
 namespace Meziantou.Framework.Http.Caching;
 
@@ -15,17 +16,23 @@ internal static class BoundedContentReader
 {
     private const int ChunkSize = 81920;
 
-    /// <summary>Reads the body, or returns <see langword="null"/> when it exceeds <paramref name="maximumSize"/>.</summary>
+    /// <summary>Reads the body, unless it exceeds <paramref name="maximumSize"/> or its source fails.</summary>
+    /// <remarks>
+    /// A failure to read the body is not thrown: it belongs to the caller that reads the response. The content of the response is
+    /// replaced with one that gives the bytes already read, then fails with the original exception. Only the cancellation of
+    /// <paramref name="cancellationToken"/> is thrown.
+    /// </remarks>
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Ownership of the content is transferred to the response message")]
-    public static async Task<byte[]?> ReadAsync(HttpResponseMessage response, long maximumSize, CancellationToken cancellationToken)
+    public static async Task<BodyReadResult> ReadAsync(HttpResponseMessage response, long maximumSize, CancellationToken cancellationToken)
     {
         var originalContent = response.Content;
-        var stream = await originalContent.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        Stream? stream = null;
 
         using var buffer = new MemoryStream();
         var chunk = ArrayPool<byte>.Shared.Rent(ChunkSize);
         try
         {
+            stream = await originalContent.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
             while (buffer.Length <= maximumSize)
             {
                 var read = await stream.ReadAsync(chunk.AsMemory(0, ChunkSize), cancellationToken).ConfigureAwait(false);
@@ -35,11 +42,16 @@ internal static class BoundedContentReader
                     // given an equivalent content holding the bytes that were just read.
                     var bytes = buffer.ToArray();
                     ReplaceContent(response, new BufferedContent(bytes), originalContent, disposeOriginal: true);
-                    return bytes;
+                    return new BodyReadResult(BodyReadStatus.Complete, bytes);
                 }
 
                 buffer.Write(chunk, 0, read);
             }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            ReplaceContent(response, new StreamContent(new PrefixedStream(buffer.ToArray(), stream, originalContent, ExceptionDispatchInfo.Capture(ex))), originalContent, disposeOriginal: false);
+            return new BodyReadResult(BodyReadStatus.Failed, default);
         }
         finally
         {
@@ -49,8 +61,8 @@ internal static class BoundedContentReader
         // Over the limit: nothing is stored, and the caller gets the bytes already read followed by the rest
         // of the original stream. The original content owns the connection, so it is disposed with the
         // stream that replaces it rather than here.
-        ReplaceContent(response, new StreamContent(new PrefixedStream(buffer.ToArray(), stream, originalContent)), originalContent, disposeOriginal: false);
-        return null;
+        ReplaceContent(response, new StreamContent(new PrefixedStream(buffer.ToArray(), stream, originalContent, failure: null)), originalContent, disposeOriginal: false);
+        return new BodyReadResult(BodyReadStatus.TooLarge, default);
     }
 
     private static void ReplaceContent(HttpResponseMessage response, HttpContent newContent, HttpContent originalContent, bool disposeOriginal)
@@ -92,8 +104,11 @@ internal static class BoundedContentReader
         }
     }
 
-    /// <summary>A read-only stream that yields a buffered prefix before continuing with the stream it was read from.</summary>
-    private sealed class PrefixedStream(byte[] prefix, Stream inner, HttpContent owner) : Stream
+    /// <summary>
+    /// A read-only stream that yields a buffered prefix before continuing with the stream it was read from, or before failing
+    /// as that stream did.
+    /// </summary>
+    private sealed class PrefixedStream(byte[] prefix, Stream? inner, HttpContent owner, ExceptionDispatchInfo? failure) : Stream
     {
         private int _prefixPosition;
 
@@ -113,7 +128,11 @@ internal static class BoundedContentReader
         public override int Read(Span<byte> buffer)
         {
             var fromPrefix = ReadPrefix(buffer);
-            return fromPrefix > 0 ? fromPrefix : inner.Read(buffer);
+            if (fromPrefix > 0 || buffer.IsEmpty)
+                return fromPrefix;
+
+            failure?.Throw();
+            return inner!.Read(buffer);
         }
 
         public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
@@ -124,7 +143,13 @@ internal static class BoundedContentReader
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
             var fromPrefix = ReadPrefix(buffer.Span);
-            return fromPrefix > 0 ? ValueTask.FromResult(fromPrefix) : inner.ReadAsync(buffer, cancellationToken);
+            if (fromPrefix > 0 || buffer.IsEmpty)
+                return ValueTask.FromResult(fromPrefix);
+
+            if (failure is not null)
+                return ValueTask.FromException<int>(failure.SourceException);
+
+            return inner!.ReadAsync(buffer, cancellationToken);
         }
 
         private int ReadPrefix(Span<byte> buffer)

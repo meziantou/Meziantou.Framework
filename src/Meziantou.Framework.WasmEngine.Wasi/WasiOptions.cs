@@ -73,6 +73,139 @@ public sealed class WasiOptions
         }
     } = DefaultMaxHttpResponseBodySize;
 
+    /// <summary>
+    /// Gets the maximum number of files and directories that the module has open at the same time: opening another one fails
+    /// with <see cref="WasiErrno.TooManyOpenFiles"/> (<c>insufficient-memory</c> for a component, whose errors have no such
+    /// code). The preopened directories count, and so do the standard streams of a module of WASI Preview 1, as they are
+    /// file descriptors. The default is 4,096.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public int MaxOpenFiles
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            field = value;
+        }
+    } = DefaultMaxOpenFiles;
+
+    /// <summary>
+    /// Gets the maximum number of bytes that one call of a function transfers to or from a file or a standard stream
+    /// (<c>fd_read</c>, <c>fd_write</c>, <c>fd_pread</c>, <c>fd_pwrite</c>, and <c>read</c> and <c>write</c> of a
+    /// descriptor of a component): a call with more bytes transfers this number and returns it, and the module calls the
+    /// function again for the others. The buffers of a call can be the same bytes of the memory many times, so that the
+    /// memory of the module does not limit it. The default is 256 MiB.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative or zero.</exception>
+    public int MaxTransferSize
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+            field = value;
+        }
+    } = DefaultMaxTransferSize;
+
+    /// <summary>
+    /// Gets the maximum number of bytes that the module writes to <see cref="StandardOutput"/> and
+    /// <see cref="StandardError"/> together: the writes beyond fail with <see cref="WasiErrno.NoSpace"/>. The default is
+    /// <see cref="long.MaxValue"/>: no limit. Set it when the streams keep the bytes, such as a <see cref="MemoryStream"/> or
+    /// a file, and you do not trust the module.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public long MaxOutputSize
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            field = value;
+        }
+    } = long.MaxValue;
+
+    /// <summary>
+    /// Gets the maximum number of sockets that a component has open at the same time: creating another one fails with
+    /// <c>out-of-memory</c>. The connections that a listening socket accepts count too: the next ones stay in the queue of
+    /// the system until the component closes a socket. The default is 1,024.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public int MaxOpenSockets
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            field = value;
+        }
+    } = DefaultMaxOpenSockets;
+
+    /// <summary>
+    /// Gets the maximum number of HTTP requests that a component has open at the same time, from the call until the body of
+    /// the response is read or dropped: another one fails with <c>connection-limit-reached</c>. The default is 256.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public int MaxConcurrentHttpRequests
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            field = value;
+        }
+    } = DefaultMaxConcurrentHttpRequests;
+
+    /// <summary>
+    /// Gets the maximum number of host names that a component looks up at the same time: another lookup fails with
+    /// <c>temporary-resolver-failure</c>. The default is 64.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public int MaxConcurrentNameLookups
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            field = value;
+        }
+    } = DefaultMaxConcurrentNameLookups;
+
+    /// <summary>
+    /// Gets the maximum size in bytes of all the HTTP fields (the headers and the trailers) that a component holds: the
+    /// functions that add fields beyond it fail with <c>size-exceeded</c>, and those that cannot return an error trap. A
+    /// field counts for the lengths of its name and of its value, plus 64 bytes. The fields of the messages that the
+    /// component receives do not count, but their copies do. The default is 16 MiB.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public int MaxHttpFieldsSize
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            field = value;
+        }
+    } = DefaultMaxHttpFieldsSize;
+
+    /// <summary>The default value of <see cref="MaxOpenSockets"/>.</summary>
+    internal const int DefaultMaxOpenSockets = 1024;
+
+    /// <summary>The default value of <see cref="MaxConcurrentHttpRequests"/>.</summary>
+    internal const int DefaultMaxConcurrentHttpRequests = 256;
+
+    /// <summary>The default value of <see cref="MaxConcurrentNameLookups"/>.</summary>
+    internal const int DefaultMaxConcurrentNameLookups = 64;
+
+    /// <summary>The default value of <see cref="MaxHttpFieldsSize"/>: 16 MiB.</summary>
+    internal const int DefaultMaxHttpFieldsSize = 16 * 1024 * 1024;
+
+    /// <summary>The default value of <see cref="MaxOpenFiles"/>.</summary>
+    internal const int DefaultMaxOpenFiles = 4096;
+
+    /// <summary>The default value of <see cref="MaxTransferSize"/>: 256 MiB.</summary>
+    internal const int DefaultMaxTransferSize = 256 * 1024 * 1024;
+
     /// <summary>The default value of <see cref="MaxHttpResponseBodySize"/>: 64 MiB.</summary>
     internal const long DefaultMaxHttpResponseBodySize = 64L * 1024 * 1024;
 }

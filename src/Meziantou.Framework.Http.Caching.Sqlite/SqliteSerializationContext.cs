@@ -2,7 +2,6 @@ using System.Text.Json.Serialization;
 
 namespace Meziantou.Framework.Http.Caching.Sqlite;
 
-[JsonSerializable(typeof(HttpCachePersistenceEntry))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
 [JsonSourceGenerationOptions(
     WriteIndented = false,

@@ -1,6 +1,11 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
+using System.IO.Pipes;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Meziantou.Xunit;
+using Microsoft.Extensions.Configuration;
 
 namespace Meziantou.Framework.Tests;
 
@@ -1619,6 +1624,538 @@ public sealed partial class FullPathTests
         Assert.Equal(
             @"\\?\Volume{12345678-1234-1234-1234-123456789abc}\folder\file.txt",
             FullPath.FromPath(@"\??\Volume{12345678-1234-1234-1234-123456789abc}\folder\file.txt").RawValue);
+    }
+
+    [Fact]
+    public void FromPath_NullThrowsArgumentNullException()
+    {
+        Assert.Throws<ArgumentNullException>(() => FullPath.FromPath(null!));
+    }
+
+    [Theory]
+    [RunIf(TestOperatingSystems.Windows)]
+    [InlineData(@"\\?\Volume{x}\a\b/c", @"\\?\Volume{x}\a\b\c")]
+    [InlineData(@"\\?\Volume{x}\a\..\b", @"\\?\Volume{x}\b")]
+    [InlineData(@"\\?\Volume{x}\a\.\\b\", @"\\?\Volume{x}\a\b")]
+    [InlineData(@"\\?\Volume{x}\a\..\..\..\b", @"\\?\Volume{x}\b")]
+    [InlineData(@"\\?\Volume{x}\a\..", @"\\?\Volume{x}\")]
+    [InlineData(@"\\?\Volume{x}\", @"\\?\Volume{x}\")]
+    [InlineData(@"\\?\Volume{x}", @"\\?\Volume{x}")]
+    [InlineData(@"//?/Volume{x}/a/../b", @"\\?\Volume{x}\b")]
+    [InlineData(@"//?/C:/a", @"C:\a")]
+    [InlineData(@"\\?/C:\a\..\..\b", @"C:\b")]
+    [InlineData(@"\\?\C:\..\b", @"C:\b")]
+    [InlineData(@"\\?\C:\", @"C:\")]
+    [InlineData(@"\\?\C:", @"\\?\C:")]
+    [InlineData(@"//?/UNC/server/share/a", @"\\server\share\a")]
+    [InlineData(@"\\?\UNC\server\share\..\..\a", @"\\server\share\a")]
+    [InlineData(@"\\.\C:\a", @"\\.\C:\a")]
+    [InlineData(@"\\.\C:\a \", @"C:\a ")]
+    [InlineData(@"\\.\C:\a..\b", @"C:\a..\b")]
+    [InlineData(@"//?/Volume{x}/a.", @"\\?\Volume{x}\a")]
+    [InlineData(@"\\?", @"\\?\")]
+    [InlineData(@"\\.", @"\\.\")]
+    [InlineData(@"1:\a\..\b", @"\\?\1:\b")]
+    [InlineData(@"\\?\1:\a\..\b", @"\\?\1:\b")]
+    public void FromPath_NormalizesExtendedPaths(string value, string expected)
+    {
+        var path = FullPath.FromPath(value);
+
+        Assert.Equal(expected, path.RawValue);
+        Assert.Equal(path, FullPath.FromPath(path.Value));
+    }
+
+    [Theory]
+    [RunIf(TestOperatingSystems.Windows)]
+    [InlineData("C:\\a\0b")]
+    [InlineData("\\\\?\\C:\\a\0b")]
+    [InlineData("\\\\?\\Volume{x}\\a\0b")]
+    public void FromPath_EmbeddedNullCharacterIsRejected(string value)
+    {
+        Assert.Throws<ArgumentException>(() => FullPath.FromPath(value));
+    }
+
+    [Fact]
+    [RunIf(TestOperatingSystems.Windows)]
+    public void VolumePath_CannotEscapeTheFolder()
+    {
+        var volume = FullPath.FromPath(@"\\?\Volume{x}\a");
+
+        Assert.Equal(@"\\?\Volume{x}\a\b\c", (volume / "b/c").RawValue);
+        Assert.Equal(@"\\?\Volume{x}\b", (volume / @"..\b").RawValue);
+        Assert.True((volume / "b/c").IsChildOf(volume));
+        Assert.False((volume / @"..\b").IsChildOf(volume));
+        Assert.Equal(volume, (volume / "b").Parent);
+    }
+
+    [Theory]
+    [RunIf(TestOperatingSystems.Windows)]
+    [InlineData(@"\\?\C:\folder\a.", @"C:\folder\a.")]
+    [InlineData(@"\\?\C:\folder\a ", @"C:\folder\a ")]
+    [InlineData(@"\\?\C:\folder\...", @"C:\folder\...")]
+    [InlineData(@"\\?\C:\folder.\a", @"C:\folder.\a")]
+    [InlineData(@"\??\C:\folder.\a", @"C:\folder.\a")]
+    [InlineData(@"\\?\C:\folder.\NUL", @"C:\folder.\NUL")]
+    [InlineData(@"\\?\UNC\server\share\a.", @"\\server\share\a.")]
+    public void FromPath_ExtendedPathKeepsTheTrailingDotsAndSpaces(string value, string expectedRawValue)
+    {
+        var path = FullPath.FromPath(value);
+
+        Assert.Equal(expectedRawValue, path.RawValue);
+        Assert.Equal(value.Replace(@"\??\", @"\\?\", StringComparison.Ordinal), path.Value);
+        Assert.Equal(path, FullPath.FromPath(path.Value));
+        Assert.True(path.IsChildOf(path.Parent));
+        Assert.Equal(path.Name, path.MakePathRelativeTo(path.Parent));
+        Assert.Equal(path, (path / "child").Parent);
+        Assert.Equal(expectedRawValue + "x", (path + "x").RawValue);
+        Assert.Equal(expectedRawValue + @"\b\c", FullPath.Combine(path, "b", "c").RawValue);
+        Assert.Equal(path.Parent, path.WithName("name").Parent);
+        Assert.Equal(path, JsonSerializer.Deserialize<FullPath>(JsonSerializer.Serialize(path)));
+    }
+
+    [Fact]
+    [RunIf(TestOperatingSystems.Windows)]
+    public void Documentation_TrailingDot()
+    {
+        #region FullPath_TrailingDot
+        // An ordinary path is normalized like the file APIs do
+        FullPath ordinary = FullPath.FromPath(@"C:\temp\a.");
+        Assert.Equal(@"C:\temp\a", ordinary.Value);
+
+        // An extended path keeps the name, and Value names the same file
+        FullPath exact = FullPath.FromPath(@"\\?\C:\temp\a.");
+        Assert.Equal("a.", exact.Name);
+        Assert.Equal(@"\\?\C:\temp\a.", exact.Value);
+        Assert.NotEqual(ordinary, exact);
+        #endregion
+    }
+
+    [Theory]
+    [RunIf(TestOperatingSystems.Windows)]
+    [InlineData(@"C:\folder\a.", @"C:\folder\a")]
+    [InlineData(@"C:\folder\a. .", @"C:\folder\a")]
+    [InlineData(@"//?/C:/folder/a.", @"C:\folder\a")]
+    public void FromPath_OrdinaryPathIsNormalizedLikeTheFileApis(string value, string expected)
+    {
+        Assert.Equal(expected, FullPath.FromPath(value).Value);
+    }
+
+    [Fact]
+    [RunIf(TestOperatingSystems.Windows)]
+    public void Parent_FolderThatEndsWithTwoDots()
+    {
+        // Windows keeps the two dots in the middle of a path, and removes them at the end
+        var folder = FullPath.FromPath(@"C:\a..\b").Parent;
+
+        Assert.Equal(@"C:\a..", folder.RawValue);
+        Assert.Equal(@"\\?\C:\a..", folder.Value);
+        Assert.Equal(@"C:\a..\b", (folder / "b").RawValue);
+    }
+
+    [Fact]
+    [RunIf(TestOperatingSystems.Windows)]
+    public async Task TrailingDot_ReadsTheRightFile()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var folder = temp.FullPath;
+        File.WriteAllText(folder / "a", "without dot");
+        var withDot = FullPath.FromPath(@"\\?\" + folder.RawValue + @"\a.");
+        File.WriteAllText(withDot, "with dot");
+        var only = FullPath.FromPath(@"\\?\" + folder.RawValue + @"\only.");
+        File.WriteAllText(only, "only");
+
+        var contents = new DirectoryInfo(folder).GetFiles("a*").ToDictionary(file => file.Name, file => File.ReadAllText(FullPath.FromFileSystemInfo(file)), StringComparer.Ordinal);
+        Assert.Equal("without dot", contents["a"]);
+        Assert.Equal("with dot", contents["a."]);
+
+        var link = folder / "link";
+        File.CreateSymbolicLink(link, only);
+        Assert.True(link.TryGetCanonicalPath(out var canonical));
+        Assert.Equal("only.", canonical.Value.Name);
+        Assert.Equal("only", File.ReadAllText(canonical.Value));
+
+        foreach (var mode in Enum.GetValues<SymbolicLinkResolutionMode>())
+        {
+            Assert.True(link.TryGetSymbolicLinkTarget(mode, out var target));
+            Assert.Equal("only", File.ReadAllText(target.Value));
+        }
+    }
+
+    [Fact]
+    [RunIf(TestOperatingSystems.Windows)]
+    public async Task ResolveSymlink_RelativeTargetOfAVolumePathAndOfAUncPath()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var folder = temp.CreateDirectory("work");
+        temp.CreateTextFile("work/target.txt", "target");
+        foreach (var name in new[] { "rel", "NUL.lnk" })
+        {
+            CreateSymlink(folder / name, "target.txt", isDirectory: false);
+            CreateSymlink(folder / ("parent-" + name), @"..\work\target.txt", isDirectory: false);
+            CreateSymlink(folder / ("volume-" + name), folder.RawValue[2..] + @"\target.txt", isDirectory: false);
+        }
+
+        Assert.True(folder.TryGetCanonicalPath(out var canonicalFolder));
+        var relativePath = canonicalFolder.Value.RawValue[3..];
+        var folders = new List<FullPath> { folder, FullPath.FromPath(GetVolumePath(canonicalFolder.Value) + relativePath) };
+
+        // The administrative shares are not available on every computer
+        var uncFolder = FullPath.FromPath($@"\\localhost\{canonicalFolder.Value.RawValue[0]}$\{relativePath}");
+        if (Directory.Exists(uncFolder))
+        {
+            folders.Add(uncFolder);
+        }
+
+        foreach (var root in folders)
+        {
+            foreach (var mode in new[] { SymbolicLinkResolutionMode.Immediate, SymbolicLinkResolutionMode.FinalTarget, SymbolicLinkResolutionMode.AllSymbolicLinks })
+            {
+                foreach (var prefix in new[] { "", "parent-", "volume-" })
+                {
+                    foreach (var name in new[] { "rel", "NUL.lnk" })
+                    {
+                        // \\localhost\C$ is the root of the UNC path, and not the volume
+                        if (prefix is "volume-" && root == uncFolder)
+                            continue;
+
+                        var link = root / (prefix + name);
+                        Assert.True(link.TryGetSymbolicLinkTarget(mode, out var target));
+                        Assert.Equal(root / "target.txt", target.Value);
+                    }
+                }
+            }
+        }
+
+        static string GetVolumePath(FullPath path)
+        {
+            using var process = Process.Start(new ProcessStartInfo("mountvol", [Path.GetPathRoot(path)!, "/L"]) { RedirectStandardOutput = true, UseShellExecute = false })!;
+            var volume = process.StandardOutput.ReadToEnd().Trim();
+            process.WaitForExit();
+            return volume;
+        }
+    }
+
+    [Fact]
+    [RunIf(TestOperatingSystems.Windows)]
+    public async Task ResolveSymlink_ParentSegmentAfterALinkedDirectoryInTheTarget()
+    {
+        // The target must be the file that Windows opens
+        await using var temp = TemporaryDirectory.Create();
+        temp.CreateDirectory("real/sub");
+        temp.CreateTextFile("real/target", "real");
+        temp.CreateTextFile("target", "root");
+        CreateSymlink(temp.GetFullPath("alias"), Path.Combine("real", "sub"), isDirectory: true);
+        var link = temp.GetFullPath("link");
+        CreateSymlink(link, Path.Combine("alias", "..", "target"), isDirectory: false);
+
+        Assert.True(link.TryGetSymbolicLinkTarget(out var target));
+        Assert.Equal(File.ReadAllText(link), File.ReadAllText(target.Value));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public async Task ResolveSymlink_RandomTree_IsTheFileThatTheSystemOpens(int seed)
+    {
+        await using var temp = TemporaryDirectory.Create();
+        Assert.True(temp.FullPath.TryGetCanonicalPath(out var canonicalRoot));
+        var root = canonicalRoot.Value;
+
+#pragma warning disable CA5394 // The tree must be the same on every run
+        var random = new Random(seed);
+        var folders = new List<FullPath> { root };
+        var items = new List<(FullPath Path, bool IsDirectory)>();
+        var links = new List<FullPath>();
+        for (var i = 0; i < 80; i++)
+        {
+            // The items are created in the physical folder, because some versions of Windows do not create a folder or a link
+            // through a linked folder
+            var parent = folders[random.Next(folders.Count)];
+            Assert.True(parent.TryGetCanonicalPath(out var folder));
+            var name = "item" + i.ToString(CultureInfo.InvariantCulture);
+            var path = parent / name;
+            var kind = items.Count < 8 ? random.Next(2) : random.Next(6);
+            if (kind is 0)
+            {
+                Directory.CreateDirectory(folder.Value / name);
+                folders.Add(path);
+                items.Add((path, IsDirectory: true));
+            }
+            else if (kind is 1)
+            {
+                File.WriteAllText(folder.Value / name, name);
+                items.Add((path, IsDirectory: false));
+            }
+            else
+            {
+                // The path of the target can contain links, and ".." after a linked folder leads to the parent of its target
+                var (target, isDirectory) = items[random.Next(items.Count)];
+                var linkTarget = random.Next(4) switch
+                {
+                    0 => target.Value,
+                    1 => Path.Combine(folders[random.Next(folders.Count)].MakePathRelativeTo(folder.Value), "..", target.Name),
+                    _ => target.MakePathRelativeTo(folder.Value),
+                };
+
+                CreateSymlink(folder.Value / name, linkTarget, isDirectory);
+                links.Add(path);
+                items.Add((path, isDirectory));
+                if (path.TryGetCanonicalPath(out var canonicalTarget) && Directory.Exists(canonicalTarget.Value))
+                {
+                    folders.Add(path);
+                }
+            }
+        }
+
+#pragma warning restore CA5394
+
+        var resolvedLinkCount = 0;
+        foreach (var link in links)
+        {
+            // The links whose ".." does not lead to an item are broken
+            if (!link.TryGetCanonicalPath(out var canonicalPath))
+                continue;
+
+            resolvedLinkCount++;
+            foreach (var mode in new[] { SymbolicLinkResolutionMode.Immediate, SymbolicLinkResolutionMode.FinalTarget, SymbolicLinkResolutionMode.AllSymbolicLinks })
+            {
+                Assert.True(link.TryGetSymbolicLinkTarget(mode, out var target));
+                Assert.True(target.Value.TryGetCanonicalPath(out var canonicalLinkTarget), $"{mode}: {link} -> {target}");
+                Assert.Equal(canonicalPath, canonicalLinkTarget);
+                if (mode is SymbolicLinkResolutionMode.AllSymbolicLinks)
+                {
+                    Assert.Equal(canonicalPath, target);
+                }
+            }
+        }
+
+        Assert.True(resolvedLinkCount > 10);
+    }
+
+    [Theory]
+    [RunIf(TestOperatingSystems.Windows)]
+    [InlineData(@"\\.\pipe\")]
+    [InlineData(@"\\?\pipe\")]
+    [InlineData(@"\\localhost\pipe\")]
+    [InlineData(@"\\?\UNC\localhost\PIPE\")]
+    public async Task IsSymbolicLink_DoesNotConnectToANamedPipe(string prefix)
+    {
+        var name = "fullpath-" + Guid.NewGuid().ToString("N");
+        await using var server = new NamedPipeServerStream(name, PipeDirection.InOut, maxNumberOfServerInstances: 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        var connection = server.WaitForConnectionAsync(XunitCancellationToken);
+        var path = FullPath.FromPath(prefix + name);
+
+        Assert.False(path.IsSymbolicLink());
+        Assert.False(path.TryGetSymbolicLinkTarget(out _));
+
+        // The only instance of the server still waits for a client
+        await using var client = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
+        await client.ConnectAsync(TimeSpan.FromSeconds(30), XunitCancellationToken);
+        await connection;
+    }
+
+    [Fact]
+    [RunIf(TestOperatingSystems.Windows)]
+    public async Task IsSymbolicLink_AccessToTheLinkIsDenied()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var target = temp.CreateEmptyFile("target");
+        var link = temp.FullPath / "link";
+        CreateSymlink(link, target, isDirectory: false);
+
+        // S-1-1-0 is Everyone, whose name depends on the language of Windows. "/L" changes the link, and not its target.
+        await RunIcaclsAsync([link, "/deny", "*S-1-1-0:(F)", "/L"]);
+        try
+        {
+            Assert.True(link.IsSymbolicLink());
+            Assert.False(link.TryGetSymbolicLinkTarget(out _));
+            Assert.False(target.IsSymbolicLink());
+        }
+        finally
+        {
+            await RunIcaclsAsync([link, "/remove:d", "*S-1-1-0", "/L"]);
+        }
+
+        Assert.True(link.TryGetSymbolicLinkTarget(out var linkTarget));
+        Assert.Equal(target, linkTarget);
+
+        static async Task RunIcaclsAsync(string[] arguments)
+        {
+            using var process = Process.Start(new ProcessStartInfo("icacls.exe", arguments) { CreateNoWindow = true, UseShellExecute = false });
+            Assert.NotNull(process);
+            await process.WaitForExitAsync(XunitCancellationToken);
+            Assert.Equal(0, process.ExitCode);
+        }
+    }
+
+    [Theory]
+    [RunIf(TestOperatingSystems.Windows)]
+    [InlineData("a ")]
+    [InlineData("a..")]
+    public async Task CreateParentDirectory_CreatesTheExactFolder(string name)
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var folder = FullPath.FromPath(temp.FullPath.ToWindowsExtendedPath() + @"\" + name);
+        var file = folder / "b" / "file.txt";
+
+        file.CreateParentDirectory();
+        File.WriteAllText(file, "content");
+
+        Assert.Equal(name, Assert.Single(new DirectoryInfo(temp.FullPath).GetDirectories()).Name);
+        Assert.Equal("content", File.ReadAllText(file));
+
+        // The temporary directory deletes its folders with their ordinary path, which names another folder
+        Directory.Delete(folder.Value, recursive: true);
+    }
+
+    [Theory]
+    [RunIf(TestOperatingSystems.Windows)]
+    [InlineData("re*")]
+    [InlineData("r?l")]
+    [InlineData("re<")]
+    [InlineData("r>l")]
+    public async Task IsSymbolicLink_WildcardIsNotAFileName(string name)
+    {
+        await using var temp = TemporaryDirectory.Create();
+        CreateSymlink(temp.GetFullPath("rel"), "target", isDirectory: false);
+
+        Assert.True((temp.FullPath / "rel").IsSymbolicLink());
+        Assert.True(FullPath.FromPath((temp.FullPath / "rel").ToWindowsExtendedPath()).IsSymbolicLink());
+        Assert.False((temp.FullPath / name).IsSymbolicLink());
+        Assert.False((temp.FullPath / name).TryGetSymbolicLinkTarget(out _));
+    }
+
+    [Theory]
+    [RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
+    [InlineData("...", null, 1)]
+    [InlineData("..a", null, 1)]
+    [InlineData("..a", "", 1)]
+    [InlineData(".a", "", 1)]
+    [InlineData("....", null, 2)]
+    [InlineData("...", null, 2)]
+    [InlineData("..a", ".", 2)]
+    public void ChangeExtension_NameThatIsAFolderReferenceIsNotChanged(string name, string? extension, int extensionCount)
+    {
+        var path = FullPath.FromPath("test") / "a" / name;
+
+        Assert.Equal(path, path.WithExtension(extension, extensionCount));
+    }
+
+    [Theory]
+    [RunIf(TestOperatingSystems.Windows)]
+    [InlineData(@"C:\a\....txt", null, 1)]
+    [InlineData(@"C:\a\..txt", null, 1)]
+    [InlineData(@"C:\a\....txt", null, 2)]
+    [InlineData(@"C:\a\. .txt", null, 1)]
+    [InlineData(@"C:\a\.txt", "", 1)]
+    [InlineData(@"C:\a\.txt", " ", 1)]
+    [InlineData(@"C:\a\.tar.gz", "", 2)]
+    public void ChangeExtension_NameThatWindowsRemovesIsNotChanged(string value, string? extension, int extensionCount)
+    {
+        var path = FullPath.FromPath(value);
+
+        Assert.Equal(value, path.Value);
+        Assert.Equal(path, path.WithExtension(extension, extensionCount));
+    }
+
+    [Fact]
+    [RunIf(TestOperatingSystems.Windows)]
+    public void ChangeExtension_ExtendedPath_NameMadeOfDots()
+    {
+        var path = FullPath.FromPath(@"\\?\C:\a.\....txt");
+
+        Assert.Equal(@"\\?\C:\a.\...", path.WithExtension(null).Value);
+    }
+
+    [Fact]
+    [RunIf(TestOperatingSystems.Windows)]
+    public void ChangeExtension_ExtendedPath_NameThatIsAFolderReferenceIsNotChanged()
+    {
+        var path = FullPath.FromPath(@"\\?\C:\a\b\...");
+
+        Assert.Equal(path, path.WithExtension(null));
+        Assert.Equal(path, path.WithExtension(null, extensionCount: 2));
+    }
+
+    [Fact]
+    public void Json_DictionaryKey()
+    {
+        #region FullPath_JsonDictionary
+        FullPath output = FullPath.GetTempPath() / "output";
+        var sizes = new Dictionary<FullPath, int> { [output] = 42 };
+
+        string json = JsonSerializer.Serialize(sizes);
+        Dictionary<FullPath, int>? deserialized = JsonSerializer.Deserialize<Dictionary<FullPath, int>>(json);
+        Assert.Equal(42, deserialized![output]);
+        #endregion
+
+        json = JsonSerializer.Serialize(sizes, DictionaryJsonContext.Default.DictionaryFullPathInt32);
+        Assert.Equal(sizes, JsonSerializer.Deserialize(json, DictionaryJsonContext.Default.DictionaryFullPathInt32));
+
+        var exception = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Dictionary<FullPath, int>>("{\"a\\u0000b\":1}"));
+        Assert.IsAssignableTo<ArgumentException>(exception.InnerException);
+    }
+
+    [JsonSourceGenerationOptions(RespectNullableAnnotations = true, RespectRequiredConstructorParameters = true)]
+    [JsonSerializable(typeof(Dictionary<FullPath, int>))]
+    internal sealed partial class DictionaryJsonContext : JsonSerializerContext;
+
+    #region FullPath_ConfigurationOptions
+    internal sealed class ApplicationOptions
+    {
+        public FullPath Output { get; set; }
+    }
+    #endregion
+
+    [Fact]
+    public void TypeConverter_ConfigurationBinding()
+    {
+        #region FullPath_Configuration
+        FullPath output = FullPath.GetTempPath() / "output";
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Output"] = output })
+            .Build();
+
+        ApplicationOptions? options = configuration.Get<ApplicationOptions>();
+        Assert.Equal(output, options!.Output);
+        Assert.Equal(output, configuration.GetValue<FullPath>("Output"));
+        #endregion
+
+        Assert.True(configuration.GetValue<FullPath>("Missing").IsEmpty);
+    }
+
+    [Fact]
+    public void TypeConverter_ConvertsFromAndToString()
+    {
+        var path = FullPath.FromPath("test");
+        var converter = TypeDescriptor.GetConverter(typeof(FullPath));
+
+        Assert.True(converter.CanConvertFrom(typeof(string)));
+        Assert.True(converter.CanConvertTo(typeof(string)));
+        Assert.False(converter.CanConvertFrom(typeof(int)));
+        Assert.Equal(path, converter.ConvertFromInvariantString("test"));
+        Assert.Equal(path.Value, converter.ConvertToInvariantString(path));
+        Assert.Equal(FullPath.Empty, converter.ConvertFromInvariantString(""));
+        Assert.Throws<NotSupportedException>(() => converter.ConvertFrom(42));
+    }
+
+    [Fact]
+    public void Parsable()
+    {
+        Assert.Equal(FullPath.FromPath("test"), Parse<FullPath>("test"));
+        Assert.Throws<ArgumentException>(() => Parse<FullPath>("a\0b"));
+
+        Assert.True(TryParse<FullPath>("test", out var path));
+        Assert.Equal(FullPath.FromPath("test"), path);
+        Assert.True(TryParse<FullPath>("", out path));
+        Assert.Equal(FullPath.Empty, path);
+        Assert.False(TryParse<FullPath>(null, out _));
+        Assert.False(TryParse<FullPath>("a\0b", out _));
+
+        static T Parse<T>(string value) where T : IParsable<T> => T.Parse(value, provider: null);
+        static bool TryParse<T>(string? value, [MaybeNullWhen(false)] out T result) where T : IParsable<T> => T.TryParse(value, provider: null, out result);
     }
 
     private static FullPath GetRootDirectory()

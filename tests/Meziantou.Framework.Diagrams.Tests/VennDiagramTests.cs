@@ -408,4 +408,32 @@ public sealed class VennDiagramTests
         Assert.Equal(x, centre.X, 0.001);
         Assert.Equal(y, centre.Y, 0.001);
     }
+
+    [Fact]
+    public void DisjointSetsAreLaidOutApart()
+    {
+        var diagram = new VennDiagram();
+        for (var i = 0; i < 200; i++)
+        {
+            diagram.AddSet("S" + i, size: 1 + (i % 3));
+        }
+
+        // The layout of 192 sets took 13 seconds; it takes some tens of milliseconds
+        var stopwatch = Stopwatch.StartNew();
+        var scene = new SceneInspector(diagram.CreateScene());
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(5), $"The layout took {stopwatch.Elapsed}");
+        Assert.Null(scene.FindElementOutsideOfScene());
+
+        // The width of the borders is not a part of the sets
+        var circles = scene.Shapes.Where(shape => shape.IsFilled && shape.Bounds.Width > 1).Select(shape => (X: shape.Bounds.CenterX, Y: shape.Bounds.CenterY, Radius: (shape.Outlines[0].Max(point => point.X) - shape.Outlines[0].Min(point => point.X)) / 2)).ToList();
+        Assert.HasCountGreaterThanOrEqual(200, circles);
+        for (var i = 0; i < circles.Count; i++)
+        {
+            for (var j = i + 1; j < circles.Count; j++)
+            {
+                var distance = Math.Sqrt(Math.Pow(circles[i].X - circles[j].X, 2) + Math.Pow(circles[i].Y - circles[j].Y, 2));
+                Assert.True(distance < 0.01 || distance > circles[i].Radius + circles[j].Radius - 0.05, $"{circles[i]} overlaps {circles[j]}");
+            }
+        }
+    }
 }

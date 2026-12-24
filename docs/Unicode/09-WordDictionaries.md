@@ -29,6 +29,8 @@ Assert.Equal([4, 7, 11, 14, 19], breaks); // before each word, and at the end of
 ```
 <!-- endref -->
 
+The first call creates the dictionary, which takes a few tens of milliseconds and about 4 MB of memory. The other calls return the same instance, which can be used by several threads at the same time.
+
 A [LineBreakDictionary](cref:Meziantou.Framework.LineBreakDictionary) segments text with its own rule, described in [Line breaking](08-LineBreaking.md#how-the-words-are-chosen): its breaks are close to the ones of the engines below, but not always the same. The text layout of [Meziantou.Framework.Imaging](../Imaging/08-Text/04-TextLayout.md#hyphenation-and-scripts-without-spaces) uses the engines by default, and breaks its lines as the line break iterator of ICU does; a dictionary given to [TextLayoutOptions.LineBreakDictionary](cref:Meziantou.Framework.Imaging.Typography.TextLayoutOptions.LineBreakDictionary) replaces them.
 
 ## Find the words of a run
@@ -92,7 +94,7 @@ Assert.Equal(["ພາສາ", "ລາວ", "ງ່າຍ"], SplitWords("ພາ�
 
 | Engine | Characters | How the words are chosen |
 | --- | --- | --- |
-| [ChineseJapanese](cref:Meziantou.Framework.IcuDictionaryBreakEngine.ChineseJapanese) | Han, Hiragana and Katakana | The segmentation whose words have the smallest total cost; the run is normalized to NFKC before the words are looked up |
+| [ChineseJapanese](cref:Meziantou.Framework.IcuDictionaryBreakEngine.ChineseJapanese) | Han, Hiragana and Katakana | The segmentation whose words have the smallest total cost; the run is normalized to NFKC before the words are looked up, so halfwidth katakana give the same words as the usual ones |
 | [Thai](cref:Meziantou.Framework.IcuDictionaryBreakEngine.Thai), [Lao](cref:Meziantou.Framework.IcuDictionaryBreakEngine.Lao), [Khmer](cref:Meziantou.Framework.IcuDictionaryBreakEngine.Khmer), [Burmese](cref:Meziantou.Framework.IcuDictionaryBreakEngine.Burmese) | The characters of these scripts whose line breaking class is `Complex_Context` | The longest words that are followed by other words of the list, with up to three words of lookahead; the characters that start no word are attached to the word before them |
 
 The engines are stateless and can be used by several threads at the same time.

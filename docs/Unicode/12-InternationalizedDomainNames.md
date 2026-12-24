@@ -45,7 +45,9 @@ The default options are the ones of the standard for registering and looking up 
 | [CheckJoiners](cref:Meziantou.Framework.UnicodeIdnaOptions.CheckJoiners) | `true` | The zero-width joiner and non-joiner must satisfy the ContextJ rules of RFC 5892 |
 | [UseStd3AsciiRules](cref:Meziantou.Framework.UnicodeIdnaOptions.UseStd3AsciiRules) | `true` | The only ASCII characters a label accepts are the lowercase letters, the digits and the hyphen |
 | [TransitionalProcessing](cref:Meziantou.Framework.UnicodeIdnaOptions.TransitionalProcessing) | `false` | Map the deviation characters, such as `ß`, as in IDNA2003; the standard deprecates it |
-| [VerifyDnsLength](cref:Meziantou.Framework.UnicodeIdnaOptions.VerifyDnsLength) | `true` | [TryToAscii](cref:Meziantou.Framework.UnicodeIdna.TryToAscii) rejects a name or a label that is empty or too long for DNS |
+| [VerifyDnsLength](cref:Meziantou.Framework.UnicodeIdnaOptions.VerifyDnsLength) | `true` | [TryToAscii](cref:Meziantou.Framework.UnicodeIdna.TryToAscii) rejects a name or a label that is empty or too long for DNS, and a name that ends with a dot |
 | [IgnoreInvalidPunycode](cref:Meziantou.Framework.UnicodeIdnaOptions.IgnoreInvalidPunycode) | `false` | Keep a label that starts with `xn--` but is not valid Punycode as it is, instead of reporting an error |
+
+A fully qualified name can end with a dot, which stands for the empty label of the DNS root. UTS #46 does not allow it when the lengths are verified: with the default options, [TryToAscii](cref:Meziantou.Framework.UnicodeIdna.TryToAscii) returns `false` for `example.com.`. Remove the dot before the conversion, or turn off [VerifyDnsLength](cref:Meziantou.Framework.UnicodeIdnaOptions.VerifyDnsLength): the result is then `example.com.`, and the lengths are not checked.
 
 Turn off [UseStd3AsciiRules](cref:Meziantou.Framework.UnicodeIdnaOptions.UseStd3AsciiRules) and [VerifyDnsLength](cref:Meziantou.Framework.UnicodeIdnaOptions.VerifyDnsLength) for host names that are not DNS names, such as names with an underscore.

@@ -70,6 +70,8 @@ Console.WriteLine($"{info?.Name} by {info?.AuthorName}, {info?.LicenseSpdx}"); /
 
 A pattern of `Icons` that matches no icon produces the `MFICONIFY004` warning.
 
+Declare each icon set once: two items that use the same file with a different `ClassName` or different `Icons` produce the `MFICONIFY005` error. To generate more icons, add their names to `Icons`.
+
 ### Use a local file
 
 An `Include` that ends with `.json` is a local file in the IconifyJSON format, for instance an icon set you made:
@@ -82,7 +84,7 @@ An `Include` that ends with `.json` is a local file in the IconifyJSON format, f
 
 ### Pin the version
 
-Without `Version`, the build downloads the latest file of the `master` branch, then keeps using the cached copy: two machines can build different icons. Pin the version to a tag of the iconify/icon-sets repository for reproducible builds.
+Without `Version`, the build downloads the latest file of the `master` branch, then keeps using the cached copy: two machines can build different icons. Pin the version to a tag of the iconify/icon-sets repository for reproducible builds, and so that a change in the repository does not add content that you have not checked to your application: [the content of the icons is not sanitized](03-LoadingIconSets.md#icon-sets-that-you-do-not-trust).
 
 The cache is the `iconify` folder of the intermediate output folder (`obj/iconify`). Set the `IconifyCacheDirectory` property to share it between projects, and delete it to download the files again. A build downloads each file once, even when several target frameworks or projects use it, and never replaces a cached file, so the builds that run in parallel can share the cache.
 
@@ -102,8 +104,9 @@ The generated types are `internal`, so each assembly has its own icons. To expos
 | --- | --- | --- |
 | `MFICONIFY001` | Error | The file is not a valid icon set. |
 | `MFICONIFY002` | Error | The file cannot be read. |
-| `MFICONIFY003` | Error | Two icon sets have the same name. Set the `ClassName` metadata of one of them. |
+| `MFICONIFY003` | Error | Two icon sets have the same name, or names that only differ by their case. Set the `ClassName` metadata of one of them. |
 | `MFICONIFY004` | Warning | A pattern of the `Icons` metadata matches no icon. |
+| `MFICONIFY005` | Error | Several `IconifyIconSet` items use the same file with different metadata. Merge them into one item. |
 
 ## See the generated code
 

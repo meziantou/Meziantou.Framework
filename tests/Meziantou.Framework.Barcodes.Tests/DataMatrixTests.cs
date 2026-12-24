@@ -13,6 +13,10 @@ public class DataMatrixTests
         (32, 32, 62), (36, 36, 86), (40, 40, 114), (44, 44, 144), (48, 48, 174), (52, 52, 204), (64, 64, 280), (72, 72, 368),
         (80, 80, 456), (88, 88, 576), (96, 96, 696), (104, 104, 816), (120, 120, 1050), (132, 132, 1304), (144, 144, 1558),
         (8, 18, 5), (8, 32, 10), (12, 26, 16), (12, 36, 22), (16, 36, 32), (16, 48, 49),
+
+        // The rectangular extension (DMRE)
+        (8, 48, 18), (8, 64, 24), (8, 80, 32), (8, 96, 38), (8, 120, 49), (8, 144, 63), (12, 64, 43), (12, 88, 64), (16, 64, 62),
+        (20, 36, 44), (20, 44, 56), (20, 64, 84), (22, 48, 72), (24, 48, 80), (24, 64, 108), (26, 40, 70), (26, 48, 90), (26, 64, 118),
     ];
 
     public static TheoryData<int, int, int> AllSizes()
@@ -37,6 +41,10 @@ public class DataMatrixTests
         // A rectangular symbol, for a narrow space
         var rectangle = Barcode2D.CreateDataMatrix("ABC-12345", new DataMatrixOptions { Shape = DataMatrixShape.Rectangle });
         Assert.Equal((32, 8), (rectangle.Width, rectangle.Height));
+
+        // A longer text in a narrow space, with the sizes of the rectangular extension (DMRE), which not every reader supports
+        var extended = Barcode2D.CreateDataMatrix("https://www.meziantou.net", new DataMatrixOptions { Shape = DataMatrixShape.Rectangle, AllowRectangularExtension = true });
+        Assert.Equal((64, 8), (extended.Width, extended.Height));
 
         // A symbol of an exact size: the data is padded
         var fixedSize = Barcode2D.CreateDataMatrix("42", new DataMatrixOptions { Height = 24, Width = 24 });
@@ -255,6 +263,47 @@ public class DataMatrixTests
     }
 
     [Fact]
+    public void CreateDataMatrix_RectangularExtension()
+    {
+        // The extension is an opt-in: these sizes are not chosen without it, and the data does not fit in the other rectangles
+        var rectangle = new DataMatrixOptions { Shape = DataMatrixShape.Rectangle };
+        var extended = new DataMatrixOptions { Shape = DataMatrixShape.Rectangle, AllowRectangularExtension = true };
+        Assert.Equal((12, 36), Size(CreateDigits(18, rectangle)));
+        Assert.Equal((8, 48), Size(CreateDigits(18, extended)));
+        Assert.Throws<InvalidOperationException>(() => CreateDigits(50, rectangle));
+        Assert.Equal((20, 44), Size(CreateDigits(50, extended)));
+        Assert.Equal((26, 64), Size(CreateDigits(118, extended)));
+        Assert.Throws<InvalidOperationException>(() => CreateDigits(119, extended));
+
+        // The sizes of ISO/IEC 16022 come first when two sizes have the same number of modules: 16 × 48 before 8 × 96 and 12 × 64
+        Assert.Equal((16, 48), Size(CreateDigits(45, extended)));
+
+        // The square symbols do not change
+        Assert.Equal((22, 22), Size(CreateDigits(24, new DataMatrixOptions { AllowRectangularExtension = true })));
+
+        // A height alone needs the option, an exact size of the extension does not
+        Assert.Throws<InvalidOperationException>(() => CreateDigits(11, new DataMatrixOptions { Height = 8 }));
+        Assert.Equal((8, 48), Size(CreateDigits(11, new DataMatrixOptions { Height = 8, AllowRectangularExtension = true })));
+        Assert.Equal((8, 144), Size(CreateDigits(1, new DataMatrixOptions { Height = 8, Width = 144 })));
+        Assert.Throws<ArgumentException>(() => CreateDigits(1, new DataMatrixOptions { Height = 12, Width = 144, AllowRectangularExtension = true }));
+
+        // The capacity of the largest rectangles
+        Assert.Equal((16, 48), Size(CreateBytes(47, rectangle)));
+        Assert.Throws<InvalidOperationException>(() => CreateBytes(48, rectangle));
+        Assert.Equal((26, 64), Size(CreateBytes(116, extended)));
+        Assert.Throws<InvalidOperationException>(() => CreateBytes(117, extended));
+
+        // GS1 data
+        var gs1 = Barcode2D.CreateGs1DataMatrix([new Gs1Element("01", "09521234543213"), new Gs1Element("10", "ABC123")], new DataMatrixOptions { Height = 8, AllowRectangularExtension = true });
+        Assert.Equal((8, 48), Size(gs1));
+        Assert.Equal("(01)09521234543213(10)ABC123", Barcode2DDecoder.Decode(gs1).Text);
+
+        static Barcode2D CreateBytes(int count, DataMatrixOptions options) => Barcode2D.CreateDataMatrix(Enumerable.Repeat((byte)0xFF, count).ToArray(), options);
+        static Barcode2D CreateDigits(int codewords, DataMatrixOptions options) => Barcode2D.CreateDataMatrix(new string('7', 2 * codewords), options);
+        static (int Height, int Width) Size(Barcode2D code) => (code.Height, code.Width);
+    }
+
+    [Fact]
     public void CreateDataMatrix_LargestSymbol()
     {
         var code = Barcode2D.CreateDataMatrix(new string('7', 3116));
@@ -425,7 +474,7 @@ public class DataMatrixTests
     [Fact]
     public void Decode_AnyOrientation()
     {
-        foreach (var barcode in new[] { Barcode2D.CreateDataMatrix("Orientation test 123"), Barcode2D.CreateDataMatrix("ABC-12345", new DataMatrixOptions { Shape = DataMatrixShape.Rectangle }) })
+        foreach (var barcode in new[] { Barcode2D.CreateDataMatrix("Orientation test 123"), Barcode2D.CreateDataMatrix("ABC-12345", new DataMatrixOptions { Shape = DataMatrixShape.Rectangle }), Barcode2D.CreateDataMatrix("ABC-12345", new DataMatrixOptions { Height = 26, Width = 40 }) })
         {
             for (var transform = 0; transform < MatrixTransforms.Count; transform++)
             {

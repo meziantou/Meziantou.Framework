@@ -56,6 +56,10 @@ diagram.AddTransition(capsLockOn, capsLockOff, "press");
 
 A composite state can have its own [Direction](cref:Meziantou.Framework.Diagrams.StateDiagramState.Direction), which applies when no transition crosses its border, as for the subgraphs of a flowchart.
 
+## Notes
+
+[AddNote](cref:Meziantou.Framework.Diagrams.StateDiagram.AddNote) attaches a note to a state, on its left or on its right. The transitions go around the notes: when the states follow each other from left to right, or from right to left, the notes of the left side are above the state, and the ones of the right side below it.
+
 ## Mermaid syntax
 
 <!-- ref:../../../tests/Meziantou.Framework.Mermaid.Tests/StateDiagramParserTests.cs;region=Mermaid_StateDiagram;format=md-fenced-code-block;dedent=true -->
@@ -71,4 +75,4 @@ var diagram = (StateDiagram)MermaidDocument.Parse("""
 ```
 <!-- endref -->
 
-`[*]` is the start state of the region when a transition leaves it, and its end state when a transition enters it; each region of a composite state has its own. The parser also reads the descriptions (`state "Description" as id`, `id : description`), the kinds (`state id <<choice>>`, `<<fork>>`, `<<join>>`), the composite states (`state id { ... }`, with `--` between concurrent regions), the notes (`note right of id : text`, or on several lines up to `end note`), `direction`, `classDef`, `class`, `:::class` and `style`.
+`[*]` is the start state of the region when a transition leaves it, and its end state when a transition enters it; each region of a composite state has its own. The parser also reads the descriptions (`state "Description" as id`, `id : description`), the kinds (`state id <<choice>>`, `<<fork>>`, `<<join>>`, or between double brackets, `[[fork]]`), the composite states (`state id { ... }`, with `--` between concurrent regions), the notes (`note right of id : text`, or on several lines up to `end note`), `direction`, `classDef`, `class`, `:::class`, `style`, and the comments that start with `#`. `hide empty description` and `scale` are ignored, and the links of `click` and the floating notes, which Mermaid does not draw, are ignored with a warning.

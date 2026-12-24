@@ -9,7 +9,8 @@ namespace Meziantou.Framework.WasmEngine.Fuzz;
 /// <item>The validation and the compilation of a module agree, and a compiled module exposes its imports, exports and custom sections.</item>
 /// <item>The conversion of the text format returns a binary module or throws a <see cref="FormatException"/>.</item>
 /// <item>The instantiation of a compiled module, with imports created from their types, and the calls of its exported
-/// functions, only throw the exceptions of the engine (or the interruption of the store).</item>
+/// functions, only throw the exceptions of the engine (or the interruption of the store), and the memories and the tables
+/// do not exceed the limits of the store.</item>
 /// <item>The functions compiled to .NET code behave as the interpreted ones: the same results, traps, memories and globals.</item>
 /// <item>The code cache of a module loads the same code, and a changed cache is not used; the reader of the code of a
 /// cache only throws a <see cref="CodeCacheFormatException"/>. The operands of the instructions, computed again from the
@@ -29,7 +30,7 @@ public static class WasmEngineFuzzTargets
     internal static readonly byte[][] BinaryTokens = FuzzDictionary.Binary("\0asm\u0001\0\0\0", "\u0001", "\u0002", "\u0003", "\u0004", "\u0005", "\u0006", "\u0007", "\u0008", "\u0009", "\u000A", "\u000B", "\u000C", "\u000D", "\u0002@", "\u0003@", "\u0004@", "\u0006@", "\u0006\u007F", "\u0007\u0000", "\u0008\u0000", "\u0009\u0000", "\u0018\u0000", "\u0018\u0001", "\u0019", "\u001F@", "\u000C\u0000", "\u000E", "`", "i", "\u007F", "~", "}", "|", "{", "p", "o", " \u0000", "A\u0000", "\u0010\u0000", "û", "ü", "ý", "þ", "ü\u000A\u0000\u0000", "ü\u000B\u0000");
 
     // The keywords of the text format
-    internal static readonly string[] TextTokens = ["(module", "(func", "(param", "(result", "(local", "(memory", "(table", "(global", "(export", "(import", "(tag", "(type", "(struct", "(array", "(field", "(mut", "(ref", "(elem", "(data", "(start", "shared", "i32", "i64", "f32", "f64", "v128", "funcref", "externref", "anyref", "exnref", "null", "local.get", "local.set", "global.get", "i32.const", "i64.const", "i32.add", "i32.load", "i32.store", "memory.grow", "memory.copy", "memory.fill", "table.grow", "call", "call_indirect", "return_call", "block", "loop", "if", "else", "end", "br", "br_if", "br_table", "unreachable", "try_table", "catch", "catch_all", "throw", "throw_ref", "try", "delegate", "rethrow", "struct.new", "array.new", "ref.null", "ref.func", "ref.i31", "any.convert_extern", "memory.atomic.notify", "memory.atomic.wait32", "(rec", "(sub", "final", "binary", "quote", "(@name", "(;", ";)", ";;", "nullref", "eqref", "i31ref", ")", "$f", "0", "1"];
+    internal static readonly string[] TextTokens = ["(module", "(func", "(param", "(result", "(local", "(memory", "(table", "(global", "(export", "(import", "(tag", "(type", "(struct", "(array", "(field", "(mut", "(ref", "(elem", "(data", "(start", "shared", "i32", "i64", "f32", "f64", "v128", "funcref", "externref", "anyref", "exnref", "null", "local.get", "local.set", "global.get", "i32.const", "i64.const", "i32.add", "i32.load", "i32.store", "memory.grow", "memory.copy", "memory.fill", "table.grow", "call", "call_indirect", "return_call", "block", "loop", "if", "else", "end", "br", "br_if", "br_table", "unreachable", "try_table", "catch", "catch_all", "throw", "throw_ref", "try", "delegate", "rethrow", "struct.new", "array.new", "ref.null", "ref.func", "ref.i31", "any.convert_extern", "memory.atomic.notify", "memory.atomic.wait32", "(rec", "(sub", "final", "binary", "quote", "(@name", "(;", ";)", ";;", "nullref", "eqref", "i31ref", ")", "$f", "0", "1", "(type 0)", "(type 1)", "(then", "(else", "(do", "(item", "(offset", "declare", "(@custom", "(before first)", "(after code)", "v128.const", "i8x16", "f32x4", "nan:0x1", "inf", "0x1p-1", "offset=1", "align=1", "select", "br_on_cast"];
 
     private static readonly WasmRuntime Runtime = new(new WasmRuntimeOptions { MaxMemorySize = MaxMemorySize, MaxStackSize = 256 * 1024 });
 
@@ -128,6 +129,8 @@ public static class WasmEngineFuzzTargets
         FuzzAssert.True(loaded.CreateCodeCache().AsSpan().SequenceEqual(cache), "The code cache of the module loaded from its cache is not the same");
         FuzzAssert.Equal(module.Imports.Count, loaded.Imports.Count, "The module loaded from its cache does not have the imports of the module");
         FuzzAssert.Equal(module.Exports.Count, loaded.Exports.Count, "The module loaded from its cache does not have the exports of the module");
+        FuzzAssert.Equal(module.EstimatedMemorySize, loaded.EstimatedMemorySize, "The module loaded from its cache does not have the size of the module");
+        FuzzAssert.True(module.EstimatedMemorySize >= bytes.Length, "The size of a module is smaller than its binary");
 
         CheckStack((ManagedModule)module);
         CheckStack((ManagedModule)loaded);
@@ -157,10 +160,17 @@ public static class WasmEngineFuzzTargets
     [FuzzSeedSource(nameof(GetCodeCacheSeeds))]
     internal static void CodeCacheReaderTarget(ReadOnlySpan<byte> data)
     {
-        var module = ModuleDecoder.DecodeWithoutCode(CodeCacheReaderModule, CodeCacheRuntime.Registry);
+        var context = new CompilationContext(CodeCacheRuntime.Options, CancellationToken.None);
+        var module = ModuleDecoder.DecodeWithoutCode(CodeCacheReaderModule, CodeCacheRuntime.Registry, context);
         try
         {
-            CodeCache.ReadPayload(data, module);
+            CodeCache.ReadPayload(data.ToArray(), module, context);
+
+            // The code of a function is decoded when it is used
+            foreach (var code in module.Code)
+            {
+                _ = CodeCache.Decode(code.Cached);
+            }
         }
         catch (CodeCacheFormatException)
         {
@@ -202,6 +212,33 @@ public static class WasmEngineFuzzTargets
         }
     }
 
+    /// <summary>
+    /// The time and the allocations of an instantiation or of a call: the infinite loops are interrupted. The fuzzer reports the
+    /// inputs that allocate a lot of memory, even when the objects are collected, as the ones that a loop creates.
+    /// </summary>
+    private sealed class ExecutionBudget
+    {
+        private const long MaxAllocatedBytes = 256 * 1024 * 1024;
+
+        private long _deadline;
+        private long _maxAllocatedBytes;
+
+        public void Restart()
+        {
+            _deadline = Stopwatch.GetTimestamp() + (Stopwatch.Frequency / 5);
+            _maxAllocatedBytes = GC.GetAllocatedBytesForCurrentThread() + MaxAllocatedBytes;
+        }
+
+        public void Check()
+        {
+            if (Stopwatch.GetTimestamp() > _deadline || GC.GetAllocatedBytesForCurrentThread() > _maxAllocatedBytes)
+                throw new OperationCanceledException("The execution is too long");
+        }
+    }
+
+    private const int MaxTotalMemorySize = 2 * MaxMemorySize;
+    private const int MaxTotalTableElements = 1_000_000;
+
     [FuzzTarget("wasm-instantiate")]
     [FuzzSeedSource(nameof(GetSeeds))]
     [FuzzDictionary(nameof(BinaryTokens))]
@@ -218,14 +255,14 @@ public static class WasmEngineFuzzTargets
         }
 
         // Each instantiation and each call can run for a short time: the infinite loops are interrupted
-        var deadline = 0L;
+        var budget = new ExecutionBudget();
         using var store = Runtime.CreateStore(new WasmStoreOptions
         {
-            CheckInterrupt = () =>
-            {
-                if (Stopwatch.GetTimestamp() > Volatile.Read(ref deadline))
-                    throw new OperationCanceledException("The execution is too long");
-            },
+            MaxTotalMemorySize = MaxTotalMemorySize,
+            MaxTotalTableElements = MaxTotalTableElements,
+            MaxInstances = 1,
+            MaxGcObjectsSize = 16 * 1024 * 1024,
+            CheckInterrupt = budget.Check,
         });
 
         var imports = new List<WasmExtern>();
@@ -240,7 +277,7 @@ public static class WasmEngineFuzzTargets
         WasmInstance instance;
         try
         {
-            Volatile.Write(ref deadline, Stopwatch.GetTimestamp() + Stopwatch.Frequency / 5);
+            budget.Restart();
             instance = store.Instantiate(module, imports);
         }
         catch (Exception ex) when (ex is WasmException or OperationCanceledException)
@@ -260,7 +297,7 @@ public static class WasmEngineFuzzTargets
                 case WasmFunction function:
                     try
                     {
-                        Volatile.Write(ref deadline, Stopwatch.GetTimestamp() + Stopwatch.Frequency / 5);
+                        budget.Restart();
                         var arguments = Array.ConvertAll(function.Type.Parameters, WasmValue.Default);
                         var results = function.Call(arguments);
                         FuzzAssert.Equal(function.Type.Results.Length, results.Length, "The function does not return its results");
@@ -272,6 +309,13 @@ public static class WasmEngineFuzzTargets
                     break;
             }
         }
+
+        // An object can have several exports
+        var objects = instance.Exports.Select(export => export.Value).Distinct().ToList();
+        var memorySize = objects.OfType<WasmMemory>().Aggregate(0UL, (sum, memory) => sum + (memory.Size * WasmMemoryType.PageSize));
+        FuzzAssert.True(memorySize <= MaxTotalMemorySize, $"The memories have {memorySize} bytes");
+        var tableElements = objects.OfType<WasmTable>().Aggregate(0UL, (sum, table) => sum + table.Size);
+        FuzzAssert.True(tableElements <= MaxTotalTableElements, $"The tables have {tableElements} elements");
     }
 
     /// <summary>
@@ -312,23 +356,19 @@ public static class WasmEngineFuzzTargets
             return;
         }
 
-        var deadline = 0L;
+        var budget = new ExecutionBudget();
         var options = new WasmStoreOptions
         {
-            CheckInterrupt = () =>
-            {
-                if (Stopwatch.GetTimestamp() > Volatile.Read(ref deadline))
-                    throw new OperationCanceledException("The execution is too long");
-            },
+            CheckInterrupt = budget.Check,
         };
         using var interpretedStore = InterpretedRuntime.CreateStore(options);
         using var compiledStore = otherRuntime.CreateStore(options);
         if (CreateImports(interpretedStore, interpretedModule) is not { } interpretedImports || CreateImports(compiledStore, compiledModule) is not { } compiledImports)
             return;
 
-        Volatile.Write(ref deadline, Stopwatch.GetTimestamp() + Stopwatch.Frequency / 5);
+        budget.Restart();
         var interpreted = Run(() => interpretedStore.Instantiate(interpretedModule, interpretedImports));
-        Volatile.Write(ref deadline, Stopwatch.GetTimestamp() + Stopwatch.Frequency / 5);
+        budget.Restart();
         var compiled = Run(() => compiledStore.Instantiate(compiledModule, compiledImports));
         if (interpreted.Stop || compiled.Stop)
             return;
@@ -344,9 +384,9 @@ public static class WasmEngineFuzzTargets
                 continue;
 
             var arguments = Array.ConvertAll(function.Type.Parameters, WasmValue.Default);
-            Volatile.Write(ref deadline, Stopwatch.GetTimestamp() + Stopwatch.Frequency / 5);
+            budget.Restart();
             interpreted = Run(() => function.Call(arguments));
-            Volatile.Write(ref deadline, Stopwatch.GetTimestamp() + Stopwatch.Frequency / 5);
+            budget.Restart();
             compiled = Run(() => ((WasmFunction)compiledInstance.Exports[i].Value).Call(arguments));
             if (interpreted.Stop || compiled.Stop)
                 return;
@@ -475,6 +515,42 @@ public static class WasmEngineFuzzTargets
                       (call $fib (i32.sub (local.get 0) (i32.const 1)))
                       (call $fib (i32.sub (local.get 0) (i32.const 2)))))))
               (func (export "fib20") (result i32) (call $fib (i32.const 20))))
+            """),
+        ("runs-of-locals", """
+            (module
+              (type $s (struct (field i32)))
+              (func (export "run") (param i32 f64) (result i32)
+                (local i32 i32 i32 i64 i64 f32 v128 v128 externref) (local (ref $s) (ref $s) i32)
+                (local.set 11 (struct.new $s (local.get 0)))
+                (local.set 4 (struct.get $s 0 (local.get 11)))
+                (local.set 13 (i32.add (local.get 4) (i32.wrap_i64 (local.get 6))))
+                (local.get 13)))
+            """),
+        ("branch-tables", """
+            (module
+              (func (export "run") (param i32) (result i32 i64)
+                (block $a (result i32 i64)
+                  (block $b (result i32 i64)
+                    (loop $c (param i32 i64) (result i32 i64)
+                      (br_table $a $b $a $b $a (i32.const 1) (i64.const 2) (local.get 0))))))
+              (func (export "unreachable") (result i32)
+                (block $a (result i32) (block $b (result i32) (br_table $a $b $a (unreachable))))))
+            """),
+        ("nested-legacy-handlers", """
+            (module
+              (tag $e (param i32))
+              (tag $f)
+              (func (export "run") (param i32) (result i32)
+                (try (result i32)
+                  (do
+                    (try (result i32)
+                      (do
+                        (try (result i32)
+                          (do (if (local.get 0) (then (throw $f))) (throw $e (i32.const 10)))
+                          (catch $e (i32.add (i32.const 1)))))))
+                  (catch $e)
+                  (catch $f (i32.const 20))
+                  (catch_all (i32.const 30)))))
             """),
         ("unreachable-references", """
             (module
@@ -762,6 +838,40 @@ public static class WasmEngineFuzzTargets
                 (memory.copy $m32 $m64 (i32.const 32) (i64.const 65520) (i32.const 16))
                 (memory.copy $m64 $m32 (i64.const 0) (i32.const 0) (i32.const 48))
                 (i64.load $m64 (i64.const 40))))
+            """),
+        ("large-bulk-instructions", """
+            (module
+              (type $bytes (array (mut i8)))
+              (type $refs (array (mut funcref)))
+              (memory $a (export "a") 1 4)
+              (memory $b (export "b") 1)
+              (table $t (export "t") 300 1000 funcref)
+              (data $d "0123456789abcdef")
+              (func $f)
+              (elem $e func $f $f $f)
+              (global $g (ref $bytes) (array.new_default $bytes (i32.const 1000)))
+              (func (export "memories") (param i32) (result i32)
+                (memory.fill $a (i32.const 1) (i32.const 7) (i32.const 1000))
+                (memory.copy $b $a (i32.const 5) (i32.const 0) (i32.const 900))
+                (memory.init $b $d (i32.const 2) (i32.const 3) (i32.const 10))
+                (drop (memory.grow $a (i32.const 2)))
+                (memory.fill $a (i32.const 65530) (i32.const 9) (i32.const 1000))
+                (i32.add (i32.load $a (i32.const 65529)) (i32.load $b (i32.const 10))))
+              (func (export "tables") (result i32)
+                (table.fill $t (i32.const 0) (ref.func $f) (i32.const 290))
+                (table.copy $t $t (i32.const 10) (i32.const 0) (i32.const 280))
+                (table.init $t $e (i32.const 1) (i32.const 0) (i32.const 3))
+                (table.grow $t (ref.null func) (i32.const 500)))
+              (func (export "arrays") (result i32) (local $r (ref $refs))
+                (array.fill $bytes (global.get $g) (i32.const 1) (i32.const 3) (i32.const 900))
+                (array.copy $bytes $bytes (global.get $g) (i32.const 0) (global.get $g) (i32.const 1) (i32.const 900))
+                (array.init_data $bytes $d (global.get $g) (i32.const 1) (i32.const 2) (i32.const 8))
+                (local.set $r (array.new $refs (ref.func $f) (i32.const 400)))
+                (array.init_elem $refs $e (local.get $r) (i32.const 1) (i32.const 0) (i32.const 2))
+                (i32.add (array.get_u $bytes (global.get $g) (i32.const 4)) (array.len (local.get $r))))
+              (func (export "garbage") (result i32) (local i32)
+                (loop $next (br_if $next (i32.lt_u (local.tee 0 (i32.add (local.get 0) (array.len (array.new_default $bytes (i32.const 5000))))) (i32.const 1000000))))
+                (local.get 0)))
             """),
         ("loop", """(module (func (export "loop") (loop $l (br $l))))"""),
         ("recursion", """(module (func $f (export "f") (call $f)))"""),

@@ -19,7 +19,9 @@ Assert.Equal(Path.GetFileName(path), entry.Name);
 ```
 <!-- endref -->
 
-Its [UniqueSequenceNumber](cref:Meziantou.Framework.Win32.ChangeJournalEntryVersion2or3.UniqueSequenceNumber) is the position of that record in the journal: comparing it with a saved value tells whether the file changed since then. [FileIdentifier.FromFile](cref:Meziantou.Framework.Win32.FileIdentifier.FromFile) returns the identifier of a file, which stays the same when the file is renamed or moved on the volume.
+Its [UniqueSequenceNumber](cref:Meziantou.Framework.Win32.ChangeJournalEntryVersion2or3.UniqueSequenceNumber) is the position of that record in the journal: comparing it with a saved value tells whether the file changed since then. [FileIdentifier.FromFile](cref:Meziantou.Framework.Win32.FileIdentifier.FromFile) returns the identifier of a file, which stays the same when the file is renamed or moved on the volume. It equals the [ReferenceNumber](cref:Meziantou.Framework.Win32.ChangeJournalEntryVersion2or3.ReferenceNumber) of the entry.
+
+Windows does not give the [Reason](cref:Meziantou.Framework.Win32.ChangeJournalEntryVersion2or3.Reason), the [TimeStamp](cref:Meziantou.Framework.Win32.ChangeJournalEntryVersion2or3.TimeStamp) and the [Source](cref:Meziantou.Framework.Win32.ChangeJournalEntryVersion2or3.Source) of the change in this entry: do not use these properties. To get them, read the journal from the position of the entry, as in [Read the changes since the last run](#read-the-changes-since-the-last-run): the first record is the last one written for the file. Windows deletes the oldest records of the journal, so this record does not exist anymore for a file that did not change recently: its position is lower than [FirstUSN](cref:Meziantou.Framework.Win32.JournalData.FirstUSN), or 0, and [GetEntries](cref:Meziantou.Framework.Win32.ChangeJournal.GetEntries) throws an `ArgumentOutOfRangeException` for a position outside the journal.
 
 ## Read the records of a volume
 
@@ -147,6 +149,6 @@ changeJournal.Delete();
 <!-- endref -->
 
 - [Create](cref:Meziantou.Framework.Win32.ChangeJournal.Create) creates the journal, or changes the maximum size and the allocation delta of the existing one. When a volume has no journal, `Data.IsActive` is `false` and reading records throws a `Win32Exception`.
-- [EnableTrackModifiedRanges](cref:Meziantou.Framework.Win32.ChangeJournal.EnableTrackModifiedRanges) makes the volume write [ChangeJournalEntryVersion4](cref:Meziantou.Framework.Win32.ChangeJournalEntryVersion4) records, with the ranges of the files that were modified. `chunkSize` is the granularity of the ranges, and only the files of at least `fileSizeThreshold` bytes are tracked.
+- [EnableTrackModifiedRanges](cref:Meziantou.Framework.Win32.ChangeJournal.EnableTrackModifiedRanges) makes the volume write [ChangeJournalEntryVersion4](cref:Meziantou.Framework.Win32.ChangeJournalEntryVersion4) records, with the ranges of the files that were modified. `chunkSize` is the granularity of the ranges, and only the files of at least `fileSizeThreshold` bytes are tracked. ReFS volumes do not support it: their records are at most version 3, as [MaxSupportedMajorVersion](cref:Meziantou.Framework.Win32.JournalData.MaxSupportedMajorVersion) says.
 - [Delete](cref:Meziantou.Framework.Win32.ChangeJournal.Delete) deletes the journal and waits until the deletion completes. Windows has to visit every file of the volume, so it can take a long time; `Delete(waitForCompletion: false)` starts the deletion and returns. While the deletion runs, the other operations on the journal fail.
 - Other applications, such as backup tools and search indexers, may rely on the journal: think twice before deleting it or reducing its size.

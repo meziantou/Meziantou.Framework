@@ -50,7 +50,7 @@ internal static class WeakMapBuiltins
     private static JsValue Construct(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         if (newTarget is null)
-            return ThrowHelper.ThrowTypeError<JsValue>("Constructor WeakMap requires 'new'");
+            return ThrowHelper.ReturnTypeError("Constructor WeakMap requires 'new'");
 
         var prototype = ObjectOperations.GetPrototypeForConstruct(function, newTarget, static intrinsics => intrinsics.WeakMapPrototype);
         var map = new JsWeakMap(prototype);
@@ -60,7 +60,7 @@ internal static class WeakMapBuiltins
 
         var adder = map.Get(SetKey);
         if (!adder.IsCallable)
-            return ThrowHelper.ThrowTypeError<JsValue>("'set' returned for property 'set' of object '#<WeakMap>' is not a function");
+            return ThrowHelper.ReturnTypeError("'set' returned for property 'set' of object '#<WeakMap>' is not a function");
 
         MapBuiltins.AddEntriesFromIterable(map, iterable, adder);
         return map;
@@ -104,7 +104,7 @@ internal static class WeakMapBuiltins
         var map = ThisWeakMap(thisValue, "getOrInsertComputed");
         var callback = GetArgument(arguments, 1);
         if (!callback.IsCallable)
-            return ThrowHelper.ThrowTypeError<JsValue>($"{JsOperations.DescribeForError(callback)} is not a function");
+            return ThrowHelper.ReturnTypeError($"{JsOperations.DescribeForError(callback)} is not a function");
 
         var keyValue = GetArgument(arguments, 0);
         var key = RequireWeakKey(keyValue);
@@ -175,7 +175,7 @@ internal static class WeakSetBuiltins
     private static JsValue Construct(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         if (newTarget is null)
-            return ThrowHelper.ThrowTypeError<JsValue>("Constructor WeakSet requires 'new'");
+            return ThrowHelper.ReturnTypeError("Constructor WeakSet requires 'new'");
 
         var prototype = ObjectOperations.GetPrototypeForConstruct(function, newTarget, static intrinsics => intrinsics.WeakSetPrototype);
         var set = new JsWeakSet(prototype);
@@ -185,7 +185,7 @@ internal static class WeakSetBuiltins
 
         var adder = set.Get(AddKey);
         if (!adder.IsCallable)
-            return ThrowHelper.ThrowTypeError<JsValue>("'add' returned for property 'add' of object '#<WeakSet>' is not a function");
+            return ThrowHelper.ReturnTypeError("'add' returned for property 'add' of object '#<WeakSet>' is not a function");
 
         SetBuiltins.AddValuesFromIterable(set, iterable, adder.AsObject());
         return set;
@@ -197,7 +197,7 @@ internal static class WeakSetBuiltins
         var set = ThisWeakSet(thisValue, "add");
         var value = GetArgument(arguments, 0);
         if (!WeakReferences.CanBeHeldWeakly(value))
-            return ThrowHelper.ThrowTypeError<JsValue>($"Invalid value used in weak set: {JsOperations.DescribeForError(value)}");
+            return ThrowHelper.ReturnTypeError($"Invalid value used in weak set: {JsOperations.DescribeForError(value)}");
 
         set.Add(value.Cell!);
         return set;

@@ -1,13 +1,18 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.Versioning;
+using Meziantou.Framework.WasmEngine.Wasi.Internal;
 
 namespace Meziantou.Framework.WasmEngine.Wasi;
 
 /// <summary>The uses of an address that a <see cref="WasiSocketAddressCheck"/> checks.</summary>
 public enum WasiSocketAddressUse
 {
-    /// <summary>A TCP socket binds to the local address.</summary>
+    /// <summary>
+    /// A TCP socket binds to the local address. A check that allows any port also allows the ports of the other programs of
+    /// the machine: on some systems, a component can listen on <c>127.0.0.1</c> while another program listens on the same
+    /// port of <c>0.0.0.0</c>, and receive its connections. Allow only the ports that the component needs.
+    /// </summary>
     TcpBind,
 
     /// <summary>A TCP socket connects to the remote address.</summary>
@@ -21,13 +26,28 @@ public enum WasiSocketAddressUse
 
     /// <summary>A UDP socket sends a datagram to the remote address.</summary>
     UdpOutgoingDatagram,
+
+    /// <summary>A listening TCP socket receives a connection from the remote address: a connection that is not allowed is closed, and the component does not see it.</summary>
+    TcpAccept,
+
+    /// <summary>A UDP socket receives a datagram from the remote address: a datagram that is not allowed is dropped, and the component does not see it.</summary>
+    UdpIncomingDatagram,
 }
 
 /// <summary>Decides whether a component can use an address (see <see cref="WasiHostNetworkOptions.AddressCheck"/>).</summary>
-/// <param name="endPoint">The address and the port.</param>
+/// <param name="endPoint">
+/// The address and the port. The address is never an IPv4-mapped IPv6 address, and only the link-local, site-local and
+/// multicast addresses have a scope id.
+/// </param>
 /// <param name="use">What the component does with the address.</param>
 /// <returns>Whether the component can use the address: otherwise the operation fails with <c>access-denied</c>.</returns>
+/// <remarks>The network can call the check on any thread, and several times at the same time.</remarks>
 public delegate bool WasiSocketAddressCheck(IPEndPoint endPoint, WasiSocketAddressUse use);
+
+/// <summary>Decides whether a component can look up a host name (see <see cref="WasiHostNetworkOptions.NameLookupCheck"/>).</summary>
+/// <param name="name">The host name, as the component wrote it: the case is not normalized, and the name can end with a dot.</param>
+/// <returns>Whether the component can look up the name: otherwise the lookup fails with <c>access-denied</c>.</returns>
+public delegate bool WasiNameLookupCheck(string name);
 
 /// <summary>The rules of a <see cref="WasiHostNetwork"/>: what the component can do on the network of the machine.</summary>
 /// <remarks>By default, the component cannot use any address and cannot look up the names: give it only the access it needs.</remarks>
@@ -39,11 +59,41 @@ public sealed class WasiHostNetworkOptions
     /// <summary>Gets a check that allows the loopback addresses only (<c>127.0.0.0/8</c> and <c>::1</c>): the component cannot reach the other machines.</summary>
     public static WasiSocketAddressCheck AllowLoopback { get; } = (endPoint, _) => IPAddress.IsLoopback(endPoint.Address);
 
-    /// <summary>Gets the check of the addresses that the component binds to, connects to and sends datagrams to, or null to deny every address.</summary>
+    /// <summary>
+    /// Gets a check that allows the addresses of the Internet only: it denies the loopback, private, unique local,
+    /// link-local (such as <c>169.254.169.254</c>, the metadata service of the clouds), shared (<c>100.64.0.0/10</c>),
+    /// multicast and unspecified addresses, and the other special-purpose addresses (RFC 6890).
+    /// </summary>
+    public static WasiSocketAddressCheck AllowPublicAddresses { get; } = (endPoint, _) => WasiAddresses.IsPublic(endPoint.Address);
+
+    /// <summary>Returns a check of the names that allows some host names (compared without case), such as <c>api.example.com</c>.</summary>
+    /// <param name="names">The host names. The subdomains of a name are other names.</param>
+    public static WasiNameLookupCheck AllowNames(params string[] names)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        var allowed = new HashSet<string>(names.Select(name => name.TrimEnd('.')), StringComparer.OrdinalIgnoreCase);
+        return name => allowed.Contains(name.TrimEnd('.'));
+    }
+
+    /// <summary>
+    /// Gets the check of the addresses that the component binds to, connects to, sends datagrams to, and receives
+    /// connections and datagrams from, or null to deny every address. The bind of a UDP socket that the component does not
+    /// bind before it sends a datagram is not checked: the system gives it a free port, and its datagrams are checked.
+    /// </summary>
     public WasiSocketAddressCheck? AddressCheck { get; init; }
 
-    /// <summary>Gets whether the component can look up host names (<c>ip-name-lookup</c>). The IP addresses written as names are always allowed: they are not looked up.</summary>
+    /// <summary>
+    /// Gets whether the component can look up host names (<c>ip-name-lookup</c>), in the limits of
+    /// <see cref="NameLookupCheck"/>. The IP addresses written as names are always allowed: they are not looked up.
+    /// </summary>
     public bool AllowNameLookup { get; init; }
+
+    /// <summary>
+    /// Gets the check of the host names that the component looks up when <see cref="AllowNameLookup"/> is true (such as
+    /// <see cref="AllowNames"/>), or null to allow every name. A lookup sends the name to the DNS servers: without a check,
+    /// a component can send data in the names, even when every address is denied.
+    /// </summary>
+    public WasiNameLookupCheck? NameLookupCheck { get; init; }
 
     /// <summary>Gets whether the component can create TCP sockets. The default is true.</summary>
     public bool AllowTcp { get; init; } = true;
@@ -55,7 +105,11 @@ public sealed class WasiHostNetworkOptions
 /// <summary>A network that uses the sockets of the machine (<see cref="Socket"/>), with the rules of a <see cref="WasiHostNetworkOptions"/>.</summary>
 /// <remarks>
 /// The IPv6 sockets only use IPv6 (<c>IPV6_V6ONLY</c>). The TCP sockets reuse the addresses of the closed connections
-/// (<c>SO_REUSEADDR</c>, the default on Windows). The sockets are not supported on the browser.
+/// (<c>SO_REUSEADDR</c>, the default on Windows). On Windows, the sockets do not share their address
+/// (<c>SO_EXCLUSIVEADDRUSE</c>). This does not prevent the component from binding to a specific address on a port that a
+/// socket of the machine, which is not exclusive, uses on all the addresses: limit the ports in
+/// <see cref="WasiHostNetworkOptions.AddressCheck"/> when the component can listen. The size of the buffers of a socket is
+/// at most 4 MiB. The sockets are not supported on the browser.
 /// </remarks>
 /// <example>
 /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.WasmEngine.Wasi.Tests/WasiComponentContextTests.cs" ref:region="WasiNetwork_HostNetwork" ref:dedent="true">
@@ -88,16 +142,25 @@ public sealed class WasiHostNetwork : WasiNetwork
     /// <summary>Returns the size of a buffer as the component set it: Linux doubles the size it is given, for its bookkeeping.</summary>
     private static int GetBufferSize(int value) => OperatingSystem.IsLinux() || OperatingSystem.IsAndroid() ? value / 2 : value;
 
+    /// <summary>The maximum size of a buffer of a socket: the memory belongs to the system, and the component chooses the size.</summary>
+    internal const int MaxSocketBufferSize = 4 * 1024 * 1024;
+
     /// <summary>The hop limit of the system for a socket that does not set one (macOS reports -1 for it).</summary>
     private const int DefaultHopLimit = 64;
 
     /// <summary>Returns the hop limit of a socket: the default hop limit of the system when the socket does not set one.</summary>
     private static int GetHopLimit(Socket socket) => socket.Ttl is var ttl and > 0 ? ttl : DefaultHopLimit;
 
-    private void Check(IPEndPoint endPoint, WasiSocketAddressUse use)
+    private bool IsAllowed(IPEndPoint endPoint, WasiSocketAddressUse use) => _options.AddressCheck?.Invoke(WasiAddresses.Normalize(endPoint), use) == true;
+
+    /// <summary>Checks an address that a component chose, and returns the address that the check allowed.</summary>
+    private IPEndPoint Check(IPEndPoint endPoint, WasiSocketAddressUse use, AddressFamily family)
     {
-        if (_options.AddressCheck?.Invoke(endPoint, use) != true)
-            throw AccessDenied();
+        endPoint = WasiAddresses.Normalize(endPoint);
+        if (endPoint.AddressFamily != family)
+            throw new SocketException((int)SocketError.AddressFamilyNotSupported);
+
+        return IsAllowed(endPoint, use) ? endPoint : throw AccessDenied();
     }
 
     /// <inheritdoc/>
@@ -140,7 +203,12 @@ public sealed class WasiHostNetwork : WasiNetwork
                 socket.DualMode = false;
             }
 
-            if (!OperatingSystem.IsWindows() && type == SocketType.Stream)
+            if (OperatingSystem.IsWindows())
+            {
+                // Without it, another socket can bind to the port of the component, and take its connections
+                socket.ExclusiveAddressUse = true;
+            }
+            else if (type == SocketType.Stream)
             {
                 // SocketOptionName.ReuseAddress also sets SO_REUSEPORT on Unix, which lets another socket bind to the port of
                 // a listening socket: only SO_REUSEADDR is set (SOL_SOCKET and SO_REUSEADDR of Linux, or of the BSDs)
@@ -160,7 +228,7 @@ public sealed class WasiHostNetwork : WasiNetwork
     /// <inheritdoc/>
     public override async ValueTask<IReadOnlyList<IPAddress>> ResolveAddressesAsync(string name, CancellationToken cancellationToken)
     {
-        if (!_options.AllowNameLookup)
+        if (!_options.AllowNameLookup || _options.NameLookupCheck?.Invoke(name) == false)
             throw AccessDenied();
 
         return await Dns.GetHostAddressesAsync(name, cancellationToken).ConfigureAwait(false);
@@ -188,13 +256,12 @@ public sealed class WasiHostNetwork : WasiNetwork
 
         public override void Bind(IPEndPoint localEndPoint)
         {
-            network.Check(localEndPoint, WasiSocketAddressUse.TcpBind);
-            socket.Bind(localEndPoint);
+            socket.Bind(network.Check(localEndPoint, WasiSocketAddressUse.TcpBind, socket.AddressFamily));
         }
 
         public override async ValueTask ConnectAsync(IPEndPoint remoteEndPoint, CancellationToken cancellationToken)
         {
-            network.Check(remoteEndPoint, WasiSocketAddressUse.TcpConnect);
+            remoteEndPoint = network.Check(remoteEndPoint, WasiSocketAddressUse.TcpConnect, socket.AddressFamily);
             await socket.ConnectAsync(remoteEndPoint, cancellationToken).ConfigureAwait(false);
         }
 
@@ -202,8 +269,23 @@ public sealed class WasiHostNetwork : WasiNetwork
 
         public override async ValueTask<WasiTcpSocket> AcceptAsync(CancellationToken cancellationToken)
         {
-            var accepted = await socket.AcceptAsync(cancellationToken).ConfigureAwait(false);
-            return new HostTcpSocket(network, accepted);
+            while (true)
+            {
+                var accepted = await socket.AcceptAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    if (accepted.RemoteEndPoint is IPEndPoint remoteEndPoint && network.IsAllowed(remoteEndPoint, WasiSocketAddressUse.TcpAccept))
+                        return new HostTcpSocket(network, accepted);
+                }
+                catch
+                {
+                    accepted.Dispose();
+                    throw;
+                }
+
+                accepted.Dispose();
+                await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+            }
         }
 
         public override async ValueTask SendAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken)
@@ -252,13 +334,13 @@ public sealed class WasiHostNetwork : WasiNetwork
         public override int ReceiveBufferSize
         {
             get => GetBufferSize(socket.ReceiveBufferSize);
-            set => socket.ReceiveBufferSize = value;
+            set => socket.ReceiveBufferSize = Math.Min(value, MaxSocketBufferSize);
         }
 
         public override int SendBufferSize
         {
             get => GetBufferSize(socket.SendBufferSize);
-            set => socket.SendBufferSize = value;
+            set => socket.SendBufferSize = Math.Min(value, MaxSocketBufferSize);
         }
 
         // The systems take the times in seconds, up to 32767 (Linux): the longer times are clamped, a time shorter than a second is a second
@@ -288,16 +370,24 @@ public sealed class WasiHostNetwork : WasiNetwork
 
         public override void Bind(IPEndPoint localEndPoint)
         {
-            network.Check(localEndPoint, WasiSocketAddressUse.UdpBind);
+            BindSocket(network.Check(localEndPoint, WasiSocketAddressUse.UdpBind, _socket.AddressFamily));
+        }
+
+        private void BindSocket(IPEndPoint localEndPoint)
+        {
             _socket.Bind(localEndPoint);
             _boundEndPoint = (IPEndPoint)_socket.LocalEndPoint!;
         }
 
+        /// <summary>
+        /// Binds the socket to a free port of the system, as the system does for a socket that sends a datagram: the
+        /// component does not choose the address, so it is not checked. The addresses of the datagrams are.
+        /// </summary>
         private void BindImplicitly()
         {
             if (!_socket.IsBound)
             {
-                Bind(new IPEndPoint(_socket.AddressFamily == AddressFamily.InterNetworkV6 ? IPAddress.IPv6Any : IPAddress.Any, 0));
+                BindSocket(new IPEndPoint(_socket.AddressFamily == AddressFamily.InterNetworkV6 ? IPAddress.IPv6Any : IPAddress.Any, 0));
             }
         }
 
@@ -310,7 +400,7 @@ public sealed class WasiHostNetwork : WasiNetwork
                 return;
             }
 
-            network.Check(remoteEndPoint, WasiSocketAddressUse.UdpConnect);
+            remoteEndPoint = network.Check(remoteEndPoint, WasiSocketAddressUse.UdpConnect, _socket.AddressFamily);
             BindImplicitly();
             Disconnect();
             _socket.Connect(remoteEndPoint);
@@ -357,7 +447,7 @@ public sealed class WasiHostNetwork : WasiNetwork
 
         public override async ValueTask SendToAsync(ReadOnlyMemory<byte> datagram, IPEndPoint remoteEndPoint, CancellationToken cancellationToken)
         {
-            network.Check(remoteEndPoint, WasiSocketAddressUse.UdpOutgoingDatagram);
+            remoteEndPoint = network.Check(remoteEndPoint, WasiSocketAddressUse.UdpOutgoingDatagram, _socket.AddressFamily);
             BindImplicitly();
 
             // Some systems (macOS) reject an address on a connected socket
@@ -369,8 +459,15 @@ public sealed class WasiHostNetwork : WasiNetwork
         public override async ValueTask<(int Length, IPEndPoint RemoteEndPoint)> ReceiveFromAsync(Memory<byte> buffer, CancellationToken cancellationToken)
         {
             var any = new IPEndPoint(_socket.AddressFamily == AddressFamily.InterNetworkV6 ? IPAddress.IPv6Any : IPAddress.Any, 0);
-            var result = await _socket.ReceiveFromAsync(buffer, SocketFlags.None, any, cancellationToken).ConfigureAwait(false);
-            return (result.ReceivedBytes, (IPEndPoint)result.RemoteEndPoint);
+            while (true)
+            {
+                var result = await _socket.ReceiveFromAsync(buffer, SocketFlags.None, any, cancellationToken).ConfigureAwait(false);
+                var source = (IPEndPoint)result.RemoteEndPoint;
+                if (network.IsAllowed(source, WasiSocketAddressUse.UdpIncomingDatagram))
+                    return (result.ReceivedBytes, source);
+
+                await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+            }
         }
 
         public override int HopLimit
@@ -382,13 +479,13 @@ public sealed class WasiHostNetwork : WasiNetwork
         public override int ReceiveBufferSize
         {
             get => GetBufferSize(_socket.ReceiveBufferSize);
-            set => _socket.ReceiveBufferSize = value;
+            set => _socket.ReceiveBufferSize = Math.Min(value, MaxSocketBufferSize);
         }
 
         public override int SendBufferSize
         {
             get => GetBufferSize(_socket.SendBufferSize);
-            set => _socket.SendBufferSize = value;
+            set => _socket.SendBufferSize = Math.Min(value, MaxSocketBufferSize);
         }
 
         protected override void Dispose(bool disposing)

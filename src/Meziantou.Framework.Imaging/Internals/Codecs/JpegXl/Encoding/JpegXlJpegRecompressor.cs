@@ -81,7 +81,11 @@ internal static class JpegXlJpegRecompressor
         var scope = context.Scope;
         var componentCount = model.Components.Count;
         var isGray = componentCount == 1;
-        var isYCbCr = isGray || IsYCbCr(model);
+
+        // What the components are is what the decoder of the library says of the file, so that the pixels of the JPEG XL
+        // image are the ones of the JPEG file; it does not follow from the identifiers of the components, which the
+        // description of the file holds on their own
+        var isYCbCr = info.ColorModel != ImageColorModel.Rgb;
 
         // The channels of the frame: Cb, Y and Cr, or red, green and blue; a grayscale file only has Y
         ReadOnlySpan<int> channelComponents = isGray ? [-1, 0, -1] : isYCbCr ? [1, 0, 2] : [0, 1, 2];
@@ -186,22 +190,6 @@ internal static class JpegXlJpegRecompressor
 
         WriteBox(output, JpegXlFormat.CodestreamBox, codestream.WrittenSpan, sections.WrittenSpan);
         return output.ToArray();
-    }
-
-    /// <summary>Tells whether the three components of a file are luma and chroma, as the decoder of the library decides it.</summary>
-    private static bool IsYCbCr(JpegBitstreamModel model)
-    {
-        var hasJfif = false;
-        foreach (var segment in model.ApplicationSegments)
-        {
-            var payload = segment.AsSpan(3);
-            if (segment[0] == 0xEE && payload.Length >= 12 && payload.StartsWith("Adobe"u8))
-                return payload[11] != 0;
-
-            hasJfif |= segment[0] == 0xE0 && payload.StartsWith("JFIF\0"u8);
-        }
-
-        return hasJfif || !(model.Components[0].Id == 'R' && model.Components[1].Id == 'G' && model.Components[2].Id == 'B');
     }
 
     /// <summary>

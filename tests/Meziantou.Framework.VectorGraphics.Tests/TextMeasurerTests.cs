@@ -344,14 +344,17 @@ public sealed class TextMeasurerTests
     }
 
     [Fact]
-    public void SceneFontCollection_WeightsSelectTheNearestFace()
+    public void SceneFontCollection_WeightsSelectTheFaceOfCss()
     {
         var regular = LoadFace("LiberationSans-Regular.woff2");
         var bold = LoadFace("LiberationSans-Bold.woff2");
         var fonts = new SceneFontCollection(regular, bold);
         Assert.Same(regular, fonts.GetFace(new SceneFont(10, Weight: 100)));
-        Assert.Same(regular, fonts.GetFace(new SceneFont(10, Weight: 549)));
-        Assert.Same(bold, fonts.GetFace(new SceneFont(10, Weight: 551)));
+        Assert.Same(regular, fonts.GetFace(new SceneFont(10, Weight: 399)));
+        Assert.Same(regular, fonts.GetFace(new SceneFont(10, Weight: 500)));
+        Assert.Same(bold, fonts.GetFace(new SceneFont(10, Weight: 501)));
+        Assert.Same(bold, fonts.GetFace(new SceneFont(10, Weight: 550)));
+        Assert.Same(bold, fonts.GetFace(new SceneFont(10, Weight: 600)));
         Assert.Same(bold, fonts.GetFace(new SceneFont(10, Weight: 2000)));
 
         // The lines of the text: the values of the font, in em
@@ -487,5 +490,74 @@ public sealed class TextMeasurerTests
         Assert.Empty(fonts.GetRuns("", font));
         Assert.Throws<ArgumentNullException>("text", () => fonts.GetRuns(null!, font));
         Assert.Equal(0, measurer.Measure("", font).Width);
+    }
+
+    [Fact]
+    public void Afm_SpacesHaveTheirWidth()
+    {
+        var font = new SceneFont(1000);
+        double Width(string text) => Afm.Measure(text, font).Width;
+
+        // The no-break space, the tabs and the line breaks are the space, with its kerning
+        Assert.Equal(278, Width(" "), 1e-6);
+        foreach (var space in new[] { "\u00A0", "\t", "\n", "\r\n", "\r" })
+        {
+            Assert.Equal(278, Width(space), 1e-6);
+            Assert.Equal(Width("A V"), Width("A" + space + "V"), 1e-6);
+        }
+
+        Assert.Equal(500, Width("\u2002"), 1e-6);
+        Assert.Equal(1000, Width("\u2003"), 1e-6);
+        Assert.Equal(200, Width("\u2009"), 1e-6);
+        Assert.Equal(200, Width("\u202F"), 1e-6);
+        Assert.InRange(Afm.Measure("Prix\u00A0: 12\u202F500\u00A0€", new SceneFont(12)).Width, 75, 79);
+    }
+
+    [Fact]
+    public void Afm_EmojiSequencesAreOneEm()
+    {
+        var font = new SceneFont(1000);
+        foreach (var emoji in new[] { "\U0001F1EB\U0001F1F7", "\u2764\uFE0F", "1\uFE0F\u20E3", "\U0001F44D" })
+        {
+            Assert.Equal(1000, Afm.Measure(emoji, font).Width, 1e-6);
+        }
+
+        Assert.Equal(556, Afm.Measure("1", font).Width, 1e-6);
+    }
+
+    [Fact]
+    public void FontFace_LineBreaksAndTabsMeasureAsSpaces()
+    {
+        var measurer = new FontFaceTextMeasurer(new SceneFontCollection(LoadFace("LiberationSans-Regular.woff2")));
+        var font = new SceneFont(12);
+        Assert.Equal(measurer.Measure("a b c d", font), measurer.Measure("a\tb\nc\r\nd", font));
+    }
+
+    [Theory]
+    [InlineData("word", 100)]
+    [InlineData("ab ", 100)]
+    [InlineData("ab ", 1e9)]
+    public void Wrap_MeasuresAboutEachCharacterAFewTimes(string piece, double maxWidth)
+    {
+        var text = string.Concat(Enumerable.Repeat(piece, 40_000 / piece.Length));
+        var measurer = new CountingMeasurer();
+        var lines = TextFitting.Wrap(measurer, text, new SceneFont(14), maxWidth);
+        Assert.Equal(text.Replace(" ", "", StringComparison.Ordinal), string.Concat(lines).Replace(" ", "", StringComparison.Ordinal));
+
+        // A line measured from its start at each break opportunity gives hundreds of millions of characters
+        Assert.InRange(measurer.CharacterCount, 1, text.Length * 50L);
+    }
+
+    private sealed class CountingMeasurer : ITextMeasurer
+    {
+        public long CharacterCount { get; private set; }
+
+        public string FontFamily => Afm.FontFamily;
+
+        public TextMetrics Measure(string text, SceneFont font)
+        {
+            CharacterCount += text.Length;
+            return Afm.Measure(text, font);
+        }
     }
 }

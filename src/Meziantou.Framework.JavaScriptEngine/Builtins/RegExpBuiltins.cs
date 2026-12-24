@@ -149,7 +149,7 @@ internal static class RegExpBuiltins
         if (program is null)
         {
             obj = new JsRegExpObject(realm.Intrinsics.RegExpPrototype, realm, legacyFeaturesEnabled: true);
-            Initialize(obj, site.Pattern, site.Flags);
+            ThrowCompletion.ThrowIfError(Initialize(obj, site.Pattern, site.Flags));
             site.Program = obj.Matcher;
             return obj;
         }
@@ -165,7 +165,8 @@ internal static class RegExpBuiltins
     {
         var realm = CurrentRealm;
         var obj = new JsRegExpObject(realm.Intrinsics.RegExpPrototype, realm, legacyFeaturesEnabled: true);
-        return Initialize(obj, pattern, flags);
+        ThrowCompletion.ThrowIfError(Initialize(obj, pattern, flags));
+        return obj;
     }
 
     private static JsRealm CurrentRealm => JsEngine.Current!.CurrentRealm!;
@@ -178,26 +179,22 @@ internal static class RegExpBuiltins
         return new JsRegExpObject(prototype, realm, ReferenceEquals(newTarget, realm.Intrinsics.RegExp));
     }
 
-    /// <summary>RegExpInitialize(obj, pattern, flags)</summary>
-    private static JsRegExpObject Initialize(JsRegExpObject obj, JsValue pattern, JsValue flags)
+    /// <summary>RegExpInitialize(obj, pattern, flags): the object, or the <see cref="ThrowCompletion"/> of the SyntaxError.</summary>
+    private static JsValue Initialize(JsRegExpObject obj, JsValue pattern, JsValue flags)
     {
         var patternText = pattern.IsUndefined ? "" : JsOperations.ToString(pattern);
         var flagsText = flags.IsUndefined ? "" : JsOperations.ToString(flags);
         return Initialize(obj, patternText, flagsText);
     }
 
-    private static JsRegExpObject Initialize(JsRegExpObject obj, string pattern, string flags)
+    private static JsValue Initialize(JsRegExpObject obj, string pattern, string flags)
     {
         if (!RegExpFlagsExtensions.TryParse(flags, out var parsedFlags))
-        {
-            ThrowHelper.ThrowSyntaxError($"Invalid regular expression flags '{TruncateForMessage(flags)}'");
-        }
+            return ThrowHelper.ReturnSyntaxError($"Invalid regular expression flags '{TruncateForMessage(flags)}'");
 
         var program = RegExpProgramCache.Shared.GetOrCompile(pattern, parsedFlags, out var error);
         if (program is null)
-        {
-            ThrowHelper.ThrowSyntaxError($"Invalid regular expression: /{TruncateForMessage(pattern)}/{flags}: {error}");
-        }
+            return ThrowHelper.ReturnSyntaxError($"Invalid regular expression: /{TruncateForMessage(pattern)}/{flags}: {error}");
 
         obj.Initialize(pattern, flags, parsedFlags, program);
         obj.Set(LastIndexKey, 0, throwOnFailure: true);
@@ -279,7 +276,7 @@ internal static class RegExpBuiltins
     {
         var value = arguments.Length > 0 ? arguments[0] : default;
         if (!value.IsString)
-            return ThrowHelper.ThrowTypeError<JsValue>("RegExp.escape requires a string");
+            return ThrowHelper.ReturnTypeError("RegExp.escape requires a string");
 
         // The result can be 6 times longer than the string: it grows with the checks of the limits and of the length
         var text = value.AsString();
@@ -408,7 +405,7 @@ internal static class RegExpBuiltins
     private static JsValue Exec(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         if (thisValue.Cell is not JsRegExpObject { Matcher: not null } regexp)
-            return ThrowHelper.ThrowTypeError<JsValue>("RegExp.prototype.exec requires that 'this' be a RegExp object");
+            return ThrowHelper.ReturnTypeError("RegExp.prototype.exec requires that 'this' be a RegExp object");
 
         return BuiltinExec(function.Realm, regexp, JsOperations.ToJsString(arguments.Length > 0 ? arguments[0] : default));
     }
@@ -732,7 +729,7 @@ internal static class RegExpBuiltins
     private static JsValue GetFlags(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         if (thisValue.Cell is not JsObject regexp)
-            return ThrowHelper.ThrowTypeError<JsValue>("RegExp.prototype.flags getter called on a non-object");
+            return ThrowHelper.ReturnTypeError("RegExp.prototype.flags getter called on a non-object");
 
         if (TryGetIntactFlags(regexp, out var intactFlags))
             return FlagsStrings[(int)intactFlags] ??= ToFlagsString(intactFlags);
@@ -754,14 +751,14 @@ internal static class RegExpBuiltins
     private static JsValue GetSource(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         if (thisValue.Cell is not JsObject obj)
-            return ThrowHelper.ThrowTypeError<JsValue>("RegExp.prototype.source getter called on a non-object");
+            return ThrowHelper.ReturnTypeError("RegExp.prototype.source getter called on a non-object");
 
         if (obj is not JsRegExpObject { Matcher: not null } regexp)
         {
             if (ReferenceEquals(obj, function.Realm.Intrinsics.RegExpPrototype))
                 return "(?:)";
 
-            return ThrowHelper.ThrowTypeError<JsValue>("RegExp.prototype.source getter called on an incompatible receiver");
+            return ThrowHelper.ReturnTypeError("RegExp.prototype.source getter called on an incompatible receiver");
         }
 
         return EscapeRegExpPattern(regexp.OriginalSource, regexp.RecordFlags);
@@ -858,7 +855,7 @@ internal static class RegExpBuiltins
     private static JsValue Test(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         if (thisValue.Cell is not JsObject regexp)
-            return ThrowHelper.ThrowTypeError<JsValue>("RegExp.prototype.test called on a non-object");
+            return ThrowHelper.ReturnTypeError("RegExp.prototype.test called on a non-object");
 
         var input = JsOperations.ToJsString(arguments.Length > 0 ? arguments[0] : default);
         var (captures, _, result) = RegExpExecRaw(regexp, input, scratch: true);
@@ -869,7 +866,7 @@ internal static class RegExpBuiltins
     private static JsValue ToString(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         if (thisValue.Cell is not JsObject regexp)
-            return ThrowHelper.ThrowTypeError<JsValue>("RegExp.prototype.toString called on a non-object");
+            return ThrowHelper.ReturnTypeError("RegExp.prototype.toString called on a non-object");
 
         var pattern = JsOperations.ToString(regexp.Get(SourceKey));
         var flags = GetFlagsString(regexp);
@@ -883,20 +880,20 @@ internal static class RegExpBuiltins
     private static JsValue Compile(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         if (thisValue.Cell is not JsRegExpObject { Matcher: not null } regexp)
-            return ThrowHelper.ThrowTypeError<JsValue>("RegExp.prototype.compile called on an incompatible receiver");
+            return ThrowHelper.ReturnTypeError("RegExp.prototype.compile called on an incompatible receiver");
 
         if (!ReferenceEquals(CurrentRealm, regexp.Realm))
-            return ThrowHelper.ThrowTypeError<JsValue>("RegExp.prototype.compile called on a RegExp of another realm");
+            return ThrowHelper.ReturnTypeError("RegExp.prototype.compile called on a RegExp of another realm");
 
         if (!regexp.LegacyFeaturesEnabled)
-            return ThrowHelper.ThrowTypeError<JsValue>("RegExp.prototype.compile called on an instance of a subclass of RegExp");
+            return ThrowHelper.ReturnTypeError("RegExp.prototype.compile called on an instance of a subclass of RegExp");
 
         var pattern = arguments.Length > 0 ? arguments[0] : default;
         var flags = arguments.Length > 1 ? arguments[1] : default;
         if (pattern.Cell is JsRegExpObject source)
         {
             if (!flags.IsUndefined)
-                return ThrowHelper.ThrowTypeError<JsValue>("Cannot supply flags when constructing one RegExp from another");
+                return ThrowHelper.ReturnTypeError("Cannot supply flags when constructing one RegExp from another");
 
             return Initialize(regexp, source.OriginalSource, source.OriginalFlags);
         }
@@ -908,7 +905,7 @@ internal static class RegExpBuiltins
     private static JsValue SymbolMatch(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         if (thisValue.Cell is not JsObject regexp)
-            return ThrowHelper.ThrowTypeError<JsValue>("RegExp.prototype[Symbol.match] called on a non-object");
+            return ThrowHelper.ReturnTypeError("RegExp.prototype[Symbol.match] called on a non-object");
 
         var input = JsOperations.ToJsString(arguments.Length > 0 ? arguments[0] : default);
         var flags = GetFlagsString(regexp);
@@ -952,7 +949,7 @@ internal static class RegExpBuiltins
     private static JsValue SymbolMatchAll(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         if (thisValue.Cell is not JsObject regexp)
-            return ThrowHelper.ThrowTypeError<JsValue>("RegExp.prototype[Symbol.matchAll] called on a non-object");
+            return ThrowHelper.ReturnTypeError("RegExp.prototype[Symbol.matchAll] called on a non-object");
 
         var input = JsOperations.ToJsString(arguments.Length > 0 ? arguments[0] : default);
         var intrinsics = function.Realm.Intrinsics;
@@ -970,7 +967,7 @@ internal static class RegExpBuiltins
     private static JsValue IteratorNext(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         if (thisValue.Cell is not JsRegExpStringIterator iterator)
-            return ThrowHelper.ThrowTypeError<JsValue>("%RegExpStringIteratorPrototype%.next called on an incompatible receiver");
+            return ThrowHelper.ReturnTypeError("%RegExpStringIteratorPrototype%.next called on an incompatible receiver");
 
         var realm = function.Realm;
         if (iterator.Done)
@@ -1004,7 +1001,7 @@ internal static class RegExpBuiltins
     private static JsValue SymbolReplace(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         if (thisValue.Cell is not JsObject regexp)
-            return ThrowHelper.ThrowTypeError<JsValue>("RegExp.prototype[Symbol.replace] called on a non-object");
+            return ThrowHelper.ReturnTypeError("RegExp.prototype[Symbol.replace] called on a non-object");
 
         var inputString = JsOperations.ToJsString(arguments.Length > 0 ? arguments[0] : default);
         var input = inputString.ToString();
@@ -1344,7 +1341,7 @@ internal static class RegExpBuiltins
     private static JsValue SymbolSearch(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         if (thisValue.Cell is not JsObject regexp)
-            return ThrowHelper.ThrowTypeError<JsValue>("RegExp.prototype[Symbol.search] called on a non-object");
+            return ThrowHelper.ReturnTypeError("RegExp.prototype[Symbol.search] called on a non-object");
 
         var input = JsOperations.ToJsString(arguments.Length > 0 ? arguments[0] : default);
         var previousLastIndex = regexp.Get(LastIndexKey);
@@ -1374,7 +1371,7 @@ internal static class RegExpBuiltins
     private static JsValue SymbolSplit(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         if (thisValue.Cell is not JsObject regexp)
-            return ThrowHelper.ThrowTypeError<JsValue>("RegExp.prototype[Symbol.split] called on a non-object");
+            return ThrowHelper.ReturnTypeError("RegExp.prototype[Symbol.split] called on a non-object");
 
         var inputString = JsOperations.ToJsString(arguments.Length > 0 ? arguments[0] : default);
         var input = inputString.ToString();
@@ -1546,7 +1543,7 @@ internal static class RegExpBuiltins
     {
         var intrinsics = function.Realm.Intrinsics;
         if (thisValue.Cell != intrinsics.RegExp)
-            return ThrowHelper.ThrowTypeError<JsValue>("The legacy RegExp static properties are only available on RegExp itself");
+            return ThrowHelper.ReturnTypeError("The legacy RegExp static properties are only available on RegExp itself");
 
         intrinsics.RegExpLegacyStatics.Input = JsOperations.ToJsString(arguments.Length > 0 ? arguments[0] : default);
         return JsValue.Undefined;

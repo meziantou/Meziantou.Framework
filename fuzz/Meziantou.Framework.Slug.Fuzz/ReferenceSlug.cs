@@ -25,11 +25,17 @@ internal static class ReferenceSlug
         StringBuilder? character = null;
         var previousRuneWasJamo = false;
 
-        foreach (var rune in Normalize(text, NormalizationForm.FormD).EnumerateRunes())
+        var runes = Normalize(text, NormalizationForm.FormD).EnumerateRunes().ToList();
+        for (var i = 0; i < runes.Count; i++)
         {
-            var isMark = Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
+            var rune = runes[i];
+            var isMark = IsMark(rune);
             var isContinuation = isMark || (previousRuneWasJamo && IsVowelOrTrailingJamo(rune));
             var isAllowed = options.IsAllowed(rune);
+            if (isAllowed && HasTurkicCasing(options, rune))
+            {
+                rune = GetTurkicLetter(options, runes, i);
+            }
 
             if (isAllowed && isContinuation)
             {
@@ -94,6 +100,47 @@ internal static class ReferenceSlug
             return Normalize(result.ToString(), NormalizationForm.FormC);
         }
     }
+
+    private static bool HasTurkicCasing(SlugOptions options, Rune rune) => (options.CasingTransformation, rune.Value) switch
+    {
+        (CasingTransformation.ToLowerCase, 'I') => options.Culture is not null && "I".ToLower(options.Culture) is "\u0131",
+        (CasingTransformation.ToUpperCase, 'i') => options.Culture is not null && "i".ToUpper(options.Culture) is "\u0130",
+        _ => false,
+    };
+
+    /// <summary>Returns the base character of the letter that <see cref="string.ToLower(CultureInfo)"/> or <see cref="string.ToUpper(CultureInfo)"/> gives for the composed letter.</summary>
+    private static Rune GetTurkicLetter(SlugOptions options, List<Rune> runes, int index)
+    {
+        var letter = runes[index];
+        if (letter.Value is 'I' && TryRemoveDot(runes, index + 1))
+            return new Rune('i');
+
+        var composedLetter = Normalize(letter + string.Concat(runes.Skip(index + 1).TakeWhile(IsMark)), NormalizationForm.FormC).EnumerateRunes().First();
+        if (composedLetter == letter)
+            return letter;
+
+        var transformed = letter.Value is 'I' ? Rune.ToLower(composedLetter, options.Culture!) : Rune.ToUpper(composedLetter, options.Culture!);
+        return Normalize(transformed.ToString(), NormalizationForm.FormD).EnumerateRunes().First();
+    }
+
+    /// <summary>Removes the dot of the letter U+0130 from the marks at <paramref name="start"/>, when they are the ones of this letter.</summary>
+    private static bool TryRemoveDot(List<Rune> runes, int start)
+    {
+        var marks = runes.Skip(start).TakeWhile(IsMark).ToList();
+        var dotIndex = marks.IndexOf(new Rune('\u0307'));
+        if (dotIndex < 0)
+            return false;
+
+        // The dot belongs to the letter when the text is equivalent to U+0130 followed by the other marks
+        var otherMarks = string.Concat(marks.Where((_, index) => index != dotIndex));
+        if (Normalize("\u0130" + otherMarks, NormalizationForm.FormD) != "I" + string.Concat(marks))
+            return false;
+
+        runes.RemoveAt(start + dotIndex);
+        return true;
+    }
+
+    private static bool IsMark(Rune rune) => Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
 
     private static string Normalize(string text, NormalizationForm form)
     {

@@ -36,8 +36,10 @@ internal static class LatexMathLength
             "sp" => 1d / 655360,
             _ => 0,
         };
+
+        // TryParse reads the names of the values that are not finite, such as NaN, whatever the styles
         var number = text[..^2].TrimEnd();
-        if (factor == 0 || number.IsEmpty || !double.TryParse(number, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowTrailingWhite, CultureInfo.InvariantCulture, out var value))
+        if (factor == 0 || number.IsEmpty || !double.TryParse(number, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowTrailingWhite, CultureInfo.InvariantCulture, out var value) || !double.IsFinite(value))
         {
             return false;
         }

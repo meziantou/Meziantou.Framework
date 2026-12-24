@@ -34,7 +34,7 @@ public static class ElementExtensions
     public static Task TapAsync(this Element element, CancellationToken cancellationToken = default)
         => TestPage.GetPage(element).Input.TapAsync(element, cancellationToken);
 
-    /// <summary>Focuses the element with a click and types a text with the keyboard.</summary>
+    /// <summary>Focuses the element (without a click) and types a text with the keyboard.</summary>
     /// <param name="element">The element.</param>
     /// <param name="text">The text.</param>
     /// <param name="cancellationToken">A token to cancel the wait.</param>

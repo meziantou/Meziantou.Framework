@@ -8,10 +8,10 @@ description: The statements, attributes, shapes, arrowheads, colors and labels o
 The parser reads the [grammar of DOT](https://graphviz.org/doc/info/lang.html):
 
 - `graph` and `digraph`, `strict` (the edges between the same nodes are merged), and the name of the graph.
-- The node statements (`a [label="A"]`), the edge statements, with chains (`a -> b -> c`) and groups of nodes (`a -> {b c}`, `subgraph s {d e} -> f`), and the attribute statements (`graph [...]`, `node [...]`, `edge [...]`, `name=value`).
-- The subgraphs, anonymous or named. A subgraph whose name starts with `cluster`, or that has `cluster=true`, is a cluster: it becomes a subgraph of the flowchart, drawn as a frame. The other subgraphs only group nodes and attributes. A node of several clusters is drawn in the innermost one.
-- The identifiers, the numbers, the quoted strings joined with `+`, the lines continued with a backslash, and the HTML strings (`<...>`). The keywords are case-insensitive.
-- The comments (`//`, `/* */`) and the lines of the C preprocessor (`#`).
+- The node statements (`a [label="A"]`), the edge statements, with chains (`a -> b -> c`) and groups of nodes (`a -> {b c}`, `subgraph s {d e} -> f`), the lists of nodes separated by commas (`a, b -> c, d`, `a, b [shape=box]`), which Graphviz reads even though its published grammar does not have them, and the attribute statements (`graph [...]`, `node [...]`, `edge [...]`, `name=value`).
+- The subgraphs, anonymous or named. A subgraph whose name starts with `cluster`, or that has `cluster=true`, is a cluster: it becomes a subgraph of the flowchart, drawn as a frame. The other subgraphs only group nodes and attributes. A node of several clusters is drawn in the innermost one. The attributes after a subgraph (`subgraph s {a b} [color=red]`) have no effect, as in Graphviz, and are reported as a warning: write them between its braces.
+- The identifiers, the numbers, the quoted strings, the HTML strings (`<...>`), the strings joined with `+`, and the lines continued with a backslash. The keywords are case-insensitive. The name of a node can be an empty string (`"" -> a`): the node has an empty label, and a generated identifier in the flowchart (`%node`).
+- The comments: `//`, `/* */`, and `#`, which ignores the end of the line wherever it starts outside of a string. A color such as `"#ff0000"` must be between quotes.
 
 As in Graphviz, the default attributes set by `node [...]` and `edge [...]` apply to the nodes and the edges created after them, in the same subgraph and its nested subgraphs. A subgraph starts with the attributes its parent graph has when the subgraph is created: a `label` set at the top of the graph is also the title of the clusters that follow, so set it after them.
 
@@ -29,7 +29,7 @@ The edges of a `digraph` are written `->`, and the edges of a `graph` `--`. The 
 | Graph | `compound` | Enables `lhead` and `ltail`. |
 | Cluster | `label` | The title of the frame. A cluster without a label has no title. |
 | Cluster | `bgcolor`, `fillcolor`, `color`, `pencolor` | The background (`bgcolor`, or `fillcolor` with `style=filled`) and the border (`pencolor`, else `color`). |
-| Node | `label` | The label; without one, the node shows its name. |
+| Node | `label` | The label; without one, the node shows its name, read as a label: `"a\nb"` is drawn on two lines. |
 | Node | `shape`, `sides` | The shape: see the shapes below. |
 | Node | `color`, `fillcolor` | The border, and the background of a node with `style=filled` (`fillcolor`, else `color`, else light gray). |
 | Edge | `label` | The label. |
@@ -106,5 +106,7 @@ A color is a color name of X11, as Graphviz reads it (`green` is `#00ff00`, `gra
 ## Labels
 
 The labels read the escapes of Graphviz: `\n`, `\l` and `\r` start a new line, `\N` is the name of the node, `\G` the name of the graph, `\E` the name of the edge (`tail->head`), and `\T` and `\H` the names of its ends. The line break that ends the last line is removed.
+
+The labels and the tooltips also read the HTML entities, as Graphviz does: `&amp;`, `&lt;`, `&eacute;`, `&#946;` or `&#x3b2;`. The names are the ones of HTML 4. The links read them too, so `?a=1&amp;b=2` is the address `?a=1&b=2`. To draw `&lt;` itself, write `&amp;lt;`: this is what the writer does for the texts that contain an entity.
 
 The labels of the `record` and `Mrecord` shapes are drawn as lines: each field is a line, without the separators and the ports. The HTML-like labels (`label=<...>`) are drawn as plain text: their line breaks and the rows of their tables start new lines, and their fonts, colors and images are ignored, with a warning.

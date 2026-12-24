@@ -52,4 +52,4 @@ var diagram = (ArchitectureDiagram)MermaidDocument.Parse("""
 ```
 <!-- endref -->
 
-The parser reads the groups (`group id(icon)[title] in parent`), the services (`service id(icon)[title]`, or `service id "text"` for a text in the square), the junctions, the edges (`a:R --> L:b`, `a:B -[label]- T:b`, `a{group}:R -- L:b{group}`), `align row` and `align column`, and the `iconSize` and `padding` configuration. As in Mermaid, an item is declared before it is used.
+The parser reads the groups (`group id(icon)[title] in parent`), the services (`service id(icon)[title]`, or `service id "text"` for a text in the square), the junctions, the edges (`a:R --> L:b`, `a:B -[label]- T:b`, `a{group}:R -- L:b{group}`), `align row` and `align column`, and the `iconSize` and `padding` configuration. As in Mermaid, an item is declared before it is used. The titles and the labels can be quoted (`["Title [1]"]`), and have the entity codes of Mermaid (`#35;`).

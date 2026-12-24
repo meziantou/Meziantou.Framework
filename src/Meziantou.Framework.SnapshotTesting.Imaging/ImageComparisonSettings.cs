@@ -4,6 +4,9 @@ namespace Meziantou.Framework.SnapshotTesting.Imaging;
 /// Configures the comparison behavior used by <see cref="ImageComparer"/>. The thresholds apply to every frame; they use
 /// <see cref="Meziantou.Framework.Imaging.ImageSimilarity"/>.
 /// </summary>
+/// <remarks>
+/// The measures are defined for samples from 0 to 1. When a high dynamic range image has other samples, the pixels must be equal.
+/// </remarks>
 public sealed class ImageComparisonSettings
 {
     private float? _similarityThreshold;
@@ -150,6 +153,12 @@ public sealed class ImageComparisonSettings
             _butteraugliThreshold = value;
         }
     }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether two animations are equal when only their timing differs: the duration of their
+    /// frames, or the number of times they play. The default value is <see langword="false"/>.
+    /// </summary>
+    public bool IgnoreAnimationTiming { get; set; }
 
     internal bool HasSimilarityThreshold => SimilarityThreshold is not null || DHashThreshold is not null || PHashThreshold is not null
         || PsnrThreshold is not null || Ssimulacra2Threshold is not null || ButteraugliThreshold is not null;

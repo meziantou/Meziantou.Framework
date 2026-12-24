@@ -5,7 +5,7 @@ namespace Meziantou.Framework.Barcodes.Internal.Pdf417;
 
 /// <summary>
 /// Reads a PDF417 symbol (ISO/IEC 15438): the codewords of each row, placed by the row indicators, the Reed-Solomon error
-/// correction over GF(929), and the Text, Byte and Numeric compaction modes of the data.
+/// correction over GF(929), the Text, Byte and Numeric compaction modes of the data, and the Macro PDF417 control block.
 /// </summary>
 /// <remarks>
 /// Each row of the matrix is read on its own: a symbol row drawn on several matrix rows gets a vote per matrix row, and a
@@ -19,9 +19,12 @@ internal static class Pdf417Decoder
     private const int ByteShift = 913;
     private const int ReaderInitialisation = 921;
     private const int ByteLatchMultipleOf6 = 924;
+    private const int MacroTerminator = 922;
+    private const int MacroOptionalField = 923;
     private const int EciGeneralPurpose = 925;
     private const int EciUserDefined = 926;
     private const int EciCharacterSet = 927;
+    private const int MacroControlBlock = 928;
 
     private static ReadOnlySpan<byte> MixedCharacters => "0123456789&\r\t,:#-.$/+%*=^"u8;
 
@@ -320,12 +323,124 @@ internal static class Pdf417Decoder
                     i++;
                     break;
 
+                case MacroControlBlock:
+                    error = ReadMacroControlBlock(codewords, ref i, data);
+                    if (error is not null)
+                        return error;
+
+                    subMode = TextSubMode.Alpha;
+                    break;
+
                 default:
-                    return $"The codeword {codeword} of the PDF417 symbol is not supported (Macro PDF417 is not supported).";
+                    return $"The codeword {codeword} of the PDF417 symbol is not supported.";
             }
         }
 
         return null;
+    }
+
+    // The control block (ISO/IEC 15438, Annex H): the segment index on 2 codewords, the file identifier, the optional fields,
+    // and a terminator in the last symbol
+    private static string? ReadMacroControlBlock(ReadOnlySpan<int> codewords, ref int i, DecodedDataBuilder data)
+    {
+        const string Error = "The Macro PDF417 control block of the symbol is not valid.";
+        if (data.MacroPdf417 is not null || i + 2 >= codewords.Length || codewords[i + 1] >= TextLatch || codewords[i + 2] >= TextLatch)
+            return Error;
+
+        var index = ((codewords[i + 1] * 900) + codewords[i + 2]).ToString(CultureInfo.InvariantCulture);
+        if (index.Length < 2 || index[0] is not '1')
+            return Error;
+
+        i += 3;
+        var fileId = new StringBuilder();
+        for (; i < codewords.Length && codewords[i] < TextLatch; i++)
+        {
+            fileId.Append(codewords[i].ToString("D3", CultureInfo.InvariantCulture));
+        }
+
+        var info = new MacroPdf417Info(int.Parse(index.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture), fileId.ToString());
+        while (i < codewords.Length && codewords[i] is MacroOptionalField)
+        {
+            if (i + 1 >= codewords.Length)
+                return Error;
+
+            var designator = codewords[i + 1];
+            i += 2;
+            var field = codewords[i..];
+            var length = field.IndexOfAny(MacroOptionalField, MacroTerminator, MacroControlBlock);
+            if (length >= 0)
+            {
+                field = field[..length];
+            }
+
+            i += field.Length;
+            ReadMacroField(designator, field, info);
+        }
+
+        if (i < codewords.Length && codewords[i] is MacroTerminator)
+        {
+            info.IsLastSegment = true;
+            i++;
+        }
+
+        data.MacroPdf417 = info;
+        return null;
+    }
+
+    // The fields describe the file: the data can be read without the ones that are unknown or not valid
+    private static void ReadMacroField(int designator, ReadOnlySpan<int> field, MacroPdf417Info info)
+    {
+        switch (designator)
+        {
+            case 0:
+                info.FileName = ReadMacroText(field);
+                break;
+
+            case 1:
+                info.SegmentCount = (int?)ReadMacroNumber(field, minimum: 1, maximum: 99_999);
+                break;
+
+            case 2:
+                info.Timestamp = ReadMacroNumber(field, minimum: 0, DateTimeOffset.MaxValue.ToUnixTimeSeconds()) is { } seconds ? DateTimeOffset.FromUnixTimeSeconds(seconds) : null;
+                break;
+
+            case 3:
+                info.Sender = ReadMacroText(field);
+                break;
+
+            case 4:
+                info.Addressee = ReadMacroText(field);
+                break;
+
+            case 5:
+                info.FileSize = ReadMacroNumber(field, minimum: 0, long.MaxValue);
+                break;
+
+            case 6:
+                info.Checksum = (int?)ReadMacroNumber(field, minimum: 0, ushort.MaxValue);
+                break;
+        }
+    }
+
+    private static string? ReadMacroText(ReadOnlySpan<int> field)
+    {
+        var data = new DecodedDataBuilder();
+        return DecodeData(field, data) is null ? data.GetText(isGs1: false) : null;
+    }
+
+    // The numbers are in the Numeric compaction without its latch, which some encoders write
+    private static long? ReadMacroNumber(ReadOnlySpan<int> field, long minimum, long maximum)
+    {
+        var data = new DecodedDataBuilder();
+        var i = field is [NumericLatch, ..] ? 1 : 0;
+        if (DecodeNumeric(field, ref i, data) is not null ||
+            !long.TryParse(data.GetText(isGs1: false), NumberStyles.None, CultureInfo.InvariantCulture, out var value) ||
+            value < minimum || value > maximum)
+        {
+            return null;
+        }
+
+        return value;
     }
 
     // An ECI designator changes the character set, not the compaction mode: each mode reads the ones in its data

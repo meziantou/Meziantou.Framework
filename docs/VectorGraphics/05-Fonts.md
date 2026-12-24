@@ -41,7 +41,7 @@ Charts and diagrams set the fonts of their scene from their measurer ([ITextMeas
 
 [SceneFont.Family](cref:Meziantou.Framework.VectorGraphics.SceneFont.Family) sets the family of a text, as a CSS `font-family` value; `null` uses the family of the scene ([Scene.FontFamily](cref:Meziantou.Framework.VectorGraphics.Scene.FontFamily)). The first family of the list the collection has draws the text, and the default family when it has none of them: `"Fira Code", monospace` falls back to the default family when the collection has no Fira Code. The names ignore the case of ASCII letters. As in CSS, a name is a string or a sequence of identifiers: a name that mixes them (`Liberation Mon'o'`) or has two strings is invalid and names no family, and the next names of the list are tried.
 
-Within the family, the face closest to the style of the text draws it: the same slant first, then the nearest weight ([SceneFont.Weight](cref:Meziantou.Framework.VectorGraphics.SceneFont.Weight)). A collection without a bold face draws the bold texts with its regular face.
+Within the family, the face closest to the style of the text draws it: the same slant first, then the weight that CSS chooses ([SceneFont.Weight](cref:Meziantou.Framework.VectorGraphics.SceneFont.Weight)), so a browser draws the text with the same face: above 500, the nearest heavier weight, then the nearest lighter one; below 400, the nearest lighter weight first; from 400 to 500, the heavier weights up to 500, then the lighter ones. A collection without a bold face draws the bold texts with its regular face.
 
 [WithFontFamily](cref:Meziantou.Framework.VectorGraphics.TextMeasurerExtensions.WithFontFamily) gives a measurer another family for the texts that name none. The family of a chart or diagram theme works this way: the texts are measured and drawn with the family of the theme when the fonts have it.
 
@@ -51,7 +51,7 @@ The other families of the collection draw the characters the family of a text do
 
 ## SVG
 
-The SVG writes the families of the collection after the family of each text, so a viewer looks for the characters a family does not have in the same fonts. It does not embed the fonts by default: the viewer must have them, for instance through the `@font-face` rules of the page. Set [SvgRenderOptions.EmbedFonts](cref:Meziantou.Framework.VectorGraphics.SvgRenderOptions.EmbedFonts) to embed the faces that draw a character of a text, whole, as `@font-face` rules. Prefer WOFF2 files: they are the smallest. The faces of font collections (`.ttc`, `.otc`) are not embedded.
+The SVG writes the family of each text, then the families of the collection in their order, so a viewer looks for the characters a family does not have in the same fonts. It does not embed the fonts by default: the viewer must have them, for instance through the `@font-face` rules of the page. Set [SvgRenderOptions.EmbedFonts](cref:Meziantou.Framework.VectorGraphics.SvgRenderOptions.EmbedFonts) to embed the faces that draw a character of a text, whole, as `@font-face` rules. Prefer WOFF2 files: they are the smallest. The faces of font collections (`.ttc`, `.otc`) are not embedded.
 
 ## PDF
 

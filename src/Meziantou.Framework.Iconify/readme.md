@@ -36,6 +36,8 @@ Add an `IconifyIconSet` item for each icon set to the project file:
 | `ClassName` | The name of the generated property. The default is the prefix in PascalCase (`material-symbols` becomes `MaterialSymbols`). |
 | `Icons` | The names of the icons to generate, separated by `;`. `*` matches any characters. The default is every icon. |
 
+Declare each icon set once: two items that use the same file with different metadata produce an error.
+
 An `Include` that ends with `.json` is a local file. Any other value is the prefix of an icon set, downloaded once and
 cached in `obj/iconify` (set the `IconifyCacheDirectory` property to change it).
 
@@ -88,6 +90,10 @@ if (iconSet.TryGetIcon("house", out var alias))
 }
 ```
 <!-- endref -->
+
+The content of the icons is not sanitized: `Body` and `Svg` contain the markup of the file as it is, which can include
+scripts. Only write the icons of an icon set that you trust in a page. For the other ones, such as the files that users
+provide, use the SVG as the source of an `<img>` element, where scripts do not run, or sanitize it first.
 
 ## Third-party notices
 

@@ -50,8 +50,9 @@ rendering also changes the images of the pages (`DocumentationImageTests`).
   quality tools") were written under the earlier, stricter rule; both may now be extended from the source directly.
 - The extension points are `CustomImageCodec`/`CustomImageEncoder` (formats registered in `ImageConfiguration.Codecs`),
   `IPixelRowOperation<TPixel>`/`IPixelNeighborhoodOperation<TPixel>` (custom filters), `IImageProcessor<TPixel>` (custom
-  processors that replace every frame through the geometry transaction; the built-in seam carving and inpainting use the
-  same path and implement the internal `INativePixelCopier` so that the pixels they keep are copied, not converted),
+  processors that replace every frame through the geometry transaction; the built-in seam carving and inpainting use
+  the same transaction with their own `IGeometryFiller`, which converts only the pixels they compute: the others are copied,
+  not converted, and no working copy of a frame is needed),
   `Image.WrapMemory` (caller-owned
   pixel memory), `ImageBufferPool` (the retention of the pool), `ImageBufferAllocator` (`ImageConfiguration.BufferAllocator`,
   the arrays of the scopes of a configuration, see Memory) and `ICustomPixel<TSelf>` (a pixel type of the caller that
@@ -96,6 +97,12 @@ rendering also changes the images of the pages (`DocumentationImageTests`).
   row in the "Lenient decoding" table of `readme.md` and a note on the page of its format, and a test that loads the
   fixture in both modes (strict rejects it, lenient gives the reference result). Identify, eager loads, readers and
   collections share the parsers, so they accept the same files.
+  Measured 2026-12 on malformed PNG and GIF files with libpng 1.6, FFmpeg 9.1, ImageMagick 7.1, Apple ImageIO, Chromium
+  and Firefox, and rejected in both modes because they do not agree: a PNG file without `IEND` (libpng and ImageMagick
+  fail; `ReadFrameRefinementInto` shows the image), a wrong CRC of `tRNS` or `eXIf` (FFmpeg applies them), of `iCCP` or
+  `cICP` (ImageIO applies them) or of the animation chunks, an oversized zlib datastream that is truncated (libpng) or
+  corrupted (FFmpeg), and a GIF literal code above 255 (Firefox and FFmpeg keep its low byte, the others reject the
+  image).
 - **Validate before doing anything.** Argument and pixel-type validation happens before any I/O or allocation; keep the
   existing validation order when changing a member.
 - **Resource limits** (`ImageResourceLimits`) are enforced incrementally, before allocating or consuming. They are
@@ -130,7 +137,7 @@ rendering also changes the images of the pages (`DocumentationImageTests`).
 - `PixelConverter.ConvertVector` skips them (scalar reference only); `Read`/`Write` are the reference for them too.
 - Decoders produce their rows in `PixelFormatWidening.GetWidenedFormat` of the default format (RGBA), and the frame
   sink converts them: keep the decoder layouts unchanged when a default changes.
-- Encoders: `ImageEncoder.StoresPixelFormat` says which of them a codec receives as they are (PNG, TIFF); the writers
+- Encoders: `ImageEncoder.StoresPixelFormat` says which of them a codec receives as they are (PNG, TIFF, `Rgb48` for Netpbm); the writers
   widen the others losslessly (`ImageWriterCore`, `ImageCollectionWriterCore`).
 - Processing: `Rgb48` has kernels of its own. The filtering kernels and the `Pixelate`/`OilPaint`/`Flatten` effects run
   `La16`, `La32` and `A8` through `ProcessingBridge` (an `Rgba32`/`Rgba64` copy of the frame, `Image.KernelPixelFormat`
@@ -185,10 +192,10 @@ reference white, values outside [0, 1] are meaningful (highlights, negative out-
 - Conversions validate every frame and the poster before allocating (`Image.PrepareConversion`), which also gives the
   tone mapping its peak (`PixelConversionPlan.RequiresPeak`, the largest finite color of all the frames).
 - Codecs only see floating-point pixels when their encoder says it stores them (`ImageEncoder.StoresFloatingPointSamples`:
-  OpenEXR always, TIFF with `TiffPixelLayout.Auto` and no JPEG compression): otherwise `ImageWriterCore` rejects them at
+  OpenEXR, Radiance HDR, PSD and DNG always, TIFF with `TiffPixelLayout.Auto` and no JPEG compression, DPX, DDS and
+  KTX 2.0 according to their settings): otherwise `ImageWriterCore` rejects them at
   creation unless `ImageEncoder.FloatingPointConversion` is set, and reduces each frame to an `Rgba64` copy charged to the
-  writer (`EncodedPixelFormat`); `ImageCollectionWriterCore` does the same for collection entries. The OpenEXR and TIFF
-  decoders are the ones that produce them. TIFF floating-point pages are linear light unless an ICC profile describes
+  writer (`EncodedPixelFormat`); `ImageCollectionWriterCore` does the same for collection entries, owned or loaded. TIFF floating-point pages are linear light unless an ICC profile describes
   them: `MetadataWritePlan` gives them the linear label (`FormatCapabilities.TiffFloatingPoint`) and rejects sRGB-labeled
   floats without profile, which would be relabeled.
 - `MetadataWritePlan` decides on one description of the samples: the ICC profile that is written, else the CICP description,
@@ -419,6 +426,9 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     the record of its block, is a stream that decodes to something else: `Av1EncoderRoundTripTests` (the decoder of the
     library must output the reconstruction of the encoder) and `AvifEncoderInteropTests` (dav1d and libaom must output
     the same planes) are the tests to run after any change.
+  - A frame with loop restoration (efforts 0 to 2, lossy) writes its tiles after its filters: its syntax elements wait in
+    `Av1SymbolTape`, in units of 16 bits. A new kind of syntax element needs a code there, and a test in
+    `Av1SymbolEncoderTests`.
   - Every decision is made with integers (rates, distortions, the forward transforms): the output must not depend on
     the platform. The forward transforms are the transposes of the inverse kernels of the decoder: their steps in the
     reverse order, with the same integer rotations. `Av1ForwardTransformTests` bounds them against the exact product of
@@ -459,7 +469,9 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     luma included, from the pixels that the session gives to `HeifPictureEncoder.SetSourceRow`. It does what
     `HeifYuvConverter` does: a change to the interpolation or to the matrices of the decoder must be made in both. It
     assumes a decoder that interpolates the chroma: one that repeats the samples measures it wrong. Measure it on the
-    JPEG file itself, not on a PNG crop of its decoded pixels, whose chroma grid may be shifted.
+    JPEG file itself, not on a PNG crop of its decoded pixels, whose chroma grid may be shifted. The 8x8 blocks whose
+    refined colors are still far from the source (a PSNR below 36 dB: thin text and shapes of saturated colors) keep the
+    samples of the conversion. Refining them made such files 1.2 to 1.9 times larger than at effort 8 at quality 90.
   - What the prediction from luma reads (`_maxLumaW`, `_maxLumaH`) is state of the last luma search: a search that
     tries several transform sizes must restore the one of the best size, which differs at the edges of the frame.
   - The optimization of the levels (`Av1TileCoder.LevelOptimization.cs`, from effort 6) costs a candidate with its own
@@ -554,6 +566,24 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   (`JpegXlColorTransform.PowerFiveTwelfths`, 3e-7 relative, against 1.1e-7 for `MathF.Pow`), in the vector paths and
   their scalar reference alike: it was 27 % of the instructions of a lossy decoding. The other transfer functions (BT.709,
   PQ, HLG, gamma) still call `MathF.Pow` per sample: no workload reaches them.
+- **Where the references disagree on JPEG XL** (checked with djxl and cjxl 0.12 and 0.13, jxl-oxide 0.12.6 and Apple ImageIO).
+  The library follows libjxl from 0.12:
+  - The weighted predictor of a delta palette predicts every sample, the colors of the palette included, so its errors are
+    those of the whole channel. ImageIO only predicts the deltas (`AWeightedDeltaPaletteRecordsTheErrorsOfEverySample`).
+  - The channels of the global section stop at the first one larger than a group, tested before an empty channel is
+    skipped. It shows on images one pixel wide, whose squeezed chroma has empty channels: ImageIO refuses such files,
+    those of cjxl included (`ASqueezedColumnWithEmptyChannelsIsDecoded`).
+  - The index of a palette without colors is clamped to 0 (`AOneChannelPaletteWithoutColorsIsReadLikeLibjxl`).
+  - djxl writes a grayscale XYB image with a white point other than D65 in another color space unless
+    `--color_space=Gra_DCI_Rel_SRG` (or the like) asks for the one of the file; jxl-oxide gives it directly.
+- **Memory of a JPEG XL frame.** What is proportional to the frame, beyond its samples:
+  - The noise (`JpegXlNoise`) is synthesized and filtered a row of groups at a time, with the rows its 5x5 filter reads
+    around it, instead of three planes of the size of the frame; the squares and bands of 16 rows run on the workers.
+  - The coefficients of a lossy frame (`JpegXlQuantizedCoefficients`) take 16 bits, and 32 bits for a group that needs them
+    (no public setting was found that does). Those of a recompressed JPEG file are read from the store of the JPEG decoder.
+  - Progressive lossless output squeezes each group in a window with a margin of 16 samples (`JpegXlWindowedSqueeze`):
+    the residuals of a sample only depend on its neighborhood (`TheSqueezesOfAGroupAreThoseOfTheImage`). It is 2 to 10 %
+    slower on one worker than squeezing the whole frame, for a fifth of the memory. The coarse channels are kept whole.
 - **Speed of the JPEG XL decoder.** What keeps the samples bit-identical while work is skipped:
   - A tree of the weighted predictor on the properties 2, 3 and 9 to 15 is read from masks (`JpegXlMaTreeGroupTable`): two
     words per property whatever the number of leaves, up to 64 groups of 64 leaves. `DecodeFlatRun` decodes a flat
@@ -651,8 +681,11 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   when its estimated size is smaller. The frame is parsed only when a trial says the copies may win
   (`IsLz77Worthwhile`: one group in 8, two candidates per value, both codes built and their sizes extrapolated to the
   frame); the copies found when the groups are counted are kept (`Lz77Copy`, unless a stream has more than one per 16
-  values) and written without a second parse. The samples are computed twice (counted, then written) instead of being
-  kept, so the memory is the samples of the tree and one group per worker: keeping the contexts and residuals (8 bytes
+  values) and written without a second parse. The analysis runs on the workers too: the color transforms are compared and
+  the rows sampled by group (each group knows the place of its samples; a group without a sampled row is not loaded), and
+  the trees learned by channel, which made 6000x4000 pixels 17 % faster at the effort 5 with 8 workers and twice as fast
+  at the effort 7. The palette is still searched on one thread, since it stops at the first color too many. The samples
+  are computed twice (counted, then written) instead of being kept, so the memory is the samples of the tree and one group per worker: keeping the contexts and residuals (8 bytes
   per sample, or 1 byte for the leaf of a sample) would save one of the two passes of `JpegXlTreeCoder.Collect`, about
   a fifth of the time at the effort 5. Decisions that were measured (2026-10-30, 12
   images: photographs, screenshots rendered by WebPlatform, charts, text, repeated tiles; cjxl 0.12.0 at the same effort,
@@ -810,6 +843,10 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     pass over the frame nothing more.
   - The scalar and vector paths must give the same bytes, including the modes that the bounds skip: the trellis lowers the
     cost of a block after the choice, so `EncodeSubBlocks` applies the bounds of `EncodeSubBlocksVector`.
+  - Memory: the pixels of a still image are released as soon as its planes are filled, before the macroblocks are
+    allocated, the loop filter is tried on windows of rows instead of a copy of the planes, and `WebPSharpYuv` runs its
+    passes as a wavefront on a few rows. Its results are bit-identical to those of whole-plane passes in single
+    precision (`RefineReference` in the tests): a later pass reads only what the earlier ones will not write again.
 - **Lossy JPEG encoder** (`JpegEncodingTables`, `JpegForwardDct.AcRoundingBias`). Tuned 2026-12 against the `mjpeg`
   encoder of FFmpeg 9.1 on photographs of 0.1 to 2.4 megapixels (four to fit, four held out), by the mean size ratio at
   equal PSNR of the luma, SSIM, SSIMULACRA 2 and Butteraugli 3-norm. With the tables of Annex K, rounding to nearest
@@ -885,7 +922,9 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   its complete stages, then fails: truncation is never a clean end.
 - **JPEG recompression** (`JpegXlTranscoder`; `JpegXlJpegRecompressor`, `JpegXlJpegReconstructor`,
   `JpegXlJpegReconstructionData`, and `JpegBitstreamReader`, `JpegBitstreamWriter`, `JpegBitstreamModel` in
-  `Internals/Codecs/Jpeg`). It works on files, never on an `Image`. `JpegBitstreamReader` is strict where the decoder is
+  `Internals/Codecs/Jpeg`). It works on files, never on an `Image`. The color transform of the frame is the color model
+  the decoder gives to the JPEG file (JFIF, then Adobe, then the identifiers, as libjpeg-turbo and cjxl decide), while
+  the kind of the components in the `jbrd` box only says what their identifiers are: the two are independent. `JpegBitstreamReader` is strict where the decoder is
   tolerant: it accepts nothing `JpegBitstreamWriter` does not write back byte for byte, and the recompressor checks
   both the rewritten JPEG file and the file its own output rebuilds before it returns. The layout of the `jbrd` box and
   the integer chroma from luma rule were established against files written by cjxl, since the standard is not
@@ -922,7 +961,8 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   undone, and the planes hold them after. The samples that do not have 8 bits (lossless frames have 2 to 16) go
   through `JpegDeepRowWriter`, whose arithmetic must hold 16-bit samples. A sample that does not fit in the precision
   of its frame is an error, not a wrap: a conforming encoder never codes one. Reference decoders: libjpeg-turbo for
-  the files `cjpeg -lossless` writes (it refuses to convert the colors of a lossless YCbCr file), FFmpeg for the YCbCr
+  the files `cjpeg -lossless` writes (it refuses to convert the colors of a lossless YCbCr file, and reads three
+  components that no segment describes as RGB, like FFmpeg and the browsers when their factors are 1x1), FFmpeg for the YCbCr
   files its `ljpeg` encoder writes (with its BGR pixel formats it writes a frame of 9-bit samples that are not the
   pixels: such a file is read as what its frame header says, or rejected when a sample does not fit), and FFmpeg
   9.0.2 misreads the category 16.
@@ -1030,7 +1070,10 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     reduction of the squared error, weighted by the squared synthesis norms of the sub-band and of the inverse component
     transformation (and the squared step of a lossy sub-band). A layer is the hull points whose slope is at least a
     threshold, found by bisection on the sorted slopes, each trial writing the packet headers of the layer from the
-    state the previous layers left (`TilePackets` saves and restores it), so sizes are exact. Without a target the
+    state the previous layers left (`TilePackets` saves and restores it), so sizes are exact. A layer also leaves the
+    bytes of the empty packets of the next layers (`FitsNextLayers`; the packets of every tile are counted, since a tile
+    can meet more precincts than the first one), which small precincts make larger than the
+    difference between two targets (`TheLayersOfSmallPrecinctsFitTheirTargets`). Without a target the
     passes are not recorded and the output is byte-identical to the single-layer encoder; a target every pass fits in
     keeps every pass. At equal size the PSNR is the one of `opj_compress -r` within 0.05 dB on photographs.
   - The HTJ2K encoder (`Jpeg2000HtBlockEncoder`, `BlockCoder = HighThroughput`) is the reverse of the HT block decoder:
@@ -1075,7 +1118,14 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   - Scaled and region decoding (`Jpeg2000Decoder`): `Jpeg2000TileGeometry.Create(..., reduction)` keeps the full partition
     (the packets and the position progressions need it) but gives each tile-component the bounds and the levels
     (`DecodedLevels`) of the highest resolution level that is decoded, so the plane, the strides and the inverse
-    transformation are those of that level; the code-blocks of the discarded levels are not decoded. A region is the output
+    transformation are those of that level; the code-blocks of the discarded levels are not decoded. The largest reduction
+    comes from the main header; a tile-component with fewer levels (`MissingLevels`) is decoded whole, then reduced by the
+    forward transformation (`Jpeg2000TileDecoder.ReduceMissingLevels`), which gives a lossless tile the samples of the
+    levels it lacks. The largest reduction also keeps a sample to the image and to each component, and is 1 for a palette.
+    A tile holds the sub-sampled samples whose position is in it, and the first column or row of the next tile can be
+    pixels that they cover: `Jpeg2000TileEdges` keeps the last samples of the tiles that precede such an edge, and the row
+    writer writes these pixels once every tile is decoded (OpenJPEG assembles whole components before it converts them, to
+    the same pixels). A component without any sample is neutral. A region is the output
     window, an area of the reference grid at the decoded resolution: the tiles that have no pixel of it are skipped
     (`OnTile`), and `Jpeg2000RegionPlan` computes, from the top level down, the samples `Jpeg2000RowWriter` reads, the area
     each level is rebuilt on (what the level above needs, widened by the number of lifting steps of the filter, 2 or 4,
@@ -1145,14 +1195,21 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   Signed samples become unsigned in the block reader (`TiffBlockReader.ToUnsigned` flips the sign bit: the documented
   offset of half of the range), so nothing after it knows about them. Floating-point samples stay in the byte order of
   the file through the block reader (the floating-point predictor, `UndoFloatingPointDifferencing`, rebuilds them so)
-  and become `RgbaHalf` or `RgbaFloat` in `TiffRowExpander`. The predictor of TIFF Technical Note 3 orders the bytes most
+  and become `RgbaHalf` or `RgbaFloat` in `TiffRowExpander`.
+  `Predictor` is read only for LZW and Deflate, which it is a part of; the tag means nothing with another compression. A
+  collection keeps a page whose resolution throws `UnsupportedImageFeatureException` as an entry
+  (`ImageCollectionEntry.UnsupportedFeature`), unless no page is supported. The planes are interleaved by
+  `TiffPlaneInterleaver` and YCbCr rows converted by `TiffYCbCrConverter`, whose vectorized kernels (`TiffYCbCrKernels`)
+  give the values of `ConvertScalar`, the documented definition, for every input. The predictor of TIFF Technical Note 3 orders the bytes most
   significant first whatever the byte order of the file; on a little-endian computer, `tiffcp -B` of libtiff 4.7.0
   writes big-endian pages that libtiff and GDAL read back with the bytes of each sample swapped, so a big-endian oracle
   file comes from GDAL, which reads and writes them consistently.
   A page of separate planes (`TiffPage.IsPlanar`) has blocks of one sample per pixel (`BlockSamplesPerPixel`), each
   predicted on its own; the decoder reads the blocks of the planes of one place together (`TiffPage.GetBlockIndex`, also
   the order of `TiffBlockWorkers`) and interleaves them into chunky rows (`TiffPageDecoder.Interleave`), so the expander
-  never sees planes. Planar YCbCr data is rejected (its planes may have their own sizes). The writer serializes blocks
+  never sees planes. Planar YCbCr data goes through the same path once
+  the chroma planes are replicated to the size of the luma one (`TiffBlockReader.Upsample`); only JPEG-compressed planes are
+  rejected. The writer serializes blocks
   (`TiffDocumentWriter.FillBlock`): the rows of a strip, or a tile cut from a band of the rows of its row of tiles and
   padded with zero samples; the predictors (`ApplyPredictor`) then work on each row of the block. With
   `TiffEncoder.SeparatePlanes`, the blocks are those of the first plane, then of the next ones (`PageState.Planes`), each
@@ -1209,7 +1266,9 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   files too, before .NET 11 (`MEZIANTOU_FRAMEWORK_IMAGING` picks the namespace): keep them free of Imaging types. HTJ2K256 and HTJ2K32 (section 14) are decoded by `ExrHtj2k`, a
   `Jpeg2000DecodeObserver` of embedded codestreams (`allowNonLinearity`: the Part 2 capability bit is accepted when NLT is
   its only extension) that applies the type 3 NLT (binary complement) to 16-bit signed components and writes the chunk
-  layout; FLOAT and UINT channels are rejected with the header (32-bit components need a 64-bit block decoder path), and
+  layout; its codestream has a component per channel of the part, ignored ones included, so the bound on the components of an
+  image does not apply (`Jpeg2000FeaturePolicy.EnsureSupported`), and the tiles of a codestream of several tiles are charged to
+  the `WorkBudget` (OpenEXR writes one). FLOAT and UINT channels are rejected with the header (32-bit components need a 64-bit block decoder path), and
   LJ2K too (irreversible colors and OpenJPH's type 4 NLT table, not bit-exact).
   `MetadataWritePlan` treats OpenEXR as linear light only (`FormatCapabilities.LinearOnly`): an sRGB label is metadata
   the format cannot store. Chromaticities without a CICP code point are labeled with a profile of `LinearColorProfile`,
@@ -1242,8 +1301,11 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   Version 2 (PSB) has 8-byte section lengths, 4-byte row counts and 8-byte lengths for the tagged blocks of
   `PsdFormat.HasLargeLength`. The header walk stops at the layer count; a full scan decompresses every row. A negative layer count, in the layer info
   or in the `Lr16`/`Lr32`/`Layr` block after the global layer mask info (16 and 32-bit documents), makes the first channel
-  after the color channels the alpha of the composite ("merged alpha"); the other extra channels (selections, spot
-  colors) are skipped. The channels are stored one after the other, so `PsdDecoder` gathers them into a staging image of
+  after the color channels the alpha of the composite ("merged alpha"), and so does an `Mtrn`, `Mt16` or `Mt32` block
+  ("Saving Merged Transparency") before that count, whatever the count, as ImageMagick, psd-tools and Apple ImageIO read it
+  (the blocks after the layer count are not read, by ImageMagick neither); the other extra channels (selections, spot
+  colors) are skipped. The tagged blocks are padded to 4 bytes, which their length does not count and the specification
+  does not say: `PsdStructureParser` skips the padding when the next block does not start right after the data. The channels are stored one after the other, so `PsdDecoder` gathers them into a staging image of
   the stored samples (about one extra copy of the image, charged to the allocation scope) and converts the rows at the
   end. With alpha, the colors are stored matted over white: the decoder un-mattes them,
   `round((s × max − w × (max − α)) / α)` clipped to [0, max] (the stored samples where α is 0, as ImageMagick keeps them; floats `(s − (1 − α)) / α`, not clipped),
@@ -1251,8 +1313,8 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   (`Cmyk32`/`Cmyk64`) or through `CmykConversion`, Lab (8 bits) only through `CieLabConversion`, as for TIFF.
   Multichannel, 32-bit CMYK, 16 and 32-bit Lab and 32-bit duotone are rejected from the header, `Identify` included.
   `PsdEncoderCodec` writes flat documents (gray, RGB, CMYK inverted; 8, 16, 32 bits; raw or PackBits through
-  `TiffPackBits`, PSB on request or above 30,000 pixels). An image with transparency needs a layer: the negative layer
-  count is the only flag of the merged alpha, so one layer holds the image (in `Lr16`/`Lr32` for 16/32 bits, as
+  `TiffPackBits`, PSB on request or above 30,000 pixels). An image with transparency is written with a layer: the negative layer
+  count is the flag of the merged alpha that every reader knows, so one layer holds the image (in `Lr16`/`Lr32` for 16/32 bits, as
   Photoshop), the composite matted over white, the layer exact. `ValidateFrame` compresses every row of every plane once
   to know the lengths the row tables and the layer record give first (no seekable destination, no copy of the image).
   Oracles: `psd-tools dump` (composite and layer samples) and ImageMagick (composite and layer; it does not un-matte gray
@@ -1265,13 +1327,22 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   52546), `TiffBlockReader` decompresses its blocks, and a lossless JPEG block whose frame has another shape or two
   components is read as a sequence of samples (`JpegSampleReceiver.ReceivesStoredSamples`: unscaled, never color
   converted). JPEG XL tiles go through `JpegXlCodec` with `ImageCodecContext.ForEmbeddedDatastream` (the scope of the
-  file, a tracker of their own). `DngPipeline` holds the stages (stored values, linear values, demosaicing) as
-  `DngPlanes`, single precision computed in double; `DngOpcodeList` and `DngColorProfile` document the choices the
+  file, a tracker of their own). `DngPipeline` creates the stages (stored values, linear values, demosaicing), single precision computed in
+  double, as a chain of `DngRowSource`: a stage computes bands of rows (`DngPlanes` windows) from the first one to the last
+  one when the next stage asks for them, and keeps the rows the next one still needs, so an image is rendered with 16 bytes
+  per pixel (its `RgbaFloat` pixels) and a few bands. An opcode that computes a sample from itself is a pass over the
+  bands (`DngOpcodePass`), so it must loop over the rows that are held only, and a warp is a stage whose source rows come from
+  interval arithmetic (`GetSourceRows`); FixBadPixels and several warps in a list hold the whole image (`DngOpcodeList.AddTo`).
+  A tone mapping needs the peak first: stage 2 (CFA) or 3 (linear raw data) is held and the end of the pipeline runs twice.
+  Never hold a whole stage otherwise: `MaxLiveAllocationBytes` leaves room for 24 megapixels only that way. The camera
+  values are clipped to the neutral of the white balance before the color matrix, as the DNG SDK does (after the demosaicing
+  and opcode list 3; with four colors, the neutral is computed from the white that `AsShotNeutral` selects). To compare a
+  color computation with `dng_validate`, use flat patches or its stage 3 (`-3`), which no demosaicing difference hides; `DngOpcodeList` and `DngColorProfile` document the choices the
   specification leaves open, and `ReferenceDng` of the test harness mirrors them: the corpus compares the two exactly,
   so a change of a stage changes both, and the generator (`DngCorpus.cs`) is rerun. An opcode costs a few bytes and may
   process the whole image: the samples each one touches, weighted by their cost, are charged to the `WorkBudget`
-  beyond two passes of the image per kind of opcode and list, which no camera reaches. The opcodes run before the frame
-  is charged to the tracker, so `ReadStage1` credits the pixels of the raw image. A directory or a tag value is never
+  beyond two passes of the image per kind of opcode and list, which no camera reaches. The opcodes work on the whole raw
+  image, so the pixels outside the frame are credited to the budget too (`DngDecoder`, `DngRawImage`). A directory or a tag value is never
   charged twice (`TiffDirectory.CachesValues`): reads of a seekable stream are charged to the encoded-byte limit one by
   one, and a tag read again is read without a charge, into a buffer of the scope (no copy is kept). The canvas limits apply to the stored raw image, which the default crop makes smaller. Oracles: `dng_validate`
   of the DNG SDK (stages 1 and 2 exact; its rendering, with the identity `ProfileToneCurve` and `DefaultBlackRender` 1
@@ -1294,7 +1365,9 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   by giving the parser the headers followed by that surface. The block decoders (`Internals/Codecs/BlockCompression`:
   `BlockDecoder`, `BptcTables`) are independent of the container: DDS and KTX 2.0 (`Ktx2BcnBlocks`) use them. They
   follow the Khronos Data Format Specification 1.3.1; the BPTC tables were extracted from its text by a script and checked against each other
-  (the bit layouts of the BC6H modes against Tables 123 and 124). BC7 and BC6H are exact; BC1 to BC5 are rounded once
+  (the bit layouts of the BC6H modes against Tables 123 and 124). The decoders of BC7, BC6H and UASTC read the fields of a
+  block as runs of bits and interpolate a texel or a row per vector; the tests compare them, in every mode, with decoders
+  written bit by bit. BC7 and BC6H are exact; BC1 to BC5 are rounded once
   from the real numbers of the specification (8 bits, halves up; multiples of 1/127 for the signed formats, as
   DirectXTex rounds them). Writing: see "Texture encoders" below.
 - **Texture encoders** (`DdsEncoder`, `Ktx2Encoder`; `Internals/Codecs/Textures`, `DdsTextureWriter`,
@@ -1310,6 +1383,14 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     blocks per step, generating each mip level from the previous one (`TextureMipmaps`: exact-area box, alpha-weighted,
     linear light for sRGB integer samples, with the rational sRGB function of `LinearRgbLoader` and a search for the
     inverse, so no libm). Edge blocks repeat the last row and column.
+  - The default limits must allow an 8192x8192 `Rgba32` texture with its mipmaps, so nothing is copied without need:
+    `TexturePixels` reads the rows of the frame when its format is a working format (halves stay halves:
+    `TexturePrecision.Half`), and a generated level whose working samples are the texels of the format gives its buffer to
+    the encoder. `TextureMipmaps.DownsampleEvenSize` (2x2 texels, vectorized) does the additions of `DownsampleAreas` in
+    the same order, so their results are the same bits; `DownsampleAreas`, `SearchByte` and `SearchWord` are the references
+    of the tests.
+  - With several workers, a block-compressed surface of 65,536 texels or more is encoded one level per step, by rows of
+    blocks (`RowBands.RunParallelInItemOrder`); the uncompressed formats stay sequential (they are copies).
   - Losses need settings, checked before anything is written (`TextureValidation`): `AllowBitDepthReduction` when the
     pixels have more bits than the format (halves keep 11 bits of integers), `AllowChannelReduction` for the channels the
     format lacks, and values outside the range of a floating-point or signed format are rejected, never clamped. The
@@ -1522,6 +1603,12 @@ reads these images.
   against the files of libultrahdr and libavif (their source, Apache-2.0 and BSD-2-Clause, may be read under the
   license rule of "Hard constraints"). A newer minimum version or unknown flags
   make the metadata unknown; malformed metadata is kept as the error of `DecodeHdr`, and the primary image always decodes.
+- The gain is stored as log2(HDR / SDR) whichever rendition is the base one: `GainMapRenderer.Render` negates the weight when
+  the headroom of the base rendition is the larger one, like `avifGetGainMapWeight` of libavif and Skia (libultrahdr 1.4
+  refuses an HDR base image, so it is no oracle for that direction). Do not swap or negate the parameters in the readers.
+- `GainMapRenderer` computes rows of components with `Vector<double>`, and its result does not depend on the workers.
+- The color space of the alternate rendition (`UseBaseColorSpace` false) is the `colr` of the `tmap` item, CICP first, then
+  the ICC profile, or the ICC profile of the gain map image of a JPEG file. Only its primaries are used.
 - Oracles (`tools/Meziantou.Framework.Imaging.GainMapFixtures`, a Docker image): libultrahdr 1.4.0 `ultrahdr_app -m 1`
   decodes Ultra HDR files to linear half floats in the gamut of the HDR intent (from the ICC profile of the gain map
   image, not the base image); libavif 1.3.0 `avifgainmaputil printmetadata` prints the red values for all three channels
@@ -1533,7 +1620,11 @@ reads these images.
   settings (`ImageEncoder.CloneForGainMapImage`: no gain map, 4:4:4, no AVIF grid), and an assembler rewrites the two
   files (`JpegGainMapAssembler`: XMP merged, ISO 21496-1 APP2 segments, the `MPF` index of libultrahdr 1.4;
   `AvifGainMapAssembler`: the boxes of `HeifFileWriter` with a hidden gain map item, a `tmap` item, a `dimg`
-  reference, an `altr` group and the `tmap` brand, as libavif 1.3 writes them). The JPEG gain map is 4:4:4 because a
+  reference, an `altr` group and the `tmap` brand, as libavif 1.3 writes them). The size of the `tmap` item is a trap:
+  libavif and CrabbyAvif refuse the whole file unless its first `ispe` is the stored size of the primary item, and ImageIO
+  ignores the gain map unless the last one is the size after `clap` and `irot`, so the item has both when they differ.
+  libavif also wants the same `clap`, `irot` and `imir` on the gain map item. Check a change of the layout with the three
+  readers (`avifdec --info`, `CGImageSourceCopyAuxiliaryDataInfoAtIndex`, a browser). The JPEG gain map is 4:4:4 because a
   4:2:0 gain map (or base image) makes libultrahdr and this library disagree by several percent: their chroma upsampling
   differs, and the gain multiplies the difference. Check new output with `ultrahdr_app -m 1` and
   `avifgainmaputil printmetadata` in the fixtures image.
@@ -1660,7 +1751,8 @@ is under `Internals/Drawing`. A draw call goes through: path or shortcut -> `Pat
   with an ICC profile that is not sRGB uses the tone curves of the profile (`LinearLightCurves`, tables charged to
   the scope, carried by `DrawingSource.Curves`). The session that draws the tile of a pattern has another image:
   it takes the color space, the curves and the pipeline of the session it comes from (`_colorImage`), never those
-  of the tile.
+  of the tile. So does the callback of an `ImagePrimitive` (`DrawOnFilterImage`), and the colors of the filters go
+  through `FilterProcessor.GetColor`: never read the color of a filter as fractions of its samples elsewhere.
 - A color matrix (`ColorMatrixKernel`) is applied to stored samples at their precision, with additions and
   multiplications only; a pixel that is covered entirely is stored as computed (`Write`), so that
   `CreateGrayscale()` is `Grayscale()` bit for bit, and only a pixel on the edge of a clip goes through the
@@ -1702,7 +1794,10 @@ is under `Internals/Drawing`. A draw call goes through: path or shortcut -> `Pat
   sides of each edge, then follow the edges whose sides differ. Never decide anything there with a floating-point
   comparison. An end within 1.5 unit of a segment cuts it (`AddCutWhenNear`): the pieces of a stroke share sides that
   the grid moves apart, and would leave cracks in the outline; that cut must shorten the segment, or three close
-  vertices cut each other without end (the pass and growth limits are only a safety net). The result is canonical
+  vertices cut each other without end (the pass and growth limits are only a safety net). `Sweep` compares the segments
+  that overlap along x, and goes on along y (`SweepFromTop`) when it has compared many pairs and fewer overlap that way:
+  the order of the pairs must never change the outline (the `imaging-path-combine` fuzz target compares outlines of
+  whole pixels with sets of pixels). The result is canonical
   (contours from their top-left vertex, in the order of their first edge): tests compare path data.
 - `Offset` (`PathOffsetter`) is two runs of the combiner around a stroke: the outline of the area, the stroke of that
   outline by a pen twice as wide as the distance, and their union or their difference. The outline is what is
@@ -1812,7 +1907,14 @@ is under `Internals/Drawing`. A draw call goes through: path or shortcut -> `Pat
   tracks), and only those pixels of the layer are drawn. Twice: the running sums of a blur leave values of a few units
   of the last place after what they sum, which the next sum reads; they are written as transparent pixels, and the
   pixels within the reach are the bits of the whole layer (`AFilterThatKeepsTransparentPixelsAppliesOnlyWhere...`).
-  A color matrix after a blur is excluded: the straight color of such a value is anything.
+  A color matrix after a blur is excluded: the straight color of such a value is anything. The locality of a graph is
+  the one of its result (`FilterPrimitive.GetLocality`, from the ones of its inputs): a primitive that gives a color to
+  transparent pixels (a flood, a noise, an image, a tile, a light) is `Everywhere`, until one that is transparent where
+  its other input is brings it back to the drawing. A new primitive is `Everywhere` until its locality is proved:
+  `AnEffectOfASmallDrawingIsTheOneOfTheWholeCanvas` and the `imaging-drawing-effect` fuzz target compare the pixels.
+- An operator that changes pixels where a layer is transparent (`DestinationIn`, `SourceIn`, `Clear`...: masks, inner
+  shadows) is limited to the drawn pixels of the layer under it (`GetDrawnBounds`), which are the only ones it can
+  change; directly on the canvas, it still visits every pixel of the clip.
 - The surfaces of a filter graph (`FilterGraphContext.Bounds`) are the filtered surface when a primitive reads the
   drawing or its alpha, and otherwise only the pixels its subregions cover, so that a small subregion of a large canvas
   stays in the buffer pool. On a layer (`FilterGraph.ApplyToLayer`), the filtered surface of such a graph is that
@@ -1857,7 +1959,8 @@ is under `Internals/Drawing`. A draw call goes through: path or shortcut -> `Pat
   not on all the pen reaches: a wide pen reaches the horizon from every part of a small curve, which were all cut at
   `MaxScale`. Markers and the round caps of dashes keep the reach (`Pen.TryGetCurveOutline`). What has a size in the drawing that is not a shape (the
   blur and the offset of a shadow, a blur, color glyphs) is drawn by a session on an image of the plane
-  (`DrawingSession.Projections.cs`), then drawn in perspective; a plane seen from its edge (`IsFlat`) draws nothing,
+  (`DrawingSession.Projections.cs`), then drawn in perspective; the end of a plane whose horizon is on the canvas is cut
+  (`CutNearHorizon`) so that the image keeps its resolution; a plane seen from its edge (`IsFlat`) draws nothing,
   since its pieces on one line would cross each other everywhere. Transformations of space nest in 4x4
   (`_transform3D`), so that z is kept.
 - Under an affine transformation that enlarges, a curve that would get more than `MaxUniformSegmentCount` chords is cut
@@ -1918,7 +2021,15 @@ thin public types over its `FontFace`.
   and justification), with the direction of the item they come from. `HitTest`, `GetCaretRectangle` and
   `GetSelectionRectangles` only read these: the layout does not keep the text. A cluster holds the characters up to
   the next cluster of its line in the order of the text; the grapheme boundaries of a cluster of several characters
-  (a ligature) are kept, and share its width. What a line adds (a hyphen, an ellipsis) has no character.
+  (a ligature) are kept, and share its width. What a line adds (a hyphen, an ellipsis) has no character: its glyphs have
+  the cluster `PlacedGlyph.AddedCluster`, which has no hit box, no letter spacing and no room of justification.
+- **What a line adds** (`GetAddedText`) is shaped with the font of the text it follows when that font has it, or else with
+  the first font of the stack that does. A hyphen has the bidirectional level of its word; an ellipsis has the one of a
+  neutral at the end of the paragraph, so that it ends the line on the side the paragraph ends.
+- **A line fits within a tolerance** (`GetFitTolerance`: a millionth of a pixel and a billionth of the width): a width
+  that was measured, or multiplied and divided by a scale, is not the sum of the advances to the last bit. Compare a
+  width with a limit through it. `Line.ContentWidth` leaves out the spaces that end a line: they never make a line
+  too wide, and hang beyond the box.
 - **Validate at layout, not at draw.** Creating a layout decodes each distinct glyph once, so the errors of the font
   data surface there; drawing a layout then only fails on a limit of the image or on cancellation. Do not add a failure
   mode to `FillText` that `TextLayout.Create` could have reported. The outlines decoded then are recorded
@@ -2133,7 +2244,8 @@ thin public types over its `FontFace`.
   alike, the vector loops only when the processor has the instruction (`Resampler.IsFmaAccelerated`): the software
   fallback of `Vector128.FusedMultiplyAdd` is exact but computed one element at a time. 8-bit resizes without
   translucent pixels in `Encoded` space take the integer path (`FixedPointResampler`): it is not correctly rounded (about
-  0.2% of the samples one unit off, within 0.02 of a boundary), so the reference comparisons accept either neighbor within
+  0.2% of the samples one unit off, near a boundary; a plan whose error could reach one unit, a large reduction, keeps the
+  double path: `FixedPointResampler.GetLargestError`), so the reference comparisons accept either neighbor within
   `ReferenceFilterResult.FixedPointTieWindow` for them; `Resampler.TestDisableFixedPoint` keeps the double path in a test.
 - Divisions and square roots of `double` are no faster per element in `Vector128` than in scalar code on Arm64 (Apple
   M series): vectorizing a formula bound by them gains nothing. The threshold of Sauvola (`Thresholder.CompareSauvola`)
@@ -2225,9 +2337,9 @@ thin public types over its `FontFace`.
   configured count. `Av1PostFilter.TestIgnoreMinimumSize` makes `Av1DecoderConformanceTests` decode every vector by 2, 3
   and 16 workers against the reference digests. Measured on 3840x2160 single-frame files (Release, net11.0, M5 Pro, one
   worker): the loop filter and CDEF are 25% of the decoding time of our default-effort output and 39% at quality 40,
-  which decode 1.27x and 1.45x faster with 8 workers (the bound is ~1.5x). The HEVC in-loop filters stay sequential:
-  deblocking and SAO are 3-6% of the decoding time of a single-picture HEIC at the default quality and 19% at quality 40,
-  too little to be worth splitting (camera HEIC files are grids, already decoded by tiles). The JPEG XL encoder and
+  which decode 1.27x and 1.45x faster with 8 workers (the bound is ~1.5x). The HEVC in-loop filters
+  run by bands of rows too (`HevcDeblockingFilter.Apply`, `HevcSampleAdaptiveOffset.Apply`), whatever the substreams of
+  the picture. The JPEG XL encoder and
   decoder code the groups of a frame of at least 65,536 pixels concurrently (`JpegXlGroupWorkers`): a worker is a copy of
   `JpegXlVarDctEncoder` or `JpegXlVarDctDecoder` that shares the arrays of the frame, writes them only in the rectangle of
   its group, and owns its working memory; what is computed on first use (matrices, orders, ranks) is computed before the
@@ -2304,7 +2416,7 @@ thin public types over its `FontFace`.
     The entry points and the errors are then checked in substream order, as the sequential decoding does. When a slice
     segment ends before its last entry point (kvazaar), the blocks decoded past its end are reset to their
     `BeginPicture` state (`HevcPictureState.ClearCodingTreeBlocks`). Slices or slice segments that each hold one tile or
-    row, and the in-loop filters, stay sequential. The encoder writes no tiles. `HeicPictureEncoder` turns on
+    row stay sequential; the in-loop filters run by bands of rows after them. The encoder writes no tiles. `HeicPictureEncoder` turns on
     `HevcEncoderSettings.Wavefront` (one substream and entry point per CTB row) for a still picture of at least
     `RowBands.MinPixelsForParallelism` samples with 2+ CTB rows and columns, so that our own files decode in parallel;
     never for grid tiles (`HeifPictureSettings.GridTile`: the tiles are already decoded one per worker) nor for the
@@ -2314,6 +2426,9 @@ thin public types over its `FontFace`.
     `HeicPictureEncoder.TestWavefront` forces it on every picture, for the test that decodes a grid of wavefront tiles.
     `HevcDecoder.TestIgnoreMinimumSize` makes `HevcDecoderConformanceTests` decode the tile and
     wavefront vectors by 2, 3 and 16 workers.
+
+  - The block-compressed formats of `DdsEncoder` and `Ktx2Encoder` are encoded by rows of blocks (`TextureSurfaceEncoder`):
+    BC7 `Thorough` is 5.7x faster with 8 workers, ASTC 6x6 `Thorough` with mipmaps 6.9x.
 
   Other decoding, encoding and drawing stay sequential.
 - HEVC entropy decoding (`HevcCabacEngine`, `HevcSliceCoder.Residual.cs`) is bound by latency: a bin that has the context of

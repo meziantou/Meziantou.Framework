@@ -40,7 +40,7 @@ internal sealed class HumanReadableSnapshotSerializer : ISnapshotSerializer
 
     public bool TrySerialize(SnapshotType type, object? value, [NotNullWhen(true)] out SerializedSnapshot? result)
     {
-        result = new SerializedSnapshot([new SnapshotData(type.FileExtension, Encoding.UTF8.GetBytes(HumanReadableSerializer.Serialize(value, Options)))]);
+        result = new SerializedSnapshot([new SnapshotData(type.FileExtension, SnapshotEncoding.GetBytes(HumanReadableSerializer.Serialize(value, Options)))]);
         return true;
     }
 }

@@ -48,6 +48,9 @@ public sealed class ComponentCallContext
     /// <summary>
     /// Runs an operation of the host that continues after the call returns, such as a copy between a stream of a component
     /// and a .NET stream: the store waits for it when the components wait, and its continuations run on the thread of the store.
+    /// An exception that the operation throws is thrown by the call of the host that runs the store (such as
+    /// <see cref="ComponentFunction.Call"/>), as the exception of a function of the host, and the components cannot be called
+    /// anymore: catch the errors that the component handles. An operation that is cancelled only ends.
     /// </summary>
     /// <param name="operation">The operation.</param>
     public void RunInBackground(Func<Task> operation)
@@ -72,7 +75,19 @@ public sealed class ComponentCallContext
             SynchronizationContext.SetSynchronizationContext(previous);
         }
 
-        _ = task.ContinueWith(_ => store.Post(_ => store.EndHostOperation(), null), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        _ = task.ContinueWith(
+            completed => store.Post(_ =>
+            {
+                store.EndHostOperation();
+                if (completed.IsFaulted)
+                {
+                    // The components can wait for the operation: the exception ends the call that runs, instead of a wait that never ends
+                    completed.GetAwaiter().GetResult();
+                }
+            }, null),
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
     }
 }
 
@@ -106,12 +121,12 @@ public sealed class WasmComponent
     /// <summary>The compiled core modules of the component and of its nested components.</summary>
     internal IReadOnlyDictionary<CoreModuleDefinition, WasmModule> ModuleMap { get; }
 
-    internal static WasmComponent Compile(WasmRuntime runtime, byte[] bytes)
+    internal static WasmComponent Compile(WasmRuntime runtime, byte[] bytes, CompilationContext context)
     {
         ComponentAst ast;
         try
         {
-            ast = ComponentDecoder.Decode(bytes);
+            ast = ComponentDecoder.Decode(bytes, context);
         }
         catch (WasmDecodeException ex)
         {
@@ -119,23 +134,23 @@ public sealed class WasmComponent
         }
 
         var modules = new Dictionary<CoreModuleDefinition, WasmModule>(ReferenceEqualityComparer.Instance);
-        CompileModules(runtime, ast, modules);
-        Validation.ComponentValidator.Validate(ast, modules);
+        CompileModules(runtime, ast, modules, context);
+        Validation.ComponentValidator.Validate(ast, modules, context);
         return new WasmComponent(runtime, bytes, ast, modules);
     }
 
-    private static void CompileModules(WasmRuntime runtime, ComponentAst ast, Dictionary<CoreModuleDefinition, WasmModule> modules)
+    private static void CompileModules(WasmRuntime runtime, ComponentAst ast, Dictionary<CoreModuleDefinition, WasmModule> modules, CompilationContext context)
     {
         foreach (var definition in ast.Definitions)
         {
             switch (definition)
             {
                 case CoreModuleDefinition module:
-                    modules[module] = runtime.Compile(module.Bytes.Span);
+                    modules[module] = runtime.Compile(module.Bytes.ToArray(), context.CancellationToken);
                     break;
 
                 case NestedComponentDefinition nested:
-                    CompileModules(runtime, nested.Component, modules);
+                    CompileModules(runtime, nested.Component, modules, context);
                     break;
             }
         }
@@ -143,9 +158,22 @@ public sealed class WasmComponent
 
     internal WasmComponentInstance Instantiate(ManagedStore store, ComponentImports? imports)
     {
-        var instantiator = new ComponentInstantiator(store, ModuleMap);
-        var value = instantiator.Instantiate(Ast, definitionScope: null, name => imports?.Find(name));
-        return new WasmComponentInstance(store, value);
+        store.Components.ThrowIfLockedDown();
+        try
+        {
+            var instantiator = new ComponentInstantiator(store, ModuleMap);
+            var value = instantiator.Instantiate(Ast, definitionScope: null, name => imports?.Find(name));
+            return new WasmComponentInstance(store, value);
+        }
+        catch (Exception ex) when (LockDown(ex))
+        {
+            throw;
+        }
+
+        // The start functions can call the other instances: a start function that fails leaves them in an unknown state, as a
+        // call does. An import that does not match is found before it is used, and does not stop the code of a component (a
+        // function of the host that throws these exceptions locks the store itself)
+        bool LockDown(Exception ex) => ex is not (WasmLinkException or ArgumentException) && store.Components.LockDownOnException();
     }
 
     internal static ComponentExternKind GetKind(ComponentSort sort) => sort switch
@@ -207,11 +235,16 @@ public sealed class WasmComponentInstance
     /// <typeparam name="T">The type of the result.</typeparam>
     /// <param name="operation">The operation.</param>
     /// <returns>The result of the operation.</returns>
+    /// <remarks>
+    /// A component that traps, an interruption, or an exception of a function of the host during the operation ends it: the
+    /// components of the store cannot be called anymore. An exception of the operation itself does not have this effect.
+    /// </remarks>
     /// <exception cref="WasmTrapException">A component trapped, or the components cannot complete the operation (a deadlock).</exception>
     /// <exception cref="PlatformNotSupportedException">The operation waits for the host on the browser.</exception>
     public T Run<T>(Func<Task<T>> operation)
     {
         ArgumentNullException.ThrowIfNull(operation);
+        Store.ThrowIfDisposed();
         var store = Store.Components;
         store.ThrowIfLockedDown();
         var previous = SynchronizationContext.Current;
@@ -236,14 +269,22 @@ public sealed class WasmComponentInstance
             _ = task.ContinueWith(_ => store.Post(_ => store.EndHostOperation(), null), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         }
 
+        // A function of the host can run an operation: the operation does not belong to the thread that called the function
+        var previousThread = ComponentThread.Current;
+        ComponentThread.Current = null;
         try
         {
             store.RunUntil(() => task.IsCompleted, instance: null);
             store.RunParked();
-            store.RunPosted();
+            store.RunRemainingPosted();
+        }
+        catch (Exception) when (store.LockDownOnException())
+        {
+            throw;
         }
         finally
         {
+            ComponentThread.Current = previousThread;
             SynchronizationContext.SetSynchronizationContext(previous);
         }
 
@@ -301,7 +342,8 @@ public sealed class ComponentFunction
 
     /// <summary>
     /// Creates a function of the host. Without <paramref name="type"/>, the function has the type of the import it is given
-    /// to: the callback receives it in <see cref="ComponentCallContext.Type"/>.
+    /// to: the callback receives it in <see cref="ComponentCallContext.Type"/>. Give a type to the functions given to
+    /// components that are not trusted: otherwise, the component chooses the number and the types of the arguments.
     /// </summary>
     /// <param name="callback">The steps of the function.</param>
     /// <param name="type">The type of the function, which must be the type of the import, or null.</param>
@@ -313,7 +355,8 @@ public sealed class ComponentFunction
 
     /// <summary>
     /// Creates an asynchronous function of the host: a component that calls it asynchronously continues while it runs. Without
-    /// <paramref name="type"/>, the function has the type of the import it is given to.
+    /// <paramref name="type"/>, the function has the type of the import it is given to. Give a type to the functions given
+    /// to components that are not trusted: otherwise, the component chooses the number and the types of the arguments.
     /// </summary>
     /// <param name="callback">The steps of the function.</param>
     /// <param name="type">The type of the function, which must be the type of the import, or null.</param>

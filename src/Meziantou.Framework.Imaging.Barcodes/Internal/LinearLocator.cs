@@ -11,10 +11,23 @@ internal static class LinearLocator
     // The rows and columns first; the diagonals for the barcodes that are turned by another angle
     public static ReadOnlySpan<int> Angles => [0, 90, 30, 150, 60, 120];
 
-    public static void Locate(ScanLineSource image, ReadOnlySpan<int> angles, Func<BarcodeType, bool> isIncluded, List<BarcodeImageResult> results, int maximumResults, CancellationToken cancellationToken)
+    /// <summary>Adds the barcodes of an image to the results.</summary>
+    /// <param name="image">The runs of the image.</param>
+    /// <param name="angles">The angles of the lines, in degrees.</param>
+    /// <param name="isIncluded">Whether a symbology is looked for.</param>
+    /// <param name="results">The barcodes found.</param>
+    /// <param name="maximumResults">The number of barcodes to stop at.</param>
+    /// <param name="cancellationToken">A token to cancel the reading.</param>
+    /// <param name="scale">
+    /// The enlargement of the image. The lines are a pixel of the original image apart: closer lines cross the same pixels,
+    /// and always agree.
+    /// </param>
+    /// <returns>The angles whose lines cross the narrow bars of a small barcode.</returns>
+    public static List<int> Locate(ScanLineSource image, ReadOnlySpan<int> angles, Func<BarcodeType, bool> isIncluded, List<BarcodeImageResult> results, int maximumResults, CancellationToken cancellationToken, int scale = 1)
     {
         // A few hundred lines across the image: close enough for the rows of the stacked GS1 DataBar symbols
-        var step = Math.Max(1, Math.Min(image.Width, image.Height) / 300.0);
+        var step = Math.Max(scale, Math.Min(image.Width, image.Height) / 300.0);
+        var narrowBarsAngles = new List<int>();
 
         // The lines of an angle are read before the next angle: the lists are reused
         var offsets = new List<double>();
@@ -36,10 +49,17 @@ internal static class LinearLocator
 
             offsets.Clear();
             lines.Clear();
+            var narrowBars = new NarrowBarsDetector(image.UnitsPerPixel);
             for (var offset = acrossStart + (step / 2); offset < acrossEnd; offset += step)
             {
                 offsets.Add(offset);
                 lines.Add(image.GetRuns(direction, normal, offset, alongStart, alongEnd));
+                narrowBars.AddLine(lines[^1]);
+            }
+
+            if (narrowBars.HasNarrowBars)
+            {
+                narrowBarsAngles.Add(degrees);
             }
 
             var decoded = BarcodeDecoder.DecodeScanLines(lines).Where(result => isIncluded(result.Type)).ToList();
@@ -59,9 +79,11 @@ internal static class LinearLocator
                 PointD[] corners = [At(group.FirstLine, group.Start), At(group.FirstLine, group.End), At(group.LastLine, group.End), At(group.LastLine, group.Start)];
                 Add(results, new BarcodeImageResult(group.Result, OrderCorners(corners)));
                 if (results.Count >= maximumResults)
-                    return;
+                    return narrowBarsAngles;
             }
         }
+
+        return narrowBarsAngles;
     }
 
     /// <summary>
@@ -179,9 +201,14 @@ internal static class LinearLocator
         if (supportLines < 2)
             return false;
 
-        var isWeak = result.Type is BarcodeType.Code39 or BarcodeType.Codabar or BarcodeType.Itf or BarcodeType.Gs1DataBarLimited;
-        return !isWeak || heightRatio >= 0.04;
+        return !HasWeakCheck(result.Type) || heightRatio >= 0.04;
     }
+
+    /// <summary>Gets whether a symbology is one of the GS1 DataBar family.</summary>
+    public static bool IsGs1DataBar(BarcodeType type) => type is BarcodeType.Gs1DataBar or BarcodeType.Gs1DataBarStacked or BarcodeType.Gs1DataBarStackedOmnidirectional or BarcodeType.Gs1DataBarLimited or BarcodeType.Gs1DataBarExpanded or BarcodeType.Gs1DataBarExpandedStacked;
+
+    /// <summary>Gets whether the check of a symbology is weak or missing: other bars can read as one of its symbols.</summary>
+    public static bool HasWeakCheck(BarcodeType type) => type is BarcodeType.Code39 or BarcodeType.Codabar or BarcodeType.Itf or BarcodeType.Gs1DataBarLimited;
 
     // The range of the projections of the image on an axis through the origin
     private static (double Start, double End) GetRange(ScanLineSource image, PointD axis)

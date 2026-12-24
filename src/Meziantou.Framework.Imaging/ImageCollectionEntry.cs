@@ -15,6 +15,11 @@ namespace Meziantou.Framework.Imaging;
 /// entry, and returns a normal, independently owned <see cref="Image"/>.
 /// </para>
 /// <para>
+/// A page of a TIFF document that uses a feature the decoder does not support is an entry like the others, so the other
+/// pages keep their index: <see cref="UnsupportedFeature"/> names the feature, only <see cref="Size"/> and
+/// <see cref="PayloadFormat"/> describe the page, and <see cref="Decode(ImageDecodeOptions)"/> fails.
+/// </para>
+/// <para>
 /// An entry is <em>borrowed</em> from its collection: it is valid until the collection is disposed, or until the entry is
 /// removed from it. The images it returns are not: they are owned by the caller, who disposes them.
 /// </para>
@@ -49,7 +54,17 @@ public sealed class ImageCollectionEntry
     /// <summary>Gets the size of the entry, in pixels. Entries of one collection may differ in size.</summary>
     public Size Size => _descriptor?.Size ?? OwnedImage.Size;
 
-    /// <summary>Gets the lossless working representation of the entry: the pixel format <see cref="Decode(ImageDecodeOptions)"/> produces by default.</summary>
+    /// <summary>
+    /// Gets the name of the feature that prevents the entry from being decoded (<see cref="UnsupportedImageFeatureException.Feature"/>
+    /// of the exception that <see cref="Decode(ImageDecodeOptions)"/> throws), or <see langword="null"/> when the entry is
+    /// supported. The other pages of a TIFF document with an unsupported page can be decoded.
+    /// </summary>
+    public string? UnsupportedFeature => _descriptor?.Unsupported is { } exception ? exception.Feature ?? exception.Message : null;
+
+    /// <summary>
+    /// Gets the lossless working representation of the entry: the pixel format <see cref="Decode(ImageDecodeOptions)"/>
+    /// produces by default, or <see cref="PixelFormat.Unknown"/> for an entry that is not supported (<see cref="UnsupportedFeature"/>).
+    /// </summary>
     public PixelFormat PixelFormat => _descriptor?.PixelFormat ?? OwnedImage.PixelFormat;
 
     /// <summary>Gets the color model of the encoded samples.</summary>
@@ -153,6 +168,14 @@ public sealed class ImageCollectionEntry
     public Image<TPixel> Decode<TPixel>(ImageDecodeOptions? options = null, CancellationToken cancellationToken = default)
         where TPixel : unmanaged
         => (Image<TPixel>)DecodeCore(options, PixelFormats.GetPixelFormat<TPixel>(), cancellationToken);
+
+    /// <summary>Throws the exception of the decoding of an entry that is not supported.</summary>
+    /// <exception cref="UnsupportedImageFeatureException">The entry uses a feature that is not supported.</exception>
+    internal void ThrowIfUnsupported()
+    {
+        if (_descriptor?.Unsupported is { } exception)
+            throw ImageCollectionEntryDescriptor.CopyException(exception);
+    }
 
     /// <summary>Releases the image an owned entry holds (called when the entry is removed or the collection is disposed).</summary>
     internal void DisposeOwned()

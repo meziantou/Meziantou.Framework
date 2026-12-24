@@ -114,6 +114,7 @@ public sealed class ZXingCppSampleTests
             }
 
             var found = Read(image, kind);
+            var merged = MergeSequence(found);
             var excluded = new List<Dictionary<string, string>>();
             for (var index = 0; index < records.Count; index++)
             {
@@ -125,6 +126,13 @@ public sealed class ZXingCppSampleTests
                     (GetRotations(record["find"]) & (1 << rotation)) is 0)
                 {
                     excluded.Add(record);
+                    continue;
+                }
+
+                // The data of all the symbols of a sequence, which is not a symbol of the image
+                if (record.GetValueOrDefault("SequenceIndex") is "-1")
+                {
+                    lines.Add(string.Create(CultureInfo.InvariantCulture, $"{file}\t{rotation * 90}\tsymbol {index}\t{(merged is not null && Matches(kind, record, merged) ? "read" : "missing")}"));
                     continue;
                 }
 
@@ -169,18 +177,37 @@ public sealed class ZXingCppSampleTests
         }
     }
 
+    // The data of the linked symbols of an image put back together, or null when they are not a whole sequence
+    private static Symbol? MergeSequence(List<Symbol> symbols)
+    {
+        try
+        {
+            if (symbols.Select(symbol => symbol.QRCode).OfType<QRCodeDecodeResult>().Where(result => result.StructuredAppend is not null).ToList() is { Count: > 0 } qrCodes)
+                return new Symbol(qrCodes[0].Type.ToString(), QRCodeDecoder.MergeStructuredAppend(qrCodes), qrCodes[0].IsGs1);
+
+            if (symbols.Select(symbol => symbol.Barcode2D).OfType<Barcode2DDecodeResult>().Where(result => result.MacroPdf417 is not null).ToList() is { Count: > 0 } barcodes)
+                return new Symbol(nameof(Barcode2DType.Pdf417), Barcode2DDecoder.MergeMacroPdf417(barcodes).Text, IsGs1: false);
+        }
+        catch (ArgumentException)
+        {
+            // A symbol is missing
+        }
+
+        return null;
+    }
+
     private static List<Symbol> Read(Image image, string kind)
     {
         var all = kind is "multi" or "none";
         var symbols = new List<Symbol>();
         if (all || kind is "qrcode" or "microqrcode" or "rmqrcode")
         {
-            symbols.AddRange(image.ReadQRCodes().Select(result => new Symbol(result.Result.Type.ToString(), result.Text, IsGs1: false)));
+            symbols.AddRange(image.ReadQRCodes().Select(result => new Symbol(result.Result.Type.ToString(), result.Text, result.Result.IsGs1) { QRCode = result.Result }));
         }
 
         if (all || kind is "aztec" or "datamatrix" or "pdf417")
         {
-            symbols.AddRange(image.ReadBarcodes2D().Select(result => new Symbol(result.Result.Type.ToString(), result.Text, result.Result.IsGs1)));
+            symbols.AddRange(image.ReadBarcodes2D().Select(result => new Symbol(result.Result.Type.ToString(), result.Text, result.Result.IsGs1) { Barcode2D = result.Result }));
         }
 
         if (all || kind is not ("qrcode" or "microqrcode" or "rmqrcode" or "aztec" or "datamatrix" or "pdf417"))
@@ -539,5 +566,10 @@ public sealed class ZXingCppSampleTests
         return result.ToString();
     }
 
-    private sealed record Symbol(string Type, string Text, bool IsGs1);
+    private sealed record Symbol(string Type, string Text, bool IsGs1)
+    {
+        public QRCodeDecodeResult? QRCode { get; init; }
+
+        public Barcode2DDecodeResult? Barcode2D { get; init; }
+    }
 }

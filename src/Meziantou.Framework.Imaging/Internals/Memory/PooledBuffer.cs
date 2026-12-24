@@ -49,7 +49,14 @@ internal sealed class PooledBuffer : FontBuffer, IMemoryOwner<byte>
         if (buffer is null)
             return;
 
-        Scope.Pool.Return(buffer);
-        Scope.ReleaseAllocation(Capacity, Kind);
+        try
+        {
+            Scope.Pool.Return(buffer);
+        }
+        finally
+        {
+            // The allocator of the caller may throw: the library does not use the buffer anymore
+            Scope.ReleaseAllocation(Capacity, Kind);
+        }
     }
 }

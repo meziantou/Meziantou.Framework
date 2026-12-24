@@ -685,7 +685,10 @@ internal sealed class GifEncoderCodec : ImageEncoderCodec
             _imageUserInput = userInput;
             _imageDisposal = disposal;
             _imageTransparent = transparent;
-            _keepUnchanged = true;
+
+            // A fixed palette of 256 colors has no room for the transparent entry: the unchanged pixels are written in their
+            // colors, which the palette has already given them (the image has no transparent pixel: see GetFixedPalette)
+            _keepUnchanged = _fixedPalette is not { Length: ImagePalette.MaxCount };
             _keptUnchanged = false;
             _row = 0;
             _step = Step.Histogram;

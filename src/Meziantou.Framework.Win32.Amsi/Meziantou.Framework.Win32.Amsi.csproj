@@ -23,7 +23,6 @@
     <Compile Include="../../common/Win32/Windows.Win32.PInvoke.AmsiInitialize.g.cs" LinkBase="Win32" />
     <Compile Include="../../common/Win32/Windows.Win32.PInvoke.AmsiOpenSession.g.cs" LinkBase="Win32" />
     <Compile Include="../../common/Win32/Windows.Win32.PInvoke.AmsiScanBuffer.g.cs" LinkBase="Win32" />
-    <Compile Include="../../common/Win32/Windows.Win32.PInvoke.AmsiScanString.g.cs" LinkBase="Win32" />
     <Compile Include="../../common/Win32/Windows.Win32.PInvoke.AmsiUninitialize.g.cs" LinkBase="Win32" />
     <Compile Include="../../common/Win32/Windows.Win32.System.Antimalware.AMSI_RESULT.g.cs" LinkBase="Win32" />
     <Compile Include="../../common/Win32/Windows.Win32.System.Antimalware.HAMSICONTEXT.g.cs" LinkBase="Win32" />

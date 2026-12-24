@@ -7,7 +7,7 @@ namespace Meziantou.Framework.Geo.Maps.Tool.Sources;
 /// The populated places, rivers, lakes, marine areas and physical regions of Natural Earth at 1:10m (public domain), from
 /// the mirror of the Natural Earth repository on GitHub, at a pinned commit. The cities are selected by the ISO code of
 /// their country, so that a small country keeps its capital even when the point is just outside its border; the other
-/// layers are cut to the bounds of the region.
+/// layers are cut to the boxes of the parts of the region.
 /// </summary>
 internal sealed class NaturalEarthSource
 {
@@ -68,24 +68,24 @@ internal sealed class NaturalEarthSource
             })),
     ];
 
-    /// <summary>Gets the named rivers, cut to a box and simplified.</summary>
-    public IReadOnlyList<GeoFeature> GetRivers(GeoBounds bounds) => Clip(_rivers, bounds);
+    /// <summary>Gets the named rivers, cut to boxes and simplified.</summary>
+    public IReadOnlyList<GeoFeature> GetRivers(IReadOnlyList<GeoBounds> boxes) => Clip(_rivers, boxes);
 
-    /// <summary>Gets the named lakes, cut to a box and simplified.</summary>
-    public IReadOnlyList<GeoFeature> GetLakes(GeoBounds bounds) => Clip(_lakes, bounds);
+    /// <summary>Gets the named lakes, cut to boxes and simplified.</summary>
+    public IReadOnlyList<GeoFeature> GetLakes(IReadOnlyList<GeoBounds> boxes) => Clip(_lakes, boxes);
 
-    /// <summary>Gets the named seas, gulfs, bays, straits and other areas of the oceans, cut to a box and simplified, with their <c>name</c>, <c>kind</c> and <c>scale_rank</c>.</summary>
-    public IReadOnlyList<GeoFeature> GetMarineAreas(GeoBounds bounds) => Clip(_marineAreas, bounds);
+    /// <summary>Gets the named seas, gulfs, bays, straits and other areas of the oceans, cut to boxes and simplified, with their <c>name</c>, <c>kind</c> and <c>scale_rank</c>.</summary>
+    public IReadOnlyList<GeoFeature> GetMarineAreas(IReadOnlyList<GeoBounds> boxes) => Clip(_marineAreas, boxes);
 
-    /// <summary>Gets the named physical regions (polygons) and features (points), cut to a box and simplified, with their <c>name</c>, <c>kind</c> and <c>scale_rank</c>.</summary>
-    public IReadOnlyList<GeoFeature> GetPhysicalRegions(GeoBounds bounds) => Clip(_physicalRegions, bounds);
+    /// <summary>Gets the named physical regions (polygons) and features (points), cut to boxes and simplified, with their <c>name</c>, <c>kind</c> and <c>scale_rank</c>.</summary>
+    public IReadOnlyList<GeoFeature> GetPhysicalRegions(IReadOnlyList<GeoBounds> boxes) => Clip(_physicalRegions, boxes);
 
-    private static List<GeoFeature> Clip(List<(GeoFeature Feature, GeoBounds Bounds)> source, GeoBounds bounds)
+    private static List<GeoFeature> Clip(List<(GeoFeature Feature, GeoBounds Bounds)> source, IReadOnlyList<GeoBounds> boxes)
     {
         var result = new List<GeoFeature>();
         foreach (var (feature, featureBounds) in source)
         {
-            if (!GeoBoxes.Intersects(bounds, featureBounds) || feature.Geometry!.Clip(bounds)?.Simplify(Tolerance) is not { } geometry)
+            if (GeoBoxes.Clip(feature.Geometry!, featureBounds, boxes, (geometry, box) => geometry.Clip(box)?.Simplify(Tolerance)) is not { } geometry)
                 continue;
 
             result.Add(new GeoFeature(geometry, feature.Properties));

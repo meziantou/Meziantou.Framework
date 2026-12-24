@@ -91,8 +91,15 @@ internal static class Geometry
     /// a light module of an edge (the alternating sides of a Data Matrix symbol) go further, and are left out. The corners
     /// are the intersections of the lines of adjacent sides.
     /// </summary>
+    /// <param name="image">The image.</param>
+    /// <param name="corners">The rough quadrilateral.</param>
+    /// <param name="outermost">
+    /// <see langword="true"/> to search the outermost line of each side among the lines through two of its points, instead of
+    /// starting from the line through all of them. It is slower, but the line does not settle on the modules behind the ones
+    /// of an alternating side, which are half of the points: the long and narrow symbols need this accuracy.
+    /// </param>
     /// <returns>The 4 corners, in the order of <paramref name="corners"/>, or <see langword="null"/> when an edge is not found.</returns>
-    public static PointD[]? FitToEdges(BinaryImage image, PointD[] corners)
+    public static PointD[]? FitToEdges(BinaryImage image, PointD[] corners, bool outermost = false)
     {
         var center = GetCenter(corners);
         var lines = new (PointD Point, PointD Direction)[4];
@@ -138,7 +145,7 @@ internal static class Geometry
                 }
             }
 
-            if (points.Count < Rays / 4 || FitOuterLine(points, normal, residuals) is not { } line)
+            if (points.Count < Rays / 4 || (outermost && !KeepOutermostPoints(points, normal)) || FitOuterLine(points, normal, residuals) is not { } line)
                 return null;
 
             lines[side] = line;
@@ -154,6 +161,49 @@ internal static class Geometry
         }
 
         return result;
+    }
+
+    // Keeps the points of the line that has the most points on it and almost none outside it (away from the normal)
+    private static bool KeepOutermostPoints(List<PointD> points, PointD normal)
+    {
+        const double Tolerance = 0.8;
+        var bestScore = 0;
+        (PointD Point, PointD Normal) best = default;
+        var minimumGap = points.Count / 4;
+        for (var first = 0; first < points.Count; first++)
+        {
+            for (var second = first + minimumGap; second < points.Count; second++)
+            {
+                var (from, to) = (points[first], points[second]);
+                var length = from.DistanceTo(to);
+                if (length < 4)
+                    continue;
+
+                var lineNormal = new PointD(-(to.Y - from.Y) / length, (to.X - from.X) / length);
+                if ((lineNormal.X * normal.X) + (lineNormal.Y * normal.Y) < 0)
+                {
+                    lineNormal = new PointD(-lineNormal.X, -lineNormal.Y);
+                }
+
+                var score = 0;
+                foreach (var point in points)
+                {
+                    var depth = ((point.X - from.X) * lineNormal.X) + ((point.Y - from.Y) * lineNormal.Y);
+                    score += depth < -Tolerance ? -3 : depth <= Tolerance ? 1 : 0;
+                }
+
+                if (score > bestScore)
+                {
+                    (bestScore, best) = (score, (from, lineNormal));
+                }
+            }
+        }
+
+        if (bestScore < 3)
+            return false;
+
+        points.RemoveAll(point => Math.Abs(((point.X - best.Point.X) * best.Normal.X) + ((point.Y - best.Point.Y) * best.Normal.Y)) > Tolerance);
+        return true;
     }
 
     // A line through the points, refitted without the points that are too far inside it (toward the normal) a few times:
@@ -270,6 +320,25 @@ internal static class Geometry
         }
 
         return sign != 0;
+    }
+
+    /// <summary>
+    /// Indicates whether 4 corners, in order, are those of a convex quadrilateral. The transform of a square to another
+    /// quadrilateral (concave, or whose sides cross) is not bounded: it sends points inside the square to infinity.
+    /// </summary>
+    public static bool IsConvexQuadrilateral(PointD[] corners)
+    {
+        var sign = 0;
+        for (var i = 0; i < 4; i++)
+        {
+            var current = Math.Sign(Cross(corners[i], corners[(i + 1) % 4], corners[(i + 2) % 4]));
+            if (current is 0 || (sign is not 0 && sign != current))
+                return false;
+
+            sign = current;
+        }
+
+        return true;
     }
 
     private static double Cross(PointD origin, PointD a, PointD b) => ((a.X - origin.X) * (b.Y - origin.Y)) - ((a.Y - origin.Y) * (b.X - origin.X));

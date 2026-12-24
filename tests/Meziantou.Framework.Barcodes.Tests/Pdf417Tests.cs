@@ -352,6 +352,324 @@ public class Pdf417Tests
         Assert.Equal(expected, Barcode2DDecoder.Decode(modules, Barcode2DType.Pdf417).Text);
     }
 
+    [Fact]
+    public void CreateMacroPdf417_Example()
+    {
+        #region Barcode2D_MacroPdf417
+        var data = string.Concat(Enumerable.Repeat("The quick brown fox jumps over the lazy dog. ", 30));
+
+        // Symbols of 6 columns and 30 rows at most, instead of one symbol of 16 columns and 50 rows
+        var options = new Pdf417Options { Columns = 6, MaximumRows = 30 };
+        var macroOptions = new MacroPdf417Options { FileId = "017053", FileName = "fox.txt" };
+        IReadOnlyList<Barcode2D> symbols = Barcode2D.CreateMacroPdf417(data, options, macroOptions);
+        Assert.Equal(5, symbols.Count);
+
+        // Each symbol knows its place in the sequence, and the first one describes the file
+        var first = Barcode2DDecoder.Decode(symbols[0]).MacroPdf417!;
+        Assert.Equal((0, 5, "017053"), (first.SegmentIndex, first.SegmentCount, first.FileId));
+        Assert.Equal("fox.txt", first.FileName);
+        #endregion
+
+        Assert.Equal(data, Barcode2DDecoder.MergeMacroPdf417(symbols.Select(Barcode2DDecoder.Decode)).Text);
+        var single = Barcode2D.CreatePdf417(data);
+        Assert.Equal((16, 50), (GetColumns(single), single.Height / 3));
+    }
+
+    [Fact]
+    public void MergeMacroPdf417_Example()
+    {
+        #region Barcode2DDecoder_MergeMacroPdf417
+        var text = "Macro PDF417 splits this text across several symbols, and the reader puts it back together.";
+        var symbols = Barcode2D.CreateMacroPdf417(text, new Pdf417Options { Columns = 3, MaximumRows = 15 });
+
+        // The symbols can be read in any order
+        var results = symbols.Reverse().Select(Barcode2DDecoder.Decode).ToList();
+
+        Barcode2DDecodeResult merged = Barcode2DDecoder.MergeMacroPdf417(results);
+        Assert.Equal(text, merged.Text);
+        #endregion
+
+        Assert.InRange(symbols.Count, 2, 99);
+        Assert.Null(merged.MacroPdf417);
+        Assert.Equal(Barcode2DType.Pdf417, merged.Type);
+    }
+
+    [Theory]
+    [InlineData(null, null, null)]
+    [InlineData(2, 25, null)]
+    [InlineData(null, 12, null)]
+    [InlineData(5, null, 4)]
+    [InlineData(30, 30, 8)]
+    public void CreateMacroPdf417_RoundTrip(int? columns, int? maximumRows, int? level)
+    {
+        var options = new Pdf417Options { Columns = columns, MaximumRows = maximumRows, SecurityLevel = level, RowHeight = 1 };
+        var bytes = Enumerable.Range(0, 3000).Select(i => (byte)(i * i / 7)).ToArray();
+        var text = string.Concat(Enumerable.Repeat("Ab1; 漢字 😀 " + new string('7', 50) + "\t", 40));
+
+        var fromBytes = Barcode2D.CreateMacroPdf417(bytes, options);
+        var fromText = Barcode2D.CreateMacroPdf417(text, options);
+
+        var bytesResults = fromBytes.Select(Barcode2DDecoder.Decode).ToList();
+        Assert.Equal(bytes, Barcode2DDecoder.MergeMacroPdf417(bytesResults).Bytes.ToArray());
+        var textResults = fromText.Select(Barcode2DDecoder.Decode).ToList();
+        var merged = Barcode2DDecoder.MergeMacroPdf417(textResults);
+        Assert.Equal(text, merged.Text);
+        Assert.Equal(26, merged.EciAssignmentNumber);
+
+        // No character is split
+        Assert.Equal(text, string.Concat(textResults.Select(result => result.Text)));
+
+        foreach (var (symbols, results) in new[] { (fromBytes, bytesResults), (fromText, textResults) })
+        {
+            Assert.InRange(symbols.Count, 2, 200);
+            Assert.Single(symbols.Select(symbol => (symbol.Width, symbol.Height)).Distinct());
+            Assert.InRange(symbols[0].Height, 3, maximumRows ?? 90);
+            Assert.Equal(columns ?? GetColumns(symbols[0]), GetColumns(symbols[0]));
+            Assert.Equal(Enumerable.Range(0, symbols.Count), results.Select(result => result.MacroPdf417!.SegmentIndex));
+            Assert.All(results, result => Assert.Equal(symbols.Count, result.MacroPdf417!.SegmentCount));
+            Assert.Equal([symbols.Count - 1], results.Where(result => result.MacroPdf417!.IsLastSegment).Select(result => result.MacroPdf417!.SegmentIndex));
+            var fileId = Assert.Single(results.Select(result => result.MacroPdf417!.FileId).Distinct());
+            Assert.HasCount(12, fileId);
+        }
+
+        Assert.NotEqual(bytesResults[0].MacroPdf417!.FileId, textResults[0].MacroPdf417!.FileId);
+    }
+
+    [Fact]
+    public void CreateMacroPdf417_OneSymbol()
+    {
+        var symbol = Assert.Single(Barcode2D.CreateMacroPdf417("HELLO"));
+
+        var result = Barcode2DDecoder.Decode(symbol);
+        Assert.Equal("HELLO", result.Text);
+        Assert.Equal((0, 1, true), (result.MacroPdf417!.SegmentIndex, result.MacroPdf417.SegmentCount, result.MacroPdf417.IsLastSegment));
+        Assert.Equal("1/1", result.MacroPdf417.ToString());
+        Assert.Equal("HELLO", Barcode2DDecoder.MergeMacroPdf417([result]).Text);
+    }
+
+    [Fact]
+    public void CreateMacroPdf417_Description()
+    {
+        var timestamp = new DateTimeOffset(2026, 12, 23, 10, 20, 30, 400, TimeSpan.FromHours(2));
+        var options = new MacroPdf417Options { FileId = "000899123", FileName = "Report (final).pdf", Timestamp = timestamp, Sender = "Jane Doe", Addressee = "ACME\t42" };
+        var symbols = Barcode2D.CreateMacroPdf417(new string('A', 500), new Pdf417Options { Columns = 4, MaximumRows = 30 }, options);
+
+        var results = symbols.Select(symbol => Barcode2DDecoder.Decode(symbol).MacroPdf417!).ToList();
+
+        Assert.InRange(results.Count, 2, 99);
+        Assert.All(results, info => Assert.Equal("000899123", info.FileId));
+        Assert.Equal(("Report (final).pdf", "Jane Doe", "ACME\t42"), (results[0].FileName, results[0].Sender, results[0].Addressee));
+        Assert.Equal(new DateTimeOffset(2026, 12, 23, 8, 20, 30, TimeSpan.Zero), results[0].Timestamp);
+        Assert.Null(results[0].FileSize);
+        Assert.Null(results[0].Checksum);
+        Assert.All(results.Skip(1), info => Assert.Equal((null, null, null, null), (info.FileName, info.Sender, info.Addressee, info.Timestamp)));
+    }
+
+    [Fact]
+    public void CreateMacroPdf417_InvalidArguments()
+    {
+        Assert.Throws<ArgumentNullException>(() => Barcode2D.CreateMacroPdf417((string)null!));
+        Assert.Throws<ArgumentException>(() => Barcode2D.CreateMacroPdf417(""));
+        Assert.Throws<ArgumentException>(() => Barcode2D.CreateMacroPdf417(ReadOnlySpan<byte>.Empty));
+
+        // The control block does not fit, alone or with the description of the file, or no character fits after it
+        Assert.Throws<InvalidOperationException>(() => Barcode2D.CreateMacroPdf417("A", new Pdf417Options { Columns = 1, MaximumRows = 3 }));
+        Assert.Throws<InvalidOperationException>(() => Barcode2D.CreateMacroPdf417("A", new Pdf417Options { Columns = 2, MaximumRows = 15 }, new MacroPdf417Options { FileName = new string('A', 100) }));
+        Assert.Throws<InvalidOperationException>(() => Barcode2D.CreateMacroPdf417("A", new Pdf417Options { Columns = 1, SecurityLevel = 8 }));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("12")]
+    [InlineData("900")]
+    [InlineData("0019000")]
+    [InlineData("001900")]
+    [InlineData("0A1")]
+    [InlineData("٠٠١")]
+    public void MacroPdf417Options_InvalidFileId(string value)
+    {
+        Assert.Throws<ArgumentException>(() => new MacroPdf417Options { FileId = value });
+    }
+
+    [Fact]
+    public void MacroPdf417Options_InvalidDescription()
+    {
+        foreach (var value in new[] { "", "é", "\0", "a\u007f" })
+        {
+            Assert.Throws<ArgumentException>(() => new MacroPdf417Options { FileName = value });
+            Assert.Throws<ArgumentException>(() => new MacroPdf417Options { Sender = value });
+            Assert.Throws<ArgumentException>(() => new MacroPdf417Options { Addressee = value });
+        }
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MacroPdf417Options { Timestamp = DateTimeOffset.UnixEpoch.AddTicks(-1) });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MacroPdf417Options { Timestamp = DateTimeOffset.MaxValue });
+        Assert.Equal(DateTimeOffset.UnixEpoch, new MacroPdf417Options { Timestamp = DateTimeOffset.UnixEpoch }.Timestamp);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(91)]
+    public void Pdf417Options_InvalidMaximumRows(int value)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Pdf417Options { MaximumRows = value });
+    }
+
+    [Fact]
+    public void CreatePdf417_MaximumRows()
+    {
+        var data = new string('A', 300);
+        var limited = Barcode2D.CreatePdf417(data, new Pdf417Options { MaximumRows = 8, RowHeight = 1 });
+
+        Assert.InRange(limited.Height, 3, 8);
+        Assert.InRange(Barcode2D.CreatePdf417(data, new Pdf417Options { RowHeight = 1 }).Height, 9, 90);
+        Assert.Equal(data, Barcode2DDecoder.Decode(limited).Text);
+        Assert.Throws<InvalidOperationException>(() => Barcode2D.CreatePdf417(data, new Pdf417Options { Columns = 5, MaximumRows = 8 }));
+        Assert.Throws<InvalidOperationException>(() => Barcode2D.CreatePdf417(data, new Pdf417Options { MaximumRows = 3 }));
+    }
+
+    [Fact]
+    public void CreatePdf417_DefaultErrorCorrectionLevelIsLoweredToFitTheSize()
+    {
+        // 271 data codewords, and 300 codewords at most: the recommended level, 4, has 32 error correction codewords
+        var data = new string('A', 540);
+        var expected = Barcode2D.CreatePdf417(data, new Pdf417Options { Columns = 30, MaximumRows = 10, SecurityLevel = 3 });
+
+        var barcode = Barcode2D.CreatePdf417(data, new Pdf417Options { Columns = 30, MaximumRows = 10 });
+
+        Assert.Equal(GetRows(expected), GetRows(barcode));
+        Assert.Equal(data, Barcode2DDecoder.Decode(barcode).Text);
+        Assert.Throws<InvalidOperationException>(() => Barcode2D.CreatePdf417(data, new Pdf417Options { Columns = 30, MaximumRows = 10, SecurityLevel = 4 }));
+
+        // 292 codewords with the lowest level, 2, are the most
+        Assert.Equal(30, Barcode2D.CreatePdf417(new string('A', 582), new Pdf417Options { Columns = 30, MaximumRows = 10 }).Height);
+        Assert.Throws<InvalidOperationException>(() => Barcode2D.CreatePdf417(new string('A', 584), new Pdf417Options { Columns = 30, MaximumRows = 10 }));
+
+        static string[] GetRows(Barcode2D barcode) => [.. Enumerable.Range(0, barcode.Height).Select(row => string.Concat(Enumerable.Range(0, barcode.Width).Select(column => barcode[row, column] ? '1' : '0')))];
+    }
+
+    // The control blocks are written by hand: ISO/IEC 15438, Annex H. "ABC" is 1, 89 in the Text compaction.
+    [Fact]
+    public void Decode_MacroControlBlock()
+    {
+        // The segment 3, the file identifier 017 053, and all the fields: the name "AB", 5 segments, the time stamp 1, the
+        // sender "CD", the addressee "EF", the size 1000 and the checksum 300
+        var info = DecodeMacro([1, 89, 928, 111, 103, 17, 53, 923, 0, 1, 923, 1, 111, 105, 923, 2, 11, 923, 3, 63, 923, 4, 125, 923, 5, 12, 200, 923, 6, 1, 400, 922], "ABC");
+
+        Assert.Equal((3, "017053", true, 5), (info.SegmentIndex, info.FileId, info.IsLastSegment, info.SegmentCount));
+        Assert.Equal(("AB", "CD", "EF"), (info.FileName, info.Sender, info.Addressee));
+        Assert.Equal(DateTimeOffset.UnixEpoch.AddSeconds(1), info.Timestamp);
+        Assert.Equal((1000L, 300), (info.FileSize, info.Checksum));
+        Assert.Equal("4/5", info.ToString());
+    }
+
+    [Fact]
+    public void Decode_MacroControlBlock_Minimal()
+    {
+        // No file identifier, no field, no terminator, and padding after the block instead of before it
+        var info = DecodeMacro([1, 89, 928, 111, 100, 900, 900], "ABC");
+
+        Assert.Equal((0, "", false, null), (info.SegmentIndex, info.FileId, info.IsLastSegment, info.SegmentCount));
+        Assert.Equal((null, null, null, null, null, null), (info.FileName, info.Timestamp, info.Sender, info.Addressee, info.FileSize, info.Checksum));
+        Assert.Equal("1", info.ToString());
+    }
+
+    [Fact]
+    public void Decode_MacroControlBlock_IgnoresTheFieldsThatAreNotValid()
+    {
+        // An unknown field, a count and a size that are not numbers, and a time stamp after the Numeric compaction latch
+        var info = DecodeMacro([1, 89, 928, 111, 100, 1, 923, 7, 500, 923, 1, 2, 923, 5, 923, 2, 902, 11, 922], "ABC");
+
+        Assert.Equal((null, null), (info.SegmentCount, info.FileSize));
+        Assert.Equal(DateTimeOffset.UnixEpoch.AddSeconds(1), info.Timestamp);
+        Assert.True(info.IsLastSegment);
+    }
+
+    [Theory]
+    [InlineData("1,89,928")]
+    [InlineData("1,89,928,111")]
+    [InlineData("1,89,928,111,900")]
+    [InlineData("1,89,928,0,5")]
+    [InlineData("1,89,928,222,200,1")]
+    [InlineData("1,89,928,111,100,1,923")]
+    [InlineData("1,89,928,111,100,1,922,928,111,100,1")]
+    [InlineData("1,89,922")]
+    [InlineData("1,89,923,1,111,105")]
+    public void Decode_InvalidMacroControlBlock(string codewords)
+    {
+        Assert.False(Barcode2DDecoder.TryDecode(CreateSymbolWithoutPadding([.. codewords.Split(',').Select(value => int.Parse(value, CultureInfo.InvariantCulture))]), Barcode2DType.Pdf417, out _));
+    }
+
+    [Fact]
+    public void MergeMacroPdf417_CharacterSetGoesOnInTheNextSymbols()
+    {
+        // The ECI designators at the end of a symbol apply to the next one: GB 2312, then ISO/IEC 8859-15
+        var first = Decode([1, 89, 927, 29, 928, 111, 100, 1]);
+        var second = Decode([901, 0xA3, 0xA4, 927, 17, 928, 111, 101, 1]);
+        var third = Decode([901, 0xA4, 928, 111, 102, 1, 922]);
+
+        var merged = Barcode2DDecoder.MergeMacroPdf417([third, first, second]);
+
+        Assert.Equal("ABC￥€", merged.Text);
+        Assert.Equal([(byte)'A', (byte)'B', (byte)'C', 0xA3, 0xA4, 0xA4], merged.Bytes.ToArray());
+        Assert.Equal(29, merged.EciAssignmentNumber);
+        Assert.Equal("¤", third.Text);
+    }
+
+    [Fact]
+    public void MergeMacroPdf417_SplitCharacterAndDigits()
+    {
+        // The bytes of "é" in two symbols, then digits in the Numeric compaction: 1234
+        var first = Decode([901, 0xC3, 928, 111, 100, 1]);
+        var second = Decode([901, 0xA9, 902, 12, 434, 928, 111, 101, 1, 922]);
+
+        Assert.Equal("é1234", Barcode2DDecoder.MergeMacroPdf417([first, second]).Text);
+    }
+
+    [Fact]
+    public void MergeMacroPdf417_InvalidSequences()
+    {
+        var options = new Pdf417Options { Columns = 2, MaximumRows = 20 };
+        var results = Barcode2D.CreateMacroPdf417(new string('A', 100), options, new MacroPdf417Options { FileId = "001" }).Select(Barcode2DDecoder.Decode).ToList();
+        var others = Barcode2D.CreateMacroPdf417(new string('A', 100), options, new MacroPdf417Options { FileId = "002" }).Select(Barcode2DDecoder.Decode).ToList();
+        var shorter = Barcode2D.CreateMacroPdf417("AB", options, new MacroPdf417Options { FileId = "001" }).Select(Barcode2DDecoder.Decode).ToList();
+        Assert.InRange(results.Count, 3, 99);
+
+        Assert.Throws<ArgumentNullException>(() => Barcode2DDecoder.MergeMacroPdf417(null!));
+        Assert.Throws<ArgumentNullException>(() => Barcode2DDecoder.MergeMacroPdf417([results[0], null!]));
+        Assert.Throws<ArgumentException>(() => Barcode2DDecoder.MergeMacroPdf417([]));
+        Assert.Throws<ArgumentException>(() => Barcode2DDecoder.MergeMacroPdf417([Barcode2DDecoder.Decode(Barcode2D.CreatePdf417("A"))]));
+
+        // A missing symbol: the first one, the last one, another one
+        Assert.Throws<ArgumentException>(() => Barcode2DDecoder.MergeMacroPdf417(results.Skip(1)));
+        Assert.Throws<ArgumentException>(() => Barcode2DDecoder.MergeMacroPdf417(results.SkipLast(1)));
+        Assert.Throws<ArgumentException>(() => Barcode2DDecoder.MergeMacroPdf417(results.Where((_, index) => index is not 1)));
+
+        // A repeated symbol, a symbol of another sequence, another number of symbols
+        Assert.Throws<ArgumentException>(() => Barcode2DDecoder.MergeMacroPdf417([.. results, results[1]]));
+        Assert.Throws<ArgumentException>(() => Barcode2DDecoder.MergeMacroPdf417([.. results.SkipLast(1), others[^1]]));
+        Assert.Throws<ArgumentException>(() => Barcode2DDecoder.MergeMacroPdf417([shorter[0], .. results.Skip(1)]));
+
+        // Without the number of symbols, the terminator gives the last one
+        var first = Decode([1, 89, 928, 111, 100, 1]);
+        var last = Decode([1, 89, 928, 111, 101, 1, 922]);
+        var after = Decode([1, 89, 928, 111, 102, 1]);
+        Assert.Equal("ABCABC", Barcode2DDecoder.MergeMacroPdf417([first, last]).Text);
+        Assert.Throws<ArgumentException>(() => Barcode2DDecoder.MergeMacroPdf417([first]));
+        Assert.Throws<ArgumentException>(() => Barcode2DDecoder.MergeMacroPdf417([first, last, after]));
+    }
+
+    private static MacroPdf417Info DecodeMacro(int[] codewords, string expectedText)
+    {
+        var result = Decode(codewords);
+        Assert.Equal(expectedText, result.Text);
+        return Assert.IsType<MacroPdf417Info>(result.MacroPdf417);
+    }
+
+    private static Barcode2DDecodeResult Decode(int[] codewords) => Barcode2DDecoder.Decode(CreateSymbolWithoutPadding(codewords), Barcode2DType.Pdf417);
+
+    // One column and no padding: the last codeword of the data is the last one given
+    private static bool[,] CreateSymbolWithoutPadding(int[] codewords) => Pdf417Encoder.EncodeCodewords([0, .. codewords], new Pdf417Options { SecurityLevel = 2, Columns = 1 });
+
     private static string GetCodewords(ReadOnlySpan<byte> data, int? eci = null)
     {
         var codewords = new List<int>();

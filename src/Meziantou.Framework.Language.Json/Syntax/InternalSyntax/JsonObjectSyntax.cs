@@ -106,10 +106,33 @@ internal sealed class JsonObjectSyntax : JsonValueSyntax
             return false;
         }
 
-        // A name that is missing, or too broken to have a reliable value, is already reported for that.
-        static GreenToken? GetNameToken(GreenNode? member)
-            => member is JsonMemberSyntax && member.GetSlot(0) is GreenToken { IsMissing: false } token && token.GetDiagnostics().Length == 0 ? token : null;
     }
+
+    /// <summary>Determines whether a member has the name of one of the members at <paramref name="indexes"/>.</summary>
+    /// <param name="members">The members and the commas between them.</param>
+    /// <param name="indexes">Where the members to look for are in <paramref name="members"/>.</param>
+    public static bool HasDuplicateNameOf(ReadOnlySpan<GreenNode?> members, ReadOnlySpan<int> indexes)
+    {
+        foreach (var index in indexes)
+        {
+            if (GetNameToken(members[index]) is not { } nameToken)
+                continue;
+
+            var name = nameToken.ValueText;
+            for (var i = 0; i < members.Length; i += 2)
+            {
+                if (i != index && GetNameToken(members[i]) is { } other && string.Equals(other.ValueText, name, StringComparison.Ordinal))
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Gets the token whose value is the name of a member, or <see langword="null"/> when it has no reliable one.</summary>
+    /// <remarks>A name that is missing, or too broken to have a reliable value, is already reported for that.</remarks>
+    private static GreenToken? GetNameToken(GreenNode? member)
+        => member is JsonMemberSyntax && member.GetSlot(0) is GreenToken { IsMissing: false } token && token.GetDiagnostics().Length == 0 ? token : null;
 
     internal override GreenNode SetDiagnostics(SyntaxDiagnosticInfo[]? diagnostics) => new JsonObjectSyntax(_openBraceToken, _members, _closeBraceToken, diagnostics, GetAnnotations());
     internal override GreenNode SetAnnotations(SyntaxAnnotation[]? annotations) => new JsonObjectSyntax(_openBraceToken, _members, _closeBraceToken, GetDiagnostics(), annotations);

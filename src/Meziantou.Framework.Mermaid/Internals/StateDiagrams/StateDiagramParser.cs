@@ -1,9 +1,10 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace Meziantou.Framework.Mermaid.Internals.StateDiagrams;
 
 /// <summary>Parses the <c>stateDiagram</c> and <c>stateDiagram-v2</c> diagrams of Mermaid.</summary>
-internal sealed class StateDiagramParser
+internal sealed partial class StateDiagramParser
 {
     private readonly ParseContext _context;
     private readonly Scanner _scanner;
@@ -12,6 +13,9 @@ internal sealed class StateDiagramParser
     private readonly Stack<Scope> _scopes = new();
     private readonly Dictionary<StateDiagramState, IList<StateDiagramState>> _containers = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<StateDiagramState> _declared = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The number of composite states that contain each state.</summary>
+    private readonly Dictionary<StateDiagramState, int> _depths = new(ReferenceEqualityComparer.Instance);
 
     private StateDiagramParser(ParseContext context, int position)
     {
@@ -31,7 +35,7 @@ internal sealed class StateDiagramParser
         if (keyword is not ("stateDiagram" or "stateDiagram-v2"))
             throw _scanner.Error(keywordStart, $"'{keyword}' is not a state diagram.");
 
-        _scanner.ExpectStatementEnd();
+        ExpectStatementEnd();
         MermaidCommon.ApplyCommonConfiguration(_diagram, _context, "state");
         while (true)
         {
@@ -53,6 +57,13 @@ internal sealed class StateDiagramParser
         if (MermaidCommon.TryParseAccessibility(_scanner, _diagram))
             return;
 
+        // A # comment, up to the end of the line
+        if (_scanner.Current == '#')
+        {
+            _scanner.ReadLine();
+            return;
+        }
+
         if (_scanner.Current == '}')
         {
             if (_scopes.Count == 1)
@@ -60,7 +71,7 @@ internal sealed class StateDiagramParser
 
             _scanner.Position++;
             _scopes.Pop();
-            _scanner.ExpectStatementEnd();
+            ExpectStatementEnd();
             return;
         }
 
@@ -92,9 +103,12 @@ internal sealed class StateDiagramParser
                 _diagram.Direction = direction;
             }
 
-            _scanner.ExpectStatementEnd();
+            ExpectStatementEnd();
             return;
         }
+
+        if (TryParseIgnoredStatement())
+            return;
 
         if (_scanner.StartsWithKeyword("state"))
         {
@@ -116,7 +130,7 @@ internal sealed class StateDiagramParser
             var names = ReadWord();
             _scanner.SkipSpaces();
             var style = MermaidStyle.Parse(_scanner.ReadStatement(), _context, start);
-            foreach (var name in names.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            foreach (var name in MermaidCommon.SplitClassNames(names))
             {
                 _diagram.ClassDefinitions[name] = _diagram.ClassDefinitions.TryGetValue(name, out var existing) ? existing.Merge(style) : style;
             }
@@ -133,12 +147,13 @@ internal sealed class StateDiagramParser
             if (words.Length < 2)
                 throw _scanner.Error(start, "The states and a class name are expected.");
 
-            var classNames = words[^1].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            foreach (var id in string.Join(' ', words[..^1]).Split([',', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            var classNames = MermaidCommon.SplitClassNames(words[^1]);
+            foreach (var id in string.Join(' ', words[..^1]).Split([',', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.Ordinal))
             {
+                var state = GetState(id, start);
                 foreach (var className in classNames)
                 {
-                    GetState(id, start).CssClasses.Add(className);
+                    _context.AssignClass(state.CssClasses, className, start);
                 }
             }
 
@@ -160,6 +175,59 @@ internal sealed class StateDiagramParser
         ParseStateStatement();
     }
 
+    /// <summary>
+    /// Parses the statements that have no equivalent in the diagrams: <c>hide empty description</c> and <c>scale 350 width</c>,
+    /// which Mermaid ignores, a note without state, which it does not draw, and the links of the states.
+    /// </summary>
+    private bool TryParseIgnoredStatement()
+    {
+        var start = _scanner.Position;
+        var match = IgnoredStatement().Match(_scanner.Text, start);
+        if (match.Success)
+        {
+            _scanner.Position += match.Length;
+            ExpectStatementEnd();
+            return true;
+        }
+
+        match = FloatingNote().Match(_scanner.Text, start);
+        if (match.Success)
+        {
+            _scanner.Position += match.Length;
+            ReadId();
+            ExpectStatementEnd();
+            _context.Warn(start, "A note without a state is not supported: it is ignored.");
+            return true;
+        }
+
+        match = ClickStatement().Match(_scanner.Text, start);
+        if (match.Success)
+        {
+            GetState(match.Groups["id"].Value, start);
+            _scanner.Position += match.Length;
+            _scanner.SkipSpaces();
+            if (_scanner.Current == '"')
+            {
+                _scanner.ReadQuoted();
+            }
+
+            ExpectStatementEnd();
+            _context.Warn(start, "The links of the states are not supported: they are ignored.");
+            return true;
+        }
+
+        return false;
+    }
+
+    [GeneratedRegex(@"\G(hide[ \t]+empty[ \t]+description|scale[ \t]+[0-9]+[ \t]+width)(?=[ \t]*([\n;#}]|%%|\z))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex IgnoredStatement();
+
+    [GeneratedRegex(@"\Gnote[ \t]+""[^""]*""[ \t]*as[ \t]+", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex FloatingNote();
+
+    [GeneratedRegex(@"\Gclick[ \t]+(?<id>[^\s:""]+)[ \t]+(href[ \t]+)?""[^""]*""", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex ClickStatement();
+
     /// <summary>Parses a transition (<c>a --&gt; b : label</c>), a description (<c>a : text</c>), or a state alone.</summary>
     private void ParseStateStatement()
     {
@@ -175,12 +243,12 @@ internal sealed class StateDiagramParser
             if (_scanner.Current == ':')
             {
                 _scanner.Position++;
-                var text = _scanner.ReadRestOfLine().Trim();
+                var text = _scanner.ReadLine().Trim();
                 label = text.Length is 0 ? null : new DiagramText(MermaidText.DecodePlain(text));
             }
             else
             {
-                _scanner.ExpectStatementEnd();
+                ExpectStatementEnd();
             }
 
             if (_diagram.Transitions.Count >= _context.Options.MaxEdges)
@@ -193,11 +261,11 @@ internal sealed class StateDiagramParser
         if (_scanner.Current == ':')
         {
             _scanner.Position++;
-            AddDescription(source, _scanner.ReadRestOfLine());
+            AddDescription(source, _scanner.ReadLine());
             return;
         }
 
-        _scanner.ExpectStatementEnd();
+        ExpectStatementEnd();
     }
 
     private static void AddDescription(StateDiagramState state, string text)
@@ -235,11 +303,12 @@ internal sealed class StateDiagramParser
         Declare(state);
         ReadClasses(state);
         _scanner.SkipSpaces();
-        if (_scanner.StartsWith("<<"))
+        if (_scanner.StartsWith("<<") || _scanner.StartsWith("[["))
         {
-            var close = _scanner.Text.IndexOf(">>", _scanner.Position, StringComparison.Ordinal);
+            var closing = _scanner.Current == '<' ? ">>" : "]]";
+            var close = _scanner.Text.IndexOf(closing, _scanner.Position, StringComparison.Ordinal);
             if (close < 0)
-                throw _scanner.Error("'>>' is expected.");
+                throw _scanner.Error($"'{closing}' is expected.");
 
             var kind = _scanner.Text[(_scanner.Position + 2)..close].Trim();
             state.Kind = kind switch
@@ -256,13 +325,14 @@ internal sealed class StateDiagramParser
         if (_scanner.Current == ':')
         {
             _scanner.Position++;
-            AddDescription(state, _scanner.ReadRestOfLine());
+            AddDescription(state, _scanner.ReadLine());
             return;
         }
 
         if (_scanner.Current == '{')
         {
-            if (_scopes.Count > _context.Options.MaxDepth)
+            // A state that is opened again can be deeper than the braces: state a { b }, then state b { c }
+            if (Math.Max(_scopes.Count - 1, _depths[state]) >= _context.Options.MaxDepth)
                 throw _scanner.Error($"The composite states are nested deeper than {_context.Options.MaxDepth} levels.");
 
             _scanner.Position++;
@@ -271,10 +341,13 @@ internal sealed class StateDiagramParser
                 state.Regions.Add(new StateDiagramRegion());
             }
 
+            // The states, or a comment, can follow the brace on the same line
             _scopes.Push(new Scope(state, state.Regions.Count - 1));
+            _scanner.SkipSpaces();
+            return;
         }
 
-        _scanner.ExpectStatementEnd();
+        ExpectStatementEnd();
     }
 
     private void ParseNote()
@@ -310,7 +383,7 @@ internal sealed class StateDiagramParser
         if (_scanner.Current == ':')
         {
             _scanner.Position++;
-            text = _scanner.ReadRestOfLine();
+            text = _scanner.ReadLine();
         }
         else
         {
@@ -361,7 +434,9 @@ internal sealed class StateDiagramParser
     private StateDiagramState GetSpecialState(StateKind kind)
     {
         var scope = Current;
-        var prefix = scope.Composite is null ? "root" : scope.Composite.Id + (scope.RegionIndex > 0 ? "/" + scope.RegionIndex.ToString(CultureInfo.InvariantCulture) : string.Empty);
+
+        // The diagram has no identifier, and an identifier has no colon: two regions never have the same prefix
+        var prefix = scope.Composite is null ? string.Empty : scope.Composite.Id + (scope.RegionIndex > 0 ? ":" + scope.RegionIndex.ToString(CultureInfo.InvariantCulture) : string.Empty);
         var id = "[*]" + prefix + (kind is StateKind.Start ? "/start" : "/end");
         if (_states.TryGetValue(id, out var existing))
             return existing;
@@ -385,11 +460,11 @@ internal sealed class StateDiagramParser
             if (_scanner.Position == start)
                 throw _scanner.Error("A class name is expected after ':::'.");
 
-            state.CssClasses.Add(_scanner.Text[start.._scanner.Position]);
+            _context.AssignClass(state.CssClasses, _scanner.Text[start.._scanner.Position], start);
         }
     }
 
-    /// <summary>Reads an identifier: letters, digits, <c>_</c>, <c>.</c> and <c>-</c> that does not start an arrow.</summary>
+    /// <summary>Reads an identifier: letters, digits, symbols, and <c>-</c> that does not start an arrow.</summary>
     private string ReadId()
     {
         var text = _scanner.Text;
@@ -397,20 +472,11 @@ internal sealed class StateDiagramParser
         var i = start;
         while (i < text.Length)
         {
-            var c = text[i];
-            if (char.IsLetterOrDigit(c) || c is '_' or '.' || (c == '-' && i + 1 < text.Length && text[i + 1] is not ('-' or '>')))
-            {
-                i++;
-                continue;
-            }
+            var length = GetIdCharacterLength(text, i);
+            if (length is 0)
+                break;
 
-            if (char.IsHighSurrogate(c) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
-            {
-                i += 2;
-                continue;
-            }
-
-            break;
+            i += length;
         }
 
         if (i == start)
@@ -426,22 +492,54 @@ internal sealed class StateDiagramParser
         if (id.Length is 0)
             return false;
 
-        for (var i = 0; i < id.Length; i++)
+        var position = 0;
+        while (position < id.Length)
         {
-            var c = id[i];
-            if (char.IsLetterOrDigit(c) || c is '_' or '.' || (c == '-' && i + 1 < id.Length && id[i + 1] is not ('-' or '>')))
-                continue;
+            var length = GetIdCharacterLength(id, position);
+            if (length is 0)
+                return false;
 
-            if (char.IsHighSurrogate(c) && i + 1 < id.Length && char.IsLowSurrogate(id[i + 1]))
-            {
-                i++;
-                continue;
-            }
-
-            return false;
+            position += length;
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Returns the length of the character of an identifier at a position, or 0 when the identifier ends there. As in Mermaid,
+    /// an identifier can have symbols (<c>Still/Moving</c>), except the ones that have a meaning after an identifier.
+    /// </summary>
+    private static int GetIdCharacterLength(string text, int position)
+    {
+        var c = text[position];
+        var next = position + 1 < text.Length ? text[position + 1] : '\0';
+        if (char.IsHighSurrogate(c))
+            return char.IsLowSurrogate(next) ? 2 : 0;
+
+        var isValid = c switch
+        {
+            '-' => next is not ('\0' or '-' or '>'),
+            '%' => next is not '%',
+            ':' or ';' or ',' or '{' or '}' or '[' or ']' or '<' or '>' or '"' or '#' => false,
+            _ => !char.IsWhiteSpace(c) && !char.IsControl(c) && !char.IsLowSurrogate(c),
+        };
+
+        return isValid ? 1 : 0;
+    }
+
+    /// <summary>Checks that the statement ends here: a line feed, a semicolon, a comment, or the brace that closes the composite state.</summary>
+    private void ExpectStatementEnd()
+    {
+        _scanner.SkipSpaces();
+        if (_scanner.Current == '#')
+        {
+            _scanner.ReadLine();
+        }
+
+        if (_scanner.Current == '}' && _scopes.Count > 1)
+            return;
+
+        _scanner.ExpectStatementEnd();
     }
 
     /// <summary>Indicates whether an identifier starts a statement, and cannot name a state.</summary>
@@ -473,7 +571,13 @@ internal sealed class StateDiagramParser
     {
         var states = CurrentStates;
         states.Add(state);
+        SetContainer(state, states);
+    }
+
+    private void SetContainer(StateDiagramState state, IList<StateDiagramState> states)
+    {
         _containers[state] = states;
+        _depths[state] = Current.Composite is { } composite ? _depths[composite] + 1 : 0;
     }
 
     /// <summary>
@@ -496,9 +600,10 @@ internal sealed class StateDiagramParser
                 return;
         }
 
+        // Only a declared state has regions: the state that moves has no states
         container?.Remove(state);
         states.Add(state);
-        _containers[state] = states;
+        SetContainer(state, states);
     }
 
     private bool IsAlone(int length)
@@ -509,7 +614,7 @@ internal sealed class StateDiagramParser
             end++;
         }
 
-        return end >= _scanner.Text.Length || _scanner.Text[end] is '\n' or ';';
+        return end >= _scanner.Text.Length || _scanner.Text[end] is '\n' or ';' or '#' || _scanner.IsCommentAt(end);
     }
 
     private string ReadWord()

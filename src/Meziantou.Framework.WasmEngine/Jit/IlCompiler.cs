@@ -252,7 +252,7 @@ internal sealed partial class IlCompiler
         _reachable = new bool[_instrs.Length];
         _isTarget = new bool[_instrs.Length];
         _labels = new Label[_instrs.Length];
-        _typedInvoke = osr ? null : GetTypedInvoke(code.Locals.AsSpan(0, code.ParameterCount), code.Results);
+        _typedInvoke = osr ? null : GetTypedInvoke(code.Locals.Parameters, code.Results);
         _typed = _typedInvoke is not null;
         _typedFpArgument = _typed ? _typedInvoke!.GetParameters().Length - 1 : 0;
     }
@@ -297,7 +297,9 @@ internal sealed partial class IlCompiler
             parameterTypes = [.. parameterTypes, typeof(int)];
         }
 
-        _method = new DynamicMethod("wasm$" + _code.Name + (_osr ? "$osr" : ""), _typed ? _typedInvoke!.ReturnType : typeof(void), parameterTypes, typeof(IlCompiler).Module, skipVisibility: true);
+        // The JIT of .NET compiles a method that is not associated with a module when its delegate is created, instead of when it
+        // is called: the exception of an invalid method is not one of the code that the method calls (the host functions)
+        _method = new DynamicMethod("wasm$" + _code.Name + (_osr ? "$osr" : ""), _typed ? _typedInvoke!.ReturnType : typeof(void), parameterTypes, restrictedSkipVisibility: true);
         _il = _method.GetILGenerator();
         DeclareLocals();
         EmitPrologue();
@@ -375,7 +377,7 @@ internal sealed partial class IlCompiler
             return (JitFunction)_method.CreateDelegate(typeof(JitFunction), closure);
 
         // The machine calls the entry, which reads the parameters from the stack and writes the result to it. The typed
-        // method is published once the code ran (see Machine.CallCompiled): the JIT of .NET compiled it without errors
+        // method is published once the code ran (see Machine.CallCompiled)
         _code.PendingTyped = _method.CreateDelegate(_typedInvoke!.DeclaringType!, closure);
         return CreateEntry(_code.PendingTyped);
     }
@@ -479,7 +481,7 @@ internal sealed partial class IlCompiler
             }
         }
 
-        foreach (var local in _code.Locals)
+        foreach (var local in _code.Locals.GetTypes())
         {
             Use(local);
         }
@@ -1071,6 +1073,11 @@ internal sealed partial class IlCompiler
             (_, true) => nameof(JitOps.FillInMemoryInline),
             _ => nameof(JitOps.FillInMemory),
         }));
+        if (!isInline)
+        {
+            EmitCheckInterruptAfterBulkAccess();
+        }
+
         SetBits(h - 3, h);
     }
 
@@ -1135,6 +1142,32 @@ internal sealed partial class IlCompiler
         _il.MarkLabel(skip);
     }
 
+    // The checks of the interruption after the large bulk accesses, at the end of the method: the loops do not contain them
+    private readonly List<(Label Check, Label Next)> _bulkInterruptChecks = [];
+
+    /// <summary>
+    /// Checks the interruption after a bulk access of a memory, when it is large (the result of its method, on the stack). The size of a
+    /// function limits the time of the small ones.
+    /// </summary>
+    private void EmitCheckInterruptAfterBulkAccess()
+    {
+        var check = _il.DefineLabel();
+        var next = _il.DefineLabel();
+        _bulkInterruptChecks.Add((check, next));
+        _il.Emit(OpCodes.Brtrue, check);
+        _il.MarkLabel(next);
+    }
+
+    private void EmitBulkInterruptChecks()
+    {
+        foreach (var (check, next) in _bulkInterruptChecks)
+        {
+            _il.MarkLabel(check);
+            EmitCheckInterrupt();
+            _il.Emit(OpCodes.Br, next);
+        }
+    }
+
     /// <summary>Jumps to an instruction, after copying the values of the branch.</summary>
     private void EmitBranch(int pc, int target, int source, int destination, int arity)
     {
@@ -1188,6 +1221,7 @@ internal sealed partial class IlCompiler
                 return false;
         }
 
+        EmitBulkInterruptChecks();
         EmitLoopExits();
         EmitPendingException();
         if (_outOfBoundsLabel is { } outOfBounds)
@@ -1337,6 +1371,7 @@ internal sealed partial class IlCompiler
                 var count = _pops[pc];
                 SetPc(pc);
                 Spill(h - count, count, count);
+                _il.Emit(OpCodes.Ldarg_1);
                 _il.Emit(OpCodes.Ldarg_2);
                 EmitInt(ins.I0);
                 _il.Emit(OpCodes.Ldloc, _slots);
@@ -1408,7 +1443,9 @@ internal sealed partial class IlCompiler
                 _il.Emit(OpCodes.Ldloc, StackA(h - 1));
                 _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.MemoryGrow)));
                 _il.Emit(OpCodes.Stloc, StackA(h - 1));
-                return EmitReloadMemories();
+                EmitReloadMemories();
+                EmitCheckInterrupt();
+                return true;
 
             // The bulk memory operations do not grow the memories: the inline accesses keep their address and size
             case Op.MemoryCopy:
@@ -1418,6 +1455,7 @@ internal sealed partial class IlCompiler
                 _il.Emit(OpCodes.Ldloc, StackA(h - 2));
                 _il.Emit(OpCodes.Ldloc, StackA(h - 1));
                 _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.BulkMemoryCopy)));
+                EmitCheckInterruptAfterBulkAccess();
                 return true;
 
             case Op.MemoryFill:
@@ -1426,6 +1464,7 @@ internal sealed partial class IlCompiler
                 _il.Emit(OpCodes.Ldloc, StackA(h - 2));
                 _il.Emit(OpCodes.Ldloc, StackA(h - 1));
                 _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.BulkMemoryFill)));
+                EmitCheckInterruptAfterBulkAccess();
                 return true;
 
             case Op.I64Add128:

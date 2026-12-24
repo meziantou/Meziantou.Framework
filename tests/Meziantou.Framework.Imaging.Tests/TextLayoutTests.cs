@@ -1792,6 +1792,249 @@ public sealed class TextLayoutTests
     }
 
     [Fact]
+    public void TheSpacesThatEndATextDoNotCutIt()
+    {
+        // Two A are 32 pixels, in 34. The spaces after them count in the width of the line, and draw nothing.
+        var style = new TextStyle(Extended, 16);
+        foreach (var wrapping in new[] { TextWrapping.Wrap, TextWrapping.NoWrap })
+        {
+            foreach (var alignment in new[] { TextAlignment.Start, TextAlignment.Center, TextAlignment.End })
+            {
+                var options = new TextLayoutOptions { MaxWidth = 34, Wrapping = wrapping, Trimming = TextTrimming.Character, Alignment = alignment };
+                var layout = TextLayout.Create("AA  ", style, options);
+                Assert.False(layout.IsTruncated);
+                Assert.Equal(48, layout.Width);
+                AssertRectangles(layout, new PointD(0, 0), A(0, 0), A(16, 0));
+
+                // The spaces before a line break, and the ones of a right-to-left text, which hang on its left
+                layout = TextLayout.Create("AA  \nA ", style, options);
+                Assert.False(layout.IsTruncated);
+                Assert.Equal(2, layout.LineCount);
+                layout = TextLayout.Create("\u05D1\u05D1  ", style, options);
+                Assert.False(layout.IsTruncated);
+                Assert.Equal(-14, layout.Lines[0].X);
+                AssertRectangles(layout, new PointD(0, 0), A(2, 0), A(18, 0));
+            }
+
+            // Text that does not fit without its spaces is cut as before
+            var cut = TextLayout.Create("AAA  ", style, new TextLayoutOptions { MaxWidth = 34, Wrapping = wrapping, Trimming = TextTrimming.Character, Ellipsis = "B" });
+            Assert.True(cut.IsTruncated);
+            AssertRectangles(cut, new PointD(0, 0), A(0, 0), B(16, 0));
+        }
+
+        // A tabulation that ends a line hangs too
+        Assert.False(TextLayout.Create("AA\t", style, new TextLayoutOptions { MaxWidth = 34, Trimming = TextTrimming.Character }).IsTruncated);
+    }
+
+    [Fact]
+    public void AnEllipsisEndsItsLineWhateverTheDirectionOfTheTextBeforeIt()
+    {
+        // The font has no ellipsis: three periods, drawn as hyphens of 8 pixels. B, a space, alef (C) and bet (A), then the
+        // ellipsis, on the right of the Hebrew word: 68 pixels.
+        var style = new TextStyle(Extended, 16);
+        var layout = TextLayout.Create("B \u05D0\u05D1 AAAAAA", style, new TextLayoutOptions { MaxWidth = 70, Wrapping = TextWrapping.NoWrap, Trimming = TextTrimming.Character });
+        Assert.True(layout.IsTruncated);
+        Assert.Equal(68, layout.Width);
+        AssertRectangles(layout, new PointD(0, 0), B(0, 0), A(16, 0), C(32, 0), Hyphen(44, 0), Hyphen(52, 0), Hyphen(60, 0));
+
+        // The same text with a typed ellipsis
+        var typed = TextLayout.Create("B \u05D0\u05D1...", style);
+        AssertRectangles(typed, new PointD(0, 0), B(0, 0), A(16, 0), C(32, 0), Hyphen(44, 0), Hyphen(52, 0), Hyphen(60, 0));
+
+        // A right-to-left line cut after a Latin word: the ellipsis is on the left of the word
+        layout = TextLayout.Create("\u05D1 B AAAAAA", style, new TextLayoutOptions { MaxWidth = 60, Wrapping = TextWrapping.NoWrap, Trimming = TextTrimming.Character });
+        Assert.True(layout.Lines[0].IsRightToLeft);
+        AssertRectangles(layout, new PointD(0, 0), Hyphen(4, 0), Hyphen(12, 0), Hyphen(20, 0), B(28, 0), A(44, 0));
+
+        // An ellipsis made of letters keeps their order in a right-to-left line
+        layout = TextLayout.Create("\u05D1\u05D1\u05D1\u05D1", style, new TextLayoutOptions { MaxWidth = 40, Wrapping = TextWrapping.NoWrap, Trimming = TextTrimming.Character, Ellipsis = "BC" });
+        AssertRectangles(layout, new PointD(0, 0), B(4, 0), C(12, 0), A(24, 0));
+
+        // A hyphen is part of the word it cuts: on the right of a Latin word, whatever the direction of the line
+        layout = TextLayout.Create("\u05D1 AA\u00ADAA", style, new TextLayoutOptions { MaxWidth = 66 });
+        Assert.Equal(2, layout.LineCount);
+        AssertRectangles(layout, new PointD(0, 0), A(2, 0), A(18, 0), Hyphen(34, 0), A(50, 0), A(34, 16), A(50, 16));
+
+        // The text a line that is cut leaves out after a placeholder is marked too
+        var text = new RichTextBuilder().Append("A", style).AppendPlaceholder(16, 10, 10, style).Append("AAAA", style).Build();
+        layout = TextLayout.Create(text, new TextLayoutOptions { MaxWidth = 42, Wrapping = TextWrapping.NoWrap, Trimming = TextTrimming.Character, Ellipsis = "B" });
+        AssertRectangles(layout, new PointD(0, 0), A(0, 0), B(32, 0));
+    }
+
+    [Fact]
+    public void WhatALineAddsIsDrawnWithAFontThatHasIt()
+    {
+        // A font that only has an emoji and the letter z, 16 and 8 pixels wide, after the boxes font
+        var builder = new FontBuilder { CmapFormats = FontCmapFormats.Format12, UnitsPerEm = 1024, Ascender = 832, Descender = -192, FamilyName = "Emoji" };
+        builder.AddGlyph(FontGlyph.Rectangle(256, 0, 0, 128, 128));
+        builder.AddGlyph(FontGlyph.Rectangle(1024, 0, 0, 1024, 512));
+        builder.AddGlyph(FontGlyph.Rectangle(512, 0, 0, 512, 512), 'z');
+        builder.CharacterMap[0x1F600] = 1;
+        var stack = new FontStack(Extended, FontTestSupport.Load(builder));
+        var style = new TextStyle(stack, 16);
+
+        // A and an emoji are 32 pixels, the three periods of the first font 24. A second emoji does not fit.
+        var options = new TextLayoutOptions { MaxWidth = 60, Wrapping = TextWrapping.NoWrap, Trimming = TextTrimming.Character };
+        var layout = TextLayout.Create("A\U0001F600\U0001F600\U0001F600\U0001F600", style, options);
+        Assert.True(layout.IsTruncated);
+        Assert.False(layout.HasMissingGlyphs);
+        Assert.Equal(56, layout.Width);
+        AssertRectangles(layout, new PointD(0, 0), A(0, 0), (new RectangleD(16, 5, 16, 8), null), Hyphen(32, 0), Hyphen(40, 0), Hyphen(48, 0));
+
+        // Each character of an ellipsis has the font that has it
+        layout = TextLayout.Create("AAAAAA", style, new TextLayoutOptions { MaxWidth = 60, Wrapping = TextWrapping.NoWrap, Trimming = TextTrimming.Character, Ellipsis = "B\U0001F600z" });
+        Assert.False(layout.HasMissingGlyphs);
+        Assert.Equal(48, layout.Width);
+        AssertRectangles(layout, new PointD(0, 0), A(0, 0), B(16, 0), (new RectangleD(24, 5, 16, 8), null), (new RectangleD(40, 5, 8, 8), null));
+
+        // A word of the second font, which has no hyphen: two letters and the hyphen of the first font are 24 pixels
+        var hyphenator = Hyphenator.Parse("z1z", options: new HyphenatorOptions { LeftHyphenMin = 1, RightHyphenMin = 1 });
+        layout = TextLayout.Create("zzzz", new TextStyle(stack, 16) { Hyphenator = hyphenator }, new TextLayoutOptions { MaxWidth = 28, Hyphenation = TextHyphenation.Automatic });
+        Assert.False(layout.HasMissingGlyphs);
+        Assert.Equal(2, layout.LineCount);
+        Assert.Equal(24, layout.Lines[0].Width);
+
+        // The style of the ellipsis is the one of the text before it, not of the text that was cut
+        var text = new RichTextBuilder()
+            .Append("A\U0001F600", new TextStyle(stack, 16) { Brush = Red })
+            .Append("\U0001F600\U0001F600", new TextStyle(stack, 16) { Brush = Blue })
+            .Build();
+        layout = TextLayout.Create(text, options);
+        AssertRectangles(layout, new PointD(0, 0), (A(0, 0).Rectangle, Red), (new RectangleD(16, 5, 16, 8), Red), (Hyphen(32, 0).Rectangle, Red), (Hyphen(40, 0).Rectangle, Red), (Hyphen(48, 0).Rectangle, Red));
+    }
+
+    [Fact]
+    public void WhatALineAddsIsNoPlaceOfTheText()
+    {
+        // Two A and three periods of 8 pixels: the text that was cut takes no room after the second A
+        var style = new TextStyle(Extended, 16);
+        var options = new TextLayoutOptions { MaxWidth = 60, Wrapping = TextWrapping.NoWrap, Trimming = TextTrimming.Character };
+        var layout = TextLayout.Create("AAAAAA", style, options);
+        Assert.Equal([0.0, 16, 32, 32, 32, 32, 32], Enumerable.Range(0, 7).Select(index => layout.GetCaretRectangle(index).X));
+        Assert.Equal(new TextHit(0, 1, 1, isTrailing: false, isInside: true), layout.HitTest(new PointD(20, 3)));
+        Assert.Equal(new TextHit(0, 1, 1, isTrailing: true, isInside: true), layout.HitTest(new PointD(30, 3)));
+        Assert.Equal(new TextHit(0, 1, 1, isTrailing: true, isInside: false), layout.HitTest(new PointD(45, 3)));
+        Assert.Equal([new RectangleD(16, 0, 16, 16)], layout.GetSelectionRectangles(1, 1));
+        Assert.Equal([new RectangleD(0, 0, 32, 16)], layout.GetSelectionRectangles(0, 6));
+        Assert.Empty(layout.GetSelectionRectangles(2, 4));
+
+        // From right to left, the ellipsis is on the left: four periods of the text and the box start at 4
+        layout = TextLayout.Create("\u05D1\u05D1\u05D1\u05D1\u05D1\u05D1", style, options);
+        AssertRectangles(layout, new PointD(0, 0), Hyphen(4, 0), Hyphen(12, 0), Hyphen(20, 0), A(28, 0), A(44, 0));
+        Assert.Equal([60.0, 44, 28, 28, 28, 28, 28], Enumerable.Range(0, 7).Select(index => layout.GetCaretRectangle(index).X));
+        Assert.Equal(new TextHit(0, 1, 1, isTrailing: true, isInside: false), layout.HitTest(new PointD(10, 3)));
+        Assert.Equal([new RectangleD(28, 0, 32, 16)], layout.GetSelectionRectangles(0, 6));
+
+        // A line without room for a character only has the ellipsis
+        layout = TextLayout.Create("AAAA", style, new TextLayoutOptions { MaxWidth = 10, Wrapping = TextWrapping.NoWrap, Trimming = TextTrimming.Character, Ellipsis = "B" });
+        AssertRectangles(layout, new PointD(0, 0), B(0, 0));
+        Assert.Equal(new TextHit(0, 0, 0, isTrailing: false, isInside: false), layout.HitTest(new PointD(3, 3)));
+        Assert.Empty(layout.GetSelectionRectangles(0, 4));
+
+        // The hyphen of a word that is cut
+        layout = TextLayout.Create("AA\u00ADAA", style, new TextLayoutOptions { MaxWidth = 44 });
+        Assert.Equal([new RectangleD(0, 0, 32, 16)], layout.GetSelectionRectangles(0, 3));
+        Assert.Equal(new RectangleD(32, 0, 0, 16), layout.GetCaretRectangle(2));
+        Assert.Equal(new RectangleD(0, 16, 0, 16), layout.GetCaretRectangle(3));
+    }
+
+    [Theory]
+    [InlineData("\u00AD")]
+    [InlineData("\u200B")]
+    [InlineData("\u200E")]
+    [InlineData("\u2060")]
+    [InlineData("\uFEFF")]
+    public void LetterSpacingIgnoresTheCharactersThatDrawNothing(string character)
+    {
+        var style = new TextStyle(Extended, 16) { LetterSpacing = 4 };
+        var layout = TextLayout.Create("A" + character + "A", style);
+        Assert.Equal(40, layout.Width);
+        AssertRectangles(layout, new PointD(0, 0), A(0, 0), A(20, 0));
+
+        layout = TextLayout.Create("\u05D1" + character + "\u05D1", style, new TextLayoutOptions { Direction = TextDirection.RightToLeft });
+        Assert.Equal(40, layout.Width);
+        AssertRectangles(layout, new PointD(0, 0), A(4, 0), A(24, 0));
+    }
+
+    [Fact]
+    public void AHyphenIsMeasuredAsItIsDrawnInASpacedText()
+    {
+        // Two A with their spacing, and the hyphen, which has none: 48 pixels
+        var style = new TextStyle(Extended, 16) { LetterSpacing = 4 };
+        var layout = TextLayout.Create("AA\u00ADAA", style, new TextLayoutOptions { MaxWidth = 48 });
+        Assert.Equal(2, layout.LineCount);
+        Assert.Equal(48, layout.Lines[0].Width);
+        AssertRectangles(layout, new PointD(0, 0), A(0, 0), A(20, 0), Hyphen(40, 0), A(0, 16), A(20, 16));
+        Assert.Equal(1, TextLayout.Create("AA\u00ADAA", style, new TextLayoutOptions { MaxWidth = 47 }).LineCount);
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void ATextFitsInItsMeasuredWidth()
+    {
+        // The width of a line is the sum of its advances in display order, and lines are broken by adding them in the order
+        // of the text: the rounding of the two sums differs.
+        var fonts = FixtureRoot.GetDirectory() / "fonts";
+        var stack = new FontStack(Font.Load(fonts / "noto-sans" / "NotoSans-Regular.subset.ttf"), Font.Load(fonts / "noto-sans-hebrew" / "NotoSansHebrew-Regular.ttf"));
+        var random = new Random(7038);
+        for (var iteration = 0; iteration < 400; iteration++)
+        {
+            var words = Enumerable.Range(0, random.Next(2, 9)).Select(_ => new string([.. Enumerable.Range(0, random.Next(1, 9)).Select(_ => (char)(iteration % 3 != 0 || random.Next(4) == 0 ? 0x05D0 + random.Next(27) : 'a' + random.Next(26)))]));
+            var text = string.Join(' ', words);
+            var style = new TextStyle(stack, iteration % 2 == 0 ? 13.3 : 14.7);
+            var indent = iteration % 5 == 0 ? 13.3 : 0;
+            var width = TextLayout.Create(text, style, new TextLayoutOptions { FirstLineIndent = indent }).Width;
+            foreach (var strategy in new[] { TextLineBreakStrategy.Greedy, TextLineBreakStrategy.Optimal })
+            {
+                var layout = TextLayout.Create(text, style, new TextLayoutOptions { MaxWidth = width, FirstLineIndent = indent, LineBreakStrategy = strategy, Trimming = TextTrimming.Character });
+                Assert.Equal(1, layout.LineCount, text);
+                Assert.False(layout.IsTruncated, text);
+            }
+
+            Assert.Equal(1, TextLayout.CreateToFit(text, style, width, 1000).Scale, 1e-12);
+        }
+    }
+
+    [Theory]
+    [InlineData(TextAlignment.Start)]
+    [InlineData(TextAlignment.Center)]
+    [InlineData(TextAlignment.End)]
+    [InlineData(TextAlignment.Justify)]
+    public void ALineHasOneRectanglePerDecoration(TextAlignment alignment)
+    {
+        var font = Font.Load(FixtureRoot.GetDirectory() / "fonts" / "noto-sans" / "NotoSans-Regular.subset.ttf");
+        var style = new TextStyle(font, 13.3) { Decorations = TextDecorations.Underline, BackgroundBrush = Blue };
+        var text = string.Concat(Enumerable.Repeat("The quick brown fox jumps over the lazy dog. ", 8)).TrimEnd();
+        var layout = TextLayoutEngine.Create(text, [new TextSpan(0, text.Length, style)], new TextLayoutOptions { MaxWidth = 203.7, Alignment = alignment });
+        Assert.HasCountGreaterThan(5, layout.Lines);
+        Assert.HasCount(layout.Lines.Length, layout.Decorations);
+        Assert.HasCount(layout.Lines.Length, layout.Backgrounds);
+        for (var i = 0; i < layout.Lines.Length; i++)
+        {
+            Assert.Equal(layout.Lines[i].X, layout.Decorations[i].X, 1e-9);
+            Assert.Equal(layout.Lines[i].Width, layout.Decorations[i].Width, 1e-9);
+        }
+    }
+
+    [Fact]
+    public void ATextOfManyBrushesAndPlaceholdersKeepsEachOfThem()
+    {
+        var brushes = Enumerable.Range(0, 60).Select(i => i % 7 == 3 ? null : new SolidBrush(new Rgba32((byte)(100 + i), 0, 0))).ToArray();
+        var builder = new RichTextBuilder();
+        foreach (var index in Enumerable.Range(0, 60).Concat(Enumerable.Range(0, 60).Reverse()))
+        {
+            builder.Append("B", new TextStyle(Boxes, 16) { Brush = brushes[index] });
+            builder.AppendPlaceholder(1 + index, 4, 4, Style);
+        }
+
+        var text = builder.Build();
+        var layout = TextLayoutEngine.Create(text.Text, text.SpanList.ToArray(), new TextLayoutOptions());
+        Assert.Equal(brushes.Distinct(), layout.Brushes);
+        Assert.Equal(brushes.Concat(brushes.Reverse()), layout.Runs.SelectMany(run => Enumerable.Repeat(layout.Brushes[run.Brush], run.Count)));
+        Assert.Equal(Enumerable.Range(0, 60).Concat(Enumerable.Range(0, 60).Reverse()).Select(index => 1.0 + index), layout.Placeholders.Select(placeholder => placeholder.Width));
+    }
+
+    [Fact]
     public void ACharacterIsDrawnWithTheFirstFontOfTheStackThatHasIt()
     {
         // A font that only has A, as a square of 8 pixels on the baseline, before the boxes font.

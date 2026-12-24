@@ -25,3 +25,5 @@ using var httpClient = new HttpClient(cachingHandler);
 await cacheStore.PruneObsoleteEntriesAsync();
 ```
 <!-- endref -->
+
+The store updates its keys with Lua scripts. With Redis Cluster, the keys must be in one slot: use a key prefix with a hash tag, such as `{MyApp}:HttpCache`.

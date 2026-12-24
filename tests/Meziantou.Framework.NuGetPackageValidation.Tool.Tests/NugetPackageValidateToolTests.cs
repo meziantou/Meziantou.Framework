@@ -1,3 +1,5 @@
+using System.IO.Compression;
+using System.Net;
 using System.Text.Json;
 
 namespace Meziantou.Framework.NuGetPackageValidation.Tool.Tests;
@@ -121,6 +123,111 @@ public sealed class NugetPackageValidateToolTests(ITestOutputHelper testOutputHe
     public void IsGitHubRawHost(string host, bool expected)
     {
         Assert.Equal(expected, Program.IsGitHubRawHost(host));
+    }
+
+    [Theory]
+    [InlineData("https://raw.githubusercontent.com/o/r/c/a.cs", true)]
+    [InlineData("HTTPS://RAW.githubusercontent.com/o/r/c/a.cs", true)]
+    // The token must not be sent without encryption
+    [InlineData("http://raw.githubusercontent.com/o/r/c/a.cs", false)]
+    [InlineData("http://raw.githubusercontent.com:443/o/r/c/a.cs", false)]
+    [InlineData("https://example.com/a.cs", false)]
+    [InlineData("https://raw.githubusercontent.com@example.com/a.cs", false)]
+    public void CanSendGitHubToken(string url, bool expected)
+    {
+        Assert.Equal(expected, Program.CanSendGitHubToken(new Uri(url)));
+    }
+
+    [Theory]
+    [InlineData("option", "environment", "option")]
+    [InlineData(" option\n", null, "option")]
+    [InlineData(null, "environment", "environment")]
+    [InlineData("", " environment\r\n", "environment")]
+    [InlineData(null, " ", null)]
+    [InlineData(null, null, null)]
+    public void GetGitHubToken(string? optionValue, string? environmentValue, string? expected)
+    {
+        Assert.Equal(expected, Program.GetGitHubToken(optionValue, environmentValue));
+    }
+
+    [Theory]
+    // GitHub accepts the token
+    [InlineData("https://raw.githubusercontent.com/o/r/c/a.cs", "valid", 200, new[] { "Bearer valid" })]
+    // GitHub answers 404 to a request whose token is not valid, even when the file is public
+    [InlineData("https://raw.githubusercontent.com/o/r/c/a.cs", "expired", 200, new[] { "Bearer expired", "" })]
+    [InlineData("https://raw.githubusercontent.com/o/r/c/a.cs", "a\nb", 200, new[] { "" })]
+    [InlineData("https://raw.githubusercontent.com/o/r/c/missing.cs", "valid", 404, new[] { "Bearer valid", "" })]
+    // The token is only sent to GitHub, over https
+    [InlineData("http://raw.githubusercontent.com/o/r/c/a.cs", "valid", 200, new[] { "" })]
+    [InlineData("https://example.com/a.cs", "valid", 200, new[] { "" })]
+    public async Task GitHubTokenHandler_SendsTheRequestAgainWithoutARefusedToken(string url, string token, int expectedStatusCode, string[] expectedAuthorizations)
+    {
+        var authorizations = new List<string>();
+        using var server = new StubHttpMessageHandler(request =>
+        {
+            Assert.Equal("value", Assert.Single(request.Headers.GetValues("X-Custom")));
+            var authorization = request.Headers.Authorization?.ToString() ?? "";
+            authorizations.Add(authorization);
+            return new HttpResponseMessage(authorization is "Bearer expired" || request.RequestUri!.AbsolutePath.EndsWith("missing.cs", StringComparison.Ordinal) ? HttpStatusCode.NotFound : HttpStatusCode.OK);
+        });
+
+        using var serverClient = new HttpClient(server);
+        using var tokenHandler = new GitHubTokenHandler(token, serverClient);
+        using var httpClient = new HttpClient(tokenHandler);
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Add("X-Custom", "value");
+        using var response = await httpClient.SendAsync(request, XunitCancellationToken);
+
+        Assert.Equal(expectedStatusCode, (int)response.StatusCode);
+        Assert.Equal(expectedAuthorizations, authorizations);
+    }
+
+    private sealed class StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> send) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Task.FromResult(send(request));
+    }
+
+    [Fact]
+    public async Task TestPackage_Multiple_InvalidPackagesDoNotLoseTheOtherResults()
+    {
+        using var temporaryDirectory = TemporaryDirectory.Create();
+        var invalidPath = temporaryDirectory / "invalid.nupkg";
+        await using (var stream = File.Create(invalidPath))
+        {
+            // A ZIP file without a nuspec
+            await using var archive = new ZipArchive(stream, ZipArchiveMode.Create);
+            archive.CreateEntry("readme.md");
+        }
+
+        var validPath = FullPath.FromPath("Packages/Release.1.0.0.nupkg");
+
+        var result = await RunValidation(invalidPath, validPath, "--rules", "AssembliesMustBeOptimized");
+        Assert.Equal(1, result.ExitCode);
+        Assert.Equal([(string)invalidPath, validPath], result.ValidationResults!.Packages.Keys);
+        Assert.Equal(2, Assert.Single(result.ValidationResults.Packages[invalidPath].Errors).ErrorCode);
+        Assert.True(result.ValidationResults.Packages[validPath].IsValid);
+    }
+
+    [Fact]
+    public async Task ValidatePackage_UnexpectedExceptionIsReported()
+    {
+        var path = FullPath.FromPath("Packages/Release.1.0.0.nupkg");
+        var options = new NuGetPackageValidationOptions();
+        options.Rules.Add(new ThrowingRule());
+
+        var result = await Program.ValidatePackageAsync(path, options, XunitCancellationToken);
+        var error = Assert.Single(result.Errors);
+        Assert.Equal(3, error.ErrorCode);
+        Assert.Contains("Custom failure", error.Message, StringComparison.Ordinal);
+
+        options.ExcludedRuleIds.Add(3);
+        result = await Program.ValidatePackageAsync(path, options, XunitCancellationToken);
+        Assert.Empty(result.Errors);
+    }
+
+    private sealed class ThrowingRule : NuGetPackageValidationRule
+    {
+        public override Task ExecuteAsync(NuGetPackageValidationContext context) => throw new InvalidOperationException("Custom failure");
     }
 
     [Fact]

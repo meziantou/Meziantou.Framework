@@ -115,7 +115,7 @@ Assert.Equal<int>([4], positions[..count]);
 ```
 <!-- endref -->
 
-The `Meziantou.Framework.Unicode.Dictionaries` package includes the word lists of Thai, Lao, Khmer and Burmese: [IcuWordDictionary.CreateLineBreakDictionary()](cref:Meziantou.Framework.IcuWordDictionary.CreateLineBreakDictionary) gives a [LineBreakDictionary](cref:Meziantou.Framework.LineBreakDictionary) of them. See [Word dictionaries](09-WordDictionaries.md).
+The `Meziantou.Framework.Unicode.Dictionaries` package includes the word lists of Thai, Lao, Khmer and Burmese: [IcuWordDictionary.CreateLineBreakDictionary()](cref:Meziantou.Framework.IcuWordDictionary.CreateLineBreakDictionary) gives a [LineBreakDictionary](cref:Meziantou.Framework.LineBreakDictionary) of them, created once and shared. See [Word dictionaries](09-WordDictionaries.md).
 
 ### Word lists
 

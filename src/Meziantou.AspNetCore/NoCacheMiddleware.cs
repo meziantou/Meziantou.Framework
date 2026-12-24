@@ -13,9 +13,9 @@ namespace Meziantou.AspNetCore;
 /// <c>Cache-Control</c>, so an earlier registration marks every static asset as non-cacheable.
 /// </para>
 /// <para>
-/// Because the default includes <c>no-store</c>, responses defaulted by this middleware are not stored by
-/// <c>UseResponseCaching</c>, <c>UseOutputCache</c> or a CDN. Responses that set their own
-/// <c>Cache-Control</c> are never modified.
+/// Because the default includes <c>no-store</c>, responses defaulted by this middleware are not stored by the browsers,
+/// <c>UseResponseCaching</c> or a CDN. <c>UseOutputCache</c> ignores this header: an endpoint with an output cache policy
+/// is stored, unless its policy is <c>NoCache()</c>. Responses that set their own <c>Cache-Control</c> are never modified.
 /// </para>
 /// </remarks>
 /// <param name="next">The next middleware in the pipeline.</param>

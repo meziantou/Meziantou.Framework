@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
 namespace Meziantou.Framework.Mermaid.Internals.Flowcharts;
@@ -21,6 +23,9 @@ internal sealed class FlowchartParser
         ("{", [("}", FlowchartNodeShape.Diamond)]),
         (">", [("]", FlowchartNodeShape.Odd)]),
     ];
+
+    /// <summary>The characters that a text on several lines contains only between quotes.</summary>
+    private static readonly SearchValues<char> TextDelimiters = SearchValues.Create("[](){}|\"");
 
     private readonly ParseContext _context;
     private readonly Scanner _scanner;
@@ -218,7 +223,15 @@ internal sealed class FlowchartParser
             var idStart = _scanner.Position;
             var idEnd = SkipIdentifier(idStart);
             if (idEnd == idStart)
-                throw _scanner.Error("A subgraph identifier or title is expected.");
+            {
+                if (!_scanner.IsAtStatementEnd())
+                    throw _scanner.Error("A subgraph identifier or title is expected.");
+
+                // As in Mermaid, a subgraph can have neither an identifier nor a title
+                _scanner.ExpectStatementEnd();
+                _open.Push(new SubgraphInfo(autoId, new DiagramText(string.Empty), start, _open.TryPeek(out var outer) ? outer : null));
+                return;
+            }
 
             id = _scanner.Text[idStart..idEnd];
             if (IsKeyword(id) || IsAccessibilityStatement(id))
@@ -262,10 +275,6 @@ internal sealed class FlowchartParser
 
         _subgraphs.Add(subgraph);
         _subgraphsById[subgraph.Id] = subgraph;
-        if (subgraph.Parent is { } parent)
-        {
-            parent.Children.Add(subgraph);
-        }
     }
 
     private void ParseClassDef()
@@ -279,7 +288,7 @@ internal sealed class FlowchartParser
 
         _scanner.SkipSpaces();
         var style = MermaidStyle.Parse(_scanner.ReadStatement(), _context, start);
-        foreach (var name in names.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        foreach (var name in MermaidCommon.SplitClassNames(names))
         {
             _diagram.ClassDefinitions[name] = _diagram.ClassDefinitions.TryGetValue(name, out var existing) ? existing.Merge(style) : style;
         }
@@ -287,20 +296,24 @@ internal sealed class FlowchartParser
 
     private void ParseClass()
     {
+        var start = _scanner.Position;
         _scanner.Position += "class".Length;
         _scanner.SkipSpaces();
         var ids = ReadIdList();
         _scanner.SkipSpaces();
-        var classNames = ReadWord().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var classNames = MermaidCommon.SplitClassNames(ReadWord());
         if (classNames.Length is 0)
             throw _scanner.Error("A class name is expected.");
 
-        foreach (var id in ids)
+        foreach (var id in ids.Distinct(StringComparer.Ordinal))
         {
             var classes = _edgesById.TryGetValue(id, out var edge) ? edge.Classes
                 : _subgraphsById.TryGetValue(id, out var subgraph) || TryGetOpenSubgraph(id, out subgraph) ? subgraph.Classes
                 : GetVertex(id, _scanner.Position).Classes;
-            classes.AddRange(classNames);
+            foreach (var className in classNames)
+            {
+                _context.AssignClass(classes, className, start);
+            }
         }
 
         _scanner.ExpectStatementEnd();
@@ -525,7 +538,7 @@ internal sealed class FlowchartParser
             if (className.Length is 0)
                 throw _scanner.Error("A class name is expected after ':::'.");
 
-            vertex.Classes.Add(className);
+            _context.AssignClass(vertex.Classes, className, start);
         }
 
         if (_open.TryPeek(out var subgraph) && !subgraph.Members.Contains(id))
@@ -546,6 +559,14 @@ internal sealed class FlowchartParser
             return;
         }
 
+        if (TryReadEllipseText(out var ellipseText))
+        {
+            _context.Warn(start, "The ellipse shape is not supported; a stadium is drawn.");
+            vertex.Label = ellipseText;
+            vertex.Shape = FlowchartNodeShape.Stadium;
+            return;
+        }
+
         foreach (var (open, closes) in Shapes)
         {
             if (!_scanner.TryConsume(open))
@@ -556,6 +577,40 @@ internal sealed class FlowchartParser
             vertex.Shape = shape;
             return;
         }
+    }
+
+    /// <summary>Reads the text of an ellipse: <c>(-text-)</c>. A text that only starts with a dash is the one of a rounded rectangle.</summary>
+    private bool TryReadEllipseText([NotNullWhen(true)] out DiagramText? text)
+    {
+        text = null;
+        var start = _scanner.Position;
+        if (!_scanner.TryConsume("(-"))
+            return false;
+
+        _scanner.SkipSpaces();
+        string raw;
+        if (_scanner.Current == '"')
+        {
+            raw = _scanner.ReadQuoted();
+            _scanner.SkipSpaces();
+        }
+        else
+        {
+            var textStart = _scanner.Position;
+            var length = _scanner.Text.AsSpan(textStart).IndexOfAny(TextDelimiters);
+            var end = length < 0 ? textStart : textStart + length - 1;
+            raw = _scanner.Text[textStart..Math.Max(textStart, end)];
+            _scanner.Position = Math.Max(textStart, end);
+        }
+
+        if (!_scanner.TryConsume("-)"))
+        {
+            _scanner.Position = start;
+            return false;
+        }
+
+        text = ReadText(TrimLines(raw));
+        return true;
     }
 
     private DiagramText ReadShapeText(string close) => ReadShapeText([(close, FlowchartNodeShape.Rectangle)]).Text;
@@ -593,24 +648,33 @@ internal sealed class FlowchartParser
             }
         }
 
-        var lineEnd = _scanner.Text.IndexOfOrdinal('\n', start);
-        if (best < 0 || (lineEnd >= 0 && lineEnd < best))
+        if (best < 0 || !IsUnquotedText(start, best))
             throw _scanner.Error(start, $"The text of the node is not closed by '{closes[0].Close}'.");
 
-        var raw = _scanner.Text[start..best].Trim();
+        var raw = TrimLines(_scanner.Text[start..best]);
         _scanner.Position = best + bestLength;
         return (ReadText(raw), bestShape);
     }
+
+    /// <summary>
+    /// Indicates whether a text can be written without quotes. As in Mermaid, a text on several lines has no delimiter: they
+    /// tell that the text is not closed, and that the next lines are other statements.
+    /// </summary>
+    private bool IsUnquotedText(int start, int end)
+    {
+        var text = _scanner.Text.AsSpan(start, end - start);
+        return !text.Contains('\n') || text.IndexOfAny(TextDelimiters) < 0;
+    }
+
+    private static string TrimLines(string text) => string.Join('\n', text.Split('\n').Select(line => line.Trim())).Trim();
 
     /// <summary>Decodes a label: a markdown string between backticks, or a text with entity codes and HTML.</summary>
     private static DiagramText ReadText(string raw)
     {
         if (raw.Length >= 2 && raw[0] == '`' && raw[^1] == '`')
-            return MermaidText.Decode(TrimLines(raw[1..^1]), isMarkdown: true);
+            return MermaidText.Decode(string.Join('\n', raw[1..^1].Split('\n').Select(line => line.Trim())), isMarkdown: true);
 
         return MermaidText.Decode(raw);
-
-        static string TrimLines(string text) => string.Join('\n', text.Split('\n').Select(line => line.Trim()));
     }
 
     private void ApplyShapeData(Vertex vertex, Dictionary<string, object?> data, int offset)
@@ -791,11 +855,10 @@ internal sealed class FlowchartParser
         }
 
         var end = _scanner.Text.IndexOfOrdinal('|', _scanner.Position);
-        var lineEnd = _scanner.Text.IndexOfOrdinal('\n', _scanner.Position);
-        if (end < 0 || (lineEnd >= 0 && lineEnd < end))
+        if (end < 0 || !IsUnquotedText(_scanner.Position, end))
             throw _scanner.Error(start, "The text of the edge is not closed by '|'.");
 
-        var raw = _scanner.Text[_scanner.Position..end].Trim();
+        var raw = TrimLines(_scanner.Text[_scanner.Position..end]);
         _scanner.Position = end + 1;
         return ReadText(raw);
     }
@@ -1010,15 +1073,18 @@ internal sealed class FlowchartParser
         return (lineStyle, head);
     }
 
-    /// <summary>Returns the end of the identifier that starts at a position: it stops at the shapes, the edges, the classes and the separators.</summary>
-    private int SkipIdentifier(int position)
+    /// <summary>
+    /// Returns the end of the identifier that starts at a position: it stops at the shapes, the edges, the classes and the
+    /// separators. As in Mermaid, an identifier can contain a comma, except in the list of a <c>class</c> statement.
+    /// </summary>
+    private int SkipIdentifier(int position, bool stopAtComma = false)
     {
         var text = _scanner.Text;
         var i = position;
         while (i < text.Length)
         {
             var c = text[i];
-            if (char.IsWhiteSpace(c) || c is '[' or ']' or '(' or ')' or '{' or '}' or '<' or '>' or '|' or ';' or ',' or '&' or '"' or '\'' or '@' or '`')
+            if (char.IsWhiteSpace(c) || c is '[' or ']' or '(' or ')' or '{' or '}' or '<' or '>' or '|' or ';' or '&' or '"' or '@' || (stopAtComma && c == ','))
                 break;
 
             if (c == ':' && i + 2 < text.Length && text[i + 1] == ':' && text[i + 2] == ':')
@@ -1074,7 +1140,7 @@ internal sealed class FlowchartParser
         while (true)
         {
             var start = _scanner.Position;
-            var end = SkipIdentifier(start);
+            var end = SkipIdentifier(start, stopAtComma: true);
             if (end == start)
                 throw _scanner.Error("An identifier is expected.");
 
@@ -1121,8 +1187,57 @@ internal sealed class FlowchartParser
         return vertex;
     }
 
+    /// <summary>
+    /// Nests the subgraphs that the statements of another subgraph name. As in Mermaid, a subgraph is in the first one that
+    /// names it; a subgraph is not nested in itself.
+    /// </summary>
+    private void NestSubgraphs()
+    {
+        foreach (var info in _subgraphs)
+        {
+            // The parent is a second definition of a subgraph, which is ignored
+            if (info.Parent is { } parent && _subgraphsById[parent.Id] != parent)
+            {
+                info.Parent = null;
+            }
+        }
+
+        foreach (var info in _subgraphs)
+        {
+            foreach (var member in info.Members)
+            {
+                if (_subgraphsById.TryGetValue(member, out var child) && child.Parent is null && !IsInside(info, child))
+                {
+                    child.Parent = info;
+                }
+            }
+        }
+
+        foreach (var info in _subgraphs)
+        {
+            var depth = 0;
+            for (var current = info; current is not null; current = current.Parent)
+            {
+                if (++depth > _context.Options.MaxDepth)
+                    throw _scanner.Error(info.Offset, $"The subgraphs are nested deeper than {_context.Options.MaxDepth} levels.");
+            }
+        }
+
+        static bool IsInside(SubgraphInfo info, SubgraphInfo ancestor)
+        {
+            for (var current = info; current is not null; current = current.Parent)
+            {
+                if (current == ancestor)
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
     private void Build()
     {
+        NestSubgraphs();
         var subgraphs = new Dictionary<SubgraphInfo, FlowchartSubgraph>();
         foreach (var info in _subgraphs)
         {
@@ -1278,7 +1393,7 @@ internal sealed class FlowchartParser
 
         public int Offset { get; } = offset;
 
-        public SubgraphInfo? Parent { get; } = parent;
+        public SubgraphInfo? Parent { get; set; } = parent;
 
         public DiagramDirection? Direction { get; set; }
 
@@ -1287,8 +1402,6 @@ internal sealed class FlowchartParser
         public List<string> Classes { get; } = [];
 
         public List<string> Members { get; } = [];
-
-        public List<SubgraphInfo> Children { get; } = [];
     }
 
     private sealed record LinkInfo(FlowchartLineStyle LineStyle, FlowchartArrowHead StartHead, FlowchartArrowHead EndHead, int Length, string? Id, DiagramText? Label);

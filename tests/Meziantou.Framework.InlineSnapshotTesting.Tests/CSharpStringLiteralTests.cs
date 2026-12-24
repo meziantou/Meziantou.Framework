@@ -45,6 +45,8 @@ public sealed class CSharpStringLiteralTests
     [InlineData("a\u200Bb", "\"a\\u200Bb\"")]
     [InlineData("a\uFEFFb", "\"a\\uFEFFb\"")]
     [InlineData("a\uD83D\uDE00b", "\"a\uD83D\uDE00b\"")]
+    [InlineData("a\U000E0041b", "\"a\\U000E0041b\"")]
+    [InlineData("a\U0001D173b\u200B", "\"a\\U0001D173b\\u200B\"")]
     [InlineData("line1\nline2\u0001", "\"line1\\nline2\\u0001\"")]
     [InlineData("line1\fline2", "\"line1\\fline2\"")]
     [InlineData("line1\nline2\u2028", "\"line1\\nline2\\u2028\"")]

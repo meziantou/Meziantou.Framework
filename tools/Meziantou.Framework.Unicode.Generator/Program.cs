@@ -330,6 +330,51 @@ static async Task<List<UnicodeDataEntry>> LoadUnicodeDataEntries(Dictionary<int,
     return entries;
 }
 
+// The names of the characters that have one (the Name property): a line gives the name of a character, or a range and the pattern
+// of its names, where '*' is the code point in hexadecimal.
+static async Task<Dictionary<int, string>> LoadDerivedNames()
+{
+    var names = new Dictionary<int, string>();
+    foreach (var line in Ucd.ParseLines(await Ucd.DownloadAsync("ucd/extracted/DerivedName.txt")))
+    {
+        for (var codePoint = line.Start; codePoint <= line.End && !line.IsMissing; codePoint++)
+        {
+            names.Add(codePoint, line.Fields[0].Replace("*", codePoint.ToString("X4", CultureInfo.InvariantCulture), StringComparison.Ordinal));
+        }
+    }
+
+    Console.WriteLine($"  Loaded {names.Count} names");
+    return names;
+}
+
+// UnicodeData.txt gives a label, such as "<CJK Ideograph, First>", to the characters of the ranges whose names follow from the code
+// point: they get their name. The labels of the characters that have no name, such as "<control>" and "<Private Use>", stay.
+static List<UnicodeDataEntry> ApplyDerivedNames(List<UnicodeDataEntry> entries, Dictionary<int, string> names)
+{
+    var result = new List<UnicodeDataEntry>(entries.Count);
+    foreach (var entry in entries)
+    {
+        if (!names.Remove(entry.Rune.Value, out var name))
+        {
+            if (!entry.Name.StartsWith('<', StringComparison.Ordinal) || entry.Category is not (UnicodeCategory.Control or UnicodeCategory.PrivateUse))
+                throw new InvalidOperationException($"U+{entry.Rune.Value:X4} has no name in DerivedName.txt, and is not a control or private use character: {entry.Name}");
+
+            result.Add(entry);
+            continue;
+        }
+
+        if (!entry.Name.StartsWith('<', StringComparison.Ordinal) && !string.Equals(entry.Name, name, StringComparison.Ordinal))
+            throw new InvalidOperationException($"UnicodeData.txt and DerivedName.txt give two names to U+{entry.Rune.Value:X4}: {entry.Name}, {name}");
+
+        result.Add(entry with { Name = name });
+    }
+
+    if (names.Count != 0)
+        throw new InvalidOperationException($"DerivedName.txt has names for {names.Count} characters that UnicodeData.txt does not have, such as U+{names.Keys.First():X4}");
+
+    return result;
+}
+
 static async Task<List<(int Start, int End, string Name)>> LoadBlocksRanges()
 {
     Console.WriteLine($"Loading Unicode blocks...");
@@ -466,7 +511,7 @@ static async Task<Dictionary<int, EmojiProperties>> LoadEmojiProperties()
 async Task WriteUnicodeCharacterInfosFile()
 {
     var emojiProperties = await LoadEmojiProperties();
-    var unicodeDataEntries = await LoadUnicodeDataEntries(emojiProperties);
+    var unicodeDataEntries = ApplyDerivedNames(await LoadUnicodeDataEntries(emojiProperties), await LoadDerivedNames());
     var content = UnicodeCharacterInfosWriter.Generate(unicodeDataEntries, UcdUrls.UnicodeData);
     if (File.Exists(unicodeCharacterInfosFilePath))
     {

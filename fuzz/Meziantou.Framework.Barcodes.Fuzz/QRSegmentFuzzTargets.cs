@@ -39,7 +39,7 @@ public static class QRSegmentFuzzTargets
 
     private static readonly string[] SegmentsTokens = ["\0\u0000", "\0\u0001", "\0\u0002", "\0\u0003", "\0\u0004", "\0\u0005", "0123456789", "ABC $%*+-./:", "abc", "漢字", "é", "€", "26", "3"];
 
-    private static readonly string[] SegmentOptimizerTokens = ["0123456789", "ABC $%*+-./:", "abc", "漢字", "é", "€", "😀"];
+    private static readonly string[] SegmentOptimizerTokens = ["\u001D", "%", "0123456789", "ABC $%*+-./:", "abc", "漢字", "é", "€", "😀"];
 
     private static readonly string[] StructuredAppendTokens = ["0123456789", "HELLO WORLD", "hello", "漢字", "é", "😀", "\uFEFF", " "];
 
@@ -64,6 +64,12 @@ public static class QRSegmentFuzzTargets
                 yield return FuzzSeed.FromText($"segment-optimizer-{index}-{type}-{version}", [type, version, (byte)(index % 2)], texts[index]);
             }
         }
+
+        string[] gs1Texts = ["10ABC\u001D21XYZ", "10ABCDEFGH%\u001D21%%IJKLMN", "10a%b\u001D21123456789\u001D3103000123"];
+        for (var index = 0; index < gs1Texts.Length; index++)
+        {
+            yield return FuzzSeed.FromText($"segment-optimizer-gs1-{index}", [0, 1, 2], gs1Texts[index]);
+        }
     }
 
     // The segmentation of the text takes the fewest bits, which an exhaustive search over the segments finds, and no
@@ -80,7 +86,9 @@ public static class QRSegmentFuzzTargets
             QRCodeType.RMQR => 1 + (FuzzReader.ReadByte(ref data) % 32),
             _ => 1 + (FuzzReader.ReadByte(ref data) % 40),
         };
-        var allowKanji = (FuzzReader.ReadByte(ref data) & 1) is not 0;
+        var flags = FuzzReader.ReadByte(ref data);
+        var allowKanji = (flags & 1) is not 0;
+        var hasFnc1 = (flags & 2) is not 0;
         var text = FuzzText.Decode(data);
         if (text.Length is 0)
             return;
@@ -95,8 +103,8 @@ public static class QRSegmentFuzzTargets
             }
         }
 
-        var segments = QRSegmentOptimizer.ComputeSegments(text, type, version, allowKanji);
-        var optimum = GetOptimalBitCount(text, type, version, allowKanji);
+        var segments = QRSegmentOptimizer.ComputeSegments(text, type, version, allowKanji, hasFnc1);
+        var optimum = GetOptimalBitCount(text, type, version, allowKanji, hasFnc1);
         if (segments is null)
         {
             FuzzAssert.True(optimum is null, "A mode of the symbol encodes every code point, but no segmentation was found");
@@ -110,7 +118,7 @@ public static class QRSegmentFuzzTargets
         {
             FuzzAssert.Equal(end, segment.Start, "The segments follow each other");
             FuzzAssert.True(segment.Length > 0, "A segment is not empty");
-            var cost = GetSegmentBitCount(text, segment.Start, segment.Start + segment.Length, segment.Mode, type, version, allowKanji);
+            var cost = GetSegmentBitCount(text, segment.Start, segment.Start + segment.Length, segment.Mode, type, version, allowKanji, hasFnc1);
             FuzzAssert.True(cost is not null, "The mode of a segment encodes its characters");
             bitCount += cost.Value;
             end = segment.Start + segment.Length;
@@ -118,10 +126,10 @@ public static class QRSegmentFuzzTargets
 
         FuzzAssert.Equal(text.Length, end, "The segments cover the text");
         FuzzAssert.Equal(optimum.Value, bitCount, "The segmentation takes the fewest bits");
-        FuzzAssert.True(QRSegmentOptimizer.GetMinimumBitCount(text) <= bitCount, "The minimum number of bits of the text is a lower bound");
+        FuzzAssert.True(hasFnc1 || QRSegmentOptimizer.GetMinimumBitCount(text) <= bitCount, "The minimum number of bits of the text is a lower bound");
     }
 
-    private static int? GetOptimalBitCount(string text, QRCodeType type, int version, bool allowKanji)
+    private static int? GetOptimalBitCount(string text, QRCodeType type, int version, bool allowKanji, bool hasFnc1)
     {
         var starts = new List<int>();
         for (var index = 0; index < text.Length; index += char.IsSurrogatePair(text, index) ? 2 : 1)
@@ -143,7 +151,7 @@ public static class QRSegmentFuzzTargets
             {
                 for (var k = j + 1; k < starts.Count; k++)
                 {
-                    if (GetSegmentBitCount(text, starts[j], starts[k], mode, type, version, allowKanji) is not { } cost)
+                    if (GetSegmentBitCount(text, starts[j], starts[k], mode, type, version, allowKanji, hasFnc1) is not { } cost)
                         break;
 
                     if (best[k] is null || prefix + cost < best[k])
@@ -159,7 +167,7 @@ public static class QRSegmentFuzzTargets
 
     // The bits of a segment of the text with its header, without the limit of the character count indicator, or null
     // when the mode cannot encode it in the symbol
-    private static int? GetSegmentBitCount(string text, int start, int end, EncodingMode mode, QRCodeType type, int version, bool allowKanji)
+    private static int? GetSegmentBitCount(string text, int start, int end, EncodingMode mode, QRCodeType type, int version, bool allowKanji, bool hasFnc1)
     {
         var countBits = QRSymbolFormat.GetCharacterCountBits(type, version, mode);
         if (countBits < 0 || (mode is EncodingMode.Kanji && !allowKanji))
@@ -173,8 +181,13 @@ public static class QRSegmentFuzzTargets
                 dataBits = ((10 * value.Length) + 2) / 3;
                 break;
 
-            case EncodingMode.Alphanumeric when value.All(DataAnalyzer.IsAlphanumeric):
+            case EncodingMode.Alphanumeric when !hasFnc1 && value.All(DataAnalyzer.IsAlphanumeric):
                 dataBits = ((11 * value.Length) + 1) / 2;
+                break;
+
+            // After a FNC1 mode indicator, a separator is a % and a % is %%
+            case EncodingMode.Alphanumeric when hasFnc1 && value.All(c => c is '\u001D' || DataAnalyzer.IsAlphanumeric(c)):
+                dataBits = ((11 * (value.Length + value.Count(c => c is '%'))) + 1) / 2;
                 break;
 
             case EncodingMode.Byte:

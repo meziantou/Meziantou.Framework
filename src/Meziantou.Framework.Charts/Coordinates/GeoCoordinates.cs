@@ -32,6 +32,11 @@ public sealed class GeoCoordinates : Coordinates
     /// Gets or sets the region the map shows, or <see langword="null"/> to fit the shapes of the <see cref="GeoMark{T}"/>
     /// marks and the positions of the other marks. Use <see cref="Plot.Clip"/> to hide what is outside of it.
     /// </summary>
+    /// <remarks>
+    /// A region that crosses the 180th meridian (see <see cref="GeoBounds.CrossesAntimeridian()"/>), such as Fiji, is drawn in
+    /// one piece: when the <see cref="Projection"/> cuts the world inside the region, the map is centered on the region
+    /// instead, and cut on the other side of the globe. The shapes of the <see cref="GeoMark{T}"/> marks are cut there too.
+    /// </remarks>
     public GeoBounds? Extent { get; set; }
 
     /// <summary>Gets or sets the step of the graticule (the meridians and the parallels drawn under the marks), in degrees, or <see langword="null"/> for none.</summary>

@@ -199,6 +199,8 @@ namespace Meziantou.Framework.WasmEngine.Wasi
     {
         public bool AllowSymbolicLinkCreation { get => throw null; init { } }
         public override bool IsReadOnly { get => throw null; }
+        public int MaxEntryCount { get => throw null; init { } }
+        public long MaxSize { get => throw null; init { } }
         public string RootDirectory { get => throw null; }
         public WasiHostFileSystem(string rootDirectory, bool isReadOnly = false) { }
         public override void CreateDirectory(string path) { }
@@ -229,6 +231,7 @@ namespace Meziantou.Framework.WasmEngine.Wasi
         public static Meziantou.Framework.WasmEngine.Wasi.WasiHttpRequestCheck AllowAll { get => throw null; }
         public System.TimeSpan ConnectTimeout { get => throw null; init { } }
         public Meziantou.Framework.WasmEngine.Wasi.WasiHttpRequestCheck? RequestCheck { get => throw null; init { } }
+        public System.TimeSpan RequestTimeout { get => throw null; init { } }
         public static Meziantou.Framework.WasmEngine.Wasi.WasiHttpRequestCheck AllowHosts(params string[] hosts) => throw null;
     }
 
@@ -247,8 +250,11 @@ namespace Meziantou.Framework.WasmEngine.Wasi
         public static Meziantou.Framework.WasmEngine.Wasi.WasiSocketAddressCheck AllowAll { get => throw null; }
         public static Meziantou.Framework.WasmEngine.Wasi.WasiSocketAddressCheck AllowLoopback { get => throw null; }
         public bool AllowNameLookup { get => throw null; init { } }
+        public static Meziantou.Framework.WasmEngine.Wasi.WasiSocketAddressCheck AllowPublicAddresses { get => throw null; }
         public bool AllowTcp { get => throw null; init { } }
         public bool AllowUdp { get => throw null; init { } }
+        public Meziantou.Framework.WasmEngine.Wasi.WasiNameLookupCheck? NameLookupCheck { get => throw null; init { } }
+        public static Meziantou.Framework.WasmEngine.Wasi.WasiNameLookupCheck AllowNames(params string[] names) => throw null;
     }
 
     public abstract class WasiHttpClient
@@ -282,6 +288,7 @@ namespace Meziantou.Framework.WasmEngine.Wasi
         public override System.IO.Stream OpenFile(string path, System.IO.FileMode mode, System.IO.FileAccess access) => throw null;
         public byte[] ReadAllBytes(string path) => throw null;
         public override string ReadSymbolicLink(string path) => throw null;
+        public override void Replace(string sourcePath, string destinationPath) { }
         public override void SetTimes(string path, System.DateTimeOffset? lastAccessTime, System.DateTimeOffset? lastWriteTime) { }
     }
 
@@ -311,6 +318,8 @@ namespace Meziantou.Framework.WasmEngine.Wasi
         public void Dispose() { }
     }
 
+    public delegate bool WasiNameLookupCheck(string name);
+
     public abstract class WasiNetwork
     {
         public abstract Meziantou.Framework.WasmEngine.Wasi.WasiTcpSocket CreateTcpSocket(System.Net.Sockets.AddressFamily addressFamily);
@@ -323,7 +332,14 @@ namespace Meziantou.Framework.WasmEngine.Wasi
         public System.Collections.Generic.IList<string> Arguments { get => throw null; init { } }
         public System.Collections.Generic.IDictionary<string, string> EnvironmentVariables { get => throw null; init { } }
         public Meziantou.Framework.WasmEngine.Wasi.WasiHttpClient? HttpClient { get => throw null; init { } }
+        public int MaxConcurrentHttpRequests { get => throw null; init { } }
+        public int MaxConcurrentNameLookups { get => throw null; init { } }
+        public int MaxHttpFieldsSize { get => throw null; init { } }
         public long MaxHttpResponseBodySize { get => throw null; init { } }
+        public int MaxOpenFiles { get => throw null; init { } }
+        public int MaxOpenSockets { get => throw null; init { } }
+        public long MaxOutputSize { get => throw null; init { } }
+        public int MaxTransferSize { get => throw null; init { } }
         public Meziantou.Framework.WasmEngine.Wasi.WasiNetwork? Network { get => throw null; init { } }
         public System.Collections.Generic.IList<Meziantou.Framework.WasmEngine.Wasi.WasiPreopenedDirectory> PreopenedDirectories { get => throw null; init { } }
         public Meziantou.Framework.WasmEngine.Wasi.WasiRandomSource? RandomSource { get => throw null; init { } }
@@ -351,6 +367,8 @@ namespace Meziantou.Framework.WasmEngine.Wasi
         UdpBind = 2,
         UdpConnect = 3,
         UdpOutgoingDatagram = 4,
+        TcpAccept = 5,
+        UdpIncomingDatagram = 6,
     }
 
     public abstract class WasiTcpSocket : System.IDisposable

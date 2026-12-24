@@ -15,12 +15,18 @@ internal static partial class UnicodeCharacterInfos
 {
     private const int MaxCodePoint = 0x10FFFF;
 
+    // A power of two
+    private const int DerivedNameCacheSize = 256;
+
     // The decoded names, by bucket: a program that reads a few names does not allocate a slot for every one.
     private static readonly NameBucket?[] NameCache = new NameBucket?[(NamedCharacterCount + NameBucketSize - 1) / NameBucketSize];
 
-    // The names of the ranges of NameRanges: one slot for a range whose characters share their name, one per code point
-    // for a range whose names end with the code point.
-    private static readonly string?[]?[] RangeNameCache = new string?[]?[NameRangeCount];
+    // The texts of the ranges of NameRanges: the name that the characters of a range share, or the prefix of their names.
+    private static readonly string?[] RangeTextCache = new string?[NameRangeCount];
+
+    // The last names read that end with the code point or with the jamo of a syllable, at the index of the low bits of the code
+    // point. More than 100,000 characters have such a name: the cache has a fixed size, so that it does not keep them all alive.
+    private static readonly DerivedName?[] DerivedNameCache = new DerivedName?[DerivedNameCacheSize];
     private static string?[]? s_decompositions;
     private static string?[]? s_strings;
     private static int s_count = -1;
@@ -109,7 +115,7 @@ internal static partial class UnicodeCharacterInfos
         var ranges = NameRanges;
         var range = FindFloorRecord(ranges, NameRangeRecordSize, codePoint);
         if (range >= 0 && codePoint <= ReadUInt24(ranges, range + 3))
-            return GetRangeName(range, codePoint, addToCache: true);
+            return GetRangeName(range, codePoint);
 
         var bucket = FindFloorRecord(NameBuckets, NameBucketRecordSize, codePoint);
         if (bucket >= 0)
@@ -125,55 +131,33 @@ internal static partial class UnicodeCharacterInfos
     /// <summary>Gets the name of a code point of a record of <c>NameRanges</c>.</summary>
     /// <param name="rangeOffset">The offset of the record.</param>
     /// <param name="codePoint">The code point, in the range.</param>
-    /// <param name="addToCache">
-    /// Whether to cache a name that ends with the code point. A name that the whole range shares is always cached: it is a
-    /// single string.
-    /// </param>
-    private static string GetRangeName(int rangeOffset, int codePoint, bool addToCache)
+    private static string GetRangeName(int rangeOffset, int codePoint)
     {
-        var ranges = NameRanges;
-        var start = ReadUInt24(ranges, rangeOffset);
-        var text = ReadUInt16(ranges, rangeOffset + 6);
-        var derived = (text & DerivedNameFlag) != 0;
-        var rangeIndex = rangeOffset / NameRangeRecordSize;
-        var names = RangeNameCache[rangeIndex];
-        if (names is null)
+        var record = ReadUInt16(NameRanges, rangeOffset + 6);
+        ref var cachedText = ref RangeTextCache[rangeOffset / NameRangeRecordSize];
+        var text = cachedText;
+        if (text is null)
         {
-            if (derived && !addToCache)
-                return CreateRangeName(text, codePoint);
-
-            names = CreateCache(ref RangeNameCache[rangeIndex], derived ? ReadUInt24(ranges, rangeOffset + 3) - start + 1 : 1);
+            // Two threads may decode the text at once; the last one is kept.
+            var offset = record & NameRangeTextOffsetMask;
+            text = Encoding.ASCII.GetString(NameRangeText.Slice(offset + 1, NameRangeText[offset]));
+            cachedText = text;
         }
 
-        var index = derived ? codePoint - start : 0;
-        var name = names[index];
-        if (name is not null)
-            return name;
+        var flags = record & ~NameRangeTextOffsetMask;
+        if (flags == 0)
+            return text;
 
-        name = CreateRangeName(text, codePoint);
-        if (!derived || addToCache)
+        ref var cached = ref DerivedNameCache[codePoint & (DerivedNameCacheSize - 1)];
+        var derived = cached;
+        if (derived is null || derived.CodePoint != codePoint)
         {
-            names[index] = name;
+            // Two threads may create the name at once; the last one is kept.
+            derived = new DerivedName(codePoint, UnicodeDataFormat.GetRangeName(text, flags, codePoint));
+            cached = derived;
         }
 
-        return name;
-    }
-
-    private static string CreateRangeName(int text, int codePoint)
-    {
-        var rangeText = NameRangeText;
-        var offset = text & ~DerivedNameFlag;
-        var prefix = rangeText.Slice(offset + 1, rangeText[offset]);
-        if ((text & DerivedNameFlag) == 0)
-            return Encoding.ASCII.GetString(prefix);
-
-        // The rule NR2 of UAX #44: the prefix, a hyphen, then the code point in hexadecimal, such as "CJK COMPATIBILITY IDEOGRAPH-F900".
-        Span<char> buffer = stackalloc char[MaxSerializedStringLength];
-        var length = Encoding.ASCII.GetChars(prefix, buffer);
-        buffer[length] = '-';
-        length++;
-        codePoint.TryFormat(buffer[length..], out var written, "X4", CultureInfo.InvariantCulture);
-        return new string(buffer[..(length + written)]);
+        return derived.Name;
     }
 
     /// <summary>Gets the name of <paramref name="codePoint"/> from its bucket, decoding it by replaying the front-coding of the bucket the first time.</summary>
@@ -454,7 +438,7 @@ internal static partial class UnicodeCharacterInfos
         }
 
         [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-        private string GetNextName(int codePoint)
+        private string? GetNextName(int codePoint)
         {
             if (codePoint == _nextNamedCodePoint)
             {
@@ -475,8 +459,9 @@ internal static partial class UnicodeCharacterInfos
                 _rangeOffset += NameRangeRecordSize;
             }
 
+            // The property creates the names that follow from the code point when it is read: they are most of the names.
             if (_rangeOffset < ranges.Length && ReadUInt24(ranges, _rangeOffset) <= codePoint)
-                return GetRangeName(_rangeOffset, codePoint, addToCache: false);
+                return (ReadUInt16(ranges, _rangeOffset + 6) & ~NameRangeTextOffsetMask) == 0 ? GetRangeName(_rangeOffset, codePoint) : null;
 
             return string.Empty;
         }
@@ -484,4 +469,7 @@ internal static partial class UnicodeCharacterInfos
 
     /// <summary>The code points of the names of a bucket, in increasing order, and the names decoded so far.</summary>
     private sealed record NameBucket(int[] CodePoints, string?[] Names);
+
+    /// <summary>A name that follows from the code point. It is immutable: a thread reads the name of the code point it compares.</summary>
+    private sealed record DerivedName(int CodePoint, string Name);
 }

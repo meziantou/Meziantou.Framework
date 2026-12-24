@@ -50,8 +50,7 @@ internal sealed class SegmentedBitStorage
     }
 
     /// <summary>
-    /// Sets the bits at the double-hashing positions <c>Reduce(Hash1 + i * Hash2, BitCount)</c> for <c>i</c> in
-    /// <c>[0, hashCount)</c>.
+    /// Sets the bits at the first <paramref name="hashCount"/> positions of a value (see <see cref="BloomFilterHash"/>).
     /// </summary>
     // The atomic operation is a barrier, so the JIT reloads every field after it and the CPU cannot load them ahead
     // of it. Reading the fields once, and taking the words of a single-segment storage (every filter below 8 GiB)
@@ -61,25 +60,25 @@ internal sealed class SegmentedBitStorage
     {
         var bitCount = (ulong)BitCount;
         var step = hash.Hash2;
-        var combined = hash.Hash1;
+        var position = hash.Hash1;
         var segments = _segments;
         if (segments.Length == 1)
         {
             ref var words = ref unsafe(MemoryMarshal.GetArrayDataReference(segments[0]));
             for (var i = 0; i < hashCount; i++)
             {
-                var bitIndex = BloomFilterHash.Reduce(combined, bitCount);
+                var bitIndex = BloomFilterHash.Reduce(position, bitCount);
                 ValidateBitIndex(bitIndex);
                 Interlocked.Or(ref unsafe(Unsafe.Add(ref words, (nint)(bitIndex >> 6))), 1UL << (int)bitIndex);
-                combined += step;
+                BloomFilterHash.MoveToNextPosition(ref position, ref step);
             }
         }
         else
         {
             for (var i = 0; i < hashCount; i++)
             {
-                Set(BloomFilterHash.Reduce(combined, bitCount));
-                combined += step;
+                Set(BloomFilterHash.Reduce(position, bitCount));
+                BloomFilterHash.MoveToNextPosition(ref position, ref step);
             }
         }
     }
@@ -92,29 +91,29 @@ internal sealed class SegmentedBitStorage
     {
         var bitCount = (ulong)BitCount;
         var step = hash.Hash2;
-        var combined = hash.Hash1;
+        var position = hash.Hash1;
         var segments = _segments;
         if (segments.Length == 1)
         {
             ref var words = ref unsafe(MemoryMarshal.GetArrayDataReference(segments[0]));
             for (var i = 0; i < hashCount; i++)
             {
-                var bitIndex = BloomFilterHash.Reduce(combined, bitCount);
+                var bitIndex = BloomFilterHash.Reduce(position, bitCount);
                 ValidateBitIndex(bitIndex);
                 if ((Volatile.Read(ref unsafe(Unsafe.Add(ref words, (nint)(bitIndex >> 6)))) & (1UL << (int)bitIndex)) == 0)
                     return false;
 
-                combined += step;
+                BloomFilterHash.MoveToNextPosition(ref position, ref step);
             }
         }
         else
         {
             for (var i = 0; i < hashCount; i++)
             {
-                if (!IsSet(BloomFilterHash.Reduce(combined, bitCount)))
+                if (!IsSet(BloomFilterHash.Reduce(position, bitCount)))
                     return false;
 
-                combined += step;
+                BloomFilterHash.MoveToNextPosition(ref position, ref step);
             }
         }
 

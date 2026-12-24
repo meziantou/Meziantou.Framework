@@ -18,7 +18,7 @@ internal static class SceneRenderer
         {
             if (state.scene.Background is { } background)
             {
-                canvas.FillRectangle(ToBrush(background), new RectangleD(0, 0, state.scene.Width, state.scene.Height));
+                canvas.FillRectangle(ToBrush(background), ToRectangle(0, 0, state.scene.Width, state.scene.Height));
             }
 
             DrawChildren(canvas, state.scene.Root, state.context);
@@ -32,38 +32,120 @@ internal static class SceneRenderer
 
     internal static Brush ToBrush(SceneColor color) => new SolidBrush(new Rgba32(color.R, color.G, color.B, color.A));
 
+    /// <summary>The largest magnitude of a coordinate or of a length of the canvas: the ones beyond it are brought back to it.</summary>
+    internal const double MaxCoordinate = 16777216;
+
+    internal static double Coordinate(double value) => Math.Clamp(value, -MaxCoordinate, MaxCoordinate);
+
+    private static PointD ToPoint(double x, double y) => new(Coordinate(x), Coordinate(y));
+
+    // A rectangle within the limits of the canvas, from one whose size is not negative
+    private static RectangleD ToRectangle(double x, double y, double width, double height)
+    {
+        var (right, bottom) = (x + width, y + height);
+        if (Math.Abs(x) <= MaxCoordinate && Math.Abs(y) <= MaxCoordinate && Math.Abs(right) <= MaxCoordinate && Math.Abs(bottom) <= MaxCoordinate)
+            return new RectangleD(x, y, width, height);
+
+        var (left, top) = (Coordinate(x), Coordinate(y));
+        return new RectangleD(left, top, Coordinate(right) - left, Coordinate(bottom) - top);
+    }
+
+    /// <summary>
+    /// Converts a path, or returns <see langword="null"/> for a path that draws nothing: without segments, or with a
+    /// coordinate that is not finite. As in SVG, a move without a segment after it draws nothing, not even its caps; a
+    /// path that does not start with a move starts at the origin.
+    /// </summary>
     internal static VectorPath? ToVectorPath(PathData data)
     {
-        if (data.IsEmpty)
-            return null;
+        VectorPathBuilder? builder = null;
 
-        var builder = new VectorPathBuilder();
+        // The current point, the start of its contour, and whether that contour is not in the builder yet
+        var (x, y) = (0.0, 0.0);
+        var (startX, startY) = (0.0, 0.0);
+        var isMoved = true;
         foreach (var command in data.Commands)
         {
-            switch (command.Kind)
+            if (!double.IsFinite(command.X) || !double.IsFinite(command.Y) || !double.IsFinite(command.X1) || !double.IsFinite(command.Y1) || !double.IsFinite(command.X2) || !double.IsFinite(command.Y2))
+                return null;
+
+            if (command.Kind is PathCommandKind.MoveTo)
             {
-                case PathCommandKind.MoveTo:
-                    builder.MoveTo(command.X, command.Y);
-                    break;
-                case PathCommandKind.LineTo:
-                    builder.LineTo(command.X, command.Y);
-                    break;
-                case PathCommandKind.CubicTo:
-                    builder.CubicBezierTo(command.X1, command.Y1, command.X2, command.Y2, command.X, command.Y);
-                    break;
-                case PathCommandKind.QuadraticTo:
-                    builder.QuadraticBezierTo(command.X1, command.Y1, command.X, command.Y);
-                    break;
-                case PathCommandKind.ArcTo:
-                    builder.ArcTo(command.X1, command.Y1, command.X2, command.LargeArc, command.Sweep, command.X, command.Y);
-                    break;
-                case PathCommandKind.Close:
-                    builder.Close();
-                    break;
+                (x, y) = (startX, startY) = (Coordinate(command.X), Coordinate(command.Y));
+                isMoved = true;
+                continue;
             }
+
+            builder ??= new VectorPathBuilder();
+            if (isMoved)
+            {
+                builder.MoveTo(x, y);
+                isMoved = false;
+            }
+
+            if (command.Kind is PathCommandKind.Close)
+            {
+                builder.Close();
+                (x, y) = (startX, startY);
+                continue;
+            }
+
+            if (command.Kind is PathCommandKind.ArcTo)
+            {
+                AddArc(builder, x, y, command);
+            }
+            else
+            {
+                AddSegment(builder, command);
+            }
+
+            (x, y) = (Coordinate(command.X), Coordinate(command.Y));
         }
 
-        return builder.Build();
+        return builder?.Build();
+    }
+
+    private static void AddSegment(VectorPathBuilder builder, PathCommand command)
+    {
+        switch (command.Kind)
+        {
+            case PathCommandKind.LineTo:
+                builder.LineTo(Coordinate(command.X), Coordinate(command.Y));
+                break;
+            case PathCommandKind.CubicTo:
+                builder.CubicBezierTo(Coordinate(command.X1), Coordinate(command.Y1), Coordinate(command.X2), Coordinate(command.Y2), Coordinate(command.X), Coordinate(command.Y));
+                break;
+            case PathCommandKind.QuadraticTo:
+                builder.QuadraticBezierTo(Coordinate(command.X1), Coordinate(command.Y1), Coordinate(command.X), Coordinate(command.Y));
+                break;
+        }
+    }
+
+    // The sign of the radii is ignored (SVG 2, 9.5.1). The canvas rejects an arc whose ellipse can be beyond its limits,
+    // which the radii too small for the ends enlarge: the curves of that arc are drawn instead.
+    private static void AddArc(VectorPathBuilder builder, double startX, double startY, PathCommand command)
+    {
+        var (radiusX, radiusY) = (Math.Abs(command.X1), Math.Abs(command.Y1));
+        var (x, y) = (Coordinate(command.X), Coordinate(command.Y));
+        var (smallest, largest) = (Math.Min(radiusX, radiusY), Math.Max(radiusX, radiusY));
+        if (smallest == 0)
+        {
+            builder.LineTo(x, y);
+            return;
+        }
+
+        var chord = Math.Abs(x - startX) + Math.Abs(y - startY);
+        var reach = 2 * largest * Math.Max(1, chord / smallest);
+        var farthest = Math.Max(Math.Max(Math.Abs(x), Math.Abs(y)), Math.Max(Math.Abs(startX), Math.Abs(startY)));
+        if (reach + farthest <= MaxCoordinate)
+        {
+            builder.ArcTo(radiusX, radiusY, command.X2, command.LargeArc, command.Sweep, x, y);
+            return;
+        }
+
+        foreach (var curve in new PathBuilder().MoveTo(startX, startY).ArcTo(radiusX, radiusY, command.X2, command.LargeArc, command.Sweep, x, y).Build().ToCubicCurves().Commands)
+        {
+            AddSegment(builder, curve);
+        }
     }
 
     private static Dictionary<ScenePaint, Brush> CreateBrushCache() => new(ReferenceEqualityComparer.Instance);
@@ -173,10 +255,7 @@ internal static class SceneRenderer
     {
         if (element.Transform is { } transform)
         {
-            if (!IsFinite(transform))
-                return;
-
-            canvas.Transform(ToTransform(transform), (element, context), static (canvas, state) => DrawSilhouetteContent(canvas, state.element, state.context));
+            Transform(canvas, transform, context, (element, context), static (canvas, state) => DrawSilhouetteContent(canvas, state.element, state.context));
             return;
         }
 
@@ -207,11 +286,14 @@ internal static class SceneRenderer
 
                 break;
 
+            case SceneShape shape when !IsFinite(shape):
+                break;
+
             case SceneRectangle rectangle when rectangle.Width > 0 && rectangle.Height > 0:
-                var bounds = new RectangleD(rectangle.X, rectangle.Y, rectangle.Width, rectangle.Height);
+                var bounds = ToRectangle(rectangle.X, rectangle.Y, rectangle.Width, rectangle.Height);
                 if (rectangle.CornerRadius > 0)
                 {
-                    canvas.FillRoundedRectangle(Opaque, bounds, rectangle.CornerRadius);
+                    canvas.FillRoundedRectangle(Opaque, bounds, GetCornerRadius(rectangle));
                 }
                 else
                 {
@@ -221,7 +303,7 @@ internal static class SceneRenderer
                 break;
 
             case SceneCircle circle when circle.Radius > 0:
-                canvas.FillCircle(Opaque, new PointD(circle.CenterX, circle.CenterY), circle.Radius);
+                canvas.FillCircle(Opaque, ToPoint(circle.CenterX, circle.CenterY), Math.Min(circle.Radius, MaxCoordinate));
                 break;
 
             case ScenePath path when ToVectorPath(path.Data) is { } vector:
@@ -261,15 +343,39 @@ internal static class SceneRenderer
     {
         if (element.Transform is { } transform)
         {
-            if (!IsFinite(transform))
-                return;
-
-            canvas.Transform(ToTransform(transform), (element, context), static (canvas, state) => DrawContent(canvas, state.element, state.context));
+            Transform(canvas, transform, context, (element, context), static (canvas, state) => DrawContent(canvas, state.element, state.context));
             return;
         }
 
         DrawContent(canvas, element, context);
     }
+
+    // Draws in the coordinates of a transform. Nothing is drawn in coordinates the canvas cannot place.
+    private static void Transform<TState>(DrawingCanvas canvas, SceneTransform transform, DrawContext context, TState state, DrawingAction<TState> action)
+    {
+        var outer = context.Coordinates;
+        if (!context.EnterTransform(transform))
+            return;
+
+        try
+        {
+            canvas.Transform(ToTransform(transform), state, action);
+        }
+        finally
+        {
+            context.Coordinates = outer;
+        }
+    }
+
+    private static bool IsFinite(SceneShape shape) => shape switch
+    {
+        SceneRectangle rectangle => double.IsFinite(rectangle.X) && double.IsFinite(rectangle.Y) && double.IsFinite(rectangle.Width) && double.IsFinite(rectangle.Height),
+        SceneCircle circle => double.IsFinite(circle.CenterX) && double.IsFinite(circle.CenterY) && double.IsFinite(circle.Radius),
+        SceneLine line => double.IsFinite(line.X1) && double.IsFinite(line.Y1) && double.IsFinite(line.X2) && double.IsFinite(line.Y2),
+        _ => true,
+    };
+
+    private static double GetCornerRadius(SceneRectangle rectangle) => Math.Min(MaxCoordinate, Math.Min(rectangle.CornerRadius, Math.Min(rectangle.Width, rectangle.Height) / 2));
 
     private static bool IsFinite(SceneTransform transform) => double.IsFinite(transform.A) && double.IsFinite(transform.B) && double.IsFinite(transform.C) && double.IsFinite(transform.D) && double.IsFinite(transform.E) && double.IsFinite(transform.F);
 
@@ -290,7 +396,7 @@ internal static class SceneRenderer
                     if (GetBounds(element, context, applyClips: false) is not { } region)
                         break;
 
-                    canvas.Clip(region.Inflate(1), (element, context, colorMatrix, action), static (canvas, state) => canvas.Filter(new ColorMatrix([.. state.colorMatrix.Values]), (state.element, state.context), state.action));
+                    canvas.Clip(ToRectangle(region.X - 1, region.Y - 1, region.Width + 2, region.Height + 2), (element, context, colorMatrix, action), static (canvas, state) => canvas.Filter(new ColorMatrix([.. state.colorMatrix.Values]), (state.element, state.context), state.action));
                     break;
                 }
 
@@ -299,7 +405,7 @@ internal static class SceneRenderer
 
             case SceneDropShadowFilter shadow:
                 var deviation = shadow.StandardDeviation > 0 && double.IsFinite(shadow.StandardDeviation) ? Math.Min(shadow.StandardDeviation, MaxBlur) : 0;
-                var offset = new PointD(double.IsFinite(shadow.OffsetX) ? shadow.OffsetX : 0, double.IsFinite(shadow.OffsetY) ? shadow.OffsetY : 0);
+                var offset = ToPoint(double.IsFinite(shadow.OffsetX) ? shadow.OffsetX : 0, double.IsFinite(shadow.OffsetY) ? shadow.OffsetY : 0);
                 canvas.Shadow(Rgba64.FromRgba32(new Rgba32(shadow.Color.R, shadow.Color.G, shadow.Color.B, shadow.Color.A)), offset, deviation, (element, context), action);
                 break;
 
@@ -364,7 +470,10 @@ internal static class SceneRenderer
             return area is { } value ? new SceneBounds(value.X, value.Y, value.Width, value.Height) : null;
         }, applyClips);
 
-        return bounds is { } value ? new RectangleD(value.X, value.Y, value.Width, value.Height) : null;
+        // A shape of a negative size, or that is not finite, draws nothing
+        return bounds is { Width: >= 0, Height: >= 0 } value && double.IsFinite(value.X) && double.IsFinite(value.Y) && double.IsFinite(value.Width) && double.IsFinite(value.Height)
+            ? new RectangleD(value.X, value.Y, value.Width, value.Height)
+            : null;
     }
 
     // The largest standard deviation of the blurs of the canvas
@@ -404,7 +513,7 @@ internal static class SceneRenderer
                 break;
 
             case SceneImage image:
-                DrawImage(canvas, image);
+                DrawImage(canvas, image, context.Options);
                 break;
 
             // A use draws its content again; a use in its own content draws nothing
@@ -429,9 +538,13 @@ internal static class SceneRenderer
         Markers,
     }
 
-    // The fill, the stroke and the markers of a shape, in its paint order
+    // The fill, the stroke and the markers of a shape, in its paint order. A shape without a position (an empty value of a
+    // chart) is not drawn.
     private static void DrawShape(DrawingCanvas canvas, SceneShape shape, DrawContext context)
     {
+        if (!IsFinite(shape))
+            return;
+
         var (first, second, third) = shape.PaintOrder switch
         {
             ScenePaintOrder.FillMarkersStroke => (ShapePart.Fill, ShapePart.Markers, ShapePart.Stroke),
@@ -458,27 +571,21 @@ internal static class SceneRenderer
         if ((part is ShapePart.Fill ? shape.Fill : shape.Stroke) is null)
             return;
 
+        // A width of 0 is a hairline for the canvas, and no stroke in SVG
+        if (part is ShapePart.Stroke && !SceneValues.HasStrokeWidth(shape.StrokeWidth))
+            return;
+
         switch (shape)
         {
-            case SceneRectangle rectangle:
+            // As in SVG, a rectangle without width or height draws nothing, not even its stroke
+            case SceneRectangle rectangle when rectangle.Width > 0 && rectangle.Height > 0:
                 {
-                    var bounds = new RectangleD(rectangle.X, rectangle.Y, rectangle.Width, rectangle.Height);
-                    if (rectangle.Width <= 0 || rectangle.Height <= 0)
-                    {
-                        // A rectangle without area is stroked as a line when it has a length
-                        if (part is ShapePart.Stroke && (rectangle.Width > 0 || rectangle.Height > 0))
-                        {
-                            canvas.StrokeLine(CreatePen(rectangle, context), new PointD(rectangle.X, rectangle.Y), new PointD(rectangle.X + rectangle.Width, rectangle.Y + rectangle.Height));
-                        }
-
-                        break;
-                    }
-
+                    var bounds = ToRectangle(rectangle.X, rectangle.Y, rectangle.Width, rectangle.Height);
                     if (part is ShapePart.Fill)
                     {
                         if (rectangle.CornerRadius > 0)
                         {
-                            canvas.FillRoundedRectangle(context.GetBrush(rectangle.Fill!), bounds, rectangle.CornerRadius);
+                            canvas.FillRoundedRectangle(context.GetBrush(rectangle.Fill!), bounds, GetCornerRadius(rectangle));
                         }
                         else
                         {
@@ -487,7 +594,7 @@ internal static class SceneRenderer
                     }
                     else if (rectangle.CornerRadius > 0)
                     {
-                        canvas.StrokeRoundedRectangle(CreatePen(rectangle, context), bounds, rectangle.CornerRadius);
+                        canvas.StrokeRoundedRectangle(CreatePen(rectangle, context), bounds, GetCornerRadius(rectangle));
                     }
                     else
                     {
@@ -499,14 +606,15 @@ internal static class SceneRenderer
 
             case SceneCircle circle when circle.Radius > 0:
                 {
-                    var center = new PointD(circle.CenterX, circle.CenterY);
+                    var center = ToPoint(circle.CenterX, circle.CenterY);
+                    var radius = Math.Min(circle.Radius, MaxCoordinate);
                     if (part is ShapePart.Fill)
                     {
-                        canvas.FillCircle(context.GetBrush(circle.Fill!), center, circle.Radius);
+                        canvas.FillCircle(context.GetBrush(circle.Fill!), center, radius);
                     }
                     else
                     {
-                        canvas.StrokeCircle(CreatePen(circle, context), center, circle.Radius);
+                        canvas.StrokeCircle(CreatePen(circle, context), center, radius);
                     }
 
                     break;
@@ -514,7 +622,7 @@ internal static class SceneRenderer
 
             // A line is not filled
             case SceneLine line when part is ShapePart.Stroke:
-                canvas.StrokeLine(CreatePen(line, context), new PointD(line.X1, line.Y1), new PointD(line.X2, line.Y2));
+                canvas.StrokeLine(CreatePen(line, context), ToPoint(line.X1, line.Y1), ToPoint(line.X2, line.Y2));
                 break;
 
             case ScenePath path when ToVectorPath(path.Data) is { } vector:
@@ -532,24 +640,25 @@ internal static class SceneRenderer
     }
 
     // The content of each marker is drawn on its vertex, as a group with its own transform and effects. Its context paints
-    // are the fill and the stroke of the shape. A marker drawn on a shape of its own content is not drawn again.
+    // are the fill and the stroke of the shape, whose gradients and patterns stay in the coordinates of the shape (SVG 2,
+    // 13.2). A marker drawn on a shape of its own content is not drawn again.
     private static void DrawMarkers(DrawingCanvas canvas, SceneShape shape, DrawContext context)
     {
         foreach (var (marker, vertex, isStart) in GetMarkers(shape))
         {
             var transform = marker.GetTransform(vertex, shape.StrokeWidth, isStart);
-            if (!IsFinite(transform) || (transform.A * transform.D) - (transform.B * transform.C) == 0 || !context.EnterMarker(marker))
+            if ((transform.A * transform.D) - (transform.B * transform.C) == 0 || !context.EnterMarker(marker))
                 continue;
 
-            var (outerFill, outerStroke) = (context.ContextFill, context.ContextStroke);
-            (context.ContextFill, context.ContextStroke) = (context.Resolve(shape.Fill), context.Resolve(shape.Stroke));
+            var outer = context.Coordinates;
+            context.Coordinates = outer with { ContextFill = outer.GetContextPaint(shape.Fill), ContextStroke = outer.GetContextPaint(shape.Stroke) };
             try
             {
-                canvas.Transform(ToTransform(transform), (marker, context), static (canvas, state) => DrawElement(canvas, state.marker.Content, state.context));
+                Transform(canvas, transform, context, (marker, context), static (canvas, state) => DrawElement(canvas, state.marker.Content, state.context));
             }
             finally
             {
-                (context.ContextFill, context.ContextStroke) = (outerFill, outerStroke);
+                context.Coordinates = outer;
                 context.ExitMarker(marker);
             }
         }
@@ -602,7 +711,11 @@ internal static class SceneRenderer
     {
         if (group.Clip is { } clip)
         {
-            canvas.Clip(new RectangleD(clip.X, clip.Y, clip.Width, clip.Height), (group, context), static (canvas, state) => DrawClipPath(canvas, state.group, state.context));
+            // A clip without area leaves nothing visible
+            if (!SceneValues.HasArea(clip))
+                return;
+
+            canvas.Clip(ToRectangle(clip.X, clip.Y, clip.Width, clip.Height), (group, context), static (canvas, state) => DrawClipPath(canvas, state.group, state.context));
             return;
         }
 
@@ -629,28 +742,35 @@ internal static class SceneRenderer
         DrawFiltered(canvas, group, context, static (canvas, state) => DrawTransformed(canvas, (SceneGroup)state.element, state.context));
     }
 
-    private static void DrawImage(DrawingCanvas canvas, SceneImage image)
+    // The inks of the CMYK images (JPEG, TIFF) are converted to colors, as a viewer does
+    private static readonly ImageDecodeOptions DecodeOptions = new() { CmykConversion = CmykConversionOptions.Default };
+
+    private static void DrawImage(DrawingCanvas canvas, SceneImage image, SceneImageOptions options)
     {
         if (!(image.Width > 0) || !(image.Height > 0) || !double.IsFinite(image.X) || !double.IsFinite(image.Y) || !double.IsFinite(image.Width) || !double.IsFinite(image.Height))
             return;
 
         // Each draw decodes its own image: drawing takes an exclusive lease on the pixels of its source, so an image
         // shared by concurrent renders would fail. The canvas reads the pixels during the call.
-        Image decoded;
+        Image? decoded = null;
         try
         {
-            decoded = Image.Load(image.Data.Span);
+            // As a viewer (image-orientation: from-image), the orientation of a photo turns it before it is placed
+            decoded = Image.Load(image.Data.Span, DecodeOptions);
+            decoded.AutoOrient();
         }
-        catch (ImageException)
+        catch (ImageException exception)
         {
             // An image that cannot be decoded is not drawn
+            decoded?.Dispose();
+            options.ImageDecodingFailed?.Invoke(image, exception);
             return;
         }
 
         using (decoded)
         {
             var frame = decoded.Frames[0];
-            var viewport = new RectangleD(image.X, image.Y, image.Width, image.Height);
+            var viewport = ToRectangle(image.X, image.Y, image.Width, image.Height);
             if (image.Alignment is SceneAspectRatio.None)
             {
                 canvas.DrawImage(frame, viewport);
@@ -662,7 +782,7 @@ internal static class SceneRenderer
             if (viewBox.GetTransform() is not { } transform)
                 return;
 
-            var destination = new RectangleD(transform.E, transform.F, frame.Width * transform.A, frame.Height * transform.D);
+            var destination = ToRectangle(transform.E, transform.F, frame.Width * transform.A, frame.Height * transform.D);
             if (image.Slice)
             {
                 canvas.Clip(viewport, (frame, destination), static (canvas, state) => canvas.DrawImage(state.frame, state.destination));
@@ -678,7 +798,7 @@ internal static class SceneRenderer
     {
         if (group.Transform is { } transform)
         {
-            canvas.Transform(new AffineTransform(transform.A, transform.B, transform.C, transform.D, transform.E, transform.F), (group, context), static (canvas, state) => DrawViewBox(canvas, state.group, state.context));
+            Transform(canvas, transform, context, (group, context), static (canvas, state) => DrawViewBox(canvas, state.group, state.context));
             return;
         }
 
@@ -698,11 +818,38 @@ internal static class SceneRenderer
             return;
 
         var viewport = viewBox.Viewport;
-        canvas.Clip(new RectangleD(viewport.X, viewport.Y, viewport.Width, viewport.Height), (group, context, transform), static (canvas, state) =>
-            canvas.Transform(ToTransform(state.transform), (state.group, state.context), static (canvas, state) => DrawChildren(canvas, state.group, state.context)));
+        canvas.Clip(ToRectangle(viewport.X, viewport.Y, viewport.Width, viewport.Height), (group, context, transform), static (canvas, state) =>
+            Transform(canvas, state.transform, state.context, (state.group, state.context), static (canvas, state) => DrawChildren(canvas, state.group, state.context)));
     }
 
     private static void DrawText(DrawingCanvas canvas, SceneText text, DrawContext context)
+    {
+        if (text.Path is null && text.Rotation != 0 && double.IsFinite(text.Rotation))
+        {
+            if (!(Math.Abs(text.X) <= MaxCoordinate) || !(Math.Abs(text.Y) <= MaxCoordinate))
+                return;
+
+            // The paints of the text are created in its coordinates: a context paint is not turned with it
+            var outer = context.Coordinates;
+            if (!context.EnterTransform(SceneTransform.Rotate(text.Rotation, text.X, text.Y)))
+                return;
+
+            try
+            {
+                canvas.Transform(AffineTransform.CreateRotation(text.Rotation, new PointD(text.X, text.Y)), (text, context), static (canvas, state) => DrawUnrotatedText(canvas, state.text, state.context));
+            }
+            finally
+            {
+                context.Coordinates = outer;
+            }
+
+            return;
+        }
+
+        DrawUnrotatedText(canvas, text, context);
+    }
+
+    private static void DrawUnrotatedText(DrawingCanvas canvas, SceneText text, DrawContext context)
     {
         if (CreateTextPlan(text, context) is not { } plan)
             return;
@@ -710,16 +857,11 @@ internal static class SceneRenderer
         if (text.Path is { } path)
         {
             DrawTextOnPath(canvas, text, path, plan);
-            return;
         }
-
-        if (text.Rotation == 0)
+        else
         {
             DrawTextParts(canvas, text, plan);
-            return;
         }
-
-        canvas.Transform(AffineTransform.CreateRotation(text.Rotation, new PointD(text.X, text.Y)), (text, plan), static (canvas, state) => DrawTextParts(canvas, state.text, state.plan));
     }
 
     // The parts follow the path from where TextPlacement puts them, their baseline moved across it by their shifts. The
@@ -734,7 +876,7 @@ internal static class SceneRenderer
         {
             var part = plan.Parts[i];
             var (start, offset) = (plan.Placement.X[i], -plan.Placement.Y[i]);
-            if (!(Math.Abs(start) <= MaxPathOffset) || !(Math.Abs(offset) <= MaxPathOffset))
+            if (!(Math.Abs(start) <= MaxCoordinate) || !(Math.Abs(offset) <= MaxCoordinate))
                 continue;
 
             var options = new TextPathOptions { StartOffset = start, BaselineOffset = offset, Overflow = TextPathOverflow.Clip };
@@ -751,9 +893,6 @@ internal static class SceneRenderer
         }
     }
 
-    // The largest distance along a path of the canvas, and the largest coordinate of a text
-    private const double MaxPathOffset = 16777216;
-
     // The scene positions a text by its baseline; a layout is drawn from its top-left corner. Each part is drawn where
     // TextPlacement puts it, scaled to the length of the text and turned around its origin on the baseline.
     private static void DrawTextParts(DrawingCanvas canvas, SceneText text, TextPlan plan)
@@ -764,10 +903,10 @@ internal static class SceneRenderer
         {
             var part = plan.Parts[i];
             var (x, baseline) = (plan.Placement.X[i], plan.Placement.Y[i]);
-            if (!(Math.Abs(x) <= MaxPathOffset) || !(Math.Abs(baseline) <= MaxPathOffset))
+            var origin = new PointD(x, baseline - part.Layout.Baseline);
+            if (!(Math.Abs(x) <= MaxCoordinate) || !(Math.Abs(baseline) <= MaxCoordinate) || !(Math.Abs(origin.Y) <= MaxCoordinate))
                 continue;
 
-            var origin = new PointD(x, baseline - part.Layout.Baseline);
             if (part.Rotation == 0 && scale == 1)
             {
                 DrawTextPart(canvas, part, origin, strokeFirst);
@@ -846,7 +985,7 @@ internal static class SceneRenderer
             {
                 var span = text.Spans[i];
                 var font = span.Font ?? text.Font;
-                if (span.Text.Length > 0 && font.Size > 0 && double.IsFinite(font.Size))
+                if (span.Text.Length > 0)
                 {
                     AddPieces(i, span, span.Text, font, span.Decorations ?? text.Decorations, new Spacing(span.LetterSpacing ?? text.LetterSpacing, span.WordSpacing ?? text.WordSpacing));
                 }
@@ -913,6 +1052,17 @@ internal static class SceneRenderer
 
         void AddPieces(int index, SceneTextSpan? span, string value, SceneFont font, SceneTextDecorations decorations, Spacing spacing)
         {
+            // A size that is not valid draws nothing; the largest one is the one of the fonts of the canvas
+            if (!(font.Size > 0) || !double.IsFinite(font.Size))
+                return;
+
+            if (font.Size > MaxFontSize)
+            {
+                font = font with { Size = MaxFontSize };
+            }
+
+            value = TextPlacement.NormalizeWhiteSpace(value);
+
             // In the silhouette of a clipping path, the glyphs are opaque, without their outline and their lines
             var silhouette = context.SilhouetteDepth > 0;
             if (silhouette)
@@ -940,6 +1090,8 @@ internal static class SceneRenderer
             }
         }
     }
+
+    private const double MaxFontSize = 65536;
 
     private static TextLayout CreateLayout(TextPiece piece, double gapSpacing, TextDirection direction, DrawContext context)
     {
@@ -1003,7 +1155,7 @@ internal static class SceneRenderer
         // A stroke that does not scale is measured in pixels of the canvas: its width and its dashes are scaled with the scene
         double? nonScalingScale = shape.NonScalingStroke ? context.Options.Scale : null;
         var brush = context.GetBrush(shape.Stroke!);
-        if (shape.StrokeDashArray is { Count: > 0 } dashes)
+        if (shape.StrokeDashArray is { } dashes && SceneValues.HasDashes(dashes))
             return CreatePen(brush, shape.StrokeWidth, dashes, shape.StrokeDashOffset, shape.MiterLimit, shape.LineCap, shape.LineJoin, nonScalingScale);
 
         // Consecutive shapes often have the same stroke (the bars of a chart): they share the pen, which is immutable
@@ -1022,13 +1174,27 @@ internal static class SceneRenderer
         return CreatePen(context.GetBrush(stroke), text.StrokeWidth, text.StrokeDashArray, text.StrokeDashOffset, text.MiterLimit, text.LineCap, text.LineJoin, nonScalingScale: null);
     }
 
+    // The shortest pattern of dashes of the canvas
+    private const double MinDashPatternLength = 1.0 / 1024;
+
     // With a scale for the strokes that do not scale, the pen is in pixels of the canvas
     private static Pen CreatePen(Brush brush, double width, IReadOnlyList<double>? dashArray, double dashOffset, double miterLimit, SceneLineCap lineCap, SceneLineJoin lineJoin, double? nonScalingScale)
     {
+        // Dashes too short for the canvas are drawn as a solid line
         var scale = nonScalingScale ?? 1;
-        return new Pen(brush, width * scale)
+        double[]? dashPattern = null;
+        if (dashArray is { } dashes && SceneValues.HasDashes(dashes))
         {
-            DashPattern = dashArray is { Count: > 0 } dashes ? [.. dashes.Select(dash => dash * scale)] : default,
+            dashPattern = [.. dashes.Select(dash => Math.Min(dash * scale, MaxCoordinate))];
+            if (dashPattern.Sum() < MinDashPatternLength)
+            {
+                dashPattern = null;
+            }
+        }
+
+        return new Pen(brush, Math.Min(width * scale, MaxCoordinate))
+        {
+            DashPattern = dashPattern,
             DashOffset = double.IsFinite(dashOffset) ? dashOffset * scale : 0,
             ScalesWithTransform = nonScalingScale is null,
             MiterLimit = miterLimit >= 1 && double.IsFinite(miterLimit) ? Math.Min(miterLimit, 1048576) : 4,
@@ -1047,29 +1213,80 @@ internal static class SceneRenderer
         };
     }
 
-    // A radius of 0 paints the color of the last stop, as in SVG; an invalid gradient paints nothing
-    private static Brush CreateRadialBrush(RadialGradientPaint gradient)
+    // As in SVG, a gradient without radius, or whose coordinates are not valid, paints the color of its last stop, and a
+    // gradient without stops, or whose transform cannot be inverted, paints nothing. The placement is the transform from
+    // the coordinates of the paint to the ones it is drawn in, or null when they are the same.
+    private static Brush CreateGradientBrush(SceneGradientPaint gradient, SceneTransform? placement)
     {
-        if (gradient.Stops.Count is 0 || !double.IsFinite(gradient.CenterX) || !double.IsFinite(gradient.CenterY) || !double.IsFinite(gradient.FocalX) || !double.IsFinite(gradient.FocalY) || !double.IsFinite(gradient.Radius) || gradient.Radius < 0)
-            return new SolidBrush(new Rgba32(0, 0, 0, 0));
+        if (gradient.Stops.Count is 0 || GetPaintTransform(gradient.Transform, placement) is not { } transform)
+            return Transparent;
 
-        if (gradient.Radius == 0)
+        if (!SceneValues.HasFiniteGeometry(gradient) || gradient is RadialGradientPaint { Radius: <= 0 })
             return ToBrush(gradient.Stops[^1].Color);
 
-        return new RadialGradientBrush(
-            new PointD(gradient.CenterX, gradient.CenterY),
-            gradient.Radius,
-            [.. gradient.Stops.Select(stop => new GradientStop(stop.Offset, Rgba64.FromRgba32(new Rgba32(stop.Color.R, stop.Color.G, stop.Color.B, stop.Color.A))))])
+        var stops = CollectionsMarshal.AsSpan(GetStops(gradient.Stops));
+        return gradient switch
         {
-            FocalPoint = new PointD(gradient.FocalX, gradient.FocalY),
-            FocalRadius = gradient.FocalRadius > 0 && double.IsFinite(gradient.FocalRadius) ? Math.Min(gradient.FocalRadius, MaxFocalRadius) : 0,
-            SpreadMode = ToSpreadMode(gradient.Spread),
-            Transform = ToTransform(gradient.Transform),
+            LinearGradientPaint linear => new LinearGradientBrush(ToPoint(linear.X1, linear.Y1), ToPoint(linear.X2, linear.Y2), stops)
+            {
+                SpreadMode = ToSpreadMode(gradient.Spread),
+                Transform = transform,
+            },
+            RadialGradientPaint radial => new RadialGradientBrush(ToPoint(radial.CenterX, radial.CenterY), Math.Min(radial.Radius, MaxCoordinate), stops)
+            {
+                FocalPoint = ToPoint(radial.FocalX, radial.FocalY),
+                FocalRadius = radial.FocalRadius > 0 && double.IsFinite(radial.FocalRadius) ? Math.Min(radial.FocalRadius, MaxCoordinate) : 0,
+                SpreadMode = ToSpreadMode(gradient.Spread),
+                Transform = transform,
+            },
+            _ => throw new NotSupportedException($"The paint '{gradient.GetType()}' is not supported."),
         };
     }
 
-    // The largest focal radius of the canvas
-    private const double MaxFocalRadius = 16777216;
+    // The stops with increasing offsets. SVG mixes the color and the opacity of two stops separately, and the brushes mix
+    // the colors multiplied by their opacity, which is a curve of the second degree between two stops: stops are added on
+    // it, so that a color is within a quarter of a sample of 8 bits.
+    private static List<GradientStop> GetStops(IReadOnlyList<SceneGradientStop> stops)
+    {
+        var result = new List<GradientStop>(stops.Count);
+        var (previousOffset, previous) = (0.0, default(SceneColor));
+        for (var i = 0; i < stops.Count; i++)
+        {
+            var color = stops[i].Color;
+            var offset = Math.Max(previousOffset, SceneValues.GetStopOffset(stops[i].Offset));
+            if (i > 0 && offset > previousOffset && color.A != previous.A)
+            {
+                var colorDifference = Math.Max(Math.Abs(color.R - previous.R), Math.Max(Math.Abs(color.G - previous.G), Math.Abs(color.B - previous.B)));
+                var count = (int)Math.Ceiling(Math.Sqrt(Math.Abs(color.A - previous.A) * colorDifference / 255.0));
+                for (var j = 1; j < count; j++)
+                {
+                    var position = (double)j / count;
+                    var mix = new Rgba64(Mix(previous.R, color.R, position), Mix(previous.G, color.G, position), Mix(previous.B, color.B, position), Mix(previous.A, color.A, position));
+                    result.Add(new GradientStop(previousOffset + (position * (offset - previousOffset)), mix));
+                }
+            }
+
+            result.Add(new GradientStop(offset, Rgba64.FromRgba32(new Rgba32(color.R, color.G, color.B, color.A))));
+            (previousOffset, previous) = (offset, color);
+        }
+
+        return result;
+
+        // The samples of 16 bits are the ones of 8 bits multiplied by 257
+        static ushort Mix(byte first, byte second, double position) => (ushort)Math.Round((first + (position * (second - first))) * 257, MidpointRounding.AwayFromZero);
+    }
+
+    // The transform of a paint, followed by its placement; null when it is not finite or cannot be inverted: it paints nothing
+    private static AffineTransform? GetPaintTransform(SceneTransform? paintTransform, SceneTransform? placement)
+    {
+        var transform = paintTransform ?? SceneTransform.Identity;
+        if (placement is { } value)
+        {
+            transform = transform.Then(value);
+        }
+
+        return IsFinite(transform) && ToTransform(transform) is var result && result.TryInvert(out _) ? result : null;
+    }
 
     private static GradientSpreadMode ToSpreadMode(SceneGradientSpread spread) => spread switch
     {
@@ -1078,11 +1295,28 @@ internal static class SceneRenderer
         _ => GradientSpreadMode.Pad,
     };
 
-    private static AffineTransform ToTransform(SceneTransform? transform) => transform is { } value ? new AffineTransform(value.A, value.B, value.C, value.D, value.E, value.F) : AffineTransform.Identity;
+    private static AffineTransform ToTransform(SceneTransform transform) => new(transform.A, transform.B, transform.C, transform.D, transform.E, transform.F);
 
     /// <summary>What a pen without dashes is created from.</summary>
     [StructLayout(LayoutKind.Auto)]
     internal readonly record struct PenKey(Brush Brush, double Width, double DashOffset, double MiterLimit, SceneLineCap LineCap, SceneLineJoin LineJoin, double? NonScalingScale);
+
+    /// <summary>The paint a context paint stands for, and the transform from the coordinates being drawn in to the ones of the paint.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    internal readonly record struct ContextPaintValue(ScenePaint? Paint, SceneTransform ToPaint)
+    {
+        public ContextPaintValue Transform(SceneTransform transform) => Paint is null ? this : this with { ToPaint = transform.Then(ToPaint) };
+    }
+
+    /// <summary>The coordinates being drawn in: their transform to the ones of the scene, and the paints of the shape whose marker is being drawn.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    internal readonly record struct CoordinateState(SceneTransform ToScene, ContextPaintValue ContextFill, ContextPaintValue ContextStroke)
+    {
+        public static CoordinateState Default => new(SceneTransform.Identity, default, default);
+
+        /// <summary>Gets what a paint of a shape is for the markers of the shape: the paint, or the one a context paint stands for.</summary>
+        public ContextPaintValue GetContextPaint(ScenePaint? paint) => paint is ContextPaint context ? (context.IsStroke ? ContextStroke : ContextFill) : new(paint, SceneTransform.Identity);
+    }
 
     internal sealed class DrawContext(SceneImageOptions options, Dictionary<ScenePaint, Brush> brushes)
     {
@@ -1116,11 +1350,27 @@ internal static class SceneRenderer
 
         private readonly HashSet<SceneClipPath> _drawingClipPaths = new(ReferenceEqualityComparer.Instance);
 
-        /// <summary>Gets or sets the fill of the shape whose marker is being drawn, which <see cref="ContextPaint.Fill"/> paints with.</summary>
-        public ScenePaint? ContextFill { get; set; }
+        /// <summary>Gets or sets the coordinates being drawn in.</summary>
+        public CoordinateState Coordinates { get; set; } = CoordinateState.Default;
 
-        /// <summary>Gets or sets the stroke of the shape whose marker is being drawn, which <see cref="ContextPaint.Stroke"/> paints with.</summary>
-        public ScenePaint? ContextStroke { get; set; }
+        // The largest factor of the transforms: the product of the largest ones and of the coordinates is finite, and so are
+        // their squares
+        private const double MaxFactor = 1e100;
+
+        /// <summary>Changes <see cref="Coordinates"/> to the ones of a transform. Returns <see langword="false"/>, without a change, when they are out of the limits of the canvas.</summary>
+        public bool EnterTransform(SceneTransform transform)
+        {
+            var toScene = transform.Then(Coordinates.ToScene);
+            ReadOnlySpan<double> factors = [toScene.A, toScene.B, toScene.C, toScene.D, toScene.E, toScene.F];
+            foreach (var factor in factors)
+            {
+                if (!(Math.Abs(factor) <= MaxFactor))
+                    return false;
+            }
+
+            Coordinates = new CoordinateState(toScene, Coordinates.ContextFill.Transform(transform), Coordinates.ContextStroke.Transform(transform));
+            return true;
+        }
 
         /// <summary>Gets or sets the depth of the silhouettes of clipping paths being drawn: every paint is opaque, and the texts are not stroked.</summary>
         public int SilhouetteDepth { get; set; }
@@ -1128,9 +1378,6 @@ internal static class SceneRenderer
         public bool EnterClipPath(SceneClipPath clipPath) => _drawingClipPaths.Add(clipPath);
 
         public void ExitClipPath(SceneClipPath clipPath) => _drawingClipPaths.Remove(clipPath);
-
-        /// <summary>Gets the paint a context paint stands for, or the paint itself.</summary>
-        public ScenePaint? Resolve(ScenePaint? paint) => paint is ContextPaint context ? (context.IsStroke ? ContextStroke : ContextFill) : paint;
 
         // The image primitives of the filters whose element is being drawn: an element that draws itself through its own
         // filter draws nothing there
@@ -1149,8 +1396,22 @@ internal static class SceneRenderer
             if (SilhouetteDepth > 0)
                 return Opaque;
 
+            SceneTransform? placement = null;
             if (paint is ContextPaint)
-                return Resolve(paint) is { } resolved ? GetBrush(resolved) : Transparent;
+            {
+                var context = Coordinates.GetContextPaint(paint);
+                if (context.Paint is null)
+                    return Transparent;
+
+                paint = context.Paint;
+                if (paint is not SolidPaint)
+                {
+                    if (!IsFinite(context.ToPaint) || !ToTransform(context.ToPaint).TryInvert(out var inverse))
+                        return Transparent;
+
+                    placement = new SceneTransform(inverse.M11, inverse.M12, inverse.M21, inverse.M22, inverse.OffsetX, inverse.OffsetY);
+                }
+            }
 
             if (paint is PatternPaint drawing && _drawingPatterns.Contains(drawing))
                 return Transparent;
@@ -1166,47 +1427,43 @@ internal static class SceneRenderer
                 return solidBrush;
             }
 
-            if (brushes.TryGetValue(paint, out var brush))
-                return brush;
+            // The placement of a context paint is the one of a marker: its brush is not shared
+            if (placement is not null)
+                return CreateBrush(paint, placement);
 
-            brush = paint switch
+            if (!brushes.TryGetValue(paint, out var brush))
             {
-                PatternPaint pattern => CreatePatternBrush(pattern),
-                RadialGradientPaint radial => CreateRadialBrush(radial),
-                LinearGradientPaint gradient => new LinearGradientBrush(
-                    new PointD(gradient.X1, gradient.Y1),
-                    new PointD(gradient.X2, gradient.Y2),
-                    [.. gradient.Stops.Select(stop => new GradientStop(stop.Offset, Rgba64.FromRgba32(new Rgba32(stop.Color.R, stop.Color.G, stop.Color.B, stop.Color.A))))])
-                {
-                    SpreadMode = ToSpreadMode(gradient.Spread),
-                    Transform = ToTransform(gradient.Transform),
-                },
-                _ => throw new NotSupportedException($"The paint '{paint.GetType()}' is not supported."),
-            };
-            brushes.Add(paint, brush);
+                brush = CreateBrush(paint, placement: null);
+                brushes.Add(paint, brush);
+            }
+
             return brush;
         }
 
-        // The largest magnitude of a coordinate of the tile of a pattern brush
-        private const double MaxTileCoordinate = 16777216;
+        private Brush CreateBrush(ScenePaint paint, SceneTransform? placement) => paint switch
+        {
+            PatternPaint pattern => CreatePatternBrush(pattern, placement),
+            SceneGradientPaint gradient => CreateGradientBrush(gradient, placement),
+            _ => throw new NotSupportedException($"The paint '{paint.GetType()}' is not supported."),
+        };
 
         // A tile without area, or out of the limits of the canvas, paints nothing
-        private Brush CreatePatternBrush(PatternPaint pattern)
+        private Brush CreatePatternBrush(PatternPaint pattern, SceneTransform? placement)
         {
             var tile = pattern.Tile;
             ReadOnlySpan<double> coordinates = [tile.X, tile.Y, tile.Width, tile.Height, tile.Right, tile.Bottom];
             foreach (var coordinate in coordinates)
             {
-                if (!double.IsFinite(coordinate) || Math.Abs(coordinate) > MaxTileCoordinate)
+                if (!double.IsFinite(coordinate) || Math.Abs(coordinate) > MaxCoordinate)
                     return Transparent;
             }
 
-            if (!(tile.Width > 0 && tile.Height > 0) || (pattern.Transform is { } transform && !IsFinite(transform)))
+            if (!(tile.Width > 0 && tile.Height > 0) || GetPaintTransform(pattern.Transform, placement) is not { } transform)
                 return Transparent;
 
             return new PatternBrush(new RectangleD(tile.X, tile.Y, tile.Width, tile.Height), canvas => DrawPattern(canvas, pattern))
             {
-                Transform = ToTransform(pattern.Transform),
+                Transform = transform,
             };
         }
 
@@ -1215,16 +1472,16 @@ internal static class SceneRenderer
             if (!_drawingPatterns.Add(pattern))
                 return;
 
-            // The content of a pattern has no context paint: the brush is shared by the shapes it paints
-            var (outerFill, outerStroke, outerSilhouette) = (ContextFill, ContextStroke, SilhouetteDepth);
-            (ContextFill, ContextStroke, SilhouetteDepth) = (null, null, 0);
+            // The content of a pattern has its own coordinates, without a context paint: the brush is shared by the shapes it paints
+            var (outer, outerSilhouette) = (Coordinates, SilhouetteDepth);
+            (Coordinates, SilhouetteDepth) = (CoordinateState.Default, 0);
             try
             {
                 DrawElement(canvas, pattern.Content, this);
             }
             finally
             {
-                (ContextFill, ContextStroke, SilhouetteDepth) = (outerFill, outerStroke, outerSilhouette);
+                (Coordinates, SilhouetteDepth) = (outer, outerSilhouette);
                 _drawingPatterns.Remove(pattern);
             }
         }

@@ -3,6 +3,7 @@ using System.Data;
 using System.Net;
 using System.Security.Claims;
 using Meziantou.Framework.Tds.Handler;
+using Microsoft.Extensions.Logging;
 
 namespace Meziantou.Framework.Tds.Protocol;
 
@@ -25,20 +26,33 @@ internal sealed class TdsTransactionManager : IDisposable
     private readonly string _connectionId;
     private readonly EndPoint _remoteEndPoint;
     private readonly ClaimsPrincipal? _userContext;
+    private readonly ILogger _logger;
+    private readonly Func<long, CancellationToken, Task> _waitForCanceledRequestsAsync;
     private readonly List<string> _savepoints = [];
     private readonly SemaphoreSlim _lock = new(1, 1);
     private string? _transactionName;
+    private volatile bool _isConnectionClosing;
 
     // 0 when there is no transaction: identifiers start at 1.
     private long _transactionId;
 
-    public TdsTransactionManager(TdsTransactionDelegate? handler, string connectionId, EndPoint remoteEndPoint, ClaimsPrincipal? userContext, TdsClientProtocol protocol)
+    /// <summary>Initializes a new instance of the <see cref="TdsTransactionManager"/> class.</summary>
+    /// <param name="handler">The handler of the application.</param>
+    /// <param name="connectionId">The identifier of the connection.</param>
+    /// <param name="remoteEndPoint">The address of the client.</param>
+    /// <param name="userContext">The user of the connection.</param>
+    /// <param name="protocol">The protocol negotiated with the client.</param>
+    /// <param name="logger">The logger.</param>
+    /// <param name="waitForCanceledRequestsAsync">Waits until the canceled requests that run in a transaction complete.</param>
+    public TdsTransactionManager(TdsTransactionDelegate? handler, string connectionId, EndPoint remoteEndPoint, ClaimsPrincipal? userContext, TdsClientProtocol protocol, ILogger logger, Func<long, CancellationToken, Task> waitForCanceledRequestsAsync)
     {
         _handler = handler;
         _protocol = protocol;
         _connectionId = connectionId;
         _remoteEndPoint = remoteEndPoint;
         _userContext = userContext;
+        _logger = logger;
+        _waitForCanceledRequestsAsync = waitForCanceledRequestsAsync;
     }
 
     /// <summary>Gets the identifier of the active transaction, or <see langword="null"/> when there is none.</summary>
@@ -48,12 +62,49 @@ internal sealed class TdsTransactionManager : IDisposable
         private set => Interlocked.Exchange(ref _transactionId, value ?? 0);
     }
 
-    public async ValueTask<byte[]> ProcessAsync(byte[] payload, CancellationToken cancellationToken)
+    /// <summary>
+    /// Runs a request in the active transaction: sets its transaction identifier, once the transaction manager requests that
+    /// are still running, which may be canceled, complete.
+    /// </summary>
+    /// <exception cref="OperationCanceledException">The request is canceled.</exception>
+    public async ValueTask EnlistAsync(ITdsTransactionRequest request, CancellationToken cancellationToken)
     {
-        await _lock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await EnterAsync(request, cancellationToken).ConfigureAwait(false);
+        request.TransactionId = TransactionId;
+        _lock.Release();
+    }
+
+    /// <summary>Processes a request, and gives its response to <paramref name="appendResponseAsync"/>.</summary>
+    /// <remarks>
+    /// <paramref name="appendResponseAsync"/> throws when the client canceled the request, so it will not know that a transaction
+    /// begins: the transaction is rolled back, before the next request can run in it. When the connection is closing,
+    /// <see cref="AbortAsync"/> rolls it back.
+    /// </remarks>
+    /// <exception cref="OperationCanceledException">The request is canceled.</exception>
+    public async ValueTask ProcessAsync(ITdsTransactionRequest request, byte[] payload, Func<byte[], ValueTask> appendResponseAsync, CancellationToken cancellationToken)
+    {
+        await EnterAsync(request, cancellationToken).ConfigureAwait(false);
         try
         {
-            return await ProcessCoreAsync(payload, cancellationToken).ConfigureAwait(false);
+            var previousTransactionId = TransactionId;
+            var response = await ProcessCoreAsync(payload, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await appendResponseAsync(response).ConfigureAwait(false);
+            }
+            catch when (!_isConnectionClosing && TransactionId is not null && TransactionId != previousTransactionId)
+            {
+                try
+                {
+                    await AbortCoreAsync(isConnectionClosing: false).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Unhandled exception in transaction handler while rolling back the transaction of a canceled request");
+                }
+
+                throw;
+            }
         }
         finally
         {
@@ -61,7 +112,41 @@ internal sealed class TdsTransactionManager : IDisposable
         }
     }
 
+    /// <summary>Creates the error of a request whose handler throws.</summary>
+    public static TdsQueryError CreateUnhandledExceptionError() => new()
+    {
+        Number = 50002,
+        Message = "Unhandled transaction handler exception",
+    };
+
+    private async ValueTask EnterAsync(ITdsTransactionRequest request, CancellationToken cancellationToken)
+    {
+        // The token of a request whose client stopped sending is already canceled, but the client may still read the
+        // response: do not fail when there is nothing to wait for
+#pragma warning disable MA0042 // The call does not block
+        if (!_lock.Wait(TimeSpan.Zero, CancellationToken.None))
+#pragma warning restore MA0042
+        {
+            await _lock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        // A request can start long after it was received. When the client canceled it meanwhile, the client may already have
+        // ended the transaction, or started another one: the request must not run outside of its transaction, nor end the
+        // wrong one. A request canceled after this check is counted in its transaction.
+        if (request.IsDiscarded)
+        {
+            _lock.Release();
+            throw new OperationCanceledException("The request was canceled before it started.", cancellationToken);
+        }
+    }
+
     public void Dispose() => _lock.Dispose();
+
+    /// <summary>Returns whether a request commits or rolls back, so the client must get its outcome even when it cancels the request.</summary>
+    public static bool EndsTransaction(byte[] payload) => TryParse(payload, out var request) && request.RequestType is (CommitTransactionRequest or RollbackTransactionRequest);
+
+    /// <summary>Tells that the connection is closing, so <see cref="AbortAsync"/> is called once its requests complete.</summary>
+    public void OnConnectionClosing() => _isConnectionClosing = true;
 
     private async ValueTask<byte[]> ProcessCoreAsync(byte[] payload, CancellationToken cancellationToken)
     {
@@ -85,7 +170,7 @@ internal sealed class TdsTransactionManager : IDisposable
         await _lock.WaitAsync(CancellationToken.None).ConfigureAwait(false);
         try
         {
-            await AbortCoreAsync().ConfigureAwait(false);
+            await AbortCoreAsync(isConnectionClosing: true).ConfigureAwait(false);
         }
         finally
         {
@@ -93,20 +178,26 @@ internal sealed class TdsTransactionManager : IDisposable
         }
     }
 
-    private async ValueTask AbortCoreAsync()
+    private async ValueTask AbortCoreAsync(bool isConnectionClosing)
     {
         if (TransactionId is not { } transactionId)
         {
             return;
         }
 
-        TransactionId = null;
+        var context = CreateContext(TdsTransactionRequestType.Rollback, transactionId, savepointName: null, IsolationLevel.Unspecified, isConnectionClosing);
+        End();
         if (_handler is null)
         {
             return;
         }
 
-        _ = await _handler(CreateContext(TdsTransactionRequestType.Rollback, transactionId, savepointName: null, IsolationLevel.Unspecified, isConnectionClosing: true), CancellationToken.None).ConfigureAwait(false);
+        // The client does not know about the rollback, so there is nobody to send the error to
+        var error = await _handler(context, CancellationToken.None).ConfigureAwait(false);
+        if (error is not null)
+        {
+            _logger.LogWarning("The transaction handler returned the error {ErrorNumber} for the rollback of the transaction {TransactionId}, which the client did not request: {ErrorMessage}", error.Number, transactionId, error.Message);
+        }
     }
 
     private async ValueTask<byte[]> BeginAsync(TransactionRequest request, CancellationToken cancellationToken)
@@ -137,6 +228,9 @@ internal sealed class TdsTransactionManager : IDisposable
                 : CreateError(3903, "The ROLLBACK TRANSACTION request has no corresponding BEGIN TRANSACTION.");
         }
 
+        // A canceled request may still change data in the transaction until its handler completes
+        await _waitForCanceledRequestsAsync(transactionId, cancellationToken).ConfigureAwait(false);
+
         // SqlTransaction.Rollback(savePointName) sends the savepoint name. A rollback to a savepoint keeps the
         // transaction open, and the savepoints created after it are gone.
         if (!commit && !string.IsNullOrEmpty(request.Name) && !string.Equals(request.Name, _transactionName, StringComparison.Ordinal))
@@ -163,16 +257,30 @@ internal sealed class TdsTransactionManager : IDisposable
             return CreateError(error);
         }
 
-        TransactionId = null;
-        _transactionName = null;
-        _savepoints.Clear();
+        End();
 
         // fBeginXact: the client asks for a new transaction as soon as this one ends.
         long? newTransactionId = null;
         if (request.BeginNewTransaction)
         {
             var nextTransactionId = Interlocked.Increment(ref s_lastTransactionId);
-            var beginError = await InvokeHandlerAsync(TdsTransactionRequestType.Begin, nextTransactionId, request.NewName, savepointName: null, request.IsolationLevel, cancellationToken).ConfigureAwait(false);
+            TdsQueryError? beginError;
+            try
+            {
+                beginError = await InvokeHandlerAsync(TdsTransactionRequestType.Begin, nextTransactionId, request.NewName, savepointName: null, request.IsolationLevel, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // The client canceled the request, but it must know that the previous transaction ended
+                return TdsResponseSerializer.CreateTransactionResponse(transactionId, commit, begunTransactionId: null, _protocol);
+            }
+            catch (Exception ex)
+            {
+                // The client must know that the previous transaction ended
+                _logger.LogError(ex, "Unhandled exception in transaction handler");
+                beginError = CreateUnhandledExceptionError();
+            }
+
             if (beginError is not null)
             {
                 return TdsResponseSerializer.CreateTransactionResponse(transactionId, commit, begunTransactionId: null, _protocol, beginError);
@@ -197,6 +305,8 @@ internal sealed class TdsTransactionManager : IDisposable
             return CreateError(50001, "A savepoint requires a name.");
         }
 
+        await _waitForCanceledRequestsAsync(transactionId, cancellationToken).ConfigureAwait(false);
+
         var error = await InvokeHandlerAsync(TdsTransactionRequestType.Save, transactionId, _transactionName, request.Name, IsolationLevel.Unspecified, cancellationToken).ConfigureAwait(false);
         if (error is not null)
         {
@@ -211,6 +321,13 @@ internal sealed class TdsTransactionManager : IDisposable
     {
         TransactionId = transactionId;
         _transactionName = string.IsNullOrEmpty(name) ? null : name;
+        _savepoints.Clear();
+    }
+
+    private void End()
+    {
+        TransactionId = null;
+        _transactionName = null;
         _savepoints.Clear();
     }
 

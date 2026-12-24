@@ -5,12 +5,15 @@ namespace Meziantou.Framework.Mermaid.Internals.EventModelingDiagrams;
 /// <summary>
 /// Writes an <see cref="EventModelingDiagram"/> as Mermaid, in the compact notation: the frames, then the data blocks,
 /// the entities, the notes and the scenarios. Mermaid reads the title from the front matter only, and no accessibility
-/// statement, so the accessible title and description are not written.
+/// statement.
 /// </summary>
 internal static class EventModelingDiagramWriter
 {
     public static void Write(StringBuilder builder, EventModelingDiagram diagram)
     {
+        if (diagram.AccessibleTitle is not null || diagram.Description is not null)
+            throw new ArgumentException("The event modeling diagrams of Mermaid have no accessible title nor description.", nameof(diagram));
+
         var configuration = new List<string>();
         if (diagram.Padding != 8)
         {
@@ -113,7 +116,7 @@ internal static class EventModelingDiagramWriter
             foreach (var line in data.Content.Split('\n'))
             {
                 // A line that starts with } would close the block, and the comments are removed before the reading
-                if ((line.StartsWith('}', StringComparison.Ordinal) && (line.Length is 1 || char.IsWhiteSpace(line[1]))) || line.TrimStart().StartsWith("%%", StringComparison.Ordinal) || line.Contains("%%{", StringComparison.Ordinal) || line.Contains('\r', StringComparison.Ordinal))
+                if ((line.StartsWith('}', StringComparison.Ordinal) && (line.Length is 1 || char.IsWhiteSpace(line[1]))) || line.TrimStart(' ', '\t').StartsWith("%%", StringComparison.Ordinal) || line.Contains("%%{", StringComparison.Ordinal) || line.Contains('\r', StringComparison.Ordinal))
                     throw new ArgumentException($"The line '{line}' of a data block cannot be written as Mermaid.", nameof(data));
             }
 

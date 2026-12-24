@@ -310,7 +310,14 @@ public static class ChartsFuzzTargets
             _ => new AlbersProjection(),
         };
 
-        var plot = new Plot { Title = "Map", Coordinates = new GeoCoordinates { Projection = projection, Outline = (flags & 4) != 0, GraticuleStep = (flags & 8) != 0 ? 30 : null } };
+        // A region that crosses the 180th meridian: a small one, or one almost as wide as the world
+        GeoBounds? extent = (flags & 0xD0) switch
+        {
+            0xC0 => new GeoBounds(175, -25, -175, -10),
+            0xD0 => new GeoBounds(-160, -50, -170, 70),
+            _ => null,
+        };
+        var plot = new Plot { Title = "Map", Coordinates = new GeoCoordinates { Projection = projection, Extent = extent, Outline = (flags & 4) != 0, GraticuleStep = (flags & 8) != 0 ? 30 : null } };
         plot.Add(new GeoMark<GeoFeature>(features, feature => feature.Geometry)
         {
             Fill = (flags & 0x10) != 0 ? feature => feature.Properties.GetValueOrDefault("value") : null,
@@ -1196,6 +1203,12 @@ public static class ChartsFuzzTargets
         for (var i = 0; i < documents.Length; i++)
         {
             yield return FuzzSeed.FromText("geojson-" + i.ToString(CultureInfo.InvariantCulture), [(byte)(i | 0x20 | ((i & 1) << 4))], documents[i]);
+        }
+
+        // The extents that cross the 180th meridian, with each projection, the graticule and the outline
+        for (var i = 0; i < 8; i++)
+        {
+            yield return FuzzSeed.FromText("extent-" + i.ToString(CultureInfo.InvariantCulture), [(byte)(0xCC | (i & 3) | ((i & 4) << 2))], """{"type":"MultiPolygon","coordinates":[[[[177,-19],[180,-19],[180,-16],[177,-16],[177,-19]]],[[[-180,-19],[-178,-19],[-178,-16],[-180,-16],[-180,-19]]],[[[0,0],[10,0],[10,10],[0,0]]]]}""");
         }
     }
 

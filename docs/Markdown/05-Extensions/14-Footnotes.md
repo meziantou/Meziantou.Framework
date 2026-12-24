@@ -20,7 +20,7 @@ Assert.Equal("<p>Markdown was created in 2004<a id=\"fnref:1\" href=\"#fn:1\" cl
 
 - The label of a note is any text, such as `[^1]` or `[^source]`: the notes are numbered in the order of their first reference, whatever their labels.
 - The next lines of a definition are indented by four spaces, so that a note can have several paragraphs, lists or code blocks.
-- A note that no text refers to is not written.
+- A note that nothing refers to is not written. A reference counts wherever it is, even in a note that is not written: the note it refers to is then written, and the link back to that reference goes nowhere.
 - The references in the cells of a [grid table](08-GridTables.md) are to the notes of the document, and are numbered where the table is. A cell cannot define a note.
 - The ids of the notes and of the references are `fn:N` and `fnref:N`. When several documents are rendered on one page, give each one an [IdPrefix](cref:Meziantou.Framework.Markdown.MarkdownHtmlRendererOptions.IdPrefix), so that the links go to the notes of their document (see [Rendering](../04-Rendering.md)).
 

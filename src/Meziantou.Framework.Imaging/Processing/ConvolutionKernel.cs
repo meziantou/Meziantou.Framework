@@ -49,10 +49,11 @@ public sealed class ConvolutionKernel
         (_rowWeights, _columnWeights) = Factor(width, height, _values);
     }
 
-    private ConvolutionKernel(double[] rowWeights, double[] columnWeights)
+    private ConvolutionKernel(double[] rowWeights, double[] columnWeights, double[]? values = null)
     {
         Width = rowWeights.Length;
         Height = columnWeights.Length;
+        _values = values;
         _rowWeights = rowWeights;
         _columnWeights = columnWeights;
     }
@@ -310,9 +311,11 @@ public sealed class ConvolutionKernel
     /// <summary>
     /// Gets the matrix a plan applies for an anchor and a divisor: the weights divided by <paramref name="divisor"/>, with
     /// columns and rows of zeros added so that the anchor is the middle weight of odd dimensions. Zero weights read no
-    /// pixel, so the padding costs nothing per pixel. Returns this matrix when nothing changes.
+    /// pixel, so the padding costs nothing per pixel. The divisor applies to the column weights of a separable matrix, which
+    /// stays separable. Returns this matrix when nothing changes.
     /// </summary>
-    internal ConvolutionKernel GetCentered(int anchorX, int anchorY, double divisor)
+    /// <exception cref="ArgumentException">A weight divided by <paramref name="divisor"/> is not finite.</exception>
+    internal ConvolutionKernel GetCentered(int anchorX, int anchorY, double divisor, string paramName = "divisor")
     {
         if (anchorX == Width / 2 && anchorY == Height / 2 && Width % 2 == 1 && Height % 2 == 1 && divisor == 1)
             return this;
@@ -322,31 +325,52 @@ public sealed class ConvolutionKernel
         var radiusY = Math.Max(anchorY, Height - 1 - anchorY);
         var offsetX = radiusX - anchorX;
         var offsetY = radiusY - anchorY;
-        if (_values is null)
-        {
-            var row = new double[(2 * radiusX) + 1];
-            var column = new double[(2 * radiusY) + 1];
-            _rowWeights.AsSpan().CopyTo(row.AsSpan(offsetX));
-            for (var y = 0; y < Height; y++)
-            {
-                column[offsetY + y] = _columnWeights![y] / divisor;
-            }
-
-            return new ConvolutionKernel(row, column);
-        }
-
         var width = (2 * radiusX) + 1;
         var height = (2 * radiusY) + 1;
-        var values = new double[(long)width * height];
-        for (var y = 0; y < Height; y++)
+        double[]? values = null;
+        if (_values is not null)
         {
-            for (var x = 0; x < Width; x++)
+            values = new double[(long)width * height];
+            for (var y = 0; y < Height; y++)
             {
-                values[((offsetY + y) * width) + offsetX + x] = _values[(y * Width) + x] / divisor;
+                for (var x = 0; x < Width; x++)
+                {
+                    values[((offsetY + y) * width) + offsetX + x] = Divide(_values[(y * Width) + x]);
+                }
             }
+
+            if (_rowWeights is null)
+                return new ConvolutionKernel(width, height, values);
         }
 
-        return new ConvolutionKernel(width, height, values);
+        var row = new double[width];
+        var column = new double[height];
+        _rowWeights.AsSpan().CopyTo(row.AsSpan(offsetX));
+        var largestRowWeight = 0.0;
+        foreach (var weight in row)
+        {
+            largestRowWeight = Math.Max(largestRowWeight, Math.Abs(weight));
+        }
+
+        for (var y = 0; y < Height; y++)
+        {
+            var weight = Divide(_columnWeights![y]);
+            if (!double.IsFinite(weight * largestRowWeight))
+                throw CreateNotFiniteException();
+
+            column[offsetY + y] = weight;
+        }
+
+        return new ConvolutionKernel(row, column, values);
+
+        double Divide(double weight)
+        {
+            var result = weight / divisor;
+            return double.IsFinite(result) ? result : throw CreateNotFiniteException();
+        }
+
+        ArgumentException CreateNotFiniteException()
+            => new(string.Create(CultureInfo.InvariantCulture, $"The weights of the kernel divided by the divisor ({divisor}) must be finite."), paramName);
     }
 
     /// <summary>Gets the weights, row by row (computed from the factors of a matrix created by <see cref="CreateSeparable"/>).</summary>

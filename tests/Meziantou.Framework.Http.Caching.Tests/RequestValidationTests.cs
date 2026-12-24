@@ -93,7 +93,7 @@ public class RequestValidationTests
         await context.SnapshotResponse(request, """
             StatusCode: 200 (OK)
             Headers:
-              Age: 5
+              Age: 0
               Cache-Control: max-age=10
               ETag: "v1"
             Content:
@@ -174,7 +174,7 @@ public class RequestValidationTests
         await context.SnapshotResponse(request, """
             StatusCode: 200 (OK)
             Headers:
-              Age: 10
+              Age: 0
               Cache-Control: max-age=100
               ETag: "v1"
             Content:

@@ -46,25 +46,32 @@ public sealed class TemporaryFile : IDisposable, IAsyncDisposable
     /// The file name includes a timestamp and GUID to ensure uniqueness.
     /// On Unix, the "MezTF" directory and the file are created so that only the current user can access them.
     /// </remarks>
-    /// <exception cref="UnauthorizedAccessException">On Unix, the "MezTF" directory is a symbolic link, belongs to another user, or is accessible to other users and its permissions cannot be restricted.</exception>
+    /// <exception cref="UnauthorizedAccessException">
+    /// On Unix, the "MezTF" directory is a symbolic link, belongs to another user, or is accessible to other users and its permissions cannot be restricted.
+    /// Or a directory above it belongs to another user (except root), or is writable by other users and does not have the sticky bit.
+    /// </exception>
     /// <exception cref="IOException">The "MezTF" path exists and is not a directory.</exception>
     public static TemporaryFile Create()
     {
         var rootDirectory = FullPath.Combine(Path.GetTempPath(), "MezTF");
         var fileName = DateTime.UtcNow.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture) + "_" + Guid.NewGuid().ToString("N") + ".tmp";
         TemporaryPaths.EnsureRootDirectory(rootDirectory);
-        return CreateInRoot(rootDirectory, fileName, ownedDirectory: default);
+        return Create(rootDirectory / fileName);
     }
 
     /// <summary>Creates a new temporary file using the specified file name or full path.</summary>
     /// <param name="fileNameOrPath">The file name or full path for the temporary file.</param>
     /// <returns>A new <see cref="TemporaryFile"/> instance.</returns>
     /// <remarks>
-    /// If <paramref name="fileNameOrPath"/> is not rooted, it is created under the system temp path in a "MezTF" subdirectory.
+    /// If <paramref name="fileNameOrPath"/> is not rooted, it is created in a new unique directory, under the system temp path in a "MezTF" subdirectory.
+    /// The resulting path must stay inside this unique directory, so it cannot be escaped using "..".
     /// </remarks>
-    /// <exception cref="ArgumentException"><paramref name="fileNameOrPath"/> is <see langword="null"/>, empty, or contains only white-space characters.</exception>
+    /// <exception cref="ArgumentException"><paramref name="fileNameOrPath"/> is <see langword="null"/>, empty, or contains only white-space characters. Or it is not rooted, and resolves to the unique directory or to a path outside it.</exception>
     /// <exception cref="IOException">The file already exists, or the "MezTF" path exists and is not a directory.</exception>
-    /// <exception cref="UnauthorizedAccessException">On Unix, <paramref name="fileNameOrPath"/> is not rooted and the "MezTF" directory is a symbolic link, belongs to another user, or is accessible to other users and its permissions cannot be restricted.</exception>
+    /// <exception cref="UnauthorizedAccessException">
+    /// On Unix, <paramref name="fileNameOrPath"/> is not rooted, and the "MezTF" directory is a symbolic link, belongs to another user, or is accessible to other users and its permissions cannot be restricted.
+    /// Or a directory above it belongs to another user (except root), or is writable by other users and does not have the sticky bit.
+    /// </exception>
     public static TemporaryFile Create(string fileNameOrPath)
     {
         if (string.IsNullOrWhiteSpace(fileNameOrPath))
@@ -73,9 +80,14 @@ public sealed class TemporaryFile : IDisposable, IAsyncDisposable
         if (Path.IsPathRooted(fileNameOrPath))
             return Create(FullPath.FromPath(fileNameOrPath));
 
-        TemporaryPaths.EnsureRootDirectory(FullPath.GetTempPath() / "MezTF");
-        var rootDirectory = FullPath.GetTempPath() / "MezTF" / CreateUniqueFolderName();
-        return CreateInRoot(rootDirectory, fileNameOrPath, ownedDirectory: rootDirectory);
+        var rootDirectory = FullPath.GetTempPath() / "MezTF";
+        var ownedDirectory = rootDirectory / CreateUniqueFolderName();
+
+        // The path is checked before anything is created: disposing the instance only deletes the unique directory
+        var fullPath = TemporaryPaths.GetPathInDirectory(ownedDirectory, fileNameOrPath, allowDirectory: false, nameof(fileNameOrPath));
+        TemporaryPaths.EnsureRootDirectory(rootDirectory);
+        TemporaryPaths.CreateFile(fullPath);
+        return new TemporaryFile(fullPath, ownedDirectory);
     }
 
     /// <summary>Creates a new temporary file at the specified path.</summary>
@@ -92,25 +104,13 @@ public sealed class TemporaryFile : IDisposable, IAsyncDisposable
         if (filePath.IsEmpty)
             throw new ArgumentException("The path is empty.", nameof(filePath));
 
-        CreateFile(filePath);
+        TemporaryPaths.CreateFile(filePath);
         return new TemporaryFile(filePath, ownedDirectory: default);
-    }
-
-    private static TemporaryFile CreateInRoot(FullPath rootDirectory, string relativePath, FullPath ownedDirectory)
-    {
-        var fullPath = FullPath.Combine(rootDirectory, relativePath);
-        CreateFile(fullPath);
-        return new TemporaryFile(fullPath, ownedDirectory);
     }
 
     private static string CreateUniqueFolderName()
     {
         return DateTime.UtcNow.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture) + "_" + Guid.NewGuid().ToString("N");
-    }
-
-    private static void CreateFile(FullPath filePath)
-    {
-        TemporaryPaths.CreateFile(filePath);
     }
 
     /// <summary>Deletes the temporary file.</summary>
@@ -162,7 +162,6 @@ public sealed class TemporaryFile : IDisposable, IAsyncDisposable
     /// <summary>Implicitly converts a <see cref="TemporaryFile"/> to a string path.</summary>
     /// <param name="temporaryFile">The temporary file to convert.</param>
     /// <exception cref="ArgumentNullException"><paramref name="temporaryFile"/> is <see langword="null"/>.</exception>
-    [SuppressMessage("FullPath", "MFFP0011:Return FullPath instead of string", Justification = "There is another implicit operator to convert to FullPath")]
     public static implicit operator string(TemporaryFile temporaryFile)
     {
         ArgumentNullException.ThrowIfNull(temporaryFile);

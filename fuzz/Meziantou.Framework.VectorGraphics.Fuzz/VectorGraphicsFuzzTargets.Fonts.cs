@@ -96,16 +96,18 @@ public static partial class VectorGraphicsFuzzTargets
 
         var expected = 0.0;
         var position = 0;
-        foreach (var run in fonts.GetRuns(text, font))
+        // The measurer and the renderers draw each tab and each line break as a space
+        var line = TextPlacement.NormalizeWhiteSpace(text);
+        foreach (var run in fonts.GetRuns(line, font))
         {
             FuzzAssert.Equal(position, run.Start, "The runs do not cover the text in order");
             position += run.Length;
             FuzzAssert.True(run.Length > 0, "A run is empty");
             FuzzAssert.True(faces.Contains(run.Face), "A run is drawn with a face that does not draw the text");
-            expected += new FontFaceTextMeasurer(new SceneFontCollection(run.Face)).Measure(text.Substring(run.Start, run.Length), font with { Family = null }).Width;
+            expected += new FontFaceTextMeasurer(new SceneFontCollection(run.Face)).Measure(line.Substring(run.Start, run.Length), font with { Family = null }).Width;
         }
 
-        FuzzAssert.Equal(text.Length, position, "The runs do not cover the text");
+        FuzzAssert.Equal(line.Length, position, "The runs do not cover the text");
         FuzzAssert.True(Math.Abs(expected - metrics.Width) <= 1e-9 * (1 + expected), $"The width {metrics.Width} is not the sum {expected} of the widths of the runs");
         if (family.Length > 0)
         {

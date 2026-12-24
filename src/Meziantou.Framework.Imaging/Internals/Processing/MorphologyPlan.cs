@@ -23,7 +23,10 @@ internal sealed class MorphologyPlan : IDisposable
     /// <param name="size">The size of the frames.</param>
     public MorphologyPlan(StructuringElement element, ConvolutionEdgeMode edgeMode, MorphologyOperation operation, PixelFormat format, Size size)
     {
-        Element = element;
+        // Every pixel of the frame is at most Width - 1 columns and Height - 1 rows away from any other, in the widest of the
+        // rows that read it: farther offsets only read, through the edge rule, pixels already read, or zeros (one more pixel)
+        var beyond = edgeMode == ConvolutionEdgeMode.Zero ? 1 : 0;
+        Element = element.Limit(size.Width - 1 + beyond, size.Height - 1 + beyond);
         EdgeMode = edgeMode;
         Operation = operation;
         Format = format;
@@ -38,6 +41,7 @@ internal sealed class MorphologyPlan : IDisposable
         };
     }
 
+    /// <summary>Gets the structuring element, limited to the offsets that change the result for frames of this size.</summary>
     public StructuringElement Element { get; }
 
     public ConvolutionEdgeMode EdgeMode { get; }

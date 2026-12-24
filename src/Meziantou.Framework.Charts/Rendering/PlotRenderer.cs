@@ -745,9 +745,22 @@ internal sealed class PlotRenderer
         // The map fits the extent, else the shapes and the positions of the marks (and the outline of the globe when it
         // is drawn), else the whole world
         var projection = geo.Projection;
-        var positions = geo.Extent is { } extent
-            ? GeoSystem.SampleBox(projection, extent.West, extent.South, extent.East, extent.North)
-            : [.. _marks.SelectMany(mark => mark.Mark.GetGeoPositions(mark.Data))];
+        List<GeoPosition> positions;
+        if (geo.Extent is { } extent)
+        {
+            var (west, east) = (extent.West, extent.East);
+            if (extent.CrossesAntimeridian())
+            {
+                (projection, west, east) = RecenteredProjection.Create(projection, extent);
+            }
+
+            positions = GeoSystem.SampleBox(projection, west, extent.South, east, extent.North);
+        }
+        else
+        {
+            positions = [.. _marks.SelectMany(mark => mark.Mark.GetGeoPositions(mark.Data))];
+        }
+
         if (geo.Extent is null && geo.Outline)
         {
             positions.AddRange(SampleWorld(projection));
@@ -791,7 +804,7 @@ internal sealed class PlotRenderer
     /// <summary>Draws the graticule around a region (with a margin of one step) and the outline of the globe, clipped to the frame.</summary>
     private void RenderGeoGrid(GeoCoordinates geo, GeoSystem system, SceneBounds frame, (double West, double South, double East, double North) region, SceneGroup grid)
     {
-        var projection = geo.Projection;
+        var projection = system.Projection;
         var group = new SceneGroup { CssClass = "graticule", Clip = frame };
         if (geo.GraticuleStep is { } step)
         {

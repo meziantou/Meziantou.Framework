@@ -4,7 +4,8 @@ namespace Meziantou.AspNetCore.ServiceDefaults;
 
 public sealed class MeziantouServiceDefaultsOptions
 {
-    internal bool MapCalled { get; set; }
+    // Set when MapMeziantouDefaultEndpoints is called
+    internal DefaultMiddlewarePipeline? Pipeline { get; set; }
 
     public bool ValidateDependencyContainersOnStartup { get; set; } = true;
 

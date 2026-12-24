@@ -53,6 +53,8 @@ namespace Meziantou.Framework.Barcodes
         public static Meziantou.Framework.Barcodes.Barcode2D CreateDataMatrix(string data, Meziantou.Framework.Barcodes.DataMatrixOptions? options = null) => throw null;
         public static Meziantou.Framework.Barcodes.Barcode2D CreateGs1DataMatrix(params System.ReadOnlySpan<Meziantou.Framework.Barcodes.Gs1Element> elements) => throw null;
         public static Meziantou.Framework.Barcodes.Barcode2D CreateGs1DataMatrix(System.ReadOnlySpan<Meziantou.Framework.Barcodes.Gs1Element> elements, Meziantou.Framework.Barcodes.DataMatrixOptions? options) => throw null;
+        public static System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Barcodes.Barcode2D> CreateMacroPdf417(System.ReadOnlySpan<byte> data, Meziantou.Framework.Barcodes.Pdf417Options? options = null, Meziantou.Framework.Barcodes.MacroPdf417Options? macroOptions = null) => throw null;
+        public static System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Barcodes.Barcode2D> CreateMacroPdf417(string data, Meziantou.Framework.Barcodes.Pdf417Options? options = null, Meziantou.Framework.Barcodes.MacroPdf417Options? macroOptions = null) => throw null;
         public static Meziantou.Framework.Barcodes.Barcode2D CreatePdf417(System.ReadOnlySpan<byte> data, Meziantou.Framework.Barcodes.Pdf417Options? options = null) => throw null;
         public static Meziantou.Framework.Barcodes.Barcode2D CreatePdf417(string data, Meziantou.Framework.Barcodes.Pdf417Options? options = null) => throw null;
     }
@@ -70,6 +72,7 @@ namespace Meziantou.Framework.Barcodes
         public int CorrectedErrorCount { get => throw null; }
         public int? EciAssignmentNumber { get => throw null; }
         public bool IsGs1 { get => throw null; }
+        public Meziantou.Framework.Barcodes.MacroPdf417Info? MacroPdf417 { get => throw null; }
         public string Text { get => throw null; }
         public Meziantou.Framework.Barcodes.Barcode2DType Type { get => throw null; }
         internal Barcode2DDecodeResult() { }
@@ -80,6 +83,7 @@ namespace Meziantou.Framework.Barcodes
     {
         public static Meziantou.Framework.Barcodes.Barcode2DDecodeResult Decode(Meziantou.Framework.Barcodes.Barcode2D barcode) => throw null;
         public static Meziantou.Framework.Barcodes.Barcode2DDecodeResult Decode(bool[,] modules, Meziantou.Framework.Barcodes.Barcode2DType type) => throw null;
+        public static Meziantou.Framework.Barcodes.Barcode2DDecodeResult MergeMacroPdf417(System.Collections.Generic.IEnumerable<Meziantou.Framework.Barcodes.Barcode2DDecodeResult> results) => throw null;
         public static bool TryDecode(bool[,] modules, Meziantou.Framework.Barcodes.Barcode2DType type, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Barcodes.Barcode2DDecodeResult? result) => throw null;
     }
 
@@ -206,6 +210,7 @@ namespace Meziantou.Framework.Barcodes
 
     public sealed class DataMatrixOptions
     {
+        public bool AllowRectangularExtension { get => throw null; set { } }
         public int? Height { get => throw null; set { } }
         public Meziantou.Framework.Barcodes.DataMatrixShape Shape { get => throw null; set { } }
         public int? Width { get => throw null; set { } }
@@ -242,6 +247,31 @@ namespace Meziantou.Framework.Barcodes
         Dictionary = 1,
     }
 
+    public sealed class MacroPdf417Info
+    {
+        public string? Addressee { get => throw null; }
+        public int? Checksum { get => throw null; }
+        public string FileId { get => throw null; }
+        public string? FileName { get => throw null; }
+        public long? FileSize { get => throw null; }
+        public bool IsLastSegment { get => throw null; }
+        public int? SegmentCount { get => throw null; }
+        public int SegmentIndex { get => throw null; }
+        public string? Sender { get => throw null; }
+        public System.DateTimeOffset? Timestamp { get => throw null; }
+        internal MacroPdf417Info() { }
+        public override string ToString() => throw null;
+    }
+
+    public sealed class MacroPdf417Options
+    {
+        public string? Addressee { get => throw null; set { } }
+        public string? FileId { get => throw null; set { } }
+        public string? FileName { get => throw null; set { } }
+        public string? Sender { get => throw null; set { } }
+        public System.DateTimeOffset? Timestamp { get => throw null; set { } }
+    }
+
     public sealed class MicroQRCodeOptions
     {
         public int MaximumVersion { get => throw null; set { } }
@@ -264,6 +294,7 @@ namespace Meziantou.Framework.Barcodes
     public sealed class Pdf417Options
     {
         public int? Columns { get => throw null; set { } }
+        public int? MaximumRows { get => throw null; set { } }
         public int RowHeight { get => throw null; set { } }
         public int? SecurityLevel { get => throw null; set { } }
     }
@@ -285,6 +316,8 @@ namespace Meziantou.Framework.Barcodes
         public static Meziantou.Framework.Barcodes.QRCode Create(System.Collections.Generic.IEnumerable<Meziantou.Framework.Barcodes.QRCodeSegment> segments, Meziantou.Framework.Barcodes.ErrorCorrectionLevel errorCorrectionLevel, Meziantou.Framework.Barcodes.QRCodeOptions? options) => throw null;
         public static Meziantou.Framework.Barcodes.QRCode Create(System.ReadOnlySpan<byte> data, Meziantou.Framework.Barcodes.ErrorCorrectionLevel errorCorrectionLevel, Meziantou.Framework.Barcodes.QRCodeOptions? options) => throw null;
         public static Meziantou.Framework.Barcodes.QRCode Create(string data, Meziantou.Framework.Barcodes.ErrorCorrectionLevel errorCorrectionLevel, Meziantou.Framework.Barcodes.QRCodeOptions? options) => throw null;
+        public static Meziantou.Framework.Barcodes.QRCode CreateGs1(params System.ReadOnlySpan<Meziantou.Framework.Barcodes.Gs1Element> elements) => throw null;
+        public static Meziantou.Framework.Barcodes.QRCode CreateGs1(System.ReadOnlySpan<Meziantou.Framework.Barcodes.Gs1Element> elements, Meziantou.Framework.Barcodes.ErrorCorrectionLevel errorCorrectionLevel, Meziantou.Framework.Barcodes.QRCodeOptions? options = null) => throw null;
         public static Meziantou.Framework.Barcodes.QRCode CreateMicroQR(System.Collections.Generic.IEnumerable<Meziantou.Framework.Barcodes.QRCodeSegment> segments, Meziantou.Framework.Barcodes.ErrorCorrectionLevel errorCorrectionLevel = Meziantou.Framework.Barcodes.ErrorCorrectionLevel.L) => throw null;
         public static Meziantou.Framework.Barcodes.QRCode CreateMicroQR(string data, Meziantou.Framework.Barcodes.ErrorCorrectionLevel errorCorrectionLevel = Meziantou.Framework.Barcodes.ErrorCorrectionLevel.L) => throw null;
         public static Meziantou.Framework.Barcodes.QRCode CreateMicroQR(System.Collections.Generic.IEnumerable<Meziantou.Framework.Barcodes.QRCodeSegment> segments, Meziantou.Framework.Barcodes.ErrorCorrectionLevel errorCorrectionLevel, Meziantou.Framework.Barcodes.MicroQRCodeOptions? options) => throw null;
@@ -310,8 +343,10 @@ namespace Meziantou.Framework.Barcodes
 
     public sealed class QRCodeDecodeResult
     {
+        public string? ApplicationIndicator { get => throw null; }
         public int CorrectedErrorCount { get => throw null; }
         public Meziantou.Framework.Barcodes.ErrorCorrectionLevel ErrorCorrectionLevel { get => throw null; }
+        public bool IsGs1 { get => throw null; }
         public bool IsMirrored { get => throw null; }
         public int? MaskPattern { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Barcodes.QRCodeSegment> Segments { get => throw null; }

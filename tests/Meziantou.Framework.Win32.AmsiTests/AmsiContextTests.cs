@@ -178,6 +178,67 @@ public class AmsiContextTests
     }
 
     [Fact, RunIf(TestOperatingSystems.Windows)]
+    public void ScanningAnEmptyPayloadReportsNothing()
+    {
+        using var context = AmsiContext.Create("MyApplication");
+        Assert.Equal(AmsiResult.NotDetected, context.Scan("", "empty"));
+        Assert.Equal(AmsiResult.NotDetected, context.Scan([], "empty"));
+        Assert.False(context.IsMalware("", "empty"));
+        Assert.False(context.IsMalware([], "empty"));
+
+        using var session = context.CreateSession();
+        Assert.Equal(AmsiResult.NotDetected, session.Scan("", "empty"));
+        Assert.Equal(AmsiResult.NotDetected, session.Scan([], "empty"));
+        Assert.False(session.IsMalware("", "empty"));
+        Assert.False(session.IsMalware([], "empty"));
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public void ScanningAnEmptyPayloadWithADisposedObjectThrows()
+    {
+        var context = AmsiContext.Create("MyApplication");
+        var session = context.CreateSession();
+
+        session.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => session.Scan("", "empty"));
+        Assert.Throws<ObjectDisposedException>(() => session.Scan([], "empty"));
+
+        context.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => context.Scan("", "empty"));
+        Assert.Throws<ObjectDisposedException>(() => context.Scan([], "empty"));
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public void ScanningANullPayloadThrows()
+    {
+        using var context = AmsiContext.Create("MyApplication");
+        using var session = context.CreateSession();
+
+        Assert.Equal("payload", Assert.Throws<ArgumentNullException>(() => context.Scan((string)null!, "null")).ParamName);
+        Assert.Equal("payload", Assert.Throws<ArgumentNullException>(() => context.Scan((byte[])null!, "null")).ParamName);
+        Assert.Equal("payload", Assert.Throws<ArgumentNullException>(() => context.IsMalware((string)null!, "null")).ParamName);
+        Assert.Equal("payload", Assert.Throws<ArgumentNullException>(() => context.IsMalware((byte[])null!, "null")).ParamName);
+        Assert.Equal("payload", Assert.Throws<ArgumentNullException>(() => session.Scan((string)null!, "null")).ParamName);
+        Assert.Equal("payload", Assert.Throws<ArgumentNullException>(() => session.Scan((byte[])null!, "null")).ParamName);
+        Assert.Equal("payload", Assert.Throws<ArgumentNullException>(() => session.IsMalware((string)null!, "null")).ParamName);
+        Assert.Equal("payload", Assert.Throws<ArgumentNullException>(() => session.IsMalware((byte[])null!, "null")).ParamName);
+    }
+
+    // Performs a real scan, so it needs a provider that is ready: hosted CI agents do not have one.
+    [Fact, RunIf(TestOperatingSystems.Windows), SkipIf(ContinuousIntegration = ContinuousIntegrationEnvironments.GitHubActions)]
+    public void ScanDoesNotStopAtANullCharacter()
+    {
+        // A null character ends a C string, but not a .NET one. AmsiScanString reads "\0..." as an empty string, which it
+        // rejects, so this scan only succeeds when the characters after the null one are part of the scanned content.
+        // The antimalware products only detect the EICAR string at the start of the content: it cannot be used here.
+        using var context = AmsiContext.Create("MyApplication");
+        Assert.False(context.Scan("\0Hello world", "file.txt").ShouldBlock());
+
+        using var session = context.CreateSession();
+        Assert.False(session.Scan("\0Hello world", "file.txt").ShouldBlock());
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
     public void DisposingTwiceIsSafe()
     {
         var context = AmsiContext.Create("MyApplication");

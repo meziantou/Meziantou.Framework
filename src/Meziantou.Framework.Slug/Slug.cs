@@ -37,6 +37,8 @@ public static class Slug
     /// <summary>The longest text decomposed into a pooled buffer, so that a huge text does not leave a huge array in the pool.</summary>
     private const int MaxPooledTextLength = 1024 * 1024;
 
+    private const char CombiningDotAbove = '\u0307'; // U+0307 COMBINING DOT ABOVE
+
     // A Hangul syllable decomposes into a leading jamo, a vowel jamo and an optional trailing jamo. Those are
     // letters rather than marks, so the mark test alone does not recognize them as part of the same character.
     private const int HangulLeadingJamoFirst = 0x1100;
@@ -137,9 +139,22 @@ public static class Slug
         var separatorLength = separator.Length == 0 ? 0 : Normalize(separator, NormalizationForm.FormC).Length;
         var previousRuneWasHangulJamo = false;
 
-        foreach (var rune in text.EnumerateRunes())
+        // In Turkish and Azerbaijani, the case of this letter depends on the marks that follow it
+        var letterWithTurkicCasing = options.LetterWithTurkicCasing;
+        var removedDotIndex = -1;
+        var nextIndex = 0;
+
+        foreach (var decomposedRune in text.EnumerateRunes())
         {
-            var isCombiningMark = Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
+            var rune = decomposedRune;
+            var index = nextIndex;
+            nextIndex += rune.Utf16SequenceLength;
+
+            // The lower case of the letter this dot belongs to has no combining dot
+            if (index == removedDotIndex)
+                continue;
+
+            var isCombiningMark = IsCombiningMark(rune);
 
             // Everything that composes back into the character before it has to travel with it, so that the
             // maximum length only ever cuts between characters.
@@ -148,6 +163,26 @@ public static class Slug
 
             if (options.IsAllowed(rune))
             {
+                if (rune == letterWithTurkicCasing)
+                {
+                    var marks = text.Slice(nextIndex, GetCombiningMarksLength(text[nextIndex..]));
+                    // U+0049 LATIN CAPITAL LETTER I
+                    var dotOffset = rune.Value is 'I' ? IndexOfComposingDotAbove(marks) : -1;
+                    if (dotOffset >= 0)
+                    {
+                        removedDotIndex = nextIndex + dotOffset;
+                    }
+
+                    // The culture only changes the letter without marks: U+00CE (LATIN CAPITAL LETTER I WITH CIRCUMFLEX) and
+                    // U+00EE (LATIN SMALL LETTER I WITH CIRCUMFLEX) are the two cases of the same letter. This is the
+                    // final case, which the transformation below does not change.
+                    if (dotOffset >= 0 || ComposesWithCombiningMarks(text.Slice(index, 1 + marks.Length)))
+                    {
+                        // U+0049 LATIN CAPITAL LETTER I, U+0069 LATIN SMALL LETTER I
+                        rune = new Rune(rune.Value is 'I' ? 'i' : 'I');
+                    }
+                }
+
                 // Append the replacement atomically, so the maximum length can never split a
                 // surrogate pair or a multi-character replacement.
                 scoped ReadOnlySpan<char> replacement;
@@ -209,6 +244,65 @@ public static class Slug
 
         TryEndCharacter(ref sb, characterStart, characterRuneCount, maximumLength, ref composedLength);
         trailingSeparatorStart = TrailingSeparatorStart(ref sb, lastSeparatorStart, separator);
+    }
+
+    private static bool IsCombiningMark(Rune rune)
+    {
+        return Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
+    }
+
+    /// <summary>Returns the length of the combining marks at the start of <paramref name="text"/>.</summary>
+    private static int GetCombiningMarksLength(ReadOnlySpan<char> text)
+    {
+        var length = 0;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (!IsCombiningMark(rune))
+                break;
+
+            length += rune.Utf16SequenceLength;
+        }
+
+        return length;
+    }
+
+    /// <summary>Determines whether the letter that starts <paramref name="character"/> and one of its marks compose into another letter.</summary>
+    /// <param name="character">A letter and the marks that follow it, in normalization form D.</param>
+    private static bool ComposesWithCombiningMarks(ReadOnlySpan<char> character)
+    {
+        if (character.Length is 1)
+            return false;
+
+        Span<char> buffer = stackalloc char[CharacterBufferLength];
+        var composedLetter = character.TryNormalize(buffer, out _, NormalizationForm.FormC) ? buffer[0] : character.ToString().Normalize(NormalizationForm.FormC)[0];
+        return composedLetter != character[0];
+    }
+
+    /// <summary>
+    /// Returns the offset of the U+0307 that belongs to the letter before <paramref name="marks"/>, or -1 when there is none.
+    /// </summary>
+    /// <param name="marks">The combining marks that follow the letter, in normalization form D.</param>
+    private static int IndexOfComposingDotAbove(ReadOnlySpan<char> marks)
+    {
+        Span<char> reordered = stackalloc char[1 + MaxUtf16CharsPerRune];
+        reordered[0] = CombiningDotAbove;
+
+        var offset = 0;
+        foreach (var rune in marks.EnumerateRunes())
+        {
+            if (rune.Value is CombiningDotAbove)
+                return offset;
+
+            // A mark placed elsewhere on the letter, such as a dot below, sorts before U+0307 and does not separate it
+            // from the letter. The other ones do: they are not reordered when they follow U+0307.
+            var length = rune.EncodeToUtf16(reordered[1..]);
+            if (((ReadOnlySpan<char>)reordered[..(1 + length)]).IsNormalized(NormalizationForm.FormD))
+                return -1;
+
+            offset += length;
+        }
+
+        return -1;
     }
 
     /// <summary>Returns <paramref name="text"/> in normalization form D, substituting anything the normalizer rejects.</summary>

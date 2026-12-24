@@ -65,6 +65,7 @@ public sealed class GanttDiagram : Diagram
     /// Gets the days the tasks do not count, in lower case: <c>weekends</c>, the name of a day (<c>friday</c>), or a date
     /// in <see cref="DateFormat"/> or <c>YYYY-MM-DD</c>. A task that spans them is longer, unless it ends at a <c>YYYY-MM-DD</c> date.
     /// </summary>
+    /// <remarks>A task keeps its end when it would never end, because every day after its start is excluded.</remarks>
     public IList<string> Excludes { get; } = new List<string>();
 
     /// <summary>Gets the dates that the tasks count even when <see cref="Excludes"/> excludes them.</summary>
@@ -79,7 +80,10 @@ public sealed class GanttDiagram : Diagram
     /// <summary>Gets or sets a value that indicates whether the tasks of a section that do not overlap share a row (Mermaid <c>displayMode: compact</c>).</summary>
     public bool Compact { get; set; }
 
-    /// <summary>Gets or sets the date the marker of today is drawn at, or <see langword="null"/> for no marker. Mermaid draws it at the current date, which a Mermaid text does not set.</summary>
+    /// <summary>
+    /// Gets or sets the date the marker of today is drawn at, or <see langword="null"/> for no marker. Mermaid draws it at
+    /// the current date, which a Mermaid text does not set. A date outside of the time axis has no marker.
+    /// </summary>
     public DateTime? Today { get; set; }
 
     /// <summary>Gets or sets a value that indicates whether the marker of today is hidden (Mermaid <c>todayMarker off</c>).</summary>
@@ -205,6 +209,10 @@ public sealed class GanttDiagram : Diagram
     internal bool TryParseDateStrict(string text, out DateTime date) => _format.TryParse(text, out date);
 
     internal string FormatDateRaw(DateTime date) => _format.Format(date);
+
+    internal bool TryParseDateRaw(string text, out DateTime date) => _format.TryParse(text, out date);
+
+    internal bool HasFixedWidthDateFormat => _format.HasFixedWidthDate;
 
     private protected override SceneBounds Render(DiagramRenderContext context, SceneGroup group) => GanttDiagramRenderer.Render(this, context, group);
 }

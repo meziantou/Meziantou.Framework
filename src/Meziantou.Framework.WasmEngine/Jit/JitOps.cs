@@ -34,13 +34,13 @@ internal static unsafe class JitOps
         return Machine.GetIndirectFunction(table, (long)address, type);
     }
 
-    public static ManagedException CreateException(ManagedInstance instance, int tagIndex, Slot[] stack, int start)
+    public static ManagedException CreateException(Machine machine, ManagedInstance instance, int tagIndex, Slot[] stack, int start)
     {
         var tag = instance.Tags[tagIndex];
         var count = tag.FunctionType.Parameters.Length;
         var payload = count == 0 ? [] : new Slot[count];
         Array.Copy(stack, start, payload, 0, count);
-        return new ManagedException(tag, payload);
+        return machine.CreateException(tag, payload);
     }
 
     /// <summary>The exception of a <c>throw_ref</c>.</summary>
@@ -95,7 +95,7 @@ internal static unsafe class JitOps
 
     public static Exception CastFailureTrap() => Traps.CastFailure();
 
-    public static object CreateI31(long value) => new WasmI31Reference((int)(value << 33 >> 33));
+    public static object CreateI31(Machine machine, long value) => machine.CreateI31(value);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static long GetI31Signed(object? reference) => ((WasmI31Reference?)reference ?? throw Traps.NullI31Reference()).Value;
@@ -127,23 +127,26 @@ internal static unsafe class JitOps
     // ------------------------------------------------------------------------------------------------------------
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ref Slot StructField(object? reference, int index) => ref ((GcStruct?)reference ?? throw Traps.NullStructureReference()).Fields[index];
+    public static ref FieldSlot StructField(object? reference, int position) => ref ((GcStruct?)reference ?? throw Traps.NullStructureReference()).Fields[position];
+
+    /// <summary>Creates a struct: the compiled code creates and fills the array of its fields.</summary>
+    public static object CreateStruct(FieldSlot[] fields, Machine machine, ManagedInstance instance, int type) => machine.CreateStruct(instance.GetObjectType(type), fields);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static GcArray GetArray(object? reference) => (GcArray?)reference ?? throw Traps.NullArrayReference();
 
-    public static object CreateArray(DefinedType type, long length) => new GcArray(type, Machine.CheckArrayLength((uint)length));
+    public static object CreateArray(Machine machine, ManagedInstance instance, int type, long length) => machine.CreateArray(instance.GetObjectType(type), Machine.CheckArrayLength((uint)length));
 
-    public static object CreateArrayOfNumbers(DefinedType type, long length, long value)
+    public static object CreateArrayOfNumbers(Machine machine, ManagedInstance instance, int type, long length, long value)
     {
-        var array = new GcArray(type, Machine.CheckArrayLength((uint)length));
+        var array = machine.CreateArray(instance.GetObjectType(type), Machine.CheckArrayLength((uint)length));
         array.Fill(0, array.Length, new Slot { A = value });
         return array;
     }
 
-    public static object CreateArrayOfReferences(DefinedType type, long length, object? value)
+    public static object CreateArrayOfReferences(Machine machine, ManagedInstance instance, int type, long length, object? value)
     {
-        var array = new GcArray(type, Machine.CheckArrayLength((uint)length));
+        var array = machine.CreateArray(instance.GetObjectType(type), Machine.CheckArrayLength((uint)length));
         array.Fill(0, array.Length, new Slot { R = value });
         return array;
     }
@@ -243,7 +246,8 @@ internal static unsafe class JitOps
     /// <c>memory.copy</c>, as the interpreter runs it (see <see cref="Machine"/>): the ranges may overlap. As for
     /// <see cref="BulkMemoryFill"/>, the name is not the one of the operation (see <see cref="Op.MemoryCopy"/>).
     /// </summary>
-    public static void BulkMemoryCopy(ManagedMemory destinationMemory, ManagedMemory sourceMemory, long destinationValue, long sourceValue, long countValue)
+    /// <returns>Whether the operation is large (see <see cref="Machine.InterruptibleBulkSize"/>).</returns>
+    public static bool BulkMemoryCopy(ManagedMemory destinationMemory, ManagedMemory sourceMemory, long destinationValue, long sourceValue, long countValue)
     {
         var destination = destinationMemory.Is64 ? (ulong)destinationValue : (uint)destinationValue;
         var source = sourceMemory.Is64 ? (ulong)sourceValue : (uint)sourceValue;
@@ -251,25 +255,33 @@ internal static unsafe class JitOps
         var sourcePointer = sourceMemory.GetRange(source, count);
         var destinationPointer = destinationMemory.GetRange(destination, count);
         Buffer.MemoryCopy(sourcePointer, destinationPointer, (long)count, (long)count);
+        return count > Machine.InterruptibleBulkSize;
     }
 
     /// <summary>
     /// <c>memory.fill</c>, as the interpreter runs it (see <see cref="Machine"/>). The name is not the one of the operation
     /// (see <see cref="Op.MemoryFill"/>): the compiler would register a method named <c>MemoryFill</c> as a store, whose parameters it has.
     /// </summary>
-    public static void BulkMemoryFill(ManagedMemory memory, long destinationValue, long value, long countValue)
+    /// <returns>Whether the operation is large (see <see cref="Machine.InterruptibleBulkSize"/>).</returns>
+    public static bool BulkMemoryFill(ManagedMemory memory, long destinationValue, long value, long countValue)
     {
         var destination = memory.Is64 ? (ulong)destinationValue : (uint)destinationValue;
         var count = memory.Is64 ? (ulong)countValue : (uint)countValue;
         var pointer = memory.GetRange(destination, count);
         new Span<byte>(pointer, (int)count).Fill((byte)value);
+        return count > Machine.InterruptibleBulkSize;
     }
 
     /// <summary>
     /// <c>memory.copy</c> in a memory that is not shared and has 32-bit addresses, whose address and size are in the locals of
     /// the compiled code. Most copies are small: the bytes are all read before the first write, so the ranges may overlap.
     /// </summary>
-    public static void CopyInMemory(nint memory, ulong length, int destinationValue, int sourceValue, int countValue) => CopyInMemoryInline(memory, length, destinationValue, sourceValue, countValue);
+    /// <returns>Whether the operation is large (see <see cref="Machine.InterruptibleBulkSize"/>).</returns>
+    public static bool CopyInMemory(nint memory, ulong length, int destinationValue, int sourceValue, int countValue)
+    {
+        CopyInMemoryInline(memory, length, destinationValue, sourceValue, countValue);
+        return (uint)countValue > Machine.InterruptibleBulkSize;
+    }
 
     /// <summary><see cref="CopyInMemory"/>, for a constant number of bytes: the JIT keeps the code of this number only.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -329,7 +341,12 @@ internal static unsafe class JitOps
     }
 
     /// <summary><c>memory.fill</c> in a memory that is not shared and has 32-bit addresses (see <see cref="CopyInMemory"/>).</summary>
-    public static void FillInMemory(nint memory, ulong length, int destinationValue, int value, int countValue) => FillInMemoryInline(memory, length, destinationValue, value, countValue);
+    /// <returns>Whether the operation is large (see <see cref="Machine.InterruptibleBulkSize"/>).</returns>
+    public static bool FillInMemory(nint memory, ulong length, int destinationValue, int value, int countValue)
+    {
+        FillInMemoryInline(memory, length, destinationValue, value, countValue);
+        return (uint)countValue > Machine.InterruptibleBulkSize;
+    }
 
     /// <summary><see cref="FillInMemory"/>, for a constant number of bytes: the JIT keeps the code of this number only.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

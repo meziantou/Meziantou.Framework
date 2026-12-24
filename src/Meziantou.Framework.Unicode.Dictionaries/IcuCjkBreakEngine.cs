@@ -31,6 +31,9 @@ internal sealed class IcuCjkBreakEngine : IcuDictionaryBreakEngine
     // The cost of a run of katakana by length, based on the length frequencies of all the katakana phrases in the dictionary
     private static ReadOnlySpan<uint> KatakanaCosts => [8192, 984, 408, 240, 204, 252, 300, 372, 480];
 
+    // The NFKC form of the halfwidth katakana, from U+FF66 to U+FF9D
+    private static ReadOnlySpan<char> FullwidthKatakana => "ヲァィゥェォャュョッーアイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン";
+
     // [[:Han:][:Hiragana:][:Katakana:]ーｰﾞﾟ]
     public override bool Handles(int codePoint)
     {
@@ -43,99 +46,109 @@ internal sealed class IcuCjkBreakEngine : IcuDictionaryBreakEngine
     [SuppressMessage("Interoperability", "CA1416:Validate platform compatibility", Justification = "FormKC and FormKD are unsupported by string.Normalize on the browser; UnicodeNormalization implements every form itself")]
     private protected override int FindBreaksCore(ReadOnlySpan<char> text, Span<int> breakPositions)
     {
-        // The text of the run, normalized to NFKC; inputMap[index in inString] is the corresponding index in the text
-        // (null when it is the same index)
-        var inString = text;
-        List<int>? inputMap = null;
-        if (!UnicodeNormalization.IsNormalized(inString, NormalizationForm.FormKC))
+        if (UnicodeNormalization.IsNormalized(text, NormalizationForm.FormKC))
+            return FindBreaks(text.Length, text, inputMap: default, breakPositions);
+
+        var run = new NormalizedRun(stackalloc char[StackBufferLength], stackalloc int[StackBufferLength + 1]);
+        try
         {
-            var normalizedInput = new StringBuilder(inString.Length);
-            var normalizedMap = new List<int>(inString.Length + 1);
-            var fragment = new StringBuilder();
-            for (var sourceIndex = 0; sourceIndex < inString.Length;)
+            for (var index = 0; index < text.Length;)
             {
                 // Once per normalization chunk
-                fragment.Clear();
-                var fragmentStart = sourceIndex;
-                var codePoint = IcuWordDictionary.DecodeAt(inString, sourceIndex, out var length);
-                while (true)
+                var chunkStart = index;
+                if (TryReadHalfwidthKatakana(text, ref index, out var katakana))
                 {
-                    AppendCodePoint(fragment, codePoint);
-                    sourceIndex += length;
-                    if (sourceIndex == inString.Length)
-                        break;
-
-                    codePoint = IcuWordDictionary.DecodeAt(inString, sourceIndex, out length);
-                    if (HasNfkcBoundaryBefore(codePoint))
-                        break;
+                    run.Append(katakana, chunkStart);
+                    continue;
                 }
 
-                normalizedInput.Append(UnicodeNormalization.Normalize(fragment.ToString(), NormalizationForm.FormKC));
-
-                // Map every position in the normalized chunk to the start of the chunk in the original input
-                while (normalizedMap.Count < normalizedInput.Length)
+                IcuWordDictionary.DecodeAt(text, index, out var length);
+                index += length;
+                while (index < text.Length && !HasNfkcBoundaryBefore(IcuWordDictionary.DecodeAt(text, index, out length)))
                 {
-                    normalizedMap.Add(fragmentStart);
+                    index += length;
                 }
+
+                run.AppendChunk(text[chunkStart..index], chunkStart);
             }
 
-            normalizedMap.Add(inString.Length);
-            inputMap = normalizedMap;
-            inString = normalizedInput.ToString();
+            return FindBreaks(text.Length, run.Text, run.Complete(text.Length), breakPositions);
         }
-
-        var codePointCount = CountCodePoints(inString);
-        if (codePointCount != inString.Length)
+        finally
         {
-            // There are supplementary characters in the input. The dictionary produces boundary positions in terms of code
-            // point indexes, not in terms of code unit indexes: the map converts them too.
-            var hadExistingMap = inputMap is not null;
-            inputMap ??= new List<int>(codePointCount + 1);
-            var codePointIndex = 0;
-            for (var codeUnitIndex = 0; ; codeUnitIndex = MoveIndex32(inString, codeUnitIndex, 1))
-            {
-                if (hadExistingMap)
-                {
-                    inputMap[codePointIndex] = inputMap[codeUnitIndex];
-                }
-                else
-                {
-                    inputMap.Add(codeUnitIndex);
-                }
-
-                codePointIndex++;
-                if (codeUnitIndex == inString.Length)
-                    break;
-            }
+            run.Dispose();
         }
+    }
 
+    /// <summary>Finds the breaks of the normalized text.</summary>
+    /// <param name="textLength">The length of the text of the run.</param>
+    /// <param name="inString">The text of the run, normalized to NFKC.</param>
+    /// <param name="inputMap">The index in the text of the run of each index of <paramref name="inString"/> and of its end, or an empty span when it is the same index.</param>
+    /// <param name="breakPositions">The buffer that receives the positions.</param>
+    private int FindBreaks(int textLength, ReadOnlySpan<char> inString, ReadOnlySpan<int> inputMap, Span<int> breakPositions)
+    {
+        var codePointCount = CountCodePoints(inString);
         var bufferLength = codePointCount + 1;
+        var hasSupplementaryCharacters = codePointCount != inString.Length;
         if (bufferLength <= StackBufferLength)
         {
+            Span<int> codePointMap = stackalloc int[hasSupplementaryCharacters ? StackBufferLength : 0];
             Span<uint> bestSnlp = stackalloc uint[StackBufferLength];
             Span<int> prev = stackalloc int[StackBufferLength];
             Span<int> boundaries = stackalloc int[StackBufferLength];
-            return FindBestSegmentation(text.Length, inString, inputMap, bestSnlp[..bufferLength], prev[..bufferLength], boundaries[..bufferLength], breakPositions);
+            if (hasSupplementaryCharacters)
+            {
+                CreateCodePointMap(inString, inputMap, codePointMap[..bufferLength]);
+            }
+
+            return FindBestSegmentation(textLength, inString, hasSupplementaryCharacters ? codePointMap[..bufferLength] : inputMap, bestSnlp[..bufferLength], prev[..bufferLength], boundaries[..bufferLength], breakPositions);
         }
 
+        var rentedCodePointMap = hasSupplementaryCharacters ? ArrayPool<int>.Shared.Rent(bufferLength) : null;
         var rentedBestSnlp = ArrayPool<uint>.Shared.Rent(bufferLength);
         var rentedPrev = ArrayPool<int>.Shared.Rent(bufferLength);
         var rentedBoundaries = ArrayPool<int>.Shared.Rent(bufferLength);
         try
         {
-            return FindBestSegmentation(text.Length, inString, inputMap, rentedBestSnlp.AsSpan(0, bufferLength), rentedPrev.AsSpan(0, bufferLength), rentedBoundaries.AsSpan(0, bufferLength), breakPositions);
+            if (rentedCodePointMap is not null)
+            {
+                CreateCodePointMap(inString, inputMap, rentedCodePointMap.AsSpan(0, bufferLength));
+                inputMap = rentedCodePointMap.AsSpan(0, bufferLength);
+            }
+
+            return FindBestSegmentation(textLength, inString, inputMap, rentedBestSnlp.AsSpan(0, bufferLength), rentedPrev.AsSpan(0, bufferLength), rentedBoundaries.AsSpan(0, bufferLength), breakPositions);
         }
         finally
         {
+            if (rentedCodePointMap is not null)
+                ArrayPool<int>.Shared.Return(rentedCodePointMap);
+
             ArrayPool<uint>.Shared.Return(rentedBestSnlp);
             ArrayPool<int>.Shared.Return(rentedPrev);
             ArrayPool<int>.Shared.Return(rentedBoundaries);
         }
     }
 
+    /// <summary>
+    /// Maps the code points of a normalized text that has supplementary characters: the dictionary produces boundary positions
+    /// in terms of code point indexes, not in terms of code unit indexes.
+    /// </summary>
+    /// <param name="inString">The normalized text.</param>
+    /// <param name="inputMap">The index in the text of the run of each index of <paramref name="inString"/> and of its end, or an empty span when it is the same index.</param>
+    /// <param name="codePointMap">The buffer that receives the index in the text of the run of each code point of <paramref name="inString"/> and of its end.</param>
+    private static void CreateCodePointMap(ReadOnlySpan<char> inString, ReadOnlySpan<int> inputMap, Span<int> codePointMap)
+    {
+        var codeUnitIndex = 0;
+        for (var codePointIndex = 0; codePointIndex < codePointMap.Length; codePointIndex++)
+        {
+            codePointMap[codePointIndex] = inputMap.IsEmpty ? codeUnitIndex : inputMap[codeUnitIndex];
+            codeUnitIndex = MoveIndex32(inString, codeUnitIndex, 1);
+        }
+    }
+
     /// <summary>Finds the breaks of the normalized text, and converts them to positions in the text of the run.</summary>
     /// <remarks>The length of the three buffers is the number of code points of the normalized text, plus one. Their content is not read before it is written.</remarks>
-    private int FindBestSegmentation(int textLength, ReadOnlySpan<char> inString, List<int>? inputMap, Span<uint> bestSnlp, Span<int> prev, Span<int> boundaries, Span<int> breakPositions)
+    private int FindBestSegmentation(int textLength, ReadOnlySpan<char> inString, ReadOnlySpan<int> inputMap, Span<uint> bestSnlp, Span<int> prev, Span<int> boundaries, Span<int> breakPositions)
     {
         var codePointCount = bestSnlp.Length - 1;
 
@@ -238,7 +251,7 @@ internal sealed class IcuCjkBreakEngine : IcuDictionaryBreakEngine
         for (var i = boundaryCount - 1; i >= 0; i--)
         {
             var codePointPosition = boundaries[i];
-            var textPosition = inputMap is not null ? inputMap[codePointPosition] : codePointPosition;
+            var textPosition = inputMap.IsEmpty ? codePointPosition : inputMap[codePointPosition];
 
             // Normalization expanded the input text, the dictionary found a boundary within the expansion, giving two
             // boundaries with the same index in the original text: the second is ignored
@@ -259,20 +272,44 @@ internal sealed class IcuCjkBreakEngine : IcuDictionaryBreakEngine
 
     private static bool IsHangulSyllable(int value) => value is >= 0xAC00 and <= 0xD7A3;
 
-    // Normalizer2::hasBoundaryBefore of NFKC for the characters of the engine: the decomposition of the character starts
-    // with a starter (the halfwidth voiced sound marks decompose to combining marks)
-    [SuppressMessage("Interoperability", "CA1416:Validate platform compatibility", Justification = "FormKC and FormKD are unsupported by string.Normalize on the browser; UnicodeNormalization implements every form itself")]
-    private static bool HasNfkcBoundaryBefore(int codePoint)
+    /// <summary>Determines whether the normalization to NFKC of a text is the one of its two parts, around a code point (<c>Normalizer2::hasBoundaryBefore</c>, for the characters of the engine).</summary>
+    /// <remarks>
+    /// The compatibility decomposition of the character starts with a starter: the character is a starter, and is not one of the
+    /// five starters whose decomposition is made of combining marks (the halfwidth voiced sound marks, and three Tibetan vowel signs).
+    /// </remarks>
+    internal static bool HasNfkcBoundaryBefore(int codePoint)
+        => codePoint is not (0xFF9E or 0xFF9F or 0x0F73 or 0x0F75 or 0x0F81) && UnicodeProperties.GetCanonicalCombiningClass(codePoint) == 0;
+
+    /// <summary>Reads a halfwidth katakana, with its voiced sound mark, whose NFKC form is one character: most of the characters of a run that is not normalized.</summary>
+    /// <returns><see langword="false"/> for any other normalization chunk; <paramref name="index"/> does not change.</returns>
+    private static bool TryReadHalfwidthKatakana(ReadOnlySpan<char> text, ref int index, out char katakana)
     {
-        if (UnicodeProperties.GetCanonicalCombiningClass(codePoint) != 0)
+        var offset = text[index] - 0xFF66;
+        if ((uint)offset >= (uint)FullwidthKatakana.Length)
+        {
+            katakana = default;
             return false;
+        }
 
-        // (an unpaired surrogate has no decomposition)
-        if (codePoint is < 0x80 or (>= 0xD800 and <= 0xDFFF))
-            return true;
+        katakana = FullwidthKatakana[offset];
+        var end = index + 1;
+        if (end < text.Length)
+        {
+            if (text[end] is '\uFF9E' or '\uFF9F')
+            {
+                if (!UnicodeNormalization.TryComposeCanonical(katakana, text[end] == '\uFF9E' ? 0x3099 : 0x309A, out var composite))
+                    return false;
 
-        var decomposition = UnicodeNormalization.Normalize(char.ConvertFromUtf32(codePoint), NormalizationForm.FormKD);
-        return UnicodeProperties.GetCanonicalCombiningClass(IcuWordDictionary.DecodeAt(decomposition, 0, out _)) == 0;
+                katakana = (char)composite;
+                end++;
+            }
+
+            if (end < text.Length && !HasNfkcBoundaryBefore(IcuWordDictionary.DecodeAt(text, end, out _)))
+                return false;
+        }
+
+        index = end;
+        return true;
     }
 
     private static int CountCodePoints(ReadOnlySpan<char> value)
@@ -286,15 +323,78 @@ internal sealed class IcuCjkBreakEngine : IcuDictionaryBreakEngine
         return count;
     }
 
-    private static void AppendCodePoint(StringBuilder builder, int codePoint)
+    /// <summary>The text of a run normalized to NFKC, and the index of its characters in the text of the run. The buffers of a long text come from the pool.</summary>
+    private ref struct NormalizedRun
     {
-        if (codePoint <= 0xFFFF)
+        private Span<char> _text;
+
+        // One more element than the text: the last one is the end of the run
+        private Span<int> _map;
+        private char[]? _rentedText;
+        private int[]? _rentedMap;
+        private int _length;
+
+        public NormalizedRun(Span<char> text, Span<int> map)
         {
-            builder.Append((char)codePoint);
+            _text = text;
+            _map = map;
         }
-        else
+
+        public readonly ReadOnlySpan<char> Text => _text[.._length];
+
+        /// <summary>Appends a normalized chunk of one character.</summary>
+        public void Append(char value, int chunkStart)
         {
-            builder.Append(char.ConvertFromUtf32(codePoint));
+            if (_length == _text.Length)
+            {
+                Grow(1);
+            }
+
+            _text[_length] = value;
+            _map[_length] = chunkStart;
+            _length++;
+        }
+
+        /// <summary>Appends a normalization chunk: every character of the normalized chunk has the index of the start of the chunk.</summary>
+        [SuppressMessage("Interoperability", "CA1416:Validate platform compatibility", Justification = "FormKC and FormKD are unsupported by string.Normalize on the browser; UnicodeNormalization implements every form itself")]
+        public void AppendChunk(ReadOnlySpan<char> chunk, int chunkStart)
+        {
+            int charsWritten;
+            while (!UnicodeNormalization.TryNormalize(chunk, _text[_length..], out charsWritten, NormalizationForm.FormKC))
+            {
+                Grow(chunk.Length);
+            }
+
+            _map.Slice(_length, charsWritten).Fill(chunkStart);
+            _length += charsWritten;
+        }
+
+        /// <summary>Ends the map, and returns it.</summary>
+        public readonly ReadOnlySpan<int> Complete(int textLength)
+        {
+            _map[_length] = textLength;
+            return _map[..(_length + 1)];
+        }
+
+        public readonly void Dispose()
+        {
+            if (_rentedText is not null)
+                ArrayPool<char>.Shared.Return(_rentedText);
+
+            if (_rentedMap is not null)
+                ArrayPool<int>.Shared.Return(_rentedMap);
+        }
+
+        private void Grow(int additional)
+        {
+            var capacity = checked(Math.Max(_text.Length * 2, _length + additional));
+            var text = ArrayPool<char>.Shared.Rent(capacity);
+            var map = ArrayPool<int>.Shared.Rent(text.Length + 1);
+            _text[.._length].CopyTo(text);
+            _map[.._length].CopyTo(map);
+            Dispose();
+            _text = _rentedText = text;
+            _map = _rentedMap = map;
         }
     }
 }

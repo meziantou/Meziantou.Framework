@@ -11,7 +11,7 @@ namespace Meziantou.Framework.Temporal;
 /// equal when they have the same identifier, or when their identifiers are links to the same zone
 /// (<c>Asia/Calcutta</c> and <c>Asia/Kolkata</c>). <see cref="FromTimeZoneInfo(TimeZoneInfo)"/> also creates custom
 /// time zones from the rules of a <see cref="TimeZoneInfo"/> that is not in the database: their strings name them, but
-/// cannot be parsed back.
+/// cannot be parsed back, and two of them are equal when they have the same identifier and the same rules.
 /// </summary>
 public sealed class TemporalTimeZone : IEquatable<TemporalTimeZone>
 {
@@ -105,15 +105,21 @@ public sealed class TemporalTimeZone : IEquatable<TemporalTimeZone>
     /// Windows). A zone that is not in the database, such as a zone created by
     /// <see cref="TimeZoneInfo.CreateCustomTimeZone(string, TimeSpan, string, string)"/>, uses its own rules, or becomes
     /// an offset time zone when it has a fixed offset in whole minutes. The strings of a custom zone with rules end with
-    /// its identifier, which <see cref="ZonedDateTime.Parse(string)"/> cannot read, and the JSON converter of
-    /// <see cref="ZonedDateTime"/> refuses to write them (<see cref="System.Text.Json.JsonException"/>).
+    /// its identifier, which <see cref="ZonedDateTime.Parse(string)"/> cannot read back (it reads an identifier such as
+    /// <c>+01:00</c> as an offset time zone, without the rules), and the JSON converter of <see cref="ZonedDateTime"/>
+    /// refuses to write them (<see cref="System.Text.Json.JsonException"/>).
     /// </summary>
+    /// <remarks>
+    /// The identifier alone selects a zone of the database: the rules of <paramref name="timeZone"/> are ignored, even when
+    /// they are different, because the rules of an operating system can be less complete than the ones of the database. To
+    /// use the rules of a custom <see cref="TimeZoneInfo"/>, give it an identifier that is not in the database.
+    /// </remarks>
     public static TemporalTimeZone FromTimeZoneInfo(TimeZoneInfo timeZone)
     {
         var database = TimeZoneDatabase.Default;
         var id = timeZone.Id;
         if (string.Equals(id, "UTC", StringComparison.OrdinalIgnoreCase))
-            return Utc;
+            return ReferenceEquals(timeZone, TimeZoneInfo.Utc) ? Utc : new TemporalTimeZone(CoreTimeZone.Utc, timeZone);
 
         if (database.TryGetTimeZone(id, out var record))
             return new TemporalTimeZone(CoreTimeZone.FromNamed(record), timeZone);
@@ -123,7 +129,7 @@ public sealed class TemporalTimeZone : IEquatable<TemporalTimeZone>
 
         // A zone that is not in the database: its own rules, or an offset time zone when it has no daylight saving time
         record = TimeZoneInfoConverter.Convert(timeZone);
-        if (TimeZoneInfoConverter.IsOffsetIdentifier(record.Identifier) && record.Zone.GetOffsetSeconds(0) % 60 == 0)
+        if (TimeZoneInfoConverter.IsOffsetTimeZone(record) && record.Zone.GetOffsetSeconds(0) % 60 == 0)
             return new TemporalTimeZone(CoreTimeZone.FromOffset(record.Zone.GetOffsetSeconds(0) / 60), timeZone);
 
         return new TemporalTimeZone(CoreTimeZone.FromNamed(record), timeZone, isCustom: true);
@@ -134,7 +140,8 @@ public sealed class TemporalTimeZone : IEquatable<TemporalTimeZone>
 
     /// <summary>
     /// Gets a <see cref="TimeZoneInfo"/> of the time zone: the instance given to <see cref="FromTimeZoneInfo(TimeZoneInfo)"/>,
-    /// a time zone of the operating system with the same identifier, or a custom time zone for an offset time zone.
+    /// a time zone of the operating system with the same identifier, or a custom time zone for an offset time zone. Its rules
+    /// can differ from the ones of the database, which this time zone uses.
     /// </summary>
     /// <exception cref="TimeZoneNotFoundException">The operating system has no time zone with this identifier.</exception>
     public TimeZoneInfo ToTimeZoneInfo()

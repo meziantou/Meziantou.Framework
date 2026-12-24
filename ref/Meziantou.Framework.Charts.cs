@@ -542,6 +542,7 @@ namespace Meziantou.Framework.Charts
     public sealed class OrdinalColorScale : Meziantou.Framework.Charts.ColorScale
     {
         public System.Collections.Generic.IReadOnlyList<string>? Domain { get => throw null; set { } }
+        public System.Func<string, string>? LabelFormat { get => throw null; set { } }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.VectorGraphics.SceneColor>? Palette { get => throw null; set { } }
     }
 

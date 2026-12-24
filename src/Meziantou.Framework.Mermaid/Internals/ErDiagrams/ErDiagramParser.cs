@@ -174,11 +174,12 @@ internal sealed class ErDiagramParser
                 throw _scanner.Error(start, "The entities and the class names are expected.");
 
             _scanner.ExpectStatementEnd();
+            var classNames = ValidateClassNames(SplitList(classes), start);
             foreach (var id in SplitList(ids))
             {
                 if (FindElement(id) is { } element)
                 {
-                    AddClasses(element, ValidateClassNames(SplitList(classes), start));
+                    AddClasses(element, classNames, start);
                 }
                 else
                 {
@@ -244,7 +245,7 @@ internal sealed class ErDiagramParser
             entity.Label = new DiagramText(alias);
         }
 
-        AddClasses(entity, classes);
+        AddClasses(entity, classes, start);
         Mention(name);
         if (_scanner.Current == '{')
         {
@@ -315,8 +316,8 @@ internal sealed class ErDiagramParser
 
         var from = GetEndpoint(fromName, start);
         var to = GetEndpoint(toName, toStart);
-        AddClasses(from, fromClasses);
-        AddClasses(to, toClasses);
+        AddClasses(from, fromClasses, start);
+        AddClasses(to, toClasses, toStart);
         Mention(fromName);
         Mention(toName);
         var text = MermaidText.DecodePlain(label);
@@ -387,7 +388,7 @@ internal sealed class ErDiagramParser
             if (entity.Attributes.Count >= _context.Options.MaxNodes)
                 throw _scanner.Error(attributeStart, $"The entity has more than {_context.Options.MaxNodes} attributes.");
 
-            entity.Attributes.Add(new ErAttribute(type, name) { Keys = keys, Comment = comment });
+            entity.Attributes.Add(new ErAttribute(MermaidText.DecodeEntities(type), MermaidText.DecodeEntities(name)) { Keys = keys, Comment = comment is null ? null : MermaidText.DecodeEntities(comment) });
         }
     }
 
@@ -673,11 +674,11 @@ internal sealed class ErDiagramParser
         return entity;
     }
 
-    private static void AddClasses(ErElement element, IEnumerable<string> classes)
+    private void AddClasses(ErElement element, IEnumerable<string> classes, int offset)
     {
         foreach (var name in classes)
         {
-            element.CssClasses.Add(name);
+            _context.AssignClass(element.CssClasses, name, offset);
         }
     }
 
@@ -710,7 +711,7 @@ internal sealed class ErDiagramParser
             if (!IsValidQuotedName(name))
                 throw _scanner.Error(start, "A quoted name cannot be empty, nor contain '%', '\\' or a line break.");
 
-            return name;
+            return MermaidText.DecodeEntities(name);
         }
 
         var result = ReadNameCharacters();
@@ -771,7 +772,7 @@ internal sealed class ErDiagramParser
 
     internal static bool IsValidClassName(string name) => name.Length > 0 && name.All(IsNameCharacter);
 
-    private static string[] SplitList(string value) => value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    private static string[] SplitList(string value) => MermaidCommon.SplitClassNames(value);
 
     private sealed class Scope(string id, string title)
     {

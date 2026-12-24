@@ -1,3 +1,4 @@
+using System.Globalization;
 using Meziantou.Framework.Diagrams.Rendering;
 
 namespace Meziantou.Framework.Diagrams.Tests;
@@ -106,6 +107,20 @@ public sealed class GanttDiagramTests
         Assert.Equal((new DateTime(2024, 1, 8), new DateTime(2024, 1, 10)), (schedule[1].Start, schedule[1].End));
     }
 
+    [Theory]
+    [InlineData("YYYY-MM-DD", 9)]
+    [InlineData("YYYY/MM/DD", 11)]
+    [InlineData("DD/MM/YYYY", 11)]
+    public void OnlyTheEndDatesWithDashesIgnoreTheExcludedDays(string format, int expectedDay)
+    {
+        var diagram = new GanttDiagram { DateFormat = format };
+        diagram.Excludes.Add("weekends");
+        var task = diagram.AddTask("A");
+        task.Start = new DateTime(2024, 1, 4);
+        task.End = new DateTime(2024, 1, 9);
+        Assert.Equal(new DateTime(2024, 1, expectedDay), Assert.Single(GanttSchedule.Compute(diagram)).End);
+    }
+
     [Fact]
     public void UntilNeedsOnlyTheStartOfItsTarget()
     {
@@ -184,7 +199,7 @@ public sealed class GanttDiagramTests
 
     [Theory]
     [InlineData("YYYY-MM-DD", "2023-02-29")]
-    [InlineData("YYYY-MM-DD", "2024-1-5")]
+    [InlineData("YYYY-MM-DD", "2024-1-5-6")]
     [InlineData("YYYY-MM-DD", "after a")]
     [InlineData("DD/MM/YYYY", "32/01/2024")]
     [InlineData("HH:mm", "25:00")]
@@ -306,5 +321,180 @@ public sealed class GanttDiagramTests
     {
         var svg = new GanttDiagram { Title = "Empty" }.ToSvg();
         Assert.StartsWith("<svg", svg, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TodayOutsideOfTheAxisDoesNotChangeTheSize()
+    {
+        var expected = Create(today: null);
+        Assert.Equal(expected, Create(new DateTime(2014, 1, 5)));
+        Assert.Equal(expected, Create(new DateTime(2013, 1, 6)));
+        Assert.Equal(expected, Create(new DateTime(2024, 1, 9)));
+        Assert.Equal(expected, Create(DateTime.MaxValue));
+        Assert.Equal(expected, Create(DateTime.MinValue));
+
+        var inside = Create(new DateTime(2014, 1, 7));
+        Assert.Contains("class=\"today", inside, StringComparison.Ordinal);
+        Assert.Equal(expected.Split('>')[0], inside.Split('>')[0]);
+
+        static string Create(DateTime? today)
+        {
+            var diagram = new GanttDiagram { Today = today };
+            var task = diagram.AddTask("T");
+            task.Start = new DateTime(2014, 1, 6);
+            task.End = new DateTime(2014, 1, 9);
+            return diagram.ToSvg();
+        }
+    }
+
+    [Theory]
+    [InlineData("weekends", "", "2000-01-03", 21_914, "00:00")]
+    [InlineData("sunday", "", "2024-02-28", 40, "12:30")]
+    [InlineData("weekends,2024-03-01,2024-03-04,2024-05-20", "2024-03-02", "2024-02-23", 100, "00:00")]
+    [InlineData("monday,tuesday,wednesday,thursday,friday,saturday", "", "2024-01-01", 30, "08:00")]
+    [InlineData("monday,tuesday,wednesday,thursday,friday,saturday,sunday", "2024-01-05,2024-02-01,2024-02-09", "2024-01-05", 2, "00:00")]
+    [InlineData("2024-01-02,2024-01-03", "", "2024-01-02", 1, "00:00")]
+    [InlineData("weekends", "2024-01-07", "2024-01-05", 8, "23:59")]
+    public void EndOfATaskMatchesAReferenceLoop(string excludes, string includes, string start, int days, string time)
+    {
+        var diagram = new GanttDiagram();
+        foreach (var value in excludes.Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            diagram.Excludes.Add(value);
+        }
+
+        foreach (var value in includes.Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            diagram.Includes.Add(value);
+        }
+
+        var task = diagram.AddTask("T");
+        task.Start = DateTime.ParseExact(start + " " + time, "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+        task.Duration = new GanttDuration(days, GanttTimeUnit.Day);
+
+        // A day is added to the task for each excluded day it covers
+        var expected = task.Start.Value.AddDays(days);
+        for (var day = task.Start.Value.AddDays(1); day <= expected; day = day.AddDays(1))
+        {
+            if (IsExcluded(day))
+            {
+                expected = expected.AddDays(1);
+            }
+        }
+
+        Assert.Equal(expected, GanttSchedule.Compute(diagram)[0].End);
+
+        bool IsExcluded(DateTime day)
+        {
+            var date = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            var name = day.DayOfWeek.ToString().ToLowerInvariant();
+            if (diagram.Includes.Contains(date))
+                return false;
+
+            return diagram.Excludes.Contains(date) || diagram.Excludes.Contains(name) || (day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday && diagram.Excludes.Contains("weekends"));
+        }
+    }
+
+    [Fact]
+    public void TaskKeepsItsEndWhenAllTheDaysAreExcluded()
+    {
+        var diagram = new GanttDiagram();
+        foreach (var day in Enum.GetValues<DayOfWeek>())
+        {
+            diagram.Excludes.Add(day.ToString());
+        }
+
+        var task = diagram.AddTask("T");
+        task.Start = new DateTime(2014, 1, 6);
+        task.Duration = new GanttDuration(3, GanttTimeUnit.Day);
+        Assert.Equal(new DateTime(2014, 1, 9), GanttSchedule.Compute(diagram)[0].End);
+        Assert.NotEmpty(diagram.ToSvg());
+    }
+
+    [Fact]
+    public void LongTasksWithExcludedDaysAreScheduledQuickly()
+    {
+        var diagram = new GanttDiagram();
+        diagram.Excludes.Add("weekends");
+        for (var i = 0; i < 2_000; i++)
+        {
+            var task = diagram.AddTask("A");
+            task.Start = new DateTime(2014, 1, 6);
+            task.Duration = new GanttDuration(90, GanttTimeUnit.Year);
+        }
+
+        // Each day of a task took about 335 bytes: the tasks have 90 million days
+        GanttSchedule.Compute(diagram);
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        GanttSchedule.Compute(diagram);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 20_000_000);
+    }
+
+    [Theory]
+    [InlineData(60, GanttTimeUnit.Second, 6, 1)]
+    [InlineData(1_000, GanttTimeUnit.Minute, 6_940, 1_000)]
+    [InlineData(48, GanttTimeUnit.Hour, 3_000, 2_880)]
+    [InlineData(14, GanttTimeUnit.Day, 3_000, 20_160)]
+    public void TicksOfASmallUnitGoToTheEndOfTheAxis(int count, GanttTimeUnit unit, int days, int intervalInMinutes)
+    {
+        var start = new DateTime(2014, 1, 1);
+        var end = start.AddDays(days);
+        var ticks = GanttTimeAxis.GetTicks(start, end, new GanttTickInterval(count, unit), DayOfWeek.Sunday);
+        Assert.NotEmpty(ticks);
+
+        // The automatic interval, for too many ticks, is a year at most here
+        var last = end - ticks[^1];
+        Assert.True(last < TimeSpan.FromMinutes(Math.Max(intervalInMinutes, ticks.Count > 100 ? 0 : 366 * 24 * 60) + 1), $"The last tick is {last} before the end, and there are {ticks.Count} ticks");
+        Assert.InRange(ticks.Count, 2, 10_001);
+    }
+
+    [Theory]
+    [InlineData("X")]
+    [InlineData("x")]
+    public void TimestampsBeforeTheFirstYearAreInvalid(string format)
+    {
+        var diagram = new GanttDiagram { DateFormat = format };
+        Assert.False(diagram.TryParseDate("-62135596800001", out _));
+        Assert.False(diagram.TryParseDate("-99999999999999999", out _));
+        Assert.True(diagram.TryParseDate("0", out var date));
+        Assert.Equal(new DateTime(1970, 1, 1), date);
+    }
+
+    [Theory]
+    [InlineData("YYYY-MM-DDTHH:mm:ssZ", "2024-01-01T10:00:00+02:00", "2024-01-01T08:00:00.000")]
+    [InlineData("YYYY-MM-DDTHH:mm:ssZ", "2024-01-01T10:00:00Z", "2024-01-01T10:00:00.000")]
+    [InlineData("YYYY-MM-DDTHH:mm:ssZ", "2024-01-01T23:00:00-05:30", "2024-01-02T04:30:00.000")]
+    [InlineData("YYYY-MM-DD HH:mm ZZ", "2024-01-01 10:00 +0200", "2024-01-01T08:00:00.000")]
+    [InlineData("YYYY-MM-DD HH:mm:ss.S", "2024-01-01 10:00:00.2", "2024-01-01T10:00:00.200")]
+    [InlineData("YYYY-MM-DD HH:mm:ss.SS", "2024-01-01 10:00:00.25", "2024-01-01T10:00:00.250")]
+    [InlineData("YYYY-MM-DD HH:mm:ss.SSS", "2024-01-01 10:00:00.257", "2024-01-01T10:00:00.257")]
+    [InlineData("DD/MM/YYYY", "2024-01-01 10:00", "2024-01-01T10:00:00.000")]
+    [InlineData("DD/MM/YYYY", "2024-1-5", "2024-01-05T00:00:00.000")]
+    [InlineData("DD/MM/YYYY", "2024/01/05 9:30:15.2", "2024-01-05T09:30:15.200")]
+    [InlineData("DD/MM/YYYY", "2024-01-05T09:30+01:00", "2024-01-05T08:30:00.000")]
+    [InlineData("DD/MM/YYYY", "2024-01-05T09:30:00.1234567Z", "2024-01-05T09:30:00.123")]
+    public void DatesWithOffsetsFractionsAndIsoForms(string format, string text, string expected)
+    {
+        var diagram = new GanttDiagram { DateFormat = format };
+        Assert.True(diagram.TryParseDate(text, out var date));
+        Assert.Equal(expected, date.ToString("yyyy-MM-ddTHH:mm:ss.fff", CultureInfo.InvariantCulture));
+        Assert.True(diagram.TryParseDate(diagram.FormatDate(date), out var parsed));
+        Assert.Equal(date, parsed);
+    }
+
+    [Theory]
+    [InlineData("YYYY-MM-DDZ", "2024-01-01+2:00")]
+    [InlineData("YYYY-MM-DDZ", "2024-01-01+24:00")]
+    [InlineData("YYYY-MM-DDZ", "0001-01-01+01:00")]
+    [InlineData("YYYY-MM-DDZ", "9999-12-31T23:59:59-01:00")]
+    [InlineData("HH:mm", "2024-01/05")]
+    [InlineData("HH:mm", "2024-01-05T")]
+    [InlineData("HH:mm", "2024-01-05Z")]
+    [InlineData("HH:mm", "2024-01-05T10")]
+    [InlineData("HH:mm", "2024-02-30")]
+    [InlineData("HH:mm", "2024-01-05T10:00x")]
+    public void InvalidOffsetsAndIsoForms(string format, string text)
+    {
+        Assert.False(new GanttDiagram { DateFormat = format }.TryParseDate(text, out _));
     }
 }

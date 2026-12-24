@@ -678,4 +678,89 @@ public sealed class UnsafeMethodInvalidationTests
             return Task.FromResult(responseFactory(request));
         }
     }
+
+    [Fact]
+    public async Task WhenTheStoreDoesNotAnswerThenTheCallerCanStopWaitingForTheInvalidation()
+    {
+        var store = new BlockedRemovalStore();
+        using var origin = new CallbackHandler((_, count) => CallbackHandler.CreateResponse(HttpStatusCode.OK, count.ToString(CultureInfo.InvariantCulture), ("Cache-Control", "max-age=60"), ("Location", "/other")));
+        using var handler = new HttpCachingDelegateHandler(origin, store);
+        using var invoker = new HttpMessageInvoker(handler);
+
+        Assert.Equal("1", await SendAsync(invoker, HttpMethod.Get, "http://example.com/resource"));
+        Assert.Equal("2", await SendAsync(invoker, HttpMethod.Get, "http://example.com/other"));
+        using (var cancellationTokenSource = new CancellationTokenSource())
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "http://example.com/resource");
+            var responseTask = invoker.SendAsync(request, cancellationTokenSource.Token);
+            await store.FirstRemovalStarted.WaitAsync(TimeSpan.FromSeconds(30), XunitCancellationToken);
+            Assert.False(responseTask.IsCompleted);
+
+            await cancellationTokenSource.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => responseTask.WaitAsync(TimeSpan.FromSeconds(30), XunitCancellationToken));
+        }
+
+        // The invalidation goes on without the caller: 4 keys for the URL, and 4 for the one of the Location header
+        store.ReleaseRemovals();
+        while (store.RemovalCount < 8)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(10), XunitCancellationToken);
+        }
+
+        Assert.Empty(await store.GetEntriesAsync("GET http://example.com/resource", XunitCancellationToken));
+        Assert.Empty(await store.GetEntriesAsync("GET http://example.com/other", XunitCancellationToken));
+    }
+
+    private sealed class BlockedRemovalStore : IHttpCacheStore
+    {
+        private readonly InMemoryHttpCacheStore _inner = new();
+        private readonly TaskCompletionSource _firstRemovalStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _releaseRemovals = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _removalCount;
+
+        public Task FirstRemovalStarted => _firstRemovalStarted.Task;
+
+        public int RemovalCount => Volatile.Read(ref _removalCount);
+
+        public void ReleaseRemovals() => _releaseRemovals.SetResult();
+
+        public ValueTask<IReadOnlyCollection<HttpCachePersistenceEntry>> GetEntriesAsync(string primaryKey, CancellationToken cancellationToken) => _inner.GetEntriesAsync(primaryKey, cancellationToken);
+
+        public ValueTask SetEntryAsync(string primaryKey, HttpCachePersistenceEntry entry, CancellationToken cancellationToken) => _inner.SetEntryAsync(primaryKey, entry, cancellationToken);
+
+        public async ValueTask RemoveEntriesAsync(string primaryKey, CancellationToken cancellationToken)
+        {
+            _firstRemovalStarted.TrySetResult();
+            await _releaseRemovals.Task.WaitAsync(cancellationToken);
+            await _inner.RemoveEntriesAsync(primaryKey, cancellationToken);
+            Interlocked.Increment(ref _removalCount);
+        }
+    }
+
+    [Fact]
+    public async Task WhenTheCallerCancelsAfterTheResponseThenTheEntriesAreInvalidated()
+    {
+        using var cancellationTokenSource = new CancellationTokenSource();
+        var store = new InMemoryHttpCacheStore();
+        using var origin = new CallbackHandler((request, count) =>
+        {
+            // The server has applied the change when the caller gives up
+            if (request.Method == HttpMethod.Post)
+            {
+                cancellationTokenSource.Cancel();
+            }
+
+            return CallbackHandler.CreateResponse(HttpStatusCode.OK, count.ToString(CultureInfo.InvariantCulture), ("Cache-Control", "max-age=60"));
+        });
+        using var handler = new HttpCachingDelegateHandler(origin, store);
+        using var invoker = new HttpMessageInvoker(handler);
+
+        Assert.Equal("1", await SendAsync(invoker, HttpMethod.Get, "http://example.com/resource"));
+        using (var request = new HttpRequestMessage(HttpMethod.Post, "http://example.com/resource"))
+        using (await invoker.SendAsync(request, cancellationTokenSource.Token))
+        {
+        }
+
+        Assert.Empty(await store.GetEntriesAsync("GET http://example.com/resource", XunitCancellationToken));
+    }
 }

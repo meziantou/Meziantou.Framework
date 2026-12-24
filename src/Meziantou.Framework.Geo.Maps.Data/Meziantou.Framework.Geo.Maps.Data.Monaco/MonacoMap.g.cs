@@ -21,7 +21,7 @@ internal sealed class MonacoMap : global::Meziantou.Framework.Geo.Maps.Map
         {
             Name = "Monaco",
             Attribution = "© OpenStreetMap contributors (ODbL): borders and subdivisions via country-levels. Cities, rivers, lakes, land, ocean, coastline, marine areas and physical regions: Natural Earth (public domain).",
-            Bounds = new global::Meziantou.Framework.Geo.GeoBounds(7.409d, 43.725d, 7.439d, 43.75d),
+            Bounds = new global::Meziantou.Framework.Geo.GeoBounds(7.4069132d, 43.725d, 7.439d, 43.75d),
             LastModified = new global::System.DateTimeOffset(639295200000000000L, global::System.TimeSpan.Zero),
             Sources =
             [

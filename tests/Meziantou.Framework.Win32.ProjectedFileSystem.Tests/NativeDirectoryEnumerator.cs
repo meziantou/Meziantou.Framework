@@ -15,7 +15,7 @@ namespace Meziantou.Framework.Win32.ProjectedFileSystem;
 /// </summary>
 internal sealed class NativeDirectoryEnumerator : IDisposable
 {
-    private const int BufferSize = 64 * 1024;
+    private const int DefaultBufferSize = 64 * 1024;
 
     private readonly SafeFileHandle _handle;
 
@@ -46,7 +46,9 @@ internal sealed class NativeDirectoryEnumerator : IDisposable
     {
         var names = new List<string>();
         var restart = true;
-        while (Query(restart, searchExpression, names))
+
+        // STATUS_NO_MORE_FILES and any other non-success status end the enumeration
+        while (Query(restart, searchExpression, names, DefaultBufferSize).Value is 0)
         {
             restart = false;
         }
@@ -54,12 +56,12 @@ internal sealed class NativeDirectoryEnumerator : IDisposable
         return names;
     }
 
-    /// <summary>Reads one batch of entries. Returns <see langword="false"/> once the enumeration is exhausted.</summary>
-    private bool Query(bool restartScan, string? searchExpression, List<string> names)
+    /// <summary>Reads one batch of entries into a buffer of the specified size, and returns the status of the driver.</summary>
+    public NTSTATUS Query(bool restartScan, string? searchExpression, List<string> names, int bufferSize)
     {
         unsafe
         {
-            var buffer = new byte[BufferSize];
+            var buffer = new byte[bufferSize];
 
             fixed (char* searchExpressionPtr = searchExpression)
             {
@@ -83,9 +85,8 @@ internal sealed class NativeDirectoryEnumerator : IDisposable
                     fileName,
                     restartScan);
 
-                // STATUS_NO_MORE_FILES and any other non-success status end the enumeration
                 if (status.Value is not 0)
-                    return false;
+                    return status;
             }
 
             fixed (byte* bufferPtr = buffer)
@@ -102,7 +103,7 @@ internal sealed class NativeDirectoryEnumerator : IDisposable
                 }
             }
 
-            return true;
+            return default;
         }
     }
 

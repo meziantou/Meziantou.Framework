@@ -15,4 +15,19 @@
   <ItemGroup>
     <Compile Include="../Meziantou.Framework/Collections/ImmutableEquatableArray.cs" LinkBase="Collections" />
   </ItemGroup>
+
+  <!-- The converter of the text format of the engine: a .wat file is converted at build time, with the rules of WasmRuntime.WatToWasm -->
+  <ItemGroup>
+    <Compile Include="../Meziantou.Framework.WasmEngine/Text/ByteWriter.cs" LinkBase="Text" />
+    <Compile Include="../Meziantou.Framework.WasmEngine/Text/SExpression.cs" LinkBase="Text" />
+    <Compile Include="../Meziantou.Framework.WasmEngine/Text/WatInstructions.cs" LinkBase="Text" />
+    <Compile Include="../Meziantou.Framework.WasmEngine/Text/WatNumbers.cs" LinkBase="Text" />
+    <Compile Include="../Meziantou.Framework.WasmEngine/Text/WatParser.cs" LinkBase="Text" />
+    <Compile Include="../Meziantou.Framework.WasmEngine/Text/WatParser.Instructions.cs" LinkBase="Text" />
+    <!-- The implicit usings of the engine -->
+    <Using Include="System" />
+    <Using Include="System.Collections.Generic" />
+    <Using Include="System.Linq" />
+    <Using Include="System.Threading" />
+  </ItemGroup>
 </Project>

@@ -68,16 +68,19 @@ internal static partial class TemporalOperations
         return result;
     }
 
-    /// <summary>TimeZoneEquals(one, two)</summary>
+    /// <summary>
+    /// TimeZoneEquals(one, two). The identifier of a zone that is not in the database (a <see cref="TimeZoneInfo"/> of the
+    /// host) does not give its rules, so the rules are compared too.
+    /// </summary>
     public static bool TimeZoneEquals(TemporalTimeZone one, TemporalTimeZone two)
     {
-        if (ReferenceEquals(one, two) || one.Identifier == two.Identifier)
+        if (ReferenceEquals(one, two))
             return true;
 
-        if (!one.IsOffset && !two.IsOffset)
-            return string.Equals(one.PrimaryIdentifier, two.PrimaryIdentifier, StringComparison.OrdinalIgnoreCase);
+        if (one.Zone is { } zoneOne && two.Zone is { } zoneTwo)
+            return string.Equals(one.PrimaryIdentifier, two.PrimaryIdentifier, StringComparison.OrdinalIgnoreCase) && zoneOne.HasSameRules(zoneTwo);
 
-        return false;
+        return one.IsOffset && two.IsOffset && one.OffsetMinutes == two.OffsetMinutes;
     }
 
     /// <summary>GetOffsetNanosecondsFor(timeZone, epochNs)</summary>

@@ -182,7 +182,7 @@ internal static class JpegXlModularEncoder
             int[] properties = [.. settings.Properties.Where(property => property < FirstReferenceProperty + (PropertiesPerReference * references))];
             var rowStep = settings.SamplesPerChannel == 0 ? 1 : (int)Math.Max(1, ((long)length + settings.SamplesPerChannel - 1) / settings.SamplesPerChannel);
             using var set = new JpegXlTreeLearner.SampleSet(properties, settings.Predictors, length, scope);
-            JpegXlTreeCoder.Sample(image, c, streamIndex, set, rowStep, rowPhase: 0, scope);
+            set.Count = JpegXlTreeCoder.Sample(image, c, streamIndex, set, start: 0, rowStep, rowPhase: 0, scope);
             set.Scale = (double)length / set.Count;
             trees[c] = JpegXlTreeLearner.Learn(set, learner, scope, out _, cancellationToken);
         }

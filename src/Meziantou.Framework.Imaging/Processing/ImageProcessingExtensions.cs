@@ -1410,6 +1410,7 @@ public static partial class ImageProcessingExtensions
     /// <param name="image">The image to modify.</param>
     /// <param name="options">The convolution options.</param>
     /// <param name="cancellationToken">The token to monitor for cancellation requests. On cancellation, some frames or rows may already be convolved.</param>
+    /// <exception cref="ArgumentException">A weight of the kernel divided by <see cref="ConvolutionOptions.Divisor"/> is not a finite number.</exception>
     /// <exception cref="UnsupportedImageFeatureException"><see cref="ConvolutionWorkingSpace.LinearSrgb"/> is requested for an image with an incompatible ICC profile or with reserved transfer characteristics, or for floating-point samples outside [0, 1] that are not labeled as linear light. Nothing is changed.</exception>
     /// <exception cref="ImageResourceLimitException">The scratch storage would exceed the allocation limit. The image is unchanged.</exception>
     /// <exception cref="InvalidOperationException">A pixel lease is active.</exception>
@@ -1429,6 +1430,7 @@ public static partial class ImageProcessingExtensions
     /// <param name="frame">The frame to modify.</param>
     /// <param name="options">The convolution options.</param>
     /// <param name="cancellationToken">The token to monitor for cancellation requests. On cancellation, some rows may already be convolved.</param>
+    /// <exception cref="ArgumentException">A weight of the kernel divided by <see cref="ConvolutionOptions.Divisor"/> is not a finite number.</exception>
     /// <exception cref="UnsupportedImageFeatureException"><see cref="ConvolutionWorkingSpace.LinearSrgb"/> is requested for an image with an incompatible ICC profile or with reserved transfer characteristics, or for floating-point samples outside [0, 1] that are not labeled as linear light. Nothing is changed.</exception>
     /// <exception cref="ImageResourceLimitException">The scratch storage would exceed the allocation limit. The frame is unchanged.</exception>
     /// <exception cref="InvalidOperationException">A pixel lease is active.</exception>

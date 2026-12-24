@@ -102,4 +102,23 @@ public sealed class TreeViewDiagramTests
         Assert.Throws<ArgumentNullException>("name", () => new TreeViewNode(null!));
         Assert.Throws<ArgumentNullException>("value", () => new TreeViewNode("a").Name = null!);
     }
+
+    [Fact]
+    public void HighlightedRowsHaveTheSameRightEdge()
+    {
+        var diagram = new TreeViewDiagram();
+        for (var i = 0; i < 4; i++)
+        {
+            var node = diagram.AddNode("node");
+            node.CssClass = "highlight";
+            node.AddChild("a child with a longer name").CssClass = i % 2 is 0 ? "highlight" : null;
+        }
+
+        var scene = new SceneInspector(diagram.CreateScene());
+        Assert.Null(scene.FindElementOutsideOfScene());
+        var rows = scene.Shapes.Where(shape => shape.Shape is SceneRectangle).Select(shape => Math.Round(shape.Bounds.Right, 3, MidpointRounding.ToEven)).ToList();
+        Assert.HasCount(6, rows);
+        Assert.Single(rows.Distinct());
+        Assert.All(scene.Texts, text => Assert.True(text.Bounds.Right <= rows[0]));
+    }
 }

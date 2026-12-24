@@ -24,7 +24,8 @@ public sealed class UseFullPathFactoryCodeFixProvider : FullPathCodeFixProviderB
     {
         if (semanticModel.GetOperation(expressionSyntax, cancellationToken) is IInvocationOperation { Syntax: InvocationExpressionSyntax invocationSyntax } invocationOperation &&
             analyzerContext.GetFullPathFactoryEquivalentTypeName(invocationOperation.TargetMethod) is not null &&
-            analyzerContext.FullPathType is { } fullPathType)
+            analyzerContext.FullPathType is { } fullPathType &&
+            StringUsage.AcceptsFullPath(invocationOperation, analyzerContext, lastSegment: invocationOperation))
         {
             // The name is simplified to 'FullPath' when the namespace is imported
             var fullPathTypeName = SyntaxFactory

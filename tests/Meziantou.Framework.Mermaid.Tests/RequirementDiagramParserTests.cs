@@ -111,4 +111,39 @@ public sealed class RequirementDiagramParserTests
         Assert.HasCount(2, result.Relationships);
         Assert.Equal(["hot"], resultRequirement.CssClasses);
     }
+
+    [Fact]
+    public void PlainValuesAreNotMarkdown()
+    {
+        var diagram = new RequirementDiagram();
+        var requirement = diagram.AddRequirement("a");
+        requirement.RequirementId = "*1*, a_b_c";
+        requirement.Text = "*not italic*, C:\\\\server";
+        var result = (RequirementDiagram)MermaidDocument.Parse(MermaidWriter.Write(diagram)).Content;
+        Assert.Equal("*1*, a_b_c", result.Requirements[0].RequirementId);
+        Assert.Equal(diagram.ToSvg(), result.ToSvg());
+    }
+
+    [Fact]
+    public void EntityCodes()
+    {
+        var diagram = (RequirementDiagram)MermaidDocument.Parse("""
+            requirementDiagram
+            requirement "a #quot;b" {
+            id: "x #35;1"
+            text: the test #35; text.
+            }
+            element e {
+            type: "T #35;2"
+            docref: d #35;3
+            }
+            """).Content;
+        for (var i = 0; i < 2; i++)
+        {
+            var requirement = Assert.Single(diagram.Requirements);
+            Assert.Equal(("a \"b", "x #1", "the test # text."), (requirement.Name, requirement.RequirementId, requirement.Text?.Text));
+            Assert.Equal(("T #2", "d #3"), (diagram.Elements[0].Type?.Text, diagram.Elements[0].DocumentReference?.Text));
+            diagram = (RequirementDiagram)MermaidDocument.Parse(MermaidWriter.Write(diagram)).Content;
+        }
+    }
 }

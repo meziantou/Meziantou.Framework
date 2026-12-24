@@ -134,8 +134,9 @@ internal sealed class PngLayoutAnalysis : IDisposable
     /// <param name="allowGray">Whether grayscale layouts are allowed (an ICC profile of the file describes their color space).</param>
     /// <param name="allowColor">Whether RGB and palette layouts are allowed.</param>
     /// <param name="allowPackedSamples">Whether the samples and the indexes can have less than 8 bits.</param>
+    /// <param name="maxPaletteColors">The most colors of a palette that <paramref name="addTransparency"/> adds an entry to.</param>
     /// <returns>The candidates; never empty.</returns>
-    public List<PngOptimizedLayout> CreateCandidates(bool paletteOnly, bool addTransparency, bool allImagesKnown, bool allowGray, bool allowColor, bool allowPackedSamples)
+    public List<PngOptimizedLayout> CreateCandidates(bool paletteOnly, bool addTransparency, bool allImagesKnown, bool allowGray, bool allowColor, bool allowPackedSamples, int maxPaletteColors = ExactPaletteCollector.MaxColors)
     {
         var state = _state;
         if (!allowGray)
@@ -198,7 +199,7 @@ internal sealed class PngLayoutAnalysis : IDisposable
         {
             // The same colors with transparent black, the first entry of the sorted palette whatever the other colors
             PngIndexedRows? transparent = null;
-            if (addTransparency && allImagesKnown && palette.Count < ExactPaletteCollector.MaxColors && !HasTransparentEntry(palette.Colors))
+            if (addTransparency && allImagesKnown && palette.Count < maxPaletteColors && !HasTransparentEntry(palette.Colors))
             {
                 // Owned by the analysis until a candidate takes it
                 _copies.Add(palette.CreateCopy(_scope, key: 0));

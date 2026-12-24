@@ -191,7 +191,7 @@ internal sealed class GanttDiagramParser
 
         if (TryKeyword("title"))
         {
-            var title = _scanner.ReadRestOfLine().Trim();
+            var title = _scanner.ReadLine().Trim();
             _diagram.Title = title.Length is 0 ? null : title;
             ExpectLineEnd();
             return;
@@ -199,13 +199,13 @@ internal sealed class GanttDiagramParser
 
         if (TryKeyword("accDescription"))
         {
-            _diagram.Description = ReadValue(stopAtHash: true);
+            _diagram.Description = MermaidText.DecodeEntities(ReadValue(stopAtHash: true, skipEntities: true));
             return;
         }
 
         if (TryKeyword("section"))
         {
-            var raw = _scanner.ReadRestOfLine().Trim();
+            var raw = _scanner.ReadLine().Trim();
             if (raw.Length is 0)
                 throw _scanner.Error(start, "The title of the section is expected.");
 
@@ -505,12 +505,17 @@ internal sealed class GanttDiagramParser
     }
 
     /// <summary>Reads the value of a statement: the rest of the line, up to a semicolon, a <c>#</c> or a <c>%%</c> comment; nothing must follow.</summary>
-    private string ReadValue(bool stopAtHash)
+    private string ReadValue(bool stopAtHash, bool skipEntities = false)
     {
         var start = _scanner.Position;
-        while (!_scanner.IsEnd && _scanner.Current is not ('\n' or ';') && !(stopAtHash && _scanner.Current == '#') && !_scanner.IsCommentAt(_scanner.Position))
+        while (!_scanner.IsEnd)
         {
-            _scanner.Position++;
+            // The # and the ; of the entity codes do not end the text
+            var entityLength = skipEntities ? MermaidText.GetEntityCodeLength(_scanner.Text, _scanner.Position) : 0;
+            if (entityLength is 0 && (_scanner.Current is '\n' or ';' || (stopAtHash && _scanner.Current == '#') || _scanner.IsCommentAt(_scanner.Position)))
+                break;
+
+            _scanner.Position += Math.Max(1, entityLength);
         }
 
         var value = _scanner.Text[start.._scanner.Position].Trim();
@@ -540,8 +545,13 @@ internal sealed class GanttDiagramParser
         if (position + keyword.Length >= text.Length || string.Compare(text, position, keyword, 0, keyword.Length, StringComparison.OrdinalIgnoreCase) != 0 || text[position + keyword.Length] is not (' ' or '\t'))
             return false;
 
+        // A %% after the keyword is in the text, not a comment
         _scanner.Position += keyword.Length;
-        _scanner.SkipSpaces();
+        while (_scanner.Current is ' ' or '\t')
+        {
+            _scanner.Position++;
+        }
+
         return true;
     }
 

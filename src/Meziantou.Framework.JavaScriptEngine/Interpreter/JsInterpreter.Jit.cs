@@ -493,7 +493,8 @@ internal static partial class JsInterpreter
 
     /// <summary>
     /// (argc) function thisValue arg1..N -> result, for a call that does not push a frame; false when the interpreter does
-    /// the call (a closure whose frame it pushes, or a value that is not callable: the interpreter throws the TypeError).
+    /// the call (a closure whose frame it pushes) or throws its error (a value that is not callable, or the <see
+    /// cref="ThrowCompletion"/> that a built-in function returned, which replaces the function: it is not called again).
     /// The slots follow <paramref name="function"/> (in the frame, or in the buffer of the compiled code), and
     /// <paramref name="functionIndex"/> is the index of the function in the values of the frame.
     /// </summary>
@@ -539,8 +540,8 @@ internal static partial class JsInterpreter
             return JitForwardedCall(frame, ref function, arguments, functionIndex, operandCount: 1);
 
         frame.Sp = functionIndex;
-        function = CallValue(frame, callee, unsafe(Unsafe.Add(ref function, 1)), arguments);
-        return true;
+        function = ((JsObject)callee.Cell!).CallCompletion(unsafe(Unsafe.Add(ref function, 1)), arguments);
+        return function.Cell is not ThrowCompletion;
     }
 
     /// <summary>
@@ -560,8 +561,8 @@ internal static partial class JsInterpreter
         engine.DirectCallDepth++;
         try
         {
-            function = ((JsObject)function.Cell!).Call(unsafe(Unsafe.Add(ref function, 1)), arguments);
-            return true;
+            function = ((JsObject)function.Cell!).CallCompletion(unsafe(Unsafe.Add(ref function, 1)), arguments);
+            return function.Cell is not ThrowCompletion;
         }
         catch (Exception) when (RestorePosition(frame, pc))
         {
@@ -581,7 +582,9 @@ internal static partial class JsInterpreter
         if (engine.DirectCallDepth >= MaxDirectCallDepth)
             return false;
 
-        var constructor = GetConstructor(frame, constructorSlot);
+        if (constructorSlot.Cell is not JsObject { IsConstructor: true } constructor)
+            return false;
+
         var pc = frame.Pc;
         frame.Pc = pc + 1 + operandCount;
         frame.Sp = constructorIndex;
@@ -758,7 +761,7 @@ internal static partial class JsInterpreter
     internal static bool JitCallSpread(Frame frame, ref JsValue function, int functionIndex)
     {
         var callee = function;
-        if (callee.Cell is JsClosure closure && CanRunInline(closure))
+        if (callee.Cell is JsClosure closure ? CanRunInline(closure) : !callee.IsCallable)
             return false;
 
         var arguments = GetSpreadArguments(unsafe(Unsafe.Add(ref function, 2))).Values;
@@ -766,8 +769,8 @@ internal static partial class JsInterpreter
             return JitForwardedCall(frame, ref function, arguments, functionIndex, operandCount: 0);
 
         frame.Sp = functionIndex;
-        function = CallValue(frame, callee, unsafe(Unsafe.Add(ref function, 1)), arguments);
-        return true;
+        function = ((JsObject)callee.Cell!).CallCompletion(unsafe(Unsafe.Add(ref function, 1)), arguments);
+        return function.Cell is not ThrowCompletion;
     }
 
     /// <summary>(argc) constructor arg1..N -> object (or constructor argumentList -> object), for a construct that does not push a frame; false when the interpreter does it.</summary>
@@ -809,10 +812,18 @@ internal static partial class JsInterpreter
         if (ForwardsCalls(constructorSlot.Cell))
             return JitForwardedNew(frame, ref constructorSlot, arguments, constructorIndex, operandCount: 1 - spread);
 
-        var constructor = GetConstructor(frame, constructorSlot);
-        constructorSlot = constructor.Construct(arguments, constructor);
-        return true;
+        if (constructorSlot.Cell is not JsObject { IsConstructor: true } constructor)
+            return false;
+
+        constructorSlot = constructor.ConstructCompletion(arguments, constructor);
+        return constructorSlot.Cell is not ThrowCompletion;
     }
+
+    /// <summary>
+    /// Copies the slot of a callee to the frame before the interpreter runs the call: the compiled code only copies the slots
+    /// it wrote, not the error that the helper of the call stored in the slot (see <see cref="JitCall"/>).
+    /// </summary>
+    internal static void JitSpillCallee(Frame frame, ref JsValue callee, int calleeIndex) => frame.Values[calleeIndex] = callee;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static void JitCreateClosure(Frame frame, ref JsValue destination, int template) => destination = CreateClosure(frame, (FunctionTemplate)frame.Code.Objects[template]);

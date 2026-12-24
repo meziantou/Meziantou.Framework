@@ -29,7 +29,7 @@ The [query engine](07-QueryEngine.md) translates the `SELECT` statements of a re
 - Conversions: `CAST`, `CONVERT`, `TRY_CAST`, `TRY_CONVERT`, including casts to typed and untyped `xml`.
 - Dates: `GETDATE`, `SYSDATETIME`, `DATEADD`, `DATEDIFF`, `EOMONTH`, `YEAR`, `MONTH`, `DAY`.
 - Mathematics: `ABS`, `ROUND`, `CEILING`, `FLOOR`, `POWER`, `SQRT`, `EXP`, `LOG`, `SIN`, `COS`, `TAN`, `ASIN`, `ACOS`, `ATAN`, `ATN2`, `COT`.
-- JSON: `ISJSON`, `JSON_VALUE`, `JSON_PATH_EXISTS`, `JSON_QUERY`, with the `lax` and `strict` path modes.
+- JSON: `ISJSON`, `JSON_VALUE`, `JSON_PATH_EXISTS`, `JSON_QUERY`, with the `lax` and `strict` path modes. A path that selects more than a million nodes, or that takes too many steps to evaluate, returns an error.
 - XML methods: `.query()`, `.value()`, `.exist()` and `.nodes()`.
 
 `UPPER` and `LOWER` use the invariant culture by default. To change the translation of a function, see [Run the queries with your provider](07-QueryEngine.md#run-the-queries-with-your-provider).

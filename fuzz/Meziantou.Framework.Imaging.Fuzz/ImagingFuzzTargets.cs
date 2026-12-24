@@ -87,7 +87,7 @@ public static partial class ImagingFuzzTargets
         return image;
     }
 
-    private static Image<TPixel> Create<TPixel>(ReadOnlySpan<byte> source, int width, int height)
+    private static Image<TPixel> Create<TPixel>(ReadOnlySpan<byte> source, int width, int height, ImageConfiguration? configuration = null)
         where TPixel : unmanaged
     {
         var length = width * height * Marshal.SizeOf<TPixel>();
@@ -97,7 +97,7 @@ public static partial class ImagingFuzzTargets
             bytes[i] = source[i % source.Length];
         }
 
-        return Image.ImportPixelBytes<TPixel>(bytes, width, height);
+        return Image.ImportPixelBytes<TPixel>(bytes, width, height, configuration: configuration);
     }
 
     private static void RotateRows(ImageFrame frame, int shift)

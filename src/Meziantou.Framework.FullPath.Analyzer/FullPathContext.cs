@@ -62,6 +62,13 @@ internal sealed class FullPathContext(Compilation compilation)
         return IsFullPathType(UnwrapToFullPath(operation).Type);
     }
 
+    /// <summary>Reports whether the operation is <c>FullPath.Empty</c> or <c>default</c>.</summary>
+    public bool IsEmptyFullPath(IOperation operation)
+    {
+        return operation is IDefaultValueOperation ||
+            (operation is IPropertyReferenceOperation { Property: { IsStatic: true, Name: "Empty" } property } && IsFullPathType(property.ContainingType));
+    }
+
     public IOperation UnwrapToFullPath(IOperation operation)
     {
         return FullPathAnalyzerCommon.UnwrapToFullPath(operation, FullPathType);

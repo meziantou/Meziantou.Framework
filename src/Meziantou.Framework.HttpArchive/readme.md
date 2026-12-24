@@ -17,10 +17,11 @@ dotnet add package Meziantou.Framework.HttpArchive
 
 ## Nullability
 
-Producers do not always honor the HAR schema: an archive can hold an explicit `null` for any field. The model is
-nullable throughout so those archives still parse, and it is up to the caller to decide what an absent value means.
-A property left out of the JSON keeps its default (`""` for strings, an empty list for collections); only an explicit
-`null` yields `null`.
+Producers do not always honor the HAR schema: an archive can hold an explicit `null` for any field. The strings, lists
+and objects of the model are nullable so those archives still parse, and it is up to the caller to decide what an absent
+value means. A property left out of the JSON keeps its default (`""` for strings, an empty list for collections); only an
+explicit `null` yields `null`. For the required numbers and dates, an explicit `null` yields `-1` for the sizes and the
+timings, and the default value for the others.
 
 ## Parse a HAR file
 

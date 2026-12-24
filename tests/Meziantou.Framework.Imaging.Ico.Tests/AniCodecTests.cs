@@ -423,6 +423,18 @@ public sealed class AniCodecTests
         Assert.Equal(ImageResourceLimitKind.EncodedBytes, Assert.Throws<ImageResourceLimitException>(() => Image.Load(data, Limits(new ImageResourceLimits { MaxEncodedBytes = 64 }))).Kind);
     }
 
+    [Theory]
+    [MemberData(nameof(IcoCodecTests.BufferedVariants), MemberType = typeof(IcoCodecTests))]
+    public async Task ABufferedInputNeedsExactlyItsLengthInEncodedBytes(InputVariant variant)
+    {
+        var dib = TwoFrames().Build();
+        await InputVariants.AssertEncodedByteLimitBoundaryAsync(variant, dib, ImageFormat.Ani, XunitCancellationToken);
+
+        var png = SyntheticImages.Png(2, 2);
+        var data = new AniFileBuilder().AddFrame(PngCursor(png)).AddFrame(PngCursor(png)).AddFrame(PngCursor(png)).Build();
+        await InputVariants.AssertEncodedByteLimitBoundaryAsync(variant, data, ImageFormat.Ani, XunitCancellationToken);
+    }
+
     [Fact]
     public void MalformedContainersAreRejected()
     {

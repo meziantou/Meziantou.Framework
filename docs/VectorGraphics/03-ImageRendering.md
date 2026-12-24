@@ -35,6 +35,27 @@ poster.Draw(canvas => canvas.DrawScene(scene, new PointD(50, 50)));
 
 [Scale](cref:Meziantou.Framework.Imaging.VectorGraphics.SceneImageOptions.Scale) multiplies the pixels, for high-density screens. The image ignores hyperlinks, tooltips, CSS classes and `data-*` attributes.
 
+## Images of a scene
+
+A photo is turned according to its EXIF orientation before it is placed, as in a browser, and the inks of a CMYK image are converted to colors with its profile. An image that cannot be decoded is not drawn; set [ImageDecodingFailed](cref:Meziantou.Framework.Imaging.VectorGraphics.SceneImageOptions.ImageDecodingFailed) to know about it:
+
+<!-- ref:../../tests/Meziantou.Framework.Imaging.VectorGraphics.Tests/SceneRendererTests.cs;region=ImagingVectorGraphics_ImageDecodingFailed;format=md-fenced-code-block;dedent=true -->
+```csharp
+var scene = new Scene(20, 20, "sans-serif") { Background = SceneColor.White };
+var truncated = new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3 };
+scene.Root.Add(new SceneImage(0, 0, 20, 20, truncated) { Id = "logo" });
+scene.Root.Add(new SceneRectangle(5, 5, 10, 10) { Fill = SceneColor.Black });
+
+// The rest of the scene is drawn
+var errors = new List<string>();
+using var image = scene.ToImage(new SceneImageOptions
+{
+    ImageDecodingFailed = (element, exception) => errors.Add($"{element.Id}: {exception.Message}"),
+});
+Assert.StartsWith("logo: ", Assert.Single(errors), StringComparison.Ordinal);
+```
+<!-- endref -->
+
 ## Charts and diagrams
 
 The same methods take an [ISceneSource](cref:Meziantou.Framework.VectorGraphics.ISceneSource), such as a chart or a diagram: they lay it out with the fonts of the options, then draw it. [MeasureScene](cref:Meziantou.Framework.Imaging.VectorGraphics.SceneImageRenderer.MeasureScene) gives the rectangle that [DrawScene](cref:Meziantou.Framework.Imaging.VectorGraphics.SceneImageRenderer.DrawScene) covers, to place the drawing before drawing it. See the image rendering of [charts](../Charts/07-ImageRendering.md) and [diagrams](../Diagrams/06-ImageRendering.md).

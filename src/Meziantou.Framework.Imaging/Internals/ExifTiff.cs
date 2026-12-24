@@ -10,7 +10,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <list type="bullet">
 /// <item>decoders read the orientation tag into the typed <see cref="ImageMetadata.Orientation"/> (never applied to pixels);</item>
 /// <item>serialization rewrites the orientation tag from the authoritative typed value, reconciles existing pixel-dimension
-/// tags with the image, and synthesizes a minimal block when an orientation must be stored and no EXIF exists;</item>
+/// tags and an existing resolution with the image, and synthesizes a minimal block when an orientation must be stored and no EXIF exists;</item>
 /// <item>geometry edits remove the thumbnail (IFD1), zeroing its bytes so stale content is never re-emitted.</item>
 /// </list>
 /// </summary>
@@ -26,6 +26,9 @@ internal static class ExifTiff
     public const ushort StripOffsetsTag = 0x0111;
     public const ushort OrientationTag = 0x0112;
     public const ushort StripByteCountsTag = 0x0117;
+    public const ushort XResolutionTag = 0x011A;
+    public const ushort YResolutionTag = 0x011B;
+    public const ushort ResolutionUnitTag = 0x0128;
     public const ushort JpegInterchangeFormatTag = 0x0201;
     public const ushort JpegInterchangeFormatLengthTag = 0x0202;
     public const ushort ExifIfdPointerTag = 0x8769;
@@ -36,6 +39,10 @@ internal static class ExifTiff
 
     public const ushort TypeShort = 3;
     public const ushort TypeLong = 4;
+    public const ushort TypeRational = 5;
+
+    private const ushort UnitInch = 2;
+    private const ushort UnitCentimeter = 3;
 
     private const int HeaderSize = 8;
     private const int EntrySize = 12;
@@ -121,9 +128,10 @@ internal static class ExifTiff
     /// <param name="pixelSize">The image dimensions to store in existing dimension tags, or <see langword="null"/> to keep them.</param>
     /// <param name="removeThumbnail"><see langword="true"/> to unlink IFD1 and zero its thumbnail bytes.</param>
     /// <param name="format">The format reported if the data is malformed.</param>
+    /// <param name="resolution">The resolution to store when IFD0 has one, or <see langword="null"/> to keep the stored one.</param>
     /// <returns>The rewritten data (a new array).</returns>
-    /// <exception cref="InvalidImageContentException">The data is not valid TIFF-structured EXIF.</exception>
-    public static byte[] Rewrite(ReadOnlySpan<byte> data, ExifOrientation? orientation, Size? pixelSize, bool removeThumbnail, ImageFormat format = ImageFormat.Unknown)
+    /// <exception cref="InvalidImageContentException">The data is not valid TIFF-structured EXIF, or its first directory has no room for the orientation or the resolution.</exception>
+    public static byte[] Rewrite(ReadOnlySpan<byte> data, ExifOrientation? orientation, Size? pixelSize, bool removeThumbnail, ImageFormat format = ImageFormat.Unknown, ImageResolution? resolution = null)
     {
         if (!ExifStructure.TryParse(data, out var structure, out var error))
             throw new InvalidImageContentException("The EXIF profile is malformed: " + error, format);
@@ -148,24 +156,116 @@ internal static class ExifTiff
             length = RemoveThumbnail(span, structure, length);
         }
 
-        var orientationEntry = ExifStructure.Find(structure.Ifd0, OrientationTag);
+        if (length != result.Length)
+        {
+            result = result.AsSpan(0, length).ToArray();
+        }
+
+        var missing = new List<NewEntry>();
+        if (resolution is not null)
+        {
+            result = SetResolution(result, structure, missing, resolution);
+        }
+
         if (orientation is { } value)
         {
-            if (orientationEntry is { } entry)
+            // Without the tag, the orientation is TopLeft: a directory that is full needs no tag to say so
+            var isImplied = value == ExifOrientation.TopLeft && structure.Ifd0.Entries.Count == ushort.MaxValue && ExifStructure.Find(structure.Ifd0, OrientationTag) is null;
+            if (!isImplied)
             {
-                // The entry is 12 bytes whatever its original type: store SHORT, count 1, value inline
-                structure.WriteUInt16(span, entry.EntryOffset + 2, TypeShort);
-                structure.WriteUInt32(span, entry.EntryOffset + 4, 1);
-                span.Slice(entry.EntryOffset + 8, 4).Clear();
-                structure.WriteUInt16(span, entry.EntryOffset + 8, (ushort)value);
-            }
-            else
-            {
-                return AppendIfd0WithOrientation(result.AsSpan(0, length), structure, value);
+                SetEntry(result, structure, missing, new NewEntry(OrientationTag, TypeShort, (uint)value));
             }
         }
 
-        return length == result.Length ? result : result.AsSpan(0, length).ToArray();
+        return missing.Count > 0 ? AppendIfd0(result, structure, missing, format) : result;
+    }
+
+    /// <summary>
+    /// Makes the resolution of IFD0 agree with the one of the image. A directory without resolution stays without one, and a
+    /// value that is the resolution of the image to the precision of the formats that count the pixels per meter is kept.
+    /// </summary>
+    private static byte[] SetResolution(byte[] data, ExifStructure structure, List<NewEntry> missing, ImageResolution resolution)
+    {
+        if (ExifStructure.Find(structure.Ifd0, XResolutionTag) is null && ExifStructure.Find(structure.Ifd0, YResolutionTag) is null)
+            return data;
+
+        if (IsSameResolution(ReadResolution(data, structure), resolution) || ToRational(resolution.HorizontalDpi) is not { } horizontal || ToRational(resolution.VerticalDpi) is not { } vertical)
+            return data;
+
+        // The current values are left alone, since other entries can share their bytes
+        var offset = (data.Length + 1) & ~1;
+        var result = new byte[offset + 16];
+        data.CopyTo(result, 0);
+        structure.WriteUInt32(result, offset, horizontal.Numerator);
+        structure.WriteUInt32(result, offset + 4, horizontal.Denominator);
+        structure.WriteUInt32(result, offset + 8, vertical.Numerator);
+        structure.WriteUInt32(result, offset + 12, vertical.Denominator);
+        SetEntry(result, structure, missing, new NewEntry(XResolutionTag, TypeRational, (uint)offset));
+        SetEntry(result, structure, missing, new NewEntry(YResolutionTag, TypeRational, (uint)offset + 8));
+        SetEntry(result, structure, missing, new NewEntry(ResolutionUnitTag, TypeShort, UnitInch));
+        return result;
+    }
+
+    /// <summary>Reads the resolution of IFD0 (<c>XResolution</c>, <c>YResolution</c> and <c>ResolutionUnit</c>).</summary>
+    /// <param name="data">The EXIF data.</param>
+    /// <returns>The resolution, or <see langword="null"/> when the data is malformed, a density is absent or zero, or the unit is not the inch or the centimeter.</returns>
+    public static ImageResolution? ReadResolution(ReadOnlySpan<byte> data)
+        => ExifStructure.TryParse(data, out var structure, out _) ? ReadResolution(data, structure) : null;
+
+    /// <summary>Determines whether EXIF data gives a resolution, to the precision of the formats that count the pixels per meter.</summary>
+    /// <param name="data">The EXIF data.</param>
+    /// <param name="resolution">The resolution.</param>
+    /// <returns><see langword="true"/> if IFD0 stores the resolution.</returns>
+    public static bool HasResolution(ReadOnlySpan<byte> data, ImageResolution resolution) => IsSameResolution(ReadResolution(data), resolution);
+
+    private static ImageResolution? ReadResolution(ReadOnlySpan<byte> data, ExifStructure structure)
+    {
+        // The inch is the default unit (TIFF 6.0 and Exif 3.0, ResolutionUnit)
+        uint unit = UnitInch;
+        if (ExifStructure.Find(structure.Ifd0, ResolutionUnitTag) is { } unitEntry && (unitEntry.Count != 1 || !structure.TryReadUnsigned(data, unitEntry, out unit)))
+            return null;
+
+        if (unit is not (UnitInch or UnitCentimeter) || ReadDensity(data, structure, XResolutionTag) is not { } horizontal || ReadDensity(data, structure, YResolutionTag) is not { } vertical)
+            return null;
+
+        var scale = unit == UnitCentimeter ? ResolutionConversion.CentimetersPerInch : 1;
+        return new ImageResolution(horizontal * scale, vertical * scale);
+
+        static double? ReadDensity(ReadOnlySpan<byte> data, ExifStructure structure, ushort tag)
+        {
+            if (ExifStructure.Find(structure.Ifd0, tag) is not { Type: TypeRational, Count: 1 } entry)
+                return null;
+
+            var numerator = structure.ReadUInt32(data, entry.ValueOffset);
+            var denominator = structure.ReadUInt32(data, entry.ValueOffset + 4);
+            return numerator == 0 || denominator == 0 ? null : numerator / (double)denominator;
+        }
+    }
+
+    private static bool IsSameResolution(ImageResolution? left, ImageResolution right)
+    {
+        return left is not null && IsSameDensity(left.HorizontalDpi, right.HorizontalDpi) && IsSameDensity(left.VerticalDpi, right.VerticalDpi);
+
+        // Half a pixel per meter is what rounding to a whole number of them can change. A fraction of 32-bit integers has less
+        // precision than that for the densities that are out of the range of any device
+        static bool IsSameDensity(double left, double right) => Math.Abs(left - right) <= Math.Max(Math.Min(0.5001 * ResolutionConversion.MetersPerInch, right / 1000), right * 1e-8);
+    }
+
+    /// <summary>Gets a density as a RATIONAL value, or <see langword="null"/> when it is out of its range.</summary>
+    private static (uint Numerator, uint Denominator)? ToRational(double dpi)
+    {
+        if (Math.Floor(dpi) == dpi && dpi <= uint.MaxValue)
+            return ((uint)dpi, 1);
+
+        foreach (var denominator in (ReadOnlySpan<uint>)[ResolutionConversion.TiffResolutionDenominator, 1000, 100, 10, 1])
+        {
+            var numerator = Math.Round(dpi * denominator, MidpointRounding.AwayFromZero);
+            if (numerator is >= 1000 and <= uint.MaxValue)
+                return ((uint)numerator, denominator);
+        }
+
+        var inverse = Math.Round(1 / dpi * 1000, MidpointRounding.AwayFromZero);
+        return inverse is >= 1 and <= uint.MaxValue ? (1000, (uint)inverse) : null;
     }
 
     private static void PatchDimension(Span<byte> data, ExifStructure structure, IfdInfo ifd, ushort tag, int value)
@@ -318,11 +418,45 @@ internal static class ExifTiff
         ranges.Add(((int)start, (int)end));
     }
 
-    private static byte[] AppendIfd0WithOrientation(ReadOnlySpan<byte> data, ExifStructure structure, ExifOrientation orientation)
+    /// <summary>Sets the value of a tag of IFD0: in its entry, or in <paramref name="missing"/> when IFD0 has none.</summary>
+    private static void SetEntry(Span<byte> data, ExifStructure structure, List<NewEntry> missing, NewEntry value)
+    {
+        if (ExifStructure.Find(structure.Ifd0, value.Tag) is { } entry)
+        {
+            WriteEntry(data, structure, entry.EntryOffset, value);
+        }
+        else
+        {
+            missing.Add(value);
+        }
+    }
+
+    /// <summary>Writes an entry of one value. The entry is 12 bytes whatever its original type.</summary>
+    private static void WriteEntry(Span<byte> data, ExifStructure structure, int position, NewEntry entry)
+    {
+        data.Slice(position, EntrySize).Clear();
+        structure.WriteUInt16(data, position, entry.Tag);
+        structure.WriteUInt16(data, position + 2, entry.Type);
+        structure.WriteUInt32(data, position + 4, 1);
+        if (entry.Type == TypeShort)
+        {
+            structure.WriteUInt16(data, position + 8, (ushort)entry.Value);
+        }
+        else
+        {
+            structure.WriteUInt32(data, position + 8, entry.Value);
+        }
+    }
+
+    /// <summary>Appends a copy of IFD0 with more entries. The original one stays in the data, unused.</summary>
+    private static byte[] AppendIfd0(ReadOnlySpan<byte> data, ExifStructure structure, List<NewEntry> added, ImageFormat format)
     {
         var ifd0 = structure.Ifd0;
         var newOffset = (data.Length + 1) & ~1; // IFD offsets are word-aligned
-        var entryCount = ifd0.Entries.Count + 1;
+        var entryCount = ifd0.Entries.Count + added.Count;
+        if (entryCount > ushort.MaxValue)
+            throw new InvalidImageContentException(string.Create(CultureInfo.InvariantCulture, $"The EXIF profile cannot store the metadata of the image: its first directory has {ifd0.Entries.Count} entries, and a directory has at most 65,535."), format);
+
         var result = new byte[newOffset + 2 + (entryCount * EntrySize) + 4];
         data.CopyTo(result);
         var span = result.AsSpan();
@@ -330,14 +464,14 @@ internal static class ExifTiff
         structure.WriteUInt32(span, 4, (uint)newOffset);
         structure.WriteUInt16(span, newOffset, (ushort)entryCount);
         var position = newOffset + 2;
-        var inserted = false;
+        added.Sort(static (left, right) => left.Tag.CompareTo(right.Tag));
+        var next = 0;
         foreach (var entry in ifd0.Entries)
         {
-            if (!inserted && entry.Tag > OrientationTag)
+            for (; next < added.Count && entry.Tag > added[next].Tag; next++)
             {
-                WriteOrientationEntry(span, structure, position, orientation);
+                WriteEntry(span, structure, position, added[next]);
                 position += EntrySize;
-                inserted = true;
             }
 
             // Values stored out of line keep their offsets; inline values are copied with the entry
@@ -345,9 +479,9 @@ internal static class ExifTiff
             position += EntrySize;
         }
 
-        if (!inserted)
+        for (; next < added.Count; next++)
         {
-            WriteOrientationEntry(span, structure, position, orientation);
+            WriteEntry(span, structure, position, added[next]);
             position += EntrySize;
         }
 
@@ -355,15 +489,14 @@ internal static class ExifTiff
         var nextOffsetPosition = ifd0.Offset + 2 + (ifd0.Entries.Count * EntrySize);
         data.Slice(nextOffsetPosition, 4).CopyTo(span[position..]);
         return result;
-
-        static void WriteOrientationEntry(Span<byte> span, ExifStructure structure, int position, ExifOrientation orientation)
-        {
-            structure.WriteUInt16(span, position, OrientationTag);
-            structure.WriteUInt16(span, position + 2, TypeShort);
-            structure.WriteUInt32(span, position + 4, 1);
-            structure.WriteUInt16(span, position + 8, (ushort)orientation);
-        }
     }
+
+    /// <summary>An entry of one value to store in IFD0.</summary>
+    /// <param name="Tag">The tag.</param>
+    /// <param name="Type">The type of the value.</param>
+    /// <param name="Value">The value, or its offset when it does not fit the entry.</param>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct NewEntry(ushort Tag, ushort Type, uint Value);
 
     internal static int GetTypeSize(ushort type) => type switch
     {
@@ -673,6 +806,8 @@ internal static class ExifTiff
             error = null;
             return true;
         }
+
+        public uint ReadUInt32(ReadOnlySpan<byte> data, int offset) => ReadUInt32(data, offset, BigEndian);
 
         private static uint ReadUInt32(ReadOnlySpan<byte> data, int offset, bool bigEndian)
             => bigEndian ? BinaryPrimitives.ReadUInt32BigEndian(data[offset..]) : BinaryPrimitives.ReadUInt32LittleEndian(data[offset..]);

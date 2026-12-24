@@ -18,8 +18,14 @@ internal static class WasmBinaryDescriptionReader
         Array,
     }
 
+    /// <summary>Whether the bytes are a component (https://github.com/WebAssembly/component-model/blob/main/design/mvp/Binary.md): the layer of the preamble is 1.</summary>
+    public static bool IsComponent(byte[] bytes) => bytes is [0x00, 0x61, 0x73, 0x6D, _, _, 0x01, 0x00, ..];
+
+    /// <summary>Reads a module.</summary>
+    /// <param name="bytes">The bytes of the module.</param>
+    /// <param name="parameterNames">The names of the parameters of each function, when they are known.</param>
     /// <exception cref="WasmDescriptionException">The module is malformed.</exception>
-    public static WasmModuleDescription Read(byte[] bytes)
+    public static WasmModuleDescription Read(byte[] bytes, IReadOnlyList<IReadOnlyList<string?>?>? parameterNames = null)
     {
         var reader = new Reader(bytes, 0, bytes.Length);
         if (bytes.Length < 8 || bytes[0] != 0 || bytes[1] != 0x61 || bytes[2] != 0x73 || bytes[3] != 0x6D)
@@ -84,19 +90,29 @@ internal static class WasmBinaryDescriptionReader
 
         var result = new List<WasmExportDescription>(exports.Count);
         var names = new HashSet<string>(StringComparer.Ordinal);
+        var signatures = new Dictionary<int, WasmFunctionSignature>();
         foreach (var (name, kind, index, position) in exports)
         {
             if (index >= (uint)counts[(int)kind])
-                throw new WasmDescriptionException("unknown " + kind.ToString().ToLowerInvariant() + " " + index, position);
+                throw new WasmDescriptionException("unknown " + kind.ToString().ToLowerInvariant() + " " + index, position) { ExportIndex = result.Count };
 
             if (!names.Add(name))
-                throw new WasmDescriptionException("duplicate export name", position);
+                throw new WasmDescriptionException("duplicate export name", position) { ExportIndex = result.Count };
 
             WasmFunctionSignature? signature = null;
             if (kind == WasmExportKind.Function)
             {
-                var type = types[(int)functions[(int)index]];
-                signature = new WasmFunctionSignature(Resolve(type.Parameters, types, position), new string?[type.Parameters.Length], Resolve(type.Results, types, position));
+                var typeIndex = (int)functions[(int)index];
+                if (!signatures.TryGetValue(typeIndex, out var typeSignature))
+                {
+                    var type = types[typeIndex];
+                    typeSignature = new WasmFunctionSignature(Resolve(type.Parameters, types, position, result.Count), new string?[type.Parameters.Length], Resolve(type.Results, types, position, result.Count));
+                    signatures.Add(typeIndex, typeSignature);
+                }
+
+                signature = parameterNames is not null && index < parameterNames.Count && parameterNames[(int)index] is { } functionParameterNames && functionParameterNames.Count == typeSignature.Parameters.Count
+                    ? new WasmFunctionSignature(typeSignature.Parameters, functionParameterNames, typeSignature.Results)
+                    : typeSignature;
             }
 
             result.Add(new WasmExportDescription(name, kind, signature));
@@ -337,7 +353,7 @@ internal static class WasmBinaryDescriptionReader
         }
     }
 
-    private static WasmTypeInfo[] Resolve(RawValueType[] types, List<RawType> definitions, int position)
+    private static WasmTypeInfo[] Resolve(RawValueType[] types, List<RawType> definitions, int position, int exportIndex)
     {
         var result = new WasmTypeInfo[types.Length];
         for (var i = 0; i < types.Length; i++)
@@ -350,7 +366,7 @@ internal static class WasmBinaryDescriptionReader
             }
 
             if (type.TypeIndex >= definitions.Count)
-                throw new WasmDescriptionException("unknown type " + type.TypeIndex, position);
+                throw new WasmDescriptionException("unknown type " + type.TypeIndex, position) { ExportIndex = exportIndex };
 
             var heap = definitions[(int)type.TypeIndex].Kind switch
             {

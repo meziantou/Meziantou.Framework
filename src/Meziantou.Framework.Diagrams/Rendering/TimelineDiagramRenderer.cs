@@ -55,6 +55,8 @@ internal static class TimelineDiagramRenderer
             maxEventsHeight = Math.Max(maxEventsHeight, eventsHeight);
         }
 
+        // The axis is below the periods, and the events are below the axis
+        var eventOffset = Math.Max(200, maxPeriodHeight + (2 * Margin));
         var x = Margin + Margin;
         var periodY = hasSections ? Margin + maxSectionHeight + Margin : Margin;
         var colorIndex = 0;
@@ -72,7 +74,7 @@ internal static class TimelineDiagramRenderer
             foreach (var period in periods)
             {
                 DrawNode(nodes, context, period.Label, x, periodY, NodeWidth, maxPeriodHeight, TextWidth, Padding, periodColor, "period", bounds);
-                var eventY = periodY + 200;
+                var eventY = periodY + eventOffset;
                 foreach (var item in period.Events)
                 {
                     var height = NodeHeight(context, item, TextWidth, Padding, 50);

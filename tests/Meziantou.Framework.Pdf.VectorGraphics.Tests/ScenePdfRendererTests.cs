@@ -1,4 +1,6 @@
 using Meziantou.Framework.Charts;
+using Meziantou.Framework.Imaging.Formats;
+using Meziantou.Framework.Imaging.Metadata;
 using Meziantou.Framework.Pdf.Rendering;
 
 namespace Meziantou.Framework.Pdf.VectorGraphics.Tests;
@@ -847,6 +849,67 @@ public sealed class ScenePdfRendererTests
     }
 
     [Fact]
+    public void GradientsAndPatternsOfContextPaintsStayInTheCoordinatesOfTheShape()
+    {
+        SceneGradientStop[] stops = [new(0, (SceneColor)"#ff0000"), new(1, (SceneColor)"#0000ff")];
+        var halves = new PatternPaint(new SceneBounds(0, 0, 200, 200));
+        halves.Content.Add(new SceneRectangle(0, 0, 100, 200) { Fill = (SceneColor)"#ff0000" });
+        halves.Content.Add(new SceneRectangle(100, 0, 100, 200) { Fill = (SceneColor)"#0000ff" });
+        foreach (var paint in new ScenePaint[] { new LinearGradientPaint(20, 0, 180, 0, stops), new LinearGradientPaint(20, 0, 180, 0, stops) { Spread = SceneGradientSpread.Reflect }, new RadialGradientPaint(20, 20, 160, stops), halves })
+        {
+            // The marker is turned with the line, and its content has transforms of its own, in a transparency group
+            var marker = new SceneMarker { Units = SceneMarkerUnits.UserSpace };
+            var turned = marker.Content.Add(new SceneGroup { Transform = SceneTransform.Rotate(30).Then(SceneTransform.Scale(2, 2)), Opacity = 0.99 });
+            turned.Add(new SceneCircle(0, 0, 4) { Fill = ContextPaint.Stroke, Transform = SceneTransform.Scale(1.5, 1.5) });
+
+            // The marker of a line of a marker paints with the paint of the outer line
+            var outer = new SceneMarker { Units = SceneMarkerUnits.UserSpace };
+            outer.Content.Add(new SceneLine(0, 0, 0, 30) { Stroke = ContextPaint.Stroke, MarkerEnd = marker });
+            var scene = new Scene(200, 200, "sans-serif") { Background = SceneColor.White };
+            scene.Root.Add(new SceneLine(20, 20, 180, 100) { Stroke = paint, StrokeWidth = 4, MarkerStart = marker, MarkerEnd = outer });
+            using var image = Render(scene);
+            var pixels = image.Frames[0];
+            Assert.True(pixels[15, 20] is { R: > 220, B: < 35 }, $"{paint}: {pixels[15, 20]}");
+            Assert.True(pixels[167, 127] is { R: < 45, B: > 210 }, $"{paint}: {pixels[167, 127]}");
+        }
+    }
+
+    [Fact]
+    public void ClipsAndRotationsThatAreNotValid()
+    {
+        var scene = new Scene(40, 40, "sans-serif") { Background = SceneColor.White };
+        foreach (var width in new[] { 0, -10, double.NaN, double.PositiveInfinity })
+        {
+            var clipped = scene.Root.Add(new SceneGroup { Clip = new SceneBounds(20, 0, width, 40) });
+            clipped.Add(new SceneRectangle(0, 0, 40, 40) { Fill = SceneColor.Black });
+        }
+
+        using var image = Render(scene);
+        for (var x = 0; x < 40; x++)
+        {
+            Assert.Equal(new Rgba32(255, 255, 255), image.Frames[0][x, 20]);
+        }
+
+        // A rotation that is not finite is ignored
+        scene.Root.Add(new SceneText(5, 20, "Text", new SceneFont(12), SceneColor.Black) { Rotation = double.NaN });
+        Assert.Equal("Text", scene.ToPdf().Pages[0].ExtractText().Trim());
+    }
+
+    [Fact]
+    public void GradientStopsAfterTheEndOfTheGradient()
+    {
+        // The last stop gives the color beyond the circle, even when it has the offset of the stop before it
+        foreach (var last in new[] { 1, double.PositiveInfinity })
+        {
+            var scene = new Scene(40, 40, "sans-serif") { Background = SceneColor.White };
+            scene.Root.Add(new SceneRectangle(0, 0, 40, 40) { Fill = new RadialGradientPaint(20, 20, 10, [new(0, (SceneColor)"#ff0000"), new(1, (SceneColor)"#00ff00"), new(last, (SceneColor)"#0000ff")]) });
+            using var image = Render(scene);
+            Assert.True(image.Frames[0][2, 2] is { R: < 25, G: < 25, B: > 230 }, image.Frames[0][2, 2].ToString());
+            Assert.True(image.Frames[0][20, 20] is { R: > 200, B: < 25 }, image.Frames[0][20, 20].ToString());
+        }
+    }
+
+    [Fact]
     public void FocalRadiusAndAspectRatiosOfImages()
     {
         var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGP4zwAE/0Ho////AB/uBftt3M6tAAAAAElFTkSuQmCC");
@@ -1065,5 +1128,119 @@ public sealed class ScenePdfRendererTests
         }
 
         return (left, right);
+    }
+
+    [Theory]
+    [InlineData(ExifOrientation.TopLeft)]
+    [InlineData(ExifOrientation.TopRight)]
+    [InlineData(ExifOrientation.BottomRight)]
+    [InlineData(ExifOrientation.BottomLeft)]
+    [InlineData(ExifOrientation.LeftTop)]
+    [InlineData(ExifOrientation.RightTop)]
+    [InlineData(ExifOrientation.RightBottom)]
+    [InlineData(ExifOrientation.LeftBottom)]
+    public void TheOrientationOfPhotosTurnsThem(ExifOrientation orientation)
+    {
+        var jpeg = CreateOrientedJpeg(orientation);
+        using var upright = Image.Load<Rgba32>(jpeg);
+        upright.AutoOrient();
+        var (width, height) = (upright.Width, upright.Height);
+        Assert.Equal(orientation >= ExifOrientation.LeftTop, height > width);
+
+        // The aspect ratio is the one of the turned image: at the left or at the top of the square
+        var scene = new Scene(60, 60, "sans-serif") { Background = SceneColor.Black };
+        scene.Root.Add(new SceneImage(10, 10, 40, 40, jpeg) { Alignment = SceneAspectRatio.XMinYMin });
+        using var image = Render(scene);
+        foreach (var (x, y) in new[] { (0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75) })
+        {
+            var expected = upright.Frames[0][(int)(x * width), (int)(y * height)];
+            var actual = image.Frames[0][10 + (int)(x * width), 10 + (int)(y * height)];
+            Assert.True(Math.Abs(expected.R - actual.R) < 40 && Math.Abs(expected.G - actual.G) < 40 && Math.Abs(expected.B - actual.B) < 40, $"{x}, {y}: {expected}, {actual}");
+        }
+
+        // Nothing is drawn beyond the image
+        Assert.Equal(new Rgba32(0, 0, 0), image.Frames[0][45, 45]);
+    }
+
+    [Fact]
+    public void CmykImagesAreDrawn()
+    {
+        var scene = new Scene(20, 20, "sans-serif") { Background = SceneColor.White };
+        scene.Root.Add(new SceneImage(0, 0, 20, 20, File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", "cmyk-adobe-progressive.jpg"))));
+        using var image = Render(scene);
+        var colors = new HashSet<Rgba32>();
+        for (var i = 0; i < 20; i++)
+        {
+            colors.Add(image.Frames[0][i, i]);
+        }
+
+        Assert.HasCountGreaterThan(5, colors);
+    }
+
+    [Theory]
+    [InlineData("group")]
+    [InlineData("clip")]
+    [InlineData("text clip")]
+    public void GroupsNestedTooDeepAreAnException(string kind)
+    {
+        Assert.NotEmpty(CreateScene(100).ToPdf().ToByteArray());
+        Assert.Throws<InsufficientExecutionStackException>(() => CreateScene(100_000).ToPdf());
+
+        Scene CreateScene(int depth)
+        {
+            var scene = new Scene(10, 10, "sans-serif");
+            var root = scene.Root;
+            if (kind is not "group")
+            {
+                var path = new SceneClipPath();
+                scene.Root.Add(new SceneRectangle(0, 0, 10, 10) { Fill = SceneColor.Black, ClippingPath = path });
+                root = path.Content;
+                if (kind is "text clip")
+                {
+                    root.Add(new SceneText(0, 10, "a", new SceneFont(12), SceneColor.Black));
+                }
+            }
+
+            for (var i = 0; i < depth; i++)
+            {
+                root = root.Add(new SceneGroup());
+            }
+
+            root.Add(new SceneRectangle(0, 0, 10, 10) { Fill = SceneColor.Black });
+            return scene;
+        }
+    }
+
+    [Fact]
+    public void TabsAndLineBreaksAreSpaces()
+    {
+        var scene = new Scene(200, 40, "sans-serif");
+        scene.Root.Add(new SceneText(5, 15, "one\ttwo\nthree\r\nfour", new SceneFont(12), SceneColor.Black));
+        Assert.Equal("one two three four", scene.ToPdf().Pages[0].ExtractText().Trim());
+    }
+
+    // An image of 40 by 20 pixels, red at the top left, green at the top right, blue at the bottom left and white at the
+    // bottom right, stored with an orientation
+    private static byte[] CreateOrientedJpeg(ExifOrientation orientation)
+    {
+        using var image = new Image<Rgb24>(40, 20);
+        for (var y = 0; y < 20; y++)
+        {
+            for (var x = 0; x < 40; x++)
+            {
+                image.Frames[0][x, y] = (x < 20, y < 10) switch
+                {
+                    (true, true) => new Rgb24(255, 0, 0),
+                    (false, true) => new Rgb24(0, 255, 0),
+                    (true, false) => new Rgb24(0, 0, 255),
+                    _ => new Rgb24(255, 255, 255),
+                };
+            }
+        }
+
+        image.Metadata.Orientation = orientation;
+        using var stream = new MemoryStream();
+        image.Save(stream, new JpegEncoder());
+        return stream.ToArray();
     }
 }

@@ -3,6 +3,8 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
 using Meziantou.Framework.Diagrams.Layout;
+using Meziantou.Framework.Diagrams.Rendering;
+using Meziantou.Framework.Diagrams.Tests;
 using Meziantou.Framework.Mermaid;
 using Meziantou.Framework.Fuzzing;
 
@@ -11,8 +13,10 @@ namespace Meziantou.Framework.Diagrams.Fuzz;
 /// <summary>
 /// Reading a Mermaid text only throws a <see cref="MermaidParseException"/>, at a position inside the text, and agrees with
 /// TryParse. A diagram that reads writes back as a text that reads to the same diagram (the second writing is the same
-/// as the first). Drawing a diagram gives finite coordinates and a well-formed, deterministic SVG. The layered layout
-/// keeps the nodes apart, inside their clusters, at finite positions.
+/// as the first). Drawing a diagram gives finite coordinates and a well-formed, deterministic SVG, which shows all the
+/// elements: nothing is outside of the view box, and no arrowhead is hidden by a node. The layered layout keeps the nodes
+/// apart, inside their clusters, at finite positions. A text of a model is written as Mermaid that reads to the same
+/// drawing, or is rejected with an <see cref="ArgumentException"/>: it cannot change the configuration of the diagram. The end of a Gantt task is the one that a search day by day finds.
 /// </summary>
 public static partial class DiagramsFuzzTargets
 {
@@ -74,6 +78,8 @@ public static partial class DiagramsFuzzTargets
         "treemap", "treemap-beta", "\"Section\"", "\"Leaf\": 12", ": 1,000.5", ", 0.5", ": 1_000", ":::class1", "classDef class1 fill:red,color:blue;", "'single'", "valueFormat: '$0,0'", "valueFormat: '.1%'", "nodeWidth: 50", "padding: 4",
         "sankey", "sankey-beta", "A,B,10", "\"a, b\"", "\"\"\"\"", ",", "1e3", "linkColor: source", "linkColor: '#a1a1a1'", "nodeAlignment: center", "labelStyle: outlined", "nodeColors:\n      A: red", "prefix: $", "showValues: false",
         "venn-beta", "set ", "union ", "text ", "style ", "title ", "A,B", "A,B,C", "[\"label\"]", "[label]", "[\" \"]", ":10", ":0", ":2.5", "\n  text ", "\n    text ",
+        "[[fork]]", "hide empty description", "scale 350 width", "o--o", "x--o", "x==x", "o-.-o", "#37;", "100%% done", "user@host", "C++", "YYYY-MM-DDTHH:mm:ssZ", "ZZ", "SS", "+02:00", "+0200", "2024/1/5", "2024-01-01 10:00",
+        "fill:none", "stroke-dasharray: 9\\,5", "namespace A.B {", "namespace N { class A }", "(-text-)", "commitLabelFontSize: 16px", "\uFEFF", "%%{init: {\"theme\":\"dark\"}}%%",
         "fill:#ff6b6b", "fill-opacity: 0.5", "stroke: rgba(0,0,255,0.5)", "stroke-width: 3", "color:red", "\"%%\"", "style A fill:#f00;", "venn1: '#ff0000'", "vennSetTextColor: blue", "width: 400", "height: 300",
     ];
 
@@ -132,7 +138,238 @@ public static partial class DiagramsFuzzTargets
         FuzzAssert.Equal(written, again, $"Writing the diagram of {FuzzAssert.Format(text)} twice gives different texts");
     }
 
-    /// <summary>Drawing a diagram gives finite coordinates, and a well-formed SVG that is the same each time.</summary>
+    /// <summary>
+    /// The input is a text of the models, on each member that takes a text: the writer throws an <see cref="ArgumentException"/>,
+    /// or writes a text that reads to the same drawing, in the same theme.
+    /// </summary>
+    [FuzzTarget("mermaid-write-text")]
+    [FuzzSeedSource(nameof(GetTextSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void WriteTextTarget(string text)
+    {
+        if (text.Length > 200)
+            return;
+
+        // YAML cannot hold a lone surrogate: the writer replaces it
+        text = Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(text));
+
+        // Mermaid trims the texts and their lines
+        text = string.Join('\n', text.Split('\n').Select(line => line.Trim())).Trim();
+        foreach (var (name, create) in TextModels)
+        {
+            ISceneSource content;
+            string written;
+            try
+            {
+                content = create(text);
+                written = MermaidWriter.Write(content);
+            }
+            catch (ArgumentException)
+            {
+                continue;
+            }
+
+            if (!MermaidDocument.TryParse(written, options: null, out var reparsed, out var error))
+            {
+                FuzzAssert.Fail($"{name}: the text {FuzzAssert.Format(text)} does not read back: {error}\n{written}");
+                return;
+            }
+
+            FuzzAssert.True(ReferenceEquals(((Diagram)content).Theme, ((Diagram)reparsed.Content).Theme), $"{name}: the text {FuzzAssert.Format(text)} changes the theme\n{written}");
+            FuzzAssert.Equal(((Diagram)content).ToSvg(), ((Diagram)reparsed.Content).ToSvg(), $"{name}: the text {FuzzAssert.Format(text)} is not the same after the round trip\n{written}");
+        }
+    }
+
+    private static readonly (string Name, Func<string, ISceneSource> Create)[] TextModels =
+    [
+        ("flowchart", text =>
+        {
+            var diagram = new FlowchartDiagram();
+            var node = diagram.AddNode("a", text);
+            node.Tooltip = text;
+            diagram.AddEdge(node, diagram.AddNode("b"), text);
+            diagram.AddSubgraph("s", text).Nodes.Add(new FlowchartNode("c"));
+            return diagram;
+        }),
+        ("title", text => AddNode(new FlowchartDiagram { Title = text })),
+        ("accessible title", text => AddNode(new FlowchartDiagram { AccessibleTitle = text.Trim() })),
+
+        // Mermaid trims the lines of the description
+        ("description", text => AddNode(new FlowchartDiagram { Description = string.Join('\n', text.Split('\n').Select(line => line.Trim())).Trim() })),
+        ("link", text =>
+        {
+            var diagram = new FlowchartDiagram();
+            diagram.AddNode("a").Link = ("https://example.com/" + text).Trim();
+            return diagram;
+        }),
+        ("class", text =>
+        {
+            var diagram = new ClassDiagram();
+            var a = diagram.AddClass("a", text);
+            diagram.AddRelation(a, diagram.AddClass("b"), label: text);
+            diagram.AddNote(text, a);
+            return diagram;
+        }),
+        ("class member", text =>
+        {
+            var diagram = new ClassDiagram();
+            diagram.AddClass("a").AddMember(text);
+            return diagram;
+        }),
+        ("generic type", text =>
+        {
+            var diagram = new ClassDiagram();
+            diagram.AddClass("a").GenericType = text;
+            return diagram;
+        }),
+        ("state", text =>
+        {
+            var diagram = new StateDiagram();
+            var a = diagram.AddState("a", text);
+            diagram.AddTransition(a, diagram.AddState("b"), text);
+            diagram.AddNote(a, text);
+            return diagram;
+        }),
+        ("entity", text =>
+        {
+            var diagram = new ErDiagram();
+            var a = diagram.AddEntity("a", text);
+            a.AddAttribute("string", "name", comment: text);
+            diagram.AddRelationship(a, diagram.AddEntity("b"), ErCardinality.ExactlyOne, ErCardinality.ZeroOrMore, text);
+            return diagram;
+        }),
+        ("entity name", text =>
+        {
+            var diagram = new ErDiagram();
+            diagram.AddEntity(text);
+            return diagram;
+        }),
+        ("attribute", text =>
+        {
+            var diagram = new ErDiagram();
+            diagram.AddEntity("a").AddAttribute(text, text);
+            return diagram;
+        }),
+        ("requirement", text =>
+        {
+            var diagram = new RequirementDiagram();
+            var requirement = diagram.AddRequirement(text);
+            requirement.RequirementId = text;
+            requirement.Text = text;
+            return diagram;
+        }),
+        ("use case", text =>
+        {
+            var diagram = new UseCaseDiagram();
+            var a = diagram.AddActor("a", text);
+            diagram.AddRelationship(a, diagram.AddUseCase("b", text), label: text);
+            diagram.AddNote(a, text);
+            return diagram;
+        }),
+        ("stereotype", text =>
+        {
+            var diagram = new UseCaseDiagram();
+            diagram.AddUseCase("b").Stereotype = text;
+            return diagram;
+        }),
+        ("C4", text =>
+        {
+            var diagram = new C4Diagram();
+            diagram.AddRelationship(diagram.AddElement("a", C4ElementKind.Person, text, text), diagram.AddElement("b", C4ElementKind.System, "B"), text, text);
+            return diagram;
+        }),
+        ("C4 title", text =>
+        {
+            var diagram = new C4Diagram { Title = text };
+            diagram.AddElement("a", C4ElementKind.Person, "A");
+            return diagram;
+        }),
+        ("block", text =>
+        {
+            var diagram = new BlockDiagram();
+            diagram.AddEdge(diagram.AddBlock("a", text), diagram.AddBlock("b"), text);
+            return diagram;
+        }),
+        ("architecture", text =>
+        {
+            var diagram = new ArchitectureDiagram();
+            var a = diagram.AddService("a", text);
+            diagram.AddEdge(a, ArchitectureSide.Right, diagram.AddService("b", "B"), ArchitectureSide.Left).Label = text;
+            diagram.AddGroup("g", text).Nodes.Add(new ArchitectureService("c") { Title = "C", IconText = text });
+            return diagram;
+        }),
+        ("sequence", text =>
+        {
+            var diagram = new SequenceDiagram();
+            var a = diagram.AddParticipant("a", text);
+            diagram.AddMessage(a, a, text);
+            diagram.AddNote(text, SequenceNotePosition.Over, a);
+            diagram.AddBlock(SequenceBlockKind.Loop, text);
+            return diagram;
+        }),
+        ("participant", text =>
+        {
+            var diagram = new SequenceDiagram();
+            var a = diagram.AddParticipant(text);
+            diagram.AddMessage(a, diagram.AddParticipant("other"), "x");
+            return diagram;
+        }),
+        ("kanban", text =>
+        {
+            var diagram = new KanbanDiagram();
+            var card = diagram.AddColumn("a", text).AddCard("b", text);
+            card.Ticket = text;
+            card.Assigned = text;
+            return diagram;
+        }),
+        ("gantt", text =>
+        {
+            var diagram = new GanttDiagram();
+            var task = diagram.AddSection(text).AddTask(text);
+            task.Start = new DateTime(2024, 1, 1);
+            task.Duration = new GanttDuration(1, GanttTimeUnit.Day);
+            return diagram;
+        }),
+        ("timeline", text =>
+        {
+            var diagram = new TimelineDiagram();
+            diagram.AddSection(text).AddPeriod("a").Events.Add(text);
+            return diagram;
+        }),
+        ("period", text =>
+        {
+            var diagram = new TimelineDiagram();
+            diagram.AddPeriod(text);
+            return diagram;
+        }),
+        ("journey", text =>
+        {
+            var diagram = new UserJourneyDiagram();
+            diagram.AddSection(text).AddTask(text, 3, text);
+            return diagram;
+        }),
+        ("mind map", text => new MindmapDiagram { Root = new MindmapNode(text) }),
+    ];
+
+    private static FlowchartDiagram AddNode(FlowchartDiagram diagram)
+    {
+        diagram.AddNode("a");
+        return diagram;
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetTextSeeds()
+    {
+        string[] seeds = ["Text", "%%{init: {\"theme\":\"dark\"}}%%", "%% x", "a%%20b", "a #35; \"b\" #1 'c'", "first\n%% second\nthird", "a;b:c,d", "a]b}c)d|e", "#quot;x~y`z\\", "Bob's", "C++", "user@host", "<<x>>", "2024 : x", "a <br> b", "end"];
+        for (var i = 0; i < seeds.Length; i++)
+        {
+            yield return FuzzSeed.FromText("text-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
+        }
+    }
+
+    /// <summary>
+    /// Drawing a diagram gives finite coordinates, and a well-formed SVG that is the same each time. All the shapes and the
+    /// texts are inside of the view box, the nodes do not hide the arrowheads, and the links do not run a script.
+    /// </summary>
     [FuzzTarget("mermaid-render")]
     [FuzzSeedSource(nameof(GetMermaidSeeds))]
     [FuzzDictionary(nameof(Tokens))]
@@ -141,10 +378,28 @@ public static partial class DiagramsFuzzTargets
         if (!MermaidDocument.TryParse(text, Options, out var document, out _))
             return;
 
-        var scene = document.Content.CreateScene();
+        Scene scene;
+        try
+        {
+            scene = document.Content.CreateScene();
+        }
+        catch (InvalidOperationException exception) when (IsSizeLimit(exception))
+        {
+            return;
+        }
+
         FuzzAssert.True(double.IsFinite(scene.Width) && double.IsFinite(scene.Height) && scene.Width > 0 && scene.Height > 0, $"The size of the scene is {scene.Width}x{scene.Height}");
         CheckFinite(scene.Root, "root");
+        if (document.Content is Diagram diagram)
+        {
+            CheckVisible(scene);
+            CheckToday(diagram, scene);
+        }
+
         var svg = SvgSceneRenderer.Render(scene);
+
+        // The limits of the parser bound the drawing: a short text does not give a huge file
+        FuzzAssert.True(svg.Length < 100_000_000, $"The SVG of a text of {text.Length} characters has {svg.Length} characters");
         FuzzAssert.Equal(svg, SvgSceneRenderer.Render(document.Content.CreateScene()), "Drawing the diagram twice gives different outputs");
         try
         {
@@ -160,8 +415,49 @@ public static partial class DiagramsFuzzTargets
         }
     }
 
+    /// <summary>Indicates whether an exception is the one that <see cref="Diagram.CreateScene"/> documents for a diagram that is too large.</summary>
+    private static bool IsSizeLimit(InvalidOperationException exception) =>
+        exception.Message.Contains("cannot be drawn", StringComparison.Ordinal) || exception.Message.Contains("too large to lay out", StringComparison.Ordinal);
+
+    private static void CheckVisible(Scene scene)
+    {
+        var inspector = new SceneInspector(scene);
+
+        // The precision of a coordinate follows its size
+        var problem = inspector.FindElementOutsideOfScene(0.01 + (Math.Max(scene.Width, scene.Height) * 1e-9)) ?? inspector.FindHiddenArrowhead();
+        if (problem is not null)
+        {
+            FuzzAssert.Fail(problem);
+        }
+    }
+
+    /// <summary>The marker of the current date does not change the size of a Gantt chart, whatever the date is.</summary>
+    private static void CheckToday(Diagram diagram, Scene scene)
+    {
+        if (diagram is not GanttDiagram gantt)
+            return;
+
+        var dates = gantt.EnumerateTasks().Select(task => task.Start ?? task.End).OfType<DateTime>().Take(2);
+        foreach (var today in dates.Append(DateTime.MinValue).Append(DateTime.MaxValue).Append(new DateTime(2024, 5, 17, 13, 45, 0)))
+        {
+            gantt.Today = today;
+            var sceneWithToday = gantt.CreateScene();
+            CheckVisible(sceneWithToday);
+            FuzzAssert.True(Math.Abs(scene.Width - sceneWithToday.Width) < 50 && Math.Abs(scene.Height - sceneWithToday.Height) < 50, $"The size with today {today:O} is {sceneWithToday.Width}x{sceneWithToday.Height} instead of {scene.Width}x{scene.Height}");
+        }
+
+        gantt.Today = null;
+    }
+
     private static void CheckFinite(SceneElement element, string path)
     {
+        if (element.Hyperlink is { } link)
+        {
+            // The browsers ignore these characters in an address
+            var address = string.Concat(link.Where(c => c > ' ' && !char.IsControl(c)));
+            FuzzAssert.False(address.StartsWith("javascript:", StringComparison.OrdinalIgnoreCase) || address.StartsWith("data:", StringComparison.OrdinalIgnoreCase) || address.StartsWith("vbscript:", StringComparison.OrdinalIgnoreCase), $"The link of {path} runs a script: {FuzzAssert.Format(link)}");
+        }
+
         switch (element)
         {
             case SceneGroup group:
@@ -250,6 +546,7 @@ public static partial class DiagramsFuzzTargets
 
                     var cluster = graph.AddCluster();
                     cluster.TitleSpace = a % 40;
+                    cluster.TitleWidth = (kind >> 4) * 16;
                     if (clusters.Count > 0 && kind % 8 >= 4)
                     {
                         LayoutGraph.SetParent(cluster, clusters[b % clusters.Count]);
@@ -263,6 +560,12 @@ public static partial class DiagramsFuzzTargets
 
                     var edge = graph.AddEdge(nodes[a % nodes.Count], nodes[b % nodes.Count]);
                     edge.MinLength = 1 + (kind >> 6);
+                    if ((kind & 0x20) != 0)
+                    {
+                        // Many ranks without a node, as the ones of the long edges
+                        edge.MinLength *= 200;
+                    }
+
                     if ((kind & 0x10) != 0)
                     {
                         edge.LabelWidth = 1 + (a % 50);
@@ -303,6 +606,12 @@ public static partial class DiagramsFuzzTargets
             FuzzAssert.True(inside, $"The node {node} is outside of its cluster {parent}");
         }
 
+        foreach (var cluster in clusters)
+        {
+            // An empty cluster has no size
+            FuzzAssert.True(cluster.Width is 0 || cluster.Width >= cluster.TitleWidth - 1e-3, $"The cluster {cluster} is narrower than its title of {cluster.TitleWidth}");
+        }
+
         foreach (var edge in graph.Edges)
         {
             foreach (var point in edge.Points)
@@ -312,8 +621,117 @@ public static partial class DiagramsFuzzTargets
         }
     }
 
+    /// <summary>
+    /// The input selects the excluded and the included days, and the start and the duration of a task: its end is the one of
+    /// a search that adds a day for each excluded day.
+    /// </summary>
+    [FuzzTarget("gantt-excluded-days")]
+    [FuzzSeedSource(nameof(GetExcludedDaysSeeds))]
+    internal static void ExcludedDaysTarget(ReadOnlySpan<byte> data)
+    {
+        var diagram = new GanttDiagram();
+        var weekDays = FuzzReader.ReadByte(ref data);
+        for (var day = 0; day < 7; day++)
+        {
+            if ((weekDays & (1 << day)) != 0)
+            {
+                diagram.Excludes.Add(((DayOfWeek)day).ToString());
+            }
+        }
+
+        if ((weekDays & 0x80) != 0)
+        {
+            diagram.Excludes.Add("weekends");
+        }
+
+        diagram.WeekendStart = (FuzzReader.ReadByte(ref data) & 1) is 0 ? DayOfWeek.Saturday : DayOfWeek.Friday;
+        var origin = new DateTime(2024, 1, 1);
+        var start = origin.AddMinutes((FuzzReader.ReadByte(ref data) * 1440) + (FuzzReader.ReadByte(ref data) * 5));
+        var duration = (FuzzReader.ReadByte(ref data) * 16) + FuzzReader.ReadByte(ref data);
+        while (!data.IsEmpty)
+        {
+            var kind = FuzzReader.ReadByte(ref data);
+            var date = origin.AddDays(FuzzReader.ReadByte(ref data) + ((kind >> 2) * 256)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            ((kind & 3) is 0 ? diagram.Includes : diagram.Excludes).Add(date);
+        }
+
+        var task = diagram.AddTask("task");
+        task.Start = start;
+        task.Duration = new GanttDuration(duration, GanttTimeUnit.Hour);
+
+        var end = start.AddHours(duration);
+        var expected = end;
+        for (var day = start.AddDays(1); day <= expected; day = day.AddDays(1))
+        {
+            if (IsExcluded(day))
+            {
+                expected = expected.AddDays(1);
+            }
+
+            // All the days are excluded: the task keeps its end
+            if (day > start.AddDays(20_000))
+            {
+                expected = end;
+                break;
+            }
+        }
+
+        var actual = GanttSchedule.Compute(diagram)[0].End;
+        FuzzAssert.Equal(expected, actual, $"The task of {duration} hours from {start:O} excludes {string.Join(", ", diagram.Excludes)} and includes {string.Join(", ", diagram.Includes)}");
+
+        bool IsExcluded(DateTime day)
+        {
+            var date = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            if (diagram.Includes.Contains(date))
+                return false;
+
+            var isWeekend = day.DayOfWeek == diagram.WeekendStart || day.AddDays(-1).DayOfWeek == diagram.WeekendStart;
+            return (isWeekend && diagram.Excludes.Contains("weekends")) || diagram.Excludes.Contains(day.DayOfWeek.ToString()) || diagram.Excludes.Contains(date);
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetExcludedDaysSeeds()
+    {
+        yield return ("weekends", [0x80, 0, 3, 0, 60, 0]);
+        yield return ("weekends-of-friday", [0x80, 1, 3, 100, 60, 0]);
+        yield return ("one-day-a-week", [0x7E, 0, 0, 10, 45, 0]);
+        yield return ("all-days", [0x7F, 0, 0, 0, 4, 0]);
+        yield return ("listed-days", [0, 0, 10, 0, 15, 0, 1, 12, 1, 13, 1, 30, 0, 13]);
+        yield return ("all-days-but-listed-ones", [0x7F, 0, 10, 0, 3, 0, 0, 12, 0, 40, 4, 3]);
+    }
+
     private static IEnumerable<(string Name, byte[] Data)> GetMermaidSeeds()
     {
+        // The drawings that were cut, hidden or too large
+        yield return FuzzSeed.FromText("long-parallel-edges", "flowchart TB\n" + string.Concat(Enumerable.Range(1, 30).Select(i => $"n{i - 1} {new string('-', 101)}> n{i}\n")) + string.Concat(Enumerable.Repeat("n0 --> n30\n", 30)));
+        yield return FuzzSeed.FromText("wide-title-of-a-subgraph", "flowchart TB\n subgraph s1[\"A quite long title of the subgraph here\"]\n  a[x]\n end\n");
+        yield return FuzzSeed.FromText("wide-title-of-a-subgraph-from-bottom-to-top", "flowchart BT\n subgraph s1[\"A quite long title of the subgraph here\"]\n  a[x]\n end\n");
+        yield return FuzzSeed.FromText("thick-circle", "venn-beta\n set A\n set B\n style A stroke-width: 99999999999999999999\n");
+        yield return FuzzSeed.FromText("note-beside-a-transition-of-its-group", "stateDiagram-v2\n state Group {\n  b --> c\n }\n note right of b: a note\n Group --> b\n");
+        yield return FuzzSeed.FromText("thick-border", "flowchart TB\n a[Thick] --> b\n style a stroke-width:40px\n");
+        yield return FuzzSeed.FromText("edge-to-the-group-of-its-source", "flowchart TB\n subgraph s1[Group]\n  a --> s1\n  s1 --> b\n end\n");
+        yield return FuzzSeed.FromText("stacked-shapes", "flowchart LR\n a --> b@{ shape: processes, label: \"Stacked\" }\n b --> c@{ shape: docs, label: \"Docs\" }\n");
+        yield return FuzzSeed.FromText("curve-past-its-points", "---\nconfig:\n  flowchart:\n    curve: natural\n---\nflowchart TB\n n1 --> n0\n n4 --> n0\n n1 --> n4\n n1 --> n3\n");
+        yield return FuzzSeed.FromText("swimlane-shortcut", "swimlane-beta TB\n subgraph l1[One]\n  a --> b --> c\n  a -- skipped --> c\n  c -- back --> a\n end\n");
+        yield return FuzzSeed.FromText("note-beside-transitions", "stateDiagram-v2\n direction LR\n a --> b\n b --> c\n note right of b: a note\n");
+        yield return FuzzSeed.FromText("architecture-same-sides", "architecture-beta\n service a(server)[A]\n service b(server)[B]\n a:R --> R:b\n");
+        yield return FuzzSeed.FromText("packet-of-many-rows", "packet\n0-6399: \"" + new string('x', 200) + "\"\n");
+        yield return FuzzSeed.FromText("script-link", "flowchart TB\n a[x]\n click a href \"java\tscript:alert(1)\"\n");
+        yield return FuzzSeed.FromText("lone-markdown-delimiters", "flowchart TB\n a[\"`2 * 3 = 6, **4 * 5 and a_b_c, *5* * x`\"]\n");
+
+        // The texts that were rejected, cut or read as something else
+        yield return FuzzSeed.FromText("many-classes", "flowchart TD\nclass A,A,A,B c,c,c,d\nstyle A fill:none,stroke-dasharray:9\\,5\n");
+        yield return FuzzSeed.FromText("subgraphs-that-name-each-other", "flowchart TD\nsubgraph one\ntwo\na1\nend\nsubgraph two\none\nb1\nend\n");
+        yield return FuzzSeed.FromText("flowchart-punctuation", "\uFEFFflowchart TD\nBob's[first\nsecond] -->|x\ny| A,b\nC(-text-)\nD@{ shape: rect, label: don't }\n");
+        yield return FuzzSeed.FromText("nested-namespaces", "classDiagram\nnamespace A {\nnamespace A { class X }\n}\nX : foo %% bar\n");
+        yield return FuzzSeed.FromText("state-statements", "stateDiagram-v2\n[*] --> root\nstate root { [*] --> a }\nstate f [[fork]]\nclick a href \"https://example.com\"\nhide empty description\nscale 350 width\nnote \"floating\" as N1\n# comment\nStill/Moving --> X : 50%% done\n");
+        yield return FuzzSeed.FromText("block-heads", "block\na x--x b\nb o-- \"text\" --o c\nx --> a\n");
+        yield return FuzzSeed.FromText("sequence-names", "sequenceDiagram\n# comment\nparticipant C++\nuser@host->>Links: 100%% done;# comment\nparticipant \"Alice Smith\"\ntitle->>Bob: hi #59;\n");
+        yield return FuzzSeed.FromText("gantt-offsets", "gantt\ntitle 100%% ready\ndateFormat YYYY-MM-DDTHH:mm:ss.SZ\nA: 2024-01-01T10:00:00.2+02:00, 1d\nB: 2024/1/5 10:00, 1d\n");
+        yield return FuzzSeed.FromText("kanban-metadata", "kanban\n todo\n  kanbanBoard@{\n    ticket: T-1\n    assigned: O'Neil\n  }\n");
+        yield return FuzzSeed.FromText("requirement-entities", "requirementDiagram\nrequirement \"a #quot;b\" {\nid: \"x #35;1\"\ntext: the test #35; text.\n}\n");
+        yield return FuzzSeed.FromText("ebnf-special-on-two-lines", "railroad-ebnf-beta\nx = a?\n b? ;\n");
+
         var assembly = typeof(DiagramsFuzzTargets).Assembly;
         foreach (var name in assembly.GetManifestResourceNames().Where(name => name.EndsWith(".mmd", StringComparison.Ordinal)).Order(StringComparer.Ordinal))
         {
@@ -339,6 +757,12 @@ public static partial class DiagramsFuzzTargets
             [0, 0, 40, 20, 0, 60, 20, 3, 0, 1],
             [2, 2, 10, 0, 6, 30, 0, 4, 20, 0, 0, 30, 30, 3, 0, 1, 19, 1, 2, 3, 1, 1],
             [1, 0, 1, 1, 0, 1, 1, 3, 0, 0, 3, 0, 1, 3, 1, 0],
+
+            // Titles wider than the nodes of their clusters, in each direction
+            .. Enumerable.Range(0, 4).Select(direction => (byte[])[(byte)direction, 0xF2, 20, 0, 0xF2, 20, 0, 4, 30, 20, 4, 30, 21, 3, 0, 1]),
+
+            // A chain of long edges, and edges from its first node to its last one
+            [0, 0, 40, 20, 0, 60, 20, 0, 30, 20, .. Enumerable.Repeat((byte[])[0xE3, 0, 1, 0xE3, 1, 2, 3, 0, 2], 30).SelectMany(bytes => bytes)],
         ];
         for (var i = 0; i < seeds.Length; i++)
         {

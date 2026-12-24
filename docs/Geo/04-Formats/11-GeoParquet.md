@@ -26,7 +26,7 @@ var flatGeobuf = FlatGeobuf.Write(countries);
 
 ## Read a large file or a region
 
-A Parquet file is split into row groups. [GeoParquet.ReadFeaturesAsync](cref:Meziantou.Framework.Geo.GeoParquet.ReadFeaturesAsync) reads the columns of one row group, returns its features, then reads the next one: the memory holds a row group, not the file. Set [GeoParquetReaderOptions.Bounds](cref:Meziantou.Framework.Geo.GeoParquetReaderOptions.Bounds) to read only the features whose bounds intersect a box. When the file has a bbox covering column (GeoParquet 1.1), the reader skips the row groups whose statistics show that they are outside of the box:
+A Parquet file is split into row groups. [GeoParquet.ReadFeaturesAsync](cref:Meziantou.Framework.Geo.GeoParquet.ReadFeaturesAsync) reads the columns of one row group, returns its features, then reads the next one: the memory holds a row group, compressed as it is in the file, and the dictionary and one decompressed page of each column. Set [GeoParquetReaderOptions.Bounds](cref:Meziantou.Framework.Geo.GeoParquetReaderOptions.Bounds) to read only the features whose bounds intersect a box. When the file has a bbox covering column (GeoParquet 1.1), the reader skips the row groups whose statistics show that they are outside of the box, whether the bbox columns are `FLOAT` or `DOUBLE`. In the other row groups, it reads the geometries first, and the properties only when a geometry is in the box:
 
 <!-- ref:../../../tests/Meziantou.Framework.Geo.GeoParquet.Tests/GeoParquetTests.cs;region=GeoGeoParquet_ReadFeaturesAsync;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -43,9 +43,13 @@ Assert.Equal(["Canada", "United States of America"], names);
 ```
 <!-- endref -->
 
-The box can cross the 180th meridian: its west side is then east of its east side, such as `new GeoBounds(West: 170, South: -50, East: -170, North: 0)`.
+The box can cross the 180th meridian: its west side is then east of its east side, such as `new GeoBounds(West: 170, South: -50, East: -170, North: 0)`. The bbox of a geometry can cross it too, with its `xmin` greater than its `xmax`. The statistics of a row group can hide such a bbox when it is wider than 180 degrees, and the reader may then skip the geometry.
 
 The features are kept whole: a feature that crosses the edge of the box is not cut. Cut them with [Clip](cref:Meziantou.Framework.Geo.GeoGeometry.Clip), see [geometry operations](../06-GeometryOperations.md).
+
+## Read a file that you do not trust
+
+A file of a few hundred bytes can declare a billion rows without a value, or share a long value between all its rows. `ReadAsync` returns every feature, so its memory has no limit. `ReadFeaturesAsync` decodes a feature when you ask for it: read the file with it, and stop after the number of features your application accepts. The decompressed pages that the columns hold at the same time are limited to 64 times the size of the file, or 1 GB for a small file: more throws a `NotSupportedException`. The cancellation token is checked at each row.
 
 ## What the reader keeps
 
@@ -59,7 +63,7 @@ The reader reads the files that GDAL, GeoPandas (pyarrow), DuckDB and Spark writ
 
 - **Compression**: none, Snappy, GZIP, Brotli, LZ4 and Zstandard, on every target framework. LZO is not supported.
 - **Pages and encodings**: data pages of versions 1 and 2, dictionaries, and the PLAIN, RLE, DELTA_BINARY_PACKED, DELTA_LENGTH_BYTE_ARRAY, DELTA_BYTE_ARRAY and BYTE_STREAM_SPLIT encodings.
-- **Types**: the integers, signed or not, the floating-point numbers (`Half`, `float` and `double`), the booleans, the strings, the byte arrays, the decimals (a `decimal`, or a `double` beyond 28 digits), the dates (`DateOnly`), the times (`TimeOnly`), the timestamps (`DateTime`, in UTC when the column is adjusted to UTC; the nanoseconds are rounded down to 100 ns) and the UUIDs (`Guid`).
-- **Not supported**: encrypted files and column chunks stored in other files throw a `NotSupportedException`.
+- **Types**: the integers, signed or not, the floating-point numbers (`Half`, `float` and `double`), the booleans, the strings, the byte arrays, the decimals (a `decimal`, or the nearest `double` beyond 28 digits), the dates (`DateOnly`), the times (`TimeOnly`), the timestamps (`DateTime`, in UTC when the column is adjusted to UTC; the nanoseconds are rounded down to 100 ns) and the UUIDs (`Guid`).
+- **Not supported**: encrypted files, files that have an encrypted column to read, column chunks stored in other files and column chunks of 2 GB or more (`Array.MaxLength` bytes) throw a `NotSupportedException`. Write such files with smaller row groups.
 
-Invalid data throws a `FormatException`. So does metadata whose structures, lists, sets and maps are nested more than 32 levels deep, which no Parquet writer produces.
+Invalid data throws a `FormatException`. So do the files that no Parquet writer produces: metadata whose structures, lists, sets and maps are nested more than 32 levels deep, column chunks that share the same bytes, and decimals of more than 4,096 bits.

@@ -22,7 +22,7 @@ public sealed class HarCookie
     [JsonPropertyName("domain")]
     public string? Domain { get; set; }
 
-    /// <summary>Gets or sets the cookie expiration time.</summary>
+    /// <summary>Gets or sets the cookie expiration time, or <see langword="null"/> when the archive has no expiration or a value that is not a date, such as <c>Session</c>.</summary>
     [JsonPropertyName("expires")]
     public DateTimeOffset? Expires { get; set; }
 

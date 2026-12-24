@@ -37,13 +37,13 @@ internal static class BigIntBuiltins
     private static JsValue Construct(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         if (newTarget is not null)
-            return ThrowHelper.ThrowTypeError<JsValue>("BigInt is not a constructor");
+            return ThrowHelper.ReturnTypeError("BigInt is not a constructor");
 
         var prim = JsOperations.ToPrimitive(arguments.Length > 0 ? arguments[0] : default, JsOperations.PreferredType.Number);
-        if (prim.IsNumber)
-            return JsValue.FromBigInt(BigIntOperations.NumberToBigInt(prim.NumberValue));
-
-        return JsValue.FromBigInt(BigIntOperations.ToBigInt(prim));
+        var result = prim.IsNumber
+            ? BigIntOperations.NumberToBigIntCompletion(prim.NumberValue, out var value)
+            : BigIntOperations.PrimitiveToBigIntCompletion(prim, out value);
+        return result.Cell is ThrowCompletion ? result : JsValue.FromBigInt(value);
     }
 
     /// <summary>ThisBigIntValue(value)</summary>
@@ -88,7 +88,7 @@ internal static class BigIntBuiltins
         var radix = arguments.Length > 0 ? arguments[0] : default;
         var radixMV = radix.IsUndefined ? 10 : JsOperations.ToIntegerOrInfinity(radix);
         if (radixMV is < 2 or > 36)
-            return ThrowHelper.ThrowRangeError<JsValue>("toString() radix must be between 2 and 36");
+            return ThrowHelper.ReturnRangeError("toString() radix must be between 2 and 36");
 
         return BigIntOperations.ToString(x, (int)radixMV);
     }

@@ -62,8 +62,8 @@ internal sealed class BlockParser
     // The nodes and tokens of the tree, which the blocks are converted to once they are all read
     private readonly TreeBuffer _tree;
 
-    // The definition that the line closes after it has been read
-    private Block? _closingDefinition;
+    // The definitions that the line closes after it has been read, the outermost first
+    private readonly List<Block> _closingDefinitions = [];
     private readonly Block _document = new(SyntaxKind.Document, parent: null);
     private Block _tip;
     private Block _oldTip;
@@ -112,31 +112,12 @@ internal sealed class BlockParser
     public static List<TriviaSpan> Parse(string text, MarkdownParseOptions options, TreeBuffer tree, CellContext? cell = null, DocumentDefinitions? definitions = null)
     {
         var parser = new BlockParser(text, options, tree) { _keepsGridTable = cell?.KeepsGridTable ?? false, _baseDepth = cell?.Depth ?? 0, _isCell = cell is not null };
-        foreach (var label in cell?.References ?? [])
-        {
-            parser._references.TryAdd(label, value: true);
-        }
 
-        // A cell has no footnote definition: its references are to the footnotes of the document
-        foreach (var label in cell?.Footnotes ?? [])
-        {
-            parser._inlineParser.Footnotes.Add(label);
-        }
-
-        if (definitions is not null)
-        {
-            foreach (var label in definitions.References)
-            {
-                parser._references.TryAdd(label, value: true);
-            }
-
-            parser._inlineParser.Footnotes.UnionWith(definitions.Footnotes);
-            parser._inlineParser.HeadingLabels.UnionWith(definitions.HeadingLabels);
-            foreach (var (label, length) in definitions.Abbreviations)
-            {
-                parser._inlineParser.Abbreviations[label] = length;
-            }
-        }
+        // The definitions of the document include the ones of the documents around a cell. A cell has no footnote definition: its
+        // references are to the footnotes of the document.
+        parser._inlineParser.SharedReferences = definitions?.References ?? cell?.References;
+        parser._inlineParser.SharedFootnotes = definitions?.Footnotes ?? cell?.Footnotes;
+        parser._inlineParser.SharedDefinitions = definitions;
 
         parser.ParseBlocks();
         if (parser.HasExtension(MarkdownExtensions.AutoIdentifiers) && options.AutoIdentifierOptions.HasFlag(MarkdownAutoIdentifierOptions.AutoLink))
@@ -277,7 +258,7 @@ internal sealed class BlockParser
 
     private void IncorporateLine(int lineStart, int lineEnd, int eolEnd)
     {
-        _closingDefinition = null;
+        _closingDefinitions.Clear();
         var container = _document;
         _oldTip = _tip;
         _offset = lineStart;
@@ -320,7 +301,8 @@ internal sealed class BlockParser
             FindNextNonspace();
 
             // A block nested in more blocks than the limit is text, so that the tree stays shallow enough to walk
-            if (container.Depth + _baseDepth > _maximumNestingDepth)
+            // The next item of a list is in the container that the limit has accepted the list in, as its first item.
+            if ((container.Kind is SyntaxKind.List or SyntaxKind.DefinitionList ? container.Depth - 1 : container.Depth) + _baseDepth > _maximumNestingDepth)
             {
                 AdvanceNextNonspace();
                 break;
@@ -556,7 +538,7 @@ internal sealed class BlockParser
 
                 // Markdig closes the definition, but its open blocks still read the line, and the next lines: the blocks that the line
                 // starts are after the definition, except the lists that its lists start. The line is read after its indentation.
-                _closingDefinition = block;
+                _closingDefinitions.Add(block);
                 AdvanceNextNonspace();
                 return 0;
             }
@@ -1745,7 +1727,7 @@ internal sealed class BlockParser
     {
         // A definition that Markdig closed only takes the list that replaces one of its lists, which the list starts in Markdig
         var replacesList = false;
-        while (!CanContain(_tip.Kind, kind) || (_tip == _closingDefinition && !(kind == SyntaxKind.List && replacesList)))
+        while (!CanContain(_tip.Kind, kind) || (_closingDefinitions.Contains(_tip) && !(kind == SyntaxKind.List && replacesList)))
         {
             replacesList = _tip.Kind == SyntaxKind.List;
             Finalize(_tip);

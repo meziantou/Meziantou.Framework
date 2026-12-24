@@ -84,7 +84,7 @@ internal static class ErDiagramRenderer
 
         void AddSubgraph(ErSubgraph subgraph, ErSubgraph? parent, int depth)
         {
-            if (clusters.ContainsKey(subgraph) || depth > 64)
+            if (clusters.ContainsKey(subgraph))
                 return;
 
             var style = ResolveStyle(subgraph, includeDefault: false);
@@ -111,6 +111,29 @@ internal static class ErDiagramRenderer
             };
             clusters[subgraph] = cluster;
             model.Clusters.Add(cluster);
+            AddEntities(subgraph);
+            if (depth == Nesting.MaxGroupDepth)
+            {
+                // The deeper subgraphs have no frame: their entities are in the last one
+                foreach (var nested in Nesting.Descendants(subgraph, item => item.Subgraphs))
+                {
+                    if (clusters.TryAdd(nested, cluster))
+                    {
+                        AddEntities(nested);
+                    }
+                }
+
+                return;
+            }
+
+            foreach (var child in subgraph.Subgraphs)
+            {
+                AddSubgraph(child, subgraph, depth + 1);
+            }
+        }
+
+        void AddEntities(ErSubgraph subgraph)
+        {
             foreach (var entity in subgraph.Entities)
             {
                 entitySubgraph[entity] = subgraph;
@@ -118,11 +141,6 @@ internal static class ErDiagramRenderer
                 {
                     entities.Add(entity);
                 }
-            }
-
-            foreach (var child in subgraph.Subgraphs)
-            {
-                AddSubgraph(child, subgraph, depth + 1);
             }
         }
 

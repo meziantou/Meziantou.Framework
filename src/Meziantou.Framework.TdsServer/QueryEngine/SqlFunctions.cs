@@ -11,6 +11,30 @@ namespace Meziantou.Framework.Tds.QueryEngine;
 [RequiresDynamicCode(TdsQueryEngine.RequiresDynamicCodeMessage)]
 internal static class SqlFunctions
 {
+    /// <summary>
+    /// The number of steps the evaluation of a JSON path can take, for each row. It is far more than what the paths of an
+    /// application need, and takes less than a few seconds.
+    /// </summary>
+    private const long MaximumJsonPathWork = 10_000_000;
+
+    /// <summary>The number of nodes that a JSON path, or a segment of it, can select.</summary>
+    private const int MaximumJsonPathResults = 1_000_000;
+
+    /// <summary>
+    /// The last argument of the calls that need the cancellation token of the query. The builders of the functions do not
+    /// get it, so the query engine replaces this expression.
+    /// </summary>
+    internal static readonly MemberExpression CancellationTokenPlaceholder = CaptureCancellationToken(CancellationToken.None);
+
+    /// <summary>
+    /// Creates an expression that reads a token from a captured object, as the closure of a lambda expression does. A query
+    /// provider makes a parameter of it, whereas it can refuse a constant, or consider that each constant is another query.
+    /// </summary>
+    internal static MemberExpression CaptureCancellationToken(CancellationToken cancellationToken)
+    {
+        return Expression.Property(Expression.Constant(new CapturedCancellationToken(cancellationToken)), nameof(CapturedCancellationToken.Token));
+    }
+
     internal static IDictionary<string, TdsQueryScalarFunction> CreateDefaultScalarFunctions()
     {
         return new Dictionary<string, TdsQueryScalarFunction>(StringComparer.OrdinalIgnoreCase)
@@ -471,7 +495,8 @@ internal static class SqlFunctions
         return Expression.Call(
             typeof(SqlFunctions).GetMethod(nameof(JsonValueCore), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!,
             EnsureString(arguments[0]),
-            EnsureString(arguments[1]));
+            EnsureString(arguments[1]),
+            CancellationTokenPlaceholder);
     }
 
     private static Expression BuildJsonPathExistsFunction(IReadOnlyList<Expression> arguments)
@@ -480,7 +505,8 @@ internal static class SqlFunctions
         return Expression.Call(
             typeof(SqlFunctions).GetMethod(nameof(JsonPathExistsCore), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!,
             EnsureString(arguments[0]),
-            EnsureString(arguments[1]));
+            EnsureString(arguments[1]),
+            CancellationTokenPlaceholder);
     }
 
     private static Expression BuildJsonQueryFunction(IReadOnlyList<Expression> arguments)
@@ -493,7 +519,8 @@ internal static class SqlFunctions
         return Expression.Call(
             typeof(SqlFunctions).GetMethod(nameof(JsonQueryCore), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!,
             EnsureString(arguments[0]),
-            arguments.Count == 2 ? EnsureString(arguments[1]) : Expression.Constant("$"));
+            arguments.Count == 2 ? EnsureString(arguments[1]) : Expression.Constant("$"),
+            CancellationTokenPlaceholder);
     }
 
     private static void ValidateArgCount(IReadOnlyList<Expression> arguments, int expectedCount, string functionName)
@@ -781,7 +808,13 @@ internal static class SqlFunctions
             return false;
         }
 
+        // .NET ignores what follows a NUL character
         var precision = format.AsSpan(1);
+        if (precision.IndexOf('\0') is >= 0 and var end)
+        {
+            precision = precision[..end];
+        }
+
         if (precision.ContainsAnyExceptInRange('0', '9'))
         {
             return false;
@@ -829,7 +862,7 @@ internal static class SqlFunctions
         }
     }
 
-    private static int? JsonPathExistsCore(string? json, string? path)
+    private static int? JsonPathExistsCore(string? json, string? path, CancellationToken cancellationToken)
     {
         if (json is null || path is null)
         {
@@ -838,17 +871,10 @@ internal static class SqlFunctions
 
         var node = ParseJsonNode(json, "JSON_PATH_EXISTS");
         var (jsonPath, mode) = ParseJsonPath(path, "JSON_PATH_EXISTS");
-        try
-        {
-            return jsonPath.Evaluate(node, mode).Count > 0 ? 1 : 0;
-        }
-        catch (JsonPathEvaluationException ex)
-        {
-            throw new TdsQueryEngineException($"JSON_PATH_EXISTS failed to evaluate path '{path}': {ex.Message}");
-        }
+        return EvaluateJsonPath(jsonPath, node, mode, "JSON_PATH_EXISTS", path, cancellationToken).Count > 0 ? 1 : 0;
     }
 
-    private static string? JsonValueCore(string? json, string? path)
+    private static string? JsonValueCore(string? json, string? path, CancellationToken cancellationToken)
     {
         if (json is null || path is null)
         {
@@ -857,16 +883,7 @@ internal static class SqlFunctions
 
         var node = ParseJsonNode(json, "JSON_VALUE");
         var (jsonPath, mode) = ParseJsonPath(path, "JSON_VALUE");
-        JsonPathResult result;
-        try
-        {
-            result = jsonPath.Evaluate(node, mode);
-        }
-        catch (JsonPathEvaluationException ex)
-        {
-            throw new TdsQueryEngineException($"JSON_VALUE failed to evaluate path '{path}': {ex.Message}");
-        }
-
+        var result = EvaluateJsonPath(jsonPath, node, mode, "JSON_VALUE", path, cancellationToken);
         if (result.Count == 0)
         {
             if (mode == JsonPathEvaluationMode.Strict)
@@ -880,7 +897,7 @@ internal static class SqlFunctions
         return JsonNodeToSqlScalarString(result[0].Value, "JSON_VALUE", path, mode);
     }
 
-    private static string? JsonQueryCore(string? json, string? path)
+    private static string? JsonQueryCore(string? json, string? path, CancellationToken cancellationToken)
     {
         if (json is null || path is null)
         {
@@ -889,16 +906,7 @@ internal static class SqlFunctions
 
         var node = ParseJsonNode(json, "JSON_QUERY");
         var (jsonPath, mode) = ParseJsonPath(path, "JSON_QUERY");
-        JsonPathResult result;
-        try
-        {
-            result = jsonPath.Evaluate(node, mode);
-        }
-        catch (JsonPathEvaluationException ex)
-        {
-            throw new TdsQueryEngineException($"JSON_QUERY failed to evaluate path '{path}': {ex.Message}");
-        }
-
+        var result = EvaluateJsonPath(jsonPath, node, mode, "JSON_QUERY", path, cancellationToken);
         if (result.Count == 0)
         {
             if (mode == JsonPathEvaluationMode.Strict)
@@ -921,6 +929,27 @@ internal static class SqlFunctions
         }
 
         return null;
+    }
+
+    /// <summary>Evaluates a path, which comes from the client: a short path can select a huge number of nodes.</summary>
+    private static JsonPathResult EvaluateJsonPath(JsonPath jsonPath, JsonNode node, JsonPathEvaluationMode mode, string functionName, string path, CancellationToken cancellationToken)
+    {
+        var options = new JsonPathEvaluationOptions
+        {
+            CancellationToken = cancellationToken,
+            MaximumWork = MaximumJsonPathWork,
+            MaximumResults = MaximumJsonPathResults,
+            MaximumIntermediateResults = MaximumJsonPathResults,
+        };
+
+        try
+        {
+            return jsonPath.Evaluate(node, options, mode);
+        }
+        catch (JsonPathEvaluationException ex)
+        {
+            throw new TdsQueryEngineException($"{functionName} failed to evaluate path '{path}': {ex.Message}");
+        }
     }
 
     private static (JsonPath JsonPath, JsonPathEvaluationMode Mode) ParseJsonPath(string path, string functionName)
@@ -1001,5 +1030,10 @@ internal static class SqlFunctions
             document = null;
             return false;
         }
+    }
+
+    private sealed class CapturedCancellationToken(CancellationToken cancellationToken)
+    {
+        public CancellationToken Token { get; } = cancellationToken;
     }
 }

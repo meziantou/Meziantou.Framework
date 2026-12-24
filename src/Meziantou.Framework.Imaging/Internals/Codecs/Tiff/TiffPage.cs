@@ -134,7 +134,9 @@ internal sealed class TiffPage
     /// <summary>
     /// Gets the ranges of L*, a* and b* that the samples of an <c>ITULab</c> page encode (<c>Decode</c>, RFC 2301 section
     /// 6.2.3): the minimum and the maximum of each component, the value of the samples 0 and <c>2^n - 1</c>. The defaults
-    /// are 0 to 100 for L*, -85 to 85 for a* and -75 to 125 for b* (ITU-T T.42). Empty for the other pages.
+    /// are the ones of ITU-T T.42: 0 to 100 for L*, and ranges of 170 for a* and of 200 for b* whose zero is exactly the
+    /// sample <c>2^n / 2</c> and <c>2^n * 3 / 8</c> (-21760/255 to 21590/255 and -19200/255 to 31800/255 for 8 bits). Empty
+    /// for the other pages.
     /// </summary>
     public double[] ItuLabRanges { get; private set; } = [];
 
@@ -226,7 +228,7 @@ internal sealed class TiffPage
     /// <summary>Gets a value indicating whether the bits of each stored byte are in reverse order (<c>FillOrder</c> 2).</summary>
     public bool IsLeastSignificantBitFirst { get; private set; }
 
-    /// <summary>Gets the predictor (1 or 2).</summary>
+    /// <summary>Gets the predictor (1, 2 or 3): 1 for a page that is not compressed with LZW or Deflate, whatever its tag says.</summary>
     public int Predictor { get; private set; }
 
     /// <summary>
@@ -336,6 +338,20 @@ internal sealed class TiffPage
         }
 
         return page;
+    }
+
+    /// <summary>Resolves the size of a page that <see cref="Resolve"/> rejects as unsupported, to describe it without decoding it.</summary>
+    /// <param name="directory">The directory of the page.</param>
+    /// <param name="index">The zero-based index of the page.</param>
+    /// <param name="context">The operation context.</param>
+    /// <returns>The size of the page, which is within the limits.</returns>
+    public static Size ResolveSize(TiffDirectory directory, int index, ImageCodecContext context)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+        ArgumentNullException.ThrowIfNull(context);
+        var page = new TiffPage(directory, index, context.IsLenient);
+        page.ResolveGeometry(context);
+        return page.Size;
     }
 
     /// <summary>
@@ -506,7 +522,12 @@ internal sealed class TiffPage
         if (extraCount > 1)
             throw TiffFormat.Unsupported(string.Create(CultureInfo.InvariantCulture, $"The TIFF page {Index} stores {extraCount} extra samples; at most one (a straight alpha channel) is supported."), "ExtraSamples: several extra channels");
 
-        if (extraCount == 1)
+        if (extraCount == 1 && _isLenient && Photometric == TiffFormat.PhotometricRgb && SampleFormat == TiffFormat.SampleFormatUnsignedInteger && Directory.Find(TiffFormat.ExtraSamplesTag) is null)
+        {
+            // The fourth sample of an RGB page that does not describe it is straight alpha for libtiff, Pillow and Apple ImageIO
+            HasAlpha = true;
+        }
+        else if (extraCount == 1)
         {
             var extra = Directory.TryReadUnsignedArray(TiffFormat.ExtraSamplesTag, 1);
             if (extra is not { Length: 1 })
@@ -755,10 +776,11 @@ internal sealed class TiffPage
         if (Directory.TryGetUnsigned(TiffFormat.NumberOfInksTag, out var inkCount) && inkCount != 4)
             throw TiffFormat.Unsupported(string.Create(CultureInfo.InvariantCulture, $"The TIFF page {Index} stores {inkCount} inks; cyan, magenta, yellow and black are supported."), string.Create(CultureInfo.InvariantCulture, $"NumberOfInks: {inkCount}"));
 
-        // DotRange gives the samples of 0% and 100% dot; the conversion of the inks reads the whole range of the samples
-        var dotRange = Directory.TryReadUnsignedArray(TiffFormat.DotRangeTag, 8) ?? [];
+        // DotRange gives the samples of 0% and 100% dot; the conversion of the inks reads the whole range of the samples. It
+        // has a pair of values, or one for each sample (TIFF 6.0 section 16): the pair of an alpha sample describes no ink
+        var dotRange = Directory.TryReadUnsignedArray(TiffFormat.DotRangeTag, SamplesPerPixel * 2) ?? [];
         var max = (1UL << BitsPerSample) - 1;
-        for (var i = 0; i < dotRange.Length; i++)
+        for (var i = 0; i < Math.Min(dotRange.Length, 8); i++)
         {
             if (dotRange[i] != (i % 2 == 0 ? 0 : max))
                 throw TiffFormat.Unsupported(string.Create(CultureInfo.InvariantCulture, $"The TIFF page {Index} declares a DotRange other than 0 to {max}."), "DotRange");
@@ -783,7 +805,12 @@ internal sealed class TiffPage
     /// </summary>
     private void ResolveItuLabRanges(int colorSamples)
     {
-        double[] defaults = [0, 100, -85, 85, -75, 125];
+        // The default ranges of ITU-T T.42 put the neutral colors on a sample: a* spans 170 and is 0 at half of the 2^n sample
+        // values, b* spans 200 and is 0 at three eighths of them (128 and 96 for 8 bits, RFC 3949 section 6.2.3)
+        var levels = (double)(1 << BitsPerSample);
+        var minimumA = -170 * (levels / 2) / (levels - 1);
+        var minimumB = -200 * (levels * 3 / 8) / (levels - 1);
+        double[] defaults = [0, 100, minimumA, minimumA + 170, minimumB, minimumB + 200];
         var ranges = Directory.TryReadSignedRationalArray(TiffFormat.DecodeTag, colorSamples * 2) ?? defaults[..(colorSamples * 2)];
         foreach (var value in ranges)
         {
@@ -847,13 +874,17 @@ internal sealed class TiffPage
         if (SampleFormat != TiffFormat.SampleFormatUnsignedInteger && (IsJpeg || IsJpeg2000))
             throw TiffFormat.Unsupported(string.Create(CultureInfo.InvariantCulture, $"The TIFF page {Index} uses {TiffFormat.GetCompressionName(Compression)} compression with {GetSampleFormatName()} samples; they are supported uncompressed and with the Deflate, LZW and PackBits compressions."), string.Create(CultureInfo.InvariantCulture, $"Compression: {TiffFormat.GetCompressionName(Compression)} with SampleFormat {SampleFormat}"));
 
-        var predictor = Directory.TryGetUnsigned(TiffFormat.PredictorTag, out var predictorValue) ? predictorValue : TiffFormat.PredictorNone;
+        // The predictor is a part of the LZW and Deflate compressions (TIFF 6.0 section 14, Adobe Photoshop TIFF Technical
+        // Notes): the tag means nothing with another one, whose samples are stored as they are. libtiff and Apple ImageIO
+        // ignore it too, so that a file recompressed without removing the tag keeps its pixels
+        var usesPredictor = IsDeflate || Compression == TiffFormat.CompressionLzw;
+        var predictor = usesPredictor && Directory.TryGetUnsigned(TiffFormat.PredictorTag, out var predictorValue) ? predictorValue : TiffFormat.PredictorNone;
         if (predictor is not (TiffFormat.PredictorNone or TiffFormat.PredictorHorizontalDifferencing or TiffFormat.PredictorFloatingPoint))
             throw TiffFormat.Unsupported(string.Create(CultureInfo.InvariantCulture, $"The TIFF page {Index} uses predictor {predictor}; no predictor (1), horizontal differencing (2) and the floating-point predictor (3) are supported."), string.Create(CultureInfo.InvariantCulture, $"Predictor: {predictor}"));
 
         Predictor = (int)predictor;
-        if (Predictor == TiffFormat.PredictorHorizontalDifferencing && (BitsPerSample < 8 || IsYCbCr || IsCcitt || IsJpeg || IsJpeg2000 || IsFloatingPoint))
-            throw TiffFormat.Unsupported(string.Create(CultureInfo.InvariantCulture, $"The TIFF page {Index} uses horizontal differencing with {BitsPerSample}-bit {GetSampleFormatName()} {TiffFormat.GetPhotometricName(Photometric)} data and {TiffFormat.GetCompressionName(Compression)} compression; it is supported with 8- and 16-bit integer samples that are not YCbCr, and not with the CCITT, JPEG and JPEG 2000 compressions (floating-point samples use the floating-point predictor)."), "Predictor: 2 with this sample layout or compression");
+        if (Predictor == TiffFormat.PredictorHorizontalDifferencing && (BitsPerSample < 8 || IsYCbCr || IsFloatingPoint))
+            throw TiffFormat.Unsupported(string.Create(CultureInfo.InvariantCulture, $"The TIFF page {Index} uses horizontal differencing with {BitsPerSample}-bit {GetSampleFormatName()} {TiffFormat.GetPhotometricName(Photometric)} data; it is supported with 8- and 16-bit integer samples that are not YCbCr (floating-point samples use the floating-point predictor)."), "Predictor: 2 with this sample layout");
 
         // TIFF Technical Note 3 defines the floating-point predictor for floating-point samples only
         if (Predictor == TiffFormat.PredictorFloatingPoint && !IsFloatingPoint)

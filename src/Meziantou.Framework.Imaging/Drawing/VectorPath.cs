@@ -580,7 +580,7 @@ public sealed class VectorPath
     /// </para>
     /// <para>
     /// The time grows with the number of segments of the paths and of the points where they cross, and with the
-    /// square of the number of segments when they are stacked on each other: pass a
+    /// square of the number of segments that overlap along both axes (shapes stacked on each other): pass a
     /// <paramref name="cancellationToken"/> when the paths come from untrusted input.
     /// </para>
     /// </remarks>

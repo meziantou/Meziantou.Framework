@@ -69,13 +69,13 @@ Keep these rules in mind when you write the handler:
 
 ## When the first instance does not answer
 
-[NotifyFirstInstance](cref:Meziantou.Framework.SingleInstance.NotifyFirstInstance) returns `true` when the message was sent. It returns `false`, and never throws, when it cannot reach the first instance: no instance is listening, the first instance does not accept the connection in time, or it stops listening while the message is being sent.
+[NotifyFirstInstance](cref:Meziantou.Framework.SingleInstance.NotifyFirstInstance) returns `true` when the message was sent. It returns `false`, and never throws, when it cannot reach the first instance: no instance is listening, the first instance does not accept the connection or does not read the message in time, or it stops listening while the message is being sent.
 
 <!-- ref:../../tests/Meziantou.Framework.SingleInstance.Tests/SingleInstanceTests.cs;region=SingleInstance_NotifyFailure;format=md-fenced-code-block;dedent=true -->
 ```csharp
 using var singleInstance = new SingleInstance(Guid.NewGuid())
 {
-    // Wait at most 1 second for the first instance to accept the connection (the default is 3 seconds)
+    // Wait at most 1 second for the first instance to accept the connection and read the message (the default is 3 seconds)
     ClientConnectionTimeout = TimeSpan.FromSeconds(1),
 };
 
@@ -84,6 +84,6 @@ Assert.False(singleInstance.NotifyFirstInstance(["open", "report.txt"]));
 ```
 <!-- endref -->
 
-- [ClientConnectionTimeout](cref:Meziantou.Framework.SingleInstance.ClientConnectionTimeout) is the time [NotifyFirstInstance](cref:Meziantou.Framework.SingleInstance.NotifyFirstInstance) waits for the first instance to accept the connection. The default is 3 seconds. `Timeout.InfiniteTimeSpan` waits forever.
+- [ClientConnectionTimeout](cref:Meziantou.Framework.SingleInstance.ClientConnectionTimeout) is the maximum duration of [NotifyFirstInstance](cref:Meziantou.Framework.SingleInstance.NotifyFirstInstance): it covers the connection to the first instance and the sending of the message. The default is 3 seconds. `Timeout.InfiniteTimeSpan` waits forever.
 - `false` happens, for instance, when the first instance was started with `StartServer = false`, or when it is exiting. Decide what the application does then: show a message, or exit silently.
-- [NotifyFirstInstance](cref:Meziantou.Framework.SingleInstance.NotifyFirstInstance) does not need [StartApplication](cref:Meziantou.Framework.SingleInstance.StartApplication) to be called first, and does not tell whether the first instance handled the arguments: it returns once the message is sent.
+- [NotifyFirstInstance](cref:Meziantou.Framework.SingleInstance.NotifyFirstInstance) does not need [StartApplication](cref:Meziantou.Framework.SingleInstance.StartApplication) to be called first, and does not tell whether the first instance handled the arguments: it returns once the message is sent. The operating system can keep a short message until the first instance reads it, so the result can be `true` even when the first instance is not responding.

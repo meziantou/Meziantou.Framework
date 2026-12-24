@@ -504,6 +504,175 @@ public sealed class JpegXlDecoderTests
         return context;
     }
 
+    /// <summary>
+    /// The weighted predictor of a delta palette predicts every sample, those whose color is an entry of the palette included:
+    /// the expected samples are those of djxl 0.12.0 and 0.13.0.
+    /// </summary>
+    [Fact]
+    public void AWeightedDeltaPaletteRecordsTheErrorsOfEverySample()
+    {
+        int[] indexes =
+        [
+            2, 6, 3, 7, 3, 7, 3, 7, 4, 0, 4, 0,
+            4, 1, 5, 1, 5, 1, 5, 2, 6, 2, 6, 2,
+            7, 3, 7, 3, 7, 3, 0, 4, 0, 4, 0, 4,
+            1, 5, 1, 5, 1, 6, 2, 6, 2, 6, 2, 7,
+            3, 7, 3, 7, 4, 0, 4, 0, 4, 0, 5, 1,
+            5, 1, 5, 2, 6, 2, 6, 2, 6, 3, 7, 3,
+            7, 3, 7, 4, 0, 4, 0, 4, 1, 5, 1, 5,
+            1, 5, 2, 6, 2, 6, 2, 7, 3, 7, 3, 7,
+        ];
+        byte[] expected =
+        [
+            5, 150, 10, 60, 10, 60, 10, 60, 200, 202, 200, 202,
+            200, 158, 90, 46, 90, 59, 90, 159, 150, 180, 150, 166,
+            60, 10, 60, 10, 60, 10, 66, 200, 189, 200, 185, 200,
+            0, 90, 69, 90, 53, 150, 188, 150, 182, 150, 174, 60,
+            10, 60, 10, 60, 200, 202, 200, 173, 200, 187, 90, 57,
+            90, 58, 90, 149, 150, 180, 150, 176, 150, 10, 60, 10,
+            60, 10, 60, 200, 195, 200, 188, 200, 101, 90, 52, 90,
+            15, 90, 144, 150, 188, 150, 173, 60, 10, 60, 10, 60,
+        ];
+        using var image = Image.Load<Rgb24>(CreatePalette(12, 8, deltas: [2, -3, 5], colors: [10, 200, 90, 150, 60], predictor: 6, indexes));
+        Assert.Equal(expected, GetRedSamples(image));
+    }
+
+    /// <summary>The last index of a palette without colors is -1, which is a difference of 0; the negative indexes are 0, the first implicit color.</summary>
+    [Fact]
+    public void AOneChannelPaletteWithoutColorsIsReadLikeLibjxl()
+    {
+        // The samples of djxl 0.13.0 and of Apple ImageIO
+        using var image = Image.Load<Rgb24>(CreatePalette(8, 1, deltas: [], colors: [], predictor: 0, [0, 1, 2, 50, 100, -1, -2, -3]));
+        Assert.Equal<byte>([0, 0, 0, 0, 0, 32, 32, 32], GetRedSamples(image));
+
+        // With colors, an index outside the palette is its first or its last one
+        using var clamped = Image.Load<Rgb24>(CreatePalette(5, 1, deltas: [], colors: [7, 90], predictor: 0, [-4, 0, 1, 2, 80]));
+        Assert.Equal<byte>([7, 7, 90, 90, 90], GetRedSamples(clamped));
+    }
+
+    /// <summary>
+    /// An empty channel longer than a group ends the channels of the global section, as in libjxl since 0.12: the small
+    /// channels that follow it are coded in the groups only.
+    /// </summary>
+    [Fact]
+    public void ASqueezedColumnWithEmptyChannelsIsDecoded()
+    {
+        using var image = Image.Load<Rgb24>(JpegXlTestFiles.SqueezedColumn);
+        Assert.Equal((1, 512), (image.Width, image.Height));
+        for (var y = 0; y < 512; y++)
+        {
+            Assert.Equal(new Rgb24((byte)((y * 37) + 11), (byte)(y * 5), (byte)(y * y / 1024)), image.Frames[0][0, y]);
+        }
+    }
+
+    /// <summary>
+    /// The system gamma of the display is undone for a grayscale HLG image like for a color one, and the white point of a
+    /// grayscale image does not change its samples.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AGrayscaleXybImageIsConvertedToItsColorEncoding(bool isHlg)
+    {
+        using var image = Image.Load(isHlg ? JpegXlTestFiles.GrayHlg : JpegXlTestFiles.GrayDciWhitePoint);
+        Assert.Equal((PixelFormat.Gray8, 16, 8), (image.PixelFormat, image.Width, image.Height));
+
+        // A code point names a white point with primaries, which a grayscale image does not have: a profile describes the white point
+        Assert.Equal(isHlg ? new CicpColorDescription(1, 18, 0, fullRange: true) : null, image.Metadata.Cicp);
+        Assert.Equal(!isHlg, image.Metadata.IccProfile is not null);
+        var samples = new byte[16 * 8];
+        image.Frames[0].CopyPixelBytesTo(samples);
+        var expected = isHlg ? JpegXlTestFiles.GrayHlgSamples : JpegXlTestFiles.GrayDciWhitePointSamples;
+        for (var i = 0; i < samples.Length; i++)
+        {
+            Assert.True(Math.Abs(samples[i] - expected[i]) <= 1, $"sample {i}: {samples[i]} instead of {expected[i]}");
+        }
+    }
+
+    /// <summary>
+    /// The noise of a frame is synthesized a row of groups at a time: the image loads with less memory than the noise of the
+    /// whole frame takes, and the samples on both sides of the edges of the groups are those of djxl 0.13.0.
+    /// </summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public void TheNoiseOfAFrameIsSynthesizedInBoundedMemory(int workers)
+    {
+        (int X, int Y, Rgb24 Color)[] expected =
+        [
+            (0, 0, new Rgb24(123, 132, 92)), (256, 0, new Rgb24(118, 129, 89)), (1499, 0, new Rgb24(118, 129, 90)),
+            (0, 1, new Rgb24(119, 128, 88)), (256, 1, new Rgb24(121, 131, 91)), (1499, 1, new Rgb24(121, 131, 92)),
+            (0, 254, new Rgb24(118, 129, 88)), (256, 254, new Rgb24(122, 132, 91)), (1499, 254, new Rgb24(122, 132, 91)),
+            (0, 255, new Rgb24(118, 128, 88)), (256, 255, new Rgb24(119, 128, 88)), (1499, 255, new Rgb24(121, 131, 91)),
+            (0, 256, new Rgb24(119, 130, 88)), (256, 256, new Rgb24(119, 130, 88)), (1499, 256, new Rgb24(119, 129, 88)),
+            (0, 257, new Rgb24(120, 130, 89)), (256, 257, new Rgb24(122, 131, 90)), (1499, 257, new Rgb24(119, 129, 89)),
+            (0, 509, new Rgb24(123, 132, 91)), (256, 509, new Rgb24(118, 128, 87)), (1499, 509, new Rgb24(118, 128, 87)),
+            (0, 510, new Rgb24(119, 130, 89)), (256, 510, new Rgb24(121, 131, 90)), (1499, 510, new Rgb24(121, 132, 90)),
+            (0, 767, new Rgb24(119, 129, 89)), (256, 767, new Rgb24(119, 129, 89)), (1499, 767, new Rgb24(119, 129, 89)),
+            (0, 768, new Rgb24(121, 131, 90)), (256, 768, new Rgb24(120, 131, 89)), (1499, 768, new Rgb24(119, 129, 88)),
+            (0, 898, new Rgb24(119, 129, 89)), (256, 898, new Rgb24(119, 130, 90)), (1499, 898, new Rgb24(120, 130, 90)),
+            (0, 899, new Rgb24(121, 131, 90)), (256, 899, new Rgb24(121, 132, 91)), (1499, 899, new Rgb24(120, 130, 90)),
+        ];
+        var options = new ImageDecodeOptions
+        {
+            Configuration = new ImageConfiguration
+            {
+                MaxDegreeOfParallelism = workers,
+                Limits = new ImageResourceLimits { MaxLiveAllocationBytes = 32L * 1024 * 1024 },
+            },
+        };
+        using var image = Image.Load<Rgb24>(JpegXlTestFiles.FlatImageWithNoise, options);
+        Assert.Equal((1500, 900), (image.Width, image.Height));
+        foreach (var (x, y, color) in expected)
+        {
+            var actual = image.Frames[0][x, y];
+            Assert.True(Math.Abs(actual.R - color.R) <= 1 && Math.Abs(actual.G - color.G) <= 1 && Math.Abs(actual.B - color.B) <= 1, $"({x}, {y}): {actual} instead of {color}");
+        }
+
+        using var sequential = Image.Load<Rgb24>(JpegXlTestFiles.FlatImageWithNoise, new ImageDecodeOptions { Configuration = new ImageConfiguration { MaxDegreeOfParallelism = 1 } });
+        Assert.Equal(GetRedSamples(sequential), GetRedSamples(image));
+    }
+
+    private static byte[] GetRedSamples(Image<Rgb24> image)
+    {
+        var pixels = new Rgb24[image.Width * image.Height];
+        image.Frames[0].CopyPixelDataTo(pixels);
+        return Array.ConvertAll(pixels, pixel => pixel.R);
+    }
+
+    /// <summary>Writes a Modular frame whose first channel is a palette of its values: the differences first, then the colors. The other channels are 0.</summary>
+    private static byte[] CreatePalette(int width, int height, int[] deltas, int[] colors, uint predictor, int[] indexes)
+    {
+        Assert.HasCount(width * height, indexes);
+        var file = JpegXlHandwrittenCodestream.CreateImage(width, height);
+        var section = new JpegXlHandwrittenCodestream();
+        section.BeginModularSection();
+        section.WriteBits(1, 2);
+        section.WriteBits(1, 2);
+        section.WriteU32(0, 0, 3);
+        section.WriteBits(0, 2);
+        section.WriteU32(0, (uint)colors.Length, 8);
+        if (deltas.Length == 0)
+        {
+            section.WriteBits(0, 2);
+        }
+        else
+        {
+            section.WriteU32(1, (uint)deltas.Length - 1, 8);
+        }
+
+        section.WriteBits(predictor, 4);
+        section.WriteTree(depth: 0);
+        foreach (var value in (int[])[.. deltas, .. colors, .. indexes])
+        {
+            section.WriteValue(value >= 0 ? 2 * (uint)value : (2 * (uint)-value) - 1);
+        }
+
+        section.WriteSamples(packedValue: 0, 2L * width * height);
+        file.WriteFrame(section, isLast: true);
+        return file.ToArray();
+    }
+
     /// <summary>Writes a Modular frame with palettes of the first channel of samples, which have the weighted predictor.</summary>
     private static byte[] CreatePalettes(int side, int count, int colorCount = 0)
     {

@@ -62,6 +62,9 @@ internal sealed class FixedPointWeights : IDisposable
     /// <summary>Gets the largest sum of the absolute values of the weights of a window.</summary>
     public long MaxAbsoluteSum { get; private set; }
 
+    /// <summary>Gets the largest sum over a window of the absolute differences between its weights and the exact ones, in units of the last fractional bit.</summary>
+    public double MaxErrorSum { get; private set; }
+
     /// <summary>Gets the starts of the windows: from <see cref="First"/> for a padded table, absolute otherwise.</summary>
     public ReadOnlySpan<int> Starts => unsafe(MemoryMarshal.Cast<byte, int>(_starts.Span))[..OutputLength];
 
@@ -224,6 +227,7 @@ internal sealed class FixedPointWeights : IDisposable
         var all = unsafe(MemoryMarshal.Cast<byte, short>(_weights.Span));
         var offset = 0;
         long maxPositive = 0, minNegative = 0, maxAbsolute = 0;
+        var maxError = 0d;
         for (var d = 0; d < OutputLength; d++)
         {
             var start = weights.GetStart(d);
@@ -245,6 +249,12 @@ internal sealed class FixedPointWeights : IDisposable
             if (!Quantize(window, target, scratch))
                 return false;
 
+            var error = 0d;
+            for (var i = 0; i < window.Length; i++)
+            {
+                error += Math.Abs((window[i] * One) - target[i]);
+            }
+
             long positive = 0, negative = 0;
             foreach (var weight in target)
             {
@@ -261,11 +271,13 @@ internal sealed class FixedPointWeights : IDisposable
             maxPositive = Math.Max(maxPositive, positive);
             minNegative = Math.Min(minNegative, negative);
             maxAbsolute = Math.Max(maxAbsolute, positive - negative);
+            maxError = Math.Max(maxError, error);
         }
 
         MaxPositiveSum = maxPositive;
         MinNegativeSum = minNegative;
         MaxAbsoluteSum = maxAbsolute;
+        MaxErrorSum = maxError;
         return true;
     }
 

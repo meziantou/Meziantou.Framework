@@ -301,6 +301,89 @@ public sealed class HevcParameterSetTests
         Assert.True(header.EntryPointOffsetMinus1.IsEmpty);
     }
 
+    /// <summary>
+    /// The hypothetical reference decoder parameters of a layer set without common parameters (<c>cprms_present_flag</c> of 0)
+    /// have the ones of the previous layer set, on which the syntax of their sub-layers depends.
+    /// </summary>
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, true)]
+    public void TheCommonHrdParametersOfALayerSetAreTheOnesOfThePreviousOne(bool nal, bool vcl, bool subPicture)
+    {
+        // The second and the third structures have no common parameters, and the last one has other ones
+        foreach (var hasCommonParameters in new bool[][] { [true], [true, true], [true, false], [true, false, false], [true, false, false, true, false] })
+        {
+            var writer = new HevcTestBitWriter();
+
+            // vps_video_parameter_set_id, the flags of the base layer, vps_max_layers_minus1, vps_max_sub_layers_minus1 (2
+            // sub-layers), vps_temporal_id_nesting_flag, vps_reserved_0xffff_16bits
+            writer.U(4, 3).U(2, 0b11).U(6, 0).U(3, 1).Flag(true).U(16, 0xFFFF);
+
+            // profile_tier_level( 1, 1 ), without the profile and the level of the sub-layer
+            writer.U(2, 0).Flag(false).U(5, 1).U(32, 0x60000000).U(4, 0b1001).U(43, 0).Flag(false).U(8, 90).U(2, 0).U(14, 0);
+            writer.Flag(false).UE(1).UE(0).UE(0);
+
+            // vps_max_layer_id, 5 layer sets, the timing information
+            writer.U(6, 0).UE(4).U(4, 0b1111).Flag(true).U(32, 1001).U(32, 60_000).Flag(false);
+            writer.UE((uint)hasCommonParameters.Length);
+            var flags = (Nal: nal, Vcl: vcl, SubPicture: subPicture);
+            for (var i = 0; i < hasCommonParameters.Length; i++)
+            {
+                writer.UE((uint)i);
+                if (i > 0)
+                {
+                    writer.Flag(hasCommonParameters[i]);
+                }
+
+                if (hasCommonParameters[i])
+                {
+                    flags = i is 0 ? flags : (true, !vcl, !subPicture);
+                    writer.Flag(flags.Nal).Flag(flags.Vcl);
+                    if (flags.Nal || flags.Vcl)
+                    {
+                        writer.Flag(flags.SubPicture);
+                        if (flags.SubPicture)
+                        {
+                            writer.U(19, 0x2AAAA);
+                        }
+
+                        writer.U(8, 0x5A);
+                        if (flags.SubPicture)
+                        {
+                            writer.U(4, 0b1010);
+                        }
+
+                        writer.U(15, 0x2AAA);
+                    }
+                }
+
+                for (var subLayer = 0; subLayer < 2; subLayer++)
+                {
+                    // fixed_pic_rate_general_flag, elemental_duration_in_tc_minus1, cpb_cnt_minus1: 2 coded picture buffers
+                    writer.Flag(true).UE(3).UE(1);
+                    for (var value = 0; value < (flags.Nal ? 2 : 0) + (flags.Vcl ? 2 : 0); value++)
+                    {
+                        writer.UE(1000).UE(2000);
+                        if (flags.SubPicture)
+                        {
+                            writer.UE(30).UE(40);
+                        }
+
+                        writer.Flag(true);
+                    }
+                }
+            }
+
+            writer.Flag(false);
+            var vps = HevcVideoParameterSet.Parse(ReferenceHevcStream.GetRbsp(writer.ToNalUnit(HevcConstants.NalVps)));
+            Assert.Equal((3, 1, true, 1001u, 60_000u), (vps.VideoParameterSetId, vps.MaxSubLayersMinus1, vps.TimingInfoPresentFlag, vps.NumUnitsInTick, vps.TimeScale));
+        }
+    }
+
     [Fact]
     public void TheSliceSegmentsOfAPictureAreRead()
     {

@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.Fonts;
+using Meziantou.Framework.Imaging;
+using Meziantou.Framework.Imaging.Metadata;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.VectorGraphics;
 
@@ -47,8 +49,8 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
     private int _silhouetteDepth;
 
     // The fill and the stroke of the shape whose marker is being drawn, which the context paints paint with
-    private ScenePaint? _contextFill;
-    private ScenePaint? _contextStroke;
+    private ContextPaintValue _contextFill;
+    private ContextPaintValue _contextStroke;
 
     // The transform from the coordinates of the scene to the page: the strokes that do not scale are in these coordinates
     private PdfMatrix _sceneToPage = PdfMatrix.Identity;
@@ -87,10 +89,11 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
 
         void Visit(SceneElement element)
         {
+            RuntimeHelpers.EnsureSufficientExecutionStack();
             if (element.Filter is not null)
                 throw new NotSupportedException($"PDF has no filters: the {element.GetType().Name} has a {element.Filter.GetType().Name}, which cannot be drawn as vectors. Remove the filters of the scene, or draw it as an image.");
 
-            if (element.Mask is { } mask)
+            if (element.Mask is { } mask && patterns.Add(mask))
             {
                 Visit(mask.Content);
             }
@@ -161,6 +164,8 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
 
     private void DrawElement(SceneElement element)
     {
+        // The depth is the one of the groups of the application: an exception it can catch, not a stack overflow
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         var opacity = element.Opacity;
         if (!(opacity > 0))
             return;
@@ -381,6 +386,10 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
     // links of the page.
     private void DrawMarkers(SceneShape shape, double opacity)
     {
+        // The gradients and the patterns stay in the coordinates of the shape (SVG 2, 13.2), whatever the transforms of the markers
+        var shapeToPage = PdfMatrix.Multiply(_matrix, _streamToPage);
+        var fill = GetContextPaint(shape.Fill) ?? new ContextPaintValue(shape.Fill, shapeToPage);
+        var stroke = GetContextPaint(shape.Stroke) ?? new ContextPaintValue(shape.Stroke, shapeToPage);
         foreach (var (marker, vertex, isStart) in GetMarkers(shape))
         {
             var transform = marker.GetTransform(vertex, shape.StrokeWidth, isStart);
@@ -391,7 +400,7 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
             Transform(new PdfMatrix(transform.A, transform.B, transform.C, transform.D, transform.E, transform.F));
             _hiddenDepth++;
             var (outerFill, outerStroke) = (_contextFill, _contextStroke);
-            (_contextFill, _contextStroke) = (ResolvePaint(shape.Fill), ResolvePaint(shape.Stroke));
+            (_contextFill, _contextStroke) = (fill, stroke);
             try
             {
                 // The content is a group: its transform, its opacity and its effects apply
@@ -462,18 +471,23 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
         if (!(image.Width > 0) || !(image.Height > 0) || !IsFinite(image.X, image.Y, image.Width, image.Height))
             return;
 
-        if (Images.GetValue(image, static image => LoadImage(image)).Image is not { } pdfImage)
+        var (loadedImage, orientation) = Images.GetValue(image, static image => LoadImage(image));
+        if (loadedImage is not { } pdfImage)
             return;
+
+        // The pixels are the ones of the file: the orientation of a photo turns them, before the image is placed
+        var isTurned = orientation is ExifOrientation.LeftTop or ExifOrientation.RightTop or ExifOrientation.RightBottom or ExifOrientation.LeftBottom;
+        var (width, height) = isTurned ? (pdfImage.Height, pdfImage.Width) : (pdfImage.Width, pdfImage.Height);
 
         // The image is placed as the view box of its pixels in its rectangle, which cuts it when it covers it
         var destination = new SceneBounds(image.X, image.Y, image.Width, image.Height);
         if (image.Alignment is not SceneAspectRatio.None)
         {
-            var viewBox = new SceneViewBox(new SceneBounds(0, 0, pdfImage.Width, pdfImage.Height), destination) { Alignment = image.Alignment, Slice = image.Slice };
+            var viewBox = new SceneViewBox(new SceneBounds(0, 0, width, height), destination) { Alignment = image.Alignment, Slice = image.Slice };
             if (viewBox.GetTransform() is not { } transform)
                 return;
 
-            destination = new SceneBounds(transform.E, transform.F, pdfImage.Width * transform.A, pdfImage.Height * transform.D);
+            destination = new SceneBounds(transform.E, transform.F, width * transform.A, height * transform.D);
         }
 
         // The image space has its first row at the top: in the flipped space, the image is placed from its bottom edge upward
@@ -484,7 +498,27 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
         }
 
         SetAlpha(opacity, opacity);
-        _content.DrawImage(pdfImage, destination.X, destination.Bottom, destination.Width, -destination.Height);
+        if (orientation is ExifOrientation.TopLeft)
+        {
+            _content.DrawImage(pdfImage, destination.X, destination.Bottom, destination.Width, -destination.Height);
+        }
+        else
+        {
+            // The image in a square of 1 by 1, which the orientation maps to itself, then to the destination
+            var oriented = orientation switch
+            {
+                ExifOrientation.TopRight => new PdfMatrix(-1, 0, 0, 1, 1, 0),
+                ExifOrientation.BottomRight => new PdfMatrix(-1, 0, 0, -1, 1, 1),
+                ExifOrientation.BottomLeft => new PdfMatrix(1, 0, 0, -1, 0, 1),
+                ExifOrientation.LeftTop => new PdfMatrix(0, 1, 1, 0, 0, 0),
+                ExifOrientation.RightTop => new PdfMatrix(0, 1, -1, 0, 1, 0),
+                ExifOrientation.RightBottom => new PdfMatrix(0, -1, -1, 0, 1, 1),
+                _ => new PdfMatrix(0, -1, 1, 0, 0, 1),
+            };
+            Transform(PdfMatrix.Multiply(oriented, new PdfMatrix(destination.Width, 0, 0, destination.Height, destination.X, destination.Y)));
+            _content.DrawImage(pdfImage, 0, 1, 1, -1);
+        }
+
         Restore();
     }
 
@@ -493,11 +527,24 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
     {
         try
         {
-            return new LoadedImage(PdfImage.Load(image.Data.Span));
+            return new LoadedImage(PdfImage.Load(image.Data.Span), GetOrientation(image.Data.Span));
         }
         catch (Exception exception) when (exception is ArgumentException or Imaging.ImageException)
         {
-            return new LoadedImage(null);
+            return new LoadedImage(null, ExifOrientation.TopLeft);
+        }
+
+        static ExifOrientation GetOrientation(ReadOnlySpan<byte> data)
+        {
+            try
+            {
+                return Image.Identify(data).Metadata.Orientation;
+            }
+            catch (ImageException)
+            {
+                // A JPEG file that is kept as it is, but that the library cannot read
+                return ExifOrientation.TopLeft;
+            }
         }
     }
 
@@ -506,7 +553,8 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
         if (group.Children.Count is 0)
             return;
 
-        if (group.Clip is { } clip && !IsFinite(clip.X, clip.Y, clip.Width, clip.Height))
+        // A clip without area leaves nothing visible: PDF would accept its negative width
+        if (group.Clip is { } clip && !SceneValues.HasArea(clip))
             return;
 
         if (group.Transform is { } transform && !IsFinite(transform.A, transform.B, transform.C, transform.D, transform.E, transform.F))
@@ -694,6 +742,7 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
     // coordinates to the ones of the content. Returns true when the content has something else: a text, a clipping path.
     private static bool CollectClipLeaves(SceneElement element, PdfMatrix parent, List<(SceneElement Leaf, PdfMatrix Matrix)> leaves, HashSet<SceneUse> uses)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         var matrix = element.Transform is { } transform ? PdfMatrix.Multiply(new PdfMatrix(transform.A, transform.B, transform.C, transform.D, transform.E, transform.F), parent) : parent;
         switch (element)
         {
@@ -730,6 +779,7 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
     // clipping path of a shape or a text cuts it, in the coordinates of its parent.
     private void DrawSilhouette(SceneElement element)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (element is SceneRectangle or SceneCircle or ScenePath or SceneText && element.ClippingPath is { } clippingPath)
         {
             Save();
@@ -867,7 +917,7 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
     private void DrawShape(SceneShape shape, PathData path, double opacity, PdfFillRule fillRule, bool canFill, bool drawStroke)
     {
         var fill = canFill ? shape.Fill : null;
-        var stroke = drawStroke && shape.StrokeWidth > 0 && double.IsFinite(shape.StrokeWidth) ? shape.Stroke : null;
+        var stroke = drawStroke && SceneValues.HasStrokeWidth(shape.StrokeWidth) ? shape.Stroke : null;
         if ((fill is null && stroke is null) || path.IsEmpty || !IsFinite(path))
             return;
 
@@ -977,7 +1027,7 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
             .SetMiterLimit(miterLimit >= 1 && double.IsFinite(miterLimit) ? miterLimit : DefaultMiterLimit);
 
         // SVG draws a solid line when a length of the pattern is negative or when they are all 0
-        if (dashArray is { Count: > 0 } dashes && dashes.All(dash => dash >= 0 && double.IsFinite(dash)) && dashes.Sum() > 0)
+        if (dashArray is { } dashes && SceneValues.HasDashes(dashes))
         {
             // An odd number of lengths is repeated, as in SVG
             double[] pattern = dashes.Count % 2 == 0 ? [.. dashes] : [.. dashes, .. dashes];
@@ -1035,27 +1085,43 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
             return 1;
         }
 
-        switch (ResolvePaint(paint))
+        // The transform from the coordinates of the paint to the space of the current content stream
+        var paintMatrix = _matrix;
+        if (GetContextPaint(paint) is { } context)
+        {
+            if (!_streamToPage.TryInvert(out var pageToStream))
+                return null;
+
+            paint = context.Paint!;
+            paintMatrix = PdfMatrix.Multiply(context.ToPage, pageToStream);
+        }
+
+        switch (paint)
         {
             case SolidPaint solid:
                 SetColor(solid.Color, stroke);
                 return solid.Color.A / 255.0;
 
             case SceneGradientPaint gradient:
-                return SetGradient(gradient, stroke, element);
+                return SetGradient(gradient, stroke, element, paintMatrix);
 
             case PatternPaint pattern:
-                return SetTilingPattern(pattern, stroke);
+                return SetTilingPattern(pattern, stroke, paintMatrix);
 
             default:
                 return null;
         }
     }
 
-    // A context paint is the paint of the shape whose marker is being drawn; nothing elsewhere
-    private ScenePaint? ResolvePaint(ScenePaint? paint) => paint is ContextPaint context ? (context.IsStroke ? _contextStroke : _contextFill) : paint;
+    /// <summary>The paint a context paint stands for, and the transform from its coordinates to the page.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct ContextPaintValue(ScenePaint? Paint, PdfMatrix ToPage);
 
-    private double? SetGradient(SceneGradientPaint gradient, bool stroke, SceneElement element)
+    // A context paint is the paint of the shape whose marker is being drawn; nothing elsewhere. Null for the other paints.
+    private ContextPaintValue? GetContextPaint(ScenePaint? paint) => paint is ContextPaint context ? (context.IsStroke ? _contextStroke : _contextFill) : null;
+
+    // The matrix is the transform from the coordinates of the gradient to the space of the current content stream
+    private double? SetGradient(SceneGradientPaint gradient, bool stroke, SceneElement element, PdfMatrix paintMatrix)
     {
         var stops = GetStops(gradient.Stops);
         if (stops.Count is 0)
@@ -1068,8 +1134,8 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
 
         var degenerate = stops.Count is 1 || gradient switch
         {
-            LinearGradientPaint linear => (linear.X1 == linear.X2 && linear.Y1 == linear.Y2) || !IsFinite(linear.X1, linear.Y1, linear.X2, linear.Y2),
-            RadialGradientPaint radial => !(radial.Radius > 0) || !IsFinite(radial.CenterX, radial.CenterY, radial.Radius, radial.FocalX, radial.FocalY) || FocalRadius(radial) >= radial.Radius && radial.FocalX == radial.CenterX && radial.FocalY == radial.CenterY,
+            LinearGradientPaint linear => (linear.X1 == linear.X2 && linear.Y1 == linear.Y2) || !SceneValues.HasFiniteGeometry(linear),
+            RadialGradientPaint radial => !(radial.Radius > 0) || !SceneValues.HasFiniteGeometry(radial) || FocalRadius(radial) >= radial.Radius && radial.FocalX == radial.CenterX && radial.FocalY == radial.CenterY,
             _ => true,
         };
 
@@ -1082,7 +1148,7 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
 
         // Repeat and reflect: the stops are repeated over the periods the shape covers, in the space of the gradient
         var (first, last) = (0, 1);
-        if (gradient.Spread is not SceneGradientSpread.Pad && GetLocalBounds(element)?.Transform(inverse) is { IsFinite: true } box)
+        if (gradient.Spread is not SceneGradientSpread.Pad && GetPaintBounds(element, paintMatrix)?.Transform(inverse) is { IsFinite: true } box)
         {
             var range = GetRange(gradient, box);
             if (range is { } periods)
@@ -1110,8 +1176,17 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
             _ => throw new UnreachableException(),
         };
 
-        SetPattern(new PdfShadingPattern(shading, PdfMatrix.Multiply(transform, _matrix)), stroke);
+        SetPattern(new PdfShadingPattern(shading, PdfMatrix.Multiply(transform, paintMatrix)), stroke);
         return opacity;
+    }
+
+    // The bounds of a shape or a text in the coordinates of its paint: its own, unless it is a context paint
+    private Bounds? GetPaintBounds(SceneElement element, PdfMatrix paintMatrix)
+    {
+        if (paintMatrix == _matrix)
+            return GetLocalBounds(element);
+
+        return paintMatrix.TryInvert(out var streamToPaint) ? GetLocalBounds(element)?.Transform(PdfMatrix.Multiply(_matrix, streamToPaint)) : null;
     }
 
     // The bounds of a shape or a text in its own coordinates, inside its transform
@@ -1129,14 +1204,14 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
     // A pattern is a tiling pattern whose cell is the tile (8.7.3); its matrix places it in the space of the current
     // content stream, as the one of a gradient. A pattern that paints with itself, or whose tile has no area, paints
     // nothing.
-    private double? SetTilingPattern(PatternPaint paint, bool stroke)
+    private double? SetTilingPattern(PatternPaint paint, bool stroke, PdfMatrix paintMatrix)
     {
         var tile = paint.Tile;
         if (!(tile.Width > 0 && tile.Height > 0) || !IsFinite(tile.X, tile.Y, tile.Width, tile.Height, tile.Right, tile.Bottom) || _drawingPatterns.Contains(paint))
             return null;
 
         var transform = paint.Transform is { } value ? new PdfMatrix(value.A, value.B, value.C, value.D, value.E, value.F) : PdfMatrix.Identity;
-        var matrix = PdfMatrix.Multiply(transform, _matrix);
+        var matrix = PdfMatrix.Multiply(transform, paintMatrix);
         if (!IsFinite(matrix.A, matrix.B, matrix.C, matrix.D, matrix.E, matrix.F))
             return null;
 
@@ -1152,7 +1227,7 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
 
             // The content of a pattern has no context paint: the pattern is shared by the shapes it paints
             var (outerFill, outerStroke, outerSilhouette) = (_contextFill, _contextStroke, _silhouetteDepth);
-            (_contextFill, _contextStroke, _silhouetteDepth) = (null, null, 0);
+            (_contextFill, _contextStroke, _silhouetteDepth) = (default, default, 0);
             try
             {
                 // The content is a group: its transform, its opacity and its effects apply
@@ -1259,15 +1334,18 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
         }
     }
 
+    // The distance between two stops at the same offset, which PDF does not accept
+    private const double StopGap = 1e-6;
+
     private static List<(double Offset, SceneColor Color)> GetStops(IReadOnlyList<SceneGradientStop> gradientStops)
     {
         var stops = new List<(double Offset, SceneColor Color)>();
         foreach (var stop in gradientStops)
         {
-            var offset = double.IsNaN(stop.Offset) ? 0 : Math.Clamp(stop.Offset, 0, 1);
+            var offset = SceneValues.GetStopOffset(stop.Offset);
             if (stops.Count > 0 && offset <= stops[^1].Offset)
             {
-                offset = stops[^1].Offset + 1e-6;
+                offset = stops[^1].Offset + StopGap;
             }
 
             stops.Add((offset, stop.Color));
@@ -1275,6 +1353,12 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
 
         if (stops.Count < 2)
             return stops;
+
+        // The stops after the end of the gradient are brought back before it: the last one gives the color beyond the end
+        for (var (i, limit) = (stops.Count - 1, 1.0); i >= 0 && stops[i].Offset > limit; i--, limit -= StopGap)
+        {
+            stops[i] = (limit, stops[i].Color);
+        }
 
         if (stops[0].Offset > 0)
         {
@@ -1297,7 +1381,7 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
             return;
         }
 
-        if (text.Text.Length is 0 || !(opacity > 0) || !IsFinite(text.X, text.Y, text.Rotation))
+        if (text.Text.Length is 0 || !(opacity > 0) || !IsFinite(text.X, text.Y))
             return;
 
         var (parts, placement) = GetTextLayout(text);
@@ -1307,7 +1391,7 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
         // The glyphs are drawn upright in the flipped space, scaled to the length of the text, turned around their origin
         // by the rotation of their span, and the text is rotated clockwise around its anchor. Each part (a span, or the
         // characters of a span that a face draws) is a text object of its own, with its paints and its opacity.
-        var rotation = SceneTransform.Rotate(text.Rotation, text.X, text.Y);
+        var rotation = SceneTransform.Rotate(double.IsFinite(text.Rotation) ? text.Rotation : 0, text.X, text.Y);
         var rotationMatrix = new PdfMatrix(rotation.A, rotation.B, rotation.C, rotation.D, rotation.E, rotation.F);
         for (var i = 0; i < parts.Count; i++)
         {
@@ -1651,6 +1735,7 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
             if (value.Length is 0 || !(font.Size > 0) || !double.IsFinite(font.Size))
                 return;
 
+            value = TextPlacement.NormalizeWhiteSpace(value);
             letterSpacing = NormalizeSpacing(letterSpacing);
             wordSpacing = NormalizeSpacing(wordSpacing);
             var (fillPaint, fillColor) = TextPlacement.GetFill(text, span);
@@ -1840,7 +1925,7 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
 
     private sealed record EmbeddedFont(PdfFont? Font, FontFace? Face);
 
-    private sealed record LoadedImage(PdfImage? Image);
+    private sealed record LoadedImage(PdfImage? Image, ExifOrientation Orientation);
 
     /// <summary>A rectangle aligned with the axes, to place the links and the transparency groups.</summary>
     [StructLayout(LayoutKind.Auto)]

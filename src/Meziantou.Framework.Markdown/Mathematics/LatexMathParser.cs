@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace Meziantou.Framework.Markdown.Mathematics;
@@ -6,7 +7,9 @@ namespace Meziantou.Framework.Markdown.Mathematics;
 /// <summary>Converts the LaTeX of a formula to MathML.</summary>
 internal sealed partial class LatexMathParser
 {
-    private const int MaximumDepth = 256;
+    // Real formulas nest a few constructs. The frames of the parser are large: with the nesting of the blocks and of the inlines,
+    // the formulas must fit in a stack of 1 MB.
+    private const int MaximumDepth = 64;
 
     private readonly string _math;
     private readonly bool _strict;
@@ -16,6 +19,12 @@ internal sealed partial class LatexMathParser
     private readonly Stack<LatexMathToken> _pending = new();
     private int _depth;
     private bool _isArgument;
+
+    // Whether the next nodes follow an operand that is not in their list, as the second cell of an aligned pair
+    private bool _followsOperand;
+
+    // The size of the nodes, which the switches of the size change, relative to the size of the formula
+    private double _size = 1;
 
     // The constructs that are open, which tell whether a token that ends one of them is expected
     private int _openBraces;
@@ -75,6 +84,9 @@ internal sealed partial class LatexMathParser
         List<MathMLNode>? numerator = null;
         MathMLNode? fraction = null;
         Segments? segments = null;
+        var followsOperand = _followsOperand;
+        _followsOperand = false;
+        var size = _size;
         while (true)
         {
             var token = PeekNonSpace();
@@ -103,6 +115,7 @@ internal sealed partial class LatexMathParser
                 fraction = CreateInfixFraction(token);
                 numerator = nodes;
                 nodes = [];
+                followsOperand = false;
                 continue;
             }
 
@@ -123,15 +136,16 @@ internal sealed partial class LatexMathParser
                 continue;
             }
 
-            if (token.Kind == LatexMathTokenKind.Command && ParseSwitch(token, nodes, ref segments))
+            if (token.Kind == LatexMathTokenKind.Command && ParseSwitch(token, nodes, size, ref segments))
             {
                 continue;
             }
 
-            AddNode(nodes, ParseScripts());
+            AddNode(nodes, ParseScripts(), followsOperand);
         }
 
         segments?.Close(nodes);
+        _size = size;
         if (numerator is null || fraction is null)
         {
             return nodes;
@@ -144,7 +158,8 @@ internal sealed partial class LatexMathParser
         return [fraction];
     }
 
-    private bool ParseSwitch(LatexMathToken token, List<MathMLNode> nodes, ref Segments? segments)
+    // The outer size is the one of the element around the nodes, which an attribute is relative to
+    private bool ParseSwitch(LatexMathToken token, List<MathMLNode> nodes, double outerSize, ref Segments? segments)
     {
         if (GetStyle(token.Text) is { } style)
         {
@@ -156,7 +171,8 @@ internal sealed partial class LatexMathParser
         if (GetSize(token.Text) is { } size)
         {
             _ = Read();
-            (segments ??= new()).SetSize(nodes, size);
+            _size = size;
+            (segments ??= new()).SetSize(nodes, LatexMathLength.Format(size / outerSize));
             return true;
         }
 
@@ -235,13 +251,22 @@ internal sealed partial class LatexMathParser
         content,
         MathMLNode.Token("mo", close, MathAtomClass.Close, " form=\"postfix\""));
 
-    // A binary operator that follows no operand is a sign
-    private static void AddNode(List<MathMLNode> nodes, MathMLNode node)
+    // A binary operator that follows no operand is a sign. A browser reads the first child of its parent as a sign, and the other
+    // ones as binary operators: the form is written when the position is not enough.
+    private static void AddNode(List<MathMLNode> nodes, MathMLNode node, bool followsOperand = false)
     {
-        if (node is { Name: "mo", Class: MathAtomClass.Binary } && nodes is [.., { Class: MathAtomClass.Binary or MathAtomClass.Relation or MathAtomClass.Open or MathAtomClass.Punctuation or MathAtomClass.Operator }])
+        if (node is { Name: "mo", Class: MathAtomClass.Binary })
         {
-            node.Attributes += " form=\"prefix\"";
-            node.Class = MathAtomClass.Ordinary;
+            var previousAtom = FindLastAtom(nodes, nodes.Count);
+            if (previousAtom is null ? nodes.Count > 0 && !followsOperand : previousAtom.Class is MathAtomClass.Binary or MathAtomClass.Relation or MathAtomClass.Open or MathAtomClass.Punctuation or MathAtomClass.Operator)
+            {
+                node.Attributes += " form=\"prefix\"";
+                node.Class = MathAtomClass.Ordinary;
+            }
+            else if (previousAtom is null && followsOperand)
+            {
+                node.Attributes += " form=\"infix\"";
+            }
         }
 
         // TeX has a thin space between a function and an operand, on both sides
@@ -251,6 +276,28 @@ internal sealed partial class LatexMathParser
         }
 
         nodes.Add(node);
+    }
+
+    // The last of the first nodes that is not a space, which does not tell how the operator after it is read. The class of a part
+    // with a style is the one of its last node: when it is a space, the atom can be before it, in the part.
+    private static MathMLNode? FindLastAtom(List<MathMLNode> nodes, int count)
+    {
+        for (var i = count - 1; i >= 0; i--)
+        {
+            var node = nodes[i];
+            var isStyle = node.Name == "mstyle";
+            if (node.Class != MathAtomClass.Space || (!isStyle && node.Children.Count > 0))
+            {
+                return node;
+            }
+
+            if (isStyle && FindLastAtom(node.Children, node.Children.Count) is { } atom)
+            {
+                return atom;
+            }
+        }
+
+        return null;
     }
 
     // An atom with its scripts
@@ -379,7 +426,7 @@ internal sealed partial class LatexMathParser
 
     private MathMLNode ParseAtom()
     {
-        if (_depth >= MaximumDepth)
+        if (IsNestedTooDeeply)
         {
             return ReportRemaining();
         }
@@ -401,6 +448,9 @@ internal sealed partial class LatexMathParser
             _depth--;
         }
     }
+
+    // The formula can be in many blocks and inlines, or the stack of the thread can be small
+    private bool IsNestedTooDeeply => _depth >= MaximumDepth || !RuntimeHelpers.TryEnsureSufficientExecutionStack();
 
     // Nothing is read after the error: the rest of the formula is in it
     private MathMLNode ReportRemaining()

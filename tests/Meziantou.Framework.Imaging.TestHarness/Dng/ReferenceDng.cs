@@ -68,11 +68,6 @@ public static class ReferenceDng
         var deltaH = raw.TryNumbers(50715);
         var deltaV = raw.TryNumbers(50716);
         var maxStored = isFloat ? 1.0 : (1L << bits) - 1;
-        if (table is not null)
-        {
-            maxStored = table.Max();
-        }
-
         var white = raw.TryNumbers(50717) ?? [.. Enumerable.Repeat(maxStored, spp)];
         var s2 = new float[aw * ah * spp];
         for (var y = 0; y < ah; y++)
@@ -132,7 +127,7 @@ public static class ReferenceDng
         var cropY = (int)Math.Round(origin[1], MidpointRounding.AwayFromZero);
         var cropW = (int)Math.Round(size[0], MidpointRounding.AwayFromZero);
         var cropH = (int)Math.Round(size[1], MidpointRounding.AwayFromZero);
-        var matrix = GetCameraToOutput(ifd0, planes);
+        var matrix = GetCameraToOutput(ifd0, planes, out var cameraWhite);
         var rgba = new float[cropW * cropH * 4];
         for (var y = 0; y < cropH; y++)
         {
@@ -144,7 +139,7 @@ public static class ReferenceDng
                     var sum = 0.0;
                     for (var p = 0; p < planes; p++)
                     {
-                        sum += matrix[(c * planes) + p] * s3[pixel + p];
+                        sum += matrix[(c * planes) + p] * Math.Min(s3[pixel + p], cameraWhite[p]);
                     }
 
                     rgba[(((y * cropW) + x) * 4) + c] = (float)sum;
@@ -157,14 +152,15 @@ public static class ReferenceDng
         return new DngRendering(cropW, cropH, rgba, aw, ah, spp, s2);
     }
 
-    /// <summary>Gets the 3 x planes matrix (row-major) from the camera color space to linear BT.709 RGB (D65), with the baseline exposure.</summary>
-    public static double[] GetCameraToOutput(TiffFile.Directory ifd0, int planes)
+    /// <summary>Gets the 3 x planes matrix (row-major) from the camera color space to linear BT.709 RGB (D65), with the baseline exposure, and the camera neutral, the values the camera is clipped to.</summary>
+    public static double[] GetCameraToOutput(TiffFile.Directory ifd0, int planes, out double[] cameraWhite)
     {
         ArgumentNullException.ThrowIfNull(ifd0);
         var exposure = (ifd0.TryNumber(50730) ?? 0) + (ifd0.TryNumber(51109) ?? 0);
         var gain = Math.Pow(2, exposure);
         var cm1 = ifd0.TryNumbers(50721);
         var result = new double[3 * planes];
+        cameraWhite = [.. Enumerable.Repeat(1.0, planes)];
         if (cm1 is null)
         {
             for (var c = 0; c < 3; c++)
@@ -241,21 +237,34 @@ public static class ReferenceDng
                 if (converged)
                     break;
             }
+
+            if (planes > 3)
+            {
+                // Four values may be the neutral of no color: the neutral is the one of the white they select
+                neutral = NeutralOf(whiteXy);
+            }
         }
         else
         {
             whiteXy = ifd0.TryNumbers(50729) is { } xy ? (xy[0], xy[1]) : (D50x, D50y);
-            var n = XyzToCamera(Weight(whiteXy)).Multiply(Matrix.Column(Xyz(whiteXy.X, whiteXy.Y)));
-            var max = Enumerable.Range(0, planes).Max(i => n[i, 0]);
-            neutral = [.. Enumerable.Range(0, planes).Select(i => n[i, 0] / max)];
+            neutral = NeutralOf(whiteXy);
         }
 
+        double[] NeutralOf((double X, double Y) whiteXy)
+        {
+            var n = XyzToCamera(Weight(whiteXy)).Multiply(Matrix.Column(Xyz(whiteXy.X, whiteXy.Y)));
+            var max = Enumerable.Range(0, planes).Max(i => n[i, 0]);
+            return [.. Enumerable.Range(0, planes).Select(i => n[i, 0] / max)];
+        }
+
+        // A neutral computed from a chromaticity can have a component without light: the DNG SDK limits it to 0.001
+        cameraWhite = [.. neutral.Select(value => Math.Max(value, 0.001))];
         var weight = Weight(whiteXy);
         Matrix cameraToXyz;
         if (useForward)
         {
             var inverse = abMatrix.Multiply(Calibration(weight)).Inverse();
-            var reference = inverse.Multiply(Matrix.Column(neutral));
+            var reference = inverse.Multiply(Matrix.Column(cameraWhite));
             var d = Matrix.Diagonal([.. Enumerable.Range(0, planes).Select(i => 1 / reference[i, 0])]);
             cameraToXyz = Pick(fm1!, cm2 is null ? null : fm2, 3, planes, weight).Multiply(d).Multiply(inverse);
         }

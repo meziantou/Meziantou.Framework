@@ -148,6 +148,8 @@ internal static class MarkdownNodeEditor
         var removed = tokens.Count - end;
         tokens.RemoveRange(end, removed);
 
+        // The tokens are in the order of the text: the children of a node are read once, and each of its tokens is after the last one
+        var siblingsByParent = new Dictionary<SyntaxNode, (List<SyntaxNodeOrToken> Siblings, int Index)>();
         var replacements = new Dictionary<SyntaxToken, Green.SyntaxToken>();
         var text = new System.Text.StringBuilder();
         var atLineStart = false;
@@ -162,8 +164,14 @@ internal static class MarkdownNodeEditor
                 // The space is part of the title of a link, the label of a reference, generic attributes or the text of an extension
                 // that the line ending is in, which are read from the tokens of their kind. Other tokens, such as an escaped character,
                 // are not text that can contain a space.
-                var siblings = token.Parent!.ChildNodesAndTokens().ToList();
-                var index = siblings.IndexOf(token);
+                if (!siblingsByParent.TryGetValue(token.Parent!, out var parent))
+                {
+                    parent = (token.Parent!.ChildNodesAndTokens().ToList(), 0);
+                }
+
+                var siblings = parent.Siblings;
+                var index = siblings.IndexOf(token, parent.Index);
+                siblingsByParent[token.Parent!] = (siblings, Math.Max(index, 0));
                 var kind = index > 0 && index < siblings.Count - 1 && siblings[index - 1].RawKind is (int)SyntaxKind.LinkTitleToken or (int)SyntaxKind.LinkLabelToken or (int)SyntaxKind.AttributesToken or (int)SyntaxKind.ExtensionTextToken && siblings[index + 1].RawKind == siblings[index - 1].RawKind
                     ? (SyntaxKind)siblings[index - 1].RawKind
                     : token.Parent switch

@@ -140,6 +140,9 @@ internal sealed partial class TextLayoutEngine
     private readonly double _maxWidth;
     private readonly double _maxHeight;
 
+    // How much wider than the length lines are wrapped at a line may measure (see GetFitTolerance)
+    private readonly double _fitTolerance;
+
     // A vertical layout is laid out as a horizontal one, each line read from its top, then turned (see
     // VerticalLayoutData). Its upright glyphs are shaped for a vertical line; the others are on their side.
     private readonly bool _isVertical;
@@ -164,6 +167,13 @@ internal sealed partial class TextLayoutEngine
     private bool _isTruncated;
     private bool _hasMissingGlyphs;
 
+    // The rank of each placeholder among the placeholders of the text, by the index of its span; null without placeholder
+    private int[]? _placeholderRanks;
+
+    // What was last added at the end of a line: the same for most lines, and measured for each place a line can end at
+    private AddedText? _hyphen;
+    private AddedText? _ellipsis;
+
     // The paragraph of the bidirectional algorithm being laid out: the text up to the next paragraph separator. A
     // vertical tab, a form feed and a line separator end a line, not this paragraph.
     private int _bidiStart = -1;
@@ -183,6 +193,7 @@ internal sealed partial class TextLayoutEngine
         _hasCentralBaseline = _isVertical && _orientation != TextOrientation.Sideways;
         _maxWidth = _isVertical ? maxHeight : maxWidth;
         _maxHeight = _isVertical ? maxWidth : maxHeight;
+        _fitTolerance = GetFitTolerance(_maxWidth);
         var primary = spans[0].Style.Fonts.Primary.Face;
         _limits = ImageFontEnvironment.GetConfiguration(primary).Limits;
         _fontLimits = primary.Data.Limits;
@@ -193,6 +204,13 @@ internal sealed partial class TextLayoutEngine
             _hinter = new TextGlyphHinter(options.Hinting);
         }
     }
+
+    /// <summary>
+    /// Gets how much wider than a length a line may be to fit it. The width of a line is the sum of the advances of its
+    /// glyphs in display order, and the lines are found by adding them in the order of the text: the two sums differ by a
+    /// few units of the last place, and a text laid out in its own measured width must stay on its lines.
+    /// </summary>
+    internal static double GetFitTolerance(double length) => 1e-6 + (length * 1e-9);
 
     /// <summary>Lays out a text whose spans follow each other and cover it; an empty text has one span of length 0.</summary>
     /// <exception cref="ImageResourceLimitException">The text, its glyphs or its lines exceed a limit of the configuration of the first font.</exception>
@@ -386,6 +404,7 @@ internal sealed partial class TextLayoutEngine
         do
         {
             var indent = Math.Max(isFirst ? firstLineIndent : -firstLineIndent, 0);
+            var limit = _maxWidth - indent + _fitTolerance;
             var to = paragraph.End;
             var isHyphenated = false;
             if (plan is not null && from < paragraph.End)
@@ -393,7 +412,7 @@ internal sealed partial class TextLayoutEngine
                 // The breaks were chosen from the advances of the paragraph shaped as a whole. Shaping the lines before
                 // may have changed them: a line that does not fit anymore chooses the breaks of the rest again.
                 // Each new choice reads the rest of the paragraph: after a few, the rest is broken greedily.
-                if (planIndex >= plan.Count || !FitsAsPlanned(paragraph, from, plan[planIndex], _maxWidth - indent))
+                if (planIndex >= plan.Count || !FitsAsPlanned(paragraph, from, plan[planIndex], limit))
                 {
                     plan = ++replanCount <= MaxReplans ? FindOptimalBreaks(paragraph, from, isFirst) : null;
                     planIndex = 0;
@@ -406,7 +425,7 @@ internal sealed partial class TextLayoutEngine
             }
             else if (_wraps && from < paragraph.End)
             {
-                to = FindBreak(paragraph, from, _maxWidth - indent, out isHyphenated);
+                to = FindBreak(paragraph, from, limit, out isHyphenated);
             }
 
             if (!AddLine(paragraph, from, to, indent, isHyphenated))
@@ -853,8 +872,10 @@ internal sealed partial class TextLayoutEngine
     private void Shape(Paragraph paragraph, Item item, string? suffix = null)
     {
         item.IsPending = false;
-        item.NeedsShaping = false;
         item.HasAdvancesOfLongerText = false;
+
+        // The glyphs of what a line adds are not those of the text: a line made again from the item shapes it again.
+        item.NeedsShaping = suffix is not null;
 
         // The glyphs of the item are already those shaping its characters gives.
         if (suffix is null && item.Shaping != 0)
@@ -913,7 +934,7 @@ internal sealed partial class TextLayoutEngine
             var glyph = new ShapedGlyph
             {
                 Glyph = info[i].Glyph,
-                Cluster = info[i].Cluster,
+                Cluster = info[i].Cluster >= item.End ? PlacedGlyph.AddedCluster : info[i].Cluster,
                 Advance = (item.IsUpright ? -positions[i].YAdvance : positions[i].XAdvance) * scale,
                 XOffset = (item.IsUpright ? -positions[i].YOffset : positions[i].XOffset) * scale,
                 YOffset = (item.IsUpright ? positions[i].XOffset : positions[i].YOffset) * scale,
@@ -968,13 +989,17 @@ internal sealed partial class TextLayoutEngine
             }
         }
 
-        // An item without character, which only holds what a line adds, has no advance to record.
+        // An item without character, which only holds what a line adds, has no advance to record. What a line adds to the
+        // text of an item is not part of the advances of its characters either.
         if (item.End == item.Start)
             return;
 
         foreach (ref readonly var glyph in glyphs)
         {
-            paragraph.Advances[Math.Clamp(glyph.Cluster, item.Start, item.End - 1) - paragraph.Start] += glyph.Advance;
+            if (glyph.Cluster != PlacedGlyph.AddedCluster)
+            {
+                paragraph.Advances[Math.Max(glyph.Cluster, item.Start) - paragraph.Start] += glyph.Advance;
+            }
         }
 
         RecordNegativeAdvances(paragraph, item);
@@ -1002,20 +1027,8 @@ internal sealed partial class TextLayoutEngine
         var live = 0;
         var items = _reclaimedItems;
         items.Clear();
-        foreach (var item in paragraph.Items)
-        {
-            if (item.GlyphCount > 0)
-            {
-                live += item.GlyphCount;
-                items.Add(item);
-            }
-            else
-            {
-                // An item without glyph (a control character, a tabulation) is not moved: its start must stay within
-                // the list once it is compacted
-                item.GlyphStart = 0;
-            }
-        }
+        AddItems(paragraph.Items);
+        AddItems(paragraph.AddedItems);
 
         if (live * 2L > glyphs.Count)
             return;
@@ -1034,6 +1047,24 @@ internal sealed partial class TextLayoutEngine
 
         glyphs.RemoveRange(next, glyphs.Count - next);
         items.Clear();
+
+        void AddItems(List<Item> candidates)
+        {
+            foreach (var item in candidates)
+            {
+                if (item.GlyphCount > 0)
+                {
+                    live += item.GlyphCount;
+                    items.Add(item);
+                }
+                else
+                {
+                    // An item without glyph (a control character, a tabulation) is not moved: its start must stay within
+                    // the list once it is compacted
+                    item.GlyphStart = 0;
+                }
+            }
+        }
     }
 
     /// <summary>Puts the characters of an item in the buffer of the shaper, with what a line adds after its last character.</summary>
@@ -1048,33 +1079,31 @@ internal sealed partial class TextLayoutEngine
         const int ZeroWidthNonJoiner = 0x200C;
         _buffer.Clear();
         var text = _text.AsSpan(item.Start, item.End - item.Start);
-        var lastCluster = item.Start;
         var last = -1;
         for (var i = 0; i < text.Length;)
         {
             Rune.DecodeFromUtf16(text[i..], out var rune, out var consumed);
             if (!IsControl(rune.Value))
             {
-                lastCluster = item.Start + i;
                 last = rune.Value;
-                _buffer.Add(last, lastCluster);
+                _buffer.Add(last, item.Start + i);
             }
             else if (last == ZeroWidthJoiner)
             {
-                lastCluster = item.Start + i;
                 last = ZeroWidthNonJoiner;
-                _buffer.Add(last, lastCluster);
+                _buffer.Add(last, item.Start + i);
             }
 
             i += consumed;
         }
 
-        // What a line adds after its last character (a hyphen, an ellipsis) belongs to the cluster of that character.
+        // What a line adds after its last character (a hyphen, an ellipsis) is not part of the text: its glyphs have the
+        // cluster of the character after the item, which no character of the item has.
         if (suffix is not null)
         {
             foreach (var rune in suffix.EnumerateRunes())
             {
-                _buffer.Add(rune.Value, lastCluster);
+                _buffer.Add(rune.Value, item.End);
             }
         }
     }
@@ -1248,18 +1277,30 @@ internal sealed partial class TextLayoutEngine
     /// the text continues to: after the last glyph of a cluster in a left-to-right run; in a right-to-left run, where
     /// the glyphs are in display order, before its first glyph, which is moved with it.
     /// </summary>
+    /// <remarks>
+    /// The characters that draw nothing and take no room (a soft hyphen, a zero width space, a directional mark) are
+    /// spaced as if they were not in the text (CSS Text, "Tracking: the letter-spacing property"). What a line adds has no
+    /// spacing: the space of the character before it is between the two, and none is after the end of the line.
+    /// </remarks>
     private void AddSpacing(Span<ShapedGlyph> glyphs, TextStyle style, bool isRightToLeft)
     {
         for (var start = 0; start < glyphs.Length;)
         {
+            var isVisible = !glyphs[start].IsInvisible;
             var end = start + 1;
             while (end < glyphs.Length && glyphs[end].Cluster == glyphs[start].Cluster)
             {
+                isVisible |= !glyphs[end].IsInvisible;
                 end++;
             }
 
-            // An ellipsis on an empty line at the end of the text has the cluster of a character that is not there.
-            var character = glyphs[start].Cluster < _text.Length ? _text[glyphs[start].Cluster] : '\0';
+            if (!isVisible || glyphs[start].Cluster == PlacedGlyph.AddedCluster)
+            {
+                start = end;
+                continue;
+            }
+
+            var character = _text[glyphs[start].Cluster];
             var space = (style.LetterSpacing + (character is ' ' or '\u00A0' ? style.WordSpacing : 0)) * _scale;
             if (isRightToLeft)
             {
@@ -1403,6 +1444,7 @@ internal sealed partial class TextLayoutEngine
                 continue;
 
             var available = from == start ? firstAvailable : otherAvailable;
+            var limit = available + _fitTolerance;
             var pen = default(LinePen);
             var contentWidth = 0.0;
             var position = from;
@@ -1417,23 +1459,23 @@ internal sealed partial class TextLayoutEngine
 
                 Measure(paragraph, position, to, ref pen, ref contentWidth);
                 position = to;
-                if (contentWidth > available)
+                if (contentWidth > limit)
                     break;
 
                 var isSoftHyphen = to < paragraph.End && _text[to - 1] == SoftHyphen;
                 var isHyphenated = isSoftHyphen || isHyphenation[to - start];
                 var lineWidth = contentWidth + (isHyphenated ? MeasureHyphen(paragraph, to) : 0);
-                if (lineWidth > available)
+                if (lineWidth > limit)
                     continue;
 
                 hasLine = true;
-                Relax(from, to, GetLineCost(paragraph, opportunities, start, from, to, available - lineWidth, em) + (isHyphenated ? 1 + (hyphenated[from - start] ? 3 : 0) : 0), isHyphenated, isForced: false);
+                Relax(from, to, GetLineCost(paragraph, opportunities, start, from, to, Math.Max(available - lineWidth, 0), em) + (isHyphenated ? 1 + (hyphenated[from - start] ? 3 : 0) : 0), isHyphenated, isForced: false);
             }
 
             // Nothing fits: the line ends where greedy breaking ends it, cut inside a word or overflowing.
             if (!hasLine)
             {
-                var to = FindBreak(paragraph, from, available, out var isHyphenated);
+                var to = FindBreak(paragraph, from, limit, out var isHyphenated);
                 work -= to - from;
                 if (work < 0)
                     return null;
@@ -1778,32 +1820,129 @@ internal sealed partial class TextLayoutEngine
     private double MeasureHyphen(Paragraph paragraph, int position)
     {
         var item = FindItem(paragraph, position - 1);
-        if (item is null)
-            return 0;
-
-        var face = item.Font.Face;
-        var scale = GetSize(item.Style) / item.Font.UnitsPerEm;
-        var width = 0.0;
-        foreach (var rune in GetHyphen(item).EnumerateRunes())
-        {
-            width += (GetAdvance(item, face.MapCodePoint(rune.Value)) * scale) + GetEmboldenWidth(item.Style);
-        }
-
-        return width;
+        return item is null ? 0 : GetAddedText(paragraph, item, LineEnd.Hyphen).Width;
     }
 
     /// <summary>Gets what a synthetic bold adds to the advance of a glyph of a style.</summary>
     private double GetEmboldenWidth(TextStyle style) => (style.Synthesis & FontSynthesis.Bold) != FontSynthesis.None ? GetSize(style) * GlyphRun.BoldWidth : 0;
 
-    /// <summary>Gets the advance of a glyph along the line of an item, in font units: its height when the item is upright in a vertical line.</summary>
-    private static int GetAdvance(Item item, int glyph) => item.IsUpright ? item.Font.Face.GetAdvanceHeight(glyph) : item.Font.Face.GetAdvanceWidth(glyph);
-
     /// <summary>Gets the size the fonts of a style have in the layout.</summary>
     private double GetSize(TextStyle style) => style.Size * _scale;
 
-    private string GetHyphen(Item item) => _options.HyphenCharacter ?? (item.Font.Face.MapCodePoint(0x2010) != 0 ? "\u2010" : "-");
+    /// <summary>Gets what a line that ends with an item adds after it: a hyphen or an ellipsis, with its fonts, its levels and its width.</summary>
+    /// <remarks>
+    /// <para>
+    /// The text is drawn with the font of the item when it has it, and otherwise with the fonts of the stack of its style
+    /// chosen as for any text: the font of an emoji has neither a hyphen nor an ellipsis.
+    /// </para>
+    /// <para>
+    /// A hyphen is part of the word it cuts, and has its level. An ellipsis stands for the text that was cut: it has the
+    /// level it would have at the end of the paragraph, alone, so that it is at the end of the line whatever the
+    /// direction of the text before it.
+    /// </para>
+    /// </remarks>
+    private AddedText GetAddedText(Paragraph paragraph, Item item, LineEnd end)
+    {
+        ref var cached = ref _ellipsis;
+        if (end == LineEnd.Hyphen)
+        {
+            cached = ref _hyphen;
+        }
 
-    private string GetEllipsis(Item item) => _options.Ellipsis ?? (item.Font.Face.MapCodePoint(0x2026) != 0 ? "\u2026" : "...");
+        // What takes the room of one character, a tabulation, a placeholder and the base of a ruby are items of their own
+        var canBeJoined = item.Start < item.End && !item.IsCombined && !item.IsTabulation && item.Placeholder < 0 && item.Ruby < 0;
+        if (cached is not null && ReferenceEquals(cached.Style, item.Style) && ReferenceEquals(cached.Font, item.Font) && cached.Level == item.Level && cached.ParagraphLevel == paragraph.Level && cached.IsUpright == item.IsUpright && cached.CanBeJoined == canBeJoined)
+            return cached;
+
+        var text = end == LineEnd.Hyphen
+            ? _options.HyphenCharacter ?? ChooseAddedText(item, "\u2010", "-")
+            : _options.Ellipsis ?? ChooseAddedText(item, "\u2026", "...");
+        var levels = new byte[text.Length];
+        if (end == LineEnd.Hyphen)
+        {
+            levels.AsSpan().Fill(item.Level);
+        }
+        else if (!_isVertical || _orientation != TextOrientation.Upright)
+        {
+            UnicodeBidi.ResolveLevels(text, (paragraph.Level & 1) != 0 ? UnicodeBidiDirection.RightToLeft : UnicodeBidiDirection.LeftToRight, levels);
+        }
+
+        // The text is shaped with the item when nothing separates them
+        var isJoined = canBeJoined;
+        var usesRotatedForms = UsesRotatedForms(item.Style);
+        var runs = new List<AddedRun>();
+        for (var i = 0; i < text.Length;)
+        {
+            var length = Math.Max(Unicode.GetGraphemeClusterLength(text.AsSpan(i)), 1);
+            var cluster = text.AsSpan(i, length);
+            var font = !item.Font.HasColorGlyphs && HasCluster(item.Font.Face, cluster, out _) ? item.Font : SelectFont(item.Style, cluster);
+            isJoined &= ReferenceEquals(font, item.Font) && levels[i] + (item.IsUpright ? levels[i] & 1 : 0) == item.Level;
+
+            // Upright text goes down the line whatever is around it (see Itemize)
+            var isUpright = _isVertical && IsUpright(font, cluster, usesRotatedForms);
+            var level = (byte)(levels[i] + (isUpright ? levels[i] & 1 : 0));
+            if (runs.Count != 0 && runs[^1] is var last && ReferenceEquals(last.Font, font) && last.Level == level && last.IsUpright == isUpright)
+            {
+                runs[^1] = last with { Text = last.Text + cluster.ToString() };
+            }
+            else
+            {
+                runs.Add(new AddedRun(cluster.ToString(), font, level, isUpright));
+            }
+
+            i += length;
+        }
+
+        if (isJoined)
+        {
+            runs = [new AddedRun(text, item.Font, item.Level, item.IsUpright)];
+        }
+
+        var width = 0.0;
+        foreach (var run in runs)
+        {
+            var face = run.Font.Face;
+            var scale = GetSize(item.Style) / run.Font.UnitsPerEm;
+            foreach (var rune in run.Text.EnumerateRunes())
+            {
+                var glyph = face.MapCodePoint(rune.Value);
+                width += ((run.IsUpright ? face.GetAdvanceHeight(glyph) : face.GetAdvanceWidth(glyph)) * scale) + GetEmboldenWidth(item.Style);
+            }
+        }
+
+        return cached = new AddedText
+        {
+            Style = item.Style,
+            Font = item.Font,
+            Level = item.Level,
+            ParagraphLevel = paragraph.Level,
+            IsUpright = item.IsUpright,
+            CanBeJoined = canBeJoined,
+            Runs = runs,
+            IsJoined = isJoined,
+            Width = width,
+        };
+    }
+
+    /// <summary>
+    /// Chooses the character a line adds, or what replaces it in the fonts that do not have it: the first of them a font
+    /// has, from the font of the text before it, then in the order of the stack of its style.
+    /// </summary>
+    private static string ChooseAddedText(Item item, string text, string replacement)
+    {
+        if (Choose(item.Font) is { } fromItem)
+            return fromItem;
+
+        foreach (var font in item.Style.Fonts.FontSpan)
+        {
+            if (Choose(font) is { } fromStack)
+                return fromStack;
+        }
+
+        return item.Style.Fonts.InstalledFallback is not null && SelectFont(item.Style, text).Face.MapCodePoint(text[0]) != 0 ? text : replacement;
+
+        string? Choose(Font font) => font.Face.MapCodePoint(text[0]) != 0 ? text : font.Face.MapCodePoint(replacement[0]) != 0 ? replacement : null;
+    }
 
     /// <summary>
     /// Finds the last place a word can be hyphenated so that the line fits, between the last break opportunity that fits
@@ -1943,8 +2082,9 @@ internal sealed partial class TextLayoutEngine
             return false;
         }
 
-        // A line that is wider than the layout, because lines are not wrapped or a word does not fit, is trimmed too.
-        if (_options.Trimming != TextTrimming.None && line.Width + indent > _maxWidth)
+        // A line that is wider than the layout, because lines are not wrapped or a word does not fit, is trimmed too. The
+        // spaces that end it draw nothing: they never cut the text before them.
+        if (_options.Trimming != TextTrimming.None && line.ContentWidth + indent > _maxWidth + _fitTolerance)
         {
             _isTruncated = true;
             line = Trim(paragraph, from, to, indent, GetHeight());
@@ -1960,9 +2100,9 @@ internal sealed partial class TextLayoutEngine
     /// <summary>Builds a line that ends with the ellipsis after the last character, or the last word, that leaves room for it.</summary>
     private Line Trim(Paragraph paragraph, int from, int to, double indent, double y)
     {
-        var available = _maxWidth - indent;
+        var limit = _maxWidth - indent + _fitTolerance;
         var best = from;
-        if (double.IsPositiveInfinity(available))
+        if (double.IsPositiveInfinity(limit))
         {
             best = to;
         }
@@ -1979,8 +2119,8 @@ internal sealed partial class TextLayoutEngine
                     : GetUnitEnd(paragraph, text, position);
                 Measure(paragraph, position, next, ref pen, ref contentWidth);
                 var item = FindItem(paragraph, next - 1) ?? FindItem(paragraph, from);
-                var ellipsis = item is null ? 0 : MeasureText(item, GetEllipsis(item));
-                if (contentWidth + ellipsis > available)
+                var ellipsis = item is null ? 0 : GetAddedText(paragraph, item, LineEnd.Ellipsis).Width;
+                if (contentWidth + ellipsis > limit)
                     break;
 
                 best = next;
@@ -2008,22 +2148,11 @@ internal sealed partial class TextLayoutEngine
         }
     }
 
-    private double MeasureText(Item item, string text)
-    {
-        var face = item.Font.Face;
-        var scale = GetSize(item.Style) / item.Font.UnitsPerEm;
-        var width = 0.0;
-        foreach (var rune in text.EnumerateRunes())
-        {
-            width += (GetAdvance(item, face.MapCodePoint(rune.Value)) * scale) + GetEmboldenWidth(item.Style);
-        }
-
-        return width;
-    }
-
     /// <summary>Builds the line of a range of a paragraph: its glyphs in display order, from the start of its text.</summary>
     private Line BuildLine(Paragraph paragraph, int from, int to, double indent, LineEnd end, bool isWrapped)
     {
+        paragraph.AddedItems.Clear();
+
         // An item the line ends inside is cut in two, and each part is shaped again: the part in the line once it has
         // its final extent, below.
         SplitAt(paragraph, to, from);
@@ -2092,26 +2221,28 @@ internal sealed partial class TextLayoutEngine
             }
         }
 
-        // What the line adds after its last character is shaped with it. A line without character borrows the style of
-        // the place it is at.
+        // What the line adds after its last character is shaped with it, or is one or more items after it when its font or
+        // its level is another one. A line without character borrows the style of the place it is at.
+        var isEmpty = items.Count == 0;
+        var emptyStyle = _spans[FindSpan(Math.Min(from, Math.Max(_text.Length - 1, 0)))].Style;
         if (end != LineEnd.None)
         {
-            if (items.Count == 0)
+            var last = isEmpty ? new Item { Start = from, End = from, Style = emptyStyle, Font = emptyStyle.Fonts.Primary, Level = paragraph.Level, Script = UnicodeScript.Common } : items[^1];
+            var added = GetAddedText(paragraph, last, end);
+            if (added.IsJoined)
             {
-                var style = _spans[FindSpan(Math.Min(from, Math.Max(_text.Length - 1, 0)))].Style;
-                items.Add(new Item { Start = from, End = from, Style = style, Font = style.Fonts.Primary, Level = paragraph.Level, Script = UnicodeScript.Common });
+                Shape(paragraph, last, added.Runs[0].Text);
             }
-
-            var last = items[^1];
-            var suffix = end == LineEnd.Hyphen ? GetHyphen(last) : GetEllipsis(last);
-            if (last.IsCombined)
+            else
             {
-                // What the line adds follows a text set in the room of one upright character: it is not part of it
-                last = new Item { Start = last.End, End = last.End, Style = last.Style, Font = last.Font, Level = last.Level, Script = UnicodeScript.Common, IsUpright = IsUpright(last.Font, suffix, UsesRotatedForms(last.Style)) };
-                items.Add(last);
+                foreach (var run in added.Runs)
+                {
+                    var item = new Item { Start = to, End = to, Style = last.Style, Font = run.Font, Level = run.Level, Script = UnicodeScript.Common, IsUpright = run.IsUpright };
+                    items.Add(item);
+                    paragraph.AddedItems.Add(item);
+                    Shape(paragraph, item, run.Text);
+                }
             }
-
-            Shape(paragraph, last, suffix);
         }
 
         var line = new Line
@@ -2119,6 +2250,7 @@ internal sealed partial class TextLayoutEngine
             Paragraph = paragraph,
             From = from,
             To = to,
+            TextEnd = to,
             Indent = indent,
             IsRightToLeft = (paragraph.Level & 1) != 0,
             IsLastOfParagraph = to >= paragraph.End,
@@ -2134,8 +2266,9 @@ internal sealed partial class TextLayoutEngine
         for (var i = 0; i < items.Count; i++)
         {
             var item = items[i];
-            levels[i] = item.Start >= contentEnd ? paragraph.Level : item.Level;
-            if (aligned >= 0 && (item.IsTabulation || item.Start >= contentEnd))
+            var hangs = item.Start >= contentEnd && item.Start < item.End;
+            levels[i] = hangs ? paragraph.Level : item.Level;
+            if (aligned >= 0 && (item.IsTabulation || hangs))
             {
                 tabulations[aligned] = tabPen.TabAdvance;
                 tabPen.IsAligned = false;
@@ -2150,6 +2283,18 @@ internal sealed partial class TextLayoutEngine
             else
             {
                 Measure(paragraph, item.Start, item.End, ref tabPen);
+            }
+
+            // What the line adds is after the tabulation too
+            if (aligned >= 0 && end != LineEnd.None && i >= items.Count - 1 - paragraph.AddedItems.Count)
+            {
+                foreach (ref readonly var glyph in System.Runtime.InteropServices.CollectionsMarshal.AsSpan(paragraph.Glyphs).Slice(item.GlyphStart, item.GlyphCount))
+                {
+                    if (glyph.Cluster == PlacedGlyph.AddedCluster)
+                    {
+                        tabPen.Add(glyph.Advance, '\0');
+                    }
+                }
             }
         }
 
@@ -2172,6 +2317,7 @@ internal sealed partial class TextLayoutEngine
 
         line.Glyphs.Capacity = glyphCount;
         var spanHint = -1;
+        var addedSpan = end == LineEnd.None ? 0 : FindSpan(isEmpty ? Math.Min(from, Math.Max(_text.Length - 1, 0)) : to - 1);
         var classifies = _options.Alignment == TextAlignment.Justify && _options.Justification != TextJustification.InterWord;
         for (var i = 0; i < items.Count; i++)
         {
@@ -2219,7 +2365,8 @@ internal sealed partial class TextLayoutEngine
 
             foreach (ref readonly var glyph in glyphs.Slice(item.GlyphStart, item.GlyphCount))
             {
-                var character = _text.Length == 0 ? '\0' : _text[Math.Min(glyph.Cluster, _text.Length - 1)];
+                var isAdded = glyph.Cluster == PlacedGlyph.AddedCluster;
+                var character = isAdded ? '\0' : _text[glyph.Cluster];
                 _hasMissingGlyphs |= glyph.Glyph == 0 && !glyph.IsInvisible;
                 line.Glyphs.Add(new PlacedGlyph
                 {
@@ -2231,7 +2378,7 @@ internal sealed partial class TextLayoutEngine
                     Advance = glyph.Advance,
                     Font = font,
                     Size = GetSize(item.Style),
-                    Span = FindSpan(Math.Min(glyph.Cluster, Math.Max(_text.Length - 1, 0)), ref spanHint),
+                    Span = isAdded ? addedSpan : FindSpan(glyph.Cluster, ref spanHint),
                     IsInvisible = glyph.IsInvisible,
                     IsExpandable = !isHanging && !item.IsCombined && character is ' ' or '\u00A0',
                     IsHanging = isHanging,
@@ -2240,22 +2387,41 @@ internal sealed partial class TextLayoutEngine
                     BaselineShift = baselineShift,
                     Central = central,
                     WidthScale = glyph.WidthScale,
-                    Justification = !classifies ? JustificationClass.None : isHanging || item.IsCombined ? JustificationClass.Barrier : ClassifyForJustification(glyph.Cluster),
+                    Justification = !classifies ? JustificationClass.None : isHanging || isAdded || item.IsCombined ? JustificationClass.Barrier : ClassifyForJustification(glyph.Cluster),
                 });
                 pen += glyph.Advance;
                 hanging += isHanging ? glyph.Advance : 0;
             }
         }
 
-        if (items.Count == 0)
+        if (isEmpty)
         {
             // An empty line is as tall as the font of the place it is at.
-            var style = _spans[FindSpan(Math.Min(from, Math.Max(_text.Length - 1, 0)))].Style;
-            IncludeMetrics(line, style.Fonts.Primary, GetSize(style), UnicodeScript.Common);
+            IncludeMetrics(line, emptyStyle.Fonts.Primary, GetSize(emptyStyle), UnicodeScript.Common);
         }
 
         // The hanging white space of a right-to-left paragraph is on the left of the line: the text starts after it.
         line.Width = pen - hanging;
+
+        // The spaces that end the last line of a paragraph are part of its width, and draw nothing
+        line.ContentWidth = line.Width;
+        if (end == LineEnd.None && !isWrapped)
+        {
+            var spaces = to;
+            while (spaces > from && IsBreakingSpace(_text[spaces - 1]) && !IsInsideCombined(paragraph, spaces - 1))
+            {
+                spaces--;
+            }
+
+            if (spaces < to)
+            {
+                foreach (ref readonly var glyph in System.Runtime.InteropServices.CollectionsMarshal.AsSpan(line.Glyphs))
+                {
+                    line.ContentWidth -= glyph.Cluster >= spaces ? glyph.Advance : 0;
+                }
+            }
+        }
+
         if (line.IsRightToLeft && hanging != 0)
         {
             foreach (ref var glyph in System.Runtime.InteropServices.CollectionsMarshal.AsSpan(line.Glyphs))
@@ -2779,14 +2945,18 @@ internal sealed partial class TextLayoutEngine
         var positions = new LayoutArrayBuilder<double>(glyphCapacity * 2);
         var anchors = new LayoutArrayBuilder<double>(glyphCapacity);
         var runs = new List<GlyphRun>();
-        var brushes = new List<Brush?>();
+        var brushes = new ReferenceIndex<Brush>();
         var decorations = new List<DecorationRectangle>();
         var backgrounds = new List<DecorationRectangle>();
-        var outlines = new List<Pen>();
+        var outlines = new ReferenceIndex<Pen>();
         var placeholderCount = 0;
-        foreach (var span in _spans)
+        for (var i = 0; i < _spans.Length; i++)
         {
-            placeholderCount += span.IsPlaceholder ? 1 : 0;
+            if (_spans[i].IsPlaceholder)
+            {
+                _placeholderRanks ??= new int[_spans.Length];
+                _placeholderRanks[i] = placeholderCount++;
+            }
         }
 
         // The rectangle of each placeholder, in the order of the text; empty for one the layout does not hold
@@ -2820,6 +2990,15 @@ internal sealed partial class TextLayoutEngine
             // Justification widens the spaces of a line so that it fills the width; not the last line of a paragraph,
             // which ends where its text ends.
             var free = box - line.Indent - line.Width;
+
+            // A line that fits is not wider than the box, whatever the rounding of the sum of its advances. The spaces that
+            // end its paragraph hang beyond the box when it has no room for them, as they do at the end of a wrapped line.
+            var hangs = free < 0 && line.ContentWidth + line.Indent <= box + _fitTolerance;
+            if (hangs && free >= -_fitTolerance)
+            {
+                free = 0;
+            }
+
             if (_options.Alignment == TextAlignment.Justify && !line.IsLastOfParagraph && free > 0)
             {
                 if (_options.Justification != TextJustification.InterWord)
@@ -2856,6 +3035,7 @@ internal sealed partial class TextLayoutEngine
             var alignment = _options.Alignment == TextAlignment.Justify ? TextAlignment.Start : _options.Alignment;
             var x = alignment switch
             {
+                _ when hangs => line.IsRightToLeft ? free : line.Indent,
                 TextAlignment.Center => line.IsRightToLeft ? free / 2 : line.Indent + (free / 2),
                 TextAlignment.End => line.IsRightToLeft ? 0 : line.Indent + free,
                 _ => line.IsRightToLeft ? free : line.Indent,
@@ -2900,8 +3080,8 @@ internal sealed partial class TextLayoutEngine
                 var style = _spans[glyph.Span].Style;
                 if (glyph.Glyph >= 0 && !glyph.IsInvisible)
                 {
-                    var brush = GetBrushIndex(brushes, style.Brush);
-                    var outline = style.Outline is null ? -1 : GetOutlineIndex(outlines, style.Outline);
+                    var brush = brushes.GetIndex(style.Brush);
+                    var outline = style.Outline is null ? -1 : outlines.GetIndex(style.Outline);
                     var isSideways = _isVertical && !glyph.IsUpright;
                     if (runs.Count == 0 || runs[^1].Font != glyph.Font || runs[^1].Size != glyph.Size || runs[^1].Brush != brush || runs[^1].Palette != style.ColorPaletteIndex || runs[^1].Synthesis != style.Synthesis || runs[^1].Outline != outline || runs[^1].IsSideways != isSideways || runs[^1].WidthScale != glyph.WidthScale)
                     {
@@ -2975,7 +3155,7 @@ internal sealed partial class TextLayoutEngine
                     var width = placeholder.PlaceholderWidth * _scale;
                     var height = placeholder.PlaceholderHeight * _scale;
                     var top = baseline - (placeholder.PlaceholderBaseline * _scale);
-                    placeholders[GetPlaceholderIndex(glyph.Span)] = _hasCentralBaseline
+                    placeholders[_placeholderRanks![glyph.Span]] = _hasCentralBaseline
                         ? new RectangleD(lineRight - (baseline - line.Y) - (width / 2), start, width, glyph.Advance)
                         : _isVertical
                             ? new RectangleD(lineRight - (top - line.Y) - height, start, height, glyph.Advance)
@@ -2983,9 +3163,10 @@ internal sealed partial class TextLayoutEngine
                 }
 
                 // The background of a style is one rectangle as long as the style continues on the line, behind the
-                // white space between its words but not behind the one that hangs
+                // white space between its words but not behind the one that hangs. Each glyph starts where the one before
+                // it ends: the positions are not compared, since their rounding differs when the line is not at 0.
                 var hasBackground = !glyph.IsHanging && style.BackgroundBrush is not null;
-                if (!hasBackground || !ReferenceEquals(style, background.Style) || start != background.End)
+                if (!hasBackground || !ReferenceEquals(style, background.Style))
                 {
                     AddBackground(backgrounds, brushes, background, baseline);
                     background = new DecorationSegment { Style = hasBackground ? style : null, Start = start, End = start };
@@ -2995,7 +3176,7 @@ internal sealed partial class TextLayoutEngine
 
                 // A decoration is one rectangle as long as the same style continues on the line.
                 var kind = glyph.IsHanging ? TextDecorations.None : style.Decorations;
-                if (kind == TextDecorations.None || kind != decoration.Kind || !ReferenceEquals(style, decoration.Style) || glyph.Font != decoration.Font || glyph.IsUpright != decoration.IsUpright || glyph.Central != decoration.Central || start != decoration.End)
+                if (kind == TextDecorations.None || kind != decoration.Kind || !ReferenceEquals(style, decoration.Style) || glyph.Font != decoration.Font || glyph.IsUpright != decoration.IsUpright || glyph.Central != decoration.Central)
                 {
                     AddDecorations(decorations, brushes, decoration, baseline);
                     decoration = new DecorationSegment { Kind = kind, Style = style, Font = glyph.Font, IsUpright = glyph.IsUpright, Central = glyph.Central, Start = start, End = start };
@@ -3028,14 +3209,14 @@ internal sealed partial class TextLayoutEngine
             Fonts = [.. _fonts],
             HintedOutlines = _hinter?.Build(),
             SubpixelRendering = _options.SubpixelRendering,
-            Brushes = [.. brushes],
+            Brushes = brushes.ToArray(),
             Runs = [.. runs],
             Glyphs = glyphs.ToArray(),
             Positions = positions.ToArray(),
             Anchors = anchors.ToArray(),
             Decorations = [.. decorations],
             Backgrounds = [.. backgrounds],
-            Outlines = [.. outlines],
+            Outlines = outlines.ToArray()!,
             Placeholders = placeholders,
             Scale = _scale,
             Lines = textLines,
@@ -3067,8 +3248,7 @@ internal sealed partial class TextLayoutEngine
     /// <summary>Classifies the cluster that starts at a character for justification between characters.</summary>
     private JustificationClass ClassifyForJustification(int cluster)
     {
-        // An ellipsis on an empty line at the end of the text has the cluster of a character that is not there.
-        if (cluster >= _text.Length || Rune.DecodeFromUtf16(_text.AsSpan(cluster), out var rune, out _) != System.Buffers.OperationStatus.Done)
+        if (Rune.DecodeFromUtf16(_text.AsSpan(cluster), out var rune, out _) != System.Buffers.OperationStatus.Done)
             return JustificationClass.Other;
 
         var codePoint = rune.Value;
@@ -3181,8 +3361,8 @@ internal sealed partial class TextLayoutEngine
     /// </summary>
     /// <remarks>
     /// A cluster has the characters from its first one to the first one of the next cluster of the line, in the order
-    /// of the text, or to the end of the line. What a line adds to its text (a hyphen, an ellipsis) has no character,
-    /// and is not a place of the text.
+    /// of the text, or to the end of the text the line shows: the text a trimmed line leaves out has no place on it. What a
+    /// line adds to its text (a hyphen, an ellipsis) has no character, and is not a place of the text.
     /// </remarks>
     private void AddHitBoxes(Line line, ReadOnlySpan<PlacedGlyph> placed, double x, LayoutArrayBuilder<TextHitBox> hitBoxes, List<int> boundaries, List<int> clusters)
     {
@@ -3190,7 +3370,10 @@ internal sealed partial class TextLayoutEngine
         clusters.Clear();
         foreach (ref readonly var glyph in placed)
         {
-            clusters.Add(glyph.Cluster);
+            if (glyph.Cluster != PlacedGlyph.AddedCluster)
+            {
+                clusters.Add(glyph.Cluster);
+            }
         }
 
         clusters.Sort();
@@ -3207,8 +3390,10 @@ internal sealed partial class TextLayoutEngine
             }
 
             first = last;
+            if (glyph.Cluster == PlacedGlyph.AddedCluster)
+                continue;
 
-            // The first cluster that starts after this one, or the end of the line
+            // The first cluster that starts after this one, or the end of the text of the line
             var index = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(clusters).BinarySearch(glyph.Cluster + 1);
             index = index < 0 ? ~index : index;
             while (index > 0 && index < clusters.Count && clusters[index - 1] > glyph.Cluster)
@@ -3216,7 +3401,7 @@ internal sealed partial class TextLayoutEngine
                 index--;
             }
 
-            var end = Math.Min(index < clusters.Count ? clusters[index] : line.To, line.To);
+            var end = Math.Min(index < clusters.Count ? clusters[index] : line.TextEnd, line.TextEnd);
             if (end <= glyph.Cluster)
                 continue;
 
@@ -3242,14 +3427,14 @@ internal sealed partial class TextLayoutEngine
     }
 
     /// <summary>Adds the rectangles of the decorations of a part of a line.</summary>
-    private void AddDecorations(List<DecorationRectangle> decorations, List<Brush?> brushes, in DecorationSegment segment, double baseline)
+    private void AddDecorations(List<DecorationRectangle> decorations, ReferenceIndex<Brush> brushes, in DecorationSegment segment, double baseline)
     {
         if (segment.Kind == TextDecorations.None || segment.Style is null || !(segment.End > segment.Start))
             return;
 
         // The font gives the top of each line from the baseline and its thickness; the line over the text is at the ascent.
         var metrics = _fonts[segment.Font].GetMetrics(GetSize(segment.Style));
-        var brush = GetBrushIndex(brushes, segment.Style.DecorationBrush ?? segment.Style.Brush);
+        var brush = brushes.GetIndex(segment.Style.DecorationBrush ?? segment.Style.Brush);
         var width = segment.End - segment.Start;
         if (_hasCentralBaseline)
         {
@@ -3282,7 +3467,7 @@ internal sealed partial class TextLayoutEngine
     }
 
     /// <summary>Adds the rectangle of the background of a part of a line: as tall as the primary font of its style, from its ascent to its descent.</summary>
-    private void AddBackground(List<DecorationRectangle> backgrounds, List<Brush?> brushes, in DecorationSegment segment, double baseline)
+    private void AddBackground(List<DecorationRectangle> backgrounds, ReferenceIndex<Brush> brushes, in DecorationSegment segment, double baseline)
     {
         if (segment.Style?.BackgroundBrush is not { } paint || !(segment.End > segment.Start))
             return;
@@ -3290,44 +3475,104 @@ internal sealed partial class TextLayoutEngine
         // Around the central baseline of a vertical line, which the middle of the font is on
         var metrics = segment.Style.Fonts.Primary.GetMetrics(GetSize(segment.Style));
         var top = _hasCentralBaseline ? baseline - ((metrics.Ascent + metrics.Descent) / 2) : baseline - metrics.Ascent;
-        backgrounds.Add(new DecorationRectangle(segment.Start, top, segment.End - segment.Start, metrics.Ascent + metrics.Descent, GetBrushIndex(brushes, paint)));
+        backgrounds.Add(new DecorationRectangle(segment.Start, top, segment.End - segment.Start, metrics.Ascent + metrics.Descent, brushes.GetIndex(paint)));
     }
 
-    /// <summary>Gets the rank of a placeholder among the placeholders of the text, from the index of its span.</summary>
-    private int GetPlaceholderIndex(int span)
+    /// <summary>The distinct objects of a layout (its brushes, its pens), in the order they were first used.</summary>
+    /// <remarks>
+    /// The object of a glyph is most of the time the one of the glyph before it. A text can have an object per word, so the
+    /// others are found with a dictionary once there are more than a few.
+    /// </remarks>
+    private sealed class ReferenceIndex<T>
+        where T : class
     {
-        var index = 0;
-        for (var i = 0; i < span; i++)
+        private const int MaxSearchedCount = 16;
+
+        private readonly List<T?> _items = [];
+        private Dictionary<T, int>? _indexes;
+        private int _nullIndex = -1;
+        private int _last = -1;
+
+        public T?[] ToArray() => [.. _items];
+
+        public int GetIndex(T? item)
         {
-            index += _spans[i].IsPlaceholder ? 1 : 0;
+            if (_last >= 0 && ReferenceEquals(_items[_last], item))
+                return _last;
+
+            var index = Find(item);
+            if (index < 0)
+            {
+                index = _items.Count;
+                _items.Add(item);
+                if (item is null)
+                {
+                    _nullIndex = index;
+                }
+                else
+                {
+                    _indexes?.Add(item, index);
+                }
+            }
+
+            _last = index;
+            return index;
         }
 
-        return index;
-    }
-
-    private static int GetOutlineIndex(List<Pen> outlines, Pen outline)
-    {
-        for (var i = 0; i < outlines.Count; i++)
+        private int Find(T? item)
         {
-            if (ReferenceEquals(outlines[i], outline))
-                return i;
-        }
+            if (item is null)
+                return _nullIndex;
 
-        outlines.Add(outline);
-        return outlines.Count - 1;
+            if (_items.Count <= MaxSearchedCount)
+            {
+                for (var i = 0; i < _items.Count; i++)
+                {
+                    if (ReferenceEquals(_items[i], item))
+                        return i;
+                }
+
+                return -1;
+            }
+
+            if (_indexes is null)
+            {
+                _indexes = new Dictionary<T, int>(ReferenceEqualityComparer.Instance);
+                for (var i = 0; i < _items.Count; i++)
+                {
+                    if (_items[i] is { } known)
+                    {
+                        _indexes.Add(known, i);
+                    }
+                }
+            }
+
+            return _indexes.TryGetValue(item, out var index) ? index : -1;
+        }
     }
 
-    private static int GetBrushIndex(List<Brush?> brushes, Brush? brush)
+    /// <summary>What a line adds after its last character: a hyphen or an ellipsis.</summary>
+    private sealed class AddedText
     {
-        for (var i = 0; i < brushes.Count; i++)
-        {
-            if (ReferenceEquals(brushes[i], brush))
-                return i;
-        }
+        // The item the text was made for: another one with the same values has the same text
+        public required TextStyle Style { get; init; }
+        public required Font Font { get; init; }
+        public required byte Level { get; init; }
+        public required byte ParagraphLevel { get; init; }
+        public required bool IsUpright { get; init; }
+        public required bool CanBeJoined { get; init; }
 
-        brushes.Add(brush);
-        return brushes.Count - 1;
+        /// <summary>Gets the parts of the text that have one font, one level and one orientation; one when it is shaped with the item.</summary>
+        public required List<AddedRun> Runs { get; init; }
+
+        /// <summary>Gets a value indicating whether the text is shaped with the characters of the item, as if it followed them.</summary>
+        public required bool IsJoined { get; init; }
+
+        /// <summary>Gets the sum of the advances of the characters of the text.</summary>
+        public required double Width { get; init; }
     }
+
+    private readonly record struct AddedRun(string Text, Font Font, byte Level, bool IsUpright);
 
     private enum EmojiPresentation
     {
@@ -3547,6 +3792,9 @@ internal sealed partial class TextLayoutEngine
 
         public List<Item> Items { get; } = [];
 
+        /// <summary>Gets the items without character of the line being built, which hold what it adds after its text: they are not items of the paragraph, and their glyphs are among its own.</summary>
+        public List<Item> AddedItems { get; } = [];
+
         /// <summary>
         /// Gets the glyphs of the items, in the order they were shaped. The list starts with room for about one glyph
         /// per character, up to the text a few lines need: only the start of the text after a line is shaped.
@@ -3568,9 +3816,15 @@ internal sealed partial class TextLayoutEngine
         public required Paragraph Paragraph;
         public int From;
         public int To;
+
+        /// <summary>The end of the text the line shows: before <see cref="To"/> when the line is trimmed.</summary>
+        public int TextEnd;
         public double Indent;
         public double Y;
         public double Width;
+
+        /// <summary>The width without the spaces that end the text.</summary>
+        public double ContentWidth;
         public double Height;
         public double Baseline;
         public double Ascent;

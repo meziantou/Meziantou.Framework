@@ -13,6 +13,12 @@
 
   <ItemGroup>
     <Compile Include="../Meziantou.Framework.HumanReadableSerializer/Utils/StringUtils.cs" Link="Utils/StringUtils.cs" />
+    <Compile Include="../Meziantou.Framework.TemporaryDirectory/RootDirectoryCheck.cs" Link="Utils/RootDirectoryCheck.cs" />
+    <Compile Include="../Meziantou.Framework.TemporaryDirectory/RootDirectoryKind.cs" Link="Utils/RootDirectoryKind.cs" />
+    <Compile Include="../Meziantou.Framework.TemporaryDirectory/RootDirectoryOwner.cs" Link="Utils/RootDirectoryOwner.cs" />
+    <Compile Include="../Meziantou.Framework.TemporaryDirectory/RootDirectoryStatus.cs" Link="Utils/RootDirectoryStatus.cs" />
+    <Compile Include="../Meziantou.Framework.TemporaryDirectory/TemporaryPaths.cs" Link="Utils/TemporaryPaths.cs" />
+    <Compile Include="../Meziantou.Framework.TemporaryDirectory/UnixUserDatabase.cs" Link="Utils/UnixUserDatabase.cs" />
     <Compile Include="../Meziantou.Framework/ExecutableFinder.cs" Link="Utils/ExecutableFinder.cs" />
     <Compile Include="../Meziantou.Framework.CommandLine/CommandLineBuilder.cs" Link="Utils/CommandLineBuilder.cs" />
     <Compile Include="../Meziantou.Framework.SnapshotTesting/common/BuildServerDetector.cs" Link="Utils/BuildServerDetector.cs" />
@@ -23,7 +29,7 @@
     <Compile Include="../Meziantou.Framework.SnapshotTesting/common/MergeTool.cs" Link="MergeTool.cs" />
     <Compile Include="../Meziantou.Framework.SnapshotTesting/common/MergeToolResult.cs" Link="MergeToolResult.cs" />
     <Compile Include="../Meziantou.Framework.SnapshotTesting/common/MergeTools/*.cs" LinkBase="MergeTools" />
-    <Compile Include="../Meziantou.Framework.SnapshotTesting/common/ScrubberUtilities.cs" Link="Scrubbers/ScrubberUtilities.cs" />
+    <Compile Include="../Meziantou.Framework.SnapshotTesting/common/Scrubbers/*.cs" LinkBase="Scrubbers" />
     <Compile Include="../Meziantou.Framework.SnapshotTesting/common/Utils/FileInfoExtensions.cs" Link="Utils/FileInfoExtensions.cs" />
     <Compile Include="../Meziantou.Framework.SnapshotTesting/common/Utils/ProcessEntry.cs" Link="Utils/ProcessEntry.cs" />
     <Compile Include="../Meziantou.Framework.SnapshotTesting/common/Utils/ProcessExtensions.cs" Link="Utils/ProcessExtensions.cs" />
@@ -40,6 +46,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Meziantou.Framework.InlineSnapshotTesting.Fuzz" />
     <InternalsVisibleTo Include="Meziantou.Framework.InlineSnapshotTesting.Tests" />
     <InternalsVisibleTo Include="Meziantou.Framework.InlineSnapshotTesting.TaskDialog.Tests" />
   </ItemGroup>

@@ -13,6 +13,7 @@ internal static class GitGraphDiagramRenderer
     private const double CommitStep = 40;
     private const double DefaultPosition = 30;
     private const double LabelFontSize = 10;
+    private const double BranchLabelGap = 4;
     private const double PaddingX = 4;
     private const double PaddingY = 2;
 
@@ -57,7 +58,19 @@ internal static class GitGraphDiagramRenderer
             {
                 var name = history.Branches[i];
                 _branchPositions[name] = (position, i);
-                position += 50 + (diagram.RotateCommitLabels ? 40 : 0) + (IsVertical ? Measure(name, BranchFont).Width / 2 : 0);
+                var step = 50.0 + (diagram.RotateCommitLabels ? 40 : 0);
+                if (IsVertical)
+                {
+                    // The names are centered on their branches, in boxes 18 pixels wider
+                    var width = Measure(name, BranchFont).Width;
+                    step += width / 2;
+                    if (i + 1 < history.Branches.Count)
+                    {
+                        step = Math.Max(step, ((width + Measure(history.Branches[i + 1], BranchFont).Width) / 2) + 18 + BranchLabelGap);
+                    }
+                }
+
+                position += step;
             }
 
             position = IsVertical ? DefaultPosition : 0;

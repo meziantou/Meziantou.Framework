@@ -28,62 +28,90 @@ internal static class Pdf417Encoder
     /// <summary>Returns the module matrix of data codewords, padded and followed by their error correction.</summary>
     /// <param name="codewords">The symbol length descriptor, whose value is set, followed by the data codewords.</param>
     /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
-    internal static bool[,] EncodeCodewords(List<int> codewords, Pdf417Options? options)
-    {
-        var level = GetErrorCorrectionLevel(codewords.Count, options?.SecurityLevel);
-        var errorCorrectionCount = Pdf417ErrorCorrection.GetCodewordCount(level);
-        var (rows, columns) = GetDimensions(codewords.Count + errorCorrectionCount, options?.Columns);
+    internal static bool[,] EncodeCodewords(List<int> codewords, Pdf417Options? options) => EncodeCodewords(codewords, [], GetLayout(codewords.Count, options));
 
-        var dataCount = (rows * columns) - errorCorrectionCount;
-        while (codewords.Count < dataCount)
+    /// <summary>Returns the module matrix of data codewords and of a control block, separated by the padding.</summary>
+    /// <param name="codewords">The symbol length descriptor, whose value is set, followed by the data codewords.</param>
+    /// <param name="controlBlock">The codewords of the Macro PDF417 control block, which end the data, or an empty span.</param>
+    /// <param name="layout">The size of the symbol, large enough for the codewords.</param>
+    internal static bool[,] EncodeCodewords(List<int> codewords, ReadOnlySpan<int> controlBlock, Pdf417Layout layout)
+    {
+        var (rows, columns, level, rowHeight) = layout;
+        var dataCount = (rows * columns) - Pdf417ErrorCorrection.GetCodewordCount(level);
+        while (codewords.Count < dataCount - controlBlock.Length)
         {
             codewords.Add(PadCodeword);
         }
 
+        codewords.AddRange(controlBlock);
         codewords[0] = dataCount;
         var all = new int[rows * columns];
         codewords.CopyTo(all);
         Pdf417ErrorCorrection.Encode(all.AsSpan(0, dataCount), level, all.AsSpan(dataCount));
 
-        return BuildMatrix(all, rows, columns, level, options?.RowHeight ?? 3);
+        return BuildMatrix(all, rows, columns, level, rowHeight);
     }
 
-    private static int GetErrorCorrectionLevel(int dataCount, int? securityLevel)
+    /// <summary>Gets the size of the symbol that holds a number of data codewords, the symbol length descriptor included.</summary>
+    /// <exception cref="InvalidOperationException">The codewords do not fit in a symbol that follows the options.</exception>
+    internal static Pdf417Layout GetLayout(int dataCount, Pdf417Options? options)
     {
-        if (securityLevel is { } level)
+        // The recommended level, lowered (down to 2) when the data does not fit otherwise
+        var maxRows = options?.MaximumRows ?? MaxRows;
+        for (var level = options?.SecurityLevel ?? GetRecommendedLevel(dataCount); level >= (options?.SecurityLevel ?? 2); level--)
         {
-            if (dataCount + Pdf417ErrorCorrection.GetCodewordCount(level) > MaxCodewords)
-                throw new InvalidOperationException($"The data does not fit in a PDF417 symbol with the error correction level {level}.");
-
-            return level;
+            if (TryGetDimensions(dataCount + Pdf417ErrorCorrection.GetCodewordCount(level), options?.Columns, maxRows, out var rows, out var columns))
+                return new Pdf417Layout(rows, columns, level, options?.RowHeight ?? 3);
         }
 
-        // The minimum levels that ISO/IEC 15438 recommends (Annex E), lowered (down to 2) when the data does not fit otherwise
-        var recommended = dataCount switch
+        var size = options?.Columns is { } requestedColumns ? $"{requestedColumns} columns and at most {maxRows} rows" : $"at most {maxRows} rows";
+        var errorCorrection = options?.SecurityLevel is { } securityLevel ? $" with the error correction level {securityLevel}" : "";
+        throw new InvalidOperationException($"The data does not fit in a PDF417 symbol of {size}{errorCorrection}.");
+    }
+
+    /// <summary>
+    /// Gets the largest number of data codewords, the symbol length descriptor included, that <see cref="GetLayout"/> accepts
+    /// with the recommended error correction level or the one of the options, or a number less than 1 when there is none.
+    /// </summary>
+    internal static int GetMaximumDataCount(Pdf417Options? options)
+    {
+        var maxRows = options?.MaximumRows ?? MaxRows;
+        var capacity = 0;
+        for (var columns = options?.Columns ?? 1; columns <= (options?.Columns ?? MaxColumns); columns++)
+        {
+            capacity = Math.Max(capacity, columns * Math.Min(maxRows, MaxCodewords / columns));
+        }
+
+        if (options?.SecurityLevel is { } level)
+            return capacity - Pdf417ErrorCorrection.GetCodewordCount(level);
+
+        var count = capacity;
+        while (count > 0 && count + Pdf417ErrorCorrection.GetCodewordCount(GetRecommendedLevel(count)) > capacity)
+        {
+            count--;
+        }
+
+        return count;
+    }
+
+    // The minimum levels that ISO/IEC 15438 recommends (Annex E)
+    private static int GetRecommendedLevel(int dataCount)
+    {
+        return dataCount switch
         {
             <= 40 => 2,
             <= 160 => 3,
             <= 320 => 4,
             _ => 5,
         };
-
-        for (var candidate = recommended; candidate >= 2; candidate--)
-        {
-            if (dataCount + Pdf417ErrorCorrection.GetCodewordCount(candidate) <= MaxCodewords)
-                return candidate;
-        }
-
-        throw new InvalidOperationException("The data does not fit in a PDF417 symbol.");
     }
 
-    private static (int Rows, int Columns) GetDimensions(int count, int? requestedColumns)
+    private static bool TryGetDimensions(int count, int? requestedColumns, int maxRows, out int rows, out int columns)
     {
-        if (requestedColumns is { } columns)
+        if (requestedColumns is { } value)
         {
-            if (!TryGetRows(count, columns, out var rows))
-                throw new InvalidOperationException($"The data does not fit in a PDF417 symbol of {columns} columns.");
-
-            return (rows, columns);
+            columns = value;
+            return TryGetRows(count, columns, maxRows, out rows);
         }
 
         // The number of columns that zint chooses (about 3 rows of codewords per column), or the closest one that fits
@@ -92,18 +120,22 @@ internal static class Pdf417Encoder
         {
             foreach (var candidate in (ReadOnlySpan<int>)[preferred + distance, preferred - distance])
             {
-                if (candidate is >= 1 and <= MaxColumns && TryGetRows(count, candidate, out var rows))
-                    return (rows, candidate);
+                if (candidate is >= 1 and <= MaxColumns && TryGetRows(count, candidate, maxRows, out rows))
+                {
+                    columns = candidate;
+                    return true;
+                }
             }
         }
 
-        throw new InvalidOperationException("The data does not fit in a PDF417 symbol.");
+        (rows, columns) = (0, 0);
+        return false;
     }
 
-    private static bool TryGetRows(int count, int columns, out int rows)
+    private static bool TryGetRows(int count, int columns, int maxRows, out int rows)
     {
         rows = Math.Max(MinRows, (count + columns - 1) / columns);
-        return rows <= MaxRows && rows * columns <= MaxCodewords;
+        return rows <= maxRows && rows * columns <= MaxCodewords;
     }
 
     private static bool[,] BuildMatrix(int[] codewords, int rows, int columns, int level, int rowHeight)

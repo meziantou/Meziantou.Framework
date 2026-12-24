@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
@@ -9,12 +11,18 @@ namespace Meziantou.Framework.Imaging.Internals;
 internal static class HevcHrdParameters
 {
     /// <summary>Reads the syntax structure <c>hrd_parameters( commonInfPresentFlag, maxNumSubLayersMinus1 )</c>.</summary>
-    public static void Skip(ref HevcBitReader reader, bool commonInfPresentFlag, int maxNumSubLayersMinus1)
+    /// <param name="reader">The reader.</param>
+    /// <param name="previous">
+    /// The common flags of the previous structure when <c>commonInfPresentFlag</c> is 0: the structure does not have the
+    /// parameters that are common to the sub-layers, and the ones of the previous structure apply. Otherwise,
+    /// <see langword="null"/>.
+    /// </param>
+    /// <param name="maxNumSubLayersMinus1">The number of sub-layers minus 1.</param>
+    /// <returns>The flags of the common parameters that apply to the structure.</returns>
+    public static CommonFlags Skip(ref HevcBitReader reader, CommonFlags? previous, int maxNumSubLayersMinus1)
     {
-        var nalHrdParametersPresentFlag = false;
-        var vclHrdParametersPresentFlag = false;
-        var subPicHrdParamsPresentFlag = false;
-        if (commonInfPresentFlag)
+        var (nalHrdParametersPresentFlag, vclHrdParametersPresentFlag, subPicHrdParamsPresentFlag) = previous.GetValueOrDefault();
+        if (previous is null)
         {
             nalHrdParametersPresentFlag = reader.ReadFlag();
             vclHrdParametersPresentFlag = reader.ReadFlag();
@@ -67,6 +75,8 @@ internal static class HevcHrdParameters
                 SkipSubLayerHrdParameters(ref reader, cpbCntMinus1 + 1, subPicHrdParamsPresentFlag);
             }
         }
+
+        return new CommonFlags(nalHrdParametersPresentFlag, vclHrdParametersPresentFlag, subPicHrdParamsPresentFlag);
     }
 
     // sub_layer_hrd_parameters( subLayerId )
@@ -88,4 +98,11 @@ internal static class HevcHrdParameters
             reader.Skip(1);
         }
     }
+
+    /// <summary>The flags of the parameters that are common to the sub-layers, on which the syntax of each sub-layer depends.</summary>
+    /// <param name="NalHrdParametersPresentFlag"><c>nal_hrd_parameters_present_flag</c>.</param>
+    /// <param name="VclHrdParametersPresentFlag"><c>vcl_hrd_parameters_present_flag</c>.</param>
+    /// <param name="SubPicHrdParamsPresentFlag"><c>sub_pic_hrd_params_present_flag</c>.</param>
+    [StructLayout(LayoutKind.Auto)]
+    internal readonly record struct CommonFlags(bool NalHrdParametersPresentFlag, bool VclHrdParametersPresentFlag, bool SubPicHrdParamsPresentFlag);
 }

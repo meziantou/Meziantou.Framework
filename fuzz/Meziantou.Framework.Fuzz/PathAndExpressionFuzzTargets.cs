@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text;
 using Meziantou.Framework.Fuzzing;
 
 namespace Meziantou.Framework.FrameworkFuzz;
@@ -17,6 +18,8 @@ public static class PathAndExpressionFuzzTargets
     ];
 
     private static readonly string[] FileNameTokens = ["CON", "PRN", "AUX", "NUL", "COM1", "LPT1", "CLOCK$", "CONIN$", "/", "\\", "..", ".", " ", ":", "\0", "_"];
+
+    private static readonly string[] DeletedNames = ["a.", "a ", "a..", "a. .", "...", " a", "NUL", "nul.txt", "CON", "COM1", "a.txt", "~a", "LONGNA~1", "LONGNA~1 ", "é."];
 
     private static readonly string[] Expressions =
     [
@@ -41,6 +44,76 @@ public static class PathAndExpressionFuzzTargets
         FuzzAssert.Equal(folder, Path.GetDirectoryName(Path.GetFullPath(Path.Combine(folder, actual))), "The file is not in the folder");
 
         FuzzAssert.Equal(actual, IOUtilities.ToValidFileName(actual), "A valid name changed");
+    }
+
+    /// <summary>Deleting a path deletes the entry that has this exact name, and not the one whose name Windows would use instead.</summary>
+    [FuzzTarget("framework-delete", MaxLength = 64)]
+    [FuzzSeedSource(nameof(GetDeletedNameSeeds))]
+    [FuzzDictionary(nameof(FileNameTokens))]
+    internal static void Delete(byte options, string name)
+    {
+        // The name of an entry of the folder: a separator or ".." could delete something else, and the file systems reject the other names
+        if (name is "" or "." or ".." || name.AsSpan().IndexOfAny(InvalidFileNameChars) >= 0 || name.AsSpan().IndexOfAny('/', '\\') >= 0 || !IsWellFormed(name))
+            return;
+
+        var inFolder = (options & 1) != 0;
+        var deleteParent = (options & 2) != 0;
+
+        // The name without the characters that Windows removes
+        var otherName = name.TrimEnd(' ', '.');
+        var root = Directory.CreateTempSubdirectory();
+        var exactRoot = OperatingSystem.IsWindows() ? @"\\?\" + root.FullName : root.FullName;
+        try
+        {
+            var exactPath = Path.Join(exactRoot, name);
+            var otherPath = otherName.Length is 0 || otherName == name ? null : Path.Join(exactRoot, otherName);
+
+            // Created first: the short name that NTFS gives to the entry can be this name ("LONGNA~1 " and "LONGNA~1")
+            if (otherPath is not null)
+            {
+                Directory.CreateDirectory(otherPath);
+                File.WriteAllText(Path.Join(otherPath, "file"), "");
+            }
+
+            if (inFolder)
+            {
+                Directory.CreateDirectory(exactPath);
+                File.WriteAllText(Path.Join(exactPath, "file"), "");
+            }
+            else
+            {
+                File.WriteAllText(exactPath, "");
+            }
+
+            if (deleteParent)
+            {
+                IOUtilities.Delete(root);
+                FuzzAssert.False(Directory.Exists(exactRoot), $"The folder that contains {FuzzAssert.Format(name)} is not deleted");
+                return;
+            }
+
+            IOUtilities.Delete(Path.Join(root.FullName, name));
+            FuzzAssert.False(Path.Exists(exactPath), $"{FuzzAssert.Format(name)} is not deleted");
+            FuzzAssert.True(otherPath is null || File.Exists(Path.Join(otherPath, "file")), $"Deleting {FuzzAssert.Format(name)} deletes {FuzzAssert.Format(otherName)}");
+        }
+        finally
+        {
+            if (Directory.Exists(exactRoot))
+            {
+                Directory.Delete(exactRoot, recursive: true);
+            }
+        }
+
+        static bool IsWellFormed(string text)
+        {
+            foreach (var rune in text.EnumerateRunes())
+            {
+                if (rune == Rune.ReplacementChar)
+                    return false;
+            }
+
+            return true;
+        }
     }
 
     [FuzzTarget("framework-data-binder", MaxLength = 512)]
@@ -86,6 +159,17 @@ public static class PathAndExpressionFuzzTargets
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetFileNameSeeds() => GetSeeds(FileNames);
+    private static IEnumerable<(string Name, byte[] Data)> GetDeletedNameSeeds()
+    {
+        for (byte options = 0; options < 4; options++)
+        {
+            for (var i = 0; i < DeletedNames.Length; i++)
+            {
+                yield return FuzzSeed.FromText(string.Create(CultureInfo.InvariantCulture, $"example-{options}-{i}"), [options], DeletedNames[i]);
+            }
+        }
+    }
+
     private static IEnumerable<(string Name, byte[] Data)> GetExpressionSeeds() => GetSeeds(Expressions);
 
     private static IEnumerable<(string Name, byte[] Data)> GetSeeds(string[] examples)

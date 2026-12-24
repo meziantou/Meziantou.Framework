@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Runtime.CompilerServices;
 
 // FormKC and FormKD are marked unsupported in the browser because string.Normalize does not implement them there; this
 // class implements every form itself, so they are supported on every platform.
@@ -37,6 +38,9 @@ public static class UnicodeNormalization
     private const int NfcMaybe = 0x08;
     private const int NfkcNo = 0x10;
     private const int NfkcMaybe = 0x20;
+
+    // The bytes of the bitmap of the stable blocks of a form
+    private const int StableBlocksLength = 512;
 
     // A run of combining marks shorter than this is reordered by insertion.
     private const int InsertionSortLimit = 24;
@@ -349,7 +353,7 @@ public static class UnicodeNormalization
             return QuickCheckResult.Yes;
         }
 
-        var result = QuickCheck(text, start, unchanged, no, maybe, out var firstRejected);
+        var result = QuickCheck(text, start, GetStableBlocks(form), no, maybe, out var firstRejected);
         prefix = result is QuickCheckResult.Yes ? text.Length : GetStablePrefixLength(text, firstRejected);
         return result;
     }
@@ -368,9 +372,26 @@ public static class UnicodeNormalization
         };
     }
 
+    /// <summary>Gets the bitmap of the blocks of characters that the quick check of a form accepts without a lookup: see <see cref="IsInStableBlock"/>.</summary>
+    internal static ReadOnlySpan<byte> GetStableBlocks(NormalizationForm form)
+    {
+        var index = form switch
+        {
+            NormalizationForm.FormC => 0,
+            NormalizationForm.FormD => 1,
+            NormalizationForm.FormKC => 2,
+            _ => 3,
+        };
+        return UnicodeNormalizationTables.StableBlocks.Slice(index * StableBlocksLength, StableBlocksLength);
+    }
+
+    /// <summary>Determines whether a character is in a block of 16 characters that are all starters that the quick check of the form accepts. A surrogate never is.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static bool IsInStableBlock(ReadOnlySpan<byte> stableBlocks, char c) => (stableBlocks[c >> 7] & (1 << ((c >> 4) & 7))) != 0;
+
     /// <summary>Applies the quick check from an index.</summary>
     /// <param name="firstRejected">The index of the first character whose quick check value is not Yes, or that is not in canonical order.</param>
-    private static QuickCheckResult QuickCheck(ReadOnlySpan<char> text, int index, int unchanged, int no, int maybe, out int firstRejected)
+    private static QuickCheckResult QuickCheck(ReadOnlySpan<char> text, int index, ReadOnlySpan<byte> stableBlocks, int no, int maybe, out int firstRejected)
     {
         var result = QuickCheckResult.Yes;
         var lastClass = 0;
@@ -378,10 +399,10 @@ public static class UnicodeNormalization
         var tuples = UnicodeNormalizationTables.NormalizationTuples;
         while (index < text.Length)
         {
-            if (text[index] < unchanged)
+            if (IsInStableBlock(stableBlocks, text[index]))
             {
                 lastClass = 0;
-                index = SkipUnchanged(text, index, unchanged);
+                index = SkipStable(text, index + 1, stableBlocks);
                 continue;
             }
 
@@ -411,10 +432,10 @@ public static class UnicodeNormalization
         return result;
     }
 
-    /// <summary>Skips the characters that no form changes from an index: they are starters, and are not looked up.</summary>
-    /// <returns>The index of the first character at or after <paramref name="index"/> that is not below <paramref name="unchanged"/>, or the length of the text.</returns>
+    /// <summary>Skips the characters of the stable blocks from an index: they are starters that the form does not change, and are not looked up.</summary>
+    /// <returns>The index of the first character at or after <paramref name="index"/> that is not in a stable block, or the length of the text.</returns>
     /// <remarks>A loop of its own keeps the code of the loop compact, whatever the layout of the code of its caller.</remarks>
-    private static int SkipUnchanged(ReadOnlySpan<char> text, int index, int unchanged)
+    private static int SkipStable(ReadOnlySpan<char> text, int index, ReadOnlySpan<byte> stableBlocks)
     {
         // Four ASCII characters at a time, as most of a text written with the Latin alphabet is ASCII: the runs are
         // words, too short for a vectorized search.
@@ -427,7 +448,7 @@ public static class UnicodeNormalization
             index += 4;
         }
 
-        while ((uint)index < (uint)text.Length && text[index] < unchanged)
+        while ((uint)index < (uint)text.Length && IsInStableBlock(stableBlocks, text[index]))
         {
             index++;
         }
@@ -467,7 +488,8 @@ public static class UnicodeNormalization
     /// </remarks>
     private static char[] Normalize(ReadOnlySpan<char> text, NormalizationForm form, int prefix, out int length)
     {
-        var (no, maybe, unchanged) = GetQuickCheckParameters(form);
+        var (no, maybe, _) = GetQuickCheckParameters(form);
+        var stableBlocks = GetStableBlocks(form);
         var output = ArrayPool<char>.Shared.Rent(Math.Max(16, text.Length + (text.Length / 2)));
         var codePoints = ArrayPool<int>.Shared.Rent(64);
         try
@@ -478,7 +500,7 @@ public static class UnicodeNormalization
             while (index < text.Length)
             {
                 // The text from the index is a segment that contains a character the quick check rejects.
-                var end = FindSegmentEnd(text, index, unchanged, no | maybe);
+                var end = FindSegmentEnd(text, index, stableBlocks, no | maybe);
                 var count = NormalizeSegment(text[index..end], form, ref codePoints);
                 var segmentLength = GetUtf16Length(codePoints.AsSpan(0, count));
                 EnsureCapacity(ref output, length, segmentLength);
@@ -488,7 +510,7 @@ public static class UnicodeNormalization
 
                 // The text the quick check accepts after the segment is normalized: copy it, up to the last starter
                 // before the next character the quick check rejects.
-                var rejected = FindFirstRejected(text, index, unchanged, no | maybe);
+                var rejected = FindFirstRejected(text, index, stableBlocks, no | maybe);
                 var stable = rejected < text.Length ? GetStablePrefixLength(text, rejected, index) : text.Length;
                 EnsureCapacity(ref output, length, stable - index);
                 text[index..stable].CopyTo(output.AsSpan(length));
@@ -523,16 +545,16 @@ public static class UnicodeNormalization
 
     /// <summary>Gets the index of the first character the quick check rejects from an index, or the length of the text.</summary>
     /// <remarks>The index is the start of the text, or a starter the quick check accepts: the canonical order of the marks is checked from there.</remarks>
-    private static int FindFirstRejected(ReadOnlySpan<char> text, int index, int unchanged, int rejectedFlags)
+    private static int FindFirstRejected(ReadOnlySpan<char> text, int index, ReadOnlySpan<byte> stableBlocks, int rejectedFlags)
     {
         var lastClass = 0;
         var tuples = UnicodeNormalizationTables.NormalizationTuples;
         while (index < text.Length)
         {
-            if (text[index] < unchanged)
+            if (IsInStableBlock(stableBlocks, text[index]))
             {
                 lastClass = 0;
-                index = SkipUnchanged(text, index, unchanged);
+                index = SkipStable(text, index + 1, stableBlocks);
                 continue;
             }
 
@@ -549,14 +571,14 @@ public static class UnicodeNormalization
     }
 
     /// <summary>Gets the end of a segment to normalize: the index of the first starter the quick check accepts after its first character, or the length of the text.</summary>
-    private static int FindSegmentEnd(ReadOnlySpan<char> text, int start, int unchanged, int rejectedFlags)
+    private static int FindSegmentEnd(ReadOnlySpan<char> text, int start, ReadOnlySpan<byte> stableBlocks, int rejectedFlags)
     {
         _ = Unicode.DecodeAt(text, start, out var index);
         index += start;
         var tuples = UnicodeNormalizationTables.NormalizationTuples;
         while (index < text.Length)
         {
-            if (text[index] < unchanged)
+            if (IsInStableBlock(stableBlocks, text[index]))
                 return index;
 
             var entry = UnicodeNormalizationTables.GetNormalization(Unicode.DecodeAt(text, index, out var length)) * 2;

@@ -54,7 +54,10 @@ public sealed class TemporaryDirectory : IDisposable, IAsyncDisposable
     /// The directory name includes a timestamp and GUID to ensure uniqueness.
     /// On Unix, the directories are created so that only the current user can access them.
     /// </remarks>
-    /// <exception cref="UnauthorizedAccessException">On Unix, the "MezTD" directory is a symbolic link, belongs to another user, or is accessible to other users and its permissions cannot be restricted.</exception>
+    /// <exception cref="UnauthorizedAccessException">
+    /// On Unix, the "MezTD" directory is a symbolic link, belongs to another user, or is accessible to other users and its permissions cannot be restricted.
+    /// Or a directory above it belongs to another user (except root), or is writable by other users and does not have the sticky bit.
+    /// </exception>
     /// <exception cref="IOException">The "MezTD" path exists and is not a directory.</exception>
     public static TemporaryDirectory Create()
     {
@@ -67,9 +70,13 @@ public sealed class TemporaryDirectory : IDisposable, IAsyncDisposable
     /// <remarks>
     /// The directory name includes a timestamp (yyyyMMdd_HHmmss) and GUID to ensure uniqueness.
     /// On Unix, the directories are created so that only the current user can access them.
+    /// The missing directories above <paramref name="rootDirectory"/> are created too, and only the current user can write to them.
     /// </remarks>
-    /// <exception cref="UnauthorizedAccessException">On Unix, <paramref name="rootDirectory"/> is a symbolic link, belongs to another user, or is accessible to other users and its permissions cannot be restricted.</exception>
-    /// <exception cref="IOException"><paramref name="rootDirectory"/> exists and is not a directory.</exception>
+    /// <exception cref="UnauthorizedAccessException">
+    /// On Unix, <paramref name="rootDirectory"/> is a symbolic link, belongs to another user, or is accessible to other users and its permissions cannot be restricted.
+    /// Or a directory above it belongs to another user (except root), or is writable by other users and does not have the sticky bit.
+    /// </exception>
+    /// <exception cref="IOException"><paramref name="rootDirectory"/>, or a path above it, exists and is not a directory.</exception>
     public static TemporaryDirectory Create(FullPath rootDirectory)
     {
         var folderName = DateTime.UtcNow.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture) + "_" + Guid.NewGuid().ToString("N");
@@ -95,14 +102,7 @@ public sealed class TemporaryDirectory : IDisposable, IAsyncDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        var path = FullPath.Combine(FullPath, relativePath);
-
-        // Path.Combine returns relativePath as-is when it is rooted, and GetFullPath resolves any "..",
-        // so both ways out of the directory are caught here.
-        if (path != FullPath && !path.IsChildOf(FullPath))
-            throw new ArgumentException($"The path '{relativePath}' resolves to '{path}', which is outside the temporary directory '{FullPath}'.", nameof(relativePath));
-
-        return path;
+        return TemporaryPaths.GetPathInDirectory(FullPath, relativePath, allowDirectory: true, nameof(relativePath));
     }
 
     /// <summary>Creates an empty file at the specified relative path.</summary>
@@ -247,7 +247,6 @@ public sealed class TemporaryDirectory : IDisposable, IAsyncDisposable
     /// <summary>Implicitly converts a <see cref="TemporaryDirectory"/> to a string path.</summary>
     /// <param name="temporaryDirectory">The temporary directory to convert.</param>
     /// <exception cref="ArgumentNullException"><paramref name="temporaryDirectory"/> is <see langword="null"/>.</exception>
-    [SuppressMessage("FullPath", "MFFP0011:Return FullPath instead of string", Justification = "There is another implicit operator to convert to FullPath")]
     public static implicit operator string(TemporaryDirectory temporaryDirectory)
     {
         ArgumentNullException.ThrowIfNull(temporaryDirectory);

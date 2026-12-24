@@ -41,7 +41,7 @@ internal sealed partial class IlCompiler
         if (code.Code.Length > MaxInlinedInstructions || code.Handlers.Length > 0)
             return false;
 
-        foreach (var local in code.Locals)
+        foreach (var local in code.Locals.GetTypes())
         {
             if (!local.IsNumeric)
                 return false;

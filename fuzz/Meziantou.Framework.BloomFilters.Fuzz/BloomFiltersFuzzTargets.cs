@@ -6,16 +6,19 @@ namespace Meziantou.Framework.BloomFilters.Fuzz;
 /// <summary>
 /// A snapshot that loads saves back to the same bytes, and any other input is rejected with an
 /// <see cref="InvalidDataException"/>. On blocked filters, <c>AddRange</c> sets the same bits as <c>Add</c>, the union of
-/// two filters has the bits of a filter built from both sets of values, and a snapshot gives back the same filter.
+/// two filters has the bits of a filter built from both sets of values, and a snapshot gives back the same filter. A
+/// counting filter uses the same positions as a Bloom filter of the same size.
 /// </summary>
 public static partial class BloomFiltersFuzzTargets
 {
     private const int MaxValues = 4096;
+    private const int SnapshotHeaderSize = 32;
 
     private static readonly byte[][] Tokens =
     FuzzDictionary.Binary([
         "MZBF",
-        Token(0x01, 0x00), // format version
+        Token(0x01, 0x00), // format version, hash derivation version of the blocked filters
+        Token(0x02, 0x00), // hash derivation version of the other filters
         Token(0x01), Token(0x02), Token(0x03), // filter kinds
         Token(0x04), Token(0x05), Token(0x06), Token(0x07), // hash algorithms
         Token(0x00, 0x02, 0x00, 0x00), // 512 hash functions
@@ -128,6 +131,54 @@ public static partial class BloomFiltersFuzzTargets
             FuzzAssert.True(MayContain(algorithm, restored, value), $"The restored filter does not contain {value}");
         }
     }
+
+    /// <summary>
+    /// <c>algorithm, positions (2 bytes), hashes, values</c>: the values are 64-bit little-endian integers. A Bloom filter
+    /// and a counting filter of the same size derive the same positions from a value: a bit is set when its counter is not
+    /// zero, and both filters give the same answers.
+    /// </summary>
+    [FuzzTarget("bloomfilter-positions")]
+    [FuzzSeedSource(nameof(GetPositionSeeds))]
+    internal static void Positions(byte algorithmByte, byte positionCountByte1, byte positionCountByte2, byte hashCountByte, ReadOnlySpan<byte> data)
+    {
+        var algorithm = algorithmByte % 3;
+        var positionCount = 1 + (positionCountByte1 | (positionCountByte2 << 8));
+        var hashCount = 1 + (hashCountByte % 64);
+        var filter = CreateClassic(algorithm, BloomFilterSize.CreateExact(positionCount, hashCount));
+        var countingFilter = CreateCounting(algorithm, CountingBloomFilterSize.CreateExact(positionCount, hashCount));
+
+        // The second half of the values is not added
+        var valueCount = data.Length / sizeof(ulong);
+        for (var i = 0; i < valueCount / 2; i++)
+        {
+            var value = BinaryPrimitives.ReadUInt64LittleEndian(data[(i * sizeof(ulong))..]);
+            ((IBloomFilter)filter).Add(value);
+            ((ICountingBloomFilter)countingFilter).Add(value);
+        }
+
+        var bits = Save(filter.Save).AsSpan(SnapshotHeaderSize);
+        var counters = Save(countingFilter.Save).AsSpan(SnapshotHeaderSize);
+        for (var position = 0; position < positionCount; position++)
+        {
+            FuzzAssert.True(((bits[position >> 3] >> (position & 7)) & 1) == (counters[position] is 0 ? 0 : 1), $"The filters do not agree on the position {position} of {positionCount}");
+        }
+
+        for (var i = 0; i < valueCount; i++)
+        {
+            var value = BinaryPrimitives.ReadUInt64LittleEndian(data[(i * sizeof(ulong))..]);
+            var mayContain = ((IBloomFilter)filter).MayContain(value);
+            FuzzAssert.True(mayContain || i >= valueCount / 2, $"The filter does not contain {value}");
+            FuzzAssert.True(mayContain == ((ICountingBloomFilter)countingFilter).MayContain(value), $"MayContain({value}) is not the same on both filters");
+            FuzzAssert.True(mayContain == ((ICountingBloomFilter)countingFilter).GetEstimatedCount(value) > 0, $"MayContain({value}) and GetEstimatedCount({value}) do not agree");
+        }
+    }
+
+    private static CountingBloomFilter CreateCounting(int algorithm, CountingBloomFilterSize size) => algorithm switch
+    {
+        0 => CountingBloomFilter.CreateXXHash32(size),
+        1 => CountingBloomFilter.CreateXXHash64(size),
+        _ => CountingBloomFilter.CreateXXHash128(size),
+    };
 
     private static BlockedBloomFilter Create(int algorithm, BlockedBloomFilterSize size) => algorithm switch
     {
@@ -295,6 +346,28 @@ public static partial class BloomFiltersFuzzTargets
                 }
 
                 yield return ($"values-{count}-algorithm-{algorithm}", data);
+            }
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetPositionSeeds()
+    {
+        // The sizes of the unit tests: one position, whole words, a partial word, the size for 100 values at 0.0001
+        foreach (var (positionCount, hashCount) in ((int, int)[])[(1, 5), (64, 3), (1000, 20), (1918, 13), (65536, 64)])
+        {
+            for (var algorithm = 0; algorithm < 3; algorithm++)
+            {
+                const int Count = 200;
+                var data = new byte[4 + (Count * sizeof(ulong))];
+                data[0] = (byte)algorithm;
+                BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(1), (ushort)(positionCount - 1));
+                data[3] = (byte)(hashCount - 1);
+                for (var i = 0; i < Count; i++)
+                {
+                    BinaryPrimitives.WriteUInt64LittleEndian(data.AsSpan(4 + (i * sizeof(ulong))), (ulong)i);
+                }
+
+                yield return ($"positions-{positionCount}-{hashCount}-algorithm-{algorithm}", data);
             }
         }
     }

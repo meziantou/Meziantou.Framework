@@ -337,27 +337,26 @@ internal static class JpegXlTreeLearner
 
         public int[] Predictors { get; }
 
-        public int Count { get; private set; }
+        /// <summary>Gets or sets the number of samples of the set, once they are written.</summary>
+        public int Count { get; set; }
 
         /// <summary>Gets or sets the number of samples of the channel per sample of the set.</summary>
         public double Scale { get; set; } = 1;
 
-        /// <summary>Adds a sample: the value of each property (clamped to 16 bits), then the token of the residual of each predictor.</summary>
-        public void Add(ReadOnlySpan<int> properties, ReadOnlySpan<byte> tokens)
+        /// <summary>Writes a sample: the value of each property (clamped to 16 bits), then the token of the residual of each predictor.</summary>
+        public void Set(int position, ReadOnlySpan<int> properties, ReadOnlySpan<byte> tokens)
         {
             var propertySpan = _properties!.Span;
             for (var i = 0; i < PropertyIds.Length; i++)
             {
-                propertySpan[(i * _capacity) + Count] = (short)Math.Clamp(properties[i], short.MinValue, short.MaxValue);
+                propertySpan[(i * _capacity) + position] = (short)Math.Clamp(properties[i], short.MinValue, short.MaxValue);
             }
 
             var tokenSpan = _tokens!.Span;
             for (var i = 0; i < Predictors.Length; i++)
             {
-                tokenSpan[(i * _capacity) + Count] = tokens[i];
+                tokenSpan[(i * _capacity) + position] = tokens[i];
             }
-
-            Count++;
         }
 
         public void Dispose()

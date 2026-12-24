@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text;
 
 namespace Meziantou.Framework.WasmEngine.SourceGeneration;
 
@@ -83,17 +84,22 @@ internal sealed class WasmFunctionSignature(IReadOnlyList<WasmTypeInfo> paramete
 
     public IReadOnlyList<WasmTypeInfo> Results { get; } = results;
 
-    public override string ToString() => "(func (param" + Format(Parameters) + ") (result" + Format(Results) + "))";
-
-    private static string Format(IReadOnlyList<WasmTypeInfo> types)
+    public override string ToString()
     {
-        var result = "";
+        var builder = new StringBuilder("(func (param");
+        Append(builder, Parameters);
+        builder.Append(") (result");
+        Append(builder, Results);
+        builder.Append("))");
+        return builder.ToString();
+    }
+
+    private static void Append(StringBuilder builder, IReadOnlyList<WasmTypeInfo> types)
+    {
         foreach (var type in types)
         {
-            result += " " + type.ToString();
+            builder.Append(' ').Append(type.ToString());
         }
-
-        return result;
     }
 }
 
@@ -121,4 +127,7 @@ internal sealed class WasmDescriptionException(string message, int position) : F
     public int Position { get; } = position;
 
     public string Reason { get; } = message;
+
+    /// <summary>The index of the export that has the error, when the error is the one of an export.</summary>
+    public int? ExportIndex { get; init; }
 }

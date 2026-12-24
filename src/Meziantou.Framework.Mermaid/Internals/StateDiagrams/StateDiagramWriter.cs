@@ -44,6 +44,7 @@ internal static class StateDiagramWriter
             }
         }
 
+        var used = ValidateSpecialStates(diagram, regionOf);
         var transitionsOf = new Dictionary<StateDiagramRegion, List<StateTransition>>(ReferenceEqualityComparer.Instance);
         var rootTransitions = new List<StateTransition>();
         foreach (var transition in diagram.Transitions)
@@ -68,15 +69,24 @@ internal static class StateDiagramWriter
             }
         }
 
-        var written = new HashSet<StateDiagramState>(ReferenceEqualityComparer.Instance);
+        var context = new WriterContext(transitionsOf, used);
         foreach (var state in diagram.States)
         {
-            WriteState(builder, state, 1, written, transitionsOf);
+            WriteState(builder, state, 1, context);
+        }
+
+        // A state of no region that a transition or a note names is declared too
+        foreach (var state in diagram.Transitions.SelectMany(transition => new[] { transition.From, transition.To }).Concat(diagram.Notes.Select(note => note.State)).Distinct())
+        {
+            if (!regionOf.ContainsKey(state) && !context.Written.Contains(state))
+            {
+                WriteState(builder, state, 1, context);
+            }
         }
 
         foreach (var transition in rootTransitions)
         {
-            WriteTransition(builder, transition, 1);
+            WriteTransition(builder, transition, 1, context);
         }
 
         foreach (var note in diagram.Notes)
@@ -108,8 +118,11 @@ internal static class StateDiagramWriter
             builder.Append("    classDef ").Append(name).Append(' ').Append(MermaidStyle.Format(style)).Append('\n');
         }
 
-        foreach (var state in written)
+        foreach (var state in context.Written)
         {
+            if (IsSpecial(state))
+                continue;
+
             foreach (var className in state.CssClasses)
             {
                 ValidateClassName(className);
@@ -123,19 +136,65 @@ internal static class StateDiagramWriter
         }
     }
 
-    private static void WriteState(StringBuilder builder, StateDiagramState state, int indent, HashSet<StateDiagramState> written, Dictionary<StateDiagramRegion, List<StateTransition>> transitionsOf)
+    /// <summary>
+    /// Checks that the start and end states read back: Mermaid has one start state and one end state in each region, written
+    /// <c>[*]</c>, whose kind comes from the side of the transition.
+    /// </summary>
+    /// <returns>The states of the transitions.</returns>
+    private static HashSet<StateDiagramState> ValidateSpecialStates(StateDiagram diagram, Dictionary<StateDiagramState, StateDiagramRegion?> regionOf)
+    {
+        var used = new HashSet<StateDiagramState>(ReferenceEqualityComparer.Instance);
+        foreach (var transition in diagram.Transitions)
+        {
+            if (transition.To.Kind is StateKind.Start)
+                throw new ArgumentException($"A transition ends at the start state '{transition.To.Id}': it cannot be written as Mermaid.", nameof(diagram));
+
+            if (transition.From.Kind is StateKind.End)
+                throw new ArgumentException($"A transition starts at the end state '{transition.From.Id}': it cannot be written as Mermaid.", nameof(diagram));
+
+            used.Add(transition.From);
+            used.Add(transition.To);
+        }
+
+        var root = new StateDiagramRegion();
+        var states = new Dictionary<(StateDiagramRegion Region, StateKind Kind), StateDiagramState>();
+        foreach (var state in regionOf.Keys.Concat(used).Where(IsSpecial))
+        {
+            var region = regionOf.GetValueOrDefault(state) ?? root;
+            if (!states.TryAdd((region, state.Kind), state) && states[(region, state.Kind)] != state)
+                throw new ArgumentException($"The state '{state.Id}' cannot be written as Mermaid: a region has one start state and one end state.", nameof(diagram));
+
+            if (state.IsComposite || !MermaidStyle.IsEmpty(state.Style))
+                throw new ArgumentException($"The start or end state '{state.Id}' cannot be written as Mermaid: it has regions or a style.", nameof(diagram));
+
+            if (state.Kind is StateKind.End && (!used.Contains(state) || state.Label is { IsEmpty: false }))
+                throw new ArgumentException($"The end state '{state.Id}' cannot be written as Mermaid: it has a label, or no transition ends at it.", nameof(diagram));
+        }
+
+        return used;
+    }
+
+    private static void WriteState(StringBuilder builder, StateDiagramState state, int indent, WriterContext context)
     {
         if (IsSpecial(state))
-            return;
+        {
+            // A start state is a statement when no transition uses it
+            if (!context.Used.Contains(state))
+            {
+                builder.AppendIndent(indent).Append(FormatReference(state, context)).Append('\n');
+            }
 
-        if (!written.Add(state))
+            WriteLabel(builder, state, "[*]", indent);
+            return;
+        }
+
+        if (!context.Written.Add(state) || !context.Ids.Add(state.Id))
             throw new ArgumentException($"The state '{state.Id}' is in the diagram twice.", nameof(state));
 
         if (indent > 64)
             throw new ArgumentException("The composite states are nested too deeply.", nameof(state));
 
         var id = FormatId(state);
-        var labelLines = state.Label is null ? [] : MermaidText.EncodePlain(state.Label.Text).Split("<br>").Select(line => line.Trim()).Where(line => line.Length > 0).ToList();
         builder.AppendIndent(indent).Append("state ").Append(id);
         builder.Append(state.Kind switch
         {
@@ -163,14 +222,14 @@ internal static class StateDiagramWriter
                 var region = state.Regions[i];
                 foreach (var child in region.States)
                 {
-                    WriteState(builder, child, indent + 1, written, transitionsOf);
+                    WriteState(builder, child, indent + 1, context);
                 }
 
-                if (transitionsOf.TryGetValue(region, out var transitions))
+                if (context.TransitionsOf.TryGetValue(region, out var transitions))
                 {
                     foreach (var transition in transitions)
                     {
-                        WriteTransition(builder, transition, indent + 1);
+                        WriteTransition(builder, transition, indent + 1, context);
                     }
                 }
             }
@@ -182,15 +241,30 @@ internal static class StateDiagramWriter
             builder.Append('\n');
         }
 
-        foreach (var line in labelLines)
+        WriteLabel(builder, state, id, indent);
+    }
+
+    private static void WriteLabel(StringBuilder builder, StateDiagramState state, string id, int indent)
+    {
+        if (state.Label is not { IsEmpty: false } label)
+            return;
+
+        // A description without text is ignored: a label with blank lines is one description
+        var lines = MermaidText.EncodePlain(label.Text).Split("<br>").Select(line => line.Trim()).ToList();
+        if (lines.Contains(string.Empty, StringComparer.Ordinal))
+        {
+            lines = [string.Join("<br>", lines)];
+        }
+
+        foreach (var line in lines.Where(line => line.Length > 0))
         {
             builder.AppendIndent(indent).Append(id).Append(" : ").Append(line).Append('\n');
         }
     }
 
-    private static void WriteTransition(StringBuilder builder, StateTransition transition, int indent)
+    private static void WriteTransition(StringBuilder builder, StateTransition transition, int indent, WriterContext context)
     {
-        builder.AppendIndent(indent).Append(FormatReference(transition.From)).Append(" --> ").Append(FormatReference(transition.To));
+        builder.AppendIndent(indent).Append(FormatReference(transition.From, context)).Append(" --> ").Append(FormatReference(transition.To, context));
         if (transition.Label is { IsEmpty: false } label)
         {
             var text = MermaidText.EncodePlain(label.Text).Trim();
@@ -205,35 +279,47 @@ internal static class StateDiagramWriter
 
     private static bool IsSpecial(StateDiagramState state) => state.Kind is StateKind.Start or StateKind.End;
 
-    private static string FormatReference(StateDiagramState state) => IsSpecial(state) ? "[*]" : FormatId(state);
+    private static string FormatReference(StateDiagramState state, WriterContext context)
+    {
+        if (!IsSpecial(state))
+            return FormatId(state);
+
+        // The class statement cannot name a start or end state: the first reference has its classes
+        if (!context.Written.Add(state) || state.CssClasses.Count is 0)
+            return "[*]";
+
+        foreach (var className in state.CssClasses)
+        {
+            if (className.Length is 0 || !className.All(c => char.IsLetterOrDigit(c) || c is '_' or '-'))
+                throw new ArgumentException($"The class name '{className}' cannot be written as Mermaid after a start or end state: use letters, digits, '_' and '-'.", nameof(state));
+        }
+
+        return "[*]:::" + string.Join(":::", state.CssClasses);
+    }
 
     private static string FormatId(StateDiagramState state)
     {
-        var id = state.Id;
-        if (id.Length is 0 || StateDiagramParser.IsKeyword(id))
-            throw new ArgumentException($"The state '{id}' cannot be written as Mermaid.", nameof(state));
+        if (!StateDiagramParser.IsValidId(state.Id) || StateDiagramParser.IsKeyword(state.Id))
+            throw new ArgumentException($"The state '{state.Id}' cannot be written as Mermaid.", nameof(state));
 
-        for (var i = 0; i < id.Length; i++)
-        {
-            var c = id[i];
-            if (char.IsLetterOrDigit(c) || c is '_' or '.' || (c == '-' && i + 1 < id.Length && id[i + 1] is not ('-' or '>')))
-                continue;
-
-            if (char.IsHighSurrogate(c) && i + 1 < id.Length && char.IsLowSurrogate(id[i + 1]))
-            {
-                i++;
-                continue;
-            }
-
-            throw new ArgumentException($"The state '{id}' cannot be written as Mermaid.", nameof(state));
-        }
-
-        return id;
+        return state.Id;
     }
 
     private static void ValidateClassName(string name)
     {
-        if (name.Length is 0 || name.Any(c => char.IsWhiteSpace(c) || c is ',' or ';'))
+        if (name.Length is 0 || MermaidCommon.IsComment(name) || name.Any(c => char.IsWhiteSpace(c) || c is ',' or ';'))
             throw new ArgumentException($"The class name '{name}' cannot be written as Mermaid.", nameof(name));
+    }
+
+    private sealed class WriterContext(Dictionary<StateDiagramRegion, List<StateTransition>> transitionsOf, HashSet<StateDiagramState> used)
+    {
+        /// <summary>Gets the states of the transitions.</summary>
+        public HashSet<StateDiagramState> Used { get; } = used;
+
+        public HashSet<StateDiagramState> Written { get; } = new(ReferenceEqualityComparer.Instance);
+
+        public HashSet<string> Ids { get; } = new(StringComparer.Ordinal);
+
+        public Dictionary<StateDiagramRegion, List<StateTransition>> TransitionsOf { get; } = transitionsOf;
     }
 }

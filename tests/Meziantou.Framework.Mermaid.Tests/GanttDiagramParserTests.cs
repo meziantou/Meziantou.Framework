@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Meziantou.Framework.Mermaid.Tests;
 
 public sealed class GanttDiagramParserTests
@@ -274,5 +276,53 @@ public sealed class GanttDiagramParserTests
         task.Id = null;
         diagram.Excludes.Add("two words");
         Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
+    }
+
+    [Theory]
+    [InlineData("X", "-99999999999999")]
+    [InlineData("x", "-62135596800001")]
+    [InlineData("x", "99999999999999999")]
+    public void TimestampThatIsNotADateIsAnError(string format, string timestamp)
+    {
+        Assert.Throws<MermaidParseException>(() => MermaidDocument.Parse($"gantt\n dateFormat {format}\n Task :a, {timestamp}, 3d\n"));
+    }
+
+    [Fact]
+    public void PercentSignsInTexts()
+    {
+        var diagram = (GanttDiagram)MermaidDocument.Parse("gantt\n%% comment\ntitle Project 100%% ready\nsection S 50%% x\nTask 5%% : 2024-01-01, 1d %% comment").Content;
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Equal(("Project 100%% ready", "S 50%% x"), (diagram.Title, Assert.Single(diagram.Sections).Title.Text));
+            Assert.Equal("Task 5%%", Assert.Single(diagram.Sections[0].Tasks).Name.Text);
+            diagram = (GanttDiagram)MermaidDocument.Parse(MermaidWriter.Write(diagram)).Content;
+        }
+    }
+
+    [Theory]
+    [InlineData("YYYY-MM-DDTHH:mm:ssZ", "2024-01-01T10:00:00+02:00", "2024-01-01T08:00:00.000")]
+    [InlineData("YYYY-MM-DD HH:mm ZZ", "2024-01-01 10:00 +0200", "2024-01-01T08:00:00.000")]
+    [InlineData("YYYY-MM-DD HH:mm:ss.S", "2024-01-01 10:00:00.2", "2024-01-01T10:00:00.200")]
+    [InlineData("YYYY-MM-DD", "2024-01-01 10:00", "2024-01-01T10:00:00.000")]
+    [InlineData("YYYY-MM-DD", "2024-1-5", "2024-01-05T00:00:00.000")]
+    [InlineData("YYYY-MM-DD", "2024/01/05", "2024-01-05T00:00:00.000")]
+    public void DatesOfMermaid(string format, string start, string expected)
+    {
+        var diagram = (GanttDiagram)MermaidDocument.Parse($"gantt\ndateFormat {format}\nA: {start}, 1d").Content;
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Equal(expected, Assert.Single(diagram.Tasks).Start!.Value.ToString("yyyy-MM-ddTHH:mm:ss.fff", CultureInfo.InvariantCulture));
+            diagram = (GanttDiagram)MermaidDocument.Parse(MermaidWriter.Write(diagram)).Content;
+        }
+    }
+
+    [Theory]
+    [InlineData("a #35;1#59;b", "a #1;b")]
+    [InlineData("#35;#35;x", "##x")]
+    [InlineData("#35;x#59;#59;", "#x;;")]
+    [InlineData("#35; %% comment", "#")]
+    public void DescriptionHasEntityCodes(string text, string expected)
+    {
+        Assert.Equal(expected, MermaidDocument.Parse($"gantt\naccDescription {text}\nA: 2024-01-01, 1d").Content.CreateScene().Description);
     }
 }

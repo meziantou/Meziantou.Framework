@@ -294,7 +294,7 @@ internal sealed class HeifCodedImage
 
     /// <summary>
     /// Reads the descriptor of the grid (ISO/IEC 23008-12, section 6.6.2.3.2), which is the data of the grid item, and verifies
-    /// that the tiles cover the image.
+    /// that the tiles cover the image and hold whole chroma samples.
     /// </summary>
     public void ReadGridDescriptor(ReadOnlySpan<byte> data)
     {
@@ -328,5 +328,10 @@ internal sealed class HeifCodedImage
         // Every tile shows at least one sample of the image
         if ((long)(Columns - 1) * TileSize.Width >= width || width > (long)Columns * TileSize.Width || (long)(Rows - 1) * TileSize.Height >= height || height > (long)Rows * TileSize.Height)
             throw binding.Invalid("the tiles of a grid do not cover the image.");
+
+        // MIAF (ISO/IEC 23000-22, section 7.3.11.4.2): a tile starts between two chroma samples of the image. Its samples have
+        // no place in the planes of the image otherwise. The size of the image may be odd: its last samples are half used
+        if (!IsMonochrome && ((SubsamplingX is not 0 && Columns > 1 && (TileSize.Width & 1) is not 0) || (SubsamplingY is not 0 && Rows > 1 && (TileSize.Height & 1) is not 0)))
+            throw binding.Invalid($"the tiles of a grid with subsampled chroma have an odd size ({TileSize.Width}x{TileSize.Height}).");
     }
 }

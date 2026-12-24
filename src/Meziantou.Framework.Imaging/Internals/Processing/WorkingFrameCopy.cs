@@ -35,7 +35,8 @@ internal sealed class WorkingFrameCopy : IDisposable
     /// <param name="workers">The number of workers, each with row buffers of its own.</param>
     /// <param name="transfer">The transfer characteristics of linear-light filtering, or 0 to filter the stored values.</param>
     /// <param name="rowDoublesPerWorker">The number of doubles of the buffer of a worker, at least one working row.</param>
-    public WorkingFrameCopy(PixelFormat format, Size size, ConvolutionEdgeMode edgeMode, int workers, byte transfer, int rowDoublesPerWorker)
+    /// <param name="ignoreAlpha">Whether the alpha of <paramref name="format"/> is not part of the image (<see cref="ProcessingBridge.AddsAlpha"/>): the copy holds the colors alone.</param>
+    public WorkingFrameCopy(PixelFormat format, Size size, ConvolutionEdgeMode edgeMode, int workers, byte transfer, int rowDoublesPerWorker, bool ignoreAlpha = false)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(workers);
         Format = format;
@@ -44,7 +45,7 @@ internal sealed class WorkingFrameCopy : IDisposable
         Workers = workers;
         Transfer = transfer;
         Channels = PixelFormats.GetComponentCount(format);
-        Alpha = PixelFormats.HasAlpha(format) ? WorkingAlpha.Premultiplied : WorkingAlpha.None;
+        Alpha = !PixelFormats.HasAlpha(format) ? WorkingAlpha.None : ignoreAlpha ? WorkingAlpha.Opaque : WorkingAlpha.Premultiplied;
         MaxValue = WorkingSamples.GetMaxValue(format);
         EffectiveAlpha = Alpha;
         _rowDoubles = Math.Max(rowDoublesPerWorker, size.Width * Channels);

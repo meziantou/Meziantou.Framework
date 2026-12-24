@@ -69,7 +69,12 @@ internal static class EciCharacterSets
     }
 
     /// <summary>Gets the text of QR code segments: the byte segments are decoded with the ECI designator that precedes them.</summary>
-    public static string GetText(IEnumerable<QRCodeSegment> segments)
+    /// <param name="segments">The segments.</param>
+    /// <param name="hasFnc1">
+    /// Whether a FNC1 mode indicator precedes the data: a <c>%</c> of an alphanumeric segment is then a FNC1 separator, which
+    /// reads as a GS character, and <c>%%</c> is a <c>%</c>.
+    /// </param>
+    public static string GetText(IEnumerable<QRCodeSegment> segments, bool hasFnc1)
     {
         var text = new StringBuilder();
         var pendingBytes = new List<byte>();
@@ -95,7 +100,7 @@ internal static class EciCharacterSets
 
                 default:
                     Flush();
-                    text.Append(segment.Text);
+                    text.Append(hasFnc1 && segment.Mode is QRCodeSegmentMode.Alphanumeric ? QRFnc1.Unescape(segment.Text!) : segment.Text);
                     break;
             }
         }

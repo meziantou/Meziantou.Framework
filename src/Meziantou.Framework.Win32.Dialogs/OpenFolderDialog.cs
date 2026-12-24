@@ -46,43 +46,59 @@ public sealed class OpenFolderDialog
     /// <summary>Shows the folder selection dialog with the specified owner window.</summary>
     /// <param name="owner">The handle to the owner window (HWND). Use <see cref="IntPtr.Zero"/> for no owner.</param>
     /// <returns>A <see cref="DialogResult"/> indicating whether the user clicked OK, Cancel, or if the operation was aborted.</returns>
+    /// <remarks>This method does not throw when the dialog fails: it returns <see cref="DialogResult.Abort"/>, and <see cref="LastHResult"/> gives the error.</remarks>
     public DialogResult ShowDialog(IntPtr owner) // IWin32Window
+    {
+        return unsafe(ShowDialog(owner, &FileOpenDialog.CreateInstance<IFileOpenDialog>));
+    }
+
+    internal unsafe DialogResult ShowDialog(IntPtr owner, delegate*<out IFileOpenDialog*, HRESULT> createDialog)
     {
         unsafe
         {
             SelectedPath = null;
+            LastHResult = Ok;
 
-            using var comScope = ComInitializationScope.Enter();
-            var hwndOwner = owner != IntPtr.Zero ? new HWND(owner) : PInvoke.GetActiveWindow();
-            FileOpenDialog.CreateInstance<IFileOpenDialog>(out var dialog).ThrowOnFailure();
             try
             {
-                Configure(dialog);
-
-                var hr = dialog->Show(hwndOwner);
-                LastHResult = hr;
-                if (hr == ErrorCancelled)
-                    return DialogResult.Cancel;
-
-                if (hr != Ok)
-                    return DialogResult.Abort;
-
-                IShellItem* item;
-                dialog->GetResult(&item);
+                using var comScope = ComInitializationScope.Enter();
+                createDialog(out var dialog).ThrowOnFailure();
                 try
                 {
-                    SelectedPath = GetFileSystemPath(item);
+                    Configure(dialog);
+
+                    var hr = dialog->Show(owner != IntPtr.Zero ? new HWND(owner) : PInvoke.GetActiveWindow());
+                    LastHResult = hr;
+                    if (hr == ErrorCancelled)
+                        return DialogResult.Cancel;
+
+                    if (hr != Ok)
+                        return DialogResult.Abort;
+
+                    IShellItem* item;
+                    dialog->GetResult(&item);
+                    try
+                    {
+                        SelectedPath = GetFileSystemPath(item);
+                    }
+                    finally
+                    {
+                        item->Release();
+                    }
+
+                    return DialogResult.OK;
                 }
                 finally
                 {
-                    item->Release();
+                    dialog->Release();
                 }
-
-                return DialogResult.OK;
             }
-            finally
+            catch (Exception exception)
             {
-                dialog->Release();
+                // The code above only calls COM. The type of the exception depends on the HRESULT of the call that failed:
+                // COMException, but also ArgumentException, UnauthorizedAccessException, OutOfMemoryException, ...
+                LastHResult = exception.HResult;
+                return DialogResult.Abort;
             }
         }
     }
@@ -111,13 +127,15 @@ public sealed class OpenFolderDialog
     /// </remarks>
     public string? SelectedPath { get; private set; }
 
-    /// <summary>Gets the HRESULT returned by the last call to <see cref="ShowDialog()"/>.</summary>
+    /// <summary>Gets the HRESULT of the last call to <see cref="ShowDialog()"/>.</summary>
     /// <remarks>
     /// <see cref="ShowDialog()"/> reports every failure as <see cref="DialogResult.Abort"/>, which
-    /// says nothing about the cause. This property carries the underlying HRESULT so the caller can
+    /// says nothing about the cause: the dialog cannot be created, configured or shown, or the selected
+    /// folder cannot be read. This property carries the underlying HRESULT so the caller can
     /// log it or turn it into an exception with
-    /// <see cref="System.Runtime.InteropServices.Marshal.GetExceptionForHR(int)"/>. It is <c>0</c>
-    /// until the dialog has been shown.
+    /// <see cref="System.Runtime.InteropServices.Marshal.GetExceptionForHR(int)"/>. Each call to
+    /// <see cref="ShowDialog()"/> resets it: it is <c>0</c> before the first call, and after a call that
+    /// returned <see cref="DialogResult.OK"/>.
     /// </remarks>
     public int LastHResult { get; private set; }
 
@@ -142,6 +160,10 @@ public sealed class OpenFolderDialog
                     try
                     {
                         dialog->SetFolder(shellItem);
+                    }
+                    catch (Exception)
+                    {
+                        // Same as a value that cannot be resolved: the dialog opens on its default folder
                     }
                     finally
                     {

@@ -229,6 +229,7 @@ namespace Meziantou.Framework.WasmEngine
     public abstract class WasmModule
     {
         public System.ReadOnlyMemory<byte> Bytes { get => throw null; }
+        public abstract long EstimatedMemorySize { get; }
         public abstract System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WasmEngine.WasmExport> Exports { get; }
         public abstract System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WasmEngine.WasmImport> Imports { get; }
         public abstract bool IsLoadedFromCodeCache { get; }
@@ -246,12 +247,17 @@ namespace Meziantou.Framework.WasmEngine
         public Meziantou.Framework.WasmEngine.WasmModule Compile(System.ReadOnlySpan<byte> bytes) => throw null;
         public Meziantou.Framework.WasmEngine.WasmModule Compile(byte[] bytes) => throw null;
         public Meziantou.Framework.WasmEngine.WasmModule Compile(byte[] bytes, System.ReadOnlySpan<byte> codeCache) => throw null;
+        public Meziantou.Framework.WasmEngine.WasmModule Compile(byte[] bytes, System.Threading.CancellationToken cancellationToken) => throw null;
+        public Meziantou.Framework.WasmEngine.WasmModule Compile(byte[] bytes, System.ReadOnlySpan<byte> codeCache, System.Threading.CancellationToken cancellationToken) => throw null;
         public Meziantou.Framework.WasmEngine.Components.WasmComponent CompileComponent(byte[] bytes) => throw null;
+        public Meziantou.Framework.WasmEngine.Components.WasmComponent CompileComponent(byte[] bytes, System.Threading.CancellationToken cancellationToken) => throw null;
         public Meziantou.Framework.WasmEngine.WasmStore CreateStore(Meziantou.Framework.WasmEngine.WasmStoreOptions? options = null) => throw null;
         public void Dispose() { }
         public static bool IsComponent(System.ReadOnlySpan<byte> bytes) => throw null;
         public bool Validate(System.ReadOnlySpan<byte> bytes) => throw null;
+        public bool Validate(System.ReadOnlySpan<byte> bytes, System.Threading.CancellationToken cancellationToken) => throw null;
         public static byte[] WatToWasm(string text) => throw null;
+        public static byte[] WatToWasm(string text, System.Threading.CancellationToken cancellationToken) => throw null;
     }
 
     public sealed class WasmRuntimeOptions
@@ -259,6 +265,11 @@ namespace Meziantou.Framework.WasmEngine
         public int CompilationThreshold { get => throw null; init { } }
         public System.TimeSpan InterruptionCheckInterval { get => throw null; init { } }
         public long MaxMemorySize { get => throw null; init { } }
+        public int MaxModuleFunctions { get => throw null; init { } }
+        public int MaxModuleMemories { get => throw null; init { } }
+        public long MaxModuleSize { get => throw null; init { } }
+        public int MaxModuleTables { get => throw null; init { } }
+        public int MaxModuleTypes { get => throw null; init { } }
         public int MaxStackSize { get => throw null; init { } }
         public System.Diagnostics.Metrics.IMeterFactory? MeterFactory { get => throw null; init { } }
     }
@@ -300,9 +311,18 @@ namespace Meziantou.Framework.WasmEngine
 
     public sealed class WasmStoreOptions
     {
+        public bool AllowBlockingWaits { get => throw null; init { } }
         public System.Action? CheckInterrupt { get => throw null; init { } }
+        public long MaxComponentErrorContextsSize { get => throw null; init { } }
+        public int MaxComponentHandles { get => throw null; init { } }
+        public int MaxComponentInstances { get => throw null; init { } }
+        public int MaxComponentThreads { get => throw null; init { } }
         public long MaxComponentValuesSize { get => throw null; init { } }
+        public long MaxGcObjectsSize { get => throw null; init { } }
+        public int MaxInstances { get => throw null; init { } }
         public long MaxTableElements { get => throw null; init { } }
+        public long MaxTotalMemorySize { get => throw null; init { } }
+        public long MaxTotalTableElements { get => throw null; init { } }
         public Meziantou.Framework.WasmEngine.WasmSharedMemoryAllocator? SharedMemoryAllocator { get => throw null; init { } }
     }
 
@@ -756,6 +776,7 @@ namespace Meziantou.Framework.WasmEngine.Components
         internal ComponentStreamWriter() { }
         public static Meziantou.Framework.WasmEngine.Components.ComponentStreamWriter Create(Meziantou.Framework.WasmEngine.Components.ComponentValueType? elementType, out Meziantou.Framework.WasmEngine.Components.ComponentValue readable) => throw null;
         public void Dispose() { }
+        public System.Threading.Tasks.ValueTask<bool> WaitForReaderAsync(System.Threading.CancellationToken cancellationToken = default) => throw null;
         public System.Threading.Tasks.ValueTask<int> WriteAsync(Meziantou.Framework.WasmEngine.Components.ComponentValue[] values, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public System.Threading.Tasks.ValueTask<int> WriteAsync(System.ReadOnlyMemory<byte> bytes, System.Threading.CancellationToken cancellationToken = default) => throw null;
     }

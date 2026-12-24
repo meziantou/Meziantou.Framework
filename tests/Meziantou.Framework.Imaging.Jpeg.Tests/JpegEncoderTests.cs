@@ -2150,6 +2150,45 @@ public sealed class JpegEncoderTests
         Assert.Throws<InvalidImageContentException>(() => Save(baseImage, new JpegEncoder { GainMap = new GainMap(gainMap, metadata) }));
     }
 
+    [Theory]
+    [InlineData(ImageFormat.Jpeg)]
+    [InlineData(ImageFormat.Png)]
+    public void AnUltraHdrPhotoSavedWithoutItsGainMapDoesNotAnnounceOne(ImageFormat format)
+    {
+        // The XMP packet of a file lists its images and their lengths: the gain map is not in the new file
+        const string Packet = """
+            <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" dc:format="image/jpeg"/>
+            </rdf:RDF></x:xmpmeta>
+            """;
+        using var baseImage = CreateGradient(16, 16);
+        baseImage.Metadata.XmpProfile = new XmpProfile(new MetadataBlob(System.Text.Encoding.UTF8.GetBytes(Packet)));
+        using var gainMap = CreateGrayGradient(8, 8);
+        var parameters = new GainMapMetadata(0, 1, [new GainMapChannel(0, 1, 1, 0, 0)]);
+        using var photo = Image.Load(Save(baseImage, new JpegEncoder { GainMap = new GainMap(gainMap, parameters) }));
+        Assert.Contains("Item:Semantic=\"GainMap\"", System.Text.Encoding.UTF8.GetString(photo.Metadata.XmpProfile!.Data.Span));
+
+        photo.Crop(new Rectangle(0, 0, 8, 8), XunitCancellationToken);
+        using var saved = SaveAndLoad(photo);
+        var text = System.Text.Encoding.UTF8.GetString(saved.Metadata.XmpProfile!.Data.Span);
+        Assert.Contains("dc:format=\"image/jpeg\"", text);
+        Assert.DoesNotContain("hdrgm:Version", text);
+        Assert.DoesNotContain("Container:Directory", text);
+        Assert.DoesNotContain("GainMap", text);
+
+        // The gain map image of the file is no such photo: its parameters describe its own pixels
+        using var gainMapImage = Assert.Single(AuxiliaryImageCollection.Load(Save(baseImage, new JpegEncoder { GainMap = new GainMap(gainMap, parameters) }))).Decode();
+        using var savedGainMap = SaveAndLoad(gainMapImage);
+        Assert.Equal(parameters, GainMapMetadataReader.ReadXmp(savedGainMap.Metadata.XmpProfile!.Data.Span, ImageFormat.Jpeg));
+
+        Image SaveAndLoad(Image image)
+        {
+            using var stream = new MemoryStream();
+            image.Save(stream, ImageEncoder.Create(format));
+            return Image.Load(stream.ToArray());
+        }
+    }
+
     [Fact]
     public async Task GainMapsAreWrittenByEveryOutput()
     {

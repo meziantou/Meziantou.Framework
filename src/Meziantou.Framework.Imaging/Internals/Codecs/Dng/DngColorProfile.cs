@@ -18,8 +18,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </para>
 /// <para>
 /// Without forward matrices, the white balance is a linear Bradford adaptation of XYZ from the white to D50, as chapter 6
-/// recommends. The neutral is scaled so that its largest component is 1, which maps to the D50 white (Y = 1). The
-/// camera calibrations are used when <c>CameraCalibrationSignature</c> and <c>ProfileCalibrationSignature</c> are the
+/// recommends. The neutral is scaled so that its largest component is 1, which maps to the D50 white (Y = 1). With more than
+/// three planes, <c>AsShotNeutral</c> may be a camera value that no color gives: it only selects the white, and the neutral is
+/// the camera value of that white, as in the DNG SDK (with three planes, the two are the same). The camera calibrations are used when <c>CameraCalibrationSignature</c> and <c>ProfileCalibrationSignature</c> are the
 /// same (both absent included), identity matrices otherwise. The hue/saturation maps, the look table and the tone curve
 /// of the profile are a rendering style, not colorimetry: they are not applied. A third calibration (DNG 1.6) and custom
 /// illuminants (255) are not supported.
@@ -35,6 +36,10 @@ internal sealed class DngColorProfile
 
     // The linear Bradford cone response matrix (Lam, 1985)
     private static readonly DngMatrix Bradford = new(3, 3, [0.8951, 0.2664, -0.1614, -0.7502, 1.7135, 0.0367, 0.0389, -0.0685, 1.0296]);
+
+    // The smallest limit of a camera plane, for a white that has almost no light in it, or a negative value (measured with
+    // the DNG SDK)
+    private const double MinimumCameraWhite = 0.001;
 
     private readonly Calibration[] _calibrations;
     private readonly double[] _analogBalance;
@@ -154,47 +159,38 @@ internal sealed class DngColorProfile
         return result;
     }
 
+    /// <summary>
+    /// Gets the largest value of each camera plane in the rendering: the camera neutral of the white balance, whose largest
+    /// component is 1. A sensor saturates at the same level in every plane, so beyond the neutral the ratios of the planes
+    /// are not the color of the scene any more (a clipped white is magenta): the DNG SDK clips the camera values to the
+    /// neutral before the color transform, and so does this decoder.
+    /// </summary>
+    /// <returns>A positive value for each of the <see cref="Planes"/> planes; positive infinity for monochrome data without a profile.</returns>
+    public double[] GetCameraWhite()
+    {
+        if (_calibrations.Length == 0)
+            return [.. Enumerable.Repeat(double.PositiveInfinity, Planes)];
+
+        return GetCameraWhite(GetNeutral(out _));
+    }
+
+    // The neutral that a color matrix gives to a chromaticity may have a component that is not a level of light
+    private static double[] GetCameraWhite(double[] neutral) => [.. neutral.Select(static value => Math.Max(value, MinimumCameraWhite))];
+
     /// <summary>Computes the camera to XYZ (D50) transform of chapter 6.</summary>
     /// <param name="white">The chromaticity of the white balance.</param>
     /// <returns>A 3 x <see cref="Planes"/> matrix.</returns>
     public DngMatrix GetCameraToXyzD50(out (double X, double Y) white)
     {
         var n = Planes;
-        var neutral = _asShotNeutral;
-        if (neutral is null)
-        {
-            // Without a white balance, the white is the one of the connection space
-            white = _asShotWhite ?? (D50x, D50y);
-            var xyzToCamera = GetXyzToCamera(GetWeight(white));
-            var computed = xyzToCamera.Multiply(DngMatrix.Column(ToXyz(white.X, white.Y)));
-            neutral = new double[n];
-            var max = 0.0;
-            for (var i = 0; i < n; i++)
-            {
-                neutral[i] = computed[i, 0];
-                max = Math.Max(max, neutral[i]);
-            }
-
-            if (!(max > 0))
-                throw DngFormat.Invalid("The color matrix of the DNG file maps its white balance to a camera neutral that is not positive.");
-
-            for (var i = 0; i < n; i++)
-            {
-                neutral[i] /= max;
-            }
-        }
-        else
-        {
-            white = FindWhite(neutral);
-        }
-
+        var neutral = GetNeutral(out white);
         var weight = GetWeight(white);
         var analogCalibration = DngMatrix.Diagonal(_analogBalance).Multiply(GetCameraCalibration(weight));
         if (_calibrations[0].Forward is not null)
         {
             // CameraToXYZ_D50 = FM * D * Inverse(AB * CC), D mapping the reference neutral to a unit vector
             var inverseAnalogCalibration = analogCalibration.TryInvert() ?? throw DngFormat.Invalid("The AnalogBalance and CameraCalibration matrices of the DNG file cannot be inverted.");
-            var referenceNeutral = inverseAnalogCalibration.Multiply(DngMatrix.Column(neutral));
+            var referenceNeutral = inverseAnalogCalibration.Multiply(DngMatrix.Column(GetCameraWhite(neutral)));
             var diagonal = new double[n];
             for (var i = 0; i < n; i++)
             {
@@ -318,6 +314,44 @@ internal sealed class DngColorProfile
         var primaries = new DngMatrix(3, 3, [rx / ry, gx / gy, bx / by, 1, 1, 1, (1 - rx - ry) / ry, (1 - gx - gy) / gy, (1 - bx - by) / by]);
         var scale = primaries.TryInvert()!.Multiply(DngMatrix.Column(white));
         return primaries.Multiply(DngMatrix.Diagonal([scale[0, 0], scale[1, 0], scale[2, 0]]));
+    }
+
+    /// <summary>
+    /// Gets the camera neutral of the white balance, whose largest component is 1, and its chromaticity. A component may be
+    /// negative when the neutral is computed from the chromaticity.
+    /// </summary>
+    private double[] GetNeutral(out (double X, double Y) white)
+    {
+        if (_asShotNeutral is not null)
+        {
+            white = FindWhite(_asShotNeutral);
+            if (Planes <= 3)
+                return _asShotNeutral;
+        }
+        else
+        {
+            // Without a white balance, the white is the one of the connection space
+            white = _asShotWhite ?? (D50x, D50y);
+        }
+
+        var computed = GetXyzToCamera(GetWeight(white)).Multiply(DngMatrix.Column(ToXyz(white.X, white.Y)));
+        var neutral = new double[Planes];
+        var max = 0.0;
+        for (var i = 0; i < neutral.Length; i++)
+        {
+            neutral[i] = computed[i, 0];
+            max = Math.Max(max, neutral[i]);
+        }
+
+        if (!(max > 0))
+            throw DngFormat.Invalid("The color matrix of the DNG file maps its white balance to a camera neutral that is not positive.");
+
+        for (var i = 0; i < neutral.Length; i++)
+        {
+            neutral[i] /= max;
+        }
+
+        return neutral;
     }
 
     /// <summary>Finds the chromaticity of the white whose camera neutral is <paramref name="neutral"/> (chapter 6, the iteration).</summary>

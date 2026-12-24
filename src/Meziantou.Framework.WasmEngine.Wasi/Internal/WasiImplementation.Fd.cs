@@ -45,7 +45,7 @@ internal sealed partial class WasiImplementation
     public WasiErrno FdClose(int fd)
     {
         var entry = GetFd(fd);
-        _fds[fd] = null;
+        RemoveFd(fd);
         entry.Close();
         return WasiErrno.Success;
     }
@@ -60,17 +60,7 @@ internal sealed partial class WasiImplementation
         entry.Require(right);
         if (entry is WasiFileFd file)
         {
-            if (file.Stream is FileStream stream)
-            {
-                if (stream.CanWrite)
-                {
-                    stream.Flush(flushToDisk: true);
-                }
-            }
-            else
-            {
-                file.Stream.Flush();
-            }
+            file.FlushToDisk();
         }
         else if (entry is WasiStreamFd { Stream: { CanWrite: true } output })
         {
@@ -130,17 +120,15 @@ internal sealed partial class WasiImplementation
         switch (entry)
         {
             case WasiFileFd file:
-                var stat = file.GetEntry();
-                var size = (ulong)file.Stream.Length;
-                var fileStat = stat is { Type: WasiFileType.RegularFile } existing
-                    ? existing with { Size = size }
-                    : new WasiFileStat(WasiFileType.RegularFile, size, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch) { LinkCount = 0, Inode = file.Inode };
-                WriteFilestat(memory, address, file.FileSystem.Device, fileStat);
+                WriteFilestat(memory, address, file.FileSystem.Device, file.GetStat(CurrentStore));
                 break;
 
             case WasiDirectoryFd directory:
-                directory.EnsureDirectory();
-                WriteFilestat(memory, address, directory.FileSystem.Device, directory.FileSystem.GetStat(directory.Path) ?? throw new WasiException(WasiErrno.NoEntry));
+                using (var self = WasiPathResolver.ResolveSelf(directory, CurrentStore))
+                {
+                    WriteFilestat(memory, address, directory.FileSystem.Device, self.GetRequiredStat());
+                }
+
                 break;
 
             default:
@@ -187,18 +175,16 @@ internal sealed partial class WasiImplementation
         {
             case WasiFileFd file:
                 ThrowIfReadOnly(file.FileSystem);
-
-                // The times are those of the entry of the file: a file that was moved or deleted has no entry to change
-                if (file.GetEntry() is null)
-                    return WasiErrno.NoEntry;
-
-                file.FileSystem.SetTimes(file.Path, access, write);
+                file.SetTimes(access, write, CurrentStore);
                 break;
 
             case WasiDirectoryFd directory:
                 ThrowIfReadOnly(directory.FileSystem);
-                directory.EnsureDirectory();
-                directory.FileSystem.SetTimes(directory.Path, access, write);
+                using (var self = WasiPathResolver.ResolveSelf(directory, CurrentStore))
+                {
+                    self.Directory.SetTimes(self.Name, access, write);
+                }
+
                 break;
 
             default:
@@ -298,10 +284,30 @@ internal sealed partial class WasiImplementation
         _ => throw new WasiException(WasiErrno.IsDirectory),
     };
 
-    /// <summary>Reads the stream into the buffers of the vectors, at the current position or at <paramref name="offset"/> (the position does not change).</summary>
-    private static uint ReadVectors(WasiMemory memory, uint iovecs, uint iovecCount, Stream stream, long? offset)
+    /// <summary>
+    /// Returns the buffer of a vector, shortened to the number of bytes that the call can still transfer (see
+    /// <see cref="WasiOptions.MaxTransferSize"/>): the vectors can designate the same bytes many times. The interruption of
+    /// the store is checked before each large buffer, and regularly for the small ones.
+    /// </summary>
+    private Span<byte> GetVector(WasiMemory memory, WasiMemory vectors, int index, uint total)
     {
-        var vectors = memory.Slice(iovecs, (ulong)iovecCount * IovecSize);
+        const int VectorsPerCheck = 1024;
+        const int LargeBufferSize = 64 * 1024;
+        var address = (ulong)index * IovecSize;
+        var buffer = memory.Slice(vectors.ReadUInt32(address), vectors.ReadUInt32(address + 4));
+        if (index > 0 && (index % VectorsPerCheck == 0 || buffer.Length >= LargeBufferSize))
+        {
+            WasiSleep.CheckInterrupt(CurrentStore);
+        }
+
+        var remaining = (uint)_maxTransferSize - total;
+        return (uint)buffer.Length > remaining ? buffer[..(int)remaining] : buffer;
+    }
+
+    /// <summary>Reads the stream into the buffers of the vectors, at the current position or at <paramref name="offset"/> (the position does not change).</summary>
+    private uint ReadVectors(WasiMemory memory, uint iovecs, uint iovecCount, Stream stream, long? offset)
+    {
+        var vectors = new WasiMemory(memory.Slice(iovecs, (ulong)iovecCount * IovecSize));
         var savedPosition = offset is null ? 0 : stream.Position;
         if (offset is { } position)
         {
@@ -311,16 +317,10 @@ internal sealed partial class WasiImplementation
         try
         {
             var total = 0u;
-            for (var i = 0; i < iovecCount; i++)
+            for (var i = 0; i < iovecCount && total < (uint)_maxTransferSize; i++)
             {
-                var vector = new WasiMemory(vectors.Slice(i * IovecSize, IovecSize));
-                var buffer = memory.Slice(vector.ReadUInt32(0), vector.ReadUInt32(4));
-                if (buffer.Length > uint.MaxValue - total)
-                {
-                    buffer = buffer[..(int)(uint.MaxValue - total)];
-                }
-
-                var read = ReadFully(stream, buffer);
+                var buffer = GetVector(memory, vectors, i, total);
+                var read = ReadFully(stream, buffer, CurrentStore);
                 total += (uint)read;
                 if (read < buffer.Length)
                     break;
@@ -339,12 +339,13 @@ internal sealed partial class WasiImplementation
 
     // A stream can return fewer bytes than available: a short read of a file means the end of the file for the module. A
     // stream that is not seekable (the standard input) returns what it has, without waiting for more
-    private static int ReadFully(Stream stream, Span<byte> buffer)
+    private static int ReadFully(Stream stream, Span<byte> buffer, WasmStore? store)
     {
         var total = 0;
         while (total < buffer.Length)
         {
-            var read = stream.Read(buffer[total..]);
+            // The standard input can wait: the wait checks the interruption of the store
+            var read = stream is WasiStandardInput input && !OperatingSystem.IsBrowser() ? input.Read(buffer[total..], store) : stream.Read(buffer[total..]);
             if (read == 0)
                 break;
 
@@ -378,7 +379,11 @@ internal sealed partial class WasiImplementation
         }
 
         var total = WriteVectors(memory, iovecs, iovecCount, stream);
-        if (entry is WasiStreamFd)
+        if (entry is WasiFileFd { IsSynchronized: true } synchronized)
+        {
+            synchronized.FlushToDisk();
+        }
+        else if (entry is WasiStreamFd)
         {
             stream?.Flush();
         }
@@ -408,6 +413,11 @@ internal sealed partial class WasiImplementation
         {
             file.Stream.Position = (long)offset;
             var total = WriteVectors(memory, iovecs, iovecCount, file.Stream);
+            if (file.IsSynchronized)
+            {
+                file.FlushToDisk();
+            }
+
             memory.WriteUInt32(writtenAddress, total);
         }
         finally
@@ -418,19 +428,34 @@ internal sealed partial class WasiImplementation
         return WasiErrno.Success;
     }
 
-    private static uint WriteVectors(WasiMemory memory, uint iovecs, uint iovecCount, Stream? stream)
+    private uint WriteVectors(WasiMemory memory, uint iovecs, uint iovecCount, Stream? stream)
     {
-        var vectors = memory.Slice(iovecs, (ulong)iovecCount * IovecSize);
+        var vectors = new WasiMemory(memory.Slice(iovecs, (ulong)iovecCount * IovecSize));
         var total = 0u;
-        for (var i = 0; i < iovecCount; i++)
+        for (var i = 0; i < iovecCount && total < (uint)_maxTransferSize; i++)
         {
-            var vector = new WasiMemory(vectors.Slice(i * IovecSize, IovecSize));
-            var buffer = memory.Slice(vector.ReadUInt32(0), vector.ReadUInt32(4));
-            if (buffer.Length > uint.MaxValue - total)
-                throw new WasiException(WasiErrno.InvalidArgument);
+            try
+            {
+                var buffer = GetVector(memory, vectors, i, total);
+                var written = buffer.Length;
+                if (stream is WasiLimitedOutputStream limited)
+                {
+                    written = limited.WriteSome(buffer);
+                }
+                else
+                {
+                    stream?.Write(buffer);
+                }
 
-            stream?.Write(buffer);
-            total += (uint)buffer.Length;
+                total += (uint)written;
+                if (written < buffer.Length)
+                    break;
+            }
+            catch (Exception ex) when (total > 0 && WasiErrors.TryGetErrno(ex, out _))
+            {
+                // The bytes of the previous buffers are written: the module writes the others again, and receives the error
+                break;
+            }
         }
 
         return total;
@@ -446,16 +471,7 @@ internal sealed partial class WasiImplementation
             return entry is WasiFileFd ? WasiErrno.NotDirectory : WasiErrno.BadFileDescriptor;
 
         directory.Require(WasiRights.FdReaddir);
-        directory.EnsureDirectory();
-        var fileSystem = directory.FileSystem;
-        var self = fileSystem.GetStat(directory.Path) ?? throw new WasiException(WasiErrno.NoEntry);
-        var parentInode = directory.Path.Length == 0 ? self.Inode : fileSystem.GetStat(WasiPaths.GetParent(directory.Path))?.Inode ?? 0;
-        var entries = new List<WasiDirectoryEntry>
-        {
-            new(".", WasiFileType.Directory, self.Inode),
-            new("..", WasiFileType.Directory, parentInode),
-        };
-        entries.AddRange(fileSystem.EnumerateDirectory(directory.Path).OrderBy(child => child.Name, StringComparer.Ordinal));
+        var entries = directory.GetSnapshot(_snapshots, restart: cookie == 0, CurrentStore);
 
         // The entries are written one after the other, the last one truncated when the buffer is full: a buffer that is
         // not full is the end of the directory
@@ -494,7 +510,7 @@ internal sealed partial class WasiImplementation
             return WasiErrno.Success;
 
         _fds[to] = entry;
-        _fds[fd] = null;
+        RemoveFd(fd);
         target.Close();
         return WasiErrno.Success;
     }

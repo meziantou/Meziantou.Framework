@@ -6,7 +6,12 @@ namespace Meziantou.Framework.Markdown.Parsing;
 internal static class MarkdownText
 {
     /// <summary>Removes the backslash escapes and decodes the entities.</summary>
-    public static string Unescape(string text)
+    public static string Unescape(string text) => Decode(text, backslashes: true);
+
+    /// <summary>Decodes the entities of a text, where a backslash escapes nothing.</summary>
+    public static string DecodeEntities(string text) => Decode(text, backslashes: false);
+
+    private static string Decode(string text, bool backslashes)
     {
         if (!text.AsSpan().ContainsAny('\\', '&'))
         {
@@ -17,7 +22,7 @@ internal static class MarkdownText
         for (var i = 0; i < text.Length; i++)
         {
             var c = text[i];
-            if (c == '\\' && i + 1 < text.Length && Scanners.IsEscapable(text[i + 1]))
+            if (backslashes && c == '\\' && i + 1 < text.Length && Scanners.IsEscapable(text[i + 1]))
             {
                 builder.Append(text[i + 1]);
                 i++;

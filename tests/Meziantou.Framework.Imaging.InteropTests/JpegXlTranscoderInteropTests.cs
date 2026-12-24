@@ -283,6 +283,49 @@ public sealed class JpegXlTranscoderInteropTests
         Assert.True(variant.File.AsSpan().SequenceEqual(rebuilt.GetBuffer().AsSpan(0, (int)rebuilt.Length)), $"{name}: the library does not rebuild the JPEG file from the output of cjxl {jxl.Version}.");
     }
 
+    public static TheoryData<string> ColorVariantNames => [.. CreateColorVariants().Select(variant => variant.Name)];
+
+    /// <summary>
+    /// Files whose JFIF segment, Adobe segment and component identifiers disagree on the colors, through both chains: djxl
+    /// rebuilds what the library recompresses, the library rebuilds what cjxl recompresses, and both
+    /// files have the same colors.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ColorVariantNames))]
+    public async Task FilesWhoseColorSegmentsDisagreeGoThroughBothChains(string name)
+    {
+        var jxl = await RequiredTools.LibJxlAsync();
+        var file = CreateColorVariants().Single(variant => variant.Name == name).File;
+        var directory = InteropSettings.GetArtifactsDirectory(nameof(FilesWhoseColorSegmentsDisagreeGoThroughBothChains));
+        var jpegPath = directory / (name + ".jpg");
+        var libraryPath = directory / (name + ".library.jxl");
+        var referencePath = directory / (name + ".cjxl.jxl");
+        await File.WriteAllBytesAsync(jpegPath, file, XunitCancellationToken);
+        await JpegXlTranscoder.RecompressJpegAsync(jpegPath, libraryPath, cancellationToken: XunitCancellationToken);
+        var rebuiltByDjxl = await jxl.ReconstructJpegAsync(libraryPath, XunitCancellationToken);
+        Assert.True(file.AsSpan().SequenceEqual(rebuiltByDjxl), $"{name}: djxl {jxl.Version} rebuilds {rebuiltByDjxl.Length} bytes that are not the {file.Length} bytes of the JPEG file.");
+
+        await jxl.EncodeAsync(jpegPath, referencePath, ["--lossless_jpeg=1", "--jpeg_reconstruction_lfs=0"], XunitCancellationToken);
+        using var rebuilt = new MemoryStream();
+        Assert.True(JpegXlTranscoder.TryReconstructJpeg(await File.ReadAllBytesAsync(referencePath, XunitCancellationToken), rebuilt));
+        Assert.True(file.AsSpan().SequenceEqual(rebuilt.GetBuffer().AsSpan(0, (int)rebuilt.Length)), $"{name}: the library does not rebuild the JPEG file from the output of cjxl {jxl.Version}.");
+
+        // The same color model: another one would change the colors by more than 100. cjxl predicts the chroma from the luma,
+        // whose rounding changes the decoded pixels a little
+        using var fromLibrary = Image.Load<Rgb24>(await File.ReadAllBytesAsync(libraryPath, XunitCancellationToken));
+        using var fromCjxl = Image.Load<Rgb24>(await File.ReadAllBytesAsync(referencePath, XunitCancellationToken));
+        var expected = new byte[fromCjxl.Width * fromCjxl.Height * 3];
+        var actual = new byte[fromLibrary.Width * fromLibrary.Height * 3];
+        fromCjxl.Frames[0].CopyPixelBytesTo(expected);
+        fromLibrary.Frames[0].CopyPixelBytesTo(actual);
+        Assert.HasCount(expected.Length, actual);
+        var difference = expected.Zip(actual, (a, b) => Math.Abs(a - b)).Max();
+        Assert.True(difference <= 4, $"{name}: the colors of the file of the library differ by {difference} from the ones of the file of cjxl {jxl.Version}.");
+    }
+
+    private static IReadOnlyList<(string Name, byte[] File)> CreateColorVariants()
+        => JpegTestVariants.CreateColorVariants(GoldenCorpus.Default.Get("jpeg/baseline-444").ReadInput());
+
     private static IReadOnlyList<JpegTestVariants.Variant> CreateVariants()
         => JpegTestVariants.Create(GoldenCorpus.Default.Get("jpeg/baseline-420").ReadInput(), GoldenCorpus.Default.Get("jpeg/multiscan-chroma-interleaved").ReadInput());
 

@@ -12,7 +12,7 @@ namespace Meziantou.Framework.Imaging.VectorGraphics.Internal;
 /// </remarks>
 internal static class SceneFilterGraphs
 {
-    private const double MaxCoordinate = 16777216;
+    private const double MaxCoordinate = SceneRenderer.MaxCoordinate;
     private const double MaxDeviation = 10000;
 
     /// <summary>Creates the filter of an element, or returns <see langword="null"/> when it draws nothing: an empty region, or no region and nothing to filter.</summary>

@@ -430,6 +430,172 @@ public sealed class WebPEncoderTests
         Assert.True(sharpError < plainError * 0.9, $"Squared error of the visible pixels: {sharpError} with SharpYuv, {plainError} without.");
     }
 
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(1, 2)]
+    [InlineData(2, 1)]
+    [InlineData(2, 2)]
+    [InlineData(3, 3)]
+    [InlineData(5, 2)]
+    [InlineData(16, 5)]
+    [InlineData(17, 13)]
+    [InlineData(31, 4)]
+    [InlineData(32, 33)]
+    [InlineData(1, 40)]
+    [InlineData(75, 46)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void SharpYuvRefinesThePlanesLikeTheReference(int width, int height)
+    {
+        // Opaque pixels, pixels of any alpha, and transparent areas
+        var random = new Random((width * 100) + height);
+        for (var kind = 0; kind < 3; kind++)
+        {
+            var rgba = new byte[width * height * 4];
+            random.NextBytes(rgba);
+            for (var i = 0; i < width * height; i++)
+            {
+                var alpha = kind switch
+                {
+                    0 => (byte)255,
+                    1 => random.Next(3) == 0 ? (byte)0 : rgba[(i * 4) + 3],
+                    _ => (((i % width) / 5) + ((i / width) / 3)) % 2 == 0 ? (byte)0 : (byte)255,
+                };
+                rgba[(i * 4) + 3] = alpha;
+            }
+
+            // The strides leave samples that must not change
+            var lumaStride = width + 3;
+            var chromaWidth = (width + 1) / 2;
+            var chromaHeight = (height + 1) / 2;
+            var chromaStride = chromaWidth + 2;
+            var luma = new byte[lumaStride * height];
+            var cb = new byte[chromaStride * chromaHeight];
+            var cr = new byte[chromaStride * chromaHeight];
+            random.NextBytes(luma);
+            random.NextBytes(cb);
+            random.NextBytes(cr);
+            var (expectedLuma, expectedCb, expectedCr) = ((byte[])luma.Clone(), (byte[])cb.Clone(), (byte[])cr.Clone());
+            RefineReference(rgba, width, height, expectedLuma, lumaStride, expectedCb, expectedCr, chromaStride);
+
+            var scope = new AllocationScope(ImageResourceLimits.Default);
+            WebPSharpYuv.Refine(scope, rgba, width, height, luma, lumaStride, cb, cr, chromaStride, CancellationToken.None);
+            Assert.Equal(expectedLuma, luma);
+            Assert.Equal(expectedCb, cb);
+            Assert.Equal(expectedCr, cr);
+            Assert.Equal(0, scope.LiveBytes);
+        }
+    }
+
+    /// <summary>The refinement of <see cref="WebPSharpYuv"/> on whole planes, one pixel at a time.</summary>
+    private static void RefineReference(byte[] rgba, int width, int height, byte[] luma, int lumaStride, byte[] cb, byte[] cr, int chromaStride)
+    {
+        const float Scale = 1 / 65536f;
+        var chromaWidth = (width + 1) / 2;
+        var chromaHeight = (height + 1) / 2;
+        var y = new float[width * height];
+        var chroma = new[] { new float[chromaWidth * chromaHeight], new float[chromaWidth * chromaHeight] };
+        for (var i = 0; i < y.Length; i++)
+        {
+            y[i] = luma[(i / width * lumaStride) + (i % width)];
+        }
+
+        for (var i = 0; i < chroma[0].Length; i++)
+        {
+            chroma[0][i] = cb[(i / chromaWidth * chromaStride) + (i % chromaWidth)];
+            chroma[1][i] = cr[(i / chromaWidth * chromaStride) + (i % chromaWidth)];
+        }
+
+        for (var pass = 0; pass < WebPSharpYuv.Passes; pass++)
+        {
+            var sums = new[] { new float[chroma[0].Length], new float[chroma[0].Length] };
+            var weights = new float[chroma[0].Length];
+            var isVisible = new bool[chroma[0].Length];
+            for (var i = 0; i < y.Length; i++)
+            {
+                var alpha = rgba[(i * 4) + 3];
+                if (alpha == 0)
+                    continue;
+
+                var (red, green, blue) = GetError(i, out var samples);
+                var errors = (Cb: (-9714 * Scale * red) + (-19070 * Scale * green) + (28784 * Scale * blue), Cr: (28784 * Scale * red) + (-24103 * Scale * green) + (-4681 * Scale * blue));
+                isVisible[samples[0]] = true;
+                for (var j = 0; j < 4; j++)
+                {
+                    var weight = (float)(alpha * (j switch { 0 => 9, 3 => 1, _ => 3 }));
+                    sums[0][samples[j]] += weight * errors.Cb;
+                    sums[1][samples[j]] += weight * errors.Cr;
+                    weights[samples[j]] += weight;
+                }
+            }
+
+            for (var i = 0; i < weights.Length; i++)
+            {
+                if (isVisible[i])
+                {
+                    chroma[0][i] = Math.Clamp(chroma[0][i] + (sums[0][i] / weights[i]), 0, 255);
+                    chroma[1][i] = Math.Clamp(chroma[1][i] + (sums[1][i] / weights[i]), 0, 255);
+                }
+            }
+
+            for (var i = 0; i < y.Length; i++)
+            {
+                if (rgba[(i * 4) + 3] != 0)
+                {
+                    var (red, green, blue) = GetError(i, out _);
+                    y[i] = Math.Clamp(y[i] + (16829 * Scale * red) + (33039 * Scale * green) + (6416 * Scale * blue), 0, 255);
+                }
+            }
+        }
+
+        for (var i = 0; i < y.Length; i++)
+        {
+            luma[(i / width * lumaStride) + (i % width)] = (byte)MathF.Floor(y[i] + 0.5f);
+        }
+
+        for (var i = 0; i < chroma[0].Length; i++)
+        {
+            cb[(i / chromaWidth * chromaStride) + (i % chromaWidth)] = (byte)MathF.Floor(chroma[0][i] + 0.5f);
+            cr[(i / chromaWidth * chromaStride) + (i % chromaWidth)] = (byte)MathF.Floor(chroma[1][i] + 0.5f);
+        }
+
+        // The source minus the pixel that the decoder reconstructs, and the chroma samples it is upsampled from (weights 9, 3, 3 and 1)
+        (float Red, float Green, float Blue) GetError(int pixel, out int[] samples)
+        {
+            var (row, column) = (pixel / width, pixel % width);
+            var farRow = Math.Clamp((row / 2) + (row % 2 == 0 ? -1 : 1), 0, chromaHeight - 1) * chromaWidth;
+            var farColumn = Math.Clamp((column / 2) + (column % 2 == 0 ? -1 : 1), 0, chromaWidth - 1);
+            var nearRow = row / 2 * chromaWidth;
+            samples = [nearRow + (column / 2), nearRow + farColumn, farRow + (column / 2), farRow + farColumn];
+            var u = Upsample(chroma[0], samples) - 128;
+            var v = Upsample(chroma[1], samples) - 128;
+            var c = WebPYuvConverter.LumaScale * Scale * (y[pixel] - 16);
+            return (
+                rgba[pixel * 4] - Math.Clamp(c + (WebPYuvConverter.RedFromCr * Scale * v), 0, 255),
+                rgba[(pixel * 4) + 1] - Math.Clamp(c - (WebPYuvConverter.GreenFromCb * Scale * u) - (WebPYuvConverter.GreenFromCr * Scale * v), 0, 255),
+                rgba[(pixel * 4) + 2] - Math.Clamp(c + (WebPYuvConverter.BlueFromCb * Scale * u), 0, 255));
+        }
+
+        static float Upsample(float[] plane, int[] samples) => ((9 * plane[samples[0]]) + (3 * plane[samples[1]]) + (3 * plane[samples[2]]) + plane[samples[3]]) / 16;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LossyOutputDoesNotHoldThePixelsWhileItCompresses(bool sharpYuv)
+    {
+        // The pixels and the source planes (5.5 bytes per pixel), then the planes and the quantized levels (6.2), each rounded
+        // up by the pool. Holding the pixels until the end takes 10 bytes per pixel, and 11.6 with another copy of the planes
+        // for the loop filter
+        const int Size = 2048;
+        var texture = CreateTexture(Size, Size);
+        var encoder = new WebPEncoder { Compression = WebPCompression.Lossy, SharpYuv = sharpYuv };
+        using var image = Image.ImportPixelBytes<Rgba32>(texture, Size, Size);
+        var expected = Encode(image, encoder);
+        var configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = 8L * Size * Size } };
+        using var limited = Image.WrapMemory<Rgba32>(texture, Size, Size, configuration: configuration);
+        Assert.Equal(expected, Encode(limited, encoder));
+    }
+
     [Fact]
     public void SharpYuvKeepsAlphaAndIsIgnoredByLosslessOutput()
     {
@@ -1543,6 +1709,35 @@ public sealed class WebPEncoderTests
         }
 
         Assert.False(reader.Frames[^1].DisposeToBackground);
+    }
+
+    [Theory]
+    [InlineData(WebPCompression.Lossless)]
+    [InlineData(WebPCompression.Lossy)]
+    public void OptimizedFramesWithTransparentPixelsOutsideTheRegionsAreFlagged(WebPCompression compression)
+    {
+        // An opaque frame, then an opaque sprite on a transparent canvas: no region has a transparent pixel, but the displayed
+        // frames do, and some decoders ignore the transparency of a file whose VP8X chunk does not have the alpha flag
+        using var image = new Image<Rgba32>(32, 32);
+        for (var i = 0; i < 3; i++)
+        {
+            var frame = i == 0 ? image.Frames[0] : image.AppendFrame();
+            for (var y = 0; y < 32; y++)
+            {
+                for (var x = 0; x < 32; x++)
+                {
+                    var isOpaque = i == 0 || (x >= 8 * i && x < (8 * i) + 8 && y is >= 8 and < 16);
+                    frame[x, y] = isOpaque ? new Rgba32(200, 100, 50, 255) : default;
+                }
+            }
+        }
+
+        var data = Encode(image, new WebPEncoder { OptimizeFrames = true, Compression = compression });
+        Assert.Equal("VP8X"u8.ToArray(), data[12..16]);
+        Assert.Equal(0x12, data[20]);
+        Assert.True(Image.Identify(data).MayHaveTransparency);
+        using var decoded = Image.Load<Rgba32>(data);
+        Assert.Equal(default, decoded.Frames[1][0, 0]);
     }
 
     [Fact]

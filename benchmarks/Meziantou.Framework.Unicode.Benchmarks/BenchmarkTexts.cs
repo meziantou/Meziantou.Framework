@@ -46,6 +46,23 @@ internal static class BenchmarkTexts
         "\u0E01\u0E23\u0E38\u0E07\u0E40\u0E17\u0E1E\u0E21\u0E2B\u0E32\u0E19\u0E04\u0E23\u0E40\u0E1B\u0E47\u0E19\u0E40\u0E21\u0E37\u0E2D\u0E07\u0E2B\u0E25\u0E27\u0E07\u0E41\u0E25\u0E30\u0E40\u0E21\u0E37\u0E2D\u0E07\u0E17\u0E35\u0E48\u0E43\u0E2B\u0E0D\u0E48\u0E17\u0E35\u0E48\u0E2A\u0E38\u0E14\u0E02\u0E2D\u0E07\u0E1B\u0E23\u0E30\u0E40\u0E17\u0E28 " +
         "\u0E21\u0E35\u0E1B\u0E23\u0E30\u0E0A\u0E32\u0E01\u0E23\u0E21\u0E32\u0E01\u0E01\u0E27\u0E48\u0E32\u0E2A\u0E34\u0E1A\u0E25\u0E49\u0E32\u0E19\u0E04\u0E19\n";
 
+    // Greek, Russian, Japanese and Korean prose: every letter is above U+0300, and the text is in NFC
+    private const string GreekParagraph =
+        "Η ελληνική γλώσσα είναι μία από τις αρχαιότερες γλώσσες του κόσμου. Το πρόγραμμα βγήκε στις 17 Μαΐου 2024, με 1.024 διορθώσεις· " +
+        "«είναι σπουδαίο», είπε η διευθύντρια, και πλήρωσε 9,99 € για την υποστήριξη. Πώς είστε σήμερα;\n";
+
+    private const string RussianParagraph =
+        "Русский язык — один из самых распространённых языков мира. Программа вышла 17 мая 2024 года, в ней 1024 исправления; " +
+        "«это отличный результат», — сказал директор и заплатил 9,99 € за поддержку. Как у вас сегодня дела?\n";
+
+    private const string JapaneseParagraph =
+        "日本語の文章は、漢字とひらがなとカタカナで書かれています。東京都に住んでいる友達と、明日の午後三時に会う予定です。" +
+        "「コンピューターで仕事をしています」と彼は言いました。2024年5月17日に、新しいバージョンが公開されました。\n";
+
+    private const string KoreanParagraph =
+        "한국어는 한반도에서 사용하는 언어입니다. 이 프로그램은 2024년 5월 17일에 공개되었고, 1,024개의 오류를 수정했습니다. " +
+        "\"정말 좋은 결과입니다\"라고 책임자가 말했습니다. 오늘은 날씨가 아주 좋네요!\n";
+
     public static string English { get; } = Repeat(EnglishParagraph);
 
     public static string French { get; } = Repeat(FrenchParagraph);
@@ -56,6 +73,14 @@ internal static class BenchmarkTexts
 
     public static string Thai { get; } = Repeat(ThaiParagraph);
 
+    public static string Greek { get; } = Repeat(GreekParagraph);
+
+    public static string Russian { get; } = Repeat(RussianParagraph);
+
+    public static string Japanese { get; } = Repeat(JapaneseParagraph);
+
+    public static string Korean { get; } = Repeat(KoreanParagraph);
+
     public static string Get(string name) => name switch
     {
         "English" => English,
@@ -63,6 +88,10 @@ internal static class BenchmarkTexts
         "Mixed" => Mixed,
         "Arabic" => Arabic,
         "Thai" => Thai,
+        "Greek" => Greek,
+        "Russian" => Russian,
+        "Japanese" => Japanese,
+        "Korean" => Korean,
         _ => throw new ArgumentOutOfRangeException(nameof(name)),
     };
 

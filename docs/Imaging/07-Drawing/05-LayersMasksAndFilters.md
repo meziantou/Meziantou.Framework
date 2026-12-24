@@ -219,7 +219,7 @@ public static void DrawGlowingRing(string outputPath)
 | Primitive | SVG element |
 | --- | --- |
 | [FloodPrimitive](cref:Meziantou.Framework.Imaging.Drawing.FloodPrimitive), [ImagePrimitive](cref:Meziantou.Framework.Imaging.Drawing.ImagePrimitive) | `feFlood`, `feImage` (what a callback draws) |
-| [OffsetPrimitive](cref:Meziantou.Framework.Imaging.Drawing.OffsetPrimitive), [TilePrimitive](cref:Meziantou.Framework.Imaging.Drawing.TilePrimitive), [MergePrimitive](cref:Meziantou.Framework.Imaging.Drawing.MergePrimitive) | `feOffset`, `feTile`, `feMerge` |
+| [OffsetPrimitive](cref:Meziantou.Framework.Imaging.Drawing.OffsetPrimitive), [TilePrimitive](cref:Meziantou.Framework.Imaging.Drawing.TilePrimitive), [MergePrimitive](cref:Meziantou.Framework.Imaging.Drawing.MergePrimitive) | `feOffset`, `feTile` (fills the region of the filter without a subregion), `feMerge` |
 | [ColorMatrixPrimitive](cref:Meziantou.Framework.Imaging.Drawing.ColorMatrixPrimitive), [ComponentTransferPrimitive](cref:Meziantou.Framework.Imaging.Drawing.ComponentTransferPrimitive) | `feColorMatrix`, `feComponentTransfer` |
 | [CompositePrimitive](cref:Meziantou.Framework.Imaging.Drawing.CompositePrimitive), [BlendPrimitive](cref:Meziantou.Framework.Imaging.Drawing.BlendPrimitive) | `feComposite`, `feBlend` |
 | [GaussianBlurPrimitive](cref:Meziantou.Framework.Imaging.Drawing.GaussianBlurPrimitive), [DropShadowPrimitive](cref:Meziantou.Framework.Imaging.Drawing.DropShadowPrimitive), [MorphologyPrimitive](cref:Meziantou.Framework.Imaging.Drawing.MorphologyPrimitive) | `feGaussianBlur`, `feDropShadow`, `feMorphology` |
@@ -320,3 +320,4 @@ An operator changes only what a shape covers: a pixel the shape does not touch n
 
 - An isolated group ([IsIsolated](cref:Meziantou.Framework.Imaging.Drawing.GroupOptions.IsIsolated), the default) starts transparent, as a layer. A non-isolated group starts with the pixels under it, which its blend modes mix with.
 - In a knockout group ([IsKnockout](cref:Meziantou.Framework.Imaging.Drawing.GroupOptions.IsKnockout)), each element drawn with `KnockoutElement(opacity, content, mask)` replaces the elements before it where it covers them: two overlapping translucent squares show the second one only where they overlap.
+- A group holds only the pixels inside the bounds of the clip that is active when it starts. A layer also keeps what is drawn around the clip, which a shadow or a blur reads; a group does not. When a shadow must come from outside the clip, start the clip inside the group, or use a layer.

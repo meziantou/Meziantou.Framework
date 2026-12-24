@@ -20,9 +20,15 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <para>
 /// The colors are filled premultiplied by alpha, in double precision, and each channel is clamped to the range of the
 /// values it is estimated from, so that the gradient term never overshoots. A sample the fill reads that is not a finite
-/// number (or that makes an estimate infinite) fails the operation instead of spreading into the mask. The band is a binary heap ordered by distance,
-/// then by pixel index: the order is total, so the result does not depend on the platform. The working memory is 17 bytes
-/// per pixel (flags, distances, the heap and its positions) and a working copy of the frame, charged to the image.
+/// number (or that makes an estimate infinite) fails the operation instead of spreading into the mask. The band is a binary
+/// heap ordered by distance, then by pixel index in row order: the order is total, so the result does not depend on the
+/// platform.
+/// </para>
+/// <para>
+/// A filled pixel depends only on the pixels up to one pixel farther than the radius (the neighbors of a pixel at the
+/// radius): the method works on the window that holds them all, the bounding box of the mask extended by that distance. The
+/// working memory is 49 bytes per pixel of the window (flags, distances, the heap and its positions, and the samples),
+/// charged to the image. The pixels outside the mask keep their stored bytes.
 /// </para>
 /// </remarks>
 internal sealed class Inpainter : IDisposable
@@ -33,6 +39,8 @@ internal sealed class Inpainter : IDisposable
 
     private const double Unknown = 1e9;
 
+    // The window: the coordinates of the method are relative to its origin
+    private readonly Rectangle _window;
     private readonly int _width;
     private readonly int _height;
     private readonly int _radius;
@@ -42,14 +50,16 @@ internal sealed class Inpainter : IDisposable
     private PooledBuffer? _heap;
     private PooledBuffer? _positions;
     private PooledBuffer? _pixels;
+    private PooledBuffer? _row;
     private int _heapCount;
 
-    /// <summary>Rents the working memory of the inpainting of frames of a size.</summary>
+    /// <summary>Rents the working memory of the inpainting of frames of the size of the mask, which is not empty.</summary>
     /// <exception cref="ImageResourceLimitException">The working memory exceeds the allocation limit.</exception>
-    public Inpainter(AllocationScope scope, Size size, PixelMask mask, int radius)
+    public Inpainter(AllocationScope scope, PixelMask mask, int radius)
     {
-        _width = size.Width;
-        _height = size.Height;
+        _window = GetWindow(mask, radius);
+        _width = _window.Width;
+        _height = _window.Height;
         _radius = radius;
         _mask = mask;
         var count = (long)_width * _height;
@@ -60,6 +70,7 @@ internal sealed class Inpainter : IDisposable
             _heap = ResampleWeights.Rent<int>(scope, count);
             _positions = ResampleWeights.Rent<int>(scope, count);
             _pixels = ResampleWeights.Rent<double>(scope, 4 * count);
+            _row = ResampleWeights.Rent<RgbaFloat>(scope, _width);
         }
         catch
         {
@@ -78,16 +89,22 @@ internal sealed class Inpainter : IDisposable
 
     private Span<int> Positions => unsafe(MemoryMarshal.Cast<byte, int>(_positions!.Span))[..Count];
 
-    /// <summary>The pixels of the frame, premultiplied by alpha: red, green, blue and alpha.</summary>
+    /// <summary>A row of the window.</summary>
+    private Span<RgbaFloat> Row => unsafe(MemoryMarshal.Cast<byte, RgbaFloat>(_row!.Span))[.._width];
+
+    /// <summary>The pixels of the window, premultiplied by alpha: red, green, blue and alpha.</summary>
     private Span<double> Pixels => unsafe(MemoryMarshal.Cast<byte, double>(_pixels!.Span))[..(4 * Count)];
 
     /// <summary>Copies a frame to the destination with the pixels of the mask filled.</summary>
-    public void Apply(PixelRowSource<RgbaFloat> source, PixelAccessor<RgbaFloat> destination, CancellationToken cancellationToken)
+    /// <exception cref="UnsupportedImageFeatureException">A sample that the fill reads is not a finite number.</exception>
+    /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
+    public void Apply(scoped in PixelLease source, scoped in PixelLease destination, PixelFormat format, CancellationToken cancellationToken)
     {
-        Load(source);
+        Load(source, format);
         Initialize();
         March(cancellationToken);
-        Store(source, destination);
+        source.CopyTo(destination);
+        Store(destination, format);
     }
 
     public void Dispose()
@@ -102,15 +119,59 @@ internal sealed class Inpainter : IDisposable
         _positions = null;
         _pixels?.Dispose();
         _pixels = null;
+        _row?.Dispose();
+        _row = null;
     }
 
-    private void Load(PixelRowSource<RgbaFloat> source)
+    /// <summary>Gets the pixels the fill of the mask reads and writes.</summary>
+    private static Rectangle GetWindow(PixelMask mask, int radius)
+    {
+        var left = mask.Width;
+        var right = 0;
+        var top = mask.Height;
+        var bottom = 0;
+        for (var y = 0; y < mask.Height; y++)
+        {
+            var rowStart = y * mask.Width;
+            var rowEnd = rowStart + mask.Width;
+            var start = mask.IndexOfSet(rowStart, rowEnd);
+            if (start == rowEnd)
+                continue;
+
+            top = Math.Min(top, y);
+            bottom = y + 1;
+            left = Math.Min(left, start - rowStart);
+            while (start < rowEnd)
+            {
+                var end = mask.IndexOfClear(start, rowEnd);
+                right = Math.Max(right, end - rowStart);
+                start = mask.IndexOfSet(end, rowEnd);
+            }
+        }
+
+        var margin = (long)radius + 1;
+        left = (int)Math.Max(left - margin, 0);
+        top = (int)Math.Max(top - margin, 0);
+        right = (int)Math.Min(right + margin, mask.Width);
+        bottom = (int)Math.Min(bottom + margin, mask.Height);
+        return new Rectangle(left, top, right - left, bottom - top);
+    }
+
+    /// <summary>Gets the index in the mask of the first pixel of a row of the window.</summary>
+    private int GetMaskIndex(int y) => ((_window.Y + y) * _mask.Width) + _window.X;
+
+    /// <summary>Gets the stored bytes of a row of the window.</summary>
+    private Span<byte> GetRowBytes(scoped in PixelLease frame, int y, int bytesPerPixel) => frame.GetRowBytes(_window.Y + y).Slice(_window.X * bytesPerPixel, _width * bytesPerPixel);
+
+    private void Load(scoped in PixelLease source, PixelFormat format)
     {
         var pixels = Pixels;
+        var row = Row;
+        var bytesPerPixel = PixelFormats.GetBytesPerPixel(format);
         for (var y = 0; y < _height; y++)
         {
-            var row = source.GetRow(y);
-            for (var x = 0; x < _width; x++)
+            PixelConverter.ConvertRow(format, GetRowBytes(source, y, bytesPerPixel), PixelFormat.RgbaFloat, unsafe(MemoryMarshal.AsBytes(row)));
+            for (var x = 0; x < row.Length; x++)
             {
                 var pixel = row[x];
                 var index = 4 * ((y * _width) + x);
@@ -122,23 +183,32 @@ internal sealed class Inpainter : IDisposable
         }
     }
 
-    /// <summary>Writes the frame: the pixels outside the mask as they are, the filled ones unpremultiplied.</summary>
-    private void Store(PixelRowSource<RgbaFloat> source, PixelAccessor<RgbaFloat> destination)
+    /// <summary>Writes the pixels of the mask, unpremultiplied.</summary>
+    private void Store(scoped in PixelLease destination, PixelFormat format)
     {
         var pixels = Pixels;
+        var row = Row;
+        var bytesPerPixel = PixelFormats.GetBytesPerPixel(format);
         for (var y = 0; y < _height; y++)
         {
-            var row = destination.GetRowSpan(y);
-            source.GetRow(y).CopyTo(row);
-            var rowStart = y * _width;
+            var target = GetRowBytes(destination, y, bytesPerPixel);
+            var rowStart = GetMaskIndex(y);
             var rowEnd = rowStart + _width;
-            for (var pixel = _mask.IndexOfSet(rowStart, rowEnd); pixel < rowEnd; pixel = _mask.IndexOfSet(pixel + 1, rowEnd))
+            var start = _mask.IndexOfSet(rowStart, rowEnd);
+            while (start < rowEnd)
             {
-                var index = 4 * pixel;
-                var alpha = pixels[index + 3];
-                row[pixel - rowStart] = alpha == 0
-                    ? new RgbaFloat(0, 0, 0, 0)
-                    : new RgbaFloat((float)(pixels[index] / alpha), (float)(pixels[index + 1] / alpha), (float)(pixels[index + 2] / alpha), (float)alpha);
+                var end = _mask.IndexOfClear(start, rowEnd);
+                for (var x = start - rowStart; x < end - rowStart; x++)
+                {
+                    var index = 4 * ((y * _width) + x);
+                    var alpha = pixels[index + 3];
+                    row[x] = alpha == 0
+                        ? new RgbaFloat(0, 0, 0, 0)
+                        : new RgbaFloat((float)(pixels[index] / alpha), (float)(pixels[index + 1] / alpha), (float)(pixels[index + 2] / alpha), (float)alpha);
+                }
+
+                WorkingPixels.Store(row[(start - rowStart)..(end - rowStart)], format, target[((start - rowStart) * bytesPerPixel)..((end - rowStart) * bytesPerPixel)]);
+                start = _mask.IndexOfSet(end, rowEnd);
             }
         }
     }
@@ -153,21 +223,25 @@ internal sealed class Inpainter : IDisposable
         positions.Fill(-1);
         flags.Clear(); // Known
         distances.Clear();
-        var start = _mask.IndexOfSet(0, Count);
-        while (start < Count)
+        for (var y = 0; y < _height; y++)
         {
-            var end = _mask.IndexOfClear(start, Count);
-            flags[start..end].Fill(Inside);
-            distances[start..end].Fill(Unknown);
-            start = _mask.IndexOfSet(end, Count);
+            var rowStart = GetMaskIndex(y);
+            var rowEnd = rowStart + _width;
+            var offset = (y * _width) - rowStart;
+            var start = _mask.IndexOfSet(rowStart, rowEnd);
+            while (start < rowEnd)
+            {
+                var end = _mask.IndexOfClear(start, rowEnd);
+                flags[(offset + start)..(offset + end)].Fill(Inside);
+                distances[(offset + start)..(offset + end)].Fill(Unknown);
+                start = _mask.IndexOfSet(end, rowEnd);
+            }
         }
 
         for (var y = 0; y < _height; y++)
         {
             // A row is in the band only next to a pixel of the mask: in it, or in the rows above and below
-            var rowStart = (y * _width) - (y > 0 ? _width : 0);
-            var rowEnd = Math.Min((y + 2) * _width, Count);
-            if (_mask.IndexOfSet(rowStart, rowEnd) == rowEnd)
+            if (!flags[(Math.Max(y - 1, 0) * _width)..Math.Min((y + 2) * _width, Count)].Contains(Inside))
                 continue;
 
             for (var x = 0; x < _width; x++)
@@ -302,7 +376,7 @@ internal sealed class Inpainter : IDisposable
                     var derivativeY = GetColorDerivative(pixels, value, hasUp, hasDown, (4 * (q - _width)) + c, (4 * (q + _width)) + c);
                     var estimate = value + (derivativeX * dx) + (derivativeY * dy);
                     if (!double.IsFinite(estimate))
-                        ThrowNotFinite(qx, qy);
+                        ThrowNotFinite(_window.X + qx, _window.Y + qy);
 
                     sums[c] += weight * estimate;
                     minimums[c] = Math.Min(minimums[c], value);

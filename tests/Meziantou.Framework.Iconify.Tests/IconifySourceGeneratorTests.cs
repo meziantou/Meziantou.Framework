@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text.Json;
 using Meziantou.Framework.IconifySourceGeneration;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -193,6 +194,176 @@ public sealed class IconifySourceGeneratorTests
         Assert.Equal("MFICONIFY003", diagnostic.Id);
         Assert.Equal("b.json", diagnostic.Location.GetLineSpan().Path);
         Assert.Single(result.Sources);
+    }
+
+    [Fact]
+    public void Generate_ClassNamesThatOnlyDifferByTheirCase()
+    {
+        var result = Generate(
+            [
+                ("a.json", """{ "prefix": "foo-bar", "icons": {} }""", null),
+                ("b.json", """{ "prefix": "foobar", "icons": {} }""", null),
+                ("c.json", """{ "prefix": "other", "icons": {} }""", null),
+            ],
+            "");
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal("MFICONIFY003", diagnostic.Id);
+        Assert.Equal("b.json", diagnostic.Location.GetLineSpan().Path);
+        Assert.Equal(["Iconify.FooBar.g.cs", "Iconify.Other.g.cs"], result.Sources.Select(source => source.HintName));
+    }
+
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r")]
+    [InlineData("\r\n")]
+    [InlineData("\u0085")]
+    [InlineData("\u2028")]
+    [InlineData("\u2029")]
+    public void Generate_LineTerminatorsDoNotEndTheComments(string lineTerminator)
+    {
+        var value = "a" + lineTerminator + "#error INJECTED" + lineTerminator + "//";
+        var json = JsonSerializer.Serialize(new Dictionary<string, object>(StringComparer.Ordinal)
+        {
+            ["prefix"] = "prefix" + value,
+            ["info"] = new { name = "name" + value },
+            ["icons"] = new Dictionary<string, object>(StringComparer.Ordinal) { ["icon" + value] = new { body = "" } },
+            ["aliases"] = new Dictionary<string, object>(StringComparer.Ordinal) { ["alias" + value] = new { parent = "icon" + value } },
+        });
+
+        // The generated code must compile without errors
+        var result = Generate([("a.json", json, null)], "");
+        Assert.Empty(result.Diagnostics);
+        var source = Assert.Single(result.Sources);
+        var comment = "a" + new string(' ', lineTerminator.Length) + "#error INJECTED" + new string(' ', lineTerminator.Length) + "//";
+        Assert.Contains($"/// <summary>Provides the name{comment} icon set (<c>prefix{comment}</c>).</summary>\n", source.Text);
+        Assert.Contains($"/// <summary>Gets the icon <c>prefix{comment}:icon{comment}</c>.</summary>\n", source.Text);
+        Assert.Contains($"/// <summary>Gets the icon <c>prefix{comment}:alias{comment}</c>.</summary>\n", source.Text);
+    }
+
+    [Fact]
+    public void Generate_CommentsAreValidXml()
+    {
+        var result = Generate([("a.json", """{ "prefix": "a", "info": { "name": "\u0000\u001b\uffff\ud800|\ud83d\ude00" }, "icons": {} }""", null)], "");
+        Assert.Empty(result.Diagnostics);
+        var source = Assert.Single(result.Sources);
+        Assert.Contains("/// <summary>Provides the     |\ud83d\ude00 icon set (<c>a</c>).</summary>\n", source.Text);
+    }
+
+    [Theory]
+    [InlineData(";")]
+    [InlineData(",")]
+    [InlineData(" , ; ,")]
+    public void Generate_IconsWithoutNamesGeneratesEveryIcon(string icons)
+    {
+        var result = Generate(
+            [("a.json", """{ "prefix": "a", "icons": { "home": { "body": "" }, "other": { "body": "" } } }""", new() { ["IconifyIcons"] = icons })],
+            """
+            using Meziantou.Framework;
+            public static class Usage
+            {
+                public static object[] Icons => [Iconify.A.Icons.Home, Iconify.A.Icons.Other];
+            }
+            """);
+        Assert.Empty(result.Diagnostics);
+        Assert.Single(result.Sources);
+    }
+
+    [Theory]
+    [InlineData("iconify", "")]
+    [InlineData("a", "Iconify")]
+    public void Generate_ClassNameOfTheExtendedType(string prefix, string className)
+    {
+        var result = Generate(
+            [("a.json", $$$"""{ "prefix": "{{{prefix}}}", "icons": { "home": { "body": "" } } }""", new() { ["IconifyClassName"] = className })],
+            """
+            using Meziantou.Framework;
+            public static class Usage
+            {
+                public static object Icon => Iconify.IconifyIconSet.Icons.Home;
+            }
+            """);
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal("Iconify.IconifyIconSet.g.cs", Assert.Single(result.Sources).HintName);
+    }
+
+    [Fact]
+    public async Task Build_IconsMetadata()
+    {
+        // The metadata go through the generated .editorconfig file, which the tests that run the generator do not use
+        var output = await RunDotNet(
+            """
+            <IconifyIconSet Include="demo.json" ClassName="One" Icons="home;settings*;missing-1*" />
+            <IconifyIconSet Include="./demo.json" ClassName="One" Icons="home;settings*;missing-1*" />
+            <IconifyIconSet Include="lines.json" Icons="
+              home;
+              settings*;
+              missing-2
+            " />
+            <IconifyIconSet Include="quote.json" Icons="it's;home;missing-'3'" />
+            <IconifyIconSet Include="empty.json" Icons="$(UndefinedIcons);$(UndefinedIcons)" />
+            """,
+            ["build", "-nologo", "--disable-build-servers"],
+            expectedExitCode: 0);
+
+        Assert.Contains("MFICONIFY004: The pattern 'missing-1*' of the Icons metadata matches no icon", output);
+        Assert.Contains("MFICONIFY004: The pattern 'missing-2' of the Icons metadata matches no icon", output);
+        Assert.Contains("MFICONIFY004: The pattern 'missing-'3'' of the Icons metadata matches no icon", output);
+        Assert.DoesNotContain("The pattern 'it's'", output);
+        Assert.DoesNotContain("The pattern 'home'", output);
+        Assert.DoesNotContain("The pattern 'settings*'", output);
+    }
+
+    [Theory]
+    [InlineData("""<IconifyIconSet Include="demo.json" ClassName="A" Icons="home" /><IconifyIconSet Include="./demo.json" ClassName="B" Icons="other" />""", "demo.json")]
+    [InlineData("""<IconifyIconSet Include="mdi" Version="1.0.0" ClassName="A" /><IconifyIconSet Include="mdi" Version="1.0.0" ClassName="B" />""", "mdi.json")]
+    [InlineData("""<IconifyIconSet Include="demo.json" ClassName="fooBar" /><IconifyIconSet Include="demo.json" ClassName="foobar" />""", "demo.json")]
+    [InlineData("""<IconifyIconSet Include="demo.json" Icons="it's" /><IconifyIconSet Include="demo.json" Icons="It's" />""", "demo.json")]
+    public async Task Build_SameFileWithDifferentMetadata(string items, string fileName)
+    {
+        // The error is reported before the download of the files
+        var output = await RunDotNet(items, ["msbuild", "-nologo", "-nodeReuse:false", "-target:IconifyResolveIconSets", "-property:IconifyIconSetsBaseUrl=http://localhost:1"], expectedExitCode: 1);
+        Assert.Contains("error MFICONIFY005: Several IconifyIconSet items with different ClassName or Icons metadata use the icon set '", output);
+        Assert.Contains(fileName, output);
+        Assert.DoesNotContain("localhost", output);
+    }
+
+    private static async Task<string> RunDotNet(string items, string[] arguments, int expectedExitCode)
+    {
+        await using var directory = TemporaryDirectory.Create();
+        directory.CreateTextFile("demo.json", """{ "prefix": "demo", "icons": { "home": { "body": "" }, "settings-a": { "body": "" }, "other": { "body": "" } } }""");
+        directory.CreateTextFile("lines.json", """{ "prefix": "lines", "icons": { "home": { "body": "" }, "settings-a": { "body": "" }, "other": { "body": "" } } }""");
+        directory.CreateTextFile("quote.json", """{ "prefix": "quote", "icons": { "home": { "body": "" }, "it's": { "body": "" } } }""");
+        directory.CreateTextFile("empty.json", """{ "prefix": "empty", "icons": { "home": { "body": "" }, "other": { "body": "" } } }""");
+        directory.CreateTextFile("Usage.cs", """
+            using Meziantou.Framework;
+            public static class Usage
+            {
+                public static object[] Icons => [Iconify.One.Icons.Home, Iconify.One.Icons.SettingsA, Iconify.Lines.Icons.Home, Iconify.Lines.Icons.SettingsA, Iconify.Quote.Icons.Home, Iconify.Quote.Icons.ItS, Iconify.Empty.Icons.Home, Iconify.Empty.Icons.Other];
+            }
+            """);
+        directory.CreateTextFile("Sample.csproj", $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net{Environment.Version.Major}.0</TargetFramework>
+              </PropertyGroup>
+              <ItemGroup>
+                <Reference Include="{typeof(Iconify).Assembly.Location}" />
+                <Analyzer Include="{typeof(IconifySourceGenerator).Assembly.Location}" />
+                {items}
+              </ItemGroup>
+              <Import Project="{Path.Combine(AppContext.BaseDirectory, "Meziantou.Framework.Iconify.targets")}" />
+            </Project>
+            """);
+
+        var result = await ProcessWrapper.Create("dotnet")
+            .WithArguments(arguments)
+            .WithWorkingDirectory(directory.FullPath)
+            .WithValidation(ProcessValidationMode.None)
+            .ExecuteBufferedAsync(XunitCancellationToken);
+        var output = string.Join('\n', result.Output);
+        Assert.True(result.ExitCode == expectedExitCode, output);
+        return output;
     }
 
     [Fact]

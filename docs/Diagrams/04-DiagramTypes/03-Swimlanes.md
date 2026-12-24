@@ -27,4 +27,6 @@ flowchart.AddEdge(answer, request);
 
 The lanes follow the flow: from left to right, they are rows with their title on the left; from top to bottom, they are columns with their title on top. The steps keep their order along the flow, and the edges turn halfway between their ends to go from a lane to another. A subgraph nested in a lane is a box in the lane, and its nodes belong to the lane.
 
+An edge between two steps of a lane goes around the steps that are between them, and its label is beside the steps.
+
 In Mermaid, write `swimlane-beta` instead of `flowchart`; the rest is the syntax of the flowcharts.

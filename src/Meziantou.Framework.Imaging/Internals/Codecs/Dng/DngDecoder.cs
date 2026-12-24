@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using Meziantou.Framework.Imaging.Metadata;
 
 namespace Meziantou.Framework.Imaging.Internals;
@@ -54,12 +53,16 @@ internal static class DngDecoder
 
             request = request.ForFullResolution(ImageFormat.Dng, supportsRegion: true);
             using var raw = DngRawDescriptor.Resolve(document.RawImage, context);
-            var matrix = DngColorProfile.Read(document.Ifd0, raw.Planes).GetCameraToOutput();
+            var profile = DngColorProfile.Read(document.Ifd0, raw.Planes);
+            var matrix = profile.GetCameraToOutput();
             var metadata = ReadMetadata(document, context);
             var area = request.GetRegion(raw.DefaultCrop.Size, ImageFormat.Dng);
             using var sink = DecodedFrameSink.Create(context, request, ImageFormat.Dng, area.Size, DefaultPixelFormats.ForDng(raw.Planes == 1), PixelFormat.RgbaFloat, iccProfile: null);
-            using var stage3 = Render(source, raw, context);
-            Write(sink, stage3, raw.DefaultCrop, area, matrix, context);
+
+            // The opcodes work on the pixels of the raw image: the ones of the frame are charged when it begins
+            var size = raw.Page.Size;
+            context.Tracker.Work.AddPixels(Math.Max(0, ((long)size.Width * size.Height) - area.Size.Area));
+            Render(sink, source, raw, new DngColorTransform(matrix, profile.GetCameraWhite()), new Point(raw.DefaultCrop.X + area.X, raw.DefaultCrop.Y + area.Y), context);
             return sink.Build(metadata, animation: null);
         });
 
@@ -75,29 +78,94 @@ internal static class DngDecoder
         return TiffPageDecoder.Decode(source, page, pageRequest.ForFullResolution(ImageFormat.Tiff, supportsRegion: true), context);
     }
 
-    /// <summary>Runs stages 1 to 3 of the pipeline.</summary>
-    public static DngPlanes Render(RandomAccessSource source, DngRawDescriptor raw, ImageCodecContext context)
+    /// <summary>
+    /// Runs the pipeline and writes the area of the sink, which starts at <paramref name="origin"/> in stage 3, transformed to
+    /// the output colors, into its frame. The rows are written as they are computed. The peak of a tone mapping is the one of
+    /// the whole area, so it is found by a first pass over the last stages: the stored samples are read once.
+    /// </summary>
+    private static void Render(DecodedFrameSink sink, RandomAccessSource source, DngRawDescriptor raw, DngColorTransform transform, Point origin, ImageCodecContext context)
     {
-        DngPlanes stage2;
-        using (var stage1 = DngPipeline.ReadStage1(source, raw, context))
+        var plan = sink.Plan;
+        if (!plan.RequiresPeak)
         {
-            stage2 = DngPipeline.Linearize(stage1, raw, context);
+            using var stage3 = CreateStage3(CreateStage2());
+            WriteFrame(stage3);
+            return;
         }
 
-        try
+        // What is held during both passes: stage 2 of a color filter array, whose stage 3 has more samples, or stage 3
+#pragma warning disable CA2000 // A stage owns the previous one, and ToImage disposes the last one
+        using var held = (raw.IsCfa ? CreateStage2() : CreateStage3(CreateStage2())).ToImage();
+#pragma warning restore CA2000
+        using (var stage3 = CreateHeldStage3(chargeWork: true))
+        using (var buffer = context.Scope.Rent(sink.Canvas.Width * 16, AllocationKind.Temporary, clear: false))
         {
-            var stage3 = DngPipeline.Demosaic(stage2, raw, context);
-            if (!ReferenceEquals(stage3, stage2))
+            var peak = 0d;
+            ForEachRow(stage3, (_, rows, y) =>
             {
-                stage2.Dispose();
-            }
-
-            return stage3;
+                transform.Apply(rows.GetRow(y)[(origin.X * rows.Planes)..], buffer.Span);
+                peak = Math.Max(peak, PixelConverter.GetLargestFiniteColor(PixelFormat.RgbaFloat, buffer.Span));
+            });
+            plan.SetPeak(peak);
         }
-        catch
+
+        using (var stage3 = CreateHeldStage3(chargeWork: false))
         {
-            stage2.Dispose();
-            throw;
+            WriteFrame(stage3);
+        }
+
+        DngRowSource CreateStage2()
+        {
+            var stage1 = DngPipeline.CreateStage1(source, raw, context);
+            return DngPipeline.CreateStage2(stage1, raw, context);
+        }
+
+        DngRowSource CreateStage3(DngRowSource stage2) => DngPipeline.CreateStage3(stage2, raw, context);
+
+        DngRowSource CreateHeldStage3(bool chargeWork)
+        {
+            var image = new DngImageSource(context, held, ownsImage: false);
+            return raw.IsCfa ? DngPipeline.CreateStage3(image, raw, context, chargeWork) : image;
+        }
+
+        void WriteFrame(DngRowSource stage3)
+        {
+            sink.BeginFrame(FrameDuration.Zero);
+            using var buffer = plan.IsIdentity ? null : context.Scope.Rent(sink.Canvas.Width * 16, AllocationKind.Temporary, clear: false);
+            ForEachRow(stage3, (row, rows, y) =>
+            {
+                using var lease = sink.LeaseCurrentFrame();
+                var samples = rows.GetRow(y)[(origin.X * rows.Planes)..];
+                if (buffer is null)
+                {
+                    transform.Apply(samples, lease.GetRowBytes(row)[..(sink.Canvas.Width * 16)]);
+                    return;
+                }
+
+                transform.Apply(samples, buffer.Span);
+                if (plan.RequiresValidation)
+                {
+                    plan.ValidateRow(buffer.Span);
+                }
+
+                sink.WriteRow(lease, row, buffer.Span);
+            });
+            sink.EndImage();
+        }
+
+        // Every row of the stage is computed, even the ones outside the area
+        void ForEachRow(DngRowSource stage3, Action<int, DngPlanes, int> action)
+        {
+            for (var y = 0; y < stage3.Height; y += DngRowSource.BandRows)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var end = Math.Min(y + DngRowSource.BandRows, stage3.Height);
+                var rows = stage3.GetRows(y, end);
+                for (var row = Math.Max(y, origin.Y); row < Math.Min(end, origin.Y + sink.Canvas.Height); row++)
+                {
+                    action(row - origin.Y, rows, row);
+                }
+            }
         }
     }
 
@@ -153,68 +221,6 @@ internal static class DngDecoder
         catch (InvalidImageContentException)
         {
             return null;
-        }
-    }
-
-    /// <summary>Writes the default crop of stage 3, transformed to the output colors, into the image.</summary>
-    private static void Write(DecodedFrameSink sink, DngPlanes stage3, Rectangle crop, Rectangle area, DngMatrix matrix, ImageCodecContext context)
-    {
-        var planes = stage3.Planes;
-        Span<double> m = stackalloc double[3 * planes];
-        matrix.CopyTo(m);
-        Image? staging = null;
-        try
-        {
-            if (!sink.Plan.IsIdentity)
-            {
-                staging = new Image<RgbaFloat>(context.Configuration, area.Size, context.Scope, layoutOptions: null);
-            }
-
-            sink.BeginFrame(FrameDuration.Zero);
-            using (var lease = staging is null ? sink.LeaseCurrentFrame() : staging.FrameCore(0).GetStorage().AcquireLease())
-            {
-                for (var y = 0; y < area.Height; y++)
-                {
-                    context.CancellationToken.ThrowIfCancellationRequested();
-                    var source = stage3.GetRow(crop.Y + area.Y + y).Slice((crop.X + area.X) * planes, area.Width * planes);
-                    var row = unsafe(MemoryMarshal.Cast<byte, float>(lease.GetRowBytes(y)[..(area.Width * 16)]));
-                    for (var x = 0; x < area.Width; x++)
-                    {
-                        var pixel = source.Slice(x * planes, planes);
-                        for (var channel = 0; channel < 3; channel++)
-                        {
-                            var sum = 0.0;
-                            for (var plane = 0; plane < planes; plane++)
-                            {
-                                sum += m[(channel * planes) + plane] * pixel[plane];
-                            }
-
-                            row[(x * 4) + channel] = (float)sum;
-                        }
-
-                        row[(x * 4) + 3] = 1;
-                    }
-                }
-            }
-
-            if (staging is not null)
-            {
-                // The peak of a tone mapping, and the samples a conversion rejects, are those of the whole image
-                var frame = staging.FrameCore(0);
-                Image.PrepareConversion(sink.Plan, [frame]);
-                using var source = frame.GetStorage().AcquireLease();
-                using var destination = sink.LeaseCurrentFrame();
-                for (var y = 0; y < source.Height; y++)
-                {
-                    sink.WriteRow(destination, y, source.GetRowBytes(y));
-                }
-            }
-
-            sink.EndImage();
-        }
-        finally
-        {
-            staging?.Dispose();
         }
     }
 

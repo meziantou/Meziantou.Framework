@@ -22,7 +22,7 @@ internal sealed unsafe partial class Machine
 
 #pragma warning disable MA0051 // Method is too long
     /// <summary>Runs the instructions that are not in the main loop: GC objects, bulk memory, tables, vectors and atomics.</summary>
-    private static void ExecuteExtended(in Instr ins, ManagedInstance instance, Slot[] stack, ref int sp)
+    private void ExecuteExtended(in Instr ins, ManagedInstance instance, Slot[] stack, ref int sp)
     {
         switch (ins.Op)
         {
@@ -31,17 +31,16 @@ internal sealed unsafe partial class Machine
             {
                 var type = instance.Types[ins.I1];
                 var count = type.Fields.Length;
-                var fields = new Slot[count];
-                Array.Copy(stack, sp - count, fields, 0, count);
                 sp -= count;
-                stack[sp++] = new Slot { R = new GcStruct(type, fields) };
+                var fields = GcStruct.CreateFields(type.StructLayout, stack.AsSpan(sp, count));
+                stack[sp++] = new Slot { R = CreateStruct(instance.GetObjectType(ins.I1), fields) };
                 break;
             }
 
             case Op.StructNewDefault:
             {
                 var type = instance.Types[ins.I1];
-                stack[sp++] = new Slot { R = new GcStruct(type, new Slot[type.Fields.Length]) };
+                stack[sp++] = new Slot { R = CreateStruct(instance.GetObjectType(ins.I1), new FieldSlot[type.StructLayout.SlotCount]) };
                 break;
             }
 
@@ -51,7 +50,7 @@ internal sealed unsafe partial class Machine
             {
                 ref var slot = ref stack[sp - 1];
                 var structure = (GcStruct?)slot.R ?? throw Traps.NullStructureReference();
-                var value = structure.Fields[ins.I0];
+                var value = structure.Get(ins.I0);
                 if (ins.Op != Op.StructGet)
                 {
                     var code = structure.DefinedType.Fields[ins.I0].Type.Code;
@@ -72,7 +71,7 @@ internal sealed unsafe partial class Machine
             {
                 sp -= 2;
                 var structure = (GcStruct?)stack[sp].R ?? throw Traps.NullStructureReference();
-                structure.Fields[ins.I0] = stack[sp + 1];
+                structure.Set(ins.I0, in stack[sp + 1]);
                 break;
             }
 
@@ -80,23 +79,25 @@ internal sealed unsafe partial class Machine
             {
                 sp--;
                 var length = CheckArrayLength((uint)stack[sp].A);
-                var array = new GcArray(instance.Types[ins.I1], length);
+                var array = CreateArray(instance.GetObjectType(ins.I1), length);
                 array.Fill(0, length, stack[sp - 1]);
                 stack[sp - 1] = new Slot { R = array };
+                CheckInterrupt();
                 break;
             }
 
             case Op.ArrayNewDefault:
             {
                 ref var slot = ref stack[sp - 1];
-                slot = new Slot { R = new GcArray(instance.Types[ins.I1], CheckArrayLength((uint)slot.A)) };
+                slot = new Slot { R = CreateArray(instance.GetObjectType(ins.I1), CheckArrayLength((uint)slot.A)) };
+                CheckInterrupt();
                 break;
             }
 
             case Op.ArrayNewFixed:
             {
                 var count = ins.I0;
-                var array = new GcArray(instance.Types[ins.I1], count);
+                var array = CreateArray(instance.GetObjectType(ins.I1), count);
                 for (var i = 0; i < count; i++)
                 {
                     array.Set(i, stack[sp - count + i]);
@@ -118,9 +119,10 @@ internal sealed unsafe partial class Machine
                 if (offset + (count * size) > (ulong)data.Length)
                     throw Traps.OutOfBoundsMemory();
 
-                var array = new GcArray(type, CheckArrayLength(count));
-                array.InitializeFromBytes(0, data.AsSpan((int)offset), (int)count);
+                var array = CreateArray(instance.GetObjectType(ins.I1), CheckArrayLength(count));
+                array.InitializeFromBytes(0, data.Span[(int)offset..], (int)count);
                 stack[sp - 1] = new Slot { R = array };
+                CheckInterrupt();
                 break;
             }
 
@@ -133,13 +135,11 @@ internal sealed unsafe partial class Machine
                 if ((ulong)offset + count > (ulong)elements.Length)
                     throw Traps.OutOfBoundsTable();
 
-                var array = new GcArray(instance.Types[ins.I1], CheckArrayLength(count));
-                for (var i = 0; i < count; i++)
-                {
-                    array.Set(i, new Slot { R = elements[offset + i] });
-                }
+                var array = CreateArray(instance.GetObjectType(ins.I1), CheckArrayLength(count));
+                array.CopyFrom(elements.AsSpan((int)offset, (int)count), 0);
 
                 stack[sp - 1] = new Slot { R = array };
+                CheckInterrupt();
                 break;
             }
 
@@ -187,6 +187,7 @@ internal sealed unsafe partial class Machine
                     throw Traps.OutOfBoundsArray();
 
                 array.Fill((int)offset, (int)count, stack[sp + 2]);
+                CheckInterrupt();
                 break;
             }
 
@@ -202,6 +203,7 @@ internal sealed unsafe partial class Machine
                     throw Traps.OutOfBoundsArray();
 
                 destination.CopyFrom(source, (int)sourceOffset, (int)destinationOffset, (int)count);
+                CheckInterrupt();
                 break;
             }
 
@@ -220,7 +222,8 @@ internal sealed unsafe partial class Machine
                 if (sourceOffset + (count * size) > (ulong)data.Length)
                     throw Traps.OutOfBoundsMemory();
 
-                array.InitializeFromBytes((int)destinationOffset, data.AsSpan((int)sourceOffset), (int)count);
+                array.InitializeFromBytes((int)destinationOffset, data.Span[(int)sourceOffset..], (int)count);
+                CheckInterrupt();
                 break;
             }
 
@@ -238,11 +241,9 @@ internal sealed unsafe partial class Machine
                 if ((ulong)sourceOffset + count > (ulong)elements.Length)
                     throw Traps.OutOfBoundsTable();
 
-                for (var i = 0; i < count; i++)
-                {
-                    array.Set((int)(destinationOffset + i), new Slot { R = elements[sourceOffset + i] });
-                }
+                array.CopyFrom(elements.AsSpan((int)sourceOffset, (int)count), (int)destinationOffset);
 
+                CheckInterrupt();
                 break;
             }
 
@@ -259,12 +260,13 @@ internal sealed unsafe partial class Machine
                     throw Traps.OutOfBoundsMemory();
 
                 var pointer = memory.GetRange(destination, count);
-                data.AsSpan((int)source, (int)count).CopyTo(new Span<byte>(pointer, (int)count));
+                data.Span.Slice((int)source, (int)count).CopyTo(new Span<byte>(pointer, (int)count));
+                CheckInterrupt();
                 break;
             }
 
             case Op.DataDrop:
-                instance.Data[ins.I0] = [];
+                instance.Data[ins.I0] = default;
                 break;
 
             case Op.MemoryCopy:
@@ -278,6 +280,7 @@ internal sealed unsafe partial class Machine
                 var sourcePointer = sourceMemory.GetRange(source, count);
                 var destinationPointer = destinationMemory.GetRange(destination, count);
                 Buffer.MemoryCopy(sourcePointer, destinationPointer, (long)count, (long)count);
+                CheckInterrupt();
                 break;
             }
 
@@ -290,6 +293,7 @@ internal sealed unsafe partial class Machine
                 var count = Address(memory, stack[sp + 2].A);
                 var pointer = memory.GetRange(destination, count);
                 new Span<byte>(pointer, (int)count).Fill(value);
+                CheckInterrupt();
                 break;
             }
 
@@ -305,6 +309,7 @@ internal sealed unsafe partial class Machine
                     throw Traps.OutOfBoundsTable();
 
                 Array.Copy(elements, source, table.Elements, (long)destination, count);
+                CheckInterrupt();
                 break;
             }
 
@@ -324,6 +329,7 @@ internal sealed unsafe partial class Machine
                     throw Traps.OutOfBoundsTable();
 
                 Array.Copy(sourceTable.Elements, (long)source, destinationTable.Elements, (long)destination, (long)count);
+                CheckInterrupt();
                 break;
             }
 
@@ -334,6 +340,7 @@ internal sealed unsafe partial class Machine
                 var delta = Address(table, stack[sp].A);
                 var result = table.TryGrow(delta, stack[sp - 1].R);
                 stack[sp - 1] = new Slot { A = table.Info.Is64 ? result : (int)result };
+                CheckInterrupt();
                 break;
             }
 
@@ -352,6 +359,7 @@ internal sealed unsafe partial class Machine
                     throw Traps.OutOfBoundsTable();
 
                 Array.Fill(table.Elements, value, (int)destination, (int)count);
+                CheckInterrupt();
                 break;
             }
 
@@ -377,8 +385,14 @@ internal sealed unsafe partial class Machine
                 if (!memory.Info.Shared)
                     throw Traps.ExpectedSharedMemory();
 
-                var timeout = stack[sp + 1].A;
-                slot.A = (int)AtomicWaiters.Wait(pointer, stack[sp].A, size, timeout < 0 ? null : TimeSpan.FromTicks(timeout / 100), signal: null);
+                if (!_store.Options.AllowBlockingWaits || OperatingSystem.IsBrowser())
+                    throw Traps.CannotWait();
+
+                // The stack can be replaced by the action that interrupts the wait
+                Action? checkInterrupt = _store.Options.CheckInterrupt is null ? null : CheckInterruptSlow;
+                var result = AtomicWaiters.Wait(pointer, stack[sp].A, size, AtomicWaiters.GetTimeout(stack[sp + 1].A), signal: null, checkInterrupt, _runtime.Options.InterruptionCheckInterval);
+                GC.KeepAlive(memory);
+                _stack[sp - 1].A = (int)result;
                 break;
             }
 
@@ -443,6 +457,7 @@ internal sealed unsafe partial class Machine
                 ref var slot = ref stack[sp - 1];
                 var result = memory.TryGrow(Address(memory, slot.A));
                 slot.A = memory.Is64 ? result : (int)result;
+                CheckInterrupt();
                 break;
             }
 
@@ -586,7 +601,7 @@ internal sealed unsafe partial class Machine
             case Op.RefI31:
             {
                 ref var slot = ref stack[sp - 1];
-                slot.R = new WasmI31Reference((int)(slot.A << 33 >> 33));
+                slot.R = CreateI31(slot.A);
                 break;
             }
 
@@ -611,6 +626,118 @@ internal sealed unsafe partial class Machine
         }
     }
 #pragma warning restore MA0051
+
+    // The number of bytes of GC objects that the machine allocates until the next sample (see GcObjectsEstimator); the first
+    // object initializes it
+    private long _bytesUntilObjectSample;
+    private bool _samplesObjects;
+
+    /// <summary>Counts a GC object that the code creates (see <see cref="WasmStoreOptions.MaxGcObjectsSize"/>).</summary>
+    /// <exception cref="WasmTrapException">The objects of the store are too large.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void CountObject(object value, long size)
+    {
+        _bytesUntilObjectSample -= size;
+        if (_bytesUntilObjectSample <= 0)
+        {
+            SampleObject(value);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void SampleObject(object value)
+    {
+        var objects = _store.GcObjects;
+        if (!_samplesObjects)
+        {
+            _samplesObjects = true;
+            _bytesUntilObjectSample += objects.GetNextSampleDistance();
+            if (_bytesUntilObjectSample > 0)
+                return;
+        }
+
+        _bytesUntilObjectSample = objects.AddSamples(value, _bytesUntilObjectSample);
+    }
+
+    /// <summary>Creates a struct, whose fields are at the positions of the <see cref="GcStructLayout"/> of its type.</summary>
+    /// <exception cref="WasmTrapException">The objects of the store are too large.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal GcStruct CreateStruct(GcObjectType type, FieldSlot[] fields)
+    {
+        var structure = new GcStruct(type, fields);
+        CountObject(structure, GcStruct.GetSize(fields.Length));
+        return structure;
+    }
+
+    /// <summary>Creates an array whose elements are zero or null.</summary>
+    /// <exception cref="WasmTrapException">The array cannot be allocated, or the objects of the store are too large.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal GcArray CreateArray(GcObjectType type, int length)
+    {
+        var size = GcArray.GetSize(type.DefinedType, length);
+        if (size >= LargeObjectSize)
+            return CreateLargeArray(type, length, size);
+
+        var array = new GcArray(type, length);
+        CountObject(array, size);
+        return array;
+    }
+
+    /// <summary>The size from which an array can be too large for the memory of the machine, or for the limit of the store: it is checked before the allocation.</summary>
+    private const int LargeObjectSize = 1024;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private GcArray CreateLargeArray(GcObjectType type, int length, long size)
+    {
+        var objects = _store.GcObjects;
+        var isLarge = objects.IsLarge(size);
+        if (isLarge)
+        {
+            objects.ReserveLargeObject(size);
+        }
+
+        GcArray array;
+        try
+        {
+            array = new GcArray(type, length);
+        }
+        catch (OutOfMemoryException)
+        {
+            throw Traps.ArrayTooLarge();
+        }
+
+        if (isLarge)
+        {
+            objects.AddLargeObject(array, size);
+        }
+        else
+        {
+            CountObject(array, size);
+        }
+
+        return array;
+    }
+
+    /// <exception cref="WasmTrapException">The objects of the store are too large.</exception>
+    internal ManagedException CreateException(ManagedTag tag, Slot[] payload)
+    {
+        var exception = new ManagedException(tag, payload);
+        CountObject(exception, ManagedException.GetSize(payload.Length));
+        return exception;
+    }
+
+    /// <summary>Creates a reference to the 31 low bits of a value.</summary>
+    /// <exception cref="WasmTrapException">The objects of the store are too large.</exception>
+    internal WasmI31Reference CreateI31(long value)
+    {
+        var signed = (int)(value << 33 >> 33);
+        if (WasmI31Reference.GetCached(signed) is { } cached)
+            return cached;
+
+        var reference = new WasmI31Reference(signed);
+        CountObject(reference, WasmI31Reference.ObjectSize);
+        return reference;
+    }
 
     internal static int CheckArrayLength(uint length)
     {

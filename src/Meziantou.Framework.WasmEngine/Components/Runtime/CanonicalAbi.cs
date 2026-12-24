@@ -25,6 +25,12 @@ internal sealed class LiftLowerContext(LiftLowerDirection direction, CanonicalOp
     /// </summary>
     private long _remainingLiftedSize = instance.Store.Store.Options.MaxComponentValuesSize;
 
+    /// <summary>The number of values converted between two calls to <see cref="WasmStoreOptions.CheckInterrupt"/>.</summary>
+    private const int InterruptionCheckPeriod = 8192;
+
+    private int _valuesBeforeInterruptionCheck = InterruptionCheckPeriod;
+    private ComponentTypeLayouts? _layouts;
+
     public LiftLowerDirection Direction { get; } = direction;
 
     public CanonicalOptions Options { get; } = options;
@@ -33,6 +39,33 @@ internal sealed class LiftLowerContext(LiftLowerDirection direction, CanonicalOp
 
     /// <summary>The task (when lowering into a callee) or the subtask (when lifting the arguments of a caller) of the borrowed handles.</summary>
     public object? BorrowScope { get; } = borrowScope;
+
+    /// <summary>Whether the pointers are <c>i64</c>.</summary>
+    public bool Is64 { get; } = options.Is64;
+
+    /// <summary>The layout of the values of a type (see <see cref="ComponentTypeLayouts"/>).</summary>
+    public ComponentTypeLayout GetLayout(ComponentValueType type)
+    {
+        if (Direction == LiftLowerDirection.Lift || (type.Features & ComponentTypeFeatures.WideBorrow) == ComponentTypeFeatures.None)
+            return type.GetLayout(Is64);
+
+        _layouts ??= new ComponentTypeLayouts(Is64, resource => Instance == resource.Implementation);
+        return _layouts.Get(type);
+    }
+
+    /// <summary>
+    /// Counts values that are converted, and lets the host interrupt the conversion: a call can convert millions of values
+    /// without running code of the component.
+    /// </summary>
+    public void CountConvertedValues(int count)
+    {
+        _valuesBeforeInterruptionCheck -= count;
+        if (_valuesBeforeInterruptionCheck <= 0)
+        {
+            _valuesBeforeInterruptionCheck = InterruptionCheckPeriod;
+            Instance.Store.Store.CheckInterrupt();
+        }
+    }
 
     public LiftLowerContext ReverseDirection() => new(Direction == LiftLowerDirection.Lift ? LiftLowerDirection.Lower : LiftLowerDirection.Lift, Options, Instance, BorrowScope);
 
@@ -52,11 +85,15 @@ internal sealed class LiftLowerContext(LiftLowerDirection direction, CanonicalOp
 
     public WasmMemory Memory => Options.Memory ?? throw ComponentTrap.Create("canonical option `memory` is required");
 
-    public Span<byte> Bytes => Memory.GetSpan();
+    /// <summary>
+    /// The bytes of the memory, which can be native memory (see <see cref="WasmMemory.GetEngineSpan"/>): read this property again after a call of
+    /// the guest or of the host, and keep the context alive (<see cref="GC.KeepAlive"/>) until the last use of the bytes.
+    /// </summary>
+    public Span<byte> Bytes => Memory.GetEngineSpan();
 
-    public ulong MemoryLength => (ulong)Memory.GetSpan().Length;
+    public ulong MemoryLength => (ulong)Memory.GetEngineSpan().Length;
 
-    public int PointerSize => Options.PointerSize;
+    public int PointerSize => Is64 ? 8 : 4;
 
     public ulong Reallocate(ulong old, ulong oldLength, ulong alignment, ulong newLength)
     {
@@ -66,7 +103,7 @@ internal sealed class LiftLowerContext(LiftLowerDirection direction, CanonicalOp
         var buffer = default(ReallocValues);
         Span<WasmValue> values = buffer;
         var arguments = values[..4];
-        if (Options.Is64)
+        if (Is64)
         {
             arguments[0] = WasmValue.FromI64((long)old);
             arguments[1] = WasmValue.FromI64((long)oldLength);
@@ -89,12 +126,17 @@ internal sealed class LiftLowerContext(LiftLowerDirection direction, CanonicalOp
         {
             realloc.Invoke(arguments, results);
         }
+        catch (WasmThrowException ex)
+        {
+            // The caller of the component would catch the exception, and call the component again
+            throw ComponentTrap.CreateFromException(ex);
+        }
         finally
         {
             Instance.MayLeave = true;
         }
 
-        var pointer = Options.Is64 ? (ulong)results[0].I64 : (uint)results[0].I32;
+        var pointer = Is64 ? (ulong)results[0].I64 : (uint)results[0].I32;
         ComponentTrap.ThrowIf(pointer != CanonicalAbi.AlignTo(pointer, alignment), "realloc return: result not aligned");
         ComponentTrap.ThrowIf(pointer + newLength > MemoryLength || pointer + newLength < pointer, "realloc return: beyond end of memory");
         return pointer;
@@ -122,60 +164,10 @@ internal static class CanonicalAbi
 
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
     private static readonly UnicodeEncoding StrictUtf16 = new(bigEndian: false, byteOrderMark: false, throwOnInvalidBytes: true);
-    private static readonly ConditionalWeakTable<ComponentValueType, ComponentValueType> Despecialized = [];
-    private static readonly ConditionalWeakTable<ComponentValueType, StrongBox<(ulong Alignment32, ulong Size32, ulong Alignment64, ulong Size64)>> Layouts = [];
-
-    /// <summary>The flattening of the parameters or of the results of a function type, kept by the type (see <see cref="ComponentFunctionType.FlatParameters"/>).</summary>
-    private sealed class FlatTypesInfo(ComponentValueType[] types, int count)
-    {
-        private ComponentTupleType? _tuple;
-
-        /// <summary>The number of core values.</summary>
-        public int Count => count;
-
-        /// <summary>The type of the values in the memory, when there are too many core values.</summary>
-        public ComponentTupleType GetTuple() => _tuple ??= new ComponentTupleType(types);
-    }
 
     // ------------------------------------------------------------------------------------------------------------
-    // Despecialization and predicates
+    // Predicates
     // ------------------------------------------------------------------------------------------------------------
-
-    public static ComponentValueType Despecialize(ComponentValueType type)
-    {
-        if (type.Kind is not (ComponentValueTypeKind.Tuple or ComponentValueTypeKind.Enum or ComponentValueTypeKind.Option or ComponentValueTypeKind.Result or ComponentValueTypeKind.Map))
-            return type;
-
-        return Despecialized.GetValue(type, type => type switch
-        {
-            ComponentTupleType tuple => new ComponentRecordType(tuple.Types.Select((t, i) => new ComponentField(i.ToString(System.Globalization.CultureInfo.InvariantCulture), t))),
-            ComponentEnumType @enum => new ComponentVariantType(@enum.Labels.Select(label => new ComponentCase(label, null))),
-            ComponentOptionType option => new ComponentVariantType([new("none", null), new("some", option.Type)]),
-            ComponentResultType result => new ComponentVariantType([new("ok", result.Ok), new("error", result.Error)]),
-            ComponentMapType map => new ComponentListType(Despecialize(new ComponentTupleType([map.KeyType, map.ValueType]))),
-            _ => type,
-        });
-    }
-
-    public static bool ContainsBorrow(ComponentValueType? type) => Contains(type, t => t.Kind == ComponentValueTypeKind.Borrow);
-
-    public static bool ContainsAsyncValue(ComponentValueType? type) => Contains(type, t => t.Kind is ComponentValueTypeKind.Stream or ComponentValueTypeKind.Future);
-
-    public static bool Contains(ComponentValueType? type, Func<ComponentValueType, bool> predicate)
-    {
-        if (type is null)
-            return false;
-
-        type = Despecialize(type);
-        return type switch
-        {
-            ComponentListType list => predicate(type) || Contains(list.ElementType, predicate),
-            ComponentAsyncValueType value => predicate(type) || Contains(value.ElementType, predicate),
-            ComponentRecordType record => predicate(type) || record.Fields.Any(field => Contains(field.Type, predicate)),
-            ComponentVariantType variant => predicate(type) || variant.Cases.Any(@case => Contains(@case.Type, predicate)),
-            _ => predicate(type),
-        };
-    }
 
     public static bool IsNoneOrNumber(ComponentValueType? type) => type is null || type.Kind is ComponentValueTypeKind.U8 or ComponentValueTypeKind.U16 or ComponentValueTypeKind.U32 or ComponentValueTypeKind.U64 or ComponentValueTypeKind.S8 or ComponentValueTypeKind.S16 or ComponentValueTypeKind.S32 or ComponentValueTypeKind.S64 or ComponentValueTypeKind.F32 or ComponentValueTypeKind.F64;
 
@@ -187,126 +179,9 @@ internal static class CanonicalAbi
 
     private static bool PassRepNotHandle(LiftLowerContext cx, ComponentHandleType borrow) => cx.Instance == borrow.Resource.Implementation && cx.Direction == LiftLowerDirection.Lower;
 
-    public static ulong Alignment(LiftLowerContext cx, ComponentValueType type) => Layout(cx, type).Alignment;
+    public static ulong Alignment(LiftLowerContext cx, ComponentValueType type) => cx.GetLayout(type).Alignment;
 
-    public static ulong ElemSize(LiftLowerContext cx, ComponentValueType type) => Layout(cx, type).Size;
-
-    private static (ulong Alignment, ulong Size) Layout(LiftLowerContext cx, ComponentValueType type)
-    {
-        // The types that contain a borrow are not in the cache: their layout depends on the context
-        if (!Layouts.TryGetValue(type, out var box))
-        {
-            if (ContainsBorrow(type))
-                return ComputeLayout(cx, type);
-
-            box = Layouts.GetValue(type, static t =>
-            {
-                var (alignment32, size32) = ComputeLayout(null, t, pointerSize: 4);
-                var (alignment64, size64) = ComputeLayout(null, t, pointerSize: 8);
-                return new StrongBox<(ulong, ulong, ulong, ulong)>((alignment32, size32, alignment64, size64));
-            });
-        }
-
-        var layout = box.Value;
-        return cx.Options.Is64 ? (layout.Alignment64, layout.Size64) : (layout.Alignment32, layout.Size32);
-    }
-
-    private static (ulong Alignment, ulong Size) ComputeLayout(LiftLowerContext cx, ComponentValueType type) => ComputeLayout(cx, type, (ulong)cx.PointerSize);
-
-    private static (ulong Alignment, ulong Size) ComputeLayout(LiftLowerContext? cx, ComponentValueType type, ulong pointerSize)
-    {
-        type = Despecialize(type);
-        switch (type.Kind)
-        {
-            case ComponentValueTypeKind.Bool or ComponentValueTypeKind.S8 or ComponentValueTypeKind.U8:
-                return (1, 1);
-            case ComponentValueTypeKind.S16 or ComponentValueTypeKind.U16:
-                return (2, 2);
-            case ComponentValueTypeKind.S32 or ComponentValueTypeKind.U32 or ComponentValueTypeKind.F32 or ComponentValueTypeKind.Char or ComponentValueTypeKind.ErrorContext or ComponentValueTypeKind.Own or ComponentValueTypeKind.Stream or ComponentValueTypeKind.Future:
-                return (4, 4);
-            case ComponentValueTypeKind.S64 or ComponentValueTypeKind.U64 or ComponentValueTypeKind.F64:
-                return (8, 8);
-            case ComponentValueTypeKind.String:
-                return (pointerSize, 2 * pointerSize);
-            case ComponentValueTypeKind.Borrow:
-                var handle = (ComponentHandleType)type;
-                if (cx is not null && PassRepNotHandle(cx, handle))
-                {
-                    var size = handle.Resource.Is64 ? 8UL : 4UL;
-                    return (size, size);
-                }
-
-                return (4, 4);
-            case ComponentValueTypeKind.List:
-                var list = (ComponentListType)type;
-                if (list.FixedLength is { } length)
-                {
-                    var element = ComputeLayout(cx, list.ElementType, pointerSize);
-                    return (element.Alignment, (ulong)length * element.Size);
-                }
-
-                return (pointerSize, 2 * pointerSize);
-            case ComponentValueTypeKind.Record:
-            {
-                var record = (ComponentRecordType)type;
-                ulong alignment = 1;
-                ulong size = 0;
-                foreach (var field in record.Fields)
-                {
-                    var layout = ComputeLayout(cx, field.Type, pointerSize);
-                    size = AlignTo(size, layout.Alignment) + layout.Size;
-                    alignment = Math.Max(alignment, layout.Alignment);
-                }
-
-                return (alignment, AlignTo(size, alignment));
-            }
-
-            case ComponentValueTypeKind.Variant:
-            {
-                var variant = (ComponentVariantType)type;
-                var discriminant = DiscriminantSize(variant.Cases.Length);
-                ulong caseAlignment = 1;
-                ulong caseSize = 0;
-                foreach (var @case in variant.Cases)
-                {
-                    if (@case.Type is { } caseType)
-                    {
-                        var layout = ComputeLayout(cx, caseType, pointerSize);
-                        caseAlignment = Math.Max(caseAlignment, layout.Alignment);
-                        caseSize = Math.Max(caseSize, layout.Size);
-                    }
-                }
-
-                var alignment = Math.Max(discriminant, caseAlignment);
-                var size = AlignTo(discriminant, caseAlignment) + caseSize;
-                return (alignment, AlignTo(size, alignment));
-            }
-
-            case ComponentValueTypeKind.Flags:
-                var count = ((ComponentFlagsType)type).Labels.Length;
-                var flagsSize = count <= 8 ? 1UL : count <= 16 ? 2UL : 4UL;
-                return (flagsSize, flagsSize);
-            default:
-                throw new InvalidOperationException("Unexpected type " + type);
-        }
-    }
-
-    /// <summary>The size of the discriminant of a variant (canonical ABI "discriminant_type").</summary>
-    public static ulong DiscriminantSize(int caseCount) => caseCount <= 256 ? 1UL : caseCount <= 65536 ? 2UL : 4UL;
-
-    private static ulong MaxCaseAlignment(LiftLowerContext cx, ComponentVariantType variant)
-    {
-        ulong alignment = 1;
-        foreach (var @case in variant.Cases)
-        {
-            if (@case.Type is { } type)
-            {
-                alignment = Math.Max(alignment, Alignment(cx, type));
-            }
-        }
-
-        return alignment;
-    }
+    public static ulong ElemSize(LiftLowerContext cx, ComponentValueType type) => cx.GetLayout(type).Size;
 
     // ------------------------------------------------------------------------------------------------------------
     // Loading
@@ -315,18 +190,20 @@ internal static class CanonicalAbi
     private static ulong LoadInt(LiftLowerContext cx, ulong pointer, int size)
     {
         var bytes = cx.Bytes.Slice((int)pointer, size);
-        return size switch
+        var value = size switch
         {
             1 => bytes[0],
             2 => BinaryPrimitives.ReadUInt16LittleEndian(bytes),
             4 => BinaryPrimitives.ReadUInt32LittleEndian(bytes),
             _ => BinaryPrimitives.ReadUInt64LittleEndian(bytes),
         };
+        GC.KeepAlive(cx);
+        return value;
     }
 
     public static ComponentValue Load(LiftLowerContext cx, ulong pointer, ComponentValueType type)
     {
-        var despecialized = Despecialize(type);
+        var despecialized = type.Despecialized;
         switch (despecialized.Kind)
         {
             case ComponentValueTypeKind.Bool:
@@ -406,19 +283,22 @@ internal static class CanonicalAbi
     {
         var tag = Utf16Tag(cx);
         ulong alignment;
-        ulong byteLength;
+        ulong codeUnits;
+        ulong codeUnitSize;
         Encoding encoding;
         switch (cx.Options.StringEncoding)
         {
             case ComponentStringEncoding.Utf8:
                 alignment = 1;
-                byteLength = taggedCodeUnits;
+                codeUnits = taggedCodeUnits;
+                codeUnitSize = 1;
                 encoding = StrictUtf8;
                 break;
 
             case ComponentStringEncoding.Utf16:
                 alignment = 2;
-                byteLength = 2 * taggedCodeUnits;
+                codeUnits = taggedCodeUnits;
+                codeUnitSize = 2;
                 encoding = StrictUtf16;
                 break;
 
@@ -426,40 +306,40 @@ internal static class CanonicalAbi
                 alignment = 2;
                 if ((taggedCodeUnits & tag) != 0)
                 {
-                    byteLength = 2 * (taggedCodeUnits ^ tag);
+                    codeUnits = taggedCodeUnits ^ tag;
+                    codeUnitSize = 2;
                     encoding = StrictUtf16;
                 }
                 else
                 {
-                    byteLength = taggedCodeUnits;
+                    codeUnits = taggedCodeUnits;
+                    codeUnitSize = 1;
                     encoding = Encoding.Latin1;
                 }
 
                 break;
         }
 
-        ComponentTrap.ThrowIf(byteLength > MaxStringByteLength, "string content out-of-bounds");
+        // The number of code units is compared before it is multiplied: with a 64-bit memory, the product can overflow
+        ComponentTrap.ThrowIf(codeUnits > MaxStringByteLength / codeUnitSize, "string content out-of-bounds");
+        var byteLength = codeUnits * codeUnitSize;
         ComponentTrap.ThrowIf(pointer != AlignTo(pointer, alignment), "unaligned pointer");
         ComponentTrap.ThrowIf(pointer + byteLength > cx.MemoryLength || pointer > cx.MemoryLength, "string pointer/length out of bounds of memory");
 
         // At most one UTF-16 code unit per byte, or per 2 bytes for UTF-16
-        cx.CountLiftedObject(ReferenceEquals(encoding, StrictUtf16) ? byteLength / 2 : byteLength, sizeof(char));
+        cx.CountLiftedObject(codeUnits, sizeof(char));
         string value;
         try
         {
             value = encoding.GetString(cx.Bytes.Slice((int)pointer, (int)byteLength));
+            GC.KeepAlive(cx);
         }
         catch (DecoderFallbackException)
         {
             throw ComponentTrap.Create("invalid string encoding");
         }
 
-        if (ReferenceEquals(encoding, StrictUtf16) && (byteLength & 1) != 0)
-            throw ComponentTrap.Create("invalid string encoding");
-
-        var isUtf16 = ReferenceEquals(encoding, StrictUtf16);
-        var codeUnits = cx.Options.StringEncoding == ComponentStringEncoding.Latin1Utf16 && isUtf16 ? taggedCodeUnits ^ tag : taggedCodeUnits;
-        return ComponentValue.FromString(new ComponentString(value, cx.Options.StringEncoding, codeUnits, isUtf16));
+        return ComponentValue.FromString(new ComponentString(value, cx.Options.StringEncoding, codeUnits, ReferenceEquals(encoding, StrictUtf16)));
     }
 
     private static ComponentValue LiftErrorContext(LiftLowerContext cx, ulong index)
@@ -470,9 +350,10 @@ internal static class CanonicalAbi
 
     public static ComponentValue LoadListFromRange(LiftLowerContext cx, ulong pointer, ulong length, ComponentValueType elementType)
     {
-        var size = ElemSize(cx, elementType);
+        var layout = cx.GetLayout(elementType);
+        var size = layout.Size;
         ComponentTrap.ThrowIf(length > MaxListByteLength || length * size > MaxListByteLength, "list content out-of-bounds");
-        ComponentTrap.ThrowIf(pointer != AlignTo(pointer, Alignment(cx, elementType)), "list pointer is not aligned");
+        ComponentTrap.ThrowIf(pointer != AlignTo(pointer, layout.Alignment), "list pointer is not aligned");
         ComponentTrap.ThrowIf(pointer + length * size > cx.MemoryLength || pointer > cx.MemoryLength, "list pointer/length out of bounds of memory");
         return LoadListFromValidRange(cx, pointer, length, elementType);
     }
@@ -482,7 +363,9 @@ internal static class CanonicalAbi
         if (elementType.Kind == ComponentValueTypeKind.U8)
         {
             cx.CountLiftedObject(length, sizeof(byte));
-            return ComponentValue.FromByteArray(cx.Bytes.Slice((int)pointer, (int)length).ToArray());
+            var bytes = cx.Bytes.Slice((int)pointer, (int)length).ToArray();
+            GC.KeepAlive(cx);
+            return ComponentValue.FromByteArray(bytes);
         }
 
         cx.CountLiftedValues(length);
@@ -491,11 +374,13 @@ internal static class CanonicalAbi
         if (IsNumber(elementType.Kind))
         {
             LoadNumbers(cx.Bytes.Slice((int)pointer, (int)(length * size)), values, elementType.Kind);
+            GC.KeepAlive(cx);
             return ComponentValue.FromListArray(values);
         }
 
         for (ulong i = 0; i < length; i++)
         {
+            cx.CountConvertedValues(1);
             values[i] = Load(cx, pointer + i * size, elementType);
         }
 
@@ -587,13 +472,12 @@ internal static class CanonicalAbi
     private static ComponentValue LoadRecord(LiftLowerContext cx, ulong pointer, ComponentRecordType record)
     {
         cx.CountLiftedValues((ulong)record.Fields.Length);
+        cx.CountConvertedValues(record.Fields.Length);
+        var offsets = cx.GetLayout(record).FieldOffsets;
         var fields = new ComponentValue[record.Fields.Length];
         for (var i = 0; i < fields.Length; i++)
         {
-            var type = record.Fields[i].Type;
-            pointer = AlignTo(pointer, Alignment(cx, type));
-            fields[i] = Load(cx, pointer, type);
-            pointer += ElemSize(cx, type);
+            fields[i] = Load(cx, pointer + offsets[i], record.Fields[i].Type);
         }
 
         return ComponentValue.FromRecord(fields);
@@ -601,21 +485,26 @@ internal static class CanonicalAbi
 
     private static ComponentValue LoadVariant(LiftLowerContext cx, ulong pointer, ComponentVariantType variant, ComponentValueType originalType)
     {
-        var discriminantSize = DiscriminantSize(variant.Cases.Length);
-        var index = LoadInt(cx, pointer, (int)discriminantSize);
-        pointer += discriminantSize;
-        ComponentTrap.ThrowIf(index >= (ulong)variant.Cases.Length, originalType.Kind switch
+        var layout = cx.GetLayout(variant);
+        var index = LoadInt(cx, pointer, layout.DiscriminantSize);
+        CheckDiscriminant(index, variant, originalType);
+        cx.CountLiftedValues(1);
+        var @case = variant.Cases[(int)index];
+        return @case.Type is { } type ? ComponentValue.FromCase(@case.Name, Load(cx, pointer + layout.PayloadOffset, type)) : ComponentValue.FromCase(@case.Name);
+    }
+
+    private static void CheckDiscriminant(ulong index, ComponentVariantType variant, ComponentValueType originalType)
+    {
+        if (index < (ulong)variant.Cases.Length)
+            return;
+
+        throw ComponentTrap.Create(originalType.Kind switch
         {
             ComponentValueTypeKind.Option => "invalid option discriminant",
             ComponentValueTypeKind.Result => "invalid result discriminant",
             ComponentValueTypeKind.Enum => "invalid enum discriminant",
             _ => "invalid variant discriminant",
         });
-
-        cx.CountLiftedValues(1);
-        var @case = variant.Cases[(int)index];
-        pointer = AlignTo(pointer, MaxCaseAlignment(cx, variant));
-        return @case.Type is { } type ? ComponentValue.FromCase(@case.Name, Load(cx, pointer, type)) : ComponentValue.FromCase(@case.Name);
     }
 
     private static ComponentValue UnpackFlags(LiftLowerContext cx, ulong value, ComponentFlagsType flags)
@@ -642,6 +531,8 @@ internal static class CanonicalAbi
         ComponentTrap.ThrowIf(!ReferenceEquals(handle.Type, type.Resource), "handle index used with the wrong type");
         ComponentTrap.ThrowIf(handle.LendCount != 0, "cannot remove owned resource while borrowed");
         ComponentTrap.ThrowIf(!handle.Own, "cannot lift own from a borrow");
+        ComponentTrap.ThrowIf(handle.Destroyed, "the resource is dropped");
+        cx.Instance.Store.RemoveOwnedResource(handle);
         return ComponentValue.FromResource(handle.Resource);
     }
 
@@ -678,6 +569,8 @@ internal static class CanonicalAbi
                 BinaryPrimitives.WriteUInt64LittleEndian(bytes, value);
                 break;
         }
+
+        GC.KeepAlive(cx);
     }
 
     private static void Expect(ComponentValue value, ComponentValueKind kind, ComponentValueType type)
@@ -688,7 +581,7 @@ internal static class CanonicalAbi
 
     public static void Store(LiftLowerContext cx, ComponentValue value, ComponentValueType type, ulong pointer)
     {
-        var despecialized = Despecialize(type);
+        var despecialized = type.Despecialized;
         switch (despecialized.Kind)
         {
             case ComponentValueTypeKind.Bool:
@@ -731,7 +624,7 @@ internal static class CanonicalAbi
                 break;
             case ComponentValueTypeKind.ErrorContext:
                 Expect(value, ComponentValueKind.ErrorContext, type);
-                StoreInt(cx, (ulong)cx.Instance.Handles.Add(new ErrorContextHandle(value.AsErrorContext())), pointer, 4);
+                StoreInt(cx, (ulong)cx.Instance.AddErrorContext(value.AsErrorContext()), pointer, 4);
                 break;
             case ComponentValueTypeKind.List:
                 Expect(value, ComponentValueKind.List, type);
@@ -758,24 +651,22 @@ internal static class CanonicalAbi
                 if (fields.Length != record.Fields.Length)
                     throw new WasmTypeMismatchException("The value " + value + " does not have the fields of " + type);
 
+                cx.CountConvertedValues(fields.Length);
+                var offsets = cx.GetLayout(record).FieldOffsets;
                 for (var i = 0; i < fields.Length; i++)
                 {
-                    var fieldType = record.Fields[i].Type;
-                    pointer = AlignTo(pointer, Alignment(cx, fieldType));
-                    Store(cx, fields[i], fieldType, pointer);
-                    pointer += ElemSize(cx, fieldType);
+                    Store(cx, fields[i], record.Fields[i].Type, pointer + offsets[i]);
                 }
 
                 break;
             case ComponentValueTypeKind.Variant:
                 var variant = (ComponentVariantType)despecialized;
                 var (caseIndex, caseValue) = MatchCase(value, variant, type);
-                var discriminantSize = DiscriminantSize(variant.Cases.Length);
-                StoreInt(cx, (ulong)caseIndex, pointer, (int)discriminantSize);
-                pointer = AlignTo(pointer + discriminantSize, MaxCaseAlignment(cx, variant));
+                var layout = cx.GetLayout(variant);
+                StoreInt(cx, (ulong)caseIndex, pointer, layout.DiscriminantSize);
                 if (variant.Cases[caseIndex].Type is { } caseType)
                 {
-                    Store(cx, caseValue!.Value, caseType, pointer);
+                    Store(cx, caseValue!.Value, caseType, pointer + layout.PayloadOffset);
                 }
 
                 break;
@@ -830,18 +721,14 @@ internal static class CanonicalAbi
     {
         Expect(value, ComponentValueKind.Case, type);
         var name = value.CaseName;
-        for (var i = 0; i < variant.Cases.Length; i++)
-        {
-            if (string.Equals(variant.Cases[i].Name, name, StringComparison.Ordinal))
-            {
-                if ((variant.Cases[i].Type is null) != (value.Payload is null))
-                    throw new WasmTypeMismatchException("The payload of the case '" + name + "' does not match the type " + type);
+        var index = variant.GetCaseIndex(name);
+        if (index < 0)
+            throw new WasmTypeMismatchException("The case '" + name + "' is not a case of " + type);
 
-                return (i, value.Payload);
-            }
-        }
+        if ((variant.Cases[index].Type is null) != (value.Payload is null))
+            throw new WasmTypeMismatchException("The payload of the case '" + name + "' does not match the type " + type);
 
-        throw new WasmTypeMismatchException("The case '" + name + "' is not a case of " + type);
+        return (index, value.Payload);
     }
 
     private static ulong PackFlags(ComponentValue value, ComponentFlagsType flags)
@@ -867,10 +754,15 @@ internal static class CanonicalAbi
         if (!ReferenceEquals(resource.Type, type.Resource))
             throw ComponentTrap.Create("handle index used with the wrong type");
 
+        // The host can keep a resource after its last owned handle is dropped: the representation, usually an address in the
+        // memory of the component, is not valid after the destructor
+        if (resource.Dropped && !type.Resource.IsHostResource)
+            throw ComponentTrap.Create("the resource is dropped");
+
         return resource;
     }
 
-    private static int AddOwn(LiftLowerContext cx, ComponentValue value, ComponentOwnType type) => cx.Instance.Handles.Add(new ResourceHandle(GetResource(value, type), own: true, borrowScope: null));
+    private static int AddOwn(LiftLowerContext cx, ComponentValue value, ComponentOwnType type) => cx.Instance.AddOwnedResource(GetResource(value, type));
 
     private static int AddBorrow(LiftLowerContext cx, ComponentValue value, ComponentBorrowType type)
     {
@@ -956,12 +848,13 @@ internal static class CanonicalAbi
     {
         ComponentTrap.ThrowIf(pointer + (ulong)bytes.Length > cx.MemoryLength, "string pointer/length out of bounds of memory");
         bytes.CopyTo(cx.Bytes[(int)pointer..]);
+        GC.KeepAlive(cx);
     }
 
     private static (ulong, ulong) StoreStringCopy(LiftLowerContext cx, string source, ulong codeUnits, ulong destinationCodeUnitSize, ulong destinationAlignment, Encoding destinationEncoding)
     {
+        ComponentTrap.ThrowIf(codeUnits > MaxStringByteLength / destinationCodeUnitSize, "string content out-of-bounds");
         var byteLength = destinationCodeUnitSize * codeUnits;
-        ComponentTrap.ThrowIf(byteLength > MaxStringByteLength, "string content out-of-bounds");
         var pointer = cx.Allocate(destinationAlignment, byteLength);
         WriteEncoded(cx, pointer, byteLength, destinationEncoding, source, start: 0, encodedStart: 0);
         return (pointer, codeUnits);
@@ -999,6 +892,7 @@ internal static class CanonicalAbi
     {
         ComponentTrap.ThrowIf(pointer + (ulong)chars.Length > cx.MemoryLength, "string pointer/length out of bounds of memory");
         Encoding.Latin1.GetBytes(chars, cx.Bytes.Slice((int)pointer, chars.Length));
+        GC.KeepAlive(cx);
     }
 
     /// <summary>
@@ -1019,8 +913,8 @@ internal static class CanonicalAbi
 
     private static (ulong, ulong) StoreUtf8ToUtf16(LiftLowerContext cx, string source, ulong codeUnits)
     {
+        ComponentTrap.ThrowIf(codeUnits > MaxStringByteLength, "string content out-of-bounds");
         var worstCaseSize = 2 * codeUnits;
-        ComponentTrap.ThrowIf(worstCaseSize > MaxStringByteLength * 2, "string content out-of-bounds");
         var pointer = cx.Allocate(2, worstCaseSize);
         var encoded = StrictUtf16.GetBytes(source);
         Write(cx, pointer, encoded);
@@ -1076,8 +970,8 @@ internal static class CanonicalAbi
 
     private static (ulong, ulong) StoreProbablyUtf16ToLatin1OrUtf16(LiftLowerContext cx, string source, ulong codeUnits)
     {
+        ComponentTrap.ThrowIf(codeUnits > MaxStringByteLength, "string content out-of-bounds");
         var sourceByteLength = 2 * codeUnits;
-        ComponentTrap.ThrowIf(sourceByteLength > MaxStringByteLength * 2, "string content out-of-bounds");
         var pointer = cx.Allocate(2, sourceByteLength);
         var encoded = StrictUtf16.GetBytes(source);
         Write(cx, pointer, encoded);
@@ -1102,9 +996,10 @@ internal static class CanonicalAbi
     public static (ulong Pointer, ulong Length) StoreListIntoRange(LiftLowerContext cx, ComponentValue value, ComponentValueType elementType)
     {
         var length = (ulong)value.ListLength;
-        var byteLength = length * ElemSize(cx, elementType);
+        var layout = cx.GetLayout(elementType);
+        var byteLength = length * layout.Size;
         ComponentTrap.ThrowIf(byteLength > MaxListByteLength, "list content out-of-bounds");
-        var pointer = cx.Allocate(Alignment(cx, elementType), byteLength);
+        var pointer = cx.Allocate(layout.Alignment, byteLength);
         StoreListIntoValidRange(cx, value, pointer, elementType);
         return (pointer, length);
     }
@@ -1116,6 +1011,7 @@ internal static class CanonicalAbi
         {
             ComponentTrap.ThrowIf(pointer + (ulong)bytes.Length > cx.MemoryLength, "list pointer/length out of bounds of memory");
             bytes.CopyTo(cx.Bytes[(int)pointer..]);
+            GC.KeepAlive(cx);
             return;
         }
 
@@ -1128,6 +1024,7 @@ internal static class CanonicalAbi
 
         for (var i = 0; i < length; i++)
         {
+            cx.CountConvertedValues(1);
             Store(cx, value.GetListElement(i), elementType, pointer + ((ulong)i * size));
         }
     }
@@ -1205,6 +1102,7 @@ internal static class CanonicalAbi
                 throw new InvalidOperationException("Unexpected type " + elementType);
         }
 
+        GC.KeepAlive(cx);
         if (count < values.Length)
         {
             Store(cx, values[count], elementType, pointer + ((ulong)count * (ulong)size));
@@ -1217,7 +1115,7 @@ internal static class CanonicalAbi
 
     public static (CoreValKind[] Parameters, CoreValKind[] Results) FlattenFunctionType(LiftLowerContext cx, ComponentFunctionType type)
     {
-        var pointerType = cx.Options.Is64 ? CoreValKind.I64 : CoreValKind.I32;
+        var pointerType = cx.Is64 ? CoreValKind.I64 : CoreValKind.I32;
         var parameters = FlattenTypes(cx.ReverseDirection(), type.ParameterTypes);
         var results = FlattenTypes(cx, type.ResultTypes);
         if (!cx.Options.Async)
@@ -1266,109 +1164,34 @@ internal static class CanonicalAbi
         return ([.. parameters], [CoreValKind.I32]);
     }
 
-    /// <summary>Flattens types without memory (validation): the pointers are <c>i32</c> or <c>i64</c>.</summary>
+    /// <summary>
+    /// Flattens types (canonical ABI "flatten_types"). When there are more than <see cref="MaxFlatParams"/> core values, the
+    /// list has more than <see cref="MaxFlatParams"/> items but not all the core values: the values are in the memory.
+    /// </summary>
     public static List<CoreValKind> FlattenTypes(LiftLowerContext cx, IEnumerable<ComponentValueType> types)
     {
         var result = new List<CoreValKind>();
         foreach (var type in types)
         {
-            FlattenType(cx, type, result);
+            AddFlatTypes(cx.GetLayout(type), result);
+            if (result.Count > MaxFlatParams)
+                break;
         }
 
         return result;
     }
 
-    public static void FlattenType(LiftLowerContext cx, ComponentValueType type, List<CoreValKind> result)
+    /// <summary>Adds the core values of a type, or <see cref="ComponentTypeLayout.TooManyFlatValues"/> items when they are too many.</summary>
+    public static void AddFlatTypes(ComponentTypeLayout layout, List<CoreValKind> result)
     {
-        var pointerType = cx.Options.Is64 ? CoreValKind.I64 : CoreValKind.I32;
-        var despecialized = Despecialize(type);
-        switch (despecialized.Kind)
+        if (layout.FlatCount == ComponentTypeLayout.TooManyFlatValues)
         {
-            case ComponentValueTypeKind.S64 or ComponentValueTypeKind.U64:
-                result.Add(CoreValKind.I64);
-                break;
-            case ComponentValueTypeKind.F32:
-                result.Add(CoreValKind.F32);
-                break;
-            case ComponentValueTypeKind.F64:
-                result.Add(CoreValKind.F64);
-                break;
-            case ComponentValueTypeKind.String:
-                result.Add(pointerType);
-                result.Add(pointerType);
-                break;
-            case ComponentValueTypeKind.List:
-                var list = (ComponentListType)despecialized;
-                if (list.FixedLength is { } length)
-                {
-                    for (var i = 0; i < length; i++)
-                    {
-                        FlattenType(cx, list.ElementType, result);
-                    }
-                }
-                else
-                {
-                    result.Add(pointerType);
-                    result.Add(pointerType);
-                }
-
-                break;
-            case ComponentValueTypeKind.Record:
-                foreach (var field in ((ComponentRecordType)despecialized).Fields)
-                {
-                    FlattenType(cx, field.Type, result);
-                }
-
-                break;
-            case ComponentValueTypeKind.Variant:
-                result.AddRange(FlattenVariant(cx, (ComponentVariantType)despecialized));
-                break;
-            case ComponentValueTypeKind.Borrow:
-                var borrow = (ComponentBorrowType)despecialized;
-                result.Add(PassRepNotHandle(cx, borrow) && borrow.Resource.Is64 ? CoreValKind.I64 : CoreValKind.I32);
-                break;
-            default:
-                result.Add(CoreValKind.I32);
-                break;
+            result.AddRange(Enumerable.Repeat(CoreValKind.I32, ComponentTypeLayout.TooManyFlatValues));
         }
-    }
-
-    private static List<CoreValKind> FlattenVariant(LiftLowerContext cx, ComponentVariantType variant)
-    {
-        var flat = new List<CoreValKind>();
-        foreach (var @case in variant.Cases)
+        else
         {
-            if (@case.Type is null)
-                continue;
-
-            var caseFlat = new List<CoreValKind>();
-            FlattenType(cx, @case.Type, caseFlat);
-            for (var i = 0; i < caseFlat.Count; i++)
-            {
-                if (i < flat.Count)
-                {
-                    flat[i] = Join(flat[i], caseFlat[i]);
-                }
-                else
-                {
-                    flat.Add(caseFlat[i]);
-                }
-            }
+            result.AddRange(layout.FlatTypes);
         }
-
-        flat.Insert(0, CoreValKind.I32);
-        return flat;
-    }
-
-    private static CoreValKind Join(CoreValKind a, CoreValKind b)
-    {
-        if (a == b)
-            return a;
-
-        if ((a == CoreValKind.I32 && b == CoreValKind.F32) || (a == CoreValKind.F32 && b == CoreValKind.I32))
-            return CoreValKind.I32;
-
-        return CoreValKind.I64;
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -1382,16 +1205,18 @@ internal static class CanonicalAbi
 
         public WasmValue Next() => values[_index++];
 
+        public void Skip(int count) => _index += count;
+
         public ulong NextPointer(LiftLowerContext cx)
         {
             var value = Next();
-            return cx.Options.Is64 ? (ulong)value.I64 : (uint)value.I32;
+            return cx.Is64 ? (ulong)value.I64 : (uint)value.I32;
         }
     }
 
     public static ComponentValue LiftFlat(LiftLowerContext cx, CoreValueIterator values, ComponentValueType type)
     {
-        var despecialized = Despecialize(type);
+        var despecialized = type.Despecialized;
         switch (despecialized.Kind)
         {
             case ComponentValueTypeKind.Bool:
@@ -1427,6 +1252,7 @@ internal static class CanonicalAbi
                 var list = (ComponentListType)despecialized;
                 if (list.FixedLength is { } length)
                 {
+                    // At most MaxFlatParams elements: the longer lists are in the memory
                     cx.CountLiftedValues((ulong)length);
                     var elements = new ComponentValue[length];
                     for (var i = 0; i < length; i++)
@@ -1468,32 +1294,31 @@ internal static class CanonicalAbi
 
     private static ComponentValue LiftFlatVariant(LiftLowerContext cx, CoreValueIterator values, ComponentVariantType variant, ComponentValueType originalType)
     {
-        var flatTypes = FlattenVariant(cx, variant);
-        flatTypes.RemoveAt(0);
+        // The first core value is the discriminant
+        var flatTypes = cx.GetLayout(variant).FlatTypes.AsSpan(1);
         var caseIndex = (uint)values.Next().I32;
-        ComponentTrap.ThrowIf(caseIndex >= (uint)variant.Cases.Length, originalType.Kind switch
-        {
-            ComponentValueTypeKind.Option => "invalid option discriminant",
-            ComponentValueTypeKind.Result => "invalid result discriminant",
-            ComponentValueTypeKind.Enum => "invalid enum discriminant",
-            _ => "invalid variant discriminant",
-        });
-
+        CheckDiscriminant(caseIndex, variant, originalType);
         cx.CountLiftedValues(1);
         var @case = variant.Cases[(int)caseIndex];
-        var consumed = 0;
-        ComponentValue? payload = null;
-        if (@case.Type is { } caseType)
+        if (@case.Type is not { } caseType)
         {
-            var caseFlat = new List<CoreValKind>();
-            FlattenType(cx, caseType, caseFlat);
-            var coerced = new WasmValue[caseFlat.Count];
-            for (var i = 0; i < caseFlat.Count; i++)
+            values.Skip(flatTypes.Length);
+            return ComponentValue.FromCase(@case.Name);
+        }
+
+        var caseFlat = cx.GetLayout(caseType).FlatTypes;
+        ComponentValue payload;
+        if (flatTypes.StartsWith(caseFlat))
+        {
+            payload = LiftFlat(cx, values, caseType);
+        }
+        else
+        {
+            var coerced = new WasmValue[caseFlat.Length];
+            for (var i = 0; i < coerced.Length; i++)
             {
-                var have = flatTypes[i];
-                var want = caseFlat[i];
                 var value = values.Next();
-                coerced[i] = (have, want) switch
+                coerced[i] = (flatTypes[i], caseFlat[i]) switch
                 {
                     (CoreValKind.I32, CoreValKind.F32) => WasmValue.FromF32Bits(value.I32),
                     (CoreValKind.I64, CoreValKind.I32) => WasmValue.FromI32((int)value.I64),
@@ -1503,15 +1328,10 @@ internal static class CanonicalAbi
                 };
             }
 
-            consumed = caseFlat.Count;
             payload = LiftFlat(cx, new CoreValueIterator(coerced), caseType);
         }
 
-        for (var i = consumed; i < flatTypes.Count; i++)
-        {
-            _ = values.Next();
-        }
-
+        values.Skip(flatTypes.Length - caseFlat.Length);
         return ComponentValue.FromCase(@case.Name, payload);
     }
 
@@ -1521,7 +1341,7 @@ internal static class CanonicalAbi
 
     public static void LowerFlat(LiftLowerContext cx, ComponentValue value, ComponentValueType type, List<WasmValue> result)
     {
-        var despecialized = Despecialize(type);
+        var despecialized = type.Despecialized;
         switch (despecialized.Kind)
         {
             case ComponentValueTypeKind.Bool:
@@ -1556,7 +1376,7 @@ internal static class CanonicalAbi
                 break;
             case ComponentValueTypeKind.ErrorContext:
                 Expect(value, ComponentValueKind.ErrorContext, type);
-                result.Add(WasmValue.FromI32(cx.Instance.Handles.Add(new ErrorContextHandle(value.AsErrorContext()))));
+                result.Add(WasmValue.FromI32(cx.Instance.AddErrorContext(value.AsErrorContext())));
                 break;
             case ComponentValueTypeKind.List:
                 Expect(value, ComponentValueKind.List, type);
@@ -1625,40 +1445,40 @@ internal static class CanonicalAbi
         }
     }
 
-    private static void AddPointer(LiftLowerContext cx, List<WasmValue> result, ulong value) => result.Add(cx.Options.Is64 ? WasmValue.FromI64((long)value) : WasmValue.FromI32((int)value));
+    private static void AddPointer(LiftLowerContext cx, List<WasmValue> result, ulong value) => result.Add(cx.Is64 ? WasmValue.FromI64((long)value) : WasmValue.FromI32((int)value));
 
     private static void LowerFlatVariant(LiftLowerContext cx, ComponentValue value, ComponentVariantType variant, ComponentValueType type, List<WasmValue> result)
     {
         var (caseIndex, caseValue) = MatchCase(value, variant, type);
-        var flatTypes = FlattenVariant(cx, variant);
-        flatTypes.RemoveAt(0);
+
+        // The first core value is the discriminant
+        var flatTypes = cx.GetLayout(variant).FlatTypes.AsSpan(1);
         result.Add(WasmValue.FromI32(caseIndex));
         var written = 0;
         if (variant.Cases[caseIndex].Type is { } caseType)
         {
-            var payload = new List<WasmValue>();
-            LowerFlat(cx, caseValue!.Value, caseType, payload);
-            var caseFlat = new List<CoreValKind>();
-            FlattenType(cx, caseType, caseFlat);
-            for (var i = 0; i < payload.Count; i++)
+            var start = result.Count;
+            LowerFlat(cx, caseValue!.Value, caseType, result);
+            var caseFlat = cx.GetLayout(caseType).FlatTypes;
+            written = caseFlat.Length;
+            for (var i = 0; i < caseFlat.Length; i++)
             {
-                var have = caseFlat[i];
-                var want = flatTypes[i];
-                var item = payload[i];
-                result.Add((have, want) switch
+                if (caseFlat[i] == flatTypes[i])
+                    continue;
+
+                var item = result[start + i];
+                result[start + i] = (caseFlat[i], flatTypes[i]) switch
                 {
                     (CoreValKind.F32, CoreValKind.I32) => WasmValue.FromI32(item.F32Bits),
                     (CoreValKind.I32, CoreValKind.I64) => WasmValue.FromI64((uint)item.I32),
                     (CoreValKind.F32, CoreValKind.I64) => WasmValue.FromI64((uint)item.F32Bits),
                     (CoreValKind.F64, CoreValKind.I64) => WasmValue.FromI64(item.F64Bits),
                     _ => item,
-                });
+                };
             }
-
-            written = payload.Count;
         }
 
-        for (var i = written; i < flatTypes.Count; i++)
+        for (var i = written; i < flatTypes.Length; i++)
         {
             result.Add(flatTypes[i] switch
             {
@@ -1674,41 +1494,16 @@ internal static class CanonicalAbi
     // Values
     // ------------------------------------------------------------------------------------------------------------
 
-    /// <summary>
-    /// The flattening of the parameters or of the results of a function type, cached by the type (a field instead of a
-    /// table: it is read by each call). The number of core values does not depend on the context (it changes their types only).
-    /// </summary>
-    private static FlatTypesInfo GetFlatTypes(LiftLowerContext cx, ComponentFunctionType function, bool results)
-    {
-        if ((results ? function.FlatResults : function.FlatParameters) is FlatTypesInfo cached)
-            return cached;
-
-        // Two threads can compute it at the same time: they compute the same value
-        var types = results ? function.ResultTypes : function.ParameterTypes;
-        var info = new FlatTypesInfo(types, FlattenTypes(cx, types).Count);
-        if (results)
-        {
-            function.FlatResults = info;
-        }
-        else
-        {
-            function.FlatParameters = info;
-        }
-
-        return info;
-    }
-
     /// <summary>Lifts the parameters (or the results, when <paramref name="results"/> is true) of <paramref name="function"/>.</summary>
     public static ComponentValue[] LiftFlatValues(LiftLowerContext cx, int maxFlat, CoreValueIterator values, ComponentFunctionType function, bool results)
     {
         var types = results ? function.ResultTypes : function.ParameterTypes;
-        var flatTypes = GetFlatTypes(cx, function, results);
-        if (flatTypes.Count > maxFlat)
+        var flatCount = results ? function.FlatResultCount : function.FlatParameterCount;
+        if (flatCount > maxFlat)
         {
             var pointer = values.NextPointer(cx);
-            var tuple = flatTypes.GetTuple();
-            ComponentTrap.ThrowIf(pointer != AlignTo(pointer, Alignment(cx, tuple)), "pointer not aligned");
-            ComponentTrap.ThrowIf(pointer + ElemSize(cx, tuple) > cx.MemoryLength || pointer > cx.MemoryLength, "pointer out of bounds of memory");
+            var tuple = results ? function.ResultTuple : function.ParameterTuple;
+            CheckTuplePointer(cx, pointer, cx.GetLayout(tuple));
             return Load(cx, pointer, tuple).RecordFields;
         }
 
@@ -1721,6 +1516,12 @@ internal static class CanonicalAbi
         return result;
     }
 
+    private static void CheckTuplePointer(LiftLowerContext cx, ulong pointer, ComponentTypeLayout layout)
+    {
+        ComponentTrap.ThrowIf(pointer != AlignTo(pointer, layout.Alignment), "pointer not aligned");
+        ComponentTrap.ThrowIf(pointer + layout.Size > cx.MemoryLength || pointer > cx.MemoryLength, "pointer out of bounds of memory");
+    }
+
     /// <summary>Lowers the parameters (or the results, when <paramref name="results"/> is true) of <paramref name="function"/>.</summary>
     public static List<WasmValue> LowerFlatValues(LiftLowerContext cx, int maxFlat, ComponentValue[] values, ComponentFunctionType function, bool results, CoreValueIterator? outParameter = null)
     {
@@ -1728,22 +1529,22 @@ internal static class CanonicalAbi
         if (values.Length != types.Length)
             throw new WasmTypeMismatchException("The number of values does not match the type: " + types.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + " values are expected");
 
-        var flatTypes = GetFlatTypes(cx, function, results);
-        var result = new List<WasmValue>(flatTypes.Count > maxFlat ? 1 : flatTypes.Count);
-        if (flatTypes.Count > maxFlat)
+        var flatCount = results ? function.FlatResultCount : function.FlatParameterCount;
+        var result = new List<WasmValue>(flatCount > maxFlat ? 1 : flatCount);
+        if (flatCount > maxFlat)
         {
-            var tuple = flatTypes.GetTuple();
+            var tuple = results ? function.ResultTuple : function.ParameterTuple;
+            var layout = cx.GetLayout(tuple);
             ulong pointer;
             if (outParameter is null)
             {
-                pointer = cx.Allocate(Alignment(cx, tuple), ElemSize(cx, tuple));
+                pointer = cx.Allocate(layout.Alignment, layout.Size);
                 AddPointer(cx, result, pointer);
             }
             else
             {
                 pointer = outParameter.NextPointer(cx);
-                ComponentTrap.ThrowIf(pointer != AlignTo(pointer, Alignment(cx, tuple)), "pointer not aligned");
-                ComponentTrap.ThrowIf(pointer + ElemSize(cx, tuple) > cx.MemoryLength || pointer > cx.MemoryLength, "pointer out of bounds of memory");
+                CheckTuplePointer(cx, pointer, layout);
             }
 
             Store(cx, ComponentValue.FromRecord(values), tuple, pointer);

@@ -17,12 +17,19 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// A scaled decode (<see cref="ImageDecodeRequest.ScaleDenominator"/>) discards the highest resolution levels: their packets
 /// are read, their code-blocks are not decoded, and the image has the size of the lower resolution level on the reference
 /// grid (B-14), <c>ceil(x1 / 2^r) - ceil(x0 / 2^r)</c>. The highest denominator is 2 to the power of the decomposition
-/// levels of the main header; a tile with fewer is an error.
+/// levels of the main header; the samples of a tile with fewer are reduced once they are rebuilt
+/// (<see cref="Jpeg2000TileComponent.MissingLevels"/>). It is lower when a component would have no sample left, which
+/// happens to small images at an offset on the reference grid, and 1 for the image of a palette: its samples are indexes,
+/// whose means are other colors.
 /// </description></item>
 /// <item><description>
 /// A region (<see cref="ImageDecodeRequest.Region"/>) is an area of the reference grid at full resolution: the tiles it
-/// does not meet are not decoded, and in the others only the code-blocks whose coefficients reach it, and only the
+/// does not need are not decoded, and in the others only the code-blocks whose coefficients reach it, and only the
 /// samples it needs are rebuilt (<see cref="Jpeg2000RegionPlan"/>).
+/// </description></item>
+/// <item><description>
+/// The pixels that take a chrominance of another tile are written at the end of the codestream, once every tile is decoded
+/// (<see cref="Jpeg2000TileEdges"/>).
 /// </description></item>
 /// </list>
 /// </remarks>
@@ -74,11 +81,26 @@ internal sealed class Jpeg2000Decoder : Jpeg2000DecodeObserver
         if (_request.IsScaled)
         {
             var levels = Jpeg2000TileCoding.Resolve(siz, structure.MainHeader, tile: null, structure.Capabilities).Styles.Min(style => style.DecompositionLevels);
+            var reason = string.Create(CultureInfo.InvariantCulture, $"the codestream has {levels} decomposition levels");
+            levels = Math.Min(levels, 30);
+            if (layout.Palette is not null)
+            {
+                levels = 0;
+                reason = "its samples are indexes of a palette, which cannot be averaged";
+            }
+            else
+            {
+                while (levels > 0 && !HasSamples(siz, levels))
+                {
+                    levels--;
+                    reason = string.Create(CultureInfo.InvariantCulture, $"the image has no sample below 1/{1L << levels} of its size");
+                }
+            }
 
             // The image is reduced on the reference grid: a reduced length is ceil(x1 / 2^r) - ceil(x0 / 2^r) (ITU-T T.800,
             // B.5), which is one less than ceil(width / 2^r) for some offsets. TargetSize is compared with this size
             var grid = new Jpeg2000Area(siz.XOffset, siz.YOffset, siz.XSize, siz.YSize);
-            var denominator = _request.GetScaleDenominator(1 << Math.Min(levels, 30), ImageFormat.Jpeg2000, string.Create(CultureInfo.InvariantCulture, $"the codestream has {levels} decomposition levels"), scale =>
+            var denominator = _request.GetScaleDenominator(1 << levels, ImageFormat.Jpeg2000, reason, scale =>
             {
                 var reduced = grid.Reduce(System.Numerics.BitOperations.Log2((uint)scale));
                 return new Size((int)(reduced.X1 - reduced.X0), (int)(reduced.Y1 - reduced.Y0));
@@ -126,16 +148,15 @@ internal sealed class Jpeg2000Decoder : Jpeg2000DecodeObserver
 
         var siz = structure.Siz;
 
-        // A tile that has no pixel of the region is not decoded
-        siz.GetTileBounds(tile.Index, out var x0, out var y0, out var x1, out var y1);
-        if (_isRegion && new Jpeg2000Area(x0, y0, x1, y1).Reduce(_reduction).Intersect(_window).IsEmpty)
+        // A tile that has no sample of the pixels of the region is not decoded
+        if (_isRegion && !IsNeeded(siz, tile.Index))
             return;
 
         var coding = Jpeg2000TileCoding.Resolve(siz, structure.MainHeader, tile.Headers, structure.Capabilities);
         using var geometry = Jpeg2000TileGeometry.Create(_context.Scope, siz, coding, tile.Index, _reduction);
         _tileDecoder ??= new Jpeg2000TileDecoder(_context, _context.Configuration.MaxDegreeOfParallelism);
         structure.AddTools(_tileDecoder.Decode(siz, coding, geometry, tile, _isRegion ? _window : null));
-        _rowWriter ??= new Jpeg2000RowWriter(_context, siz, structure.Layout, sink, _inkConversion, _window);
+        _rowWriter ??= new Jpeg2000RowWriter(_context, siz, structure.Layout, sink, _inkConversion, _reduction, _window);
         _rowWriter.WriteTile(geometry);
     }
 
@@ -146,6 +167,7 @@ internal sealed class Jpeg2000Decoder : Jpeg2000DecodeObserver
         {
             _framePending = false;
             var sink = _sink!;
+            _rowWriter?.WriteTileEdges();
             sink.UpdateMetadata(structure.Metadata);
             sink.EndImage();
         }
@@ -155,6 +177,44 @@ internal sealed class Jpeg2000Decoder : Jpeg2000DecodeObserver
     {
         var structure = _structure ?? throw new InvalidOperationException("The JPEG 2000 file was not decoded.");
         return _sink!.Build(structure.Metadata, animation: null);
+    }
+
+    /// <summary>Determines whether the image has pixels at 1/2^<paramref name="reduction"/> of its size, and samples for each of its components.</summary>
+    private static bool HasSamples(Jpeg2000Siz siz, int reduction)
+    {
+        if (new Jpeg2000Area(siz.XOffset, siz.YOffset, siz.XSize, siz.YSize).Reduce(reduction).IsEmpty)
+            return false;
+
+        for (var c = 0; c < siz.Components.Length; c++)
+        {
+            // A component that has no sample at full size does not limit the reduction
+            if (siz.GetComponentArea(c, reduction).IsEmpty && !siz.GetComponentArea(c, reduction: 0).IsEmpty)
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Determines whether a tile holds samples that the pixels of the frame take.</summary>
+    private bool IsNeeded(Jpeg2000Siz siz, int tileIndex)
+    {
+        siz.GetTileBounds(tileIndex, out var x0, out var y0, out var x1, out var y1);
+        var tile = new Jpeg2000Area(x0, y0, x1, y1).Reduce(_reduction);
+        if (!tile.Intersect(_window).IsEmpty)
+            return true;
+
+        for (var c = 0; c < siz.Components.Length; c++)
+        {
+            var size = siz.Components[c];
+            if (size is { XSubsampling: 1, YSubsampling: 1 })
+                continue;
+
+            var area = new Jpeg2000Area(Jpeg2000Siz.CeilingDivide(tile.X0, size.XSubsampling), Jpeg2000Siz.CeilingDivide(tile.Y0, size.YSubsampling), Jpeg2000Siz.CeilingDivide(tile.X1, size.XSubsampling), Jpeg2000Siz.CeilingDivide(tile.Y1, size.YSubsampling));
+            if (!area.Intersect(siz.GetSampleWindow(c, _reduction, _window)).IsEmpty)
+                return true;
+        }
+
+        return false;
     }
 
     protected override void Dispose(bool disposing)

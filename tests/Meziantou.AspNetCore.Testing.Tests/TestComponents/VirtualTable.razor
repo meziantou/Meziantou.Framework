@@ -1,0 +1,23 @@
+@using Microsoft.AspNetCore.Components.Web.Virtualization
+<table style="border-spacing: 0">
+    <tbody>
+        <Virtualize @ref="_virtualize" ItemsProvider="LoadAsync" ItemSize="20" SpacerElement="tr">
+            <tr class="item" style="height: 20px"><td style="padding: 0; line-height: 20px">Row @context</td></tr>
+        </Virtualize>
+    </tbody>
+</table>
+
+@code {
+    private Virtualize<int> _virtualize = default!;
+
+    [Parameter]
+    public int Count { get; set; } = 500;
+
+    public Task RefreshAsync() => _virtualize.RefreshDataAsync();
+
+    private async ValueTask<ItemsProviderResult<int>> LoadAsync(ItemsProviderRequest request)
+    {
+        await Task.Yield();
+        return new ItemsProviderResult<int>(Enumerable.Range(request.StartIndex, Math.Clamp(Count - request.StartIndex, 0, request.Count)), Count);
+    }
+}

@@ -186,7 +186,7 @@ tilt-2.webp	0	symbol 0	read
 tilt-2.webp	90	symbol 0	read
 tilt-2.webp	180	symbol 0	read
 tilt-2.webp	270	symbol 0	read
-tilt-3.webp	0	symbol 0	missing
+tilt-3.webp	0	symbol 0	read
 tilt-3.webp	90	symbol 0	missing
 tilt-3.webp	180	symbol 0	missing
 tilt-3.webp	270	symbol 0	missing

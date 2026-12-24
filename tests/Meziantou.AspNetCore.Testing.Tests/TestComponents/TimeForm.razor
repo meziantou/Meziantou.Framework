@@ -1,0 +1,16 @@
+<input id="time" type="time" @bind="Time" />
+<input id="precise-time" type="time" step="1" @bind="PreciseTime" />
+<input id="date-time" type="datetime-local" @bind="DateTime" />
+<InputDate id="component" Type="InputDateType.DateTimeLocal" @bind-Value="DateTime" />
+<input id="range" type="range" value="@Volume" min="0" max="500" />
+
+@code {
+    public TimeOnly Time { get; set; } = new(10, 20);
+
+    public TimeOnly PreciseTime { get; set; } = new(10, 20, 30);
+
+    public DateTime DateTime { get; set; } = new(2026, 1, 2, 3, 4, 0);
+
+    [Parameter]
+    public int Volume { get; set; } = 300;
+}

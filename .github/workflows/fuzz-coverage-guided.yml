@@ -38,6 +38,7 @@ on:
           - dependency-scanning
           - diagnostics
           - diagrams
+          - diff-engine
           - dns
           - email
           - embedded-constants-generator

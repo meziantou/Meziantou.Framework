@@ -877,6 +877,7 @@
     <Project Path="fuzz/Meziantou.Framework.DependencyScanning.Tool.Fuzz/Meziantou.Framework.DependencyScanning.Tool.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Diagnostics.ContextSnapshot.Fuzz/Meziantou.Framework.Diagnostics.ContextSnapshot.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Diagrams.Fuzz/Meziantou.Framework.Diagrams.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.DiffEngine.Fuzz/Meziantou.Framework.DiffEngine.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Dns.Fuzz/Meziantou.Framework.Dns.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Email.Fuzz/Meziantou.Framework.Email.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.EmbeddedConstantsGenerator.Fuzz/Meziantou.Framework.EmbeddedConstantsGenerator.Fuzz.csproj" />

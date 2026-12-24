@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.Text;
 
 namespace Meziantou.Framework.Geo.Tests;
@@ -9,8 +10,10 @@ namespace Meziantou.Framework.Geo.Tests;
 /// </summary>
 internal sealed class ParquetFileBuilder
 {
+    public const int Boolean = 0;
     public const int Int32 = 1;
     public const int Int64 = 2;
+    public const int Float = 4;
     public const int Double = 5;
     public const int ByteArray = 6;
     public const int FixedLenByteArray = 7;
@@ -24,6 +27,7 @@ internal sealed class ParquetFileBuilder
     private readonly List<byte[]> _rowGroups = [];
     private Column[] _columns = [];
     private long _rowCount;
+    private (long Start, long Length) _previousChunk;
 
     public ParquetFileBuilder(string geo)
     {
@@ -34,6 +38,17 @@ internal sealed class ParquetFileBuilder
     public static byte[] Float16Type => [0xFC, 0x00, 0x00];
 
     public static byte[] TimestampNanosUtcType => [0x8C, 0x11, 0x1C, 0x3C, 0x00, 0x00, 0x00, 0x00];
+
+    // TIME (7) of microseconds or nanoseconds, not adjusted to UTC
+    public static byte[] TimeMicrosType => [0x7C, 0x12, 0x1C, 0x2C, 0x00, 0x00, 0x00, 0x00];
+
+    public static byte[] TimeNanosType => [0x7C, 0x12, 0x1C, 0x3C, 0x00, 0x00, 0x00, 0x00];
+
+    /// <summary>The compression codecs that the reader supports: none, Snappy, GZIP, Brotli, LZ4 (Hadoop), Zstandard and LZ4_RAW.</summary>
+    public static int[] Codecs => [0, 1, 2, 4, 5, 6, 7];
+
+    // The value of LogicalType: DECIMAL (5), with its scale and its precision
+    public static byte[] DecimalType(int scale, int precision) => new ThriftStruct().AddStruct(5, new ThriftStruct().AddInt32(1, scale).AddInt32(2, precision).ToArray()).ToArray();
 
     /// <summary>The files that the unit tests read.</summary>
     public static IEnumerable<(string Name, byte[] Data)> GetSamples()
@@ -48,6 +63,20 @@ internal sealed class ParquetFileBuilder
         yield return ("nullable-pages", NullablePages().File);
         yield return ("uncompressed-page-of-compressed-column", UncompressedPageOfCompressedColumn());
         yield return ("not-finite-points", NotFinitePoints());
+        yield return ("null-rows", NullRows(1_000_000_000));
+        yield return ("missing-rows", MissingRows(int.MaxValue));
+        yield return ("wide-byte-stream-split-nulls", WideByteStreamSplitNulls());
+        yield return ("large-dictionary-value", LargeDictionaryValue(valueLength: 200_000, rowCount: 20_000));
+        yield return ("boolean-dictionary", BooleanDictionary(length: 100));
+        yield return ("large-delta-prefix", LargeDeltaPrefix(valueLength: 100_000, rowCount: 4_000));
+        yield return ("overlapping-column-chunks", OverlappingColumnChunks());
+        yield return ("encrypted-column", EncryptedColumn(hasMetadata: true));
+        yield return ("covering-double", AntimeridianHiddenByOtherRows(isFloat: false, withStatistics: true));
+        yield return ("covering-float", AntimeridianHiddenByOtherRows(isFloat: true, withStatistics: true));
+        foreach (var codec in Codecs)
+        {
+            yield return (string.Create(CultureInfo.InvariantCulture, $"null-page-codec-{codec}"), NullPage(codec));
+        }
     }
 
     public static byte[] TwoGeometries() => new ParquetFileBuilder(GeoWithTwoGeometries)
@@ -180,6 +209,142 @@ internal sealed class ParquetFileBuilder
         }
     }
 
+    /// <summary>Rows without a geometry and without a value: the definition levels of both columns are one run.</summary>
+    public static byte[] NullRows(int rowCount)
+    {
+        byte[] levels = [.. Varint((ulong)rowCount << 1), 0];
+        byte[] page = [.. Int32Bytes(levels.Length), .. levels];
+        return new ParquetFileBuilder(Geo)
+            .AddRowGroup(rowCount, new Column("geometry", ByteArray, page) { IsNullable = true }, new Column("value", Int32, page) { IsNullable = true })
+            .Build();
+    }
+
+    /// <summary>A row group that declares many rows, whose only page has one.</summary>
+    public static byte[] MissingRows(int rowCount) => new ParquetFileBuilder(Geo)
+        .AddRowGroup(rowCount, Geometry() with { Pages = [new DataPage(1, Geometry(Point(1, 2)).Page)] })
+        .Build();
+
+    /// <summary>A nullable column of values of 1 GB, with the BYTE_STREAM_SPLIT encoding, that only has nulls.</summary>
+    public static byte[] WideByteStreamSplitNulls() => WithValues(3, new Column("value", FixedLenByteArray, [.. Int32Bytes(2), 3 << 1, 0]) { TypeLength = 1_000_000_000, Encoding = 9, IsNullable = true });
+
+    /// <summary>A column of bytes, whose rows are all the same value of a dictionary.</summary>
+    public static byte[] LargeDictionaryValue(int valueLength, int rowCount)
+    {
+        // The dictionary index 0, of a bit width of 1
+        byte[] indexes = [1, .. Varint((ulong)rowCount << 1), 0];
+        return new ParquetFileBuilder(Geo)
+            .AddRowGroup(rowCount,
+                Geometry() with { Page = indexes, Dictionary = Geometry(Point(1, 2)).Page, DictionaryCount = 1, Encoding = 8 },
+                new Column("value", ByteArray, indexes) { Dictionary = [.. Int32Bytes(valueLength), .. new byte[valueLength]], DictionaryCount = 1, Encoding = 8 })
+            .Build();
+    }
+
+    /// <summary>The values false, true and true: a dictionary page of booleans, whose bytes are 0b10 and hold 8 values each.</summary>
+    public static byte[] BooleanDictionary(int length)
+    {
+        // The indexes 0, 1 and 9, of a bit width of 8: three runs of one value
+        var dictionary = new byte[length];
+        Array.Fill(dictionary, (byte)0b10);
+        return WithValues(3, new Column("value", Boolean, [8, 1 << 1, 0, 1 << 1, 1, 1 << 1, 9]) { Dictionary = dictionary, DictionaryCount = length * 8, Encoding = 8 });
+    }
+
+    /// <summary>A column of bytes with the DELTA_BYTE_ARRAY encoding: the first value has a suffix, and the other ones are its prefix.</summary>
+    public static byte[] LargeDeltaPrefix(int valueLength, int rowCount)
+    {
+        var data = new List<byte>();
+        AddDelta(first: 0, valueLength);
+        AddDelta(valueLength, -valueLength);
+        data.AddRange(new byte[valueLength]);
+        return new ParquetFileBuilder(Geo)
+            .AddRowGroup(rowCount, Geometry() with { Page = [1, .. Varint((ulong)rowCount << 1), 0], Dictionary = Geometry(Point(1, 2)).Page, DictionaryCount = 1, Encoding = 8 }, new Column("value", ByteArray, [.. data]) { Encoding = 7 })
+            .Build();
+
+        // A value, then the same difference to the second one, and no difference after it: a block of one miniblock of 128 values
+        void AddDelta(int first, int difference)
+        {
+            data.AddRange([.. Varint(128), 1, .. Varint((ulong)rowCount), .. Varint(ThriftStruct.ZigZag(first))]);
+            for (var i = 1; i < rowCount; i += 128)
+            {
+                if (i is not 1)
+                {
+                    data.AddRange([0, 0]);
+                    continue;
+                }
+
+                // The differences are the smallest one plus values of 32 bits
+                data.AddRange([.. Varint(ThriftStruct.ZigZag(Math.Min(difference, 0))), 32]);
+                for (var j = 0; j < 128; j++)
+                {
+                    data.AddRange(Int32Bytes((j is 0 ? difference : 0) - Math.Min(difference, 0)));
+                }
+            }
+        }
+    }
+
+    /// <summary>Two columns whose chunks are the same bytes.</summary>
+    public static byte[] OverlappingColumnChunks() => new ParquetFileBuilder(Geo)
+        .AddRowGroup(1, Geometry(Point(1, 2)), new Column("value", Int32, [1, 0, 0, 0]), new Column("value2", Int32, []) { IsPreviousChunk = true })
+        .Build();
+
+    /// <summary>A column with the crypto metadata of an encrypted column, and random bytes.</summary>
+    public static byte[] EncryptedColumn(bool hasMetadata) => WithValues(1, new Column("value", Int32, [0x3D, 0xD1, 0x5F, 0x77]) { IsEncrypted = true, HasMetadata = hasMetadata });
+
+    /// <summary>A page of version 2 that only has nulls: its values take no byte, compressed or not.</summary>
+    public static byte[] NullPage(int codec) => WithValues(3, new Column("value", Int32, [])
+    {
+        Codec = codec,
+        IsNullable = true,
+        Pages = [new DataPage(3, [3 << 1, 0]) { IsVersion2 = true, DefinitionLevelsLength = 2 }],
+    });
+
+    /// <summary>A geometry across the antimeridian, whose bbox has its xmin greater than its xmax, between others that hide it from the statistics.</summary>
+    public static byte[] AntimeridianHiddenByOtherRows(bool isFloat, bool withStatistics) => WithCovering(
+        [
+            [
+                (new GeoMultiPoint([new(170, 0), new(179.9, 1), new(-179.9, 1), new(-170, 0)]), new GeoBounds(170, 0, -170, 1)),
+                (new GeoLineString([new(-175, 0), new(-172, 1)]), new GeoBounds(-175, 0, -172, 1)),
+                (new GeoLineString([new(172, 0), new(175, 1)]), new GeoBounds(172, 0, 175, 1)),
+            ],
+            [(new GeoPoint(new(10, 0)), new GeoBounds(10, 0, 10, 0))],
+        ], isFloat, withStatistics);
+
+    /// <summary>Row groups of geometries with their bbox: an "id" column, the geometries and the bbox covering.</summary>
+    public static byte[] WithCovering(IReadOnlyList<IReadOnlyList<(GeoGeometry Geometry, GeoBounds Bbox)>> rowGroups, bool isFloat, bool withStatistics)
+    {
+        var builder = new ParquetFileBuilder(GeoWithCovering);
+        var id = 0;
+        foreach (var rows in rowGroups)
+        {
+            var ids = rows.SelectMany(_ => Int32Bytes(id++)).ToArray();
+            builder.AddRowGroup(rows.Count,
+                new Column("id", Int32, ids),
+                Geometry([.. rows.Select(row => WellKnownBinary.Write(row.Geometry))]),
+                Bbox("xmin", [.. rows.Select(row => row.Bbox.West)]),
+                Bbox("ymin", [.. rows.Select(row => row.Bbox.South)]),
+                Bbox("xmax", [.. rows.Select(row => row.Bbox.East)]),
+                Bbox("ymax", [.. rows.Select(row => row.Bbox.North)]));
+        }
+
+        return builder.Build();
+
+        // A writer rounds the numbers to the nearest float
+        Column Bbox(string name, double[] values) => new("bbox." + name, isFloat ? Float : Double, [.. values.SelectMany(GetBytes)])
+        {
+            Min = withStatistics && values.Length > 0 ? GetBytes(values.Min()) : null,
+            Max = withStatistics && values.Length > 0 ? GetBytes(values.Max()) : null,
+        };
+
+        byte[] GetBytes(double value)
+        {
+            if (!isFloat)
+                return DoubleBytes(value);
+
+            var result = new byte[4];
+            BinaryPrimitives.WriteSingleLittleEndian(result, (float)value);
+            return result;
+        }
+    }
+
     public static byte[] Point(double x, double y) => [1, 1, 0, 0, 0, .. DoubleBytes(x), .. DoubleBytes(y)];
 
     /// <summary>A geometry column of WKB values.</summary>
@@ -240,9 +405,20 @@ internal sealed class ParquetFileBuilder
         return [.. _file, .. metadata, .. length, .. "PAR1"u8];
     }
 
-    private static byte[] WithValues(int count, Column column) => new ParquetFileBuilder(Geo)
+    public static byte[] WithValues(int count, Column column) => new ParquetFileBuilder(Geo)
         .AddRowGroup(count, Geometry([.. Enumerable.Range(0, count).Select(i => Point(i, i))]), column)
         .Build();
+
+    private static byte[] Varint(ulong value)
+    {
+        var result = new List<byte>();
+        for (; value >= 0x80; value >>= 7)
+        {
+            result.Add((byte)(value | 0x80));
+        }
+
+        return [.. result, (byte)value];
+    }
 
     private static byte[] Int32Bytes(int value)
     {
@@ -260,6 +436,9 @@ internal sealed class ParquetFileBuilder
 
     private byte[] WriteColumnChunk(Column column, int rowCount)
     {
+        if (column.IsPreviousChunk)
+            return new ThriftStruct().AddInt64(2, _previousChunk.Start).AddStruct(3, CreateMetadata(_previousChunk.Start, _previousChunk.Start, _previousChunk.Length)).ToArray();
+
         var start = (long)_file.Count;
         if (column.Dictionary is { } dictionary)
         {
@@ -286,27 +465,44 @@ internal sealed class ParquetFileBuilder
             _file.AddRange(page.Data);
         }
 
-        var length = _file.Count - start;
-        var metadata = new ThriftStruct()
-            .AddInt32(1, column.Type)
-            .AddInt32List(2, [column.Encoding])
-            .AddStringList(3, column.Path.Split('.'))
-            .AddInt32(4, column.Codec)
-            .AddInt64(5, rowCount)
-            .AddInt64(6, length)
-            .AddInt64(7, length)
-            .AddInt64(9, pageStart);
-        if (column.Dictionary is not null)
+        _previousChunk = (start, column.ChunkLength ?? (_file.Count - start));
+        var chunk = new ThriftStruct().AddInt64(2, start);
+        if (column.HasMetadata)
         {
-            metadata.AddInt64(11, start);
+            chunk.AddStruct(3, CreateMetadata(start, pageStart, _previousChunk.Length));
         }
 
-        if (column.Min is not null && column.Max is not null)
+        if (column.IsEncrypted)
         {
-            metadata.AddStruct(12, new ThriftStruct().AddBinary(5, column.Max).AddBinary(6, column.Min).ToArray());
+            // ENCRYPTION_WITH_FOOTER_KEY, an empty structure
+            chunk.AddStruct(8, new ThriftStruct().AddStruct(1, [0]).ToArray());
         }
 
-        return new ThriftStruct().AddInt64(2, start).AddStruct(3, metadata.ToArray()).ToArray();
+        return chunk.ToArray();
+
+        byte[] CreateMetadata(long start, long pageStart, long length)
+        {
+            var metadata = new ThriftStruct()
+                .AddInt32(1, column.Type)
+                .AddInt32List(2, [column.Encoding])
+                .AddStringList(3, column.Path.Split('.'))
+                .AddInt32(4, column.Codec)
+                .AddInt64(5, column.ValueCount ?? rowCount)
+                .AddInt64(6, length)
+                .AddInt64(7, length)
+                .AddInt64(9, pageStart);
+            if (column.Dictionary is not null)
+            {
+                metadata.AddInt64(11, start);
+            }
+
+            if (column.Min is not null && column.Max is not null)
+            {
+                metadata.AddStruct(12, new ThriftStruct().AddBinary(5, column.Max).AddBinary(6, column.Min).ToArray());
+            }
+
+            return metadata.ToArray();
+        }
     }
 
     /// <summary>A column of a row group. A dot separates the name of a structure from the name of its field.</summary>
@@ -330,6 +526,19 @@ internal sealed class ParquetFileBuilder
 
         /// <summary>The data pages of the column chunk, instead of one page of version 1 with <see cref="Page"/>.</summary>
         public DataPage[]? Pages { get; init; }
+
+        /// <summary>The number of values that the metadata declares, instead of the number of rows.</summary>
+        public long? ValueCount { get; init; }
+
+        /// <summary>The length of the column chunk that the metadata declares, instead of the one of its pages.</summary>
+        public long? ChunkLength { get; init; }
+
+        /// <summary>The column chunk is the bytes of the previous one.</summary>
+        public bool IsPreviousChunk { get; init; }
+
+        public bool IsEncrypted { get; init; }
+
+        public bool HasMetadata { get; init; } = true;
 
         public byte[]? Min { get; init; }
 
@@ -405,7 +614,7 @@ internal sealed class ParquetFileBuilder
 
         public byte[] ToArray() => [.. _data, 0];
 
-        private static ulong ZigZag(long value) => (ulong)((value << 1) ^ (value >> 63));
+        public static ulong ZigZag(long value) => (ulong)((value << 1) ^ (value >> 63));
 
         private ThriftStruct AddHeader(int id, int type)
         {

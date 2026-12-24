@@ -24,6 +24,10 @@ public static class GeoParquetFuzzTargets
     // The decompressed pages of the codec target are at most 1 MB
     private const int MaxDecompressedLength = 1 << 20;
 
+    // A few bytes can declare a billion rows, or share a long value between many rows: the targets stop reading such files
+    private const int MaxFeatureCount = 10_000;
+    private const long MaxValuesLength = 32L * 1024 * 1024;
+
     private static readonly byte[][] ParquetTokens =
     FuzzDictionary.Binary([
         "PAR1", "PARE", "geo", "\"primary_column\"", "\"columns\"", "\"encoding\"", "\"WKB\"", "\"covering\"", "\"bbox\"", "\"xmin\"", "geometry",
@@ -39,7 +43,8 @@ public static class GeoParquetFuzzTargets
     /// stream whose reads return at most <c>1 + options % 64</c> bytes. With a box (bit 7 of <c>options</c>), the features
     /// are some of the features whose bounds intersect the box, in order: the statistics of a row group can skip it, and a
     /// read that skips a row group may succeed where a read of the whole file fails. The box crosses the antimeridian with
-    /// bit 6 of <c>options</c>.
+    /// bit 6 of <c>options</c>. A file with more than <see cref="MaxFeatureCount"/> rows, or that shares long values between
+    /// its rows, is only read partially.
     /// </summary>
     [FuzzTarget("geo-geoparquet", MaxLength = 256 * 1024)]
     [FuzzSeedSource(nameof(GetGeoParquetSeeds))]
@@ -53,8 +58,10 @@ public static class GeoParquetFuzzTargets
         }
 
         var bytes = data.ToArray();
+        if (!TryReadAllGeoParquet(() => GeoParquet.ReadFeaturesAsync(new ShortReadStream(bytes, 1 + (options % 64), canSeek: true)), out var actual, out var error))
+            return;
+
         var expected = ReadGeoParquet(() => Wait(GeoParquet.ReadAsync(new MemoryStream(bytes, writable: false))), out var expectedError);
-        var (actual, error) = ReadAllGeoParquet(() => GeoParquet.ReadFeaturesAsync(new ShortReadStream(bytes, 1 + (options % 64), canSeek: true)));
         if (expected is not null)
         {
             expected.Name = null;
@@ -68,13 +75,16 @@ public static class GeoParquetFuzzTargets
             FuzzAssert.Equal(Describe(expected), Describe(actual), "GeoParquet.ReadFeaturesAsync returns other features than GeoParquet.ReadAsync");
         }
 
-        if ((options & 0x80) is 0)
+        // A read of an invalid file stops at the first error, which a read with a box can skip: the rows after it are not
+        // counted yet
+        if ((options & 0x80) is 0 || (expected is null && !HasFewRows(bytes)))
             return;
 
-        var (bounded, boundedError) = ReadAllGeoParquet(() => GeoParquet.ReadFeaturesAsync(new MemoryStream(bytes, writable: false), new GeoParquetReaderOptions { Bounds = box }));
+        var isComplete = TryReadAllGeoParquet(() => GeoParquet.ReadFeaturesAsync(new MemoryStream(bytes, writable: false), new GeoParquetReaderOptions { Bounds = box }), out var bounded, out var boundedError);
         if (expected is null)
             return;
 
+        FuzzAssert.True(isComplete, "A read with a box returns more features than a read of the whole file");
         FuzzAssert.True(boundedError is null, $"A read with a box fails where a read of the whole file succeeds: {boundedError?.Message}");
         var filtered = expected.Where(feature => feature.Geometry?.GetBounds() is { } bounds && box.Intersects(bounds)).Select(feature => Describe([feature])).ToList();
         var next = 0;
@@ -87,6 +97,76 @@ public static class GeoParquetFuzzTargets
 
             FuzzAssert.True(next < filtered.Count, "A read with a box returns a feature that does not intersect the box, or out of order");
             next++;
+        }
+    }
+
+    /// <summary>
+    /// <c>options, west, south, east, north, rows</c>: a file whose statistics are the ones of its geometries, with a FLOAT
+    /// (bit 0 of <c>options</c>) or a DOUBLE bbox covering. A row is 4 bytes: its kind, a longitude, a latitude and a
+    /// width. A read with a box returns exactly the features whose bounds intersect it, with and without statistics. The box
+    /// crosses the antimeridian with bit 1 of <c>options</c>.
+    /// </summary>
+    [FuzzTarget("geo-geoparquet-bounds", MaxLength = 1024)]
+    [FuzzSeedSource(nameof(GetGeoParquetBoundsSeeds))]
+    internal static void GeoParquetBoundsTarget(byte options, ReadOnlySpan<byte> data)
+    {
+        if (data.Length < 4)
+            return;
+
+        // The longitudes are multiples of 1.5 degrees up to 190: 180 is a common one, and the ones past it are not on the globe
+        var longitudes = (ToLongitude(data[0]), ToLongitude(data[2]));
+        var isWrapped = (options & 2) is not 0;
+        var west = isWrapped ? Math.Max(longitudes.Item1, longitudes.Item2) : Math.Min(longitudes.Item1, longitudes.Item2);
+        var east = isWrapped ? Math.Min(longitudes.Item1, longitudes.Item2) : Math.Max(longitudes.Item1, longitudes.Item2);
+        var box = new GeoBounds(west, Math.Min(ToLatitude(data[1]), ToLatitude(data[3])), east, Math.Max(ToLatitude(data[1]), ToLatitude(data[3])));
+        data = data[4..];
+        var rowGroups = new List<List<(GeoGeometry Geometry, GeoBounds Bbox)>> { new() };
+        for (; data.Length >= 4; data = data[4..])
+        {
+            // Bit 7 of the kind starts a row group
+            if ((data[0] & 0x80) is not 0 && rowGroups[^1].Count > 0)
+            {
+                rowGroups.Add([]);
+            }
+
+            rowGroups[^1].Add(CreateRow(data[0] & 0x7F, data[1], ToLatitude(data[2]), data[3]));
+        }
+
+        if (rowGroups[^1].Count is 0)
+            return;
+
+        var isFloat = (options & 1) is not 0;
+        var expected = rowGroups.SelectMany(rows => rows)
+            .Select((row, index) => (row.Geometry, Id: index))
+            .Where(row => box.Intersects(row.Geometry.GetBounds()!.Value))
+            .Select(row => row.Id)
+            .ToArray();
+        foreach (var withStatistics in new[] { true, false })
+        {
+            var file = ParquetFileBuilder.WithCovering(rowGroups, isFloat, withStatistics);
+            var features = Wait(GeoParquet.ReadAsync(new MemoryStream(file, writable: false), new GeoParquetReaderOptions { Bounds = box }));
+            FuzzAssert.True(expected.SequenceEqual(features.Select(feature => (int)feature.Properties["id"]!)), $"A read with the box {box} {(withStatistics ? "with" : "without")} statistics does not return the features that intersect it");
+        }
+
+        static double ToLongitude(byte value) => ((sbyte)value * 1.5) + ((sbyte)value % 7 is 0 ? 0 : 0.1);
+
+        static double ToLatitude(byte value) => (sbyte)value / 127d * 90;
+
+        static (GeoGeometry Geometry, GeoBounds Bbox) CreateRow(int kind, byte longitude, double latitude, byte width)
+        {
+            var start = ToLongitude(longitude);
+            if (kind % 4 is 3)
+            {
+                // On both sides of the antimeridian: the bbox is narrower than 180 degrees
+                var (west, east) = (180 - (longitude % 90), -180 + (width % 90));
+                return (new GeoMultiPoint([new(west, latitude), new(180, latitude), new(-180, latitude), new(east, latitude)]), new GeoBounds(west, latitude, east, latitude));
+            }
+
+            if (kind % 4 is 0)
+                return (new GeoPoint(new(start, latitude)), new GeoBounds(start, latitude, start, latitude));
+
+            var end = start + (width / 4d);
+            return (new GeoLineString([new(start, latitude), new(end, latitude)]), new GeoBounds(start, latitude, end, latitude));
         }
     }
 
@@ -209,8 +289,8 @@ public static class GeoParquetFuzzTargets
     /// <summary>
     /// <c>kind, parameters, data</c>: the integer encodings of Parquet (the RLE/bit-packing hybrid, the deprecated
     /// BIT_PACKED encoding, DELTA_BINARY_PACKED) and the Thrift metadata (the footer and a page header). They reject invalid
-    /// data with a <see cref="FormatException"/>, return the number of values they are asked for, and the values fit in
-    /// their bit width.
+    /// data with a <see cref="FormatException"/>, and the values fit in their bit width. Skipping or counting values moves the
+    /// readers as reading them does.
     /// </summary>
     [FuzzTarget("geo-parquet-encodings", MaxLength = 256 * 1024)]
     [FuzzSeedSource(nameof(GetParquetEncodingsSeeds))]
@@ -225,22 +305,35 @@ public static class GeoParquetFuzzTargets
             switch (kind)
             {
                 case 0:
-                    var hybrid = ParquetEncodings.DecodeRleBitPacked(data, bitWidth, count);
-                    FuzzAssert.Equal(count, hybrid.Length, "The RLE/bit-packing hybrid decoder does not return the number of values asked for");
-                    AssertFits(hybrid, bitWidth);
+                    CheckRuns(new ParquetRunReader(data.ToArray(), bitWidth), bitWidth, count);
                     break;
 
                 case 1:
-                    var packed = ParquetEncodings.DecodeBitPacked(data, Math.Min(bitWidth, 31), count, out var length);
-                    FuzzAssert.Equal(count, packed.Length, "The BIT_PACKED decoder does not return the number of values asked for");
-                    FuzzAssert.True(length <= data.Length, "The BIT_PACKED decoder reads more data than it has");
-                    AssertFits(packed, Math.Min(bitWidth, 31));
+                    var packed = ParquetRunReader.CreateBitPacked(data.ToArray(), Math.Min(bitWidth, 31), count, out var length);
+                    FuzzAssert.True(length <= data.Length, "The BIT_PACKED reader reads more data than it has");
+                    CheckRuns(packed, Math.Min(bitWidth, 31), count);
                     break;
 
                 case 2:
-                    var deltas = ParquetEncodings.DecodeDeltaBinaryPacked(data, count, out var deltaLength);
-                    FuzzAssert.True(deltas.Length <= count, "The DELTA_BINARY_PACKED decoder returns more values than the page has");
-                    FuzzAssert.True(deltaLength <= data.Length, "The DELTA_BINARY_PACKED decoder reads more data than it has");
+                    var deltas = new ParquetDeltaReader(data.ToArray(), count);
+                    FuzzAssert.True(deltas.Count <= count, "The DELTA_BINARY_PACKED reader has more values than the page");
+                    var deltaLength = deltas.GetEncodedLength();
+                    FuzzAssert.True(deltaLength <= data.Length, "The DELTA_BINARY_PACKED reader reads more data than it has");
+
+                    // The length is known, so the headers of all the blocks are valid, and the data has all the values
+                    for (var i = 0; i < deltas.Count; i++)
+                    {
+                        try
+                        {
+                            deltas.Read();
+                        }
+                        catch (FormatException ex)
+                        {
+                            FuzzAssert.Fail("A value of a DELTA_BINARY_PACKED page of a valid length is not valid: " + ex.Message);
+                        }
+                    }
+
+                    FuzzAssert.Equal(deltaLength, deltas.GetEncodedLength(), "The length of a DELTA_BINARY_PACKED page depends on the values read");
                     break;
 
                 case 3:
@@ -257,18 +350,32 @@ public static class GeoParquetFuzzTargets
         {
         }
 
-        static void AssertFits(int[] values, int bitWidth)
+        static void CheckRuns(ParquetRunReader reader, int bitWidth, int count)
         {
-            if (bitWidth < 32)
+            var skipped = reader.Clone();
+            var counted = reader.Clone();
+            var values = new int[count];
+            for (var i = 0; i < count; i++)
             {
-                FuzzAssert.True(values.All(value => (uint)value < 1u << bitWidth), "A decoded value does not fit in its bit width");
+                values[i] = reader.Read();
+                FuzzAssert.True(bitWidth is 32 || (uint)values[i] < 1u << bitWidth, "A decoded value does not fit in its bit width");
             }
+
+            if (count is 0)
+                return;
+
+            var half = count / 2;
+            skipped.Skip(half);
+            FuzzAssert.Equal(values[half], skipped.Read(), "The value after skipped values is not the one of a reader that reads them");
+            FuzzAssert.Equal(values.AsSpan(0, half).Count(values[0]), counted.CountEqual(half, values[0]), "The number of values equal to the first one is not the one of the values read");
+            FuzzAssert.Equal(values[half], counted.Read(), "The value after counted values is not the one of a reader that reads them");
         }
     }
 
     /// <summary>
     /// <c>value (8 bytes, little-endian)</c>: a timestamp in nanoseconds is the tick that contains it, rounded down also
-    /// before the epoch, and the first two bytes, as a FLOAT16, keep their bits.
+    /// before the epoch, and the first two bytes, as a FLOAT16, keep their bits. A time in microseconds is the same time, or
+    /// is out of the day. The bytes after the first one, as a decimal whose scale is this byte, are the nearest double.
     /// </summary>
     [FuzzTarget("geo-parquet-values")]
     [FuzzSeedSource(nameof(GetParquetValuesSeeds))]
@@ -286,6 +393,51 @@ public static class GeoParquetFuzzTargets
         var halfColumn = CreateColumn(new ParquetMetadata.LogicalType { Kind = ParquetMetadata.LogicalType.Float16 }, ParquetColumn.FixedLenByteArray, 2);
         var half = (Half)halfColumn.FromBytes(data[..2]);
         FuzzAssert.Equal(BinaryPrimitives.ReadInt16LittleEndian(data), BitConverter.HalfToInt16Bits(half), "A FLOAT16 does not keep its bits");
+
+        CheckTime(nanoseconds);
+        CheckDecimal(data[0] % 80, data.Slice(1, Math.Min(data.Length - 1, 24)));
+
+        static void CheckTime(long microseconds)
+        {
+            var column = CreateColumn(new ParquetMetadata.LogicalType { Kind = ParquetMetadata.LogicalType.Time, TimeUnit = ParquetMetadata.LogicalType.Micros }, ParquetColumn.Int64, 0);
+            var isValid = microseconds is >= 0 and < 86_400_000_000;
+            try
+            {
+                var time = (TimeOnly)column.FromInt64(microseconds);
+                FuzzAssert.True(isValid && time.Ticks == microseconds * 10, "A time in microseconds is another time");
+            }
+            catch (FormatException)
+            {
+                FuzzAssert.False(isValid, "A time of the day is rejected");
+            }
+        }
+
+        static void CheckDecimal(int scale, ReadOnlySpan<byte> bytes)
+        {
+            var column = CreateColumn(new ParquetMetadata.LogicalType { Kind = ParquetMetadata.LogicalType.Decimal, Scale = scale }, ParquetColumn.ByteArray, 0);
+            var unscaled = new BigInteger(bytes, isUnsigned: false, isBigEndian: true);
+            var value = column.FromBytes(bytes);
+            if (value is decimal exact)
+            {
+                FuzzAssert.Equal((BigInteger)(exact.Scale is 0 ? exact : new decimal(decimal.GetBits(exact)[0], decimal.GetBits(exact)[1], decimal.GetBits(exact)[2], exact < 0, 0)), unscaled, "A decimal does not have its unscaled value");
+                FuzzAssert.Equal(scale, (int)exact.Scale, "A decimal does not have its scale");
+                return;
+            }
+
+            // The distances to the unscaled value, multiplied by 2^1074 so that they are integers
+            var result = (double)value;
+            var distance = GetDistance(result);
+            FuzzAssert.True(distance <= GetDistance(double.BitIncrement(result)) && distance <= GetDistance(double.BitDecrement(result)), "A decimal is not the nearest double");
+
+            BigInteger GetDistance(double candidate)
+            {
+                var bits = BitConverter.DoubleToInt64Bits(candidate);
+                var exponent = (int)((bits >> 52) & 0x7FF);
+                var mantissa = (bits & 0xF_FFFF_FFFF_FFFF) | (exponent is 0 ? 0 : 1L << 52);
+                var scaled = (BigInteger)(bits < 0 ? -mantissa : mantissa) << (Math.Max(exponent, 1) - 1);
+                return BigInteger.Abs((scaled * BigInteger.Pow(10, scale)) - (unscaled << 1074));
+            }
+        }
 
         static ParquetColumn CreateColumn(ParquetMetadata.LogicalType logicalType, int type, int length) =>
             new(["value"], new ParquetMetadata.SchemaElement { Name = "value", Type = type, TypeLength = length, LogicalType = logicalType }, maxDefinitionLevel: 0, maxRepetitionLevel: 0);
@@ -315,17 +467,54 @@ public static class GeoParquetFuzzTargets
         }
     }
 
-    private static (List<GeoFeature> Features, Exception? Error) ReadAllGeoParquet(Func<IAsyncEnumerable<GeoFeature>> read)
+    private static bool HasFewRows(byte[] data)
     {
         try
         {
-            var (features, error) = ReadAll(read);
-            return (features, error);
+            var file = Wait(ParquetFile.OpenAsync(new MemoryStream(data, writable: false), CancellationToken.None).AsTask());
+            return Enumerable.Range(0, file.RowGroupCount).Sum(rowGroup => (long)file.GetRowCount(rowGroup)) <= MaxFeatureCount;
         }
-        catch (NotSupportedException ex)
+        catch (Exception ex) when (ex is FormatException or NotSupportedException or OverflowException)
         {
-            return ([], ex);
+            return false;
         }
+    }
+
+    // Returns false for a file that has too many features, or too much data, to read it several times
+    private static bool TryReadAllGeoParquet(Func<IAsyncEnumerable<GeoFeature>> read, out List<GeoFeature> features, out Exception? error)
+    {
+        features = [];
+        error = null;
+        var valuesLength = 0L;
+        var enumerator = read().GetAsyncEnumerator();
+        try
+        {
+            while (Wait(enumerator.MoveNextAsync().AsTask()))
+            {
+                var feature = enumerator.Current;
+                features.Add(feature);
+                valuesLength += (feature.Geometry?.GetPositions().LongCount() ?? 0) * 16;
+                valuesLength += feature.Properties.Values.Sum(value => value switch
+                {
+                    byte[] bytes => bytes.LongLength,
+                    string text => text.Length,
+                    _ => 8L,
+                });
+
+                if (features.Count > MaxFeatureCount || valuesLength > MaxValuesLength)
+                    return false;
+            }
+        }
+        catch (Exception ex) when (ex is FormatException or NotSupportedException)
+        {
+            error = ex;
+        }
+        finally
+        {
+            enumerator.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+
+        return true;
     }
 
     // The streams complete synchronously
@@ -333,6 +522,16 @@ public static class GeoParquetFuzzTargets
     {
         FuzzAssert.True(task.IsCompleted, "A reader did not complete synchronously on a stream that completes synchronously");
         return task.GetAwaiter().GetResult();
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetGeoParquetBoundsSeeds()
+    {
+        // The box from 172.5 to 180, and points on both sides of the antimeridian
+        yield return ("antimeridian", [0, 115, 0xF0, 120, 0x10, 0, 0x88, 0, 0, 0, 115, 0, 0, 0x80, 0, 0, 0]);
+        // A geometry across the antimeridian that the other rows hide from the statistics
+        yield return ("hidden", [0, 118, 0xF0, 119, 0x10, 3, 10, 0, 10, 1, 0x8C, 0, 12, 1, 115, 0, 12]);
+        yield return ("hidden-float", [1, 118, 0xF0, 119, 0x10, 3, 10, 0, 10, 1, 0x8C, 0, 12, 1, 115, 0, 12]);
+        yield return ("wrapped-box", [2, 100, 0x81, 0x90, 0x7F, 0, 0, 0, 0, 0x81, 110, 10, 40, 0x81, 0x91, 10, 40, 0x80, 1, 2, 3]);
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetGeoParquetSeeds()

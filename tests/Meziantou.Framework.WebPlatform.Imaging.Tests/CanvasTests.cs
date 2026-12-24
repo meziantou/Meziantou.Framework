@@ -923,6 +923,28 @@ public sealed class CanvasTests : IDisposable
     }
 
     [Theory]
+    [InlineData(2560, 1440, 8)]
+    [InlineData(1200, 900, 12)]
+    public void Filter_GraphThatKeepsManyResultsOnALargeCanvasIsDrawn(int width, int height, int count)
+    {
+        var (_, canvas, context) = Create(width, height);
+        var blurs = string.Concat(Enumerable.Range(0, count).Select(i => $"<feGaussianBlur in=SourceGraphic stdDeviation=1 result=r{i} />"));
+        var merge = "<feMerge>" + string.Concat(Enumerable.Range(0, count).Select(i => $"<feMergeNode in=r{i} />")) + "</feMerge>";
+        canvas.OwnerDocument!.Body!.InsertAdjacentHtml("beforeend", $"<svg><filter id=f>{blurs}{merge}</filter></svg>");
+        context.Filter = "url(#f)";
+        context.FillStyle = "#00f";
+        context.FillRect(100, 100, width - 200, height - 200);
+        context.Filter = "none";
+        context.FillStyle = "#f00";
+        context.FillRect(0, 0, 50, 50);
+
+        // The drawings that are rasterized with the filtered one are drawn too
+        Assert.Equal([255, 0, 0, 255], GetPixel(context, 10, 10));
+        Assert.Equal([0, 0, 255, 255], GetPixel(context, width / 2, height / 2));
+        Assert.Equal([0, 0, 0, 0], GetPixel(context, width - 10, height - 10));
+    }
+
+    [Theory]
     [InlineData("currentcolor", true)]
     [InlineData("color-mix(in srgb, currentcolor 99%, transparent)", true)]
     [InlineData("red", false)]

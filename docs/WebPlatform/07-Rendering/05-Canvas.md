@@ -61,7 +61,7 @@ The drawing operations are recorded, and rasterized together when the pixels are
 
 The pixels of a canvas use at most 1 GiB: 268,435,456 pixels (16,384 x 16,384) with the 8-bit components, and 134,217,728 pixels with the [half floats](#half-float-pixels). As in the browsers, a larger canvas has no pixels: the drawings are ignored, `getImageData()` returns transparent pixels, `toDataURL()` returns `data:,`, `toBlob()` gives `null`, and `convertToBlob()`, `createImageBitmap()` and `transferToImageBitmap()` fail with a `DOMException`. The memory limit of the script engine applies too: a script that creates a large canvas may need a higher one.
 
-The rasterization of the drawings uses at most 512 MB of memory in addition to the pixels. The drawings that need more (many nested layers on a large canvas) are rasterized in several bands of rows. The drawings of the rows that need more memory on their own are ignored.
+The rasterization of the drawings uses at most 512 MB of memory in addition to the pixels. The drawings that need more (many nested layers, or an SVG filter of many primitives, on a large canvas) are rasterized in several bands of rows. The drawings of the rows that need more memory on their own are ignored.
 
 ## Gradient interpolation
 

@@ -25,6 +25,12 @@ internal sealed partial class DisplayListRasterizer
     /// <summary>The margin in pixels of the reach of a backdrop filter: the antialiasing of the layer, and the rounding of the radius of a blur.</summary>
     private const double BackdropMargin = 4;
 
+    /// <summary>The most pixels of the layer of a filter for each pixel of the bitmap: the drawing API filters the pixels around the bitmap too.</summary>
+    private const double MaxFilterLayerScale = 4;
+
+    /// <summary>The pixels that the layer of a filter can have in addition to <see cref="MaxFilterLayerScale"/>.</summary>
+    private const double MinFilterLayerPixels = 1 << 20;
+
     /// <summary>The configuration of the bitmaps of the bands.</summary>
     private static readonly ImageConfiguration BandConfiguration = ImagingImageDecoder.CreateConfiguration(MaxWorkingBytes);
 
@@ -38,8 +44,45 @@ internal sealed partial class DisplayListRasterizer
     /// </summary>
     public static bool IsWithinWorkingMemory(DisplayList displayList, int width, int height)
     {
-        var (layers, masks, filters) = GetBufferDepths(displayList);
-        return (double)width * height * GetBufferBytesPerPixel(bytesPerPixel: 16, layers, masks, filters) <= MaxWorkingBytes;
+        return GetWorkingBytes(displayList, (double)width * height) <= MaxWorkingBytes;
+
+        static double GetWorkingBytes(DisplayList displayList, double pixels)
+        {
+            var (layers, masks, filters) = GetBufferDepths(displayList);
+            var graphBytes = 0d;
+            foreach (var item in displayList.Items)
+            {
+                if (item is SaveLayerItem layer)
+                {
+                    AddGraphs(layer.Filters);
+                    AddGraphs(layer.BackdropFilters);
+                }
+            }
+
+            return (pixels * GetBufferBytesPerPixel(bytesPerPixel: 16, layers, masks, filters)) + graphBytes;
+
+            // The result of each primitive of a graph is kept until the last primitive that reads it, in the colors of the primitives
+            // (sRGB, linear RGB), as the source graphic, on a layer that can extend beyond the bitmap (see MaxFilterLayerScale)
+            void AddGraphs(DisplayFilter[]? filters)
+            {
+                foreach (var filter in filters ?? [])
+                {
+                    if (filter is not FilterGraph { Primitives: { Length: > 1 } primitives })
+                        continue;
+
+                    var bytes = ((MaxFilterLayerScale * pixels) + MinFilterLayerPixels) * 16 * 2 * (primitives.Length + 1);
+                    foreach (var primitive in primitives)
+                    {
+                        if (primitive is ImagePrimitive image)
+                        {
+                            bytes += GetWorkingBytes(image.Content, pixels);
+                        }
+                    }
+
+                    graphBytes = Math.Max(graphBytes, bytes);
+                }
+            }
+        }
     }
 
     /// <summary>

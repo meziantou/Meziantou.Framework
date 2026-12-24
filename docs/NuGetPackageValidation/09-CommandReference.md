@@ -28,7 +28,7 @@ Validate a NuGet package
 | `--rules <rules>` | Available rules: AssembliesMustBeOptimized, AuthorMustBeSet, DescriptionMustBeSet, IconMustBeSet, LicenseMustBeSet, PackageIdAvailableOnNuGetOrg, ProjectUrlMustBeSet, ReadmeMustBeSet, RepositoryMustBeSet, RepositoryBranchMustBeSet, Symbols, TagsMustBeSet, XmlDocumentationMustBePresent |
 | `--excluded-rules <excluded-rules>` | Available rules: AssembliesMustBeOptimized, AuthorMustBeSet, DescriptionMustBeSet, IconMustBeSet, LicenseMustBeSet, PackageIdAvailableOnNuGetOrg, ProjectUrlMustBeSet, ReadmeMustBeSet, RepositoryMustBeSet, RepositoryBranchMustBeSet, Symbols, TagsMustBeSet, XmlDocumentationMustBePresent |
 | `--excluded-rule-ids <excluded-rule-ids>` | List of rule ids to exclude from analysis |
-| `--github-token <github-token>` | GitHub token to authenticate requests |
+| `--github-token <github-token>` | GitHub token to authenticate requests (default: the value of the GH\_TOKEN environment variable) |
 | `--only-report-errors` | Only report errors on the output |
 | `--max-parallelism <max-parallelism>` | Maximum number of packages to validate concurrently (default: number of processors) |
 | `-?`, `-h`, `--help` | Show help and usage information |

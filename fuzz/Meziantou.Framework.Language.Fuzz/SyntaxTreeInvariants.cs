@@ -41,6 +41,43 @@ internal static class SyntaxTreeInvariants
         return new TreeShape(tokens, triviaCount);
     }
 
+    /// <summary>Checks that a tree parsed again after an edit has the nodes, the tokens and the diagnostics of a full parse of its text.</summary>
+    public static void CheckSameTree(SyntaxTree incremental, SyntaxTree full, string context)
+    {
+        using var incrementalItems = incremental.GetRoot().DescendantNodesAndTokens().GetEnumerator();
+        using var fullItems = full.GetRoot().DescendantNodesAndTokens().GetEnumerator();
+        var index = 0;
+        while (true)
+        {
+            var hasIncremental = incrementalItems.MoveNext();
+            var hasFull = fullItems.MoveNext();
+            FuzzAssert.Equal(hasFull, hasIncremental, $"After {context}, the incremental tree and a full parse have a different number of nodes and tokens");
+            if (!hasFull)
+                break;
+
+            var expected = fullItems.Current;
+            var actual = incrementalItems.Current;
+            var item = $"After {context}, the item {index} ({expected.RawKind} at {expected.FullSpan})";
+            FuzzAssert.Equal(expected.RawKind, actual.RawKind, $"{item} has the wrong kind");
+            FuzzAssert.Equal(expected.FullSpan, actual.FullSpan, $"{item} has the wrong full span");
+            FuzzAssert.Equal(expected.Span, actual.Span, $"{item} has the wrong span");
+            FuzzAssert.Equal(expected.IsMissing, actual.IsMissing, $"{item} disagrees about being missing");
+            FuzzAssert.Equal(expected.ContainsDiagnostics, actual.ContainsDiagnostics, $"{item} disagrees about containing diagnostics");
+            FuzzAssert.Equal(expected.ContainsSkippedText, actual.ContainsSkippedText, $"{item} disagrees about containing skipped text");
+            if (expected.IsToken)
+            {
+                FuzzAssert.Equal(expected.ToFullString(), actual.ToFullString(), $"{item} has the wrong text");
+            }
+
+            index++;
+        }
+
+        FuzzAssert.Equal(Describe(full.GetDiagnostics()), Describe(incremental.GetDiagnostics()), $"After {context}, the incremental tree and a full parse have different diagnostics");
+
+        static string Describe(IReadOnlyList<Diagnostic> diagnostics)
+            => string.Join('\n', diagnostics.Select(diagnostic => $"{diagnostic.Id} {diagnostic.Severity} {diagnostic.Location.SourceSpan} {diagnostic.Message}"));
+    }
+
     /// <summary>Checks that a walker of the language visited every token and every trivia of the tree.</summary>
     public static void CheckWalker(TreeShape shape, int tokenCount, int triviaCount)
     {

@@ -921,6 +921,7 @@
     <Project Path="fuzz/Meziantou.Framework.MsQuic.Fuzz/Meziantou.Framework.MsQuic.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.NodeJs.Fuzz/Meziantou.Framework.NodeJs.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Ntp.Fuzz/Meziantou.Framework.Ntp.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.NuGetPackageValidation.Fuzz/Meziantou.Framework.NuGetPackageValidation.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.OpenTelemetryCollector.Fuzz/Meziantou.Framework.OpenTelemetryCollector.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Pdf.Fuzz/Meziantou.Framework.Pdf.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Pdf.TrustedLists.Fuzz/Meziantou.Framework.Pdf.TrustedLists.Fuzz.csproj" />

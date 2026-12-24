@@ -20,14 +20,17 @@ namespace Meziantou.Framework.Language.Css.Syntax.InternalSyntax;
 /// grammar that fails to match a range -- a selector list, a media query -- is tried again as plain component values
 /// over the same range, so that a mistake never spreads past the construct it is in.
 /// </para>
+/// <para>
+/// After an edit, the tokens are read one statement of the top level at a time instead, see <see cref="ParseChangedText"/>.
+/// </para>
 /// </remarks>
 internal sealed partial class LanguageParser
 {
-    private readonly GreenToken[] _tokens;
-    private readonly int[] _starts;
-    private readonly int[] _match;
     private readonly CssParseOptions _options;
-    private readonly int _endOfFile;
+    private GreenToken[] _tokens;
+    private int[] _starts;
+    private int[] _match;
+    private int _endOfFile;
     private readonly List<PendingDiagnostic> _pending = [];
     private int _index;
     private int _limit;
@@ -51,6 +54,15 @@ internal sealed partial class LanguageParser
     /// <remarks>Only a valid rule changes it: a browser drops the others as if they were not there.</remarks>
     private TopLevelState _topLevelState;
 
+    /// <summary>The index of the statement of the top level that is being parsed.</summary>
+    private int _topLevelStatementIndex;
+
+    /// <summary>What the statements of the top level changed in <see cref="_topLevelState"/> and <see cref="_namespacePrefixes"/>, in source order.</summary>
+    private List<TopLevelChange>? _topLevelChanges;
+
+    /// <summary>Whether a construct was too deep for the stack, rather than for <see cref="CssParseOptions.MaxDepth"/>.</summary>
+    private bool _hasReachedStackLimit;
+
     /// <summary>The namespace prefixes the <c>@namespace</c> rules of the style sheet declare, which a selector may use. They are case-sensitive.</summary>
     private readonly HashSet<string> _namespacePrefixes = new(StringComparer.Ordinal);
 
@@ -71,7 +83,7 @@ internal sealed partial class LanguageParser
         _match = MatchBrackets(_tokens);
     }
 
-    private enum TopLevelState
+    internal enum TopLevelState
     {
         /// <summary>Nothing but <c>@charset</c> and <c>@layer</c> statements so far.</summary>
         Start,
@@ -132,49 +144,59 @@ internal sealed partial class LanguageParser
         var nested = !isTopLevel || context != BlockContext.TopLevel;
         while (!AtEnd)
         {
-            var start = _index;
-            switch (CurrentKind)
+            if (isTopLevel)
             {
-                case SyntaxKind.CdoToken or SyntaxKind.CdcToken when !nested:
-                    statements.Add(new CssIgnoredTokenSyntax(EatToken()));
-                    break;
-
-                case SyntaxKind.SemicolonToken when nested:
-                    statements.Add(new CssIgnoredTokenSyntax(EatToken()));
-                    break;
-
-                case SyntaxKind.CloseBraceToken when nested:
-                    // Only the top level of a declaration list can hold a closing brace that closes nothing.
-                    var mark = _pending.Count;
-                    AddError(_index, CssDiagnosticDescriptors.UnexpectedToken, "}");
-                    statements.Add(Finish(new CssIgnoredTokenSyntax(SyntaxFactory.AsSkippedText(EatToken())), _starts[start], mark));
-                    break;
-
-                case SyntaxKind.AtKeywordToken:
-                    statements.Add(ParseAtRule(context, isTopLevel));
-                    break;
-
-                default:
-                    if (nested && LooksLikeDeclaration(_index))
-                    {
-                        statements.Add(ParseDeclaration(context, FindDeclarationEnd(_index)));
-                    }
-                    else
-                    {
-                        statements.Add(ParseQualifiedRule(context, nested));
-                    }
-
-                    break;
+                _topLevelStatementIndex = statements.Count;
             }
 
-            // Every statement reads at least one token; if one ever does not, the token is skipped rather than read forever.
-            if (_index == start && !AtEnd)
-            {
-                statements.Add(new CssSkippedTextSyntax(SyntaxFactory.ListNode([SyntaxFactory.AsSkippedText(EatToken())])));
-            }
+            ParseStatement(context, isTopLevel, nested, statements);
         }
 
         return statements;
+    }
+
+    private void ParseStatement(BlockContext context, bool isTopLevel, bool nested, List<GreenNode?> statements)
+    {
+        var start = _index;
+        switch (CurrentKind)
+        {
+            case SyntaxKind.CdoToken or SyntaxKind.CdcToken when !nested:
+                statements.Add(new CssIgnoredTokenSyntax(EatToken()));
+                break;
+
+            case SyntaxKind.SemicolonToken when nested:
+                statements.Add(new CssIgnoredTokenSyntax(EatToken()));
+                break;
+
+            case SyntaxKind.CloseBraceToken when nested:
+                // Only the top level of a declaration list can hold a closing brace that closes nothing.
+                var mark = _pending.Count;
+                AddError(_index, CssDiagnosticDescriptors.UnexpectedToken, "}");
+                statements.Add(Finish(new CssIgnoredTokenSyntax(SyntaxFactory.AsSkippedText(EatToken())), _starts[start], mark));
+                break;
+
+            case SyntaxKind.AtKeywordToken:
+                statements.Add(ParseAtRule(context, isTopLevel));
+                break;
+
+            default:
+                if (nested && LooksLikeDeclaration(_index))
+                {
+                    statements.Add(ParseDeclaration(context, FindDeclarationEnd(_index)));
+                }
+                else
+                {
+                    statements.Add(ParseQualifiedRule(context, nested));
+                }
+
+                break;
+        }
+
+        // Every statement reads at least one token; if one ever does not, the token is skipped rather than read forever.
+        if (_index == start && !AtEnd)
+        {
+            statements.Add(new CssSkippedTextSyntax(SyntaxFactory.ListNode([SyntaxFactory.AsSkippedText(EatToken())])));
+        }
     }
 
     /// <summary>Determines whether the tokens at <paramref name="index"/> are a declaration rather than a nested rule.</summary>
@@ -382,7 +404,7 @@ internal sealed partial class LanguageParser
 
         if (isValid && kind == SyntaxKind.StyleRule && context == BlockContext.TopLevel)
         {
-            _topLevelState = TopLevelState.Rules;
+            ChangeTopLevelState(TopLevelState.Rules);
         }
 
         var block = ParseBlock(GetQualifiedRuleBlockContext(kind));
@@ -714,32 +736,50 @@ internal sealed partial class LanguageParser
         }
     }
 
-    private bool IsTooDeep() => _depth >= _options.MaxDepth || !RuntimeHelpers.TryEnsureSufficientExecutionStack();
+    private bool IsTooDeep()
+    {
+        if (_depth >= _options.MaxDepth)
+            return true;
+
+        if (RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            return false;
+
+        _hasReachedStackLimit = true;
+        return true;
+    }
 
     private static int[] MatchBrackets(GreenToken[] tokens)
     {
-        // Only the closing token of the innermost open block closes anything; any other one is an ordinary token, as
-        // it is for "consume a simple block" and "consume a function".
         var match = new int[tokens.Length];
-        Array.Fill(match, -1);
         var open = new Stack<int>();
         for (var i = 0; i < tokens.Length; i++)
         {
-            var kind = (SyntaxKind)tokens[i].RawKind;
-            if (SyntaxFacts.GetClosingKind(kind) != SyntaxKind.None)
-            {
-                open.Push(i);
-            }
-            else if (kind is SyntaxKind.CloseParenToken or SyntaxKind.CloseBracketToken or SyntaxKind.CloseBraceToken
-                && open.Count > 0 && SyntaxFacts.GetClosingKind((SyntaxKind)tokens[open.Peek()].RawKind) == kind)
-            {
-                var openIndex = open.Pop();
-                match[openIndex] = i;
-                match[i] = openIndex;
-            }
+            MatchBracket(tokens, match, open, i);
         }
 
         return match;
+    }
+
+    /// <summary>Sets the match of the token at <paramref name="index"/>, and of the token it closes.</summary>
+    /// <remarks>
+    /// Only the closing token of the innermost open block closes anything; any other one is an ordinary token, as it is for
+    /// "consume a simple block" and "consume a function".
+    /// </remarks>
+    private static void MatchBracket(GreenToken[] tokens, int[] match, Stack<int> open, int index)
+    {
+        match[index] = -1;
+        var kind = (SyntaxKind)tokens[index].RawKind;
+        if (SyntaxFacts.GetClosingKind(kind) != SyntaxKind.None)
+        {
+            open.Push(index);
+        }
+        else if (kind is SyntaxKind.CloseParenToken or SyntaxKind.CloseBracketToken or SyntaxKind.CloseBraceToken
+            && open.Count > 0 && SyntaxFacts.GetClosingKind((SyntaxKind)tokens[open.Peek()].RawKind) == kind)
+        {
+            var openIndex = open.Pop();
+            match[openIndex] = index;
+            match[index] = openIndex;
+        }
     }
 
     // ------------------------------------------------------------------------------------------------------------

@@ -10,6 +10,9 @@ namespace Meziantou.Framework.Language.Fuzz;
 /// </summary>
 public static class CssFuzzTargets
 {
+    /// <summary>Separates the style sheet from the text that an edit inserts. UTF-8 never has this byte.</summary>
+    private const byte InsertedTextSeparator = 0xFF;
+
     private static readonly string[] Tokens =
     [
         "@media ", "@supports ", "@import ", "@font-face", "@keyframes ", "@layer ", "@container ", "@page", "@namespace ", "@charset \"utf-8\";", "@scope", "@property --x",
@@ -59,6 +62,47 @@ public static class CssFuzzTargets
         }
 
         SyntaxTreeInvariants.CheckWalker(shape, walker.TokenCount, walker.TriviaCount);
+    }
+
+    /// <summary>
+    /// Byte 0: the options, as for <see cref="Parse"/>. Byte 1: the nesting limit. Bytes 2-3: where the edit starts. Byte 4: how
+    /// many characters it removes. Then the CSS, then 0xFF and the text the edit inserts. The edit is then undone, which must
+    /// give the tree of the original text back.
+    /// </summary>
+    [FuzzTarget("language-css-incremental")]
+    [FuzzSeedSource(nameof(GetIncrementalSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Incremental(ReadOnlySpan<byte> data)
+    {
+        var options = new CssParseOptions
+        {
+            SourceKind = (FuzzReader.ReadByte(ref data) & 1) == 0 ? CssSourceKind.StyleSheet : CssSourceKind.DeclarationList,
+            MaxDepth = LanguageFuzzInput.ReadDepth(FuzzReader.ReadByte(ref data)),
+        };
+
+        var start = FuzzReader.ReadByte(ref data) | (FuzzReader.ReadByte(ref data) << 8);
+        var removed = (int)FuzzReader.ReadByte(ref data);
+        var originalText = FuzzText.Decode(FuzzReader.ReadUntil(ref data, InsertedTextSeparator));
+        var inserted = FuzzText.Decode(data);
+
+        start %= originalText.Length + 1;
+        removed %= originalText.Length - start + 1;
+        var removedText = originalText.Substring(start, removed);
+        var newText = string.Concat(originalText.AsSpan(0, start), inserted, originalText.AsSpan(start + removed));
+        var edit = $"replacing [{start}..{start + removed}) with {FuzzAssert.Format(inserted)} in {FuzzAssert.Format(originalText)}";
+
+        var original = CssSyntaxTree.ParseText(originalText, options);
+        var edited = original.WithChanges(new TextChange(new TextSpan(start, removed), inserted));
+        AssertSameAsFullParse(edited, newText, edit);
+
+        var undone = edited.WithChanges(new TextChange(new TextSpan(start, inserted.Length), removedText));
+        AssertSameAsFullParse(undone, originalText, "undoing " + edit);
+
+        static void AssertSameAsFullParse(CssSyntaxTree incremental, string expectedText, string context)
+        {
+            SyntaxTreeInvariants.Check(incremental, expectedText, "CSS", diagnosticsOnNodes: true, diagnosticsInSourceOrder: true);
+            SyntaxTreeInvariants.CheckSameTree(incremental, CssSyntaxTree.ParseText(expectedText, incremental.Options), context);
+        }
     }
 
     /// <summary>The diagnostics about a single token point at that token, rather than at one that looks like it.</summary>
@@ -184,6 +228,28 @@ public static class CssFuzzTargets
         yield return FuzzSeed.FromText("unusual-characters", [0, 0], "a{color:\u00A0red} a\u2014b, .\u201Cc\u201D, .\\\u00A0 { d: 1p\u2212x f\u00D7() }");
         yield return FuzzSeed.FromText("custom-selector", [0, 0], "@custom-selector :--heading h1, h2; @color-profile --a { src: url(a.icc) } :--heading ::first-letter::prefix {}");
         yield return FuzzSeed.FromText("deep", [0, 1], "a { b { c { d { color: red } } } } @media (a) { @media (b) { x { y: z } } }");
+    }
+
+    /// <summary>Edits the style sheets of <see cref="GetSeeds"/> between the statements and in them, then ones whose statements depend on each other.</summary>
+    private static IEnumerable<(string Name, byte[] Data)> GetIncrementalSeeds()
+    {
+        string[] insertions = ["", "x", "{", "}", ";", "/*", "*/", "\"", "(", "\n", "@import 'z';", "a{}", "<!--", "@namespace svg url(z);"];
+        string[] styleSheets =
+        [
+            "@namespace svg url(x);@namespace a url(y);svg|a{} b{} a|c{} d{}",
+            "@layer a;@import 'x';@layer b;@import 'y';c{} @import 'z';",
+            "@charset \"utf-8\";a{}\r\nb{} /* x */\r\n/* y */ c{} } d{} {} {}",
+            "<!-- a{} --> b{unicode-range:U+26} c;d{} @x; @x{} e{(} f{}) g{} h{",
+        ];
+
+        var index = 0;
+        foreach (var (name, data) in GetSeeds().Concat(styleSheets.SelectMany((text, i) => insertions.Select((_, j) => FuzzSeed.FromText(FormattableString.Invariant($"dependent-{i}-{j}"), [0, 0], text)))))
+        {
+            var length = data.Length - 2;
+            var start = length * (index % 5) / 5;
+            yield return ("edit-" + name, [data[0], data[1], (byte)start, (byte)(start >> 8), (byte)(index % 3), .. data.AsSpan(2), InsertedTextSeparator, .. FuzzText.Encode(insertions[index % insertions.Length])]);
+            index++;
+        }
     }
 
     private sealed class TriviaRewriter : CssSyntaxRewriter

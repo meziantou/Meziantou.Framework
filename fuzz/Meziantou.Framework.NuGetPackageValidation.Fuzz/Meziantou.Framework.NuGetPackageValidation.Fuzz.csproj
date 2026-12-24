@@ -1,0 +1,22 @@
+<Project Sdk="Meziantou.NET.Sdk.Test">
+  <!-- Fuzz targets of Meziantou.Framework.NuGetPackageValidation. See fuzz/README.md. -->
+  <PropertyGroup>
+    <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
+    <IncludeDefaultTestReferences>false</IncludeDefaultTestReferences>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Writes the assemblies, the symbols and the packages of the seeds -->
+    <Compile Include="..\..\tests\Meziantou.Framework.NuGetPackageValidation.Tests\TestAssembly.cs" Link="TestAssembly.cs" />
+    <!-- Some packages of the unit tests are seeds -->
+    <EmbeddedResource Include="..\..\tests\Meziantou.Framework.NuGetPackageValidation.Tests\Packages\Debug.1.0.0.nupkg" LogicalName="Debug.nupkg" Link="Seeds\Debug.nupkg" />
+    <EmbeddedResource Include="..\..\tests\Meziantou.Framework.NuGetPackageValidation.Tests\Packages\Release_Deterministic_Embedded.1.0.0.nupkg" LogicalName="Release_Deterministic_Embedded.nupkg" Link="Seeds\Release_Deterministic_Embedded.nupkg" />
+    <EmbeddedResource Include="..\..\tests\Meziantou.Framework.NuGetPackageValidation.Tests\Packages\Release_Deterministic_Pdb_Full.1.0.0.nupkg" LogicalName="Release_Deterministic_Pdb_Full.nupkg" Link="Seeds\Release_Deterministic_Pdb_Full.nupkg" />
+    <EmbeddedResource Include="..\..\tests\Meziantou.Framework.NuGetPackageValidation.Tests\Packages\Release_Icon.1.0.0.nupkg" LogicalName="Release_Icon.nupkg" Link="Seeds\Release_Icon.nupkg" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Meziantou.Framework.Fuzzing\Meziantou.Framework.Fuzzing.csproj" />
+    <ProjectReference Include="..\..\src\Meziantou.Framework.NuGetPackageValidation\Meziantou.Framework.NuGetPackageValidation.csproj" />
+  </ItemGroup>
+</Project>

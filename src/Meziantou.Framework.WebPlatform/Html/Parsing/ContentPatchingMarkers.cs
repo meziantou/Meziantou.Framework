@@ -132,43 +132,90 @@ internal sealed class ContentPatchingMarkers
 
         ref var list = ref CollectionsMarshal.GetValueRefOrAddDefault(tree.Lists, name, out _);
         list ??= new List();
-        list.Items.Add(instruction);
-        if (!tree.Known.Add(instruction))
+        if (!tree.Known.Add(instruction) && list.Items.IndexOf(instruction) is >= 0 and var previousIndex)
         {
-            // The instruction can be in the list at its previous position
-            list.OrderedCount = 0;
+            // (the instruction is in the list at its previous position)
+            list.Items.RemoveAt(previousIndex);
+            if (previousIndex < list.OrderedCount)
+            {
+                list.OrderedCount--;
+            }
         }
+
+        list.Items.Add(instruction);
     }
 
-    /// <summary>Removes the first items that are no longer markers of the tree, and sorts the items in tree order when they are not added in this order.</summary>
+    /// <summary>
+    /// Removes the first items that are no longer markers of the tree, and moves the items added since the last search to their place in
+    /// tree order. The items already in order are not sorted again: a template that patches content often adds a marker for the next
+    /// template, before the other markers with this name.
+    /// </summary>
     private static void Order(List list, Node root, string name)
     {
         var items = list.Items;
         var removedCount = 0;
-        while (removedCount < items.Count && !IsCandidate(items[removedCount]))
+        while (removedCount < list.OrderedCount && !IsCandidate(items[removedCount]))
         {
             removedCount++;
         }
 
         items.RemoveRange(0, removedCount);
-        list.OrderedCount = Math.Clamp(list.OrderedCount - removedCount, 0, items.Count);
+        list.OrderedCount -= removedCount;
         if (list.OrderedCount == items.Count)
             return;
 
-        // The parser adds most instructions after the previous ones
-        for (var i = Math.Max(list.OrderedCount, 1); i < items.Count; i++)
+        var added = items.GetRange(list.OrderedCount, items.Count - list.OrderedCount);
+        items.RemoveRange(list.OrderedCount, added.Count);
+        foreach (var instruction in added)
         {
-            if (list.OrderedCount == 0 || !IsCandidate(items[i - 1]) || !IsCandidate(items[i]) || !items[i - 1].IsPreceding(items[i]))
+            if (IsCandidate(instruction))
             {
-                var candidates = new HashSet<ProcessingInstruction>(items, ReferenceEqualityComparer.Instance);
-                items.Clear();
-                items.AddRange(candidates.Where(IsCandidate));
-                items.Sort((a, b) => ReferenceEquals(a, b) ? 0 : a.IsPreceding(b) ? -1 : 1);
-                break;
+                Insert(instruction);
             }
         }
 
         list.OrderedCount = items.Count;
+
+        void Insert(ProcessingInstruction instruction)
+        {
+            // The parser adds most instructions after the previous ones
+            while (items.Count > 0 && !IsCandidate(items[^1]))
+            {
+                items.RemoveAt(items.Count - 1);
+            }
+
+            if (items.Count == 0 || items[^1].IsPreceding(instruction))
+            {
+                items.Add(instruction);
+                return;
+            }
+
+            // The other ones are often near the start: the distance to the start doubles until an item after the instruction is found
+            var low = 0;
+            var high = items.Count - 1;
+            var step = 1;
+            while (low < high)
+            {
+                var index = Math.Min(low + step - 1, low + ((high - low) / 2));
+                if (!IsCandidate(items[index]))
+                {
+                    // (its position is not known any more)
+                    items.RemoveAt(index);
+                    high--;
+                }
+                else if (items[index].IsPreceding(instruction))
+                {
+                    low = index + 1;
+                    step *= 2;
+                }
+                else
+                {
+                    high = index;
+                }
+            }
+
+            items.Insert(low, instruction);
+        }
 
         bool IsCandidate(ProcessingInstruction instruction) => instruction.ParentNode is not null && IsMarker(instruction, name) && ReferenceEquals(instruction.GetRoot(), root);
     }

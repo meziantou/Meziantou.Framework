@@ -384,6 +384,7 @@ internal class XmlMarkupWriter
                 }
 
                 Own(ref map, parentMap).Add(ns, prefix);
+                (localPrefixes ??= new(StringComparer.Ordinal))[prefix] = ns ?? "";
                 qualifiedName = prefix + ":" + localName;
                 Output.Write(qualifiedName);
                 Output.Write(" xmlns:");
@@ -417,7 +418,7 @@ internal class XmlMarkupWriter
             WriteAttributeValue("");
         }
 
-        WriteAttributes(node, ref map, parentMap, ref localPrefixes, ignoreNamespaceDefinitionAttribute);
+        WriteAttributes(node, qualifiedName, ref map, parentMap, ref localPrefixes, ignoreNamespaceDefinitionAttribute);
 
         var isHtml = ns == Namespaces.Html;
         var isTemplate = isHtml && node.LocalName == "template";
@@ -500,7 +501,7 @@ internal class XmlMarkupWriter
         element.GetAttributeNamespace(index) is null && element.GetAttributePrefix(index) is null && element.GetAttributeLocalName(index) == "xmlns";
 
     /// <summary>https://w3c.github.io/DOM-Parsing/#dfn-xml-serialization-of-the-attributes</summary>
-    private void WriteAttributes(Element element, ref NamespacePrefixMap map, NamespacePrefixMap parentMap, ref Dictionary<string, string>? localPrefixes, bool ignoreNamespaceDefinitionAttribute)
+    private void WriteAttributes(Element element, string qualifiedName, ref NamespacePrefixMap map, NamespacePrefixMap parentMap, ref Dictionary<string, string>? localPrefixes, bool ignoreNamespaceDefinitionAttribute)
     {
         HashSet<(string?, string)>? localNameSet = RequireWellFormed && element.AttributeCount > 1 ? [] : null;
         for (var i = 0; i < element.AttributeCount; i++)
@@ -527,9 +528,11 @@ internal class XmlMarkupWriter
                 candidatePrefix = map.RetrievePreferredPrefix(attributeNamespace, prefix, includeRebound: prefix is null);
                 if (attributeNamespace == Namespaces.Xmlns)
                 {
+                    // (a declaration that repeats the one of an ancestor is not written, also when the element already declares the
+                    // prefix for another namespace: its own, or the one of a previous attribute)
                     if (value == Namespaces.Xml ||
                         (prefix is null && ignoreNamespaceDefinitionAttribute) ||
-                        (prefix is not null && (localPrefixes is null || !localPrefixes.TryGetValue(localName, out var localValue) || localValue != value) && map.IsFound(value.Length == 0 ? null : value, localName)))
+                        (prefix is not null && (localPrefixes is not null && localPrefixes.TryGetValue(localName, out var localValue) ? localValue != value : map.IsFound(value.Length == 0 ? null : value, localName))))
                     {
                         continue;
                     }
@@ -547,7 +550,7 @@ internal class XmlMarkupWriter
                 }
                 else if (candidatePrefix is null)
                 {
-                    candidatePrefix = prefix is not null && (localPrefixes is null || !localPrefixes.ContainsKey(prefix))
+                    candidatePrefix = prefix is not null && (localPrefixes is null || !localPrefixes.ContainsKey(prefix)) && !IsUsedForAnotherNamespace(element, qualifiedName, prefix, attributeNamespace)
                         ? prefix
                         : GeneratePrefix(ref map, parentMap, attributeNamespace);
                     Own(ref map, parentMap).Add(attributeNamespace, candidatePrefix);
@@ -573,14 +576,35 @@ internal class XmlMarkupWriter
         }
     }
 
+    /// <summary>Whether the name of the element, or of another of its attributes, has the prefix for another namespace, as declared by an ancestor: the element cannot declare it again.</summary>
+    private static bool IsUsedForAnotherNamespace(Element element, string qualifiedName, string prefix, string ns)
+    {
+        if (qualifiedName.Length > prefix.Length && qualifiedName[prefix.Length] == ':' && qualifiedName.StartsWith(prefix, StringComparison.Ordinal))
+            return true;
+
+        for (var i = 0; i < element.AttributeCount; i++)
+        {
+            if (element.GetAttributePrefix(i) == prefix && element.GetAttributeNamespace(i) != ns)
+                return true;
+        }
+
+        return false;
+    }
+
     /// <summary>
-    /// https://w3c.github.io/DOM-Parsing/#dfn-generating-a-prefix. As specified (and implemented by browsers), the
-    /// generated prefix can conflict with an existing declaration (https://github.com/w3c/DOM-Parsing/issues/44).
+    /// https://w3c.github.io/DOM-Parsing/#dfn-generating-a-prefix. The specification does not check that the generated prefix is not
+    /// declared (https://github.com/w3c/DOM-Parsing/issues/44): as in Chromium, the prefixes declared by the element or its ancestors are
+    /// skipped, else the element has the same declaration twice (e.g. in a serialized document parsed, changed and serialized again).
     /// </summary>
     private string GeneratePrefix(ref NamespacePrefixMap map, NamespacePrefixMap parentMap, string? newNamespace)
     {
-        var generated = "ns" + _prefixIndex.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        _prefixIndex++;
+        string generated;
+        do
+        {
+            generated = "ns" + _prefixIndex.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            _prefixIndex++;
+        } while (map.IsDeclared(generated));
+
         Own(ref map, parentMap).Add(newNamespace, generated);
         return generated;
     }
@@ -687,6 +711,18 @@ internal class XmlMarkupWriter
             {
                 if (map._namespaces is not null && map._namespaces.TryGetValue(prefix, out var key))
                     return key == Key(ns);
+            }
+
+            return false;
+        }
+
+        /// <summary>Whether the prefix is bound to a namespace.</summary>
+        public bool IsDeclared(string prefix)
+        {
+            for (var map = this; map is not null; map = map._parent)
+            {
+                if (map._namespaces is not null && map._namespaces.ContainsKey(prefix))
+                    return true;
             }
 
             return false;

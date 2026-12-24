@@ -57,6 +57,10 @@ public sealed class HtmlMinifyFormatterTests
     [InlineData("<p>a <span style='white-space:pre'>  b  </span> c</p>", "<p>a <span style=white-space:pre>  b  </span> c")]
     [InlineData("<textarea> a  \n b </textarea>", "<textarea> a  \n b </textarea>")]
     [InlineData("<style>pre{white-space:normal;}</style><pre>a\n b</pre>", "<style>pre{white-space:normal;}</style><pre>a b</pre>")]
+    [InlineData("<p>read <ruby>kanji </ruby>now</p>", "<p>read <ruby>kanji </ruby>now")]
+    [InlineData("<p>read <ruby> kanji <rt> k </rt> b </ruby> now </p>", "<p>read <ruby> kanji <rt>k</rt> b </ruby> now")]
+    [InlineData("<p>a <span style='display:table-cell'> b </span> c</p>", "<p>a <span style=display:table-cell>b</span> c")]
+    [InlineData("<div style='display:table'> <div style='display:table-cell'> b </div> <div style='display:table-cell'>c</div> </div>", "<div style=display:table><div style=display:table-cell>b</div><div style=display:table-cell>c</div></div>")]
     // CSS
     [InlineData("<style>a{content:\", \"}</style>", "<style>a{content:\", \"}</style>")]
     [InlineData("<style>li { display: inline; } li::after { content: ', '; }</style><ul><li>a</li> <li>b</li></ul>", "<style>li { display: inline; } li::after { content: ', '; }</style><ul><li>a<li>b</ul>")]

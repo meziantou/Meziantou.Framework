@@ -255,6 +255,38 @@ public sealed class LegacyCollectionTests
         Assert.True(names.IsSupportedPropertyName("title"));
     }
 
+    [Theory]
+    [InlineData("children", "<p id=a></p>")]
+    [InlineData("tBodies", "<table><tbody id=a></table>")]
+    [InlineData("rows", "<table><tbody><tr id=a></table>")]
+    [InlineData("cells", "<table><tr><td id=a></table>")]
+    public void Collections_OfChildren_AdoptedByAnotherDocumentAndBack(string kind, string html)
+    {
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html>");
+        var other = HtmlDocumentParser.ParseDocument("<!DOCTYPE html>");
+        var div = document.CreateElement("div");
+        div.InnerHtml = html;
+        var items = kind switch
+        {
+            "children" => div.Children,
+            "tBodies" => ((HtmlTableElement)div.FirstElementChild!).TBodies,
+            "rows" => ((HtmlTableSectionElement)div.QuerySelector("tbody")!).Rows,
+            _ => ((HtmlTableRowElement)div.QuerySelector("tr")!).Cells,
+        };
+        var item = div.QuerySelector("#a")!;
+        for (var i = 0; i < 10; i++)
+        {
+            // (the names are collected after a few lookups)
+            Assert.Same(item, items.NamedItem("a"));
+        }
+
+        other.AdoptNode(div);
+        item.Id = "b";
+        document.AdoptNode(div);
+        Assert.Null(items.NamedItem("a"));
+        Assert.Same(item, items.NamedItem("b"));
+    }
+
     [Fact]
     public void HtmlCollection_NamedItems_FollowTheChanges()
     {

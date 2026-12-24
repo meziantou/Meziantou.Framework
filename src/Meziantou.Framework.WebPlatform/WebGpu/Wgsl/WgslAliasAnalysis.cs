@@ -336,10 +336,14 @@ internal sealed class WgslAliasAnalysis
         }
     }
 
+    // The collections of the walks of the call graph, for each call
+    private readonly HashSet<WgslFunctionDeclaration> _visitedFunctions = [];
+    private readonly Stack<HashSet<WgslFunctionDeclaration>.Enumerator> _visitedCallees = new();
+
     /// <summary>Whether a function or its callees have an access to a module-scope variable that conflicts with the access of a pointer argument.</summary>
     private bool AccessesGlobal(WgslFunctionDeclaration function, WgslDeclaration global, Access access)
     {
-        foreach (var reachable in function.GetReachableFunctions())
+        foreach (var reachable in function.GetReachableFunctions(_visitedFunctions, _visitedCallees))
         {
             if (Conflicts(access, _functions[reachable].Globals.GetValueOrDefault(global)))
                 return true;

@@ -129,6 +129,41 @@ public sealed class TemplatePatchingTests : IDisposable
         Assert.Equal(Count, body.QuerySelectorAll("section > b").Count);
     }
 
+    [Fact(DisableParallelization = true)]
+    public void Markers_ManyMarkersWithTheSameName_AreParsedInLinearTime()
+    {
+        // The marker that each template adds is the first one in the tree, but the last one added
+        const int Count = 20_000;
+        const string Template = "<template for=n><?marker name=\"n\">t</template>";
+        var html = string.Concat(Enumerable.Repeat("<?marker name=\"n\">" + Template, Count));
+        var document = CpuTimeBudget.Run("Patching markers with the same name", TimeSpan.FromSeconds(4), () => HtmlDocumentParser.ParseDocument("<body>" + html));
+        Assert.Equal(Count, document.Body!.ChildNodes.OfType<ProcessingInstruction>().Count());
+        Assert.Equal(Count, document.Body.TextContent!.Length);
+
+        html = string.Concat(Enumerable.Repeat("<p><?marker name=\"n\"></p>", Count)) + string.Concat(Enumerable.Repeat(Template, Count));
+        document = CpuTimeBudget.Run("Patching the first marker of many", TimeSpan.FromSeconds(4), () => HtmlDocumentParser.ParseDocument(html));
+        Assert.Equal(Count, document.QuerySelector("p")!.TextContent!.Length);
+        Assert.Equal("", document.QuerySelector("p + p")!.TextContent);
+    }
+
+    [Fact]
+    public void Markers_MovedOrRemovedBetweenTheTemplates_AreFoundInTreeOrder()
+    {
+        var document = Load("""
+            <main><p id=a><?marker name="n"></p><p id=b><?marker name="n"></p><p id=c><?marker name="n"></p><p id=d><?marker name="n"></p></main>
+            <template for=n>1</template>
+            <script>
+            const main = document.querySelector('main');
+            main.prepend(document.getElementById('d'));
+            main.append(document.getElementById('b'));
+            </script>
+            <template for=n>2</template>
+            <script>document.getElementById('c').remove(); main.insertAdjacentHTML('afterbegin', '<p id=e><?marker name="n"></p>');</script>
+            <template for=n>3</template><template for=n>4</template>
+            """);
+        Assert.Equal("e3 d2 a1 b4", string.Join(' ', document.QuerySelectorAll("p").Select(p => ((Element)p).Id + p.TextContent)));
+    }
+
     [Fact]
     public void Src_StreamedBySafeMethod_SanitizesTheContentWithTheSanitizerOfTheStream()
     {

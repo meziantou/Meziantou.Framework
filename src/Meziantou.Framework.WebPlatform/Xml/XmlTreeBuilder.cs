@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Scripting;
@@ -9,10 +10,13 @@ namespace Meziantou.Framework.WebPlatform.Xml;
 /// Builds a DOM tree from an XML document (https://html.spec.whatwg.org/multipage/xhtml.html#parsing-xhtml-documents),
 /// using <see cref="XmlReader"/> for the XML 1.0 and Namespaces in XML well-formedness rules.
 /// </summary>
-internal sealed class XmlTreeBuilder
+internal sealed partial class XmlTreeBuilder
 {
     // The number of nodes and attributes created between two checks of the limits of the running script
     private const int InterruptInterval = 256;
+
+    // The name that hides the xml:space attributes from the reader (see HideSpaceAttributes). It has the same length, for the positions of the errors
+    private const string HiddenSpaceAttribute = "xml:spac\u01BF";
 
     private readonly Document _document;
     private readonly StringBuilder _text = new();
@@ -20,6 +24,7 @@ internal sealed class XmlTreeBuilder
     private readonly bool _fragment;
     private Node _current;
     private int _defaultAttributeCount;
+    private bool _hasHiddenSpaceAttributes;
     private int _workBeforeInterruptCheck = InterruptInterval;
 
     private XmlTreeBuilder(Document document, Node root, bool fragment)
@@ -51,7 +56,7 @@ internal sealed class XmlTreeBuilder
         var builder = new XmlTreeBuilder(document, root, fragment);
         try
         {
-            using var reader = CreateReader(input, fragment);
+            using var reader = CreateReader(input, out builder._hasHiddenSpaceAttributes, fragment);
             builder.Run(reader);
             return null;
         }
@@ -68,7 +73,7 @@ internal sealed class XmlTreeBuilder
     /// documents), as in the browsers. A fragment (the markup of <c>innerHTML</c>) is not converted: a lone surrogate is a
     /// character that XML does not allow (https://www.w3.org/TR/xml/#NT-Char), so the markup is not well-formed.
     /// </summary>
-    private static XmlReader CreateReader(string input, bool fragment = false)
+    private static XmlReader CreateReader(string input, out bool hasHiddenSpaceAttributes, bool fragment = false)
     {
         if (!fragment)
         {
@@ -81,8 +86,27 @@ internal sealed class XmlTreeBuilder
             input = NormalizeXmlDeclarationVersion(input);
         }
 
+        hasHiddenSpaceAttributes = InvalidSpaceAttributeRegex.IsMatch(input) && !input.Contains(HiddenSpaceAttribute, StringComparison.Ordinal);
+        if (hasHiddenSpaceAttributes)
+        {
+            input = HideSpaceAttributes(input);
+        }
+
         return XmlReader.Create(new StringReader(input), CreateSettings(input));
     }
+
+    /// <summary>
+    /// Renames the <c>xml:space</c> attributes of a document in which one of them has another value than <c>default</c> and
+    /// <c>preserve</c>: it is an error, but not a fatal one (https://www.w3.org/TR/xml/#sec-white-space), and the browsers ignore it,
+    /// whereas <see cref="XmlReader"/> rejects the document. <see cref="GetValue"/> and <see cref="OnElement"/> restore the names,
+    /// also in the text that looks like such an attribute.
+    /// </summary>
+    private static string HideSpaceAttributes(string input) => input.Replace("xml:space", HiddenSpaceAttribute, StringComparison.Ordinal);
+
+    [GeneratedRegex("""xml:space[ \t\r\n]*=[ \t\r\n]*(?:"(?![ \t\r\n]*(?:default|preserve)[ \t\r\n]*")|'(?![ \t\r\n]*(?:default|preserve)[ \t\r\n]*'))""", RegexOptions.CultureInvariant)]
+    private static partial Regex InvalidSpaceAttributeRegex { get; }
+
+    private string GetValue(XmlReader reader) => _hasHiddenSpaceAttributes ? reader.Value.Replace(HiddenSpaceAttribute, "xml:space", StringComparison.Ordinal) : reader.Value;
 
     /// <summary>Replaces the version 1.x of the XML declaration at the start of a document with 1.0, the version <see cref="XmlReader"/> accepts.</summary>
     private static string NormalizeXmlDeclarationVersion(string input)
@@ -147,7 +171,12 @@ internal sealed class XmlTreeBuilder
     }
 
     /// <summary>Creates a tree builder whose parsing can pause at a parser-blocking script (see <see cref="Html.Parsing.XmlScriptingParser"/>).</summary>
-    public static XmlTreeBuilder CreateResumable(Document document, string input) => new(document, document, fragment: false) { _reader = CreateReader(input) };
+    public static XmlTreeBuilder CreateResumable(Document document, string input)
+    {
+        var builder = new XmlTreeBuilder(document, document, fragment: false);
+        builder._reader = CreateReader(input, out builder._hasHiddenSpaceAttributes);
+        return builder;
+    }
 
     private XmlReader? _reader;
     private bool _pausedForScript;
@@ -223,24 +252,24 @@ internal sealed class XmlTreeBuilder
                     // Text outside of the document element (only whitespace is allowed there) is not represented
                     if (_current is not Document)
                     {
-                        _text.Append(reader.Value);
+                        _text.Append(GetValue(reader));
                     }
 
                     break;
 
                 case XmlNodeType.CDATA:
                     FlushText();
-                    Append(new CDataSection(_document, reader.Value));
+                    Append(new CDataSection(_document, GetValue(reader)));
                     break;
 
                 case XmlNodeType.Comment:
                     FlushText();
-                    Append(new Comment(_document, reader.Value));
+                    Append(new Comment(_document, GetValue(reader)));
                     break;
 
                 case XmlNodeType.ProcessingInstruction:
                     FlushText();
-                    Append(new ProcessingInstruction(_document, reader.Name, reader.Value, validate: false) { CreatedByParser = !_fragment });
+                    Append(new ProcessingInstruction(_document, reader.Name, GetValue(reader), validate: false) { CreatedByParser = !_fragment });
                     break;
 
                 case XmlNodeType.DocumentType:
@@ -285,10 +314,11 @@ internal sealed class XmlTreeBuilder
 
                 var attributeNamespace = Namespaces.Intern(reader.NamespaceURI.Length == 0 ? null : reader.NamespaceURI);
                 var attributePrefix = reader.Prefix.Length == 0 ? null : reader.Prefix;
-                attributes.Add((reader.LocalName, attributeNamespace, attributePrefix, reader.Value));
+                var attributeName = _hasHiddenSpaceAttributes && attributePrefix == "xml" && reader.LocalName == HiddenSpaceAttribute["xml:".Length..] ? "space" : reader.LocalName;
+                attributes.Add((attributeName, attributeNamespace, attributePrefix, GetValue(reader)));
                 if (attributeNamespace is null && reader.LocalName == "is")
                 {
-                    isValue = reader.Value;
+                    isValue = GetValue(reader);
                 }
                 else if (attributeNamespace is null && reader.LocalName == "customelementregistry" && ReferenceEquals(ns, Namespaces.Html))
                 {

@@ -206,13 +206,32 @@ internal sealed class WgslFunctionDeclaration : WgslDeclaration
 
     private WgslFunctionUses? _transitiveUses;
 
-    /// <summary>Computes <see cref="TransitiveUses"/>, without keeping it.</summary>
-    public WgslFunctionUses ComputeTransitiveUses()
+    /// <summary>Whether neither the function nor the functions it calls use anything (false when it is not known).</summary>
+    private bool _hasNoTransitiveUses;
+
+    private WgslFunctionUses ComputeTransitiveUses() => ComputeTransitiveUses([], []);
+
+    /// <summary>
+    /// Computes <see cref="TransitiveUses"/>, without keeping it. The collections are reused by the calls for the entry points of a
+    /// module, which can each reach all the functions.
+    /// </summary>
+    public WgslFunctionUses ComputeTransitiveUses(HashSet<WgslFunctionDeclaration> visited, Stack<HashSet<WgslFunctionDeclaration>.Enumerator> stack)
     {
         var result = new WgslFunctionUses();
-        foreach (var function in GetReachableFunctions())
+        if (_hasNoTransitiveUses)
+            return result;
+
+        foreach (var function in GetReachableFunctions(visited, stack))
         {
             result.Add(function.Uses);
+        }
+
+        if (result.IsEmpty)
+        {
+            foreach (var function in visited)
+            {
+                function._hasNoTransitiveUses = true;
+            }
         }
 
         return result;
@@ -225,11 +244,17 @@ internal sealed class WgslFunctionDeclaration : WgslDeclaration
     private static WorkBudget CreateCallGraphWork() => new(long.MaxValue, RunningScript.InterruptCheck);
 
     /// <summary>The function and the functions it calls (directly or not), each before its callees.</summary>
-    public IEnumerable<WgslFunctionDeclaration> GetReachableFunctions()
+    public IEnumerable<WgslFunctionDeclaration> GetReachableFunctions() => GetReachableFunctions([], []);
+
+    /// <inheritdoc cref="GetReachableFunctions()"/>
+    /// <param name="visited">The collection of the visited functions, reused by the walks that follow each other.</param>
+    /// <param name="stack">The callees to visit, reused in the same way.</param>
+    public IEnumerable<WgslFunctionDeclaration> GetReachableFunctions(HashSet<WgslFunctionDeclaration> visited, Stack<HashSet<WgslFunctionDeclaration>.Enumerator> stack)
     {
         var work = CreateCallGraphWork();
-        var visited = new HashSet<WgslFunctionDeclaration> { this };
-        var stack = new Stack<HashSet<WgslFunctionDeclaration>.Enumerator>();
+        visited.Clear();
+        stack.Clear();
+        visited.Add(this);
         yield return this;
         stack.Push(Callees.GetEnumerator());
         while (stack.TryPop(out var callees))
@@ -308,6 +333,8 @@ internal sealed class WgslFunctionUses
     /// (https://gpuweb.github.io/gpuweb/#minimum-buffer-binding-size).
     /// </summary>
     public Dictionary<WgslVariableDeclaration, long> BufferViewSizes { get; } = [];
+
+    public bool IsEmpty => Globals.Count == 0 && TextureSamplerPairs.Count == 0 && SampledTextures.Count == 0 && !SamplesTextureParameter && Builtins.Count == 0 && BufferViewSizes.Count == 0;
 
     public void AddBufferViewSize(WgslVariableDeclaration variable, long size) => BufferViewSizes[variable] = Math.Max(BufferViewSizes.GetValueOrDefault(variable), size);
 

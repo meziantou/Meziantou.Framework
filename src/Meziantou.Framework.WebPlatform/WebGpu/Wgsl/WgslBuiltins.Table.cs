@@ -252,7 +252,7 @@ internal static partial class WgslBuiltins
             };
 
             var determinant = Add(new WgslBuiltinFunction { Name = "determinant" }, O(WgslScalarSet.Float, "S", "MS"));
-            determinant.Evaluate = (arguments, target) => WgslConstEvaluator.MakeFloat((WgslScalarType)target.ReturnType!, Determinant(ToMatrix(arguments[0])));
+            determinant.Evaluate = (arguments, target) => WgslConstEvaluator.MakeFloat((WgslScalarType)target.ReturnType!, Determinant(ToMatrix(arguments[0]), ((WgslCompositeConst)arguments[0]).Elements.Length));
 
             var transpose = Add(new WgslBuiltinFunction { Name = "transpose" }, O(WgslScalarSet.Float, "MT", "M"));
             transpose.Evaluate = (arguments, target) =>
@@ -341,9 +341,9 @@ internal static partial class WgslBuiltins
 
         // Packing and unpacking (https://gpuweb.github.io/gpuweb/wgsl/#pack-builtin-functions)
         {
-            void Pack(string name, string parameter, Func<double[], uint> pack)
+            void Pack(string name, string parameter, WgslPackFunction pack)
             {
-                var function = Add(new WgslBuiltinFunction { Name = name }, O(WgslScalarSet.None, "u32", parameter));
+                var function = Add(new WgslBuiltinFunction { Name = name, Pack = pack }, O(WgslScalarSet.None, "u32", parameter));
                 function.Evaluate = (arguments, _) =>
                 {
                     var values = Array.ConvertAll(((WgslCompositeConst)arguments[0]).Elements, element => ((WgslScalarConst)element).AsDouble);
@@ -351,12 +351,13 @@ internal static partial class WgslBuiltins
                 };
             }
 
-            void Unpack(string name, string result, Func<uint, double[]> unpack)
+            void Unpack(string name, string result, WgslUnpackFunction unpack)
             {
-                var function = Add(new WgslBuiltinFunction { Name = name }, O(WgslScalarSet.None, result, "u32"));
+                var function = Add(new WgslBuiltinFunction { Name = name, Unpack = unpack }, O(WgslScalarSet.None, result, "u32"));
                 function.Evaluate = (arguments, target) =>
                 {
-                    var values = unpack((uint)I(arguments[0]));
+                    var values = new double[target.ReturnType!.ComponentCount];
+                    unpack((uint)I(arguments[0]), values);
                     var element = ElementOf(target.ReturnType!);
                     // unpack2x16float of a NaN or an infinity is an error in a const-expression
                     return new WgslCompositeConst(target.ReturnType!, Array.ConvertAll(values, value => (WgslConst)(element.IsFloat ? WgslConstEvaluator.MakeFloat(element, value) : WgslScalarConst.Create(element, value))));
@@ -609,39 +610,33 @@ internal static partial class WgslBuiltins
     }
 
     /// <summary>The components of a matrix: [column][row].</summary>
-    private static double[][] ToMatrix(WgslConst matrix)
-    {
-        var columns = ((WgslCompositeConst)matrix).Elements;
-        return Array.ConvertAll(columns, column => Array.ConvertAll(((WgslCompositeConst)column).Elements, F));
-    }
+    private static double[] ToMatrix(WgslConst matrix) => [.. ((WgslCompositeConst)matrix).Elements.SelectMany(static column => ((WgslCompositeConst)column).Elements).Select(F)];
 
-    internal static double Determinant(double[][] m)
+    /// <summary>The determinant of a matrix of <paramref name="n"/> columns, stored by columns.</summary>
+    internal static double Determinant(ReadOnlySpan<double> m, int n)
     {
-        var n = m.Length;
         if (n == 2)
-            return (m[0][0] * m[1][1]) - (m[1][0] * m[0][1]);
+            return (m[0] * m[3]) - (m[2] * m[1]);
 
         // Laplace expansion along the first column
         double result = 0;
+        Span<double> minor = stackalloc double[9];
         for (var row = 0; row < n; row++)
         {
-            var minor = new double[n - 1][];
+            var k = 0;
             for (var column = 1; column < n; column++)
             {
-                var values = new double[n - 1];
-                for (int r = 0, k = 0; r < n; r++)
+                for (var r = 0; r < n; r++)
                 {
                     if (r != row)
                     {
-                        values[k++] = m[column][r];
+                        minor[k++] = m[(column * n) + r];
                     }
                 }
-
-                minor[column - 1] = values;
             }
 
             var sign = row % 2 == 0 ? 1 : -1;
-            result += sign * m[0][row] * Determinant(minor);
+            result += sign * m[row] * Determinant(minor, n - 1);
         }
 
         return result;

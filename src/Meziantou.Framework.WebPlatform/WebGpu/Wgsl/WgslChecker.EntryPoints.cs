@@ -37,6 +37,10 @@ internal sealed partial class WgslChecker
     };
 
     /// <summary>Validates an entry point: its inputs and outputs, and what the functions it calls use.</summary>
+    // The collections of the walks of the call graph, for each entry point
+    private readonly HashSet<WgslFunctionDeclaration> _visitedFunctions = [];
+    private readonly Stack<HashSet<WgslFunctionDeclaration>.Enumerator> _visitedCallees = new();
+
     private void CheckEntryPoint(WgslFunctionDeclaration function)
     {
         var stage = function.Stage!.Value;
@@ -70,7 +74,7 @@ internal sealed partial class WgslChecker
         CheckBlendSources(function);
 
         // The built-in functions and the module-scope variables used by the entry point
-        var uses = function.ComputeTransitiveUses();
+        var uses = function.ComputeTransitiveUses(_visitedFunctions, _visitedCallees);
         foreach (var name in uses.Builtins)
         {
             // The discard statement is recorded with the built-in functions: only the fragment shaders can use it

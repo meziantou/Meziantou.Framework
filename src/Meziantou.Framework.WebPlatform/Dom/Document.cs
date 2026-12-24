@@ -901,10 +901,12 @@ public partial class Document : Node
 
         // The adopted nodes may have changed in the old document: the caches of their trees that depend on the tree version of
         // the document (e.g. the collections of getElementsByTagName(), the nodes of the style sheets of a shadow root), or on
-        // its DOM version (e.g. the collections of getElementsByClassName(), the names of a NamedNodeMap), must not be valid
-        // when the nodes come back in this document. The adopted nodes are not connected: no computed style changes.
+        // its DOM version (e.g. the collections of getElementsByClassName(), the names of a NamedNodeMap), or on the version of
+        // the id and name attributes (the names of the children collections, which do not depend on the tree version), must not
+        // be valid when the nodes come back in this document. The adopted nodes are not connected: no computed style changes.
         TreeVersion++;
         _domVersion++;
+        IdOrNameAttributeVersion++;
 
         // The shadow roots of the adopted nodes keep their ID maps, which the new document must maintain
         if (oldDocument.HasIdMaps)

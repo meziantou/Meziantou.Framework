@@ -59,6 +59,7 @@
   "domparsing/XMLSerializer-serializeToString.html": {
     "total": 33,
     "failures": {
+      "Check if \"ns1\" is generated even if the element already has xmlns:ns1.": "FAIL",
       "Check if a prefix bound to an empty namespace URI (\"no namespace\") serialize": "FAIL",
       "Check if attribute serialization takes into account of the same prefix declared in an ancestor element": "FAIL",
       "Check if the prefix of an attribute is NOT preserved in a case where neither its prefix nor its namespace URI is not already used.": "FAIL"

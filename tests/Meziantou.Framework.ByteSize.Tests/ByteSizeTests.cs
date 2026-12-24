@@ -261,6 +261,32 @@ public sealed class ByteSizeTests
     }
 
     [Theory]
+    [InlineData("KO")]
+    [InlineData("ZZZ")]
+    [InlineData("2")]
+    [InlineData("MB2147483648")]
+    [InlineData("MB1000000000")] // More than the maximum precision of a number
+    [InlineData("B1000000000")]
+    public void TryFormat_InvalidFormat_ThrowsFormatException(string format)
+    {
+        var size = new ByteSize(1_500);
+        foreach (var length in new[] { 0, 1, 100 })
+        {
+            Assert.Throws<FormatException>(() => size.TryFormat(new char[length], out _, format, CultureInfo.InvariantCulture));
+            Assert.Throws<FormatException>(() => size.TryFormat(new byte[length], out _, format, CultureInfo.InvariantCulture));
+        }
+    }
+
+    [Fact]
+    public void InterpolatedString_InvalidFormat_ThrowsFormatException()
+    {
+        var size = new ByteSize(1_500);
+        Assert.Throws<FormatException>(() => string.Create(CultureInfo.InvariantCulture, $"{size:KO}"));
+        Assert.Throws<FormatException>(() => new System.Text.StringBuilder().Append(CultureInfo.InvariantCulture, $"{size:KO}"));
+        Assert.Throws<FormatException>(() => System.Text.Unicode.Utf8.TryWrite(new byte[100], CultureInfo.InvariantCulture, $"{size:KO}", out _));
+    }
+
+    [Theory]
     [InlineData(1_500L, "G", "F")]
     [InlineData(1_500L, "G2", "F2")]
     [InlineData(1_024L, "Gi", "Fi")]
@@ -314,6 +340,82 @@ public sealed class ByteSizeTests
         Assert.Throws<OverflowException>(() => ByteSize.From(1e30, ByteSizeUnit.MegaByte));
         Assert.Throws<OverflowException>(() => ByteSize.FromKiloBytes(double.NaN));
         Assert.Throws<OverflowException>(() => ByteSize.FromKiloBytes(double.PositiveInfinity));
+        Assert.Throws<OverflowException>(() => ByteSize.FromKiloBytes(float.NaN));
+        Assert.Throws<OverflowException>(() => ByteSize.FromKiloBytes(float.NegativeInfinity));
+        Assert.Throws<OverflowException>(() => ByteSize.FromKibiBytes(double.NaN));
+        Assert.Throws<OverflowException>(() => ByteSize.FromExaBytes(9.3));
+        Assert.Throws<OverflowException>(() => ByteSize.FromExaBytes(-9.3f));
+        Assert.Throws<OverflowException>(() => ByteSize.FromBytes((ulong)long.MaxValue + 1));
+        Assert.Throws<OverflowException>(() => ByteSize.FromKiloBytes((ulong)long.MaxValue));
+        Assert.Throws<OverflowException>(() => ByteSize.FromExaBytes(10ul));
+        Assert.Throws<OverflowException>(() => ByteSize.FromBytes(9_223_372_036_854_775_808m));
+        Assert.Throws<OverflowException>(() => ByteSize.FromBytes(-9_223_372_036_854_775_809m));
+        Assert.Throws<OverflowException>(() => ByteSize.FromExaBytes(9.223372036854775808m));
+        Assert.Throws<OverflowException>(() => ByteSize.FromExbiBytes(8m));
+        Assert.Throws<OverflowException>(() => ByteSize.FromExbiBytes(-8.0000000000000000009m));
+        Assert.Throws<OverflowException>(() => ByteSize.FromKiloBytes(decimal.MaxValue));
+        Assert.Throws<OverflowException>(() => ByteSize.FromKiloBytes(decimal.MinValue));
+    }
+
+    public static TheoryData<decimal, ByteSizeUnit, long> From_Decimal_Data { get; } = new()
+    {
+        { 2.01m, ByteSizeUnit.MegaByte, 2_010_000L },
+        { -2.01m, ByteSizeUnit.MegaByte, -2_010_000L },
+        { 1.0019m, ByteSizeUnit.KiloByte, 1_001L },
+        { -1.0019m, ByteSizeUnit.KiloByte, -1_001L },
+        { 1.9m, ByteSizeUnit.Byte, 1L },
+        { -0.9m, ByteSizeUnit.Byte, 0L },
+        { 0m, ByteSizeUnit.ExaByte, 0L },
+        { 0.0000000000000000000000000001m, ByteSizeUnit.ExbiByte, 0L },
+        { 1.5m, ByteSizeUnit.KibiByte, 1_536L },
+        { 1.0000000000000000000000000000m, ByteSizeUnit.ExaByte, 1_000_000_000_000_000_000L },
+        { 9.223372036854775807m, ByteSizeUnit.ExaByte, long.MaxValue },
+        { -9.223372036854775808m, ByteSizeUnit.ExaByte, long.MinValue },
+        { 9_223_372_036_854_775_807.9m, ByteSizeUnit.Byte, long.MaxValue },
+        { -9_223_372_036_854_775_808.9m, ByteSizeUnit.Byte, long.MinValue },
+        { -8m, ByteSizeUnit.ExbiByte, long.MinValue },
+        { 7.999999999999999999999999999m, ByteSizeUnit.ExbiByte, long.MaxValue },
+
+        // The product has more digits than a decimal can hold, and is rounded to the next whole number
+        { 6.9999999999999999999999999999m, ByteSizeUnit.ExbiByte, (7L << 60) - 1 },
+        { -6.9999999999999999999999999999m, ByteSizeUnit.ExbiByte, -(7L << 60) + 1 },
+        { 0.0039062500000407859510054287m, ByteSizeUnit.ExbiByte, 4_503_599_627_417_518L }, // A double rounds it too
+    };
+
+    [Theory]
+    [MemberData(nameof(From_Decimal_Data))]
+    public void From_Decimal(decimal value, ByteSizeUnit unit, long expected)
+    {
+        Assert.Equal(expected, ByteSize.From(value, unit).Value);
+    }
+
+    [Fact]
+    public void FromUnits_Decimal()
+    {
+        Assert.Equal(1L, ByteSize.FromBytes(1.9m).Value);
+        Assert.Equal(2_010L, ByteSize.FromKiloBytes(2.01m).Value);
+        Assert.Equal(2_010_000L, ByteSize.FromMegaBytes(2.01m).Value);
+        Assert.Equal(2_010_000_000L, ByteSize.FromGigaBytes(2.01m).Value);
+        Assert.Equal(2_010_000_000_000L, ByteSize.FromTeraBytes(2.01m).Value);
+        Assert.Equal(2_010_000_000_000_000L, ByteSize.FromPetaBytes(2.01m).Value);
+        Assert.Equal(2_010_000_000_000_000_000L, ByteSize.FromExaBytes(2.01m).Value);
+        Assert.Equal(3L << 9, ByteSize.FromKibiBytes(1.5m).Value);
+        Assert.Equal(3L << 19, ByteSize.FromMebiBytes(1.5m).Value);
+        Assert.Equal(3L << 29, ByteSize.FromGibiBytes(1.5m).Value);
+        Assert.Equal(3L << 39, ByteSize.FromTebiBytes(1.5m).Value);
+        Assert.Equal(3L << 49, ByteSize.FromPebiBytes(1.5m).Value);
+        Assert.Equal(3L << 59, ByteSize.FromExbiBytes(1.5m).Value);
+    }
+
+    [Fact]
+    public void From_UInt64()
+    {
+        // A float cannot hold these values
+        Assert.Equal(16_777_217L, ByteSize.FromBytes(16_777_217ul).Value);
+        Assert.Equal(16_777_217_000L, ByteSize.From(16_777_217ul, ByteSizeUnit.KiloByte).Value);
+        Assert.Equal(16_777_217L << 20, ByteSize.FromMebiBytes(16_777_217ul).Value);
+        Assert.Equal(long.MaxValue, ByteSize.FromBytes((ulong)long.MaxValue).Value);
+        Assert.Equal(9_000_000_000_000_000_000L, ByteSize.FromExaBytes(9ul).Value);
     }
 
     [Fact]
@@ -321,6 +423,108 @@ public sealed class ByteSizeTests
     {
         Assert.Equal(long.MaxValue, ByteSize.From(long.MaxValue, ByteSizeUnit.Byte).Value);
         Assert.Equal(9_223_000_000_000_000_000L, ByteSize.FromPetaBytes(9_223L).Value);
+    }
+
+    [Theory]
+    [InlineData(1.001, ByteSizeUnit.KiloByte, 1_001L)]
+    [InlineData(2.01, ByteSizeUnit.MegaByte, 2_010_000L)]
+    [InlineData(-2.01, ByteSizeUnit.MegaByte, -2_010_000L)]
+    [InlineData(2.01, ByteSizeUnit.GigaByte, 2_010_000_000L)]
+    [InlineData(2.0099999999999993, ByteSizeUnit.MegaByte, 2_009_999L)] // The double before 2.01
+    [InlineData(1.0019, ByteSizeUnit.KiloByte, 1_001L)]
+    [InlineData(-1.0019, ByteSizeUnit.KiloByte, -1_001L)]
+    [InlineData(0.0009, ByteSizeUnit.KiloByte, 0L)]
+    [InlineData(-0.0, ByteSizeUnit.KiloByte, 0L)]
+    [InlineData(double.Epsilon, ByteSizeUnit.ExaByte, 0L)]
+    [InlineData(-2.2250738585072014E-308, ByteSizeUnit.ExaByte, 0L)]
+    [InlineData(9.007199254740993, ByteSizeUnit.PetaByte, 9_007_199_254_740_993L)] // More than 2^53: a double cannot hold it
+    [InlineData(9.1, ByteSizeUnit.ExaByte, 9_100_000_000_000_000_000L)]
+    [InlineData(9_007_199_254_740_994, ByteSizeUnit.KiloByte, 9_007_199_254_740_994_000L)]
+    [InlineData(1.9, ByteSizeUnit.Byte, 1L)]
+    [InlineData(1_152_921_504_606_846_976, ByteSizeUnit.Byte, 1_152_921_504_606_846_976L)]
+    [InlineData(1.5, ByteSizeUnit.KibiByte, 1_536L)]
+    [InlineData(2.01, ByteSizeUnit.MebiByte, 2_107_637L)]
+    public void From_Double(double value, ByteSizeUnit unit, long expected)
+    {
+        Assert.Equal(expected, ByteSize.From(value, unit).Value);
+    }
+
+    [Theory]
+    [InlineData(2.01f, ByteSizeUnit.MegaByte, 2_010_000L)]
+    [InlineData(2.01f, ByteSizeUnit.GigaByte, 2_010_000_000L)]
+    [InlineData(-2.01f, ByteSizeUnit.TeraByte, -2_010_000_000_000L)]
+    [InlineData(3f, ByteSizeUnit.TeraByte, 3_000_000_000_000L)]
+    [InlineData(134_217_728f, ByteSizeUnit.KiloByte, 134_217_728_000L)] // The shortest text is 1.3421773E+08
+    [InlineData(-134_217_728f, ByteSizeUnit.KiloByte, -134_217_728_000L)]
+    [InlineData(1.0019f, ByteSizeUnit.KiloByte, 1_001L)]
+    [InlineData(1.9f, ByteSizeUnit.Byte, 1L)]
+    [InlineData(1.5f, ByteSizeUnit.KibiByte, 1_536L)]
+    public void From_Single(float value, ByteSizeUnit unit, long expected)
+    {
+        Assert.Equal(expected, ByteSize.From(value, unit).Value);
+    }
+
+    [Fact]
+    public void FromUnits_FloatingPoint_IsTheSameAsFrom()
+    {
+        Assert.Equal(1L, ByteSize.FromBytes(1.9).Value);
+        Assert.Equal(1L, ByteSize.FromBytes(1.9f).Value);
+        Assert.Equal(1_001L, ByteSize.FromKiloBytes(1.001).Value);
+        Assert.Equal(2_010_000L, ByteSize.FromMegaBytes(2.01).Value);
+        Assert.Equal(2_010_000L, ByteSize.FromMegaBytes(2.01f).Value);
+        Assert.Equal(2_010_000_000L, ByteSize.FromGigaBytes(2.01).Value);
+        Assert.Equal(2_010_000_000_000L, ByteSize.FromTeraBytes(2.01).Value);
+        Assert.Equal(2_010_000_000_000_000L, ByteSize.FromPetaBytes(2.01).Value);
+        Assert.Equal(2_010_000_000_000_000_000L, ByteSize.FromExaBytes(2.01).Value);
+        Assert.Equal(1_536L, ByteSize.FromKibiBytes(1.5).Value);
+        Assert.Equal(1_536L, ByteSize.FromKibiBytes(1.5f).Value);
+    }
+
+    [Fact]
+    public void From_FloatingPoint_IsTheSameAsParsingTheShortestText()
+    {
+        (ByteSizeUnit Unit, string Name)[] units =
+        [
+            (ByteSizeUnit.KiloByte, "kB"), (ByteSizeUnit.MegaByte, "MB"), (ByteSizeUnit.GigaByte, "GB"),
+            (ByteSizeUnit.TeraByte, "TB"), (ByteSizeUnit.PetaByte, "PB"), (ByteSizeUnit.ExaByte, "EB"),
+        ];
+
+#pragma warning disable CA5394 // The values do not need to be secure
+        var random = new Random(42);
+        foreach (var (unit, name) in units)
+        {
+            for (var i = 0; i < 20_000; i++)
+            {
+                // Numbers of bytes, with the doubles before and after them, of any magnitude
+                var value = (double)(random.NextInt64() >> random.Next(63)) / (long)unit;
+                Check(i / 1000d);
+                Check(value);
+                Check(Math.BitIncrement(value));
+                Check(-Math.BitDecrement(value));
+            }
+
+            void Check(double value)
+            {
+                var text = value.ToString(CultureInfo.InvariantCulture) + name;
+                if (ByteSize.TryParse(text, CultureInfo.InvariantCulture, out var expected))
+                {
+                    Assert.Equal(expected, ByteSize.From(value, unit));
+                }
+                else
+                {
+                    Assert.Throws<OverflowException>(() => ByteSize.From(value, unit));
+                }
+
+                // The text of a large whole float can be another number, and "F0" writes all its digits
+                var single = (float)value;
+                var singleText = single.ToString(float.IsInteger(single) ? "F0" : "R", CultureInfo.InvariantCulture);
+                if (ByteSize.TryParse(singleText + name, CultureInfo.InvariantCulture, out expected))
+                {
+                    Assert.Equal(expected, ByteSize.From(single, unit));
+                }
+            }
+        }
+#pragma warning restore CA5394
     }
 
     [Fact]

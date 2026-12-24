@@ -14,7 +14,12 @@ internal static class ProcCpuInfoProvider
         {
             var content = ReadFile("/proc/cpuinfo") ?? "";
             content += GetCpuFrequencies();
-            return ProcCpuInfoParser.ParseOutput(content);
+            var cpuInfo = ProcCpuInfoParser.ParseOutput(content);
+            if (cpuInfo is { PhysicalProcessorCount: not null, PhysicalCoreCount: not null, LogicalCoreCount: not null })
+                return cpuInfo;
+
+            // Only the x86 kernels write the processors and the cores in /proc/cpuinfo
+            return CpuTopology.Read("/sys/devices/system/cpu") is { } topology ? cpuInfo.WithMissingCounts(topology) : cpuInfo;
         }
 
         return null;

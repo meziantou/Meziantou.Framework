@@ -19,6 +19,7 @@ public static partial class AvatarFuzzTargets
         " ", "\t", "\n", "-", "'", "\u2019", ".", "_", "\u2010", "\u2014", "\u00A0", "\u200B", "\u200D", "\u200E", "\u202E", "\uFEFF",
         "\u0301", "\u0308", "\U0001F600", "\U0001F468\u200D\U0001F469\u200D\U0001F467", "\U0001F1EB\U0001F1F7", "\u5C71\u7530", "\u05E9",
         "\0", "\u0007", "\uD800", "\uDC00", "\uFFFE", "<", ">", "&", "\"", "]]>", "John", "Doe", "W", "M", "e\u0301",
+        "(", ")", "@", "#", "#\uFE0F\u20E3", "\u203C\uFE0F", "\u2764", "\uFF21", "\uD55C",
     ];
 
     private static readonly int[] Sizes = [64, 1, 2, 3, 7, 16, 32, 33, 100, 128, 255, 1000];
@@ -28,7 +29,9 @@ public static partial class AvatarFuzzTargets
     /// after a NUL byte, the explicit bigram or the accessible label. <see cref="AvatarGenerator.CreateSvg(string, AvatarOptions)"/>
     /// and <see cref="AvatarGenerator.CreateScene(string, AvatarOptions, ITextMeasurer)"/> both throw an
     /// <see cref="ArgumentException"/>, or both succeed. Then the SVG of both is well-formed XML, the scene draws the
-    /// bigram and the colors of the SVG, its initials are at most 80% of the size wide, and its title is the accessible label.
+    /// bigram and the colors of the SVG, the initials of both are at most 80% of the size wide, and its title is the
+    /// accessible label. The bigram of a name that has a letter has no punctuation, unless the letter extends a
+    /// punctuation mark.
     /// </summary>
     [FuzzTarget("avatar-generator")]
     [FuzzSeedSource(nameof(GetSeeds))]
@@ -65,9 +68,63 @@ public static partial class AvatarFuzzTargets
         FuzzAssert.True(text.MeasuredWidth <= (options.Size * 0.8) + 1e-9, $"The initials {FuzzAssert.Format(text.Text)} are {text.MeasuredWidth} wide in an avatar of {options.Size}");
         FuzzAssert.True(text.Font.Size > 0 && text.Font.Size <= options.Size * 0.5, $"The font size of {FuzzAssert.Format(text.Text)} is {text.Font.Size}");
 
+        CheckFontSize(textElement, options.Size);
+        if (options.Bigram is null)
+        {
+            CheckPunctuation(name, text.Text);
+        }
+
         // An XML parser replaces the tabs and line breaks of an attribute with spaces
         var label = options.IsDecorative ? null : document.DocumentElement.GetAttribute("aria-label");
         FuzzAssert.Equal(label, scene.Title?.Replace("\r\n", " ", StringComparison.Ordinal).Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' '), $"The title of the scene of {FuzzAssert.Format(name)} is not the accessible label");
+    }
+
+    // A wide character is at least 1 em wide in every font, so the wide characters alone must fit in the shape
+    private static void CheckFontSize(XmlNode textElement, int size)
+    {
+        var fontSize = double.Parse(textElement.Attributes!["font-size"]!.Value, CultureInfo.InvariantCulture);
+        FuzzAssert.True(fontSize > 0 && fontSize <= size * 0.5, $"The font size of {FuzzAssert.Format(textElement.InnerText)} is {fontSize} in an avatar of {size}");
+
+        var wideCount = 0;
+        var enumerator = StringInfo.GetTextElementEnumerator(textElement.InnerText);
+        while (enumerator.MoveNext())
+        {
+            _ = Rune.DecodeFromUtf16(enumerator.GetTextElement(), out var rune, out _);
+            if (UnicodeProperties.GetEastAsianWidth(rune.Value) is UnicodeEastAsianWidth.Wide or UnicodeEastAsianWidth.Fullwidth && Rune.GetUnicodeCategory(rune) is UnicodeCategory.OtherLetter or UnicodeCategory.OtherSymbol)
+            {
+                wideCount++;
+            }
+        }
+
+        // The font size is written with two decimals
+        FuzzAssert.True(wideCount * (fontSize - 0.005) <= (size * 0.8) + 1e-9, $"The initials {FuzzAssert.Format(textElement.InnerText)} are wider than an avatar of {size} with a font size of {fontSize}");
+        if (Ascii.IsValid(textElement.InnerText))
+        {
+            FuzzAssert.Equal(size * 0.5, fontSize, $"The font of {FuzzAssert.Format(textElement.InnerText)} is reduced");
+        }
+    }
+
+    private static void CheckPunctuation(string name, string bigram)
+    {
+        // Longer clusters are reduced to their first character, which can be the punctuation mark of an emoji
+        if (name.Length > 64 || !name.EnumerateRunes().Any(IsBaseLetter))
+            return;
+
+        var enumerator = StringInfo.GetTextElementEnumerator(bigram);
+        while (enumerator.MoveNext())
+        {
+            // The variation selector 16 makes an emoji from a punctuation mark
+            var element = enumerator.GetTextElement();
+            _ = Rune.DecodeFromUtf16(element, out var rune, out _);
+            FuzzAssert.True(!Rune.IsPunctuation(rune) || element.Contains('\uFE0F', StringComparison.Ordinal), $"The bigram of {FuzzAssert.Format(name)} is {FuzzAssert.Format(bigram)}, with a punctuation mark");
+        }
+    }
+
+    // Some letters, such as U+FF9E HALFWIDTH KATAKANA VOICED SOUND MARK, extend the grapheme before them, which can be a
+    // punctuation mark
+    private static bool IsBaseLetter(Rune rune)
+    {
+        return Rune.IsLetter(rune) && UnicodeProperties.GetGraphemeClusterBreak(rune.Value) is not (UnicodeGraphemeClusterBreak.Extend or UnicodeGraphemeClusterBreak.SpacingMark);
     }
 
     private static ArgumentException? Capture<T>(Func<T> action, out T? result)

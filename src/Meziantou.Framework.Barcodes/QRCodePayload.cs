@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace Meziantou.Framework.Barcodes;
 
 /// <summary>
@@ -5,6 +7,9 @@ namespace Meziantou.Framework.Barcodes;
 /// </summary>
 public static class QRCodePayload
 {
+    private static readonly SearchValues<char> HexadecimalDigits = SearchValues.Create("0123456789ABCDEFabcdef");
+    private static readonly SearchValues<char> Base32Characters = SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz234567");
+
     /// <summary>
     /// Creates a WiFi network configuration payload.
     /// </summary>
@@ -13,7 +18,28 @@ public static class QRCodePayload
     /// <param name="authentication">The authentication type.</param>
     /// <param name="hidden">Whether the network is hidden.</param>
     /// <returns>A string formatted as a WiFi QR code payload.</returns>
+    /// <remarks>
+    /// The name and the password are written without quotes. Some readers take a value made only of hexadecimal digits, such as
+    /// <c>CAFE</c>, for the bytes that the digits represent: see <see cref="Wifi(string, string?, WifiAuthentication, bool, bool)"/>.
+    /// </remarks>
     public static string Wifi(string ssid, string? password = null, WifiAuthentication authentication = WifiAuthentication.WPA, bool hidden = false)
+        => Wifi(ssid, password, authentication, hidden, quoteHexadecimalText: false);
+
+    /// <summary>
+    /// Creates a WiFi network configuration payload, and chooses how to write a name or a password that looks like hexadecimal.
+    /// </summary>
+    /// <param name="ssid">The network SSID.</param>
+    /// <param name="password">The network password. Can be null for open networks.</param>
+    /// <param name="authentication">The authentication type.</param>
+    /// <param name="hidden">Whether the network is hidden.</param>
+    /// <param name="quoteHexadecimalText">
+    /// <see langword="true"/> to enclose in double quotes the name and the password that are made only of hexadecimal digits, so that
+    /// the readers that decode hexadecimal values take them for text and not for bytes. Other readers may take the quotes for a part
+    /// of the value. A password that has the length of a hexadecimal key (64 digits for WPA; 10, 26 or 58
+    /// digits for WEP) is such a key, and is never quoted.
+    /// </param>
+    /// <returns>A string formatted as a WiFi QR code payload.</returns>
+    public static string Wifi(string ssid, string? password, WifiAuthentication authentication, bool hidden, bool quoteHexadecimalText)
     {
         ArgumentNullException.ThrowIfNull(ssid);
 
@@ -28,12 +54,12 @@ public static class QRCodePayload
             _ => throw new ArgumentOutOfRangeException(nameof(authentication), authentication, "Unsupported authentication type."),
         });
         sb.Append(";S:");
-        AppendWifiEscaped(sb, ssid);
+        AppendWifiValue(sb, ssid, quote: quoteHexadecimalText && IsHexadecimal(ssid));
         sb.Append(';');
         if (password is not null)
         {
             sb.Append("P:");
-            AppendWifiEscaped(sb, password);
+            AppendWifiValue(sb, password, quote: quoteHexadecimalText && IsHexadecimal(password) && !IsWifiHexadecimalKeyLength(password.Length, authentication));
             sb.Append(';');
         }
 
@@ -109,7 +135,7 @@ public static class QRCodePayload
     /// </summary>
     /// <param name="address">The email address.</param>
     /// <param name="subject">The email subject.</param>
-    /// <param name="body">The email body.</param>
+    /// <param name="body">The email body. Every line ending (CRLF, CR or LF) is written as CRLF, as RFC 6068 requires.</param>
     /// <returns>A string formatted as a mailto URI.</returns>
     public static string Email(string address, string? subject = null, string? body = null)
     {
@@ -134,43 +160,51 @@ public static class QRCodePayload
             {
                 sb.Append(separator);
                 sb.Append("body=");
-                sb.Append(Uri.EscapeDataString(body));
+                sb.Append(Uri.EscapeDataString(NormalizeLineEndings(body)));
             }
         }
 
         return sb.ToString();
     }
 
+    private static string NormalizeLineEndings(string value) => value
+        .Replace(CrLf, "\n", StringComparison.Ordinal)
+        .Replace('\r', '\n')
+        .Replace("\n", CrLf, StringComparison.Ordinal);
+
     /// <summary>
     /// Creates a phone number (tel:) payload.
     /// </summary>
-    /// <param name="number">The phone number.</param>
+    /// <param name="number">The phone number. Its spaces are removed, and its other visual separators (<c>-</c>, <c>.</c>, <c>(</c> and <c>)</c>) are kept, as RFC 3966 allows them.</param>
     /// <returns>A string formatted as a tel URI.</returns>
     public static string Phone(string number)
     {
         ArgumentNullException.ThrowIfNull(number);
 
-        return "tel:" + EscapePhoneNumber(number);
+        // RFC 3966 allows these characters as they are, but not '#', which starts the fragment of a URI
+        return "tel:" + FormatPhoneNumber(number, literalCharacters: "-.()*", removedCharacters: "");
     }
 
     /// <summary>
     /// Creates an SMS payload.
     /// </summary>
-    /// <param name="number">The phone number.</param>
+    /// <param name="number">The phone number. Its spaces and its visual separators (<c>-</c>, <c>.</c>, <c>(</c> and <c>)</c>) are removed.</param>
     /// <param name="message">The message text.</param>
     /// <returns>A string formatted as an SMS payload.</returns>
     public static string Sms(string number, string? message = null)
     {
         ArgumentNullException.ThrowIfNull(number);
 
-        // The number is escaped because a ':' in it would shift the recipient/message split.
-        // The message is the trailing free text, so it needs no escaping.
+        // The readers take the text between the colons for the number, without decoding it, so a number that has only the
+        // characters of a phone number is written without any escape. The other characters are escaped because a ':' would
+        // shift the recipient/message split. The message is the trailing free text, so it needs no escaping.
+        var payload = "smsto:" + FormatPhoneNumber(number, literalCharacters: "*#", removedCharacters: "-.()");
         if (message is not null)
         {
-            return "smsto:" + EscapePhoneNumber(number) + ":" + message;
+            payload += ":" + message;
         }
 
-        return "smsto:" + EscapePhoneNumber(number);
+        return payload;
     }
 
     /// <summary>
@@ -196,18 +230,31 @@ public static class QRCodePayload
     }
 
     /// <summary>
-    /// Percent-encodes a phone number, keeping the leading <c>+</c> that <c>tel:</c> needs.
+    /// Writes a phone number without its spaces, and percent-encodes the characters that are not part of a phone number.
     /// </summary>
-    private static string EscapePhoneNumber(string number)
+    private static string FormatPhoneNumber(string number, string literalCharacters, string removedCharacters)
     {
-        // RFC 3966 allows '+' only as the leading international prefix, so only a leading one is
-        // left readable; a '+' anywhere else is not structural and stays encoded.
-        if (number is ['+', ..])
+        var sb = new StringBuilder(number.Length);
+        foreach (var rune in number.EnumerateRunes())
         {
-            return "+" + Uri.EscapeDataString(number[1..]);
+            if (Rune.IsWhiteSpace(rune) || (rune.IsAscii && removedCharacters.Contains((char)rune.Value, StringComparison.Ordinal)))
+            {
+                continue;
+            }
+
+            // RFC 3966 allows '+' only as the leading international prefix, so only a leading one is
+            // left readable; a '+' anywhere else is not structural and is encoded.
+            if (rune.IsAscii && (literalCharacters.Contains((char)rune.Value, StringComparison.Ordinal) || (rune.Value == '+' && sb.Length == 0)))
+            {
+                sb.Append((char)rune.Value);
+            }
+            else
+            {
+                sb.Append(Uri.EscapeDataString(rune.ToString()));
+            }
         }
 
-        return Uri.EscapeDataString(number);
+        return sb.ToString();
     }
 
     /// <summary>
@@ -257,26 +304,45 @@ public static class QRCodePayload
     /// Creates a calendar event (VEVENT) payload.
     /// </summary>
     /// <param name="summary">The event summary/title.</param>
-    /// <param name="start">The start date and time (UTC).</param>
-    /// <param name="end">The end date and time (UTC).</param>
+    /// <param name="start">The start date and time in UTC. A value of kind <see cref="DateTimeKind.Unspecified"/> is in UTC, and one of kind <see cref="DateTimeKind.Local"/> is converted to UTC.</param>
+    /// <param name="end">The end date and time, with the same rules as <paramref name="start"/>. An event that ends in the second it starts is written without an end.</param>
     /// <param name="location">The event location.</param>
     /// <param name="description">The event description.</param>
     /// <returns>A string formatted as an iCalendar VEVENT.</returns>
+    /// <exception cref="ArgumentException"><paramref name="end"/> is before <paramref name="start"/>.</exception>
     public static string CalendarEvent(string summary, DateTime start, DateTime end, string? location = null, string? description = null)
     {
         ArgumentNullException.ThrowIfNull(summary);
 
+        start = ToUtc(start);
+        end = ToUtc(end);
+        if (end < start)
+        {
+            throw new ArgumentException("The end of an event cannot be before its start.", nameof(end));
+        }
+
+        var startText = start.ToString("yyyyMMddTHHmmssZ", CultureInfo.InvariantCulture);
+        var endText = end.ToString("yyyyMMddTHHmmssZ", CultureInfo.InvariantCulture);
+
         var sb = new StringBuilder();
         sb.Append("BEGIN:VEVENT").Append(CrLf);
         AppendVCardProperty(sb, "SUMMARY:", summary);
-        sb.Append("DTSTART:").Append(start.ToUniversalTime().ToString("yyyyMMddTHHmmssZ", CultureInfo.InvariantCulture)).Append(CrLf);
-        sb.Append("DTEND:").Append(end.ToUniversalTime().ToString("yyyyMMddTHHmmssZ", CultureInfo.InvariantCulture)).Append(CrLf);
+        sb.Append("DTSTART:").Append(startText).Append(CrLf);
+
+        // DTEND must be later than DTSTART (RFC 5545 section 3.8.2.2). Without it, the event ends when it starts (section 3.6.1).
+        if (endText != startText)
+        {
+            sb.Append("DTEND:").Append(endText).Append(CrLf);
+        }
 
         AppendVCardProperty(sb, "LOCATION:", location);
         AppendVCardProperty(sb, "DESCRIPTION:", description);
 
         sb.Append("END:VEVENT");
         return sb.ToString();
+
+        // ToUniversalTime converts an unspecified kind from the time zone of the machine
+        static DateTime ToUtc(DateTime value) => value.Kind is DateTimeKind.Unspecified ? DateTime.SpecifyKind(value, DateTimeKind.Utc) : value.ToUniversalTime();
     }
 
     /// <summary>
@@ -442,16 +508,16 @@ public static class QRCodePayload
     /// Supported by Google Authenticator, Authy, Microsoft Authenticator, and most TOTP/HOTP apps.
     /// </summary>
     /// <param name="type">The OTP type (TOTP or HOTP).</param>
-    /// <param name="secret">The base32-encoded shared secret.</param>
-    /// <param name="accountName">The account name (e.g., user email).</param>
-    /// <param name="issuer">The issuer name (e.g., service name).</param>
+    /// <param name="secret">The base32-encoded shared secret. Its spaces and its padding (<c>=</c>) are removed.</param>
+    /// <param name="accountName">The account name (e.g., user email), without a colon.</param>
+    /// <param name="issuer">The issuer name (e.g., service name), without a colon.</param>
     /// <param name="algorithm">The hash algorithm. Default is SHA1.</param>
     /// <param name="digits">The number of digits in the OTP code: 6, 7 or 8 (RFC 4226). Default is 6. Google Authenticator documents only 6 and 8.</param>
     /// <param name="period">For TOTP: the time step in seconds, greater than 0. Default is 30. Ignored for HOTP.</param>
     /// <param name="counter">For HOTP: the initial counter value, required and greater than or equal to 0. Ignored for TOTP.</param>
     /// <returns>A string formatted as an otpauth URI.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="digits"/> is not 6, 7 or 8; or <paramref name="period"/> is not positive for TOTP; or <paramref name="counter"/> is negative for HOTP.</exception>
-    /// <exception cref="ArgumentException"><paramref name="counter"/> is <see langword="null"/> for HOTP.</exception>
+    /// <exception cref="ArgumentException"><paramref name="secret"/> is empty or is not in base32; or <paramref name="accountName"/> or <paramref name="issuer"/> contains a colon; or <paramref name="counter"/> is <see langword="null"/> for HOTP.</exception>
     public static string OneTimePassword(OneTimePasswordType type, string secret, string accountName, string? issuer = null, OneTimePasswordAlgorithm algorithm = OneTimePasswordAlgorithm.SHA1, int digits = 6, int period = 30, long? counter = null)
     {
         ArgumentNullException.ThrowIfNull(secret);
@@ -459,6 +525,17 @@ public static class QRCodePayload
 
         // An authenticator cannot provision a URI with these values, so they are rejected rather
         // than emitted. See https://github.com/google/google-authenticator/wiki/Key-Uri-Format
+        secret = RemoveWhiteSpaces(secret).TrimEnd('=');
+        if (secret.Length == 0 || secret.AsSpan().ContainsAnyExcept(Base32Characters))
+        {
+            // The value is a secret, so the message does not contain it
+            throw new ArgumentException("The secret must be a non-empty base32 value (letters A to Z and digits 2 to 7).", nameof(secret));
+        }
+
+        // The colon, even when it is percent-encoded, separates the issuer from the account name
+        ThrowIfContainsColon(accountName, nameof(accountName));
+        ThrowIfContainsColon(issuer, nameof(issuer));
+
         if (digits is < 6 or > 8)
         {
             throw new ArgumentOutOfRangeException(nameof(digits), digits, "The number of digits must be 6, 7 or 8.");
@@ -496,7 +573,7 @@ public static class QRCodePayload
 
         sb.Append(Uri.EscapeDataString(accountName));
         sb.Append("?secret=");
-        sb.Append(Uri.EscapeDataString(secret));
+        sb.Append(secret);
 
         if (issuer is not null)
         {
@@ -536,17 +613,38 @@ public static class QRCodePayload
         return sb.ToString();
     }
 
+    private static void ThrowIfContainsColon(string? value, string parameterName)
+    {
+        if (value is not null && value.Contains(':', StringComparison.Ordinal))
+        {
+            throw new ArgumentException("The Key URI format does not allow a colon in the issuer or in the account name.", parameterName);
+        }
+    }
+
+    private static string RemoveWhiteSpaces(string value) => value.Any(char.IsWhiteSpace) ? string.Concat(value.Where(c => !char.IsWhiteSpace(c))) : value;
+
     /// <summary>
     /// Creates a Bitcoin payment URI (BIP-0021 standard).
     /// </summary>
     /// <param name="address">The Bitcoin address.</param>
-    /// <param name="amount">The amount in BTC.</param>
+    /// <param name="amount">The amount in BTC: zero or more, and a whole number of satoshis (0.00000001 BTC).</param>
     /// <param name="label">A label for the address (e.g., recipient name).</param>
     /// <param name="message">A message describing the transaction.</param>
     /// <returns>A string formatted as a BIP-0021 Bitcoin URI.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="amount"/> is negative or has a fraction of a satoshi.</exception>
     public static string Bitcoin(string address, decimal? amount = null, string? label = null, string? message = null)
     {
         ArgumentNullException.ThrowIfNull(address);
+
+        if (amount < 0m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(amount), amount, "The amount cannot be negative.");
+        }
+
+        if (amount is not null && amount.Value % 0.00000001m != 0m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(amount), amount, "The amount must be a whole number of satoshis (0.00000001 BTC).");
+        }
 
         var sb = new StringBuilder();
         sb.Append("bitcoin:");
@@ -557,7 +655,7 @@ public static class QRCodePayload
         {
             sb.Append(separator);
             sb.Append("amount=");
-            sb.Append(amount.Value.ToString(CultureInfo.InvariantCulture));
+            sb.Append(amount.Value.ToString("0.########", CultureInfo.InvariantCulture));
             separator = '&';
         }
 
@@ -582,10 +680,10 @@ public static class QRCodePayload
     /// <summary>
     /// Creates an EPC QR code payload for SEPA credit transfers (European Payments Council standard EPC069-12).
     /// </summary>
-    /// <param name="beneficiaryName">The name of the beneficiary (max 70 characters).</param>
-    /// <param name="iban">The IBAN of the beneficiary.</param>
+    /// <param name="beneficiaryName">The name of the beneficiary (max 70 characters). It cannot be empty.</param>
+    /// <param name="iban">The IBAN of the beneficiary. Its spaces are removed and its letters are written in upper case. Its check digits are not verified.</param>
     /// <param name="amount">The amount in EUR (0.01 to 999999999.99), a whole number of cents.</param>
-    /// <param name="bic">The BIC/SWIFT code of the beneficiary's bank.</param>
+    /// <param name="bic">The BIC/SWIFT code of the beneficiary's bank: 8 or 11 letters and digits. Its spaces are removed and its letters are written in upper case.</param>
     /// <param name="remittanceReference">A structured remittance reference (ISO 11649). Mutually exclusive with <paramref name="remittanceText"/>.</param>
     /// <param name="remittanceText">An unstructured remittance text (max 140 characters). Mutually exclusive with <paramref name="remittanceReference"/>.</param>
     /// <param name="information">Beneficiary to originator information (max 70 characters).</param>
@@ -596,7 +694,7 @@ public static class QRCodePayload
     /// <see cref="QRCode.Create(string, ErrorCorrectionLevel)"/> and its default level.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="amount"/> is out of range or has a fraction of a cent.</exception>
-    /// <exception cref="ArgumentException">A value is too long or contains a control character, both remittance values are set, or the payload exceeds 331 bytes in UTF-8.</exception>
+    /// <exception cref="ArgumentException">The name is empty, the IBAN or the BIC does not have the shape of one, a value is too long or contains a control character, both remittance values are set, or the payload exceeds 331 bytes in UTF-8.</exception>
     public static string SepaPayment(string beneficiaryName, string iban, decimal amount, string? bic = null, string? remittanceReference = null, string? remittanceText = null, string? information = null)
     {
         ArgumentNullException.ThrowIfNull(beneficiaryName);
@@ -608,8 +706,26 @@ public static class QRCodePayload
         }
 
         ValidateSepaField(beneficiaryName, 70, nameof(beneficiaryName));
-        ValidateSepaField(iban, 34, nameof(iban));
-        ValidateSepaField(bic, 11, nameof(bic));
+        if (string.IsNullOrWhiteSpace(beneficiaryName))
+        {
+            throw new ArgumentException("The name of the beneficiary is mandatory.", nameof(beneficiaryName));
+        }
+
+        iban = NormalizeSepaIdentifier(iban, 34, nameof(iban));
+        if (!IsIban(iban))
+        {
+            throw new ArgumentException("The value is not an IBAN: 2 letters, 2 digits, and up to 30 letters and digits.", nameof(iban));
+        }
+
+        if (bic is not null)
+        {
+            bic = NormalizeSepaIdentifier(bic, 11, nameof(bic));
+            if (bic.Length is not (0 or 8 or 11) || !bic.All(char.IsAsciiLetterOrDigit))
+            {
+                throw new ArgumentException("The value is not a BIC: 8 or 11 letters and digits.", nameof(bic));
+            }
+        }
+
         ValidateSepaField(remittanceReference, 35, nameof(remittanceReference));
         ValidateSepaField(remittanceText, 140, nameof(remittanceText));
         ValidateSepaField(information, 70, nameof(information));
@@ -681,6 +797,27 @@ public static class QRCodePayload
     private const int SepaPaymentMaxPayloadBytes = 331;
 
     /// <summary>
+    /// Gets the electronic format of an IBAN or a BIC: ISO 13616 writes it without the spaces of the printed one.
+    /// </summary>
+    private static string NormalizeSepaIdentifier(string value, int maxLength, string parameterName)
+    {
+        // The control characters are rejected first, as some of them are white spaces
+        ValidateSepaField(value, int.MaxValue, parameterName);
+
+        // Only the ASCII letters: the upper case of U+017F (long s) is an ASCII 'S', which would make another identifier valid
+        value = string.Concat(RemoveWhiteSpaces(value).Select(c => char.IsAsciiLetterLower(c) ? char.ToUpperInvariant(c) : c));
+        ValidateSepaField(value, maxLength, parameterName);
+        return value;
+    }
+
+    private static bool IsIban(string value) => value.Length > 4
+        && char.IsAsciiLetter(value[0])
+        && char.IsAsciiLetter(value[1])
+        && char.IsAsciiDigit(value[2])
+        && char.IsAsciiDigit(value[3])
+        && value.All(char.IsAsciiLetterOrDigit);
+
+    /// <summary>
     /// Validates a single EPC element.
     /// </summary>
     /// <remarks>
@@ -722,8 +859,28 @@ public static class QRCodePayload
         }
     }
 
-    private static void AppendWifiEscaped(StringBuilder sb, string value)
+    private static bool IsHexadecimal(string value) => value.Length > 0 && !value.AsSpan().ContainsAnyExcept(HexadecimalDigits);
+
+    /// <summary>
+    /// Indicates whether hexadecimal digits are a key: the text of a key never has these lengths (8 to 63 characters for a WPA
+    /// passphrase; 5, 13 or 29 for a WEP key).
+    /// </summary>
+    private static bool IsWifiHexadecimalKeyLength(int length, WifiAuthentication authentication) => authentication switch
     {
+        WifiAuthentication.WPA => length is 64,
+        WifiAuthentication.WEP => length is 10 or 26 or 58,
+        _ => false,
+    };
+
+    private static void AppendWifiValue(StringBuilder sb, string value, bool quote)
+    {
+        if (quote)
+        {
+            // Hexadecimal digits have nothing to escape
+            sb.Append('"').Append(value).Append('"');
+            return;
+        }
+
         foreach (var c in value)
         {
             if (c is '\\' or ';' or ',' or ':' or '"')

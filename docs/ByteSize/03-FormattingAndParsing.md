@@ -44,7 +44,7 @@ The format strings are:
 
 `ToString(ByteSizeUnit unit, IFormatProvider? formatProvider)` writes the value in the given unit, like the `kB` format.
 
-[ByteSize](cref:Meziantou.Framework.ByteSize) implements `ISpanFormattable` and `IUtf8SpanFormattable`, so the format strings also work in interpolated strings, `string.Format`, and [TryFormat](cref:Meziantou.Framework.ByteSize.TryFormat) into a `Span<char>` or a UTF-8 `Span<byte>`.
+[ByteSize](cref:Meziantou.Framework.ByteSize) implements `ISpanFormattable` and `IUtf8SpanFormattable`, so the format strings also work in interpolated strings, `string.Format`, and [TryFormat](cref:Meziantou.Framework.ByteSize.TryFormat) into a `Span<char>` or a UTF-8 `Span<byte>`. [TryFormat](cref:Meziantou.Framework.ByteSize.TryFormat) returns `false` only when the destination is too small: like `ToString`, it throws a `FormatException` when the format is unknown.
 
 ### Cultures
 

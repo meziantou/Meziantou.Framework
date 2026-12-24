@@ -5,7 +5,7 @@ description: Write the body of members with statements, expressions, type refere
 
 ## Expressions
 
-An [Expression](cref:Meziantou.Framework.CodeDom.Expression) is a value: a literal, a reference to a variable or a member, an operation, a method call, an object creation... Expressions nest, and the generator writes the parentheses:
+An [Expression](cref:Meziantou.Framework.CodeDom.Expression) is a value: a literal, a reference to a variable or a member, an operation, a method call, an object creation... Expressions nest, and the generator writes the parentheses, so the compiler reads the same tree: a member of `await value` is written `(await value).Member`, and a method of the literal `-1` is written `(-1).ToString()`.
 
 <!-- ref:../../tests/Meziantou.Framework.CodeDom.Tests/CSharpCodeGeneratorTests.cs;region=Expression_Example;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -47,7 +47,7 @@ Assert.Equal("null", nullLiteral.ToCsharpString());
 ```
 <!-- endref -->
 
-A string or `char` literal escapes the quote, the backslash, the control characters and every line terminator of C# (CR, LF, U+0085, U+2028 and U+2029), so any value is written as a literal that compiles to the same value.
+A string or `char` literal escapes the quote, the backslash, the control characters, every line terminator of C# (CR, LF, U+0085, U+2028 and U+2029) and the surrogates that are not in a pair, which an encoding such as UTF-8 cannot represent. So any value is written as a literal that compiles to the same value, also after the code is saved to a file.
 
 <!-- ref:../../tests/Meziantou.Framework.CodeDom.Tests/CSharpCodeGeneratorTests.cs;region=BinaryExpression_Example;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -103,15 +103,16 @@ A [Statement](cref:Meziantou.Framework.CodeDom.Statement) is an instruction of a
 | --- | --- |
 | [VariableDeclarationStatement](cref:Meziantou.Framework.CodeDom.VariableDeclarationStatement) | `T name = value;` |
 | [AssignStatement](cref:Meziantou.Framework.CodeDom.AssignStatement) | `target = value;` |
-| [ExpressionStatement](cref:Meziantou.Framework.CodeDom.ExpressionStatement) | An expression used as a statement, such as a method call. |
-| [ReturnStatement](cref:Meziantou.Framework.CodeDom.ReturnStatement), [YieldReturnStatement](cref:Meziantou.Framework.CodeDom.YieldReturnStatement), [YieldBreakStatement](cref:Meziantou.Framework.CodeDom.YieldBreakStatement) | `return`, `yield return`, `yield break`. |
+| [ExpressionStatement](cref:Meziantou.Framework.CodeDom.ExpressionStatement) | An expression used as a statement, such as a method call or `i++`. |
+| [ExpressionCollectionStatement](cref:Meziantou.Framework.CodeDom.ExpressionCollectionStatement) | Several expressions: a list such as `i++, j++` in the initialization or the increment of a `for`, and one statement per expression elsewhere. |
+| [ReturnStatement](cref:Meziantou.Framework.CodeDom.ReturnStatement), [YieldReturnStatement](cref:Meziantou.Framework.CodeDom.YieldReturnStatement), [YieldBreakStatement](cref:Meziantou.Framework.CodeDom.YieldBreakStatement), [MethodExitStatement](cref:Meziantou.Framework.CodeDom.MethodExitStatement) | `return value;`, `yield return`, `yield break` and `return;`. |
 | [ConditionStatement](cref:Meziantou.Framework.CodeDom.ConditionStatement) | `if` with [TrueStatements](cref:Meziantou.Framework.CodeDom.ConditionStatement.TrueStatements) and [FalseStatements](cref:Meziantou.Framework.CodeDom.ConditionStatement.FalseStatements). |
 | [IterationStatement](cref:Meziantou.Framework.CodeDom.IterationStatement), [WhileStatement](cref:Meziantou.Framework.CodeDom.WhileStatement) | `for` and `while` loops. |
 | [ExitLoopStatement](cref:Meziantou.Framework.CodeDom.ExitLoopStatement), [GotoNextLoopIterationStatement](cref:Meziantou.Framework.CodeDom.GotoNextLoopIterationStatement) | `break` and `continue`. |
 | [TryCatchFinallyStatement](cref:Meziantou.Framework.CodeDom.TryCatchFinallyStatement) | `try`, `catch` clauses and `finally`. |
 | [ThrowStatement](cref:Meziantou.Framework.CodeDom.ThrowStatement) | `throw`. |
 | [UsingStatement](cref:Meziantou.Framework.CodeDom.UsingStatement) | `using`. |
-| [AddEventHandlerStatement](cref:Meziantou.Framework.CodeDom.AddEventHandlerStatement), [RemoveEventHandlerStatement](cref:Meziantou.Framework.CodeDom.RemoveEventHandlerStatement) | `+=` and `-=` on an event. |
+| [AddEventHandlerStatement](cref:Meziantou.Framework.CodeDom.AddEventHandlerStatement), [RemoveEventHandlerStatement](cref:Meziantou.Framework.CodeDom.RemoveEventHandlerStatement) | `+=` and `-=`, on an event or any other target. |
 | [CommentStatement](cref:Meziantou.Framework.CodeDom.CommentStatement) | A line comment. |
 | [SnippetStatement](cref:Meziantou.Framework.CodeDom.SnippetStatement) | Any C# code, written as is. |
 
@@ -153,7 +154,7 @@ public static int Sum(int[] values)
     }
 
     int total = 0;
-    for (int i = 0; (i < values.Length); (i++))
+    for (int i = 0; (i < values.Length); i++)
     {
         total = (total + values[i]);
     }
@@ -181,8 +182,26 @@ Assert.Equal("System.Int32[]", intArray.ClrFullTypeName);
 ```
 <!-- endref -->
 
-A [TypeDeclaration](cref:Meziantou.Framework.CodeDom.TypeDeclaration) and a [TypeParameter](cref:Meziantou.Framework.CodeDom.TypeParameter) also convert to a [TypeReference](cref:Meziantou.Framework.CodeDom.TypeReference), so the types you generate can be used as the types of members.
+A [TypeDeclaration](cref:Meziantou.Framework.CodeDom.TypeDeclaration) and a [TypeParameter](cref:Meziantou.Framework.CodeDom.TypeParameter) also convert to a [TypeReference](cref:Meziantou.Framework.CodeDom.TypeReference), so the types you generate can be used as the types of members. A reference to a generic declaration uses its type parameters, until [MakeGeneric](cref:Meziantou.Framework.CodeDom.TypeReference.MakeGeneric) sets the type arguments. For a type nested in a generic type, the type arguments start with the ones of the declaring type.
+
+[MakeArray](cref:Meziantou.Framework.CodeDom.TypeReference.MakeArray) and [MakeNullable](cref:Meziantou.Framework.CodeDom.TypeReference.MakeNullable) apply to the whole type, so they can be combined:
+
+<!-- ref:../../tests/Meziantou.Framework.CodeDom.Tests/TypeReferenceTests.cs;region=TypeReference_Arrays;format=md-fenced-code-block;dedent=true -->
+```csharp
+var nullableArray = new TypeReference(typeof(string)).MakeArray(1).MakeNullable();
+var arrayOfNullable = new TypeReference(typeof(string)).MakeNullable().MakeArray(1);
+var arrayOfArrays = new TypeReference(typeof(string[])).MakeArray(2);
+
+Assert.Equal("string[]? a;\n", new FieldDeclaration("a", nullableArray).ToCsharpString());
+Assert.Equal("string?[] b;\n", new FieldDeclaration("b", arrayOfNullable).ToCsharpString());
+Assert.Equal("string[,][] c;\n", new FieldDeclaration("c", arrayOfArrays).ToCsharpString());
+```
+<!-- endref -->
+
+An array of arrays is written as in C#, with the rank of the outer array first: `typeof(int[,][])` is an array of rank 2 of `int[]`. The type of a [NewArrayExpression](cref:Meziantou.Framework.CodeDom.NewArrayExpression) is the type of the elements: `int[]` with the size 3 is written `new int[3][]`.
+
+An open generic type, such as `typeof(List<>)`, is written `List<>`, which is valid in a `typeof` expression. By-ref types, function pointers and arrays whose lower bound is not 0 are not supported: the conversion throws an `ArgumentException`. To pass an argument by reference, set its [Direction](cref:Meziantou.Framework.CodeDom.MethodArgumentDeclaration.Direction).
 
 ## Snippets
 
-[SnippetExpression](cref:Meziantou.Framework.CodeDom.SnippetExpression) and [SnippetStatement](cref:Meziantou.Framework.CodeDom.SnippetStatement) write their text without any change. Use them for the constructs that have no code object, such as a pattern or a lambda expression. The text is not validated: you are responsible for its syntax.
+[SnippetExpression](cref:Meziantou.Framework.CodeDom.SnippetExpression) and [SnippetStatement](cref:Meziantou.Framework.CodeDom.SnippetStatement) write their text without any change. Use them for the constructs that have no code object, such as a pattern, a lambda expression or the `field` keyword of a property accessor (a reference named `field` is written `@field`, which is the member of this name). The text is not validated: you are responsible for its syntax.

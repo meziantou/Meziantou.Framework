@@ -37,7 +37,10 @@ public sealed class SecurityIdentifier : IEquatable<SecurityIdentifier?>
     private const int MaxBinaryLength = 1 + 1 + 6 + (MaxSubAuthorities * 4); // 4 bytes for each subauth
 
     private readonly byte[] _sid;
-    private (string? Domain, string? Name)? _account;
+
+    // A reference is published atomically: a thread sees either no account or a complete one. Two threads can both
+    // look the account up, and get the same answer.
+    private AccountName? _account;
 
     internal SecurityIdentifier(PSID sid)
     {
@@ -64,38 +67,58 @@ public sealed class SecurityIdentifier : IEquatable<SecurityIdentifier?>
     /// <exception cref="Win32Exception">The account lookup failed.</exception>
     public string? Name => Account.Name;
 
-    private (string? Domain, string? Name) Account
+    private AccountName Account
     {
         get
         {
-            if (_account is null)
+            var account = Volatile.Read(ref _account);
+            if (account is null)
             {
                 fixed (byte* pointer = _sid)
                 {
                     LookupName(new PSID(pointer), out var domain, out var name);
-                    _account = (domain, name);
+                    account = new AccountName(domain, name);
                 }
+
+                Volatile.Write(ref _account, account);
             }
 
-            return _account.Value;
+            return account;
         }
     }
 
     /// <summary>Gets the string representation of the SID (e.g., "S-1-5-21-...").</summary>
     public string Sid { get; }
 
-    /// <summary>Gets the full name in the format "Domain\Name".</summary>
-    public string FullName => Domain + "\\" + Name;
+    /// <summary>Gets the full name of the account.</summary>
+    /// <value>
+    /// The name in the format "Domain\Name", the name alone when the account belongs to no domain, such as "Everyone",
+    /// the domain alone when the SID is the one of a domain or a computer, or the value of <see cref="Sid"/> when the SID
+    /// could not be resolved.
+    /// </value>
+    /// <remarks>Resolved on first access, which may query the local security authority or a domain controller.</remarks>
+    /// <exception cref="Win32Exception">The account lookup failed.</exception>
+    public string FullName
+    {
+        get
+        {
+            var account = Account;
+            return GetFullName(account.Domain, account.Name, Sid);
+        }
+    }
+
+    internal static string GetFullName(string? domain, string? name, string sid)
+    {
+        // Windows gives an empty name for the SID of a domain or a computer, and an empty domain for a well-known group
+        if (string.IsNullOrEmpty(name))
+            return string.IsNullOrEmpty(domain) ? sid : domain;
+
+        return string.IsNullOrEmpty(domain) ? name : domain + "\\" + name;
+    }
 
     /// <summary>Returns a string representation of the security identifier.</summary>
     /// <returns>The full name if available; otherwise, the SID string.</returns>
-    public override string ToString()
-    {
-        if (Name is null)
-            return Sid;
-
-        return FullName;
-    }
+    public override string ToString() => FullName;
 
     /// <summary>Creates a <see cref="SecurityIdentifier"/> for a well-known SID type.</summary>
     /// <param name="type">The well-known SID type to create.</param>
@@ -204,4 +227,6 @@ public sealed class SecurityIdentifier : IEquatable<SecurityIdentifier?>
     public static bool operator ==(SecurityIdentifier? left, SecurityIdentifier? right) => EqualityComparer<SecurityIdentifier>.Default.Equals(left, right);
 
     public static bool operator !=(SecurityIdentifier? left, SecurityIdentifier? right) => !(left == right);
+
+    private sealed record AccountName(string? Domain, string? Name);
 }

@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Xml.Linq;
 using Meziantou.Framework.Imaging;
 using Meziantou.Framework.Imaging.Barcodes;
 using Meziantou.Framework.SnapshotTesting;
@@ -184,6 +185,79 @@ public class BarCodeAdditionalTypesTests
     public void CreateCode93_UnsupportedCharacter_ThrowsArgumentException()
     {
         Assert.Throws<ArgumentException>(() => Barcode.CreateCode93("é"));
+    }
+
+    // The weighted sum of the check characters does not fit in 32 bits
+    [Fact]
+    public void CreateCode93_LongInput_ComputesTheCheckCharactersWithoutOverflow()
+    {
+        // The value of '%' is 42. The weights go from 1 to 20 for the first check character, and from 1 to 15 for the second
+        // one, from the right: (150,000 * 210 * 42) mod 47 = 8, then (8 + (24,000,000 * 42)) mod 47 = 32, the value of 'W'
+        const int CharacterWidth = 9;
+        var barcode = Barcode.CreateCode93(new string('%', 3_000_000));
+
+        // Before the check characters: the start character and the data. After them: the stop character and its last bar.
+        Assert.Equal(((1 + 3_000_000 + 2 + 1) * CharacterWidth) + 1, barcode.Width);
+        Assert.Equal(GetCharacter(Barcode.CreateCode93("8"), 1), GetCharacter(barcode, 3_000_001));
+        Assert.Equal(GetCharacter(Barcode.CreateCode93("W"), 1), GetCharacter(barcode, 3_000_002));
+
+        static string GetCharacter(Barcode barcode, int index)
+        {
+            return string.Concat(Enumerable.Range(index * CharacterWidth, CharacterWidth).Select(column => barcode[0, column] ? '1' : '0'));
+        }
+    }
+
+    // An identifier that is not in the dictionary: the data cannot be split into elements, so the text is the raw data
+    [Theory]
+    [InlineData("3106", "012345")]
+    [InlineData("05", "ABC")]
+    public void Decode_Gs1128WithAnUnknownApplicationIdentifier(string applicationIdentifier, string value)
+    {
+        var barcode = Barcode.CreateGs1128(new Gs1Element("01", "09521234543213"), new Gs1Element(applicationIdentifier, value));
+
+        var result = BarcodeDecoder.Decode(barcode);
+
+        Assert.Equal((BarcodeType.Gs1128, "0109521234543213" + applicationIdentifier + value), (result.Type, result.Text));
+    }
+
+    // GS1 General Specifications, 5.2.3.4: EAN-13 symbols have 11 light modules on the left
+    [Theory]
+    [InlineData(BarcodeType.Ean13, 11)]
+    [InlineData(BarcodeType.Ean8, 10)]
+    [InlineData(BarcodeType.UpcA, 10)]
+    [InlineData(BarcodeType.UpcE, 10)]
+    [InlineData(BarcodeType.Code128, 10)]
+    public void QuietZone_Default(BarcodeType type, int expected)
+    {
+        var barcode = type switch
+        {
+            BarcodeType.Ean13 => Barcode.CreateEan13("590123412345"),
+            BarcodeType.Ean8 => Barcode.CreateEan8("5512345"),
+            BarcodeType.UpcA => Barcode.CreateUpcA("03600029145"),
+            BarcodeType.UpcE => Barcode.CreateUpcE("425261"),
+            _ => Barcode.CreateCode128("590123412345"),
+        };
+
+        Assert.Equal((barcode.Width + (2 * expected), 100), GetViewBoxSize(barcode.ToSvg(new BarcodeRenderOptions { ModuleWidth = 1, ModuleHeight = 100 })));
+        Assert.Equal((barcode.Width + 20, 100), GetViewBoxSize(barcode.ToSvg(new BarcodeRenderOptions { ModuleWidth = 1, ModuleHeight = 100, QuietZoneModules = 10 })));
+        Assert.Equal((barcode.Width, 100), GetViewBoxSize(barcode.ToSvg(new BarcodeRenderOptions { ModuleWidth = 1, ModuleHeight = 100, QuietZoneModules = 0 })));
+
+        Assert.Equal(expected, GetConsoleQuietZone(null));
+        Assert.Equal(10, GetConsoleQuietZone(10));
+        Assert.Equal(0, GetConsoleQuietZone(0));
+
+        static (int Width, int Height) GetViewBoxSize(string svg)
+        {
+            var viewBox = XDocument.Parse(svg).Root!.Attribute("viewBox")!.Value.Split(' ');
+            return (int.Parse(viewBox[2], CultureInfo.InvariantCulture), int.Parse(viewBox[3], CultureInfo.InvariantCulture));
+        }
+
+        // The spaces before the first bar
+        int GetConsoleQuietZone(int? quietZoneModules)
+        {
+            var line = barcode.ToConsoleString(new ConsoleRenderOptions { QuietZoneModules = quietZoneModules });
+            return line.Length - line.TrimStart(' ').Length;
+        }
     }
 
     [Fact]

@@ -39,8 +39,9 @@ public static class CredentialManager
 {
     /// <summary>Reads a credential from the Windows Credential Manager.</summary>
     /// <param name="applicationName">The name that identifies the credential.</param>
-    /// <returns>The credential if found; otherwise, <see langword="null"/>.</returns>
+    /// <returns>The credential, or <see langword="null"/> when no such credential exists.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="applicationName"/> is <see langword="null"/>.</exception>
+    /// <exception cref="Win32Exception">Thrown when the credential cannot be read, for instance because the logon session has no credential store.</exception>
     public static Credential? ReadCredential(string applicationName)
     {
         return ReadCredential(applicationName, CredentialType.Generic);
@@ -49,8 +50,9 @@ public static class CredentialManager
     /// <summary>Reads a credential from the Windows Credential Manager.</summary>
     /// <param name="applicationName">The name that identifies the credential.</param>
     /// <param name="type">The type of the credential.</param>
-    /// <returns>The credential if found; otherwise, <see langword="null"/>.</returns>
+    /// <returns>The credential, or <see langword="null"/> when no such credential exists.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="applicationName"/> is <see langword="null"/>.</exception>
+    /// <exception cref="Win32Exception">Thrown when the credential cannot be read, for instance because the logon session has no credential store.</exception>
     public static Credential? ReadCredential(string applicationName, CredentialType type)
     {
         unsafe
@@ -58,13 +60,45 @@ public static class CredentialManager
             ArgumentNullException.ThrowIfNull(applicationName);
 
             var read = PInvoke.CredRead(applicationName, (CRED_TYPE)type, out var handle);
+
+            // Disposing the handle can change the last error
+            var lastError = read ? 0 : Marshal.GetLastWin32Error();
             using (handle)
             {
                 if (read)
-                    return ReadCredential(handle.DangerousValue);
+                {
+                    var credential = handle.DangerousValue;
+                    try
+                    {
+                        return ReadCredential(credential);
+                    }
+                    finally
+                    {
+                        ClearSecrets(&credential, count: 1);
+                    }
+                }
             }
 
-            return null;
+            if (lastError == (int)WIN32_ERROR.ERROR_NOT_FOUND)
+                return null;
+
+            throw new Win32Exception(lastError);
+        }
+    }
+
+    /// <summary>Clears the secrets of native credentials: CredFree releases their memory without erasing it.</summary>
+    internal static unsafe void ClearSecrets(CREDENTIALW** credentials, uint count)
+    {
+        unsafe
+        {
+            for (uint i = 0; i < count; i++)
+            {
+                var credential = credentials[i];
+                if (credential->CredentialBlob is not null)
+                {
+                    NativeMemory.Clear(credential->CredentialBlob, credential->CredentialBlobSize);
+                }
+            }
         }
     }
 
@@ -280,6 +314,7 @@ public static class CredentialManager
                 {
                     if (credentials is not null)
                     {
+                        ClearSecrets(credentials, count);
                         PInvoke.CredFree(credentials);
                     }
                 }
@@ -290,7 +325,11 @@ public static class CredentialManager
     /// <summary>Prompts the user for credentials using a console-based interface.</summary>
     /// <param name="target">The name of the target for the credentials.</param>
     /// <param name="userName">An optional default username.</param>
-    /// <param name="saveCredential">Specifies whether the save checkbox should be displayed and its default state.</param>
+    /// <param name="saveCredential">Specifies whether the user is asked to save the credentials. The console prompt has no default answer to show, so <see cref="CredentialSaveOption.Selected"/> and <see cref="CredentialSaveOption.Unselected"/> ask the same question.</param>
+    /// <remarks>
+    /// The prompt never stores the credentials, whatever the user answers: <see cref="CredentialResult.CredentialSaved"/> gives the answer,
+    /// and the application writes the credential itself. The user is always asked, even when a credential exists for <paramref name="target"/>.
+    /// </remarks>
     /// <returns>A <see cref="CredentialResult"/> containing the entered credentials, or <see langword="null"/> if the user cancelled the prompt.</returns>
     /// <exception cref="Win32Exception">Thrown when the prompt fails.</exception>
     public static CredentialResult? PromptForCredentialsConsole(string target, string? userName = null, CredentialSaveOption saveCredential = CredentialSaveOption.Unselected)
@@ -312,19 +351,7 @@ public static class CredentialManager
             }
 
             BOOL save = saveCredential == CredentialSaveOption.Selected;
-            var flags = CREDUI_FLAGS.CREDUI_FLAGS_COMPLETE_USERNAME | CREDUI_FLAGS.CREDUI_FLAGS_EXCLUDE_CERTIFICATES | CREDUI_FLAGS.CREDUI_FLAGS_GENERIC_CREDENTIALS;
-            if (saveCredential == CredentialSaveOption.Unselected)
-            {
-                flags |= CREDUI_FLAGS.CREDUI_FLAGS_SHOW_SAVE_CHECK_BOX | CREDUI_FLAGS.CREDUI_FLAGS_DO_NOT_PERSIST;
-            }
-            else if (saveCredential == CredentialSaveOption.Selected)
-            {
-                flags |= CREDUI_FLAGS.CREDUI_FLAGS_SHOW_SAVE_CHECK_BOX | CREDUI_FLAGS.CREDUI_FLAGS_PERSIST;
-            }
-            else
-            {
-                flags |= CREDUI_FLAGS.CREDUI_FLAGS_DO_NOT_PERSIST;
-            }
+            var flags = GetConsolePromptFlags(saveCredential);
 
             try
             {
@@ -363,6 +390,24 @@ public static class CredentialManager
                 Array.Clear(userPassword);
             }
         }
+    }
+
+    internal static CREDUI_FLAGS GetConsolePromptFlags(CredentialSaveOption saveCredential)
+    {
+        // DO_NOT_PERSIST: the application stores the credential, not Windows.
+        // ALWAYS_SHOW_UI: without it, Windows can return a credential that already exists for the target without asking the user.
+        var flags = CREDUI_FLAGS.CREDUI_FLAGS_COMPLETE_USERNAME
+            | CREDUI_FLAGS.CREDUI_FLAGS_EXCLUDE_CERTIFICATES
+            | CREDUI_FLAGS.CREDUI_FLAGS_GENERIC_CREDENTIALS
+            | CREDUI_FLAGS.CREDUI_FLAGS_DO_NOT_PERSIST
+            | CREDUI_FLAGS.CREDUI_FLAGS_ALWAYS_SHOW_UI;
+
+        if (saveCredential is not CredentialSaveOption.Hidden)
+        {
+            flags |= CREDUI_FLAGS.CREDUI_FLAGS_SHOW_SAVE_CHECK_BOX;
+        }
+
+        return flags;
     }
 
     /// <summary>Prompts the user for credentials using a Windows dialog.</summary>
@@ -443,18 +488,24 @@ public static class CredentialManager
                 uint authPackage = 0;
                 void* outCredBuffer = default;
                 uint outCredBufferSize = default;
-                var result = PInvoke.CredUIPromptForWindowsCredentials(
-                    &credUI,
-                    errorcode,
-                    &authPackage,
-                    inCredBuffer,
-                    inCredSize,
-                    &outCredBuffer,
-                    &outCredBufferSize,
-                    &save,
-                    flags);
-
-                FreeCoTaskMem((nint)inCredBuffer);
+                uint result;
+                try
+                {
+                    result = PInvoke.CredUIPromptForWindowsCredentials(
+                        &credUI,
+                        errorcode,
+                        &authPackage,
+                        inCredBuffer,
+                        inCredSize,
+                        &outCredBuffer,
+                        &outCredBufferSize,
+                        &save,
+                        flags);
+                }
+                finally
+                {
+                    ClearAndFreeCoTaskMem(inCredBuffer, inCredSize);
+                }
 
                 if (result == (uint)WIN32_ERROR.ERROR_CANCELLED)
                     return null;
@@ -488,13 +539,14 @@ public static class CredentialManager
                     PInvoke.CredPackAuthenticationBuffer(default, userPtr, passwordPtr, pPackedCredentials: null, inCredSizePtr);
                     if (inCredSize > 0)
                     {
-                        inCredBuffer = (byte*)Marshal.AllocCoTaskMem((int)inCredSize);
+                        // The call below can change inCredSize when it fails
+                        var allocatedSize = inCredSize;
+                        inCredBuffer = (byte*)Marshal.AllocCoTaskMem((int)allocatedSize);
                         if (PInvoke.CredPackAuthenticationBuffer(default, userPtr, passwordPtr, inCredBuffer, inCredSizePtr))
                             return;
 
                         // Do not leave the partially packed credential behind.
-                        NativeMemory.Clear(inCredBuffer, inCredSize);
-                        Marshal.FreeCoTaskMem((nint)inCredBuffer);
+                        ClearAndFreeCoTaskMem(inCredBuffer, allocatedSize);
                     }
                 }
             }
@@ -592,12 +644,7 @@ public static class CredentialManager
                 domainBuf.Clear();
                 passwordBuf.Clear();
 
-                if (outCredBuffer is not null)
-                {
-                    //mimic SecureZeroMem function to make sure buffer is zeroed out. SecureZeroMem is not an exported function, neither is RtlSecureZeroMemory
-                    NativeMemory.Clear(outCredBuffer, outCredSize);
-                    FreeCoTaskMem((nint)outCredBuffer);
-                }
+                ClearAndFreeCoTaskMem(outCredBuffer, outCredSize);
             }
 
             static string ToStringZero(ReadOnlySpan<char> buffer)
@@ -621,14 +668,17 @@ public static class CredentialManager
         }
     }
 
-    private static void FreeCoTaskMem(IntPtr ptr)
+    /// <summary>Frees a buffer that contains a password, without leaving the password in the freed memory.</summary>
+    private static unsafe void ClearAndFreeCoTaskMem(void* buffer, uint size)
     {
-        if (ptr == IntPtr.Zero)
+        if (buffer is null)
             return;
 
         unsafe
         {
-            Marshal.FreeCoTaskMem(ptr);
+            // Mimics SecureZeroMemory, which is not an exported function
+            NativeMemory.Clear(buffer, size);
+            Marshal.FreeCoTaskMem((nint)buffer);
         }
     }
 }

@@ -1,3 +1,5 @@
+using System.Security.AccessControl;
+using System.Security.Principal;
 using Meziantou.Xunit;
 
 namespace Meziantou.Framework.Win32.Tests;
@@ -585,6 +587,324 @@ public sealed class MarkOfTheWebTests
         {
             directory.Delete(recursive: true);
         }
+    }
+
+    private static void CreateSymbolicLink(string path, string target)
+    {
+        try
+        {
+            if (Directory.Exists(target))
+            {
+                Directory.CreateSymbolicLink(path, target);
+            }
+            else
+            {
+                File.CreateSymbolicLink(path, target);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            global::Xunit.Assert.Skip("The current user cannot create symbolic links: " + exception.Message);
+        }
+    }
+
+    [Theory, RunIf(TestOperatingSystems.Windows)]
+    [InlineData(UrlZone.Internet)]
+    [InlineData(null)]
+    public void TheZoneOfALinkIsTheZoneOfItsTarget(UrlZone? zone)
+    {
+        using var directory = TemporaryDirectory.Create();
+        var targetDirectory = Directory.CreateDirectory(directory.GetFullPath("target")).FullName;
+        var file = Path.Combine(targetDirectory, "file.txt");
+        File.WriteAllText(file, "content");
+        if (zone is not null)
+        {
+            MarkOfTheWeb.SetFileZone(file, zone.Value);
+        }
+
+        var link = directory.GetFullPath("link.txt");
+        var linkToLink = directory.GetFullPath("link-to-link.txt");
+        var relativeLink = directory.GetFullPath("relative-link.txt");
+        var directoryLink = directory.GetFullPath("directory-link");
+        CreateSymbolicLink(link, file);
+        CreateSymbolicLink(linkToLink, link);
+        CreateSymbolicLink(relativeLink, @"target\file.txt");
+        CreateSymbolicLink(directoryLink, targetDirectory);
+
+        foreach (var path in (string[])[file, link, linkToLink, relativeLink, Path.Combine(directoryLink, "file.txt"), @"\\?\" + link, @"\\.\" + link])
+        {
+            Assert.Equal(zone ?? UrlZone.LocalMachine, MarkOfTheWeb.GetFileZone(path));
+            Assert.Equal(zone is not null, MarkOfTheWeb.IsUntrusted(path));
+        }
+    }
+
+    // Windows keeps the zones it evaluates for the lifetime of the process, unless it is told not to use them
+    [Theory, RunIf(TestOperatingSystems.Windows)]
+    [InlineData(null, UrlZone.Internet)]
+    [InlineData(null, UrlZone.Untrusted)]
+    [InlineData(UrlZone.LocalMachine, UrlZone.Internet)]
+    [InlineData(UrlZone.Internet, UrlZone.Untrusted)]
+    [InlineData(UrlZone.Internet, UrlZone.LocalMachine)]
+    [InlineData(UrlZone.Internet, null)]
+    public void AZoneThatChangesAfterAnEvaluationIsReported(UrlZone? initialZone, UrlZone? newZone)
+    {
+        using var directory = TemporaryDirectory.Create();
+        var file = directory.GetFullPath("file.txt").Value;
+        File.WriteAllText(file, "content");
+
+        foreach (var zone in (UrlZone?[])[initialZone, newZone, initialZone])
+        {
+            if (zone is null)
+            {
+                MarkOfTheWeb.RemoveFileZone(file);
+            }
+            else
+            {
+                MarkOfTheWeb.SetFileZone(file, zone.Value);
+            }
+
+            Assert.Equal(zone is UrlZone.Internet or UrlZone.Untrusted, MarkOfTheWeb.IsUntrusted(file));
+            Assert.Equal(zone ?? UrlZone.LocalMachine, MarkOfTheWeb.GetFileZone(file));
+        }
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public void AFileReplacedByAMarkedFileAfterAnEvaluationIsUntrusted()
+    {
+        using var directory = TemporaryDirectory.Create();
+        var file = directory.GetFullPath("file.txt").Value;
+        File.WriteAllText(file, "content");
+        Assert.False(MarkOfTheWeb.IsUntrusted(file));
+
+        var download = directory.GetFullPath("download.txt").Value;
+        File.WriteAllText(download, "downloaded content");
+        MarkOfTheWeb.SetFileZone(download, UrlZone.Internet);
+        File.Move(download, file, overwrite: true);
+
+        Assert.True(MarkOfTheWeb.IsUntrusted(file));
+        Assert.Equal(UrlZone.Internet, MarkOfTheWeb.GetFileZone(file));
+    }
+
+#if NET11_0_OR_GREATER // File.CreateHardLink
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public void TheZoneOfAHardLinkIsTheZoneOfTheFile()
+    {
+        using var directory = TemporaryDirectory.Create();
+        var file = directory.GetFullPath("file.txt").Value;
+        var link = directory.GetFullPath("link.txt").Value;
+        File.WriteAllText(file, "content");
+        File.CreateHardLink(link, file);
+        MarkOfTheWeb.SetFileZone(file, UrlZone.Internet);
+
+        Assert.Equal(UrlZone.Internet, MarkOfTheWeb.GetFileZone(link));
+        Assert.True(MarkOfTheWeb.IsUntrusted(link));
+    }
+#endif
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public void ALinkWhoseTargetCannotBeResolvedIsUntrusted()
+    {
+        using var directory = TemporaryDirectory.Create();
+        var danglingLink = directory.GetFullPath("dangling.txt").Value;
+        var loop = directory.GetFullPath("loop.txt").Value;
+        CreateSymbolicLink(danglingLink, directory.GetFullPath("missing.txt"));
+        CreateSymbolicLink(loop, loop);
+
+        foreach (var path in (string[])[danglingLink, loop])
+        {
+            Assert.Equal(UrlZone.Invalid, MarkOfTheWeb.GetFileZone(path));
+            Assert.True(MarkOfTheWeb.IsUntrusted(path));
+        }
+    }
+
+    [Theory, RunIf(TestOperatingSystems.Windows)]
+    [InlineData(UrlZone.Internet)]
+    [InlineData(null)]
+    public void AnExtendedPathHasTheZoneOfTheFile(UrlZone? zone)
+    {
+        using var directory = TemporaryDirectory.Create();
+        var file = directory.GetFullPath("file.txt").Value;
+        File.WriteAllText(file, "content");
+        if (zone is not null)
+        {
+            MarkOfTheWeb.SetFileZone(file, zone.Value);
+        }
+
+        Assert.Equal(zone ?? UrlZone.LocalMachine, MarkOfTheWeb.GetFileZone(@"\\?\" + file));
+        Assert.Equal(zone is not null, MarkOfTheWeb.IsUntrusted(@"\\?\" + file));
+    }
+
+    [Theory, RunIf(TestOperatingSystems.Windows)]
+    [InlineData(UrlZone.Internet)]
+    [InlineData(null)]
+    public void ANetworkPathHasTheSameZoneWithAndWithoutTheExtendedPrefix(UrlZone? zone)
+    {
+        using var directory = TemporaryDirectory.Create();
+        var file = directory.GetFullPath("file.txt").Value;
+        File.WriteAllText(file, "content");
+        if (zone is not null)
+        {
+            MarkOfTheWeb.SetFileZone(file, zone.Value);
+        }
+
+        var share = @"localhost\" + file.Replace(':', '$');
+        global::Xunit.Assert.SkipUnless(File.Exists(@"\\" + share), "The administrative shares are not available");
+
+        var link = directory.GetFullPath("link.txt").Value;
+        CreateSymbolicLink(link, @"\\" + share);
+
+        foreach (var path in (string[])[@"\\?\UNC\" + share, link])
+        {
+            Assert.Equal(MarkOfTheWeb.GetFileZone(@"\\" + share), MarkOfTheWeb.GetFileZone(path));
+            Assert.Equal(MarkOfTheWeb.IsUntrusted(@"\\" + share), MarkOfTheWeb.IsUntrusted(path));
+        }
+
+        Assert.NotEqual(UrlZone.Invalid, MarkOfTheWeb.GetFileZone(link));
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public void AFileOfAShareReachedThroughADirectoryLinkHasTheZoneOfTheShare()
+    {
+        using var directory = TemporaryDirectory.Create();
+        var targetDirectory = Directory.CreateDirectory(directory.GetFullPath("target")).FullName;
+        Directory.CreateDirectory(Path.Combine(targetDirectory, "nested"));
+        File.WriteAllText(Path.Combine(targetDirectory, "nested", "file.txt"), "content");
+
+        // An address with dots is in the Internet zone, unlike the name of a computer
+        var share = @"\\127.0.0.1\" + targetDirectory.Replace(':', '$');
+        var shareFile = Path.Combine(share, "nested", "file.txt");
+        global::Xunit.Assert.SkipUnless(File.Exists(shareFile), "The administrative shares are not available");
+
+        var link = directory.GetFullPath("link").Value;
+        var linkToLink = directory.GetFullPath("link-to-link").Value;
+        CreateSymbolicLink(link, share);
+        CreateSymbolicLink(linkToLink, link);
+
+        foreach (var path in (string[])[Path.Combine(link, "nested", "file.txt"), Path.Combine(linkToLink, "nested", "file.txt"), @"\\?\" + Path.Combine(link, "nested", "file.txt")])
+        {
+            Assert.Equal(MarkOfTheWeb.GetFileZone(shareFile), MarkOfTheWeb.GetFileZone(path));
+            Assert.Equal(MarkOfTheWeb.IsUntrusted(shareFile), MarkOfTheWeb.IsUntrusted(path));
+        }
+    }
+
+    [Theory, RunIf(TestOperatingSystems.Windows)]
+    [InlineData(UrlZone.Internet)]
+    [InlineData(null)]
+    public void AFileReachedThroughALinkToTheRootOfADriveIsEvaluated(UrlZone? zone)
+    {
+        using var directory = TemporaryDirectory.Create();
+        var file = directory.GetFullPath("file.txt").Value;
+        File.WriteAllText(file, "content");
+        if (zone is not null)
+        {
+            MarkOfTheWeb.SetFileZone(file, zone.Value);
+        }
+
+        var root = Path.GetPathRoot(file)!;
+        var link = directory.GetFullPath("root").Value;
+        CreateSymbolicLink(link, root);
+
+        var path = Path.Combine(link, file[root.Length..]);
+        Assert.Equal(zone ?? UrlZone.LocalMachine, MarkOfTheWeb.GetFileZone(path));
+        Assert.Equal(zone is not null, MarkOfTheWeb.IsUntrusted(path));
+    }
+
+    [Theory, RunIf(TestOperatingSystems.Windows)]
+    [InlineData(UrlZone.Internet)]
+    [InlineData(null)]
+    public void AFileOfADirectoryTheUserCannotListIsEvaluated(UrlZone? zone)
+    {
+        using var directory = TemporaryDirectory.Create();
+        var file = directory.GetFullPath("file.txt").Value;
+        File.WriteAllText(file, "content");
+        File.WriteAllText(file + ":other", "content");
+        if (zone is not null)
+        {
+            MarkOfTheWeb.SetFileZone(file, zone.Value);
+        }
+
+        using var identity = WindowsIdentity.GetCurrent();
+        var rule = new FileSystemAccessRule(identity.User!, FileSystemRights.ListDirectory, AccessControlType.Deny);
+        var directoryInfo = new DirectoryInfo(Path.GetDirectoryName(file)!);
+        var security = directoryInfo.GetAccessControl();
+        security.AddAccessRule(rule);
+        directoryInfo.SetAccessControl(security);
+        try
+        {
+            Assert.Throws<UnauthorizedAccessException>(() => directoryInfo.GetFiles());
+
+            Assert.Equal(zone ?? UrlZone.LocalMachine, MarkOfTheWeb.GetFileZone(file));
+            Assert.Equal(zone is not null, MarkOfTheWeb.IsUntrusted(file));
+
+            // A path that names a stream cannot be listed either
+            Assert.Equal(zone ?? UrlZone.LocalMachine, MarkOfTheWeb.GetFileZone(file + ":other"));
+            Assert.Equal(zone is not null, MarkOfTheWeb.IsUntrusted(file + ":other"));
+        }
+        finally
+        {
+            security.RemoveAccessRule(rule);
+            directoryInfo.SetAccessControl(security);
+        }
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public void AFileThatOnlyAnExtendedPathCanNameIsNotEvaluatedAsAnotherFile()
+    {
+        using var directory = TemporaryDirectory.Create();
+        var file = directory.GetFullPath("file.txt").Value;
+        File.WriteAllText(file, "trusted");
+
+        // Without the prefix, Windows removes the final dot, which gives the path of the other file
+        var path = @"\\?\" + file + ".";
+        File.WriteAllText(path, "marked");
+        try
+        {
+            File.WriteAllText(path + ":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=3\r\n");
+
+            Assert.False(MarkOfTheWeb.IsUntrusted(file));
+            Assert.True(MarkOfTheWeb.IsUntrusted(path));
+            Assert.Equal(UrlZone.Invalid, MarkOfTheWeb.GetFileZone(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Theory, RunIf(TestOperatingSystems.Windows)]
+    [InlineData(@"C:\file.txt", @"C:\file.txt")]
+    [InlineData(@"\\server\share\file.txt", @"\\server\share\file.txt")]
+    [InlineData(@"\\?\C:\dir\file.txt", @"C:\dir\file.txt")]
+    [InlineData(@"\\?\UNC\server\share\file.txt", @"\\server\share\file.txt")]
+    [InlineData(@"\\?\unc\server\share\file.txt", @"\\server\share\file.txt")]
+    [InlineData(@"\\?\C:\dir\file.txt.", @"\\?\C:\dir\file.txt.")]
+    [InlineData(@"\\?\C:\dir\file.txt ", @"\\?\C:\dir\file.txt ")]
+    [InlineData(@"\\?\C:\dir\..\file.txt", @"\\?\C:\dir\..\file.txt")]
+    [InlineData(@"\\?\C:\dir/file.txt", @"\\?\C:\dir/file.txt")]
+    [InlineData(@"\\?\Volume{00000000-0000-0000-0000-000000000000}\file.txt", @"\\?\Volume{00000000-0000-0000-0000-000000000000}\file.txt")]
+    public void RemoveExtendedPathPrefix_KeepsThePathsThatNeedThePrefix(string path, string expected)
+    {
+        Assert.Equal(expected, MarkOfTheWeb.RemoveExtendedPathPrefix(path));
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public void GetFileZoneContent_LimitsTheSizeOfTheStream()
+    {
+        const string Header = "[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=";
+
+        using var directory = TemporaryDirectory.Create();
+        var path = directory.GetFullPath("file.txt").Value;
+        var content = Header + new string('a', MarkOfTheWeb.MaximumZoneIdentifierLength - Header.Length);
+        File.WriteAllText(path + ":Zone.Identifier", content);
+        Assert.Equal(content, MarkOfTheWeb.GetFileZoneContent(path));
+        Assert.Equal(UrlZone.Internet, MarkOfTheWeb.GetFileZoneIdentifier(path)?.Zone);
+
+        File.AppendAllText(path + ":Zone.Identifier", "a");
+        Assert.Throws<InvalidDataException>(() => MarkOfTheWeb.GetFileZoneContent(path));
+        Assert.Throws<InvalidDataException>(() => MarkOfTheWeb.GetFileZoneIdentifier(path));
+
+        // Windows reads the stream itself, so the zone is still known
+        Assert.True(MarkOfTheWeb.IsUntrusted(path));
     }
 
     [Fact, RunIf(TestOperatingSystems.Windows)]

@@ -436,7 +436,7 @@ public static class RenderFuzzTargets
         // The quiet zone of a linear barcode is horizontal only, and each of its rows is BarHeight characters high
         var (columns, rows, isDark) = GetModules(symbol);
         var linear = symbol as Barcode;
-        var quietZone = options.QuietZoneModules ?? (linear is null ? 2 : 10);
+        var quietZone = options.QuietZoneModules ?? (linear is null ? 2 : linear.Type is BarcodeType.Ean13 ? 11 : 10);
         var verticalQuietZone = linear is null ? quietZone : 0;
         var pixelHeight = linear is { IsStacked: false } ? barHeight * 2 : moduleHeight;
         var totalWidth = columns + (2 * quietZone);

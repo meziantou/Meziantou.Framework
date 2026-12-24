@@ -247,7 +247,12 @@ The identifier of a `TZID` parameter is resolved, in order:
    1601). A year whose offset changes more often than that, such as a
    daylight saving period suspended during Ramadan, cannot be expressed by a `TimeZoneInfo`, so its shortest periods
    take the offset of the one before;
-3. as the IANA identifier ending a prefixed one, such as `/mozilla.org/20050126_1/America/New_York`.
+3. as the IANA identifier, of at most three segments, ending a prefixed one, such as
+   `/mozilla.org/20050126_1/America/New_York`.
+
+A `VTIMEZONE` of a few lines can describe thousands of changes, so a calendar whose events use components that
+describe too many of them in total is rejected: about 30 components expanded until year 9998, or any number of
+ordinary ones. The limit also applies to a file you write by merging the events of many calendars.
 
 An identifier that still cannot be resolved does not reject the calendar: `DTSTART` and `DTEND` are read as
 floating values and `Event.TimeZone` stays `null`. Only `DTSTART` and `DTEND` determine `Event.TimeZone`;
@@ -371,9 +376,13 @@ starting with a UTF-16 or UTF-32 byte order mark is decoded first.
   is set — is not written. An `RRULE` of `Event.RawProperties` is written, after the one of `Event.RecurrenceRule`.
 - RFC 5545 section 3.2.19 requires a `VTIMEZONE` for every `TZID` parameter, so one is also written for the `TZID`
   of any other written property, such as `EXDATE;TZID=Europe/Paris:20240104T100000` in `Event.RawProperties`.
-  A `TZID` naming a `VTIMEZONE` of the calendar the model was parsed from keeps that component as written; any
-  other one is resolved as the parser resolves it, and a component is written for it, named after the `TZID`, when
-  it resolves.
+  An `Event.TimeZone` read from a `VTIMEZONE` keeps the `STANDARD` and `DAYLIGHT` sub-components it was read from,
+  but not the other content of the component, such as an `X-` property. A `TZID` naming a `VTIMEZONE` of the calendar
+  the model was parsed from keeps that component as written; any other `TZID` is resolved as the parser resolves it,
+  and a component is written for it, named after the `TZID`, when it resolves.
+- A `TimeZoneInfo` only approximates a `VTIMEZONE` whose offset changes more than twice in a year. A `Utc` or `Local`
+  `Event.Start` or `Event.End` is converted with this approximation, so it can be written with the wrong wall-clock
+  time: use wall-clock (`Unspecified`) values in such a time zone.
 
 ### Writing
 

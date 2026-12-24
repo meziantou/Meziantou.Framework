@@ -46,7 +46,7 @@ Barcodes work the same way:
 ```csharp
 var barcode = Barcode.CreateEan13("5901234123457");
 using var image = barcode.ToImage(new BarcodeRenderOptions { ModuleWidth = 3, ModuleHeight = 100 });
-Assert.Equal((345, 100), (image.Width, image.Height));
+Assert.Equal((351, 100), (image.Width, image.Height));
 ```
 <!-- endref -->
 

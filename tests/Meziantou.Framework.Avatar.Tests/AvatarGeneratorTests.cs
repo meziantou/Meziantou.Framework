@@ -70,12 +70,14 @@ public class AvatarGeneratorTests
         var apostrophe = AvatarGenerator.CreateSvg("O'Brien");
         var singleWord = AvatarGenerator.CreateSvg("John");            // first two graphemes
         var japanese = AvatarGenerator.CreateSvg("山田太郎");
+        var company = AvatarGenerator.CreateSvg("John Doe (Acme)");   // punctuation is skipped
 
         Assert.Contains(">JD</text>", threeWords);
         Assert.Contains(">JP</text>", compound);
         Assert.Contains(">OB</text>", apostrophe);
         Assert.Contains(">Jo</text>", singleWord);
         Assert.Contains(">山田</text>", japanese);
+        Assert.Contains(">JA</text>", company);
         #endregion
 
         AssertDocumentationImage("InitialsJohnMichaelDoe", threeWords);
@@ -83,6 +85,7 @@ public class AvatarGeneratorTests
         AssertDocumentationImage("InitialsOBrien", apostrophe);
         AssertDocumentationImage("InitialsJohn", singleWord);
         AssertDocumentationImage("InitialsYamadaTaro", japanese);
+        AssertDocumentationImage("InitialsJohnDoeAcme", company);
     }
 
     [Fact]
@@ -629,6 +632,84 @@ public class AvatarGeneratorTests
         var svg = AvatarGenerator.CreateSvg(name, new AvatarOptions());
 
         Assert.Equal(expectedBigram, GetRenderedBigram(svg));
+    }
+
+    [Theory]
+    [InlineData("John Doe (Acme)", "JA")]
+    [InlineData("\"Bob\" Smith", "BS")]
+    [InlineData("«Bob» “Smith”", "BS")]
+    [InlineData("@john", "jo")]
+    [InlineData("#42", "42")]
+    [InlineData("(J)", "J")]
+    [InlineData("R&D", "RD")]
+    [InlineData("「山田」", "山田")]
+    [InlineData("John Doe (?)", "JD")]
+    [InlineData("! Doe", "Do")]
+    [InlineData("(\u200BAcme) Doe", "AD")]
+    [InlineData("($) Doe", "$D")]
+    [InlineData("(😀) Doe", "😀D")]
+    public void CreateSvg_SkipsPunctuationWhenPickingTheBigram(string name, string expectedBigram)
+    {
+        var svg = AvatarGenerator.CreateSvg(name, new AvatarOptions());
+
+        Assert.Equal(expectedBigram, GetRenderedBigram(svg));
+    }
+
+    [Theory]
+    [InlineData("#\uFE0F\u20E3 Doe", "#\uFE0F\u20E3D")]
+    [InlineData("John \u203C\uFE0F", "J\u203C\uFE0F")]
+    [InlineData("John #\u20E3", "Jo")]
+    public void CreateSvg_KeepsTheEmojiMadeFromPunctuation(string name, string expectedBigram)
+    {
+        var svg = AvatarGenerator.CreateSvg(name, new AvatarOptions());
+
+        Assert.Equal(expectedBigram, GetRenderedBigram(svg));
+    }
+
+    [Theory]
+    [InlineData("!", "!")]
+    [InlineData("(?)", "(?")]
+    [InlineData("?? !!", "?!")]
+    [InlineData("\u200B@", "@")]
+    public void CreateSvg_UsesPunctuationWhenTheNameHasNothingElse(string name, string expectedBigram)
+    {
+        var svg = AvatarGenerator.CreateSvg(name, new AvatarOptions());
+
+        Assert.Equal(expectedBigram, GetRenderedBigram(svg));
+    }
+
+    [Theory]
+    [InlineData("WM", "64")]
+    [InlineData("ÉÑ", "64")]
+    [InlineData("山", "64")]
+    [InlineData("A山", "64")]
+    [InlineData("山田", "51.2")]
+    [InlineData("ＡＢ", "51.2")]
+    [InlineData("한국", "51.2")]
+    [InlineData("\u1112\u1161\u11AB\u1100\u116E\u11A8", "51.2")] // the same syllables, decomposed
+    [InlineData("\u2764\u2764", "51.2")]
+    [InlineData("😀", "64")]
+    [InlineData("A😀", "51.2")]
+    [InlineData("山😀", "42.67")]
+    [InlineData("😀😀", "36.57")]
+    [InlineData("👨‍👩‍👧👩‍🚀", "36.57")]
+    [InlineData("🇫🇷👩🏽‍💻", "36.57")]
+    [InlineData("1\uFE0F\u20E3\u2764\uFE0F", "36.57")]
+    public void CreateSvg_ReducesTheFontOfTheBigramsWiderThanTheShape(string bigram, string expectedFontSize)
+    {
+        foreach (var shape in Enum.GetValues<AvatarShape>())
+        {
+            var svg = AvatarGenerator.CreateSvg("John Doe", new AvatarOptions { Bigram = bigram, Size = 128, Shape = shape });
+
+            Assert.Contains($" font-size=\"{expectedFontSize}\">", svg);
+        }
+    }
+
+    [Fact]
+    public void CreateSvg_ReducesTheFontOfTheBigramExtractedFromTheName()
+    {
+        Assert.Contains(" font-size=\"51.2\">山田</text>", AvatarGenerator.CreateSvg("山田太郎", new AvatarOptions { Size = 128 }));
+        Assert.Contains(" font-size=\"36.57\">👨‍👩‍👧👩‍🚀</text>", AvatarGenerator.CreateSvg("👨‍👩‍👧 👩‍🚀", new AvatarOptions { Size = 128 }));
     }
 
     [Fact]

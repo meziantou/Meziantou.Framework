@@ -9,6 +9,7 @@ namespace Meziantou.Framework.Graphviz.Fuzz;
 /// <summary>
 /// Reading a DOT text only throws a <see cref="GraphvizParseException"/>, agrees with TryParse, and reports its errors and
 /// warnings inside the text. A graph that reads writes back as a DOT text that reads to a graph written the same way.
+/// Any text is written as the identifier, the label or the class of an element, and reads back as the same text.
 /// Drawing a graph gives finite coordinates and a well-formed, deterministic SVG.
 /// </summary>
 public static partial class GraphvizFuzzTargets
@@ -24,12 +25,13 @@ public static partial class GraphvizFuzzTargets
         "filled", "rounded", "dashed", "dotted", "bold", "invis", "solid", "setlinewidth(2)", "normal", "dot", "tee", "diamond", "odot", "vee",
         "red", "green", "gray50", "#ff0000", "#ff000080", "0.5 1 1", "red:blue", "/x11/navyblue", "transparent",
         "<f0>", "|", "\\{", "\\|", "{a|b}", "<b>", "</b>", "<br/>", "<table>", "<tr>", "<td>", "</td>", "</tr>", "</table>", "&amp;", "&#65;", "<!-- -->",
+        "#", "\"\"", ", ", "&lt;", "&#x41;", "&#92;", "&amp;lt;", "&#0;", " + ", "<\\>",
     ];
 
-    private static readonly GraphvizParseOptions Options = new() { MaxEdges = 400, MaxNodes = 200, MaxTextSize = 20_000, MaxDepth = 16, MaxInheritedAttributes = 20_000 };
+    private static readonly GraphvizParseOptions Options = new() { MaxEdges = 400, MaxNodes = 200, MaxTextSize = 20_000, MaxDepth = 16, MaxInheritedAttributes = 20_000, MaxSubgraphs = 200, MaxAttributeTextSize = 100_000 };
 
     // The written text of an expanded graph can be longer than the text it was read from
-    private static readonly GraphvizParseOptions WrittenOptions = new() { MaxEdges = 400, MaxNodes = 200, MaxTextSize = int.MaxValue, MaxDepth = 16, MaxInheritedAttributes = int.MaxValue };
+    private static readonly GraphvizParseOptions WrittenOptions = new() { MaxEdges = 400, MaxNodes = 200, MaxTextSize = int.MaxValue, MaxDepth = 16, MaxInheritedAttributes = int.MaxValue, MaxSubgraphs = int.MaxValue, MaxAttributeTextSize = int.MaxValue };
 
     /// <summary><see cref="GraphvizDocument.Parse(string, GraphvizParseOptions?)"/> agrees with TryParse, and its errors and warnings are inside the text.</summary>
     [FuzzTarget("graphviz-parse", MaxLength = 32 * 1024)]
@@ -64,6 +66,28 @@ public static partial class GraphvizFuzzTargets
         }
 
         CheckLinks(document.Diagram.Nodes, document.Diagram.Subgraphs);
+        CheckLimits(document.Diagram, text.Length);
+    }
+
+    /// <summary>The size of the diagram is bounded by the options, whatever the text.</summary>
+    private static void CheckLimits(FlowchartDiagram diagram, int textLength)
+    {
+        var subgraphs = diagram.EnumerateSubgraphs().ToList();
+        FuzzAssert.True(subgraphs.Count <= Options.MaxSubgraphs, $"The diagram has {subgraphs.Count} subgraphs");
+
+        long size = diagram.Title?.Length ?? 0;
+        foreach (var element in diagram.Nodes.Concat(subgraphs.SelectMany(subgraph => subgraph.Nodes)).Concat<FlowchartElement>(subgraphs))
+        {
+            size += (element.Label?.Text.Length ?? 0) + (element.Link?.Length ?? 0) + (element.Tooltip?.Length ?? 0) + element.CssClasses.Sum(name => name.Length);
+        }
+
+        foreach (var edge in diagram.Edges)
+        {
+            size += (edge.Label?.Text.Length ?? 0) + edge.CssClasses.Sum(name => name.Length);
+        }
+
+        // The names drawn as labels are not counted: they are in the text
+        FuzzAssert.True(size <= Options.MaxAttributeTextSize + textLength, $"The labels of the diagram have {size} characters");
     }
 
     /// <summary>The links of the nodes and the clusters cannot run a script: they are relative, or use http, https or mailto.</summary>
@@ -122,6 +146,65 @@ public static partial class GraphvizFuzzTargets
 
         var again = GraphvizWriter.Write(reparsed.Diagram);
         FuzzAssert.Equal(written, again, $"Writing the graph of {FuzzAssert.Format(text)} twice gives different texts");
+    }
+
+    /// <summary>Any text can be the identifier, the label, the tooltip, the title or the class of an element: the written graph reads back with the same text.</summary>
+    [FuzzTarget("graphviz-write-text")]
+    [FuzzSeedSource(nameof(GetTextSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void WriteTextTarget(string text)
+    {
+        if (text.Length is 0)
+            return;
+
+        var diagram = new FlowchartDiagram { Title = text };
+        var classes = text.Split([' ', '\t', '\n', '\r']).Where(name => !string.IsNullOrWhiteSpace(name)).Distinct(StringComparer.Ordinal).ToList();
+        var node = diagram.AddNode(text);
+        node.Tooltip = text;
+        foreach (var name in classes)
+        {
+            node.CssClasses.Add(name);
+        }
+
+        diagram.Edges.Add(new FlowchartEdge(node, node) { Label = text });
+
+        var written = GraphvizWriter.Write(diagram);
+        var read = Read(written);
+        FuzzAssert.Equal(1, read.Nodes.Count, $"The number of nodes of {written}");
+        FuzzAssert.Equal(text, read.Nodes[0].Id, "The identifier of the node");
+        FuzzAssert.Equal(text, read.Nodes[0].Label?.Text ?? read.Nodes[0].Id, "The text of the node");
+        FuzzAssert.Equal(text, read.Nodes[0].Tooltip, "The tooltip of the node");
+        FuzzAssert.True(classes.SequenceEqual(read.Nodes[0].CssClasses, StringComparer.Ordinal), $"The classes of the node of {written}");
+        FuzzAssert.Equal(text, read.Edges[0].Label?.Text, "The label of the edge");
+        FuzzAssert.Equal(text, read.Title, "The title");
+
+        var cluster = new FlowchartDiagram();
+        cluster.AddSubgraph(text);
+        var subgraph = Read(GraphvizWriter.Write(cluster)).Subgraphs[0];
+        FuzzAssert.Equal(text, subgraph.Id, "The identifier of the subgraph");
+        FuzzAssert.Equal(text, subgraph.Label?.Text, "The title of the subgraph");
+
+        static FlowchartDiagram Read(string written)
+        {
+            if (!GraphvizDocument.TryParse(written, WrittenOptions, out var document, out var error))
+            {
+                FuzzAssert.Fail($"The written text does not read back: {error}\n{written}");
+            }
+
+            return document.Diagram;
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetTextSeeds()
+    {
+        yield return FuzzSeed.FromText("words", "first second");
+        yield return FuzzSeed.FromText("lines", "a\nb\r\nc\n");
+        yield return FuzzSeed.FromText("quotes-and-backslashes", "say \"hi\" \\n \\\\ \\");
+        yield return FuzzSeed.FromText("unbalanced-brackets", "a>\\ <\\\" b");
+        yield return FuzzSeed.FromText("entities", "&lt;b&gt; & &amp;lt; &#946; &#0;");
+        yield return FuzzSeed.FromText("keyword", "node");
+        yield return FuzzSeed.FromText("number", "-1.5");
+        yield return FuzzSeed.FromText("name-escapes", "\\N \\G \\E");
     }
 
     /// <summary>Drawing a graph gives finite coordinates, and a well-formed SVG that is the same each time.</summary>

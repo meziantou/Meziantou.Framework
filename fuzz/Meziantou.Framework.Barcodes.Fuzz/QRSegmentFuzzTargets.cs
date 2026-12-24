@@ -249,7 +249,7 @@ public static class QRSegmentFuzzTargets
             }
             catch (ArgumentException)
             {
-                // No segment of data, an ECI designator in a Micro QR or rMQR code, or an error correction level the type does not have
+                // No segment of data, an ECI designator in a Micro QR code, or an error correction level the type does not have
                 return null;
             }
             catch (InvalidOperationException)

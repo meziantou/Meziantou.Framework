@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Meziantou.Framework.Graphviz.Internals;
 
 /// <summary>The text being parsed, with its positions, its warnings and its limits.</summary>
@@ -7,6 +9,7 @@ internal sealed class DotContext
 
     private readonly List<int> _lineStarts = [0];
     private readonly HashSet<string> _warningKeys = new(StringComparer.Ordinal);
+    private long _attributeTextSize;
 
     public DotContext(string text, GraphvizParseOptions options)
     {
@@ -51,6 +54,14 @@ internal sealed class DotContext
     {
         var (line, column) = GetPosition(offset);
         return new GraphvizParseException(new GraphvizParseError(message, line, column));
+    }
+
+    /// <summary>Counts characters of the attributes of an element, before they are read: the default attributes and the escapes can make the names and the values of the elements much larger than the DOT text.</summary>
+    public void CountAttributeText(long length, int offset)
+    {
+        _attributeTextSize += length;
+        if (_attributeTextSize > Options.MaxAttributeTextSize)
+            throw Error(offset, string.Create(CultureInfo.InvariantCulture, $"The attributes of the nodes, the edges and the subgraphs are too long: the limit is {Options.MaxAttributeTextSize} characters in total."));
     }
 
     public void Warn(int offset, string message)

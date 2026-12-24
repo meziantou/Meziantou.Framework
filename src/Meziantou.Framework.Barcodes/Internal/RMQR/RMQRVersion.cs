@@ -164,6 +164,7 @@ internal static class RMQRVersion
             EncodingMode.Alphanumeric => 0b010,
             EncodingMode.Byte => 0b011,
             EncodingMode.Kanji => 0b100,
+            EncodingMode.Eci => 0b111,
             _ => throw new ArgumentOutOfRangeException(nameof(mode)),
         };
     }

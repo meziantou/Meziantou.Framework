@@ -51,9 +51,10 @@ public class CodeObjectCollection<T> : CodeObject, IList<T>, IReadOnlyList<T> wh
         where TCodeObject : T
     {
         ArgumentNullException.ThrowIfNull(item);
+        ThrowIfHasParent(item);
 
         _list.Add(item);
-        item.Parent = Parent;
+        Attach(item);
         return item;
     }
 
@@ -61,7 +62,7 @@ public class CodeObjectCollection<T> : CodeObject, IList<T>, IReadOnlyList<T> wh
     {
         foreach (var item in _list)
         {
-            item.Parent = null;
+            Detach(item);
         }
 
         _list.Clear();
@@ -82,7 +83,7 @@ public class CodeObjectCollection<T> : CodeObject, IList<T>, IReadOnlyList<T> wh
         var remove = _list.Remove(item);
         if (remove)
         {
-            item.Parent = null;
+            Detach(item);
         }
 
         return remove;
@@ -101,18 +102,18 @@ public class CodeObjectCollection<T> : CodeObject, IList<T>, IReadOnlyList<T> wh
 
     public void Insert(int index, T item)
     {
+        ArgumentNullException.ThrowIfNull(item);
+        ThrowIfHasParent(item);
+
         _list.Insert(index, item);
-        item.Parent = Parent;
+        Attach(item);
     }
 
     public void RemoveAt(int index)
     {
         var item = this[index];
-        if (item is null)
-            return;
-
         _list.RemoveAt(index);
-        item.Parent = null;
+        Detach(item);
     }
 
     /// <summary>Gets or sets the item at the specified index.</summary>
@@ -125,17 +126,44 @@ public class CodeObjectCollection<T> : CodeObject, IList<T>, IReadOnlyList<T> wh
             ArgumentNullException.ThrowIfNull(value);
 
             var item = this[index];
-            _list[index] = value;
-            item?.Parent = null;
+            if (ReferenceEquals(item, value))
+                return;
 
-            value.Parent = Parent;
+            ThrowIfHasParent(value);
+            _list[index] = value;
+            Detach(item);
+            Attach(value);
         }
     }
 
-    /// <summary>Sorts the elements in the collection using the specified comparer.</summary>
+    /// <summary>Sorts the elements in the collection using the specified comparer. The sort is stable: equal elements keep their order.</summary>
     /// <param name="comparer">The comparer to use for sorting.</param>
     public void Sort(IComparer<T> comparer)
     {
-        _list.Sort(comparer);
+        // List<T>.Sort is not stable
+        var items = _list.OrderBy(item => item, comparer).ToArray();
+        _list.Clear();
+        _list.AddRange(items);
+    }
+
+    // The parent of the items is the parent of the collection, so it changes when the collection is attached or detached
+    private protected override void OnParentChanged()
+    {
+        foreach (var item in _list)
+        {
+            item.Parent = Parent;
+        }
+    }
+
+    private void Attach(T item)
+    {
+        item.ContainingCollection = this;
+        item.Parent = Parent;
+    }
+
+    private static void Detach(T item)
+    {
+        item.ContainingCollection = null;
+        item.Parent = null;
     }
 }

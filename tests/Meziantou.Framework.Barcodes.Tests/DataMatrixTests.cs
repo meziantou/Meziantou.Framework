@@ -497,6 +497,78 @@ public class DataMatrixTests
         Assert.Equal("hello world, lowercase", Barcode2DDecoder.Decode(modules, Barcode2DType.DataMatrix).Text);
     }
 
+    // Older encoders write the error correction codewords of the 144x144 size, whose blocks do not have the same length, from
+    // the first of the shorter blocks: ISO/IEC 16022 writes them from the first block
+    [Theory]
+    [InlineData("HELLO", 0)]
+    [InlineData("HELLO", 40)]
+    [InlineData("The de facto placement of the error correction codewords", 200)]
+    public void Decode_144x144WithTheDeFactoErrorCorrection(string text, int errorCount)
+    {
+        var size = DataMatrixSymbolSize.All.Single(size => size.Rows is 144);
+        var data = DataMatrixHighLevelEncoder.Encode([.. text.Select(c => (int)c)], gs1: false, eci: null, size.DataCodewords)!;
+        var codewords = DataMatrixEncoder.AddErrorCorrection(size, data);
+        var deFacto = codewords.ToArray();
+        for (var i = 0; i < size.ErrorCorrectionCodewords; i++)
+        {
+            deFacto[size.DataCodewords + i] = codewords[size.DataCodewords + (i / size.Blocks * size.Blocks) + ((i + 8) % size.Blocks)];
+        }
+
+        foreach (var symbol in (int[][])[codewords, deFacto])
+        {
+            for (var i = 0; i < errorCount; i++)
+            {
+                symbol[i * 7] ^= 0x55;
+            }
+
+            var result = Barcode2DDecoder.Decode(DataMatrixEncoder.BuildMatrix(size, symbol), Barcode2DType.DataMatrix);
+            Assert.Equal((text, errorCount), (result.Text, result.CorrectedErrorCount));
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void CreateBarcode2D_DataThatNoSizeHolds_IsRejectedBeforeItIsEncoded()
+    {
+        var bytes = new byte[1 << 20];
+        new Random(1).NextBytes(bytes);
+        foreach (var data in (byte[][])[bytes, [.. Enumerable.Repeat((byte)'7', 1 << 20)], [.. Enumerable.Repeat((byte)'a', 1 << 20)]])
+        {
+            AssertRejected(() => Barcode2D.CreateDataMatrix(data));
+            AssertRejected(() => Barcode2D.CreateAztec(data));
+            AssertRejected(() => Barcode2D.CreateDataMatrix(data, new DataMatrixOptions { Shape = DataMatrixShape.Rectangle }));
+        }
+
+        static void AssertRejected(Func<object> create)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            Assert.Throws<InvalidOperationException>(create);
+            Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 4 << 20);
+        }
+    }
+
+    [Theory]
+    [InlineData(new[] { 27 }, 26)]
+    [InlineData(new[] { 128, 1 }, 127)]
+    [InlineData(new[] { 192, 1, 1 }, 16383)]
+    [InlineData(new[] { 207, 63, 129 }, 999_999)]
+    [InlineData(new[] { 207, 63, 130 }, null)] // 1,000,000: the assignment numbers have 6 digits
+    [InlineData(new[] { 254, 254, 254 }, null)]
+    public void Decode_EciAssignmentNumber(int[] designator, int? expected)
+    {
+        var size = DataMatrixSymbolSize.All.First(size => size.DataCodewords is 8);
+        List<int> codewords = [241, .. designator, 'A' + 1];
+        while (codewords.Count < size.DataCodewords)
+        {
+            codewords.Add(129);
+        }
+
+        var modules = DataMatrixEncoder.BuildMatrix(size, DataMatrixEncoder.AddErrorCorrection(size, codewords));
+
+        Assert.Equal(expected is not null, Barcode2DDecoder.TryDecode(modules, Barcode2DType.DataMatrix, out var result));
+        Assert.Equal(expected, result?.EciAssignmentNumber);
+    }
+
     [Fact]
     public void Decode_InvalidArguments()
     {

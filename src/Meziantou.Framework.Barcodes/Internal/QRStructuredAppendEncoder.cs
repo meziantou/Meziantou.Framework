@@ -24,6 +24,11 @@ internal static class QRStructuredAppendEncoder
         var eci = eciAssignmentNumber is { } number ? QRCodeSegment.CreateEci(number) : null;
         var headerBitCount = DataEncoder.StructuredAppendBitCount + (eciAssignmentNumber is { } value ? DataEncoder.GetEciBitCount(value) : 0);
 
+        // Data that no sequence can hold is rejected before it is split
+        var minimumBitCount = -1;
+        if (QRSegmentOptimizer.IsLongerThan(data, GetMaximumDataBitCount(maxVersion, ecLevel, headerBitCount), ref minimumBitCount))
+            throw CreateDataTooLongException(minVersion, maxVersion);
+
         QRCodeSegment[]? Build(int start, int end, int version)
         {
             var part = data[start..end];
@@ -38,7 +43,7 @@ internal static class QRStructuredAppendEncoder
         // A symbol never ends between the two halves of a surrogate pair: each symbol holds a valid text
         bool IsBoundary(int index) => index == data.Length || !char.IsLowSurrogate(data[index]) || !char.IsHighSurrogate(data[index - 1]);
 
-        return Plan(data.Length, Build, IsBoundary, minVersion, maxVersion);
+        return Plan(data.Length, Build, IsBoundary, ecLevel, minVersion, maxVersion);
     }
 
     /// <summary>Splits segments across the symbols of a sequence.</summary>
@@ -48,11 +53,17 @@ internal static class QRStructuredAppendEncoder
         // the unit that follows it
         var offsets = new int[segments.Count];
         var unitCount = 0;
+        var minimumBitCount = 0L;
         for (var i = 0; i < segments.Count; i++)
         {
             offsets[i] = unitCount;
             unitCount += segments[i].UnitCount;
+            minimumBitCount += segments[i].GetMinimumDataBitCount();
         }
+
+        // Data that no sequence can hold is rejected before it is split
+        if (minimumBitCount > GetMaximumDataBitCount(maxVersion, ecLevel, DataEncoder.StructuredAppendBitCount))
+            throw CreateDataTooLongException(minVersion, maxVersion);
 
         QRCodeSegment[]? Build(int start, int end, int version)
         {
@@ -101,7 +112,13 @@ internal static class QRStructuredAppendEncoder
             return [.. parts];
         }
 
-        return Plan(unitCount, Build, static _ => true, minVersion, maxVersion);
+        return Plan(unitCount, Build, static _ => true, ecLevel, minVersion, maxVersion);
+    }
+
+    // The bits of data that the largest sequence holds: the capacity grows with the version
+    private static int GetMaximumDataBitCount(int maxVersion, ErrorCorrectionLevel ecLevel, int headerBitCount)
+    {
+        return MaxSymbolCount * ((QRCodeVersion.GetDataCodewords(maxVersion, ecLevel) * 8) - headerBitCount);
     }
 
     public static QRCode[] Encode(QRStructuredAppendPlan plan, ErrorCorrectionLevel ecLevel)
@@ -119,7 +136,7 @@ internal static class QRStructuredAppendEncoder
         return result;
     }
 
-    private static QRStructuredAppendPlan Plan(int unitCount, Func<int, int, int, QRCodeSegment[]?> build, Func<int, bool> isBoundary, int minVersion, int maxVersion)
+    private static QRStructuredAppendPlan Plan(int unitCount, Func<int, int, int, QRCodeSegment[]?> build, Func<int, bool> isBoundary, ErrorCorrectionLevel ecLevel, int minVersion, int maxVersion)
     {
         // The character count indicators grow at versions 10 and 27, so a larger version can need more symbols than a smaller
         // one of another range (a version 9 symbol holds more short byte segments than a version 10 one). Within a range, the
@@ -135,7 +152,7 @@ internal static class QRStructuredAppendEncoder
             if (low > high)
                 continue;
 
-            var rangeParts = Split(unitCount, build, isBoundary, high);
+            var rangeParts = Split(unitCount, build, isBoundary, ecLevel, high);
             if (rangeParts is null || (parts is not null && rangeParts.Count >= parts.Count))
                 continue;
 
@@ -144,7 +161,7 @@ internal static class QRStructuredAppendEncoder
             while (low <= high)
             {
                 var middle = low + ((high - low) / 2);
-                var candidate = Split(unitCount, build, isBoundary, middle);
+                var candidate = Split(unitCount, build, isBoundary, ecLevel, middle);
                 if (candidate is not null && candidate.Count <= rangeParts.Count)
                 {
                     rangeParts = candidate;
@@ -184,8 +201,10 @@ internal static class QRStructuredAppendEncoder
     /// A symbol that holds a run of units holds any shorter run with the same start, so the end of each symbol is found by
     /// a binary search, and filling the symbols in order gives the fewest symbols.
     /// </remarks>
-    private static List<QRCodeSegment[]>? Split(int unitCount, Func<int, int, int, QRCodeSegment[]?> build, Func<int, bool> isBoundary, int version)
+    private static List<QRCodeSegment[]>? Split(int unitCount, Func<int, int, int, QRCodeSegment[]?> build, Func<int, bool> isBoundary, ErrorCorrectionLevel ecLevel, int version)
     {
+        // The shortest unit is a digit: 10 bits hold 3 digits, 7 bits 2 digits and 4 bits 1 digit
+        var maximumUnitCount = (QRCodeVersion.GetDataCodewords(version, ecLevel) * 8 / 10 * 3) + 3;
         var result = new List<QRCodeSegment[]>();
         var position = 0;
         while (position < unitCount)
@@ -194,7 +213,7 @@ internal static class QRStructuredAppendEncoder
                 return null;
 
             var low = position + 1;
-            var high = unitCount;
+            var high = Math.Min(unitCount, position + maximumUnitCount);
             QRCodeSegment[]? segments = null;
             var segmentsEnd = -1;
             while (low <= high)

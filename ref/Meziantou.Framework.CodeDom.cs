@@ -155,6 +155,7 @@ namespace Meziantou.Framework.CodeDom
         protected virtual void WriteMethodArgument(Meziantou.Framework.CodeDom.IndentedTextWriter writer, Meziantou.Framework.CodeDom.MethodArgumentDeclaration arg) { }
         protected virtual void WriteMethodArguments(Meziantou.Framework.CodeDom.IndentedTextWriter writer, Meziantou.Framework.CodeDom.MethodArgumentCollection args) { }
         protected virtual void WriteMethodDeclaration(Meziantou.Framework.CodeDom.IndentedTextWriter writer, Meziantou.Framework.CodeDom.MethodDeclaration member) { }
+        protected virtual void WriteMethodExitStatement(Meziantou.Framework.CodeDom.IndentedTextWriter writer, Meziantou.Framework.CodeDom.MethodExitStatement statement, Meziantou.Framework.CodeDom.CSharpCodeGenerator.WriteStatementOptions options) { }
         protected virtual void WriteMethodInvokeArgumentExpression(Meziantou.Framework.CodeDom.IndentedTextWriter writer, Meziantou.Framework.CodeDom.MethodInvokeArgumentExpression expression) { }
         protected virtual void WriteMethodInvokeExpression(Meziantou.Framework.CodeDom.IndentedTextWriter writer, Meziantou.Framework.CodeDom.MethodInvokeExpression expression) { }
         protected virtual void WriteModifiers(Meziantou.Framework.CodeDom.IndentedTextWriter writer, Meziantou.Framework.CodeDom.Modifiers modifiers) { }
@@ -385,7 +386,7 @@ namespace Meziantou.Framework.CodeDom
         public Meziantou.Framework.CodeDom.CodeObjectCollection<Meziantou.Framework.CodeDom.CustomAttributeArgument> Arguments { get => throw null; }
         public Meziantou.Framework.CodeDom.CommentCollection CommentsAfter { get => throw null; }
         public Meziantou.Framework.CodeDom.CommentCollection CommentsBefore { get => throw null; }
-        public Meziantou.Framework.CodeDom.CustomAttributeTarget? Target { get => throw null; }
+        public Meziantou.Framework.CodeDom.CustomAttributeTarget? Target { get => throw null; set { } }
         public Meziantou.Framework.CodeDom.TypeReference? Type { get => throw null; set { } }
         public CustomAttribute() { }
         public CustomAttribute(Meziantou.Framework.CodeDom.TypeReference? typeReference) { }
@@ -420,6 +421,8 @@ namespace Meziantou.Framework.CodeDom
         public static Meziantou.Framework.CodeDom.DefaultFormatterVisitor Instance { get => throw null; }
         public override void VisitClassDeclaration(Meziantou.Framework.CodeDom.ClassDeclaration classDeclaration) { }
         public override void VisitInterfaceDeclaration(Meziantou.Framework.CodeDom.InterfaceDeclaration interfaceDeclaration) { }
+        public override void VisitRecordDeclaration(Meziantou.Framework.CodeDom.RecordDeclaration recordDeclaration) { }
+        public override void VisitRecordStructDeclaration(Meziantou.Framework.CodeDom.RecordStructDeclaration recordDeclaration) { }
         public override void VisitStructDeclaration(Meziantou.Framework.CodeDom.StructDeclaration structDeclaration) { }
     }
 
@@ -673,6 +676,7 @@ namespace Meziantou.Framework.CodeDom
         public override void Write(string format, params object?[] arg) { }
         public override void Write(char[] buffer, int index, int count) { }
         public override void Write(string format, object? arg0, object? arg1) { }
+        public override System.Threading.Tasks.Task WriteAsync(System.ReadOnlyMemory<char> buffer, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public override void WriteLine() { }
         public override void WriteLine(bool value) { }
         public override void WriteLine(char value) { }
@@ -688,6 +692,8 @@ namespace Meziantou.Framework.CodeDom
         public override void WriteLine(string format, params object?[] arg) { }
         public override void WriteLine(char[] buffer, int index, int count) { }
         public override void WriteLine(string format, object? arg0, object? arg1) { }
+        public override System.Threading.Tasks.Task WriteLineAsync() => throw null;
+        public override System.Threading.Tasks.Task WriteLineAsync(System.Text.StringBuilder? value, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public void WriteLineNoTabs(string s) { }
     }
 

@@ -7,8 +7,6 @@ namespace Meziantou.Framework.Barcodes;
 /// </summary>
 public static class BarcodeConsoleRenderer
 {
-    private const int DefaultQuietZoneModules = 10;
-
     /// <summary>Renders the barcode to <see cref="Console.Out"/>.</summary>
     /// <param name="barcode">The barcode to render.</param>
     /// <param name="options">The rendering options, or <see langword="null"/> for the defaults.</param>
@@ -49,7 +47,7 @@ public static class BarcodeConsoleRenderer
         options ??= new ConsoleRenderOptions();
         ConsoleBlockRenderer.Validate(options);
 
-        var quietZone = options.QuietZoneModules ?? DefaultQuietZoneModules;
+        var quietZone = options.QuietZoneModules ?? BarcodeRenderOptions.GetDefaultQuietZoneModules(barcode.Type);
         var moduleHeight = barcode.IsStacked ? options.ModuleHeight : options.BarHeight * 2L;
         if (moduleHeight > int.MaxValue)
             throw ConsoleBlockRenderer.CreateTooLargeException(nameof(options));

@@ -15,10 +15,10 @@ Each event type is a class that derives from [ChromiumTracingEvent](cref:Meziant
 | [ChromiumTracingFlowBeginEvent](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingFlowBeginEvent), [ChromiumTracingFlowStepEvent](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingFlowStepEvent), [ChromiumTracingFlowEndEvent](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingFlowEndEvent) | `s`, `t`, `f` | An arrow between events |
 | [ChromiumTracingObjectCreatedEvent](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingObjectCreatedEvent), [ChromiumTracingObjectSnapshotEvent](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingObjectSnapshotEvent), [ChromiumTracingObjectDestroyedEvent](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingObjectDestroyedEvent) | `N`, `O`, `D` | The lifetime and the state of an object |
 | [ChromiumTracingMetadataEvent](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingMetadataEvent) | `M` | The names and the order of the processes and threads |
-| [ChromiumTracingMemoryDumpGlobalEvent](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingMemoryDumpGlobalEvent), [ChromiumTracingMemoryDumpProcessEvent](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingMemoryDumpProcessEvent) | `V`, `v` | A memory dump, of the system or of a process |
+| [ChromiumTracingMemoryDumpGlobalEvent](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingMemoryDumpGlobalEvent), [ChromiumTracingMemoryDumpProcessEvent](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingMemoryDumpProcessEvent) | `V`, `v` | A memory dump, of the system or of a process; the `Id` identifies the dump |
 | [ChromiumTracingMarkEvent](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingMarkEvent) | `R` | A mark |
 | [ChromiumTracingClockSyncEvent](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingClockSyncEvent) | `c` | A clock synchronization point; its name is always `clock_sync` |
-| [ChromiumTracingContextBeginEvent](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingContextBeginEvent), [ChromiumTracingContextEndEvent](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingContextEndEvent) | `(`, `)` | The start and the end of a context |
+| [ChromiumTracingContextBeginEvent](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingContextBeginEvent), [ChromiumTracingContextEndEvent](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingContextEndEvent) | `(`, `)` | The start and the end of a context; the `Id` identifies the context |
 | [ChromiumTracingLinkIdEvent](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingLinkIdEvent) | `=` | A link between two ids |
 
 The specification of the format describes each phase in detail. The examples below show the most common ones.
@@ -123,11 +123,32 @@ Assert.Equal(["b", "b", "n", "e", "e"], trace.RootElement.EnumerateArray().Selec
 
 Flow events draw arrows from one event to another, for instance from the code that queues a work item to the thread that runs it. [ChromiumTracingFlowBeginEvent](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingFlowBeginEvent) starts the flow, [ChromiumTracingFlowStepEvent](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingFlowStepEvent) adds a step, and [ChromiumTracingFlowEndEvent](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingFlowEndEvent) ends it. The begin and step events are attached to the duration that encloses them on their thread. The [BindingPoint](cref:Meziantou.Framework.ChromiumTracing.BindingPoint) of the end event chooses the duration the arrow points to: [NextSlice](cref:Meziantou.Framework.ChromiumTracing.BindingPoint.NextSlice), the default, is the next duration that starts on its thread, and [EnclosingSlice](cref:Meziantou.Framework.ChromiumTracing.BindingPoint.EnclosingSlice) the one that encloses it.
 
-The flow event types do not have the `id` field that the format uses to tell the flows apart, so they cannot describe several flows that overlap.
+<!-- ref:../../tests/Meziantou.Framework.ChromiumTracing.Tests/WriterTests.cs;region=ChromiumTracing_FlowBetweenThreads;format=md-fenced-code-block;dedent=true -->
+```csharp
+using var stream = new MemoryStream();
+await using (var writer = new ChromiumTracingWriter(stream))
+{
+    var start = DateTimeOffset.UtcNow;
+
+    // Thread 1 queues a work item that thread 2 runs
+    await writer.WriteEventAsync(new ChromiumTracingCompleteEvent { Name = "Queue", Timestamp = start, Duration = TimeSpan.FromMilliseconds(10), ProcessId = 1, ThreadId = 1 });
+    await writer.WriteEventAsync(new ChromiumTracingCompleteEvent { Name = "Run", Timestamp = start.AddMilliseconds(20), Duration = TimeSpan.FromMilliseconds(30), ProcessId = 1, ThreadId = 2 });
+
+    // An arrow from "Queue" to "Run": both events are within the duration they are attached to
+    await writer.WriteEventAsync(new ChromiumTracingFlowBeginEvent { Id = 1, Name = "Work item", Category = "queue", Timestamp = start.AddMilliseconds(5), ProcessId = 1, ThreadId = 1 });
+    await writer.WriteEventAsync(new ChromiumTracingFlowEndEvent { Id = 1, Name = "Work item", Category = "queue", Timestamp = start.AddMilliseconds(20), BindingPoint = BindingPoint.EnclosingSlice, ProcessId = 1, ThreadId = 2 });
+}
+
+using var trace = JsonDocument.Parse(stream.ToArray());
+Assert.Equal(["X", "X", "s", "f"], trace.RootElement.EnumerateArray().Select(item => item.GetProperty("ph").GetString()).ToArray());
+```
+<!-- endref -->
+
+The [Id](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingFlowEvent.Id) tells apart the flows that overlap: it is required, and the events of a flow have the same id, name and category. Set the category, as the trace viewer of Chromium expects one on the end event. A viewer draws no arrow when the begin event or the step is not within a duration of its thread.
 
 ## Objects
 
-Object events show the lifetime of an object, identified by its [Id](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingObjectEvent.Id), and snapshots of its state in their arguments:
+Object events show the lifetime of an object, identified by its [Id](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingObjectEvent.Id), and snapshots of its state:
 
 <!-- ref:../../tests/Meziantou.Framework.ChromiumTracing.Tests/WriterTests.cs;region=ChromiumTracing_ObjectLifecycle;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -143,7 +164,7 @@ await using (var writer = new ChromiumTracingWriter(stream))
         Id = "connection-1",
         Timestamp = start.AddMilliseconds(10),
         ProcessId = 1,
-        Arguments = new Dictionary<string, object?>(StringComparer.Ordinal) { ["state"] = "open" },
+        Snapshot = new Dictionary<string, object?>(StringComparer.Ordinal) { ["state"] = "open" },
     });
     await writer.WriteEventAsync(new ChromiumTracingObjectDestroyedEvent { Name = "Connection", Id = "connection-1", Timestamp = start.AddMilliseconds(30), ProcessId = 1 });
 }
@@ -152,6 +173,8 @@ using var trace = JsonDocument.Parse(stream.ToArray());
 Assert.Equal(["N", "O", "D"], trace.RootElement.EnumerateArray().Select(item => item.GetProperty("ph").GetString()).ToArray());
 ```
 <!-- endref -->
+
+The [Snapshot](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingObjectSnapshotEvent.Snapshot) is the state of the object: a dictionary, or a [type of your own](04-EventProperties.md#arguments-of-your-own-types). It is written as the argument `snapshot`. The trace viewer of Chromium only reads this argument, so it ignores a snapshot event that has other arguments only.
 
 ## Names of the processes and threads
 

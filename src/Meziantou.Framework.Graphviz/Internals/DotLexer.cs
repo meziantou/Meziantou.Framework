@@ -129,9 +129,9 @@ internal sealed class DotLexer
 
                 _position = end + 2;
             }
-            else if (c is '#' && IsAtLineStart(_position))
+            else if (c is '#')
             {
-                // A line of the output of the C preprocessor
+                // A line of the output of the C preprocessor, or a comment: Graphviz ignores the end of the line wherever it starts
                 SkipLine();
             }
             else
@@ -140,8 +140,6 @@ internal sealed class DotLexer
             }
         }
     }
-
-    private bool IsAtLineStart(int position) => position is 0 || _text[position - 1] is '\n' or '\r' || (position is 1 && _text[0] is ByteOrderMark);
 
     private void SkipLine()
     {

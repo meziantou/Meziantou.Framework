@@ -69,4 +69,4 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-[NullableContext.Enable](cref:Meziantou.Framework.CodeDom.NullableContext.Enable) writes `#nullable enable` and [Disable](cref:Meziantou.Framework.CodeDom.NullableContext.Disable) writes `#nullable disable`. [Default](cref:Meziantou.Framework.CodeDom.NullableContext.Default) writes nothing. On a type, a member or a statement, the opposite directive follows the object, so the setting applies to that object only.
+[NullableContext.Enable](cref:Meziantou.Framework.CodeDom.NullableContext.Enable) writes `#nullable enable` and [Disable](cref:Meziantou.Framework.CodeDom.NullableContext.Disable) writes `#nullable disable`. [Default](cref:Meziantou.Framework.CodeDom.NullableContext.Default) writes nothing. The setting applies to the object only. After the object, the generator writes the directive of the closest enclosing object that has a setting, or `#nullable restore`, which goes back to the context of the project, when there is none. An object with the same setting as the enclosing one writes nothing.

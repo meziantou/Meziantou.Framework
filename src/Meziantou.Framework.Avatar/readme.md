@@ -66,6 +66,10 @@ The name is split on whitespace and on the connectors used inside compound names
 
 The unit is a grapheme cluster, not a `char`, so an emoji or a decomposed accent counts as one. Characters that render nothing (zero-width, bidi controls, standalone combining marks) are skipped, and a name with nothing visible renders `?`.
 
+Punctuation is skipped too, unless the name has nothing else: `"John Doe (Acme)"` gives `JA`, `"@john"` gives `jo` and `"!"` gives `!`. Symbols (`$`, `+`) and emoji are kept.
+
+Two wide characters (Chinese, Japanese, Korean, emoji) are drawn with a smaller font so that they fit in the shape.
+
 Set `AvatarOptions.Bigram` to bypass this entirely. It does not affect the color, which always derives from the name.
 
 ## Accessibility

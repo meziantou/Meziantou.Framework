@@ -5,6 +5,7 @@ public class TypeParameter : CodeObject
 {
     public TypeParameter()
     {
+        Constraints = new TypeParameterConstraintCollection { Parent = this };
     }
 
     public TypeParameter(string? name)
@@ -14,5 +15,5 @@ public class TypeParameter : CodeObject
     }
 
     public string? Name { get; set; }
-    public TypeParameterConstraintCollection Constraints { get; } = [];
+    public TypeParameterConstraintCollection Constraints { get; }
 }

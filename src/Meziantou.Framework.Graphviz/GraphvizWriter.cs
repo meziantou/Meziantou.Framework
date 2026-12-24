@@ -25,7 +25,7 @@ public static class GraphvizWriter
     /// <summary>Writes a flowchart in the DOT language.</summary>
     /// <param name="diagram">The flowchart.</param>
     /// <returns>The DOT text, with line feeds.</returns>
-    /// <exception cref="ArgumentException">An identifier cannot be written in DOT: it ends with an odd number of backslashes and has unbalanced angle brackets.</exception>
+    /// <exception cref="ArgumentException">The subgraphs are nested too deeply: the limit is 256 levels.</exception>
     public static string Write(FlowchartDiagram diagram)
     {
         ArgumentNullException.ThrowIfNull(diagram);
@@ -37,7 +37,7 @@ public static class GraphvizWriter
     /// <summary>Writes a flowchart in the DOT language.</summary>
     /// <param name="diagram">The flowchart.</param>
     /// <param name="writer">The writer the text is written to, with line feeds.</param>
-    /// <exception cref="ArgumentException">An identifier cannot be written in DOT: it ends with an odd number of backslashes and has unbalanced angle brackets.</exception>
+    /// <exception cref="ArgumentException">The subgraphs are nested too deeply: the limit is 256 levels.</exception>
     public static void Write(FlowchartDiagram diagram, TextWriter writer)
     {
         ArgumentNullException.ThrowIfNull(diagram);

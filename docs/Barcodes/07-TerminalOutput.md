@@ -64,6 +64,6 @@ var dataMatrixText = dataMatrix.ToConsoleString();
 <!-- endref -->
 
 - A two-dimensional symbol is drawn as a QR code: two rows of modules per line, with a quiet zone of 2 modules.
-- The bars of a linear barcode are columns of `█`, [BarHeight](cref:Meziantou.Framework.Barcodes.ConsoleRenderOptions.BarHeight) lines high (4 by default). Its quiet zone is on the left and on the right only, 10 modules by default as scanners expect. The rows of a stacked GS1 DataBar symbol are drawn as the rows of a two-dimensional symbol.
+- The bars of a linear barcode are columns of `█`, [BarHeight](cref:Meziantou.Framework.Barcodes.ConsoleRenderOptions.BarHeight) lines high (4 by default). Its quiet zone is on the left and on the right only, as wide by default as scanners expect: 11 modules for EAN-13, 10 for the others. The rows of a stacked GS1 DataBar symbol are drawn as the rows of a two-dimensional symbol.
 - [ShowText](cref:Meziantou.Framework.Barcodes.ConsoleRenderOptions.ShowText) writes the human-readable text ([Barcode.Text](cref:Meziantou.Framework.Barcodes.Barcode.Text)) centered under the bars, on its own line, in the font of the terminal.
 - A module of one character is narrow for a phone camera: set `ModuleWidth` to 2 or more for a barcode to scan from the screen.

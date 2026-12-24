@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
+using System.Xml.Linq;
 
 namespace Meziantou.Framework.VectorGraphics.Tests;
 
@@ -654,6 +655,24 @@ public sealed class SvgSceneRendererTests
     {
         // An ascent of 8, a descent of 2 and an x-height of 5
         Assert.Equal(expected, TextPlacement.GetBaselineOffset(baseline, 8, 2, 5), 9);
+    }
+
+    [Theory]
+    [InlineData(SceneTextBaseline.Alphabetic, null)]
+    [InlineData(SceneTextBaseline.Middle, "middle")]
+    [InlineData(SceneTextBaseline.Central, "central")]
+    [InlineData(SceneTextBaseline.Hanging, "hanging")]
+    [InlineData(SceneTextBaseline.Mathematical, "mathematical")]
+    [InlineData(SceneTextBaseline.Ideographic, "ideographic")]
+    [InlineData(SceneTextBaseline.TextTop, "text-before-edge")]
+    [InlineData(SceneTextBaseline.TextBottom, "text-after-edge")]
+    public void BaselineKeywords(SceneTextBaseline baseline, string? expected)
+    {
+        var scene = new Scene(100, 100, "sans-serif");
+        scene.Root.Add(new SceneText(10, 20, "text", new SceneFont(10), SceneColor.Black) { Baseline = baseline });
+
+        var text = XDocument.Parse(SvgSceneRenderer.Render(scene)).Descendants().Single(element => element.Name.LocalName is "text");
+        Assert.Equal(expected, text.Attribute("dominant-baseline")?.Value);
     }
 
     [Fact]

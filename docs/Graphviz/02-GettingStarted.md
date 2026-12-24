@@ -65,7 +65,13 @@ Assert.Equal((3, 7), (error.Line, error.Column));
 ```
 <!-- endref -->
 
-[GraphvizParseOptions](cref:Meziantou.Framework.Graphviz.GraphvizParseOptions) limits the size of the text, the number of nodes and edges, and the depth of the nesting of the subgraphs. The edges between groups of nodes multiply: `{a b c} -> {d e f}` is nine edges, and each counts. The default attributes multiply too: each node, edge and subgraph gets a copy of them, and the copies count against `MaxInheritedAttributes`. Keep the limits when the text comes from users.
+[GraphvizParseOptions](cref:Meziantou.Framework.Graphviz.GraphvizParseOptions) limits what a text can create, so that a small text cannot use all the memory:
+
+- The size of the text, the number of nodes, edges and subgraphs, and the depth of the nesting of the subgraphs. The edges between groups of nodes multiply: `{a b c} -> {d e f}` is nine edges, and each counts. A group of nodes such as `{a b c}` is a subgraph, and counts against [MaxSubgraphs](cref:Meziantou.Framework.Graphviz.GraphvizParseOptions.MaxSubgraphs).
+- The attributes that are copied. Each node, edge and subgraph gets a copy of the default attributes, and so does each edge or node of a statement that creates several of them. The copies count against [MaxInheritedAttributes](cref:Meziantou.Framework.Graphviz.GraphvizParseOptions.MaxInheritedAttributes).
+- The characters of the attributes, in total. The values count for each element that uses them, so a default label counts for each node. The names that replace the escapes of the labels (`\N`, `\G`, `\E`, `\T`, `\H`) count too, and so do the names of the attributes that are copied. The values of the attributes that are not supported do not count. The limit is [MaxAttributeTextSize](cref:Meziantou.Framework.Graphviz.GraphvizParseOptions.MaxAttributeTextSize).
+
+A text that exceeds a limit gives an error, like a text that is not valid. Keep the limits when the text comes from users.
 
 ## Warnings
 
@@ -87,3 +93,5 @@ var dot = GraphvizWriter.Write(flowchart);
 <!-- endref -->
 
 The writer writes a `digraph`, and the subgraphs of the flowchart as clusters. A shape that Graphviz does not have is written as the closest shape of Graphviz, the styles of the classes are written on each element, and an edge to a subgraph is written as an edge to a node of the subgraph, clipped at its frame (`lhead`, `ltail`). Reading the text it writes gives a flowchart that it writes the same way.
+
+Subgraphs nested more than 256 levels deep throw an `ArgumentException`. The parser stops at 32 levels by default: raise [MaxDepth](cref:Meziantou.Framework.Graphviz.GraphvizParseOptions.MaxDepth) to read a deeper graph back.

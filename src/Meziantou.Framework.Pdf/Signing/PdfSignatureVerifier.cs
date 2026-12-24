@@ -19,6 +19,11 @@ namespace Meziantou.Framework.Pdf.Signing;
 /// </remarks>
 public static class PdfSignatureVerifier
 {
+    // Each signature can cover another revision, which is read and compared with the document: the cost is the number of
+    // signatures times the size of the file
+    private const int MaxRevisions = 500;
+    private const string InvalidGapMessage = "The bytes the /ByteRange leaves out are not the /Contents of the signature";
+
     /// <summary>Checks the signatures of a file.</summary>
     /// <param name="file">The file.</param>
     /// <param name="options">The options to read the file with, such as the password of an encrypted file.</param>
@@ -64,7 +69,7 @@ public static class PdfSignatureVerifier
         SetLevels(context, result);
         if (verificationOptions is not null)
         {
-            using var evaluator = new SignatureTrustEvaluator(verificationOptions, ReadValidationData(context.Document));
+            using var evaluator = new SignatureTrustEvaluator(verificationOptions, CreateValidationData(context.StoreData));
             foreach (var info in result)
             {
                 evaluator.Evaluate(info);
@@ -81,51 +86,100 @@ public static class PdfSignatureVerifier
     /// </summary>
     private static void SetLevels(VerificationContext context, List<PdfSignatureInfo> signatures)
     {
-        foreach (var info in signatures)
+        // The signatures that a document time stamp can bring to B-LTA. The store of a revision is read once for all of them
+        var documentTimestamps = signatures.FindAll(item => item.IsDocumentTimestamp && item.IsValid);
+        documentTimestamps.Sort((left, right) => right.RevisionLength.CompareTo(left.RevisionLength));
+        var lastTimestamp = documentTimestamps is [var last, ..] ? last.RevisionLength : 0;
+        var pending = new List<PdfSignatureInfo>();
+        ValidationDataCollector? store = null;
+        try
         {
-            if (info.IsDocumentTimestamp || !info.IsValid || info.SubFilter != "ETSI.CAdES.detached" || info.Contents is null)
+            foreach (var info in signatures)
+            {
+                if (info.IsDocumentTimestamp || !info.IsValid || info.SubFilter != "ETSI.CAdES.detached" || info.Contents is null)
+                    continue;
+
+                if (info.IsTimestampValid != true && lastTimestamp <= info.RevisionLength)
+                {
+                    info.Level = PdfSignatureLevel.BaselineB;
+                    continue;
+                }
+
+                if (context.StoreData is { } storeData)
+                {
+                    store ??= CreateCollector(storeData);
+                }
+
+                if (store?.HasValidationData(info.Contents) is not true)
+                {
+                    info.Level = PdfSignatureLevel.BaselineT;
+                    continue;
+                }
+
+                info.Level = PdfSignatureLevel.BaselineLT;
+                if (lastTimestamp > info.RevisionLength)
+                {
+                    pending.Add(info);
+                }
+            }
+        }
+        finally
+        {
+            store?.Dispose();
+        }
+
+        // The last time stamp first: its revision has all the validation data, and usually answers for all the signatures
+        long previous = -1;
+        foreach (var timestamp in documentTimestamps)
+        {
+            if (pending.Count == 0)
+                break;
+
+            if (timestamp.RevisionLength == previous)
                 continue;
 
-            var documentTimestamps = signatures.FindAll(item => item.IsDocumentTimestamp && item.IsValid && item.RevisionLength > info.RevisionLength);
-            if (info.IsTimestampValid != true && documentTimestamps.Count == 0)
+            previous = timestamp.RevisionLength;
+            if (timestamp.CoversWholeDocument)
             {
-                info.Level = PdfSignatureLevel.BaselineB;
+                // The store of the document, which has the data of these signatures
+                pending.RemoveAll(info => SetArchived(info));
             }
-            else if (!HasValidationData(context.Document, info.Contents))
+            else if (pending.Exists(info => info.RevisionLength < timestamp.RevisionLength) && context.GetRevision(timestamp.RevisionLength) is { } revision && ReadStoreData(revision) is { } storeData)
             {
-                info.Level = PdfSignatureLevel.BaselineT;
+                using var collector = CreateCollector(storeData);
+                pending.RemoveAll(info => collector.HasValidationData(info.Contents!) && SetArchived(info));
             }
-            else
+
+            bool SetArchived(PdfSignatureInfo info)
             {
-                var isArchived = documentTimestamps.Exists(timestamp => HasValidationData(timestamp.CoversWholeDocument ? context.Document : context.GetRevision(timestamp.RevisionLength), info.Contents));
-                info.Level = isArchived ? PdfSignatureLevel.BaselineLTA : PdfSignatureLevel.BaselineLT;
+                if (info.RevisionLength >= timestamp.RevisionLength)
+                    return false;
+
+                info.Level = PdfSignatureLevel.BaselineLTA;
+                return true;
             }
         }
     }
 
-    /// <summary>Whether the document security store of a revision has the chains of the signers of a signature and of its time stamps, and the revocation evidence of their certificates.</summary>
-    private static bool HasValidationData(PdfDocument? document, byte[] contents)
+    private static ValidationDataCollector CreateCollector(StoreData store)
     {
-        if (document?.Catalog.GetResolved(PdfSignatureFields.DssName) is not PdfDictionary store)
-            return false;
-
-        using var collector = new ValidationDataCollector(download: false, client: null);
-        foreach (var data in ReadStreams(store, "Certs"))
+        var collector = new ValidationDataCollector();
+        foreach (var data in store.Certificates)
         {
             collector.AddCertificate(data);
         }
 
-        foreach (var data in ReadStreams(store, "CRLs"))
+        foreach (var data in store.CertificateRevocationLists)
         {
             collector.AddCertificateRevocationList(data);
         }
 
-        foreach (var data in ReadStreams(store, "OCSPs"))
+        foreach (var data in store.OcspResponses)
         {
             collector.AddOcspResponse(data);
         }
 
-        return collector.HasValidationData(collector.AddSignature(contents));
+        return collector;
     }
 
     /// <summary>Reads the validation data of the document security store of a file (ISO 32000-2, 12.8.4.3).</summary>
@@ -137,16 +191,16 @@ public static class PdfSignatureVerifier
     public static PdfValidationData GetValidationData(byte[] file, PdfReadOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(file);
-        return ReadValidationData(PdfDocument.Open(file, options));
+        return CreateValidationData(ReadStoreData(PdfDocument.Open(file, options)));
     }
 
-    private static PdfValidationData ReadValidationData(PdfDocument document)
+    private static PdfValidationData CreateValidationData(StoreData? store)
     {
         var result = new PdfValidationData();
-        if (document.Catalog.GetResolved(PdfSignatureFields.DssName) is not PdfDictionary store)
+        if (store is null)
             return result;
 
-        foreach (var data in ReadStreams(store, "Certs"))
+        foreach (var data in store.Certificates)
         {
             try
             {
@@ -158,17 +212,26 @@ public static class PdfSignatureVerifier
             }
         }
 
-        foreach (var data in ReadStreams(store, "CRLs"))
+        foreach (var data in store.CertificateRevocationLists)
         {
             result.CertificateRevocationLists.Add(data);
         }
 
-        foreach (var data in ReadStreams(store, "OCSPs"))
+        foreach (var data in store.OcspResponses)
         {
             result.OcspResponses.Add(data);
         }
 
         return result;
+    }
+
+    /// <summary>Decodes the streams of the document security store of a document; <see langword="null"/> when it has none.</summary>
+    private static StoreData? ReadStoreData(PdfDocument document)
+    {
+        if (document.Catalog.GetResolved(PdfSignatureFields.DssName) is not PdfDictionary store)
+            return null;
+
+        return new StoreData([.. ReadStreams(store, "Certs")], [.. ReadStreams(store, "CRLs")], [.. ReadStreams(store, "OCSPs")]);
     }
 
     private static IEnumerable<byte[]> ReadStreams(PdfDictionary store, string key)
@@ -198,79 +261,163 @@ public static class PdfSignatureVerifier
     private static PdfSignatureInfo Check(VerificationContext context, PdfFieldEntry field, PdfDictionary signature)
     {
         var file = context.File;
-        var info = new PdfSignatureInfo
-        {
-            FieldName = field.Name,
-            SubFilter = signature.GetName(PdfSignatureFields.SubFilterName)?.Value,
-        };
-
+        var info = new PdfSignatureInfo { FieldName = field.Name };
+        SetMetadata(info, signature);
         try
         {
-            var ranges = ReadByteRanges(signature, file);
-            info.ByteRanges = ranges;
+            info.ByteRanges = ReadByteRanges(signature, file);
 
             // The ranges cover the revision from its first byte; the whole file when the last one ends at its end
-            var revisionLength = ranges[1].Offset + ranges[1].Length;
-            info.RevisionLength = revisionLength;
-            info.CoversWholeDocument = revisionLength == file.Length;
+            info.RevisionLength = info.ByteRanges[1].Offset + info.ByteRanges[1].Length;
+            info.CoversWholeDocument = info.RevisionLength == file.Length;
+
+            // Nothing tells whether the modifications are permitted before they are compared
+            info.AreModificationsPermitted = info.CoversWholeDocument;
+
+            // The signature is checked first, with the bytes of the file only: opening the revision it covers and comparing
+            // it with the document cost much more, and are for the signatures that are valid
+            var contents = ReadContentsGap(file, info.ByteRanges) ?? throw new InvalidPdfContentException(InvalidGapMessage);
+            if (info.CoversWholeDocument)
+            {
+                CheckContentsEntry(signature, contents);
+                CheckContents(info, file, contents);
+                return info;
+            }
+
+            var result = CheckContentsOfRevision(info, signature, file, contents);
+            if (result is not { IsDocumentIntact: true, IsSignatureValid: true })
+                return result;
 
             // The signature dictionary as it was signed: a later revision can change the one of the current document
-            var signed = signature;
-            PdfDocument? revision = null;
-            if (!info.CoversWholeDocument)
+            var revision = context.GetRevision(info.RevisionLength);
+            if (revision is null && context.HasTooManyRevisions)
+                throw new InvalidPdfContentException(string.Create(CultureInfo.InvariantCulture, $"The signatures of the document cover more than {MaxRevisions} revisions: this one is not checked"));
+
+            var signed = FindSignedDictionary(revision, field) ?? throw new InvalidPdfContentException("The signature dictionary is not in the revision the signature covers");
+            if (!ReadByteRanges(signed, file).SequenceEqual(info.ByteRanges))
+                throw new InvalidPdfContentException("The /ByteRange of the signature dictionary was changed after the document was signed");
+
+            CheckContentsEntry(signed, contents);
+            if (GetSubFilter(signed) == result.SubFilter)
             {
-                revision = context.GetRevision(revisionLength);
-                signed = FindSignedDictionary(revision, field) ?? throw new InvalidPdfContentException("The signature dictionary is not in the revision the signature covers");
-                if (!ReadByteRanges(signed, file).SequenceEqual(ranges))
-                    throw new InvalidPdfContentException("The /ByteRange of the signature dictionary was changed after the document was signed");
+                info = result;
+                SetMetadata(info, signed);
+            }
+            else
+            {
+                SetMetadata(info, signed);
+                CheckContents(info, file, contents);
             }
 
-            info.SubFilter = signed.GetName(PdfSignatureFields.SubFilterName)?.Value;
-            info.SignerName = signed.GetText(PdfName.Create("Name"));
-            info.Reason = signed.GetText(PdfName.Create("Reason"));
-            info.Location = signed.GetText(PdfName.Create("Location"));
-            info.ContactInfo = signed.GetText(PdfName.Create("ContactInfo"));
-            info.SigningTime = PdfDate.TryParse(signed.GetText(PdfName.Create("M")), out var time) ? time : null;
-            info.CertificationLevel = PdfSignatureFields.GetCertificationLevel(signed);
-            info.FieldLock = PdfSignatureFields.GetFieldLock(signed);
-
-            if (revision is not null)
-            {
-                info.Modifications = context.GetModifications(revisionLength, revision);
-                info.AreModificationsPermitted = info.Modifications.All(modification => PdfModificationAnalyzer.IsPermitted(modification, info.CertificationLevel, info.FieldLock));
-            }
-
-            if (!signed.TryGetResolved<PdfString>(PdfNames.Contents, out var contents))
-                throw new InvalidPdfContentException("The signature has no /Contents");
-
-            if (!IsContentsGap(file, ranges, contents.Span))
-                throw new InvalidPdfContentException("The bytes the /ByteRange leaves out are not the /Contents of the signature");
-
-            var encoded = TrimPadding(contents.Span);
-            info.Contents = encoded;
-            var signedBytes = new SignedBytes(file, (int)ranges[0].Length, (int)ranges[1].Offset, (int)ranges[1].Length);
-            switch (info.SubFilter)
-            {
-                case null or "adbe.pkcs7.detached" or "ETSI.CAdES.detached":
-                    CheckCms(info, encoded, signedBytes, detached: true);
-                    break;
-                case "adbe.pkcs7.sha1":
-                    CheckCms(info, encoded, signedBytes, detached: false);
-                    break;
-                case "ETSI.RFC3161":
-                    CheckDocumentTimestamp(info, encoded, signedBytes);
-                    break;
-                default:
-                    info.Error = $"The signature format '{info.SubFilter}' is not supported";
-                    break;
-            }
+            (info.Modifications, info.AreModificationsPermitted) = context.GetModifications(revision!, info.CertificationLevel, info.FieldLock);
         }
-        catch (Exception ex) when (ex is CryptographicException or InvalidPdfContentException or AsnContentException or ArgumentException)
+        catch (Exception ex) when (IsInvalidSignature(ex))
         {
             info.Error = ex.Message;
         }
 
         return info;
+    }
+
+    private static bool IsInvalidSignature(Exception exception) => exception is CryptographicException or InvalidPdfContentException or AsnContentException or ArgumentException;
+
+    private static string? GetSubFilter(PdfDictionary signature) => signature.GetName(PdfSignatureFields.SubFilterName)?.Value;
+
+    /// <summary>Sets what a signature dictionary says about its signature.</summary>
+    private static void SetMetadata(PdfSignatureInfo info, PdfDictionary signature)
+    {
+        info.SubFilter = GetSubFilter(signature);
+        info.SignerName = signature.GetText(PdfName.Create("Name"));
+        info.Reason = signature.GetText(PdfName.Create("Reason"));
+        info.Location = signature.GetText(PdfName.Create("Location"));
+        info.ContactInfo = signature.GetText(PdfName.Create("ContactInfo"));
+        info.SigningTime = PdfDate.TryParse(signature.GetText(PdfName.Create("M")), out var time) ? time : null;
+        info.CertificationLevel = PdfSignatureFields.GetCertificationLevel(signature);
+        info.FieldLock = PdfSignatureFields.GetFieldLock(signature);
+    }
+
+    /// <summary>
+    /// Checks a signature that does not cover the whole document as the format of the signature dictionary of the current
+    /// document, then as the format its content has: a later revision can have changed the dictionary.
+    /// </summary>
+    private static PdfSignatureInfo CheckContentsOfRevision(PdfSignatureInfo info, PdfDictionary signature, byte[] file, byte[] contents)
+    {
+        var result = Check(info.SubFilter);
+        if (result is { IsDocumentIntact: true, IsSignatureValid: true } || !CmsSignature.TryReadEncapsulatedContent(contents, out var contentType, out var hasContent))
+            return result;
+
+        var subFilter = contentType == CmsSignature.TimestampTokenInfoOid ? "ETSI.RFC3161" : hasContent ? "adbe.pkcs7.sha1" : "adbe.pkcs7.detached";
+        if (GetFormat(subFilter) == GetFormat(info.SubFilter))
+            return result;
+
+        var other = Check(subFilter);
+        return other is { IsDocumentIntact: true, IsSignatureValid: true } ? other : result;
+
+        PdfSignatureInfo Check(string? subFilter)
+        {
+            var candidate = new PdfSignatureInfo
+            {
+                FieldName = info.FieldName,
+                ByteRanges = info.ByteRanges,
+                RevisionLength = info.RevisionLength,
+                CoversWholeDocument = info.CoversWholeDocument,
+                AreModificationsPermitted = info.AreModificationsPermitted,
+            };
+            SetMetadata(candidate, signature);
+            candidate.SubFilter = subFilter;
+            try
+            {
+                CheckContents(candidate, file, contents);
+            }
+            catch (Exception ex) when (IsInvalidSignature(ex))
+            {
+                candidate.Error = ex.Message;
+            }
+
+            return candidate;
+        }
+    }
+
+    private static SignatureFormat GetFormat(string? subFilter) => subFilter switch
+    {
+        null or "adbe.pkcs7.detached" or "ETSI.CAdES.detached" => SignatureFormat.Detached,
+        "adbe.pkcs7.sha1" => SignatureFormat.Sha1,
+        "ETSI.RFC3161" => SignatureFormat.DocumentTimestamp,
+        _ => SignatureFormat.Unknown,
+    };
+
+    /// <summary>Checks the bytes of a signature with the bytes of the file its ranges cover.</summary>
+    private static void CheckContents(PdfSignatureInfo info, byte[] file, byte[] contents)
+    {
+        var encoded = TrimPadding(contents);
+        info.Contents = encoded;
+        var ranges = info.ByteRanges;
+        var signedBytes = new SignedBytes(file, (int)ranges[0].Length, (int)ranges[1].Offset, (int)ranges[1].Length);
+        switch (GetFormat(info.SubFilter))
+        {
+            case SignatureFormat.Detached:
+                CheckCms(info, encoded, signedBytes, detached: true);
+                break;
+            case SignatureFormat.Sha1:
+                CheckCms(info, encoded, signedBytes, detached: false);
+                break;
+            case SignatureFormat.DocumentTimestamp:
+                CheckDocumentTimestamp(info, encoded, signedBytes);
+                break;
+            default:
+                info.Error = $"The signature format '{info.SubFilter}' is not supported";
+                break;
+        }
+    }
+
+    /// <summary>Checks that the bytes the ranges leave out are the <c>/Contents</c> of the signature dictionary.</summary>
+    private static void CheckContentsEntry(PdfDictionary signature, ReadOnlySpan<byte> gap)
+    {
+        if (!signature.TryGetResolved<PdfString>(PdfNames.Contents, out var contents))
+            throw new InvalidPdfContentException("The signature has no /Contents");
+
+        if (!gap.SequenceEqual(contents.Span))
+            throw new InvalidPdfContentException(InvalidGapMessage);
     }
 
     /// <summary>The signature dictionary of the field in the revision the signature covers.</summary>
@@ -324,10 +471,11 @@ public static class PdfSignatureVerifier
     }
 
     /// <summary>
-    /// Gets a value indicating whether the bytes between the ranges are the hexadecimal string of the <c>/Contents</c> of
-    /// this signature, and nothing else: a gap that left out other bytes would let them change without the signature.
+    /// The bytes of the hexadecimal string between the ranges, which must be the <c>/Contents</c> of the signature;
+    /// <see langword="null"/> when there is something else: a gap that left out other bytes would let them change without
+    /// the signature.
     /// </summary>
-    private static bool IsContentsGap(byte[] file, List<(long Offset, long Length)> ranges, ReadOnlySpan<byte> contents)
+    private static byte[]? ReadContentsGap(byte[] file, IReadOnlyList<(long Offset, long Length)> ranges)
     {
         // The gap is the string with its delimiters, or only its digits between the delimiters some writers sign
         var start = (int)ranges[0].Length;
@@ -343,7 +491,7 @@ public static class PdfSignatureVerifier
         }
         else
         {
-            return false;
+            return null;
         }
 
         var decoded = new byte[(digits.Length + 1) / 2];
@@ -362,7 +510,7 @@ public static class PdfSignatureVerifier
                 _ => -1,
             };
             if (digit < 0)
-                return false;
+                return null;
 
             if (high < 0)
             {
@@ -380,18 +528,23 @@ public static class PdfSignatureVerifier
             decoded[count++] = (byte)(high << 4);
         }
 
-        return decoded.AsSpan(0, count).SequenceEqual(contents);
+        return decoded[..count];
     }
 
     /// <summary>The signature of <c>/Contents</c> without the zeros of the space reserved after it.</summary>
-    private static byte[] TrimPadding(ReadOnlySpan<byte> contents)
+    private static byte[] TrimPadding(byte[] contents)
     {
         AsnDecoder.ReadEncodedValue(contents, AsnEncodingRules.BER, out _, out _, out var length);
-        return contents[..length].ToArray();
+        return contents[..length];
     }
 
     private static void CheckCms(PdfSignatureInfo info, byte[] encoded, SignedBytes data, bool detached)
     {
+        // A detached signature does not embed what it signs (ISO 32000-2, 12.8.3.3): without signed attributes, it would sign
+        // the embedded content followed by the bytes of the file, so that the end of a longer content would look signed
+        if (detached && CmsSignature.TryReadEncapsulatedContent(encoded, out _, out var hasContent) && hasContent)
+            throw new InvalidPdfContentException("The signature has an encapsulated content, although its format is detached");
+
         // The content is given to SignedCms only when it must check it itself: decoding does not need it
         var cms = detached ? new SignedCms(new ContentInfo([]), detached: true) : new SignedCms();
         cms.Decode(encoded);
@@ -679,44 +832,69 @@ public static class PdfSignatureVerifier
         }
     }
 
-    /// <summary>The file, and the revisions the signatures cover, read once for all the signatures of the file.</summary>
+    private enum SignatureFormat
+    {
+        Unknown,
+        Detached,
+        Sha1,
+        DocumentTimestamp,
+    }
+
+    /// <summary>The decoded streams of a document security store.</summary>
+    private sealed record StoreData(List<byte[]> Certificates, List<byte[]> CertificateRevocationLists, List<byte[]> OcspResponses);
+
+    /// <summary>
+    /// The file, and the revisions the signatures cover. Only the last revision is kept: a document can have many of them,
+    /// each one as large as the file.
+    /// </summary>
     private sealed class VerificationContext(byte[] file, PdfReadOptions? options, PdfDocument document)
     {
-        private readonly Dictionary<long, PdfDocument?> _revisions = [];
-        private readonly Dictionary<long, List<PdfModification>> _modifications = [];
+        private readonly Lazy<StoreData?> _storeData = new(() => ReadStoreData(document));
+        private int _revisionCount;
+        private long _revisionLength;
+        private PdfDocument? _revision;
+        private PdfModificationAnalyzer? _analyzer;
+        private PdfModificationAnalyzer.CurrentDocument? _currentDocument;
 
         public byte[] File { get; } = file;
 
         public PdfDocument Document { get; } = document;
 
+        public bool HasTooManyRevisions => _revisionCount >= MaxRevisions;
+
+        /// <summary>Gets the validation data of the document, decoded once; <see langword="null"/> when it has no store.</summary>
+        public StoreData? StoreData => _storeData.Value;
+
+        /// <summary>Opens a revision; <see langword="null"/> when it is not a document, or when the signatures cover too many revisions.</summary>
         public PdfDocument? GetRevision(long length)
         {
-            if (!_revisions.TryGetValue(length, out var revision))
-            {
-                try
-                {
-                    revision = PdfDocument.Open(File.AsMemory(0, (int)length), options);
-                }
-                catch (PdfException)
-                {
-                    revision = null;
-                }
+            if (_revisionLength == length)
+                return _revision;
 
-                _revisions[length] = revision;
+            if (_revisionCount >= MaxRevisions)
+                return null;
+
+            _revisionCount++;
+            _analyzer = null;
+            _revisionLength = length;
+            try
+            {
+                _revision = PdfDocument.Open(File.AsMemory(0, (int)length), options);
+            }
+            catch (PdfException)
+            {
+                _revision = null;
             }
 
-            return revision;
+            return _revision;
         }
 
-        public List<PdfModification> GetModifications(long length, PdfDocument revision)
+        /// <summary>The modifications made after the revision that <see cref="GetRevision"/> gave.</summary>
+        public (IReadOnlyList<PdfModification> Modifications, bool ArePermitted) GetModifications(PdfDocument revision, PdfCertificationLevel? level, PdfFieldLock? fieldLock)
         {
-            if (!_modifications.TryGetValue(length, out var modifications))
-            {
-                modifications = PdfModificationAnalyzer.Compare(revision, Document);
-                _modifications[length] = modifications;
-            }
-
-            return modifications;
+            _currentDocument ??= new PdfModificationAnalyzer.CurrentDocument(Document);
+            _analyzer ??= new PdfModificationAnalyzer(revision, _currentDocument);
+            return _analyzer.GetModifications(level, fieldLock);
         }
     }
 }

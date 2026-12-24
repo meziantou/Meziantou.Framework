@@ -18,12 +18,11 @@ public sealed class PdfPreparedSignature
 {
     private const int StateVersion = 1;
 
-    private readonly byte[] _file;
     private readonly List<byte[]> _certificates;
 
     internal PdfPreparedSignature(byte[] file, int contentsStart, int reservedSize, X509Certificate2 certificate, List<byte[]> certificates, HashAlgorithmName hashAlgorithm, PdfSignatureAlgorithm signatureAlgorithm, List<Uri> timestampAuthorities, bool continueWithoutTimestamp, HttpClient? httpClient)
     {
-        _file = file;
+        File = file;
         _certificates = certificates;
         ContentsStart = contentsStart;
         ReservedSize = reservedSize;
@@ -57,8 +56,11 @@ public sealed class PdfPreparedSignature
 
     internal IEnumerable<byte[]> Certificates => _certificates;
 
+    /// <summary>Gets the file with the space reserved for the signature. Only the owner of the prepared signature can write to it.</summary>
+    internal byte[] File { get; }
+
     /// <summary>A copy of the file, for each completion: a prepared signature can be completed again.</summary>
-    internal byte[] CopyFile() => (byte[])_file.Clone();
+    internal byte[] CopyFile() => (byte[])File.Clone();
 
     /// <summary>Gets the state of the signature, to complete it later or in another process with <see cref="Import"/>.</summary>
     /// <returns>The state: a DER encoded structure that holds the file.</returns>
@@ -68,7 +70,7 @@ public sealed class PdfPreparedSignature
         using (writer.PushSequence())
         {
             writer.WriteInteger(StateVersion);
-            writer.WriteOctetString(_file);
+            writer.WriteOctetString(File);
             writer.WriteInteger(ContentsStart);
             writer.WriteInteger(ReservedSize);
             writer.WriteObjectIdentifier(CmsSignature.GetOid(Request.HashAlgorithm).Value!);

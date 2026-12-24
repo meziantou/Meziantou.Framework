@@ -220,7 +220,11 @@ Signs and verifies the signatures of documents, with `System.Security.Cryptograp
   `CertificateRevocationListData`) the document embeds, whose readers the `pdf-revocation-data` fuzz target covers.
 - The verifier reads a signature dictionary from the revision the signature covers (a prefix of the file opened as a
   document), and `PdfModificationAnalyzer` compares that revision with the document to list and classify the changes
-  made after it, for the DocMDP and FieldMDP permissions.
+  made after it, for the DocMDP and FieldMDP permissions. A revision is opened only for a signature that is valid for
+  the bytes of the file, one revision is kept at a time, and their number is limited: the cost is the number of
+  signatures times the size of the file.
+- The addresses of the validation data come from the document: `BoundedHttpClient` sends all the requests of the
+  signatures, with a maximum size, a timeout until the last byte, and one type of exception.
 - Tests: `PdfSignerTests` (certificates created by the tests and a time stamp authority of the tests, an
   `HttpMessageHandler`, no network); `tests/Meziantou.Framework.Pdf.InteropTests` (`SignatureInteropTests`): Poppler's
   pdfsig checks the signatures (the pinned release has no pdfsig for Windows, so they run on Linux and macOS);

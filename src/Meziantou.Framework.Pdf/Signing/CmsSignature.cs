@@ -28,6 +28,12 @@ internal static class CmsSignature
     private const string RsaEncryptionOid = "1.2.840.113549.1.1.1";
     private const string EcPublicKeyOid = "1.2.840.10045.2.1";
 
+    /// <summary>The type of the content of a time stamp token (RFC 3161, 2.4.2).</summary>
+    public const string TimestampTokenInfoOid = "1.2.840.113549.1.9.16.1.4";
+
+    // A time stamp token has the signature of the authority and the certificates of its chain: a few kilobytes
+    private const int MaxTimestampResponseSize = 1024 * 1024;
+
     /// <summary>
     /// The signed attributes of a signature (RFC 5652, 5.3): content-type, message-digest and ESS signing-certificate-v2,
     /// a DER SET OF sorted by the writer. Their encoding is what the signature value signs (5.4).
@@ -258,10 +264,10 @@ internal static class CmsSignature
                 var token = await RequestTimestampAsync(client, authority, hash, hashAlgorithm, cancellationToken).ConfigureAwait(false);
                 return (token, authority, failures);
             }
-            catch (Exception ex) when (ex is HttpRequestException or CryptographicException || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+            catch (Exception ex) when (ex is HttpRequestException or CryptographicException)
             {
-                // The timeout of the client is a cancellation that the token of the caller did not request
-                failures.Add(new PdfTimestampFailure(authority, ex));
+                // The failure of a timeout is the cancellation of the request
+                failures.Add(new PdfTimestampFailure(authority, ex.InnerException is TimeoutException { InnerException: OperationCanceledException canceled } ? canceled : ex));
             }
         }
 
@@ -407,6 +413,55 @@ internal static class CmsSignature
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Reads the encapsulated content of signed data (RFC 5652, 5.2): its type, and whether it has bytes. An empty content
+    /// signs nothing more than a content that is absent.
+    /// </summary>
+    /// <returns><see langword="false"/> when the data is not CMS signed data.</returns>
+    public static bool TryReadEncapsulatedContent(ReadOnlyMemory<byte> encoded, [NotNullWhen(true)] out string? contentType, out bool hasContent)
+    {
+        contentType = null;
+        hasContent = false;
+        try
+        {
+            var contentInfo = new AsnReader(encoded, AsnEncodingRules.BER).ReadSequence();
+            if (contentInfo.ReadObjectIdentifier() != SignedDataOid)
+                return false;
+
+            var signedData = contentInfo.ReadSequence(new Asn1Tag(TagClass.ContextSpecific, 0)).ReadSequence();
+            signedData.ReadInteger();
+            signedData.ReadSetOf();
+            var encapsulated = signedData.ReadSequence();
+            contentType = encapsulated.ReadObjectIdentifier();
+            if (encapsulated.HasData)
+            {
+                // The content of PKCS #7 can be another type than an OCTET STRING: any other type is a content
+                var content = encapsulated.ReadSequence(new Asn1Tag(TagClass.ContextSpecific, 0));
+                hasContent = content.HasData && !IsEmptyOctetString(content);
+            }
+
+            return true;
+        }
+        catch (AsnContentException)
+        {
+            contentType = null;
+            return false;
+        }
+
+        // An OCTET STRING whose segments cannot be read is not empty: SignedCms accepts it for a type it does not know
+        static bool IsEmptyOctetString(AsnReader reader)
+        {
+            try
+            {
+                return reader.PeekTag().HasSameClassAndValue(Asn1Tag.PrimitiveOctetString) && reader.ReadOctetString().Length == 0;
+            }
+            catch (AsnContentException)
+            {
+                return false;
+            }
+        }
     }
 
     /// <summary>
@@ -604,11 +659,10 @@ internal static class CmsSignature
         try
         {
             client ??= ownedClient = new HttpClient();
-            using var content = new ByteArrayContent(request);
-            content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/timestamp-query");
-            using var response = await client.PostAsync(authority, content, cancellationToken).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-            return await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+            using var message = BoundedHttpClient.CreateRequest(client, HttpMethod.Post, authority, new ByteArrayContent(request));
+            message.Content!.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/timestamp-query");
+            var (_, response) = await BoundedHttpClient.SendAsync(client, message, MaxTimestampResponseSize, requireSuccess: true, cancellationToken).ConfigureAwait(false);
+            return response;
         }
         finally
         {

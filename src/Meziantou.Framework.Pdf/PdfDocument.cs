@@ -622,7 +622,7 @@ public sealed partial class PdfDocument
         await output.WriteToAsync(stream, cancellationToken).ConfigureAwait(false);
     }
 
-    private SegmentedOutputSink SaveToSegments(PdfSaveOptions? options, bool incremental, CancellationToken cancellationToken)
+    internal SegmentedOutputSink SaveToSegments(PdfSaveOptions? options, bool incremental, CancellationToken cancellationToken)
     {
         options = PrepareSave(options, incremental, cancellationToken);
         var sink = new SegmentedOutputSink();

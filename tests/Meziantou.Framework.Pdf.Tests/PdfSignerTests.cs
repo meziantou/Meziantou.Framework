@@ -515,6 +515,297 @@ public sealed class PdfSignerTests
     }
 
     [Theory]
+    [InlineData("Direct")]
+    [InlineData("String")]
+    [InlineData("Stream")]
+    [InlineData("DefaultValue")]
+    [InlineData("Options")]
+    [InlineData("Inherited")]
+    [InlineData("InheritedReplaced")]
+    public void TheObjectsOfALockedFieldAreLocked(string kind)
+    {
+        using var certificate = CreateCertificate("rsa");
+        var document = CreateDocumentWithGroup();
+        AddFields(document, document.Objects.Add(new PdfDictionary { [PdfName.Create("FT")] = PdfName.Create("Tx"), [PdfName.Create("T")] = PdfString.FromText("Other"), [PdfName.Create("V")] = document.Objects.Add(PdfString.FromText("Before")) }));
+        var name = GetField(document, "Name");
+        var group = GetField(document, "Group");
+        var lockedName = kind.StartsWith("Inherited", StringComparison.Ordinal) ? "Group.Item" : "Name";
+        switch (kind)
+        {
+            case "Direct":
+                name[PdfName.Create("V")] = PdfString.FromText("100 EUR");
+                break;
+            case "String":
+                name[PdfName.Create("V")] = document.Objects.Add(PdfString.FromText("100 EUR"));
+                break;
+            case "Stream":
+                name[PdfName.Create("V")] = document.Objects.Add(new PdfStream([], "100 EUR"u8));
+                break;
+            case "DefaultValue":
+                name[PdfName.Create("DV")] = document.Objects.Add(PdfString.FromText("100 EUR"));
+                break;
+            case "Options":
+                name[PdfName.Create("Opt")] = document.Objects.Add(new PdfArray(PdfString.FromText("100 EUR")));
+                break;
+            default:
+                group[PdfName.Create("V")] = document.Objects.Add(PdfString.FromText("100 EUR"));
+                break;
+        }
+
+        var signed = PdfSigner.Sign(document, new PdfSignatureOptions(certificate) { FieldLock = new PdfFieldLock(PdfFieldLockAction.Include, [lockedName]) });
+        var changed = PdfDocument.Open(signed);
+        name = GetField(changed, "Name");
+        group = GetField(changed, "Group");
+        switch (kind)
+        {
+            case "Direct":
+                name[PdfName.Create("V")] = PdfString.FromText("999 EUR");
+                break;
+            case "String":
+                changed.Objects.Set((PdfReference)name[PdfName.Create("V")]!, PdfString.FromText("999 EUR"));
+                break;
+            case "Stream":
+                changed.Objects.Set((PdfReference)name[PdfName.Create("V")]!, new PdfStream([], "999 EUR"u8));
+                break;
+            case "DefaultValue":
+                changed.Objects.Set((PdfReference)name[PdfName.Create("DV")]!, PdfString.FromText("999 EUR"));
+                break;
+            case "Options":
+                changed.Objects.Set((PdfReference)name[PdfName.Create("Opt")]!, new PdfArray(PdfString.FromText("999 EUR")));
+                break;
+            case "Inherited":
+                changed.Objects.Set((PdfReference)group[PdfName.Create("V")]!, PdfString.FromText("999 EUR"));
+                break;
+            default:
+                group[PdfName.Create("V")] = PdfString.FromText("999 EUR");
+                break;
+        }
+
+        var signature = PdfSignatureVerifier.Verify(SaveIncremental(changed)).Single();
+        Assert.True(signature.IsDocumentIntact);
+        Assert.False(signature.AreModificationsPermitted);
+        Assert.False(signature.IsValid);
+        Assert.Equal(lockedName, signature.Modifications.Single().FieldName);
+
+        // Filling the field that is not locked, then a second signature: the lock allows them
+        var filled = PdfDocument.Open(signed);
+        filled.Objects.Set((PdfReference)GetField(filled, "Other")[PdfName.Create("V")]!, PdfString.FromText("After"));
+        var countersigned = PdfSigner.Sign(filled, new PdfSignatureOptions(certificate));
+        signature = PdfSignatureVerifier.Verify(countersigned)[0];
+        Assert.True(signature.IsValid, string.Join(", ", signature.Modifications));
+        Assert.Contains(signature.Modifications, modification => modification is { Kind: PdfModificationKind.FormFilling, FieldName: "Other" });
+    }
+
+    [Theory]
+    [InlineData("string")]
+    [InlineData("stream")]
+    public void FillingAFieldWhoseValueIsAnObjectOfItsOwnIsFormFilling(string kind)
+    {
+        using var certificate = CreateCertificate("rsa");
+        var document = CreateDocumentWithTextField();
+        GetField(document, "Name")[PdfName.Create("V")] = document.Objects.Add(CreateValue("Before"));
+        var certified = PdfSigner.Sign(document, new PdfSignatureOptions(certificate) { Certification = PdfCertificationLevel.FormFilling });
+
+        var filled = PdfDocument.Open(certified);
+        filled.Objects.Set((PdfReference)GetField(filled, "Name")[PdfName.Create("V")]!, CreateValue("After"));
+        var signature = PdfSignatureVerifier.Verify(SaveIncremental(filled)).Single();
+
+        Assert.True(signature.IsValid);
+        var modification = signature.Modifications.Single();
+        Assert.Equal(PdfModificationKind.FormFilling, modification.Kind);
+        Assert.Equal("Name", modification.FieldName);
+
+        PdfObject CreateValue(string text) => kind == "string" ? PdfString.FromText(text) : new PdfStream([], Encoding.ASCII.GetBytes(text));
+    }
+
+    [Theory]
+    [InlineData("Comment", "Amount")]
+    [InlineData("Amount", "Comment")]
+    public void AnObjectOfSeveralFieldsIsLockedWhenOneOfThemIs(string firstName, string secondName)
+    {
+        using var certificate = CreateCertificate("rsa");
+        var document = CreateDocument();
+        document.Catalog[PdfNames.AcroForm] = document.Objects.Add(new PdfDictionary { [PdfName.Create("Fields")] = new PdfArray() });
+        var font = document.Objects.Add(CreateFont("A"));
+        var otherFont = document.Objects.Add(CreateFont("A"));
+        AddFields(document, CreateField(firstName, font), CreateField(secondName, font), CreateField("Third", otherFont), CreateField("Fourth", otherFont));
+        var signed = PdfSigner.Sign(document, new PdfSignatureOptions(certificate) { Certification = PdfCertificationLevel.FormFilling, FieldLock = new PdfFieldLock(PdfFieldLockAction.Include, ["Amount"]) });
+
+        var signature = ChangeFont("Amount");
+        Assert.False(signature.AreModificationsPermitted);
+        Assert.False(signature.IsValid);
+        Assert.Equal("Amount", signature.Modifications.Single().FieldName);
+
+        // The fields that are not locked
+        signature = ChangeFont("Third");
+        Assert.True(signature.IsValid);
+        Assert.Equal(PdfModificationKind.FormFilling, signature.Modifications.Single().Kind);
+
+        PdfSignatureInfo ChangeFont(string fieldName)
+        {
+            var changed = PdfDocument.Open(signed);
+            var fonts = GetField(changed, fieldName).Get<PdfDictionary>(PdfName.Create("AP"))!.Get<PdfStream>(PdfNames.N)!.Dictionary.Get<PdfDictionary>(PdfNames.Resources)!.Get<PdfDictionary>(PdfNames.Font)!;
+            changed.Objects.Set((PdfReference)fonts[PdfName.Create("F1")]!, CreateFont("nine"));
+            return PdfSignatureVerifier.Verify(SaveIncremental(changed)).Single();
+        }
+
+        static PdfDictionary CreateFont(string glyph) => new()
+        {
+            [PdfNames.Type] = PdfNames.Font,
+            [PdfNames.Subtype] = PdfName.Create("Type1"),
+            [PdfName.Create("BaseFont")] = PdfName.Create("Helvetica"),
+            [PdfNames.Encoding] = new PdfDictionary { [PdfName.Create("Differences")] = new PdfArray(PdfInteger.Get(65), PdfName.Create(glyph)) },
+        };
+
+        PdfReference CreateField(string name, PdfReference fieldFont) => document.Objects.Add(new PdfDictionary
+        {
+            [PdfNames.Subtype] = PdfName.Create("Widget"),
+            [PdfName.Create("FT")] = PdfName.Create("Tx"),
+            [PdfName.Create("T")] = PdfString.FromText(name),
+            [PdfNames.Rect] = PdfArray.FromNumbers(10, 10, 100, 30),
+            [PdfName.Create("AP")] = new PdfDictionary
+            {
+                [PdfNames.N] = document.Objects.Add(new PdfStream(new PdfDictionary
+                {
+                    [PdfNames.Subtype] = PdfNames.Form,
+                    [PdfNames.BBox] = PdfArray.FromNumbers(0, 0, 90, 20),
+                    [PdfNames.Resources] = new PdfDictionary { [PdfNames.Font] = new PdfDictionary { [PdfName.Create("F1")] = fieldFont } },
+                }, "BT /F1 12 Tf (A) Tj ET"u8)),
+            },
+        });
+    }
+
+    [Theory]
+    [InlineData("Rect")]
+    [InlineData("F")]
+    [InlineData("A")]
+    [InlineData("AA")]
+    [InlineData("Ff")]
+    [InlineData("DV")]
+    [InlineData("Lock")]
+    [InlineData("RemovedFromThePage")]
+    [InlineData("AddedToThePage")]
+    public void OtherChangesOfAFieldThanItsValueAreNotFormFilling(string change)
+    {
+        using var certificate = CreateCertificate("rsa");
+        var document = CreateDocument();
+        document.Form.AddTextField(document.Pages[0], "name", new PdfRectangle(60, 600, 260, 620), new PdfTextFieldOptions { Value = "Jane Doe" });
+        var hidden = document.Form.AddTextField(document.Pages[0], "hidden", new PdfRectangle(0, 0, 595, 842));
+        document.Pages[0].Dictionary.Get<PdfArray>(PdfNames.Annots)!.RemoveAt(1);
+        Assert.NotNull(hidden.Reference);
+        var certified = PdfSigner.Sign(PdfDocument.Open(document.ToByteArray()), new PdfSignatureOptions(certificate) { Certification = PdfCertificationLevel.FormFillingAndAnnotations });
+
+        var changed = PdfDocument.Open(certified);
+        var field = GetField(changed, "name");
+        var action = new PdfDictionary { [PdfNames.S] = PdfName.Create("JavaScript"), [PdfName.Create("JS")] = PdfString.FromText("app.alert(1)") };
+        var annotations = changed.Pages[0].Dictionary.Get<PdfArray>(PdfNames.Annots)!;
+        switch (change)
+        {
+            case "Rect":
+                field[PdfNames.Rect] = PdfArray.FromNumbers(0, 0, 595, 842);
+                break;
+            case "F":
+                field[PdfNames.F] = PdfInteger.Get(2);
+                break;
+            case "A":
+                field[PdfNames.A] = action;
+                break;
+            case "AA":
+                field[PdfName.Create("AA")] = new PdfDictionary { [PdfName.Create("PO")] = changed.Objects.Add(action) };
+                break;
+            case "Ff":
+                field[PdfName.Create("Ff")] = PdfInteger.Get(1);
+                break;
+            case "DV":
+                field[PdfName.Create("DV")] = PdfString.FromText("999 EUR");
+                break;
+            case "Lock":
+                field[PdfName.Create("Lock")] = new PdfDictionary();
+                break;
+            case "RemovedFromThePage":
+                annotations.RemoveAt(0);
+                break;
+            case "AddedToThePage":
+                annotations.Add(changed.Form.FindField("hidden")!.Reference!);
+                break;
+        }
+
+        var signature = PdfSignatureVerifier.Verify(SaveIncremental(changed)).Single();
+        Assert.True(signature.IsDocumentIntact);
+        Assert.False(signature.AreModificationsPermitted);
+        Assert.False(signature.IsValid);
+        Assert.Contains(signature.Modifications, modification => modification.Kind is PdfModificationKind.Other && modification.FieldName == (change == "AddedToThePage" ? "hidden" : "name"));
+    }
+
+    [Fact]
+    public async Task FillingAndSigningTheFieldsOfACertifiedFormIsPermitted()
+    {
+        using var certificate = CreateCertificate("rsa");
+        using var authority = new TestTimestampAuthority(new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero));
+        using var httpClient = new HttpClient(authority);
+        var document = CreateDocument();
+        var page = document.Pages[0];
+        document.Form.AddTextField(page, "text", new PdfRectangle(60, 600, 260, 620), new PdfTextFieldOptions { Value = "Jane Doe" });
+        document.Form.AddTextField(page, "locked", new PdfRectangle(60, 570, 260, 590), new PdfTextFieldOptions { Value = "100 EUR" });
+        document.Form.AddCheckBox(page, "check", new PdfRectangle(60, 540, 80, 560));
+        document.Form.AddRadioButtons("radio", [new PdfRadioButton(page, new PdfRectangle(60, 510, 80, 530), "a"), new PdfRadioButton(page, new PdfRectangle(90, 510, 110, 530), "b")]);
+        document.Form.AddComboBox(page, "combo", new PdfRectangle(60, 480, 260, 500), [new PdfChoiceOption("one", "One"), new PdfChoiceOption("two", "Two")]);
+        document.Form.AddListBox(page, "list", new PdfRectangle(60, 420, 260, 470), [new PdfChoiceOption("one", "One"), new PdfChoiceOption("two", "Two")]);
+        document.Form.AddSignatureField(page, "approval", new PdfRectangle(60, 300, 260, 360));
+        var fieldLock = new PdfFieldLock(PdfFieldLockAction.Include, ["locked"]);
+        var file = PdfSigner.Sign(PdfDocument.Open(document.ToByteArray()), new PdfSignatureOptions(certificate) { Certification = PdfCertificationLevel.FormFilling, FieldLock = fieldLock });
+
+        var filled = PdfDocument.Open(file);
+        filled.Form.FindField("text")!.Value = "John Doe";
+        ((PdfCheckBoxField)filled.Form.FindField("check")!).IsChecked = true;
+        filled.Form.FindField("radio")!.Value = "b";
+        filled.Form.FindField("combo")!.Value = "two";
+        filled.Form.FindField("list")!.Value = "one";
+        file = SaveIncremental(filled);
+        AssertIsValid(PdfModificationKind.FormFilling);
+
+        file = PdfSigner.Sign(PdfDocument.Open(file), new PdfSignatureOptions(certificate) { FieldName = "approval" });
+        AssertIsValid(PdfModificationKind.FormFilling, PdfModificationKind.Signature);
+
+        file = PdfSigner.Sign(PdfDocument.Open(file), new PdfSignatureOptions(certificate) { Appearance = new PdfSignatureAppearance(0, new PdfRectangle(300, 300, 400, 360)) });
+        var validationData = new PdfValidationData();
+        validationData.CertificateRevocationLists.Add(CertificateRevocationList);
+        file = PdfSigner.AddValidationData(PdfDocument.Open(file), validationData);
+        file = await PdfSigner.TimestampAsync(PdfDocument.Open(file), new PdfTimestampOptions(new Uri("http://timestamp.example.com/")) { HttpClient = httpClient }, XunitCancellationToken);
+        AssertIsValid(PdfModificationKind.ValidationData, PdfModificationKind.DocumentTimestamp, PdfModificationKind.FormFilling, PdfModificationKind.Signature);
+
+        filled = PdfDocument.Open(file);
+        filled.Form.FindField("locked")!.Value = "999 EUR";
+        file = SaveIncremental(filled);
+        Assert.False(PdfSignatureVerifier.Verify(file).Single(signature => signature.CertificationLevel is not null).IsValid);
+
+        void AssertIsValid(params PdfModificationKind[] kinds)
+        {
+            var signature = PdfSignatureVerifier.Verify(file).Single(signature => signature.CertificationLevel is not null);
+            Assert.True(signature.IsValid, signature.Error + string.Join(", ", signature.Modifications));
+            Assert.Equal(kinds.Order(), signature.Modifications.Select(modification => modification.Kind).Distinct().Order());
+        }
+    }
+
+    [Theory]
+    [InlineData("Rect")]
+    [InlineData("A")]
+    [InlineData("SV")]
+    public void SigningAFieldDoesNotAllowItsOtherChanges(string change)
+    {
+        using var certificate = CreateCertificate("rsa");
+        var document = CreateDocument();
+        document.Form.AddSignatureField(document.Pages[0], "approval", new PdfRectangle(60, 300, 260, 360));
+        var certified = PdfSigner.Sign(PdfDocument.Open(document.ToByteArray()), new PdfSignatureOptions(certificate) { Certification = PdfCertificationLevel.FormFilling });
+        var changed = PdfDocument.Open(certified);
+        GetField(changed, "approval")[PdfName.Create(change)] = change == "Rect" ? PdfArray.FromNumbers(0, 0, 595, 842) : new PdfDictionary();
+
+        var signed = PdfSigner.Sign(changed, new PdfSignatureOptions(certificate) { FieldName = "approval" });
+
+        Assert.False(PdfSignatureVerifier.Verify(signed).Single(signature => signature.CertificationLevel is not null).AreModificationsPermitted);
+    }
+
+    [Theory]
     [InlineData("SecurityStore")]
     [InlineData("SecurityStoreArray")]
     [InlineData("DocumentTimestamp")]
@@ -592,6 +883,36 @@ public sealed class PdfSignerTests
         Assert.True(signature.IsDocumentIntact);
         Assert.False(signature.AreModificationsPermitted);
         Assert.False(signature.IsValid);
+    }
+
+    [Theory]
+    [InlineData(4, false)]
+    [InlineData(4 | 32, false)] // Print and NoView: the widget is printed
+    [InlineData(32 | 256, false)] // ToggleNoView: the widget is shown when the user points at it
+    [InlineData(32, true)]
+    [InlineData(2, true)]
+    [InlineData(2 | 4, true)]
+    public async Task ADocumentTimestampThatIsShownOrPrintedIsASignature(int flags, bool isPermitted)
+    {
+        using var certificate = CreateCertificate("rsa");
+        using var authority = new TestTimestampAuthority(new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero));
+        using var httpClient = new HttpClient(authority);
+        var certified = PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(certificate) { Certification = PdfCertificationLevel.NoChanges });
+        var timestamped = await PdfSigner.TimestampAsync(PdfDocument.Open(certified), new PdfTimestampOptions(new Uri("http://timestamp.example.com/")) { HttpClient = httpClient }, XunitCancellationToken);
+        var changed = PdfDocument.Open(timestamped);
+        var widget = GetField(changed, "Signature2");
+        widget[PdfNames.F] = PdfInteger.Get(flags);
+        widget[PdfNames.Rect] = PdfArray.FromNumbers(0, 0, 595, 842);
+        widget[PdfName.Create("AP")] = new PdfDictionary
+        {
+            [PdfNames.N] = changed.Objects.Add(new PdfStream(new PdfDictionary { [PdfNames.Subtype] = PdfNames.Form, [PdfNames.BBox] = PdfArray.FromNumbers(0, 0, 595, 842) }, "1 g 0 0 595 842 re f"u8)),
+        };
+
+        var signature = PdfSignatureVerifier.Verify(SaveIncremental(changed))[0];
+        Assert.True(signature.IsDocumentIntact);
+        Assert.Equal(isPermitted, signature.AreModificationsPermitted);
+        Assert.Equal(isPermitted, signature.IsValid);
+        Assert.Equal(isPermitted ? PdfModificationKind.DocumentTimestamp : PdfModificationKind.Signature, signature.Modifications.Single(modification => modification.ObjectNumber == PdfDocument.Open(timestamped).Form.FindField("Signature2")!.Reference!.ObjectNumber).Kind);
     }
 
     [Fact]
@@ -750,6 +1071,164 @@ public sealed class PdfSignerTests
         signature = PdfSignatureVerifier.Verify(tampered).Single();
         Assert.False(signature.IsDocumentIntact);
         Assert.False(signature.IsValid);
+    }
+
+    [Theory]
+    [InlineData("bytes that are not in the file", false)]
+    [InlineData("", true)]
+    [InlineData(null, true)]
+    public void ADetachedSignatureHasNoEncapsulatedContent(string? encapsulated, bool isValid)
+    {
+        // Without signed attributes, the signature is computed on the encapsulated content followed by the bytes of the file
+        using var certificate = CreateCertificate("rsa");
+        var signed = PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(certificate));
+        var pkcs7 = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(signed).Replace("/ETSI.CAdES.detached", "/adbe.pkcs7.detached", StringComparison.Ordinal));
+        var replaced = ReplaceSignature(pkcs7, content =>
+        {
+            var cms = new SignedCms(new ContentInfo([.. Encoding.ASCII.GetBytes(encapsulated ?? ""), .. content]), detached: true);
+            cms.ComputeSignature(new CmsSigner(certificate) { DigestAlgorithm = new Oid("2.16.840.1.101.3.4.2.1") }, silent: true);
+            return encapsulated is null ? cms.Encode() : Encapsulate(cms.Encode(), Encoding.ASCII.GetBytes(encapsulated));
+        });
+
+        var signature = PdfSignatureVerifier.Verify(replaced).Single();
+        Assert.Equal(isValid, signature.IsValid);
+        Assert.Equal(isValid, signature.Error is null);
+
+        // A later revision does not change the result
+        var updated = PdfDocument.Open(replaced);
+        updated.Information.Title = "Updated";
+        signature = PdfSignatureVerifier.Verify(SaveIncremental(updated)).Single();
+        Assert.Equal(isValid, signature.IsValid);
+        Assert.Equal(isValid, signature.Error is null);
+
+        // ContentInfo > SignedData > version, digestAlgorithms, encapContentInfo (RFC 5652, 5.1)
+        static byte[] Encapsulate(byte[] encoded, byte[] content)
+        {
+            var contentInfo = new AsnReader(encoded, AsnEncodingRules.BER).ReadSequence();
+            var contentType = contentInfo.ReadObjectIdentifier();
+            var explicitTag = new Asn1Tag(TagClass.ContextSpecific, 0, isConstructed: true);
+            var signedData = contentInfo.ReadSequence(explicitTag).ReadSequence();
+            var writer = new AsnWriter(AsnEncodingRules.DER);
+            using (writer.PushSequence())
+            {
+                writer.WriteObjectIdentifier(contentType);
+                using (writer.PushSequence(explicitTag))
+                using (writer.PushSequence())
+                {
+                    writer.WriteEncodedValue(signedData.ReadEncodedValue().Span);
+                    writer.WriteEncodedValue(signedData.ReadEncodedValue().Span);
+                    using (writer.PushSequence())
+                    {
+                        writer.WriteObjectIdentifier(signedData.ReadSequence().ReadObjectIdentifier());
+                        using (writer.PushSequence(explicitTag))
+                        {
+                            writer.WriteOctetString(content);
+                        }
+                    }
+
+                    while (signedData.HasData)
+                    {
+                        writer.WriteEncodedValue(signedData.ReadEncodedValue().Span);
+                    }
+                }
+            }
+
+            return writer.Encode();
+        }
+    }
+
+    [Fact]
+    public void SignaturesThatAreNotValidDoNotOpenTheirRevisions()
+    {
+        // Each signature covers another length of the file, and has the bytes of the same CMS signature
+        using var certificate = CreateCertificate("rsa");
+        var source = PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(certificate));
+        var contents = Convert.ToHexString(GetSignatureDictionary(source).Get<PdfString>(PdfNames.Contents)!.Span).TrimEnd('0') + "00";
+        const int Count = 400;
+        var builder = new StringBuilder("%PDF-2.0\n");
+        var offsets = new List<int>();
+        AddObject("<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [" + string.Join(' ', Enumerable.Range(0, Count).Select(index => Invariant($"{4 + index} 0 R"))) + "] >> >>");
+        AddObject("<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        AddObject("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>");
+        const int LengthPlaceholder = 1_000_000;
+        for (var i = 0; i < Count; i++)
+        {
+            var start = builder.Length + Invariant($"{offsets.Count + 1} 0 obj\n<< /FT /Sig /T (S{i:D3}) /V << /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /ByteRange [0 0000000 0000000 0000000] /Contents ").Length;
+            var end = start + contents.Length + 2;
+            AddObject(Invariant($"<< /FT /Sig /T (S{i:D3}) /V << /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /ByteRange [0 {start:D7} {end:D7} {LengthPlaceholder + i:D7}] /Contents <{contents}> >> >>"));
+        }
+
+        var xref = builder.Length;
+        builder.Append(Invariant($"xref\n0 {offsets.Count + 1}\n0000000000 65535 f \n"));
+        foreach (var offset in offsets)
+        {
+            builder.Append(Invariant($"{offset:D10} 00000 n \n"));
+        }
+
+        builder.Append(Invariant($"trailer\n<< /Size {offsets.Count + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"));
+        var text = builder.ToString();
+        for (var i = 0; i < Count; i++)
+        {
+            // The ranges end at different bytes of the end of the file
+            var marker = Invariant($" {LengthPlaceholder + i:D7}]");
+            var index = text.IndexOf(marker, StringComparison.Ordinal);
+            var end = int.Parse(text.AsSpan(index - 7, 7), NumberStyles.None, CultureInfo.InvariantCulture);
+            text = string.Concat(text.AsSpan(0, index), Invariant($" {text.Length - end - i - 1:D7}]"), text.AsSpan(index + marker.Length));
+        }
+
+        var file = Encoding.Latin1.GetBytes(text);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var signatures = PdfSignatureVerifier.Verify(file);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.HasCount(Count, signatures);
+        Assert.All(signatures, signature =>
+        {
+            Assert.Null(signature.Error);
+            Assert.False(signature.CoversWholeDocument);
+            Assert.False(signature.IsDocumentIntact);
+            Assert.False(signature.AreModificationsPermitted);
+            Assert.False(signature.IsValid);
+        });
+        Assert.True(allocated < 200L * file.Length, Invariant($"{allocated} bytes are allocated for a file of {file.Length} bytes"));
+
+        void AddObject(string value)
+        {
+            offsets.Add(builder.Length);
+            builder.Append(Invariant($"{offsets.Count} 0 obj\n{value}\nendobj\n"));
+        }
+
+        static string Invariant(FormattableString value) => FormattableString.Invariant(value);
+    }
+
+    [Fact]
+    public void SigningDoesNotCopyTheFileSeveralTimes()
+    {
+        using var certificate = CreateCertificate("rsa");
+        var document = CreateDocument();
+        var attachment = new byte[16 * 1024 * 1024];
+        new Random(1).NextBytes(attachment);
+        document.Catalog[PdfName.Create("Test")] = document.Objects.Add(new PdfStream([], attachment));
+        var file = document.ToByteArray();
+
+        // The first signature loads what the others share
+        PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(certificate));
+        var signed = Measure(() => PdfSigner.Sign(PdfDocument.Open(file), new PdfSignatureOptions(certificate)));
+        Assert.True(PdfSignatureVerifier.Verify(signed).Single().IsValid);
+        var validationData = new PdfValidationData();
+        validationData.CertificateRevocationLists.Add(CertificateRevocationList);
+        var extended = Measure(() => PdfSigner.AddValidationData(PdfDocument.Open(signed), validationData));
+        Assert.True(PdfSignatureVerifier.Verify(extended).Single().IsValid);
+        Assert.True(file.AsSpan().SequenceEqual(extended.AsSpan(0, file.Length)));
+
+        static byte[] Measure(Func<byte[]> action)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var result = action();
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.True(allocated < 2L * result.Length, $"{allocated} bytes are allocated for a file of {result.Length} bytes");
+            return result;
+        }
     }
 
     [Fact]
@@ -1050,6 +1529,143 @@ public sealed class PdfSignerTests
         Assert.Contains("Test signer", exception.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(TestHttpFailure.NoResponse)]
+    [InlineData(TestHttpFailure.ContentNeverEnds)]
+    [InlineData(TestHttpFailure.ContentIsCut)]
+    [InlineData(TestHttpFailure.ContentIsEndless)]
+    [InlineData(TestHttpFailure.ContentIsAnnouncedTooLarge)]
+    public async Task TheNextAddressOfTheValidationDataIsTriedAfterAFailure(TestHttpFailure failure)
+    {
+        using var pki = new TestCertificateAuthority();
+        using var handler = new TestUnreliableHandler(pki);
+        handler.Failures.Add(TestCertificateAuthority.OcspUri.AbsolutePath, failure);
+        using var httpClient = new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(1) };
+        var signedFile = PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(pki.Signer));
+        var options = new PdfValidationDataOptions { DownloadMissingData = true, HttpClient = httpClient };
+        options.Certificates.Add(pki.Root);
+
+        var withValidationData = await PdfSigner.AddValidationDataAsync(PdfDocument.Open(signedFile), options, XunitCancellationToken);
+
+        var data = PdfSignatureVerifier.GetValidationData(withValidationData);
+        Assert.Empty(data.OcspResponses);
+        Assert.Equal([pki.IntermediateCrl, pki.RootCrl], data.CertificateRevocationLists);
+        Assert.True(handler.BytesRead <= 2 * 1024 * 1024);
+
+        // No other address: the documented exception. The issuer that is not found leaves the chain incomplete
+        handler.Failures.Add(TestCertificateAuthority.IntermediateCrlUri.AbsolutePath, failure);
+        handler.Failures.Add(TestCertificateAuthority.IntermediateUri.AbsolutePath, failure);
+        options = new PdfValidationDataOptions { DownloadMissingData = true, HttpClient = httpClient, MaxCertificateRevocationListSize = 100_000 };
+        var exception = await Assert.ThrowsAsync<HttpRequestException>(() => PdfSigner.AddValidationDataAsync(PdfDocument.Open(signedFile), options, XunitCancellationToken));
+        Assert.Contains("Test signer", exception.Message, StringComparison.Ordinal);
+        Assert.IsType<HttpRequestException>(exception.InnerException);
+    }
+
+    [Theory]
+    [InlineData(TestHttpFailure.NoResponse)]
+    [InlineData(TestHttpFailure.ContentNeverEnds)]
+    public async Task TheDownloadOfTheValidationDataIsCanceled(TestHttpFailure failure)
+    {
+        using var pki = new TestCertificateAuthority();
+        using var handler = new TestUnreliableHandler(pki);
+        handler.Failures.Add(TestCertificateAuthority.OcspUri.AbsolutePath, failure);
+        using var httpClient = new HttpClient(handler, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan };
+        var signedFile = PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(pki.Signer));
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
+
+        var task = PdfSigner.AddValidationDataAsync(PdfDocument.Open(signedFile), new PdfValidationDataOptions { DownloadMissingData = true, HttpClient = httpClient }, cancellation.Token);
+        await handler.Waiting.Task.WaitAsync(XunitCancellationToken);
+        await cancellation.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
+        Assert.DoesNotContain("GET " + TestCertificateAuthority.IntermediateCrlUri, handler.Requests);
+    }
+
+    [Fact]
+    public async Task TheDownloadsOfTheValidationDataAreLimited()
+    {
+        using var pki = new TestCertificateAuthority();
+        using var handler = new TestUnreliableHandler(pki);
+        using var httpClient = new HttpClient(handler, disposeHandler: false);
+
+        // The author of the document chooses the addresses of the certificates
+        var addresses = Enumerable.Range(0, 50).Select(index => string.Create(CultureInfo.InvariantCulture, $"http://pki.example.com/unknown{index}")).ToArray();
+        using var signer = pki.CreateSigner("CN=Many addresses", 9, addresses, addresses);
+        var signedFile = PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(signer));
+        await Assert.ThrowsAsync<HttpRequestException>(() => PdfSigner.AddValidationDataAsync(PdfDocument.Open(signedFile), new PdfValidationDataOptions { DownloadMissingData = true, HttpClient = httpClient }, XunitCancellationToken));
+        Assert.Equal(10, handler.Requests.Count(request => request.StartsWith("POST ", StringComparison.Ordinal)));
+        Assert.Equal(10, handler.Requests.Count(request => request.StartsWith("GET http://pki.example.com/unknown", StringComparison.Ordinal)));
+
+        // A revocation list over the limit is a failure of its address, and is not read whole
+        pki.FailOcsp = true;
+        handler.Failures.Add(TestCertificateAuthority.IntermediateCrlUri.AbsolutePath, TestHttpFailure.ContentIsEndless);
+        signedFile = PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(pki.Signer));
+        var exception = await Assert.ThrowsAsync<HttpRequestException>(() => PdfSigner.AddValidationDataAsync(PdfDocument.Open(signedFile), new PdfValidationDataOptions { DownloadMissingData = true, HttpClient = httpClient, MaxCertificateRevocationListSize = 1_000_000 }, XunitCancellationToken));
+        Assert.Equal(HttpRequestError.ConfigurationLimitExceeded, Assert.IsType<HttpRequestException>(exception.InnerException).HttpRequestError);
+        Assert.InRange(handler.BytesRead, 1_000_000, 2_000_000);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfValidationDataOptions { MaxCertificateRevocationListSize = 0 });
+    }
+
+    [Theory]
+    [InlineData("ocsp")]
+    [InlineData("crl")]
+    public async Task RevocationEvidenceThatDoesNotCoverTheTimeOfTheSignatureIsDownloadedAgain(string evidence)
+    {
+        // Alice signed yesterday, and the evidence of that time is valid for an hour
+        using var pki = new TestCertificateAuthority();
+        var aliceTime = DateTimeOffset.UtcNow.AddHours(-12);
+        using var aliceAuthority = new TestTimestampAuthority(aliceTime);
+        using var aliceTimestampClient = new HttpClient(aliceAuthority);
+        using var pkiClient = new HttpClient(pki, disposeHandler: false);
+        var timestampUri = new Uri("http://timestamp.example.com/");
+        pki.FailOcsp = evidence == "crl";
+        pki.OcspTime = aliceTime.AddMinutes(-1);
+        pki.OcspValidity = TimeSpan.FromHours(1);
+        var oldCrl = pki.CreateIntermediateCrl(aliceTime.AddMinutes(-1), aliceTime.AddHours(1));
+        pki.IntermediateCrl = oldCrl;
+        var validationOptions = new PdfValidationDataOptions { DownloadMissingData = true, HttpClient = pkiClient };
+        validationOptions.Certificates.Add(pki.Root);
+        var alice = await PdfSigner.SignAsync(CreateDocument(), new PdfSignatureOptions(pki.Signer) { TimestampAuthority = timestampUri, HttpClient = aliceTimestampClient }, XunitCancellationToken);
+        var aliceFile = await PdfSigner.AddValidationDataAsync(PdfDocument.Open(alice), validationOptions, XunitCancellationToken);
+
+        // The evidence covers the time of the time stamp of Alice: it is not downloaded again
+        pki.Requests.Clear();
+        await PdfSigner.AddValidationDataAsync(PdfDocument.Open(aliceFile), validationOptions, XunitCancellationToken);
+        Assert.Empty(pki.Requests);
+
+        // Bob, whose certificate has the same issuer and was revoked since, signs now; so does Alice again
+        using var bob = pki.CreateSigner("CN=Bob", 5, [TestCertificateAuthority.OcspUri.AbsoluteUri], [TestCertificateAuthority.IntermediateCrlUri.AbsoluteUri]);
+        var second = evidence == "crl" ? bob : pki.Signer;
+        pki.SignerRevoked = evidence == "ocsp";
+        pki.OcspTime = null;
+        var newCrl = pki.CreateIntermediateCrl(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(1), bob);
+        pki.IntermediateCrl = newCrl;
+        var both = PdfSigner.Sign(PdfDocument.Open(aliceFile), new PdfSignatureOptions(second));
+        var file = await PdfSigner.AddValidationDataAsync(PdfDocument.Open(both), validationOptions, XunitCancellationToken);
+
+        Assert.Equal(evidence == "crl" ? ["POST " + TestCertificateAuthority.OcspUri, "GET " + TestCertificateAuthority.IntermediateCrlUri] : ["POST " + TestCertificateAuthority.OcspUri], pki.Requests);
+        var data = PdfSignatureVerifier.GetValidationData(file);
+        Assert.HasCount(evidence == "crl" ? 0 : 2, data.OcspResponses);
+        Assert.Equal(evidence == "crl" ? [oldCrl, pki.RootCrl, newCrl] : [pki.RootCrl], data.CertificateRevocationLists);
+        var verificationOptions = new PdfSignatureVerificationOptions();
+        verificationOptions.TrustedRoots.Add(pki.Root);
+        var signature = PdfSignatureVerifier.Verify(file, options: null, verificationOptions)[1];
+        Assert.True(signature.IsValid, signature.Error);
+        Assert.Equal(PdfRevocationStatus.Revoked, signature.RevocationStatus);
+        Assert.False(signature.IsTrusted);
+
+        // The new evidence is kept: nothing is downloaded again
+        pki.Requests.Clear();
+        await PdfSigner.AddValidationDataAsync(PdfDocument.Open(file), validationOptions, XunitCancellationToken);
+        Assert.Empty(pki.Requests);
+
+        // Old evidence is not enough when the new one cannot be downloaded
+        pki.FailOcsp = true;
+        pki.FailCrls = true;
+        await Assert.ThrowsAsync<HttpRequestException>(() => PdfSigner.AddValidationDataAsync(PdfDocument.Open(both), validationOptions, XunitCancellationToken));
+    }
+
     [Fact]
     public void ValidationDataIsAssociatedWithTheSignaturesWithoutDownload()
     {
@@ -1345,6 +1961,63 @@ public sealed class PdfSignerTests
         service.FailingOperation = "signatures/signHash";
         exception = await Assert.ThrowsAsync<HttpRequestException>(() => PdfSigner.SignAsync(CreateDocument(), new PdfSignatureOptions(signer.Certificate, signer), XunitCancellationToken));
         Assert.Contains("invalid_request: The service failed", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("credentials/info", TestHttpFailure.NoResponse)]
+    [InlineData("credentials/info", TestHttpFailure.ContentNeverEnds)]
+    [InlineData("credentials/info", TestHttpFailure.ContentIsCut)]
+    [InlineData("credentials/info", TestHttpFailure.ContentIsEndless)]
+    [InlineData("credentials/authorize", TestHttpFailure.ContentIsCut)]
+    [InlineData("signatures/signHash", TestHttpFailure.NoResponse)]
+    [InlineData("signatures/signHash", TestHttpFailure.ContentNeverEnds)]
+    [InlineData("signatures/signHash", TestHttpFailure.ContentIsCut)]
+    [InlineData("signatures/signHash", TestHttpFailure.ContentIsEndless)]
+    [InlineData("signatures/signHash", TestHttpFailure.ContentIsAnnouncedTooLarge)]
+    public async Task ACscServiceThatDoesNotAnswerIsReported(string operation, TestHttpFailure failure)
+    {
+        using var service = new TestCscService();
+        using var handler = new TestUnreliableHandler(service);
+        handler.Failures.Add("/csc/v2/" + operation, failure);
+        using var httpClient = new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(1) };
+        var authorization = new PdfCscAuthorization
+        {
+            AccessToken = TestCscService.AccessToken,
+            AuthorizationDataProvider = (_, _) => ValueTask.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>(StringComparer.Ordinal) { ["PIN"] = TestCscService.Pin, ["OTP"] = TestCscService.Otp }),
+        };
+
+        if (failure is TestHttpFailure.ContentIsEndless or TestHttpFailure.ContentIsAnnouncedTooLarge)
+        {
+            await Assert.ThrowsAsync<InvalidDataException>(SignAsync);
+            Assert.True(handler.BytesRead <= 2 * 1024 * 1024);
+        }
+        else
+        {
+            var exception = await Assert.ThrowsAsync<HttpRequestException>(SignAsync);
+            Assert.Equal(failure is not TestHttpFailure.ContentIsCut, exception.InnerException is TimeoutException);
+        }
+
+        async Task SignAsync()
+        {
+            var signer = await PdfCscSigner.CreateAsync(httpClient, new Uri("https://signing.example.com/csc/v2/"), TestCscService.CredentialId, authorization, XunitCancellationToken);
+            await PdfSigner.SignAsync(CreateDocument(), new PdfSignatureOptions(signer.Certificate, signer), XunitCancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task ACscSignatureIsCanceled()
+    {
+        using var service = new TestCscService();
+        using var handler = new TestUnreliableHandler(service);
+        handler.Failures.Add("/csc/v2/credentials/info", TestHttpFailure.ContentNeverEnds);
+        using var httpClient = new HttpClient(handler, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan };
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
+
+        var task = PdfCscSigner.CreateAsync(httpClient, new Uri("https://signing.example.com/csc/v2/"), TestCscService.CredentialId, new PdfCscAuthorization { AccessToken = TestCscService.AccessToken }, cancellation.Token);
+        await handler.Waiting.Task.WaitAsync(XunitCancellationToken);
+        await cancellation.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
     }
 
     [Theory]
@@ -1800,6 +2473,32 @@ public sealed class PdfSignerTests
         Assert.Throws<ArgumentException>(() => PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(certificate) { FallbackTimestampAuthorities = { second } }));
     }
 
+    [Theory]
+    [InlineData(TestHttpFailure.NoResponse)]
+    [InlineData(TestHttpFailure.ContentNeverEnds)]
+    [InlineData(TestHttpFailure.ContentIsCut)]
+    [InlineData(TestHttpFailure.ContentIsEndless)]
+    [InlineData(TestHttpFailure.ContentIsAnnouncedTooLarge)]
+    public async Task TheNextTimestampAuthorityIsTriedAfterAFailure(TestHttpFailure failure)
+    {
+        using var certificate = CreateCertificate("rsa");
+        using var authority = new TestTimestampAuthority(new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero));
+        using var handler = new TestUnreliableHandler(authority);
+        handler.Failures.Add("/first", failure);
+        using var httpClient = new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(1) };
+        var first = new Uri("http://timestamp.example.com/first");
+        var second = new Uri("http://timestamp.example.com/second");
+
+        var result = await PdfSigner.SignWithResultAsync(CreateDocument(), new PdfSignatureOptions(certificate) { TimestampAuthority = first, FallbackTimestampAuthorities = { second }, HttpClient = httpClient }, XunitCancellationToken);
+
+        Assert.Equal(second, result.TimestampAuthority);
+        var exception = Assert.Single(result.TimestampFailures).Exception;
+        Assert.Equal(failure is TestHttpFailure.NoResponse or TestHttpFailure.ContentNeverEnds, exception is OperationCanceledException);
+        Assert.Equal(failure is not (TestHttpFailure.NoResponse or TestHttpFailure.ContentNeverEnds), exception is HttpRequestException);
+        Assert.True(PdfSignatureVerifier.Verify(result.File).Single().IsTimestampValid);
+        Assert.True(handler.BytesRead <= 2 * 1024 * 1024);
+    }
+
     [Fact]
     public async Task DocumentTimestampsTryTheAuthoritiesInOrder()
     {
@@ -1966,6 +2665,26 @@ public sealed class PdfSignerTests
     }
 
     [Fact]
+    public async Task AResponderWithAMalformedUsageIsNotAuthorized()
+    {
+        // The extended key usage of the responder is an OCTET STRING: .NET throws when it decodes it
+        using var pki = new TestCertificateAuthority(hasMalformedResponderUsage: true);
+        using var httpClient = new HttpClient(pki, disposeHandler: false);
+        var signed = PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(pki.Signer));
+        var validationDataOptions = new PdfValidationDataOptions { DownloadMissingData = true, HttpClient = httpClient };
+        validationDataOptions.Certificates.Add(pki.Root);
+        var file = await PdfSigner.AddValidationDataAsync(PdfDocument.Open(signed), validationDataOptions, XunitCancellationToken);
+        Assert.Single(PdfSignatureVerifier.GetValidationData(file).OcspResponses);
+
+        var verificationOptions = new PdfSignatureVerificationOptions();
+        verificationOptions.TrustedRoots.Add(pki.Root);
+        var signature = PdfSignatureVerifier.Verify(file, options: null, verificationOptions).Single();
+        Assert.True(signature.IsValid, signature.Error);
+        Assert.Equal(PdfRevocationStatus.Unknown, signature.RevocationStatus);
+        Assert.True(signature.IsTrusted);
+    }
+
+    [Fact]
     public async Task PadesLevelsAreDetected()
     {
         using var pki = new TestCertificateAuthority();
@@ -2007,6 +2726,39 @@ public sealed class PdfSignerTests
         var tampered = (byte[])baselineB.Clone();
         tampered[Encoding.Latin1.GetString(tampered).IndexOf("%%EOF", StringComparison.Ordinal) + 1] = (byte)'X';
         Assert.Equal(PdfSignatureLevel.None, PdfSignatureVerifier.Verify(tampered).Single().Level);
+    }
+
+    [Fact]
+    public async Task TheValidationDataIsDecodedOncePerRevision()
+    {
+        // Signatures with the usual cycle: the signature, its validation data, a document time stamp
+        using var pki = new TestCertificateAuthority();
+        using var authority = new TestTimestampAuthority(DateTimeOffset.UtcNow);
+        using var timestampClient = new HttpClient(authority);
+        var timestampOptions = new PdfTimestampOptions(new Uri("http://timestamp.example.com/")) { HttpClient = timestampClient };
+        var largeCrl = new byte[4 * 1024 * 1024];
+        CertificateRevocationList.CopyTo(largeCrl, 0);
+        var validationOptions = new PdfValidationDataOptions();
+        validationOptions.Certificates.Add(pki.Root);
+        validationOptions.Certificates.Add(pki.Intermediate);
+        validationOptions.CertificateRevocationLists.Add(pki.IntermediateCrl);
+        validationOptions.CertificateRevocationLists.Add(pki.RootCrl);
+        validationOptions.CertificateRevocationLists.Add(largeCrl);
+        var file = CreateDocument().ToByteArray();
+        const int Count = 6;
+        for (var i = 0; i < Count; i++)
+        {
+            file = PdfSigner.Sign(PdfDocument.Open(file), new PdfSignatureOptions(pki.Signer));
+            file = PdfSigner.AddValidationData(PdfDocument.Open(file), validationOptions);
+            file = await PdfSigner.TimestampAsync(PdfDocument.Open(file), timestampOptions, XunitCancellationToken);
+        }
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var signatures = PdfSignatureVerifier.Verify(file);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(Enumerable.Repeat(PdfSignatureLevel.BaselineLTA, Count), signatures.Where(signature => !signature.IsDocumentTimestamp).Select(signature => signature.Level));
+        Assert.True(allocated < 4L * largeCrl.Length, $"{allocated} bytes are allocated for a revocation list of {largeCrl.Length} bytes");
     }
 
     [Fact]
@@ -2103,6 +2855,15 @@ public sealed class PdfSignerTests
         page.Dictionary[PdfNames.Annots] = new PdfArray(item);
         document.Catalog.Get<PdfDictionary>(PdfNames.AcroForm)!.Get<PdfArray>(PdfName.Create("Fields"))!.Add(group);
         return document;
+    }
+
+    private static void AddFields(PdfDocument document, params PdfReference[] references)
+    {
+        var fields = document.Catalog.Get<PdfDictionary>(PdfNames.AcroForm)!.Get<PdfArray>(PdfName.Create("Fields"))!;
+        foreach (var reference in references)
+        {
+            fields.Add(reference);
+        }
     }
 
     private static PdfDictionary GetField(PdfDocument document, string name)

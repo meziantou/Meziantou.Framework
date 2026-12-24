@@ -505,6 +505,20 @@ public sealed class PdfRendererTests
         Assert.Throws(exceptionType, () => Open().Pages[0].Redact([new PdfRectangle(0, 0, 10, 10)]));
     }
 
+    [Fact]
+    public void AnImageOfAnotherFormatThanItsFilterIsDrawnAsItIs()
+    {
+        // A PNG file with an alpha channel, in an image that says that it is a JPEG file in a Lab color space
+        using var source = Image.ImportPixelData<Rgba32>([.. Enumerable.Repeat(new Rgba32(10, 200, 30, 128), 64)], 8, 8);
+
+        using var image = RenderHandWritten(
+            "100 0 0 100 0 0 cm /Im1 Do",
+            resources: "<< /XObject << /Im1 5 0 R >> >>",
+            objects: HandWrittenPdf.Stream(Encode(source, new Imaging.Formats.PngEncoder()), " /Type /XObject /Subtype /Image /Width 8 /Height 8 /BitsPerComponent 8 /Filter /DCTDecode /Decode [1 0 1 0 1 0] /ColorSpace [/Lab << /WhitePoint [0.9505 1 1.089] >>]"));
+
+        AssertColor(Pixel(image, 50, 50), 10, 200, 30);
+    }
+
     [Theory]
     [InlineData(1, 255, 0, 0)]
     [InlineData(0, 76, 85, 255)] // The YCbCr samples of red drawn as RGB

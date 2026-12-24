@@ -148,7 +148,8 @@ internal static class PdfImageDecoder
     /// <summary>
     /// Decodes a compressed image as the same samples without compression (7.4.8, 7.4.9): the color space, the decode array
     /// and the color key mask of the image apply to them. The decode array is ignored for a JPEG 2000 image, whose colors
-    /// are those of its data when it has no color space. The profile of a JPEG file is not used (8.9.5.1).
+    /// are those of its data when it has no color space. The profile embedded in a JPEG file is not used: the color space of
+    /// the image is the one of its dictionary.
     /// </summary>
     /// <remarks>
     /// The four components of a CMYK or YCCK JPEG file are the samples as they are stored, whatever the file says of them:
@@ -157,7 +158,11 @@ internal static class PdfImageDecoder
     /// <returns>The image, or <see langword="null"/> when its samples are the gray or RGB colors to draw, or when they are inks that the decoder converts to the same colors (<see cref="GetCmykConversion"/>).</returns>
     private static DecodedImage? DecodeCompressedSamples(byte[] data, PdfDictionary dictionary, PdfDictionary? resources, RenderCache cache, ImageDecodeOptions options, bool isJpx)
     {
+        // Imaging also reads the files of other formats that have a wrong filter: they are drawn as they are
         var info = Image.Identify(data);
+        if (info.Format != (isJpx ? ImageFormat.Jpeg2000 : ImageFormat.Jpeg))
+            return null;
+
         var isCmyk = info.ColorModel is ImageColorModel.Cmyk or ImageColorModel.Ycck;
         if (isCmyk && isJpx)
             return null;
@@ -198,7 +203,7 @@ internal static class PdfImageDecoder
         if (isCmyk && colorKey is null && decode is [1, 0, 1, 0, 1, 0, 1, 0] && GetMatte(dictionary, out _) is null && ConvertsInks(colorSpace, options.CmykConversion!, info.Metadata.IccProfile))
             return null;
 
-        if ((long)info.Width * info.Height > MaxPixels)
+        if ((long)info.Width * info.Height > Math.Min(MaxPixels, MaxSamples / components))
             throw new PdfResourceLimitException($"The image is {info.Width} x {info.Height} pixels");
 
         if (colorKey is not null && info.BitsPerComponent != 8)

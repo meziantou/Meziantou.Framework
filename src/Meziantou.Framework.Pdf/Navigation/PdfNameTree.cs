@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Text;
 
@@ -7,6 +8,12 @@ namespace Meziantou.Framework.Pdf;
 internal static class PdfNameTree
 {
     private const int MaxDepth = 32;
+
+    // The number of nodes a search reads before the whole tree is indexed: a balanced tree has a few of them per level
+    private const int MaxSearchedNodes = 256;
+
+    // What the searches of a tree learned about it, kept as long as the tree
+    private static readonly ConditionalWeakTable<PdfDictionary, Cache> Caches = [];
 
     /// <summary>
     /// Finds the value of a text key. The keys are byte strings (7.9.6): the text is looked up in each of its encodings as
@@ -27,19 +34,75 @@ internal static class PdfNameTree
     public static PdfObject? Find(PdfDictionary root, PdfString key) => Find(root, key.Span) ?? Find(root, key.ToText());
 
     /// <summary>Finds the value of the key that has these bytes. The limits of the nodes and the keys of the leaves are compared as bytes (7.9.6).</summary>
+    /// <remarks>
+    /// The binary search finds the keys of a sorted tree. The keys of a tree that is not sorted, or that has many nodes to
+    /// search, are indexed once: the links of a document, whose names can be missing, do not read the tree for each of them.
+    /// </remarks>
     public static PdfObject? Find(PdfDictionary root, ReadOnlySpan<byte> key)
     {
-        var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
-        return Find(root, key, visited, depth: 0);
+        var version = PdfObjectChangeTracker.Version;
+        if (!Caches.TryGetValue(root, out var cache) || cache.Version != version)
+        {
+            cache = new Cache(version);
+            Caches.AddOrUpdate(root, cache);
+        }
+
+        if (cache.Index is null)
+        {
+            var search = new Search(cache);
+            if (Find(root, key, search, depth: 0) is { } found)
+                return found;
+
+            if (!search.NeedsIndex)
+                return null;
+
+            cache.Index = CreateIndex(root);
+        }
+
+        return cache.Index.TryGetValue(PdfString.FromBytes(key), out var value) ? PdfReference.ResolveIfReference(value) : null;
+    }
+
+    /// <summary>Indexes the entries of a tree by their keys, the first entry of each key.</summary>
+    private static Dictionary<PdfString, PdfObject> CreateIndex(PdfDictionary root)
+    {
+        var result = new Dictionary<PdfString, PdfObject>();
+        foreach (var (key, value) in GetEntries(root, track: true))
+        {
+            result.TryAdd(key, value);
+        }
+
+        return result;
     }
 
     /// <summary>Gets the entries of a name tree, in the order of the tree.</summary>
-    public static List<(PdfString Key, PdfObject Value)> GetEntries(PdfDictionary root)
+    /// <param name="root">The root node.</param>
+    /// <param name="track">Whether the changes of the nodes are reported to <see cref="PdfObjectChangeTracker"/>, for a caller that keeps the entries.</param>
+    public static List<(PdfString Key, PdfObject Value)> GetEntries(PdfDictionary root, bool track = false)
     {
         var result = new List<(PdfString Key, PdfObject Value)>();
         var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
-        AddEntries(root, result, visited, depth: 0);
+        AddEntries(root, result, visited, track, depth: 0);
         return result;
+    }
+
+    /// <summary>Compares two keys in the order of the tree: as bytes (7.9.6).</summary>
+    public static int CompareKeys(PdfString x, PdfString y) => x.Span.SequenceCompareTo(y.Span);
+
+    /// <summary>Indicates whether a tree is one node whose <c>/Names</c> array has the keys in their order, as <see cref="SetEntries"/> writes it.</summary>
+    public static bool IsSortedNode(PdfDictionary root) => !root.ContainsKey(PdfNames.Kids) && !root.ContainsKey(PdfNames.Limits) && root.Get<PdfArray>(PdfNames.Names) is { } names && int.IsEvenInteger(names.Count) && IsSorted(names);
+
+    private static bool IsSorted(PdfArray names)
+    {
+        PdfString? previous = null;
+        for (var i = 0; i + 1 < names.Count; i += 2)
+        {
+            if (!names.TryGetResolved<PdfString>(i, out var key) || (previous is not null && CompareKeys(previous, key) > 0))
+                return false;
+
+            previous = key;
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -60,13 +123,15 @@ internal static class PdfNameTree
         root[PdfNames.Names] = names;
     }
 
-    private static void AddEntries(PdfDictionary node, List<(PdfString Key, PdfObject Value)> result, HashSet<PdfDictionary> visited, int depth)
+    private static void AddEntries(PdfDictionary node, List<(PdfString Key, PdfObject Value)> result, HashSet<PdfDictionary> visited, bool track, int depth)
     {
         if (depth > MaxDepth || !visited.Add(node))
             return;
 
+        node.IsTracked |= track;
         if (node.Get<PdfArray>(PdfNames.Names) is { } names)
         {
+            names.IsTracked |= track;
             for (var i = 0; i + 1 < names.Count; i += 2)
             {
                 if (names.TryGetResolved<PdfString>(i, out var name))
@@ -78,24 +143,25 @@ internal static class PdfNameTree
 
         if (node.Get<PdfArray>(PdfNames.Kids) is { } kids)
         {
+            kids.IsTracked |= track;
             foreach (var kid in kids)
             {
                 if (PdfReference.ResolveIfReference(kid) is PdfDictionary child)
                 {
-                    AddEntries(child, result, visited, depth + 1);
+                    AddEntries(child, result, visited, track, depth + 1);
                 }
             }
         }
     }
 
-    private static PdfObject? Find(PdfDictionary node, ReadOnlySpan<byte> key, HashSet<PdfDictionary> visited, int depth)
+    private static PdfObject? Find(PdfDictionary node, ReadOnlySpan<byte> key, Search search, int depth)
     {
-        if (depth > MaxDepth || !visited.Add(node))
+        if (depth > MaxDepth || !search.Visit(node))
             return null;
 
         if (node.Get<PdfArray>(PdfNames.Names) is { } names)
         {
-            // The keys are sorted (7.9.6): a binary search finds them; a tree that is not sorted is searched linearly
+            // The keys are sorted (7.9.6): a binary search finds them
             var low = 0;
             var high = (names.Count / 2) - 1;
             while (low <= high)
@@ -118,17 +184,17 @@ internal static class PdfNameTree
                 }
             }
 
-            for (var i = 0; i + 1 < names.Count; i += 2)
-            {
-                if (names.TryGetResolved<PdfString>(i, out var name) && name.Span.SequenceEqual(key))
-                    return names.GetResolved(i + 1);
-            }
+            search.CheckOrder(names);
         }
 
         if (node.Get<PdfArray>(PdfNames.Kids) is { } kids)
         {
             foreach (var kid in kids)
             {
+                if (search.NeedsIndex)
+                    return null;
+
+                search.NodeCount++;
                 if (PdfReference.ResolveIfReference(kid) is PdfDictionary child)
                 {
                     // The limits of a node bound its keys, as bytes; a node without limits is searched
@@ -138,7 +204,7 @@ internal static class PdfNameTree
                         continue;
                     }
 
-                    if (Find(child, key, visited, depth + 1) is { } found)
+                    if (Find(child, key, search, depth + 1) is { } found)
                         return found;
                 }
             }
@@ -172,6 +238,48 @@ internal static class PdfNameTree
 
         byte[] utf8 = [0xEF, 0xBB, 0xBF, .. System.Text.Encoding.UTF8.GetBytes(text)];
         yield return utf8;
+    }
+
+    /// <summary>What the searches of a tree learned about it, valid while no object of a cache changes.</summary>
+    private sealed class Cache(long version)
+    {
+        public long Version { get; } = version;
+
+        /// <summary>Gets the /Names arrays whose keys were found to be sorted, or not.</summary>
+        public Dictionary<PdfArray, bool> SortedNames { get; } = new(ReferenceEqualityComparer.Instance);
+
+        public Dictionary<PdfString, PdfObject>? Index { get; set; }
+    }
+
+    /// <summary>The state of the search of a key.</summary>
+    private sealed class Search(Cache cache)
+    {
+        private readonly HashSet<PdfDictionary> _visited = new(ReferenceEqualityComparer.Instance);
+        private bool _isUnsorted;
+
+        public int NodeCount { get; set; }
+
+        /// <summary>Gets a value indicating whether the binary searches do not tell that the tree does not have the key, or tell it slowly.</summary>
+        public bool NeedsIndex => _isUnsorted || NodeCount > MaxSearchedNodes;
+
+        public bool Visit(PdfDictionary node) => _visited.Add(node);
+
+        /// <summary>Checks, once for each node, that the keys of a node are sorted: a binary search does not find all the keys of a node that is not.</summary>
+        public void CheckOrder(PdfArray names)
+        {
+            bool isSorted;
+            lock (cache.SortedNames)
+            {
+                if (!cache.SortedNames.TryGetValue(names, out isSorted))
+                {
+                    names.IsTracked = true;
+                    isSorted = IsSorted(names);
+                    cache.SortedNames.Add(names, isSorted);
+                }
+            }
+
+            _isUnsorted |= !isSorted;
+        }
     }
 
     private sealed class ByteOrderComparer : IComparer<ReadOnlyMemory<byte>>

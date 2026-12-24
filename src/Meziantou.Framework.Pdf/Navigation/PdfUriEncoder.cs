@@ -44,6 +44,23 @@ internal static class PdfUriEncoder
         }
 
         // What is left (a path, the address of a mailto URI) is percent-encoded
+        AppendPercentEncoded(result, text);
+        return result.ToString();
+    }
+
+    /// <summary>Percent-encodes the non-ASCII characters of a relative reference, which has no host, as UTF-8.</summary>
+    public static string ToAsciiReference(string reference)
+    {
+        if (Ascii.IsValid(reference))
+            return reference;
+
+        var result = new StringBuilder(reference.Length + 16);
+        AppendPercentEncoded(result, reference);
+        return result.ToString();
+    }
+
+    private static void AppendPercentEncoded(StringBuilder result, string text)
+    {
         Span<byte> utf8 = stackalloc byte[4];
         foreach (var rune in text.EnumerateRunes())
         {
@@ -59,8 +76,6 @@ internal static class PdfUriEncoder
                 result.Append('%').Append(utf8[i].ToString("X2", CultureInfo.InvariantCulture));
             }
         }
-
-        return result.ToString();
     }
 
     /// <summary>Converts the labels of a host that have non-ASCII characters to their ASCII form, <c>xn--</c> followed by their Punycode encoding.</summary>

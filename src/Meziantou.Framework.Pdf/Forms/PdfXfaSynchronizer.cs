@@ -22,9 +22,10 @@ internal static class PdfXfaSynchronizer
         var updatedNames = new HashSet<string>(StringComparer.Ordinal);
         var skipped = new Dictionary<string, string>(StringComparer.Ordinal);
 
-        var template = xfa.FindPacket("template")?.Load().Root;
+        var xdp = xfa.LoadXdp();
+        var template = xfa.LoadPacket("template", xdp)?.Root;
         var templateFields = template is null ? [] : ReadTemplate(template);
-        var data = xfa.LoadData();
+        var data = xfa.LoadData(xdp);
         var dataIndex = new PdfXfaDataIndex();
         foreach (var field in fields)
         {
@@ -48,7 +49,7 @@ internal static class PdfXfaSynchronizer
 
         if (updated.Count > 0)
         {
-            xfa.SaveData(data);
+            xfa.SaveData(data, xdp);
         }
 
         return new PdfXfaSynchronizationResult(updated, skipped);

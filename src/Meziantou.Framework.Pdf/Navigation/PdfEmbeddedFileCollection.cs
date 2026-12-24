@@ -13,6 +13,7 @@ public sealed class PdfEmbeddedFileCollection : IReadOnlyList<PdfEmbeddedFile>
     private static readonly PdfName EmbeddedFilesName = PdfName.Create("EmbeddedFiles");
 
     private readonly PdfDocument _document;
+    private Snapshot? _snapshot;
 
     internal PdfEmbeddedFileCollection(PdfDocument document)
     {
@@ -20,12 +21,12 @@ public sealed class PdfEmbeddedFileCollection : IReadOnlyList<PdfEmbeddedFile>
     }
 
     /// <summary>Gets the number of files.</summary>
-    public int Count => GetItems().Count;
+    public int Count => GetSnapshot().Files.Count;
 
     /// <summary>Gets a file.</summary>
     /// <param name="index">The index, in the order of the keys of the name tree.</param>
     /// <returns>The file.</returns>
-    public PdfEmbeddedFile this[int index] => GetItems()[index];
+    public PdfEmbeddedFile this[int index] => GetSnapshot().Files[index];
 
     /// <summary>Embeds a file in the document.</summary>
     /// <param name="fileName">The name of the file, the key of the name tree: it is unique in the document.</param>
@@ -36,14 +37,29 @@ public sealed class PdfEmbeddedFileCollection : IReadOnlyList<PdfEmbeddedFile>
     public PdfEmbeddedFile Add(string fileName, ReadOnlySpan<byte> data, PdfEmbeddedFileOptions? options = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(fileName);
-        var tree = GetTree(create: false);
-        var entries = tree is null ? [] : PdfNameTree.GetEntries(tree);
-        if (entries.Any(entry => string.Equals(entry.Key.ToText(), fileName, StringComparison.Ordinal)))
+        var snapshot = GetSnapshot();
+        if (snapshot.Names.Contains(fileName))
             throw new ArgumentException($"The document already has a file named '{fileName}'", nameof(fileName));
 
         var (dictionary, reference) = PdfEmbeddedFile.Create(_document, fileName, data, options);
-        entries.Add((PdfString.FromText(fileName), reference));
-        PdfNameTree.SetEntries(tree ?? GetTree(create: true)!, entries);
+        var file = new PdfEmbeddedFile(_document, dictionary, reference, fileName);
+        var key = PdfString.FromText(fileName);
+        if (snapshot.Tree is { } tree && snapshot.IsSorted && tree.Get<PdfArray>(PdfNames.Names) is { } names)
+        {
+            // The entry is added to the node of the tree: writing the tree again for each file is quadratic
+            var index = snapshot.FindIndex(key);
+            names.Insert(index * 2, key);
+            names.Insert((index * 2) + 1, reference);
+            snapshot.Insert(index, key, file);
+
+            // The snapshot has the changes made here
+            snapshot.Version = PdfObjectChangeTracker.Version;
+        }
+        else
+        {
+            PdfNameTree.SetEntries(snapshot.Tree ?? GetTree(create: true)!, [.. snapshot.Tree is null ? [] : PdfNameTree.GetEntries(snapshot.Tree), (key, reference)]);
+            _snapshot = null;
+        }
 
         if (_document.Catalog.Get<PdfArray>(PdfEmbeddedFile.AFName) is not { } associated)
         {
@@ -52,7 +68,7 @@ public sealed class PdfEmbeddedFileCollection : IReadOnlyList<PdfEmbeddedFile>
         }
 
         associated.Add(reference);
-        return new PdfEmbeddedFile(_document, dictionary, reference, fileName);
+        return file;
     }
 
     /// <summary>Removes a file from the document: from the name tree and from the files associated with the document.</summary>
@@ -105,7 +121,8 @@ public sealed class PdfEmbeddedFileCollection : IReadOnlyList<PdfEmbeddedFile>
 
     /// <summary>Returns an enumerator over the files.</summary>
     /// <returns>The enumerator.</returns>
-    public IEnumerator<PdfEmbeddedFile> GetEnumerator() => GetItems().GetEnumerator();
+    /// <remarks>The files are those of the document when the enumeration starts: files can be added and removed during it.</remarks>
+    public IEnumerator<PdfEmbeddedFile> GetEnumerator() => GetSnapshot().Files.ToList().GetEnumerator();
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
@@ -133,20 +150,77 @@ public sealed class PdfEmbeddedFileCollection : IReadOnlyList<PdfEmbeddedFile>
         return tree;
     }
 
-    private List<PdfEmbeddedFile> GetItems()
+    /// <summary>Gets the files, read again only when an object of the tree changed: a loop on the indexes does not read the tree for each file.</summary>
+    private Snapshot GetSnapshot()
     {
-        var result = new List<PdfEmbeddedFile>();
-        if (GetTree(create: false) is { } tree)
+        var tree = GetTree(create: false);
+        var version = PdfObjectChangeTracker.Version;
+        if (_snapshot is { } snapshot && ReferenceEquals(snapshot.Tree, tree) && snapshot.Version == version)
+            return snapshot;
+
+        snapshot = new Snapshot(tree) { Version = version };
+        if (tree is not null)
         {
-            foreach (var (key, value) in PdfNameTree.GetEntries(tree))
+            var entries = PdfNameTree.GetEntries(tree, track: true);
+            foreach (var (key, value) in entries)
             {
+                snapshot.Names.Add(key.ToText());
                 if (PdfReference.ResolveIfReference(value) is PdfDictionary dictionary)
                 {
-                    result.Add(new PdfEmbeddedFile(_document, dictionary, value as PdfReference, key.ToText()));
+                    snapshot.Insert(snapshot.Files.Count, key, new PdfEmbeddedFile(_document, dictionary, value as PdfReference, key.ToText()));
                 }
             }
+
+            // An entry that is not a file, or a tree of several nodes, is written again when a file is added
+            snapshot.IsSorted = snapshot.Files.Count == entries.Count && PdfNameTree.IsSortedNode(tree);
         }
 
-        return result;
+        return _snapshot = snapshot;
+    }
+
+    private sealed class Snapshot(PdfDictionary? tree)
+    {
+        private readonly List<PdfString> _keys = [];
+
+        public PdfDictionary? Tree { get; } = tree;
+
+        public long Version { get; set; }
+
+        /// <summary>Gets the files, in the order of the tree.</summary>
+        public List<PdfEmbeddedFile> Files { get; } = [];
+
+        /// <summary>Gets the texts of the keys.</summary>
+        public HashSet<string> Names { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>Gets or sets a value indicating whether the tree is one node with the files in the order of their keys.</summary>
+        public bool IsSorted { get; set; }
+
+        /// <summary>Finds the position of a new key: after the keys that are not after it.</summary>
+        public int FindIndex(PdfString key)
+        {
+            var low = 0;
+            var high = _keys.Count;
+            while (low < high)
+            {
+                var middle = (low + high) / 2;
+                if (PdfNameTree.CompareKeys(_keys[middle], key) <= 0)
+                {
+                    low = middle + 1;
+                }
+                else
+                {
+                    high = middle;
+                }
+            }
+
+            return low;
+        }
+
+        public void Insert(int index, PdfString key, PdfEmbeddedFile file)
+        {
+            _keys.Insert(index, key);
+            Files.Insert(index, file);
+            Names.Add(file.Key!);
+        }
     }
 }

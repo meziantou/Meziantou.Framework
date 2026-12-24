@@ -680,9 +680,8 @@ internal static class Fetching
         if (request is { Method: "GET", Body: null, Client.WorkerGlobal: ServiceWorkerGlobalScope serviceWorkerGlobal }
             && serviceWorkerGlobal.ServiceWorkerRecord.GetRaceResponse(request.CurrentUrl.Serialize()) is { } raceResponse)
         {
-            await ((Task)raceResponse).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-            if (GetResult(raceResponse) is { IsNetworkError: false } raceNetworkResponse)
-                return raceNetworkResponse.Clone();
+            if (await raceResponse.CloneAndReleaseAsync().ConfigureAwait(false) is { } raceNetworkResponse)
+                return raceNetworkResponse;
         }
 
         if (request.ServiceWorkersMode == ServiceWorkersMode.All && await ServiceWorkerFetchHandling.HandleFetchAsync(request, cancellationToken).ConfigureAwait(false) is { } serviceWorkerResponse)

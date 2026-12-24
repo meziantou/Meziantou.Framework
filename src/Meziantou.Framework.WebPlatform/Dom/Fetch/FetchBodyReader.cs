@@ -29,6 +29,9 @@ internal sealed class FetchBodyReader
     public static FetchBodyReader? Create(FetchResponse response, CancellationToken cancellationToken)
         => response.Resource is { ContentBytes: { } first, RemainingContentBytes: { } remaining } ? new FetchBodyReader(first, remaining, cancellationToken) : null;
 
+    /// <summary>Returns a reader of the rest of a body, that only <see cref="Cancel"/> stops.</summary>
+    public static FetchBodyReader Create(IAsyncEnumerable<ReadOnlyMemory<byte>> remaining) => new(ReadOnlyMemory<byte>.Empty, remaining, CancellationToken.None);
+
     /// <summary>The number of bytes of the body read so far.</summary>
     public long Length => Interlocked.Read(ref _length);
 
@@ -99,12 +102,14 @@ internal sealed class FetchBodyReader
     public void Cancel()
     {
         IAsyncEnumerator<ReadOnlyMemory<byte>>? enumerator;
+        bool isEnumerated;
         lock (_lock)
         {
             if (_closed)
                 return;
 
             _closed = true;
+            isEnumerated = _enumerator is not null;
 
             // A chunk being read is disposed when the read completes
             enumerator = _reading ? null : _enumerator;
@@ -115,8 +120,12 @@ internal sealed class FetchBodyReader
             _ = DisposeEnumeratorAsync(enumerator);
         }
 
-        // What sends a body that is not read yet is released (e.g. the stream of a service worker is canceled)
-        ResponseBodies.Discard(_remaining);
+        // What sends a body that is not read yet is released (e.g. the stream of a service worker is canceled). Another sequence
+        // must not be enumerated twice: an async iterator that ends at the same time would be started again
+        if (!isEnumerated || _remaining is IDiscardableBody)
+        {
+            ResponseBodies.Discard(_remaining);
+        }
     }
 
     private static async Task DisposeEnumeratorAsync(IAsyncEnumerator<ReadOnlyMemory<byte>> enumerator)

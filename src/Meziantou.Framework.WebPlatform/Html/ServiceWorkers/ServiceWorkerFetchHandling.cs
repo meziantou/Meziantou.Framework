@@ -326,6 +326,7 @@ internal static class ServiceWorkerFetchHandling
 #pragma warning disable CA2000, CA2025 // The cancellation is disposed when the network request completes (the fetch event can win before)
         var networkCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var network = Fetching.StartFetch(networkRequest, networkCancellation.Token);
+        var race = new RaceNetworkResponse(network);
         _ = network.ContinueWith(_ => networkCancellation.Dispose(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 #pragma warning restore CA2000, CA2025
 
@@ -345,11 +346,12 @@ internal static class ServiceWorkerFetchHandling
 
         // The fetch event is still dispatched when the network wins
 #pragma warning disable CA2025 // The fetch event does not use the cancellation of the network request
-        var fetchHandler = CreateFetchEventAndDispatchAsync(request, registration, isNonSubresource, clientId, preload: null, network, cancellationToken);
+        var fetchHandler = CreateFetchEventAndDispatchAsync(request, registration, isNonSubresource, clientId, preload: null, race, cancellationToken);
 #pragma warning restore CA2025
         _ = fetchHandler.ContinueWith(
             completed =>
             {
+                race.Release();
                 var response = completed.IsCompletedSuccessfully ? completed.Result : FetchResponse.NetworkError(aborted: completed.IsCanceled);
                 if (response is { IsNetworkError: false } && !(network.IsCompletedSuccessfully && ReferenceEquals(response, network.Result)))
                 {
@@ -378,14 +380,15 @@ internal static class ServiceWorkerFetchHandling
 
         return routedResponse;
 
-        // The fetch event won: the connection of the response of the network is closed, unless the service worker reads it
+        // The fetch event won: the client does not read the response of the network. Its connection is closed, unless the service
+        // worker reads a copy of the response.
         void DiscardNetworkResponse(FetchResponse? usedResponse)
         {
             var response = Fetching.GetResult(network);
-            if (response.IsNetworkError || ReferenceEquals(response, usedResponse) || registration.Active is not { } activeWorker || activeWorker.IsRaceResponseUsed(network))
-                return;
-
-            networkRequest.DiscardResponseBody();
+            if (!response.IsNetworkError && !ReferenceEquals(response, usedResponse))
+            {
+                ResponseBodies.Discard(response.Internal.Resource);
+            }
         }
 
         static void CancelNetwork(CancellationTokenSource cancellation)
@@ -444,7 +447,7 @@ internal static class ServiceWorkerFetchHandling
     }
 
     /// <summary>https://w3c.github.io/ServiceWorker/#create-fetch-event-and-dispatch</summary>
-    private static async Task<FetchResponse?> CreateFetchEventAndDispatchAsync(FetchRequest request, ServiceWorkerRegistrationRecord registration, bool isNonSubresource, string clientId, NavigationPreload? preload, Task<FetchResponse>? raceResponse, CancellationToken cancellationToken)
+    private static async Task<FetchResponse?> CreateFetchEventAndDispatchAsync(FetchRequest request, ServiceWorkerRegistrationRecord registration, bool isNonSubresource, string clientId, NavigationPreload? preload, RaceNetworkResponse? raceResponse, CancellationToken cancellationToken)
     {
         var registry = registration.Registry;
         ServiceWorkerRecord? activeWorker;
@@ -487,7 +490,7 @@ internal static class ServiceWorkerFetchHandling
     /// fetch event): the fetch event is dispatched in the service worker, and its response is awaited. The listeners run in
     /// <paramref name="activity"/>.
     /// </summary>
-    private static async Task<FetchResponse?> DispatchFetchEventAndWaitAsync(FetchRequest request, ServiceWorkerRegistrationRecord registration, ServiceWorkerRecord activeWorker, bool shouldSoftUpdate, bool isNonSubresource, string clientId, NavigationPreload? preload, Task<FetchResponse>? raceResponse, System.Diagnostics.Activity? activity, CancellationToken cancellationToken)
+    private static async Task<FetchResponse?> DispatchFetchEventAndWaitAsync(FetchRequest request, ServiceWorkerRegistrationRecord registration, ServiceWorkerRecord activeWorker, bool shouldSoftUpdate, bool isNonSubresource, string clientId, NavigationPreload? preload, RaceNetworkResponse? raceResponse, System.Diagnostics.Activity? activity, CancellationToken cancellationToken)
     {
         var registry = registration.Registry;
 
@@ -575,7 +578,7 @@ internal static class ServiceWorkerFetchHandling
             // does not respond (https://w3c.github.io/ServiceWorker/#create-fetch-event-and-dispatch, step 18.3)
             if (raceResponse is not null)
             {
-                var networkResponse = await raceResponse.ContinueWith(Fetching.GetResult, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default).ConfigureAwait(false);
+                var networkResponse = await raceResponse.Response.ContinueWith(Fetching.GetResult, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default).ConfigureAwait(false);
                 return networkResponse.Aborted ? null : networkResponse;
             }
 

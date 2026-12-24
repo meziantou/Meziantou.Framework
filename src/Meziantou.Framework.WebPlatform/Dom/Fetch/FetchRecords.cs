@@ -696,8 +696,49 @@ internal sealed class FetchResponse
         return new DocumentResource(internalResponse._body ?? []) { AddressSpace = internalResponse.AddressSpace, StatusCode = internalResponse.Status, StatusText = statusText, Headers = headers, Url = url, RedirectUrls = redirectUrls, ResponseType = Type, HasRewrittenUrl = internalResponse.HasRewrittenUrl };
     }
 
-    /// <summary>https://fetch.spec.whatwg.org/#concept-response-clone: a copy of the response and of its internal response (the body is not copied: it is not modified).</summary>
-    public FetchResponse Clone()
+    /// <summary>
+    /// Makes the rest of a body that arrives over time readable by the clones of the response too (see <see cref="Clone(SharedResponseBody?)"/>), and
+    /// returns it, or null when the body is complete. The caller closes it once it creates no other clone.
+    /// </summary>
+    public SharedResponseBody? ShareBody()
+    {
+        if (Internal._bodyResource is not { RemainingContentBytes: { } remaining })
+            return null;
+
+        var body = new SharedResponseBody(remaining);
+        SetRemainingContentBytes(body.CreateBranch());
+        return body;
+    }
+
+    private void SetRemainingContentBytes(IAsyncEnumerable<ReadOnlyMemory<byte>> remaining)
+    {
+        var resource = Internal._bodyResource!.WithRemainingContentBytes(remaining);
+        Internal._bodyResource = resource;
+
+        // The opaque responses have no body
+        if (_bodyResource is not null)
+        {
+            _bodyResource = resource;
+        }
+    }
+
+    /// <summary>
+    /// https://fetch.spec.whatwg.org/#concept-response-clone: a copy of the response and of its internal response. The body is not
+    /// copied: it is not modified. The rest of a body that arrives over time is read once: <paramref name="sharedBody"/>, the
+    /// result of <see cref="ShareBody"/>, gives the one of the clone.
+    /// </summary>
+    public FetchResponse Clone(SharedResponseBody? sharedBody)
+    {
+        var clone = Clone();
+        if (sharedBody is not null)
+        {
+            clone.SetRemainingContentBytes(sharedBody.CreateBranch());
+        }
+
+        return clone;
+    }
+
+    private FetchResponse Clone()
     {
         var internalClone = ReferenceEquals(Internal, this) ? null : Internal.Clone();
         var clone = (FetchResponse)MemberwiseClone();

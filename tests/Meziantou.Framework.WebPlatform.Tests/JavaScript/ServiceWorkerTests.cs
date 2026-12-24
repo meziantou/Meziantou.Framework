@@ -1,6 +1,8 @@
 extern alias MeziantouFramework;
 
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using System.Threading.Channels;
 using MeziantouFramework::Meziantou.Framework.Diagnostics;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Scripting;
@@ -25,11 +27,11 @@ public sealed class ServiceWorkerTests : IDisposable
         TestScriptEngines.Dispose(_engine);
     }
 
-    private BrowsingContext CreateContext(ServiceWorkerBackend? backend = null, WebAssembly.WebAssemblyRuntime? webAssembly = null) => _contexts.Create(new BrowsingContextOptions
+    private BrowsingContext CreateContext(ServiceWorkerBackend? backend = null, WebAssembly.WebAssemblyRuntime? webAssembly = null, DocumentLoader? loader = null) => _contexts.Create(new BrowsingContextOptions
     {
         WebAssemblyRuntime = webAssembly,
         ScriptEngine = _engine,
-        DocumentLoader = _loader,
+        DocumentLoader = loader ?? _loader,
         ServiceWorkers = backend,
         UnhandledScriptError = (_, error) =>
         {
@@ -1886,6 +1888,105 @@ public sealed class ServiceWorkerTests : IDisposable
         lock (_loader.Requests)
         {
             Assert.Single(_loader.Requests, request => request.Url == "https://example.com/dir/race.txt");
+        }
+    }
+
+    // The page and the requests of the service worker read the same response of the network: each one gets the whole body, whatever
+    // the others do with it
+    [Theory]
+    [InlineData(200, "e.respondWith(fetch(e.request));", "network body||network")]
+    [InlineData(200, "e.waitUntil(fetch(e.request).then(r => { kept = r; }));", "network body||network")]
+    [InlineData(200, "e.waitUntil(fetch(e.request).then(r => r.body.cancel()));", "network body||network")]
+    [InlineData(200, "e.waitUntil(fetch(e.request).then(r => r.text()).then(t => { seen = t; }));", "network body|network body|network")]
+    [InlineData(200, "e.waitUntil(Promise.all([fetch(e.request), fetch(e.request)]).then(all => Promise.all(all.map(r => r.text()))).then(t => { seen = t.join(); }));", "network body|network body,network body|network")]
+    [InlineData(404, "e.respondWith(fetch(e.request));", "network body||fetch-event")]
+    [InlineData(404, "e.respondWith(fetch(e.request).then(async r => new Response((await r.text()) + '!')));", "network body!||fetch-event")]
+    public async Task AddRoutes_RaceNetworkAndFetchHandler_EachReaderGetsTheWholeStreamedBody(int status, string handler, string expected)
+    {
+        AddScript("https://example.com/dir/sw.js", $$"""
+            let seen = '', kept;
+            self.addEventListener('install', e => e.addRoutes({ condition: { urlPattern: '/**/race.txt' }, source: 'race-network-and-fetch-handler' }));
+            self.addEventListener('fetch', e => {
+              if (e.request.url.endsWith('race.txt')) { {{handler}} }
+              else if (e.request.url.endsWith('seen.txt')) e.respondWith(new Response(seen));
+            });
+            """);
+        AddPage("https://example.com/dir/controlled.html", $$"""
+            <script>
+              const seen = async () => (await fetch('seen.txt')).text();
+              const read = fetch('race.txt').then(r => r.text());
+              (async () => {
+                // The fetch event ends before the rest of the body arrives
+                for (let i = 0; i < 20; i++) await seen();
+                await (await fetch('/release')).text();
+                const text = await read;
+                while ({{(expected.Contains("||", StringComparison.Ordinal) ? "false" : "true")}} && await seen() === '');
+                return text + '|' + await seen() + '|' + performance.getEntriesByName(new URL('race.txt', location).href)[0].workerFinalRouterSource;
+              })().then(t => parent.document.title = t, e => parent.document.title = 'error: ' + e);
+            </script>
+            """);
+
+        // As the ones of a connection, each chunk arrives once, and the body fails when the request is canceled
+        var chunks = Channel.CreateUnbounded<ReadOnlyMemory<byte>>();
+        chunks.Writer.TryWrite("work"u8.ToArray());
+        _loader.Resources["https://example.com/dir/race.txt"] = new DocumentResource("net"u8.ToArray()) { StatusCode = status, Headers = [new("Content-Type", "text/plain")], RemainingContentBytes = chunks.Reader.ReadAllAsync() };
+        _loader.Resources["https://example.com/release"] = new DocumentResource("a"u8.ToArray()) { Headers = [new("Content-Type", "text/plain")], RemainingContentBytes = Release() };
+        var context = CreateContext(loader: new CancellationRecordingLoader(_loader, "https://example.com/dir/race.txt", () => chunks.Writer.TryComplete(new IOException("The connection is closed"))));
+        var document = Load(context, RegisterAndOpenControlledFrame);
+
+        Assert.Equal(expected, await WaitForTitleAsync(document));
+        lock (_loader.Requests)
+        {
+            Assert.Single(_loader.Requests, request => request.Url == "https://example.com/dir/race.txt");
+        }
+
+        async IAsyncEnumerable<ReadOnlyMemory<byte>> Release()
+        {
+            await Task.Yield();
+            chunks.Writer.TryWrite(" bod"u8.ToArray());
+            chunks.Writer.TryWrite("y"u8.ToArray());
+            chunks.Writer.TryComplete();
+            yield return "b"u8.ToArray();
+        }
+    }
+
+    // The connection of the network request is closed once neither the page nor the service worker reads its response
+    [Theory]
+    [InlineData("e.respondWith(new Response('worker'));")]
+    [InlineData("e.respondWith(fetch(e.request).then(r => { r.body.cancel(); return new Response('worker'); }));")]
+    [InlineData("e.respondWith(fetch(e.request).then(r => { setTimeout(() => r.body.cancel(), 20); return new Response('worker'); }));")]
+    public async Task AddRoutes_RaceNetworkAndFetchHandler_ClosesTheUnusedNetworkResponse(string handler)
+    {
+        AddScript("https://example.com/dir/sw.js", $$"""
+            self.addEventListener('install', e => e.addRoutes({ condition: { urlPattern: '/**/race.txt' }, source: 'race-network-and-fetch-handler' }));
+            self.addEventListener('fetch', e => { if (e.request.url.endsWith('race.txt')) { {{handler}} } });
+            """);
+        AddPage("https://example.com/dir/controlled.html", "<script>fetch('race.txt').then(r => r.text()).then(t => parent.document.title = t);</script>");
+        _loader.Resources["https://example.com/dir/race.txt"] = new DocumentResource("net"u8.ToArray()) { StatusCode = 404, Headers = [new("Content-Type", "text/plain")], RemainingContentBytes = WaitForever() };
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var context = CreateContext(loader: new CancellationRecordingLoader(_loader, "https://example.com/dir/race.txt", () => closed.TrySetResult()));
+        var document = Load(context, RegisterAndOpenControlledFrame);
+
+        Assert.Equal("worker", await WaitForTitleAsync(document));
+        await closed.Task.WaitAsync(Timeout);
+
+        static async IAsyncEnumerable<ReadOnlyMemory<byte>> WaitForever([EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(System.Threading.Timeout.Infinite, cancellationToken);
+            yield break;
+        }
+    }
+
+    private sealed class CancellationRecordingLoader(DocumentLoader loader, string url, Action onCanceled) : DocumentLoader
+    {
+        public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken)
+        {
+            if (request.Url == url)
+            {
+                cancellationToken.Register(onCanceled);
+            }
+
+            return loader.LoadAsync(request, cancellationToken);
         }
     }
 

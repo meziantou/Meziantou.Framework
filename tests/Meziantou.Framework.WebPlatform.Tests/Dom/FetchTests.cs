@@ -1037,6 +1037,75 @@ public sealed class FetchTests : IDisposable
     }
 
     [Fact]
+    public async Task SharedResponseBody_GivesAllTheChunksToEachBranch()
+    {
+        var disposed = 0;
+        var body = new SharedResponseBody(ReadChunks());
+        var branches = new[] { body.CreateBranch(), body.CreateBranch(), body.CreateBranch() };
+        body.Close();
+        Assert.Throws<InvalidOperationException>(body.CreateBranch);
+
+        // The first branch does not wait for the others, and a branch can be discarded while it is read, or before
+        branches[0].Discard();
+        Assert.Equal("abc", await ReadAsync(branches[1]));
+        Assert.Equal(1, disposed);
+        Assert.Equal("abc", await ReadAsync(branches[2]));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => ReadAsync(branches[1]));
+
+        async IAsyncEnumerable<ReadOnlyMemory<byte>> ReadChunks()
+        {
+            // The memory of a chunk is reused for the next one
+            var buffer = new byte[1];
+            try
+            {
+                foreach (var b in "abc"u8.ToArray())
+                {
+                    await Task.Yield();
+                    buffer[0] = b;
+                    yield return buffer;
+                }
+            }
+            finally
+            {
+                disposed++;
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SharedResponseBody_IsDiscardedWithItsLastBranch(bool isRead)
+    {
+        var source = new PendingBody();
+        var body = new SharedResponseBody(source);
+        var (branch1, branch2) = (body.CreateBranch(), body.CreateBranch());
+        var read = isRead ? ReadAsync(branch1) : null;
+        branch1.Discard();
+        branch2.Discard();
+        branch2.Discard();
+        Assert.False(source.IsReleased);
+        body.Close();
+        body.Close();
+        await WaitForAsync(() => source.IsReleased || isRead, "The body is not released");
+        if (read is not null)
+        {
+            await Assert.ThrowsAsync<TaskCanceledException>(() => read);
+        }
+    }
+
+    private static async Task<string> ReadAsync(IAsyncEnumerable<ReadOnlyMemory<byte>> body)
+    {
+        var result = new StringBuilder();
+        await foreach (var chunk in body)
+        {
+            result.Append(Encoding.UTF8.GetString(chunk.Span));
+        }
+
+        return result.ToString();
+    }
+
+    [Fact]
     public async Task FetchBodyChannel_EmptyChunksPauseTheWriter()
     {
         var resumed = 0;

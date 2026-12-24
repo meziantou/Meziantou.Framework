@@ -1360,6 +1360,8 @@ internal static class Fetching
             }
             finally
             {
+                // The body of a blocked response is not read
+                request.DiscardResponseBody();
                 cache.EndRevalidation(key, includeCredentials);
             }
         }
@@ -2005,11 +2007,12 @@ internal static class Fetching
 
     /// <summary>
     /// Whether the body of a response is never used: a response with a null body status, a response to a HEAD or CONNECT
-    /// request, or a redirect to the URL of its <c>Location</c> header (a redirect without location is a response as another).
+    /// request or to a CORS-preflight request, or a redirect to the URL of its <c>Location</c> header (a redirect without
+    /// location is a response as another).
     /// </summary>
     private static bool IsBodyIgnored(FetchRequest request, DocumentResource resource)
-        => !CanHaveBody(request, resource.StatusCode)
-            && (resource.StatusCode is not (301 or 302 or 303 or 307 or 308) || HeaderList.Get(resource.Headers, "Location") is not null || request.Method is "HEAD" or "CONNECT");
+        => request.IsCorsPreflight || (!CanHaveBody(request, resource.StatusCode)
+            && (resource.StatusCode is not (301 or 302 or 303 or 307 or 308) || HeaderList.Get(resource.Headers, "Location") is not null || request.Method is "HEAD" or "CONNECT"));
 
     /// <summary>
     /// Whether the CORS check of the response of the loader fails. The redirects followed by the loader change the response
@@ -2254,6 +2257,7 @@ internal static class Fetching
             TaintedOrigin = request.TaintedOrigin,
             Synchronous = request.Synchronous,
             KeepaliveBrowsingContext = request.KeepaliveBrowsingContext,
+            IsCorsPreflight = true,
         };
 
         preflight.HeaderList.Add(new("Accept", "*/*"));
@@ -2264,7 +2268,17 @@ internal static class Fetching
             preflight.HeaderList.Add(new("Access-Control-Request-Headers", FetchHeaders.Join(unsafeHeaderNames)));
         }
 
-        var response = await HttpNetworkOrCacheFetchAsync(preflight, isAuthenticationFetch: false, isNewConnectionFetch: false, cancellationToken).ConfigureAwait(false);
+        FetchResponse response;
+        try
+        {
+            response = await HttpNetworkOrCacheFetchAsync(preflight, isAuthenticationFetch: false, isNewConnectionFetch: false, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            // Only the headers of the response are used
+            preflight.DiscardResponseBody();
+        }
+
         if (response.IsNetworkError || !CorsCheck(request, response) || !HeaderList.IsOkStatus(response.Status))
             return FetchResponse.NetworkError();
 

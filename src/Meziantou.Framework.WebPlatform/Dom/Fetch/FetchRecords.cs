@@ -458,6 +458,9 @@ internal sealed partial class FetchRequest
     /// </summary>
     public bool StreamsBody { get; set; }
 
+    /// <summary>Whether the request is a CORS-preflight request (https://fetch.spec.whatwg.org/#cors-preflight-request): the body of its response is never used.</summary>
+    public bool IsCorsPreflight { get; init; }
+
     /// <summary>
     /// Whether the loader returned no response for the last URL of the request (the server cannot be reached): a failure of the
     /// network, as opposed to a request or a response that the fetch algorithm blocked.

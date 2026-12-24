@@ -1186,6 +1186,8 @@ public sealed class FetchTests : IDisposable
     [InlineData("fetch('https://other.example/body', { mode: 'no-cors' }).catch(() => {})", 200, "Cross-Origin-Resource-Policy: same-origin")]
     [InlineData("const xhr = new XMLHttpRequest(); xhr.open('GET', 'https://other.example/body'); xhr.send()", 200, "")]
     [InlineData("new EventSource('https://other.example/body')", 200, "Content-Type: text/event-stream")]
+    [InlineData("fetch('https://other.example/body', { method: 'PUT' }).catch(() => {})", 200, "Content-Type: text/event-stream")]
+    [InlineData("fetch('https://other.example/body', { method: 'PUT' }).catch(() => {})", 200, "")]
     [InlineData("new EventSource('https://example.com/body')", 200, "Content-Type: text/plain")]
     [InlineData("new EventSource('https://example.com/body')", 500, "Content-Type: text/event-stream")]
     [InlineData("document.body.append(Object.assign(document.createElement('iframe'), { src: 'https://example.com/body' }))", 200, "X-Frame-Options: DENY")]
@@ -1199,6 +1201,40 @@ public sealed class FetchTests : IDisposable
         var document = Load("<body><script>" + script + "</script>");
         await WaitUntilAsync(() => body.IsReleased || _loader.IsCanceled("/body"), () => "The body is not released");
         Assert.True(document.IsFullyActive);
+    }
+
+    [Fact]
+    public async Task CorsPreflight_DoesNotWaitForItsBody()
+    {
+        var body = new PendingBody();
+        _loader.Handler = request => (request.Url, request.Method) switch
+        {
+            ("https://other.example/body", "OPTIONS") => new DocumentResource("a"u8.ToArray()) { Headers = [new("Content-Type", "text/event-stream"), new("Access-Control-Allow-Origin", "*"), new("Access-Control-Allow-Methods", "PUT")], RemainingContentBytes = body },
+            ("https://other.example/body", "PUT") => new DocumentResource("done") { Headers = [new("Access-Control-Allow-Origin", "*")] },
+            _ => null,
+        };
+        var document = Load("<script>fetch('https://other.example/body', { method: 'PUT' }).then(response => response.text()).then(text => document.title = text, e => document.title = e.name)</script>");
+        await WaitUntilAsync(() => document.Title.Length > 0 && (body.IsReleased || _loader.IsCanceled("/body")), () => document.Title);
+        Assert.Equal("done", document.Title);
+    }
+
+    [Fact]
+    public async Task Revalidation_BlockedByTheCorsCheck_ReleasesItsBody()
+    {
+        var body = new PendingBody();
+        var count = 0;
+        _loader.Handler = request => request.Url != "https://other.example/body" ? null
+            : ++count == 1 ? new DocumentResource("stored") { Headers = [new("Access-Control-Allow-Origin", "*"), new("Cache-Control", "max-age=0, stale-while-revalidate=60")] }
+            : new DocumentResource("a"u8.ToArray()) { RemainingContentBytes = body };
+        var document = Load("""
+            <script>
+              const get = () => fetch('https://other.example/body').then(response => response.text());
+              get().then(first => get().then(second => document.title = first + ',' + second), e => document.title = e.name);
+            </script>
+            """);
+        await WaitUntilAsync(() => document.Title.Length > 0 && body.IsReleased, () => document.Title + " " + count);
+        Assert.Equal("stored,stored", document.Title);
+        Assert.Equal(2, count);
     }
 
     [Fact]

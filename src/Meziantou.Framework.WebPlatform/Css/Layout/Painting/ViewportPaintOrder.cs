@@ -161,6 +161,10 @@ internal readonly record struct PaintBounds(double Left, double Top, double Righ
     /// <summary>The bounds of what can be painted anywhere.</summary>
     public static PaintBounds Unlimited { get; } = new(double.NegativeInfinity, double.NegativeInfinity, double.PositiveInfinity, double.PositiveInfinity);
 
+    /// <summary>
+    /// Whether the bounds contain nothing. What is outside of a clip keeps its position (its bounds are inverted, not
+    /// <see cref="Empty"/>): a filter can move it into the clip, see <see cref="Spread"/>.
+    /// </summary>
     public bool IsEmpty => Left > Right || Top > Bottom;
 
     /// <summary>Returns the bounds of a rectangle.</summary>
@@ -175,8 +179,11 @@ internal readonly record struct PaintBounds(double Left, double Top, double Righ
     /// <summary>Returns the bounds moved by a distance.</summary>
     public PaintBounds Translate(PhysicalOffset offset) => new(Left + offset.X, Top + offset.Y, Right + offset.X, Bottom + offset.Y);
 
-    /// <summary>Returns the bounds spread by a distance (nothing stays nothing).</summary>
-    public PaintBounds Spread(double distance) => IsEmpty ? Empty : new(Left - distance, Top - distance, Right + distance, Bottom + distance);
+    /// <summary>
+    /// Returns the bounds spread by a distance. <see cref="Empty"/> stays empty, but what is outside of a clip can reach it: the
+    /// distance is added to the inverted bounds, which are empty while they are farther than the distance from the clip.
+    /// </summary>
+    public PaintBounds Spread(double distance) => double.IsPositiveInfinity(Left) ? Empty : new(Left - distance, Top - distance, Right + distance, Bottom + distance);
 
     /// <summary>Returns the box of the bounds transformed by a 2D matrix.</summary>
     public PaintBounds Transform(in DisplayMatrix matrix)

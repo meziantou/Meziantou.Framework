@@ -1287,6 +1287,25 @@ public sealed class ScreenshotTests : IDisposable
     }
 
     [Theory]
+    [InlineData("overflow: clip", "left: -60px; filter: blur(20px)")]
+    [InlineData("overflow: clip", "top: -70px; filter: drop-shadow(0 70px red)")]
+    [InlineData("contain: paint", "left: 230px; filter: blur(15px)")]
+    [InlineData("overflow: hidden", "left: 60px; top: 110px; filter: blur(12px)")]
+    [InlineData("overflow: clip; transform: rotate(10deg)", "left: -80px; filter: drop-shadow(90px 0 2px red)")]
+    public void Viewport_FilterThatMovesPixelsIntoTheClipOfAnAncestor(string container, string content)
+    {
+        var context = _pages.Load($"<div style='margin: 20px; width: 200px; height: 100px; {container}'><div style='position: relative; width: 50px; height: 60px; background: red; {content}'></div></div>", width: 300, height: 200);
+        var document = context.Document;
+        var actual = Render(document.PaintScreenshot(transparentCanvas: false, fullPage: false)!);
+        var expected = Render(document.PaintScreenshot(transparentCanvas: false, fullPage: false, wholeDocument: true)!);
+        Assert.True(expected.AsSpan().ContainsAnyExcept(byte.MaxValue));
+        Assert.Equal(expected.Length, expected.AsSpan().CommonPrefixLength(actual));
+
+        byte[] Render(Meziantou.Framework.WebPlatform.Rendering.DisplayList displayList)
+            => ImagingScreenshotExtensions.Render(document, displayList, new Meziantou.Framework.WebPlatform.Css.Layout.PhysicalRect(0, 0, 300, 200), options: null).Pixels;
+    }
+
+    [Theory]
     [InlineData(1, 97)]
     [InlineData(1.5, 301)]
     [InlineData(1, 1000)]

@@ -57,6 +57,14 @@ public static partial class WebPlatformFuzzTargets
         "", "", "", "overflow: hidden; ", "overflow: clip; ", "overflow: auto; ", "overflow: scroll; text-overflow: ellipsis; white-space: nowrap; ", "overflow-x: clip; overflow-clip-margin: 20px; ",
     ];
 
+    /// <summary>The filters that move the pixels of a box into the clip of an ancestor, and the clips of an ancestor.</summary>
+    private static readonly string[] ViewportPaintingClippedFilters =
+    [
+        "contain: paint; ", "overflow: clip; transform: rotate(10deg); ", "overflow-y: clip; ", "clip-path: inset(0); ",
+        "position: relative; left: -60px; filter: blur(20px); ", "position: relative; top: -70px; filter: drop-shadow(0 70px red); ",
+        "margin-left: -80px; filter: drop-shadow(90px 0 2px red); ", "position: relative; left: 240px; filter: blur(15px); ",
+    ];
+
     private static readonly string[] ViewportPaintingDecorations =
     [
         "", "", "", "border: 4px solid blue; ", "box-shadow: 0 170px 10px 5px blue; ", "box-shadow: inset 0 0 9px red; ", "outline: 5px dashed orange; outline-offset: 60px; ", "outline: auto; ",
@@ -70,8 +78,8 @@ public static partial class WebPlatformFuzzTargets
     internal static void ViewportPainting(ReadOnlySpan<byte> data)
     {
         // The scroll positions are 4 bytes (the document is printed when the second one is 128 or more). Each box is 4 bytes:
-        // its content and its position (a first byte of 0 ends a box), its effect and its overflow, its decoration and its
-        // margin, its size
+        // its content and its position (a first byte of 0 ends a box), its effect and its overflow (or its clip or filter when the
+        // second byte is 128 or more), its decoration and its margin, its size
         if (data.Length < 4)
             return;
 
@@ -98,7 +106,7 @@ public static partial class WebPlatformFuzzTargets
             i += 3;
             var content = ViewportPaintingContents[kind % 8];
             var style = string.Create(CultureInfo.InvariantCulture, $" style='background: rgb({size * 7 % 256} {kind} {effect} / 70%); margin: {decoration / 16 * 6}px {decoration / 16}px; width: {20 + (size % 16 * 10)}px; height: {8 + (size / 16 * 12)}px; ")
-                + ViewportPaintingPositions[kind / 8 % 16] + ViewportPaintingEffects[effect % 16] + ViewportPaintingOverflows[effect / 16 % 8] + ViewportPaintingDecorations[decoration % 16] + "'";
+                + ViewportPaintingPositions[kind / 8 % 16] + ViewportPaintingEffects[effect % 16] + (effect >= 128 ? ViewportPaintingClippedFilters : ViewportPaintingOverflows)[effect / 16 % 8] + ViewportPaintingDecorations[decoration % 16] + "'";
             markup.Append(content.Replace("{0}", style, StringComparison.Ordinal));
             open.Push(content.StartsWith("<span", StringComparison.Ordinal) ? "</span>" : "</div>");
             boxCount++;
@@ -182,7 +190,8 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < 16; i++)
         {
-            // A block and floats in an inline box of a printed document, with each effect
+            // A clip, and a box in it with each filter; a block and floats in an inline box of a printed document, with each effect
+            yield return ($"clipped-filter-{i}", [0, 0, 0, 0, 1, (byte)(i < 8 ? 0x80 | (i % 4 * 16) : 0x40), 0x33, 0x5A, 1, (byte)(0xC0 | (i % 4 * 16)), 0, 0x43, 0, 0, .. spacer]);
             yield return ($"print-inline-{i}", [0, 128, 0, 0, (byte)(2 + (i * 8)), (byte)i, 0, 0x33, 1, 0, 0, 0x33, 0, 105, 0, 0, 0x22, 0, 2, 0, 0, 0, 1, (byte)(i * 16), 0, 0x22, 0, 0, 0, .. spacer]);
         }
 

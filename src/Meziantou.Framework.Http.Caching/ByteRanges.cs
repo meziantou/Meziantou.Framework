@@ -120,10 +120,10 @@ internal static class ByteRanges
     /// <summary>Turns a complete response, whose body is <paramref name="content"/>, into the answer to the ranges of <paramref name="range"/>.</summary>
     /// <remarks>The response is left unchanged when the range must be ignored.</remarks>
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The response owns its content, and the multipart content owns its parts")]
-    public static void Apply(HttpResponseMessage response, byte[] content, RangeHeaderValue range)
+    public static void Apply(HttpResponseMessage response, ReadOnlyMemory<byte> content, RangeHeaderValue range)
     {
         var ranges = new List<ByteRange>();
-        var length = content.LongLength;
+        long length = content.Length;
         switch (Evaluate(range, length, ranges))
         {
             case RangeEvaluation.Unsatisfiable:
@@ -139,7 +139,7 @@ internal static class ByteRanges
                     var single = ranges[0];
                     response.StatusCode = HttpStatusCode.PartialContent;
                     response.ReasonPhrase = null;
-                    ReplaceContent(response, new ByteArrayContent(content, checked((int)single.First), checked((int)single.Length)), copyContentHeaders: true);
+                    ReplaceContent(response, new ReadOnlyMemoryContent(content.Slice(checked((int)single.First), checked((int)single.Length))), copyContentHeaders: true);
                     response.Content.Headers.ContentRange = new ContentRangeHeaderValue(single.First, single.Last, length);
                     break;
                 }
@@ -167,9 +167,9 @@ internal static class ByteRanges
         }
     }
 
-    private static ByteArrayContent CreatePart(byte[] content, ByteRange range, long length, MediaTypeHeaderValue? contentType)
+    private static ReadOnlyMemoryContent CreatePart(ReadOnlyMemory<byte> content, ByteRange range, long length, MediaTypeHeaderValue? contentType)
     {
-        var partContent = new ByteArrayContent(content, checked((int)range.First), checked((int)range.Length));
+        var partContent = new ReadOnlyMemoryContent(content.Slice(checked((int)range.First), checked((int)range.Length)));
         partContent.Headers.ContentType = contentType;
         partContent.Headers.ContentRange = new ContentRangeHeaderValue(range.First, range.Last, length);
         return partContent;

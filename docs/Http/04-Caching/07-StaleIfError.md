@@ -27,7 +27,8 @@ Assert.Equal("110 - \"Response is Stale\", 111 - \"Revalidation Failed\"", strin
 The cache serves the stale response, with the `Warning: 110 - "Response is Stale", 111 - "Revalidation Failed"` header, when:
 
 - the server answers `500`, `502`, `503` or `504`;
-- the server cannot be reached: the inner handler throws an `HttpRequestException`, or a `TaskCanceledException` while the cancellation token of the request is not canceled.
+- the server cannot be reached: the inner handler throws an `HttpRequestException`, or a `TaskCanceledException` while the cancellation token of the request is not canceled;
+- the server fails before the end of its response, when the cache reads it to store it.
 
 Any other answer of the server reaches the caller: a `404` or a `410` means the resource is gone, a `401` or a `403` that it is no longer accessible. A canceled request is not an error either: it still throws. This includes the timeout of `HttpClient.Timeout`, which cancels the token the handler receives.
 

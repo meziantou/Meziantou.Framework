@@ -349,6 +349,36 @@ public sealed class ComponentTestHostTests
         await Expect(component.Locator(".item")).ToHaveCountAsync(3);
     }
 
+    [Fact]
+    public async Task Virtualize_TheFirstItemsAreRenderedOnceThePageIsIdle()
+    {
+        // The next frame comes up to 16ms later: render several times, as the first renders are slower
+        for (var i = 0; i < 10; i++)
+        {
+            await using var host = new ComponentTestHost();
+            var component = await host.RenderAsync<VirtualList>();
+            Assert.InRange(component.FindAll(".item").Count, 10, 30);
+        }
+    }
+
+    [Fact]
+    public async Task Virtualize_TheFirstItemsWaitForTheClockOfTheTest()
+    {
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        await using var host = new ComponentTestHost(new ComponentTestHostOptions { TimeProvider = clock });
+        var component = await host.RenderAsync<VirtualList>();
+        Assert.Empty(component.FindAll(".item"));
+
+        // The component can need several frames
+        for (var i = 0; i < 10; i++)
+        {
+            clock.Advance(TimeSpan.FromMilliseconds(20));
+            await host.WaitForIdleAsync();
+        }
+
+        await Expect(component.GetByText("Item 0", exact: true)).ToBeVisibleAsync();
+    }
+
 #if NET11_0_OR_GREATER
     [Theory]
     [InlineData(500)]

@@ -38,7 +38,7 @@ The components of Blazor that need JavaScript work without set up, whether the p
 | `NavigationLock` | Prevents the navigations, and confirms the external ones |
 | `PageTitle`, `HeadContent` | Change the `head` of the page. Render `HeadOutlet` too |
 
-`Virtualize` renders the items in the next frames of the page, and the host does not wait for its `ItemsProvider`: after a scroll, wait for the items with an assertion of `Expect`.
+`Virtualize` renders the items in the next frames of the page. `RenderAsync` waits for the first items, unless the host has its own `TimeProvider`: the next frame then comes when the test advances the clock. The host does not wait for the next items or for the `ItemsProvider`: after a scroll, wait for the items with an assertion of `Expect`.
 
 ## Run the scripts of the page
 

@@ -333,6 +333,18 @@ internal sealed class PageJSRuntime : JSRuntime
         return new MemoryStream(bytes, writable: false);
     }
 
+    /// <summary>Waits for work that the next frames of the page complete.</summary>
+    /// <param name="task">The task. It never fails.</param>
+    /// <param name="description">Describes the task in the error of a wait that times out.</param>
+    public void WaitForFrame(Task task, string description)
+    {
+        // With the clock of a test, the next frame comes when the test advances the clock: the page is idle until then
+        if (_browsingContext().EventLoop.TimeProvider == TimeProvider.System)
+        {
+            _pendingWork.Track(task, description);
+        }
+    }
+
     /// <summary>Calls a method of a <see cref="DotNetObjectReference{TValue}"/>, as <c>invokeMethodAsync()</c> does in a script.</summary>
     /// <param name="reference">The reference.</param>
     /// <param name="methodIdentifier">The identifier of the <see cref="JSInvokableAttribute"/> method.</param>

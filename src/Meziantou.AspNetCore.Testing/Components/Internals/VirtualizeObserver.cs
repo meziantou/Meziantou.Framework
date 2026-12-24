@@ -12,6 +12,7 @@ internal sealed class VirtualizeObserver : IDisposable
     private const string ReservedHeightAttribute = "data-blazor-virtualize-reserved-height";
     private const string TransformAttribute = "data-blazor-virtualize-loop-breaker-transform";
     private const string RootMargin = "50px";
+    private const string RenderingDescription = "the rendering of the items of a Virtualize component";
 
     private readonly PageJSRuntime _runtime;
     private readonly object _component;
@@ -24,6 +25,7 @@ internal sealed class VirtualizeObserver : IDisposable
     private readonly IntersectionObserver _intersectionObserver;
     private readonly MutationObserver _mutationObserver;
     private readonly ResizeObserver? _resizeObserver;
+    private readonly TaskCompletionSource _firstReport = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private VirtualizeAnchorMode _anchorMode;
 
     // The scroll position set by the observer: the event of this scroll is not an action of the user
@@ -68,6 +70,10 @@ internal sealed class VirtualizeObserver : IDisposable
         }
 
         ObserveSpacers();
+
+        // The component renders no item before the first report. A component that scrolls to an item meanwhile ignores the
+        // report, so the scroll never ends
+        runtime.WaitForFrame(_firstReport.Task, RenderingDescription);
     }
 
     public bool IsFollowingTop { get; private set; }
@@ -84,6 +90,7 @@ internal sealed class VirtualizeObserver : IDisposable
 
     public void Dispose()
     {
+        _firstReport.TrySetResult();
         _intersectionObserver.Disconnect();
         _mutationObserver.Disconnect();
         _resizeObserver?.Disconnect();
@@ -212,6 +219,8 @@ internal sealed class VirtualizeObserver : IDisposable
 
     private void OnIntersectionChanged(IReadOnlyList<IntersectionObserverEntry> entries)
     {
+        // The page becomes idle after this method, which starts the rendering of the items
+        _firstReport.TrySetResult();
         if (!_spacerBefore.IsConnected || !_spacerAfter.IsConnected)
             return;
 
@@ -251,14 +260,13 @@ internal sealed class VirtualizeObserver : IDisposable
         range.SetEndBefore(_spacerAfter);
         var separation = range.GetBoundingClientRect().Height;
 
-        const string Description = "the rendering of the items of a Virtualize component";
         if (_reportsReason)
         {
-            _runtime.InvokeDotNet(_component, method, Description, spacerSize, separation, containerSize, (int)reason);
+            _runtime.InvokeDotNet(_component, method, RenderingDescription, spacerSize, separation, containerSize, (int)reason);
         }
         else
         {
-            _runtime.InvokeDotNet(_component, method, Description, spacerSize, separation, containerSize);
+            _runtime.InvokeDotNet(_component, method, RenderingDescription, spacerSize, separation, containerSize);
         }
     }
 

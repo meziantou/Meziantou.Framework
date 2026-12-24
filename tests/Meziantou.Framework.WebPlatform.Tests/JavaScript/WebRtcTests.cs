@@ -451,6 +451,34 @@ public sealed class WebRtcTests : IDisposable
         public override Task<RtcRemotePeer?> ConnectAsync(RtcConnectionRequest request, CancellationToken cancellationToken) => connect(request, cancellationToken);
     }
 
+    [Theory]
+    [InlineData("pc1.close()")]
+    [InlineData("pc2.sctp.transport.iceTransport.onstatechange = () => { if (pc2.sctp.transport.iceTransport.state === 'checking') pc1.close(); }")]
+    [InlineData("pc2.sctp.transport.onstatechange = () => { if (pc2.sctp.transport.state === 'connecting') pc1.close(); }")]
+    public void PeerConnection_ClosedWhileTheOtherOneConnects_ClosesTheOtherOne(string close)
+    {
+        // The checks and the handshake of the second connection are in progress when the first one closes
+        var result = Run(ConnectScript + $$"""
+            const log = [];
+            const pc1 = new RTCPeerConnection();
+            const pc2 = new RTCPeerConnection();
+            pc1.createDataChannel('');
+            connect(pc1, pc2).then(async () => {
+              const transport = pc2.sctp.transport;
+              transport.addEventListener('statechange', () => log.push(transport.state));
+              {{close}};
+              await new Promise(resolve => setTimeout(resolve, 500));
+              document.title = [log.at(-1), log.filter(state => state === 'closed').length, log.includes('connected'), transport.state].join();
+            });
+
+            // The candidates of a closed connection are refused
+            pc1.onicecandidate = e => pc2.addIceCandidate(e.candidate).catch(() => {});
+            pc2.onicecandidate = e => pc1.addIceCandidate(e.candidate).catch(() => {});
+            """, new FakeTimeProvider());
+
+        Assert.Equal("closed,1,false,closed", result);
+    }
+
     [Fact]
     public void PeerConnection_TheEndOfTheDocumentClosesTheOtherConnection()
     {

@@ -470,7 +470,14 @@ internal sealed class RtcTransportLink(RtcDtlsTransport transport)
             ice.FireEvent(new Event("selectedcandidatepairchange"));
         }
 
+        // The handlers of the events can close the connection
+        if (GetPeer(attempt) is null)
+            return;
+
         ice.SetState(RtcIceTransportState.Connected);
+        if (GetPeer(attempt) is null)
+            return;
+
         transport.SetState(RtcDtlsTransportState.Connecting);
         Connection.UpdateConnectionStates();
         Connection.QueueTask(() => OnHandshakeDone(attempt));
@@ -494,7 +501,11 @@ internal sealed class RtcTransportLink(RtcDtlsTransport transport)
             Connection.OnMediaFlowChanged();
 
             // The DTLS alert fails the handshake of the remote peer
-            peer.Connection.QueueTask(() => peer.Link.OnPeerHandshakeFailed(transport));
+            if (GetAttemptOfPeer(attempt, peer) is { } peerAttempt)
+            {
+                peer.Connection.QueueTask(() => peer.Link.OnPeerHandshakeFailed(peerAttempt));
+            }
+
             return;
         }
 
@@ -508,10 +519,25 @@ internal sealed class RtcTransportLink(RtcDtlsTransport transport)
         Connection.OnMediaFlowChanged();
     }
 
-    private void OnPeerHandshakeFailed(RtcDtlsTransport peer)
+    /// <summary>The attempt of the peer that is connected to an attempt of this transport, or null when this one was replaced.</summary>
+    private int? GetAttemptOfPeer(int attempt, RtcDtlsTransport peer)
     {
-        if (IsUnusable || !ReferenceEquals(Peer, peer))
-            return;
+        lock (NetworkLock)
+        {
+            return attempt == _attempt && ReferenceEquals(peer.Link._peer, transport) ? peer.Link._attempt : null;
+        }
+    }
+
+    private void OnPeerHandshakeFailed(int attempt)
+    {
+        lock (NetworkLock)
+        {
+            if (_isDiscarded || attempt != _attempt)
+                return;
+
+            // The next steps of the attempt do nothing
+            _attempt++;
+        }
 
         transport.SetState(RtcDtlsTransportState.Failed);
         Connection.UpdateConnectionStates();
@@ -533,8 +559,15 @@ internal sealed class RtcTransportLink(RtcDtlsTransport transport)
 
     private void OnPeerClosed(RtcDtlsTransport peer)
     {
-        if (IsUnusable || !ReferenceEquals(Peer, peer))
-            return;
+        lock (NetworkLock)
+        {
+            if (_isDiscarded || !ReferenceEquals(_peer, peer))
+                return;
+
+            // The ICE checks or the handshake with the peer can be in progress: their next steps do nothing. The credentials are
+            // kept, so that the transport does not try to connect again.
+            _attempt++;
+        }
 
         if (ReferenceEquals(Connection.Sctp?.Transport, transport))
         {

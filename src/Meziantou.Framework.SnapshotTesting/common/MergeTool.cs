@@ -128,7 +128,16 @@ public abstract class MergeTool
     {
         var sourcePath = FullPath.FromPath(path);
         var tempDirectory = FullPath.GetTempPath() / Guid.NewGuid().ToString("N");
-        Directory.CreateDirectory(tempDirectory);
+        if (OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(tempDirectory);
+        }
+        else
+        {
+            // The temporary directory of Linux is shared by all the users of the machine
+            Directory.CreateDirectory(tempDirectory.Value, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
         var filePath = tempDirectory / sourcePath.Name;
         try
         {

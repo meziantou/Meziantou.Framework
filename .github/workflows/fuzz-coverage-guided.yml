@@ -40,10 +40,12 @@ on:
           - diagrams
           - dns
           - email
+          - embedded-constants-generator
           - fast-enum-generator
           - file-conversion
           - fonts
           - framework
+          - full-path
           - geo
           - geo-geoparquet
           - geo-maps
@@ -59,12 +61,14 @@ on:
           - human-readable-serializer
           - iconify
           - imaging
+          - inline-snapshot-testing
           - javascript-engine
           - jsonpath
           - language
           - markdown
           - media-tags
           - quic
+          - nodejs
           - ntp
           - opentelemetry-collector
           - pdf

@@ -79,7 +79,7 @@ The `Encrypt` keyword of the client's connection string and the configuration of
 | `Encrypt=Strict` | Fails | Encrypted (TDS 8.0) | Encrypted (TDS 8.0) |
 
 - `Encrypt=True` is the default of `Microsoft.Data.SqlClient`, so clients need `Encrypt=Optional` (or `False`) to connect to a server without a certificate.
-- When the client does not ask for encryption, the server still encrypts the login packet, which holds the password, then continues without TLS, as SQL Server does.
+- When the client does not ask for encryption, only the first packet of the login is encrypted, then the connection continues without TLS, as with SQL Server. This packet holds the password. The rest of a login that spans several packets, for instance with a large SSPI token, the result of the login, and the messages of the SSPI exchange that follow are in clear text.
 - With `Encrypt=Strict`, the whole session is encrypted, the PRELOGIN exchange included.
 
 The client also validates the certificate. A self-signed certificate is rejected unless the client trusts it, or sets `TrustServerCertificate=True`, which disables the validation and should be limited to tests. The name in the certificate must match the server name of the connection string, or the `HostNameInCertificate` of the client.

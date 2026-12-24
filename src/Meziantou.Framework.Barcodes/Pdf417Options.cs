@@ -1,7 +1,8 @@
 namespace Meziantou.Framework.Barcodes;
 
 /// <summary>
-/// Options for the creation of PDF417 symbols by <see cref="Barcode2D.CreatePdf417(string, Pdf417Options?)"/>.
+/// Options for the creation of PDF417 symbols by <see cref="Barcode2D.CreatePdf417(string, Pdf417Options?)"/>, and of the
+/// Macro PDF417 sequences by <see cref="Barcode2D.CreateMacroPdf417(string, Pdf417Options?, MacroPdf417Options?)"/>.
 /// </summary>
 /// <remarks>
 /// A PDF417 symbol has 3 to 90 rows of 1 to 30 data columns, between a start pattern, a left row indicator, a right row
@@ -42,6 +43,23 @@ public sealed class Pdf417Options
         {
             if (value is < 1 or > 30)
                 throw new ArgumentOutOfRangeException(nameof(value), value, "A PDF417 symbol has 1 to 30 data columns.");
+
+            field = value;
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets the largest number of rows, from 3 to 90, or <see langword="null"/> for 90.
+    /// </summary>
+    /// <remarks>With <see cref="Columns"/>, it limits the size of the symbols of a Macro PDF417 sequence.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than 3 or greater than 90.</exception>
+    public int? MaximumRows
+    {
+        get;
+        set
+        {
+            if (value is < 3 or > 90)
+                throw new ArgumentOutOfRangeException(nameof(value), value, "A PDF417 symbol has 3 to 90 rows.");
 
             field = value;
         }

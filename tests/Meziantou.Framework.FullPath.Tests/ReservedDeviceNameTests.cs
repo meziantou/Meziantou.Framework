@@ -7,6 +7,15 @@ public sealed class ReservedDeviceNameTests
     [Theory]
     [RunIf(TestOperatingSystems.Windows)]
     [InlineData(@"C:\temp\CON")]
+    [InlineData(@"C:\temp\PRN")]
+    [InlineData(@"C:\temp\AUX")]
+    [InlineData(@"C:\temp\NUL")]
+    [InlineData(@"C:\temp\nul ")]
+    [InlineData(@"C:\temp\NUL:")]
+    [InlineData(@"C:\temp\NUL .txt")]
+    [InlineData(@"C:\temp\COM0")]
+    [InlineData(@"C:\temp\COM1")]
+    [InlineData(@"C:\temp\LPT9")]
     [InlineData(@"C:\COM¹")]
     [InlineData(@"C:\LPT²")]
     [InlineData(@"C:\temp\PRN.log")]
@@ -119,5 +128,78 @@ public sealed class ReservedDeviceNameTests
         Assert.True(link.IsSymbolicLink());
         Assert.True(link.TryGetSymbolicLinkTarget(out var resolved));
         Assert.Equal(target, resolved.Value);
+    }
+
+    [Theory]
+    [RunIf(TestOperatingSystems.Windows)]
+    [InlineData(@"C:\logs\NUL", @"C:\logs\NUL")]
+    [InlineData(@"C:\logs\nul ", @"C:\logs\nul")]
+    [InlineData(@"C:\logs\NUL.", @"C:\logs\NUL")]
+    [InlineData(@"C:\logs\NUL\", @"C:\logs\NUL")]
+    [InlineData(@"C:/logs/../NUL", @"C:\NUL")]
+    [InlineData(@"C:\NUL", @"C:\NUL")]
+    [InlineData(@"\\?\C:\logs\NUL", @"C:\logs\NUL")]
+    [InlineData(@"//?/C:/logs/NUL", @"C:\logs\NUL")]
+    [InlineData(@"1:\a\..\NUL", @"\\?\1:\NUL")]
+    [InlineData(@"1:\a\NUL", @"\\?\1:\a\NUL")]
+    [InlineData(@"1:\a\b\\NUL ", @"\\?\1:\a\b\NUL")]
+    [InlineData(@"\\server\share\NUL", @"\\server\share\NUL")]
+    [InlineData(@"\\?\Volume{x}\NUL", @"\\?\Volume{x}\NUL")]
+    public void FromPath_NullDeviceName_KeepsTheFolder(string value, string expected)
+    {
+        var path = FullPath.FromPath(value);
+
+        Assert.Equal(expected, path.RawValue);
+        Assert.StartsWith(@"\\?\", path.Value);
+        Assert.Equal(path, FullPath.FromPath(path.RawValue));
+        Assert.Equal(path, FullPath.FromPath(path.Value));
+        Assert.True(path.IsChildOf(path.Parent));
+        Assert.Equal(path, path.Parent / path.Name);
+        Assert.Equal(path.Name, path.MakePathRelativeTo(path.Parent));
+        Assert.Equal(".", path.MakePathRelativeTo(path));
+    }
+
+    [Theory]
+    [RunIf(TestOperatingSystems.Windows)]
+    [InlineData("NUL")]
+    [InlineData("nul ")]
+    [InlineData(@"\\.\NUL")]
+    [InlineData(@"//./NUL")]
+    public void FromPath_NullDeviceNameWithoutFolder_IsTheDevice(string value)
+    {
+        Assert.Equal(@"\\.\NUL", FullPath.FromPath(value).Value, ignoreCase: true);
+    }
+
+    [Fact]
+    [RunIf(TestOperatingSystems.Windows)]
+    public void FromPath_NullDeviceNameInARelativeFolder_IsAFileOfTheFolder()
+    {
+        Assert.Equal(FullPath.CurrentDirectory() / "logs" / "NUL", FullPath.FromPath("logs/NUL"));
+        Assert.Equal(FullPath.CurrentDirectory(), FullPath.FromPath(@".\NUL").Parent);
+    }
+
+    [Fact]
+    [RunIf(TestOperatingSystems.Windows)]
+    public async Task NullDeviceName_ReadsAndWritesTheFile()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var root = temp.FullPath;
+        var file = root / "NUL";
+
+        File.WriteAllText(file, "important");
+
+        Assert.Equal(@"\\?\" + root.RawValue + @"\NUL", file.Value);
+        Assert.Equal("important", File.ReadAllText(file));
+        Assert.Equal(file, FullPath.FromFileSystemInfo(Assert.Single(new DirectoryInfo(root).GetFiles("NUL"))));
+
+        var link = root / "link";
+        File.CreateSymbolicLink(link, file);
+        Assert.True(link.TryGetSymbolicLinkTarget(out var target));
+        Assert.Equal(file, target);
+        Assert.True(link.TryGetCanonicalPath(out var canonical));
+        Assert.Equal("important", File.ReadAllText(canonical.Value));
+
+        // The temporary directory deletes its files with their ordinary path, which is the device
+        File.Delete(file);
     }
 }

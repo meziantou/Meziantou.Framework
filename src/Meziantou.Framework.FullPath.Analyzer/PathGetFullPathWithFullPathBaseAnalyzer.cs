@@ -42,12 +42,7 @@ public sealed class PathGetFullPathWithFullPathBaseAnalyzer : DiagnosticAnalyzer
         if (!SymbolEqualityComparer.Default.Equals(targetMethod.ContainingType, analyzerContext.PathType))
             return;
 
-        if (invocationOperation.Arguments.Length != 2)
-            return;
-
-        var basePathArgument = invocationOperation.Arguments[1];
-
-        if (!analyzerContext.IsFullPathType(basePathArgument.Value))
+        if (FullPathAnalyzerCommon.GetArgumentValue(invocationOperation, 1) is not { } basePath || !analyzerContext.IsFullPathType(basePath))
             return;
 
         context.ReportDiagnostic(Descriptor, invocationOperation);

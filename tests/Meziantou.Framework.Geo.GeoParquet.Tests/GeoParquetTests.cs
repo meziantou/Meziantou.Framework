@@ -1,7 +1,10 @@
 using System.Buffers.Binary;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Numerics;
 using System.Text;
 using System.Text.Json;
+using Meziantou.Framework.Geo.Internals.Parquet;
 
 namespace Meziantou.Framework.Geo.Tests;
 
@@ -271,6 +274,318 @@ public sealed class GeoParquetTests
     }
 
     [Theory]
+    [InlineData(170, 180)]
+    [InlineData(180, 180)]
+    [InlineData(-180, -180)]
+    [InlineData(179, -179)]
+    [InlineData(-180, 180)]
+    public async Task ReadAsync_BoundsOnTheAntimeridian_MatchesUnfilteredRead(double west, double east)
+    {
+        // The points at the longitude -180 are on the same meridian as the longitude 180
+        await AssertReadWithBounds(File.ReadAllBytes(GetPath("generated/rowgroups.parquet")), new GeoBounds(west, -1, east, 1), minimumCount: 3);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task ReadAsync_BboxAcrossTheAntimeridian_HiddenByOtherRows(bool isFloat, bool withStatistics)
+    {
+        var data = ParquetFileBuilder.AntimeridianHiddenByOtherRows(isFloat, withStatistics);
+        await AssertReadWithBounds(data, new GeoBounds(177, 0, 179, 1), minimumCount: 1);
+        await AssertReadWithBounds(data, new GeoBounds(-179, 0, -177, 1), minimumCount: 1);
+        await AssertReadWithBounds(data, new GeoBounds(9, 0, 11, 1), minimumCount: 1);
+    }
+
+    [Fact]
+    public async Task ReadAsync_BoundsPastTheAntimeridian()
+    {
+        // The second point is not on the globe: it does not hide the first one, which is on the 180th meridian
+        (GeoGeometry, GeoBounds)[] rows = [(new GeoPoint(new(-180, 0)), new(-180, 0, -180, 0)), (new GeoPoint(new(-181, 0)), new(-181, 0, -181, 0))];
+        var data = ParquetFileBuilder.WithCovering([rows], isFloat: false, withStatistics: true);
+        await AssertReadWithBounds(data, new GeoBounds(170, -1, 180, 1), minimumCount: 1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public async Task ReadAsync_Bounds_RandomFiles_MatchUnfilteredRead(bool isFloat)
+    {
+        var random = new Random(42);
+        for (var i = 0; i < 500; i++)
+        {
+            var rowGroups = Enumerable.Range(0, random.Next(1, 5)).Select(_ => CreateRowGroup(random)).ToArray();
+            var withStatistics = ParquetFileBuilder.WithCovering(rowGroups, isFloat, withStatistics: true);
+            var withoutStatistics = ParquetFileBuilder.WithCovering(rowGroups, isFloat, withStatistics: false);
+            for (var j = 0; j < 10; j++)
+            {
+                var (south, north) = (random.Next(-9, 10) * 10, random.Next(-9, 10) * 10);
+                var bounds = new GeoBounds(CreateLongitude(random), Math.Min(south, north), CreateLongitude(random), Math.Max(south, north));
+                await AssertReadWithBounds(withStatistics, bounds, minimumCount: 0);
+                await AssertReadWithBounds(withoutStatistics, bounds, minimumCount: 0);
+            }
+        }
+
+        static double CreateLongitude(Random random) => random.Next(4) is 0 ? (random.NextDouble() * 360) - 180 : random.Next(-18, 19) * 10;
+
+        static (GeoGeometry, GeoBounds)[] CreateRowGroup(Random random)
+        {
+            var center = CreateLongitude(random);
+            return [.. Enumerable.Range(0, random.Next(1, 5)).Select(_ =>
+            {
+                var latitude = random.Next(-9, 10) * 10;
+                var west = Math.Clamp(center + (random.NextDouble() * 20) - 10, -180, 180);
+                if (random.Next(6) is 0)
+                {
+                    // Across the 180th meridian, with a bbox of less than 180 degrees
+                    var (start, end) = (180 - random.Next(1, 90), -180 + random.Next(1, 90));
+                    return ((GeoGeometry)new GeoMultiPoint([new(start, latitude), new(180, latitude), new(-180, latitude), new(end, latitude)]), new GeoBounds(start, latitude, end, latitude));
+                }
+
+                var east = Math.Min(180, west + (random.Next(3) * 5));
+                return (new GeoLineString([new(west, latitude), new(east, latitude)]), new GeoBounds(west, latitude, east, latitude));
+            })];
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReadFeaturesAsync_Covering_SkipsTheRowGroups(bool isFloat)
+    {
+        var rowGroups = Enumerable.Range(0, 100).Select(i => new[] { ((GeoGeometry)new GeoLineString(Enumerable.Range(0, 100).Select(j => new GeoPosition(i + (j / 200d), 1.1))), new GeoBounds(i, 1.1, i + 0.495, 1.1)) }).ToArray();
+        var data = ParquetFileBuilder.WithCovering(rowGroups, isFloat, withStatistics: true);
+        using var stream = new CountingStream(data);
+        var features = await GeoParquet.ReadFeaturesAsync(stream, new GeoParquetReaderOptions { Bounds = new GeoBounds(42.1, 1, 42.2, 2) }, TestContext.Current.CancellationToken).ToListAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(42, Assert.Single(features).Properties["id"]);
+        Assert.True(stream.BytesRead < GetMetadataLength(data) + ((data.Length - GetMetadataLength(data)) / 50), $"{stream.BytesRead} bytes read out of {data.Length}");
+    }
+
+    [Theory]
+    [InlineData("uncompressed-v1")]
+    [InlineData("snappy-v2")]
+    [InlineData("plain-v1")]
+    [InlineData("delta-v2")]
+    [InlineData("split-v1")]
+    [InlineData("pages-v1")]
+    public async Task ReadAsync_Bounds_SkipsValuesOfEveryEncoding(string name)
+    {
+        var data = File.ReadAllBytes(GetPath($"generated/{name}.parquet"));
+        foreach (var bounds in new GeoBounds[] { new(20, -30, 40, 30), new(100, -50, 100.5, 80), new(148, 74, 149, 75), new(-300, 0, -290, 1) })
+        {
+            await AssertReadWithBounds(data, bounds, minimumCount: 1);
+        }
+    }
+
+    [Fact]
+    public async Task ReadAsync_BoundsWithoutMatch_ReadsNoProperty()
+    {
+        // The only page of the property is not valid
+        var data = ParquetFileBuilder.WithValues(2, new ParquetFileBuilder.Column("value", ParquetFileBuilder.Int32, new byte[1000]) { UncompressedLength = 1 });
+        using var stream = new CountingStream(data);
+        Assert.Empty(await GeoParquet.ReadAsync(stream, new GeoParquetReaderOptions { Bounds = new GeoBounds(10, 10, 20, 20) }, TestContext.Current.CancellationToken));
+        Assert.True(stream.BytesRead < data.Length - 1000, $"{stream.BytesRead} bytes read out of {data.Length}");
+
+        using var stream2 = new MemoryStream(data);
+        await Assert.ThrowsAsync<FormatException>(() => GeoParquet.ReadAsync(stream2, new GeoParquetReaderOptions { Bounds = new GeoBounds(1, 1, 20, 20) }, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task ReadFeaturesAsync_RowGroupOfManyNulls_AllocatesLittle()
+    {
+        var (features, allocated) = await ReadFirstFeatures(ParquetFileBuilder.NullRows(1_000_000_000), count: 1000);
+        Assert.HasCount(1000, features);
+        Assert.All(features, feature => Assert.Null(feature.Geometry));
+        Assert.All(features, feature => Assert.Empty(feature.Properties));
+        Assert.True(allocated < 5_000_000, $"{allocated} bytes allocated");
+    }
+
+    [Theory]
+    [InlineData(1_000_000_000)]
+    [InlineData(int.MaxValue)]
+    public async Task ReadFeaturesAsync_FewerValuesThanRows_ThrowsFormatException(int rowCount)
+    {
+        var data = ParquetFileBuilder.MissingRows(rowCount);
+        var before = GC.GetTotalAllocatedBytes(precise: true);
+        using var stream = new MemoryStream(data);
+        var exception = await Assert.ThrowsAsync<FormatException>(() => GeoParquet.ReadAsync(stream, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal("The column chunk of 'geometry' has fewer values than its row group.", exception.Message);
+        Assert.True(GC.GetTotalAllocatedBytes(precise: true) - before < 100_000_000);
+    }
+
+    [Fact]
+    public async Task ReadAsync_ValueCountIsNotRowCount_ThrowsFormatException()
+    {
+        var data = ParquetFileBuilder.WithValues(2, new ParquetFileBuilder.Column("value", ParquetFileBuilder.Int32, new byte[8]) { ValueCount = 3 });
+        using var stream = new MemoryStream(data);
+        var exception = await Assert.ThrowsAsync<FormatException>(() => GeoParquet.ReadAsync(stream, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal("The column chunk of 'value' does not have as many values as its row group has rows.", exception.Message);
+    }
+
+    [Fact]
+    public async Task ReadAsync_NullsOfWideType_AllocatesLittle()
+    {
+        var (features, allocated) = await ReadFirstFeatures(ParquetFileBuilder.WideByteStreamSplitNulls(), count: 10);
+        Assert.HasCount(3, features);
+        Assert.All(features, feature => Assert.Empty(feature.Properties));
+        Assert.True(allocated < 5_000_000, $"{allocated} bytes allocated");
+    }
+
+    [Fact]
+    public async Task ReadFeaturesAsync_LargeDictionaryValue_IsCopiedPerFeature()
+    {
+        var (features, allocated) = await ReadFirstFeatures(ParquetFileBuilder.LargeDictionaryValue(valueLength: 1_000_000, rowCount: 4_000), count: 2);
+        var values = features.Select(feature => Assert.IsType<byte[]>(feature.Properties["value"])).ToArray();
+        Assert.Equal([1_000_000, 1_000_000], values.Select(value => value.Length));
+        Assert.NotSame(values[0], values[1]);
+        Assert.True(allocated < 20_000_000, $"{allocated} bytes allocated");
+
+        // The geometries cannot be changed, so the features share the one of the dictionary
+        Assert.Same(features[0].Geometry, features[1].Geometry);
+    }
+
+    [Fact]
+    public async Task ReadAsync_DictionaryOfBooleans_AllocatesLittle()
+    {
+        var data = ParquetFileBuilder.BooleanDictionary(length: 1_000_000);
+        var (features, allocated) = await ReadFirstFeatures(data, count: 3);
+        Assert.Equal([false, true, true], features.Select(feature => Assert.IsType<bool>(feature.Properties["value"])));
+        Assert.True(allocated < 5_000_000, $"{allocated} bytes allocated");
+    }
+
+    [Fact]
+    public async Task ReadFeaturesAsync_LargeDeltaPrefix_DecodesOneValueAtATime()
+    {
+        var (features, allocated) = await ReadFirstFeatures(ParquetFileBuilder.LargeDeltaPrefix(valueLength: 100_000, rowCount: 4_000), count: 200);
+        Assert.HasCount(200, features);
+        Assert.All(features, feature => Assert.HasCount(100_000, Assert.IsType<byte[]>(feature.Properties["value"])));
+        Assert.True(allocated < 30_000_000, $"{allocated} bytes allocated");
+    }
+
+    [Fact]
+    public async Task ReadAsync_PageV2OfNulls_EveryCodec()
+    {
+        foreach (var codec in ParquetFileBuilder.Codecs)
+        {
+            using var stream = new MemoryStream(ParquetFileBuilder.NullPage(codec));
+            var features = await GeoParquet.ReadAsync(stream, cancellationToken: TestContext.Current.CancellationToken);
+            Assert.HasCount(3, features);
+            Assert.All(features, feature => Assert.Empty(feature.Properties));
+        }
+    }
+
+    [Fact]
+    public async Task ReadAsync_OverlappingColumnChunks_ThrowsFormatException()
+    {
+        using var stream = new MemoryStream(ParquetFileBuilder.OverlappingColumnChunks());
+        var exception = await Assert.ThrowsAsync<FormatException>(() => GeoParquet.ReadAsync(stream, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal("Two column chunks of the Parquet file overlap.", exception.Message);
+    }
+
+    [Fact]
+    public void ColumnReaders_LimitTheDecompressedPagesTheyHoldTogether()
+    {
+        // A page of 2 INT32 values (12 bytes with its header), compressed with Snappy: its length (8), then a literal of 8 bytes
+        byte[] page = [0x15, 0x00, 0x15, 0x10, 0x15, 0x14, 0x2C, 0x15, 0x04, 0x15, 0x00, 0x15, 0x06, 0x15, 0x06, 0x00, 0x00, 8, 7 << 2, 1, 0, 0, 0, 2, 0, 0, 0];
+        var column = new ParquetColumn(["value"], new ParquetMetadata.SchemaElement { Name = "value", Type = ParquetColumn.Int32 }, maxDefinitionLevel: 0, maxRepetitionLevel: 0);
+        var budget = new ParquetPageBudget(16);
+        var readers = Enumerable.Range(0, 3).Select(_ => new ParquetColumnReader([.. page, .. page], column, ParquetCompression.Snappy, rowCount: 4, budget)).ToArray();
+        Assert.Equal(1, Read(0));
+        Assert.Equal(1, Read(1));
+        Assert.Throws<NotSupportedException>(() => Read(2));
+
+        // The page of the first column is released after its last row, not when the next one is read
+        Assert.Equal(2, Read(0));
+        readers[2] = new ParquetColumnReader([.. page, .. page], column, ParquetCompression.Snappy, rowCount: 4, budget);
+        readers[2].Skip(1, TestContext.Current.CancellationToken);
+        Assert.Equal(2, Read(2));
+        Assert.Equal(1, Read(0));
+
+        // A page whose rows are all skipped is not decompressed
+        readers[2].Skip(2, TestContext.Current.CancellationToken);
+
+        object? Read(int index) => readers[index].Read(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task ReadFeaturesAsync_CanceledInARowGroup()
+    {
+        using var cancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var count = 0;
+        await Assert.ThrowsAsync<OperationCanceledException>(async () =>
+        {
+            await foreach (var feature in GeoParquet.ReadFeaturesAsync(GetPath("generated/plain-v1.parquet"), cancellationToken: cancellationTokenSource.Token))
+            {
+                count++;
+                await cancellationTokenSource.CancelAsync();
+            }
+        });
+        Assert.Equal(1, count);
+    }
+
+    [Theory]
+    [InlineData("0.3", 30)]
+    [InlineData("1.5", 29)]
+    [InlineData("-1.5", 29)]
+    [InlineData("0", 30)]
+    [InlineData("0.1", 37)]
+    [InlineData("123456789.123456789", 29)]
+    public async Task ReadAsync_DecimalBeyond28Digits_IsTheNearestDouble(string value, int scale)
+    {
+        var separator = value.IndexOf('.', StringComparison.Ordinal);
+        var digits = separator < 0 ? 0 : value.Length - separator - 1;
+        var unscaled = BigInteger.Parse(value.Replace(".", "", StringComparison.Ordinal), CultureInfo.InvariantCulture) * BigInteger.Pow(10, scale - digits);
+        var actual = Assert.Single(await ReadValues(CreateDecimal(unscaled.ToByteArray(isBigEndian: true), scale)));
+        Assert.Equal(double.Parse(value, CultureInfo.InvariantCulture), Assert.IsType<double>(actual));
+    }
+
+    [Fact]
+    public async Task ReadAsync_DecimalOfManyDigits_ThrowsFormatException()
+    {
+        using var stream = new MemoryStream(CreateDecimal([1, .. new byte[1_000_000]], scale: 30));
+        await Assert.ThrowsAsync<FormatException>(() => GeoParquet.ReadAsync(stream, cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData(0, 0L)]
+    [InlineData(86_399_999_999, 863_999_999_990)]
+    [InlineData(86_400_000_000, null)]
+    [InlineData(-1, null)]
+    [InlineData(1844674407370955261, null)]
+    [InlineData(long.MinValue, null)]
+    [InlineData(long.MaxValue, null)]
+    public Task ReadAsync_TimeMicros(long value, long? expectedTicks) => AssertTime(ParquetFileBuilder.TimeMicrosType, value, expectedTicks);
+
+    [Theory]
+    [InlineData(199, 1L)]
+    [InlineData(-1, null)]
+    [InlineData(long.MaxValue, null)]
+    public Task ReadAsync_TimeNanos(long value, long? expectedTicks) => AssertTime(ParquetFileBuilder.TimeNanosType, value, expectedTicks);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReadAsync_EncryptedColumn_ThrowsNotSupportedException(bool hasMetadata)
+    {
+        using var stream = new MemoryStream(ParquetFileBuilder.EncryptedColumn(hasMetadata));
+        var exception = await Assert.ThrowsAsync<NotSupportedException>(() => GeoParquet.ReadAsync(stream, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal("The column 'value' of the Parquet file is encrypted, which is not supported.", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(0x7FFFFFC8L)]
+    [InlineData(5_000_000_000L)]
+    public async Task ReadAsync_ColumnChunkLargerThanAnArray_ThrowsNotSupportedException(long chunkLength)
+    {
+        var data = ParquetFileBuilder.WithValues(1, new ParquetFileBuilder.Column("value", ParquetFileBuilder.Int32, [1, 0, 0, 0]) { ChunkLength = chunkLength });
+        using var stream = new SparseStream(data, data.Length - GetMetadataLength(data), chunkLength);
+        var exception = await Assert.ThrowsAsync<NotSupportedException>(() => GeoParquet.ReadAsync(stream, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Contains("The column chunk of 'value' has " + chunkLength.ToString(CultureInfo.InvariantCulture) + " bytes", exception.Message);
+    }
+
+    [Theory]
     [InlineData(null, 1d)]
     [InlineData("other_geometry", 3d)]
     public async Task ReadAsync_SeveralGeometryColumns_AreNotProperties(string? geometryColumn, double longitude)
@@ -375,6 +690,50 @@ public sealed class GeoParquetTests
         Assert.All(features.Take(5), feature => Assert.Null(feature.Geometry));
         Assert.Equal(new GeoPosition(1, 2), Assert.IsType<GeoPoint>(features[5].Geometry).Position);
         Assert.Equal([new GeoPosition(double.NaN, 0), new(3, 4)], Assert.IsType<GeoLineString>(features[6].Geometry).Positions);
+    }
+
+    // A read with a box returns the features of a read of the whole file whose bounds intersect it
+    private static async Task AssertReadWithBounds(byte[] data, GeoBounds bounds, int minimumCount)
+    {
+        using var stream = new MemoryStream(data);
+        var all = await GeoParquet.ReadAsync(stream, cancellationToken: TestContext.Current.CancellationToken);
+        var expected = all.Where(feature => feature.Geometry?.GetBounds() is { } featureBounds && bounds.Intersects(featureBounds)).ToList();
+        using var boundedStream = new MemoryStream(data);
+        var actual = await GeoParquet.ReadAsync(boundedStream, new GeoParquetReaderOptions { Bounds = bounds }, TestContext.Current.CancellationToken);
+        Assert.HasCountGreaterThanOrEqual(minimumCount, expected);
+        Assert.Equal(GeoJson.Format(new GeoFeatureCollection(expected)), GeoJson.Format(actual), message: bounds.ToString());
+    }
+
+    // The first features of a file, and the bytes allocated to read them. The stream completes synchronously, on this thread.
+    private static async Task<(List<GeoFeature> Features, long AllocatedBytes)> ReadFirstFeatures(byte[] data, int count)
+    {
+        using var stream = new MemoryStream(data);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var features = await GeoParquet.ReadFeaturesAsync(stream, cancellationToken: TestContext.Current.CancellationToken).Take(count).ToListAsync(TestContext.Current.CancellationToken);
+        return (features, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    private static byte[] CreateDecimal(byte[] unscaled, int scale)
+    {
+        var length = new byte[4];
+        BinaryPrimitives.WriteInt32LittleEndian(length, unscaled.Length);
+        return ParquetFileBuilder.WithValues(1, new ParquetFileBuilder.Column("value", ParquetFileBuilder.ByteArray, [.. length, .. unscaled]) { LogicalType = ParquetFileBuilder.DecimalType(scale, 38) });
+    }
+
+    private static async Task AssertTime(byte[] logicalType, long value, long? expectedTicks)
+    {
+        var page = new byte[8];
+        BinaryPrimitives.WriteInt64LittleEndian(page, value);
+        var data = ParquetFileBuilder.WithValues(1, new ParquetFileBuilder.Column("value", ParquetFileBuilder.Int64, page) { LogicalType = logicalType });
+        if (expectedTicks is { } ticks)
+        {
+            Assert.Equal(new TimeOnly(ticks), Assert.Single(await ReadValues(data)));
+        }
+        else
+        {
+            var exception = await Assert.ThrowsAsync<FormatException>(() => ReadValues(data));
+            Assert.Equal("A time of the Parquet file is out of range.", exception.Message);
+        }
     }
 
     private static async Task<List<object?>> ReadValues(byte[] file)

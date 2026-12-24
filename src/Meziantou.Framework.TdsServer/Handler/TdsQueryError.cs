@@ -14,4 +14,7 @@ public sealed class TdsQueryError
 
     /// <summary>Gets or sets the error message.</summary>
     public required string Message { get; set; }
+
+    /// <summary>Gets the exception that caused the error. The server logs it, and does not send it to the client.</summary>
+    internal Exception? Exception { get; init; }
 }

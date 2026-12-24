@@ -71,22 +71,22 @@ Assert.Null(exception.ExitCode);
 <!-- endref -->
 
 - The calls in progress fail with a [NodeJsException](cref:Meziantou.Framework.NodeJs.NodeJsException) whose [ExitCode](cref:Meziantou.Framework.NodeJs.NodeJsException.ExitCode) is `null`. The host cannot run code anymore: start a new one, or use [NodeJsHostPool](cref:Meziantou.Framework.NodeJs.NodeJsHostPool), which replaces the process.
-- With [WorkerThreads](cref:Meziantou.Framework.NodeJs.NodeJsHostOptions.WorkerThreads), only the worker thread whose event loop is blocked is terminated and restarted. The calls in progress on this worker thread fail, and the other worker threads keep running their calls.
+- With [WorkerThreads](cref:Meziantou.Framework.NodeJs.NodeJsHostOptions.WorkerThreads), only the worker thread whose event loop is blocked is terminated and restarted. The calls in progress on this worker thread fail, and the other worker threads keep running their calls. A worker thread blocked in native code, such as `child_process.execSync`, may not stop: the process is then killed, and all its calls fail.
 - The event loop is blocked by synchronous code, such as an infinite loop, and by promises that never let the event loop run other callbacks, such as `while (true) await null;`.
 - While canceled calls are running, the process is checked at least every second, so a canceled call that blocks the event loop later, after awaiting, is also stopped.
 
-Choose a value larger than the longest synchronous step of a canceled call that you do not want to stop. By default, the process is never killed.
+Only the time used by the code of the call counts, from the last time the event loop was free: neither the code of the other calls nor the time the event loop is idle is charged to a canceled call. When several canceled calls block the event loop in turn, for instance with loops that `await null`, the time of each one is measured separately, so the process is killed later than the timeout. Choose a value larger than the longest synchronous step of a canceled call that you do not want to stop. By default, the process is never killed.
 
 ## Calls that are not canceled are never stopped
 
 The process is killed only when the code that blocks its event loop belongs to a canceled call. A call that is not canceled is never stopped, even when it keeps the event loop busy for longer than the timeout. To bound the duration of a call, cancel it, for instance with `new CancellationTokenSource(TimeSpan.FromSeconds(10))`: once canceled, the call is stopped when it blocks the event loop for longer than [UnresponsiveTimeout](cref:Meziantou.Framework.NodeJs.NodeJsHostOptions.UnresponsiveTimeout).
 
-The code of a call is its own code, and the callbacks of the promises, timeouts, immediates and I/O operations (such as reading a file) that it starts, directly or through other callbacks. The code run by long-lived objects belongs to no call, as these objects can run code for several calls, such as a connection pool created by the first call that needs it:
+The code of a call is its own code, and the callbacks of the promises, timeouts, immediates, I/O operations (such as reading a file), one-shot compressions (such as `zlib.gzip`) and `AsyncResource` objects that it starts, directly or through other callbacks. The code run by long-lived objects belongs to no call, as these objects can run code for several calls, such as a connection pool created by the first call that needs it:
 
-- Intervals (`setInterval`), sockets, servers, workers, and the event listeners registered on objects the call did not create (such as `process.on(...)`).
+- Intervals (`setInterval`), sockets, servers, workers, compression streams (such as `zlib.createGzip`), and the event listeners registered on objects the call did not create (such as `process.on(...)`).
 - The code that loads a module imported by [InvokeAsync](cref:Meziantou.Framework.NodeJs.NodeJsHost.InvokeAsync) or by `require`, including its top-level code and the timers and connections it creates. The modules loaded using `import()` in the code of a call belong to the call.
 
-Such code is never stopped. A call that runs a loop processing jobs for other calls, such as a recursive `setTimeout`, owns the jobs it runs.
+Such code is never stopped. When a call runs a function with the `AsyncResource` of another call, such as a function returned by `AsyncResource.bind` or `AsyncLocalStorage.snapshot`, the code belongs to both: it is stopped only when one of them is canceled and the other one is canceled or completed. Code that belongs to more than two calls that are not completed is never stopped. A call that runs a loop processing jobs for other calls, such as a recursive `setTimeout`, owns the jobs it runs.
 
 ## Cost
 

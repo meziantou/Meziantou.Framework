@@ -1,9 +1,7 @@
-using System.Text.RegularExpressions;
-
 namespace Meziantou.Framework.Tds.Protocol;
 
 /// <summary>Recognizes the SQL statements that <c>SqlBulkCopy</c> sends around a bulk load.</summary>
-internal static partial class TdsBulkCopyCommandParser
+internal static class TdsBulkCopyCommandParser
 {
     /// <summary>
     /// Recognizes the query that reads the columns of the destination table. SqlClient 7 and later declare the table in
@@ -19,15 +17,14 @@ internal static partial class TdsBulkCopyCommandParser
             return false;
         }
 
-        string? name = null;
-        if (ObjectIdRegex().Match(commandText) is { Success: true } objectIdMatch)
+        var name = FindObjectIdArgument(commandText);
+        if (name is not null)
         {
-            name = objectIdMatch.Groups["name"].Value.Replace("''", "'", StringComparison.Ordinal);
             readsColumnAliases = commandText.Contains("#Column_Aliases", StringComparison.Ordinal);
         }
-        else if (FmtOnlySelectRegex().Match(commandText) is { Success: true } selectMatch)
+        else
         {
-            name = selectMatch.Groups["name"].Value;
+            name = FindFmtOnlySelectTable(commandText);
         }
 
         if (name is null)
@@ -243,9 +240,89 @@ internal static partial class TdsBulkCopyCommandParser
         }
     }
 
-    [GeneratedRegex(@"OBJECT_ID\('(?<name>(?:[^']|'')+)'\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]
-    private static partial Regex ObjectIdRegex();
+    /// <summary>Returns the value of the literal of the first <c>OBJECT_ID('…')</c>.</summary>
+    /// <remarks>
+    /// The command text comes from the client, so the scan is linear: a literal that spans the next <c>OBJECT_ID('</c> holds
+    /// its quote doubled, so the literal that starts there ends at once.
+    /// </remarks>
+    internal static string? FindObjectIdArgument(string text)
+    {
+        const string Prefix = "OBJECT_ID('";
+        var searchStart = 0;
+        while (true)
+        {
+            var index = text.IndexOf(Prefix, searchStart, StringComparison.OrdinalIgnoreCase);
+            if (index < 0)
+            {
+                return null;
+            }
 
-    [GeneratedRegex(@"SET FMTONLY ON\s+select \* from (?<name>.+?)\s+SET FMTONLY OFF", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture | RegexOptions.Singleline, matchTimeoutMilliseconds: 1000)]
-    private static partial Regex FmtOnlySelectRegex();
+            var start = index + Prefix.Length;
+            var end = start;
+            while (end < text.Length && (text[end] != '\'' || (end + 1 < text.Length && text[end + 1] == '\'')))
+            {
+                // A literal doubles its quotes
+                end += text[end] == '\'' ? 2 : 1;
+            }
+
+            if (end > start && end + 1 < text.Length && text[end + 1] == ')')
+            {
+                return text[start..end].Replace("''", "'", StringComparison.Ordinal);
+            }
+
+            searchStart = start;
+        }
+    }
+
+    /// <summary>Returns the name of the table of the first <c>SET FMTONLY ON select * from … SET FMTONLY OFF</c>.</summary>
+    internal static string? FindFmtOnlySelectTable(string text)
+    {
+        const string On = "SET FMTONLY ON";
+        const string Select = "select * from ";
+        const string Off = "SET FMTONLY OFF";
+        var searchStart = 0;
+        int start;
+        while (true)
+        {
+            var index = text.IndexOf(On, searchStart, StringComparison.OrdinalIgnoreCase);
+            if (index < 0)
+            {
+                return null;
+            }
+
+            searchStart = index + On.Length;
+            start = searchStart;
+            SkipWhitespace(text, ref start);
+            if (start > searchStart && string.Compare(text, start, Select, 0, Select.Length, StringComparison.OrdinalIgnoreCase) == 0)
+            {
+                start += Select.Length;
+                break;
+            }
+        }
+
+        // The name has at least one character, and whitespace separates it from the next statement
+        searchStart = start;
+        while (searchStart < text.Length)
+        {
+            var end = text.IndexOf(Off, searchStart, StringComparison.OrdinalIgnoreCase);
+            if (end < 0)
+            {
+                return null;
+            }
+
+            if (end > start + 1 && char.IsWhiteSpace(text[end - 1]))
+            {
+                while (end > start + 1 && char.IsWhiteSpace(text[end - 1]))
+                {
+                    end--;
+                }
+
+                return text[start..end];
+            }
+
+            searchStart = end + Off.Length;
+        }
+
+        return null;
+    }
 }

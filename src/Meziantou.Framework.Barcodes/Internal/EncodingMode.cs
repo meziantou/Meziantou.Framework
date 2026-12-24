@@ -7,6 +7,12 @@ internal enum EncodingMode
     Alphanumeric = 2,
     StructuredAppend = 3,
     Byte = 4,
+
+    /// <summary>FNC1 in first position: the data is GS1 element strings.</summary>
+    Fnc1First = 5,
     Eci = 7,
     Kanji = 8,
+
+    /// <summary>FNC1 in second position: the data follows an industry standard, which an application indicator identifies.</summary>
+    Fnc1Second = 9,
 }

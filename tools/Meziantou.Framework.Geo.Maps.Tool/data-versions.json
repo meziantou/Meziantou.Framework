@@ -1,7 +1,7 @@
 {
-  "date": "2026-11-06",
+  "date": "2026-12-24",
   "naturalEarthCommit": "ca96624a56bd078437bca8184e78163e5039ad19",
-  "cldrVersion": "49.0.0",
+  "cldrVersion": "49.1.0",
   "files": {
     "https://github.com/hyperknot/country-levels/releases/download/v2.2.0/export_high.tgz": "ffa0e2a9c7e35eee22134d999a21e2cae4f9d5f8e1a804cd3f87ca1a3ca28ccc",
     "https://github.com/hyperknot/country-levels/releases/download/v2.2.0/export_medium.tgz": "3ca368b9ceca794ec3453469e43c87c808bb30c828e74c590c44f00528749eec",
@@ -23,7 +23,7 @@
     "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/ca96624a56bd078437bca8184e78163e5039ad19/10m_physical/ne_10m_ocean.shp": "bb5ae1e0922b02e61e14f6d562fc2299db4bef5ca36c1008b1a8e7ddf9da6410",
     "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/ca96624a56bd078437bca8184e78163e5039ad19/10m_physical/ne_10m_rivers_lake_centerlines.dbf": "68079fde5fde6167d0c7c4f03e498164badcc3b687a93c436278ade83882b564",
     "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/ca96624a56bd078437bca8184e78163e5039ad19/10m_physical/ne_10m_rivers_lake_centerlines.shp": "f9a1cf6d9f58c0a6f182a7f25771a03e0a48026253d4484aab782b2586354d78",
-    "https://raw.githubusercontent.com/unicode-org/cldr-json/49.0.0/cldr-json/cldr-core/supplemental/territoryContainment.json": "9d124223e0005038b3ce0b9c2b80f8f30f221658373768aaa98bc28b3cdd9beb",
-    "https://raw.githubusercontent.com/unicode-org/cldr-json/49.0.0/cldr-json/cldr-localenames-full/main/en/territories.json": "1326fb3bcdf8b8cf63df73ea02ea7f8bf7a8362cbb60bd12bcdb53f3ad22bf04"
+    "https://raw.githubusercontent.com/unicode-org/cldr-json/49.1.0/cldr-json/cldr-core/supplemental/territoryContainment.json": "9d124223e0005038b3ce0b9c2b80f8f30f221658373768aaa98bc28b3cdd9beb",
+    "https://raw.githubusercontent.com/unicode-org/cldr-json/49.1.0/cldr-json/cldr-localenames-full/main/en/territories.json": "1326fb3bcdf8b8cf63df73ea02ea7f8bf7a8362cbb60bd12bcdb53f3ad22bf04"
   }
 }

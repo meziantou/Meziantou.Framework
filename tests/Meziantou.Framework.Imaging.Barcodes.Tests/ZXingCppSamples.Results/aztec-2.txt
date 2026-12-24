@@ -1,5 +1,5 @@
-#956.jpg	0	symbol 0	missing
-#956.jpg	90	symbol 0	missing
+#956.jpg	0	symbol 0	read
+#956.jpg	90	symbol 0	read
 #956.jpg	180	symbol 0	missing
 #956.jpg	270	symbol 0	missing
 comp1-1.webp	0	symbol 0	read

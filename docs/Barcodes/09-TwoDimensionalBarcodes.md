@@ -9,7 +9,7 @@ description: Create Data Matrix (including GS1 Data Matrix), PDF417 and Aztec sy
 
 | Symbology | Method | Size in modules | Standard |
 | --- | --- | --- | --- |
-| Data Matrix (ECC 200) | [CreateDataMatrix](cref:Meziantou.Framework.Barcodes.Barcode2D.CreateDataMatrix) | 10×10 to 144×144, or rectangular from 8×18 to 16×48 | ISO/IEC 16022 |
+| Data Matrix (ECC 200) | [CreateDataMatrix](cref:Meziantou.Framework.Barcodes.Barcode2D.CreateDataMatrix) | 10×10 to 144×144, or rectangular from 8×18 to 16×48 (26×64 with the [rectangular extension](#rectangular-extension)) | ISO/IEC 16022, ISO/IEC 21471 |
 | GS1 Data Matrix | [CreateGs1DataMatrix](cref:Meziantou.Framework.Barcodes.Barcode2D.CreateGs1DataMatrix) | Same as Data Matrix | GS1 General Specifications |
 | PDF417 | [CreatePdf417](cref:Meziantou.Framework.Barcodes.Barcode2D.CreatePdf417) | 3 to 90 rows of 1 to 30 columns | ISO/IEC 15438 |
 | Aztec | [CreateAztec](cref:Meziantou.Framework.Barcodes.Barcode2D.CreateAztec) | 15×15 to 27×27 (compact), 19×19 to 151×151 (full-range) | ISO/IEC 24778 |
@@ -32,6 +32,10 @@ Assert.Equal((Barcode2DType.DataMatrix, 22, 22), (dataMatrix.Type, dataMatrix.Wi
 var rectangle = Barcode2D.CreateDataMatrix("ABC-12345", new DataMatrixOptions { Shape = DataMatrixShape.Rectangle });
 Assert.Equal((32, 8), (rectangle.Width, rectangle.Height));
 
+// A longer text in a narrow space, with the sizes of the rectangular extension (DMRE), which not every reader supports
+var extended = Barcode2D.CreateDataMatrix("https://www.meziantou.net", new DataMatrixOptions { Shape = DataMatrixShape.Rectangle, AllowRectangularExtension = true });
+Assert.Equal((64, 8), (extended.Width, extended.Height));
+
 // A symbol of an exact size: the data is padded
 var fixedSize = Barcode2D.CreateDataMatrix("42", new DataMatrixOptions { Height = 24, Width = 24 });
 Assert.Equal((24, 24), (fixedSize.Width, fixedSize.Height));
@@ -48,8 +52,30 @@ Assert.Equal((14, 14), (binary.Width, binary.Height));
 
 - [Shape](cref:Meziantou.Framework.Barcodes.DataMatrixOptions.Shape): [Square](cref:Meziantou.Framework.Barcodes.DataMatrixShape.Square) (the default), [Rectangle](cref:Meziantou.Framework.Barcodes.DataMatrixShape.Rectangle) for a narrow space, or [Any](cref:Meziantou.Framework.Barcodes.DataMatrixShape.Any) for the one with the fewest modules.
 - [Height](cref:Meziantou.Framework.Barcodes.DataMatrixOptions.Height) and [Width](cref:Meziantou.Framework.Barcodes.DataMatrixOptions.Width): an exact size. The shape is ignored when one of them is set, and data shorter than the capacity is padded.
+- [AllowRectangularExtension](cref:Meziantou.Framework.Barcodes.DataMatrixOptions.AllowRectangularExtension): whether the symbol can have a size of the [rectangular extension](#rectangular-extension).
 
 Data that does not fit in the largest allowed size throws an `InvalidOperationException`. The largest symbol holds 3,116 digits, 2,335 uppercase letters or 1,556 bytes.
+
+### Rectangular extension
+
+The largest rectangle of ISO/IEC 16022 holds 98 digits or 47 bytes. The Data Matrix rectangular extension (DMRE, ISO/IEC 21471) adds 18 sizes for longer data in a narrow space, up to 236 digits or 116 bytes:
+
+| Height | Widths |
+| --- | --- |
+| 8 | 48, 64, 80, 96, 120, 144 |
+| 12 | 64, 88 |
+| 16 | 64 |
+| 20 | 36, 44, 64 |
+| 22 | 48 |
+| 24 | 48, 64 |
+| 26 | 40, 48, 64 |
+
+Not every scanner reads these sizes, so a symbol only has one of them when you ask for it:
+
+- Set [AllowRectangularExtension](cref:Meziantou.Framework.Barcodes.DataMatrixOptions.AllowRectangularExtension) to `true` with the shape [Rectangle](cref:Meziantou.Framework.Barcodes.DataMatrixShape.Rectangle) or [Any](cref:Meziantou.Framework.Barcodes.DataMatrixShape.Any), or with a height or a width alone. The symbol has the size with the fewest modules among all the sizes.
+- Or set both [Height](cref:Meziantou.Framework.Barcodes.DataMatrixOptions.Height) and [Width](cref:Meziantou.Framework.Barcodes.DataMatrixOptions.Width) to one of these sizes.
+
+The same options apply to GS1 Data Matrix. The [readers](10-Reading.md) read these sizes without any option.
 
 ## GS1 Data Matrix
 
@@ -93,10 +119,39 @@ string svg = pdf417.ToSvg();
 ![A PDF417 symbol: rows of bars between a start pattern and a stop pattern](images/Pdf417.png)
 
 - [Columns](cref:Meziantou.Framework.Barcodes.Pdf417Options.Columns): 1 to 30. By default, the number of columns gives a symbol about three times wider than high. The number of rows is the smallest that holds the data.
-- [SecurityLevel](cref:Meziantou.Framework.Barcodes.Pdf417Options.SecurityLevel): the error correction level, from 0 (2 codewords) to 8 (512 codewords). By default, the level ISO/IEC 15438 recommends for the length of the data, from 2 to 5.
+- [MaximumRows](cref:Meziantou.Framework.Barcodes.Pdf417Options.MaximumRows): the largest number of rows, from 3 to 90 (the default). The data that needs more rows does not fit.
+- [SecurityLevel](cref:Meziantou.Framework.Barcodes.Pdf417Options.SecurityLevel): the error correction level, from 0 (2 codewords) to 8 (512 codewords). By default, the level ISO/IEC 15438 recommends for the length of the data, from 2 to 5. When the data does not fit with this level in the number of columns and rows you set, the highest level that fits is used, down to 2.
 - [RowHeight](cref:Meziantou.Framework.Barcodes.Pdf417Options.RowHeight): the height of each row, in modules. It is 3 by default, the minimum the standard recommends. The modules of [Barcode2D](cref:Meziantou.Framework.Barcodes.Barcode2D) are square, so each row of the symbol is this number of rows of the matrix: [Height](cref:Meziantou.Framework.Barcodes.Barcode2D.Height) is the number of rows times the row height.
 
 The encoder switches between the text, byte and numeric compaction modes. A symbol holds at most 2,710 digits, 1,850 uppercase letters or 1,108 bytes, with error correction level 0.
+
+### Macro PDF417
+
+A Macro PDF417 sequence splits data across several PDF417 symbols. Use it for data too large for one symbol, or to print several small symbols instead of a large one. [Barcode2D.CreateMacroPdf417](cref:Meziantou.Framework.Barcodes.Barcode2D.CreateMacroPdf417) takes a text or bytes:
+
+<!-- ref:../../tests/Meziantou.Framework.Barcodes.Tests/Pdf417Tests.cs;region=Barcode2D_MacroPdf417;format=md-fenced-code-block;dedent=true -->
+```csharp
+var data = string.Concat(Enumerable.Repeat("The quick brown fox jumps over the lazy dog. ", 30));
+
+// Symbols of 6 columns and 30 rows at most, instead of one symbol of 16 columns and 50 rows
+var options = new Pdf417Options { Columns = 6, MaximumRows = 30 };
+var macroOptions = new MacroPdf417Options { FileId = "017053", FileName = "fox.txt" };
+IReadOnlyList<Barcode2D> symbols = Barcode2D.CreateMacroPdf417(data, options, macroOptions);
+Assert.Equal(5, symbols.Count);
+
+// Each symbol knows its place in the sequence, and the first one describes the file
+var first = Barcode2DDecoder.Decode(symbols[0]).MacroPdf417!;
+Assert.Equal((0, 5, "017053"), (first.SegmentIndex, first.SegmentCount, first.FileId));
+Assert.Equal("fox.txt", first.FileName);
+```
+<!-- endref -->
+
+- [Columns](cref:Meziantou.Framework.Barcodes.Pdf417Options.Columns) and [MaximumRows](cref:Meziantou.Framework.Barcodes.Pdf417Options.MaximumRows) limit the size of the symbols. By default, each symbol holds as much data as possible. All the symbols of a sequence have the same size, and a character is never split between two of them.
+- [FileId](cref:Meziantou.Framework.Barcodes.MacroPdf417Options.FileId) tells the symbols of a sequence from the ones of another: groups of 3 digits from 000 to 899. By default, it is computed from the data, so the same data always gives the same symbols.
+- [FileName](cref:Meziantou.Framework.Barcodes.MacroPdf417Options.FileName), [Timestamp](cref:Meziantou.Framework.Barcodes.MacroPdf417Options.Timestamp), [Sender](cref:Meziantou.Framework.Barcodes.MacroPdf417Options.Sender) and [Addressee](cref:Meziantou.Framework.Barcodes.MacroPdf417Options.Addressee) describe the file. They are optional, and only the first symbol holds them. The texts are limited to ASCII.
+- A reader that does not support Macro PDF417 reads each symbol alone, as a part of the data, or does not read it. Check the readers of your users before you print a sequence.
+
+To put the data back together, see [Macro PDF417](10-Reading.md#macro-pdf417).
 
 ## Aztec
 

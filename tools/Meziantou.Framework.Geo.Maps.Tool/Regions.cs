@@ -28,11 +28,14 @@ internal static class Regions
 
     // The members that do not extend the extent of their continent: Russia, in Eastern Europe for CLDR, would stretch the
     // map of Europe to the Pacific, and remote islands the maps of Africa (the British Indian Ocean Territory, the French
-    // Southern Territories) and of South America (Bouvet Island, South Georgia). Their borders are still in the layers.
+    // Southern Territories), of Oceania (Ascension Island and Tristan da Cunha, in the Atlantic, Clipperton Island, near
+    // Mexico, and Heard Island, near Antarctica) and of South America (Bouvet Island, South Georgia). Their borders are still
+    // in the layers, but the layers that are cut do not cover their surroundings.
     private static readonly Dictionary<string, string[]> ExtentExclusions = new(StringComparer.Ordinal)
     {
         ["africa"] = ["IO", "TF"],
         ["europe"] = ["RU"],
+        ["oceania"] = ["AC", "CP", "HM", "TA"],
         ["south-america"] = ["BV", "GS"],
     };
 

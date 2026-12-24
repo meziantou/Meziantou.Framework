@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Text;
 
 namespace System.IO;
 
@@ -43,7 +44,6 @@ internal static partial class PathInternal
     internal const string UncExtendedPathPrefix = @"\\?\UNC\";
     internal const string DevicePathPrefix = @"\\.\";
     internal const string NTPathPrefix = @"\??\";
-    internal const string UncNTPathPrefix = @"\??\UNC\";
 
     internal const int MaxShortPath = 260;
 
@@ -54,6 +54,167 @@ internal static partial class PathInternal
     internal static bool IsValidDriveChar(char value)
     {
         return value is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z');
+    }
+
+    /// <summary>
+    /// Same as <see cref="Path.GetFullPath(string)"/>, but it also normalizes the extended paths, and it never loses the
+    /// folder of a file that has the name of a device.
+    /// </summary>
+    internal static string GetFullPath(string path)
+    {
+        // Both the Win32 spelling (@"\\?\") and the NT one (@"\??\") are extended paths, and the reparse point of a
+        // symbolic link stores its absolute target in the NT form, so both of them reach this method.
+        var isExtended = IsExtended(path);
+        if (isExtended || (IsDevice(path) && path[2] == '?'))
+        {
+            // Path.GetFullPath does not normalize an extended path
+            path = NormalizeExtendedPath(path);
+
+            // The path names a device namespace that has no ordinary spelling, such as @"\\?\Volume{...}\dir"
+            if (IsDevice(path))
+                return isExtended ? path : NormalizeExtendedPath(path.TrimEnd('.', ' '));
+
+            // A name that ends with a dot or a space only exists in an extended path: Path.GetFullPath would return the
+            // path of another file. "//?/" is not an extended path for Windows, which normalizes it.
+            if (isExtended && IsChangedByWindowsNormalization(path))
+                return path;
+        }
+
+        var fullPath = Path.GetFullPath(path);
+        if (IsDevice(fullPath))
+        {
+            // Windows converts @"C:\logs\NUL" to @"\\.\NUL". A path with a folder names a file of this folder, so only the
+            // folder is normalized. "NUL" alone is the device, and @"\\." is the device prefix without its last separator.
+            var nameIndex = path.AsSpan().LastIndexOfAny('\\', '/') + 1;
+            if (nameIndex > 0 && !IsDevice(path) && !IsDevice(path + '\\'))
+            {
+                // The separator at the end is lost when the folder needs an extended path, such as @"1:\a\"
+                var folder = GetFullPath(path[..nameIndex]);
+                return string.Concat(folder, folder is [.., '\\'] ? "" : "\\", path.AsSpan(nameIndex).TrimEnd(". "));
+            }
+
+            // Windows normalizes @"\\.\C:\a \" to itself, and @"\\.\C:\a " to @"\\.\C:\a". Only an extended path names the folder
+            // whatever is appended to it or removed from it.
+            return HasSegmentThatEndsWithPeriodOrSpace(fullPath, DevicePrefixLength) ? NormalizeExtendedPath(fullPath) : fullPath;
+        }
+
+        // Windows accepts any character as a drive, but .NET considers that @"1:\a" is a relative path
+        if (!Path.IsPathFullyQualified(fullPath))
+            return NormalizeExtendedPath(ExtendedDevicePathPrefix + fullPath);
+
+        // Path.GetFullPath keeps the "." and ".." segments, and the empty ones, in the name of the server and of the share
+        if (fullPath.StartsWith(UncPathPrefix, StringComparison.Ordinal))
+            return NormalizeExtendedPath(EnsureExtendedPrefix(fullPath));
+
+        return fullPath;
+    }
+
+    /// <summary>
+    /// Resolves the <c>.</c> and <c>..</c> segments of a path that has a device prefix, without going above its root, and
+    /// removes the prefix when the path has an ordinary spelling (a drive or a UNC path).
+    /// </summary>
+    internal static string NormalizeExtendedPath(string path)
+    {
+        if (path.Contains('\0', StringComparison.Ordinal))
+            throw new ArgumentException("Null character in path.", nameof(path));
+
+        var segments = new List<Range>();
+        var minimumCount = 0;
+        for (var index = DevicePrefixLength; index < path.Length;)
+        {
+            var length = path.AsSpan(index).IndexOfAny('\\', '/');
+            var segment = length < 0 ? index..path.Length : index..(index + length);
+            index = segment.End.Value + 1;
+            switch (path.AsSpan(segment))
+            {
+                case "" or ".":
+                    break;
+
+                case "..":
+                    if (segments.Count > minimumCount)
+                    {
+                        segments.RemoveAt(segments.Count - 1);
+                    }
+
+                    break;
+
+                default:
+                    segments.Add(segment);
+                    if (minimumCount is 0)
+                    {
+                        // The server and the share are a part of the root of a UNC path
+                        minimumCount = path.AsSpan(segment).Equals("UNC", StringComparison.OrdinalIgnoreCase) ? 3 : 1;
+                    }
+
+                    break;
+            }
+        }
+
+        if (segments.Count is 0)
+            return ExtendedDevicePathPrefix;
+
+        var root = path.AsSpan(segments[0]);
+        var hasSeparatorAfterRoot = segments[0].End.Value < path.Length;
+        var builder = new StringBuilder(path.Length);
+        if (hasSeparatorAfterRoot && root is [var drive, ':'] && IsValidDriveChar(drive))
+        {
+            builder.Append(root).Append('\\');
+        }
+        else if (hasSeparatorAfterRoot && minimumCount is 3 && segments.Count > 1 && path.AsSpan(segments[1]) is not "?")
+        {
+            // Dropping the prefix would leave the relative path @"UNC\server\share"
+            builder.Append(UncPathPrefix);
+        }
+        else
+        {
+            builder.Append(ExtendedDevicePathPrefix).Append(root);
+            if (hasSeparatorAfterRoot)
+            {
+                builder.Append('\\');
+            }
+        }
+
+        for (var i = 1; i < segments.Count; i++)
+        {
+            if (i > 1)
+            {
+                builder.Append('\\');
+            }
+
+            builder.Append(path.AsSpan(segments[i]));
+        }
+
+        return builder.ToString();
+    }
+
+    /// <summary>
+    /// Indicates whether a segment of the normalized path ends with a dot or a space that Windows removes. Such a path is
+    /// valid: it comes from an extended path, a <see cref="FileSystemInfo"/>, or the parent of an ordinary path, because
+    /// Windows keeps the two dots of <c>C:\a..\b</c> and not the ones of <c>C:\a..</c>.
+    /// </summary>
+    internal static bool IsChangedByWindowsNormalization(string path)
+    {
+        // The rules depend on the position of the segment and on the version of Windows, so Windows has the last word
+        return HasSegmentThatEndsWithPeriodOrSpace(path, startIndex: 0) && Path.GetFullPath(path) != path;
+    }
+
+    private static bool HasSegmentThatEndsWithPeriodOrSpace(string path, int startIndex)
+    {
+        var remaining = path.AsSpan(startIndex);
+        while (!remaining.IsEmpty)
+        {
+            var separatorIndex = remaining.IndexOf('\\');
+            var segment = separatorIndex < 0 ? remaining : remaining[..separatorIndex];
+            if (segment is [.., '.' or ' '])
+                return true;
+
+            if (separatorIndex < 0)
+                break;
+
+            remaining = remaining[(separatorIndex + 1)..];
+        }
+
+        return false;
     }
 
     private static bool EndsWithPeriodOrSpace(string path)

@@ -146,7 +146,7 @@ public static class BarcodesFuzzTargets
 
     private static IEnumerable<(string Name, byte[] Data)> GetLinearSeeds() => Enumerable.Range(0, 8).SelectMany(type => BarcodeSeedTexts.Select((text, index) => FuzzSeed.FromText($"linear-{type}-{index}", [(byte)type, (byte)index], text)));
 
-    private static IEnumerable<(string Name, byte[] Data)> GetBarcode2DSeeds() => Enumerable.Range(0, 3).SelectMany(type => Barcode2DSeedTexts.SelectMany((text, index) => new[] { 0, 0x5A, 0xA5 }.Select(options => FuzzSeed.FromText($"2d-{type}-{index}-{options}", [(byte)type, (byte)options, (byte)index], text))));
+    private static IEnumerable<(string Name, byte[] Data)> GetBarcode2DSeeds() => Enumerable.Range(0, 3).SelectMany(type => Barcode2DSeedTexts.SelectMany((text, index) => new[] { 0, 0x0A, 0x1A, 0x5A, 0xA5 }.Select(options => FuzzSeed.FromText($"2d-{type}-{index}-{options}", [(byte)type, (byte)options, (byte)index], text))));
 
     private static IEnumerable<(string Name, byte[] Data)> GetDrawSeeds() => Enumerable.Range(0, 12).Select(kind => ($"draw-{kind}", (byte[])[(byte)kind, (byte)(kind % 8), (byte)(kind * 37), (byte)(kind * 11), (byte)(kind % 3), .. FuzzText.Encode(kind < 3 ? "HELLO" : "12345678")]));
 
@@ -501,6 +501,62 @@ public static class BarcodesFuzzTargets
         FuzzAssert.True(qr.ToSvg().Length > 0, "ToSvg is empty");
         var console = qr.ToConsoleString(new ConsoleRenderOptions { QuietZoneModules = 0 });
         FuzzAssert.Equal((qr.Height + 1) / 2, console.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length, "ToConsoleString line count");
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetGs1QRCodeSeeds()
+    {
+        string[] texts =
+        [
+            "0109521234543213\u001D17250101\u001D10ABC123\u001D21XYZ", "10ABCDEFGH%\u001D21%%IJKLMNOP", "10abc\u001D21d%f", "21" + new string('7', 20),
+            "10A\u001D21B\u001D22C\u001D90%", string.Join('\u001D', Enumerable.Repeat("21ABCDEFGHIJKLMNOPQRST", 30)), "XX1",
+        ];
+        for (var index = 0; index < texts.Length; index++)
+        {
+            yield return FuzzSeed.FromText($"gs1-qrcode-{index}", [(byte)index, (byte)(index % 2 is 0 ? 0 : 10 * index)], texts[index]);
+        }
+    }
+
+    [FuzzTarget("barcodes-gs1-qrcode")]
+    [FuzzSeedSource(nameof(GetGs1QRCodeSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    [FuzzDictionary(nameof(Barcode2DTokens))]
+    internal static void Gs1QRCodeTarget(byte levelByte, byte versionByte, string text)
+    {
+        var level = (ErrorCorrectionLevel)(levelByte % 4);
+        var minimumVersion = 1 + (versionByte % 40);
+        QRCode qr;
+        string data;
+        try
+        {
+            Gs1Element[] elements = [.. CreateGs1Elements(text)];
+            qr = QRCode.CreateGs1(elements, level, new QRCodeOptions { MinimumVersion = minimumVersion });
+            data = Gs1ElementStrings.Concatenate(elements, separator: '\u001D', nameof(elements));
+        }
+        catch (ArgumentException)
+        {
+            return;
+        }
+        catch (InvalidOperationException)
+        {
+            // The data does not fit
+            return;
+        }
+
+        var decoded = QRCodeDecoder.Decode(qr);
+        FuzzAssert.True(decoded.IsGs1 && decoded.ApplicationIndicator is null, "GS1 data is not read as GS1");
+        FuzzAssert.Equal(Gs1ElementStrings.FormatHumanReadable(data) ?? data, decoded.Text, "The human-readable text of GS1 data");
+        FuzzAssert.Equal((QRCodeType.Standard, qr.Version, level, 0), (decoded.Type, decoded.Version, decoded.ErrorCorrectionLevel, decoded.CorrectedErrorCount), "The decoded symbol parameters");
+        FuzzAssert.True(qr.Version >= minimumVersion, "The minimum version");
+        FuzzAssert.True(decoded.Segments.All(segment => segment.Mode is not QRCodeSegmentMode.Eci), "A GS1 QR code has no ECI designator");
+
+        // The data in one byte segment, after the FNC1 mode indicator of 4 bits, never fits in a smaller version. The number
+        // of bits is negative when the character count indicator of the version cannot hold the number of bytes.
+        var version = qr.Version;
+        if (version > minimumVersion)
+        {
+            var byteBitCount = QRCodeSegment.CreateByte(data).GetBitCount(QRCodeType.Standard, version - 1);
+            FuzzAssert.True(byteBitCount < 0 || 4 + byteBitCount > QRCodeVersion.GetDataCodewords(version - 1, level) * 8, $"The version {version} is larger than the one of a single byte segment");
+        }
     }
 
     private static void CheckRMQRCodeWithEci(string text, ErrorCorrectionLevel level, string expectedText)
@@ -1024,7 +1080,23 @@ public static class BarcodesFuzzTargets
             }
             catch (InvalidOperationException)
             {
-                // The data does not fit
+                // The data does not fit. The default error correction level of a PDF417 symbol is lowered to 2 before that.
+                if (type is Barcode2DType.Pdf417 && CreatePdf417Options(flags, sizeByte) is { SecurityLevel: null } options)
+                {
+                    options.SecurityLevel = 2;
+                    var fits = true;
+                    try
+                    {
+                        _ = binary ? Barcode2D.CreatePdf417(bytes, options) : Barcode2D.CreatePdf417(text, options);
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        fits = false;
+                    }
+
+                    FuzzAssert.False(fits, "The data fits in the PDF417 symbol with the error correction level 2, not with the default one");
+                }
+
                 return null;
             }
         }
@@ -1134,7 +1206,7 @@ public static class BarcodesFuzzTargets
         if ((flags & 0x0F) == 0)
             return null;
 
-        var options = new DataMatrixOptions { Shape = (DataMatrixShape)((flags & 0x0F) % 3) };
+        var options = new DataMatrixOptions { Shape = (DataMatrixShape)((flags & 0x0F) % 3), AllowRectangularExtension = (flags & 0x08) != 0 };
         try
         {
             if ((flags & 0x10) != 0)
@@ -1155,8 +1227,8 @@ public static class BarcodesFuzzTargets
         return options;
     }
 
-    // The bits 0x01, 0x02 and 0x04 of the flags set the error correction level, the columns and the row height, from the
-    // size byte; some values are out of range and must be rejected
+    // The bits 0x01, 0x02, 0x04 and 0x08 of the flags set the error correction level, the columns, the row height and the largest
+    // number of rows, from the size byte; some values are out of range and must be rejected
     private static Pdf417Options? CreatePdf417Options(byte flags, byte sizeByte)
     {
         if ((flags & 0x0F) == 0)
@@ -1179,6 +1251,12 @@ public static class BarcodesFuzzTargets
         {
             var rowHeight = sizeByte % 22;
             SetOption(rowHeight is >= 1 and <= 20, () => options.RowHeight = rowHeight, nameof(Pdf417Options.RowHeight));
+        }
+
+        if ((flags & 0x08) != 0)
+        {
+            var maximumRows = sizeByte % 92;
+            SetOption(maximumRows is >= 3 and <= 90, () => options.MaximumRows = maximumRows, nameof(Pdf417Options.MaximumRows));
         }
 
         return options;
@@ -1250,7 +1328,13 @@ public static class BarcodesFuzzTargets
         (52, 52, 24, 24), (64, 64, 14, 14), (72, 72, 16, 16), (80, 80, 18, 18), (88, 88, 20, 20), (96, 96, 22, 22), (104, 104, 24, 24),
         (120, 120, 18, 18), (132, 132, 20, 20), (144, 144, 22, 22), (8, 18, 6, 16), (8, 32, 6, 14), (12, 26, 10, 24), (12, 36, 10, 16),
         (16, 36, 14, 16), (16, 48, 14, 22),
+        (8, 48, 6, 22), (8, 64, 6, 14), (8, 80, 6, 18), (8, 96, 6, 22), (8, 120, 6, 18), (8, 144, 6, 22), (12, 64, 10, 14), (12, 88, 10, 20),
+        (16, 64, 14, 14), (20, 36, 18, 16), (20, 44, 18, 20), (20, 64, 18, 14), (22, 48, 20, 22), (24, 48, 22, 22), (24, 64, 22, 14), (26, 40, 24, 18),
+        (26, 48, 24, 22), (26, 64, 24, 14),
     ];
+
+    // The rectangular extension is after the 30 sizes of ISO/IEC 16022
+    private const int FirstDataMatrixExtensionSize = 30;
 
     // The structure of a Data Matrix symbol: its size, and the finder pattern of each data region (a solid left side and
     // bottom side, alternating modules on the top side and the right side)
@@ -1259,6 +1343,11 @@ public static class BarcodesFuzzTargets
         var index = Array.FindIndex(DataMatrixSizes, size => size.Height == barcode.Height && size.Width == barcode.Width);
         FuzzAssert.True(index >= 0, $"{barcode.Height} x {barcode.Width} is not a Data Matrix size");
         var (height, width, regionHeight, regionWidth) = DataMatrixSizes[index];
+        if (index >= FirstDataMatrixExtensionSize)
+        {
+            FuzzAssert.True(options is { AllowRectangularExtension: true } or { Height: not null, Width: not null }, $"{height} x {width} is a size of the rectangular extension, which the options do not allow");
+        }
+
         if (options?.Height is { } expectedHeight)
         {
             FuzzAssert.Equal(expectedHeight, height, "The height of the symbol");
@@ -1318,7 +1407,7 @@ public static class BarcodesFuzzTargets
     }
 
     // The structure of a PDF417 symbol: its size, start and stop patterns, rows, and the clusters of the codewords
-    private static void CheckPdf417(Barcode2D barcode, Pdf417Options? options)
+    internal static void CheckPdf417(Barcode2D barcode, Pdf417Options? options)
     {
         const string StartPattern = "11111111010101000";
         const string StopPattern = "111111101000101001";
@@ -1334,7 +1423,7 @@ public static class BarcodesFuzzTargets
         var rowHeight = options?.RowHeight ?? 3;
         FuzzAssert.Equal(0, barcode.Height % rowHeight, "The height is a multiple of the row height");
         var rows = barcode.Height / rowHeight;
-        FuzzAssert.True(rows is >= 3 and <= 90, $"{rows} rows");
+        FuzzAssert.True(rows >= 3 && rows <= (options?.MaximumRows ?? 90), $"{rows} rows");
         FuzzAssert.True(rows * columns <= 928, $"{rows} rows of {columns} columns hold more than 928 codewords");
 
         Span<int> widths = stackalloc int[8];

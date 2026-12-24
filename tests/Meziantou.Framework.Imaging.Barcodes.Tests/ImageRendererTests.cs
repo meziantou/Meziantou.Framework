@@ -1139,6 +1139,154 @@ public sealed class ImageRendererTests
         Assert.Equal("Perspective: the symbol is photographed at an angle", Assert.Single(image.ReadQRCodes()).Text);
     }
 
+    [Theory]
+    [InlineData(11, 27)]
+    [InlineData(7, 43)]
+    [InlineData(9, 59)]
+    [InlineData(17, 77)]
+    [InlineData(13, 99)]
+    [InlineData(7, 139)]
+    [InlineData(17, 139)]
+    public void ReadQRCodes_RMQRInPerspective(int height, int width)
+    {
+        var qrCode = QRCode.CreateRMQR("P42", ErrorCorrectionLevel.M, new RMQRCodeOptions { Height = height, Width = width });
+        foreach (var rotation in (RotateMode[])[RotateMode.None, RotateMode.Rotate90, RotateMode.Rotate180])
+        {
+            foreach (var mirrored in (bool[])[false, true])
+            {
+                var (w, h) = ((qrCode.Width + 4) * 6, (qrCode.Height + 4) * 6);
+                using var image = new Image<Rgba32>(w, h + 60, Colors.White);
+                image.Draw(canvas => canvas.DrawQRCode(qrCode, new PointD(0, 30), new QRCodeRenderOptions { ModuleSize = 6 }));
+
+                // The sides are not at right angles, and the right one is farther than the left one
+                var transform = ProjectiveTransform.CreateFromQuadrilateral(
+                    new RectangleD(0, 30, w, h),
+                    new PointD(0, 20),
+                    new PointD(w * 0.94, 32),
+                    new PointD((w * 0.94) + (h * 0.12), 32 + (h * 0.85)),
+                    new PointD(h * 0.1, 20 + h));
+                image.Transform(transform, new TransformOptions { BackgroundColor = Rgba64.FromRgba32(Colors.White) });
+                if (mirrored)
+                {
+                    image.Flip(FlipMode.Horizontal);
+                }
+
+                if (rotation is not RotateMode.None)
+                {
+                    image.Rotate(rotation);
+                }
+
+                var result = Assert.Single(image.ReadQRCodes());
+                Assert.Equal(("P42", QRCodeType.RMQR), (result.Text, result.Result.Type));
+                Assert.InRange(result.Corners[0].DistanceTo(result.Corners[1]), width * 6 * 0.9, width * 6);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("12345", 11)]
+    [InlineData("HELLO", 13)]
+    [InlineData("hello mic", 15)]
+    [InlineData("hello micro qr", 17)]
+    public void ReadQRCodes_MicroQRInPerspective(string text, int size)
+    {
+        var qrCode = QRCode.CreateMicroQR(text);
+        Assert.Equal(size, qrCode.Width);
+        foreach (var rotation in (RotateMode[])[RotateMode.None, RotateMode.Rotate90, RotateMode.Rotate180, RotateMode.Rotate270])
+        {
+            foreach (var mirrored in (bool[])[false, true])
+            {
+                using var image = qrCode.ToImage(new QRCodeRenderOptions { ModuleSize = 8 }).CloneAs<Rgba32>();
+                var side = image.Width;
+
+                // The corner opposite to the finder pattern is the farthest: the modules are smaller, and the sides are not at
+                // right angles
+                var transform = ProjectiveTransform.CreateFromQuadrilateral(
+                    new RectangleD(0, 0, side, side),
+                    new PointD(0, 0),
+                    new PointD(side * 0.9, side * 0.1),
+                    new PointD(side * 0.75, side * 0.72),
+                    new PointD(side * 0.05, side * 0.85));
+                image.Transform(transform, new TransformOptions { BackgroundColor = Rgba64.FromRgba32(Colors.White) });
+                if (mirrored)
+                {
+                    image.Flip(FlipMode.Horizontal);
+                }
+
+                if (rotation is not RotateMode.None)
+                {
+                    image.Rotate(rotation);
+                }
+
+                var result = Assert.Single(image.ReadQRCodes());
+                Assert.Equal((text, QRCodeType.MicroQR), (result.Text, result.Result.Type));
+            }
+        }
+    }
+
+    // The local threshold reads the first symbol only: a corner of the second one is faded, with less contrast than the noise
+    // of a uniform area. The threshold of the whole image separates its modules.
+    [Fact]
+    public void ReadQRCodes_SymbolsThatNeedDifferentThresholds()
+    {
+        var small = QRCode.Create("SMALL");
+        var standard = QRCode.Create("A veil on the symbol, 0123456789", ErrorCorrectionLevel.L);
+        using (var image = CreateImageWithFadedSymbol(small.Width, small.Height, (row, column) => small[row, column], standard.Width, standard.Height, (row, column) => standard[row, column], moduleSize: 6, dark: 118, light: 138))
+        {
+            Assert.Equal(["A veil on the symbol, 0123456789", "SMALL"], image.ReadQRCodes().Select(result => result.Text).Order(StringComparer.Ordinal));
+            Assert.Equal("SMALL", Assert.Single(image.ReadQRCodes(new QRCodeReadingOptions { MaximumResults = 1 })).Text);
+        }
+
+        var micro = QRCode.CreateMicroQR("VEIL 01");
+        using (var image = CreateImageWithFadedSymbol(small.Width, small.Height, (row, column) => small[row, column], micro.Width, micro.Height, (row, column) => micro[row, column], moduleSize: 4, dark: 110, light: 130))
+        {
+            Assert.Equal(["SMALL", "VEIL 01"], image.ReadQRCodes().Select(result => result.Text).Order(StringComparer.Ordinal));
+        }
+    }
+
+    [Fact]
+    public void ReadBarcodes2D_SymbolsThatNeedDifferentThresholds()
+    {
+        var small = Barcode2D.CreateDataMatrix("SMALL");
+        var faded = Barcode2D.CreateDataMatrix("A veil on the symbol, 0123456789");
+        using var image = CreateImageWithFadedSymbol(small.Width, small.Height, (row, column) => small[row, column], faded.Width, faded.Height, (row, column) => faded[row, column], moduleSize: 4, dark: 118, light: 138);
+
+        Assert.Equal(["A veil on the symbol, 0123456789", "SMALL"], image.ReadBarcodes2D().Select(result => result.Text).Order(StringComparer.Ordinal));
+    }
+
+    // A symbol, and below it another one whose bottom-right quarter is faded, without its 2 last rows and columns
+    private static Image<Rgba32> CreateImageWithFadedSymbol(int width, int height, Func<int, int, bool> isDark, int fadedWidth, int fadedHeight, Func<int, int, bool> isDarkInFaded, int moduleSize, byte dark, byte light)
+    {
+        const int Margin = 40;
+        const int Top = 220;
+        var image = new Image<Rgba32>((fadedWidth * moduleSize) + (2 * Margin), (fadedHeight * moduleSize) + Top + Margin, Colors.White);
+        Draw(Margin, 4, width, height, (row, column) => isDark(row, column) ? (byte)0 : (byte)255);
+        Draw(Top, moduleSize, fadedWidth, fadedHeight, (row, column) =>
+        {
+            var isFaded = row >= fadedHeight / 2.0 && column >= fadedWidth / 2.0 && row < fadedHeight - 2 && column < fadedWidth - 2;
+            return (isFaded, isDarkInFaded(row, column)) switch
+            {
+                (true, true) => dark,
+                (true, false) => light,
+                (false, true) => 0,
+                _ => 255,
+            };
+        });
+        return image;
+
+        void Draw(int top, int size, int columns, int rows, Func<int, int, byte> getLevel)
+        {
+            for (var y = 0; y < rows * size; y++)
+            {
+                for (var x = 0; x < columns * size; x++)
+                {
+                    var level = getLevel(y / size, x / size);
+                    image.Frames[0][Margin + x, top + y] = new Rgba32(level, level, level, 255);
+                }
+            }
+        }
+    }
+
     [Fact]
     public void ReadQRCodes_ResizedBlurredAndCompressed()
     {
@@ -1400,6 +1548,87 @@ public sealed class ImageRendererTests
         Assert.Equal(text, Assert.Single(image.ReadBarcodes2D()).Text);
     }
 
+    [Theory]
+    [InlineData(8, 48)]
+    [InlineData(8, 64)]
+    [InlineData(8, 80)]
+    [InlineData(8, 96)]
+    [InlineData(8, 120)]
+    [InlineData(8, 144)]
+    [InlineData(12, 64)]
+    [InlineData(12, 88)]
+    [InlineData(16, 64)]
+    [InlineData(20, 36)]
+    [InlineData(20, 44)]
+    [InlineData(20, 64)]
+    [InlineData(22, 48)]
+    [InlineData(24, 48)]
+    [InlineData(24, 64)]
+    [InlineData(26, 40)]
+    [InlineData(26, 48)]
+    [InlineData(26, 64)]
+    public void ReadBarcodes2D_DataMatrixRectangularExtension(int height, int width)
+    {
+        var text = $"DMRE {height}x{width}";
+        var barcode = Barcode2D.CreateDataMatrix(text, new DataMatrixOptions { Height = height, Width = width });
+        foreach (var moduleSize in (int[])[3, 5])
+        {
+            foreach (var degrees in (int[])[0, 11, 45, 90, 180, 200, 270, 300])
+            {
+                using var image = barcode.ToImage(new Barcode2DRenderOptions { ModuleSize = moduleSize }).CloneAs<Rgba32>();
+                image.Rotate(degrees, new TransformOptions { BackgroundColor = Rgba64.FromRgba32(Colors.White) });
+
+                var results = image.ReadBarcodes2D();
+                Assert.True(results.Count is 1 && results[0].Text == text, $"The symbol with modules of {moduleSize} pixels turned by {degrees} degrees is not read");
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(8, 48)]
+    [InlineData(8, 144)]
+    [InlineData(12, 88)]
+    [InlineData(26, 64)]
+    public void ReadBarcodes2D_DataMatrixRectangularExtensionWithSmallModules(int height, int width)
+    {
+        // Modules of 2 pixels, slightly turned and blurred
+        const int RenderedModuleSize = 12;
+        var text = $"DMRE {height}x{width}";
+        var barcode = Barcode2D.CreateDataMatrix(text, new DataMatrixOptions { Height = height, Width = width });
+        foreach (var degrees in (double[])[0, 1.2, 3])
+        {
+            using var image = barcode.ToImage(new Barcode2DRenderOptions { ModuleSize = RenderedModuleSize }).CloneAs<Rgba32>();
+            image.Rotate(degrees, new TransformOptions { BackgroundColor = Rgba64.FromRgba32(Colors.White) });
+            image.GaussianBlur(RenderedModuleSize * 0.35);
+            image.Resize(new ResizeOptions(image.Width / (RenderedModuleSize / 2), image.Height / (RenderedModuleSize / 2)));
+
+            var results = image.ReadBarcodes2D();
+            Assert.True(results.Count is 1 && results[0].Text == text, $"The symbol turned by {degrees} degrees is not read");
+        }
+    }
+
+    [Theory]
+    [InlineData(8, 48)]
+    [InlineData(8, 144)]
+    [InlineData(12, 88)]
+    [InlineData(26, 40)]
+    [InlineData(26, 64)]
+    public void ReadBarcodes2D_DataMatrixRectangularExtensionInPerspective(int height, int width)
+    {
+        var text = $"DMRE {height}x{width}";
+        using var image = Barcode2D.CreateDataMatrix(text, new DataMatrixOptions { Height = height, Width = width }).ToImage(new Barcode2DRenderOptions { ModuleSize = 6 }).CloneAs<Rgba32>();
+        var (w, h) = (image.Width, image.Height);
+        var transform = ProjectiveTransform.CreateFromQuadrilateral(
+            new RectangleD(0, 0, w, h),
+            new PointD(0, 0),
+            new PointD(w * 0.96, h * 0.06),
+            new PointD(w * 0.94, h * 0.92),
+            new PointD(w * 0.02, h));
+        image.Transform(transform, new TransformOptions { BackgroundColor = Rgba64.FromRgba32(Colors.White) });
+
+        Assert.Equal(text, Assert.Single(image.ReadBarcodes2D()).Text);
+    }
+
     [Fact]
     public void ReadBarcodes2D_DataMatrixWhoseDataLooksLikeAnAztecSymbol()
     {
@@ -1520,6 +1749,350 @@ public sealed class ImageRendererTests
         image.Transform(transform, new TransformOptions { BackgroundColor = Rgba64.FromRgba32(Colors.White) });
 
         Assert.Equal((type, text), (Assert.Single(image.ReadBarcodes2D()).Result.Type, Assert.Single(image.ReadBarcodes2D()).Text));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(8)]
+    [InlineData(30)]
+    public void ReadBarcodes2D_Pdf417InPerspective(int columns)
+    {
+        const string Text = "A PDF417 symbol photographed at an angle, 0123456789";
+        var barcode = Barcode2D.CreatePdf417(Text, new Pdf417Options { Columns = columns });
+        foreach (var rotation in (RotateMode[])[RotateMode.None, RotateMode.Rotate90, RotateMode.Rotate180])
+        {
+            foreach (var mirrored in (bool[])[false, true])
+            {
+                using var image = barcode.ToImage(new Barcode2DRenderOptions { ModuleSize = 4 }).CloneAs<Rgba32>();
+                var (w, h) = (image.Width, image.Height);
+
+                // The stop pattern is farther than the start pattern: its modules are narrower
+                var transform = ProjectiveTransform.CreateFromQuadrilateral(
+                    new RectangleD(0, 0, w, h),
+                    new PointD(0, 0),
+                    new PointD(w * 0.96, h * 0.12),
+                    new PointD(w * 0.94, h * 0.88),
+                    new PointD(w * 0.02, h));
+                image.Transform(transform, new TransformOptions { BackgroundColor = Rgba64.FromRgba32(Colors.White) });
+                if (mirrored)
+                {
+                    image.Flip(FlipMode.Horizontal);
+                }
+
+                if (rotation is not RotateMode.None)
+                {
+                    image.Rotate(rotation);
+                }
+
+                var result = Assert.Single(image.ReadBarcodes2D());
+                Assert.Equal((Text, Barcode2DType.Pdf417), (result.Text, result.Result.Type));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(5, 3)]
+    [InlineData(-14, 3)]
+    [InlineData(30, 3)]
+    [InlineData(45, 5)]
+    [InlineData(-60, 3)]
+    [InlineData(110, 3)]
+    [InlineData(200, 3)]
+    public void ReadBarcodes2D_TurnedPdf417(double angle, int rowHeight)
+    {
+        const string Text = "A turned PDF417 symbol";
+        using var image = Barcode2D.CreatePdf417(Text, new Pdf417Options { Columns = 4, RowHeight = rowHeight }).ToImage(new Barcode2DRenderOptions { ModuleSize = 4 }).CloneAs<Rgba32>();
+        var (width, height) = (image.Width - (2 * 2 * 4), image.Height - (2 * 2 * 4));
+        image.Rotate(angle, new TransformOptions { BackgroundColor = Rgba64.FromRgba32(Colors.White) });
+
+        var result = Assert.Single(image.ReadBarcodes2D());
+        Assert.Equal((Text, Barcode2DType.Pdf417), (result.Text, result.Result.Type));
+
+        // The corners are those of the symbol, without its quiet zone of 2 modules
+        double[] sides = [.. Enumerable.Range(0, 4).Select(i => result.Corners[i].DistanceTo(result.Corners[(i + 1) % 4])).Order()];
+        Assert.InRange(sides[0], height - 6, height + 6);
+        Assert.InRange(sides[1], height - 6, height + 6);
+        Assert.InRange(sides[2], width - 6, width + 6);
+        Assert.InRange(sides[3], width - 6, width + 6);
+    }
+
+    // A stain on the data and one on the start pattern: the codewords after the stain are read, and the side goes on after it
+    [Fact]
+    public void ReadBarcodes2D_StainedPdf417InPerspective()
+    {
+        const string Text = "A stained PDF417 symbol";
+        using var image = Barcode2D.CreatePdf417(Text, new Pdf417Options { Columns = 5, SecurityLevel = 5 }).ToImage(new Barcode2DRenderOptions { ModuleSize = 4 }).CloneAs<Rgba32>();
+        var (w, h) = (image.Width, image.Height);
+        image.Draw(canvas =>
+        {
+            canvas.FillRectangle(new SolidBrush(Colors.Black), new RectangleD(w * 0.4, h * 0.3, w * 0.12, h * 0.2));
+            canvas.FillRectangle(new SolidBrush(Colors.Black), new RectangleD(16, h * 0.7, 60, h * 0.06));
+        });
+        var transform = ProjectiveTransform.CreateFromQuadrilateral(new RectangleD(0, 0, w, h), new PointD(0, 0), new PointD(w * 0.96, h * 0.12), new PointD(w * 0.94, h * 0.88), new PointD(w * 0.02, h));
+        image.Transform(transform, new TransformOptions { BackgroundColor = Rgba64.FromRgba32(Colors.White) });
+
+        Assert.Equal(Text, Assert.Single(image.ReadBarcodes2D()).Text);
+    }
+
+    // Each side of a symbol faces the sides of the other ones too
+    [Theory]
+    [InlineData(-8)]
+    [InlineData(8)]
+    [InlineData(15)]
+    [InlineData(172)]
+    public void ReadBarcodes2D_ManyTurnedPdf417(double angle)
+    {
+        var barcodes = Enumerable.Range(0, 8).Select(index => Barcode2D.CreatePdf417($"LABEL {index}", new Pdf417Options { Columns = 4 })).ToArray();
+        using var image = CreateTurnedColumn(barcodes, angle);
+
+        Assert.Equal(Enumerable.Range(0, 8).Select(index => $"LABEL {index}"), image.ReadBarcodes2D().Select(result => result.Text).Order(StringComparer.Ordinal));
+    }
+
+    // The middle of the first symbol is between the sides of the second one and its own
+    [Theory]
+    [InlineData(-15)]
+    [InlineData(8)]
+    [InlineData(15)]
+    public void ReadBarcodes2D_TurnedPdf417NextToANarrowerOne(double angle)
+    {
+        Barcode2D[] barcodes = [Barcode2D.CreatePdf417(new string('x', 90), new Pdf417Options { Columns = 4 }), Barcode2D.CreatePdf417("WIDE", new Pdf417Options { Columns = 9 })];
+        using var image = CreateTurnedColumn(barcodes, angle);
+
+        Assert.Equal(["WIDE", new string('x', 90)], image.ReadBarcodes2D().Select(result => result.Text).Order(StringComparer.Ordinal));
+    }
+
+    // Symbols with modules of 3 pixels, one below the other, turned by an angle
+    private static Image<Rgba32> CreateTurnedColumn(Barcode2D[] barcodes, double angle)
+    {
+        const int ModuleSize = 3;
+        const int Margin = 40;
+        var width = (barcodes.Max(barcode => barcode.Width) * ModuleSize) + (2 * Margin);
+        var image = new Image<Rgba32>(width, barcodes.Sum(barcode => (barcode.Height * ModuleSize) + Margin) + Margin, Colors.White);
+        var top = Margin;
+        foreach (var barcode in barcodes)
+        {
+            var left = (width - (barcode.Width * ModuleSize)) / 2;
+            for (var y = 0; y < barcode.Height * ModuleSize; y++)
+            {
+                for (var x = 0; x < barcode.Width * ModuleSize; x++)
+                {
+                    if (barcode[y / ModuleSize, x / ModuleSize])
+                    {
+                        image.Frames[0][left + x, top + y] = Colors.Black;
+                    }
+                }
+            }
+
+            top += (barcode.Height * ModuleSize) + Margin;
+        }
+
+        image.Rotate(angle, new TransformOptions { BackgroundColor = Rgba64.FromRgba32(Colors.White) });
+        return image;
+    }
+
+    // Thousands of sides that do not match: start patterns, then start patterns that are read from the right
+    [Fact]
+    public void ReadBarcodes2D_ManySidesOfPdf417()
+    {
+        const int Size = 1200;
+        int[] start = [8, 1, 1, 1, 1, 1, 1, 3];
+        int[] reversedStart = [3, 1, 1, 1, 1, 1, 1, 8];
+        using var image = new Image<Rgba32>(Size, Size, Colors.White);
+        for (var x = 0; x < Size; x++)
+        {
+            var (pattern, isBar, position) = x < Size / 2 ? (start, 0, x % 17) : (reversedStart, 1, x % 17);
+            var index = 0;
+            while (position >= pattern[index])
+            {
+                position -= pattern[index++];
+            }
+
+            for (var y = 0; y < Size && index % 2 == isBar; y++)
+            {
+                if (y % 9 < 5)
+                {
+                    image.Frames[0][x, y] = Colors.Black;
+                }
+            }
+        }
+
+        var allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Empty(image.ReadBarcodes2D(new Barcode2DReadingOptions { Types = [Barcode2DType.Pdf417] }));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocatedBytes, 0, 200_000_000);
+    }
+
+    // The transform of a square to these corners is bounded only when they are convex
+    [Fact]
+    public void IsConvexQuadrilateral()
+    {
+        Assert.True(Internal.Geometry.IsConvexQuadrilateral([new(0, 0), new(10, 1), new(9, 8), new(1, 10)]));
+        Assert.True(Internal.Geometry.IsConvexQuadrilateral([new(1, 10), new(9, 8), new(10, 1), new(0, 0)]));
+
+        // A corner inside the others, sides that cross, and three corners on a line
+        Assert.False(Internal.Geometry.IsConvexQuadrilateral([new(0, 0), new(120, 60), new(130, 130), new(100, 70)]));
+        Assert.False(Internal.Geometry.IsConvexQuadrilateral([new(0, 0), new(10, 10), new(10, 0), new(0, 10)]));
+        Assert.False(Internal.Geometry.IsConvexQuadrilateral([new(0, 0), new(5, 0), new(10, 0), new(0, 10)]));
+    }
+
+    // The image is within the resource limits, the enlarged one is not: it is not searched
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReadSmallModules_EnlargedImageOverTheResourceLimits(bool customLimits)
+    {
+        var configuration = customLimits ? new ImageConfiguration { Limits = new ImageResourceLimits { MaxWidth = 900 } } : null;
+        var width = customLimits ? 800 : 17_000;
+        using var qrCode = Reduce(QRCode.Create("SMALL 42").ToImage(new QRCodeRenderOptions { ModuleSize = 12 }), moduleSize: 1.4, angle: 1.2);
+        using var barcode = Reduce(Barcode.CreateEan13("590123412345").ToImage(new BarcodeRenderOptions { ModuleWidth = 12, ModuleHeight = 400 }), moduleSize: 1.4, angle: 1.4, blur: 5.4);
+        Assert.Single(qrCode.ReadQRCodes());
+        Assert.Single(barcode.ReadBarcodes());
+
+        using var wideQRCode = Widen(qrCode);
+        using var wideBarcode = Widen(barcode);
+
+        Assert.Empty(wideQRCode.ReadQRCodes());
+        Assert.Empty(wideBarcode.ReadBarcodes());
+
+        Image<Rgba32> Widen(Image<Rgba32> source)
+        {
+            var image = new Image<Rgba32>(width, source.Height, Colors.White, configuration);
+            for (var y = 0; y < source.Height; y++)
+            {
+                for (var x = 0; x < source.Width; x++)
+                {
+                    image.Frames[0][x, y] = source.Frames[0][x, y];
+                }
+            }
+
+            return image;
+        }
+    }
+
+    // The symbols of a low-resolution photograph: their modules do not fall on whole pixels
+    [Theory]
+    [InlineData(QRCodeType.Standard, 1.4)]
+    [InlineData(QRCodeType.Standard, 1.6)]
+    [InlineData(QRCodeType.MicroQR, 2)]
+    [InlineData(QRCodeType.RMQR, 1.4)]
+    public void ReadQRCodes_SmallModules(QRCodeType type, double moduleSize)
+    {
+        var qrCode = CreateQRCode("SMALL 42", type);
+        foreach (var angle in (double[])[-3, 1.2, 4])
+        {
+            using var image = Reduce(qrCode.ToImage(new QRCodeRenderOptions { ModuleSize = 12 }), moduleSize, angle);
+            var expectedWidth = qrCode.Width * moduleSize;
+
+            var result = Assert.Single(image.ReadQRCodes());
+            Assert.Equal(("SMALL 42", type), (result.Text, result.Result.Type));
+
+            // The corners are those of the image, not of the enlarged one
+            Assert.InRange(result.Corners[0].DistanceTo(result.Corners[1]), expectedWidth * 0.93, expectedWidth * 1.07);
+            Assert.All(result.Corners, corner => Assert.True(corner.X > 0 && corner.X < image.Width && corner.Y > 0 && corner.Y < image.Height));
+        }
+    }
+
+    [Theory]
+    [InlineData(Barcode2DType.DataMatrix, 1.8)]
+    [InlineData(Barcode2DType.DataMatrix, 2)]
+    [InlineData(Barcode2DType.Aztec, 1.8)]
+    [InlineData(Barcode2DType.Pdf417, 1.4)]
+    public void ReadBarcodes2D_SmallModules(Barcode2DType type, double moduleSize)
+    {
+        const string Text = "https://www.meziantou.net/";
+        var barcode = CreateBarcode2D(type, Text);
+        foreach (var angle in (double[])[-3, 1.2, 4])
+        {
+            using var image = Reduce(barcode.ToImage(new Barcode2DRenderOptions { ModuleSize = 12 }), moduleSize, angle);
+            var expectedWidth = barcode.Width * moduleSize;
+
+            var result = Assert.Single(image.ReadBarcodes2D());
+            Assert.Equal((Text, type), (result.Text, result.Result.Type));
+            Assert.InRange(result.Corners[0].DistanceTo(result.Corners[1]), expectedWidth * 0.93, expectedWidth * 1.07);
+        }
+    }
+
+    [Theory]
+    [InlineData(-3.5)]
+    [InlineData(-2.8)]
+    [InlineData(1.4)]
+    [InlineData(3.5)]
+    public void ReadBarcodes_NarrowBars(double angle)
+    {
+        var barcode = Barcode.CreateEan13("590123412345");
+        using var image = Reduce(barcode.ToImage(new BarcodeRenderOptions { ModuleWidth = 12, ModuleHeight = 400 }), moduleSize: 1.4, angle, blur: 5.4);
+
+        var result = Assert.Single(image.ReadBarcodes());
+        Assert.Equal(("5901234123457", BarcodeType.Ean13), (result.Text, result.Result.Type));
+
+        // The corners are those of the image, not of the enlarged one
+        Assert.InRange(result.Corners[0].DistanceTo(result.Corners[1]), barcode.Width * 1.4 * 0.95, barcode.Width * 1.4 * 1.05);
+    }
+
+    // The bars are too blurred for their symbology, and those of the enlarged image look like a GS1 DataBar symbol
+    [Fact]
+    public void ReadBarcodes_TooBlurredNarrowBars()
+    {
+        using var image = Reduce(Barcode.CreateCode128("MEZIANTOU-42").ToImage(new BarcodeRenderOptions { ModuleWidth = 12, ModuleHeight = 400 }), moduleSize: 2, angle: 0, blur: 7.2);
+
+        Assert.Empty(image.ReadBarcodes());
+    }
+
+    // Turns and blurs an image whose modules are 12 pixels wide, then reduces it
+    private static Image<Rgba32> Reduce(Image<Rgba32> image, double moduleSize, double angle, double blur = 4)
+    {
+        image.Rotate(angle, new TransformOptions { BackgroundColor = Rgba64.FromRgba32(Colors.White) });
+        image.GaussianBlur(blur);
+        image.Resize(new ResizeOptions((int)(image.Width * moduleSize / 12), (int)(image.Height * moduleSize / 12)));
+        return image;
+    }
+
+    // The modules are 5 pixels wide on a side of the symbol and 2 or 3 on the other one, as on a label around a cylinder
+    [Theory]
+    [InlineData("STRETCHED", true, false)]
+    [InlineData("STRETCHED", false, true)]
+    [InlineData("STRETCHED", true, true)]
+    [InlineData("A longer text, for a symbol with several data regions: 0123456789", true, true)]
+    public void ReadBarcodes2D_StretchedDataMatrix(string text, bool stretchColumns, bool stretchRows)
+    {
+        var barcode = Barcode2D.CreateDataMatrix(text);
+        var columns = GetEdges(barcode.Width, stretchColumns);
+        var rows = GetEdges(barcode.Height, stretchRows);
+        using var image = new Image<Rgba32>(columns[^1] + 20, rows[^1] + 20, Colors.White);
+        for (var row = 0; row < barcode.Height; row++)
+        {
+            for (var column = 0; column < barcode.Width; column++)
+            {
+                for (var y = rows[row]; y < rows[row + 1] && barcode[row, column]; y++)
+                {
+                    for (var x = columns[column]; x < columns[column + 1]; x++)
+                    {
+                        image.Frames[0][x, y] = Colors.Black;
+                    }
+                }
+            }
+        }
+
+        foreach (var degrees in (double[])[0, 90, 180, 270, 20])
+        {
+            using var turned = image.Clone();
+            turned.Rotate(degrees, new TransformOptions { BackgroundColor = Rgba64.FromRgba32(Colors.White) });
+
+            var result = Assert.Single(turned.ReadBarcodes2D());
+            Assert.Equal((Barcode2DType.DataMatrix, text), (result.Result.Type, result.Text));
+        }
+
+        static int[] GetEdges(int count, bool stretch)
+        {
+            var edges = new int[count + 1];
+            edges[0] = 20;
+            for (var i = 0; i < count; i++)
+            {
+                edges[i + 1] = 20 + (int)Math.Round(stretch ? (5 * (i + 1)) - (1.25 * (i + 1) * (i + 1) / count) : 4 * (i + 1), MidpointRounding.AwayFromZero);
+            }
+
+            return edges;
+        }
     }
 
     [Theory]

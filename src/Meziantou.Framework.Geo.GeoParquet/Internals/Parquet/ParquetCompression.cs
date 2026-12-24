@@ -37,6 +37,11 @@ internal static class ParquetCompression
     /// </summary>
     public static byte[] Decompress(int codec, byte[] buffer, int offset, int length, int decompressedLength)
     {
+        // The values of a page of version 2 that only has nulls: some writers do not compress them, and Snappy, whose data
+        // starts with a length, would reject them
+        if (length is 0 && decompressedLength is 0)
+            return [];
+
         var input = buffer.AsSpan(offset, length);
         switch (codec)
         {

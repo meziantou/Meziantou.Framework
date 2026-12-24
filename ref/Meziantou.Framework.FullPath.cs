@@ -4,8 +4,9 @@
 
 namespace Meziantou.Framework
 {
+    [System.ComponentModel.TypeConverter(typeof(Meziantou.Framework.FullPathTypeConverter))]
     [System.Text.Json.Serialization.JsonConverter(typeof(Meziantou.Framework.FullPathJsonConverter))]
-    public readonly struct FullPath : System.IComparable, System.IComparable<Meziantou.Framework.FullPath>, System.IEquatable<Meziantou.Framework.FullPath>
+    public readonly struct FullPath : System.IComparable, System.IComparable<Meziantou.Framework.FullPath>, System.IEquatable<Meziantou.Framework.FullPath>, System.IParsable<Meziantou.Framework.FullPath>
     {
         public static Meziantou.Framework.FullPath Empty { get => throw null; }
         public string Extension { get => throw null; }
@@ -54,6 +55,7 @@ namespace Meziantou.Framework
         [System.Runtime.Versioning.SupportedOSPlatform("macos")]
         [System.Runtime.Versioning.SupportedOSPlatform("windows5.1.2600")]
         public void OpenInExplorer() { }
+        static Meziantou.Framework.FullPath System.IParsable<Meziantou.Framework.FullPath>.Parse(string s, System.IFormatProvider? provider) => throw null;
         public override string ToString() => throw null;
         [System.Runtime.Versioning.SupportedOSPlatform("windows")]
         public string ToWindowsExtendedPath() => throw null;
@@ -63,6 +65,7 @@ namespace Meziantou.Framework
         public bool TryGetCanonicalPath([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.FullPath? result) => throw null;
         public bool TryGetSymbolicLinkTarget([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.FullPath? result) => throw null;
         public bool TryGetSymbolicLinkTarget(Meziantou.Framework.SymbolicLinkResolutionMode resolutionMode, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.FullPath? result) => throw null;
+        static bool System.IParsable<Meziantou.Framework.FullPath>.TryParse([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s, System.IFormatProvider? provider, out Meziantou.Framework.FullPath result) => throw null;
         public Meziantou.Framework.FullPath WithExtension(string? extension) => throw null;
         public Meziantou.Framework.FullPath WithExtension(string? extension, bool replaceAllTrailingExtensions) => throw null;
         public Meziantou.Framework.FullPath WithExtension(string? extension, int extensionCount) => throw null;
@@ -94,7 +97,15 @@ namespace Meziantou.Framework
     public sealed class FullPathJsonConverter : System.Text.Json.Serialization.JsonConverter<Meziantou.Framework.FullPath>
     {
         public override Meziantou.Framework.FullPath Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) => throw null;
+        public override Meziantou.Framework.FullPath ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) => throw null;
         public override void Write(System.Text.Json.Utf8JsonWriter writer, Meziantou.Framework.FullPath value, System.Text.Json.JsonSerializerOptions options) { }
+        public override void WriteAsPropertyName(System.Text.Json.Utf8JsonWriter writer, Meziantou.Framework.FullPath value, System.Text.Json.JsonSerializerOptions options) { }
+    }
+
+    public sealed class FullPathTypeConverter : System.ComponentModel.TypeConverter
+    {
+        public override bool CanConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Type sourceType) => throw null;
+        public override object? ConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value) => throw null;
     }
 
     public sealed class KnownFolder

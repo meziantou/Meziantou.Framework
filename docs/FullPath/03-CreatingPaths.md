@@ -22,7 +22,7 @@ Assert.Equal("logs", logs.Name);
 
 Convert a string as soon as it enters the application, for instance a command-line argument: the path is then resolved against the current directory of that moment, and later changes of `Environment.CurrentDirectory` do not affect it.
 
-[FromPath](cref:Meziantou.Framework.FullPath.FromPath) validates the path like `Path.GetFullPath` does: an invalid path, such as one that contains a null character, throws an `ArgumentException`.
+[FromPath](cref:Meziantou.Framework.FullPath.FromPath) validates the path like `Path.GetFullPath` does: an invalid path, such as one that contains a null character, throws an `ArgumentException`. `null` throws an `ArgumentNullException`, and an empty string gives [the empty path](#the-empty-path).
 
 ## Combine paths
 
@@ -53,7 +53,7 @@ Assert.Equal(FullPath.FromPath(absolutePath), root / absolutePath);
 
 ## From a FileInfo or a DirectoryInfo
 
-[FullPath.FromFileSystemInfo](cref:Meziantou.Framework.FullPath.FromFileSystemInfo) takes a `FileInfo`, a `DirectoryInfo` or any `FileSystemInfo`. It returns the empty path for `null`.
+[FullPath.FromFileSystemInfo](cref:Meziantou.Framework.FullPath.FromFileSystemInfo) takes a `FileInfo`, a `DirectoryInfo` or any `FileSystemInfo`. It returns the empty path for `null`. The path keeps the exact name of the file, even [a name that Windows shortens](09-PlatformSpecificFeatures.md#names-that-end-with-a-dot-or-a-space-on-windows).
 
 ## Well-known folders
 

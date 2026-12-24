@@ -5,7 +5,7 @@ namespace Meziantou.Framework.Barcodes;
 /// </summary>
 public sealed class QRCodeDecodeResult
 {
-    internal QRCodeDecodeResult(QRCodeType type, int version, ErrorCorrectionLevel errorCorrectionLevel, int? maskPattern, QRCodeStructuredAppend? structuredAppend, IReadOnlyList<QRCodeSegment> segments, string text, int correctedErrorCount, bool isMirrored)
+    internal QRCodeDecodeResult(QRCodeType type, int version, ErrorCorrectionLevel errorCorrectionLevel, int? maskPattern, QRCodeStructuredAppend? structuredAppend, IReadOnlyList<QRCodeSegment> segments, string text, bool isGs1, string? applicationIndicator, int correctedErrorCount, bool isMirrored)
     {
         Type = type;
         Version = version;
@@ -14,6 +14,8 @@ public sealed class QRCodeDecodeResult
         StructuredAppend = structuredAppend;
         Segments = segments;
         Text = text;
+        IsGs1 = isGs1;
+        ApplicationIndicator = applicationIndicator;
         CorrectedErrorCount = correctedErrorCount;
         IsMirrored = isMirrored;
     }
@@ -38,6 +40,11 @@ public sealed class QRCodeDecodeResult
     public QRCodeStructuredAppend? StructuredAppend { get; }
 
     /// <summary>Gets the segments of the data, in order, with their ECI designators.</summary>
+    /// <remarks>
+    /// The segments hold the characters as they are encoded. In a symbol with a FNC1 mode indicator (<see cref="IsGs1"/> or
+    /// <see cref="ApplicationIndicator"/>), which is not a segment, a FNC1 separator is a <c>%</c> in an alphanumeric segment,
+    /// where a <c>%</c> of the data is <c>%%</c>, and a GS byte (0x1D) in a byte segment.
+    /// </remarks>
     public IReadOnlyList<QRCodeSegment> Segments { get; }
 
     /// <summary>
@@ -46,7 +53,25 @@ public sealed class QRCodeDecodeResult
     /// Japanese text in Shift JIS (a word of 3 katakana or kanji, or bytes that are control characters in ISO/IEC 8859-1),
     /// and as ISO/IEC 8859-1 otherwise.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// For GS1 data (<see cref="IsGs1"/>), the text is the human-readable interpretation: each application identifier in
+    /// parentheses, followed by its data. When an application identifier is unknown, and for a symbol of a structured append
+    /// sequence, which can start in the middle of an element, the text is the element strings as they are encoded, with a GS
+    /// character (U+001D) for each FNC1 separator.
+    /// </para>
+    /// <para>The text of a symbol with an <see cref="ApplicationIndicator"/> starts with this indicator, as readers transmit it.</para>
+    /// </remarks>
     public string Text { get; }
+
+    /// <summary>Gets whether the data is GS1 element strings: a FNC1 mode indicator in first position precedes the data, which makes the symbol a GS1 QR code.</summary>
+    public bool IsGs1 { get; }
+
+    /// <summary>
+    /// Gets the application indicator of a symbol whose data follows the standard of an industry (a FNC1 mode indicator in
+    /// second position precedes the data): two digits or a letter, assigned by AIM, or <see langword="null"/>.
+    /// </summary>
+    public string? ApplicationIndicator { get; }
 
     /// <summary>Gets the number of codewords that the error correction fixed.</summary>
     public int CorrectedErrorCount { get; }

@@ -283,6 +283,24 @@ public sealed partial class InlineSnapshotTests(ITestOutputHelper testOutputHelp
     }
 
     [Fact]
+    public void ReadmeExample_HelperWithCallback()
+    {
+        #region InlineSnapshot_HelperWithCallback
+        ValidateSteps(new { Name = "outer" }, "Name: outer", () =>
+        {
+            InlineSnapshot.Validate(new { Name = "inner" }, "Name: inner");
+        });
+
+        [InlineSnapshotAssertion(nameof(expected))]
+        static void ValidateSteps(object data, string expected, Action nestedStep, [CallerFilePath] string? filePath = null, [CallerLineNumber] int lineNumber = -1)
+        {
+            nestedStep();
+            InlineSnapshot.Validate(data, expected, filePath, lineNumber);
+        }
+        #endregion
+    }
+
+    [Fact]
     [SuppressMessage("Usage", "MA0002:IEqualityComparer<string> or IComparer<string> is missing", Justification = "The readme example uses the default comparer")]
     public void ReadmeExample_ScrubValue()
     {
@@ -481,6 +499,16 @@ public sealed partial class InlineSnapshotTests(ITestOutputHelper testOutputHelp
                 settings.EndOfLine = "\r\n";
                 settings.FileEncoding = Encoding.UTF8;
             })
+            .Validate(new { Name = "meziantou" }, "Name: meziantou");
+        #endregion
+    }
+
+    [Fact]
+    public void ReadmeExample_FileEncoding()
+    {
+        #region InlineSnapshot_FileEncoding
+        InlineSnapshot
+            .WithSettings(settings => settings.FileEncoding = Encoding.Latin1)
             .Validate(new { Name = "meziantou" }, "Name: meziantou");
         #endregion
     }
@@ -1411,6 +1439,213 @@ public sealed partial class InlineSnapshotTests(ITestOutputHelper testOutputHelp
     }
 
     [Fact]
+    public async Task NestedCallback_UpdatesTheCallThatFailed()
+    {
+        // The snapshot validated in the callback used to be written in the call to the helper
+        await AssertSnapshot(
+            """"
+            Tests.MultipleLines();
+            Tests.SameLine();
+            Tests.SameHelper();
+            Tests.UndecoratedMethod();
+            Tests.CallbackInHelper();
+
+            static class Tests
+            {
+                public static void MultipleLines()
+                {
+                    Helpers.Outer("outer1", "old", () =>
+                    {
+                        InlineSnapshot.Validate("inner1", "old");
+                        InlineSnapshot
+                            .WithSettings(InlineSnapshotSettings.Default)
+                            .Validate("inner2", "old");
+                    });
+                }
+
+                public static void SameLine()
+                {
+                    Helpers.Outer("outer2", "old", () => InlineSnapshot.Validate("inner3", "old"));
+                }
+
+                public static void SameHelper()
+                {
+                    Helpers.Outer("outer3", "old", () => Helpers.Outer("inner4", "old", () => { }));
+                }
+
+                public static void UndecoratedMethod()
+                {
+                    Helpers.Indirect(
+                        "outer4",
+                        "old");
+                }
+
+                public static void CallbackInHelper()
+                {
+                    Helpers.Callback("outer5", "old");
+                }
+            }
+
+            static class Helpers
+            {
+                [InlineSnapshotAssertion(nameof(expected))]
+                public static void Outer(string value, string expected, Action nested, [CallerFilePath] string filePath = null, [CallerLineNumber] int lineNumber = -1)
+                {
+                    nested();
+                    Forward(value, expected, filePath, lineNumber);
+                }
+
+                [InlineSnapshotAssertion(nameof(expected))]
+                public static void Indirect(string value, string expected, [CallerFilePath] string filePath = null, [CallerLineNumber] int lineNumber = -1) => NotDecorated(value, expected, filePath, lineNumber);
+
+                [InlineSnapshotAssertion(nameof(expected))]
+                public static void Callback(string value, string expected, [CallerFilePath] string filePath = null, [CallerLineNumber] int lineNumber = -1) => Invoke(() => Forward(value, expected, filePath, lineNumber));
+
+                [InlineSnapshotAssertion(nameof(expected))]
+                private static void Forward(string value, string expected, [CallerFilePath] string filePath = null, [CallerLineNumber] int lineNumber = -1) => InlineSnapshot.Validate(value, expected, filePath, lineNumber);
+
+                private static void NotDecorated(string value, string expected, string filePath, int lineNumber) => InlineSnapshot.Validate(value, expected, filePath, lineNumber);
+
+                private static void Invoke(Action action) => action();
+            }
+            """",
+            """"
+            Tests.MultipleLines();
+            Tests.SameLine();
+            Tests.SameHelper();
+            Tests.UndecoratedMethod();
+            Tests.CallbackInHelper();
+
+            static class Tests
+            {
+                public static void MultipleLines()
+                {
+                    Helpers.Outer("outer1", "outer1", () =>
+                    {
+                        InlineSnapshot.Validate("inner1", "inner1");
+                        InlineSnapshot
+                            .WithSettings(InlineSnapshotSettings.Default)
+                            .Validate("inner2", "inner2");
+                    });
+                }
+
+                public static void SameLine()
+                {
+                    Helpers.Outer("outer2", "outer2", () => InlineSnapshot.Validate("inner3", "inner3"));
+                }
+
+                public static void SameHelper()
+                {
+                    Helpers.Outer("outer3", "outer3", () => Helpers.Outer("inner4", "inner4", () => { }));
+                }
+
+                public static void UndecoratedMethod()
+                {
+                    Helpers.Indirect(
+                        "outer4",
+                        "outer4");
+                }
+
+                public static void CallbackInHelper()
+                {
+                    Helpers.Callback("outer5", "outer5");
+                }
+            }
+
+            static class Helpers
+            {
+                [InlineSnapshotAssertion(nameof(expected))]
+                public static void Outer(string value, string expected, Action nested, [CallerFilePath] string filePath = null, [CallerLineNumber] int lineNumber = -1)
+                {
+                    nested();
+                    Forward(value, expected, filePath, lineNumber);
+                }
+
+                [InlineSnapshotAssertion(nameof(expected))]
+                public static void Indirect(string value, string expected, [CallerFilePath] string filePath = null, [CallerLineNumber] int lineNumber = -1) => NotDecorated(value, expected, filePath, lineNumber);
+
+                [InlineSnapshotAssertion(nameof(expected))]
+                public static void Callback(string value, string expected, [CallerFilePath] string filePath = null, [CallerLineNumber] int lineNumber = -1) => Invoke(() => Forward(value, expected, filePath, lineNumber));
+
+                [InlineSnapshotAssertion(nameof(expected))]
+                private static void Forward(string value, string expected, [CallerFilePath] string filePath = null, [CallerLineNumber] int lineNumber = -1) => InlineSnapshot.Validate(value, expected, filePath, lineNumber);
+
+                private static void NotDecorated(string value, string expected, string filePath, int lineNumber) => InlineSnapshot.Validate(value, expected, filePath, lineNumber);
+
+                private static void Invoke(Action action) => action();
+            }
+            """",
+            expectedExitCode: 0);
+    }
+
+    [Fact]
+    public async Task HelperCallingAnotherOneThroughAnAsyncMethod_WithoutPdb()
+    {
+        // An async method runs synchronously until its first await, so the outermost helper is the one to update
+        const string Helpers = """
+
+            static class Helpers
+            {
+                [InlineSnapshotAssertion(nameof(expected))]
+                public static void Outer(string value, string expected, [CallerFilePath] string filePath = null, [CallerLineNumber] int lineNumber = -1) => Middle(value, expected, filePath, lineNumber).GetAwaiter().GetResult();
+
+                private static async System.Threading.Tasks.Task Middle(string value, string expected, string filePath, int lineNumber)
+                {
+                    Inner(value, expected, filePath, lineNumber);
+                    await System.Threading.Tasks.Task.Yield();
+                }
+
+                [InlineSnapshotAssertion(nameof(expected))]
+                private static void Inner(string value, string expected, string filePath, int lineNumber) => InlineSnapshot.Validate(value, expected, filePath, lineNumber);
+            }
+            """;
+
+        await AssertSnapshot("Helpers.Outer(\"new\", \"old\");" + Helpers, "Helpers.Outer(\"new\", \"new\");" + Helpers, expectedExitCode: 0, debugType: "none");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UpdateSnapshots_SeveralProcesses(bool concurrentRuns)
+    {
+        // The test projects that target several frameworks run a process per framework. The second process did not know that
+        // the first one moved the lines, and updated the last call in place of the second one.
+        await AssertSnapshot(
+            """"
+            InlineSnapshot.Validate("a", """
+                a
+                b
+                """);
+            InlineSnapshot.Validate("1", "0");
+            InlineSnapshot.Validate("x", "x");
+            InlineSnapshot.Validate("y", "y");
+            InlineSnapshot.Validate("0", "0"); // Correct
+            InlineSnapshot.Validate("line1\nline2\nline3");
+            InlineSnapshot.Validate("line1\nline2\nline3");
+            """",
+            """"
+            InlineSnapshot.Validate("a", "a");
+            InlineSnapshot.Validate("1", "1");
+            InlineSnapshot.Validate("x", "x");
+            InlineSnapshot.Validate("y", "y");
+            InlineSnapshot.Validate("0", "0"); // Correct
+            InlineSnapshot.Validate("line1\nline2\nline3", """
+                line1
+                line2
+                line3
+                """);
+            InlineSnapshot.Validate("line1\nline2\nline3", """
+                line1
+                line2
+                line3
+                """);
+            """",
+            expectedExitCode: 0,
+            runCount: 3,
+            concurrentRuns: concurrentRuns);
+    }
+
+    [Fact]
     public async Task UpdateSnapshot_HelperResultAssignedToVariable()
     {
         // The PDB reports the column of the statement. Only a call starting the statement used to be found.
@@ -1618,6 +1853,38 @@ public sealed partial class InlineSnapshotTests(ITestOutputHelper testOutputHelp
         // The snapshot difference is reported along with the reason the snapshot cannot be updated
         Assert.Contains("- not the snapshot", exception.Message);
         Assert.Contains("+ {}", exception.Message);
+    }
+
+    [Fact]
+    public void Validate_SourceFileCannotBeWritten_ReportsTheReasonAndTheDifference()
+    {
+        using var directory = TemporaryDirectory.Create();
+        var path = directory.CreateTextFile("Sample.cs", "InlineSnapshot.Validate(new object(), settings, \"not the snapshot\");\n");
+        var settings = InlineSnapshotSettings.Default with
+        {
+            AutoDetectContinuousEnvironment = false,
+            SnapshotUpdateStrategy = SnapshotUpdateStrategy.Overwrite,
+            ValidateSourceFilePathUsingPdbInfoWhenAvailable = false,
+        };
+
+        File.SetAttributes(path, FileAttributes.ReadOnly);
+        try
+        {
+            var exception = Assert.Throws<InlineSnapshotException>(() => InlineSnapshot.Validate(new object(), settings, "not the snapshot", path, 1));
+
+            // The tests may run as root, which can write to a read-only file
+            if (exception is not InlineSnapshotAssertionException)
+            {
+                Assert.IsType<UnauthorizedAccessException>(exception.InnerException?.InnerException);
+            }
+
+            Assert.Contains("- not the snapshot", exception.Message);
+            Assert.Contains("+ {}", exception.Message);
+        }
+        finally
+        {
+            File.SetAttributes(path, FileAttributes.Normal);
+        }
     }
 
     [Fact]
@@ -2640,7 +2907,7 @@ public sealed partial class InlineSnapshotTests(ITestOutputHelper testOutputHelp
 
     [SuppressMessage("Design", "MA0042:Do not use blocking calls in an async method", Justification = "Not supported on .NET Framework")]
     [SuppressMessage("Performance", "CA1849:Call async methods when in an async method", Justification = "Not supported on .NET Framework")]
-    private async Task AssertSnapshot([StringSyntax("c#-test")] string source, [StringSyntax("c#-test")] string? expected = null, bool launchDebugger = false, string languageVersion = "11", bool autoDetectCI = false, bool forceUpdateSnapshots = false, IEnumerable<KeyValuePair<string, string>>? environmentVariables = null, string[]? preprocessorSymbols = null)
+    private async Task AssertSnapshot([StringSyntax("c#-test")] string source, [StringSyntax("c#-test")] string? expected = null, bool launchDebugger = false, string languageVersion = "11", bool autoDetectCI = false, bool forceUpdateSnapshots = false, IEnumerable<KeyValuePair<string, string>>? environmentVariables = null, string[]? preprocessorSymbols = null, int? expectedExitCode = null, int runCount = 1, bool concurrentRuns = false, string debugType = "portable")
     {
         await using var directory = TemporaryDirectory.Create();
         var projectPath = CreateTextFile("Project.csproj", $$"""
@@ -2650,7 +2917,7 @@ public sealed partial class InlineSnapshotTests(ITestOutputHelper testOutputHelp
                 <TargetFramework>{{TargetFrameworkHelper.GetTargetFrameworkMoniker()}}</TargetFramework>
                 <LangVersion>{{languageVersion}}</LangVersion>
                 <Nullable>disable</Nullable>
-                <DebugType>portable</DebugType>
+                <DebugType>{{debugType}}</DebugType>
                 <DefineConstants>{{string.Join(';', preprocessorSymbols ?? [])}}</DefineConstants>
               </PropertyGroup>
               <ItemGroup>
@@ -2711,7 +2978,18 @@ public sealed partial class InlineSnapshotTests(ITestOutputHelper testOutputHelp
         await ExecuteDotNet($"build --no-restore --disable-build-servers -p:LangVersion={languageVersion}", expectedExitCode: 0);
 
         testOutputHelper.WriteLine("Running project");
-        await ExecuteDotNet($"run --no-build --disable-build-servers -p:LangVersion={languageVersion}");
+        var runs = new List<Task>();
+        for (var i = 0; i < runCount; i++)
+        {
+            var run = ExecuteDotNet($"run --no-build --disable-build-servers -p:LangVersion={languageVersion}", expectedExitCode);
+            runs.Add(run);
+            if (!concurrentRuns)
+            {
+                await run;
+            }
+        }
+
+        await Task.WhenAll(runs);
 
         var actual = File.ReadAllText(mainPath);
         expected ??= source;

@@ -141,7 +141,7 @@ internal static class PatternCorners
                 : ordered[corner];
         }
 
-        return IsConvex(result) ? result : null;
+        return Geometry.IsConvexQuadrilateral(result) ? result : null;
     }
 
     private static int GetFarthest(ReadOnlySpan<PointD> points, PointD from)
@@ -158,32 +158,6 @@ internal static class PatternCorners
         }
 
         return best;
-    }
-
-    private static bool IsConvex(PointD[] corners)
-    {
-        var sign = 0;
-        for (var i = 0; i < 4; i++)
-        {
-            var a = corners[i];
-            var b = corners[(i + 1) % 4];
-            var c = corners[(i + 2) % 4];
-            var cross = ((b.X - a.X) * (c.Y - b.Y)) - ((b.Y - a.Y) * (c.X - b.X));
-            var current = Math.Sign(cross);
-            if (current is 0)
-                return false;
-
-            if (sign is 0)
-            {
-                sign = current;
-            }
-            else if (sign != current)
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     /// <summary>

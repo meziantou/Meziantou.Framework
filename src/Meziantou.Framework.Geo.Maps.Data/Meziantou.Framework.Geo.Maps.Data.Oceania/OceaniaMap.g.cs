@@ -21,7 +21,7 @@ internal sealed class OceaniaMap : global::Meziantou.Framework.Geo.Maps.Map
         {
             Name = "Oceania",
             Attribution = "© OpenStreetMap contributors (ODbL): borders and subdivisions via country-levels. Cities, rivers, lakes, land, ocean, coastline, marine areas and physical regions: Natural Earth (public domain).",
-            Bounds = new global::Meziantou.Framework.Geo.GeoBounds(-176.213d, -53.195d, 180d, 20.554d),
+            Bounds = new global::Meziantou.Framework.Geo.GeoBounds(96.817d, -47.29d, -124.773d, 20.554d),
             LastModified = new global::System.DateTimeOffset(639295200000000000L, global::System.TimeSpan.Zero),
             Sources =
             [

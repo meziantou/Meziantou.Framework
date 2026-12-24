@@ -24,7 +24,8 @@ public sealed partial class PdfDocument
         {
             for (var i = 0; i < document.Pages.Count; i++)
             {
-                foreach (var match in TextSearchIndex.Create(document.Pages[i], i, options).Find(text))
+                using var index = TextSearchIndex.Create(document.Pages[i], i, options);
+                foreach (var match in index.Find(text))
                 {
                     yield return match;
                 }
@@ -52,7 +53,8 @@ public sealed partial class PdfDocument
         {
             for (var i = 0; i < document.Pages.Count; i++)
             {
-                foreach (var match in TextSearchIndex.Create(document.Pages[i], i, options).Find(pattern))
+                using var index = TextSearchIndex.Create(document.Pages[i], i, options);
+                foreach (var match in index.Find(pattern))
                 {
                     yield return match;
                 }
@@ -152,7 +154,12 @@ public sealed partial class PdfDocument
         for (var i = 0; i < Pages.Count; i++)
         {
             var page = Pages[i];
-            var pageMatches = find(TextSearchIndex.Create(page, i, searchOptions)).ToList();
+            List<PdfTextMatch> pageMatches;
+            using (var index = TextSearchIndex.Create(page, i, searchOptions))
+            {
+                pageMatches = [.. find(index)];
+            }
+
             if (pageMatches.Count == 0)
                 continue;
 

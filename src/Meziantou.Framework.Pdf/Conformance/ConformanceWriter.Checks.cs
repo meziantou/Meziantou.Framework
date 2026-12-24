@@ -6,6 +6,7 @@ using Meziantou.Framework.Imaging.Metadata;
 using Meziantou.Framework.Pdf.Content;
 using Meziantou.Framework.Pdf.Metadata;
 using Meziantou.Framework.Pdf.Objects;
+using Meziantou.Framework.Pdf.Text;
 
 namespace Meziantou.Framework.Pdf.Conformance;
 

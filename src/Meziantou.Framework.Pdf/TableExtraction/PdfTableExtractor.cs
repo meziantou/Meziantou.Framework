@@ -163,21 +163,23 @@ public static class PdfTableExtractor
         return result;
     }
 
-    /// <summary>Gets a value indicating whether rules at a position cover an interval, but for the tolerance at its ends.</summary>
+    /// <summary>Gets a value indicating whether rules at a position cover an interval, but for twice the tolerance at its ends: the sides of a border with rounded corners stop before the corners.</summary>
     private static bool IsCovered(List<(double Position, double Start, double End)> rules, double position, double start, double end, double tolerance)
     {
         var covered = start + tolerance;
+        var hasRule = false;
         foreach (var rule in rules.Where(rule => Math.Abs(rule.Position - position) <= tolerance).OrderBy(rule => rule.Start))
         {
             if (rule.Start - tolerance > covered)
                 return false;
 
+            hasRule = true;
             covered = Math.Max(covered, rule.End);
             if (covered >= end - tolerance)
                 return true;
         }
 
-        return covered >= end - tolerance;
+        return covered >= end - (hasRule ? 2 * tolerance : tolerance);
     }
 
     /// <summary>Joins the words of a cell: the words of a line by spaces, the lines from top to bottom by line feeds.</summary>

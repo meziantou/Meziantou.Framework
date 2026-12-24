@@ -1183,16 +1183,19 @@ public static partial class PdfFuzzTargets
         try
         {
             var self = PdfDocumentComparer.Compare(document, document);
-            FuzzAssert.True(self.AreEquivalent, "A document differs from itself: " + self);
+            FuzzAssert.True(AreSame(self), "A document differs from itself: " + self);
             var rewritten = PdfDocumentComparer.Compare(document, PdfDocument.Open(written, ReadOptions));
             var uncompressed = PdfDocumentComparer.Compare(document, PdfDocument.Open(document.ToByteArray(new PdfSaveOptions { CompressStreams = false }), ReadOptions));
-            FuzzAssert.True(uncompressed.AreEquivalent, "A document differs from the document written without compression: " + uncompressed);
-            FuzzAssert.True(rewritten.AreEquivalent, "A document differs from the document written: " + rewritten);
-            FuzzAssert.Equal("", rewritten.ToString(), "The diff of equivalent documents is not empty");
+            FuzzAssert.True(AreSame(uncompressed), "A document differs from the document written without compression: " + uncompressed);
+            FuzzAssert.True(AreSame(rewritten), "A document differs from the document written: " + rewritten);
+            FuzzAssert.Equal(rewritten.AreEquivalent, rewritten.ToString().Length == 0, "The diff of equivalent documents is not empty, or the diff of other ones is");
         }
         catch (PdfException)
         {
         }
+
+        // The pages compared in part are not known to be equivalent
+        static bool AreSame(PdfComparisonResult result) => result.Pages.All(page => page.Changes is PdfPageChangeKinds.None or PdfPageChangeKinds.Truncated);
     }
 
     /// <summary>
@@ -2592,6 +2595,7 @@ public static partial class PdfFuzzTargets
             "begincmap 1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfrange <61> <64> <05D0> endbfrange endcmap",
             "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Test def 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfchar <0001> <0048> endbfchar endcmap CMapName currentdict /CMap defineresource pop end end",
             "begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfrange <0010> <0012> [<0041> <0042> (C)] endbfrange 1 beginbfchar <0001> /fi endbfchar 1 begincidrange <0100> <01FF> 5 endcidrange (lit\\(eral\\)) /Identity-H usecmap endcmap",
+            "begincmap 1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfrange <00> <FF> <" + string.Concat(Enumerable.Repeat("0061", 300)) + "> endbfrange endcmap",
         ];
         for (var i = 0; i < cmaps.Length; i++)
         {

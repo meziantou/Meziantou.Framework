@@ -288,7 +288,6 @@ internal abstract class ContentEditor
     /// <summary>The edition of one content stream.</summary>
     internal sealed class EditRun
     {
-        private static readonly PdfName FontKey = PdfName.Create("Font");
 
         private readonly ContentEditor _owner;
         private readonly int _depth;
@@ -528,12 +527,12 @@ internal abstract class ContentEditor
             if (Resources?.Get<PdfDictionary>(PdfNames.ExtGState)?.Get<PdfDictionary>(name) is not { } state)
                 return;
 
-            if (state.Get<PdfArray>(FontKey) is { Count: 2 } font && font.GetResolved(0) is PdfDictionary fontDictionary && font.GetResolved(1) is PdfNumber size)
+            if (ExtGStateFont.TryGet(state, out var fontDictionary, out var size))
             {
                 _state.FontDictionary = fontDictionary;
                 _state.Font = _owner.Document.TextDecoders.Get(fontDictionary);
                 _state.FontName = null;
-                _state.FontSize = size.DoubleValue;
+                _state.FontSize = size;
             }
         }
 

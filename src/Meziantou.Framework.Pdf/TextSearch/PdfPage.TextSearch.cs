@@ -28,7 +28,8 @@ public sealed partial class PdfPage
 
         static IEnumerable<PdfTextMatch> Find(PdfPage page, int pageIndex, string text, PdfTextSearchOptions options)
         {
-            foreach (var match in TextSearchIndex.Create(page, pageIndex, options).Find(text))
+            using var index = TextSearchIndex.Create(page, pageIndex, options);
+            foreach (var match in index.Find(text))
             {
                 yield return match;
             }
@@ -58,7 +59,8 @@ public sealed partial class PdfPage
 
         static IEnumerable<PdfTextMatch> Find(PdfPage page, int pageIndex, Regex pattern, PdfTextSearchOptions options)
         {
-            foreach (var match in TextSearchIndex.Create(page, pageIndex, options).Find(pattern))
+            using var index = TextSearchIndex.Create(page, pageIndex, options);
+            foreach (var match in index.Find(pattern))
             {
                 yield return match;
             }

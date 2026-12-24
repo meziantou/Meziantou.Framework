@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Rendering.Fonts;
@@ -57,6 +58,153 @@ public sealed class PdfTextExtractionTests
         var document = PdfDocument.Open(file.ToArray());
 
         Assert.Equal(expected, document.Pages[0].ExtractText());
+    }
+
+    private static HandWrittenPdf CreateWithGraphicsStates(string content)
+    {
+        // The font 6 shows an omega for the code of A, twice as wide
+        return new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> /ExtGState << /G1 << /Font [4 0 R 12] >> /G2 << /Font [6 0 R 20] >> /G3 << /Font [6 0 R] >> /G4 << /Font 6 0 R >> /G5 << /Font [6 0 R /X] >> /G6 << /Font [7 0 R 20] >> /G7 << /LW 2 >> /G8 << /Font [6 0 R 20 0] >> >> >> /Contents 5 0 R >>")
+            .Add(4, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+            .Add(5, HandWrittenPdf.Stream(content))
+            .Add(6, "<< /Type /Font /Subtype /Type1 /BaseFont /Custom /FirstChar 65 /Widths [1334] /Encoding << /Differences [65 /Omega] >> >>");
+    }
+
+    [Theory]
+    [InlineData("BT /G1 gs 50 600 Td (Hello) Tj ET", "Hello")]
+    [InlineData("BT /F1 12 Tf /G2 gs 50 600 Td (A) Tj ET", "\u2126")]
+    [InlineData("BT /F1 12 Tf /G8 gs 50 600 Td (A) Tj ET", "\u2126")]
+    [InlineData("BT /G2 gs /F1 12 Tf 50 600 Td (A) Tj ET", "A")]
+    [InlineData("/G1 gs q /G2 gs BT 50 600 Td (A) Tj ET Q BT 50 580 Td (A) Tj ET", "\u2126\nA")]
+    [InlineData("BT /F1 12 Tf /G3 gs /G4 gs /G5 gs /G6 gs /G7 gs /Missing gs 50 600 Td (A) Tj ET", "A")] // Damaged entries, and other parameters
+    public void TheFontOfAGraphicsStateIsUsed(string content, string expected)
+    {
+        var page = PdfDocument.Open(CreateWithGraphicsStates(content).ToArray()).Pages[0];
+
+        Assert.Equal(expected, page.ExtractText());
+    }
+
+    [Fact]
+    public void TheFontOfAGraphicsStateIsUsedByTheSearchTheRedactionAndTheEdition()
+    {
+        // The omega and the letter after it have the widths and the size of the font of the graphics state
+        const string Content = "BT /F1 12 Tf 50 600 Td (Keep ) Tj /G2 gs (A) Tj /G1 gs (secret text) Tj ET";
+        var data = CreateWithGraphicsStates(Content).ToArray();
+        var glyphs = PdfDocument.Open(data).Pages[0].ExtractTextLayout().Lines.Single().Glyphs;
+        Assert.Equal(20, glyphs[5].FontSize);
+        Assert.Equal(26.68, glyphs[5].Bounds.Width, 6);
+        Assert.Equal(12, glyphs[6].FontSize);
+        Assert.Equal(glyphs[5].End, glyphs[6].Origin);
+
+        var redacted = PdfDocument.Open(data);
+        Assert.Equal(1, redacted.RedactText("secret").MatchCount);
+        Assert.Equal("Keep \u2126 text", PdfDocument.Open(redacted.ToByteArray()).Pages[0].ExtractText());
+
+        // The omega is not an A: the redaction and the search agree on its font
+        Assert.Equal(0, PdfDocument.Open(data).RedactText("A").MatchCount);
+        Assert.Equal(1, redacted.RedactText("\u2126").MatchCount);
+        Assert.Equal("Keep text", string.Join(' ', PdfDocument.Open(redacted.ToByteArray()).Pages[0].ExtractText().Split(' ', StringSplitOptions.RemoveEmptyEntries)));
+
+        var replaced = PdfDocument.Open(data);
+        Assert.Equal(1, replaced.ReplaceText("secret", "public").ReplacedCount);
+        Assert.Equal("Keep \u2126public text", PdfDocument.Open(replaced.ToByteArray()).Pages[0].ExtractText());
+    }
+
+    private static PdfPage OpenWithFont(string content, string font)
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>")
+            .Add(4, "<< /Type /Font " + font + " >>")
+            .Add(5, HandWrittenPdf.Stream(content));
+        return PdfDocument.Open(file.ToArray()).Pages[0];
+    }
+
+    [Theory]
+    [InlineData("/Subtype /TrueType /BaseFont /Arial /Encoding /MacRomanEncoding", "<41AD42B243B344B045>", "A\u2260B\u2264C\u2265D\u221EE")]
+    [InlineData("/Subtype /TrueType /BaseFont /Arial /Encoding /MacRomanEncoding", "<B6B7B8B9BABDC3C5C6D7F0>", "\u2202\u2211\u220F\u03C0\u222B\u2126\u221A\u2248\u2206\u25CA\uF8FF")]
+    [InlineData("/Subtype /TrueType /BaseFont /Arial /Encoding << /BaseEncoding /MacRomanEncoding >>", "<41AD42>", "A\u2260B")]
+    [InlineData("/Subtype /TrueType /BaseFont /Arial /Encoding /MacRomanEncoding", "<DB>", "\u00A4")] // The euro sign of Mac OS is not in MacRomanEncoding
+    [InlineData("/Subtype /Type1 /BaseFont /Helvetica /Encoding /MacRomanEncoding", "<41AD42B243B344B045>", "ABCDE")]
+    [InlineData("/Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding", "<7F818D8F909D95>", "\u2022\u2022\u2022\u2022\u2022\u2022\u2022")]
+    [InlineData("/Subtype /Type1 /BaseFont /Custom /Encoding /MacExpertEncoding", "<475748492F>", "\u00BC\uFB01\u00BD\u00BE\u2044")]
+    public void NamedEncodings(string font, string codes, string expected) => Assert.Equal(expected, OpenWithFont("BT /F1 12 Tf 50 700 Td [" + string.Concat(codes.Trim('<', '>').Chunk(2).Select(code => "<" + new string(code) + ">")) + "] TJ ET", font).ExtractText());
+
+    [Theory]
+    [InlineData("BT 40 Tc /F1 12 Tf 1 0 0 1 50 700 Tm (M) Tj 1 0 0 1 60 700 Tm (o) Tj 1 0 0 1 66.7 700 Tm (d) Tj ET", "Mod")]
+    [InlineData("BT 4 Tc /F1 12 Tf 1 0 0 1 50 700 Tm (M) Tj 1 0 0 1 60 700 Tm (o) Tj 1 0 0 1 68.6 700 Tm (d) Tj ET", "Mo d")] // The spacing hides the gap between the words
+    [InlineData("BT 40 Tw /F1 12 Tf 1 0 0 1 50 700 Tm (a ) Tj 1 0 0 1 60 700 Tm (b) Tj ET", "a b")]
+    [InlineData("BT /F1 12 Tf 50 700 Td 10 Tc (abc) Tj ET", "abc")]
+    [InlineData("BT /F1 12 Tf 50 700 Td 10 Tc [(a) 50 (b) -50 (c)] TJ (d) Tj ET", "abcd")]
+    [InlineData("BT /F1 12 Tf 50 700 Td 10 Tc [(ab) -1000 (c)] TJ ET", "ab c")]
+    [InlineData("BT /F1 10 Tf 10 Tc 1 0 0 1 50 700 Tm (a) Tj 1 0 0 1 65.56 700 Tm (b) Tj ET", "ab")] // Placed where the spacing moves it
+    [InlineData("BT /F1 12 Tf 50 Tz 50 700 Td [(two) -280 (words)] TJ ET", "two words")]
+    [InlineData("BT /F1 12 Tf 50 Tz 50 700 Td [(two) -100 (words)] TJ ET", "twowords")]
+    [InlineData("BT /F1 1 Tf 6 0 0 12 50 700 Tm [(two) -280 (words)] TJ ET", "two words")]
+    [InlineData("BT /F1 1 Tf 12 0 0 6 50 700 Tm [(two) -100 (words)] TJ ET", "two words")] // Text wider than its font: the threshold follows the height, as before
+    [InlineData("BT /F1 -12 Tf -1 0 0 -1 50 700 Tm [(Hello) -500 (world)] TJ ET", "Hello world")]
+    [InlineData("BT /F1 -12 Tf -1 0 0 -1 50 700 Tm [(Hello) -5000 (world)] TJ ET", "Hello world")]
+    public void SpacesAreTheGapsOnThePage(string content, string expected)
+    {
+        var page = OpenWithHelvetica(content);
+
+        Assert.Equal(expected, page.ExtractText());
+        Assert.Equal(expected, page.ExtractTextLayout().Text);
+        Assert.Equal(expected, page.ExtractText(new PdfTextExtractionOptions { ReadingOrder = PdfTextReadingOrder.Layout }));
+    }
+
+    [Theory]
+    [InlineData("/F1 -12 Tf -1 0 0 -1 50 700 Tm", 0)]
+    [InlineData("/F1 -12 Tf 1 0 0 1 50 700 Tm", 180)]
+    [InlineData("/F1 12 Tf -100 Tz 1 0 0 1 50 700 Tm", 180)]
+    [InlineData("/F1 12 Tf -1 0 0 -1 50 700 Tm", 180)]
+    [InlineData("/F1 -12 Tf 0 -1 1 0 50 700 Tm", 90)]
+    [InlineData("/F1 12 Tf 1 0 0 1 50 700 Tm", 0)]
+    public void TheAngleIsTheDirectionOfTheWriting(string operators, double expected)
+    {
+        var glyphs = ExtractWithHelvetica("BT " + operators + " (ab) Tj ET").Lines.Single().Glyphs;
+
+        var angle = Math.Atan2(glyphs[1].Origin.Y - glyphs[0].Origin.Y, glyphs[1].Origin.X - glyphs[0].Origin.X) * 180 / Math.PI;
+        Assert.Equal(expected, Math.Abs(angle), 6);
+        Assert.All(glyphs, glyph => Assert.Equal(expected, glyph.Angle, 6));
+        Assert.All(glyphs, glyph => Assert.Equal(12, glyph.FontSize, 6));
+    }
+
+    [Theory]
+    [InlineData("/FontMatrix [1 0 0 1 0 0] /FontBBox [0 -2 5 6]", 8, 698, 706)]
+    [InlineData("/FontMatrix [1 0 0 -1 0 0] /FontBBox [0 -6 5 2]", 8, 698, 706)]
+    [InlineData("/FontMatrix [1 0 0 1 0 0] /FontBBox [0 0 0 0]", 5, 699, 704)] // No box: the width of the widest glyph
+    [InlineData("/FontMatrix [1 0 0 1 0 0]", 5, 699, 704)]
+    public void Type3FontsDrawnInAnotherSizeThanTheFontSize(string entries, double fontSize, double bottom, double top)
+    {
+        var font = "/Subtype /Type3 " + entries + " /CharProcs << >> /Encoding << /Differences [97 /a /b /c /d] >> /FirstChar 97 /LastChar 100 /Widths [5 5 5 5]";
+        var page = OpenWithFont("BT /F1 1 Tf 1 0 0 1 50 700 Tm (a) Tj 1 0 0 1 55.3 700 Tm (b) Tj 1 0 0 1 60.6 700 Tm (c) Tj 1 0 0 1 65.6 701 Tm (d) Tj 1 0 0 1 73 701 Tm (a) Tj ET", font);
+
+        Assert.Equal("abcd a", page.ExtractText());
+        var glyph = page.ExtractTextLayout().Lines.Single().Glyphs[0];
+        Assert.Equal(fontSize, glyph.FontSize, 6);
+        Assert.Equal(new PdfRectangle(50, bottom, 55, top), Round(glyph.Bounds));
+
+        // The replacement finds the glyphs of the match by their size
+        var match = Assert.Single(page.FindText("abc"));
+        Assert.Equal(1, page.ReplaceText([match], "b").ReplacedCount);
+    }
+
+    [Theory]
+    [InlineData("/FontMatrix [0.001 0 0 0.001 0 0] /FontBBox [0 0 5 5] /Widths [500]", 5)]
+    [InlineData("/FontMatrix [0.012 0 0 0.012 0 0] /FontBBox [0 -20 70 60] /Widths [41.7]", 5.004)] // A bitmap font of 83 pixels per em
+    [InlineData("/FontMatrix [0.012 0 0 0.012 0 0] /FontBBox [0 0 30 30] /Widths [41.7]", 5.004)]
+    public void Type3FontsDrawnAtTheFontSize(string entries, double width)
+    {
+        var page = OpenWithFont("BT /F1 10 Tf 50 700 Td (a) Tj ET", "/Subtype /Type3 " + entries + " /CharProcs << >> /Encoding << /Differences [97 /a] >> /FirstChar 97 /LastChar 97");
+
+        var glyph = page.ExtractTextLayout().Lines.Single().Glyphs.Single();
+
+        Assert.Equal(10, glyph.FontSize);
+        Assert.Equal(new PdfRectangle(50, 698, 50 + width, 708), Round(glyph.Bounds));
     }
 
     [Fact]
@@ -279,6 +427,36 @@ public sealed class PdfTextExtractionTests
         Assert.Equal(expected, document.Pages[0].ExtractText());
     }
 
+    [Fact]
+    public void LongDestinationsOfRangesAreBounded()
+    {
+        // Each code of the range would have its own copy of the destination: 65,536 times 100,000 characters
+        var destination = string.Concat(Enumerable.Repeat("0041", 100_000));
+        var toUnicode = "begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfrange <0000> <FFFF> <" + destination + "> endbfrange endcmap";
+
+        var replaced = OpenComposite("BT /F1 10 Tf 72 720 Td <0001> Tj ET", toUnicode: toUnicode);
+        var infinite = OpenComposite("BT /F1 10 Tf 1e308 0 0 1 1e308 0 Tm <" + string.Concat(Enumerable.Range(1, 4000).Select(code => code.ToString("X4", CultureInfo.InvariantCulture))) + "> Tj ET", toUnicode: toUnicode);
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        replaced.ReplaceText("A", "B");
+        var text = infinite.Pages[0].ExtractText();
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+        Assert.Equal("", text);
+        Assert.True(allocated < 100_000_000, $"{allocated} bytes allocated");
+
+        // The first code of the range is the destination itself, whatever its length
+        Assert.HasCount(100_000, OpenComposite("BT /F1 10 Tf 72 720 Td <0000> Tj ET", toUnicode: toUnicode).Pages[0].ExtractText());
+    }
+
+    [Fact]
+    public void RangeDestinationsOf512BytesAreKept()
+    {
+        var start = new string('a', 255);
+
+        Assert.Equal(start + "c", CMap.GetRangeText(start + "a", 2));
+        Assert.Null(CMap.GetRangeText(start + "aa", 2));
+    }
+
     [Theory]
     [InlineData("A", 1u, "B")]
     [InlineData("\uD7FF", 1u, null)]
@@ -351,6 +529,112 @@ public sealed class PdfTextExtractionTests
 
         Assert.Equal(expected, layout.Text);
         Assert.All(layout.Lines.SelectMany(line => line.Glyphs), glyph => Assert.Equal(encoding.EndsWith('V', StringComparison.Ordinal), glyph.IsVertical));
+    }
+
+    [Fact]
+    public void TheSecondCodesOfTheIbmExtensionsHaveTheirCharacters()
+    {
+        // The rows 0xED and 0xEE of code page 932 repeat the IBM extensions of the rows 0xFA to 0xFC, which come after the
+        // Roman numerals and seven signs: the kanji in the same order, then the numerals, and four of the signs
+        var charset = CMapCharset.CodePage(932);
+        var kanji = Decode(0xFA5C, 0xFC4B);
+        Assert.HasCount(360, kanji);
+
+        var expected = new Dictionary<uint, string>();
+        foreach (var (code, text) in Codes(0xED40, 0xEEEC).Zip(kanji))
+        {
+            expected.Add(code, text);
+        }
+
+        for (var i = 0; i < 10; i++)
+        {
+            expected.Add(0xEEEF + (uint)i, ((char)(0x2170 + i)).ToString());
+        }
+
+        expected.Add(0xEEF9, "\uFFE2");
+        expected.Add(0xEEFA, "\uFFE4");
+        expected.Add(0xEEFB, "\uFF07");
+        expected.Add(0xEEFC, "\uFF02");
+        Assert.Equal("\u7E8A", expected[0xED40]);
+        Assert.Equal("\u590B", expected[0xED83]);
+        Assert.Equal("\u8448", expected[0xEE7B]);
+
+        foreach (var code in Codes(0xED40, 0xEEFC))
+        {
+            Assert.Equal(expected.GetValueOrDefault(code), charset.Decode(code, 2));
+        }
+
+        List<string> Decode(uint first, uint last) => [.. Codes(first, last).Select(code => charset.Decode(code, 2)!)];
+
+        static IEnumerable<uint> Codes(uint first, uint last)
+        {
+            for (var code = first; code <= last; code++)
+            {
+                if ((code & 0xFF) is >= 0x40 and <= 0xFC and not 0x7F)
+                    yield return code;
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(932, 0x8145u, "\u30FB")] // The katakana middle dot, the default character of the code page
+    [InlineData(932, 0x8148u, "\uFF1F")]
+    [InlineData(932, 0xEEEDu, null)]
+    [InlineData(932, 0x81ADu, null)]
+    [InlineData(20932, 0xA9A1u, null)]
+    [InlineData(950, 0xA2CCu, "\u5341")]
+    [InlineData(950, 0xA2CEu, "\u5345")]
+    [InlineData(950, 0xA2A4u, "\u2550")]
+    [InlineData(950, 0xF9FAu, "\u256D")]
+    [InlineData(950, 0xA3FEu, null)]
+    [InlineData(936, 0xA2A1u, "\u2170")]
+    public void CodePagesOfThePredefinedCMaps(int codePage, uint code, string? expected) => Assert.Equal(expected, CMapCharset.CodePage(codePage).Decode(code, 2));
+
+    [Theory]
+    [InlineData("Japan1", "<0022002300240CD4>", "ABC\u65E5")]
+    [InlineData("GB1", "<0022002300240501>", "ABC\u803B")]
+    [InlineData("CNS1", "<0022002300240300>", "ABC\u4ED9")]
+    [InlineData("Korea1", "<002200230024088E>", "ABC\uC0AC")]
+    [InlineData("Japan1", "<0465027905511D35>", "\u4E9C\u3000\u73C2\u7464")] // The first and the last kanji of JIS X 0208, and an ideographic space
+    [InlineData("Japan1", "<20A720F4211A220D>", "\u7E8A\u5BEC\u6609\u9ED1")] // The kanji of the IBM extensions
+    [InlineData("GB1", "<03AC125612571E16>", "\u554A\u5EA7\u4E8D\u9F44")] // The ends of the two levels of GB 2312
+    [InlineData("CNS1", "<0253176B176C354D>", "\u4E00\u7C72\u4E42\u9F98")] // The ends of the two levels of Big Five
+    [InlineData("Korea1", "<043E0D6B0D6C1F772475>", "\uAC00\uD79D\u4F3D\u8A70\uAC02")] // The ends of the hangul and the hanja of KS X 1001, and a syllable of code page 949
+    [InlineData("Identity", "<0022002300240CD4>", "")]
+    [InlineData("Japan1", "<00005000FFFF>", "")] // The CID 0, and CIDs without a known character
+    public void TheCidsOfTheCharacterCollectionsHaveTheirCharacters(string ordering, string codes, string expected)
+    {
+        foreach (var encoding in (ReadOnlySpan<string>)["Identity-H", "Identity-V"])
+        {
+            Assert.Equal(expected, Open("/Encoding /" + encoding).Pages[0].ExtractText());
+        }
+
+        // An embedded CMap gives the CIDs too; those of an encoding that is not known are not the CIDs of the collection
+        Assert.Equal(expected, Open("/Encoding 6 0 R", (6, HandWrittenPdf.Stream("begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 begincidrange <0000> <FFFF> 0 endcidrange endcmap", "/Type /CMap /CMapName /Custom"))).Pages[0].ExtractText());
+        Assert.Equal("", Open("/Encoding /Unknown-H").Pages[0].ExtractText());
+        Assert.Equal("", Open("/Encoding /Identity-H", registry: "Other").Pages[0].ExtractText());
+
+        PdfDocument Open(string encoding, (int Number, string Body)? encodingStream = null, string registry = "Adobe") => OpenComposite("BT /F1 12 Tf 50 700 Td " + codes + " Tj ET", encoding, encodingStream: encodingStream, registry: registry, ordering: ordering);
+    }
+
+    [Fact]
+    public void TheToUnicodeMapWinsOverTheCharacterCollection()
+    {
+        var document = OpenComposite("BT /F1 12 Tf 50 700 Td <002200230CD4> Tj ET", toUnicode: "begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfchar <0022> <0058> endbfchar endcmap", ordering: "Japan1");
+
+        Assert.Equal("XB\u65E5", document.Pages[0].ExtractText());
+    }
+
+    [Fact]
+    public void TheTextOfTheCharacterCollectionsIsRedacted()
+    {
+        var document = OpenComposite("BT /F1 12 Tf 50 700 Td <0022002300240CD4> Tj ET", ordering: "Japan1");
+
+        Assert.Equal(1, document.RedactText("C\u65E5").MatchCount);
+
+        var redacted = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.Equal("AB", redacted.ExtractText());
+        Assert.DoesNotContain("0CD4", Encoding.Latin1.GetString(redacted.GetContentData()), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -550,6 +834,30 @@ public sealed class PdfTextExtractionTests
     }
 
     [Fact]
+    public void LayoutOrderOfAStaircaseOfLines()
+    {
+        // Each line is under the previous one and to its right, over a wide line: the gutters of the lines read so far are
+        // kept, not merged again for each line
+        const int Count = 5_000;
+        var content = new StringBuilder("BT ");
+        for (var i = 0; i < Count; i++)
+        {
+            content.Append(CultureInfo.InvariantCulture, $"/F1 1 Tf 1 0 0 1 {i * 3} {-i * 3} Tm (a) Tj\n");
+        }
+
+        content.Append(CultureInfo.InvariantCulture, $"{Count * 6} 0 0 1 0 {-(Count * 3) - 10} Tm (b) Tj ET");
+        var page = OpenWithHelvetica(content.ToString());
+        Assert.HasCount(Count + 1, page.ExtractTextLayout().Lines);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var layout = page.ExtractTextLayout(new PdfTextExtractionOptions { ReadingOrder = PdfTextReadingOrder.Layout });
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(string.Concat(Enumerable.Repeat("a\n", Count)) + "b", layout.Text);
+        Assert.True(allocated < 50_000_000, $"{allocated} bytes are allocated");
+    }
+
+    [Fact]
     public void LayoutOrderJoinsTheColumnsCutByAlignedParagraphGaps()
     {
         // The gap between the paragraphs is at the same height in both columns: it crosses the page from left to right
@@ -655,6 +963,71 @@ public sealed class PdfTextExtractionTests
 
         Assert.Equal(Alef, page.ExtractText());
         Assert.Equal(Alef, page.ExtractTextLayout().Text);
+    }
+
+    // The codes A, B, C and D show the Hebrew letters shin, lamed, vav and final mem, 0.6 em wide; a, b and c the points
+    // qamats, shin dot and holam, which have no width
+    private static PdfPage OpenWithHebrewPoints(string content)
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>")
+            .Add(4, "<< /Type /Font /Subtype /TrueType /BaseFont /Custom /FirstChar 65 /Widths [600 600 600 600 " + string.Concat(Enumerable.Repeat("0 ", 28)) + "0 0 0] /ToUnicode 6 0 R >>")
+            .Add(5, HandWrittenPdf.Stream(content))
+            .Add(6, HandWrittenPdf.Stream("begincmap 1 begincodespacerange <00> <FF> endcodespacerange 7 beginbfchar <41> <05E9> <42> <05DC> <43> <05D5> <44> <05DD> <61> <05B8> <62> <05C1> <63> <05B9> endbfchar endcmap"));
+        return PdfDocument.Open(file.ToArray()).Pages[0];
+    }
+
+    private const string PointedShin = "\u05E9\u05B8";
+
+    [Theory]
+    [InlineData("(A) Tj 1 0 0 1 121 700 Tm (a) Tj 1 0 0 1 112 700 Tm (B) Tj 1 0 0 1 106 700 Tm (C) Tj 1 0 0 1 100 700 Tm (D) Tj", PointedShin + "\u05DC\u05D5\u05DD")] // In the order of the text
+    [InlineData("1 0 0 1 100 700 Tm (DCB) Tj 1 0 0 1 121 700 Tm (a) Tj 1 0 0 1 118 700 Tm (A) Tj", PointedShin + "\u05DC\u05D5\u05DD")] // In the order of the display, the point first
+    [InlineData("1 0 0 1 100 700 Tm (DCBA) Tj 1 0 0 1 121 700 Tm (a) Tj", PointedShin + "\u05DC\u05D5\u05DD")]
+    [InlineData("(A) Tj 1 0 0 1 118 700 Tm (a) Tj 1 0 0 1 112 700 Tm (B) Tj", PointedShin + "\u05DC")] // The point at the edge of two letters is the point of the one before it
+    [InlineData("(A) Tj 1 0 0 1 123 700 Tm (b) Tj 1 0 0 1 121 700 Tm (a) Tj 1 0 0 1 112 700 Tm (B) Tj 1 0 0 1 106 700 Tm (C) Tj 1 0 0 1 106 700 Tm (c) Tj", "\u05E9\u05C1\u05B8\u05DC\u05D5\u05B9")] // Several points keep their order
+    [InlineData("(A) Tj 1 0 0 1 121 700 Tm (a) Tj 1 0 0 1 108 700 Tm (B) Tj", PointedShin + " \u05DC")]
+    [InlineData("(a) Tj", "\u05B8")] // A point without a letter
+    public void ThePointsOfRightToLeftTextFollowTheirLetters(string operators, string expected)
+    {
+        var page = OpenWithHebrewPoints("BT /F1 10 Tf 1 0 0 1 118 700 Tm " + operators + " ET");
+
+        Assert.Equal(expected, page.ExtractText());
+        Assert.Equal(expected, page.ExtractTextLayout().Text);
+        Assert.Single(page.FindText(expected));
+    }
+
+    [Theory]
+    [InlineData("1 0 0 1 109 700 Tm (a) Tj 1 0 0 1 106 700 Tm (A) Tj")]
+    [InlineData("1 0 0 1 106 700 Tm (A) Tj 1 0 0 1 109 700 Tm (a) Tj")]
+    [InlineData("4 Tc 1 0 0 1 106 700 Tm (A) Tj 1 0 0 1 109 700 Tm (a) Tj")]
+    public void ReplacementTextsHaveTheExtentOfTheirGlyphs(string cluster)
+    {
+        // The word is painted from right to left (a letter on each side of the cluster), each letter against the previous one
+        var page = OpenWithHebrewPoints("BT /F1 10 Tf 1 0 0 1 112 700 Tm (C) Tj /Span << /ActualText <FEFF05E905B8> >> BDC " + cluster + " EMC 0 Tc 1 0 0 1 100 700 Tm (B) Tj ET");
+
+        Assert.Equal("\u05D5" + PointedShin + "\u05DC", page.ExtractText());
+        Assert.Single(page.FindText(PointedShin + "\u05DC"));
+    }
+
+    [Fact]
+    public void ReplacementTextOfSeveralLinesEndsOnItsLastLine()
+    {
+        // The first line is longer than the last one: the text after the sequence is on the last line, not before its end
+        var page = OpenWithHelvetica("BT /F1 10 Tf 50 700 Td /Span << /ActualText (Several words) >> BDC (A long line of glyphs) Tj 0 -12 Td (end) Tj EMC ( next) Tj ET");
+
+        Assert.Equal("Several words next", page.ExtractText());
+    }
+
+    [Theory]
+    [InlineData("(Cafe) Tj 1 0 0 1 72 700 Tm <B4> Tj 1 0 0 1 74.34 700 Tm (s) Tj", "Cafe\u0301s")] // The accent is painted over the letter: the next letter follows the letter
+    [InlineData("(Cafe) Tj 1 0 0 1 72 700 Tm <B4> Tj 1 0 0 1 79 700 Tm (s) Tj", "Cafe\u0301 s")]
+    public void GapsAreMeasuredFromTheLetterOfAMark(string operators, string expected)
+    {
+        var page = OpenWithFont("BT /F1 10 Tf 1 0 0 1 54.44 700 Tm " + operators + " ET", "/Subtype /TrueType /BaseFont /Custom /FirstChar 67 /Widths [500 " + string.Concat(Enumerable.Repeat("500 ", 112)) + "0] /Encoding << /BaseEncoding /WinAnsiEncoding /Differences [180 /acutecomb] >>");
+
+        Assert.Equal(expected, page.ExtractText());
     }
 
     [Fact]
@@ -912,7 +1285,7 @@ public sealed class PdfTextExtractionTests
     private static PdfPoint Round(PdfPoint point) => new(Math.Round(point.X, 6, MidpointRounding.AwayFromZero), Math.Round(point.Y, 6, MidpointRounding.AwayFromZero));
 
     /// <summary>Opens a page that shows text with a composite font F1 (a CIDFontType2 that is not embedded, DW 1000).</summary>
-    private static PdfDocument OpenComposite(string content, string encoding = "/Encoding /Identity-H", string cidFontEntries = "", (int Number, string Body)? encodingStream = null, (int Number, string Body)? toUnicodeStream = null, string? toUnicode = null)
+    private static PdfDocument OpenComposite(string content, string encoding = "/Encoding /Identity-H", string cidFontEntries = "", (int Number, string Body)? encodingStream = null, (int Number, string Body)? toUnicodeStream = null, string? toUnicode = null, string registry = "Adobe", string ordering = "Identity")
     {
         if (toUnicode is not null)
         {
@@ -925,7 +1298,7 @@ public sealed class PdfTextExtractionTests
             .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>")
             .Add(4, "<< /Type /Font /Subtype /Type0 /BaseFont /Custom " + encoding + " /DescendantFonts [8 0 R]" + (toUnicodeStream is not null ? " /ToUnicode 7 0 R" : "") + " >>")
             .Add(5, HandWrittenPdf.Stream(content))
-            .Add(8, "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Custom /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /DW 1000 " + cidFontEntries + " >>");
+            .Add(8, "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Custom /CIDSystemInfo << /Registry (" + registry + ") /Ordering (" + ordering + ") /Supplement 0 >> /DW 1000 " + cidFontEntries + " >>");
         if (encodingStream is { } e)
         {
             file.Add(e.Number, e.Body);
@@ -970,6 +1343,40 @@ public sealed class PdfTextExtractionTests
         Assert.Equal(["Second", "", "5.00"], extracted.Rows[2]);
         Assert.Equal([50.0, 200, 300, 400], extracted.ColumnBoundaries.Select(value => Math.Round(value, 2, MidpointRounding.AwayFromZero)));
         Assert.Null(result.Failure);
+    }
+
+    [Theory]
+    [InlineData(1, "c")]
+    [InlineData(3, "c")]
+    [InlineData(3, "v")]
+    [InlineData(3, "y")]
+    public void TablesWithRoundedCornersAreExtracted(double radius, string curve)
+    {
+        // A border of 200 x 100 with rounded corners, and the inner rules of a 2 x 2 table
+        var (left, bottom, right, top) = (50d, 500d, 250d, 600d);
+        var content = string.Create(CultureInfo.InvariantCulture, $"""
+            {left + radius} {bottom} m {right - radius} {bottom} l {Curve(right, bottom, right, bottom + radius)}
+            {right} {top - radius} l {Curve(right, top, right - radius, top)}
+            {left + radius} {top} l {Curve(left, top, left, top - radius)}
+            {left} {bottom + radius} l {Curve(left, bottom, left + radius, bottom)} h S
+            150 500 m 150 600 l S 50 550 m 250 550 l S
+            BT /F1 10 Tf 60 570 Td (A) Tj 100 0 Td (B) Tj -100 -50 Td (C) Tj 100 0 Td (D) Tj ET
+            """);
+
+        var page = OpenWithHelvetica(content);
+        var result = PdfTableExtractor.Extract(page, new PdfRectangle(40, 490, 260, 610));
+
+        Assert.True(result.Succeeded, result.Message);
+        Assert.Equal([["A", "B"], ["C", "D"]], result.Table.Rows);
+
+        // A curve is not a rule: only the sides, the closing segment, which is empty, and the inner rules are
+        var rules = PdfPageElements.GetRules(page, maxThickness: 3);
+        Assert.HasCount(7, rules);
+        Assert.All(rules, rule => Assert.True(rule.X1 == rule.X2 || rule.Y1 == rule.Y2, rule.ToString()));
+
+        string Curve(double cornerX, double cornerY, double x, double y) => curve == "c"
+            ? string.Create(CultureInfo.InvariantCulture, $"{cornerX} {cornerY} {cornerX} {cornerY} {x} {y} c")
+            : string.Create(CultureInfo.InvariantCulture, $"{cornerX} {cornerY} {x} {y} {curve}");
     }
 
     [Fact]
@@ -1185,6 +1592,32 @@ public sealed class PdfTextExtractionTests
         Assert.Empty(page.FindText(new Regex("x*", RegexOptions.None, TimeSpan.FromSeconds(1))));
         Assert.Throws<ArgumentNullException>(() => page.FindText((string)null!));
         Assert.Throws<ArgumentNullException>(() => page.FindText((Regex)null!));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FindText_NoMatch_MakesNoObjectPerGlyph(bool isRegex)
+    {
+        const int Lines = 58;
+        var page = OpenWithHelvetica(string.Concat(Enumerable.Range(0, Lines).Select(i => string.Create(CultureInfo.InvariantCulture, $"BT /F1 10 Tf 50 {780 - (i * 12)} Td (The quick brown fox jumps over the lazy dog and runs away from the {i} hungry wolves of it) Tj ET\n"))));
+        Assert.HasCount(Lines, Find("hungry"));
+        Assert.Empty(Find("absent"));
+
+        // The arrays the glyphs are read into come from a pool, which can be empty: the smallest of a few measures is kept.
+        // Most of the bytes are values that the code that is not optimized yet boxes: 130 KB are left once it is, and an
+        // object per glyph and per word adds more than 1 MB in both cases
+        var allocated = long.MaxValue;
+        for (var i = 0; i < 10; i++)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            Assert.Empty(Find("absent"));
+            allocated = Math.Min(allocated, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+
+        Assert.True(allocated < 1_600_000, $"The search allocates {allocated} bytes");
+
+        List<PdfTextMatch> Find(string text) => [.. isRegex ? page.FindText(new Regex(text, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(10))) : page.FindText(text)];
     }
 
     [Fact]

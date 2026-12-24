@@ -240,7 +240,6 @@ internal sealed class ContentRedactor : IDisposable
     {
         private static readonly PdfName Lw = PdfName.Create("LW");
         private static readonly PdfName Ml = PdfName.Create("ML");
-        private static readonly PdfName FontKey = PdfName.Create("Font");
         private static readonly PdfName G = PdfName.Create("G");
         private static readonly PdfName E = PdfName.Create("E");
 
@@ -470,12 +469,12 @@ internal sealed class ContentRedactor : IDisposable
                 _state.MiterLimit = miterLimit.DoubleValue;
             }
 
-            if (state.Get<PdfArray>(FontKey) is { Count: 2 } font && font.GetResolved(0) is PdfDictionary fontDictionary && font.GetResolved(1) is PdfNumber size)
+            if (ExtGStateFont.TryGet(state, out var fontDictionary, out var size))
             {
                 _state.FontDictionary = fontDictionary;
                 _state.Font = _owner._document.TextDecoders.Get(fontDictionary);
                 _state.FontName = null;
-                _state.FontSize = size.DoubleValue;
+                _state.FontSize = size;
             }
         }
 

@@ -1,5 +1,6 @@
 using Meziantou.Framework.Pdf.Content;
 using Meziantou.Framework.Pdf.Objects;
+using Meziantou.Framework.Pdf.Text;
 
 namespace Meziantou.Framework.Pdf.Conformance;
 
@@ -313,9 +314,16 @@ internal static partial class ConformanceWriter
                         UseXObject(resources?.Get<PdfDictionary>(PdfNames.XObject)?[xobject], scope, depth);
                         break;
                     case "gs" when operands.Length == 1 && reader.TryGetName(operands[0], out var state):
-                        if (GetSoftMaskGroup(resources?.Get<PdfDictionary>(PdfNames.ExtGState)?[state]) is { } mask)
+                        var stateValue = resources?.Get<PdfDictionary>(PdfNames.ExtGState)?.GetResolved(state);
+                        if (GetSoftMaskGroup(stateValue) is { } mask)
                         {
                             UseForm(mask, scope, depth);
+                        }
+
+                        // A graphics state can select a font as Tf does (8.4.5)
+                        if (stateValue is PdfDictionary stateDictionary && ExtGStateFont.TryGet(stateDictionary, out var stateFont, out _))
+                        {
+                            UseFont(stateFont, scope, depth);
                         }
 
                         break;

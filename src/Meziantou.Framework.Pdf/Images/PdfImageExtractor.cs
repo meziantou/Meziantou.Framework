@@ -15,13 +15,16 @@ internal static class PdfImageExtractor
     // The work of a page, as for the text extraction and the redaction: four bytes of content, or an operator
     private const long MaxOperations = 200_000_000;
 
-    public static List<PdfImageOccurrence> Extract(PdfPage page)
+    public static List<PdfImageOccurrence> Extract(PdfPage page) => Extract(page, page.GetContentData());
+
+    /// <summary>Finds the images that the decoded content of a page paints.</summary>
+    public static List<PdfImageOccurrence> Extract(PdfPage page, byte[] content)
     {
         var result = new ImageList();
         var forms = new HashSet<PdfStream>(ReferenceEqualityComparer.Instance);
         var operation = -1;
         var work = 0L;
-        Run(page, page.GetContentData(), page.Resources, PdfMatrix.Identity, forms, depth: 0, result, ref operation, ref work);
+        Run(page, content, page.Resources, PdfMatrix.Identity, forms, depth: 0, result, ref operation, ref work);
         return result.Occurrences;
     }
 

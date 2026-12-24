@@ -110,7 +110,7 @@ foreach (var line in layout.Lines)
 <!-- endref -->
 
 - The coordinates are in the default user space of the page: points, from the origin of its media box, with the y axis upward, before the rotation of the page ([PdfPage.Rotation](cref:Meziantou.Framework.Pdf.PdfPage.Rotation)).
-- A glyph has its origin on the baseline, the point where the next glyph goes, its font size in user space, the name of its font and the angle of the writing direction (0 for horizontal text, -90 for text written vertically).
+- A glyph has its origin on the baseline, the point where the next glyph goes, its font size in user space, the name of its font and the angle of the writing direction (0 for horizontal text, -90 for text written vertically). The font size of a Type 3 font whose glyphs are not drawn at the size of the font, such as a bitmap font shown with a font size of 1, is the height of its glyphs.
 - The box of a glyph goes from its origin to the next one, and from the descent to the ascent of its font. Text that is rotated or written vertically gets the smallest rectangle that contains its box.
 - The box of a line or a word contains the boxes of its glyphs. The words are the glyphs between two spaces.
 
@@ -157,7 +157,7 @@ if (result.Succeeded)
 <!-- endref -->
 
 - [Rows](cref:Meziantou.Framework.Pdf.PdfExtractedTable.Rows) lists the rows from the top, each with the text of its cells from the left; the lines of a cell are separated by line feeds. [ColumnBoundaries](cref:Meziantou.Framework.Pdf.PdfExtractedTable.ColumnBoundaries) and [RowBoundaries](cref:Meziantou.Framework.Pdf.PdfExtractedTable.RowBoundaries) give the positions of the rules.
-- The region must contain the whole grid, its outer border included. Rules closer than [Tolerance](cref:Meziantou.Framework.Pdf.PdfTableExtractionOptions.Tolerance) are the same line, and filled rectangles thinner than [MaxRuleThickness](cref:Meziantou.Framework.Pdf.PdfTableExtractionOptions.MaxRuleThickness) are rules.
+- The region must contain the whole grid, its outer border included. Rules closer than [Tolerance](cref:Meziantou.Framework.Pdf.PdfTableExtractionOptions.Tolerance) are the same line, and filled rectangles thinner than [MaxRuleThickness](cref:Meziantou.Framework.Pdf.PdfTableExtractionOptions.MaxRuleThickness) are rules. A curve is not a rule: a rule can stop before the end of its row or column by twice the tolerance, as the sides of a border with rounded corners do.
 - When a table cannot be rebuilt correctly, there is no table: [Failure](cref:Meziantou.Framework.Pdf.PdfTableExtractionResult.Failure) tells why, and [Message](cref:Meziantou.Framework.Pdf.PdfTableExtractionResult.Message) where.
 
 | [PdfTableExtractionFailureKind](cref:Meziantou.Framework.Pdf.PdfTableExtractionFailureKind) | Reason |
@@ -187,14 +187,16 @@ The text of the right-to-left scripts, such as Hebrew and Arabic, is extracted i
 
 - The words and the glyphs of the [text layout](cref:Meziantou.Framework.Pdf.PdfTextLayout) are in the order of the text too.
 - The numbers and the left-to-right words in a right-to-left line keep their order, and the brackets of right-to-left text get their mirrored character: `(` and `)` are swapped, as when the text is displayed. A replacement text (`/ActualText`) is not mirrored: it is the text in logical order, not a glyph.
+- The nonspacing marks (the points of Hebrew, the harakat of Arabic) follow the letter they are painted over, whatever the order in which the document draws them.
 - The direction of a line is the direction of most of its strong characters. A line without right-to-left characters keeps the order of the content.
 
 ## How the text is extracted
 
 - The glyphs are read in the order of the content, and turned back into characters with the encoding of their font, its `ToUnicode` map or the names of its glyphs. The documents the library writes have what the extraction needs, embedded fonts included.
 - The Chinese, Japanese and Korean fonts that use a predefined encoding (such as `90ms-RKSJ-H`, `GBK-EUC-H`, `UniJIS-UCS2-H` or `KSCms-UHC-H`) give their text without a `ToUnicode` map: the codes are split with the code space of the encoding and decoded with its character set (Shift-JIS, EUC, GBK, GB 18030, Big Five, UHC or Unicode).
+- The Chinese, Japanese and Korean fonts of the character collections of Adobe (`Japan1`, `GB1`, `CNS1`, `Korea1`) whose codes are the character identifiers of the collection (`Identity-H`, `Identity-V` or an embedded encoding) give their text without a `ToUnicode` map: the characters of JIS X 0208 with the extensions of Shift-JIS, GB 2312, Big Five, and KS X 1001 with all the modern hangul syllables.
 - The text written vertically follows the vertical metrics of its font (`/W2` and `/DW2`).
-- The glyphs are joined into lines by their positions. A gap between two glyphs of a line becomes a space, and a new line becomes a line break, even when the document draws each word separately. A line that has right-to-left text is put in the order of the text ([Right-to-left text](#right-to-left-text)).
+- The glyphs are joined into lines by their positions. A gap between two glyphs of a line becomes a space (0.15 of the font size, less for a condensed text), and a new line becomes a line break, even when the document draws each word separately. The character and word spacing are not gaps. A line that has right-to-left text is put in the order of the text ([Right-to-left text](#right-to-left-text)).
 - A replacement text (`/ActualText`) replaces the glyphs it covers, such as a ligature or a right-to-left run. Its box goes from the start of its first glyph to where its glyphs end: the `TJ` adjustments that move the pen back over a glyph shorten that glyph, so a glyph whose advance is cancelled, such as the glyph a font shapes for a variation selector, does not widen it.
 - The text of the forms the page paints is included.
 
@@ -204,6 +206,6 @@ The text of the right-to-left scripts, such as Hebrew and Arabic, is extracted i
 - A text drawn as paths or as an image (a scanned page) has no characters to extract.
 - A glyph whose position or size is not a finite number (a font size or a matrix so large that the coordinates overflow) is not on the page: it is not extracted.
 - A font without encoding information, such as some embedded fonts of old documents, can give wrong characters.
-- The predefined encodings of the CNS 11643 and GB/T 12345 character sets (`CNS-EUC-H`, `GBT-EUC-H`, ...) and the characters of the Hong Kong extensions of Big Five have no text without a `ToUnicode` map. The widths of the glyphs of a font with a predefined encoding other than `Identity-H` and `Identity-V` are its default width: the positions of its glyphs, and the spaces found from them, can be off.
+- The predefined encodings of the CNS 11643 and GB/T 12345 character sets (`CNS-EUC-H`, `GBT-EUC-H`, ...) and the characters of the Hong Kong extensions of Big Five have no text without a `ToUnicode` map. In the character collections of Adobe, the characters of the later supplements (the traditional characters and the GBK extensions of `GB1`, the additional kanji and the variants of glyphs of `Japan1`, the Hong Kong characters of `CNS1`) have no text without a `ToUnicode` map either: the glyphs are left out of the text, and [FindText](cref:Meziantou.Framework.Pdf.PdfPage.FindText) and [RedactText](cref:Meziantou.Framework.Pdf.PdfPage.RedactText) do not find them. The widths of the glyphs of a font with a predefined encoding other than `Identity-H` and `Identity-V` are its default width: the positions of its glyphs, and the spaces found from them, can be off.
 - The boxes of the glyphs use the ascent and descent of the font, not the outline of each glyph.
 - A page whose content runs too many operators, such as forms that paint forms many times, throws [PdfResourceLimitException](cref:Meziantou.Framework.Pdf.PdfResourceLimitException) instead of running for a long time.

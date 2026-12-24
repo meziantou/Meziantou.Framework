@@ -12,7 +12,7 @@ namespace Meziantou.Framework.BloomFilters;
 //        4     2  format version
 //        6     1  filter kind (1: Bloom filter, 2: counting Bloom filter, 3: blocked Bloom filter)
 //        7     1  hash algorithm
-//        8     2  hash derivation version (how the algorithm's hash is turned into positions)
+//        8     2  hash derivation version (how the algorithm's hash is turned into positions), specific to the filter kind
 //       10     1  byte order of the keys (1: little-endian, 2: big-endian)
 //       11     1  reserved, 0
 //       12     4  hash count
@@ -26,10 +26,6 @@ namespace Meziantou.Framework.BloomFilters;
 internal static class BloomFilterSnapshot
 {
     public const ushort FormatVersion = 1;
-
-    // Bump when BloomFilterHash or the position derivation changes: the same key would then map to other positions,
-    // and an older snapshot would report its values as absent.
-    public const ushort HashDerivationVersion = 1;
 
     private const int HeaderSize = 32;
     private const int TrailerSize = sizeof(ulong);
@@ -58,6 +54,16 @@ internal static class BloomFilterSnapshot
         Crc32 = 6,
         Adler32 = 7,
     }
+
+    // Bump the version of a kind when BloomFilterHash or its position derivation changes: the same key would then map to
+    // other positions, and an older snapshot would report its values as absent.
+    //
+    //   Bloom filter, counting Bloom filter
+    //     1: the step between two positions is constant (Hash1 + i * Hash2)
+    //     2: the step changes at each position (BloomFilterHash.MoveToNextPosition)
+    //   Blocked Bloom filter
+    //     1: the positions inside the block are drawn from an LCG seeded with Hash2
+    public static ushort GetHashDerivationVersion(FilterKind kind) => kind is FilterKind.BlockedBloomFilter ? (ushort)1 : (ushort)2;
 
     public static long GetPayloadLength(FilterKind kind, long positionCount)
     {
@@ -248,7 +254,7 @@ internal static class BloomFilterSnapshot
             BinaryPrimitives.WriteUInt16LittleEndian(destination[4..], FormatVersion);
             destination[6] = (byte)Kind;
             destination[7] = (byte)Algorithm;
-            BinaryPrimitives.WriteUInt16LittleEndian(destination[8..], HashDerivationVersion);
+            BinaryPrimitives.WriteUInt16LittleEndian(destination[8..], GetHashDerivationVersion(Kind));
             destination[10] = NativeKeyByteOrder;
             destination[11] = 0;
             BinaryPrimitives.WriteInt32LittleEndian(destination[12..], HashCount);
@@ -284,8 +290,9 @@ internal static class BloomFilterSnapshot
                 throw new InvalidDataException($"The Bloom filter snapshot uses an unknown hash algorithm: {source[7]}.");
 
             var hashDerivationVersion = BinaryPrimitives.ReadUInt16LittleEndian(source[8..]);
-            if (hashDerivationVersion != HashDerivationVersion)
-                throw new InvalidDataException($"The Bloom filter snapshot uses the hash derivation version {hashDerivationVersion}, which is not supported. Supported version: {HashDerivationVersion}.");
+            var supportedHashDerivationVersion = GetHashDerivationVersion(kind);
+            if (hashDerivationVersion != supportedHashDerivationVersion)
+                throw new InvalidDataException($"The Bloom filter snapshot uses the hash derivation version {hashDerivationVersion}, which is not supported. Supported version: {supportedHashDerivationVersion}. It was saved by another version of the library, which places the values elsewhere in the filter: add the values to a new filter.");
 
             var keyByteOrder = source[10];
             if (keyByteOrder is not LittleEndianKeys and not BigEndianKeys)

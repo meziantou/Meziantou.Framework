@@ -154,11 +154,14 @@ public sealed class PlainDateTests
         Span<char> chars = stackalloc char[10];
         Assert.True(date.TryFormat(chars, out var charsWritten));
         Assert.Equal("2024-01-03", chars[..charsWritten].ToString());
-        Assert.False(date.TryFormat(chars[..5], out _));
+        Assert.False(date.TryFormat(chars[..5], out charsWritten));
+        Assert.Equal(0, charsWritten);
 
         Span<byte> bytes = stackalloc byte[32];
         Assert.True(date.TryFormat(bytes, out var bytesWritten));
         Assert.Equal("2024-01-03", System.Text.Encoding.UTF8.GetString(bytes[..bytesWritten]));
+        Assert.False(date.TryFormat(bytes[..8], out bytesWritten));
+        Assert.Equal(0, bytesWritten);
 
         Assert.Equal("2024-01-03", $"{date}");
         Assert.Throws<FormatException>(() => string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:yyyy}", date));

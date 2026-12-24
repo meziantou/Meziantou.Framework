@@ -84,11 +84,11 @@ public readonly struct Instant : IEquatable<Instant>, IComparable<Instant>, ICom
         return new DateTimeOffset((long)ticks, TimeSpan.Zero);
     }
 
-    /// <summary>Adds a duration. The duration must not have years, months or weeks; a day is 24 hours.</summary>
+    /// <summary>Adds a duration. The duration must not have years, months or weeks; a day is 24 hours, whereas JavaScript rejects the days.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The duration has years, months or weeks, or the result is outside the range of <see cref="Instant"/>.</exception>
     public Instant Add(Duration duration) => AddDuration(duration, negate: false);
 
-    /// <summary>Subtracts a duration. The duration must not have years, months or weeks; a day is 24 hours.</summary>
+    /// <summary>Subtracts a duration. The duration must not have years, months or weeks; a day is 24 hours, whereas JavaScript rejects the days.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The duration has years, months or weeks, or the result is outside the range of <see cref="Instant"/>.</exception>
     public Instant Subtract(Duration duration) => AddDuration(duration, negate: true);
 

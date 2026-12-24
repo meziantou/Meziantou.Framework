@@ -24,6 +24,7 @@ public sealed class InstantTests
         var instant = Instant.Parse("2024-01-03T13:05:00+01:00");
         Assert.Equal("2024-01-03T12:05:00Z", instant.ToString());
         Assert.Equal("2024-01-04T12:05:00Z", instant.Add(Duration.Parse("P1D")).ToString());
+        Assert.Equal("2024-01-02T12:05:00Z", instant.Subtract(Duration.Parse("P1D")).ToString());
         Assert.Throws<ArgumentOutOfRangeException>(() => instant.Add(Duration.Parse("P1M")));
         Assert.Equal("PT90000S", instant.Until(instant + Duration.Parse("PT25H")).ToString());
         Assert.Equal("PT25H", instant.Until(instant + Duration.Parse("PT25H"), new TemporalDifferenceOptions { LargestUnit = TemporalUnit.Hour }).ToString());

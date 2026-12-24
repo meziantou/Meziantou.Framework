@@ -104,7 +104,7 @@ internal static class ObjectBuiltins
     {
         var proto = Arg(arguments, 0);
         if (!proto.IsObject && !proto.IsNull)
-            return ThrowHelper.ThrowTypeError<JsValue>($"Object prototype may only be an Object or null: {JsOperations.DescribeForError(proto)}");
+            return ThrowHelper.ReturnTypeError($"Object prototype may only be an Object or null: {JsOperations.DescribeForError(proto)}");
 
         var obj = new JsObject(proto.TryGetObject());
         var properties = Arg(arguments, 1);
@@ -146,7 +146,7 @@ internal static class ObjectBuiltins
     {
         var o = Arg(arguments, 0);
         if (o.Cell is not JsObject obj)
-            return ThrowHelper.ThrowTypeError<JsValue>("Object.defineProperties called on non-object");
+            return ThrowHelper.ReturnTypeError("Object.defineProperties called on non-object");
 
         ObjectDefineProperties(obj, Arg(arguments, 1));
         return o;
@@ -157,11 +157,13 @@ internal static class ObjectBuiltins
     {
         var o = Arg(arguments, 0);
         if (o.Cell is not JsObject obj)
-            return ThrowHelper.ThrowTypeError<JsValue>("Object.defineProperty called on non-object");
+            return ThrowHelper.ReturnTypeError("Object.defineProperty called on non-object");
 
         var key = JsOperations.ToPropertyKey(Arg(arguments, 1));
         var descriptor = PropertyOperations.ToPropertyDescriptor(Arg(arguments, 2));
-        obj.DefinePropertyOrThrow(key, descriptor);
+        if (!obj.DefineOwnProperty(key, descriptor))
+            return ThrowHelper.ReturnTypeError(JsObject.GetCannotRedefineMessage(key));
+
         return o;
     }
 
@@ -203,7 +205,7 @@ internal static class ObjectBuiltins
     {
         var o = Arg(arguments, 0);
         if (o.Cell is JsObject obj && !PropertyOperations.SetIntegrityLevel(obj, IntegrityLevel.Frozen))
-            return ThrowHelper.ThrowTypeError<JsValue>("Cannot freeze");
+            return ThrowHelper.ReturnTypeError("Cannot freeze");
 
         return o;
     }
@@ -213,7 +215,7 @@ internal static class ObjectBuiltins
     {
         var o = Arg(arguments, 0);
         if (o.Cell is JsObject obj && !PropertyOperations.SetIntegrityLevel(obj, IntegrityLevel.Sealed))
-            return ThrowHelper.ThrowTypeError<JsValue>("Cannot seal");
+            return ThrowHelper.ReturnTypeError("Cannot seal");
 
         return o;
     }
@@ -223,7 +225,7 @@ internal static class ObjectBuiltins
     {
         var o = Arg(arguments, 0);
         if (o.Cell is JsObject obj && !obj.PreventExtensions())
-            return ThrowHelper.ThrowTypeError<JsValue>("Cannot prevent extensions");
+            return ThrowHelper.ReturnTypeError("Cannot prevent extensions");
 
         return o;
     }
@@ -327,13 +329,13 @@ internal static class ObjectBuiltins
         JsOperations.RequireObjectCoercible(o, "Object.setPrototypeOf");
         var proto = Arg(arguments, 1);
         if (!proto.IsObject && !proto.IsNull)
-            return ThrowHelper.ThrowTypeError<JsValue>($"Object prototype may only be an Object or null: {JsOperations.DescribeForError(proto)}");
+            return ThrowHelper.ReturnTypeError($"Object prototype may only be an Object or null: {JsOperations.DescribeForError(proto)}");
 
         if (o.Cell is not JsObject obj)
             return o;
 
         if (!obj.SetPrototypeOf(proto.TryGetObject()))
-            return ThrowHelper.ThrowTypeError<JsValue>("Cannot set the prototype of the object");
+            return ThrowHelper.ReturnTypeError("Cannot set the prototype of the object");
 
         return o;
     }
@@ -478,7 +480,7 @@ internal static class ObjectBuiltins
             return JsValue.Undefined;
 
         if (!obj.SetPrototypeOf(proto.TryGetObject()))
-            return ThrowHelper.ThrowTypeError<JsValue>("Object.prototype.__proto__ setter: cannot set the prototype of the object");
+            return ThrowHelper.ReturnTypeError("Object.prototype.__proto__ setter: cannot set the prototype of the object");
 
         return JsValue.Undefined;
     }
@@ -489,7 +491,7 @@ internal static class ObjectBuiltins
         var obj = JsOperations.ToObject(thisValue);
         var getter = Arg(arguments, 1);
         if (!getter.IsCallable)
-            return ThrowHelper.ThrowTypeError<JsValue>("Object.prototype.__defineGetter__: Expecting function");
+            return ThrowHelper.ReturnTypeError("Object.prototype.__defineGetter__: Expecting function");
 
         var descriptor = new PropertyDescriptor { Get = getter, Flags = PropertyFlags.Enumerable | PropertyFlags.Configurable, Fields = DescriptorFields.Get | DescriptorFields.Enumerable | DescriptorFields.Configurable };
         var key = JsOperations.ToPropertyKey(Arg(arguments, 0));
@@ -503,7 +505,7 @@ internal static class ObjectBuiltins
         var obj = JsOperations.ToObject(thisValue);
         var setter = Arg(arguments, 1);
         if (!setter.IsCallable)
-            return ThrowHelper.ThrowTypeError<JsValue>("Object.prototype.__defineSetter__: Expecting function");
+            return ThrowHelper.ReturnTypeError("Object.prototype.__defineSetter__: Expecting function");
 
         var descriptor = new PropertyDescriptor { Set = setter, Flags = PropertyFlags.Enumerable | PropertyFlags.Configurable, Fields = DescriptorFields.Set | DescriptorFields.Enumerable | DescriptorFields.Configurable };
         var key = JsOperations.ToPropertyKey(Arg(arguments, 0));

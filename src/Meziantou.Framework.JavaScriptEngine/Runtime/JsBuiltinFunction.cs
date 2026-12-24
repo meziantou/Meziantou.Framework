@@ -63,26 +63,23 @@ internal sealed class JsBuiltinFunction : JsFunction
 
     internal override JsValue Call(JsValue thisValue, ReadOnlySpan<JsValue> arguments)
     {
-        var engine = Realm.Engine;
-        var previousRealm = engine.EnterNativeCall(Realm);
-        if (RunsInCallerRealm && previousRealm is not null)
-        {
-            engine.CurrentRealm = previousRealm;
-        }
-
-        try
-        {
-            var result = _callback(this, thisValue, arguments, newTarget: null);
-            engine.CheckNativeCallAllocations();
-            return result;
-        }
-        finally
-        {
-            engine.ExitNativeCall(previousRealm);
-        }
+        var result = Invoke(thisValue, arguments, newTarget: null);
+        ThrowCompletion.ThrowIfError(result);
+        return result;
     }
 
     internal override JsValue Construct(ReadOnlySpan<JsValue> arguments, JsObject newTarget)
+    {
+        var result = Invoke(JsValue.Undefined, arguments, newTarget);
+        ThrowCompletion.ThrowIfError(result);
+        return result;
+    }
+
+    internal override JsValue CallCompletion(JsValue thisValue, ReadOnlySpan<JsValue> arguments) => Invoke(thisValue, arguments, newTarget: null);
+
+    internal override JsValue ConstructCompletion(ReadOnlySpan<JsValue> arguments, JsObject newTarget) => Invoke(JsValue.Undefined, arguments, newTarget);
+
+    private JsValue Invoke(JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         var engine = Realm.Engine;
         var previousRealm = engine.EnterNativeCall(Realm);
@@ -93,7 +90,7 @@ internal sealed class JsBuiltinFunction : JsFunction
 
         try
         {
-            var result = _callback(this, JsValue.Undefined, arguments, newTarget);
+            var result = _callback(this, thisValue, arguments, newTarget);
             engine.CheckNativeCallAllocations();
             return result;
         }

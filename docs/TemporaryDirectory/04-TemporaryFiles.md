@@ -28,8 +28,8 @@ using var atPath = TemporaryFile.Create(FullPath.Combine(Path.GetTempPath(), $"c
 | `Create(string fileNameOrPath)` with a rooted path, or `Create(FullPath)` | At the path you choose | The file |
 
 - The generated names contain the UTC date and time and a GUID, so they are unique.
-- A relative path can contain folders, such as `data/input.csv`: they are created in the unique folder, and deleted with it.
-- On Linux and macOS, only the current user can read and write the file. The `MezTF` folder is checked as the root folder of a temporary folder is: [Create](cref:Meziantou.Framework.TemporaryFile.Create) throws an `UnauthorizedAccessException` when it belongs to another user or is a symbolic link (see [the shared root folder](03-TemporaryDirectories.md#the-shared-root-folder-on-linux)).
+- A relative path can contain folders, such as `data/input.csv`: they are created in the unique folder, and deleted with it. It must stay inside this folder: see [Relative paths stay inside the folder](#relative-paths-stay-inside-the-folder).
+- On Linux and macOS, only the current user can read and write the file. The `MezTF` folder is checked as the root folder of a temporary folder is: [Create](cref:Meziantou.Framework.TemporaryFile.Create) throws an `UnauthorizedAccessException` when it belongs to another user or is a symbolic link (see [the shared root folder](03-TemporaryDirectories.md#the-shared-root-folder-on-linux)), or when another user can replace a folder above it (see [the folders above the root folder](03-TemporaryDirectories.md#the-folders-above-the-root-folder)).
 
 ## Choose the file name
 
@@ -56,6 +56,24 @@ Assert.False(Directory.Exists(filePath.Parent));
 <!-- endref -->
 
 [TemporaryFile](cref:Meziantou.Framework.TemporaryFile) converts implicitly to `string`, to [FullPath](cref:Meziantou.Framework.FullPath) and to `FileInfo`, so the instance itself can be passed to `File.WriteAllText` or to any API that takes a path.
+
+### Relative paths stay inside the folder
+
+A relative path that leaves the unique folder with `..` segments, or that is the folder itself, throws an `ArgumentException`, and nothing is created. A name that comes from data, such as an uploaded file or an entry of an archive, cannot leave the folder this way:
+
+<!-- ref:../../tests/Meziantou.Framework.TemporaryDirectory.Tests/TemporaryDirectoryTests.cs;region=TemporaryFile_StayInside;format=md-fenced-code-block;dedent=true -->
+```csharp
+// A path that resolves outside the unique folder is rejected
+Assert.Throws<ArgumentException>(() => TemporaryFile.Create("../report.csv"));
+Assert.Throws<ArgumentException>(() => TemporaryFile.Create("data/../../report.csv"));
+
+// ".." segments that stay inside the folder are allowed
+using var file = TemporaryFile.Create("data/../report.csv");
+Assert.Equal("report.csv", file.FullPath.Name);
+```
+<!-- endref -->
+
+A rooted path is not relative: the file is created at this path. Check the names that you do not control with `Path.IsPathRooted`, or create the files in a [temporary directory](03-TemporaryDirectories.md#paths-stay-inside-the-folder), which rejects the rooted paths too.
 
 ## Create the file at a given path
 

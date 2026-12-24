@@ -46,7 +46,7 @@ internal sealed partial class RenderCache
     }
 
     /// <summary>Gets an image that only one drawing uses, an inline image: it is disposed of with the lease.</summary>
-    public Lease<DecodedImage> RentInlineImage(Func<DecodedImage?> decode) => new(this, CreateItem(decode, static image => image.Image));
+    public Lease<DecodedImage> RentInlineImage(Func<DecodedImage?> decode) => new(CreateItem(decode, static image => image.Image));
 
     /// <summary>Gets the image of the cell of a tiling pattern, rendering it when the cache does not have it. The cells are kept for the page being rendered.</summary>
     public Lease<Image<Rgba32>> RentTile(TileKey key, Func<Image<Rgba32>> render)
@@ -126,7 +126,7 @@ internal sealed partial class RenderCache
         item.Remove = remove;
         item.Node = _items.AddLast(item);
         CachedBytes += item.Bytes;
-        var lease = new Lease<T>(this, item);
+        var lease = new Lease<T>(item);
         for (var node = _items.First; node is not null && CachedBytes > maxCachedBytes;)
         {
             var next = node.Next;
@@ -145,7 +145,7 @@ internal sealed partial class RenderCache
         where T : class
     {
         Touch(item);
-        return new Lease<T>(this, item);
+        return new Lease<T>(item);
     }
 
     /// <summary>Makes an item the last one used.</summary>
@@ -171,7 +171,7 @@ internal sealed partial class RenderCache
         DisposeAll(item.Disposables);
     }
 
-    private void Return(Item item)
+    private static void Return(Item item)
     {
         item.Uses--;
         if (item.Uses == 0 && item.Node is null)
@@ -203,12 +203,10 @@ internal sealed partial class RenderCache
     internal sealed class Lease<T> : IDisposable
         where T : class
     {
-        private readonly RenderCache _cache;
         private Item? _item;
 
-        public Lease(RenderCache cache, Item item)
+        public Lease(Item item)
         {
-            _cache = cache;
             _item = item;
             item.Uses++;
         }
@@ -221,7 +219,7 @@ internal sealed partial class RenderCache
             if (_item is { } item)
             {
                 _item = null;
-                _cache.Return(item);
+                Return(item);
             }
         }
     }

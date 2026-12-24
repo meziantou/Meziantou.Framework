@@ -147,7 +147,7 @@ public static class PdfSignatureVerifier
             else if (pending.Exists(info => info.RevisionLength < timestamp.RevisionLength) && context.GetRevision(timestamp.RevisionLength) is { } revision && ReadStoreData(revision) is { } storeData)
             {
                 using var collector = CreateCollector(storeData);
-                pending.RemoveAll(info => collector.HasValidationData(info.Contents!) && SetArchived(info));
+                pending.RemoveAll(info => collector.HasValidationData(info.Contents) && SetArchived(info));
             }
 
             bool SetArchived(PdfSignatureInfo info)

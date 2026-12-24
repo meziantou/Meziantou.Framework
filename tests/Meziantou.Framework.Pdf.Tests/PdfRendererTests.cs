@@ -1449,8 +1449,6 @@ public sealed class PdfRendererTests
     public void AShadingWithAnArrayOfFunctionsIsTheOneOfTheFunctionOfTheirOutputs(string shading, string domain, int inputs)
     {
         // The colors are x/10, 1 - x/10 and the last input: one function of three outputs, then three functions of one
-        var last = inputs == 1 ? "dup" : "exch";
-        var pop = inputs == 1 ? "" : " exch pop";
         using var expected = RenderShading("7 0 R");
         using var actual = RenderShading("[8 0 R 9 0 R 10 0 R]");
 
@@ -1659,6 +1657,7 @@ public sealed class PdfRendererTests
     }
 
     [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
     public void TheCacheOfTheIccColorsGivesTheColorsOfTheTransform()
     {
         // More colors than the cache has places, twice: colors that are found, and colors that were replaced
@@ -2242,7 +2241,8 @@ public sealed class PdfRendererTests
             using var path = RenderPlate("20 20 60 60 re f", plate);
             using var glyph = RenderPlate("BT /T3 60 Tf 20 20 Td (A) Tj ET", plate);
             AssertSamePixels(path, glyph);
-            AssertColor(Pixel(glyph, 50, 50), plate == "Cyan" && overprint == "" ? 255 : 0, plate == "Cyan" && overprint == "" ? 255 : 0, plate == "Cyan" && overprint == "" ? 255 : 0);
+            var expected = plate == "Cyan" && overprint.Length == 0 ? 255 : 0;
+            AssertColor(Pixel(glyph, 50, 50), expected, expected, expected);
         }
     }
 

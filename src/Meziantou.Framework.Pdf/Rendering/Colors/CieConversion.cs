@@ -1,9 +1,11 @@
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Rendering.Functions;
 
 namespace Meziantou.Framework.Pdf.Rendering.Colors;
 
 /// <summary>The conversions of the CIE-based color spaces (ISO 32000-2, 8.6.5) to sRGB: XYZ adapted from the white point of the color space to D65 (Bradford), then the sRGB primaries and transfer function.</summary>
+[StructLayout(LayoutKind.Auto)]
 internal readonly struct CieConversion
 {
     // The Bradford chromatic adaptation from the white point of the color space to D65

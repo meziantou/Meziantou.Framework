@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Imaging;
 using Meziantou.Framework.Imaging.Drawing;
 using Meziantou.Framework.Pdf.Objects;
@@ -458,6 +459,7 @@ internal sealed partial class ContentRenderer
     /// <param name="Size">The size of the image, in pixels; 0 when the device shows no copy of the cell.</param>
     /// <param name="Step">The step of the pattern, which is positive: a negative step gives the same copies.</param>
     /// <param name="WrapMode">Whether the image is repeated.</param>
+    [StructLayout(LayoutKind.Auto)]
     private readonly record struct TileAxis(double Origin, double Length, double Scale, int Size, double Step, ImageWrapMode WrapMode);
 
     /// <summary>Gets the part of a pattern its image has: one step, or what the device shows on an axis whose step is larger than <see cref="MaxTileSide"/>.</summary>

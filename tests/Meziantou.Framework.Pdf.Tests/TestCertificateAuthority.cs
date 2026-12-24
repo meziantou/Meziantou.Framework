@@ -106,7 +106,7 @@ internal sealed class TestCertificateAuthority : HttpMessageHandler
         request.CertificateExtensions.Add(X509AuthorityKeyIdentifierExtension.CreateFromCertificate(Intermediate, includeKeyIdentifier: true, includeIssuerAndSerial: false));
         request.CertificateExtensions.Add(new X509AuthorityInformationAccessExtension(ocspAddresses, [IntermediateUri.AbsoluteUri]));
         request.CertificateExtensions.Add(CertificateRevocationListBuilder.BuildCrlDistributionPointExtension(crlAddresses));
-        using var certificate = request.Create(_intermediateWithKey, Intermediate.NotBefore, Intermediate.NotAfter, [serialNumber]);
+        using var certificate = request.Create(_intermediateWithKey, new DateTimeOffset(Intermediate.NotBefore), new DateTimeOffset(Intermediate.NotAfter), [serialNumber]);
         return certificate.CopyWithPrivateKey(key);
     }
 

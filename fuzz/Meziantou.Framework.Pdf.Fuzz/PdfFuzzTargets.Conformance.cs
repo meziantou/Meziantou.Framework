@@ -39,7 +39,7 @@ public static partial class PdfFuzzTargets
         var expected = XmpPacketWriter.Parse(packet) is { } parsed ? XmpInformation.Read(parsed) : new XmpInformation();
 
         var read = PdfDocument.Open(document.ToByteArray());
-        var first = read.GetXmpMetadata()!;
+        var first = read.GetXmpMetadata();
         var saved = XmpPacketWriter.Parse(first);
         FuzzAssert.True(saved is not null, "The packet written is not well-formed");
         var actual = XmpInformation.Read(saved);

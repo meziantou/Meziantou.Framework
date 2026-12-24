@@ -533,7 +533,7 @@ public sealed class PdfFormScriptSessionTests
 
         var result = scripts.SetValues([new("Price", "10"), new("Notes", "a")]);
 
-        Assert.Equal(2, exceptions.Count);
+        Assert.HasCount(2, exceptions);
         Assert.True(result.IsAccepted);
         Assert.Equal(["Price", "Notes", "Total", "Tax"], result.Changes.Select(change => change.Field.FullName));
         Assert.Equal(["Saved"], result.Diagnostics.Select(diagnostic => diagnostic.Message));

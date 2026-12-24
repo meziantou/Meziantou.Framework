@@ -6276,7 +6276,7 @@ public sealed class PdfDocumentTests
         Assert.Equal(!isFlat, read.Catalog.ContainsKey(PdfName.Create("OCProperties")));
 
         // The page has content that the layers do not hide, and content that they do
-        Assert.True(expected.Distinct().Count() > 1);
+        Assert.HasCountGreaterThan(1, expected.Distinct());
 
         static byte[] Render(PdfDocument document)
         {

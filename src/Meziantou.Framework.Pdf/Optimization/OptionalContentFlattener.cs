@@ -12,7 +12,9 @@ namespace Meziantou.Framework.Pdf.Optimization;
 /// without its group. The marked-content sequences of a visible group become <c>/OC BMC</c>, so that the nesting of the
 /// sequences does not change.
 /// </summary>
+#pragma warning disable CA1001 // The cache only counts the work of the evaluation of the groups: it holds nothing to dispose
 internal sealed class OptionalContentFlattener
+#pragma warning restore CA1001
 {
     private static readonly PdfName OCPropertiesName = PdfName.Create("OCProperties");
     private static readonly PdfName OCName = PdfName.Create("OC");
@@ -25,7 +27,7 @@ internal sealed class OptionalContentFlattener
     // The states of the groups, as the pages are displayed: what is flattened is what they show
     private readonly OptionalContent _optionalContent;
 
-    // The work of the evaluation of the groups, limited for each page. Nothing is cached: there is nothing to dispose
+    // The work of the evaluation of the groups, limited for each page
     private readonly RenderCache _cache = new(PdfRenderOptions.Default);
     private readonly HashSet<PdfObject> _processed = new(ReferenceEqualityComparer.Instance);
     private readonly Stack<(PdfStream Stream, PdfDictionary? ParentResources)> _pending = new();

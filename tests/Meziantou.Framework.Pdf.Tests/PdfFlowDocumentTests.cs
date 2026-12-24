@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Meziantou.Framework.Imaging;
 using Meziantou.Framework.Pdf.Layout;
@@ -447,7 +448,7 @@ public sealed class PdfFlowDocumentTests
             Assert.Equal(string.Join('|', expected), string.Join('|', lines.Select(GetVisualText)));
             for (var i = 0; i < lines.Count; i++)
             {
-                var isLast = i == lines.Count - 1 || text.Contains('\n');
+                var isLast = i == lines.Count - 1 || text.Contains('\n', StringComparison.Ordinal);
                 var isLeft = alignment == PdfTextAlignment.Left || (alignment == PdfTextAlignment.Justify && (!isLast || !rightToLeft));
                 var isRight = alignment == PdfTextAlignment.Right || (alignment == PdfTextAlignment.Justify && (!isLast || rightToLeft));
                 Assert.Equal(isLeft, lines[i].Bounds.Left < 21.5);
@@ -718,6 +719,7 @@ public sealed class PdfFlowDocumentTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
     public void TheLinesAreShapedOnce(bool tableOfContents)
     {
         var font = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-sans" / "NotoSans-Regular.subset.ttf");
@@ -1074,6 +1076,7 @@ public sealed class PdfFlowDocumentTests
     }
 
     [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
     public void AParagraphOfManyRunsHasTheLinesOfItsText()
     {
         // The runs of a source listing with colors: words, empty runs, and a line break after some of them

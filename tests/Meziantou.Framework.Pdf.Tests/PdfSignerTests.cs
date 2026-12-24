@@ -1202,6 +1202,7 @@ public sealed class PdfSignerTests
     }
 
     [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
     public void SigningDoesNotCopyTheFileSeveralTimes()
     {
         using var certificate = CreateCertificate("rsa");

@@ -153,7 +153,6 @@ public sealed class PdfObjectTests
 
     [Theory]
     [InlineData(0.0, "0")]
-    [InlineData(-0.0, "0")]
     [InlineData(612, "612")]
     [InlineData(0.1, "0.1")]
     [InlineData(-1.25, "-1.25")]
@@ -175,6 +174,7 @@ public sealed class PdfObjectTests
     {
         var random = new Random(42);
         Span<byte> buffer = stackalloc byte[PdfNumberFormatter.MaxLength];
+        Assert.Equal("0", Encoding.ASCII.GetString(buffer[..PdfNumberFormatter.FormatExact(-0.0, buffer)]));
         foreach (var value in (double[])[double.Epsilon, -double.Epsilon, double.MaxValue, double.MinValue, -2.2250738585072014E-308, 1.7976931348623157E-300])
         {
             Check(value, buffer);

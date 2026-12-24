@@ -117,6 +117,7 @@ public sealed class PdfFilterTests
     [InlineData(500_000, false)]
     [InlineData(5_000, true)]
     [InlineData(500_000, true)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
     public void FlateKeepsAllTheDataBeforeAnInvalidBlock(int length, bool isRepeated)
     {
         // The data, then a block of the type 3, which does not exist; the last bytes are 0 and 1, the values the decoder
@@ -1453,15 +1454,15 @@ public sealed class PdfFilterTests
 
             // The out-of-band value is -0
             Write(value is null or < 0 ? 1u : 0, 1);
-            (uint Prefix, int PrefixLength, uint Low, int Length) = magnitude switch
+            (uint prefix, int prefixLength, uint low, int extraLength) = magnitude switch
             {
                 < 4 => (0b0u, 1, 0u, 2),
                 < 20 => (0b10u, 2, 4u, 4),
                 < 84 => (0b110u, 3, 20u, 6),
                 _ => throw new ArgumentOutOfRangeException(nameof(value)),
             };
-            Write(Prefix, PrefixLength);
-            Write(magnitude - Low, Length);
+            Write(prefix, prefixLength);
+            Write(magnitude - low, extraLength);
 
             void Write(uint bits, int length)
             {

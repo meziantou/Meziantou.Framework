@@ -586,7 +586,7 @@ public sealed class PdfInteractiveFormTests
         var second = Save();
         AssertDoesNotHold(second, "SECRET");
         Assert.Contains("(after!) Tj", GetAppearance(PdfDocument.Open(second).Form.FindField("name")!), StringComparison.Ordinal);
-        Assert.True(second.Length < length + 100, "The appearances replaced are not written");
+        Assert.HasCountLessThan(length + 100, second, "The appearances replaced are not written");
 
         // The files, the annotations and the appearances added then removed are not written either
         var file = document.EmbeddedFiles.Add("SECRET.txt", "SECRET"u8);

@@ -568,11 +568,11 @@ public sealed class PdfWriterTests
         // the bytes before it are removed
         var text = Encoding.Latin1.GetString(saved);
         var origin = countsFromHeader ? Prefix.Length : 0;
-        var startXrefs = System.Text.RegularExpressions.Regex.Matches(text, @"startxref\n(\d+)\n", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(10));
+        var startXrefs = System.Text.RegularExpressions.Regex.Matches(text, @"startxref\n(?<offset>\d+)\n", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(10));
         Assert.HasCount(2, startXrefs);
         foreach (System.Text.RegularExpressions.Match match in startXrefs)
         {
-            var offset = int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) + origin;
+            var offset = int.Parse(match.Groups["offset"].Value, System.Globalization.CultureInfo.InvariantCulture) + origin;
             Assert.StartsWith(useXrefStream ? "<<" : "xref\n", useXrefStream ? text[(text.IndexOf("obj\n", offset, StringComparison.Ordinal) + 4)..] : text[offset..], StringComparison.Ordinal);
         }
 

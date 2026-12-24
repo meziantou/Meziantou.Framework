@@ -688,8 +688,8 @@ internal static class PdfTextWrapper
 
         private double GetClustersWidth(int start, int trimmedStart, int trimmedEnd, int end)
         {
-            var textStart = Math.Min(trimmedStart, end);
-            return _characterWidths?.GetWidth(textStart, Math.Max(textStart, trimmedEnd), hyphenAtSoftHyphen: false, out _) is { } glyphUnits
+            var lineStart = Math.Min(trimmedStart, end);
+            return _characterWidths?.GetWidth(lineStart, Math.Max(lineStart, trimmedEnd), hyphenAtSoftHyphen: false, out _) is { } glyphUnits
                 ? PdfFont.ScaleWidth(glyphUnits, fontSize)
                 : font.GetTextWidth(GetLineText(text, start, end, hyphenAtSoftHyphen: false, _hasZeroWidthSpace), fontSize);
         }

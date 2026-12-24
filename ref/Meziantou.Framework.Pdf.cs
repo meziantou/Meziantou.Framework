@@ -1620,6 +1620,7 @@ namespace Meziantou.Framework.Pdf
         public bool CompressStreams { get => throw null; init { } }
         public bool FlattenOptionalContent { get => throw null; init { } }
         public double? MaxImageResolution { get => throw null; init { } }
+        public double? MaxMaskResolution { get => throw null; init { } }
         public bool PruneUnreachableObjects { get => throw null; init { } }
         public bool PruneUnusedResources { get => throw null; init { } }
         public bool RemoveAttachments { get => throw null; init { } }
@@ -1806,6 +1807,7 @@ namespace Meziantou.Framework.Pdf
         Paths = 256,
         Shadings = 512,
         VisibleBox = 1024,
+        Truncated = 2048,
     }
 
     public sealed class PdfPageCollection : System.Collections.Generic.IEnumerable<Meziantou.Framework.Pdf.PdfPage>, System.Collections.Generic.IReadOnlyCollection<Meziantou.Framework.Pdf.PdfPage>, System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfPage>, System.Collections.IEnumerable
@@ -1822,7 +1824,9 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfPage Insert(int index, Meziantou.Framework.Pdf.PdfPage page) => throw null;
         public Meziantou.Framework.Pdf.PdfPage Insert(int index, Meziantou.Framework.Pdf.PdfSize size) => throw null;
         public void Move(int fromIndex, int toIndex) { }
+        public int RemoveAll(System.Predicate<Meziantou.Framework.Pdf.PdfPage> match) => throw null;
         public void RemoveAt(int index) { }
+        public void RemoveRange(int index, int count) { }
     }
 
     public sealed class PdfPageComparison
@@ -1839,6 +1843,7 @@ namespace Meziantou.Framework.Pdf
     {
         public double Height { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfImageElement> Images { get => throw null; }
+        public bool IsTruncated { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfPathElement> Paths { get => throw null; }
         public int Rotation { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfShadingElement> Shadings { get => throw null; }
@@ -1971,8 +1976,10 @@ namespace Meziantou.Framework.Pdf
     {
         public Meziantou.Framework.Pdf.PdfRectangle Bounds { get => throw null; init { } }
         public string? FillColor { get => throw null; init { } }
+        public string? FillDigest { get => throw null; }
         public Meziantou.Framework.Pdf.PdfPathPaint Paint { get => throw null; init { } }
         public string? StrokeColor { get => throw null; init { } }
+        public string? StrokeDigest { get => throw null; }
         public PdfPathElement(Meziantou.Framework.Pdf.PdfRectangle Bounds, Meziantou.Framework.Pdf.PdfPathPaint Paint, string? FillColor, string? StrokeColor) { }
         public void Deconstruct(out Meziantou.Framework.Pdf.PdfRectangle Bounds, out Meziantou.Framework.Pdf.PdfPathPaint Paint, out string? FillColor, out string? StrokeColor) => throw null;
         public bool Equals(Meziantou.Framework.Pdf.PdfPathElement? other) => throw null;
@@ -3697,6 +3704,7 @@ namespace Meziantou.Framework.Pdf.Signing
         public bool DownloadMissingData { get => throw null; init { } }
         public System.Net.Http.HttpClient? HttpClient { get => throw null; init { } }
         public bool IncludeVri { get => throw null; init { } }
+        public int MaxCertificateRevocationListSize { get => throw null; init { } }
         public System.Collections.Generic.IList<byte[]> OcspResponses { get => throw null; }
     }
 }

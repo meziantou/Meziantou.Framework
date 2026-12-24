@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using Meziantou.Framework.Fonts;
@@ -478,6 +479,7 @@ public sealed class PdfContentBuilderTests
     }
 
     [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
     public void ALongTextContinuesInOtherTextBoxesAndCells()
     {
         var random = new Random(42);
@@ -973,6 +975,7 @@ public sealed class PdfContentBuilderTests
     }
 
     [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
     public void TheTextOfAutomaticColumnsIsNotWrapped()
     {
         PdfFont[] fonts = [PdfFont.GetStandardFont(PdfStandardFont.Helvetica), PdfFont.FromFace(LoadNotoSans())];

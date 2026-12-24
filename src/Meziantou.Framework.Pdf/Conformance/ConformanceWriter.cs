@@ -834,7 +834,7 @@ internal static partial class ConformanceWriter
     private static bool IsHidden(PdfDictionary annotation)
     {
         var flags = (PdfAnnotationFlags)(int)annotation.GetInteger(PdfNames.F, 0);
-        return (flags & (PdfAnnotationFlags.Hidden | PdfAnnotationFlags.NoView)) != 0
+        return (flags & (PdfAnnotationFlags.Hidden | PdfAnnotationFlags.NoView)) != PdfAnnotationFlags.None
             && (annotation.GetName(PdfNames.Subtype)?.Value != "Popup" || annotation.ContainsKey(AppearanceName));
     }
 

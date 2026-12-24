@@ -23,12 +23,14 @@ internal sealed class FlowLayout
 
     private readonly PdfFlowOptions _options;
     private readonly IReadOnlyList<PlacedHeading> _previousHeadings;
+    private readonly ParagraphLines _paragraphLines;
     private IPdfHyphenator? _defaultHyphenator;
 
-    private FlowLayout(PdfFlowOptions options, IReadOnlyList<PlacedHeading> previousHeadings)
+    private FlowLayout(PdfFlowOptions options, IReadOnlyList<PlacedHeading> previousHeadings, ParagraphLines paragraphLines)
     {
         _options = options;
         _previousHeadings = previousHeadings;
+        _paragraphLines = paragraphLines;
         Root = new StructNode("Document", parent: null);
         Pages = new PageArea(options);
     }
@@ -44,11 +46,12 @@ internal sealed class FlowLayout
         var options = flow.Options;
         var hasTableOfContents = flow.Blocks.Any(block => block is TableOfContentsBlock);
         IReadOnlyList<PlacedHeading> headings = [];
+        var paragraphLines = new ParagraphLines();
         FlowLayout layout;
         var pass = 0;
         while (true)
         {
-            layout = new FlowLayout(options, headings);
+            layout = new FlowLayout(options, headings, paragraphLines);
             layout.LayoutBlocks(layout.Pages, flow.Blocks, layout.Root, depth: 0);
             pass++;
             if (!hasTableOfContents || pass >= MaxPasses || layout.Headings.SequenceEqual(headings))
@@ -182,8 +185,7 @@ internal sealed class FlowLayout
         var spaceBefore = style?.SpaceBefore ?? (level > 0 ? size * 0.6 : 0);
         var spaceAfter = style?.SpaceAfter ?? (level > 0 ? size * 0.3 : _options.ParagraphSpacing);
         var indent = Math.Clamp(style?.Indent ?? 0, 0, area.Width * 0.9);
-        var hyphenator = level == 0 && (style?.Hyphenate ?? _options.Hyphenate) ? style?.Hyphenator ?? DefaultHyphenator : null;
-        var lines = FlowText.Break(ApplyFallbackFonts(paragraph.Runs, style, level), run => Resolve(run, style, level), area.Width - indent, _options.LineHeight, hyphenator);
+        var lines = GetLines(paragraph, area.Width - indent);
         if (!area.AtTop)
         {
             area.Y -= spaceBefore;
@@ -196,7 +198,7 @@ internal sealed class FlowLayout
         }
 
         var text = string.Concat(paragraph.Runs.Select(run => run.Text));
-        var rightToLeft = UnicodeBidi.MayRequireBidi(text) && UnicodeBidi.GetParagraphLevel(text) % 2 == 1;
+        var rightToLeft = FlowText.IsRightToLeft(text);
         var alignment = style?.Alignment ?? (rightToLeft ? PdfTextAlignment.Right : PdfTextAlignment.Left);
         var links = new Dictionary<int, StructNode>();
         var first = true;
@@ -210,33 +212,54 @@ internal sealed class FlowLayout
 
             first = false;
             var baseline = area.Y - line.Ascent;
-            PlaceLine(area, line, node, links, baseline, area.Left + (rightToLeft ? 0 : indent), area.Width - indent, alignment, rightToLeft);
+            PlaceLine(area, line, node, links, baseline, area.Left + (rightToLeft ? 0 : indent), area.Width - indent, alignment);
             area.Advance(line.Height);
         }
 
         area.Y -= Math.Min(spaceAfter, Math.Max(0, area.Available));
     }
 
-    /// <summary>Places the fragments of a line: aligned, in visual order (the runs of a right-to-left paragraph from the right), the words of a justified line spread.</summary>
-    private static void PlaceLine(FlowArea area, FlowLine line, StructNode node, Dictionary<int, StructNode> links, double baseline, double left, double width, PdfTextAlignment alignment, bool rightToLeft)
+    private List<FlowLine> GetLines(ParagraphBlock paragraph, double width)
     {
-        var fragments = line.Fragments;
-        if (alignment == PdfTextAlignment.Justify && !line.EndsParagraph)
+        return _paragraphLines.GetLines(paragraph, width, () =>
         {
-            fragments = [.. fragments.SelectMany(SplitWords)];
-        }
+            var level = paragraph.HeadingLevel;
+            var style = paragraph.Style;
+            var hyphenator = level == 0 && (style?.Hyphenate ?? _options.Hyphenate) ? style?.Hyphenator ?? DefaultHyphenator : null;
+            return FlowText.Break(ApplyFallbackFonts(paragraph.Runs, style, level), run => Resolve(run, style, level), width, _options.LineHeight, hyphenator);
+        });
+    }
 
-        var gaps = alignment == PdfTextAlignment.Justify && !line.EndsParagraph ? fragments.Count(fragment => fragment.Text == " ") : 0;
+    /// <summary>Lays out a text of the document that is not a paragraph (the label of a list item, a page number, the header or the footer) on one line, in the fonts of the options.</summary>
+    private FlowLine CreateLine(string text, double size)
+    {
+        return FlowText.CreateLine(ApplyFallbackFonts([new FlowRun(text, null, null)], null, 0), run => Resolve(run, null, 0) with { Size = size }, _options.LineHeight);
+    }
+
+    /// <summary>
+    /// Places the fragments of a line: aligned, each one where the order of the directions of the text puts it (UAX #9),
+    /// the words of a justified line spread. The commands are in the reading order.
+    /// </summary>
+    private static void PlaceLine(FlowArea area, FlowLine line, StructNode node, Dictionary<int, StructNode> links, double baseline, double left, double width, PdfTextAlignment alignment)
+    {
+        var isJustified = alignment == PdfTextAlignment.Justify && !line.EndsParagraph;
+        var fragments = isJustified ? line.GetWords() : line.Fragments;
+        var gaps = isJustified ? fragments.Count(fragment => fragment.Text == " ") : 0;
         var extra = gaps > 0 ? Math.Max(0, width - line.Width) / gaps : 0;
         var x = alignment switch
         {
             PdfTextAlignment.Center => left + ((width - line.Width) / 2),
             PdfTextAlignment.Right => left + width - line.Width,
+
+            // A line that is not spread starts at the start of a right-to-left paragraph: its right
+            PdfTextAlignment.Justify when line.RightToLeft => left + width - fragments.Sum(fragment => FlowLine.GetPlacedWidth(fragment, extra)),
             _ => left,
         };
-        var ordered = rightToLeft ? Enumerable.Reverse(fragments) : fragments;
-        foreach (var fragment in ordered)
+
+        var positions = FlowLine.GetPositions(fragments, x, extra);
+        for (var i = 0; i < fragments.Count; i++)
         {
+            var fragment = fragments[i];
             if (fragment.Text != " " || extra == 0)
             {
                 var target = node;
@@ -250,29 +273,10 @@ internal sealed class FlowLayout
 
                     target = link;
                     var descent = fragment.Size * 0.25;
-                    area.Add(new LinkCommand(link, new PdfRectangle(x, baseline - descent, x + fragment.Width, baseline + fragment.Size), uri, -1, fragment.Text));
+                    area.Add(new LinkCommand(link, new PdfRectangle(positions[i], baseline - descent, positions[i] + fragment.Width, baseline + fragment.Size), uri, -1, fragment.Text));
                 }
 
-                area.Add(new TextCommand(target, fragment.Text, fragment.Font, fragment.Size, fragment.Color, x, baseline));
-            }
-
-            x += fragment.Width + (fragment.Text == " " ? extra : 0);
-        }
-    }
-
-    private static IEnumerable<FlowFragment> SplitWords(FlowFragment fragment)
-    {
-        var parts = fragment.Text.Split(' ');
-        for (var i = 0; i < parts.Length; i++)
-        {
-            if (parts[i].Length > 0)
-            {
-                yield return fragment with { Text = parts[i], Width = fragment.Font.GetTextWidth(parts[i], fragment.Size) };
-            }
-
-            if (i + 1 < parts.Length)
-            {
-                yield return fragment with { Text = " ", Width = fragment.Font.GetTextWidth(" ", fragment.Size) };
+                area.Add(new TextCommand(target, fragment.ShownText, fragment.Font, fragment.Size, fragment.Color, positions[i], baseline, fragment.Shaped));
             }
         }
     }
@@ -289,8 +293,7 @@ internal sealed class FlowLayout
             node.Attributes.Add(("List", "ListNumbering", PdfName.Create("Disc")));
         }
 
-        var font = _options.Font;
-        var labelWidth = font.GetTextWidth(list.Ordered ? list.Items.Count.ToString(CultureInfo.InvariantCulture) + ". " : "•  ", _options.FontSize) + 4;
+        var labelWidth = CreateLine(list.Ordered ? list.Items.Count.ToString(CultureInfo.InvariantCulture) + ". " : "•  ", _options.FontSize).Width + 4;
         for (var i = 0; i < list.Items.Count; i++)
         {
             var item = node.Add("LI");
@@ -299,7 +302,7 @@ internal sealed class FlowLayout
             var top = area.Y;
             var labelNode = item.Add("Lbl");
             var body = item.Add("LBody");
-            var line = FlowText.Break(ApplyFallbackFonts([new FlowRun(label, null, null)], null, 0), run => Resolve(run, null, 0), labelWidth, _options.LineHeight)[0];
+            var line = CreateLine(label, _options.FontSize);
 
             // The body is laid out in the space after the label, also in the columns it continues in
             var labelLeft = area.Left;
@@ -312,7 +315,12 @@ internal sealed class FlowLayout
 
             // The label is on the first line of the body, which can be in the next column, before it in reading order
             var (bodyPage, bodyIndex, bodyTop, bodyLeft) = FindFirstText(area, body, labelPage, commandsBefore) ?? (labelPage, commandsBefore, top, labelLeft + labelWidth);
-            Insert(area, new TextCommand(labelNode, label, line.Fragments[0].Font, line.Fragments[0].Size, _options.TextColor, bodyLeft - labelWidth, bodyTop - line.Ascent), bodyPage, bodyIndex);
+            var positions = FlowLine.GetPositions(line.Fragments, bodyLeft - labelWidth, spaceExtra: 0);
+            for (var j = 0; j < positions.Length; j++)
+            {
+                var fragment = line.Fragments[j];
+                Insert(area, new TextCommand(labelNode, fragment.ShownText, fragment.Font, fragment.Size, fragment.Color, positions[j], bodyTop - line.Ascent, fragment.Shaped), bodyPage, bodyIndex + j);
+            }
         }
 
         area.Y -= Math.Min(_options.ParagraphSpacing, Math.Max(0, area.Available));
@@ -340,10 +348,28 @@ internal sealed class FlowLayout
             for (var i = from; i < commands.Count; i++)
             {
                 if (commands[i] is TextCommand text && text.Node is { } node && IsDescendant(node, body))
-                    return (pageIndex, i, text.Y + (text.Font.Ascent * text.Size / 1000), text.X);
+                    return (pageIndex, i, text.Y + (text.Font.Ascent * text.Size / 1000), GetLineLeft(commands, i, text));
             }
 
             return null;
+        }
+
+        // The first text in reading order is not the leftmost one of a line with right-to-left text
+        static double GetLineLeft(List<DrawCommand> commands, int index, TextCommand first)
+        {
+            var left = first.X;
+            for (var i = index + 1; i < commands.Count; i++)
+            {
+                if (commands[i] is LinkCommand)
+                    continue;
+
+                if (commands[i] is not TextCommand text || text.Y != first.Y)
+                    break;
+
+                left = Math.Min(left, text.X);
+            }
+
+            return left;
         }
     }
 
@@ -453,17 +479,10 @@ internal sealed class FlowLayout
                 var line = lines[j];
                 area.EnsureSpace(line.Height);
                 var baseline = area.Y - line.Ascent;
-                var x = area.Left + indent;
-                foreach (var fragment in line.Fragments)
-                {
-                    area.Add(new TextCommand(link, fragment.Text, fragment.Font, fragment.Size, fragment.Color, x, baseline));
-                    x += fragment.Width;
-                }
-
+                PlaceLine(area, line, link, [], baseline, area.Left + indent, area.Width - indent, PdfTextAlignment.Left);
                 if (j == lines.Count - 1)
                 {
-                    var numberWidth = _options.Font.GetTextWidth(number, _options.FontSize);
-                    area.Add(new TextCommand(link, number, _options.Font, _options.FontSize, _options.TextColor, area.Left + area.Width - numberWidth, baseline));
+                    PlaceLine(area, CreateLine(number, _options.FontSize), link, [], baseline, area.Left, area.Width, PdfTextAlignment.Right);
                 }
 
                 area.Add(new LinkCommand(link, new PdfRectangle(area.Left + indent, area.Y - line.Height, area.Left + area.Width, area.Y), null, i, heading.Text));
@@ -956,7 +975,8 @@ internal sealed class FlowLayout
             switch (command)
             {
                 case TextCommand text:
-                    builder.SetFillColor(text.Color).DrawText(text.Text, text.Font, text.Size, text.X, text.Y);
+                    builder.SetFillColor(text.Color);
+                    TextCommand.Draw(builder, text.Text, text.Font, text.Size, text.X, text.Y, text.Shaped);
                     break;
                 case LineCommand line:
                     builder.SetStrokeColor(line.Color).SetLineWidth(line.Width).MoveTo(line.X1, line.Y1).LineTo(line.X2, line.Y2).Stroke();
@@ -999,15 +1019,23 @@ internal sealed class FlowLayout
             if (format?.Invoke(index + 1, count) is not { Length: > 0 } text)
                 continue;
 
-            var width = _options.Font.GetTextWidth(text, _options.FontSize * 0.9);
-            var x = (_options.PageSize.Width - width) / 2;
+            var line = CreateLine(text, _options.FontSize * 0.9);
+            if (line.Fragments.Count == 0)
+                continue;
+
+            var positions = FlowLine.GetPositions(line.Fragments, (_options.PageSize.Width - line.Width) / 2, spaceExtra: 0);
             var y = isHeader ? _options.PageSize.Height - (_options.MarginTop / 2) : _options.MarginBottom / 2;
             if (tagged)
             {
                 builder.BeginArtifact(PdfArtifactType.Pagination);
             }
 
-            builder.SetFillColor(_options.TextColor).DrawText(text, _options.Font, _options.FontSize * 0.9, x, y);
+            builder.SetFillColor(_options.TextColor);
+            for (var i = 0; i < positions.Length; i++)
+            {
+                var fragment = line.Fragments[i];
+                TextCommand.Draw(builder, fragment.ShownText, fragment.Font, fragment.Size, positions[i], y, fragment.Shaped);
+            }
             if (tagged)
             {
                 builder.EndMarkedContent();

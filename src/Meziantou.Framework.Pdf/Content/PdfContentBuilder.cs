@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Pdf.Fonts;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Writing;
@@ -737,7 +738,7 @@ public sealed class PdfContentBuilder
 
         var consistent = RecordGlyphs(font, new ShapedText([.. shaped], 0, mappings, needsActualText));
         needsActualText |= text is not null && !consistent;
-        return WriteGlyphs(shaped, 0, needsActualText ? text : null, nextLine: false);
+        return WriteGlyphs(CollectionsMarshal.AsSpan(shaped), 0, needsActualText ? text : null, nextLine: false);
     }
 
     /// <summary>
@@ -1325,6 +1326,9 @@ public sealed class PdfContentBuilder
         var font = (EmbeddedPdfFont)_font!;
 
         // Shape first: a character the font does not have leaves the content unchanged
+        if (segments is [{ Text: { } singleText }])
+            return ShowShapedText(singleText, font.Shape(singleText), font, nextLine);
+
         var glyphs = new List<ShapedGlyph>();
         var pendingAdjustment = 0d;
         var needsActualText = false;
@@ -1368,7 +1372,20 @@ public sealed class PdfContentBuilder
             actualText = text.ToString();
         }
 
-        return WriteGlyphs(glyphs, pendingAdjustment, actualText, nextLine);
+        return WriteGlyphs(CollectionsMarshal.AsSpan(glyphs), pendingAdjustment, actualText, nextLine);
+    }
+
+    private PdfContentBuilder ShowShapedText(string text, ShapedText shaped, EmbeddedPdfFont font, bool nextLine)
+    {
+        var needsActualText = !RecordGlyphs(font, shaped) || shaped.NeedsActualText;
+        return WriteGlyphs(shaped.Glyphs, shaped.TrailingAdjustment, needsActualText ? text : null, nextLine);
+    }
+
+    /// <summary>Shows a line of text at a position as <see cref="DrawText"/> does, with the glyphs of the text when it was already shaped to measure it.</summary>
+    internal PdfContentBuilder DrawShapedText(string text, ShapedText shaped, EmbeddedPdfFont font, double fontSize, double x, double y)
+    {
+        font.ValidateText(text);
+        return BeginText().SetFont(font, fontSize).MoveTextPosition(x, y).ShowShapedText(text, shaped, font, nextLine: false).EndText();
     }
 
     /// <summary>
@@ -1423,7 +1440,7 @@ public sealed class PdfContentBuilder
     /// The glyphs a font draws with their colors are shown with its Type 3 fonts: the font changes (<c>Tf</c>) in the
     /// middle of the text, then the font of the outlines is set again.
     /// </summary>
-    private PdfContentBuilder WriteGlyphs(List<ShapedGlyph> glyphs, double pendingAdjustment, string? actualText, bool nextLine)
+    private PdfContentBuilder WriteGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, double pendingAdjustment, string? actualText, bool nextLine)
     {
         // The identifiers of the glyphs are formatted in place: a string for each glyph was most of what the text of a page allocated
         Span<char> hex = stackalloc char[8];
@@ -1450,7 +1467,7 @@ public sealed class PdfContentBuilder
         {
             // The glyphs at one height: one TJ array
             var end = start;
-            while (end < glyphs.Count && glyphs[end].Rise == glyphs[start].Rise)
+            while (end < glyphs.Length && glyphs[end].Rise == glyphs[start].Rise)
             {
                 end++;
             }
@@ -1514,7 +1531,7 @@ public sealed class PdfContentBuilder
                 isEmpty = false;
             }
 
-            if (end == glyphs.Count && pendingAdjustment != 0)
+            if (end == glyphs.Length && pendingAdjustment != 0)
             {
                 if (inString)
                 {
@@ -1529,7 +1546,7 @@ public sealed class PdfContentBuilder
             EndGlyphArray(ref inString, isEmpty: isEmpty && mixedFont is not null);
             start = end;
         }
-        while (start < glyphs.Count);
+        while (start < glyphs.Length);
 
         if (baseFont is not null && !baseFont.Equals(currentFont))
         {

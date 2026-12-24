@@ -1,0 +1,178 @@
+using System.Text;
+using Meziantou.Framework.Fuzzing;
+using Meziantou.Framework.Pdf.Layout;
+
+namespace Meziantou.Framework.Pdf.Fuzz;
+
+public static partial class PdfFuzzTargets
+{
+    // The characters of the texts of mixed directions: they have a width, so that the order of the text is the one of the
+    // positions. The Arabic letters have a glyph in the font of the text, the other characters in the fallback font.
+    private static readonly Lazy<string> DirectionCharacters = new(() =>
+    {
+        var arabic = LoadFont("NotoNaskhArabic-Regular.subset.ttf");
+        var letters = Enumerable.Range(0x0621, 0x2A).Select(c => (char)c).Where(c => char.IsLetter(c) && arabic.CanEncode(c.ToString())).Take(12);
+        return "abcde  \n12(),.[]-+%/<>" + string.Concat(letters);
+    });
+
+    private static readonly string[] AutomaticColumnTokens = ["|", "\n", "\u00AD", "\u200B", "\t", " ", "-", "\u00A0", "AV", "To", "i", "W"];
+
+    /// <summary>
+    /// The input is a width, the length of a run, an alignment, then the characters of a text of mixed directions. The
+    /// characters of each line are displayed in the order of the bidirectional algorithm (UAX #9), resolved in the whole
+    /// paragraph, whether the line is justified or not, and the document has its text inside the margins.
+    /// </summary>
+    [FuzzTarget("pdf-flow-directions", MaxLength = 512)]
+    [FuzzSeedSource(nameof(GetFlowDirectionSeeds))]
+    internal static void FlowDirections(byte widthByte, byte runLengthByte, byte alignmentByte, ReadOnlySpan<byte> data)
+    {
+        var characters = DirectionCharacters.Value;
+        var builder = new StringBuilder();
+        foreach (var value in data)
+        {
+            // One space between the words, and none around the line breaks: each character of a line has one place in the text
+            var c = characters[value % characters.Length];
+            if (c is ' ' or '\n' && (builder.Length == 0 || builder[^1] is ' ' or '\n'))
+                continue;
+
+            builder.Append(c);
+        }
+
+        var text = builder.ToString().TrimEnd(' ', '\n');
+        if (text.Length == 0)
+            return;
+
+        var runLength = 1 + (runLengthByte % 32);
+        var width = 30d + widthByte;
+        var arabic = FallbackFonts.Value[2];
+        var helvetica = FallbackFonts.Value[3];
+        var runs = new List<FlowRun>();
+        for (var start = 0; start < text.Length;)
+        {
+            // The runs of one font, as the fallback fonts give them
+            var isArabic = arabic.CanEncode(text[start].ToString());
+            var end = start + 1;
+            while (end < text.Length && end - start < runLength && arabic.CanEncode(text[end].ToString()) == isArabic)
+            {
+                end++;
+            }
+
+            runs.Add(new FlowRun(text[start..end], new PdfTextStyle { Font = isArabic ? arabic : helvetica }, Link: null));
+            start = end;
+        }
+
+        // The levels of the characters: each line of the text has the direction of the first strong character of the text
+        var rightToLeft = UnicodeBidi.GetParagraphLevel(text) == 1;
+        var levels = new byte[text.Length];
+        for (var start = 0; start < text.Length;)
+        {
+            var end = text.IndexOf('\n', start, StringComparison.Ordinal) is >= 0 and var index ? index + 1 : text.Length;
+            UnicodeBidi.ResolveLevels(text.AsSpan(start, end - start), rightToLeft ? UnicodeBidiDirection.RightToLeft : UnicodeBidiDirection.LeftToRight, levels.AsSpan(start, end - start));
+            start = end;
+        }
+
+        var position = 0;
+        foreach (var line in FlowText.Break([.. runs], run => (run.Style!.Font!, 10, PdfColor.Black), width, 1.2))
+        {
+            var lineText = string.Concat(line.Fragments.Select(fragment => fragment.Text));
+            while (position < text.Length && text[position] is ' ' or '\n' && !lineText.StartsWith(text[position], StringComparison.Ordinal))
+            {
+                position++;
+            }
+
+            FuzzAssert.True(string.CompareOrdinal(text, position, lineText, 0, lineText.Length) == 0, "The lines do not have the characters of the text");
+            FuzzAssert.Equal(rightToLeft, line.RightToLeft, "A line does not have the direction of the text");
+            var lineLevels = levels.AsSpan(position, lineText.Length).ToArray();
+            UnicodeBidi.ResetLineLevels(lineText, rightToLeft ? 1 : 0, lineLevels);
+            var order = new int[lineText.Length];
+            UnicodeBidi.GetVisualOrder(lineText, lineLevels, order);
+            var expected = string.Concat(order.Select(i => lineText[i]));
+            FuzzAssert.Equal(expected, GetDisplayedText(line.Fragments), "The characters of a line are not in display order");
+            FuzzAssert.Equal(expected.Replace(" ", "", StringComparison.Ordinal), GetDisplayedText(line.GetWords()).Replace(" ", "", StringComparison.Ordinal), "The words of a justified line are not in display order");
+            position += lineText.Length;
+        }
+
+        FuzzAssert.Equal(text.Length, position, "The lines do not have all the characters of the text");
+
+        var flow = new PdfFlowDocument(new PdfFlowOptions
+        {
+            Font = arabic,
+            FallbackFonts = [helvetica],
+            PageSize = new PdfSize(40 + width, 300),
+            MarginLeft = 20,
+            MarginRight = 20,
+            Header = (_, _) => text.Split('\n')[0],
+        });
+        flow.Paragraph(text, new PdfParagraphStyle { Alignment = (PdfTextAlignment)(alignmentByte % 4) }).List([text]).Heading(1, text);
+        var document = flow.Build();
+        foreach (var page in PdfDocument.Open(document.ToByteArray()).Pages)
+        {
+            // The header is centered on the page, whatever its width
+            foreach (var line in page.ExtractTextLayout().Lines.Where(line => line.Bounds.Top < 230))
+            {
+                FuzzAssert.True(line.Bounds.Left >= 15 && line.Bounds.Right <= 25 + width, $"A line is outside of the margins: {line.Bounds}");
+            }
+        }
+
+        static string GetDisplayedText(List<FlowFragment> fragments)
+        {
+            var positions = FlowLine.GetPositions(fragments, 20, spaceExtra: 1);
+            var result = new StringBuilder();
+            foreach (var i in Enumerable.Range(0, positions.Length).OrderBy(i => positions[i]))
+            {
+                var fragment = fragments[i];
+                result.Append(fragment.Level % 2 == 1 ? new string([.. fragment.Text.Reverse()]) : fragment.Text);
+            }
+
+            return result.ToString();
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetFlowDirectionSeeds()
+    {
+        // Letters of the characters above: 22 and more are the Arabic ones
+        yield return ("latin-in-arabic", [200, 31, 3, .. FromPattern("ABCD EFGH ABCD ab cde EFG (12) AB. abc DEF")]);
+        yield return ("arabic-in-latin", [120, 31, 1, .. FromPattern("abc ABCD EFGH IJ abc 12 ABC [de] + AB")]);
+        yield return ("line-breaks", [60, 2, 2, .. FromPattern("ABC\nabc DE\nab cd 1,2%")]);
+
+        static byte[] FromPattern(string pattern) => [.. pattern.Select(c => (byte)(char.IsAsciiLetterUpper(c) ? 22 + c - 'A' : "abcde  \n12(),.[]-+%/<>".IndexOf(c, StringComparison.Ordinal)))];
+    }
+
+    /// <summary>
+    /// The input is a font, a font size, a padding, then the texts of the cells of a row, separated by <c>|</c>. The columns
+    /// are automatic and the rectangle has room for them: no paragraph of a cell is broken into lines.
+    /// </summary>
+    [FuzzTarget("pdf-table-auto-columns", MaxLength = 512)]
+    [FuzzSeedSource(nameof(GetAutomaticColumnSeeds))]
+    [FuzzDictionary(nameof(AutomaticColumnTokens))]
+    internal static void AutomaticColumns(byte fontIndex, byte sizeByte, byte paddingByte, string input)
+    {
+        var font = FuzzReader.Pick(TextWrappingFonts.Value, fontIndex);
+        var text = new string([.. input.Take(300).Where(c => c is '\n' or '\t' or PdfTextWrapper.SoftHyphen or PdfTextWrapper.ZeroWidthSpace || (!char.IsSurrogate(c) && !PdfTextWrapper.IsMandatoryBreak(c) && font.CanEncode(c.ToString())))]);
+        var cells = text.Split('|');
+        var table = new PdfTable { Font = font, FontSize = 1 + (sizeByte / 7d), CellPadding = paddingByte / 13d };
+        foreach (var _ in cells)
+        {
+            table.Columns.Add(new PdfTableColumn(PdfTableColumnWidth.Auto));
+        }
+
+        table.AddRow(cells);
+        var lineCount = cells.Max(cell => PdfTextWrapper.Wrap(cell, font, table.FontSize, double.PositiveInfinity).Count);
+        var contentHeight = ((font.Ascent - font.Descent) * table.FontSize / 1000) + ((lineCount - 1) * table.LineHeight * table.FontSize);
+
+        var builder = new PdfDocument().Pages.Add(PdfSize.A4).CreateContentBuilder();
+        var result = builder.DrawTable(table, new PdfRectangle(100 / 3d, 0, 100_000, 100_000));
+
+        FuzzAssert.True(result.IsComplete, "The table is not drawn");
+        var height = 100_000 - result.Bottom;
+        FuzzAssert.True(Math.Abs(height - contentHeight - (2 * table.CellPadding)) < 1e-6, $"The text of an automatic column is broken into lines: the height is {height} for {lineCount} lines");
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetAutomaticColumnSeeds()
+    {
+        yield return FuzzSeed.FromText("words", [4, 63, 52], "Product|Quantity|Unit price|$310.00");
+        yield return FuzzSeed.FromText("embedded", [14, 70, 40], "AVATAR|Office|To");
+        yield return FuzzSeed.FromText("soft-hyphens", [4, 60, 0], "co\u00ADop\u00ADi|a\u00AD|x\u200By\tz");
+        yield return FuzzSeed.FromText("paragraphs", [8, 63, 3], "one\ntwo three|four");
+    }
+}

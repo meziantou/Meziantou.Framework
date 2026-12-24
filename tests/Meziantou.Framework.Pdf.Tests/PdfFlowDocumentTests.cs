@@ -416,6 +416,63 @@ public sealed class PdfFlowDocumentTests
         Assert.True(line.Bounds.Right > 265 && line.Bounds.Left > 150, line.Bounds.ToString());
     }
 
+    [Theory]
+    [InlineData(PdfTextAlignment.Left)]
+    [InlineData(PdfTextAlignment.Center)]
+    [InlineData(PdfTextAlignment.Right)]
+    [InlineData(PdfTextAlignment.Justify)]
+    public void TheWordsOfMixedDirectionsAreInTheOrderOfTheParagraph(PdfTextAlignment alignment)
+    {
+        // The Hebrew words are written with capital letters in the expected lines, which are from left to right (UAX #9)
+        AssertLines(
+            "ABCD EFGH IJKL ABCD EFG HI JKL ABCDE word FGH IJKL ABCD red green blue EFG (12) HI JKL ABCD EFG.",
+            ["word ABCDE JKL HI EFG ABCD IJKL EFGH ABCD", "JKL HI )12( EFG red green blue ABCD IJKL FGH", ".EFG ABCD"],
+            rightToLeft: true);
+        AssertLines(
+            "word word ABCD EFGH IJKL word word word ABCD EFGH IJKL ABCD red ABCD 12 EFGH green.",
+            ["word word IJKL EFGH ABCD word word word", "ABCD IJKL EFGH ABCD red EFGH 12 ABCD green."],
+            rightToLeft: false);
+
+        // A line break does not change the direction of the paragraph
+        AssertLines("ABCD\nword EFGH\nred green", ["ABCD", "EFGH word", "red green"], rightToLeft: true);
+
+        void AssertLines(string text, string[] expected, bool rightToLeft)
+        {
+            var hebrew = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-sans-hebrew" / "NotoSansHebrew-Regular.ttf");
+            var options = new PdfFlowOptions { Font = hebrew, FallbackFonts = [PdfFont.GetStandardFont(PdfStandardFont.Helvetica)], PageSize = new PdfSize(265, 400), MarginLeft = 20, MarginRight = 20 };
+            var logical = new string([.. text.Select(c => char.IsAsciiLetterUpper(c) ? (char)(c - 'A' + '\u05D0') : c)]);
+            var page = PdfDocument.Open(new PdfFlowDocument(options).Paragraph(logical, new PdfParagraphStyle { Alignment = alignment }).Build().ToByteArray()).Pages[0];
+
+            var lines = page.ExtractTextLayout().Lines;
+            Assert.Equal(string.Join('|', expected), string.Join('|', lines.Select(GetVisualText)));
+            for (var i = 0; i < lines.Count; i++)
+            {
+                var isLast = i == lines.Count - 1 || text.Contains('\n');
+                var isLeft = alignment == PdfTextAlignment.Left || (alignment == PdfTextAlignment.Justify && (!isLast || !rightToLeft));
+                var isRight = alignment == PdfTextAlignment.Right || (alignment == PdfTextAlignment.Justify && (!isLast || rightToLeft));
+                Assert.Equal(isLeft, lines[i].Bounds.Left < 21.5);
+                Assert.Equal(isRight, lines[i].Bounds.Right > 243.5);
+            }
+        }
+
+        // The glyphs of a line from left to right: a part of Hebrew text is one glyph with its text in logical order
+        static string GetVisualText(PdfTextLine line)
+        {
+            var result = new System.Text.StringBuilder();
+            var right = double.PositiveInfinity;
+            foreach (var glyph in line.Glyphs.OrderBy(glyph => glyph.Bounds.Left))
+            {
+                // The spaces of a justified line are not drawn
+                result.Append(glyph.Bounds.Left > right + 1 ? " " : "");
+                right = glyph.Bounds.Right;
+                var text = new string([.. glyph.Text.Select(c => c >= '\u05D0' ? (char)(c - '\u05D0' + 'A') : c)]);
+                result.AppendJoin(' ', text.Split(' ').Reverse());
+            }
+
+            return string.Join(' ', result.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        }
+    }
+
     [Fact]
     public void AlignmentsAndJustification()
     {
@@ -625,6 +682,79 @@ public sealed class PdfFlowDocumentTests
         Assert.Equal("Office \U0001F600 AVATAR", page.ExtractText());
         var line = Assert.Single(page.ExtractTextLayout().Lines);
         Assert.Equal(text.GetTextWidth("Office ", 11) + text.GetTextWidth("\U0001F600 AVATAR", 20, [emoji]), line.Bounds.Width, 1);
+    }
+
+    [Fact]
+    public void TheFallbackFontsAreUsedForTheListsTheHeadersAndTheFooters()
+    {
+        var hebrew = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-sans-hebrew" / "NotoSansHebrew-Regular.ttf");
+        var emoji = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-color-emoji" / "Noto-COLRv1.subset.ttf");
+        var helvetica = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+        PdfFont[] fallbackFonts = [helvetica, emoji];
+        var flow = new PdfFlowDocument(new PdfFlowOptions
+        {
+            Font = hebrew,
+            FallbackFonts = fallbackFonts,
+            Header = (_, _) => "\u05D0\u05D1 header",
+            Footer = (page, count) => $"Page {page}/{count} \U0001F600",
+        });
+        flow.TableOfContents().Heading(1, "Heading").List(["item"]).List(["one", "two"], ordered: true);
+
+        var page = PdfDocument.Open(flow.Build().ToByteArray()).Pages[0];
+
+        var lines = page.ExtractTextLayout().Lines;
+        Assert.Contains(lines, line => line.Text == "\u2022 item");
+        Assert.Contains(lines, line => line.Text == "1. one");
+        var footer = lines.Single(line => line.Text == "Page 1/1 \U0001F600");
+        Assert.Equal(hebrew.GetTextWidth("Page 1/1 \U0001F600", 11 * 0.9, fallbackFonts), footer.Bounds.Width, tolerance: 0.5);
+        Assert.Equal(PdfSize.A4.Width / 2, (footer.Bounds.Left + footer.Bounds.Right) / 2, tolerance: 0.5);
+
+        // The Hebrew word of the header is on the right: the header is a right-to-left text
+        var header = lines.Single(line => line.Text.Contains("header", StringComparison.Ordinal)).Glyphs.OrderBy(glyph => glyph.Bounds.Left).ToArray();
+        Assert.Equal("h", header[0].Text);
+        Assert.Contains("\u05D0", header[^1].Text);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheLinesAreShapedOnce(bool tableOfContents)
+    {
+        var font = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-sans" / "NotoSans-Regular.subset.ttf");
+        Build();
+
+        // Shaping a text is most of the memory a document allocates: about 150 bytes for each character
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var length = Build();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.True(allocated < 260L * length, string.Create(CultureInfo.InvariantCulture, $"{allocated / (double)length} bytes for each character"));
+
+        int Build()
+        {
+            var random = new Random(7560);
+            var flow = new PdfFlowDocument(new PdfFlowOptions { Font = font });
+            if (tableOfContents)
+            {
+                flow.TableOfContents("AVATAR");
+            }
+
+            var characters = 0;
+            for (var i = 0; i < 100; i++)
+            {
+                if (i % 10 == 0)
+                {
+                    flow.Heading(1, "Office");
+                }
+
+                // Many different words, so that the widths of the words are not the ones of the last words
+                var text = string.Join(' ', Enumerable.Range(0, 80).Select(_ => new string([.. Enumerable.Range(0, 7).Select(_ => "ATVRoficex"[random.Next(10)])])));
+                characters += text.Length;
+                flow.Paragraph(text);
+            }
+
+            Assert.HasCountGreaterThanOrEqual(10, flow.Build().Pages);
+            return characters;
+        }
     }
 
     [Fact]

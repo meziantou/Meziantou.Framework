@@ -1665,7 +1665,9 @@ public sealed class JsEngineTests
     [Fact]
     public void ExecutionLimits_RegExpBacktrackingStackChecksTheMemoryLimit()
     {
-        const long MemoryLimit = 16 * 1024 * 1024;
+        // The successive stacks take 8 MB in total, then 16 MB, minus the stack that the thread keeps from the previous tests:
+        // a limit between the two does not depend on that stack, nor on the size of the exception
+        const long MemoryLimit = 12 * 1024 * 1024;
         var input = new string('a', 1_000_000);
         using (var engine = new JsEngine(new JsEngineOptions { MemoryLimit = MemoryLimit }))
         {

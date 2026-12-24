@@ -2444,6 +2444,40 @@ public sealed class PdfPageTests
     }
 
     [Fact]
+    public void GetImages_CountsTheSameImagesOfAForm()
+    {
+        // The images of a form have the operator of the page that paints the form: the ordinal is among the same images
+        var document = new PdfDocument();
+        using var source = new Image<Rgb24>(1, 1);
+        var image = PdfImage.FromImage(source);
+        var form = document.CreateForm(new PdfRectangle(0, 0, 100, 100));
+        const string InlineImage = "BI /W 1 /H 1 /BPC 8 /CS /G ID {0} EI ";
+        form.CreateContentBuilder().AppendRawContent(Encoding.ASCII.GetBytes(string.Concat("ABAAB".Select(c => InlineImage.Replace("{0}", c.ToString(), StringComparison.Ordinal))))).DrawImage(image, 0, 0, 10, 10).DrawImage(image, 10, 0, 10, 10);
+        document.Pages.Add(new PdfSize(100, 100)).CreateContentBuilder().DrawForm(form).DrawForm(form);
+
+        var images = document.Pages[0].GetImages();
+
+        Assert.Equal([0, 0, 1, 2, 1, 0, 1, 0, 0, 1, 2, 1, 0, 1], images.Select(occurrence => occurrence.Ordinal));
+        Assert.HasCount(2, images.Select(occurrence => occurrence.OperationIndex).Distinct());
+    }
+
+    [Fact]
+    public void GetImages_ManyInlineImagesOfAForm()
+    {
+        // 50,000 images of 1,000 bytes painted by one operator: comparing them with each other would read 1 TB
+        const int Count = 50_000;
+        var document = new PdfDocument();
+        var form = document.CreateForm(new PdfRectangle(0, 0, 100, 100));
+        form.CreateContentBuilder().AppendRawContent(Encoding.ASCII.GetBytes(string.Concat(Enumerable.Repeat("BI /W 40 /H 25 /BPC 8 /CS /G ID " + new string('A', 1000) + " EI ", Count))));
+        document.Pages.Add(new PdfSize(100, 100)).CreateContentBuilder().DrawForm(form);
+
+        var images = document.Pages[0].GetImages();
+
+        Assert.HasCount(Count, images);
+        Assert.Equal(Count - 1, images[^1].Ordinal);
+    }
+
+    [Fact]
     public void GetImages_ReadsTheLastOperandsAsTheRenderer()
     {
         var page = CreateRedactionDocument(

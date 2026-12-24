@@ -935,6 +935,38 @@ public sealed class CanvasTests : IDisposable
     private string RunWebGL(string script) => Run(WebGLHelpers + script);
 
     [Fact]
+    public void WebGL2_ADrawWithoutVerticesDoesNotReadTheInstancedAttributes()
+    {
+        var result = RunWebGL("""
+            const gl = createContext('webgl2');
+            createProgram(gl, '#version 300 es\nin vec4 a; in vec4 b; void main() { gl_Position = a + b; }', fragment2('void main() { o = vec4(1); }'));
+            gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+            for (const [index, divisor] of [[0, 0], [1, 2]]) {
+                gl.enableVertexAttribArray(index);
+                gl.vertexAttribPointer(index, 4, gl.FLOAT, false, 0, 0);
+                gl.vertexAttribDivisor(index, divisor);
+            }
+
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+            gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint8Array([255, 255, 0]), gl.STATIC_DRAW);
+            const results = [];
+            for (const [count, instanceCount] of [[0, 0], [3, 0], [0, 3], [3, 1]]) {
+                gl.drawArraysInstanced(gl.TRIANGLES, 0, count, instanceCount);
+                results.push(gl.getError());
+                gl.drawElementsInstanced(gl.TRIANGLES, count, gl.UNSIGNED_BYTE, 0, instanceCount);
+                results.push(gl.getError());
+            }
+
+            // The primitive restart index reads nothing
+            gl.drawElementsInstanced(gl.TRIANGLES, 2, gl.UNSIGNED_BYTE, 0, 1);
+            results.push(gl.getError());
+            document.title = results.join();
+            """);
+
+        Assert.Equal("0,0,0,0,0,0,1282,1282,0", result);
+    }
+
+    [Fact]
     public void WebGL2_EmptyLevelOfDetailRange_Draws()
     {
         var result = RunWebGL("""

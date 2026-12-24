@@ -281,10 +281,11 @@ public abstract partial class WebGLRenderingContextBase
                     }
                 }
 
-                var last = attribute.Divisor == 0 ? maxIndex : (instanceCount - 1) / attribute.Divisor;
-                if (last < 0)
+                // A draw without vertices or without instances reads nothing
+                if (maxIndex < 0 || instanceCount == 0)
                     continue;
 
+                var last = attribute.Divisor == 0 ? maxIndex : (instanceCount - 1) / attribute.Divisor;
                 var end = attribute.Offset + ((long)attribute.EffectiveStride * last) + attribute.ElementSize;
                 if (end > buffer.Data.Length)
                 {

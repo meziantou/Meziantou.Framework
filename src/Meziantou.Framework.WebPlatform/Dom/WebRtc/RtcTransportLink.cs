@@ -574,6 +574,12 @@ internal sealed class RtcTransportLink(RtcDtlsTransport transport)
             Connection.Network.AbortSctp();
         }
 
+        // Nothing answers the checks anymore (a browser waits for a while before they fail)
+        if (transport.IceTransport.State == RtcIceTransportState.Checking)
+        {
+            transport.IceTransport.SetState(RtcIceTransportState.Failed);
+        }
+
         transport.SetState(RtcDtlsTransportState.Closed);
         Connection.UpdateConnectionStates();
         Connection.OnMediaFlowChanged();

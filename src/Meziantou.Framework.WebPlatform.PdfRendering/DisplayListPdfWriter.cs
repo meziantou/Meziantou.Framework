@@ -469,8 +469,8 @@ internal sealed partial class DisplayListPdfWriter
                     var itemBounds = PdfGeometry.GetBounds(item);
                     if (item is DrawGlyphsItem glyphs && itemBounds is { } glyphBounds)
                     {
-                        // The bounds of the glyphs are estimated: their ink can overhang their advances, and their outlines can be stroked
-                        itemBounds = PdfGeometry.Inflate(glyphBounds, glyphs.Run.Font.Size + PdfGeometry.GetStrokeReach(glyphs.Paint));
+                        // The bounds of the glyphs are estimated: their ink can overhang their advances
+                        itemBounds = PdfGeometry.Inflate(glyphBounds, glyphs.Run.Font.Size);
                     }
 
                     if (!TryAdd(itemBounds))
@@ -891,6 +891,11 @@ internal sealed partial class DisplayListPdfWriter
 /// <summary>The state of a <see cref="DisplayListPdfWriter"/> that a save keeps.</summary>
 /// <param name="ToStream">The transform from the coordinates of the items to the default space of the content stream (the space of the patterns).</param>
 /// <param name="ToPage">The transform from the coordinates of the items to the CSS px of the page.</param>
+/// <param name="PageMatrix">The transform from the CSS px of the page to its default space, in points.</param>
 /// <param name="Clip">The bounds of the clip, in the CSS px of the page.</param>
 /// <param name="ImageSource">The node whose image the items are a part of (see <see cref="PdfDocumentStructure.GetImageSource"/>), or null.</param>
-internal readonly record struct WriterState(DisplayMatrix ToStream, DisplayMatrix ToPage, PhysicalRect Clip, Node? ImageSource = null);
+internal readonly record struct WriterState(DisplayMatrix ToStream, DisplayMatrix ToPage, DisplayMatrix PageMatrix, PhysicalRect Clip, Node? ImageSource = null)
+{
+    /// <summary>The transform from the coordinates of the items to the default space of the page.</summary>
+    public DisplayMatrix ToPageSpace => PageMatrix.PreConcat(ToPage);
+}

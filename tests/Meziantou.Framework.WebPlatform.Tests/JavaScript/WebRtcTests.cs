@@ -455,6 +455,7 @@ public sealed class WebRtcTests : IDisposable
     [InlineData("pc1.close()")]
     [InlineData("pc2.sctp.transport.iceTransport.onstatechange = () => { if (pc2.sctp.transport.iceTransport.state === 'checking') pc1.close(); }")]
     [InlineData("pc2.sctp.transport.onstatechange = () => { if (pc2.sctp.transport.state === 'connecting') pc1.close(); }")]
+    [InlineData("pc1.oniceconnectionstatechange = () => { if (pc1.iceConnectionState === 'checking') pc1.close(); }")]
     public void PeerConnection_ClosedWhileTheOtherOneConnects_ClosesTheOtherOne(string close)
     {
         // The checks and the handshake of the second connection are in progress when the first one closes
@@ -469,6 +470,7 @@ public sealed class WebRtcTests : IDisposable
               {{close}};
               await new Promise(resolve => setTimeout(resolve, 500));
               document.title = [log.at(-1), log.filter(state => state === 'closed').length, log.includes('connected'), transport.state].join();
+              if (pc2.iceConnectionState === 'checking' || pc2.connectionState === 'connecting') document.title += ',' + pc2.iceConnectionState + ',' + pc2.connectionState;
             });
 
             // The candidates of a closed connection are refused

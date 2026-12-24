@@ -126,7 +126,7 @@ internal static class PdfGeometry
             DrawRingItem draw => draw.Outer.Rect,
             DrawPathItem draw => Stroke(draw.Path.GetBounds(), draw.Paint),
             DrawLineItem draw => Stroke(new PhysicalRect(Math.Min(draw.Start.X, draw.End.X), Math.Min(draw.Start.Y, draw.End.Y), Math.Abs(draw.End.X - draw.Start.X), Math.Abs(draw.End.Y - draw.Start.Y)), draw.Paint, minimum: 1),
-            DrawGlyphsItem draw => GetGlyphBounds(draw.Run),
+            DrawGlyphsItem draw => GetGlyphBounds(draw.Run) is { } glyphBounds ? Stroke(glyphBounds, draw.Paint) : null,
             DrawImageItem draw => draw.DestinationRect,
             _ => null,
         };

@@ -55,14 +55,17 @@ internal sealed partial class DisplayListPdfWriter
             {
                 case GradientShader gradient:
                 {
-                    if (CreateGradient(gradient, shapeBounds, _state.ToStream) is not { } created)
+                    if (CreateGradient(gradient, shapeBounds, _state) is not { } created)
                         return false;
 
                     pattern = created.Pattern;
                     alpha *= created.Alpha;
                     if (created.AlphaPattern is { } alphaPattern)
                     {
-                        softMask = CreateSoftMask(alphaPattern, shapeBounds);
+                        if (CreateSoftMask(alphaPattern, shapeBounds) is not { } mask)
+                            return false;
+
+                        softMask = mask;
                     }
 
                     break;
@@ -82,7 +85,17 @@ internal sealed partial class DisplayListPdfWriter
         {
             _builder.SaveGraphicsState();
             restore = true;
-            _builder.SetGraphicsState(softMask is null ? _owner.GetGraphicsState(alpha, blend) : new PdfExtGState { FillAlpha = alpha, StrokeAlpha = alpha, BlendMode = blend, SoftMask = softMask });
+            if (softMask is null || PdfGeometry.Invert(_state.ToPageSpace) is not { } toItems)
+            {
+                _builder.SetGraphicsState(_owner.GetGraphicsState(alpha, blend));
+            }
+            else
+            {
+                // The coordinates of a soft mask are those of the graphics state that sets it (11.6.5.2): those of the page
+                _builder.Transform(PdfGeometry.ToPdf(toItems));
+                _builder.SetGraphicsState(new PdfExtGState { FillAlpha = alpha, StrokeAlpha = alpha, BlendMode = blend, SoftMask = softMask });
+                _builder.Transform(PdfGeometry.ToPdf(_state.ToPageSpace));
+            }
         }
 
         if (pattern is not null)
@@ -119,11 +132,10 @@ internal sealed partial class DisplayListPdfWriter
     private static double Clamp(float value) => float.IsNaN(value) ? 0 : Math.Clamp(value, 0, 1);
 
     /// <summary>
-    /// Creates the shading pattern of a gradient, in a content stream whose default space is <paramref name="toStream"/>
-    /// from the coordinates of the items: the colors of its stops, the opacity when every stop has the same alpha, else the
-    /// pattern of the alphas of the stops (a soft mask).
+    /// Creates the shading pattern of a gradient, in the default space of the content stream: the colors of its stops, the
+    /// opacity when every stop has the same alpha, else the pattern of the alphas of the stops (a soft mask).
     /// </summary>
-    private static GradientPatterns? CreateGradient(GradientShader gradient, PhysicalRect shapeBounds, DisplayMatrix toStream)
+    private static GradientPatterns? CreateGradient(GradientShader gradient, PhysicalRect shapeBounds, WriterState state)
     {
         var stops = GetStops(gradient);
         if (stops.Count == 0)
@@ -148,14 +160,14 @@ internal sealed partial class DisplayListPdfWriter
         var alpha = stops[0].Color.A;
         var uniformAlpha = stops.TrueForAll(stop => stop.Color.A == alpha);
         var colors = CreateFunction(stops, stop => ToPdf(stop.Color));
-        var patternMatrix = PdfGeometry.ToPdf(toStream.PreConcat(local));
+        var patternMatrix = PdfGeometry.ToPdf(state.ToStream.PreConcat(local));
         var pattern = new PdfShadingPattern(CreateShading(gradient, PdfDeviceColorSpace.Rgb, colors), patternMatrix);
         if (uniformAlpha)
             return new GradientPatterns(pattern, Math.Clamp(alpha, 0, 1), AlphaPattern: null);
 
-        // The alphas of the stops are the gray levels of the same gradient, in the soft mask (in the coordinates of the items)
+        // The alphas of the stops are the gray levels of the same gradient, in the soft mask (in the coordinates of the page)
         var alphas = CreateFunction(stops, stop => PdfColor.FromGray(Math.Clamp(stop.Color.A, 0, 1)));
-        var alphaPattern = new PdfShadingPattern(CreateShading(gradient, PdfDeviceColorSpace.Gray, alphas), PdfGeometry.ToPdf(local));
+        var alphaPattern = new PdfShadingPattern(CreateShading(gradient, PdfDeviceColorSpace.Gray, alphas), PdfGeometry.ToPdf(state.ToPageSpace.PreConcat(local)));
         return new GradientPatterns(pattern, 1, alphaPattern);
     }
 
@@ -352,11 +364,15 @@ internal sealed partial class DisplayListPdfWriter
 
     /// <summary>
     /// Creates the soft mask of a gradient whose stops have different alphas: the luminosity of a group that paints the
-    /// alphas over the bounds of the shape (in the coordinates of the items, the space of the graphics state).
+    /// alphas over the bounds of the shape. Its coordinates are those of the page, not those of the items: the PDF viewers of
+    /// macOS clip the group to the numbers of the page box, and show an opaque gradient outside of it.
     /// </summary>
-    private PdfSoftMask CreateSoftMask(PdfShadingPattern alphaPattern, PhysicalRect bounds)
+    private PdfSoftMask? CreateSoftMask(PdfShadingPattern alphaPattern, PhysicalRect bounds)
     {
-        var area = PdfGeometry.Inflate(bounds, 1);
+        if (PdfGeometry.TryTransform(_state.ToPageSpace, bounds) is not { } pageBounds)
+            return null;
+
+        var area = PdfGeometry.Inflate(pageBounds, 1);
         var form = _owner.Pdf.CreateForm(ToPdfRectangle(area), matrix: null, new PdfTransparencyGroup { ColorSpace = PdfDeviceColorSpace.Gray });
         form.CreateContentBuilder().SetFillPattern(alphaPattern).Rectangle(area.X, area.Y, area.Width, area.Height).Fill();
         return PdfSoftMask.FromLuminosity(form);
@@ -391,7 +407,7 @@ internal sealed partial class DisplayListPdfWriter
                 var spacingX = double.IsFinite(tiled.Spacing.Width) ? Math.Max(0, tiled.Spacing.Width) : 0;
                 var spacingY = double.IsFinite(tiled.Spacing.Height) ? Math.Max(0, tiled.Spacing.Height) : 0;
                 var pattern = _owner.Pdf.CreateTilingPattern(ToPdfRectangle(tile), GetStep(tiled.SpreadX, tile.Width + spacingX), GetStep(tiled.SpreadY, tile.Height + spacingY), isColored: true, matrix);
-                var writer = new DisplayListPdfWriter(_owner, pattern.CreateContentBuilder(), new WriterState(DisplayMatrix.Identity, toPage, PdfGeometry.Transform(toPage, tile)), taggedPage: null);
+                var writer = new DisplayListPdfWriter(_owner, pattern.CreateContentBuilder(), new WriterState(DisplayMatrix.Identity, toPage, state.PageMatrix, PdfGeometry.Transform(toPage, tile)), taggedPage: null);
                 if (tiled.Content is DisplayListShader { LocalTransform: null } list && list.Size == tiled.TileSize)
                 {
                     writer.Write(list.Content);
@@ -408,7 +424,7 @@ internal sealed partial class DisplayListPdfWriter
             {
                 var tile = new PhysicalRect(0, 0, list.Size.Width, list.Size.Height);
                 var pattern = _owner.Pdf.CreateTilingPattern(ToPdfRectangle(tile), SingleTileStep, SingleTileStep, isColored: true, matrix);
-                var writer = new DisplayListPdfWriter(_owner, pattern.CreateContentBuilder(), new WriterState(DisplayMatrix.Identity, toPage, PdfGeometry.Transform(toPage, tile)), taggedPage: null);
+                var writer = new DisplayListPdfWriter(_owner, pattern.CreateContentBuilder(), new WriterState(DisplayMatrix.Identity, toPage, state.PageMatrix, PdfGeometry.Transform(toPage, tile)), taggedPage: null);
 
                 // The display list is transparent outside of its rectangle
                 writer.WriteClipped(list.Content, tile);

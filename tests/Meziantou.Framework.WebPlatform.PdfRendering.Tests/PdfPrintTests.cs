@@ -53,6 +53,14 @@ public sealed class PdfPrintTests : IDisposable
             <div style='position: absolute; left: 10px; top: 50px; font: 10px/1 Ahem; color: red; text-decoration: underline'>Underlined text</div>
             <div style='position: absolute; left: 10px; top: 80px; font: 16px/1 Ahem; color: rgba(0, 0, 0, 0.5)'>Half</div>
             """,
+        ["stroked text"] = """
+            <svg width=200 height=150 style='display: block'>
+              <radialGradient id=r gradientUnits=userSpaceOnUse spreadMethod=reflect cx=100 cy=30 r=20><stop offset=0 stop-color=red /><stop offset=1 stop-color=blue /></radialGradient>
+              <linearGradient id=l gradientUnits=userSpaceOnUse x1=0 x2=200><stop offset=0 stop-color=green stop-opacity=0.5 /><stop offset=1 stop-color=blue /></linearGradient>
+              <text x=90 y=40 font-family=Ahem font-size=20 fill=none stroke='url(#r)' stroke-width=40 stroke-linejoin=round>H</text>
+              <text x=90 y=118 font-family=Ahem font-size=20 fill=none stroke='url(#l)' stroke-width=40 stroke-linejoin=round>H</text>
+            </svg>
+            """,
         ["shadows"] = """
             <div style='position: absolute; left: 30px; top: 30px; width: 80px; height: 50px; background: white; box-shadow: 4px 4px 8px rgba(0, 0, 0, 0.6)'></div>
             <div style='position: absolute; left: 130px; top: 30px; width: 40px; height: 40px; background: #3366cc; box-shadow: 0 0 0 5px #cc3333'></div>
@@ -452,6 +460,36 @@ public sealed class PdfPrintTests : IDisposable
         var context = _pages.Load(PageStyle + "<svg width=200 height=150 style='display: block'><linearGradient id=g><stop offset=0 stop-color=yellow /><stop offset=1 stop-color=blue stop-opacity=0.2 /></linearGradient><rect width=200 height=150 fill='url(#g)' /></svg>");
 
         AssertColorsOfTheRasterizer(context, tolerance: 3);
+    }
+
+    // The PDF viewers of macOS clip the group of a soft mask to the numbers of the page box: in other coordinates than those of
+    // the page, the gradients of its right and of its bottom are opaque
+    [Theory]
+    [InlineData("")]
+    [InlineData("transform: scale(0.5) rotate(20deg)")]
+    [InlineData("opacity: 0.5")]
+    public void PrintToPdf_TheMaskOfATransparentGradientIsInTheCoordinatesOfThePage(string style)
+    {
+        var context = _pages.Load(PageStyle + "<div style='position: absolute; left: 150px; top: 100px; width: 40px; height: 40px; background: linear-gradient(transparent, blue); " + style + "'></div>");
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        var resources = pdf.Pages[0].Resources!;
+        if (resources.Get<PdfDictionary>(PdfName.Create("XObject")) is { } forms)
+        {
+            resources = forms.Get<PdfStream>(Assert.Single(forms.Keys))!.Dictionary.Get<PdfDictionary>(PdfName.Create("Resources"))!;
+        }
+
+        var states = resources.Get<PdfDictionary>(PdfName.Create("ExtGState"))!;
+        var mask = Assert.Single(states.Keys.Select(key => states.Get<PdfDictionary>(key)!.Get<PdfDictionary>(PdfName.Create("SMask"))).OfType<PdfDictionary>());
+        var box = mask.Get<PdfStream>(PdfName.Create("G"))!.Dictionary.Get<PdfArray>(PdfName.Create("BBox"))!;
+
+        // The page is 150pt x 112.5pt
+        Assert.InRange(box.GetNumber(0), 110, 130);
+        Assert.InRange(box.GetNumber(1), 0, 30);
+        Assert.InRange(box.GetNumber(2), 120, 145);
+        Assert.InRange(box.GetNumber(3), 20, 40);
+        AssertRendersAsTheRasterizer(context, pdf);
     }
 
     private static void AssertColorsOfTheRasterizer(BrowsingContext context, int tolerance)

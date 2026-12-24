@@ -1571,6 +1571,28 @@ public sealed class PagedMediaTests : IDisposable
         }
     }
 
+    // An item that ends after the end of its row or of its container continues in the next pages: each page takes its block size
+    // from the item, and the last page is the one where its content ends, as in Blink
+    [Theory]
+    [InlineData("<div style='height: 100px; display: flex; align-items: flex-start'><div>{0}</div></div>", 14, 2)]
+    [InlineData("<div style='height: 100px; display: flex; align-items: flex-start'><div>{0}</div></div>after", 40, 4)]
+    [InlineData("<div style='height: 100px; display: flex; align-items: flex-start'><div>{0}</div><div>{0}</div></div>after", 40, 4)]
+    [InlineData("<div style='height: 100vh; display: flex; align-items: center'><main>{0}</main></div>", 30, 2)]
+    [InlineData("<div style='max-height: 50px; display: flex; align-items: start'><div style='border: 3px solid'>{0}</div></div>after<p>end", 30, 3)]
+    [InlineData("<div style='display: grid; grid-template-rows: 60px; align-items: start'><div>{0}</div></div>after<p>end", 30, 3)]
+    [InlineData("<div style='display: flex; height: 100px'><table><tr><td>{0}</table></div>after", 30, 3)]
+    [InlineData("<div style='display: grid; grid-auto-rows: 40px'><table><tr><td>{0}</table></div>after", 30, 3)]
+    [InlineData("<div style='display: grid; grid-template-rows: 200px'><table><tr><td>{0}</table></div>", 40, 4)]
+    public void Pages_ItemThatEndsAfterItsRowEndsWithItsContent(string format, int lineCount, int pageCount)
+    {
+        var lines = string.Join("<br>", Enumerable.Repeat("XXXX", lineCount));
+        var document = Parse($"<style>@page {{ size: 400px 275px; margin: 0 }} body {{ line-height: 20px }}</style>{string.Format(CultureInfo.InvariantCulture, format, lines)}");
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(pageCount, pages.Count);
+        Assert.NotEmpty(GetLineRects(pages[^1].Content));
+    }
+
     [Fact]
     public void Pages_RowsThatAvoidBreaksInAMultiColumnContainerNestedInAMultiColumnContainerAreNotBroken()
     {

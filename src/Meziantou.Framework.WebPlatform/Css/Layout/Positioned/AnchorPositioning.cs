@@ -311,7 +311,7 @@ internal static class AnchorPositioning
     /// children that inherit from it explicitly too) when the values it inherits change; it is restored when the box is laid out with
     /// its computed style.
     /// </summary>
-    internal static void UpdateInheritedStyles(ContainerBox box)
+    internal static void UpdateInheritedStyles(LayoutContext context, ContainerBox box)
     {
         if (box.Element is not { } element)
             return;
@@ -320,6 +320,7 @@ internal static class AnchorPositioning
         // boxes of its contents and the boxes whose style is replaced, with the style their children inherited from (null for the
         // children of the anchor-positioned box: any style of its element) and the one they inherit from
         var pseudoElement = box.PseudoElement;
+        var hasChanges = false;
         var containers = new Stack<(ContainerBox Container, ComputedStyle? PreviousStyle, ComputedStyle Style)>();
         containers.Push((box, null, box.Style));
         while (containers.TryPop(out var item))
@@ -347,8 +348,15 @@ internal static class AnchorPositioning
                 var inheriting = childStyle.WithParent(style);
                 childBox.Style = inheriting;
                 LayoutResultCache.Invalidate(childBox);
+                hasChanges = true;
                 containers.Push((childBox, childStyle, inheriting));
             }
+        }
+
+        // (the orthogonal flows of its contents use the size of a scroll container that may be one of these boxes)
+        if (hasChanges)
+        {
+            context.Engine.BoxTree?.ScrollportFallbackSizes.Invalidate(box);
         }
 
         static bool InheritsChangedValue(ComputedStyle childStyle, ComputedStyle parent, ComputedStyle style)
@@ -678,7 +686,7 @@ internal static class AnchorPositioning
             var resolution = Resolve(option, hypothetical, zeroAutoInsets: false);
             var box = query.Box;
             LayoutResultCache.SetPositionedBoxStyle(query.Context, box, resolution.Style);
-            UpdateInheritedStyles(box);
+            UpdateInheritedStyles(query.Context, box);
 
             // (the boxes with position options of the subtree are nested in this one, see IsNestedOptionBudgetUsedUp)
             var context = query.Context;

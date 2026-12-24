@@ -489,6 +489,9 @@ internal static class LayoutResultCache
     /// </summary>
     public static void SetPositionedBoxStyle(LayoutContext context, ContainerBox box, Cascade.ComputedStyle style)
     {
+        if (ReferenceEquals(box.Style, style))
+            return;
+
         SetPositionedBoxStyle(box, style);
         context.Engine.BoxTree?.ScrollportFallbackSizes.Invalidate(box);
     }

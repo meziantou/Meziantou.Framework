@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
 
@@ -775,9 +776,21 @@ internal static partial class ColumnBreaker
         }
     }
 
+    private static double AddBalanceResumesOnNewStack(FragmentationFlow flow, FragmentationFlow trialFlow, int generation, double position, double displayOffset, List<FragmentainerBreak> buffer, ref BalanceResumes? result)
+    {
+        var resumes = result;
+        var extent = StackGuard.RunOnNewStack(() => AddBalanceResumes(flow, trialFlow, generation, position, displayOffset, buffer, ref resumes));
+        result = resumes;
+        return extent;
+    }
+
     /// <summary>Adds the parallel flows of a flow that continue at a position (see <c>NestedColumnsCursor.SetBalanceResumes</c>), and returns the block size that they add to the content of the flow after the position.</summary>
     private static double AddBalanceResumes(FragmentationFlow flow, FragmentationFlow trialFlow, int generation, double position, double displayOffset, List<FragmentainerBreak> buffer, ref BalanceResumes? result)
     {
+        // (the recursion over the nested parallel flows continues on a new stack when they are deeply nested)
+        if (!StackGuard.HasSufficientStack)
+            return AddBalanceResumesOnNewStack(flow, trialFlow, generation, position, displayOffset, buffer, ref result);
+
         if (flow.Groups is not { } groups || trialFlow.Groups is not { } trialGroups)
             return 0;
 

@@ -1049,6 +1049,41 @@ internal sealed class FragmentationFlow
     private double[]? _rangeMaxEnds;
 
     /// <summary>
+    /// Returns where the content of the flow ends, without the items of its groups that end after their track (they overflow the
+    /// box of the group): <see cref="ContentEnd"/> is after them.
+    /// </summary>
+    public double GetEndWithoutItemOverflow()
+    {
+        var end = 0d;
+        foreach (var candidate in Candidates)
+        {
+            end = Math.Max(end, Math.Max(candidate.Position, double.IsNaN(candidate.RangeEnd) ? 0 : candidate.RangeEnd));
+        }
+
+        foreach (var range in Ranges)
+        {
+            end = Math.Max(end, range.RangeEnd);
+        }
+
+        foreach (var (_, bottom) in _unbreakables)
+        {
+            end = Math.Max(end, bottom);
+        }
+
+        foreach (var extent in OwnFloats ?? [])
+        {
+            end = Math.Max(end, extent.End);
+        }
+
+        foreach (var group in Groups ?? [])
+        {
+            end = Math.Max(end, group.TrackEnds[^1]);
+        }
+
+        return end;
+    }
+
+    /// <summary>
     /// Returns the forced breaks of a portion of the strip, in the flow and in its parallel flows (the contents of the boxes whose
     /// block size does not follow them, the items of the flex containers...), sorted by position.
     /// </summary>
@@ -1062,6 +1097,13 @@ internal sealed class FragmentationFlow
 
     private void AddForcedBreaks(List<BreakCandidate> result, double start, double end)
     {
+        // (the recursions over the nested parallel flows continue on a new stack when they are deeply nested)
+        if (!StackGuard.HasSufficientStack)
+        {
+            AddForcedBreaksOnNewStack(result, start, end);
+            return;
+        }
+
         foreach (var candidate in Candidates)
         {
             if (candidate.Appeal == BreakAppeal.Forced && candidate.Position > start + Epsilon && candidate.Position < end - Epsilon)
@@ -1085,6 +1127,12 @@ internal sealed class FragmentationFlow
         }
     }
 
+    private void AddForcedBreaksOnNewStack(List<BreakCandidate> result, double start, double end) => StackGuard.RunOnNewStack(() =>
+    {
+        AddForcedBreaks(result, start, end);
+        return true;
+    });
+
     /// <summary>
     /// Returns the block size of the tallest unbreakable interval (a line box or a monolithic box) that starts in a portion of the
     /// strip: the smallest block size of a fragmentainer that contains it (a line box without the parts that <c>text-box-trim</c>
@@ -1092,6 +1140,9 @@ internal sealed class FragmentationFlow
     /// </summary>
     public double GetTallestUnbreakable(double start, double end)
     {
+        if (!StackGuard.HasSufficientStack)
+            return GetTallestUnbreakableOnNewStack(start, end);
+
         var tallest = 0d;
         var hasTrims = _lineStartTrims is { Count: > 0 } || _lineEndTrims is { Count: > 0 };
         foreach (var (top, bottom) in _unbreakables)
@@ -1118,6 +1169,8 @@ internal sealed class FragmentationFlow
 
         return tallest;
     }
+
+    private double GetTallestUnbreakableOnNewStack(double start, double end) => StackGuard.RunOnNewStack(() => GetTallestUnbreakable(start, end));
 
     /// <summary>Returns the block-end edge of the content of a box fragment of the strip, including its overflowing descendants (at least the end of its border box).</summary>
     public double GetSubtreeEnd(Fragment fragment, double bottom) => _root._subtreeEnds is { } ends && ends.TryGetValue(fragment, out var end) ? Math.Max(end, bottom) : bottom;
@@ -3233,6 +3286,9 @@ internal sealed class FragmentationFlow
     /// </summary>
     private BreakBetween GetBreakBefore(Fragment fragment)
     {
+        if (!StackGuard.HasSufficientStack)
+            return GetBreakBetweenOnNewStack(fragment, before: true);
+
         var result = BreakBetween.Auto;
         while (fragment is BoxFragment box)
         {
@@ -3285,6 +3341,9 @@ internal sealed class FragmentationFlow
     /// <summary>Returns the <c>break-after</c> value of a box, with the values propagated from its last in-flow children.</summary>
     private BreakBetween GetBreakAfter(Fragment fragment)
     {
+        if (!StackGuard.HasSufficientStack)
+            return GetBreakBetweenOnNewStack(fragment, before: false);
+
         var result = BreakBetween.Auto;
         while (fragment is BoxFragment box)
         {
@@ -3328,6 +3387,8 @@ internal sealed class FragmentationFlow
 
         return result;
     }
+
+    private BreakBetween GetBreakBetweenOnNewStack(Fragment fragment, bool before) => StackGuard.RunOnNewStack(() => before ? GetBreakBefore(fragment) : GetBreakAfter(fragment));
 
     private static Fragment? GetFirstInFlowChild(BoxFragment box)
     {
@@ -3767,6 +3828,9 @@ internal sealed class ParallelStructure
     /// </summary>
     private static bool HasForcedBreakInside(BoxFragment box)
     {
+        if (!StackGuard.HasSufficientStack)
+            return HasForcedBreakInsideOnNewStack(box);
+
         BoxFragment? previous = null;
         var children = box.ChildrenSpan;
         var count = Math.Min(box.InFlowChildCount, children.Length);
@@ -3783,6 +3847,8 @@ internal sealed class ParallelStructure
 
         return false;
     }
+
+    private static bool HasForcedBreakInsideOnNewStack(BoxFragment box) => StackGuard.RunOnNewStack(() => HasForcedBreakInside(box));
 
     /// <summary>Returns whether a forced break is before (or after) a box, or propagated from its first (or last) in-flow descendants.</summary>
     private static bool HasForcedBreakAtEdge(BoxFragment box, bool start)
@@ -3916,8 +3982,18 @@ internal sealed class ParallelGroup(BoxFragment container, double[] trackStarts,
     /// </summary>
     public (double Start, double End) GetEndedCloneEdges()
     {
-        var (start, end) = CloneOwner?.GetEndedCloneEdges() ?? default;
-        return HasEnded ? (start + OwnCloneStart, end + OwnCloneEnd) : (start, end);
+        // (without recursion: the boxes that repeat their edges may be deeply nested)
+        var (start, end) = (0d, 0d);
+        for (var group = this; group is not null; group = group.CloneOwner)
+        {
+            if (group.HasEnded)
+            {
+                start += group.OwnCloneStart;
+                end += group.OwnCloneEnd;
+            }
+        }
+
+        return (start, end);
     }
 
     /// <summary>Whether the box of the group, which repeats its edges until it ends, ends in the current fragmentainer or before it (the state of the breaker).</summary>
@@ -4036,6 +4112,9 @@ internal sealed class ParallelItem(FragmentationFlow flow)
     /// </summary>
     public double GetContentEnd()
     {
+        if (!StackGuard.HasSufficientStack)
+            return GetContentEndOnNewStack();
+
         var end = Flow.ContentEnd;
         if (Flow.Groups is { } groups)
         {
@@ -4053,6 +4132,8 @@ internal sealed class ParallelItem(FragmentationFlow flow)
 
         return end;
     }
+
+    private double GetContentEndOnNewStack() => StackGuard.RunOnNewStack(GetContentEnd);
 
     /// <summary>The block-end edge of the first content of the box when it is monolithic and nothing precedes it, else NaN: it is placed with the box when the box fits in the fragmentainer.</summary>
     public double LeadingMonolithicEnd { get; set; } = double.NaN;

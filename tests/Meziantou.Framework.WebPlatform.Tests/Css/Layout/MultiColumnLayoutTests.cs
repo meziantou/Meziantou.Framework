@@ -786,6 +786,16 @@ public sealed class MultiColumnLayoutTests : IDisposable
     }
 
     [Fact]
+    public void ItemsThatEndAfterTheirContainer_EndWithTheirContent()
+    {
+        // Each container of 100px has an item of 400px: the 20 containers are in 10 columns of 200px, and the
+        // content of the last ones ends 2 columns after them, as in Blink, not in thousands of columns
+        var items = string.Concat(Enumerable.Repeat("<div style='height: 100px; display: flex; align-items: start'><div style='width: 10px'><div style='height: 200px'></div><div style='height: 200px'></div></div></div>", 20));
+        var document = Parse($"<div id=c style='columns: 2; column-gap: 0; height: 200px; width: 400px'>{items}</div>");
+        Assert.Equal(200 * 12, document.GetElementById("c")!.ScrollWidth);
+    }
+
+    [Fact]
     public void NestedMulticol_ContainersNestedTooDeeplyAreMonolithic()
     {
         // Each fragmentation context lays out the content of the containers nested in it again to fragment them: a container

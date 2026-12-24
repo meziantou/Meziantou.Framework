@@ -217,6 +217,38 @@ public sealed class HardeningTests
         });
     }
 
+    // The boxes whose contents are fragmented apart (the items of a row, the boxes with a definite block size) are visited by recursion
+    [Theory]
+    [InlineData("display: flex; flex-direction: column", true)]
+    [InlineData("display: flex", true)]
+    [InlineData("display: grid", true)]
+    [InlineData("display: grid", false)]
+    [InlineData("display: table", true)]
+    [InlineData("height: 50px", true)]
+    [InlineData("display: grid; box-decoration-break: clone", true)]
+    public void Layout_DeeplyNestedParallelFlows_DoNotOverflowTheStack(string style, bool prints)
+    {
+        var html = $"<!DOCTYPE html><style>i {{ {style} }}</style><div style='columns: 2'>" + string.Concat(Enumerable.Repeat("<i>", 500)) + string.Concat(Enumerable.Repeat("a<br>", 100));
+        var hasContent = false;
+        var thread = new Thread(() =>
+        {
+            using var contexts = new BrowsingContextScope();
+            var document = contexts.Create(new BrowsingContextOptions()).Navigate("https://example.com/", _ => html);
+            if (prints)
+            {
+                using var session = document.BeginPrint(new() { PageWidth = 400, PageHeight = 275 });
+                hasContent = session.GetPages().Count > 1;
+            }
+            else
+            {
+                hasContent = ((HtmlElement)document.QuerySelector("div")!).OffsetHeight > 0;
+            }
+        }, 256 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.True(hasContent);
+    }
+
     [Theory]
     [InlineData("@container ", "((width > 0px) or ", "(width > 0px)")]
     [InlineData("@container style", "((--a: 1) and ", "(--a: 1)")]

@@ -199,7 +199,7 @@ internal static partial class ColumnBreaker
     {
         private readonly FragmentationFlow _flow;
         private readonly FlowMap _map;
-        private readonly double _end;
+        private double _end;
         private readonly int _generation;
 
         /// <summary>The origins of the positions of the flow in the current fragmentainer (the offset of a position is its distance to the origin of the last piece that starts before it): the content after a track that grew is shifted.</summary>
@@ -1092,14 +1092,24 @@ internal static partial class ColumnBreaker
             position += next.SkipAfter;
 
             // (the flow does not progress while an item that was pushed alone, taller than what remains of its track, is broken after
-            // the end of the track: each fragmentainer takes its block size from the box of the item, which would never end)
+            // the end of the track, or while an item that ends after its track in the strip is broken after the end of the track: each
+            // fragmentainer takes its block size from the box of the item, which would never end)
+            var consumesOverflow = false;
             foreach (var item in _open)
             {
-                if (item.PushShift > Epsilon && item.End <= position + Epsilon)
+                var isPushedItem = item.PushShift > Epsilon && item.End <= position + Epsilon;
+                if (isPushedItem || (item.End > position + Epsilon && item.Group!.TrackEnds[item.EndTrack] <= position + Epsilon))
                 {
                     var remaining = Math.Max(0, GetItemEndOffset(item) - (blockSize - next.CloneEndEdges));
-                    item.PushShift = Math.Min(item.PushShift, Math.Max(2 * Epsilon, position - item.End + remaining));
+                    item.PushShift = Math.Min(item.PushShift, Math.Max(isPushedItem ? 2 * Epsilon : double.NegativeInfinity, position - item.End + remaining));
+                    consumesOverflow |= !isPushedItem;
                 }
+            }
+
+            // (the flow does not continue after its other content either: the items continue apart)
+            if (consumesOverflow)
+            {
+                _end = Math.Min(_end, Math.Max(position, _flow.GetEndWithoutItemOverflow()));
             }
 
             // The boxes that end in the truncated gap end at the end of the fragmentainer

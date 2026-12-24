@@ -14,13 +14,15 @@ namespace Meziantou.Framework.Pdf;
 /// </remarks>
 public sealed partial class PdfInteractiveForm
 {
-    private const int MaxDepth = 32;
+    private const int MaxDepth = PdfFormField.MaxDepth;
     private const int MaxFields = 100_000;
 
     private static readonly PdfName AcroFormName = PdfName.Create("AcroForm");
     private static readonly PdfName FieldsName = PdfName.Create("Fields");
     private static readonly PdfName NeedAppearancesName = PdfName.Create("NeedAppearances");
     private static readonly PdfName CalculationOrderName = PdfName.Create("CO");
+
+    private PdfFormFieldIndex? _fieldIndex;
 
     internal PdfInteractiveForm(PdfDocument document)
     {
@@ -89,11 +91,12 @@ public sealed partial class PdfInteractiveForm
             if (Dictionary?.GetResolved(CalculationOrderName) is not PdfArray order)
                 return [];
 
-            var fields = GetFieldsByDictionary();
+            var index = GetFieldIndex();
+            var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
             var result = new List<PdfFormField>();
             for (var i = 0; i < order.Count; i++)
             {
-                if (order.TryGetResolved<PdfDictionary>(i, out var dictionary) && fields.TryGetValue(dictionary, out var calculated) && !result.Contains(calculated))
+                if (order.TryGetResolved<PdfDictionary>(i, out var dictionary) && visited.Add(dictionary) && index.Find(dictionary) is { } calculated)
                 {
                     result.Add(calculated);
                 }
@@ -137,23 +140,18 @@ public sealed partial class PdfInteractiveForm
 
     /// <summary>Finds a field by its fully qualified name, such as <c>address.city</c>.</summary>
     /// <param name="fullName">The fully qualified name.</param>
-    /// <returns>The field, terminal or not, or <see langword="null"/>.</returns>
+    /// <returns>The field, terminal or not, whose <see cref="PdfFormField.FullName"/> is the name, or <see langword="null"/>. When several fields have the name, the first one in the order of the hierarchy is returned.</returns>
+    /// <remarks>The names are indexed the first time, and again after the hierarchy of the fields changes: finding many fields does not read the form for each of them.</remarks>
     public PdfFormField? FindField(string fullName)
     {
         ArgumentNullException.ThrowIfNull(fullName);
-        var parts = fullName.Split('.');
-        IReadOnlyList<PdfFormField> level = Fields;
-        PdfFormField? found = null;
-        foreach (var part in parts)
-        {
-            found = level.FirstOrDefault(field => string.Equals(field.Name, part, StringComparison.Ordinal));
-            if (found is null)
-                return null;
+        return GetFieldIndex().Find(fullName).FirstOrDefault();
+    }
 
-            level = found.Children;
-        }
-
-        return found;
+    private PdfFormFieldIndex GetFieldIndex()
+    {
+        var fields = Dictionary?.Get<PdfArray>(FieldsName);
+        return _fieldIndex is { } index && index.IsValid(fields) ? index : _fieldIndex = new PdfFormFieldIndex(this, fields);
     }
 
     /// <summary>
@@ -163,9 +161,10 @@ public sealed partial class PdfInteractiveForm
     /// </summary>
     /// <remarks>
     /// The text fields and the choice fields whose widgets have no appearance, or all of them when
-    /// <see cref="NeedAppearances"/> is set, get the appearances of their values first. The hidden widgets are not drawn.
-    /// The fields kept keep their ancestors, without the other fields these contain. The <c>/AcroForm</c> dictionary is
-    /// removed when no field is kept.
+    /// <see cref="NeedAppearances"/> is set, get the appearances of their values first; when it is set, the buttons whose
+    /// widgets have no appearance state (<c>/AS</c>) show the state of their values. The hidden widgets are not drawn.
+    /// The fields kept keep their ancestors, without the other fields these contain. The XFA form (<see cref="Xfa"/>) is
+    /// removed, and the <c>/AcroForm</c> dictionary too when no field is kept.
     /// </remarks>
     public void Flatten()
     {
@@ -189,8 +188,15 @@ public sealed partial class PdfInteractiveForm
                 PdfFieldAppearance.Update(field);
             }
 
+            // The viewers draw the state of the value of a button that must be drawn from its value
+            var state = needAppearances && field is PdfCheckBoxField or PdfRadioButtonField ? field.GetInherited(PdfFormField.VName) as PdfName : null;
             foreach (var (widget, reference) in field.GetWidgetDictionaries())
             {
+                if (state is not null && widget.GetName(PdfFormField.ASName) is null && PdfFieldAppearance.HasState(widget, state))
+                {
+                    widget[PdfFormField.ASName] = state;
+                }
+
                 if (FindPage(widget, reference) is not { } page)
                     continue;
 

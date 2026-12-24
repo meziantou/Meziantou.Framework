@@ -14,7 +14,8 @@ namespace Meziantou.Framework.Pdf;
 /// </remarks>
 public class PdfFormField
 {
-    private const int MaxDepth = 32;
+    /// <summary>The depth of the deepest fields that are read: the fields at the top of the hierarchy have the depth 0.</summary>
+    internal const int MaxDepth = 32;
 
     internal static readonly PdfName FTName = PdfName.Create("FT");
     internal static readonly PdfName FfName = PdfName.Create("Ff");
@@ -29,6 +30,7 @@ public class PdfFormField
     internal static readonly PdfName MKName = PdfName.Create("MK");
     internal static readonly PdfName WidgetName = PdfName.Create("Widget");
     internal static readonly PdfName OffName = PdfName.Create("Off");
+    internal static readonly PdfName RVName = PdfName.Create("RV");
     private static readonly PdfName AAName = PdfName.Create("AA");
     private static readonly PdfName KName = PdfName.Create("K");
     private static readonly PdfName FName = PdfName.Create("F");
@@ -63,7 +65,7 @@ public class PdfFormField
         get
         {
             var names = new List<string>();
-            for (var (node, depth) = (this, 0); node is not null && depth < MaxDepth; (node, depth) = (node.Parent, depth + 1))
+            for (var (node, depth) = (this, 0); node is not null && depth <= MaxDepth; (node, depth) = (node.Parent, depth + 1))
             {
                 if (node.Dictionary.GetText(TName) is { } name)
                 {
@@ -107,7 +109,7 @@ public class PdfFormField
         set => SetFlag(2, value);
     }
 
-    /// <summary>Gets or sets the value of the field (<c>/V</c>, inherited) as a text: a text string or a name; <see langword="null"/> when it has none.</summary>
+    /// <summary>Gets or sets the value of the field (<c>/V</c>, inherited) as a text: a text string, a text stream or a name; <see langword="null"/> when it has none.</summary>
     /// <remarks>The value of a text field, a choice field, a check box (its on state or <c>Off</c>) and a group of radio buttons (its option) can be set; their appearances are updated.</remarks>
     /// <exception cref="NotSupportedException">The value of the field cannot be set: a push button, a signature field, a non-terminal field or a field of an unknown type.</exception>
     public virtual string? Value
@@ -231,7 +233,7 @@ public class PdfFormField
     /// <summary>Gets an inheritable entry of the field (12.7.4.1): the value of the field or of its first ancestor that has it.</summary>
     internal PdfObject? GetInherited(PdfName key)
     {
-        for (var (node, depth) = (this, 0); node is not null && depth < MaxDepth; (node, depth) = (node.Parent, depth + 1))
+        for (var (node, depth) = (this, 0); node is not null && depth <= MaxDepth; (node, depth) = (node.Parent, depth + 1))
         {
             if (node.Dictionary.GetResolved(key) is { } value and not PdfNull)
                 return value;
@@ -254,12 +256,42 @@ public class PdfFormField
 
     internal void SetFlag(int bit, bool value) => Flags = value ? Flags | (1 << (bit - 1)) : Flags & ~(1 << (bit - 1));
 
-    internal static string? ToText(PdfObject? value) => value switch
+    /// <summary>
+    /// Sets the value of the field (<c>/V</c>). The rich text of the field (<c>/RV</c>) is the text of the previous value:
+    /// a viewer would show it rather than the new one, and it would keep the previous value in the file.
+    /// </summary>
+    internal void SetValueEntry(PdfObject? value)
     {
-        PdfString text => text.ToText(),
-        PdfName name => name.Value,
-        _ => null,
-    };
+        Dictionary[VName] = value;
+        Dictionary.Remove(RVName);
+    }
+
+    /// <summary>Reads a text: a text string, a text stream (7.9.3), which holds the long values, or a name. A stream that cannot be decoded has no text.</summary>
+    internal static string? ToText(PdfObject? value)
+    {
+        switch (value)
+        {
+            case PdfString text:
+                return text.ToText();
+            case PdfName name:
+                return name.Value;
+            case PdfStream stream:
+                try
+                {
+                    return PdfString.FromBytes(stream.GetDecodedData()).ToText();
+                }
+                catch (PdfException)
+                {
+                    return null;
+                }
+
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>Indicates whether an entry of a field dictionary changes the hierarchy of the fields or their names: see <see cref="IsWidgetOnly"/>.</summary>
+    internal static bool IsHierarchyKey(PdfName key) => key == TName || key == PdfNames.Kids || key == PdfNames.Subtype || key == PdfNames.Rect;
 
     /// <summary>Indicates whether a kid of a field is a widget annotation only: a widget without partial name (12.7.4.1).</summary>
     internal static bool IsWidgetOnly(PdfDictionary kid) => !kid.ContainsKey(TName) && (kid.GetName(PdfNames.Subtype) == WidgetName || kid.ContainsKey(PdfNames.Rect));

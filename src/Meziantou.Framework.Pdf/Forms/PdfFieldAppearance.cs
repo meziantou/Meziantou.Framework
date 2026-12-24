@@ -29,8 +29,12 @@ internal static class PdfFieldAppearance
     private static readonly PdfName DRName = PdfName.Create("DR");
     private static readonly PdfName CAName = PdfName.Create("CA");
 
-    /// <summary>Gets the on states of the widgets of a button: the names of their normal appearances other than <c>Off</c>.</summary>
-    public static IEnumerable<string> GetOnStates(PdfFormField field)
+    /// <summary>
+    /// Gets the on states of the widgets of a button: the names of their normal appearances other than <c>Off</c>. They are
+    /// the names of the file, not their texts: a name that is not in UTF-8 has other bytes when it is created again from its
+    /// text.
+    /// </summary>
+    public static IEnumerable<PdfName> GetOnStates(PdfFormField field)
     {
         foreach (var (widget, _) in field.GetWidgetDictionaries())
         {
@@ -39,9 +43,25 @@ internal static class PdfFieldAppearance
                 foreach (var key in states.Keys)
                 {
                     if (key != PdfFormField.OffName)
-                        yield return key.Value;
+                        yield return key;
                 }
             }
+        }
+    }
+
+    /// <summary>Finds the on state of the widgets of a button whose text is a value, or <see langword="null"/>.</summary>
+    public static PdfName? FindOnState(PdfFormField field, string value) => GetOnStates(field).FirstOrDefault(state => string.Equals(state.Value, value, StringComparison.Ordinal));
+
+    /// <summary>
+    /// Sets the value of a button: the value of the field (<c>/V</c>) and the appearance states of its widgets
+    /// (<c>/AS</c>), <c>Off</c> for the widgets that do not have the state.
+    /// </summary>
+    public static void SetState(PdfFormField field, PdfName state)
+    {
+        field.SetValueEntry(state);
+        foreach (var (widget, _) in field.GetWidgetDictionaries())
+        {
+            widget[PdfFormField.ASName] = HasState(widget, state) ? state : PdfFormField.OffName;
         }
     }
 
@@ -81,13 +101,14 @@ internal static class PdfFieldAppearance
             builder.SetFillColor(background).Rectangle(0, 0, width, height).Fill();
         }
 
+        var borderStyle = GetBorderStyle(widget);
         if (border > 0 && ReadColor(characteristics?.Get<PdfArray>(BCName)) is { } borderColor)
         {
-            builder.SetStrokeColor(borderColor).SetLineWidth(border).Rectangle(border / 2, border / 2, width - border, height - border).Stroke();
+            DrawBorder(builder, widget, borderStyle, width, height, border, borderColor);
         }
 
         var (font, fontSize, color) = ReadDefaultAppearance(field, widget);
-        var padding = border + 1;
+        var padding = GetPadding(borderStyle, border);
         var inner = new PdfRectangle(padding, padding, Math.Max(padding, width - padding), Math.Max(padding, height - padding));
         builder.BeginMarkedContent("Tx").SaveGraphicsState().Rectangle(inner).Clip().EndPath().SetFillColor(color);
         var alignment = (field.GetInherited(PdfFormField.QName) ?? field.Form.Dictionary?.GetResolved(PdfFormField.QName)) is PdfInteger { Value: 1 or 2 } q ? (int)q.Value : 0;
@@ -99,7 +120,7 @@ internal static class PdfFieldAppearance
             case PdfChoiceField { IsComboBox: true } choice:
                 var value = choice.Value;
                 var display = choice.Options.FirstOrDefault(option => option.Value == value)?.Text ?? value ?? "";
-                DrawLine(builder, Encodable(font, display), font, fontSize, inner, alignment);
+                DrawLine(builder, Encodable(font, ToSingleLine(display)), font, fontSize, inner, alignment);
                 break;
             case PdfChoiceField choice:
                 DrawList(builder, choice, font, fontSize, inner, alignment);
@@ -118,7 +139,7 @@ internal static class PdfFieldAppearance
             text = new string('*', text.Length);
         }
 
-        text = Encodable(font, text);
+        text = Encodable(font, field.IsMultiline ? NormalizeLines(text) : ToSingleLine(text));
         if (field.IsComb && field.MaxLength is { } cells && cells > 0)
         {
             // One character per cell, centered (12.7.5.3)
@@ -145,7 +166,7 @@ internal static class PdfFieldAppearance
         if (field.IsMultiline)
         {
             var options = new PdfTextBoxOptions { Alignment = alignment switch { 1 => PdfTextAlignment.Center, 2 => PdfTextAlignment.Right, _ => PdfTextAlignment.Left }, LineHeight = 1.15 };
-            builder.DrawVisibleTextBox(text, font, fontSize > 0 ? fontSize : DefaultFontSize, box, options);
+            builder.DrawVisibleTextBox(text, font, fontSize > 0 ? fontSize : FitLines(font, text, box, options.LineHeight), box, options);
             return;
         }
 
@@ -199,7 +220,43 @@ internal static class PdfFieldAppearance
                 builder.SaveGraphicsState().SetFillRgb(0.6, 0.75, 0.88).Rectangle(line).Fill().RestoreGraphicsState();
             }
 
-            DrawLine(builder, Encodable(font, options[i].Text), font, size, line, alignment);
+            DrawLine(builder, Encodable(font, ToSingleLine(options[i].Text)), font, size, line, alignment);
+        }
+    }
+
+    /// <summary>
+    /// Finds the font size of a multiline text for a font size of 0 (12.7.4.3): the largest one, in steps of half a point,
+    /// whose lines all fit in the box, or the smallest one, whose first lines are shown, when none does.
+    /// </summary>
+    private static double FitLines(PdfFont font, string text, PdfRectangle box, double lineHeight)
+    {
+        const double Step = 0.5;
+        if (Fits(DefaultFontSize))
+            return DefaultFontSize;
+
+        // The size at the index 0 is the smallest one
+        var low = 0;
+        var high = (int)((DefaultFontSize - MinimumFontSize) / Step) - 1;
+        while (low < high)
+        {
+            var middle = (low + high + 1) / 2;
+            if (Fits(MinimumFontSize + (middle * Step)))
+            {
+                low = middle;
+            }
+            else
+            {
+                high = middle - 1;
+            }
+        }
+
+        return MinimumFontSize + (low * Step);
+
+        bool Fits(double size)
+        {
+            // The text is broken up to the first line that does not fit: a long text costs what its visible lines cost
+            var maxLines = PdfContentBuilder.GetFittingLineCount(text.Length + 1, font, size, lineHeight, box.Height);
+            return PdfTextWrapper.Wrap(text, font, size, box.Width, hyphenator: null, useCharacterWidths: true, usePrefixes: true, maxLines).Count <= maxLines;
         }
     }
 
@@ -207,7 +264,16 @@ internal static class PdfFieldAppearance
 
     private static double Baseline(PdfFont font, double size, PdfRectangle box) => box.Bottom + ((box.Height - ((font.Ascent - font.Descent) * size / 1000)) / 2) - (font.Descent * size / 1000);
 
-    /// <summary>Replaces the characters the font cannot show with a question mark.</summary>
+    /// <summary>
+    /// Writes the line breaks of a multiline text as line feeds: a value has carriage returns, line feeds, or both
+    /// (12.7.5.3), and no font shows them. A tab is shown as a space.
+    /// </summary>
+    private static string NormalizeLines(string text) => text.AsSpan().ContainsAny('\r', '\t') ? text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Replace('\t', ' ') : text;
+
+    /// <summary>Shows the line breaks and the tabs of a text shown on one line as spaces.</summary>
+    private static string ToSingleLine(string text) => NormalizeLines(text).Replace('\n', ' ');
+
+    /// <summary>Replaces the characters the font cannot show with a question mark. The line feeds, which break the lines of a multiline text, are kept.</summary>
     private static string Encodable(PdfFont font, string text)
     {
         if (font.CanEncode(text))
@@ -217,7 +283,7 @@ internal static class PdfFieldAppearance
         foreach (var rune in text.EnumerateRunes())
         {
             var value = rune.ToString();
-            result.Append(font.CanEncode(value) ? value : "?");
+            result.Append(rune.Value == '\n' || font.CanEncode(value) ? value : "?");
         }
 
         return result.ToString();
@@ -423,6 +489,7 @@ internal static class PdfFieldAppearance
         builder = form.CreateContentBuilder();
         var characteristics = widget.Get<PdfDictionary>(PdfFormField.MKName);
         var border = characteristics?.Get<PdfArray>(BCName) is { Count: > 0 } ? widget.Get<PdfDictionary>(BSName)?.GetNumber(WName, 1) ?? 1 : 0;
+        var borderStyle = round && GetBorderStyle(widget) is not PdfAnnotationBorderStyle.Dashed ? PdfAnnotationBorderStyle.Solid : GetBorderStyle(widget);
         var radius = Math.Min(width, height) / 2;
         if (ReadColor(characteristics?.Get<PdfArray>(BGName)) is { } background && width > 0 && height > 0)
         {
@@ -433,18 +500,61 @@ internal static class PdfFieldAppearance
 
         if (border > 0 && ReadColor(characteristics?.Get<PdfArray>(BCName)) is { } borderColor && width > border && height > border)
         {
-            builder.SetStrokeColor(borderColor).SetLineWidth(border);
-            _ = round ? builder.Circle(width / 2, height / 2, radius - (border / 2)) : builder.Rectangle(border / 2, border / 2, width - border, height - border);
-            builder.Stroke();
+            DrawBorder(builder, widget, borderStyle, width, height, border, borderColor, round);
         }
 
         // The symbol of a round button is inside the square inscribed in its circle
-        var padding = round ? radius - ((radius - border) / Math.Sqrt(2)) : border + 1;
+        var padding = round ? radius - ((radius - border) / Math.Sqrt(2)) : GetPadding(borderStyle, border);
         var (centerX, centerY) = (width / 2, height / 2);
         inner = round
             ? new PdfRectangle(centerX - radius + padding, centerY - radius + padding, centerX + radius - padding, centerY + radius - padding)
             : new PdfRectangle(Math.Min(padding, width / 2), Math.Min(padding, height / 2), Math.Max(width / 2, width - padding), Math.Max(height / 2, height - padding));
         return form;
+    }
+
+    /// <summary>Gets the style of the border of a widget (<c>/BS /S</c>, 12.5.4).</summary>
+    private static PdfAnnotationBorderStyle GetBorderStyle(PdfDictionary widget) => widget.Get<PdfDictionary>(BSName) is null ? PdfAnnotationBorderStyle.Solid : new PdfAnnotationBorder(widget).BorderStyle;
+
+    /// <summary>Gets the distance from the edge of a widget to its text: the edges of a beveled or inset border are inside the border, and as wide.</summary>
+    private static double GetPadding(PdfAnnotationBorderStyle style, double border) => (style is PdfAnnotationBorderStyle.Beveled or PdfAnnotationBorderStyle.Inset ? 2 * border : border) + 1;
+
+    /// <summary>
+    /// Draws the border of a widget in its style (12.5.4, table 168): an outline, solid or dashed, a line at the bottom, or
+    /// an outline with the lit and the shaded edges of a box that is raised (beveled) or lowered (inset).
+    /// </summary>
+    private static void DrawBorder(PdfContentBuilder builder, PdfDictionary widget, PdfAnnotationBorderStyle style, double width, double height, double border, PdfColor color, bool round = false)
+    {
+        builder.SetStrokeColor(color).SetLineWidth(border);
+        if (style is PdfAnnotationBorderStyle.Underline)
+        {
+            builder.MoveTo(0, border / 2).LineTo(width, border / 2).Stroke();
+            return;
+        }
+
+        // A pattern whose lengths are all 0 is not valid (8.4.3.6)
+        var dashes = style is PdfAnnotationBorderStyle.Dashed ? new PdfAnnotationBorder(widget).DashPattern : [];
+        var isDashed = dashes.Any(length => length > 0);
+        if (isDashed)
+        {
+            builder.SetDashPattern([.. dashes]);
+        }
+
+        _ = round ? builder.Circle(width / 2, height / 2, (Math.Min(width, height) - border) / 2) : builder.Rectangle(border / 2, border / 2, width - border, height - border);
+        builder.Stroke();
+        if (isDashed)
+        {
+            builder.SetDashPattern([]);
+        }
+
+        if (style is PdfAnnotationBorderStyle.Beveled or PdfAnnotationBorderStyle.Inset && Math.Min(width, height) > 4 * border)
+        {
+            var (lit, shaded) = style is PdfAnnotationBorderStyle.Beveled ? (1d, 0.5) : (0.5, 0.75);
+            var (inside, right, top) = (2 * border, width - border, height - border);
+            builder.SetFillColor(PdfColor.FromGray(lit))
+                .MoveTo(border, border).LineTo(border, top).LineTo(right, top).LineTo(right - border, top - border).LineTo(inside, top - border).LineTo(inside, inside).ClosePath().Fill()
+                .SetFillColor(PdfColor.FromGray(shaded))
+                .MoveTo(right, top).LineTo(right, border).LineTo(border, border).LineTo(inside, inside).LineTo(right - border, inside).LineTo(right - border, top - border).ClosePath().Fill();
+        }
     }
 
     private static PdfColor? ReadColor(PdfArray? components)

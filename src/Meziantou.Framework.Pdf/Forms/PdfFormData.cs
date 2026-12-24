@@ -29,6 +29,7 @@ public sealed class PdfFormData
     private static readonly PdfName FName = PdfName.Create("F");
     private static readonly PdfName UFName = PdfName.Create("UF");
     private static readonly PdfName RootName = PdfName.Create("Root");
+    private static readonly PdfName EncodingName = PdfName.Create("Encoding");
 
     /// <summary>The namespace of XFDF.</summary>
     private const string XfdfNamespace = "http://ns.adobe.com/xfdf/";
@@ -45,6 +46,11 @@ public sealed class PdfFormData
     /// <returns>The data.</returns>
     /// <exception cref="InvalidPdfContentException">The data is not an FDF file.</exception>
     /// <exception cref="PdfException">The file cannot be read.</exception>
+    /// <remarks>
+    /// The names and the values that do not start with a Unicode byte order mark are in the encoding the file declares
+    /// (<c>/Encoding</c> of the FDF dictionary): <c>utf_8</c>, <c>utf_16</c>, <c>Shift-JIS</c>, <c>GBK</c>,
+    /// <c>BigFive</c> or <c>UHC</c>. They are in PDFDocEncoding when it declares none, or another one.
+    /// </remarks>
     public static PdfFormData ParseFdf(ReadOnlySpan<byte> data, PdfReadOptions? options = null)
     {
         // FDF has the syntax of PDF (12.7.8.1), with the %FDF- header
@@ -63,7 +69,7 @@ public sealed class PdfFormData
         if (fdf.GetResolved(FieldsName) is PdfArray fields)
         {
             var visited = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
-            ReadFdfFields(fields, prefix: null, result, visited, depth: 0);
+            ReadFdfFields(fields, prefix: null, GetFdfEncoding(fdf.GetName(EncodingName)?.Value), result, visited, depth: 0);
         }
 
         return result;
@@ -81,13 +87,19 @@ public sealed class PdfFormData
     }
 
     /// <summary>Reads XFDF data (ISO 19444-1) from a stream: the <c>field</c> and <c>value</c> elements of the <c>fields</c> element.</summary>
-    /// <param name="stream">The XFDF document.</param>
+    /// <param name="stream">The XFDF document, in the encoding of its byte order mark or of its XML declaration, UTF-8 by default.</param>
     /// <returns>The data.</returns>
     /// <exception cref="InvalidPdfContentException">The stream is not an XFDF document.</exception>
     public static PdfFormData ParseXfdf(Stream stream)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
+
+        // The XML reader does not read the encodings of the code pages, nor a UTF-8 text whose declaration says UTF-16,
+        // which the writers of strings produce: the declaration is read here
+        var start = new byte[1024];
+        var length = stream.ReadAtLeast(start, start.Length, throwOnEndOfStream: false);
+        using var data = new PrefixedStream(start.AsMemory(0, length), stream);
+        using var reader = new StreamReader(data, GetXmlEncoding(start.AsSpan(0, length)), detectEncodingFromByteOrderMarks: true);
         return ParseXfdf(reader);
     }
 
@@ -251,7 +263,82 @@ public sealed class PdfFormData
         }
     }
 
-    private static void ReadFdfFields(PdfArray fields, string? prefix, PdfFormData result, HashSet<PdfObject> visited, int depth)
+    /// <summary>Gets the encoding of the XML declaration of a document, or UTF-8 when it has none. A byte order mark takes precedence over it.</summary>
+    private static Encoding GetXmlEncoding(ReadOnlySpan<byte> start)
+    {
+        if (start.StartsWith("<\0?\0"u8))
+            return Encoding.Unicode;
+
+        if (start.StartsWith("\0<\0?"u8))
+            return Encoding.BigEndianUnicode;
+
+        if (!start.StartsWith("<?xml"u8) || start.IndexOf("?>"u8) is var end && end < 0)
+            return Encoding.UTF8;
+
+        // The declaration is in ASCII: encoding = "name", in single or double quotes
+        var declaration = Encoding.Latin1.GetString(start[..end]);
+        var position = declaration.IndexOf("encoding", StringComparison.Ordinal);
+        if (position < 0)
+            return Encoding.UTF8;
+
+        var value = declaration.AsSpan(position + "encoding".Length).TrimStart();
+        if (value is not ['=', ..] || value[1..].TrimStart() is not [('"' or '\'') and var quote, .. var name] || name.IndexOf(quote) is var nameEnd && nameEnd < 0)
+            return Encoding.UTF8;
+
+        // The declaration was read as ASCII: the encoding is not one whose characters are not those of ASCII
+        return GetEncoding(name[..nameEnd].ToString()) is { } encoding && encoding.GetBytes("<") is [(byte)'<'] ? encoding : Encoding.UTF8;
+    }
+
+    /// <summary>Gets the encoding of the strings of an FDF file (ISO 32000-2, 12.7.8.3), or <see langword="null"/> for PDFDocEncoding.</summary>
+    private static Encoding? GetFdfEncoding(string? name) => name switch
+    {
+        "utf_8" or "utf-8" or "UTF-8" => Encoding.UTF8,
+        "utf_16" or "utf-16" or "UTF-16" => Encoding.BigEndianUnicode,
+        "Shift-JIS" or "Shift_JIS" => GetEncoding("shift_jis"),
+        "GBK" => GetEncoding("gbk"),
+        "BigFive" or "Big5" => GetEncoding("big5"),
+        "UHC" => GetEncoding("ks_c_5601-1987"),
+        _ => null,
+    };
+
+    private static Encoding? GetEncoding(string name)
+    {
+        try
+        {
+            return CodePagesEncodingProvider.Instance.GetEncoding(name) ?? Encoding.GetEncoding(name);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Decodes a string of an FDF file: a text string when it has a byte order mark, otherwise in the encoding of the file.</summary>
+    private static string DecodeFdfString(PdfString value, Encoding? encoding) => encoding is null || value.Bytes.Span is [0xFE, 0xFF, ..] or [0xFF, 0xFE, ..] or [0xEF, 0xBB, 0xBF, ..] ? value.ToText() : encoding.GetString(value.Bytes.Span);
+
+    /// <summary>Reads a value of an FDF file: a string, a stream that holds a long string (7.9.3), or a name.</summary>
+    private static string? ReadFdfText(PdfObject? value, Encoding? encoding)
+    {
+        switch (value)
+        {
+            case PdfString text:
+                return DecodeFdfString(text, encoding);
+            case PdfStream stream:
+                try
+                {
+                    return DecodeFdfString(PdfString.FromBytes(stream.GetDecodedData()), encoding);
+                }
+                catch (PdfException)
+                {
+                    return null;
+                }
+
+            default:
+                return PdfFormField.ToText(value);
+        }
+    }
+
+    private static void ReadFdfFields(PdfArray fields, string? prefix, Encoding? encoding, PdfFormData result, HashSet<PdfObject> visited, int depth)
     {
         if (depth > MaxDepth)
             return;
@@ -261,37 +348,29 @@ public sealed class PdfFormData
             if (!fields.TryGetResolved<PdfDictionary>(i, out var field) || !visited.Add(field))
                 continue;
 
-            var name = Combine(prefix, field.GetText(TName) ?? "");
-            switch (field.GetResolved(VName))
+            var name = Combine(prefix, field.Get<PdfString>(TName) is { } partialName ? DecodeFdfString(partialName, encoding) : "");
+            var value = field.GetResolved(VName);
+            if (value is PdfArray array)
             {
-                case PdfString text:
-                    result.Fields.Add(new PdfFormDataField(name, text.ToText()));
-                    break;
-                case PdfName state:
-                    result.Fields.Add(new PdfFormDataField(name, state.Value) { IsName = true });
-                    break;
-                case PdfArray array:
-                    var values = new List<string>();
-                    for (var j = 0; j < array.Count; j++)
+                var values = new List<string>();
+                for (var j = 0; j < array.Count; j++)
+                {
+                    if (ReadFdfText(array.GetResolved(j), encoding) is { } item)
                     {
-                        switch (array.GetResolved(j))
-                        {
-                            case PdfString item:
-                                values.Add(item.ToText());
-                                break;
-                            case PdfName item:
-                                values.Add(item.Value);
-                                break;
-                        }
+                        values.Add(item);
                     }
+                }
 
-                    result.Fields.Add(new PdfFormDataField(name, values));
-                    break;
+                result.Fields.Add(new PdfFormDataField(name, values));
+            }
+            else if (ReadFdfText(value, encoding) is { } text)
+            {
+                result.Fields.Add(new PdfFormDataField(name, text) { IsName = value is PdfName });
             }
 
             if (field.GetResolved(KidsName) is PdfArray kids)
             {
-                ReadFdfFields(kids, name, result, visited, depth + 1);
+                ReadFdfFields(kids, name, encoding, result, visited, depth + 1);
             }
         }
     }
@@ -412,6 +491,49 @@ public sealed class PdfFormData
         }
 
         return builder?.ToString() ?? value;
+    }
+
+    /// <summary>The bytes already read from a stream, then the rest of the stream, which is left open.</summary>
+    private sealed class PrefixedStream(ReadOnlyMemory<byte> prefix, Stream stream) : Stream
+    {
+        private ReadOnlyMemory<byte> _prefix = prefix;
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+        public override int Read(Span<byte> buffer)
+        {
+            if (_prefix.IsEmpty)
+                return stream.Read(buffer);
+
+            var count = Math.Min(buffer.Length, _prefix.Length);
+            _prefix.Span[..count].CopyTo(buffer);
+            _prefix = _prefix[count..];
+            return count;
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
     private sealed class Node(string name)

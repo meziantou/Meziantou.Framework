@@ -1,6 +1,7 @@
 using System.Globalization;
 using Meziantou.Framework.Pdf.Fonts;
 using Meziantou.Framework.Pdf.Objects;
+using Meziantou.Framework.Pdf.Writing;
 
 namespace Meziantou.Framework.Pdf;
 
@@ -100,7 +101,7 @@ public sealed partial class PdfInteractiveForm
             widget[PdfFormField.VName] = PdfString.FromText(options.Value);
         }
 
-        var field = (PdfTextField)AddField(page, container, widget, name);
+        var field = (PdfTextField)AddField(page, container, widget, parent);
         PdfFieldAppearance.Update(field);
         SetReadOnly(field, options);
         return field;
@@ -127,7 +128,7 @@ public sealed partial class PdfInteractiveForm
         widget[PdfFormField.VName] = options.IsChecked ? state : PdfFormField.OffName;
         widget[PdfFormField.ASName] = options.IsChecked ? state : PdfFormField.OffName;
 
-        var field = (PdfCheckBoxField)AddField(page, container, widget, name);
+        var field = (PdfCheckBoxField)AddField(page, container, widget, parent);
         SetReadOnly(field, options);
         return field;
     }
@@ -179,7 +180,7 @@ public sealed partial class PdfInteractiveForm
         }
 
         container.Add(reference);
-        var field = (PdfRadioButtonField)FindField(name)!;
+        var field = (PdfRadioButtonField)CreateField(dictionary, reference, parent);
         SetReadOnly(field, options);
         return field;
     }
@@ -239,7 +240,7 @@ public sealed partial class PdfInteractiveForm
         SetFieldEntries(widget, "Sig", partialName, parent, GetFlags(options), options);
         PdfFieldAppearance.WriteEmptyAppearance(Document, widget);
 
-        var field = (PdfSignatureField)AddField(page, container, widget, name);
+        var field = (PdfSignatureField)AddField(page, container, widget, parent);
         SetReadOnly(field, options);
         return field;
     }
@@ -259,7 +260,7 @@ public sealed partial class PdfInteractiveForm
     public string AddFont(PdfFont font)
     {
         ArgumentNullException.ThrowIfNull(font);
-        return AddFontCore(font, embedAllGlyphs: true);
+        return AddFontCore(font, embedAllGlyphs: true).Value;
     }
 
     /// <summary>Finds the font a default appearance names: an embedded font of the document, or a font given to <see cref="AddFont(PdfFont)"/> with the name of a font of the file.</summary>
@@ -317,13 +318,13 @@ public sealed partial class PdfInteractiveForm
             widget[PdfFormField.QName] = PdfInteger.Get(alignment);
         }
 
-        var field = (PdfChoiceField)AddField(page, container, widget, name);
+        var field = (PdfChoiceField)AddField(page, container, widget, parent);
         field.SetSelectedValues(values);
         SetReadOnly(field, options);
         return field;
     }
 
-    private string AddFontCore(PdfFont font, bool embedAllGlyphs)
+    private PdfName AddFontCore(PdfFont font, bool embedAllGlyphs)
     {
         var form = GetOrCreateDictionary();
         var resources = form.Get<PdfDictionary>(DRName);
@@ -355,7 +356,7 @@ public sealed partial class PdfInteractiveForm
                     existing.EmbedAllGlyphs = true;
                 }
 
-                return key.Value;
+                return key;
             }
         }
 
@@ -375,8 +376,9 @@ public sealed partial class PdfInteractiveForm
             }
         }
 
-        fonts[PdfName.Create(name)] = reference;
-        return name;
+        var result = PdfName.Create(name);
+        fonts[result] = reference;
+        return result;
 
         bool IsFont(PdfObject value)
         {
@@ -461,7 +463,7 @@ public sealed partial class PdfInteractiveForm
     private static int GetFlags(PdfFormFieldOptions options) => options.IsRequired ? RequiredFlag : 0;
 
     /// <summary>Finds the container of a new field from its fully qualified name, creating the non-terminal fields of its parts (12.7.4.2).</summary>
-    private (PdfArray Container, PdfReference? Parent, string PartialName) PrepareName(string name)
+    private (PdfArray Container, PdfFormField? Parent, string PartialName) PrepareName(string name)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         var parts = name.Split('.');
@@ -484,7 +486,7 @@ public sealed partial class PdfInteractiveForm
             form[FieldsName] = container;
         }
 
-        PdfReference? parent = null;
+        PdfFormField? parent = null;
         for (var i = 0; i < parts.Length; i++)
         {
             var index = FindKid(container, parts[i]);
@@ -502,7 +504,7 @@ public sealed partial class PdfInteractiveForm
                 var node = new PdfDictionary { [PdfFormField.TName] = PdfString.FromText(parts[i]), [PdfNames.Kids] = new PdfArray() };
                 if (parent is not null)
                 {
-                    node[PdfNames.Parent] = parent;
+                    node[PdfNames.Parent] = parent.Reference;
                 }
 
                 reference = Document.Objects.Add(node);
@@ -526,8 +528,9 @@ public sealed partial class PdfInteractiveForm
                 }
             }
 
-            parent = reference;
-            container = ((PdfDictionary)reference.Resolve()).Get<PdfArray>(PdfNames.Kids)!;
+            var field = (PdfDictionary)reference.Resolve();
+            parent = CreateField(field, reference, parent);
+            container = field.Get<PdfArray>(PdfNames.Kids)!;
         }
 
         return (container, parent, parts[^1]);
@@ -544,13 +547,13 @@ public sealed partial class PdfInteractiveForm
         }
     }
 
-    private static void SetFieldEntries(PdfDictionary dictionary, string fieldType, string partialName, PdfReference? parent, int flags, PdfFormFieldOptions options)
+    private static void SetFieldEntries(PdfDictionary dictionary, string fieldType, string partialName, PdfFormField? parent, int flags, PdfFormFieldOptions options)
     {
         dictionary[PdfFormField.FTName] = PdfName.Create(fieldType);
         dictionary[PdfFormField.TName] = PdfString.FromText(partialName);
         if (parent is not null)
         {
-            dictionary[PdfNames.Parent] = parent;
+            dictionary[PdfNames.Parent] = parent.Reference;
         }
 
         if (options.AlternateName is not null)
@@ -601,12 +604,14 @@ public sealed partial class PdfInteractiveForm
     }
 
     /// <summary>Adds a terminal field merged with its widget (12.7.4.1) to its container and its page.</summary>
-    private PdfFormField AddField(PdfPage page, PdfArray container, PdfDictionary widget, string name)
+    private PdfFormField AddField(PdfPage page, PdfArray container, PdfDictionary widget, PdfFormField? parent)
     {
         var reference = Document.Objects.Add(widget);
         container.Add(reference);
         AddAnnotation(page, reference);
-        return FindField(name)!;
+
+        // The field is not looked up by its name: each field added would index the form again
+        return CreateField(widget, reference, parent);
     }
 
     private static void AddAnnotation(PdfPage page, PdfReference widget)
@@ -635,7 +640,7 @@ public sealed partial class PdfInteractiveForm
         return CreateDefaultAppearance(name, options.FontSize ?? 0, options.TextColor ?? PdfColor.FromGray(0));
     }
 
-    private static PdfString CreateDefaultAppearance(string fontName, double fontSize, PdfColor color)
+    private static PdfString CreateDefaultAppearance(PdfName fontName, double fontSize, PdfColor color)
     {
         var components = string.Join(' ', color.GetComponents().Select(Format));
         var colorOperator = color.ColorSpace switch
@@ -644,7 +649,12 @@ public sealed partial class PdfInteractiveForm
             PdfDeviceColorSpace.Rgb => "rg",
             _ => "k",
         };
-        return PdfString.FromText($"/{fontName} {Format(fontSize)} Tf {components} {colorOperator}");
+
+        // The name is one of the file: its special characters are escaped as in a content stream (7.3.5)
+        var writer = new PdfByteWriter();
+        PdfObjectSerializer.WriteName(writer, fontName);
+        writer.WriteAscii($" {Format(fontSize)} Tf {components} {colorOperator}");
+        return PdfString.FromBytes(writer.WrittenSpan);
 
         static string Format(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
     }

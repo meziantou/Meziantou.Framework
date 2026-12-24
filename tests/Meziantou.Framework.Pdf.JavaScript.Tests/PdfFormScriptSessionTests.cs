@@ -293,6 +293,51 @@ public sealed class PdfFormScriptSessionTests
         Assert.Throws<PdfFormScriptException>(() => strict.Recalculate());
     }
 
+    [Fact]
+    public void TheTotalOfALargeFormIsCalculated()
+    {
+        Recalculate(100);
+        var small = Recalculate(1000);
+        var large = Recalculate(5000);
+
+        // Five times the fields: the memory of a script that reads the form for each field is 25 times as large
+        Assert.True(large < small * 8, string.Create(CultureInfo.InvariantCulture, $"{small} bytes for 1000 fields, {large} for 5000"));
+
+        static long Recalculate(int count)
+        {
+            var document = new PdfDocument();
+            var fields = new PdfArray();
+            for (var i = 0; i < count; i++)
+            {
+                fields.Add(document.Objects.Add(new PdfDictionary
+                {
+                    [PdfName.Create("FT")] = PdfName.Create("Tx"),
+                    [PdfName.Create("T")] = PdfString.FromText("f" + i.ToString(CultureInfo.InvariantCulture)),
+                    [PdfName.Create("V")] = PdfString.FromText("1"),
+                }));
+            }
+
+            var script = string.Create(CultureInfo.InvariantCulture, $"var total = 0; for (var i = 0; i < {count}; i++) total += this.getField('f' + i).value; event.value = total;");
+            var reference = document.Objects.Add(new PdfDictionary
+            {
+                [PdfName.Create("FT")] = PdfName.Create("Tx"),
+                [PdfName.Create("T")] = PdfString.FromText("total"),
+                [PdfName.Create("AA")] = new PdfDictionary { [PdfName.Create("C")] = new PdfDictionary { [PdfName.Create("S")] = PdfName.Create("JavaScript"), [PdfName.Create("JS")] = PdfString.FromText(script) } },
+            });
+            fields.Add(reference);
+            document.Catalog[PdfName.Create("AcroForm")] = new PdfDictionary { [PdfName.Create("Fields")] = fields, [PdfName.Create("CO")] = new PdfArray(reference) };
+
+            // The limits of the memory and of the statements are the default ones; a busy machine can need more than a second
+            using var session = document.Form.CreateScriptSession(new PdfFormScriptOptions { Timeout = TimeSpan.FromMinutes(1) });
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            var result = session.Recalculate();
+            allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+            Assert.Empty(result.Diagnostics);
+            Assert.Equal(count.ToString(CultureInfo.InvariantCulture), document.Form.FindField("total")!.Value);
+            return allocated;
+        }
+    }
+
     [Theory]
     [InlineData("util.printf('%,0.2f', 1234567.891)", "1,234,567.89")]
     [InlineData("util.printf('%05d|%s|%x', 42, 'a', 255)", "00042|a|ff")]

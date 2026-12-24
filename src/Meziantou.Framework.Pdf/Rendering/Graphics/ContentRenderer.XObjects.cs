@@ -196,7 +196,7 @@ internal sealed partial class ContentRenderer
         if (rasterized is null)
             return;
 
-        var image = ToPlate(rasterized, out var isCopy);
+        var image = ToPlate(rasterized, stroke: false, out var isCopy);
         if (isCopy || image is null)
         {
             rasterized.Dispose();
@@ -306,7 +306,7 @@ internal sealed partial class ContentRenderer
 
         var alpha = ElementAlpha(_state.FillAlpha);
         var blend = _state.BlendMode;
-        var plateImage = ToPlate(image.Image, out var isCopy);
+        var plateImage = ToPlate(image.Image, stroke: false, out var isCopy);
         if (plateImage is null)
             return;
 

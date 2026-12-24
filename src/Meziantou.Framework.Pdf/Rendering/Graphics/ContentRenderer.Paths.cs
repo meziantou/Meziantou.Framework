@@ -248,7 +248,40 @@ internal sealed partial class ContentRenderer
         // The half width of the line in device space, as far as the miters of its joins and the squares of its caps go
         var width = Math.Max(_state.LineWidth * (Math.Abs(transform.M11) + Math.Abs(transform.M12) + Math.Abs(transform.M21) + Math.Abs(transform.M22)), 1);
         var margin = width / 2 * Math.Max(_state.LineJoin == LineJoin.Miter ? _state.MiterLimit : 1, 1.5);
-        Paint(canvas, stroke: true, (target, brush) => target.Transform(transform, c => c.Stroke(pen(brush), path)), devicePath.Bounds, margin);
+        Paint(
+            canvas,
+            stroke: true,
+            (target, brush) =>
+            {
+                if (ToUserSpace(brush, transform) is { } userBrush)
+                {
+                    target.Transform(transform, c => c.Stroke(pen(userBrush), path));
+                }
+            },
+            devicePath.Bounds,
+            margin);
+    }
+
+    /// <summary>
+    /// Converts a brush in device space to one that a canvas transformed to user space paints at the same place: the canvas
+    /// applies its transform to the brushes too. Returns <see langword="null"/> when the transform cannot be inverted.
+    /// </summary>
+    private static Brush? ToUserSpace(Brush brush, AffineTransform transform)
+    {
+        if (brush is not ImageBrush image)
+            return brush;
+
+        try
+        {
+            return transform.TryInvert(out var inverse)
+                ? new ImageBrush(image.Source) { Transform = image.Transform.Then(inverse), WrapModeX = image.WrapModeX, WrapModeY = image.WrapModeY, Sampling = image.Sampling, Opacity = image.Opacity, BlendMode = image.BlendMode }
+                : null;
+        }
+        catch (ArgumentException)
+        {
+            // The composition is beyond the values of a transform
+            return null;
+        }
     }
 
     /// <summary>Transforms a path to device space; <see langword="null"/> for a path that the transform takes beyond the coordinates the canvas draws (2^24), which is not drawn.</summary>

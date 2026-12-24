@@ -2222,6 +2222,73 @@ public sealed class PdfRendererTests
         AssertColor(Pixel(image, 50, 50), 255, 128, 128);
     }
 
+    [Theory]
+    [InlineData("Axial", "line")]
+    [InlineData("Axial", "rectangle")]
+    [InlineData("Axial", "text")]
+    [InlineData("Radial", "line")]
+    [InlineData("Radial", "text")]
+    [InlineData("Tiling", "line")]
+    [InlineData("Tiling", "rectangle")]
+    [InlineData("Tiling", "text")]
+    [InlineData("Stencil", "line")]
+    [InlineData("Stencil", "text")]
+    public void AStrokeWithAPatternPaintsWhatTheFillOfItsOutlinePaints(string pattern, string shape)
+    {
+        var (stroke, outline) = shape switch
+        {
+            "line" => ("16 w 10 60 m 90 60 l S", "10 52 80 16 re f"),
+            "rectangle" => ("10 w 25 25 50 50 re S", "20 20 60 60 re 30 30 40 40 re f*"),
+
+            // The glyph is a square of 50 x 50
+            _ => ("10 w BT /F1 50 Tf 1 Tr 25 25 Td (A) Tj ET", "20 20 60 60 re 30 30 40 40 re f*"),
+        };
+        string[] objects =
+        [
+            "<< /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 10 100 90] /Function 9 0 R /Extend [true true] >> >>",
+            "<< /PatternType 2 /Shading << /ShadingType 3 /ColorSpace /DeviceRGB /Coords [30 60 0 50 50 70] /Function 9 0 R /Extend [true true] >> >>",
+            HandWrittenPdf.Stream("0 0 1 rg 0 0 12 12 re f 1 0 0 rg 0 0 12 5 re 0 0 4 12 re f", " /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 12 12] /XStep 12 /YStep 12 /Matrix [1 0.2 0 1 3 1] /Resources << >>"),
+            HandWrittenPdf.Stream("0 0 6 12 re f", " /PatternType 1 /PaintType 2 /TilingType 1 /BBox [0 0 12 12] /XStep 12 /YStep 12 /Resources << >>"),
+            "<< /FunctionType 2 /Domain [0 1] /C0 [1 0 0] /C1 [0 0 1] /N 1 >>",
+            "<< /Type /Font /Subtype /TrueType /BaseFont /Squares /FirstChar 65 /LastChar 65 /Widths [1000] /Encoding /WinAnsiEncoding /FontDescriptor 11 0 R >>",
+            "<< /Type /FontDescriptor /FontName /Squares /Flags 32 /FontBBox [0 0 1000 1000] /ItalicAngle 0 /Ascent 1000 /Descent 0 /CapHeight 700 /StemV 80 /FontFile2 12 0 R >>",
+            HandWrittenPdf.Stream(Encoding.Latin1.GetString(CreateTrueTypeProgram(hasCmap: true))),
+        ];
+        const string Resources = "<< /Pattern << /Axial 5 0 R /Radial 6 0 R /Tiling 7 0 R /Stencil 8 0 R >> /ColorSpace << /Uncolored [/Pattern /DeviceRGB] >> /Font << /F1 10 0 R >> >>";
+        var (space, color) = pattern == "Stencil" ? ("/Uncolored", "0 0.5 0 /Stencil") : ("/Pattern", "/" + pattern);
+
+        // The identity, a scale, a rotation, a non-uniform scale and a skew
+        foreach (var matrix in (string[])["1 0 0 1 0 0", "2 0 0 2 -40 -70", "0.8 0.6 -0.6 0.8 40 -20", "1.5 0 0 0.5 -20 30", "1 0 0.5 1 -20 0"])
+        {
+            using var stroked = RenderHandWritten($"{space} CS {color} SCN {matrix} cm {stroke}", Resources, objects: objects);
+            using var filled = RenderHandWritten($"{space} cs {color} scn {matrix} cm {outline}", Resources, objects: objects);
+
+            Assert.True(CountPixels(filled, pixel => pixel != new Rgba32(255, 255, 255)) > 300);
+            for (var y = 0; y < 100; y++)
+            {
+                for (var x = 0; x < 100; x++)
+                {
+                    var expected = Pixel(filled, x, y);
+                    AssertColor(Pixel(stroked, x, y), expected.R, expected.G, expected.B, tolerance: 1);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void TheStrokeOfAnUncoloredPatternOverprintsAsAStroke()
+    {
+        // The cyan of the pattern does not paint the magenta plate, which the overprint of the strokes leaves as it is
+        var document = OpenHandWritten(
+            "0 1 0 0 k 0 0 100 100 re f /G gs /P cs 1 0 0 0 /P1 scn /P CS 1 0 0 0 /P1 SCN 40 w 0 50 m 100 50 l S",
+            "<< /ColorSpace << /P [/Pattern /DeviceCMYK] >> /Pattern << /P1 5 0 R >> /ExtGState << /G << /OP true /op false /OPM 1 >> >> >>",
+            objects: HandWrittenPdf.Stream("0 0 10 10 re f", " /PatternType 1 /PaintType 2 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /Resources << >>"));
+
+        using var magenta = PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { UseSystemFonts = false, Plate = "Magenta" });
+
+        AssertColor(Pixel(magenta, 50, 50), 0, 0, 0);
+    }
+
     [Fact]
     public void TilingPatternCellsWiderThanTwoStepsAreAllPainted()
     {

@@ -99,7 +99,7 @@ internal sealed partial class ContentRenderer
         var mark = _brushImages.Count;
         try
         {
-            var brush = CreateBrush(stroke, deviceBounds);
+            var brush = CreateBrush(stroke, margin > 0 ? RectangleD.FromLTRB(deviceBounds.Left - margin, deviceBounds.Top - margin, deviceBounds.Right + margin, deviceBounds.Bottom + margin) : deviceBounds);
             if (brush is null)
                 return;
 
@@ -249,7 +249,7 @@ internal sealed partial class ContentRenderer
             if (pattern is null)
                 return null;
 
-            return CreatePatternBrush(pattern, patternSpace, components, deviceBounds, alpha, blend);
+            return CreatePatternBrush(pattern, patternSpace, components, stroke, deviceBounds, alpha, blend);
         }
 
         if (!TryGetColor(space, stroke ? _state.StrokeColor : _state.FillColor, stroke, out var color))
@@ -284,14 +284,14 @@ internal sealed partial class ContentRenderer
     /// colorants (a spot colorant is erased, or left unchanged when the operation overprints), their alpha kept. Returns
     /// the image itself when no plate is rendered, and <see langword="null"/> when the plate is left unchanged.
     /// </summary>
-    private Image<Rgba32>? ToPlate(Image<Rgba32> image, out bool isCopy)
+    private Image<Rgba32>? ToPlate(Image<Rgba32> image, bool stroke, out bool isCopy)
     {
         isCopy = false;
         if (Plate is not { } plate)
             return image;
 
         var isProcess = Array.IndexOf(RenderColorSpace.ProcessColorants, plate) >= 0;
-        if (!isProcess && _state.FillOverprint)
+        if (!isProcess && (stroke ? _state.StrokeOverprint : _state.FillOverprint))
             return null;
 
         var copy = image.Clone();
@@ -321,7 +321,7 @@ internal sealed partial class ContentRenderer
     private static ushort ToUInt16(double value) => (ushort)Math.Clamp((int)Math.Round(value * 65535, MidpointRounding.AwayFromZero), 0, 65535);
 
     /// <summary>Creates the brush of a pattern (8.7): an image of the shading over the area painted, or an image of the cell repeated over the plane.</summary>
-    private ImageBrush? CreatePatternBrush(PdfObject pattern, RenderColorSpace.PatternSpace space, double[] components, RectangleD? deviceBounds, double alpha, BlendMode blend)
+    private ImageBrush? CreatePatternBrush(PdfObject pattern, RenderColorSpace.PatternSpace space, double[] components, bool stroke, RectangleD? deviceBounds, double alpha, BlendMode blend)
     {
         var dictionary = pattern is PdfStream stream ? stream.Dictionary : pattern as PdfDictionary;
         if (dictionary is null)
@@ -341,7 +341,7 @@ internal sealed partial class ContentRenderer
                     if (rasterized is null)
                         return null;
 
-                    var image = ToPlate(rasterized, out var isCopy);
+                    var image = ToPlate(rasterized, stroke, out var isCopy);
                     if (isCopy || image is null)
                     {
                         rasterized.Dispose();
@@ -363,7 +363,7 @@ internal sealed partial class ContentRenderer
                         if (space.Underlying is null)
                             return null;
 
-                        if (!TryGetColor(space.Underlying, components, stroke: false, out var underlying))
+                        if (!TryGetColor(space.Underlying, components, stroke, out var underlying))
                             return null;
 
                         color = underlying;

@@ -37,8 +37,8 @@ public sealed class NodeJsHost : IAsyncDisposable
     internal const string ReflectionUnreferencedCodeMessage = "JSON serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes a JsonTypeInfo instead.";
     internal const string ReflectionDynamicCodeMessage = "JSON serialization and deserialization might require types that cannot be statically analyzed and might need runtime code generation. Use the overload that takes a JsonTypeInfo instead.";
     private const int MaxStandardErrorLines = 20;
-    private static readonly TimeSpan WorkerExitTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan ExitPollingInterval = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan AcceptRetryDelay = TimeSpan.FromMilliseconds(100);
 
     // Once the connection is closed, the process exits immediately unless its event loop is blocked, so there is no reason to wait longer before killing it
     private static readonly TimeSpan DisposeExitTimeout = TimeSpan.FromSeconds(1);
@@ -46,10 +46,6 @@ public sealed class NodeJsHost : IAsyncDisposable
 
     // While canceled calls are running, the process is checked at this interval, as they can block the event loop at any time
     private static readonly TimeSpan MaxResponsivenessCheckInterval = TimeSpan.FromSeconds(1);
-
-    // The host whose JSCallback delegate is running. The JavaScript code that calls the delegate may hold the concurrency limit while it waits,
-    // so the calls the delegate makes on the host do not wait for it, which would never end.
-    private static readonly AsyncLocal<NodeJsHost?> RunningCallbackHostValue = new();
 
     private static readonly byte[] WatchdogRequest = "{\"type\":\"running\"}\n"u8.ToArray();
 
@@ -103,14 +99,15 @@ public sealed class NodeJsHost : IAsyncDisposable
     private long _canceledCalls;
     private long _checkedCanceledCalls;
     private int _responsivenessCheckRunning;
-    private int _disposed;
+    private Task? _disposeTask;
 #if !NET11_0_OR_GREATER
 
     // Completes once the output is read to the end, when it is read by dedicated threads (see StartReadingOutput)
     private Task? _outputReaders;
 #endif
 
-    private NodeJsHost(NodeJsHostOptions options)
+    /// <summary>Creates a host whose process is not started. The fuzz targets use it to read messages without a process.</summary>
+    internal NodeJsHost(NodeJsHostOptions options)
     {
         _options = options;
         if (options.MaxConcurrentCalls is { } maxConcurrentCalls)
@@ -166,15 +163,13 @@ public sealed class NodeJsHost : IAsyncDisposable
         }
     }
 
-    /// <summary>Gets or sets the host whose <see cref="JSCallback"/> delegate is running in the current asynchronous context.</summary>
-    internal static NodeJsHost? RunningCallbackHost
-    {
-        get => RunningCallbackHostValue.Value;
-        set => RunningCallbackHostValue.Value = value;
-    }
+    internal NodeJsHostTestHooks? TestHooks => _options.TestHooks;
 
     /// <summary>Gets the number of functions of the process that call a <see cref="JSCallback"/>, for tests.</summary>
     internal int CallbackCount => _channels.Keys.Sum(channel => channel.CallbackCount);
+
+    /// <summary>Gets a task that completes once the connection with the main thread is closed and processed, for tests.</summary>
+    internal Task MainConnectionClosed => _mainChannel?.ReadTask ?? Task.CompletedTask;
 
     /// <summary>Starts a new Node.js process.</summary>
     /// <exception cref="NodeJsException">The <c>node</c> executable cannot be found, or the process fails to start.</exception>
@@ -194,7 +189,8 @@ public sealed class NodeJsHost : IAsyncDisposable
         }
         catch
         {
-            await host.DisposeAsync().ConfigureAwait(false);
+            // The original error is more useful than the error of the disposal
+            await host.DisposeAsync().AsTask().ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             throw;
         }
     }
@@ -415,11 +411,34 @@ public sealed class NodeJsHost : IAsyncDisposable
     }
 
     /// <summary>Stops the Node.js process. Pending calls fail with <see cref="ObjectDisposedException"/>.</summary>
-    public async ValueTask DisposeAsync()
+    /// <remarks>When the host is already being disposed, this waits until the process is stopped.</remarks>
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "The exception is reported to all the callers")]
+    public ValueTask DisposeAsync()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) is 1)
-            return;
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (Interlocked.CompareExchange(ref _disposeTask, completion.Task, comparand: null) is { } disposeTask)
+            return new ValueTask(disposeTask);
 
+        _ = CompleteDisposalAsync();
+        return new ValueTask(completion.Task);
+
+        async Task CompleteDisposalAsync()
+        {
+            try
+            {
+                await DisposeCoreAsync().ConfigureAwait(false);
+                completion.SetResult();
+            }
+            catch (Exception ex)
+            {
+                completion.SetException(ex);
+            }
+        }
+    }
+
+    // The code of the callers never runs while the disposal waits for it, except the JSON converters that read the results: they must not wait for the disposal
+    private async Task DisposeCoreAsync()
+    {
         Terminate(new ObjectDisposedException(nameof(NodeJsHost)));
 
         // Closing the connection with the main thread makes the Node.js process exit, without restarting the worker threads
@@ -435,7 +454,7 @@ public sealed class NodeJsHost : IAsyncDisposable
         }
 
         // Stop accepting the connections of the worker threads, then close the connections of the worker threads
-        await _acceptTask.ConfigureAwait(false);
+        await _acceptTask.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         _endpoint?.Dispose();
         var channels = _channels.Keys.ToArray();
         foreach (var channel in channels)
@@ -445,12 +464,12 @@ public sealed class NodeJsHost : IAsyncDisposable
 
         if (_mainChannel is not null)
         {
-            await _mainChannel.ReadTask.ConfigureAwait(false);
+            await _mainChannel.ReadTask.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
 
         foreach (var channel in channels)
         {
-            await channel.ReadTask.ConfigureAwait(false);
+            await channel.ReadTask.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
 
         // The host is terminated, so the check completes without waiting for its timeout
@@ -468,6 +487,7 @@ public sealed class NodeJsHost : IAsyncDisposable
 
         _process.Dispose();
         _acceptCts.Dispose();
+        TestHooks?.Disposed?.Invoke();
     }
 
     private async Task StartCoreAsync(CancellationToken cancellationToken)
@@ -806,34 +826,45 @@ public sealed class NodeJsHost : IAsyncDisposable
             }
         }).ConfigureAwait(false);
 
-        // The read loop completes when the process exits, e.g. because a worker thread cannot start
+        // The read loop completes when the process exits, e.g. because a worker thread cannot start, and the host can be terminated because the connections cannot be accepted
         Task[] ready;
         lock (_workersLock)
         {
             ready = Array.ConvertAll(_workers!, slot => (Task)slot.Ready.Task);
         }
 
-        await Task.WhenAny(Task.WhenAll(ready), _mainChannel.ReadTask).WaitAsync(cancellationToken).ConfigureAwait(false);
+        await Task.WhenAny(Task.WhenAll(ready), _mainChannel.ReadTask, _terminated.Task).WaitAsync(cancellationToken).ConfigureAwait(false);
         ThrowIfTerminated();
     }
 
     /// <summary>Accepts the connections of the worker threads, when they start and each time they are restarted, until the host is terminated.</summary>
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "The exception is reported to the callers")]
     private async Task AcceptWorkersAsync(NodeJsEndpoint endpoint, string token)
     {
+        var cancellationToken = _acceptCts.Token;
         while (true)
         {
             Stream stream;
             try
             {
-                stream = await endpoint.AcceptAsync(_acceptCts.Token).ConfigureAwait(false);
+                TestHooks?.AcceptingWorker?.Invoke();
+                stream = await endpoint.AcceptAsync(cancellationToken).ConfigureAwait(false);
             }
-            catch (IOException) when (!_acceptCts.IsCancellationRequested)
+            catch (Exception) when (cancellationToken.IsCancellationRequested)
             {
-                // The client disconnected before the connection was accepted
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or SocketException)
+            {
+                // The client disconnected before the connection was accepted, or the failure is temporary (e.g. this process has too many open files)
+                await Task.Delay(AcceptRetryDelay, cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
                 continue;
             }
-            catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or IOException or SocketException)
+            catch (Exception ex)
             {
+                // A worker thread that restarts could never connect, and the calls would wait for it forever
+                Terminate(new NodeJsException($"The connections of the Node.js worker threads cannot be accepted: {ex.Message}", ex));
+                KillProcess();
                 return;
             }
 
@@ -843,6 +874,7 @@ public sealed class NodeJsHost : IAsyncDisposable
     }
 
     /// <summary>Validates the handshake of a worker thread, then sends calls to it.</summary>
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Nothing observes the exception, and the main thread restarts the worker thread once its connection is closed")]
     private async Task AttachWorkerAsync(Stream stream, string token)
     {
         var channel = CreateChannel(stream, isMainChannel: false);
@@ -874,8 +906,9 @@ public sealed class NodeJsHost : IAsyncDisposable
                 }
             }
         }
-        catch (Exception ex) when (ex is JsonException or NodeJsException or TimeoutException or IOException or KeyNotFoundException or InvalidOperationException or FormatException)
+        catch (Exception)
         {
+            // The handshake is invalid, or was not received
         }
 
         if (!attached)
@@ -897,7 +930,8 @@ public sealed class NodeJsHost : IAsyncDisposable
         return channel;
     }
 
-    /// <summary>Called by a channel once its connection is closed.</summary>
+    /// <summary>Called by a channel once its connection is closed, or cannot be read anymore because of <paramref name="error"/>.</summary>
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "The exception is reported to the callers")]
     internal async Task OnChannelClosedAsync(NodeJsChannel channel, Exception? error)
     {
         try
@@ -929,6 +963,14 @@ public sealed class NodeJsHost : IAsyncDisposable
                 await OnWorkerChannelClosedAsync(channel, worker.Value, error).ConfigureAwait(false);
             }
         }
+        catch (Exception ex)
+        {
+            // e.g. out of memory. Nothing else would fail the calls.
+            var exception = new NodeJsException($"The connection with the Node.js process failed: {ex.Message}", ex);
+            Terminate(exception);
+            channel.Terminate(exception);
+            KillProcess();
+        }
         finally
         {
             _channels.TryRemove(channel, out _);
@@ -949,20 +991,43 @@ public sealed class NodeJsHost : IAsyncDisposable
 
         if (!IsTerminated)
         {
-            Exception exception;
-            if (error is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
+            if (IsConnectionLost(error))
             {
-                exception = new NodeJsException("The Node.js process sent an invalid message.", error);
+                // The connection is lost, most likely because the process exited (e.g. process.exit() or a crash)
+                var exited = await WaitForExitAsync(_options.ExitTimeout, drainOutput: true).ConfigureAwait(false);
+                Terminate(CreateProcessExitedException("The Node.js process exited unexpectedly"));
+                if (!exited)
+                {
+                    KillProcess();
+                }
             }
             else
             {
-                // The connection is lost, most likely because the process exited (e.g. process.exit() or a crash)
-                await WaitForExitAsync(_options.ExitTimeout, drainOutput: true).ConfigureAwait(false);
-                exception = CreateProcessExitedException("The Node.js process exited unexpectedly");
+                // The process keeps running, and may be blocked while it writes the rest of a message
+                Terminate(CreateInvalidMessageException("process", error));
+                KillProcess();
             }
-
-            Terminate(exception);
         }
+
+        // When the host is terminated concurrently, Terminate may not find this connection, which is removed once this method returns
+        channel.Terminate(_terminationException!);
+
+        // Fails the calls that are writing a message, even if the process cannot be killed
+        await channel.CloseAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Gets a value indicating whether the connection was closed, as opposed to a message that cannot be processed.</summary>
+    private static bool IsConnectionLost([NotNullWhen(false)] Exception? error) => error is null or IOException or ObjectDisposedException or OperationCanceledException;
+
+    /// <param name="source">The kind of thread that sent the message.</param>
+    /// <param name="error">The error of the message.</param>
+    private static NodeJsException CreateInvalidMessageException(string source, Exception error)
+    {
+        if (error is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
+            return new NodeJsException($"The Node.js {source} sent an invalid message.", error);
+
+        // e.g. out of memory
+        return new NodeJsException($"A message of the Node.js {source} cannot be read: {error.Message}", error);
     }
 
     /// <summary>Fails the calls of a worker thread whose connection is closed. The main thread restarts the worker thread, which connects again.</summary>
@@ -970,17 +1035,27 @@ public sealed class NodeJsHost : IAsyncDisposable
     {
         // The worker thread stops once its connection is closed, including when it sent an invalid message
         await channel.CloseAsync().ConfigureAwait(false);
+        if (!IsConnectionLost(error))
+        {
+            channel.Terminate(Volatile.Read(ref _terminationException) ?? CreateInvalidMessageException("worker thread", error));
+
+            // The worker thread cannot process its connection being closed while its event loop is blocked
+            await RequestWorkerTerminationAsync(channel).ConfigureAwait(false);
+        }
 
         // The connection is closed before the main thread reports the exit of the worker thread
-        var exitCode = await WaitForWorkerExitAsync(worker, channel.Generation).ConfigureAwait(false);
+        var (exited, exitCode) = await WaitForWorkerExitAsync(worker, channel.Generation).ConfigureAwait(false);
+        if (!exited && !IsTerminated)
+        {
+            // A worker thread is only restarted once it exits, and nothing but the exit of the process stops native code
+            Terminate(new NodeJsException($"The Node.js process was killed, as a worker thread did not stop within {_options.WorkerExitTimeout}, e.g. because it runs a child process synchronously.", exitCode: null));
+            KillProcess();
+        }
+
         Exception exception;
         if (Volatile.Read(ref _terminationException) is { } terminationException)
         {
             exception = terminationException;
-        }
-        else if (error is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
-        {
-            exception = new NodeJsException("The Node.js worker thread sent an invalid message.", error);
         }
         else
         {
@@ -1000,20 +1075,20 @@ public sealed class NodeJsHost : IAsyncDisposable
         channel.Terminate(exception);
     }
 
-    private async Task<int?> WaitForWorkerExitAsync(int worker, int generation)
+    private async Task<(bool Exited, int? ExitCode)> WaitForWorkerExitAsync(int worker, int generation)
     {
         var key = (worker, generation);
         var exit = _workerExits.GetOrAdd(key, _ => new TaskCompletionSource<int?>(TaskCreationOptions.RunContinuationsAsynchronously));
         try
         {
-            await Task.WhenAny(exit.Task, _terminated.Task).WaitAsync(WorkerExitTimeout).ConfigureAwait(false);
+            await Task.WhenAny(exit.Task, _terminated.Task).WaitAsync(_options.WorkerExitTimeout).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
         }
 
         _workerExits.TryRemove(key, out _);
-        return exit.Task.IsCompletedSuccessfully ? exit.Task.Result : null;
+        return exit.Task.IsCompletedSuccessfully ? (true, exit.Task.Result) : (false, null);
     }
 
     /// <summary>Processes a message of the main thread that is not a response.</summary>
@@ -1155,13 +1230,13 @@ public sealed class NodeJsHost : IAsyncDisposable
     {
         // A host whose process exited reports the exit even once disposed (e.g. by NodeJsHostPool when it replaces the process), as it is the cause of the failure
         ThrowIfTerminated();
-        ObjectDisposedException.ThrowIf(_disposed is 1, this);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposeTask) is not null, this);
         cancellationToken.ThrowIfCancellationRequested();
 
         // A call that uses a reference runs on the worker thread that keeps the referenced value
         var owner = _workers is null ? null : ArgumentWriter.FindReferenceChannel(this, target, arguments);
 
-        if (_concurrencyLimit is null || RunningCallbackHost == this)
+        if (_concurrencyLimit is null || ConcurrencyScope.IsActive(this))
             return await SendRequestCoreAsync(owner, writeMessage, resultKind, createReader, cancellationToken).ConfigureAwait(false);
 
         // The message is serialized once the call can run, so waiting calls do not keep a serialized copy of their arguments
@@ -1302,9 +1377,9 @@ public sealed class NodeJsHost : IAsyncDisposable
             try
             {
                 var blocked = false;
-                foreach (var (channel, runningCall, elapsed) in await GetRunningCallsAsync().ConfigureAwait(false))
+                foreach (var (channel, runningCall, otherCall, elapsed) in await GetRunningCallsAsync().ConfigureAwait(false))
                 {
-                    if (!channel.IsAbandoned(runningCall))
+                    if (!channel.CanStopCode(runningCall, otherCall))
                         continue;
 
                     if (elapsed >= timeout)
@@ -1362,11 +1437,11 @@ public sealed class NodeJsHost : IAsyncDisposable
         }
     }
 
-    /// <summary>Gets the identifier of the call whose code runs on each thread that runs calls (0 when its event loop is idle, -1 when the code does not belong to a call), and for how long its event loop has been running the same turn.</summary>
+    /// <summary>Gets the identifier of the call whose code runs on each thread that runs calls (0 when its event loop is idle, -1 when the code does not belong to a call), the other call this code belongs to (0 when there is none), and for how long this code has been running in the current turn of the event loop.</summary>
     /// <remarks>The main thread, or the watchdog thread when the calls run on the main thread, answers even when an event loop is blocked. When the whole process is unresponsive (e.g. suspended), this waits until it responds or exits.</remarks>
-    private async Task<List<(NodeJsChannel Channel, long RunningCall, TimeSpan Elapsed)>> GetRunningCallsAsync()
+    private async Task<List<(NodeJsChannel Channel, long RunningCall, long OtherCall, TimeSpan Elapsed)>> GetRunningCallsAsync()
     {
-        var result = new List<(NodeJsChannel Channel, long RunningCall, TimeSpan Elapsed)>();
+        var result = new List<(NodeJsChannel Channel, long RunningCall, long OtherCall, TimeSpan Elapsed)>();
         if (_workers is null)
         {
             await _watchdogStream!.WriteAsync(WatchdogRequest).ConfigureAwait(false);
@@ -1374,7 +1449,7 @@ public sealed class NodeJsHost : IAsyncDisposable
             var response = await _watchdogReader!.ReadLineAsync().ConfigureAwait(false) ?? throw new IOException("The watchdog connection is closed.");
             using var document = JsonDocument.Parse(response);
             var root = document.RootElement;
-            result.Add((_mainChannel!, root.GetProperty("running").GetInt64(), TimeSpan.FromMilliseconds(root.GetProperty("elapsed").GetInt64())));
+            result.Add((_mainChannel!, root.GetProperty("running").GetInt64(), root.GetProperty("other").GetInt64(), TimeSpan.FromMilliseconds(root.GetProperty("elapsed").GetInt64())));
             return result;
         }
 
@@ -1397,7 +1472,7 @@ public sealed class NodeJsHost : IAsyncDisposable
             // A worker thread that is restarting runs no call
             if (channel is not null && channel.Generation == generation)
             {
-                result.Add((channel, call.GetProperty("running").GetInt64(), TimeSpan.FromMilliseconds(call.GetProperty("elapsed").GetInt64())));
+                result.Add((channel, call.GetProperty("running").GetInt64(), call.GetProperty("other").GetInt64(), TimeSpan.FromMilliseconds(call.GetProperty("elapsed").GetInt64())));
             }
         }
 
@@ -1413,14 +1488,27 @@ public sealed class NodeJsHost : IAsyncDisposable
             ResetSlot(_workers![channel.Worker!.Value], channel);
         }
 
-        // The worker thread cannot process its connection being closed while its event loop is blocked, so the main thread terminates it
-        await _mainChannel!.WriteMessageAsync(writer =>
-        {
-            writer.WriteString("type", "terminateWorker");
-            writer.WriteNumber("worker", channel.Worker!.Value);
-            writer.WriteNumber("generation", channel.Generation);
-        }).ConfigureAwait(false);
+        // The worker thread cannot process its connection being closed while its event loop is blocked, so the main thread terminates it.
+        // When native code blocks it, it does not exit, and the process is killed (see OnWorkerChannelClosedAsync).
+        await RequestWorkerTerminationAsync(channel).ConfigureAwait(false);
         await channel.CloseAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Asks the main thread to terminate a worker thread. Never throws: when the main thread is gone, the worker thread is gone too.</summary>
+    private async Task RequestWorkerTerminationAsync(NodeJsChannel channel)
+    {
+        try
+        {
+            await _mainChannel!.WriteMessageAsync(writer =>
+            {
+                writer.WriteString("type", "terminateWorker");
+                writer.WriteNumber("worker", channel.Worker!.Value);
+                writer.WriteNumber("generation", channel.Generation);
+            }).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException)
+        {
+        }
     }
 
     /// <summary>Waits until the process is found not blocked by a canceled call after the last canceled call, or the check stops (e.g. when the process is killed), for tests.</summary>
@@ -1438,6 +1526,7 @@ public sealed class NodeJsHost : IAsyncDisposable
         if (Interlocked.CompareExchange(ref _terminationException, exception, comparand: null) is not null)
             return;
 
+        TestHooks?.Terminating?.Invoke();
         foreach (var (channel, _) in _channels)
         {
             channel.Terminate(exception);
@@ -1552,10 +1641,15 @@ public sealed class NodeJsHost : IAsyncDisposable
         try
         {
             _process.Kill(entireProcessTree: true);
+            TestHooks?.ProcessKilled?.Invoke();
         }
         catch (InvalidOperationException)
         {
             // The process has already exited, or the host is disposed
+        }
+        catch (Exception ex) when (ex is AggregateException or System.ComponentModel.Win32Exception)
+        {
+            // A process of the tree cannot be killed, e.g. a child process that runs as another user. The other ones are killed.
         }
     }
 

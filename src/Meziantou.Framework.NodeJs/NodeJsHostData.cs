@@ -20,10 +20,12 @@ internal static class NodeJsHostData
         // Worker threads evaluate the source code of this function, so it must not use anything declared outside of it, and it only uses dynamic imports,
         // which work whatever the module type of the code evaluated by a worker.
         async function startRuntime(config) {
+            const { default: fs } = await import("node:fs");
             const { default: net } = await import("node:net");
             const { default: path } = await import("node:path");
             const { AsyncLocalStorage, AsyncResource, createHook, executionAsyncResource } = await import("node:async_hooks");
             const { createRequire } = await import("node:module");
+            const { setImmediate } = await import("node:timers");
             const { pathToFileURL } = await import("node:url");
             const { Worker, parentPort } = await import("node:worker_threads");
 
@@ -31,8 +33,8 @@ internal static class NodeJsHostData
             const isWorker = config.worker !== undefined;
 
             // Errors that are not related to a call (e.g. thrown by a timer callback) must not stop the thread, as it would fail all the calls in progress
-            process.on("uncaughtException", error => console.error("Uncaught exception:", error));
-            process.on("unhandledRejection", reason => console.error("Unhandled promise rejection:", reason));
+            process.on("uncaughtException", error => logError("Uncaught exception:", error));
+            process.on("unhandledRejection", reason => logError("Unhandled promise rejection:", reason));
 
             const AsyncFunction = (async function () { }).constructor;
             const nodeRequire = createRequire(path.join(process.cwd(), "/"));
@@ -48,11 +50,15 @@ internal static class NodeJsHostData
 
             const canWriteRawJson = typeof JSON.rawJSON === "function";
 
-            // Identifier of the call whose code runs on the thread, shared with the thread that answers the host while the event loop is blocked:
-            // 0 when the event loop is idle, -1 for code that does not belong to a call
-            const IdleCall = 0n;
-            const UnattributedCode = -1n;
+            // The call whose code runs on the thread, when the calls are tracked (see startTracking). Its identifier is shared with the thread that answers the host
+            // while the event loop is blocked: 0 when the event loop is idle, -1 for code that does not belong to a call.
+            const idleCall = createTrackedCall(0n);
+            const unattributedCode = createTrackedCall(-1n);
+
+            // Code that a call runs synchronously with the resources of several other calls. It is never stopped, as only two identifiers are shared with the thread that answers the host.
+            const sharedCode = createTrackedCall(-1n);
             const callSymbol = Symbol("MeziantouNodeJsCall");
+            const compressionCallSymbol = Symbol("MeziantouNodeJsCompressionCall");
             const microtaskSymbol = Symbol("MeziantouNodeJsMicrotask");
             let tracking = false;
 
@@ -85,6 +91,13 @@ internal static class NodeJsHostData
             // Calls of .NET callbacks (JSCallback) waiting for their result, by identifier
             const pendingCallbackCalls = new Map();
             let nextCallbackCallId = 0;
+
+            // Maximum number of characters given to the socket and not written yet, unless a single message is longer. The socket writes all of them at once,
+            // which fails when they need more than 2 GB (up to 3 bytes per character).
+            const MaxBufferedLength = 64 * 1024 * 1024;
+
+            // Messages that exceed this limit, in the order they are sent
+            let waitingMessages = [];
 
             // A .NET callback is kept by the host until its function is collected. Identifiers are never reused, so a release never removes a newer function.
             const callbackRegistry = new FinalizationRegistry(callback => {
@@ -129,8 +142,64 @@ internal static class NodeJsHostData
                 return json !== undefined && json.includes("\\ud") ? json.replace(loneSurrogateEscapePattern, "$1�") : json;
             }
 
+            // Never throws: an error thrown by a handler of uncaught errors stops the process. console.error can throw, as it runs the custom inspection function of the error,
+            // and as the code of a call can replace it.
+            function logError(message, error) {
+                try {
+                    console.error(message, error);
+                } catch {
+                    try {
+                        process.stderr.write(`${message} The error cannot be displayed\n`);
+                    } catch {
+                        // The error cannot be reported
+                    }
+                }
+            }
+
             function send(message) {
-                socket.write(stringify(message) + "\n");
+                writeMessage([stringify(message) + "\n"]);
+            }
+
+            // Writes a message in several parts, so a large value is not copied into a new string. Messages are always written in the order of the calls to this function.
+            function writeMessage(parts) {
+                if (waitingMessages.length > 0 || !canWriteParts(parts)) {
+                    waitingMessages.push(parts);
+                    return;
+                }
+
+                writeParts(parts);
+            }
+
+            function canWriteParts(parts) {
+                return socket.writableLength === 0 || parts.reduce((length, part) => length + part.length, socket.writableLength) <= MaxBufferedLength;
+            }
+
+            function writeParts(parts) {
+                socket.cork();
+                try {
+                    for (let i = 0; i < parts.length - 1; i++) {
+                        socket.write(parts[i]);
+                    }
+
+                    socket.write(parts[parts.length - 1], onMessageWritten);
+                } finally {
+                    socket.uncork();
+                }
+            }
+
+            // Messages only wait while another message is being written, so there is always a write whose completion sends them
+            function onMessageWritten(error) {
+                if (error || waitingMessages.length === 0) {
+                    return;
+                }
+
+                let count = 0;
+                while (count < waitingMessages.length && canWriteParts(waitingMessages[count])) {
+                    writeParts(waitingMessages[count]);
+                    count++;
+                }
+
+                waitingMessages = waitingMessages.slice(count);
             }
 
             function toBase64(bytes) {
@@ -225,31 +294,40 @@ internal static class NodeJsHostData
                     throw new TypeError(`The result is ${description}, which cannot be serialized as JSON. Use a call that returns a JSReference to keep it in the Node.js process, or a void call to ignore it.`);
                 }
 
-                // Written in several parts, so a large result is not copied into a new string
-                socket.cork();
-                socket.write(`{"id":${id},"result":`);
-                socket.write(json);
-                socket.write("}\n");
-                socket.uncork();
+                writeMessage([`{"id":${id},"result":`, json, "}\n"]);
             }
 
             // Bounds the chain of causes, which can be cyclic
             const MaxErrorCauseDepth = 8;
+
+            // Bounds each text of an error, so an error and its causes can be serialized: a character can be escaped to 6 characters, and a string is limited to about 512 million characters
+            const MaxErrorTextLength = 1_000_000;
+
+            // The end of a stack is kept when it is truncated, as it lists the functions after the message
+            const TruncatedStackEndLength = 10_000;
+
+            function truncateErrorText(text, endLength = 0) {
+                if (text.length <= MaxErrorTextLength) {
+                    return text;
+                }
+
+                return `${text.slice(0, MaxErrorTextLength - endLength)}... (truncated)${endLength === 0 ? "" : "\n" + text.slice(-endLength)}`;
+            }
 
             // Never throws, as an error thrown while reporting an error would leave the call without a response
             function describeError(error, depth = 0) {
                 try {
                     if (error instanceof Error) {
                         const description = {
-                            name: String(error.name),
-                            message: String(error.message),
-                            stack: typeof error.stack === "string" ? error.stack : null,
+                            name: truncateErrorText(String(error.name)),
+                            message: truncateErrorText(String(error.message)),
+                            stack: typeof error.stack === "string" ? truncateErrorText(error.stack, TruncatedStackEndLength) : null,
                         };
 
                         // e.g. "ENOENT" for the errors of node:fs
                         const code = error.code;
                         if (typeof code === "string" || typeof code === "number") {
-                            description.code = String(code);
+                            description.code = truncateErrorText(String(code));
                         }
 
                         const cause = error.cause;
@@ -260,7 +338,7 @@ internal static class NodeJsHostData
                         return description;
                     }
 
-                    return { name: typeof error, message: describeThrownValue(error), stack: null };
+                    return { name: typeof error, message: truncateErrorText(describeThrownValue(error)), stack: null };
                 } catch {
                     return { name: typeof error, message: "The error cannot be converted to a string", stack: null };
                 }
@@ -282,8 +360,17 @@ internal static class NodeJsHostData
                 return String(value);
             }
 
+            // The call would never complete without a response, so an error that cannot be serialized is replaced
             function sendError(id, error) {
-                send({ id, error: describeError(error) });
+                let json;
+                try {
+                    json = stringify({ id, error: describeError(error) });
+                } catch {
+                    // Replaced below
+                }
+
+                // It is undefined when the code of a call adds a toJSON method to the prototype of the objects
+                writeMessage([json ?? `{"id":${id},"error":{"name":"Error","message":"The error cannot be serialized","stack":null}}`, "\n"]);
             }
 
             function toSpecifier(module) {
@@ -361,16 +448,14 @@ internal static class NodeJsHostData
             // Calls a .NET callback. The arguments are converted as the results of calls are.
             function invokeCallback(callback, args) {
                 const json = stringify(args, resultReplacer);
+                if (json === undefined) {
+                    throw new TypeError("The arguments cannot be serialized as JSON");
+                }
+
                 const call = ++nextCallbackCallId;
                 return new Promise((resolve, reject) => {
                     pendingCallbackCalls.set(call, { resolve, reject });
-
-                    // Written in several parts, so large arguments are not copied into a new string
-                    socket.cork();
-                    socket.write(`{"type":"callback","call":${call},"callback":${callback},"args":`);
-                    socket.write(json);
-                    socket.write("}\n");
-                    socket.uncork();
+                    writeMessage([`{"type":"callback","call":${call},"callback":${callback},"args":`, json, "}\n"]);
                 });
             }
 
@@ -524,8 +609,9 @@ internal static class NodeJsHostData
                 return await new AsyncFunction("require", "args", message.code)(requireOutsideOfCall, args);
             }
 
-            // Resources that run their callback once (promises, timeouts, I/O requests...) belong to the call that creates them.
-            // Long-lived resources (intervals, sockets, servers, workers...) can run code for other calls, e.g. a connection pool created by the first call that needs it,
+            // Resources that run their callback once (promises, timeouts, I/O requests...) belong to the call that creates them, as well as the one-shot compressions (e.g. zlib.gzip),
+            // and the instances of AsyncResource, whose purpose is to run code on behalf of the code that creates them (e.g. AsyncResource.bind).
+            // Long-lived resources (intervals, sockets, servers, workers, event emitters, compression streams...) can run code for other calls, e.g. a connection pool created by the first call that needs it,
             // so the code they run does not belong to a call: it would make the host kill the process for a call that is not canceled.
             const oneShotResourceTypePattern = /^(?:PROMISE|Microtask|TickObject|Immediate)$|REQ|CONNECTWRAP|WRITEWRAP|SHUTDOWNWRAP|SENDWRAP|QUERYWRAP/;
             const oneShotResourceTypes = new Map();
@@ -542,7 +628,14 @@ internal static class NodeJsHostData
                     oneShotResourceTypes.set(type, result);
                 }
 
-                return result;
+                // EventEmitterAsyncResource creates a resource with this property
+                return result || (resource instanceof AsyncResource && !("eventEmitter" in resource));
+            }
+
+            // The functions of node:zlib that take a callback (e.g. zlib.gzip) create a stream that has this callback. It is not known yet when the resource is created.
+            function isOneShotCompression(resource) {
+                const ownerSymbol = Object.getOwnPropertySymbols(resource).find(symbol => symbol.description === "owner_symbol");
+                return ownerSymbol !== undefined && typeof resource[ownerSymbol]?.cb === "function";
             }
 
             // Microtasks (promise reactions, queueMicrotask, process.nextTick) run between the callbacks of the event loop, so they are part of the same turn of the event loop
@@ -550,37 +643,63 @@ internal static class NodeJsHostData
                 return !(resource instanceof Promise) && resource?.[microtaskSymbol] !== true;
             }
 
-            // Measures for how long the event loop of a thread has been running the same turn, from the state shared with the thread (see startTracking).
-            // The turn is observed by the thread that answers the host, so the duration does not depend on the clock of the observed thread, nor on the time the host takes to ask.
-            // It is the time since the turn was first observed, so it never exceeds the time the event loop has been running it.
+            // Returns the time in milliseconds, with the same origin on all the threads of the process: the origin of performance.now() depends on the thread, and process.hrtime(), which is slower, uses the same clock.
             // The watchdog thread evaluates its source code, so it must not use anything declared outside of it.
-            function createTurnObserver(state) {
+            function createClock() {
+                // The code of a call can replace the function (e.g. fake timers)
+                const now = performance.now.bind(performance);
+                let offset = 0;
+                let precision = Infinity;
+
+                // The thread can be suspended between the two clocks, so the most precise measure is used
+                for (let i = 0; i < 5; i++) {
+                    const before = now();
+                    const [seconds, nanoseconds] = process.hrtime();
+                    const after = now();
+                    if (after - before < precision) {
+                        precision = after - before;
+                        offset = seconds * 1000 + nanoseconds / 1_000_000 - after;
+                    }
+                }
+
+                return () => now() + offset;
+            }
+
+            // Reads the call that runs on a thread, and for how long it has been running in the current turn of its event loop, from the state shared with the thread (see startTracking).
+            // The watchdog thread evaluates its source code, with createClock, so it must not use anything else declared outside of it.
+            function createCallObserver(state) {
                 const runningCall = new BigInt64Array(state, 0, 1);
-                const turn = new Int32Array(state, BigInt64Array.BYTES_PER_ELEMENT, 1);
-                let observedTurn;
-                let observedSince = 0;
+                const version = new Int32Array(state, 8, 1);
+                const startTime = new Int32Array(state, 12, 1);
+                const otherCall = new BigInt64Array(state, 16, 1);
+                const clock = createClock();
                 return () => {
-                    // The observed thread changes the turn before the call, so reading the call first never associates it with an older turn
-                    const call = Atomics.load(runningCall, 0);
-                    const currentTurn = Atomics.load(turn, 0);
-                    const now = performance.now();
-                    if (currentTurn !== observedTurn) {
-                        observedTurn = currentTurn;
-                        observedSince = now;
+                    for (let i = 0; i < 100; i++) {
+                        // The clock is read first, so the call is not charged for the time this thread is suspended
+                        const now = Math.floor(clock()) | 0;
+                        const currentVersion = Atomics.load(version, 0);
+                        const running = Atomics.load(runningCall, 0);
+                        const other = Atomics.load(otherCall, 0);
+                        const start = Atomics.load(startTime, 0);
+                        if ((currentVersion & 1) === 0 && Atomics.load(version, 0) === currentVersion) {
+                            // Only the identifier of the running call changes when the event loop becomes idle
+                            return { running, other: running === 0n ? 0n : other, elapsed: Math.max(0, (now - start) | 0) };
+                        }
                     }
 
-                    return { running: call, elapsed: Math.floor(now - observedSince) };
+                    // The running call changes all the time. The host asks again later.
+                    return { running: 0n, other: 0n, elapsed: 0 };
                 };
             }
 
             // Runs on a worker thread, so it answers the host even when the event loop of the main thread is blocked.
-            // The host asks it which call runs on the main thread, and for how long the event loop has been running the same turn,
+            // The host asks it which call runs on the main thread, and for how long it has been running in the current turn of the event loop,
             // so it can kill the process only when a canceled call blocks the event loop (NodeJsHostOptions.UnresponsiveTimeout).
-            // Its source code is evaluated by the worker, with createTurnObserver, so it only uses dynamic imports, which work whatever the module type of the worker.
+            // Its source code is evaluated by the worker, with createClock and createCallObserver, so it only uses dynamic imports, which work whatever the module type of the worker.
             async function watchdog() {
                 const { workerData } = await import("node:worker_threads");
                 const { default: net } = await import("node:net");
-                const observe = createTurnObserver(workerData.state);
+                const observe = createCallObserver(workerData.state);
                 const socket = net.connect(workerData.endpoint);
                 socket.setEncoding("utf8");
                 socket.on("error", () => socket.destroy());
@@ -593,70 +712,201 @@ internal static class NodeJsHostData
                     let index;
                     while ((index = incompleteLine.indexOf("\n")) >= 0) {
                         incompleteLine = incompleteLine.slice(index + 1);
-                        const { running, elapsed } = observe();
-                        socket.write(`{"running":${running},"elapsed":${elapsed}}\n`);
+                        const { running, other, elapsed } = observe();
+                        socket.write(`{"running":${running},"other":${other},"elapsed":${elapsed}}\n`);
                     }
                 });
             }
 
-            // Tracks the call whose code runs on the current thread, and the turns of its event loop, in the state shared with the thread that answers the host
+            // Code that belongs to a call, or to two calls: the host stops it only when none of them is waiting for its result.
+            // turn: the last turn of the event loop that ran the code, time: for how long this turn ran it, in milliseconds
+            function createTrackedCall(id, otherId = 0n) {
+                return { id, otherId, calls: undefined, completed: false, jointCalls: undefined, turn: 0, time: 0 };
+            }
+
+            // Gets the code that belongs to the calls of two codes. It is the same object each time, as it measures the time of the code.
+            function joinCalls(first, second) {
+                const calls = [];
+                for (const code of [first, second]) {
+                    for (const call of code.calls ?? [code]) {
+                        if (!call.completed && !calls.includes(call)) {
+                            calls.push(call);
+                        }
+                    }
+                }
+
+                if (calls.length < 2) {
+                    return calls[0] ?? second;
+                }
+
+                if (calls.length > 2) {
+                    return sharedCode;
+                }
+
+                const [call, otherCall] = calls[0].id < calls[1].id ? calls : [calls[1], calls[0]];
+                call.jointCalls ??= new WeakMap();
+                let result = call.jointCalls.get(otherCall);
+                if (result === undefined) {
+                    result = createTrackedCall(call.id, otherCall.id);
+                    result.calls = [call, otherCall];
+                    call.jointCalls.set(otherCall, result);
+                }
+
+                return result;
+            }
+
+            function createTrackingState() {
+                return new SharedArrayBuffer(24);
+            }
+
+            // Tracks the call whose code runs on the current thread, and for how long each call runs in the current turn of its event loop, in the state shared with the thread that answers the host.
+            // The state contains the identifiers of the running call and of the other call its code belongs to (0 when there is none), a version that is odd while the state changes,
+            // and the time when the call would have started if it had run without interruption.
+            // The time is measured per call, so a call is not charged for the time of the other calls of the same turn, nor for the time the event loop is idle.
             function startTracking(state) {
                 const runningCall = new BigInt64Array(state, 0, 1);
-                const turn = new Int32Array(state, BigInt64Array.BYTES_PER_ELEMENT, 1);
+                const version = new Int32Array(state, 8, 1);
+                const startTime = new Int32Array(state, 12, 1);
+                const otherCall = new BigInt64Array(state, 16, 1);
+                const clock = createClock();
                 const stack = [];
-                let current = IdleCall;
-                const setRunningCall = call => {
-                    current = call;
-                    Atomics.store(runningCall, 0, call);
+                let current = idleCall;
+                let turn = 0;
+
+                // The call whose time is being measured. Reading the clock is slow compared to a microtask, so the measure continues between two microtasks of the same call.
+                let measuredCall = idleCall;
+                let measuredSince = 0;
+
+                // The last turn that ran microtasks. An immediate ends it before the event loop is idle, as a microtask that is not started by a macrotask
+                // (e.g. after Atomics.waitAsync) does not start a new turn.
+                let turnWithMicrotasks = -1;
+                let creatingImmediate = false;
+
+                const getTurnTime = call => {
+                    if (call.turn !== turn) {
+                        call.turn = turn;
+                        call.time = 0;
+                    }
+
+                    return call.time;
                 };
 
-                // A new turn starts and ends with each callback run by the event loop, so the turn does not change while microtasks keep the event loop busy
-                const changeTurnIfMacrotask = () => {
-                    if (stack.length === 0 && isMacrotask(executionAsyncResource())) {
-                        Atomics.add(turn, 0, 1);
+                const startTurn = () => {
+                    turn = (turn + 1) | 0;
+                    measuredCall = idleCall;
+                };
+
+                const measure = call => {
+                    const now = clock();
+                    if (measuredCall !== idleCall) {
+                        measuredCall.time = getTurnTime(measuredCall) + now - measuredSince;
                     }
+
+                    measuredCall = call;
+                    measuredSince = now;
+                    Atomics.add(version, 0, 1);
+                    Atomics.store(startTime, 0, Math.ceil(now - getTurnTime(call)) | 0);
+                    Atomics.store(runningCall, 0, call.id);
+                    Atomics.store(otherCall, 0, call.otherId);
+                    Atomics.add(version, 0, 1);
+                };
+
+                const endTurnBeforeIdle = () => {
+                    turnWithMicrotasks = turn;
+                    creatingImmediate = true;
+                    setImmediate(() => { });
+                    creatingImmediate = false;
+                };
+
+                const getRunningCall = resource => {
+                    let call = resource?.[callSymbol];
+                    if (call === undefined && resource?.[compressionCallSymbol] !== undefined && isOneShotCompression(resource)) {
+                        call = resource[compressionCallSymbol];
+                    }
+
+                    if (call === undefined) {
+                        // A resource that belongs to no call, but whose code is run synchronously by a call (e.g. AsyncResource.runInAsyncScope), runs code of this call
+                        return current === idleCall ? unattributedCode : current;
+                    }
+
+                    if (call === current || call === unattributedCode || current === idleCall || current === unattributedCode) {
+                        return call;
+                    }
+
+                    if (current === sharedCode) {
+                        return sharedCode;
+                    }
+
+                    // A call runs code synchronously with the resource of another one. It can be code of the running call (e.g. a function returned by AsyncLocalStorage.snapshot()
+                    // that all the calls use), or code of the call that created the resource (e.g. AsyncResource.bind).
+                    return joinCalls(current, call);
                 };
 
                 // Asynchronous operations (promises, timeouts, I/O...) belong to the call that started them, so the code they run is attributed to it.
                 // An exception thrown by a hook stops the process, so the hooks never throw.
                 createHook({
                     init(asyncId, type, triggerAsyncId, resource) {
+                        if (creatingImmediate) {
+                            return;
+                        }
+
                         try {
                             if (type === "TickObject" || type === "Microtask") {
                                 resource[microtaskSymbol] = true;
                             }
 
-                            const call = executionAsyncResource()?.[callSymbol];
-                            if (call !== undefined && isOneShotResource(type, resource)) {
-                                resource[callSymbol] = call;
+                            if (current !== idleCall && current !== unattributedCode && current !== sharedCode) {
+                                if (isOneShotResource(type, resource)) {
+                                    resource[callSymbol] = current;
+                                } else if (type === "ZLIB") {
+                                    resource[compressionCallSymbol] = current;
+                                }
                             }
                         } catch {
                             // The resource is not extensible
                         }
                     },
                     before() {
-                        changeTurnIfMacrotask();
+                        const resource = executionAsyncResource();
+                        const call = getRunningCall(resource);
+                        if (stack.length === 0) {
+                            if (isMacrotask(resource)) {
+                                startTurn();
+                            } else if (turnWithMicrotasks !== turn) {
+                                endTurnBeforeIdle();
+                            }
+                        }
+
                         stack.push(current);
-                        setRunningCall(executionAsyncResource()?.[callSymbol] ?? UnattributedCode);
+                        if (call !== measuredCall) {
+                            measure(call);
+                        } else if (call !== current) {
+                            Atomics.store(runningCall, 0, call.id);
+                        }
+
+                        current = call;
                     },
                     after() {
-                        const call = stack.pop() ?? IdleCall;
-                        changeTurnIfMacrotask();
-                        setRunningCall(call);
+                        current = stack.pop() ?? idleCall;
+                        if (current === idleCall && turnWithMicrotasks === turn) {
+                            Atomics.store(runningCall, 0, idleCall.id);
+                        } else if (current !== measuredCall) {
+                            measure(current);
+                        }
                     },
                 }).enable();
                 tracking = true;
             }
 
             function startWatchdog() {
-                const state = new SharedArrayBuffer(BigInt64Array.BYTES_PER_ELEMENT * 2);
+                const state = createTrackingState();
                 startTracking(state);
 
-                const code = `const createTurnObserver = ${createTurnObserver};\n(${watchdog})();`;
+                const code = `const createClock = ${createClock};\nconst createCallObserver = ${createCallObserver};\n(${watchdog})();`;
                 const worker = new Worker(code, { eval: true, workerData: { endpoint, token, state } });
                 worker.unref();
                 worker.on("error", error => {
-                    console.error("The watchdog failed:", error);
+                    logError("The watchdog failed:", error);
                     socket.destroy();
                 });
             }
@@ -675,22 +925,28 @@ internal static class NodeJsHostData
 
                 const connectTimeout = typeof message.connectTimeout === "number" ? message.connectTimeout : Infinity;
                 const spawn = (index, generation) => {
-                    const state = message.tracking ? new SharedArrayBuffer(BigInt64Array.BYTES_PER_ELEMENT * 2) : undefined;
-                    const slot = { generation, connected: false, observe: state === undefined ? undefined : createTurnObserver(state) };
+                    const state = message.tracking ? createTrackingState() : undefined;
+                    const slot = { generation, connected: false, observe: state === undefined ? undefined : createCallObserver(state) };
                     slot.worker = new Worker(code, { eval: true, workerData: { endpoint, token, worker: index, generation, state, connectDeadline: Date.now() + connectTimeout } });
                     slot.worker.on("message", () => slot.connected = true);
-                    slot.worker.on("error", error => console.error(`The worker thread ${index} failed:`, error));
+                    slot.worker.on("error", error => logError(`The worker thread ${index} failed:`, error));
                     slot.worker.on("exit", exitCode => {
                         send({ type: "workerExit", worker: index, generation, exitCode });
 
                         // Restarting a worker thread that cannot start would never end, so the process exits instead
                         if (!slot.connected) {
-                            console.error(`The worker thread ${index} exited before connecting to the host`);
+                            logError(`The worker thread ${index} failed:`, "it exited before connecting to the host");
                             socket.destroy();
                             return;
                         }
 
-                        spawn(index, generation + 1);
+                        try {
+                            spawn(index, generation + 1);
+                        } catch (error) {
+                            // e.g. the limit of threads of the process is reached. The calls would wait forever for the worker thread, so the process exits instead.
+                            logError(`The worker thread ${index} cannot be restarted:`, error);
+                            socket.destroy();
+                        }
                     });
                     workerSlots[index] = slot;
                 };
@@ -704,10 +960,10 @@ internal static class NodeJsHostData
                 const result = [];
                 workerSlots.forEach((slot, worker) => {
                     if (slot.observe !== undefined) {
-                        const { running, elapsed } = slot.observe();
+                        const { running, other, elapsed } = slot.observe();
 
                         // Identifiers of calls are smaller than Number.MAX_SAFE_INTEGER, and a BigInt cannot be serialized before Node.js 21
-                        result.push({ worker, generation: slot.generation, running: Number(running), elapsed });
+                        result.push({ worker, generation: slot.generation, running: Number(running), other: Number(other), elapsed });
                     }
                 });
 
@@ -721,7 +977,10 @@ internal static class NodeJsHostData
                     return callSignal.run(undefined, fn, ...args);
                 }
 
-                return new AsyncResource("MeziantouNodeJsModuleLoading").runInAsyncScope(() => callSignal.run(undefined, fn, ...args));
+                // The resource is created by a call, so it is explicitly excluded
+                const resource = new AsyncResource("MeziantouNodeJsModuleLoading");
+                resource[callSymbol] = unattributedCode;
+                return resource.runInAsyncScope(() => callSignal.run(undefined, fn, ...args));
             }
 
             function importModule(specifier) {
@@ -741,16 +1000,23 @@ internal static class NodeJsHostData
 
                 const controller = new AbortController();
                 let runInCall = (fn, ...args) => callSignal.run(controller.signal, fn, ...args);
+                let trackedCall;
                 if (tracking) {
                     const resource = new AsyncResource("MeziantouNodeJsCall");
-                    resource[callSymbol] = BigInt(id);
+                    trackedCall = createTrackedCall(BigInt(id));
+                    resource[callSymbol] = trackedCall;
                     const runWithSignal = runInCall;
                     runInCall = (fn, ...args) => resource.runInAsyncScope(runWithSignal, undefined, fn, ...args);
                 }
 
                 // The abort listeners are code of the call
                 abortCallbacks.set(id, () => runInCall(() => controller.abort()));
-                const complete = () => abortCallbacks.delete(id);
+                const complete = () => {
+                    abortCallbacks.delete(id);
+                    if (trackedCall !== undefined) {
+                        trackedCall.completed = true;
+                    }
+                };
                 runInCall(handle, message).then(complete, complete);
             }
 
@@ -766,7 +1032,7 @@ internal static class NodeJsHostData
                     abort();
                 } catch (error) {
                     // An abort listener threw
-                    console.error("Uncaught exception:", error);
+                    logError("Uncaught exception:", error);
                 }
             }
 
@@ -789,7 +1055,7 @@ internal static class NodeJsHostData
                             startWatchdog();
                         } catch (error) {
                             // The host waits for the watchdog to connect, so stop the process instead
-                            console.error("Cannot start the watchdog:", error);
+                            logError("Cannot start the watchdog:", error);
                             socket.destroy();
                         }
 
@@ -800,7 +1066,7 @@ internal static class NodeJsHostData
                             startWorkers(message);
                         } catch (error) {
                             // The host waits for the worker threads to connect, so stop the process instead
-                            console.error("Cannot start the worker threads:", error);
+                            logError("Cannot start the worker threads:", error);
                             socket.destroy();
                         }
 
@@ -897,7 +1163,7 @@ internal static class NodeJsHostData
                     const match = requestIdPattern.exec(prefix);
                     if (match === null) {
                         // Nothing can be answered, so stop the process instead of leaving calls pending forever
-                        console.error("Invalid message:", error);
+                        logError("Invalid message:", error);
                         socket.destroy();
                         return;
                     }
@@ -916,7 +1182,19 @@ internal static class NodeJsHostData
 
             socket = isWorker ? await connectWorker() : net.connect(endpoint);
             socket.setEncoding("utf8");
-            socket.on("error", () => process.exit(1));
+            socket.on("error", error => {
+                // The .NET process closes the connection to stop the thread, which is not an error. On Windows, writing to a closed named pipe fails with EOF.
+                if (error.code !== "EPIPE" && error.code !== "ECONNRESET" && error.code !== "EOF") {
+                    try {
+                        // console.error is asynchronous on a worker thread, so the message would be lost
+                        fs.writeSync(2, `The connection with the .NET process failed: ${error.stack}\n`);
+                    } catch {
+                        // The error cannot be reported
+                    }
+                }
+
+                process.exit(1);
+            });
 
             // On a worker thread, it only stops the worker thread
             socket.on("close", () => process.exit(0));

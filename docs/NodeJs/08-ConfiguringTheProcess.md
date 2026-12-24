@@ -68,7 +68,8 @@ The standard input of the process is used to start it, and is then closed: JavaS
 
 - The process exits when the host is disposed, or when the connection with the .NET process is closed, such as when your application exits.
 - A process whose event loop is blocked cannot notice that the connection is closed. Disposing the host kills it. When your application exits without disposing the host, the process keeps running, except on .NET 11 on Linux and Windows, where the operating system kills it.
-- Processes started by the JavaScript code, such as with `node:child_process`, are not stopped when the host is disposed, unless the Node.js process must be killed, in which case its whole process tree is killed.
+- Processes started by the JavaScript code, such as with `node:child_process`, are not stopped when the host is disposed, unless the Node.js process must be killed, in which case its whole process tree is killed, except the processes that your application is not allowed to kill, such as a child process that runs as another user.
+- Disposing a host or a pool several times, even concurrently, is safe: each call returns once the processes have stopped.
 - On .NET 11, the process does not inherit the other handles of your application (files, sockets, pipes…). On .NET 10, it inherits the inheritable ones, as any process started using `Process.Start`.
 
 A host is meant to live as long as the work that uses it: start it once, for instance as a singleton of your application, and dispose it when the application stops.

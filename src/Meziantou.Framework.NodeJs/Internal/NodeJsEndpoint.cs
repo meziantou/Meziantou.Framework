@@ -45,7 +45,11 @@ internal abstract class NodeJsEndpoint : IDisposable
 
         public override async Task<Stream> AcceptAsync(CancellationToken cancellationToken)
         {
-            var server = _server ?? throw new InvalidOperationException("The endpoint does not accept more connections.");
+            if (_acceptedConnections >= _maxConnections)
+                throw new InvalidOperationException("The endpoint does not accept more connections.");
+
+            // The instance is missing when creating it failed after the previous connection
+            var server = _server ??= CreateServer();
             try
             {
                 await server.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
@@ -54,13 +58,18 @@ internal abstract class NodeJsEndpoint : IDisposable
             {
                 // The client disconnected before the connection was accepted, so the instance cannot be used anymore
                 await server.DisposeAsync().ConfigureAwait(false);
-                _server = CreateServer();
+                _server = null;
+                TryCreateNextServer();
                 throw;
             }
 
-            // The next instance is created before the host asks the process to connect again, as a client cannot connect when no instance is waiting
             _acceptedConnections++;
-            _server = _maxConnections is null || _acceptedConnections < _maxConnections ? CreateServer() : null;
+            _server = null;
+            if (_maxConnections is null || _acceptedConnections < _maxConnections)
+            {
+                TryCreateNextServer();
+            }
+
             return server;
         }
 
@@ -68,6 +77,19 @@ internal abstract class NodeJsEndpoint : IDisposable
         {
             _server?.Dispose();
             _server = null;
+        }
+
+        /// <summary>Creates the next instance before the host asks the process to connect again, as a client cannot connect when no instance is waiting.</summary>
+        private void TryCreateNextServer()
+        {
+            try
+            {
+                _server = CreateServer();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // The connection that was just accepted is valid. The next call tries again, and reports the error.
+            }
         }
 
         private NamedPipeServerStream CreateServer()

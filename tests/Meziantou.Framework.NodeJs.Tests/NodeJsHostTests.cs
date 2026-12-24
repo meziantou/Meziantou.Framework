@@ -1,10 +1,13 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Net.Sockets;
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using Meziantou.Framework.NodeJs.Internal;
 
 namespace Meziantou.Framework.NodeJs.Tests;
 
@@ -3104,6 +3107,871 @@ public sealed partial class NodeJsHostTests
         Assert.Equal("options", negative.ParamName);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Dispose_ConnectionClosedWhileTerminating_FailsPendingCalls(bool workerThreads)
+    {
+        await using var temporaryDirectory = TemporaryDirectory.Create();
+        var blockPath = temporaryDirectory.GetFullPath("block.txt");
+        var output = new ConcurrentQueue<string>();
+        var hooks = new NodeJsHostTestHooks();
+        var options = new NodeJsHostOptions { WorkerThreads = workerThreads ? 2 : null, UnresponsiveTimeout = TimeSpan.FromMinutes(1), StandardOutputReceived = output.Enqueue, TestHooks = hooks };
+
+        // Blocks the main thread on demand, so the request of the responsiveness check is still pending when the connection is closed
+        options.NodeArguments.Add("--import");
+        options.NodeArguments.Add("data:text/javascript," + Uri.EscapeDataString($$"""
+            import fs from "node:fs";
+            import { isMainThread } from "node:worker_threads";
+            const path = {{JsonSerializer.Serialize(blockPath)}};
+            if (isMainThread) setInterval(() => { if (fs.existsSync(path)) { fs.writeSync(1, "blocked\n"); while (true) { } } }, 10);
+            """));
+        var node = await StartNodeAsync(options);
+        using var process = Process.GetProcessById(node.ProcessId);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
+        var pending = Enumerable.Range(0, 10).Select(_ => node.EvaluateAsync("await new Promise(() => { });", XunitCancellationToken)).ToArray();
+        var canceled = node.EvaluateAsync("console.log('waiting'); await new Promise(() => { });", cts.Token);
+        await WaitUntilAsync(() => output.Contains("waiting"));
+        await File.WriteAllTextAsync(blockPath, "", XunitCancellationToken);
+        await WaitUntilAsync(() => output.Contains("blocked"));
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled);
+
+        hooks.Terminating = () =>
+        {
+            process.Kill();
+            Assert.True(node.MainConnectionClosed.Wait(HangTimeout, XunitCancellationToken));
+        };
+        await node.DisposeAsync().AsTask().WaitAsync(HangTimeout, XunitCancellationToken);
+
+        foreach (var call in pending)
+        {
+            await Assert.ThrowsAsync<ObjectDisposedException>(() => call.WaitAsync(HangTimeout, XunitCancellationToken));
+        }
+    }
+
+    [Fact]
+    public async Task Dispose_ConcurrentCallsWaitUntilTheProcessIsStopped()
+    {
+        var output = new ConcurrentQueue<string>();
+        var node = await StartNodeAsync(new NodeJsHostOptions { StandardOutputReceived = output.Enqueue });
+        using var process = Process.GetProcessById(node.ProcessId);
+
+        // Stopping a blocked process takes some time
+        await node.EvaluateAsync("setTimeout(() => { require('node:fs').writeSync(1, 'busy\\n'); while (true) { } }, 0);", XunitCancellationToken);
+        await WaitUntilAsync(() => output.Contains("busy"));
+        var first = node.DisposeAsync().AsTask();
+        await node.DisposeAsync().AsTask().WaitAsync(HangTimeout, XunitCancellationToken);
+
+        Assert.True(process.HasExited);
+        await first;
+    }
+
+    [Fact]
+    public async Task Pool_Dispose_ConcurrentCallsWaitUntilTheProcessesAreStopped()
+    {
+        SkipIfNodeIsNotInstalled();
+        var output = new ConcurrentQueue<string>();
+        var pool = await NodeJsHostPool.StartAsync(1, new NodeJsHostOptions { StandardOutputReceived = output.Enqueue }, XunitCancellationToken);
+        using var process = Process.GetProcessById((await pool.EvaluateAsync("return process.pid;", XunitCancellationToken)).GetInt32());
+
+        await pool.EvaluateAsync("setTimeout(() => { require('node:fs').writeSync(1, 'busy\\n'); while (true) { } }, 0);", XunitCancellationToken);
+        await WaitUntilAsync(() => output.Contains("busy"));
+        var first = pool.DisposeAsync().AsTask();
+        await pool.DisposeAsync().AsTask().WaitAsync(HangTimeout, XunitCancellationToken);
+
+        Assert.True(process.HasExited);
+        await first;
+    }
+
+    [Fact]
+    public async Task Dispose_ChildProcessCannotBeKilled_DoesNotThrow()
+    {
+        var output = new ConcurrentQueue<string>();
+        var hooks = new NodeJsHostTestHooks { ProcessKilled = () => throw new AggregateException("Not all processes in process tree could be terminated.") };
+        var node = await StartNodeAsync(new NodeJsHostOptions { StandardOutputReceived = output.Enqueue, TestHooks = hooks });
+        using var process = Process.GetProcessById(node.ProcessId);
+        var blocking = node.EvaluateVoidAsync(BlockingCode, XunitCancellationToken);
+        await WaitUntilAsync(() => output.Contains("blocked"));
+
+        await node.DisposeAsync();
+
+        Assert.True(process.HasExited);
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => blocking);
+    }
+
+    [Fact]
+    public async Task Start_ChildProcessCannotBeKilled_ThrowsOriginalError()
+    {
+        SkipIfNodeIsNotInstalled();
+        var killed = false;
+        var options = CreateSlowStartOptions(TimeSpan.FromSeconds(1));
+        options.TestHooks = new NodeJsHostTestHooks
+        {
+            ProcessKilled = () =>
+            {
+                killed = true;
+                throw new AggregateException("Not all processes in process tree could be terminated.");
+            },
+        };
+
+        var exception = await Assert.ThrowsAsync<NodeJsException>(() => NodeJsHost.StartAsync(options, XunitCancellationToken));
+
+        Assert.True(killed);
+        Assert.Contains("did not start within", exception.Message);
+    }
+
+    [Fact]
+    public async Task Pool_StartFailure_DisposesAllHostsWhenADisposalFails()
+    {
+        SkipIfNodeIsNotInstalled();
+        await using var temporaryDirectory = TemporaryDirectory.Create();
+        var disposedHosts = 0;
+        var options = new NodeJsHostOptions
+        {
+            TestHooks = new NodeJsHostTestHooks
+            {
+                Disposed = () =>
+                {
+                    Interlocked.Increment(ref disposedHosts);
+                    throw new InvalidOperationException("The disposal failed");
+                },
+            },
+        };
+
+        // Only one of the processes fails to start
+        options.NodeArguments.Add("--import");
+        options.NodeArguments.Add("data:text/javascript," + Uri.EscapeDataString($$"""
+            import fs from "node:fs";
+            let first = true;
+            try { fs.mkdirSync({{JsonSerializer.Serialize(temporaryDirectory.GetFullPath("first"))}}); } catch { first = false; }
+            if (first) process.exit(3);
+            """));
+
+        var exception = await Assert.ThrowsAsync<NodeJsException>(() => NodeJsHostPool.StartAsync(3, options, XunitCancellationToken));
+
+        Assert.Equal(3, exception.ExitCode);
+        Assert.Equal(3, disposedHosts);
+    }
+
+    [Theory]
+    [InlineData("throw new MyError('a');")]
+    [InlineData("throw new Error('a', { cause: new MyError('b') });")]
+    [InlineData("console.error = () => { throw new Error('console'); }; throw new Error('a');")]
+    [InlineData("console.error = () => { throw new Error('console'); }; Promise.reject(new Error('a'));")]
+    public async Task UncaughtError_ThatCannotBePrinted_DoesNotStopHost(string code)
+    {
+        var errors = new ConcurrentQueue<string>();
+        await using var node = await StartNodeAsync(new NodeJsHostOptions { StandardErrorReceived = errors.Enqueue });
+        var other = node.EvaluateAsync("await new Promise(resolve => globalThis.complete = resolve); return 1;", XunitCancellationToken);
+
+        await node.EvaluateVoidAsync($$"""
+            class MyError extends Error {
+                [Symbol.for('nodejs.util.inspect.custom')]() { return this.details.text; } // details is undefined
+            }
+
+            setTimeout(() => { {{code}} }, 0);
+            """, XunitCancellationToken);
+        await WaitUntilAsync(() => errors.Any(line => line.Contains("cannot be displayed", StringComparison.Ordinal)));
+        await node.EvaluateVoidAsync("complete();", XunitCancellationToken);
+
+        Assert.Equal(1, (await other).GetInt32());
+    }
+
+    [Fact]
+    public async Task Evaluate_ManyLargeResults_AreSentInOrder()
+    {
+        await using var node = await StartNodeAsync();
+        var order = new List<int>();
+        var options = new JsonSerializerOptions { Converters = { new RecordingInt32Converter(order) }, RespectNullableAnnotations = true, RespectRequiredConstructorParameters = true };
+
+        // The process computes all the results before the first one is read, and the socket cannot write that many large results at once
+        var results = await Task.WhenAll(Enumerable.Range(0, 90).Select(i => node.EvaluateAsync<int>("return [args[0], 'x'.repeat(args[0] % 10 === 5 ? 1 : 10_000_000)];", [i], options, XunitCancellationToken)));
+
+        Assert.Equal(Enumerable.Range(0, 90).ToArray(), results);
+        Assert.Equal(Enumerable.Range(0, 90).ToArray(), order.ToArray());
+    }
+
+    [Fact]
+    public async Task JSCallback_ExceptionThatCannotBeSerialized_RejectsPromise()
+    {
+        await using var node = await StartNodeAsync(new NodeJsHostOptions { MaxConcurrentCalls = 1 });
+        var callback = JSCallback.Create((Action<IReadOnlyList<JsonElement>>)(_ => throw new ThrowingMessageException()));
+
+        var exception = await Assert.ThrowsAsync<NodeJsException>(() => node.EvaluateAsync("return await args[0]();", [callback], XunitCancellationToken).WaitAsync(HangTimeout, XunitCancellationToken));
+        var next = await node.EvaluateAsync("return 1;", XunitCancellationToken).WaitAsync(HangTimeout, XunitCancellationToken);
+
+        Assert.Equal(nameof(ThrowingMessageException), exception.JavaScriptErrorName);
+        Assert.Contains("cannot be sent", exception.Message);
+        Assert.Equal(1, next.GetInt32());
+    }
+
+    [Fact]
+    public async Task Evaluate_HugeErrorMessage_IsTruncated()
+    {
+        await using var node = await StartNodeAsync(new NodeJsHostOptions { MaxConcurrentCalls = 1 });
+
+        // Each character is escaped to 6 characters, so the JSON representation exceeds the maximum length of a string
+        var exception = await Assert.ThrowsAsync<NodeJsException>(() => node.EvaluateAsync("function render() { throw new Error('\\0'.repeat(46e6)); } render();", XunitCancellationToken).WaitAsync(HangTimeout, XunitCancellationToken));
+        var causeException = await Assert.ThrowsAsync<NodeJsException>(() => node.EvaluateAsync("""
+            let error = new Error('a'.repeat(35e6));
+            for (let i = 0; i < 8; i++) error = new Error(error.message, { cause: error });
+            throw error;
+            """, XunitCancellationToken).WaitAsync(HangTimeout, XunitCancellationToken));
+        var next = await node.EvaluateAsync("return 1;", XunitCancellationToken).WaitAsync(HangTimeout, XunitCancellationToken);
+
+        Assert.EndsWith("... (truncated)", exception.Message);
+        Assert.HasCountLessThan(1_100_000, exception.Message);
+        Assert.Contains("at render", exception.JavaScriptStack);
+        Assert.EndsWith("... (truncated)", causeException.InnerException!.Message);
+        Assert.Equal(1, next.GetInt32());
+    }
+
+    [Fact]
+    public async Task MaxConcurrentCalls_AppliesToTheCodeThatOutlivesTheDelegate()
+    {
+        await using var node = await StartNodeAsync(new NodeJsHostOptions { MaxConcurrentCalls = 1 });
+        var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<JsonElement[]>? background = null;
+        var callback = JSCallback.Create(_ =>
+        {
+            background = Task.Run(async () =>
+            {
+                await completed.Task;
+                return await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => node.EvaluateAsync("""
+                    globalThis.running = (globalThis.running ?? 0) + 1;
+                    const running = globalThis.running;
+                    await new Promise(r => setTimeout(r, 20));
+                    globalThis.running--;
+                    return running;
+                    """, XunitCancellationToken)));
+            }, XunitCancellationToken);
+        });
+
+        await node.EvaluateVoidAsync("await args[0]();", [callback], XunitCancellationToken);
+        completed.SetResult();
+        var results = await background!.WaitAsync(HangTimeout, XunitCancellationToken);
+
+        Assert.All(results, result => Assert.Equal(1, result.GetInt32()));
+    }
+
+    [Fact]
+    public async Task Pool_MaxConcurrentCalls_AppliesToTheCodeThatOutlivesTheFunction()
+    {
+        SkipIfNodeIsNotInstalled();
+        await using var pool = await NodeJsHostPool.StartAsync(2, new NodeJsHostOptions { MaxConcurrentCalls = 1 }, XunitCancellationToken);
+        var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var running = 0;
+        var maxRunning = 0;
+        Task? background = null;
+
+        await pool.RunAsync(_ =>
+        {
+            background = Task.Run(async () =>
+            {
+                await completed.Task;
+                await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => pool.RunAsync(async _ =>
+                {
+                    InterlockedMax(ref maxRunning, Interlocked.Increment(ref running));
+                    await Task.Delay(10, XunitCancellationToken);
+                    Interlocked.Decrement(ref running);
+                }, XunitCancellationToken)));
+            }, XunitCancellationToken);
+            return Task.CompletedTask;
+        }, XunitCancellationToken);
+        completed.SetResult();
+        await background!.WaitAsync(HangTimeout, XunitCancellationToken);
+
+        Assert.InRange(maxRunning, 1, 2);
+
+        static void InterlockedMax(ref int location, int value)
+        {
+            int current;
+            while ((current = Volatile.Read(ref location)) < value && Interlocked.CompareExchange(ref location, value, current) != current)
+            {
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Pool_NestedPools_DoNotWaitForTheCapacityTheyHold()
+    {
+        SkipIfNodeIsNotInstalled();
+        var options = new NodeJsHostOptions { MaxConcurrentCalls = 1 };
+        await using var first = await NodeJsHostPool.StartAsync(1, options, XunitCancellationToken);
+        await using var second = await NodeJsHostPool.StartAsync(1, options, XunitCancellationToken);
+
+        var result = await first.RunAsync(_ => second.RunAsync(_ => first.EvaluateAsync("return 42;", XunitCancellationToken), XunitCancellationToken), XunitCancellationToken).WaitAsync(HangTimeout, XunitCancellationToken);
+
+        Assert.Equal(42, result.GetInt32());
+    }
+
+    [Fact]
+    public async Task Pool_Dispose_FailsCallsWaitingForCapacity()
+    {
+        SkipIfNodeIsNotInstalled();
+        var pool = await NodeJsHostPool.StartAsync(1, new NodeJsHostOptions { MaxConcurrentCalls = 1 }, XunitCancellationToken);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
+        var completion = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var holder = pool.RunAsync(_ => completion.Task, XunitCancellationToken);
+        var queued = pool.EvaluateAsync("return 1;", XunitCancellationToken);
+        var canceled = pool.EvaluateAsync("return 1;", cts.Token);
+        await cts.CancelAsync();
+        var canceledException = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled.WaitAsync(HangTimeout, XunitCancellationToken));
+
+        await pool.DisposeAsync();
+        var late = pool.EvaluateAsync("return 1;", XunitCancellationToken);
+
+        Assert.Equal(cts.Token, canceledException.CancellationToken);
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => queued.WaitAsync(HangTimeout, XunitCancellationToken));
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => late.WaitAsync(HangTimeout, XunitCancellationToken));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pool.EvaluateAsync("return 1;", cts.Token));
+        Assert.False(holder.IsCompleted);
+        completion.SetResult(1);
+        Assert.Equal(1, await holder);
+    }
+
+    [Fact]
+    public async Task ReadFailure_FailsCallsAndStopsProcess()
+    {
+        var hooks = new NodeJsHostTestHooks();
+        var node = await StartNodeAsync(new NodeJsHostOptions { TestHooks = hooks });
+        using var process = Process.GetProcessById(node.ProcessId);
+        var pending = node.EvaluateAsync("await new Promise(() => { });", XunitCancellationToken);
+        hooks.Reading = () => throw new NotSupportedException("Cannot read");
+
+        // Reading fails after this response
+        await node.EvaluateAsync("return 1;", XunitCancellationToken).WaitAsync(HangTimeout, XunitCancellationToken);
+        var pendingException = await Assert.ThrowsAsync<NodeJsException>(() => pending.WaitAsync(HangTimeout, XunitCancellationToken));
+        var laterException = await Assert.ThrowsAsync<NodeJsException>(() => node.EvaluateAsync("return 1;", XunitCancellationToken).WaitAsync(HangTimeout, XunitCancellationToken));
+        await WaitUntilAsync(() => process.HasExited);
+        await node.DisposeAsync().AsTask().WaitAsync(HangTimeout, XunitCancellationToken);
+
+        Assert.Contains("Cannot read", pendingException.Message);
+        Assert.Contains("Cannot read", laterException.Message);
+    }
+
+    [Fact]
+    public async Task InvalidMessage_StopsProcess()
+    {
+        await using var node = await StartNodeAsync();
+        using var process = Process.GetProcessById(node.ProcessId);
+
+        var exception = await Assert.ThrowsAsync<NodeJsException>(() => node.EvaluateVoidAsync("""
+            setInterval(() => { }, 1000);
+            Array.prototype.toJSON = function () { return 'x'; };
+            await args[0](1);
+            """, [JSCallback.Create(_ => { })], XunitCancellationToken));
+        await WaitUntilAsync(() => process.HasExited);
+
+        Assert.Contains("sent an invalid message", exception.Message);
+    }
+
+    [Fact]
+    public async Task InvalidMessage_FailsCallsBeingWritten()
+    {
+        await using var temporaryDirectory = TemporaryDirectory.Create();
+        var output = new ConcurrentQueue<string>();
+        await using var node = await StartNodeAsync(new NodeJsHostOptions { StandardOutputReceived = output.Enqueue });
+        var path = temporaryDirectory.GetFullPath("send.txt");
+
+        // The event loop is blocked before and after sending the message, so the process never reads the large arguments
+        var blocking = node.EvaluateVoidAsync("""
+            const fs = require('node:fs');
+            fs.writeSync(1, 'blocked\n');
+            while (!fs.existsSync(args[1])) { }
+            Array.prototype.toJSON = function () { return 'x'; };
+            args[0](1);
+            while (true) { }
+            """, [JSCallback.Create(_ => { }), path.Value], XunitCancellationToken);
+        await WaitUntilAsync(() => output.Contains("blocked"));
+        var value = new string('a', 20_000_000);
+        var writing = Enumerable.Range(0, 3).Select(_ => node.EvaluateAsync("return 1;", [value], XunitCancellationToken)).ToArray();
+        await File.WriteAllTextAsync(path, "", XunitCancellationToken);
+
+        foreach (var call in writing.Append(blocking))
+        {
+            var exception = await Assert.ThrowsAsync<NodeJsException>(() => call.WaitAsync(HangTimeout, XunitCancellationToken));
+            Assert.Contains("sent an invalid message", exception.Message);
+        }
+    }
+
+    [Fact]
+    public async Task WorkerThreads_AcceptFailsOnce_RestartedWorkerThreadConnects()
+    {
+        // The first worker thread is accepted, then accepting the next one fails once
+        var attempts = 0;
+        var hooks = new NodeJsHostTestHooks
+        {
+            AcceptingWorker = () =>
+            {
+                if (Interlocked.Increment(ref attempts) is 2)
+                    throw new SocketException((int)SocketError.TooManyOpenSockets);
+            },
+        };
+        await using var node = await StartNodeAsync(new NodeJsHostOptions { WorkerThreads = 1, TestHooks = hooks });
+        await WaitUntilAsync(() => Volatile.Read(ref attempts) >= 2);
+
+        await Assert.ThrowsAsync<NodeJsException>(() => node.EvaluateVoidAsync("process.exit(5);", XunitCancellationToken));
+        var result = await node.EvaluateAsync("return 1;", XunitCancellationToken).WaitAsync(HangTimeout, XunitCancellationToken);
+
+        Assert.Equal(1, result.GetInt32());
+    }
+
+    [Fact]
+    public async Task WorkerThreads_AcceptFails_FailsCallsAndStopsProcess()
+    {
+        var attempts = 0;
+        var hooks = new NodeJsHostTestHooks
+        {
+            AcceptingWorker = () =>
+            {
+                if (Interlocked.Increment(ref attempts) is 3)
+                    throw new NotSupportedException("Cannot accept");
+            },
+        };
+        var node = await StartNodeAsync(new NodeJsHostOptions { WorkerThreads = 1, TestHooks = hooks });
+        using var process = Process.GetProcessById(node.ProcessId);
+        await Assert.ThrowsAsync<NodeJsException>(() => node.EvaluateVoidAsync("process.exit(5);", XunitCancellationToken));
+
+        // Accepting the next connection fails once the restarted worker thread is connected
+        var exception = await Assert.ThrowsAsync<NodeJsException>(() => node.EvaluateAsync("await new Promise(() => { });", XunitCancellationToken).WaitAsync(HangTimeout, XunitCancellationToken));
+        await WaitUntilAsync(() => process.HasExited);
+        await node.DisposeAsync().AsTask().WaitAsync(HangTimeout, XunitCancellationToken);
+
+        Assert.Contains("Cannot accept", exception.Message);
+    }
+
+    [Fact]
+    public async Task WorkerThreads_WorkerThreadCannotBeRestarted_FailsCalls()
+    {
+        await using var node = await StartNodeAsync(CreateWorkerRestartFailureOptions());
+
+        await Assert.ThrowsAsync<NodeJsException>(() => node.EvaluateVoidAsync("process.exit(5);", XunitCancellationToken));
+        var exception = await Assert.ThrowsAsync<NodeJsException>(() => node.EvaluateAsync("return 1;", XunitCancellationToken).WaitAsync(HangTimeout, XunitCancellationToken));
+
+        Assert.Contains("cannot be restarted", exception.Message);
+        Assert.Contains("Too many threads", exception.Message);
+    }
+
+    [Fact]
+    public async Task WorkerThreads_WorkerThreadCannotBeRestarted_PoolReplacesProcess()
+    {
+        SkipIfNodeIsNotInstalled();
+        await using var pool = await NodeJsHostPool.StartAsync(1, CreateWorkerRestartFailureOptions(), XunitCancellationToken);
+        var processId = (await pool.EvaluateAsync("return process.pid;", XunitCancellationToken)).GetInt32();
+
+        await Assert.ThrowsAsync<NodeJsException>(() => pool.EvaluateVoidAsync("process.exit(5);", XunitCancellationToken));
+        var newProcessId = processId;
+        await WaitUntilAsync(async () =>
+        {
+            try
+            {
+                newProcessId = (await pool.EvaluateAsync("return process.pid;", XunitCancellationToken).WaitAsync(HangTimeout, XunitCancellationToken)).GetInt32();
+                return true;
+            }
+            catch (NodeJsException)
+            {
+                // The call was sent before the process exited
+                return false;
+            }
+        });
+
+        Assert.NotEqual(processId, newProcessId);
+    }
+
+    [Fact]
+    public async Task WorkerThreads_WorkerThreadBlockedInNativeCode_FailsCalls()
+    {
+        var output = new ConcurrentQueue<string>();
+        await using var node = await StartNodeAsync(new NodeJsHostOptions { WorkerThreads = 1, UnresponsiveTimeout = TimeSpan.FromMilliseconds(500), WorkerExitTimeout = TimeSpan.FromSeconds(1), StandardOutputReceived = output.Enqueue });
+        using var process = Process.GetProcessById(node.ProcessId);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
+
+        var blocking = node.EvaluateVoidAsync(NativeBlockingCode, cts.Token);
+        await WaitUntilAsync(() => output.Contains("blocked"));
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => blocking);
+        await node.WaitForResponsivenessCheckAsync();
+        var exception = await Assert.ThrowsAsync<NodeJsException>(() => node.EvaluateAsync("return 1;", XunitCancellationToken).WaitAsync(HangTimeout, XunitCancellationToken));
+        await WaitUntilAsync(() => process.HasExited);
+
+        Assert.Contains("did not stop within", exception.Message);
+        Assert.Null(exception.ExitCode);
+    }
+
+    [Fact]
+    public async Task WorkerThreads_WorkerThreadBlockedInNativeCode_PoolReplacesProcess()
+    {
+        SkipIfNodeIsNotInstalled();
+        var output = new ConcurrentQueue<string>();
+        await using var pool = await NodeJsHostPool.StartAsync(1, new NodeJsHostOptions { WorkerThreads = 1, UnresponsiveTimeout = TimeSpan.FromMilliseconds(500), WorkerExitTimeout = TimeSpan.FromSeconds(1), StandardOutputReceived = output.Enqueue }, XunitCancellationToken);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
+        using var process = Process.GetProcessById((await pool.EvaluateAsync("return process.pid;", XunitCancellationToken)).GetInt32());
+
+        var blocking = pool.EvaluateVoidAsync(NativeBlockingCode, cts.Token);
+        await WaitUntilAsync(() => output.Contains("blocked"));
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => blocking);
+        await WaitUntilAsync(() => process.HasExited);
+        var processId = (await pool.EvaluateAsync("return process.pid;", XunitCancellationToken).WaitAsync(HangTimeout, XunitCancellationToken)).GetInt32();
+
+        Assert.NotEqual(process.Id, processId);
+    }
+
+    [Fact]
+    public async Task WorkerThreads_InvalidMessageOfBlockedWorkerThread_RestartsIt()
+    {
+        await using var node = await StartNodeAsync(new NodeJsHostOptions { WorkerThreads = 1 });
+        using var process = Process.GetProcessById(node.ProcessId);
+
+        var exception = await Assert.ThrowsAsync<NodeJsException>(() => node.EvaluateVoidAsync("""
+            Array.prototype.toJSON = function () { return 'x'; };
+            args[0](1);
+            while (true) { }
+            """, [JSCallback.Create(_ => { })], XunitCancellationToken).WaitAsync(HangTimeout, XunitCancellationToken));
+        var result = await node.EvaluateAsync("return 1;", XunitCancellationToken).WaitAsync(HangTimeout, XunitCancellationToken);
+
+        Assert.Contains("worker thread sent an invalid message", exception.Message);
+        Assert.Equal(1, result.GetInt32());
+        Assert.False(process.HasExited);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(1)]
+    public async Task UnresponsiveTimeout_DoesNotChargeCanceledCallForTheTimeOfOtherCalls(int? workerThreads)
+    {
+        const int Count = 40;
+        var output = new ConcurrentQueue<string>();
+        await using var node = await StartNodeAsync(new NodeJsHostOptions { WorkerThreads = workerThreads, UnresponsiveTimeout = TimeSpan.FromSeconds(1), StandardOutputReceived = output.Enqueue });
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
+
+        // The calls wait for the same promise, so they all resume in the same turn. Each one is short, but the turn is longer than the timeout.
+        await node.EvaluateVoidAsync("globalThis.gate = new Promise(resolve => globalThis.openGate = resolve);", XunitCancellationToken);
+        var canceled = Enumerable.Range(0, Count).Select(_ => node.EvaluateVoidAsync("""
+            const { writeSync } = require('node:fs');
+            writeSync(1, 'waiting\n');
+            await globalThis.gate;
+            const end = performance.now() + 75;
+            while (performance.now() < end) { }
+            writeSync(1, 'completed\n');
+            """, cts.Token)).ToArray();
+        await WaitUntilAsync(() => output.Count(line => line is "waiting") is Count);
+        await cts.CancelAsync();
+        foreach (var call in canceled)
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
+        }
+
+        Assert.Equal(42, (await node.EvaluateAsync("globalThis.openGate(); return 42;", XunitCancellationToken)).GetInt32());
+        await WaitUntilAsync(() => output.Count(line => line is "completed") is Count);
+        Assert.Equal(1, (await node.EvaluateAsync("return 1;", XunitCancellationToken)).GetInt32());
+    }
+
+    [Theory]
+    [InlineData(1500, 300, 4)] // Idle for longer than the timeout
+    [InlineData(20, 100, 25)] // Runs for longer than the timeout in total, but lets the event loop run
+    public async Task UnresponsiveTimeout_DoesNotChargeCanceledCallForIdleTime(int idle, int busy, int count)
+    {
+        var output = new ConcurrentQueue<string>();
+        await using var node = await StartNodeAsync(new NodeJsHostOptions { UnresponsiveTimeout = TimeSpan.FromSeconds(1), StandardOutputReceived = output.Enqueue });
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
+
+        // Resuming after Atomics.waitAsync does not start a new turn of the event loop
+        var canceled = node.EvaluateVoidAsync("""
+            const [idle, busy, count] = args;
+            const { writeSync } = require('node:fs');
+            const cell = new Int32Array(new SharedArrayBuffer(4));
+            writeSync(1, 'started\n');
+            for (let i = 0; i < count; i++) {
+                await Atomics.waitAsync(cell, 0, 0, idle).value;
+                const end = performance.now() + busy;
+                while (performance.now() < end) { }
+            }
+            writeSync(1, 'completed\n');
+            """, [idle, busy, count], cts.Token);
+        await WaitUntilAsync(() => output.Contains("started"));
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled);
+        await WaitUntilAsync(() => output.Contains("completed"));
+
+        Assert.Equal(1, (await node.EvaluateAsync("return 1;", XunitCancellationToken)).GetInt32());
+    }
+
+    [Fact]
+    public async Task UnresponsiveTimeout_KillsProcessBlockedByMicrotasksOfSeveralCanceledCalls()
+    {
+        var output = new ConcurrentQueue<string>();
+        await using var node = await StartNodeAsync(new NodeJsHostOptions { UnresponsiveTimeout = TimeSpan.FromMilliseconds(500), StandardOutputReceived = output.Enqueue });
+        using var process = Process.GetProcessById(node.ProcessId);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
+
+        // The calls alternate, so none of them runs without interruption
+        const string Loop = "require('node:fs').writeSync(1, 'blocked\\n'); while (true) { await null; }";
+        var canceled = new[]
+        {
+            node.EvaluateVoidAsync("await new Promise(resolve => globalThis.start = resolve); " + Loop, cts.Token),
+            node.EvaluateVoidAsync("start(); " + Loop, cts.Token),
+        };
+        await WaitUntilAsync(() => output.Count(line => line is "blocked") is 2);
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled[0]);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled[1]);
+        await WaitUntilAsync(() => process.HasExited);
+
+        var exception = await Assert.ThrowsAsync<NodeJsException>(() => node.EvaluateAsync("return 1;", XunitCancellationToken));
+        Assert.Contains("a canceled call blocked its event loop", exception.Message);
+    }
+
+    [Theory]
+    [InlineData("new AsyncResource('Job').runInAsyncScope(block);")]
+    [InlineData("AsyncLocalStorage.snapshot()(block);")]
+    [InlineData("require('node:zlib').gzip('a', block); await new Promise(() => { });")]
+    [InlineData("await AsyncResource.bind(async () => { await new Promise(r => setTimeout(r, 10)); block(); })();")]
+    public async Task UnresponsiveTimeout_KillsProcessBlockedInAsyncResource(string code)
+    {
+        var output = new ConcurrentQueue<string>();
+        await using var node = await StartNodeAsync(new NodeJsHostOptions { UnresponsiveTimeout = TimeSpan.FromMilliseconds(500), StandardOutputReceived = output.Enqueue });
+        using var process = Process.GetProcessById(node.ProcessId);
+        await BlockInAsyncResourceAsync(node, output, code);
+        await WaitUntilAsync(() => process.HasExited);
+
+        var exception = await Assert.ThrowsAsync<NodeJsException>(() => node.EvaluateAsync("return 1;", XunitCancellationToken));
+        Assert.Contains("a canceled call blocked its event loop", exception.Message);
+    }
+
+    [Fact]
+    public async Task WorkerThreads_UnresponsiveTimeout_RestartsWorkerThreadBlockedInAsyncResource()
+    {
+        var output = new ConcurrentQueue<string>();
+        await using var node = await StartNodeAsync(new NodeJsHostOptions { WorkerThreads = 1, UnresponsiveTimeout = TimeSpan.FromMilliseconds(500), StandardOutputReceived = output.Enqueue });
+        using var process = Process.GetProcessById(node.ProcessId);
+        await BlockInAsyncResourceAsync(node, output, "new AsyncResource('Job').runInAsyncScope(block);");
+
+        // The call can be sent before the worker thread is terminated
+        await WaitUntilAsync(async () =>
+        {
+            try
+            {
+                return (await node.EvaluateAsync("return 1;", XunitCancellationToken).WaitAsync(HangTimeout, XunitCancellationToken)).GetInt32() is 1;
+            }
+            catch (NodeJsException)
+            {
+                return false;
+            }
+        });
+        Assert.False(process.HasExited);
+    }
+
+    [Fact]
+    public async Task UnresponsiveTimeout_BoundFunctionBelongsToTheCallThatBindsIt()
+    {
+        var output = new ConcurrentQueue<string>();
+        await using var node = await StartNodeAsync(new NodeJsHostOptions { UnresponsiveTimeout = TimeSpan.FromMilliseconds(500), StandardOutputReceived = output.Enqueue });
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
+
+        // The canceled call runs the job of another call, as a concurrency limiter does when a job completes
+        var canceled = node.EvaluateVoidAsync("""
+            globalThis.jobs = [];
+            require('node:fs').writeSync(1, 'waiting\n');
+            while (jobs.length === 0) { await new Promise(r => setTimeout(r, 10)); }
+            jobs.shift()();
+            await new Promise(() => { });
+            """, cts.Token);
+        await WaitUntilAsync(() => output.Contains("waiting"));
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled);
+        var result = await node.EvaluateAsync("""
+            const { AsyncResource } = require('node:async_hooks');
+            return await new Promise(resolve => jobs.push(AsyncResource.bind(() => {
+                const end = performance.now() + 2000;
+                while (performance.now() < end) { }
+                resolve(1);
+            })));
+            """, XunitCancellationToken);
+
+        Assert.Equal(1, result.GetInt32());
+        Assert.Equal(2, (await node.EvaluateAsync("return 2;", XunitCancellationToken)).GetInt32());
+    }
+
+    [Theory]
+    [InlineData("new AsyncResource('Pool')", "shared.runInAsyncScope(block);")]
+    [InlineData("AsyncLocalStorage.snapshot()", "shared(block);")]
+    [InlineData("AsyncLocalStorage.snapshot()", "await shared(async () => { await null; await new Promise(r => setTimeout(r, 1)); block(); });")]
+    [InlineData("require('node:zlib').createGzip()", "await new Promise(resolve => { shared.on('data', () => { block(); resolve(); }); shared.write('a'); shared.flush(); });")]
+    public async Task UnresponsiveTimeout_DoesNotStopCallThatUsesAnObjectOfCanceledCall(string create, string use)
+    {
+        var output = new ConcurrentQueue<string>();
+        await using var node = await StartNodeAsync(new NodeJsHostOptions { UnresponsiveTimeout = TimeSpan.FromMilliseconds(500), StandardOutputReceived = output.Enqueue });
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
+        var canceled = node.EvaluateVoidAsync($$"""
+            const { AsyncResource, AsyncLocalStorage } = require('node:async_hooks');
+            globalThis.shared = {{create}};
+            require('node:fs').writeSync(1, 'created\n');
+            await new Promise(() => { });
+            """, cts.Token);
+        await WaitUntilAsync(() => output.Contains("created"));
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled);
+
+        var result = await node.EvaluateAsync($$"""
+            const block = () => { const end = performance.now() + 2000; while (performance.now() < end) { } };
+            {{use}}
+            return 1;
+            """, XunitCancellationToken);
+
+        Assert.Equal(1, result.GetInt32());
+        Assert.Equal(2, (await node.EvaluateAsync("return 2;", XunitCancellationToken)).GetInt32());
+    }
+
+    [Fact]
+    public async Task UnresponsiveTimeout_DoesNotStopCallThatUsesObjectsOfSeveralCalls()
+    {
+        var output = new ConcurrentQueue<string>();
+        await using var node = await StartNodeAsync(new NodeJsHostOptions { UnresponsiveTimeout = TimeSpan.FromMilliseconds(500), StandardOutputReceived = output.Enqueue });
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
+        var calls = Enumerable.Range(0, 3).Select(i => node.EvaluateVoidAsync("""
+            const { AsyncLocalStorage } = require('node:async_hooks');
+            (globalThis.shared ??= [])[args[0]] = AsyncLocalStorage.snapshot();
+            require('node:fs').writeSync(1, 'created\n');
+            await new Promise(resolve => (globalThis.complete ??= []).push(resolve));
+            """, [i], i is 2 ? cts.Token : XunitCancellationToken)).ToArray();
+        await WaitUntilAsync(() => output.Count(line => line == "created") == 3);
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => calls[2]);
+
+        var result = await node.EvaluateAsync("""
+            const block = () => { const end = performance.now() + 2000; while (performance.now() < end) { } };
+            shared[0](() => shared[1](() => shared[2](block)));
+            complete.forEach(resolve => resolve());
+            return 1;
+            """, XunitCancellationToken);
+
+        Assert.Equal(1, result.GetInt32());
+        await Task.WhenAll(calls[0], calls[1]);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task UnresponsiveTimeout_KillsProcessBlockedByJobStartedByCompletedCalls(int completedJobs)
+    {
+        var output = new ConcurrentQueue<string>();
+        await using var node = await StartNodeAsync(new NodeJsHostOptions { UnresponsiveTimeout = TimeSpan.FromMilliseconds(500), StandardOutputReceived = output.Enqueue });
+        using var process = Process.GetProcessById(node.ProcessId);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
+
+        // Runs one job at a time. Each job is started by the call whose job completes.
+        await node.EvaluateVoidAsync("""
+            const { AsyncResource } = require('node:async_hooks');
+            const jobs = [];
+            let running = false;
+            const next = () => {
+                running = jobs.length > 0;
+                jobs.shift()?.();
+            };
+            globalThis.limit = job => new Promise((resolve, reject) => {
+                jobs.push(AsyncResource.bind(async () => {
+                    try { resolve(await job()); } catch (error) { reject(error); } finally { next(); }
+                }));
+                if (!running) next();
+            });
+            """, XunitCancellationToken);
+        var first = node.EvaluateAsync("return await limit(async () => { await new Promise(resolve => globalThis.start = resolve); return 0; });", XunitCancellationToken);
+        var others = Enumerable.Range(1, completedJobs).Select(i => node.EvaluateAsync("return await limit(async () => { await new Promise(r => setTimeout(r, 20)); return args[0]; });", [i], XunitCancellationToken)).ToArray();
+        var blocking = node.EvaluateVoidAsync("await limit(async () => { await new Promise(r => setTimeout(r, 50)); require('node:fs').writeSync(1, 'blocked\\n'); while (true) { } });", cts.Token);
+        await node.EvaluateVoidAsync("start();", XunitCancellationToken);
+        Assert.Equal(0, (await first).GetInt32());
+        Assert.Equal(Enumerable.Range(1, completedJobs), (await Task.WhenAll(others)).Select(result => result.GetInt32()));
+        await WaitUntilAsync(() => output.Contains("blocked"));
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => blocking);
+        await WaitUntilAsync(() => process.HasExited);
+
+        var exception = await Assert.ThrowsAsync<NodeJsException>(() => node.EvaluateAsync("return 1;", XunitCancellationToken));
+        Assert.Contains("a canceled call blocked its event loop", exception.Message);
+    }
+
+    [Theory]
+    [InlineData("Object.prototype.toJSON = function () { }; setTimeout(() => { delete Object.prototype.toJSON; }, 0); throw new Error('a');", "The error cannot be serialized")]
+    [InlineData("Array.prototype.toJSON = function () { }; const promise = args[0](1); delete Array.prototype.toJSON; await promise;", "The arguments cannot be serialized as JSON")]
+    public async Task Evaluate_JsonRepresentationIsUndefined_FailsCall(string code, string expectedMessage)
+    {
+        await using var node = await StartNodeAsync();
+
+        var exception = await Assert.ThrowsAsync<NodeJsException>(() => node.EvaluateVoidAsync(code, [JSCallback.Create(_ => { })], XunitCancellationToken).WaitAsync(HangTimeout, XunitCancellationToken));
+        var next = await node.EvaluateAsync("await new Promise(r => setTimeout(r, 1)); return 1;", XunitCancellationToken).WaitAsync(HangTimeout, XunitCancellationToken);
+
+        Assert.Contains(expectedMessage, exception.Message);
+        Assert.Equal(1, next.GetInt32());
+    }
+
+    [Fact]
+    public async Task Dispose_ResultBeingWritten_DoesNotReportAnError()
+    {
+        var errors = new ConcurrentQueue<string>();
+        var hooks = new NodeJsHostTestHooks();
+        var node = await StartNodeAsync(new NodeJsHostOptions { StandardErrorReceived = errors.Enqueue, TestHooks = hooks });
+        using var process = Process.GetProcessById(node.ProcessId);
+        using var reading = new ManualResetEventSlim();
+
+        // The result is never read, so the process is still writing it when the connection is closed
+        hooks.Reading = () =>
+        {
+            reading.Set();
+            process.WaitForExit();
+
+            // Wait for the last lines
+            Thread.Sleep(500);
+        };
+        var pending = node.EvaluateAsync("return 'x'.repeat(50_000_000);", XunitCancellationToken);
+        Assert.True(await Task.Run(() => reading.Wait(HangTimeout, XunitCancellationToken), XunitCancellationToken));
+        await node.DisposeAsync().AsTask().WaitAsync(HangTimeout, XunitCancellationToken);
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => pending);
+        Assert.Empty(errors);
+    }
+
+    private static async Task BlockInAsyncResourceAsync(NodeJsHost node, ConcurrentQueue<string> output, string code)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
+        var blocking = node.EvaluateVoidAsync($$"""
+            const { AsyncResource, AsyncLocalStorage } = require('node:async_hooks');
+            const block = () => { require('node:fs').writeSync(1, 'blocked\n'); while (true) { } };
+            {{code}}
+            """, cts.Token);
+        await WaitUntilAsync(() => output.Contains("blocked"));
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => blocking);
+    }
+
+    // The first worker thread of a process starts, and the following ones do not, as when the process reaches its limit of threads
+    private static NodeJsHostOptions CreateWorkerRestartFailureOptions()
+    {
+        var options = new NodeJsHostOptions { WorkerThreads = 1 };
+        options.NodeArguments.Add("--import");
+        options.NodeArguments.Add("data:text/javascript," + Uri.EscapeDataString("""
+            import workerThreads from "node:worker_threads";
+            import { syncBuiltinESMExports } from "node:module";
+            const { Worker } = workerThreads;
+            let count = 0;
+            workerThreads.Worker = class extends Worker {
+                constructor(...args) {
+                    if (++count > 1) throw new Error("Too many threads");
+                    super(...args);
+                }
+            };
+            syncBuiltinESMExports();
+            """));
+        return options;
+    }
+
+    // Terminating a worker thread does not interrupt native code
+    private const string NativeBlockingCode = "require('node:fs').writeSync(1, 'blocked\\n'); require('node:child_process').execFileSync(process.execPath, ['-e', 'setTimeout(() => { }, 600_000)']);";
+
     // The marker is written synchronously, so it is received even though the event loop is blocked.
     // Waiting for it ensures the call was sent before it is canceled: a call canceled while waiting to be sent never runs.
     private const string BlockingCode = "require('node:fs').writeSync(1, 'blocked\\n'); while (true) { }";
@@ -3315,6 +4183,32 @@ public sealed partial class NodeJsHostTests
         public override RawJson Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => throw new NotSupportedException();
 
         public override void Write(Utf8JsonWriter writer, RawJson value, JsonSerializerOptions options) => writer.WriteRawValue(value.Json);
+    }
+
+    [SuppressMessage("Design", "CA1032:Implement standard exception constructors", Justification = "Only used by a test")]
+    private sealed class ThrowingMessageException : Exception
+    {
+        public override string Message => throw new InvalidOperationException("The message is not available");
+    }
+
+    // Reads the first item of an array, and records the order of the results. They are read one at a time, in the order they are received.
+    private sealed class RecordingInt32Converter(List<int> order) : JsonConverter<int>
+    {
+        public override int Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            Assert.Equal(JsonTokenType.StartArray, reader.TokenType);
+            Assert.True(reader.Read());
+            var value = reader.GetInt32();
+            order.Add(value);
+            while (reader.TokenType is not JsonTokenType.EndArray)
+            {
+                Assert.True(reader.Read());
+            }
+
+            return value;
+        }
+
+        public override void Write(Utf8JsonWriter writer, int value, JsonSerializerOptions options) => writer.WriteNumberValue(value);
     }
 
     // Blocks the thread that reads the responses of the Node.js process while the result is read

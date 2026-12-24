@@ -1227,6 +1227,17 @@ internal sealed class BoxFragment : Fragment
     }
 
     /// <summary>
+    /// Adds an empty fragment of an inline box, which is painted (with its effects) and is not a fragment of the layout of the box
+    /// (see <see cref="PageInlineLayer"/>).
+    /// </summary>
+    internal BoxFragment AddEmptyInlineFragment(ContainerBox inline, PhysicalOffset offset)
+    {
+        var fragment = new BoxFragment(inline, PhysicalSize.Zero, border: default, padding: default, margin: default, children: null) { Offset = offset };
+        base.AppendChildren([fragment]);
+        return fragment;
+    }
+
+    /// <summary>
     /// The area of a line-clamp container that its floats are not clipped from (https://drafts.csswg.org/css-overflow-4/#line-clamp:
     /// they are clipped to its block-end content edge, see <see cref="IsLineClampContainer"/>): "pieces of floats that get clipped
     /// away" are not scrollable overflow.

@@ -1,6 +1,7 @@
 using System.Collections.Frozen;
 using System.Globalization;
 using System.Runtime.Intrinsics;
+using Meziantou.Framework.WebPlatform.Animations;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Css.Om;
 using Meziantou.Framework.WebPlatform.Css.Syntax;
@@ -197,12 +198,18 @@ internal sealed partial class ComputedStyle
         if (_effects is { Count: > 0 } effects)
         {
             var properties = new IReadOnlySet<string>[effects.Count];
+            List<IReadOnlySet<string>>? inEffect = null;
             for (var i = 0; i < properties.Length; i++)
             {
                 properties[i] = effects[i].AnimatedProperties;
+                if (effects[i].Animation is not CssTransition && effects[i].IsInEffect)
+                {
+                    (inEffect ??= []).Add(properties[i]);
+                }
             }
 
             Rare.EffectProperties = properties;
+            Rare.PropertiesInEffect = inEffect;
             RecordEffectsUsingTreeCountingFunctions();
         }
     }
@@ -268,6 +275,9 @@ internal sealed partial class ComputedStyle
     /// <summary>The container types of the ancestors of the style (see <see cref="AncestorContainerTypes"/>), with <see cref="AncestorContainerTypesResolved"/> once known.</summary>
     private byte _ancestorContainerTypes;
 
+    /// <summary>The mask of the container names of the ancestors of the style (see <see cref="MayBeInContainerNamed"/>), known with their types.</summary>
+    private uint _ancestorContainerNames;
+
     private const byte AncestorContainerTypesResolved = 0x80;
 
     /// <summary>
@@ -296,6 +306,7 @@ internal sealed partial class ComputedStyle
                 {
                     var style = ancestors[i];
                     var types = style.Parent is { } parent ? parent.AncestorContainerTypes | parent.OwnContainerType : ContainerType.Normal;
+                    style._ancestorContainerNames = style.Parent is { } named ? named._ancestorContainerNames | named.OwnContainerNames : 0;
                     style._ancestorContainerTypes = (byte)((byte)types | AncestorContainerTypesResolved);
                 }
             }
@@ -307,6 +318,36 @@ internal sealed partial class ComputedStyle
             return (ContainerType)(_ancestorContainerTypes & ~AncestorContainerTypesResolved);
         }
     }
+
+    /// <summary>
+    /// Returns false when neither the element nor one of its ancestors has a container name. A document can have many named queries
+    /// and few containers: their containers are neither searched nor kept.
+    /// </summary>
+    internal bool MayBeInContainerNamed(string name)
+    {
+        // (the names of the ancestors are resolved with their types)
+        _ = AncestorContainerTypes;
+        return ((_ancestorContainerNames | OwnContainerNames) & GetContainerNameMask(name)) != 0;
+    }
+
+    private uint OwnContainerNames
+    {
+        get
+        {
+            var mask = 0u;
+            if (MayHaveNonInheritedValue("container-name"))
+            {
+                foreach (var name in ContainerNames)
+                {
+                    mask |= GetContainerNameMask(name);
+                }
+            }
+
+            return mask;
+        }
+    }
+
+    private static uint GetContainerNameMask(string name) => 1u << (StringComparer.Ordinal.GetHashCode(name) & 31);
 
     /// <summary>The container type of the style: <c>container-type</c> is not inherited, so it is normal without a declaration of it.</summary>
     internal ContainerType OwnContainerType => MayHaveNonInheritedValue("container-type") ? Layout.ContainerType : ContainerType.Normal;
@@ -331,23 +372,14 @@ internal sealed partial class ComputedStyle
     internal bool TryGetQueryContainer(string? name, ContainerQueryFeatures features, out Element? container)
     {
         if (_rareData?.QueryContainers is { } containers)
-        {
-            foreach (var entry in containers)
-            {
-                if (entry.Features == features && string.Equals(entry.Name, name, StringComparison.Ordinal))
-                {
-                    container = entry.Container;
-                    return true;
-                }
-            }
-        }
+            return containers.TryGetValue((name, features), out container);
 
         container = null;
         return false;
     }
 
     /// <summary>Keeps the query container of the children of the element for a name and features.</summary>
-    internal void SetQueryContainer(string? name, ContainerQueryFeatures features, Element? container) => (Rare.QueryContainers ??= new(1)).Add((name, features, container));
+    internal void SetQueryContainer(string? name, ContainerQueryFeatures features, Element? container) => (Rare.QueryContainers ??= new(1))[(name, features)] = container;
 
     /// <summary>Returns the context that evaluates a query against the container.</summary>
     internal ContainerQueryContext GetQueryContext()
@@ -1907,7 +1939,12 @@ internal sealed partial class ComputedStyle
             rareData.TaintedCustomProperties = null;
             rareData.MixinFrames = null;
             rareData.SubstitutedShorthands = null;
+            rareData.ContainerNames = null;
+            rareData.QueryValues = null;
+            rareData.StyleQueryResults = null;
         }
+
+        _ancestorContainerTypes = 0;
     }
 
     /// <summary>
@@ -2573,6 +2610,9 @@ internal sealed partial class ComputedStyle
 
         /// <summary>See <see cref="ComputedStyle.EffectProperties"/>.</summary>
         public IReadOnlySet<string>[]? EffectProperties;
+
+        /// <summary>The properties animated by each effect that was in effect when the style was computed, other than the ones of the CSS transitions, or null.</summary>
+        public List<IReadOnlySet<string>>? PropertiesInEffect;
         public ForcedColorsData? ForcedColors;
 
         /// <summary>The styles derived from this style by the box tree (see <see cref="GetDerivedStyle"/>).</summary>
@@ -2586,7 +2626,7 @@ internal sealed partial class ComputedStyle
         public Dictionary<string, HashSet<string>>? UnitCycles;
         public HashSet<string>? FontPropertyReferences;
         public string[]? ContainerNames;
-        public List<(string? Name, ContainerQueryFeatures Features, Element? Container)>? QueryContainers;
+        public Dictionary<(string? Name, ContainerQueryFeatures Features), Element?>? QueryContainers;
         public ContainerQueryContext? QueryContext;
         public Dictionary<List<CssComponentValue>, double?>? QueryValues;
         public Dictionary<(string Name, string? Value), bool?>? StyleQueryResults;

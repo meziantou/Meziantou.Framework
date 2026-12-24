@@ -526,9 +526,23 @@ internal sealed partial class ComputedStyle
     /// <summary>
     /// Whether the effects in effect of the element, other than the ones of its CSS transitions, only animate properties whose value
     /// changes no computed value of the descendants, unless they explicitly inherit it (see <see cref="InheritsFromEffectsOf"/>).
+    /// The descendants inherited the values of the effects that were in effect when the style was computed: an animation canceled
+    /// since then, or whose keyframes changed, still counts.
     /// </summary>
     private bool HasOnlyEffectsNeutralToDescendants()
     {
+        if (_rareData?.PropertiesInEffect is { } propertiesInEffect)
+        {
+            foreach (var properties in propertiesInEffect)
+            {
+                foreach (var property in properties)
+                {
+                    if (!CssPropertyDependencies.OnlyAffectsPaintingOfElement(property))
+                        return false;
+                }
+            }
+        }
+
         if (_effects is not { Count: > 0 } effects)
             return true;
 
@@ -550,6 +564,18 @@ internal sealed partial class ComputedStyle
     /// <summary>Whether a declaration of the style may inherit the value of a property animated by an effect of its parent.</summary>
     private bool InheritsFromEffectsOf(ComputedStyle parent)
     {
+        if (parent._rareData?.PropertiesInEffect is { } propertiesInEffect)
+        {
+            foreach (var properties in propertiesInEffect)
+            {
+                foreach (var property in properties)
+                {
+                    if (MayExplicitlyInherit(property))
+                        return true;
+                }
+            }
+        }
+
         if (parent._effects is not { Count: > 0 } effects)
             return false;
 

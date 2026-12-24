@@ -161,6 +161,7 @@ public sealed class HardeningTests
     [InlineData(":where(*, ", "p", ")", true)]
     [InlineData(":host(", "p", ")", false)]
     [InlineData("::slotted(", "p", ")", false)]
+    [InlineData(":is(:is(:is(:is(:is(:is(:is(:is(:is(:is(p, &)))))))))) {", "width: 7px", "}", true)]
     public void Css_DeeplyNestedRulesAndSelectors_DoNotOverflowTheStack(string before, string innermost, string after, bool applies)
     {
         foreach (var levels in new[] { 10, 240, Depth })
@@ -176,7 +177,12 @@ public sealed class HardeningTests
             var thread = new Thread(() =>
             {
                 var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><style>" + css + "</style><p>");
-                width = document.GetStyleEngine().GetStyle(document.QuerySelector("p")!).GetComputedValue("width");
+                var p = document.QuerySelector("p")!;
+                _ = document.GetStyleEngine().GetStyle(p).GetComputedValue("width");
+
+                // The features of the selectors tell which styles the change invalidates
+                p.ClassName = "a";
+                width = document.GetStyleEngine().GetStyle(p).GetComputedValue("width");
                 text = string.Concat(document.StyleSheets[0]!.CssRules.Select(rule => rule.CssText));
             }, 512 * 1024);
             thread.Start();
@@ -188,6 +194,27 @@ public sealed class HardeningTests
                 Assert.Equal("7px", width);
             }
         }
+    }
+
+    [Theory(DisableParallelization = true)]
+    [InlineData("")]
+    [InlineData("container: n3999 / inline-size")]
+    [InlineData("container: n0 n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19 n20 n21 n22 n23 n24 n25 n26 n27 n28 n29 n3999 / inline-size")]
+    public void Css_ManyNamedContainerQueries_AreEvaluatedInLinearTime(string container)
+    {
+        const int QueryCount = 4000;
+        var html = $"<style>#c {{ {container} }}" + string.Concat(Enumerable.Range(0, QueryCount).Select(i => $"@container n{i.ToString(CultureInfo.InvariantCulture)} {{ .c {{ --v: {i.ToString(CultureInfo.InvariantCulture)} }} }}"))
+            + "</style><div id=c>" + string.Concat(Enumerable.Repeat("<div><p class=c></p></div>", 500));
+        CpuTimeBudget.Run("Evaluating the queries", TimeSpan.FromSeconds(3), () =>
+        {
+            var document = HtmlDocumentParser.ParseDocument(html);
+            foreach (var element in document.QuerySelectorAll<Element>("p"))
+            {
+                Assert.Equal(container.Length > 0 ? "3999" : null, document.GetStyleEngine().GetStyle(element).GetCustomPropertyValue("--v"));
+            }
+
+            return true;
+        });
     }
 
     [Theory]

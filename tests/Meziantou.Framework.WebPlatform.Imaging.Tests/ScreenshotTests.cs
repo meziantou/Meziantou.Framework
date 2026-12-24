@@ -766,6 +766,41 @@ public sealed class ScreenshotTests : IDisposable
         Assert.Equal(Colors.Cyan, screenshot.GetPixel(20, 20));
     }
 
+    // The clip of a container applies to the result of the filters of an inline box, not to each of the parts that they read, and
+    // the clip of a box does not apply to the next one
+    [Theory]
+    [InlineData("<span class=filtered>a a <b></b> a</span>")]
+    [InlineData("<span class=filtered>aa aa aaa aa aaaa a aa</span>")]
+    [InlineData("<i>aa <span class=filtered>aa <u></u>aaa aa <b></b> aaaa a aa</span></i>")]
+    [InlineData("aa</div><p>first line of the text and second line</p><div>")]
+    public void Clip_OfAContainerAppliesOnceToTheGroupsInIt(string content)
+    {
+        using var expectedPage = Load("clip-path: inset(0)");
+        using var actualPage = Load("overflow: hidden");
+        using var expected = expectedPage.TakeScreenshot();
+        using var actual = actualPage.TakeScreenshot();
+        for (var y = 0; y < expected.Height; y++)
+        {
+            for (var x = 0; x < expected.Width; x++)
+            {
+                Assert.True(expected.Frames[0][x, y] == actual.Frames[0][x, y], $"The pixel ({x}, {y}) is {actual.Frames[0][x, y]} instead of {expected.Frames[0][x, y]}");
+            }
+        }
+
+        BrowsingContext Load(string clip) => _pages.Load($$"""
+            <style>
+              body { margin: 80px 0 0; font: 10px/1 Ahem }
+              div { display: flow-root; width: 80px; background: #ccf; {{clip}} }
+              .filtered { position: relative; top: -70px; background: yellow; filter: drop-shadow(0 70px 0 red) }
+              b { display: block; height: 10px; background: pink }
+              u { float: left; width: 10px; height: 15px; background: lime }
+              p { margin: 0; width: 200px }
+              p::first-line { opacity: 0.5 }
+            </style>
+            <div>{{content}}</div>
+            """, height: 200);
+    }
+
     [Theory]
     [InlineData("opacity: 0.4")]
     [InlineData("opacity: 0.4; position: relative; z-index: -1")]

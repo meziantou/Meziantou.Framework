@@ -162,6 +162,13 @@ internal sealed partial class Painter
                     break;
             }
 
+            // Another fragment of the inline box of the group, or a block split out of it
+            if (ReferenceEquals(box, group.InlineContainer))
+            {
+                result = new AncestorClips(group.DeferredClips, ReachesGroup: true);
+                break;
+            }
+
             walked.Add(new WalkedBox(box, inFloat, tableGrid));
             if (ReferenceEquals(box, group.Fragment))
             {

@@ -369,6 +369,14 @@ internal sealed partial class Painter
         /// </summary>
         public ClipChain? DeferredClips { get; init; }
 
+        /// <summary>
+        /// The block container of the inline box that is the root of the stacking context, when all the fragments of the inline box
+        /// are painted in the group (<see cref="PaintOrder.IsCompositedAsOneGroup"/>), or null. The other fragments and the blocks
+        /// split out of the inline box are not descendants of <see cref="Fragment"/>: the clips of their common container are
+        /// applied around the group, whose filters read what is outside of these clips.
+        /// </summary>
+        public BoxFragment? InlineContainer { get; } = GetInlineContainer(fragment);
+
         /// <summary>Whether what is painted in the group can be skipped when it is outside of the viewport: its positions in the document are its positions in the layout, and no filter moves its pixels.</summary>
         public bool CanCull { get; init; }
 
@@ -377,6 +385,20 @@ internal sealed partial class Painter
 
         private Dictionary<BoxFragment, AncestorClips>? _childrenClips;
         private Dictionary<BoxFragment, AncestorClips>? _childrenClipsInFloat;
+
+        private static BoxFragment? GetInlineContainer(BoxFragment? fragment)
+        {
+            if (fragment is not { Box.IsInlineBox: true } || !PaintOrder.IsCompositedAsOneGroup(fragment.Box))
+                return null;
+
+            var container = fragment.Parent;
+            while (container is not null and not BoxFragment { Box: { IsInlineBox: false, IsAnonymous: false } })
+            {
+                container = container.Parent;
+            }
+
+            return (BoxFragment?)container;
+        }
 
         /// <summary>Returns the clips of the children of the boxes (see <see cref="GetClipsOfAncestors"/>).</summary>
         /// <param name="inFloat">Whether the clips are the ones of the floats, and of their descendants.</param>
@@ -993,9 +1015,12 @@ internal sealed partial class Painter
                     // The content of the line in a layer with the opacity of ::first-line: a group of the same stacking context,
                     // whose clips are applied again in the layer
                     var lineStyle = ((LineBoxFragment)item.Fragment).Style!;
+
+                    // The clips of the previous item do not apply to the line
+                    SyncClips(chain: null);
                     var baseSaveCount = _builder.SaveCount;
                     _builder.SaveLayer(new SaveLayerItem(GetOpacity(lineStyle), BlendMode.Normal, Filters: null) { Source = lineStyle.Element });
-                    _group = new Group(_group.Fragment, _group.Origin, _group, baseSaveCount, _builder.SaveCount) { IsTransformed = _group.IsTransformed, Has3DTransform = _group.Has3DTransform, CanCull = _group.CanCull };
+                    _group = new Group(_group.Fragment, _group.Origin, _group, baseSaveCount, _builder.SaveCount) { IsTransformed = _group.IsTransformed, Has3DTransform = _group.Has3DTransform, DeferredClips = _group.DeferredClips, Translation = _group.Translation, CanCull = _group.CanCull };
                     break;
                 }
 

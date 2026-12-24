@@ -1,6 +1,7 @@
 using Meziantou.Framework.WebPlatform.Css.Selectors;
 using Meziantou.Framework.WebPlatform.Css.Values;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Css.Cascade;
 
@@ -392,11 +393,26 @@ internal sealed class StyleInvalidationFeatures
 
     private void AddSelectorList(SelectorList list, InvalidationScope scope, (FeatureKind Kind, string Name)? subjectFeature = null, (FeatureKind Kind, string Name)? subjectParentFeature = null)
     {
+        // The depth of the nested selectors is multiplied by the depth of the nested rules
+        if (!StackGuard.HasSufficientStack)
+        {
+            AddSelectorListOnNewStack(list, scope, subjectFeature, subjectParentFeature);
+            return;
+        }
+
         foreach (var selector in list.Selectors)
         {
             AddSelector(selector, scope, subjectFeature, subjectParentFeature);
         }
     }
+
+    // (a lambda that captures the parameters of a method is allocated by each call of the method: it is in its own method)
+    private void AddSelectorListOnNewStack(SelectorList list, InvalidationScope scope, (FeatureKind Kind, string Name)? subjectFeature, (FeatureKind Kind, string Name)? subjectParentFeature)
+        => StackGuard.RunOnNewStack(() =>
+        {
+            AddSelectorList(list, scope, subjectFeature, subjectParentFeature);
+            return true;
+        });
 
     /// <summary>Adds the features of a complex selector whose subject is affected with <paramref name="subjectScope"/> by a change of its match.</summary>
     /// <param name="selector">The selector.</param>

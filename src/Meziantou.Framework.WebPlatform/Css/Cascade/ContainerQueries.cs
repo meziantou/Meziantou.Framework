@@ -80,6 +80,9 @@ internal static class ContainerQueries
     private static ComputedStyle? FindContainer(ContainerCondition condition, StyleEngine engine, Element start)
     {
         var startStyle = engine.GetStyle(start);
+        if (condition.Name is { } name && !startStyle.MayBeInContainerNamed(name))
+            return null;
+
         var style = startStyle;
         var ancestor = start;
         while (true)

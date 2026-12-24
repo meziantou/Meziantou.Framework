@@ -3075,6 +3075,59 @@ public sealed class PagedMediaTests : IDisposable
             => [.. page.DisplayList.Items.ToArray().OfType<DrawRectItem>().Where(item => item.Rect is { Width: > 1, Height: <= 1 }).Select(item => item.Rect.Top).Distinct().Order()];
     }
 
+    // The effects of an inline box apply to its blocks and to its floats on the pages that have no fragment of the inline box
+    [Theory]
+    [InlineData("opacity: 0.4", "<div>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a</div>", 3)]
+    [InlineData("opacity: 0.4", "text<div style='break-before: page'>a<br>a</div><div style='break-before: page'>a</div>text", 3)]
+    [InlineData("opacity: 0.4", "text<b style='float: right'>a<br>a<br>a<br>a<br>a</b>", 2)]
+    [InlineData("opacity: 0.4", "<i>text<div>a<br>a<br>a<br>a<br>a<br>a<br>a<b style='position: relative'>a</b></div></i>", 2)]
+    [InlineData("filter: blur(1px)", "<div>a<br>a<br>a<br>a<br>a<br>a</div>", 2)]
+    public void Paint_EffectsOfAnInlineBoxApplyOnEveryPage(string style, string content, int pageCount)
+    {
+        var document = Parse($$"""
+            <style>@page { size: 200px 200px; margin: 0 } body { margin: 0; font: 20px/50px Ahem } a { {{style}} }</style>
+            <a>{{content}}</a>
+            """);
+        using var session = document.BeginPrint(new PrintOptions());
+
+        // (each page can be painted several times)
+        for (var painting = 0; painting < 2; painting++)
+        {
+            var pages = session.Paint();
+            Assert.Equal(pageCount, pages.Count);
+            foreach (var page in pages)
+            {
+                var saves = new Stack<bool>();
+                var texts = 0;
+                foreach (var item in page.DisplayList.Items)
+                {
+                    switch (item)
+                    {
+                        case SaveItem:
+                            saves.Push(false);
+                            break;
+
+                        case SaveLayerItem layer:
+                            Assert.Equal("a", (layer.Source as Element)?.LocalName);
+                            saves.Push(true);
+                            break;
+
+                        case RestoreItem:
+                            saves.Pop();
+                            break;
+
+                        case DrawGlyphsItem:
+                            texts++;
+                            Assert.Equal(1, saves.Count(isLayer => isLayer));
+                            break;
+                    }
+                }
+
+                Assert.True(texts > 0);
+            }
+        }
+    }
+
     [Fact]
     public void Paint_BlocksOfAnInlineStackingContextArePaintedOnTheirPages()
     {

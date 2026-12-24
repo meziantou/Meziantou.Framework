@@ -227,6 +227,60 @@ public sealed class CssTransitionsTests : IDisposable
         Assert.Equal(transitions, target.GetAnimations().OfType<CssTransition>().Count(transition => transition.TransitionProperty == property));
     }
 
+    // The element inherited the value of the animation, which no longer applies when its style is compared with the new one
+    [Theory]
+    [InlineData("cancel", "color", false, 1)]
+    [InlineData("cancel", "color", true, 1)]
+    [InlineData("finish", "color", false, 1)]
+    [InlineData("finish", "color", true, 1)]
+    [InlineData("effect", "color", true, 1)]
+    [InlineData("keyframes", "color", false, 1)]
+    [InlineData("keyframes", "color", true, 1)]
+    [InlineData("cancel", "font-size", true, 1)]
+    [InlineData("cancel", "opacity", false, 0)]
+    [InlineData("cancel", "opacity", true, 0)]
+    [InlineData("cancel", "outline-width", true, 1)]
+    public void StoppedAnimationOfAnAncestor_StartsTheTransitionsOfTheInheritedValues(string action, string property, bool hasOtherAnimation, int transitions)
+    {
+        var document = Load("<!DOCTYPE html><style>#parent { color: rgb(0, 0, 255); font-size: 20px; outline: 5px solid } #target { width: 1em; outline-style: solid; outline-width: inherit; transition: all 1s }</style><div id=parent><b><span id=target></span></b></div><style>b { outline: inherit }</style>");
+        var parent = document.GetElementById("parent")!;
+        var target = document.GetElementById("target")!;
+        if (hasOtherAnimation)
+        {
+            parent.Animate([new Keyframe { Properties = { ["opacity"] = "0.5" } }, new Keyframe { Properties = { ["opacity"] = "0.6" } }], new KeyframeAnimationOptions { Duration = 1000 }).Pause();
+        }
+
+        var value = property switch { "color" => "rgb(255, 0, 0)", "opacity" => "0.2", _ => "10px" };
+        var animation = parent.Animate([new Keyframe { Properties = { [property] = value } }, new Keyframe { Properties = { [property] = value } }], new KeyframeAnimationOptions { Duration = 1000 });
+        animation.Pause();
+        _ = GetComputed(target, property);
+        Advance(2000);
+        Assert.Equal(property == "opacity" ? "1" : value, GetComputed(target, property));
+        Assert.Empty(target.GetAnimations());
+
+        switch (action)
+        {
+            case "cancel":
+                animation.Cancel();
+                break;
+
+            case "finish":
+                animation.Finish();
+                break;
+
+            case "effect":
+                animation.Effect = null;
+                break;
+
+            default:
+                ((KeyframeEffect)animation.Effect!).SetKeyframes([new Keyframe { Properties = { ["opacity"] = "1" } }, new Keyframe { Properties = { ["opacity"] = "1" } }]);
+                break;
+        }
+
+        _ = GetComputed(target, property);
+        Assert.Equal(transitions, target.GetAnimations().OfType<CssTransition>().Count(transition => transition.TransitionProperty == property));
+    }
+
     [Theory]
     [InlineData("transition: all 1s", true)]
     [InlineData("transition: all 0s", true)]

@@ -469,6 +469,7 @@ internal static class PaintOrder
     {
         // A page can be painted several times: each collection starts new lists
         var collection = new object();
+        List<PageInlineLayer>? layers = null;
         var stack = new Stack<Fragment>();
         stack.Push(page);
         while (stack.TryPop(out var fragment))
@@ -502,11 +503,35 @@ internal static class PaintOrder
             }
         }
 
+        // A page that only has blocks and floats of an inline box has an empty fragment of the inline box, whose effects (e.g. its
+        // opacity) apply to them, as on the page where the inline box starts. The next paintings of the page find it.
+        if (layers is not null)
+        {
+            foreach (var layer in layers)
+            {
+                if (layer.Fragment is not null)
+                    continue;
+
+                Fragment content = layer.Blocks.Count > 0 ? layer.Blocks[0] : layer.Floats[0];
+                var parent = content.Parent;
+                while (parent is not null and not BoxFragment)
+                {
+                    parent = parent.Parent;
+                }
+
+                if (parent is BoxFragment container)
+                {
+                    layer.Fragment = container.AddEmptyInlineFragment(layer.Box, content.GetOffsetInRoot() - container.GetOffsetInRoot());
+                }
+            }
+        }
+
         PageInlineLayer Get(ContainerBox firstPart)
         {
             if (firstPart.PageInlineLayer is not { } result || !ReferenceEquals(result.Collection, collection))
             {
-                firstPart.PageInlineLayer = result = new PageInlineLayer(page, collection);
+                firstPart.PageInlineLayer = result = new PageInlineLayer(firstPart, page, collection);
+                (layers ??= []).Add(result);
             }
 
             return result;
@@ -1890,15 +1915,18 @@ internal sealed class BoxTreeIndex
 }
 
 /// <summary>The fragments painted in the layer of an inline box that are in a page (see <see cref="ContainerBox.PageInlineLayer"/>).</summary>
-internal sealed class PageInlineLayer(BoxFragment page, object collection)
+internal sealed class PageInlineLayer(ContainerBox box, BoxFragment page, object collection)
 {
+    /// <summary>The first part of the inline box.</summary>
+    public ContainerBox Box { get; } = box;
+
     /// <summary>The identity of the collection of the painting order that found the fragments.</summary>
     public object Collection { get; } = collection;
 
     /// <summary>The root of the fragment tree of the page.</summary>
     public BoxFragment Page { get; } = page;
 
-    /// <summary>The first fragment of the inline box in the page, or null when the page only has blocks and floats of the inline box.</summary>
+    /// <summary>The first fragment of the inline box in the page: an empty one when the page only has blocks and floats of the inline box.</summary>
     public BoxFragment? Fragment { get; set; }
 
     /// <summary>The fragments of the blocks split out of the inline box.</summary>

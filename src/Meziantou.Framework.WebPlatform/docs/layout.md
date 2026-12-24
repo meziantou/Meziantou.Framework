@@ -2944,7 +2944,7 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
   `orphans` line boxes before it and `widows` after it, the first break with enough line boxes before it is taken); the
   line boxes and the monolithic boxes (replaced, scroll containers, size containment in the block axis, another writing
   mode, nested multi-column containers) are unbreakable intervals: a break inside one of them is not valid (e.g. between the lines
-  beside a float), and the content before a break ends after the unbreakable intervals that start before it. The content that
+  beside a float, which is then fragmented apart, see *Floats*), and the content before a break ends after the unbreakable intervals that start before it. The content that
   overflows a box that clips it (`overflow: clip`) has no possible break (it stays in the last fragment of the box).
 - **Breaker** (`ColumnBreaker.FindBreaks`, [§4.4](https://drafts.csswg.org/css-break-3/#best-breaks)): each column ends at a forced
   break (also when the rest of the content fits in the column), else at the latest possible break whose content fits (the
@@ -3150,6 +3150,23 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
     float is after the float. The fragmentation is done again, and the floats of the next fragmentainers are pushed in the
     next passes (the floats of one fragmentainer per pass, 12 passes at most; a pushed float follows the start of its
     fragmentainer when the breaks before it change). A strip whose floats all fit is laid out once.
+  - The floats of a nested multi-column container are pushed the same way to its next column (or to its first column in the next
+    outer fragmentainer): its strip is laid out again with the one of the outermost context (`SeparatedFloats.NestedPushes`). A
+    float that fits in what remains of the outer fragmentainer, but not in the shorter columns that the balancing gives, is not pushed.
+  - The lines of a float and the ones of the content beside it may not be aligned (another line height, a border, a margin): a
+    break between two lines of the content is inside a line of the float. When such a break is the one that the
+    fragmentainer would take, when nothing else fits, or when the break truncates a gap of the content beside a line of the float, the
+    float is fragmented apart, with the other floats that are not aligned
+    with the content beside them, and the strip is laid out again (`SeparatedFloats`, 8 times at most). The float is then
+    a box of the flow without block size whose contents, the float, are a parallel flow that breaks between its own lines
+    (`FragmentationFlow.AddSeparatedFloat`), in the pages, in the columns, and in the columns of the nested multi-column
+    containers. Its breaks and the ones of the content are at other positions of the strip, so the float ends beside another
+    position of the content than in the strip: its exclusion ends there (`SeparatedFloats.GetEndShift`, not after the content of its
+    last fragmentainer), and the strip is laid out again until these ends are stable (16 times at most). As in Blink, a float
+    fragmented apart whose first break violates `orphans`, `widows` or an `avoid` value is pushed. The floats whose lines are
+    aligned with the content, or that no break of the content crosses, stay in the flow of their containing block. A float
+    with `box-decoration-break: clone`, a multi-column float, and a float that the flow is shifted below (see the next item)
+    are not fragmented apart by this rule.
   - A box that avoids the floats (it establishes a formatting context) and starts before a pushed float is laid out
     without it in its first fragment; its part in the fragmentainer of the float is laid out beside the float when it fits
     there (see *One strip, then fragmentation*), else it starts below the float: the breaker shifts the content of the
@@ -3376,11 +3393,9 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
   fragment is the one of its layout in that inline size from the position of the break in the strip: a text that reflows may
   repeat or skip words at the break), the inline sizes of the fragments of a box that avoids the floats in a nested
   multi-column container, in a parallel flow of another flow than the one of its container, or whose writing mode differs
-  from the one of its containing block (it keeps the inline size of its first fragment), the floats that are
-  broken apart from the flow of their containing block when no box avoids them (a float that is broken is broken where
-  the content beside it is), the floats of the nested multi-column containers (they are not pushed when the container is
-  fragmented by the outer columns), the rows that the absolutely positioned boxes of a nested multi-column container add in the next outer
-  fragmentainers (one row per outer fragmentainer, also for the rows of a fixed block size that wrap; they are not counted
+  from the one of its containing block (it keeps the inline size of its first fragment), the floats
+  whose lines are aligned with the content beside them (they are broken where that content is), the rows that the absolutely
+  positioned boxes of a nested multi-column container add in the next outer fragmentainers (one row per outer fragmentainer, also for the rows of a fixed block size that wrap; they are not counted
   when the outer columns are balanced; the last row of a nested container whose strip has parallel flows is balanced
   without the boxes), the repeated edges of a box with `box-decoration-break: clone` and a specified block size that a
   column spanner interrupts, the
@@ -3642,7 +3657,7 @@ page box and the fragment of its page area) and `Paint()` their display lists (s
   fragmented and the broken boxes laid out again are found again from the start) when the breaker does not end the page there,
   or when the rest of the page has content before the anchor in the tree order, other than its ancestors
   (`HasContentBeforeAnchor`: a float or an absolutely positioned box that continues after the break, lines of no height at
-  the end of the content), at most `MaxPageSplitAttempts` times. A page whose content after its break does not end in it is laid
+  the end of the content), at most `MaxPageSplitAttempts` times. A page is not split beside a float fragmented apart (`CrossesParallelFlow`). A page whose content after its break does not end in it is laid
   out in the inline size of the strip (the next page is tried). The floats and the absolutely positioned boxes of the inline
   content before the position of a block container laid out from a position are not in the next segment (a float that
   starts before the break and continues after it is not continued). Nothing changes (nothing is laid out again) when all the

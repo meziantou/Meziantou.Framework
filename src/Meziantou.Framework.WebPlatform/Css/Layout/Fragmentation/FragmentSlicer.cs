@@ -152,6 +152,12 @@ internal sealed class FragmentSlicer
                 childEnd = stripItem.IsBoxDone ? (stripItem.EndIndex, stripItem.EndOffset) : null;
                 inline += GetInlineShift(placement, _writingDirection);
             }
+            else if (isOutOfFlow && child is BoxFragment separatedFloat && _flow.GetDefiniteBox(separatedFloat) is { IsFloat: true, Map: { } separatedMap } separatedItem)
+            {
+                // A float that is fragmented apart
+                childMap = separatedMap;
+                childEnd = separatedItem.IsBoxDone ? (separatedItem.EndIndex, separatedItem.EndOffset) : null;
+            }
 
             var slices = SliceAll(child, top, bottom, childMap, childMap, childEnd, minFirst: isOutOfFlow ? 0 : Math.Max(_firstAfterSpanners, siblingEnd), cap: _fragmentainers.Count - 1, noOpenOffsets, spannerBoxes, childStart);
             if (!isOutOfFlow)
@@ -581,6 +587,12 @@ internal sealed class FragmentSlicer
             {
                 // A float that was pushed to the start of a fragmentainer and is fragmented apart (the content beside it is shifted)
                 childMap = childOutOfFlowMap = floatMap;
+            }
+            else if (isInFlow && child is BoxFragment { Box.IsOutOfFlow: true } separatedFloat && _flow.GetDefiniteBox(separatedFloat) is { IsFloat: true, Map: { } separatedMap } separatedItem)
+            {
+                // A float that is fragmented apart
+                childMap = childOutOfFlowMap = separatedMap;
+                childEnd = separatedItem.IsBoxDone ? (separatedItem.EndIndex, separatedItem.EndOffset) : null;
             }
             else if (!isInFlow)
             {

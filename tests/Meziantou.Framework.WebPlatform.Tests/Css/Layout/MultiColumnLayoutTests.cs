@@ -1259,4 +1259,21 @@ public sealed class MultiColumnLayoutTests : IDisposable
         var lines = new[] { "a", "b", "c" }.Select(id => GetBoundingRect(document, id)).Select(rect => (rect.X - left >= 200 ? 2 : 1, rect.Y, rect.Height));
         Assert.Equal([(columnA, topA, 20d), (columnB, topB, 20d), (columnC, topC, 20d)], lines);
     }
+
+    [Fact]
+    public void FloatNotAlignedWithTheTextBesideIt_BreaksBetweenItsOwnLines()
+    {
+        // The lines of the float are 5px after the ones of the text: each of them ends the column at its own break, and the text
+        // after the float in the second column is below it
+        var document = Parse($"""
+            <div style="columns: 3; column-gap: 0; column-fill: auto; width: 300px; height: 100px">
+              <div id=float style="float: left; width: 50px; padding-top: 5px">{Lines("f", 12)}</div>
+              <div id=text>{Lines("t", 25)}</div>
+            </div>
+            """);
+        Assert.Equal([Rect(0, 5, 30, 10), Rect(0, 85, 30, 10), Rect(100, 0, 30, 10), Rect(100, 20, 30, 10)], new[] { "f0", "f8", "f9", "f11" }.Select(id => GetBoundingRect(document, id)));
+        Assert.Equal([Rect(50, 0, 30, 10), Rect(50, 90, 30, 10), Rect(150, 0, 30, 10), Rect(150, 20, 30, 10), Rect(100, 30, 30, 10), Rect(200, 0, 30, 10)], new[] { "t0", "t9", "t10", "t12", "t13", "t20" }.Select(id => GetBoundingRect(document, id)));
+
+        static string Lines(string prefix, int count) => string.Join("<br>", Enumerable.Range(0, count).Select(i => $"<span id={prefix}{i}>XXX</span>"));
+    }
 }

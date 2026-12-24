@@ -3628,4 +3628,102 @@ public sealed class PagedMediaTests : IDisposable
         Assert.Equal((1, new PhysicalRect(0, 20, 10, 10)), GetPageRects(pages, document.GetElementById("box")!)[0]);
         Assert.Equal([(2, new PhysicalRect(0, 30, 10, 10))], GetPageRects(pages, document.GetElementById("in")!));
     }
+
+    [Theory]
+    [InlineData("columns: 2; column-fill: auto", "<div class=l>f0-11</div>t0-39", "f0-8@0:0,5 f9-11@0:150,0 t0-9@0:50,0 t10-12@0:200,0 t13-19@0:150,30 t20-29@1:0,0 t30-39@1:150,0")]
+    [InlineData("columns: 2", "<div class=l>f0-11</div>t0-69", "f0-8@0:0,5 f9-11@0:150,0 t0-9@0:50,0 t10-12@0:200,0 t13-19@0:150,30 t20-29@1:0,0 t30-39@1:150,0 t40-49@2:0,0 t50-59@2:150,0 t60-64@3:0,0 t65-69@3:150,0")]
+    [InlineData("columns: 2; column-fill: auto", "<div class=l>f0-11</div><div class=r>g0-24</div>t0-39", "f0-8@0:0,5 f9-11@0:150,0 g0-8@0:100,3 g9-18@0:250,0 g19-24@1:100,0 t0-9@0:50,0 t10-12@0:200,0 t13-19@0:150,30 t20-29@1:0,0 t30-39@1:150,0")]
+    [InlineData("columns: 2; column-fill: auto", "<div style='padding-top: 2px'><div class=l>f0-29</div>t0-39</div>", "f0-8@0:0,7 f9-18@0:150,0 f19-28@1:0,0 f29-29@1:150,0 t0-8@0:50,2 t9-18@0:200,0 t19-28@1:50,0 t29-29@1:200,0 t30-38@1:150,10 t39-39@2:0,0")]
+    [InlineData("columns: 2; column-fill: auto; height: 250px", "<div class=l>f0-29</div>t0-49", "f0-8@0:0,5 f9-18@0:150,0 f19-28@1:0,0 f29-29@1:150,0 t0-9@0:50,0 t10-19@0:200,0 t20-29@1:50,0 t30-30@1:200,0 t31-39@1:150,10 t40-44@2:0,0 t45-49@2:150,0")]
+    [InlineData("", "<div class=l>f0-29</div>t0-44", "f0-8@0:0,5 f9-18@1:0,0 f19-28@2:0,0 f29-29@3:0,0 t0-9@0:50,0 t10-19@1:50,0 t20-29@2:50,0 t30-30@3:50,0 t31-39@3:0,10 t40-44@4:0,0")]
+    public void Pages_LinesNotAlignedWithTheLinesOfAFloatArePrintedOnce(string style, string html, string expected)
+    {
+        // No position is between two lines of both the float and the text beside it: each of them breaks between its own lines (the
+        // float is a parallel flow), as in Blink, instead of overflowing the column, whose overflow is not printed. Each range of
+        // lines is at the page, the inline position and the block position of its first line
+        var document = Parse($$"""
+            <style>body { orphans: 1; widows: 1 } .l { float: left; width: 50px; padding-top: 5px } .r { float: right; width: 50px; padding-top: 3px }</style>
+            <div style='column-gap: 0; {{style}}'>{{ExpandLineRanges(html)}}</div>
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 300, PageHeight = 100, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        Assert.Equal(expected, GetLineRanges(session.GetPages()));
+    }
+
+    [Theory]
+    [InlineData("<p style='margin: 4px 0'>t0-9</p><div class=l>f0-0</div><p style='margin: 3px 0'></p>", "f0-0@1:0,0 t0-4@0:0,44 t5-9@0:150,40")]
+    [InlineData("<p style='margin: 4px 0'>t0-9</p><div class=l>f0-0</div>", "f0-0@1:0,0 t0-4@0:0,44 t5-9@0:150,40")]
+    [InlineData("<p style='margin: 4px 0'>t0-9</p><div class=l>f0-0</div><div class=l>g0-0</div><p style='margin: 3px 0'>u0-3</p>", "f0-0@1:0,0 g0-0@1:50,0 t0-4@0:0,44 t5-9@0:150,40 u0-0@1:100,0 u1-3@1:0,10")]
+    public void Pages_FloatThatDoesNotFitAtTheEndOfTheColumnsIsPushedToTheNextPage(string html, string expected)
+    {
+        // The columns start at 40px and the second one ends at 90px: the first line of the float does not fit in the 10px less its
+        // margin that remain. It starts the next column, on the next page, instead of being cut by the end of the page
+        var document = Parse($$"""
+            <style>body { orphans: 1; widows: 1 } .l { float: left; width: 50px }</style>
+            <div style='height: 40px'></div>
+            <div style='columns: 2; column-gap: 0; column-fill: auto; height: 300px'>{{ExpandLineRanges(html)}}</div>
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 300, PageHeight = 98, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        Assert.Equal(expected, GetLineRanges(session.GetPages()));
+    }
+
+    [Fact]
+    public void Pages_FloatNotAlignedWithTheTextIsNotRepeatedInAPageOfAnotherWidth()
+    {
+        // The float and the text beside it continue in the second page, which is narrower: the content of the page keeps the layout
+        // of the first one, and the content after the float, in the third page, is laid out in its own width
+        var document = Parse($$"""
+            <style>@page { size: 300px 100px; margin: 0 } @page :left { size: 200px 100px } body { orphans: 1; widows: 1 }</style>
+            <div style='float: left; width: 50px; padding-top: 5px'>{{Lines("f", 15)}}</div>{{Lines("t", 32)}}
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 300, PageHeight = 100, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        Assert.Equal("f0-8@0:0,5 f9-14@1:0,0 t0-9@0:50,0 t10-15@1:50,0 t16-19@1:0,60 t20-29@2:0,0 t30-31@3:0,0", GetLineRanges(session.GetPages()));
+
+        static string Lines(string prefix, int count) => string.Join("<br>", Enumerable.Range(0, count).Select(i => prefix + i.ToString(CultureInfo.InvariantCulture)));
+    }
+
+    /// <summary>Replaces the ranges of lines of an HTML fragment with the lines: <c>f0-2</c> with the lines <c>f0</c>, <c>f1</c> and <c>f2</c> (see <see cref="GetLineRanges"/>).</summary>
+    private static string ExpandLineRanges(string html)
+        => Regex.Replace(html, "([fgtu])([0-9]+)-([0-9]+)", match => string.Join("<br>", Enumerable.Range(0, int.Parse(match.Groups[3].Value, CultureInfo.InvariantCulture) + 1).Select(i => match.Groups[1].Value + i.ToString(CultureInfo.InvariantCulture))), RegexOptions.CultureInvariant, TimeSpan.FromSeconds(10));
+
+    /// <summary>
+    /// Returns the ranges of consecutive 10px lines of the pages, whose text is a letter and a number: <c>f0-8@1:50,5</c> is
+    /// for the lines <c>f0</c> to <c>f8</c> in the second page, the first one at 50px,5px.
+    /// </summary>
+    private static string GetLineRanges(IReadOnlyList<LayoutPage> pages)
+    {
+        var lines = new List<(char Prefix, int Number, int Page, PhysicalOffset Offset)>();
+        foreach (var page in pages)
+        {
+            Collect(page.Content, PhysicalOffset.Zero, page.Index);
+        }
+
+        var ranges = new List<(char Prefix, int First, int Last, int Page, PhysicalOffset Offset)>();
+        foreach (var (prefix, number, page, offset) in lines.OrderBy(line => line.Prefix).ThenBy(line => line.Number).ThenBy(line => line.Page))
+        {
+            if (ranges is [.., var last] && last.Prefix == prefix && last.Last == number - 1 && last.Page == page && last.Offset.X == offset.X && Math.Abs(last.Offset.Y + ((number - last.First) * 10) - offset.Y) < 0.01)
+            {
+                ranges[^1] = last with { Last = number };
+            }
+            else
+            {
+                ranges.Add((prefix, number, number, page, offset));
+            }
+        }
+
+        return string.Join(' ', ranges.Select(range => string.Create(CultureInfo.InvariantCulture, $"{range.Prefix}{range.First}-{range.Last}@{range.Page}:{range.Offset.X},{range.Offset.Y}")));
+
+        void Collect(Fragment fragment, PhysicalOffset origin, int index)
+        {
+            var offset = origin + fragment.Offset;
+            if (fragment is TextFragment text && text.Run.Data[text.Start..text.End].Trim() is [var prefix, .. var number])
+            {
+                lines.Add((prefix, int.Parse(number, CultureInfo.InvariantCulture), index, offset));
+            }
+
+            foreach (var child in fragment.ChildrenSpan)
+            {
+                Collect(child, offset, index);
+            }
+        }
+    }
 }

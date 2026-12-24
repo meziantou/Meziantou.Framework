@@ -420,6 +420,7 @@ internal static partial class ColumnBreaker
                         IndexInRow = columns,
                         BlockOffset = offset,
                         BlockSize = columnBlockSize,
+                        AvailableBlockSize = available,
                     };
 
                     _nested.Columns.Add(column);

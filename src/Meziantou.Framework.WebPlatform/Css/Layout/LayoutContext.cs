@@ -262,18 +262,24 @@ internal sealed class LayoutContext
     internal HashSet<ContainerBox>? FinishedBoxes { get; set; }
 
     /// <summary>
+    /// The floats of the strip that is being laid out, and of its nested multi-column containers, that are fragmented apart from the
+    /// flow of their containing block (see <see cref="Layout.SeparatedFloats"/>). Null otherwise.
+    /// </summary>
+    internal SeparatedFloats? SeparatedFloats { get; set; }
+
+    /// <summary>
     /// Returns the content after the break of the strip of a page of another inline size (<see cref="InlineResumes"/>,
-    /// <see cref="RowResumes"/>, <see cref="AnchorPushes"/>, <see cref="ResumedRowItems"/>, <see cref="FinishedBoxes"/>): the
+    /// <see cref="RowResumes"/>, <see cref="AnchorPushes"/>, <see cref="ResumedRowItems"/>, <see cref="FinishedBoxes"/>) and the floats that are fragmented apart (<see cref="SeparatedFloats"/>): the
     /// nested multi-column containers of the strip lay out their content again with it, once the strip is laid out (see
     /// <see cref="MultiColumnState"/>).
     /// </summary>
-    internal SegmentResumes GetSegmentResumes() => new(InlineResumes, RowResumes, AnchorPushes, ResumedRowItems, FinishedBoxes);
+    internal SegmentResumes GetSegmentResumes() => new(InlineResumes, RowResumes, AnchorPushes, ResumedRowItems, FinishedBoxes, SeparatedFloats);
 
     /// <summary>Sets the content after the break of the strip of a page of another inline size (see <see cref="GetSegmentResumes"/>) and returns the previous one.</summary>
     internal SegmentResumes SetSegmentResumes(SegmentResumes resumes)
     {
         var previous = GetSegmentResumes();
-        (InlineResumes, RowResumes, AnchorPushes, ResumedRowItems, FinishedBoxes) = resumes;
+        (InlineResumes, RowResumes, AnchorPushes, ResumedRowItems, FinishedBoxes, SeparatedFloats) = resumes;
         return previous;
     }
 
@@ -921,4 +927,4 @@ internal sealed class LayoutContext
 
 /// <summary>The content after the break of the strip of a page of another inline size (see <see cref="LayoutContext.GetSegmentResumes"/>).</summary>
 [StructLayout(LayoutKind.Auto)]
-internal readonly record struct SegmentResumes(Dictionary<ContainerBox, InlineResume>? InlineResumes, Dictionary<ContainerBox, RowResume>? RowResumes, Dictionary<ContainerBox, double>? AnchorPushes, HashSet<ContainerBox>? ResumedRowItems, HashSet<ContainerBox>? FinishedBoxes);
+internal readonly record struct SegmentResumes(Dictionary<ContainerBox, InlineResume>? InlineResumes, Dictionary<ContainerBox, RowResume>? RowResumes, Dictionary<ContainerBox, double>? AnchorPushes, HashSet<ContainerBox>? ResumedRowItems, HashSet<ContainerBox>? FinishedBoxes, SeparatedFloats? SeparatedFloats);

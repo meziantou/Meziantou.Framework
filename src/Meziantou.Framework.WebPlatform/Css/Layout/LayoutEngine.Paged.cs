@@ -242,6 +242,7 @@ internal sealed partial class LayoutEngine
         // fragmented apart (also the ones that continue from the pages before the segment)
         var fragmentedBoxes = GetContinuedBoxes();
         var stripRelayout = new StripRelayout();
+        var separatedFloats = new SeparatedFloats();
 
         // The content of a row broken by the break of the segment (see BreakAnchor.Items): its items, laid out again in the strip,
         // start their content after the break at the same position (see LayoutContext.AnchorPushes)
@@ -269,6 +270,7 @@ internal sealed partial class LayoutEngine
             var outerAnchorPushes = context.AnchorPushes;
             var outerResumedItems = context.ResumedRowItems;
             var outerFinishedBoxes = context.FinishedBoxes;
+            var outerSeparatedFloats = context.SeparatedFloats;
             context.FloatPushes = floatPushes;
             context.GridLanesBreaks = lanesBreaks;
             context.StripRelayout = stripRelayout;
@@ -277,6 +279,7 @@ internal sealed partial class LayoutEngine
             context.AnchorPushes = anchorPushes;
             context.ResumedRowItems = rowAnchor is null ? null : GetResumedRowItems(rowAnchor);
             context.FinishedBoxes = segment?.FinishedBoxes;
+            context.SeparatedFloats = separatedFloats;
             var outerStrip = context.BeginStrip(hasInputs: true);
             stripRelayout.BeginLayout();
             BoxFragment initialContainingBlock;
@@ -296,6 +299,7 @@ internal sealed partial class LayoutEngine
                 context.AnchorPushes = outerAnchorPushes;
                 context.ResumedRowItems = outerResumedItems;
                 context.FinishedBoxes = outerFinishedBoxes;
+                context.SeparatedFloats = outerSeparatedFloats;
             }
 
             icbSize = initialContainingBlock.Size;
@@ -376,7 +380,7 @@ internal sealed partial class LayoutEngine
 
             var initialContainingBlockFragment = new BoxFragment(viewport, writingDirection.ToPhysical(icbLogical), default, default, default, children: null);
             var rules = new PageBreakRules { InitialContainingBlock = initialContainingBlockFragment };
-            var flow = FragmentationFlow.Collect(children, stripSize, writingDirection, spannerBoxes: null, viewport, separatesOutOfFlow: true, floatPushes, rules, stripRelayout);
+            var flow = FragmentationFlow.Collect(children, stripSize, writingDirection, spannerBoxes: null, viewport, separatesOutOfFlow: true, floatPushes, rules, stripRelayout, separatedFloats);
             flow.SlicesMonolithicContent = true;
 
             // (the first page starts with the content kept from the strip of the previous segment, see CarriedContent)
@@ -601,6 +605,7 @@ internal sealed partial class LayoutEngine
                 lanesBreaks = null;
                 fragmentedBoxes = GetContinuedBoxes();
                 stripRelayout = new StripRelayout();
+                separatedFloats = new SeparatedFloats();
                 pass = -1;
                 context.ClearNestedColumnStates();
             }
@@ -735,13 +740,22 @@ internal sealed partial class LayoutEngine
 
             // The floats that do not fit are pushed to the next page, and the items of the grid lanes containers fragmented in their
             // stacking axis are placed again in the pages (see GridLanesFragmentation), by new layouts of the strip
-            if (stripRelayout.UpdateBrokenBoxes(flow, map, children, stripSize, writingDirection, blockSizes) || stripRelayout.UpdateNestedAnchors(flow, map))
+            if (stripRelayout.UpdateBrokenBoxes(flow, map, children, stripSize, writingDirection, blockSizes) || stripRelayout.UpdateNestedAnchors(flow, map)
+                || separatedFloats.UpdateBoxes(flow, map))
             {
                 // The broken boxes (and the anchor-positioned boxes of the anchors in the nested multi-column containers) are laid
                 // out again (see StripRelayout): the floats are pushed again from the start
                 floatPushes = null;
                 lanesBreaks = null;
                 pass = -1;
+                context.ClearNestedColumnStates();
+                continue;
+            }
+
+            // (the content after the break of a split page is in the same page: it is beside the floats of the content before it)
+            if (split is null && separatedFloats.UpdateEnds(context, flow, map))
+            {
+                pass--;
                 context.ClearNestedColumnStates();
                 continue;
             }
@@ -2295,7 +2309,7 @@ internal sealed partial class LayoutEngine
         return false;
     }
 
-    /// <summary>Returns whether a parallel flow of a flow (the items of a grid, of a flex container, the cells of a table) starts before a position and ends after it.</summary>
+    /// <summary>Returns whether a parallel flow of a flow (the items of a grid, of a flex container, the cells of a table, a float fragmented apart) starts before a position and ends after it.</summary>
     private static bool CrossesParallelFlow(FragmentationFlow flow, double position)
     {
         if (flow.Groups is not { } groups)
@@ -2307,7 +2321,8 @@ internal sealed partial class LayoutEngine
                 return true;
         }
 
-        return false;
+        // (the group of a float fragmented apart has no block size, see SeparatedFloats)
+        return flow.OwnFloats?.Exists(extent => extent.IsSeparated && extent.Start < position - BreakAnchorEpsilon && extent.ExclusionEnd > position + BreakAnchorEpsilon) == true;
     }
 
     /// <summary>Returns the geometry in a strip of the content that the break of an anchor slices (see <see cref="SlicedContent"/>), or null.</summary>

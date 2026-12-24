@@ -248,6 +248,9 @@ internal sealed class NestedColumn
 
     public double BlockSize { get; set; }
 
+    /// <summary>The block size that remained for the row of the column in the outer fragmentainer: a balanced column may be shorter.</summary>
+    public double AvailableBlockSize { get; init; }
+
     public double DisplayOffset { get; init; }
 
     /// <summary>The index of the column in its row.</summary>

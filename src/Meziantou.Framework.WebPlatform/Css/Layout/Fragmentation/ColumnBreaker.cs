@@ -146,7 +146,7 @@ internal static partial class ColumnBreaker
 
         foreach (var extent in floats)
         {
-            if (extent.Start < start - Epsilon && extent.End > start + Epsilon && !extent.IsPushed && flow.GetFloatMap(extent.Fragment) is null)
+            if (extent.Start < start - Epsilon && extent.End > start + Epsilon && !extent.IsPushed && !extent.IsSeparated && flow.GetFloatMap(extent.Fragment) is null)
             {
                 var floatMap = new FlowMap();
                 floatMap.Add(double.NegativeInfinity, index - 1, 0, isBreak: false);
@@ -207,6 +207,9 @@ internal static partial class ColumnBreaker
 
         /// <summary>The parallel flows that were advanced in the current fragmentainer and constrain its break: where they start, the appeal of their break, and whether they continue in the next fragmentainer.</summary>
         private readonly List<(double Start, int Sequence, BreakAppeal Appeal, bool IsUnfinished)> _penalties = [];
+
+        /// <summary>The possible breaks that fit in the current fragmentainer but are inside unbreakable content (see <see cref="SeparatedFloats"/>).</summary>
+        private readonly List<double> _rejected = [];
 
         /// <summary>The parallel flows that started in the current fragmentainer (they have not started if the flow breaks before them).</summary>
         private readonly List<ParallelItem> _started = [];
@@ -614,6 +617,7 @@ internal static partial class ColumnBreaker
             }
 
             _penalties.Clear();
+            _rejected.Clear();
             _started.Clear();
             _overflowStart = double.PositiveInfinity;
             _overflowEnd = double.NegativeInfinity;
@@ -871,7 +875,14 @@ internal static partial class ColumnBreaker
                 // (a forced break between two tracks is taken beside the monolithic item of the first one that overflows the fragmentainer)
                 if (!(candidate.Appeal == BreakAppeal.Forced ? ColumnBreaker.IsValid(_flow, candidate.Position, _position) : IsValid(candidate.Position)) || candidate.OnlyEdgesFrom <= _position + Epsilon
                     || (_flow.SlicesMonolithicContent && candidate.EdgesOnlyFrom <= _position + Epsilon))
+                {
+                    if (GetOffset(candidate.ContentEnd) + candidate.CloneEndEdges <= blockSize + Epsilon)
+                    {
+                        _rejected.Add(candidate.Position);
+                    }
+
                     continue;
+                }
 
                 var contentEnd = GetOffset(_flow.GetContentEndBefore(candidate)) + candidate.CloneEndEdges;
                 var fits = contentEnd <= blockSize + Epsilon;
@@ -1092,11 +1103,13 @@ internal static partial class ColumnBreaker
             else
             {
                 // The rest of the content does not fit in the last fragmentainer
+                RequestSeparatedFloats(double.NegativeInfinity);
                 SetLastExtent();
                 Commit(double.PositiveInfinity);
                 return new AdvanceResult(IsFinished: true, _end, 0, BreakAppeal.LastResort, shortage);
             }
 
+            RequestSeparatedFloats(appeal == BreakAppeal.LastResort ? double.NegativeInfinity : next.Position);
             if (forced is not null && _flow.IsPaged)
             {
                 KeepFloatsBeforeForcedBreak(next.Position, blockSize);
@@ -1132,7 +1145,7 @@ internal static partial class ColumnBreaker
                 {
                     var remaining = Math.Max(0, GetItemEndOffset(item) - (blockSize - next.CloneEndEdges));
                     item.PushShift = Math.Min(item.PushShift, Math.Max(isPushedItem ? 2 * Epsilon : double.NegativeInfinity, position - item.End + remaining));
-                    consumesOverflow |= !isPushedItem;
+                    consumesOverflow |= !isPushedItem && !item.IsFloat;
                 }
             }
 
@@ -1146,6 +1159,8 @@ internal static partial class ColumnBreaker
             var endBeforeBreak = Math.Min(next.ContentEnd, next.Position);
             if (_flow.GetGapStart(position) is var truncatedFrom && truncatedFrom < position - Epsilon)
             {
+                // (the content of a float is not truncated with the gap beside it)
+                _flow.RequestSeparatedFloats(Math.Min(position, GetLimitPosition(blockSize)), position);
                 endBeforeBreak = Math.Min(endBeforeBreak, Math.Max(truncatedFrom, _position));
                 _map.AddTruncation(truncatedFrom, position, _index, Math.Max(blockSize, GetPlacedOffset(truncatedFrom)));
             }
@@ -1202,6 +1217,16 @@ internal static partial class ColumnBreaker
             }
 
             return new AdvanceResult(IsFinished: false, position, displayOffset, appeal, shortage) { ContentEnd = endBeforeBreak + next.CloneEndEdges, IsMonolithicSlice = isMonolithicSlice, HasUnfinishedFlows = hasUnfinishedBoxes };
+
+            // Asks to fragment apart the floats whose content prevents a break that fits after the one that is taken instead
+            void RequestSeparatedFloats(double taken)
+            {
+                for (var i = _rejected.Count - 1; i >= 0 && _rejected[i] > Math.Max(taken, _position) + Epsilon; i--)
+                {
+                    if (_flow.RequestSeparatedFloats(_rejected[i], _rejected[i]))
+                        return;
+                }
+            }
 
             // Records a possible break that fits: the latest one of the best appeal is chosen. The parallel flows that start before the
             // break and are broken by the end of the fragmentainer lower its appeal
@@ -1360,7 +1385,7 @@ internal static partial class ColumnBreaker
             foreach (var extent in floats)
             {
                 if (extent.Start >= _position - Epsilon && extent.Start < breakPosition - Epsilon && extent.End > breakPosition + Epsilon
-                    && !extent.IsPushed && GetOffset(extent.End) <= blockSize + Epsilon && _flow.GetFloatMap(extent.Fragment) is null)
+                    && !extent.IsPushed && !extent.IsSeparated && GetOffset(extent.End) <= blockSize + Epsilon && _flow.GetFloatMap(extent.Fragment) is null)
                 {
                     var map = new FlowMap();
                     map.Add(double.NegativeInfinity, _index, GetOrigin(extent.Start), isBreak: false);
@@ -1534,7 +1559,7 @@ internal static partial class ColumnBreaker
             var candidates = CollectionsMarshal.AsSpan(_flow.Candidates);
             for (var i = FindFirstAfter(candidates, position - (2 * Epsilon)); i < candidates.Length && candidates[i].Position <= position + Epsilon; i++)
             {
-                if (Math.Abs(candidates[i].Position - position) <= Epsilon)
+                if (Math.Abs(candidates[i].Position - position) <= Epsilon && (!candidates[i].IsBeforeFloat || _flow.BreaksBeforeFloats))
                     return true;
             }
 
@@ -1686,6 +1711,7 @@ internal static partial class ColumnBreaker
                     item.Group!.HasEnded = false;
                     item.IsFlowDone = false;
                     item.IsContentPlaced = false;
+                    item.IsPushRequested = false;
                     item.Map = new FlowMap();
                     item.Map.Add(double.NegativeInfinity, _index, origin, isBreak: false);
                     item.MaxStart = (_index, offset);
@@ -1733,8 +1759,9 @@ internal static partial class ColumnBreaker
 
                 if (isAfterFragmentainer)
                 {
-                    // (the items of the track that are after the end of the fragmentainer are placed in a next one)
-                    _hasDeferredItems |= isTrackStarted;
+                    // (the items of the track that are after the end of the fragmentainer are placed in a next one, also a float fragmented
+                    // apart at the end of the flow, which has no content after the fragmentainer)
+                    _hasDeferredItems |= isTrackStarted || group.Items[0].IsFloat;
                     return false;
                 }
 
@@ -1873,6 +1900,17 @@ internal static partial class ColumnBreaker
             // (the contents of the box are not placed while its parallel flows continue, e.g. the items of a grid item that is a grid
             // container: the box grows with them)
             item.IsContentPlaced = result.IsFinished || (!item.IsMonolithic && result.Position >= item.IntrinsicEnd - Epsilon && !result.HasUnfinishedFlows);
+            if (item.IsFloat)
+            {
+                // As in Blink, the breaks of a float do not count for the content beside it: a float whose first break violates a
+                // rule, or whose first content does not fit, is pushed alone to the next fragmentainer (see FloatPusher), except at
+                // the start of the fragmentainer
+                item.IsPushRequested |= item.Appeal != BreakAppeal.Perfect && item.MaxStart.Index == _index && item.MaxStart.Offset > Epsilon;
+                item.Appeal = BreakAppeal.Perfect;
+                item.OverflowExtent = result.Appeal == BreakAppeal.LastResort ? cursor.GetPlacedOffset(result.IsFinished ? item.Flow.ContentEnd : item.Flow.GetGapStart(result.Position)) : 0;
+                return;
+            }
+
             if (item.Appeal != BreakAppeal.LastResort)
                 return;
 
@@ -2436,7 +2474,7 @@ internal static partial class ColumnBreaker
         return result;
     }
 
-    private static int FindFirstAfter(ReadOnlySpan<BreakCandidate> candidates, double position)
+    internal static int FindFirstAfter(ReadOnlySpan<BreakCandidate> candidates, double position)
     {
         var low = 0;
         var high = candidates.Length;

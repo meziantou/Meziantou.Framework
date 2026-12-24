@@ -834,6 +834,11 @@ internal sealed class BlockFormattingContext : FormattingContext
             // (a float kept in the page before a forced page break: the content after the break, in the next pages, is not beside it)
             exclusionBox = marginBox with { Size = new LogicalSize(marginBoxSize.Inline, Math.Max(0, exclusionEnd - position.Block)) };
         }
+        else if (context.SeparatedFloats is { } separatedFloats && separatedFloats.GetEndShift(box) is var endShift and not 0)
+        {
+            // (a float fragmented apart: it ends beside another position of the content once both are fragmented)
+            exclusionBox = marginBox with { Size = new LogicalSize(marginBoxSize.Inline, Math.Max(0, marginBoxSize.Block + endShift)) };
+        }
 
         blockFormattingContext.AddFloat(side, exclusionBox, FloatShapes.Create(box, fragment, writingDirection, marginBox, content.InlineSize), visibleFrom, isDeferred);
         if (context.MultiColumnDepth > 0)

@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Concert program</title>
+<style>
+  /* The program of a concert in two columns: the lists of the musicians float beside the notes, below a border and a padding of 6px, so that no line of a list is aligned with a line of the notes. They continue in the next column and on the next page: the list and the notes each break between their own lines (the column overflowed the page, and the lines after its end were not printed). https://github.com/meziantou/Meziantou.Framework/pull/ */
+  @page { size: 640px 380px; margin: 24px }
+  body { margin: 0; font-size: 13px; line-height: 20px; orphans: 1; widows: 1 }
+  h1 { font-size: 22px; line-height: 30px; margin: 0 0 10px }
+  h2 { font-size: 15px; line-height: 20px; margin: 0 0 10px }
+  p { margin: 0 0 10px }
+  .notes { columns: 2; column-gap: 24px; column-fill: auto }
+  .musicians { float: left; width: 104px; margin: 0 12px 0 0; padding-top: 5px; border-top: 1px solid #888; font-size: 11px }
+  .right { float: right; margin: 0 0 0 12px }
+</style>
+</head>
+<body>
+<h1>The orchestra of the valley, spring concert</h1>
+<div class="notes">
+<h2>Overture for a small town</h2>
+<div class="musicians"><b>Violins</b><br>Anna Keller<br>Tom Brandt<br>Lucy Moreau<br>Peter Lang<br>Ines Costa<br>Hugo Marsh<br><b>Violas</b><br>Clara Voss<br>Simon Reed<br><b>Cellos</b><br>Julia Stone<br>Marc Olsen<br>Nora Field<br><b>Bass</b><br>Paul Winter<br><b>Flutes</b><br>Eva Lindt<br>Rosa Blum<br><b>Horns</b><br>Karl Meyer<br>Jane Porter</div>
+<p>The overture was written for the opening of the new hall. It starts with a call of the horns, far away, which the violins answer one after the other, as the windows of a street that light up in the evening. The second theme is a dance of the region. The composer heard it during a wedding and wrote it on the back of the menu. The violas play it first, and the flutes repeat it in another key. The end brings the two themes together. The horns come closer, the dance gets faster, and the whole orchestra stops on a single long note, which the hall keeps for a moment. The orchestra plays this work for the third time. The parts were copied by hand by the first violinist, whose notes in the margins are still used at the rehearsals.</p>
+<h2>Songs of the river</h2>
+<div class="musicians right"><b>Soprano</b><br>Maria Bell<br><b>Alto</b><br>Greta Holm<br><b>Tenor</b><br>Louis Grant<br><b>Baritone</b><br>Oscar Dunn<br><b>Piano</b><br>Helen Park<br><b>Harp</b><br>Sofia Lake<br><b>Choir</b><br>The voices of<br>the old mill</div>
+<p>The six songs follow the river from its source to the sea. The poems were chosen from the letters of a boatman, who described each evening the place where he had stopped for the night. The first songs are for a single voice and the harp. The piano enters with the bridges and the towns, and the choir with the harbor, where the voices of the sailors cover the ones of the river. The fourth song has no words: the alto hums the melody while the piano plays the rain. The singers asked to keep the windows open during the first performance, and the rain came. The last song returns to the source. The four voices are alone, without instruments, and the melody of the beginning ends on the note where it had started.</p>
+<h2>After the interval</h2>
+<p>The second part of the evening is a surprise of the young musicians of the school, who prepared it with their teachers since the autumn. The bar stays open until the end of the evening.</p>
+<p>The collection at the door pays for the repair of the old piano of the school. The association thanks the volunteers who set up the hall and the neighbors who lent the chairs.</p>
+</div>
+</body>
+</html>

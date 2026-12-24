@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Html;
 using Meziantou.Framework.WebPlatform.Infra;
@@ -59,6 +60,9 @@ internal sealed class FragmentationFlow
 
     /// <summary>The floats that the multi-column layout pushed to the start of a fragmentainer (see <see cref="FloatPush"/>).</summary>
     private Dictionary<ContainerBox, FloatPush>? _pushedFloats;
+
+    /// <summary>The floats that are fragmented apart from the flow of their containing block (see <see cref="AddSeparatedFloat"/>), or null.</summary>
+    private SeparatedFloats? _separatedFloats;
 
     /// <summary>The in-flow boxes of the flow that avoid the floats (they establish a formatting context), when floats are pushed: see <see cref="GetFloatAvoider"/>.</summary>
     private List<FloatAvoider>? _avoiders;
@@ -896,14 +900,15 @@ internal sealed class FragmentationFlow
     /// <param name="container">The box whose content is the strip (the <c>orphans</c> and <c>widows</c> of its line boxes).</param>
     /// <param name="separatesOutOfFlow">Whether the absolutely positioned boxes of the strip are fragmented apart (see <see cref="OutOfFlowItems"/>), else with the content of their containing block.</param>
     /// <param name="pushedFloats">The floats that were pushed to the start of a fragmentainer (see <see cref="FloatPush"/>), or null.</param>
+    /// <param name="separatedFloats">The floats that are fragmented apart (see <see cref="SeparatedFloats"/>), or null.</param>
     /// <param name="pageRules">The rules of the page breaks when the fragmentation context is paged, else null (columns).</param>
-    public static FragmentationFlow Collect(ReadOnlySpan<Fragment> children, PhysicalSize stripSize, WritingDirection writingDirection, HashSet<ContainerBox>? spannerBoxes, ContainerBox container, bool separatesOutOfFlow = false, Dictionary<ContainerBox, FloatPush>? pushedFloats = null, PageBreakRules? pageRules = null, StripRelayout? relayout = null)
+    public static FragmentationFlow Collect(ReadOnlySpan<Fragment> children, PhysicalSize stripSize, WritingDirection writingDirection, HashSet<ContainerBox>? spannerBoxes, ContainerBox container, bool separatesOutOfFlow = false, Dictionary<ContainerBox, FloatPush>? pushedFloats = null, PageBreakRules? pageRules = null, StripRelayout? relayout = null, SeparatedFloats? separatedFloats = null)
     {
         var outerPageRules = PageBreakRules.Current;
         PageBreakRules.Current = pageRules;
         try
         {
-            return CollectCore(children, stripSize, writingDirection, spannerBoxes, container, separatesOutOfFlow, pushedFloats, relayout);
+            return CollectCore(children, stripSize, writingDirection, spannerBoxes, container, separatesOutOfFlow, pushedFloats, relayout, separatedFloats);
         }
         finally
         {
@@ -911,7 +916,7 @@ internal sealed class FragmentationFlow
         }
     }
 
-    private static FragmentationFlow CollectCore(ReadOnlySpan<Fragment> children, PhysicalSize stripSize, WritingDirection writingDirection, HashSet<ContainerBox>? spannerBoxes, ContainerBox container, bool separatesOutOfFlow, Dictionary<ContainerBox, FloatPush>? pushedFloats, StripRelayout? relayout)
+    private static FragmentationFlow CollectCore(ReadOnlySpan<Fragment> children, PhysicalSize stripSize, WritingDirection writingDirection, HashSet<ContainerBox>? spannerBoxes, ContainerBox container, bool separatesOutOfFlow, Dictionary<ContainerBox, FloatPush>? pushedFloats, StripRelayout? relayout, SeparatedFloats? separatedFloats)
     {
         var flow = new FragmentationFlow(writingDirection, spannerBoxes)
         {
@@ -920,6 +925,7 @@ internal sealed class FragmentationFlow
             _separatesOutOfFlow = separatesOutOfFlow,
             _pushedFloats = pushedFloats,
             _relayout = relayout,
+            _separatedFloats = separatedFloats,
         };
 
         var fragmentation = container.Style.Layout.Fragmentation;
@@ -1087,7 +1093,7 @@ internal sealed class FragmentationFlow
 
         foreach (var extent in OwnFloats ?? [])
         {
-            end = Math.Max(end, extent.End);
+            end = Math.Max(end, extent.IsSeparated ? extent.Start : extent.End);
         }
 
         foreach (var group in Groups ?? [])
@@ -1390,6 +1396,11 @@ internal sealed class FragmentationFlow
                 {
                     result = Math.Max(result, Math.Min(extent.End, position));
                 }
+                else if (extent.IsSeparated && extent.Start < position - Epsilon && extent.ExclusionEnd > contentEnd && extent.ExclusionEnd <= position + Epsilon)
+                {
+                    // (the content after the break is below a float fragmented apart, whose content is not the one of the flow)
+                    result = Math.Max(result, extent.ExclusionEnd);
+                }
             }
         }
 
@@ -1602,10 +1613,13 @@ internal sealed class FragmentationFlow
 
             // (not an empty box whose margins collapse through it: it is placed after these margins, which are truncated at a break,
             // and it has no content of its own, see https://drafts.csswg.org/css2/#collapsing-margins)
+            // (nor the content of a float fragmented apart, which is not the one of the flow)
             var clippedBottom = Math.Min(bottom, context.ClipEnd);
+            var isFloat = i < inFlowCount && child is BoxFragment { Box.IsOutOfFlow: true } outOfFlowBox && !PositionedLayout.IsAbsolutelyPositioned(outOfFlowBox.Box) && top < context.ClipEnd;
+            var isSeparatedFloat = isFloat && _root._separatedFloats?.Contains(((BoxFragment)child).Box) == true && CanSeparateFloat((BoxFragment)child, bottom, context);
             if (child is not BoxFragment { CollapsedMargins.CollapsedThrough: true })
             {
-                ContentEnd = Math.Max(ContentEnd, clippedBottom);
+                ContentEnd = Math.Max(ContentEnd, isSeparatedFloat ? top : clippedBottom);
             }
 
             if (group is not null && group.ItemsByFragment.ContainsKey(child))
@@ -1639,9 +1653,23 @@ internal sealed class FragmentationFlow
                 isAfterRepeatedHeader = previous is not null && ReferenceEquals(previous, repeated.Header);
             }
 
-            if (i < inFlowCount && child is BoxFragment { Box.IsOutOfFlow: true } floatBox && !PositionedLayout.IsAbsolutelyPositioned(floatBox.Box) && top < context.ClipEnd)
+            List<(double Start, double End)>? floatUnbreakables = null;
+            var firstUnbreakable = _unbreakables.Count;
+            if (isFloat)
             {
-                AddFloat(floatBox, top, bottom, previous is null ? double.NaN : previousBottom, context, hasContentBefore);
+                // (a float is below the previous floats when it does not fit beside them)
+                if (previous is not null && _root._separatedFloats is not null && _root._allFloats is not null)
+                {
+                    AddBreaksBesideSeparatedFloats(previous, child, previousBottom, top, breakContext);
+                }
+
+                floatUnbreakables = isSeparatedFloat ? null : [];
+                AddFloat((BoxFragment)child, top, bottom, previous is null ? double.NaN : previousBottom, context, hasContentBefore, isSeparatedFloat, floatUnbreakables);
+                if (isSeparatedFloat)
+                {
+                    AddSeparatedFloat((BoxFragment)child, top, bottom, childContext);
+                    continue;
+                }
             }
 
             if (child is BoxFragment { Box: var spannerBox } spanner && _spannerBoxes is not null && _spannerBoxes.Contains(spannerBox))
@@ -1673,6 +1701,11 @@ internal sealed class FragmentationFlow
                 // The first content of a box is not at a possible break, but as in Blink, a box that starts after the end of
                 // the fragmentainer (its block-start margin does not fit) is pushed to the next one: the margin is truncated
                 AddCandidate(new BreakCandidate(top, top - leadingMargin, BreakAppeal.LastResort) { IsBetweenMargins = true, IsPastEndOnly = true, BoxEnd = bottom }, breakContext);
+            }
+
+            if (isInFlow && !isPhantom && !breaksInGaps && previous is not null && _root._separatedFloats is not null && _root._allFloats is not null && top < context.ClipEnd)
+            {
+                AddBreaksBesideSeparatedFloats(previous, child, previousBottom, top, breakContext);
             }
 
             if (isInFlow)
@@ -1773,6 +1806,133 @@ internal sealed class FragmentationFlow
                     ContentEnd = Math.Max(ContentEnd, overflowEnd);
                     (_root._subtreeEnds ??= [])[monolithic] = overflowEnd;
                 }
+            }
+
+            floatUnbreakables?.AddRange(CollectionsMarshal.AsSpan(_unbreakables)[firstUnbreakable..]);
+        }
+    }
+
+    /// <summary>
+    /// Returns whether a float can be fragmented apart (see <see cref="AddSeparatedFloat"/>): not a multi-column container, which
+    /// is already a flow of its own, nor a box that repeats its edges at the breaks.
+    /// </summary>
+    private bool CanSeparateFloat(BoxFragment box, double bottom, VisitContext context)
+        => box.Box.Style.Layout.Fragmentation.BoxDecorationBreak != BoxDecorationBreak.Clone && (_spannerBoxes is null || !ContainsSpanner(box, _spannerBoxes))
+            && !(IsMonolithic(box) && CanFragmentColumns(box, bottom, context));
+
+    /// <summary>
+    /// Adds a float that is fragmented apart (see <see cref="SeparatedFloats"/>) as a parallel flow: a box of the flow without block
+    /// size at the position of the float, which the contents of the float overflow. The flow breaks beside it whatever the breaks of
+    /// the float, and continues until the end of the float.
+    /// </summary>
+    private void AddSeparatedFloat(BoxFragment box, double top, double bottom, VisitContext context)
+    {
+        // (as the contents of a box, a float is not after the edges that precede it)
+        var floatContext = context with { LeadingStart = top, LeadingEdges = 0, EdgesOnlyFrom = top };
+        ParallelItem item;
+        if (IsMonolithic(box))
+        {
+            item = CreateMonolithicItem(box, top, bottom, context);
+        }
+        else
+        {
+            var grows = !HasDefiniteBlockSize(box);
+            item = CreateContentItem(box, top, bottom, floatContext, grows);
+            item.CanGrow = grows;
+        }
+
+        item.IsFloat = true;
+        item.CountsForTrack = false;
+        var group = new ParallelGroup(box, [top], [top])
+        {
+            Avoid = context.Avoid,
+            AvoidDepth = context.AvoidDepth,
+            CloneStart = context.CloneStart,
+            CloneEnd = context.CloneEnd,
+            Repeated = context.Repeated,
+            InRepeatedFooter = context.InRepeatedFooter,
+            CloneOwner = context.CloneOwner,
+        };
+
+        group.Add(item, box);
+        group.Complete();
+        _parallelExtentEnd = Math.Max(_parallelExtentEnd, Math.Max(bottom, item.Flow.ExtentEnd));
+        (Groups ??= []).Add(group);
+        (_root._definiteItems ??= [])[box] = item;
+        AddGroupAncestors(box);
+    }
+
+    /// <summary>
+    /// Returns whether a possible break of the flow is inside the unbreakable content of one of its floats (a line box, a
+    /// monolithic box): the flow cannot break there while the float is fragmented with it (see <see cref="SeparatedFloats"/>).
+    /// </summary>
+    public bool IsMisaligned(in FloatExtent extent)
+    {
+        if (extent.Unbreakables is not { Count: > 0 } unbreakables)
+            return false;
+
+        unbreakables.Sort(static (a, b) => a.Start.CompareTo(b.Start));
+        var next = 0;
+        var end = double.NegativeInfinity;
+        var candidates = CollectionsMarshal.AsSpan(Candidates);
+        for (var i = ColumnBreaker.FindFirstAfter(candidates, extent.Start); i < candidates.Length; i++)
+        {
+            ref readonly var candidate = ref candidates[i];
+            if (candidate.Position >= extent.End - Epsilon)
+                break;
+
+            for (; next < unbreakables.Count && unbreakables[next].Start < candidate.Position - Epsilon; next++)
+            {
+                end = Math.Max(end, unbreakables[next].End);
+            }
+
+            if (end > candidate.Position + Epsilon && !candidate.IsBeforeFloat && !candidate.IsPastEndOnly)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Asks to fragment apart the floats whose unbreakable content prevents a possible break of the flow, or is beside the gap that
+    /// the break truncates (see <see cref="SeparatedFloats"/>). Returns whether there is one.
+    /// </summary>
+    /// <param name="position">The position of the break.</param>
+    /// <param name="next">The position of the content after the break.</param>
+    public bool RequestSeparatedFloats(double position, double next)
+    {
+        // (not for the block sizes that the balancing of the columns tries)
+        if (_root._separatedFloats is not { } separatedFloats || _root.BreaksBeforeFloats || OwnFloats is not { } floats)
+            return false;
+
+        var found = false;
+        foreach (var extent in floats)
+        {
+            if (extent.CanBeSeparated && extent.Start < next - Epsilon && extent.End > position + Epsilon
+                && extent.Unbreakables?.Exists(content => content.Start < next - Epsilon && content.End > position + Epsilon) == true)
+            {
+                separatedFloats.Request(extent.Fragment.Box);
+                found = true;
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>Adds the space between an in-flow box and the next box, in-flow or a float, where it is moved below floats fragmented apart: the flow has no content there, it breaks anywhere.</summary>
+    private void AddBreaksBesideSeparatedFloats(Fragment previous, Fragment next, double previousBottom, double nextTop, VisitContext context)
+    {
+        var margins = (previous is BoxFragment previousBox ? Math.Max(0, previousBox.Margin.Get(_writingDirection.BlockEnd)) : 0) + (next is BoxFragment nextBox ? Math.Max(0, nextBox.Margin.Get(_writingDirection.BlockStart)) : 0);
+        if (nextTop - previousBottom <= margins + Epsilon)
+            return;
+
+        foreach (var extent in _root._allFloats!)
+        {
+            if (extent.IsSeparated && extent.Start < nextTop - Epsilon && extent.ExclusionEnd > previousBottom + Epsilon)
+            {
+                // (the break before an in-flow box has its own rules, there is none before a float)
+                AddCandidate(new BreakCandidate(previousBottom, previousBottom, context.Avoid ? BreakAppeal.Avoid : BreakAppeal.Perfect) { RangeEnd = nextTop, IncludesRangeStart = true, ExcludesRangeEnd = next is not BoxFragment { Box.IsOutOfFlow: true }, IsInFloat = true }, context);
+                return;
             }
         }
     }
@@ -1938,17 +2098,7 @@ internal sealed class FragmentationFlow
         }
         else if (IsMonolithic(box))
         {
-            var flow = new FragmentationFlow(_writingDirection, _spannerBoxes, this) { ContentEnd = Math.Min(bottom, context.ClipEnd) };
-            flow.AddUnbreakable(top, Math.Min(bottom, context.ClipEnd));
-
-            // (the content that overflows a monolithic box adds pages, see VisitChildren)
-            if (_root._isPaged && GetOverflowEnd(box, top, bottom) is var overflowEnd && overflowEnd > bottom + Epsilon)
-            {
-                flow.ContentEnd = Math.Max(flow.ContentEnd, Math.Min(overflowEnd, context.ClipEnd));
-                (_root._subtreeEnds ??= [])[box] = Math.Min(overflowEnd, context.ClipEnd);
-            }
-
-            item = new ParallelItem(flow) { Box = box, Start = top, End = bottom, IntrinsicEnd = bottom, IsMonolithic = true, CountsForTrack = true, IsDefiniteBox = true };
+            item = CreateMonolithicItem(box, top, bottom, context);
         }
         else
         {
@@ -2003,6 +2153,22 @@ internal sealed class FragmentationFlow
         items[index] = item;
         (_root._outOfFlowByFragment ??= [])[box] = item;
         AddGroupAncestors(box);
+    }
+
+    /// <summary>Creates the parallel flow of a monolithic box that is fragmented apart (an absolutely positioned box, a float).</summary>
+    private ParallelItem CreateMonolithicItem(BoxFragment box, double top, double bottom, VisitContext context)
+    {
+        var flow = new FragmentationFlow(_writingDirection, _spannerBoxes, this) { ContentEnd = Math.Min(bottom, context.ClipEnd) };
+        flow.AddUnbreakable(top, Math.Min(bottom, context.ClipEnd));
+
+        // (the content that overflows a monolithic box adds pages, see VisitChildren)
+        if (_root._isPaged && GetOverflowEnd(box, top, bottom) is var overflowEnd && overflowEnd > bottom + Epsilon)
+        {
+            flow.ContentEnd = Math.Max(flow.ContentEnd, Math.Min(overflowEnd, context.ClipEnd));
+            (_root._subtreeEnds ??= [])[box] = Math.Min(overflowEnd, context.ClipEnd);
+        }
+
+        return new ParallelItem(flow) { Box = box, Start = top, End = bottom, IntrinsicEnd = bottom, IsMonolithic = true, CountsForTrack = true, IsDefiniteBox = true };
     }
 
     /// <summary>
@@ -3205,7 +3371,9 @@ internal sealed class FragmentationFlow
     /// </summary>
     /// <param name="previousBottom">The block-end edge of the in-flow sibling before the float, or NaN.</param>
     /// <param name="hasContentBefore">Whether in-flow content precedes the float in its containing block.</param>
-    private void AddFloat(BoxFragment box, double top, double bottom, double previousBottom, VisitContext context, bool hasContentBefore)
+    /// <param name="isSeparated">Whether the float is fragmented apart (see <see cref="AddSeparatedFloat"/>).</param>
+    /// <param name="unbreakables">Receives the unbreakable content of the float once it is visited (see <see cref="IsMisaligned"/>).</param>
+    private void AddFloat(BoxFragment box, double top, double bottom, double previousBottom, VisitContext context, bool hasContentBefore, bool isSeparated, List<(double Start, double End)>? unbreakables)
     {
         var margin = _writingDirection.ToLogical(box.Margin);
         var marginTop = top - margin.BlockStart;
@@ -3231,13 +3399,17 @@ internal sealed class FragmentationFlow
             LeadingEnd = isMonolithic ? bottom : fragmentsColumns ? double.NaN : GetLeadingMonolithicEnd(box, top),
             LeadingStart = hasContentBefore ? marginTop : context.LeadingStart,
             LeadingEdges = hasContentBefore ? 0 : context.LeadingEdges,
+            IsSeparated = isSeparated,
+            ExclusionEnd = isSeparated ? marginBottom + _root._separatedFloats!.GetEndShift(box.Box) : marginBottom,
+            CanBeSeparated = CanSeparateFloat(box, bottom, context),
+            Unbreakables = unbreakables,
         };
 
         (_floats ??= []).Add(extent);
         (_root._allFloats ??= []).Add(extent);
-        if (!ReferenceEquals(this, _root))
+        if (isSeparated || !ReferenceEquals(this, _root))
         {
-            _root._parallelFloatEnd = Math.Max(_root._parallelFloatEnd, marginBottom);
+            _root._parallelFloatEnd = Math.Max(_root._parallelFloatEnd, extent.ExclusionEnd);
         }
 
         if (!isPushed && double.IsNaN(previousBottom))
@@ -3501,6 +3673,18 @@ internal readonly record struct FloatExtent(BoxFragment Fragment, double Start, 
 
     /// <summary>The block-start borders and paddings between <see cref="LeadingStart"/> and the float.</summary>
     public double LeadingEdges { get; init; }
+
+    /// <summary>Whether the float is fragmented apart from the flow (see <see cref="SeparatedFloats"/>).</summary>
+    public bool IsSeparated { get; init; }
+
+    /// <summary>The position of the flow that the end of the float is beside: its block-end margin edge, moved when the float is fragmented apart (see <see cref="SeparatedFloats.GetEndShift"/>).</summary>
+    public double ExclusionEnd { get; init; }
+
+    /// <summary>Whether the float can be fragmented apart.</summary>
+    public bool CanBeSeparated { get; init; }
+
+    /// <summary>The unbreakable content of the float (its line boxes, its monolithic boxes), not of the parallel flows it contains, or null.</summary>
+    public List<(double Start, double End)>? Unbreakables { get; init; }
 }
 
 /// <summary>The header and the footer of a table grid box that are repeated in each of its fragments (see <c>FragmentationFlow.GetRepeatedSections</c>).</summary>
@@ -3555,6 +3739,9 @@ internal sealed class FloatPush
 
     /// <summary>The highest position of the block-start margin edge of the float in its block formatting context.</summary>
     public double MinBlockOffset { get; set; }
+
+    /// <summary>The value of <see cref="MinBlockOffset"/> before the last time the float was moved, or NaN.</summary>
+    public double PreviousMinBlockOffset { get; set; } = double.NaN;
 
     /// <summary>
     /// Whether the float is not pushed: it is in a parallel flow (the contents that overflow a box) that reaches it in a later
@@ -4129,6 +4316,12 @@ internal sealed class ParallelItem(FragmentationFlow flow)
     /// <summary>Whether the flow is the contents of a box of the flow of its container whose block size does not follow them (see <see cref="FragmentationFlow.GetDefiniteBox"/>): the flow of the container breaks beside the contents that overflow the box.</summary>
     public bool IsDefiniteBox { get; init; }
 
+    /// <summary>Whether the flow is a float fragmented apart (see <see cref="SeparatedFloats"/>): the flow of its container does not wait for its end.</summary>
+    public bool IsFloat { get; set; }
+
+    /// <summary>Whether the float (<see cref="IsFloat"/>) breaks badly in the fragmentainer where it starts, after its start: it is pushed to the next one (see <see cref="FloatPusher"/>).</summary>
+    public bool IsPushRequested { get; set; }
+
     /// <summary>
     /// Returns the end of the contents of the item, with the contents that overflow the boxes of its flow whose block size does not
     /// follow them (see <see cref="IsDefiniteBox"/>, e.g. a body as tall as the root element, both as tall as the page area of the
@@ -4176,7 +4369,7 @@ internal sealed class ParallelItem(FragmentationFlow flow)
     public bool OverflowsTrack { get; set; }
 
     /// <summary>Whether the track waits for the end of the item (not for a cell that spans several rows).</summary>
-    public bool CountsForTrack { get; init; }
+    public bool CountsForTrack { get; set; }
 
     /// <summary>Whether the item starts after the start of its track: it can be pushed to the next fragmentainer without its track.</summary>
     public bool CanBreakBefore { get; init; }

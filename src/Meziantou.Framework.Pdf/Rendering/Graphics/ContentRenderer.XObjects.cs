@@ -172,6 +172,7 @@ internal sealed partial class ContentRenderer
         {
             SuppressHalftones = SuppressHalftones || suppressHalftones,
             ForcedColor = ForcedColor,
+            PaintsNothing = PaintsNothing,
             Plate = Plate,
             BaseMatrix = state.Ctm,
             DeviceSize = DeviceSize,

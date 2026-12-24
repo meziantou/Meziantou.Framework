@@ -30,6 +30,12 @@ internal sealed partial class ContentRenderer
     /// <summary>Gets or initializes the color of the glyph of a Type 3 font that turns out to be a stencil (<c>d1</c>).</summary>
     public RgbColor? StencilColor { get; init; }
 
+    /// <summary>Gets or initializes a value indicating whether the glyph of a Type 3 font paints nothing when it turns out to be a stencil: its color leaves the plate unchanged.</summary>
+    public bool IsStencilUnpainted { get; init; }
+
+    /// <summary>Gets or sets a value indicating whether the painting operators that use a color paint nothing, those of a stencil whose color leaves the plate unchanged.</summary>
+    public bool PaintsNothing { get; set; }
+
     /// <summary>Gets or initializes the matrix from the default coordinate space of the content (the page, or the form that paints a pattern) to device space: the space of the patterns.</summary>
     public PdfMatrix BaseMatrix { get; init; }
 
@@ -236,6 +242,9 @@ internal sealed partial class ContentRenderer
     {
         var alpha = ElementAlpha(stroke ? _state.StrokeAlpha : _state.FillAlpha);
         var blend = _state.BlendMode;
+        if (PaintsNothing)
+            return null;
+
         if (ForcedColor is { } forced)
             return new SolidBrush(ToRgba64(forced)) { Opacity = alpha, BlendMode = blend };
 

@@ -349,6 +349,7 @@ internal sealed partial class ContentRenderer
             case "d1" when StencilColor is { } stencil:
                 // A Type 3 glyph that is a stencil (9.6.4): its colors are the fill color of the text
                 ForcedColor = stencil;
+                PaintsNothing |= IsStencilUnpainted;
                 break;
 
             // Shadings, images, external objects (8.7.4.2, 8.9, 8.8)

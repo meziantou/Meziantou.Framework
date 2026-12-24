@@ -135,28 +135,17 @@ internal sealed partial class ContentRenderer
 
         if (_optionalContent.IsVisible)
         {
-            if (fill is { } rule && stroke && IsKnockoutContext && _element is null)
+            if (fill is { } rule && stroke)
             {
-                // In a knockout group, the fill and the stroke of a path are one element: the stroke composites over
-                // the fill instead of knocking it out (11.7.4.4). Their alphas are their own: the element has an
-                // opacity of 1, and the alpha of what it draws is its shape
-                PaintElement(canvas, 1, element =>
-                {
-                    FillUserPath(element, path, rule);
-                    StrokeUserPath(element, path);
-                });
+                FillAndStrokeUserPath(canvas, path, rule);
             }
-            else
+            else if (fill is { } fillRule)
             {
-                if (fill is { } fillRule)
-                {
-                    FillUserPath(canvas, path, fillRule);
-                }
-
-                if (stroke)
-                {
-                    StrokeUserPath(canvas, path);
-                }
+                FillUserPath(canvas, path, fillRule);
+            }
+            else if (stroke)
+            {
+                StrokeUserPath(canvas, path);
             }
         }
 
@@ -275,16 +264,19 @@ internal sealed partial class ContentRenderer
         Paint(canvas, stroke: false, (Path: devicePath, FillRule: fillRule), static (target, brush, fill) => target.Fill(brush, fill.Path, fill.FillRule), devicePath.Bounds);
     }
 
+    // Apart from PaintPath, whose other operators then allocate no closure
+    private void FillAndStrokeUserPath(DrawingCanvas canvas, VectorPath path, FillRule fillRule) => PaintFillAndStroke(canvas, path, target =>
+    {
+        FillUserPath(target, path, fillRule);
+        StrokeUserPath(target, path);
+    });
+
     private void StrokeUserPath(DrawingCanvas canvas, VectorPath path)
     {
         if (!TryGetDeviceTransform(_state.Ctm, out var transform) || TransformPath(path, transform) is not { } devicePath)
             return;
 
         var pen = CreatePen(_state.LineWidth, transform, scalesWithTransform: true);
-
-        // The half width of the line in device space, as far as the miters of its joins and the squares of its caps go
-        var width = Math.Max(_state.LineWidth * (Math.Abs(transform.M11) + Math.Abs(transform.M12) + Math.Abs(transform.M21) + Math.Abs(transform.M22)), 1);
-        var margin = width / 2 * Math.Max(_state.LineJoin == LineJoin.Miter ? _state.MiterLimit : 1, 1.5);
         Paint(
             canvas,
             stroke: true,
@@ -296,7 +288,14 @@ internal sealed partial class ContentRenderer
                 }
             },
             devicePath.Bounds,
-            margin);
+            GetStrokeMargin(transform));
+    }
+
+    /// <summary>Gets the pixels a line paints around its path: its half width in device space, as far as the miters of its joins and the squares of its caps go.</summary>
+    private double GetStrokeMargin(AffineTransform transform)
+    {
+        var width = Math.Max(_state.LineWidth * (Math.Abs(transform.M11) + Math.Abs(transform.M12) + Math.Abs(transform.M21) + Math.Abs(transform.M22)), 1);
+        return width / 2 * Math.Max(_state.LineJoin == LineJoin.Miter ? _state.MiterLimit : 1, 1.5);
     }
 
     /// <summary>

@@ -115,7 +115,7 @@ foreach (var page in document.Pages)
 - **Colors**: the device color spaces, ICC profiles, `CalRGB`, `CalGray`, `Lab`, `Indexed`, `Separation` and `DeviceN`; CMYK colors are converted with a CMYK profile.
 - **Images**: every filter (JPEG, CMYK JPEG included, JPEG 2000, CCITT fax, JBIG2), 1 to 16 bits per component, the masks and soft masks, and the inline images. The color space, the decode array and the color key mask of an image apply to the samples of a JPEG file as they apply to samples that are not compressed: a CMYK JPEG file whose inks are stored inverted needs `/Decode [1 0 1 0 1 0 1 0]`, which [PdfImage.FromJpeg](cref:Meziantou.Framework.Pdf.PdfImage.FromJpeg) writes for the files of Adobe applications.
 - **Shadings and patterns**: the functions, the seven types of shadings, and the colored and uncolored tiling patterns.
-- **Transparency**: opacity, the blend modes, the transparency groups (isolated and knockout), the soft masks, the transfer functions, the alpha that is shape in knockout groups, and the text knockout. Overprint is not simulated: the page is composited in sRGB, for a screen.
+- **Transparency**: opacity, the blend modes, the transparency groups (isolated and knockout), the soft masks, the transfer functions, the alpha that is shape in knockout groups, and the text knockout. The fill of a path or of a text that is also stroked is not seen through a translucent stroke. Overprint is not simulated: the page is composited in sRGB, for a screen.
 - **Halftones**: ignored by default, as viewers do; applied on request (see [Halftones](05-Halftones.md)).
 
 ## Damaged and hostile pages

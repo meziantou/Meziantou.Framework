@@ -1094,14 +1094,52 @@ public sealed class PdfRendererTests
         }
     }
 
-    [Fact]
-    public void TheStrokeOfAPathDoesNotKnockOutItsFill()
+    [Theory]
+    [InlineData("/ca 0.5 /CA 0.5", false, 255, 128, 128, 128, 128, 255)]
+    [InlineData("/ca 0.5 /CA 0.5", true, 255, 128, 128, 128, 128, 255)]
+    [InlineData("/ca 1 /CA 0.5", false, 255, 0, 0, 128, 128, 255)]
+    [InlineData("/ca 0.5 /CA 1", false, 255, 128, 128, 0, 0, 255)]
+    [InlineData("/ca 1 /CA 1 /BM /Multiply", false, 255, 0, 0, 0, 0, 255)]
+    [InlineData("/ca 1 /CA 1 /SMask 6 0 R", false, 255, 128, 128, 128, 128, 255)]
+    [InlineData("/ca 1 /CA 1 /SMask 6 0 R", true, 255, 128, 128, 128, 128, 255)]
+    [InlineData("/ca 0.5 /CA 0.5 /SMask 6 0 R", false, 255, 191, 191, 191, 191, 255)]
+    public void TheStrokeOfAnObjectReplacesTheFillUnderIt(string state, bool isKnockoutForm, int fillR, int fillG, int fillB, int strokeR, int strokeG, int strokeB)
     {
-        // In a knockout group, a path filled in red and stroked in blue, each at 0.5, is one element: on the inner half
-        // of the stroke, blue over red over white (11.7.4.4)
+        // A square filled in red and stroked in blue, as a path, as an outlined glyph and as the content of a Type 3 glyph:
+        // the fill is not seen through the inner half of the stroke (11.7.4.4)
+        foreach (var content in (string[])["20 20 60 60 re B", "20 20 m 80 20 l 80 80 l 20 80 l b*", "BT /F1 60 Tf 2 Tr 20 20 Td (A) Tj ET", "BT /T3 60 Tf 20 20 Td (A) Tj ET"])
+        {
+            var painting = "/G gs 1 0 0 rg 0 0 1 RG 20 w " + content;
+            using var image = RenderHandWritten(
+                isKnockoutForm ? "/X Do" : painting,
+                "<< /ExtGState << /G << " + state + " >> >> /Font << /F1 8 0 R /T3 11 0 R >> /XObject << /X 5 0 R >> >>",
+                objects:
+                [
+                    HandWrittenPdf.Stream(painting, " /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Group << /S /Transparency /K true >>"),
+                    "<< /S /Luminosity /G 7 0 R >>",
+                    HandWrittenPdf.Stream("0.5 g 0 0 100 100 re f", " /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Group << /S /Transparency /CS /DeviceGray >>"),
+                    "<< /Type /Font /Subtype /TrueType /BaseFont /Squares /FirstChar 65 /LastChar 65 /Widths [1000] /Encoding /WinAnsiEncoding /FontDescriptor 9 0 R >>",
+                    "<< /Type /FontDescriptor /FontName /Squares /Flags 32 /FontBBox [0 0 1000 1000] /ItalicAngle 0 /Ascent 1000 /Descent 0 /CapHeight 700 /StemV 80 /FontFile2 10 0 R >>",
+                    HandWrittenPdf.Stream(Encoding.Latin1.GetString(CreateTrueTypeProgram(hasCmap: true))),
+                    Type3SquareFont(12),
+                    HandWrittenPdf.Stream("1000 0 d0 1 0 0 rg 0 0 1 RG 333 w 0 0 1000 1000 re B"),
+                ]);
+
+            AssertColor(Pixel(image, 50, 50), fillR, fillG, fillB);
+            AssertColor(Pixel(image, 25, 50), strokeR, strokeG, strokeB);
+            AssertColor(Pixel(image, 15, 50), strokeR, strokeG, strokeB);
+            AssertColor(Pixel(image, 5, 50), 255, 255, 255);
+        }
+    }
+
+    [Fact]
+    public void AnObjectFilledAndStrokedReplacesTheObjectsBeforeItInAKnockoutGroup()
+    {
+        // In a knockout group, a path filled in red and stroked in blue, each at 0.5, over a green square
         var document = new PdfDocument();
         var form = document.CreateForm(new PdfRectangle(0, 0, 100, 100), group: new PdfTransparencyGroup { Isolated = true, Knockout = true });
         form.CreateContentBuilder()
+            .SetFillRgb(0, 1, 0).Rectangle(0, 0, 100, 100).Fill()
             .SetGraphicsState(new PdfExtGState { FillAlpha = 0.5, StrokeAlpha = 0.5 })
             .SetFillRgb(1, 0, 0).SetStrokeRgb(0, 0, 1).SetLineWidth(10)
             .Rectangle(20, 20, 60, 60).FillAndStroke();
@@ -1109,9 +1147,24 @@ public sealed class PdfRendererTests
 
         using var image = Render(document);
 
-        AssertColor(Pixel(image, 22, 50), 128, 64, 191);
+        AssertColor(Pixel(image, 22, 50), 128, 128, 255);
         AssertColor(Pixel(image, 50, 50), 255, 128, 128);
         AssertColor(Pixel(image, 17, 50), 128, 128, 255);
+        AssertColor(Pixel(image, 5, 50), 0, 255, 0);
+    }
+
+    [Fact]
+    public void ABlendModeOfAFilledAndStrokedPathMixesWithTheBackdrop()
+    {
+        // On yellow, the cyan stroke multiplied by the backdrop is green, over the magenta fill too, which is red
+        using var image = RenderHandWritten(
+            "1 1 0 rg 0 0 100 100 re f /G gs 1 0 1 rg 0 1 1 RG 20 w 20 20 60 60 re B",
+            "<< /ExtGState << /G << /BM /Multiply >> >> >>");
+
+        AssertColor(Pixel(image, 50, 50), 255, 0, 0);
+        AssertColor(Pixel(image, 25, 50), 0, 255, 0);
+        AssertColor(Pixel(image, 15, 50), 0, 255, 0);
+        AssertColor(Pixel(image, 5, 50), 255, 255, 0);
     }
 
     [Fact]
@@ -2125,6 +2178,30 @@ public sealed class PdfRendererTests
     /// Full cyan on the page, then magenta over its right half with the overprint parameters of the graphics state /GS0;
     /// then a spot color, Gold (CMYK 0 0.2 1 0 at full tint), over the bottom left quarter, which overprints.
     /// </summary>
+    [Theory]
+    [InlineData("", "1000 0 0 0 1000 1000 d1 0 0 1000 1000 re f")]
+    [InlineData("/OP true /op true /OPM 1", "1000 0 0 0 1000 1000 d1 0 0 1000 1000 re f")]
+    [InlineData("/OP true /op true /OPM 1", "1000 0 0 0 1000 1000 d1 q /X Do Q")]
+    [InlineData("/OP true /op true /OPM 1", "1000 0 0 0 1000 1000 d1 1000 0 0 1000 0 0 cm BI /W 1 /H 1 /IM true ID \0 EI")]
+    [InlineData("/OP true /op true /OPM 1", "1000 0 d0 0 0 1000 1000 re f")]
+    public void AType3GlyphPaintsThePlatesAsAPathDoes(string overprint, string procedure)
+    {
+        // A square of a spot color, as a path and as a glyph, on cyan
+        Image<Rgba32> RenderPlate(string square, string plate) => RenderHandWritten(
+            "1 0 0 0 k 0 0 100 100 re f /GS0 gs /Spot cs 1 scn " + square,
+            "<< /ExtGState << /GS0 << " + overprint + " >> >> /ColorSpace << /Spot [/Separation /Gold /DeviceCMYK << /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 0.2 1 0] /N 1 >>] >> /Font << /T3 5 0 R >> /XObject << /X 7 0 R >> >>",
+            options: new PdfRenderOptions { UseSystemFonts = false, Plate = plate },
+            objects: [Type3SquareFont(6), HandWrittenPdf.Stream(procedure), HandWrittenPdf.Stream("0 0 1000 1000 re f", " /Type /XObject /Subtype /Form /BBox [0 0 1000 1000]")]);
+
+        foreach (var plate in (string[])["Cyan", "Gold"])
+        {
+            using var path = RenderPlate("20 20 60 60 re f", plate);
+            using var glyph = RenderPlate("BT /T3 60 Tf 20 20 Td (A) Tj ET", plate);
+            AssertSamePixels(path, glyph);
+            AssertColor(Pixel(glyph, 50, 50), plate == "Cyan" && overprint == "" ? 255 : 0, plate == "Cyan" && overprint == "" ? 255 : 0, plate == "Cyan" && overprint == "" ? 255 : 0);
+        }
+    }
+
     private static PdfDocument CreateOverprintDocument(string overprint)
     {
         return OpenHandWritten(

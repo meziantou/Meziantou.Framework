@@ -11,7 +11,7 @@ A rule checks one aspect of a package and reports one or more [error codes](04-E
 
 ### AssembliesMustBeOptimized
 
-Checks that the `.dll` and `.exe` files of the package are built with optimizations, as in the Release configuration. Files that are not .NET assemblies are skipped.
+Checks that the `.dll` and `.exe` files of the package are built with optimizations, as in the Release configuration. The rule reads the `DebuggableAttribute` that the compiler writes, whatever the language (C#, F#, ...). Files that are not .NET assemblies are skipped.
 
 - `81` AssemblyIsNotOptimized: pack with `dotnet pack --configuration Release`, or set `Optimize` to `true` in the project.
 
@@ -40,7 +40,7 @@ Checks that the package embeds its icon.
 - `33` IconNotFound: the icon file is not in the package.
 - `35` IconFileFormatNotSupported: the icon is neither a `.png` nor a `.jpg` or `.jpeg` file.
 - `36` IconFileInvalidExtension: the content of the file does not match its extension, for instance a PNG image named `icon.jpg`.
-- `34` IconFileTooLarge: the icon is larger than 1 MB.
+- `34` IconFileTooLarge: the icon is larger than 1 MB (1,048,576 bytes), the limit of NuGet.
 
 ### LicenseMustBeSet
 
@@ -73,7 +73,7 @@ Checks the `repository` metadata, which links the package to the source code it 
 
 ### Symbols
 
-Checks that the debugger can find the symbols of each .NET assembly in `lib` and `analyzers`, and the source files they point to. Satellite assemblies are skipped. The rule looks for the symbols, in this order:
+Checks that the debugger can find the symbols of each .NET assembly in `lib` and `analyzers`, and the source files they point to. Satellite assemblies (`*.resources.dll` files with a culture) and files that are not .NET assemblies are skipped. A `.dll` or `.exe` file that is corrupted is reported with the code `2`. The rule looks for the symbols, in this order:
 
 1. a portable PDB embedded in the assembly;
 2. a `.pdb` file next to the assembly in the package;
@@ -82,17 +82,19 @@ Checks that the debugger can find the symbols of each .NET assembly in `lib` and
 
 It then reports:
 
-- `111` SymbolsNotFound: no symbols were found. The message lists the symbol servers that could not be queried.
-- `117` FullPdb: the symbols are a Windows PDB. Set `DebugType` to `portable` or `embedded`.
+- `111` SymbolsNotFound: no symbols were found. The message lists the symbol servers that could not be queried or whose answer is not a portable PDB, or says that the debug directory of the assembly is corrupted.
+- `117` FullPdb: the symbols are a Windows PDB, or a corrupted file. Set `DebugType` to `portable` or `embedded`.
 - `118` PdbDoesNotMatchAssembly: the symbols are not the ones of this build of the assembly.
-- `114` CompilerFlagsNotPresent: the symbols do not record the compiler flags. Build with a .NET SDK 5.0.300 or later.
+- `114` CompilerFlagsNotPresent: the symbols do not record the compiler flags. Build with a .NET SDK 5.0.300 or later. The F# compiler never records them, so the code is not reported for F# assemblies.
 - `115` InvalidCompilerVersion and `116` CompilerDoesNotSupportReproducibleBuilds: the compiler that built the assembly is not recorded correctly, or is too old for reproducible builds.
 - `112` NonDeterministic: a source path is a path of the build machine instead of a deterministic `/_/` path. Set `ContinuousIntegrationBuild` to `true` on the build server.
-- `113` SourceFileNotAccessible: a source file is neither embedded in the symbols nor mapped to a URL by Source Link.
+- `113` SourceFileNotAccessible: a source file is neither embedded in the symbols nor mapped to a URL by Source Link. The message says when the Source Link data is not valid.
 - `119` UrlIsNotAccessible: the URL that Source Link gives for a source file is invalid or does not answer.
 - `120` FileHashIsNotValid, `121` FileHashIsNotProvided, `122` NotSupportedHashAlgorithm: the downloaded source file is not the one the assembly was compiled from, or its hash cannot be checked.
 
-The rule downloads every source file that Source Link maps to a URL. Exclude `119` or `120` to skip these downloads.
+Source files are mapped to URLs as the debuggers do: the most specific path of the Source Link data wins, paths are compared without case sensitivity, and special characters are escaped in the URL.
+
+The rule downloads every source file that Source Link maps to a URL, up to 8 at the same time. A file that several assemblies of the package share, such as the assemblies of its target frameworks, is downloaded once. Exclude `119` or `120` to skip these downloads.
 
 ### TagsMustBeSet
 
@@ -113,7 +115,7 @@ These rules are not in [Default](cref:Meziantou.Framework.NuGetPackageValidation
 
 ### PackageIdAvailableOnNuGetOrg
 
-Checks that no package with the same id exists on nuget.org. Use it before the first release of a package.
+Checks that no package with the same id exists on nuget.org, including the packages that only have prerelease versions. Use it before the first release of a package.
 
 - `92` PackageIdExistsOnNuGetOrg: the id is taken.
 - `91` CannotCheckPackageIdExistsOnNuGetOrg: nuget.org could not be queried.

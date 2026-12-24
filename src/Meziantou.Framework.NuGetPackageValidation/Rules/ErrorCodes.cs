@@ -4,6 +4,7 @@ internal static class ErrorCodes
 {
     public const int FileNotFound = 1;
     public const int InvalidPackage = 2;
+    // 3 (ValidationFailed) is reported by Meziantou.Framework.NuGetPackageValidation.Tool
 
     public const int AuthorNotSet = 11;
     public const int DefaultAuthorSet = 12;

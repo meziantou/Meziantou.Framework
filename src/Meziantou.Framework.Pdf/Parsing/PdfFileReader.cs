@@ -95,6 +95,9 @@ internal sealed class PdfFileReader : IPdfObjectLoader
     /// <summary>Gets a value indicating whether the last cross-reference section is a stream.</summary>
     public bool LastXrefIsStream { get; private set; }
 
+    /// <summary>Gets a value indicating whether a cross-reference section is a stream, or has one (a hybrid file).</summary>
+    public bool HasXrefStream { get; private set; }
+
     /// <summary>Gets the bytes of the file.</summary>
     public PdfInput Input => _input;
 
@@ -355,6 +358,7 @@ internal sealed class PdfFileReader : IPdfObjectLoader
                 }
 
                 CrossReferenceOffsets.Add(offset);
+                HasXrefStream |= section.IsStream;
                 if (trailer is null)
                 {
                     trailer = section.Trailer;
@@ -505,6 +509,7 @@ internal sealed class PdfFileReader : IPdfObjectLoader
             var streamSection = ReadStreamSection(xrefStm.Value);
             if (streamSection is not null)
             {
+                HasXrefStream = true;
                 foreach (var entry in streamSection.Entries)
                 {
                     if (!entries.TryGetValue(entry.Key, out var existing) || existing.Type == XrefEntryType.Free)

@@ -644,7 +644,7 @@ public sealed partial class PdfDocument
         PrepareForSave();
         cancellationToken.ThrowIfCancellationRequested();
         _structureTree?.Write();
-        Conformance.ConformanceWriter.Apply(this, options);
+        Conformance.ConformanceWriter.Apply(this, options, incremental);
         return options;
     }
 

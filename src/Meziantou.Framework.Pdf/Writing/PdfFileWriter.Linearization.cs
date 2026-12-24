@@ -46,10 +46,6 @@ internal sealed partial class PdfFileWriter
         if (_document.Encryption is not null)
             throw new InvalidOperationException("A linearized file cannot be encrypted: save it without PdfSaveOptions.Linearize");
 
-        var isPdfA1 = Conformance.PdfALevel.GetPart(_document.PdfAConformance) == 1;
-        if (isPdfA1 && _options.Version is { } requested && requested != PdfVersion.Pdf14)
-            throw new InvalidOperationException($"PDF/A-1 is PDF 1.4: the requested version is {requested}");
-
         var objects = _document.Objects;
         var trailer = _document.Trailer;
         var rootReference = trailer[PdfNames.Root] as PdfReference ?? throw new InvalidOperationException("The catalog of a linearized file is an indirect object");

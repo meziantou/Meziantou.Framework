@@ -111,7 +111,7 @@ internal static partial class ConformanceWriter
     }
 
     /// <exception cref="InvalidOperationException">The document does not meet a requirement of its conformance levels.</exception>
-    public static void Apply(PdfDocument document, PdfSaveOptions options)
+    public static void Apply(PdfDocument document, PdfSaveOptions options, bool incremental)
     {
         var pdfA = document.PdfAConformance;
         var pdfUA = document.PdfUAConformance;
@@ -120,6 +120,7 @@ internal static partial class ConformanceWriter
 
         var part = PdfALevel.GetPart(pdfA);
         var errors = Validate(document);
+        CheckFile(document, options.Version, incremental, errors);
         if (errors.Count > 0)
             throw new InvalidOperationException("The document does not conform to the levels it claims:\n" + string.Join('\n', errors));
 
@@ -131,6 +132,12 @@ internal static partial class ConformanceWriter
             if (document.Catalog.ContainsKey(PdfNames.Version) && !HasPdf20CatalogVersion(document))
             {
                 document.Catalog.Remove(PdfNames.Version);
+            }
+
+            // An incremental update keeps the header: the version of the catalog makes the file a PDF 2.0 file (PDF/UA-2)
+            if (incremental && document.Reader is { } reader && reader.HeaderVersion < PdfVersion.Pdf20)
+            {
+                document.Catalog[PdfNames.Version] = PdfName.Create(PdfVersion.Pdf20.ToString());
             }
         }
         else if (part == 1)
@@ -224,6 +231,48 @@ internal static partial class ConformanceWriter
         }
 
         document.SetXmpMetadata(XmpPacketWriter.Write(document.Information, properties, describePdfUA, packet, replaced, options.XmpPadding, keepMissingInformation: true));
+    }
+
+    /// <summary>Checks that the file the save writes can meet the levels: its version, and what an incremental update keeps of the original file.</summary>
+    private static void CheckFile(PdfDocument document, PdfVersion? requestedVersion, bool incremental, List<string> errors)
+    {
+        var part = PdfALevel.GetPart(document.PdfAConformance);
+        if (requestedVersion is { } requested)
+        {
+            if (part == 1 && requested != PdfVersion.Pdf14)
+            {
+                errors.Add($"PDF/A-1 is PDF 1.4: the requested version is {requested}");
+            }
+            else if (part is 2 or 3 && requested > PdfVersion.Pdf17)
+            {
+                errors.Add($"PDF/A-{part} is based on PDF 1.7: the requested version is {requested}");
+            }
+            else if ((part == 4 || document.PdfUAConformance == PdfUAConformance.PdfUA2) && requested != PdfVersion.Pdf20)
+            {
+                errors.Add($"{(part == 4 ? "PDF/A-4" : "PDF/UA-2")} is based on PDF 2.0: the requested version is {requested}");
+            }
+        }
+
+        if (!incremental || document.Reader is not { } reader)
+            return;
+
+        // The header of PDF/A-1 to -3 is %PDF-1.n and the one of PDF/A-4 %PDF-2.n (ISO 19005-2, 6.1.2; ISO 19005-4, 6.1.2),
+        // whatever the version of the catalog
+        const string SaveInFull = ", which an incremental update keeps: save the document in full";
+        if (part is 1 or 2 or 3 && reader.HeaderVersion.Major != 1)
+        {
+            errors.Add($"PDF/A-{part} needs a header of PDF 1: the header of the file is the one of PDF {reader.HeaderVersion}" + SaveInFull);
+        }
+        else if (part == 4 && reader.HeaderVersion.Major != 2)
+        {
+            errors.Add($"PDF/A-4 needs a header of PDF 2: the header of the file is the one of PDF {reader.HeaderVersion}" + SaveInFull);
+        }
+
+        // ISO 19005-1, 6.1.4
+        if (part == 1 && reader.HasXrefStream)
+        {
+            errors.Add("PDF/A-1 does not allow cross-reference streams: the file has one" + SaveInFull);
+        }
     }
 
     /// <summary>Gets a value indicating whether the XMP metadata has a title after the save: the one of the information, or the one it has when the information has none.</summary>

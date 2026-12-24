@@ -1988,6 +1988,71 @@ public sealed class PdfDocumentTests
         Assert.Throws<InvalidOperationException>(() => document.ToByteArray(new PdfSaveOptions { Version = PdfVersion.Pdf17 }));
     }
 
+    [Theory]
+    [InlineData(PdfAConformance.PdfA1B, "1.7", "PDF/A-1 is PDF 1.4: the requested version is 1.7")]
+    [InlineData(PdfAConformance.PdfA2B, "2.0", "PDF/A-2 is based on PDF 1.7: the requested version is 2.0")]
+    [InlineData(PdfAConformance.PdfA3B, "2.0", "PDF/A-3 is based on PDF 1.7: the requested version is 2.0")]
+    [InlineData(PdfAConformance.PdfA4, "1.7", "PDF/A-4 is based on PDF 2.0: the requested version is 1.7")]
+    public void PdfARefusesTheVersionsItIsNotBasedOn(PdfAConformance conformance, string version, string message)
+    {
+        Assert.True(PdfVersion.TryParse(version, out var requested));
+        var document = new PdfDocument { PdfAConformance = conformance };
+        document.Pages.Add(PdfSize.A4);
+
+        foreach (var linearize in new[] { false, true })
+        {
+            var exception = Assert.Throws<InvalidOperationException>(() => document.ToByteArray(new PdfSaveOptions { Version = requested, Linearize = linearize }));
+            Assert.Contains(message, exception.Message, StringComparison.Ordinal);
+        }
+
+        var levelVersion = conformance is PdfAConformance.PdfA1B ? PdfVersion.Pdf14 : conformance is PdfAConformance.PdfA4 ? PdfVersion.Pdf20 : PdfVersion.Pdf17;
+        Assert.StartsWith("%PDF-" + levelVersion, Encoding.Latin1.GetString(document.ToByteArray(new PdfSaveOptions { Version = levelVersion })), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(PdfAConformance.PdfA1B, "1.4", false, null)]
+    [InlineData(PdfAConformance.PdfA1B, "1.7", false, null)]
+    [InlineData(PdfAConformance.PdfA1B, "1.7", true, "PDF/A-1 does not allow cross-reference streams")]
+    [InlineData(PdfAConformance.PdfA1B, "2.0", false, "PDF/A-1 needs a header of PDF 1")]
+    [InlineData(PdfAConformance.PdfA2B, "1.7", true, null)]
+    [InlineData(PdfAConformance.PdfA2B, "2.0", true, "PDF/A-2 needs a header of PDF 1")]
+    [InlineData(PdfAConformance.PdfA4, "1.7", false, "PDF/A-4 needs a header of PDF 2")]
+    [InlineData(PdfAConformance.PdfA4, "2.0", true, null)]
+    public void PdfAIncrementalSaveChecksTheOriginalFile(PdfAConformance conformance, string version, bool useXrefStream, string? message)
+    {
+        var file = new HandWrittenPdf { Header = "%PDF-" + version + "\n%âãÏÓ\n", UseXrefStream = useXrefStream }
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>");
+        var document = PdfDocument.Open(file.ToArray());
+        document.PdfAConformance = conformance;
+        if (conformance != PdfAConformance.PdfA4)
+        {
+            document.Version = PdfVersion.Pdf14;
+        }
+
+        using var output = new MemoryStream();
+        if (message is not null)
+        {
+            Assert.Contains(message, Assert.Throws<InvalidOperationException>(() => document.SaveIncremental(output)).Message, StringComparison.Ordinal);
+            Assert.Equal(0, output.Length);
+
+            // The full save writes the header and the cross-reference section of the level
+            Assert.NotEmpty(document.ToByteArray());
+            return;
+        }
+
+        document.SaveIncremental(output);
+
+        // The updated file still meets the level
+        var updated = PdfDocument.Open(output.ToArray());
+        updated.PdfAConformance = conformance;
+        updated.Information.Title = "Title";
+        using var second = new MemoryStream();
+        updated.SaveIncremental(second);
+        Assert.Contains(">Title</rdf:li>", Encoding.UTF8.GetString(PdfDocument.Open(second.ToArray()).GetXmpMetadata()!), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void PdfA1RefusesTransparencyAndEmbeddedFiles()
     {
@@ -2115,6 +2180,24 @@ public sealed class PdfDocumentTests
         Assert.Contains("a link goes to a page", message, StringComparison.Ordinal);
         Assert.Contains("the description of the embedded file 'data.csv'", message, StringComparison.Ordinal);
         Assert.Throws<ArgumentException>(() => PdfDestination.Fit(page).WithStructureElement(new PdfDocument().StructureTree.AddElement("P")));
+    }
+
+    [Fact]
+    public void AnIncrementalSaveAsPdfUA2MakesAPdf20File()
+    {
+        var source = new PdfDocument { Language = "en", Version = PdfVersion.Pdf17 };
+        source.Information.Title = "Title";
+        source.StructureTree.AddElement("Document");
+        source.Pages.Add(PdfSize.A4);
+        var document = PdfDocument.Open(source.ToByteArray());
+        Assert.Equal(PdfVersion.Pdf17, document.Version);
+        document.PdfUAConformance = PdfUAConformance.PdfUA2;
+
+        using var output = new MemoryStream();
+        document.SaveIncremental(output);
+
+        Assert.Equal(PdfVersion.Pdf20, PdfDocument.Open(output.ToArray()).Version);
+        Assert.Contains("PDF/UA-2 is based on PDF 2.0: the requested version is 1.7", Assert.Throws<InvalidOperationException>(() => document.ToByteArray(new PdfSaveOptions { Version = PdfVersion.Pdf17 })).Message, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -16,7 +16,7 @@ internal sealed class MarkdownNode : GreenNode
     private readonly GreenNode? _children;
 
     public MarkdownNode(SyntaxKind kind, ReadOnlySpan<GreenNode?> children)
-        : this(kind, Green.SyntaxList.ListNode(children), diagnostics: null, annotations: null, GetRareKinds(children))
+        : this(kind, Green.SyntaxList.List(children), diagnostics: null, annotations: null, GetRareKinds(children))
     {
     }
 
@@ -25,8 +25,17 @@ internal sealed class MarkdownNode : GreenNode
     /// <param name="children">The children.</param>
     /// <param name="rareKinds">The kinds of the nodes below the node: for each child that is a node, its <see cref="GetRareKindsOfNode"/>.</param>
     public MarkdownNode(SyntaxKind kind, ReadOnlySpan<GreenNode?> children, MarkdownRareKinds rareKinds)
-        : this(kind, Green.SyntaxList.ListNode(children), diagnostics: null, annotations: null, rareKinds)
+        : this(kind, Green.SyntaxList.ListNonNull(children), rareKinds)
     {
+    }
+
+    private MarkdownNode(SyntaxKind kind, GreenNode? children, MarkdownRareKinds rareKinds)
+        : base((int)kind)
+    {
+        _children = children;
+        SlotCount = 1;
+        AdjustFlagsAndWidth(children);
+        RareKinds = rareKinds;
     }
 
     private MarkdownNode(SyntaxKind kind, GreenNode? children, SyntaxDiagnosticInfo[]? diagnostics, SyntaxAnnotation[]? annotations, MarkdownRareKinds rareKinds)
@@ -80,6 +89,10 @@ internal sealed class MarkdownNode : GreenNode
     {
         SyntaxKind.GenericAttributes => MarkdownRareKinds.GenericAttributes,
         SyntaxKind.GridTable => MarkdownRareKinds.GridTable,
+        SyntaxKind.FootnoteDefinition or SyntaxKind.FootnoteReference => MarkdownRareKinds.Footnote,
+        SyntaxKind.AbbreviationDefinition or SyntaxKind.Abbreviation => MarkdownRareKinds.Abbreviation,
+        SyntaxKind.ExtensionBlock or SyntaxKind.ExtensionInline => MarkdownRareKinds.Extension,
+        SyntaxKind.MathBlock or SyntaxKind.MathInline => MarkdownRareKinds.Math,
         _ => MarkdownRareKinds.None,
     };
 
@@ -92,12 +105,7 @@ internal sealed class MarkdownNode : GreenNode
     internal override GreenNode? WithSlots(ReadOnlySpan<GreenNode?> slots)
     {
         // The slot is the list of the children, or a single child that replaced it
-        var children = slots[0] switch
-        {
-            null => null,
-            { IsList: true } list => list,
-            var child => Green.SyntaxList.ListNode([child]),
-        };
+        var children = slots[0];
 
         return new MarkdownNode((SyntaxKind)RawKind, children, GetDiagnostics(), GetAnnotations(), GetRareKinds(children));
     }

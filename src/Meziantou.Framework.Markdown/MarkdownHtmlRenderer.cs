@@ -25,14 +25,18 @@ public static class MarkdownHtmlRenderer
         ["CAUTION"] = "<p class=\"markdown-alert-title\"><svg viewBox=\"0 0 16 16\" version=\"1.1\" width=\"16\" height=\"16\" aria-hidden=\"true\"><path d=\"M4.47.22A.749.749 0 0 1 5 0h6c.199 0 .389.079.53.22l4.25 4.25c.141.14.22.331.22.53v6a.749.749 0 0 1-.22.53l-4.25 4.25A.749.749 0 0 1 11 16H5a.749.749 0 0 1-.53-.22L.22 11.53A.749.749 0 0 1 0 11V5c0-.199.079-.389.22-.53Zm.84 1.28L1.5 5.31v5.38l3.81 3.81h5.38l3.81-3.81V5.31L10.69 1.5ZM8 4a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 8 4Zm0 8a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z\"></path></svg>Caution</p>",
     };
 
-    private static readonly SearchValues<char> EscapedCharacters = SearchValues.Create("&<>\"\0");
+    internal static readonly Dictionary<string, string>.AlternateLookup<ReadOnlySpan<char>> AlertTitlesLookup = AlertTitles.GetAlternateLookup<ReadOnlySpan<char>>();
+
+    internal static readonly SearchValues<char> EscapedCharacters = SearchValues.Create("&<>\"\0");
 
     // The characters that code escapes: plain text only replaces \0
-    private static readonly SearchValues<char> SoftEscapedCharacters = SearchValues.Create("&<\0");
+    internal static readonly SearchValues<char> SoftEscapedCharacters = SearchValues.Create("&<\0");
     private static readonly SearchValues<char> PlainTextSoftEscapedCharacters = SearchValues.Create("\0");
 
     // The characters a URL keeps as they are: a % is kept only before two hexadecimal digits, so it is not one of them
-    private static readonly SearchValues<char> UriSafeCharacters = SearchValues.Create("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789;/?:@&=+$,-_.!~*'()#");
+    internal static readonly SearchValues<char> UriSafeCharacters = SearchValues.Create("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789;/?:@&=+$,-_.!~*'()#");
+
+    internal static readonly char[] PipeTableWhitespace = [' ', '\t', '\n', '\f', '\r', '\u00A0', '\u1680', '\u2000', '\u2001', '\u2002', '\u2003', '\u2004', '\u2005', '\u2006', '\u2007', '\u2008', '\u2009', '\u200A', '\u202F', '\u205F', '\u3000'];
 
     // The characters that a browser removes from the start of a URL: the C0 controls and the space
     private static readonly SearchValues<char> UrlLeadingCharacters = SearchValues.Create("\0\u0001\u0002\u0003\u0004\u0005\u0006\u0007\b\t\n\v\f\r\u000E\u000F\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019\u001A\u001B\u001C\u001D\u001E\u001F ");
@@ -53,8 +57,66 @@ public static class MarkdownHtmlRenderer
     {
         ArgumentNullException.ThrowIfNull(tree);
 
+        var rendererOptions = options ?? MarkdownHtmlRendererOptions.Default;
+        if (MarkdownGreenHtmlRenderer.CanRender(tree, rendererOptions, plainText, unreferencedFootnotes: false))
+        {
+            return MarkdownGreenHtmlRenderer.Render(tree, rendererOptions);
+        }
+
         using var writer = Write(tree, options, plainText);
         return writer.ToString();
+    }
+
+    internal static bool TryGetMimeType(IReadOnlyDictionary<string, string> extensionToMimeType, ReadOnlySpan<char> extension, [NotNullWhen(true)] out string? mimeType)
+    {
+        if (extensionToMimeType is FrozenDictionary<string, string> frozen && frozen.TryGetAlternateLookup<ReadOnlySpan<char>>(out var lookup))
+        {
+            return lookup.TryGetValue(extension, out mimeType);
+        }
+
+        return extensionToMimeType.TryGetValue(extension.ToString(), out mimeType);
+    }
+
+    internal static bool IsSafeExceptNonAscii(ReadOnlySpan<char> uri)
+    {
+        foreach (var c in uri)
+        {
+            if (c < 128 && !UriSafeCharacters.Contains(c))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    internal static bool IsDisallowedTag(ReadOnlySpan<char> tag, bool followedByLineEnding)
+    {
+        var name = tag[1..];
+        if (name.StartsWith('/'))
+        {
+            name = name[1..];
+        }
+
+        foreach (var disallowed in (ReadOnlySpan<string>)["title", "textarea", "style", "xmp", "iframe", "noembed", "noframes", "script", "plaintext"])
+        {
+            // A name that ends the text is followed by the line ending after it, when there is one
+            if (followedByLineEnding && name.Length == disallowed.Length && name.Equals(disallowed, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            if (name.Length > disallowed.Length && name.StartsWith(disallowed, StringComparison.OrdinalIgnoreCase))
+            {
+                var next = name[disallowed.Length..];
+                if (next[0] is ' ' or '\t' or '\n' or '\v' or '\f' or '\r' or '>' || next.StartsWith("/>", StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -1651,8 +1713,8 @@ public static class MarkdownHtmlRenderer
 
             // As Markdig, the empty cells that complete the short rows are limited in the document: the rows of a table that would
             // exceed the limit are not completed
-            long missingCells = 0;
-            foreach (var row in header is null ? rows : rows.Prepend(header))
+            long missingCells = header is not null ? Math.Max(0, columnCount - header.Cells.Length) : 0;
+            foreach (var row in rows)
             {
                 missingCells += Math.Max(0, columnCount - row.Cells.Length);
             }
@@ -2857,9 +2919,9 @@ public static class MarkdownHtmlRenderer
                 }
 
                 // The columns of a tab that a container took part of are spaces of the code
-                if (token.GetValue() is int virtualSpaces)
+                if (token is Language.InternalSyntax.SyntaxTokenWithValue<int> intToken)
                 {
-                    _output.Append(' ', virtualSpaces);
+                    _output.Append(' ', intToken.TypedValue);
                 }
 
                 var line = MarkdownText.TrimLineEnding(token.Text);

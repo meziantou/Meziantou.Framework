@@ -80,16 +80,37 @@ internal static class HeadingIdentifier
         return start + openingLength;
     }
 
-    public static string Create(string text, MarkdownAutoIdentifierOptions options) => options.HasFlag(MarkdownAutoIdentifierOptions.GitHub)
+    public static string Create(string text, MarkdownAutoIdentifierOptions options) => Create(text.AsSpan(), options);
+
+    public static string Create(ReadOnlySpan<char> text, MarkdownAutoIdentifierOptions options) => options.HasFlag(MarkdownAutoIdentifierOptions.GitHub)
         ? CreateAsGitHub(text)
         : Create(text, options.HasFlag(MarkdownAutoIdentifierOptions.AllowOnlyAscii));
 
     // Following https://github.com/jch/html-pipeline/blob/master/lib/html/pipeline/toc_filter.rb, which keeps the word characters
     // of Ruby (letters, marks, decimal and letter numbers, connector punctuation), the hyphens and the spaces, as github-slugger
     // does. The characters are code points, so that a letter outside the BMP is kept, and a lone surrogate is removed.
-    private static string CreateAsGitHub(string text)
+    private static string CreateAsGitHub(ReadOnlySpan<char> text)
     {
-        var builder = new StringBuilder(text.Length);
+        if (Ascii.IsValid(text) && text.Length <= 256)
+        {
+            Span<char> result = stackalloc char[text.Length];
+            var length = 0;
+            foreach (var c in text)
+            {
+                if (c == ' ')
+                {
+                    result[length++] = '-';
+                }
+                else if (c is '-' or '_' || char.IsAsciiLetterOrDigit(c))
+                {
+                    result[length++] = char.IsAsciiLetterUpper(c) ? (char)(c | 0x20) : c;
+                }
+            }
+
+            return new string(result[..length]);
+        }
+
+        using var builder = new PooledStringBuilder(text.Length);
         Span<char> buffer = stackalloc char[2];
         foreach (var rune in text.EnumerateRunes())
         {
@@ -115,23 +136,78 @@ internal static class HeadingIdentifier
 
     // The identifier starts at the first letter, keeps the letters and the digits, and writes a run of whitespace as a hyphen. The
     // hyphen, the underscore and the dot are kept once in a row, and removed at the end.
-    private static string Create(string headingText, bool allowOnlyAscii)
+    private static string Create(ReadOnlySpan<char> headingText, bool allowOnlyAscii)
     {
+        if (Ascii.IsValid(headingText) && headingText.Length <= 256)
+        {
+            Span<char> result = stackalloc char[headingText.Length];
+            var length = 0;
+            var hasLetterAscii = false;
+            var previousIsSpaceAscii = false;
+            foreach (var c in headingText)
+            {
+                if (char.IsAsciiLetter(c))
+                {
+                    result[length++] = char.IsAsciiLetterUpper(c) ? (char)(c | 0x20) : c;
+                    hasLetterAscii = true;
+                    previousIsSpaceAscii = false;
+                }
+                else if (hasLetterAscii)
+                {
+                    if (IsReservedPunctuation(c))
+                    {
+                        if (previousIsSpaceAscii)
+                        {
+                            length--;
+                        }
+
+                        if (result[length - 1] != c)
+                        {
+                            result[length++] = c;
+                        }
+
+                        previousIsSpaceAscii = false;
+                    }
+                    else if (char.IsAsciiDigit(c))
+                    {
+                        result[length++] = c;
+                        previousIsSpaceAscii = false;
+                    }
+                    else if (!previousIsSpaceAscii && c is ' ' or '\t' or '\n' or '\f' or '\r')
+                    {
+                        if (!IsReservedPunctuation(result[length - 1]))
+                        {
+                            result[length++] = '-';
+                        }
+
+                        previousIsSpaceAscii = true;
+                    }
+                }
+            }
+
+            while (length > 0 && IsReservedPunctuation(result[length - 1]))
+            {
+                length--;
+            }
+
+            return new string(result[..length]);
+        }
+
         var builder = new StringBuilder(headingText.Length);
         var hasLetter = false;
         var previousIsSpace = false;
-        var text = allowOnlyAscii ? NormalizeFormD(headingText) : headingText;
+        var text = allowOnlyAscii && !Ascii.IsValid(headingText) ? NormalizeFormD(headingText.ToString()).AsSpan() : headingText;
         foreach (var character in text)
         {
             var c = character;
 
             // The accents that the normalization separated from their letter
-            if (allowOnlyAscii && CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark)
+            if (allowOnlyAscii && c >= 128 && CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark)
             {
                 continue;
             }
 
-            var normalized = !allowOnlyAscii ? null : GetGermanOrScandinavianLetters(c) ?? CharNormalizer.ConvertToAscii(c);
+            var normalized = !allowOnlyAscii || c < 128 ? null : GetGermanOrScandinavianLetters(c) ?? CharNormalizer.ConvertToAscii(c);
             for (var j = 0; j < (normalized is null or "" ? 1 : normalized.Length); j++)
             {
                 if (normalized is { Length: > 0 })
@@ -196,6 +272,11 @@ internal static class HeadingIdentifier
     // keeps them, so they are removed first.
     private static string NormalizeFormD(string text)
     {
+        if (Ascii.IsValid(text))
+        {
+            return text;
+        }
+
         var builder = new StringBuilder(text.Length);
         var remaining = text.AsSpan();
         while (!remaining.IsEmpty)

@@ -20,7 +20,7 @@ internal sealed class InlineParser
     // parentheses, the spaces and the control characters but NUL, which is U+FFFD for CommonMark
     private static readonly SearchValues<char> LinkDestinationSpecialCharacters = SearchValues.Create("\u0001\u0002\u0003\u0004\u0005\u0006\u0007\u0008\u0009\u000A\u000B\u000C\u000D\u000E\u000F\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019\u001A\u001B\u001C\u001D\u001E\u001F \\()\u007F");
 
-    private readonly Dictionary<string, bool> _references;
+    private Dictionary<string, bool>? _references;
     private readonly bool _strikethrough;
     private readonly bool _subscript;
     private readonly bool _superscript;
@@ -35,10 +35,10 @@ internal sealed class InlineParser
 
     // The text before the end of an emoji whose last characters are a delimiter of emphasis, with the length of the emoji: it is
     // an emoji when the emphasis leaves its delimiters as text
-    private readonly List<(InlineNode Node, int Length)> _pendingEmojis = [];
+    private List<(InlineNode Node, int Length)>? _pendingEmojis;
 
     // The quotes of SmartyPants, which are paired at the end of the inlines, where the inlines start, and whether there are dashes
-    private readonly List<InlineNode> _smartQuotes = [];
+    private List<InlineNode>? _smartQuotes;
     private int _inlineStart;
 
     // Whether attributes are valid from each position of the subject, computed at the first {
@@ -67,18 +67,19 @@ internal sealed class InlineParser
     private InlineNode _root = null!;
 
     // The next terminator of the processing instructions, the comments, the CDATA sections and the declarations: see FindHtmlTerminator
-    private readonly HtmlTerminator[] _htmlTerminators = new HtmlTerminator[4];
+    private HtmlTerminator[]? _htmlTerminators;
 
     // The last start of each length of backtick runs seen while looking for the end of a code span, and the end of the subject
     // when a search reached it: an opener whose length has no run after it is text at once, as in cmark
-    private readonly Dictionary<int, int> _backtickRuns = [];
+    private Dictionary<int, int>? _backtickRuns;
     private int _backtickRunsScannedEnd = -1;
 
     // The number of brackets of _brackets that are active
     private int _activeBrackets;
 
-    // The number of delimiters of _delimiters by ASCII character
-    private readonly int[] _pendingDelimiters = new int[128];
+    // The number of delimiters of _delimiters by ASCII character (only tracked when _markdigAutolinks is enabled)
+    private int[]? _pendingDelimiters;
+    private bool _hasPendingDelimiters;
 
     // The last inline of the container that the search for a raw <a> read, and whether one was open there: see IsInRawHtmlAnchor
     private InlineNode? _anchorScanNode;
@@ -86,8 +87,8 @@ internal sealed class InlineParser
 
     // The last search for the end of the URL of a Markdig autolink that found unbalanced parentheses: see GetMarkdigUrlEnd
     private MarkdigUrlScan _markdigUrlScan;
-    private readonly List<int> _markdigUrlDepths = [];
-    private readonly List<int> _markdigUrlLowerDepths = [];
+    private List<int>? _markdigUrlDepths;
+    private List<int>? _markdigUrlLowerDepths;
 
     // The prefixes that a Markdig autolink starts with: the text skips to the next one with a vectorized search instead of
     // stopping at each of their first letters, which are among the most frequent ones
@@ -113,8 +114,10 @@ internal sealed class InlineParser
     [ThreadStatic]
     private static List<InlineNode>? s_pooledNodes;
 
-    private readonly List<InlineNode> _nodes = [];
+    private readonly List<InlineNode> _nodes = new(16);
     private List<InlineNode>? _pooledNodes;
+    private List<InlineNode>? _linkSuffix;
+    private Dictionary<(char, int), Delimiter?>? _openersBottom;
     private int _usedNodes;
     private Delimiter? _delimiters;
     private Bracket? _brackets;
@@ -146,6 +149,25 @@ internal sealed class InlineParser
     // ParseString stops at, so that it can skip the others with a vectorized search
     private const string TextStopCharacters = "\n\\`*_[]!<&|";
     private const int MaximumCachedStopCharacterSets = 64;
+    private const MarkdownExtensions TextStopExtensionMask =
+        MarkdownExtensions.Strikethrough |
+        MarkdownExtensions.Subscript |
+        MarkdownExtensions.Superscript |
+        MarkdownExtensions.Inserted |
+        MarkdownExtensions.Marked |
+        MarkdownExtensions.Mathematics |
+        MarkdownExtensions.GenericAttributes |
+        MarkdownExtensions.Autolinks |
+        MarkdownExtensions.MarkdigAutolinks |
+        MarkdownExtensions.CustomContainers |
+        MarkdownExtensions.JiraLinks |
+        MarkdownExtensions.SmartyPants |
+        MarkdownExtensions.Citations |
+        MarkdownExtensions.Emoji;
+    private static readonly SearchValues<char> DefaultStopCharacters = SearchValues.Create(TextStopCharacters);
+    private static readonly SearchValues<char> GfmStopCharacters = SearchValues.Create(TextStopCharacters + "~:w");
+    private static readonly SearchValues<char> AdvancedStopCharacters = SearchValues.Create(TextStopCharacters + "~^+=${:\"");
+    private static readonly ConcurrentDictionary<long, SearchValues<char>> StopCharacterSetsByExtensions = new();
     private static readonly ConcurrentDictionary<string, SearchValues<char>> StopCharacterSets = new(StringComparer.Ordinal);
 
     private readonly SearchValues<char> _textStopCharacters;
@@ -153,7 +175,7 @@ internal sealed class InlineParser
     // The syntax extensions of the options, the options that they read, and the parts of the construct that an extension reports
     private readonly SyntaxExtensionSet? _syntaxExtensions;
     private readonly MarkdownParseOptions _options;
-    private readonly List<ExtensionRange> _extensionRanges = [];
+    private List<ExtensionRange>? _extensionRanges;
 
     /// <summary>Gets or sets the states of the syntax extensions for the document, which the block parser shares.</summary>
     public SyntaxExtensionStates? States { get; set; }
@@ -164,14 +186,13 @@ internal sealed class InlineParser
 
     // The inlines nested deeper than this are text: see FlattenDeepInlines
     private readonly int _maximumNestingDepth;
-    private readonly List<InlineNode> _flattenedTokens = [];
+    private List<InlineNode>? _flattenedTokens;
 
-    public InlineParser(Dictionary<string, bool> references, MarkdownParseOptions options)
+    public InlineParser(MarkdownParseOptions options)
     {
         var extensions = options.Extensions;
         _maximumNestingDepth = options.MaximumNestingDepth;
         _disableHtml = options.DisableHtml;
-        _references = references;
         _strikethrough = extensions.HasFlag(MarkdownExtensions.Strikethrough);
         _subscript = extensions.HasFlag(MarkdownExtensions.Subscript);
         _superscript = extensions.HasFlag(MarkdownExtensions.Superscript);
@@ -196,8 +217,10 @@ internal sealed class InlineParser
             CheckDelimiterExtensions(_syntaxExtensions, options);
         }
 
-        _textStopCharacters = GetTextStopCharacters();
+        _textStopCharacters = GetTextStopCharacters(extensions);
     }
+
+    public Dictionary<string, bool> References => _references ??= new(StringComparer.Ordinal);
 
     // A delimiter extension cannot use a character that an enabled extension reads inline
     private static void CheckDelimiterExtensions(SyntaxExtensionSet syntaxExtensions, MarkdownParseOptions options)
@@ -237,7 +260,44 @@ internal sealed class InlineParser
         }
     }
 
-    private SearchValues<char> GetTextStopCharacters()
+    private SearchValues<char> GetTextStopCharacters(MarkdownExtensions extensions)
+    {
+        if (_syntaxExtensions is null && _emoji is null)
+        {
+            var mask = extensions & TextStopExtensionMask;
+            if (mask == MarkdownExtensions.None)
+            {
+                return DefaultStopCharacters;
+            }
+
+            if (mask == (MarkdownExtensions.GitHubFlavored & TextStopExtensionMask))
+            {
+                return GfmStopCharacters;
+            }
+
+            if (mask == (MarkdownExtensions.Advanced & TextStopExtensionMask))
+            {
+                return AdvancedStopCharacters;
+            }
+
+            if (StopCharacterSetsByExtensions.TryGetValue((long)mask, out var cached))
+            {
+                return cached;
+            }
+
+            var built = BuildTextStopCharacters();
+            if (StopCharacterSetsByExtensions.Count < MaximumCachedStopCharacterSets)
+            {
+                StopCharacterSetsByExtensions.TryAdd((long)mask, built);
+            }
+
+            return built;
+        }
+
+        return BuildTextStopCharacters();
+    }
+
+    private SearchValues<char> BuildTextStopCharacters()
     {
         var characters = new StringBuilder(TextStopCharacters);
         AppendIf(_strikethrough || _subscript, "~");
@@ -327,7 +387,46 @@ internal sealed class InlineParser
 
     private void Parse(Subject subject, int start, int end, TreeBuffer output, bool trimEnd, bool inContext)
     {
-        Begin(subject, start, end, trimEnd);
+        var text = subject.Text;
+        while (trimEnd && end > start && text[end - 1] is ' ' or '\t' or '\n')
+        {
+            end--;
+        }
+
+        var pos = start;
+        while (pos < end && text[pos] is ' ' or '\t' or '\n')
+        {
+            pos++;
+        }
+
+        if (pos >= end)
+        {
+            return;
+        }
+
+        // Fast path: plain text with no stop characters, no autolink candidates, no SmartyPants dashes, and no abbreviations
+        if (!_smartyPants && (_abbreviations is null || _abbreviations.Count == 0))
+        {
+            var span = text.AsSpan(pos, end - pos);
+            if (span.IndexOfAny(_textStopCharacters) < 0 && (!_autolinks || !span.Contains('@')))
+            {
+                if (_markdigAutolinks is null)
+                {
+                    output.AddToken(SyntaxKind.TextToken, subject.ToSourceStart(pos), subject.ToSourceEnd(end));
+                    return;
+                }
+
+                _text = text;
+                _textEnd = subject.End;
+                if (GetNextMarkdigAutolinkCandidate(pos) >= end)
+                {
+                    output.AddToken(SyntaxKind.TextToken, subject.ToSourceStart(pos), subject.ToSourceEnd(end));
+                    return;
+                }
+            }
+        }
+
+        BeginTrimmed(subject, pos, end);
         if (inContext)
         {
             _inlineStart = _textStart;
@@ -363,8 +462,12 @@ internal sealed class InlineParser
             MarkDashes(_root);
         }
 
-        ResolvePendingEmojis();
-        if (_smartyPants)
+        if (_pendingEmojis is { Count: > 0 })
+        {
+            ResolvePendingEmojis();
+        }
+
+        if (_smartyPants && _smartQuotes is { Count: > 0 })
         {
             if (PipeTableQuotes is null)
             {
@@ -393,13 +496,14 @@ internal sealed class InlineParser
             LinkEmailAddresses(_root);
         }
 
-        if (Abbreviations.Count > 0)
+        var hasAbbreviations = _abbreviations is { Count: > 0 };
+        if (hasAbbreviations)
         {
             MarkAbbreviations(_root);
         }
 
         // The email addresses and the abbreviations are inlines around the tokens of an inline, which can be at the limit
-        if (_autolinks || Abbreviations.Count > 0)
+        if (_autolinks || hasAbbreviations)
         {
             FlattenDeepInlines();
         }
@@ -439,7 +543,7 @@ internal sealed class InlineParser
         }
 
         _table = null;
-        if (scan is not null && _smartQuotes.Count > 0)
+        if (scan is not null && _smartQuotes is { Count: > 0 })
         {
             PairSmartQuotes();
             var quotes = new Dictionary<int, bool>(_smartQuotes.Count);
@@ -570,14 +674,27 @@ internal sealed class InlineParser
     // Whether the line has a pipe that a backslash does not escape: the pipe of a code span is found when its line is parsed
     private bool CanHaveColumnDelimiter(int position)
     {
-        for (var i = position; i < _end; i++)
+        if (position < _end && _text[position] == '|')
         {
+            return true;
+        }
+
+        var i = position;
+        while (i < _end)
+        {
+            var next = _text.AsSpan(i, _end - i).IndexOfAny('|', '\n', '\\');
+            if (next < 0)
+            {
+                return false;
+            }
+
+            i += next;
             switch (_text[i])
             {
                 case '\n':
                     return false;
-                case '\\' when i + 1 < _end && Scanners.IsEscapable(_text[i + 1]):
-                    i++;
+                case '\\':
+                    i += i + 1 < _end && Scanners.IsEscapable(_text[i + 1]) ? 2 : 1;
                     break;
                 case '|':
                     return true;
@@ -741,27 +858,32 @@ internal sealed class InlineParser
             }
         }
 
-        var scan = new PipeTableScan { TrailingStart = last is null ? -1 : trailingStart, SplitLineBreak = table.HasNestedDelimiters ? _firstNestedLineBreak : -1, HasDelimiterRow = hasDelimiterRow };
+        var scan = new PipeTableScan(table.EndOfLines.Count + 1, count)
+        {
+            TrailingStart = last is null ? -1 : trailingStart,
+            SplitLineBreak = table.HasNestedDelimiters ? _firstNestedLineBreak : -1,
+            HasDelimiterRow = hasDelimiterRow,
+        };
         var rowStart = GetRowStart(delimiters[0], out var leadingEnd);
         scan.LeadingEnd = leadingEnd;
-        var pipes = new List<int>();
+        var pipeStart = scan.Pipes.Count;
         for (var i = 0; i < count; i++)
         {
             var delimiter = delimiters[i];
             if (delimiter.IsDelimiterRun)
             {
-                pipes.Add(delimiter.Start);
+                scan.Pipes.Add(delimiter.Start);
                 continue;
             }
 
-            scan.Rows.Add(CreatePipeTableRow(rowStart, delimiter.Start, pipes, delimiter, isDelimiterRow: hasDelimiterRow && scan.Rows.Count == 1));
-            pipes.Clear();
+            scan.Rows.Add(CreatePipeTableRow(scan, rowStart, delimiter.Start, pipeStart, scan.Pipes.Count - pipeStart, delimiter, isDelimiterRow: hasDelimiterRow && scan.Rows.Count == 1));
+            pipeStart = scan.Pipes.Count;
             rowStart = delimiter.End;
         }
 
         if (count > 0 && delimiters[count - 1].IsDelimiterRun)
         {
-            scan.Rows.Add(CreatePipeTableRow(rowStart, _end, pipes, _root, isDelimiterRow: hasDelimiterRow && scan.Rows.Count == 1));
+            scan.Rows.Add(CreatePipeTableRow(scan, rowStart, _end, pipeStart, scan.Pipes.Count - pipeStart, _root, isDelimiterRow: hasDelimiterRow && scan.Rows.Count == 1));
         }
         else if (last is null && !_text.AsSpan(rowStart, _end - rowStart).Trim(" \t\n\v\f\r").IsEmpty)
         {
@@ -790,22 +912,28 @@ internal sealed class InlineParser
     // Markdig does not add the generic attributes to the inlines: they are whitespace there, and the ones that are not in a cell
     // are the attributes of the row. rowEnd: the line break after the row, or the root when it is the last line. The cells of
     // the delimiter row are the ones that are not empty, without its attributes.
-    private PipeTableScanRow CreatePipeTableRow(int start, int end, List<int> pipes, InlineNode rowEnd, bool isDelimiterRow)
+    private PipeTableScanRow CreatePipeTableRow(PipeTableScan scan, int start, int end, int pipeStart, int pipeCount, InlineNode rowEnd, bool isDelimiterRow)
     {
-        var row = new PipeTableScanRow { Start = start, End = end };
-        row.Pipes.AddRange(pipes);
-        List<(int Start, int End)>? attributes = null;
-        for (var node = rowEnd == _root ? _root.LastChild : rowEnd.Previous; node is not null && node.Kind is not (SyntaxKind.LineEndingToken or SyntaxKind.HardLineBreakToken); node = node.Previous)
-        {
-            // An inline that spans lines, such as a link, can be before the row's line ending: the attributes before it are not in the row
-            if (node.Kind == SyntaxKind.GenericAttributes && node.Start >= start && node.End <= end)
-            {
-                (attributes ??= []).Add((node.Start, node.End));
-            }
-        }
+        var scanPipes = scan.Pipes;
+        var scanCells = scan.Cells;
+        var cellStartIndex = scanCells.Count;
+        var attributeStartIndex = scan.Attributes?.Count ?? 0;
 
-        // The attributes were found from the end of the row
-        attributes?.Reverse();
+        List<(int Start, int End)>? attributes = null;
+        if (_genericAttributes)
+        {
+            for (var node = rowEnd == _root ? _root.LastChild : rowEnd.Previous; node is not null && node.Kind is not (SyntaxKind.LineEndingToken or SyntaxKind.HardLineBreakToken); node = node.Previous)
+            {
+                // An inline that spans lines, such as a link, can be before the row's line ending: the attributes before it are not in the row
+                if (node.Kind == SyntaxKind.GenericAttributes && node.Start >= start && node.End <= end)
+                {
+                    (attributes ??= []).Add((node.Start, node.End));
+                }
+            }
+
+            // The attributes were found from the end of the row
+            attributes?.Reverse();
+        }
 
         // The text of the row, where the attributes are whitespace, is copied from the start of the row, which is at textOffset in
         // the copy: the text of a subject can be the whole source
@@ -831,24 +959,25 @@ internal sealed class InlineParser
             textOffset = start;
             if (isDelimiterRow)
             {
-                row.Attributes.AddRange(attributes);
+                (scan.Attributes ??= []).AddRange(attributes);
             }
         }
 
         // The cells and the attributes are in the order of the row: the attributes before a cell are not in the next ones
-        var firstCellAttributes = 0;
+        var firstCellAttributes = attributeStartIndex;
         var cellStart = start;
-        for (var i = 0; i < pipes.Count; i++)
+        for (var i = 0; i < pipeCount; i++)
         {
-            if (i == 0 && PipeTableScanner.IsWhitespace(text, start - textOffset, pipes[i] - textOffset))
+            var pipe = scanPipes[pipeStart + i];
+            if (i == 0 && PipeTableScanner.IsWhitespace(text, start - textOffset, pipe - textOffset))
             {
-                AddRowAttributes(start, pipes[i]);
-                cellStart = pipes[i] + 1;
+                AddRowAttributes(start, pipe);
+                cellStart = pipe + 1;
                 continue;
             }
 
-            AddCell(cellStart, pipes[i]);
-            cellStart = pipes[i] + 1;
+            AddCell(cellStart, pipe);
+            cellStart = pipe + 1;
         }
 
         if (!PipeTableScanner.IsWhitespace(text, cellStart - textOffset, end - textOffset))
@@ -860,7 +989,8 @@ internal sealed class InlineParser
             AddRowAttributes(cellStart, end);
         }
 
-        return row;
+        var attributeCount = (scan.Attributes?.Count ?? 0) - attributeStartIndex;
+        return new PipeTableScanRow(start, end, pipeStart, pipeCount, cellStartIndex, scanCells.Count - cellStartIndex, attributeStartIndex, attributeCount);
 
         void AddRowAttributes(int segmentStart, int segmentEnd)
         {
@@ -873,7 +1003,7 @@ internal sealed class InlineParser
             {
                 if (range.Start >= segmentStart && range.End <= segmentEnd)
                 {
-                    row.Attributes.Add(range);
+                    (scan.Attributes ??= []).Add(range);
                 }
             }
         }
@@ -889,28 +1019,30 @@ internal sealed class InlineParser
 
             if (!isDelimiterRow)
             {
-                row.Cells.Add(cell);
+                scanCells.Add(cell);
                 return;
             }
 
             // The cells of the delimiter row are tokens, which the attributes split
             var position = cell.Start;
-            var rowAttributes = row.Attributes;
-            while (firstCellAttributes < rowAttributes.Count && rowAttributes[firstCellAttributes].End <= position)
+            if (scan.Attributes is { } rowAttributes)
             {
-                firstCellAttributes++;
-            }
-
-            for (var index = firstCellAttributes; index < rowAttributes.Count && rowAttributes[index].Start < cell.End; index++)
-            {
-                var (attributesStart, attributesEnd) = rowAttributes[index];
-                if (attributesEnd <= position)
+                while (firstCellAttributes < rowAttributes.Count && rowAttributes[firstCellAttributes].End <= position)
                 {
-                    continue;
+                    firstCellAttributes++;
                 }
 
-                AddDelimiterToken(position, attributesStart);
-                position = attributesEnd;
+                for (var index = firstCellAttributes; index < rowAttributes.Count && rowAttributes[index].Start < cell.End; index++)
+                {
+                    var (attributesStart, attributesEnd) = rowAttributes[index];
+                    if (attributesEnd <= position)
+                    {
+                        continue;
+                    }
+
+                    AddDelimiterToken(position, attributesStart);
+                    position = attributesEnd;
+                }
             }
 
             AddDelimiterToken(position, cell.End);
@@ -921,7 +1053,7 @@ internal sealed class InlineParser
             var token = TrimRowText(tokenStart, tokenEnd);
             if (token.End > token.Start)
             {
-                row.Cells.Add(token);
+                scanCells.Add(token);
             }
         }
 
@@ -1068,34 +1200,46 @@ internal sealed class InlineParser
 
     private void Begin(Subject subject, int start, int end, bool trimEnd)
     {
+        var text = subject.Text;
+        while (trimEnd && end > start && text[end - 1] is ' ' or '\t' or '\n')
+        {
+            end--;
+        }
+
+        var pos = start;
+        while (pos < end && text[pos] is ' ' or '\t' or '\n')
+        {
+            pos++;
+        }
+
+        BeginTrimmed(subject, pos, end);
+    }
+
+    private void BeginTrimmed(Subject subject, int pos, int end)
+    {
         _subject = subject;
         _text = subject.Text;
         _textStart = subject.Start;
         _textEnd = subject.End;
         _end = end;
-        while (trimEnd && _end > start && _text[_end - 1] is ' ' or '\t' or '\n')
-        {
-            _end--;
-        }
-
         _lookaheadEnd = _end;
-        _pos = start;
-        while (_pos < _end && _text[_pos] is ' ' or '\t' or '\n')
-        {
-            _pos++;
-        }
-
+        _pos = pos;
         _usedNodes = 0;
         _inlineStart = _pos;
-        _smartQuotes.Clear();
-        _pendingEmojis.Clear();
+        _smartQuotes?.Clear();
+        _pendingEmojis?.Clear();
         _attributesOutcomes = null;
         _root = NewNode(SyntaxKind.Paragraph, _pos, _pos);
         _delimiters = null;
         _brackets = null;
         _activeBrackets = 0;
-        Array.Clear(_pendingDelimiters);
-        _backtickRuns.Clear();
+        if (_hasPendingDelimiters)
+        {
+            Array.Clear(_pendingDelimiters!);
+            _hasPendingDelimiters = false;
+        }
+
+        _backtickRuns?.Clear();
         _backtickRunsScannedEnd = -1;
         _anchorScanNode = null;
         _anchorScanIsOpen = false;
@@ -1177,7 +1321,7 @@ internal sealed class InlineParser
             return -1;
         }
 
-        _references.TryAdd(normalized, value: true);
+        References.TryAdd(normalized, value: true);
 
         definitions ??= [];
         var definition = definitions.Count;
@@ -1619,9 +1763,9 @@ internal sealed class InlineParser
 
         bool IsPendingDelimiter(char c)
         {
-            if (c < _pendingDelimiters.Length)
+            if (c < 128)
             {
-                return _pendingDelimiters[c] > 0;
+                return _hasPendingDelimiters && _pendingDelimiters![c] > 0;
             }
 
             for (var delimiter = _delimiters; delimiter is not null; delimiter = delimiter.Previous)
@@ -1678,13 +1822,13 @@ internal sealed class InlineParser
             // The depth before the start is the one of the scan at start - 1: the first position whose depth is lower closes no
             // parenthesis, else the parentheses are balanced when the depth at the end is the same
             var index = start - 1 - scan.Start;
-            var closing = _markdigUrlLowerDepths[index];
+            var closing = _markdigUrlLowerDepths![index];
             if (closing >= 0)
             {
                 return scan.Start + closing;
             }
 
-            return _markdigUrlDepths[^1] == _markdigUrlDepths[index] ? scan.End : -1;
+            return _markdigUrlDepths![^1] == _markdigUrlDepths[index] ? scan.End : -1;
         }
 
         var position = start;
@@ -1718,7 +1862,8 @@ internal sealed class InlineParser
         }
 
         // The depth after each character, and the first character after it whose depth is lower
-        _markdigUrlDepths.Clear();
+        var urlDepths = _markdigUrlDepths ??= [];
+        urlDepths.Clear();
         depth = 0;
         for (var i = start; i < position; i++)
         {
@@ -1728,13 +1873,14 @@ internal sealed class InlineParser
                 ')' => -1,
                 _ => 0,
             };
-            _markdigUrlDepths.Add(depth);
+            urlDepths.Add(depth);
         }
 
-        _markdigUrlLowerDepths.Clear();
-        CollectionsMarshal.SetCount(_markdigUrlLowerDepths, _markdigUrlDepths.Count);
-        var lowerDepths = CollectionsMarshal.AsSpan(_markdigUrlLowerDepths);
-        var depths = CollectionsMarshal.AsSpan(_markdigUrlDepths);
+        var urlLowerDepths = _markdigUrlLowerDepths ??= [];
+        urlLowerDepths.Clear();
+        CollectionsMarshal.SetCount(urlLowerDepths, urlDepths.Count);
+        var lowerDepths = CollectionsMarshal.AsSpan(urlLowerDepths);
+        var depths = CollectionsMarshal.AsSpan(urlDepths);
         var pending = new Stack<int>();
         for (var i = 0; i < depths.Length; i++)
         {
@@ -1953,7 +2099,8 @@ internal sealed class InlineParser
 
         // A search reached the end of the range: the last run of each length after it is known. The content of an extension has
         // its own end, which can split a run, so it has its own state (see ParseExtensionContent).
-        var hasCloser = _end != _backtickRunsScannedEnd || (_backtickRuns.TryGetValue(tickCount, out var lastRun) && lastRun >= afterOpenTicks);
+        var hasCloser = _end != _backtickRunsScannedEnd || (_backtickRuns is not null && _backtickRuns.TryGetValue(tickCount, out var lastRun) && lastRun >= afterOpenTicks);
+        var hasPipeForMarkdig = HasPipeForMarkdig();
         while (hasCloser)
         {
             if (position >= _end)
@@ -1962,17 +2109,39 @@ internal sealed class InlineParser
                 break;
             }
 
-            if (_text[position] != '`')
+            if (hasPipeForMarkdig)
             {
-                // As in Markdig, a code span does not continue on a line that starts with a pipe after a column delimiter of the
-                // paragraph, not in a delimiter of emphasis or a bracket: it is probably the start of a code span in a cell
-                if (_text[position] == '\n' && HasPipeForMarkdig() && CharAt(position + 1) == '|')
+                var next = _text.AsSpan(position, _end - position).IndexOfAny('`', '\n');
+                if (next < 0)
                 {
+                    _backtickRunsScannedEnd = _end;
                     break;
                 }
 
-                position++;
-                continue;
+                position += next;
+                if (_text[position] == '\n')
+                {
+                    // As in Markdig, a code span does not continue on a line that starts with a pipe after a column delimiter of the
+                    // paragraph, not in a delimiter of emphasis or a bracket: it is probably the start of a code span in a cell
+                    if (CharAt(position + 1) == '|')
+                    {
+                        break;
+                    }
+
+                    position++;
+                    continue;
+                }
+            }
+            else
+            {
+                var next = _text.AsSpan(position, _end - position).IndexOf('`');
+                if (next < 0)
+                {
+                    _backtickRunsScannedEnd = _end;
+                    break;
+                }
+
+                position += next;
             }
 
             var runStart = position;
@@ -1981,8 +2150,6 @@ internal sealed class InlineParser
                 position++;
             }
 
-            ref var lastStart = ref CollectionsMarshal.GetValueRefOrAddDefault(_backtickRuns, position - runStart, out _);
-            lastStart = Math.Max(lastStart, runStart);
             if (position - runStart == tickCount)
             {
                 var code = NewNode(SyntaxKind.CodeSpan, start, position);
@@ -1993,6 +2160,9 @@ internal sealed class InlineParser
                 _pos = position;
                 return;
             }
+
+            ref var lastStart = ref CollectionsMarshal.GetValueRefOrAddDefault(_backtickRuns ??= [], position - runStart, out _);
+            lastStart = Math.Max(lastStart, runStart);
         }
 
         // No closing backticks: the opening ones are text
@@ -2062,7 +2232,8 @@ internal sealed class InlineParser
     // Where the first terminator at or after the position starts, before the end of the subject, or -1
     private int FindHtmlTerminator(int kind, string terminator, int from)
     {
-        ref var cache = ref _htmlTerminators[kind];
+        var terminators = _htmlTerminators ??= new HtmlTerminator[4];
+        ref var cache = ref terminators[kind];
         var isValid = ReferenceEquals(cache.Text, _text) && from >= cache.From && (cache.Position < 0 ? _end <= cache.End : cache.Position >= from);
         if (!isValid)
         {
@@ -2267,21 +2438,26 @@ internal sealed class InlineParser
             }
 
             _delimiters = delimiter;
-            if (c < _pendingDelimiters.Length)
+            if (_markdigAutolinks is not null && c < 128)
             {
-                _pendingDelimiters[c]++;
+                (_pendingDelimiters ??= new int[128])[c]++;
+                _hasPendingDelimiters = true;
             }
         }
     }
 
+    private HashSet<string>? _footnotes;
+    private HashSet<string>? _headingLabels;
+    private Dictionary<string, int>? _abbreviations;
+
     /// <summary>Gets the normalized labels of the footnotes of the document, which the block parser adds as it reads their definitions.</summary>
-    public HashSet<string> Footnotes { get; } = new(StringComparer.Ordinal);
+    public HashSet<string> Footnotes => _footnotes ??= new(StringComparer.Ordinal);
 
     /// <summary>Gets the normalized labels of the headings, which a reference link without definition links to with auto-identifiers.</summary>
-    public HashSet<string> HeadingLabels { get; } = new(StringComparer.Ordinal);
+    public HashSet<string> HeadingLabels => _headingLabels ??= new(StringComparer.Ordinal);
 
     /// <summary>Gets the labels of the abbreviations of the document, with the length of their title, which the block parser adds as it reads their definitions.</summary>
-    public Dictionary<string, int> Abbreviations { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, int> Abbreviations => _abbreviations ??= new(StringComparer.Ordinal);
 
     /// <summary>Gets or sets how many characters the abbreviations can add to the document, so that a short text cannot render as a huge one.</summary>
     public long MaximumAbbreviationExpansion { get; set; }
@@ -2442,11 +2618,12 @@ internal sealed class InlineParser
     private bool ParseInlineExtension(MarkdownInlineExtension[] extensions)
     {
         var previous = _pos > _inlineStart ? _text[_pos - 1] : '\0';
+        var extensionRanges = _extensionRanges ??= [];
         foreach (var extension in extensions)
         {
-            _extensionRanges.Clear();
+            extensionRanges.Clear();
             var index = _syntaxExtensions!.GetIndex(extension);
-            var context = new MarkdownInlineParseContext(_text.AsSpan(_pos, _end - _pos), previous, _options, _extensionRanges, States, index);
+            var context = new MarkdownInlineParseContext(_text.AsSpan(_pos, _end - _pos), previous, _options, extensionRanges, States, index);
             if (!extension.TryParse(ref context))
             {
                 continue;
@@ -2465,7 +2642,7 @@ internal sealed class InlineParser
             }
 
             // The content of the construct can have constructs of extensions, which report their own parts
-            AppendExtensionInline(index, context.Length, [.. _extensionRanges]);
+            AppendExtensionInline(index, context.Length, [.. extensionRanges]);
             return true;
         }
 
@@ -2840,7 +3017,7 @@ internal sealed class InlineParser
             {
                 var pending = AppendText(_pos, _pos + prefixLength);
                 pending.IsDelimiterRun = true;
-                _pendingEmojis.Add((pending, emoji.Length));
+                (_pendingEmojis ??= []).Add((pending, emoji.Length));
                 _pos += prefixLength;
                 return true;
             }
@@ -2867,7 +3044,7 @@ internal sealed class InlineParser
     // The emoji whose delimiters the emphasis left as text right after them
     private void ResolvePendingEmojis()
     {
-        foreach (var (node, length) in _pendingEmojis)
+        foreach (var (node, length) in _pendingEmojis!)
         {
             var end = node.Start + length;
             if (node.Next is { Kind: SyntaxKind.TextToken } suffix && suffix.Start == node.End && suffix.End >= end)
@@ -2938,7 +3115,7 @@ internal sealed class InlineParser
         _root.Append(node);
         if (pant != MarkdownSmartyPant.Ellipsis)
         {
-            _smartQuotes.Add(node);
+            (_smartQuotes ??= []).Add(node);
         }
 
         _pos = end;
@@ -2980,7 +3157,7 @@ internal sealed class InlineParser
     private void PairSmartQuotes()
     {
         var openers = new Stack<InlineNode>();
-        foreach (var quote in _smartQuotes)
+        foreach (var quote in _smartQuotes!)
         {
             var pant = (MarkdownSmartyPant)quote.Value;
             if (pant is MarkdownSmartyPant.LeftQuote or MarkdownSmartyPant.LeftDoubleQuote or MarkdownSmartyPant.LeftAngleQuote)
@@ -3225,7 +3402,8 @@ internal sealed class InlineParser
         }
 
         var savePosition = _pos;
-        var suffix = new List<InlineNode>();
+        var suffix = _linkSuffix ??= new List<InlineNode>(4);
+        suffix.Clear();
         var matched = false;
         var footnote = false;
 
@@ -3283,41 +3461,45 @@ internal sealed class InlineParser
             var beforeLabel = _pos;
             var labelLength = ScanLinkLabel();
             string? label = null;
-            if (labelLength > 2)
-            {
-                label = _text[(beforeLabel + 1)..(beforeLabel + labelLength - 1)];
-            }
-            else if (!opener.BracketAfter)
-            {
-                label = _text[opener.Index..closeStart];
-            }
-
             if (labelLength == 0)
             {
                 _pos = savePosition;
             }
 
-            // A label of a footnote makes a reference to the footnote, as in Markdig, an image included
-            var normalized = label is null ? null : Scanners.NormalizeLabel(label);
-            if (normalized is not null && (_references.ContainsKey(normalized) || (footnote = Footnotes.Contains(normalized)) || (HeadingLabels.Contains(normalized) && !HasActiveBracketBelow(opener))))
+            if (_references is not null || _footnotes is not null || _headingLabels is not null)
             {
-                matched = true;
-                if (labelLength >= 2)
+                if (labelLength > 2)
                 {
-                    suffix.Add(NewNode(SyntaxKind.OpenBracketToken, beforeLabel, beforeLabel + 1));
-                    if (labelLength > 2)
-                    {
-                        AddLineNodes(suffix, SyntaxKind.LinkLabelToken, beforeLabel + 1, beforeLabel + labelLength - 1);
-                    }
+                    label = _text[(beforeLabel + 1)..(beforeLabel + labelLength - 1)];
+                }
+                else if (!opener.BracketAfter)
+                {
+                    label = _text[opener.Index..closeStart];
+                }
 
-                    suffix.Add(NewNode(SyntaxKind.CloseBracketToken, beforeLabel + labelLength - 1, beforeLabel + labelLength));
-                    _pos = beforeLabel + labelLength;
+                // A label of a footnote makes a reference to the footnote, as in Markdig, an image included
+                var normalized = label is null ? null : Scanners.NormalizeLabel(label);
+                if (normalized is not null && ((_references is not null && _references.ContainsKey(normalized)) || (footnote = _footnotes is not null && _footnotes.Contains(normalized)) || (_headingLabels is not null && _headingLabels.Contains(normalized) && !HasActiveBracketBelow(opener))))
+                {
+                    matched = true;
+                    if (labelLength >= 2)
+                    {
+                        suffix.Add(NewNode(SyntaxKind.OpenBracketToken, beforeLabel, beforeLabel + 1));
+                        if (labelLength > 2)
+                        {
+                            AddLineNodes(suffix, SyntaxKind.LinkLabelToken, beforeLabel + 1, beforeLabel + labelLength - 1);
+                        }
+
+                        suffix.Add(NewNode(SyntaxKind.CloseBracketToken, beforeLabel + labelLength - 1, beforeLabel + labelLength));
+                        _pos = beforeLabel + labelLength;
+                    }
                 }
             }
         }
 
         if (!matched)
         {
+            suffix.Clear();
             RemoveBracket();
             PromotePipesOfBracket(opener);
             AppendCloseBracketOrEmoji(closeStart);
@@ -3351,6 +3533,8 @@ internal sealed class InlineParser
         {
             link.Append(node);
         }
+
+        suffix.Clear();
 
         // There are no links in links. A link deactivated the brackets below an inactive one already, as in cmark.
         if (!opener.Image)
@@ -3525,12 +3709,18 @@ internal sealed class InlineParser
     // has a line break, which would put the markers of the containers of the next line in it.
     private void AppendLines(InlineNode parent, SyntaxKind kind, int start, int end)
     {
-        var nodes = new List<InlineNode>();
-        AddLineNodes(nodes, kind, start, end);
-        foreach (var node in nodes)
+        var lineStart = start;
+        for (var i = start; i < end; i++)
         {
-            parent.Append(node);
+            if (_text[i] == '\n')
+            {
+                parent.Append(NewNode(kind, lineStart, i));
+                parent.Append(NewNode(SyntaxKind.LineEndingToken, i, i + 1));
+                lineStart = i + 1;
+            }
         }
+
+        parent.Append(NewNode(kind, lineStart, end));
     }
 
     private void AddLineNodes(List<InlineNode> nodes, SyntaxKind kind, int start, int end)
@@ -3557,7 +3747,8 @@ internal sealed class InlineParser
         }
 
         // The lowest delimiter that can open for a closer, by character, whether the closer can open, and length modulo 3
-        var openersBottom = new Dictionary<(char, int), Delimiter?>();
+        var openersBottom = _openersBottom ??= new Dictionary<(char, int), Delimiter?>(8);
+        openersBottom.Clear();
 
         var closer = _delimiters;
         while (closer is not null && closer.Previous != stackBottom)
@@ -4202,9 +4393,9 @@ internal sealed class InlineParser
 
     private void RemoveDelimiter(Delimiter delimiter)
     {
-        if (delimiter.Character < _pendingDelimiters.Length)
+        if (_hasPendingDelimiters && delimiter.Character < 128)
         {
-            _pendingDelimiters[delimiter.Character]--;
+            _pendingDelimiters![delimiter.Character]--;
         }
 
         if (delimiter.Previous is not null)
@@ -4268,7 +4459,7 @@ internal sealed class InlineParser
     // Replaces a node by its tokens, and returns the last one
     private InlineNode Flatten(InlineNode container)
     {
-        var tokens = _flattenedTokens;
+        var tokens = _flattenedTokens ??= [];
         tokens.Clear();
         var node = container.FirstChild!;
         while (true)

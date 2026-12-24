@@ -23,6 +23,9 @@ public sealed class MarkdownSyntaxTree : SyntaxTree
         _root.AttachToTree(this);
     }
 
+    internal static MarkdownSyntaxTree Create(SourceText text, MarkdownParseOptions options, Language.InternalSyntax.GreenNode green, string? path = null)
+        => new(text, options, (MarkdownDocumentSyntax)green.CreateRed(parent: null, position: 0), path);
+
     // The tree of the grid table of a cell, whose definitions the cell can use
     internal MarkdownSyntaxTree? Container { get; }
 
@@ -41,6 +44,28 @@ public sealed class MarkdownSyntaxTree : SyntaxTree
     // use: the ones of the tree and of the trees around it. They are read once for all the cells of the tree.
     private CellLabels? _cellLabels;
     private DocumentDefinitions? _definitions;
+    private GreenRenderCache? _greenRenderCache;
+
+    internal GreenRenderCache GetOrCreateGreenRenderCache()
+    {
+        return Volatile.Read(ref _greenRenderCache) ?? CreateCache();
+
+        GreenRenderCache CreateCache()
+        {
+            var cache = new GreenRenderCache();
+            return Interlocked.CompareExchange(ref _greenRenderCache, cache, comparand: null) ?? cache;
+        }
+    }
+
+    internal sealed class GreenRenderCache
+    {
+        public Dictionary<string, (string Destination, string? Title)>? Definitions;
+        public HeadingCache? Headings;
+    }
+
+    internal sealed record HeadingCache(
+        Dictionary<Language.InternalSyntax.GreenNode, string> Ids,
+        Dictionary<string, Language.InternalSyntax.GreenNode>? ByLabel);
 
     private sealed record CellLabels(string[] References, string[] Footnotes);
 

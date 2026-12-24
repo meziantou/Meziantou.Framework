@@ -1,3 +1,5 @@
+using Meziantou.Framework.Markdown.Parsing;
+
 namespace Meziantou.Framework.Markdown;
 
 /// <summary>
@@ -32,7 +34,23 @@ public static class MarkdownConverter
     {
         ArgumentNullException.ThrowIfNull(markdown);
 
-        return MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(markdown, parseOptions), rendererOptions);
+        var options = parseOptions ?? MarkdownParseOptions.Default;
+        var htmlOptions = rendererOptions ?? MarkdownHtmlRendererOptions.Default;
+        if (MarkdownDirectHtmlRenderer.CanAttempt(options, htmlOptions))
+        {
+            using var elements = new TreeBuffer(Math.Max(256, markdown.Length / 8));
+            BlockParser.Parse(markdown, options, elements);
+            if (MarkdownDirectHtmlRenderer.CanRender(elements, htmlOptions))
+            {
+                return MarkdownDirectHtmlRenderer.Render(markdown, elements, options, htmlOptions);
+            }
+
+            // Rare construct present (e.g. GenericAttributes, GridTable, Footnotes, MathML): reuse already-parsed elements
+            var green = GreenBuilder.Build(markdown, elements, options.SyntaxExtensionSet?.Extensions);
+            return MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.Create(SourceText.From(markdown), options, green), htmlOptions);
+        }
+
+        return MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(markdown, options), htmlOptions);
     }
 
     /// <summary>Converts CommonMark text to plain text.</summary>

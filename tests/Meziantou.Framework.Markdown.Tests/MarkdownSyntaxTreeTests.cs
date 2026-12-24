@@ -5935,4 +5935,164 @@ public sealed class MarkdownSyntaxTreeTests
     {
         public override bool TryConvert(ref MarkdownParagraphConvertContext context) => handler(ref context);
     }
+
+    private sealed class DecliningHtmlNodeRenderer : MarkdownHtmlNodeRenderer
+    {
+        public override bool TryWrite(MarkdownSyntaxNode node, MarkdownHtmlWriter writer) => false;
+    }
+
+    [Theory]
+    [InlineData(MarkdownExtensions.None)]
+    [InlineData(MarkdownExtensions.GitHubFlavored)]
+    [InlineData(MarkdownExtensions.Advanced)]
+    [InlineData(MarkdownExtensions.Advanced | MarkdownExtensions.Emoji | MarkdownExtensions.SmartyPants | MarkdownExtensions.MediaLinks | MarkdownExtensions.HardLineBreaks | MarkdownExtensions.TagFilter | MarkdownExtensions.YamlFrontMatter)]
+    public void FastRenderers_MatchRedRendererAcrossFeaturesAndOptions(MarkdownExtensions extensions)
+    {
+        var markdown = """
+            ---
+            title: Sample
+            ---
+
+            # Heading One & <tag>
+
+            ## Heading One
+
+            Paragraph with *em*, **strong**, ~~del~~, `code <x> & "y"`, &amp; &#x2603; :smile: "quotes" -- --- ...
+            Line two with hard break\
+            and [inline link](/rel/path "line1
+            line2") and [ref][def] and [Heading One] and https://example.com/a?b=1&c=2
+
+            [def]: <https://example.org/foo%20bar> "ref &quot;title&quot;"
+
+            > [!NOTE]
+            > Alert body with **bold** and `inline`.
+
+            - [x] Task one
+            - [ ] Task two
+
+              Loose paragraph inside list
+
+            1. Ordered one
+            2. Ordered two
+
+            a. Alpha item
+
+            ```csharp
+            var html = "<p class=\"x\">a & b</p>";
+            ```
+
+            ```mermaid
+            graph TD
+              A --> B
+            ```
+
+            | Col A | Col B | Col C |
+            | :--- | :---: | ---: |
+            | a \| b | [link](https://example.com) | `x` |
+            | 1 | 2 |
+
+            Term
+            : Definition paragraph
+
+            :::note
+            Container text
+            :::
+
+            ^^^
+            Figure content
+            ^^^ Caption
+
+            ^^ Footer line
+
+            ""Citation"" and ~sub~ ^sup^ ++ins++ ==mark== $x + y$
+
+            ![](video.mp4)
+            """;
+
+        var parseOptions = new MarkdownParseOptions { Extensions = extensions };
+        var tree = MarkdownSyntaxTree.ParseText(markdown, parseOptions);
+
+        MarkdownHtmlRendererOptions[] rendererOptionSets =
+        [
+            MarkdownHtmlRendererOptions.Default,
+            new()
+            {
+                BaseUrl = new Uri("https://docs.example.com/base/"),
+                LinkRewriter = static url => url + "?v=1",
+                LinkRel = "noopener",
+                IdPrefix = "doc-",
+                EscapeNonAsciiUrlCharacters = false,
+            },
+            new()
+            {
+                AllowedUrlSchemes = ["https", "mailto"],
+                LinkRel = "nofollow",
+            },
+        ];
+
+        foreach (var rendererOptions in rendererOptionSets)
+        {
+            var redOptions = rendererOptions with { NodeRenderers = [new DecliningHtmlNodeRenderer()] };
+            var expectedRed = MarkdownHtmlRenderer.ToHtml(tree, redOptions);
+            var greenFirst = MarkdownHtmlRenderer.ToHtml(tree, rendererOptions);
+            var greenCached = MarkdownHtmlRenderer.ToHtml(tree, rendererOptions);
+            var direct = MarkdownConverter.ToHtml(markdown, parseOptions, rendererOptions);
+
+            Assert.Equal(expectedRed, greenFirst);
+            Assert.Equal(expectedRed, greenCached);
+            Assert.Equal(expectedRed, direct);
+        }
+    }
+
+    [Theory]
+    [InlineData("Paragraph {#id .cls}\n", MarkdownExtensions.GenericAttributes)]
+    [InlineData("Text[^1]\n\n[^1]: Footnote body\n", MarkdownExtensions.Footnotes)]
+    [InlineData("*[HTML]: HyperText Markup Language\n\nHTML\n", MarkdownExtensions.Abbreviations)]
+    [InlineData("+---+---+\n| a | b |\n+===+===+\n| 1 | 2 |\n+---+---+\n", MarkdownExtensions.GridTables)]
+    [InlineData("$$x^2$$\n", MarkdownExtensions.Mathematics)]
+    [InlineData("| a |\n| - |\n| 1 |\n", MarkdownExtensions.Bootstrap | MarkdownExtensions.PipeTables)]
+    [InlineData("Hello\n", MarkdownExtensions.Globalization)]
+    public void FastRenderers_FallbackToRedRendererMatchesExactly(string markdown, MarkdownExtensions extensions)
+    {
+        var parseOptions = new MarkdownParseOptions { Extensions = extensions };
+        var tree = MarkdownSyntaxTree.ParseText(markdown, parseOptions);
+
+        MarkdownHtmlRendererOptions[] optionSets =
+        [
+            MarkdownHtmlRendererOptions.Default,
+            new() { MathRendering = MarkdownMathRendering.MathML },
+            new() { PragmaLines = true },
+        ];
+
+        foreach (var rendererOptions in optionSets)
+        {
+            var redOptions = rendererOptions with { NodeRenderers = [new DecliningHtmlNodeRenderer()] };
+            var expectedRed = MarkdownHtmlRenderer.ToHtml(tree, redOptions);
+            var fromTree = MarkdownHtmlRenderer.ToHtml(tree, rendererOptions);
+            var fromConverter = MarkdownConverter.ToHtml(markdown, parseOptions, rendererOptions);
+
+            Assert.Equal(expectedRed, fromTree);
+            Assert.Equal(expectedRed, fromConverter);
+        }
+    }
+
+    [Fact]
+    public void GreenRenderer_ConcurrentRendersOnSharedTreeProduceIdenticalHtml()
+    {
+        var markdown = string.Join("\n\n", Enumerable.Range(1, 30).Select(i => $"## Section {i % 5}\n\nLink to [Section {i % 5}] and [ref-{i}].\n\n[ref-{i}]: https://example.com/{i} \"Title {i}\""));
+        var parseOptions = new MarkdownParseOptions { Extensions = MarkdownExtensions.Advanced };
+        var tree = MarkdownSyntaxTree.ParseText(markdown, parseOptions);
+        var expected = MarkdownHtmlRenderer.ToHtml(tree, new MarkdownHtmlRendererOptions { NodeRenderers = [new DecliningHtmlNodeRenderer()] });
+
+        var results = new string[16];
+        Parallel.For(0, results.Length, i =>
+        {
+            results[i] = MarkdownHtmlRenderer.ToHtml(tree);
+        });
+
+        foreach (var result in results)
+        {
+            Assert.Equal(expected, result);
+        }
+    }
 }

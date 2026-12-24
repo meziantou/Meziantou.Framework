@@ -52,6 +52,20 @@ public static class MarkdownFuzzTargets
         IdPrefix = "u-",
     };
 
+    private static readonly MarkdownHtmlRendererOptions DecliningRendererOptions = new() { NodeRenderers = [new DecliningNodeRenderer()] };
+    private static readonly MarkdownHtmlRendererOptions FastRendererOptions = RendererOptions with { PragmaLines = false };
+    private static readonly MarkdownHtmlRendererOptions FastRendererDecliningOptions = FastRendererOptions with { NodeRenderers = [new DecliningNodeRenderer()] };
+
+    private static readonly MarkdownParseOptions[] FastRendererParseOptions =
+    [
+        MarkdownParseOptions.Default,
+        MarkdownParseOptions.GitHubFlavored,
+        new() { Extensions = MarkdownExtensions.Advanced },
+        AllExtensions with { Extensions = AllExtensions.Extensions & ~(MarkdownExtensions.Bootstrap | MarkdownExtensions.Globalization) },
+        AllExtensionsWithPipeTableOptions with { Extensions = AllExtensionsWithPipeTableOptions.Extensions & ~(MarkdownExtensions.Bootstrap | MarkdownExtensions.Globalization) },
+        AllExtensionsWithoutHtml with { Extensions = AllExtensionsWithoutHtml.Extensions & ~(MarkdownExtensions.Bootstrap | MarkdownExtensions.Globalization) },
+    ];
+
     // Inline extensions whose content is text, markers or inlines, and a delimiter extension, with GFM or with every extension
     // whose characters they do not use
     private static readonly GlossaryExtension Glossary = new();
@@ -90,6 +104,8 @@ public static class MarkdownFuzzTargets
     // is not allowed are empty: a URL with such a scheme never comes out, and the other URLs are kept. The scheme is read as a
     // browser reads it, independently of the renderer. Raw HTML is disabled: the filter does not apply to it.
     private static readonly ImmutableArray<string> AllowedUrlSchemes = ["http", "https", "mailto"];
+    private static readonly MarkdownHtmlRendererOptions FastRendererAllowedUrlOptions = new() { AllowedUrlSchemes = AllowedUrlSchemes, LinkRel = "nofollow" };
+    private static readonly MarkdownHtmlRendererOptions FastRendererAllowedUrlDecliningOptions = FastRendererAllowedUrlOptions with { NodeRenderers = [new DecliningNodeRenderer()] };
     private static readonly MarkdownParseOptions[] UrlFilterParseOptions = [MarkdownParseOptions.GitHubFlavored with { DisableHtml = true }, AllExtensionsWithoutHtml];
     private static readonly MarkdownHtmlRendererOptions UnfilteredUrlOptions = new() { LinkRel = "nofollow", PragmaLines = true };
     private static readonly MarkdownHtmlRendererOptions FilteredUrlOptions = UnfilteredUrlOptions with { AllowedUrlSchemes = AllowedUrlSchemes };
@@ -122,6 +138,37 @@ public static class MarkdownFuzzTargets
     [FuzzSeedSource(nameof(GetExtensionSeeds))]
     [FuzzDictionary(nameof(ExtensionTokens))]
     internal static void MarkdownWithExtensions(ReadOnlySpan<byte> data) => Parse(data, (data.Length % 4) switch { 0 => AllExtensions, 2 => AllExtensionsWithPipeTableOptions, _ => AllExtensionsWithoutHtml });
+
+    // The green-tree and direct HTML renderers produce the exact same HTML as the full red-tree renderer across eligible
+    // extensions and renderer options, including repeated renders that exercise the cached heading/definition tables.
+    [FuzzTarget("markdown-fast-renderers", MaxLength = 32 * 1024)]
+    [FuzzSeedSource(nameof(GetExtensionSeeds))]
+    [FuzzDictionary(nameof(ExtensionTokens))]
+    internal static void FastRenderers(ReadOnlySpan<byte> data)
+    {
+        var text = FuzzText.Decode(data);
+        var parseOptions = FastRendererParseOptions[data.Length % FastRendererParseOptions.Length];
+        var tree = MarkdownSyntaxTree.ParseText(text, parseOptions);
+
+        AssertFastRenderersMatchRed(text, tree, parseOptions, MarkdownHtmlRendererOptions.Default, DecliningRendererOptions);
+
+        var (customOptions, customRedOptions) = (data.Length / FastRendererParseOptions.Length) % 2 == 0
+            ? (FastRendererOptions, FastRendererDecliningOptions)
+            : (FastRendererAllowedUrlOptions, FastRendererAllowedUrlDecliningOptions);
+        AssertFastRenderersMatchRed(text, tree, parseOptions, customOptions, customRedOptions);
+    }
+
+    private static void AssertFastRenderersMatchRed(string text, MarkdownSyntaxTree tree, MarkdownParseOptions parseOptions, MarkdownHtmlRendererOptions rendererOptions, MarkdownHtmlRendererOptions redOptions)
+    {
+        var redHtml = MarkdownHtmlRenderer.ToHtml(tree, redOptions);
+        var greenHtml = MarkdownHtmlRenderer.ToHtml(tree, rendererOptions);
+        var greenCachedHtml = MarkdownHtmlRenderer.ToHtml(tree, rendererOptions);
+        var directHtml = MarkdownConverter.ToHtml(text, parseOptions, rendererOptions);
+
+        FuzzAssert.True(greenHtml == redHtml, $"Green renderer output {FuzzAssert.Format(greenHtml)} differs from red renderer output {FuzzAssert.Format(redHtml)}: {FuzzAssert.Format(text)}");
+        FuzzAssert.True(greenCachedHtml == redHtml, $"Cached green renderer output {FuzzAssert.Format(greenCachedHtml)} differs from red renderer output {FuzzAssert.Format(redHtml)}: {FuzzAssert.Format(text)}");
+        FuzzAssert.True(directHtml == redHtml, $"Direct renderer output {FuzzAssert.Format(directHtml)} differs from red renderer output {FuzzAssert.Format(redHtml)}: {FuzzAssert.Format(text)}");
+    }
 
     // The formula is well-formed MathML, made of known elements and attributes, and strict mode throws exactly when it has an error
     [FuzzTarget("markdown-mathml", MaxLength = 32 * 1024)]
@@ -553,7 +600,7 @@ public static class MarkdownFuzzTargets
             }
         }
 
-        _ = MarkdownHtmlRenderer.ToHtml(tree);
+        AssertFastRenderersMatchRed(text, tree, options, MarkdownHtmlRendererOptions.Default, DecliningRendererOptions);
 
         // As cmark-gfm, the scheme of an extended URL autolink is all the letters before its colon, and a www. link starts after
         // whitespace or one of *, _, ~ and (: no such link starts after a letter

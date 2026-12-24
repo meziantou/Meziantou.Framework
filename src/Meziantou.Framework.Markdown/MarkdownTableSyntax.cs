@@ -16,6 +16,7 @@ public sealed class MarkdownTableSyntax : MarkdownBlockSyntax
     }
 
     private ImmutableArray<MarkdownTableRowSyntax> _allRows;
+    private ImmutableArray<MarkdownTableRowSyntax> _rows;
 
     /// <summary>Gets the header row, or <see langword="null"/> when the table has no delimiter row.</summary>
     public MarkdownTableRowSyntax? HeaderRow => AllRows is [{ IsHeader: true } header, ..] ? header : null;
@@ -24,7 +25,62 @@ public sealed class MarkdownTableSyntax : MarkdownBlockSyntax
     public MarkdownTableRowSyntax? DelimiterRow => AllRows is [_, { IsDelimiter: true } delimiter, ..] ? delimiter : null;
 
     /// <summary>Gets the rows after the delimiter row, or all the rows when the table has no delimiter row.</summary>
-    public ImmutableArray<MarkdownTableRowSyntax> Rows => [.. AllRows.Where(row => !row.IsHeader && !row.IsDelimiter)];
+    public ImmutableArray<MarkdownTableRowSyntax> Rows
+    {
+        get
+        {
+            if (_rows.IsDefault)
+            {
+                var all = AllRows;
+                var start = 0;
+                while (start < all.Length && (all[start].IsHeader || all[start].IsDelimiter))
+                {
+                    start++;
+                }
+
+                if (start == 0)
+                {
+                    _rows = all;
+                }
+                else if (start == all.Length)
+                {
+                    _rows = [];
+                }
+                else
+                {
+                    var count = 0;
+                    for (var i = start; i < all.Length; i++)
+                    {
+                        if (!all[i].IsHeader && !all[i].IsDelimiter)
+                        {
+                            count++;
+                        }
+                    }
+
+                    if (count == all.Length - start)
+                    {
+                        _rows = all.Slice(start, count);
+                    }
+                    else
+                    {
+                        var result = new MarkdownTableRowSyntax[count];
+                        var index = 0;
+                        for (var i = start; i < all.Length; i++)
+                        {
+                            if (!all[i].IsHeader && !all[i].IsDelimiter)
+                            {
+                                result[index++] = all[i];
+                            }
+                        }
+
+                        _rows = System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsImmutableArray(result);
+                    }
+                }
+            }
+
+            return _rows;
+        }
+    }
 
     /// <summary>Gets a value indicating whether this is a pipe table of Markdig, read with <see cref="MarkdownExtensions.PipeTables"/>, and not a table of GitHub Flavored Markdown.</summary>
     public bool IsPipeTable => Kind() == SyntaxKind.PipeTable;

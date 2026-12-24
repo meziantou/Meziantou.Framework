@@ -101,7 +101,8 @@ public sealed partial class PdfDocument
     /// <summary>
     /// Gets or sets the encryption the document is saved with, or <see langword="null"/> to save it without encryption.
     /// A document read from an encrypted file has the encryption of the file, which a full save keeps unless it is
-    /// replaced or removed; an incremental save cannot change it.
+    /// replaced or removed; an incremental save cannot change it. The encryption of a document read from a file can be set
+    /// on another document, which then opens with the same passwords.
     /// </summary>
     public PdfEncryption? Encryption { get; set; }
 

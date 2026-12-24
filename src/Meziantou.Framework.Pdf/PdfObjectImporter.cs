@@ -221,6 +221,9 @@ internal sealed class PdfObjectImporter
         // The key of the marked content of a form is one of the parent tree of the source: the structure is not imported
         target.Dictionary.Remove(PdfNames.StructParents);
 
+        // The crypt filters belong to the encryption of the source
+        SecurityHandler.RemoveCryptFilters(target.Dictionary);
+
         // The data, decrypted when the source was read, is kept encoded with its filters
         var encoded = source.EncodedData;
         target.SetData(encoded, compressible: source.IsCompressible && !source.Dictionary.ContainsKey(PdfNames.Filter));

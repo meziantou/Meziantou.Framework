@@ -373,7 +373,8 @@ internal static partial class ConformanceWriter
     }
 
     /// <summary>
-    /// Removes the annotations the level does not allow (<see cref="IsAllowedAnnotation"/>), keeps the normal appearance
+    /// Removes the annotations the level does not allow (<see cref="IsAllowedAnnotation"/>) and those that are hidden, which
+    /// would appear on the page without the flags PDF/A does not allow (ISO 19005-2, 6.3.2), keeps the normal appearance
     /// only, and generates the appearance of the annotations that have none (ISO 19005-2, 6.3; ISO 19005-4, 6.3).
     /// PDF/A-1 does not need the appearances (ISO 19005-1, 6.5.3): they are not generated, as the appearance of a
     /// highlight uses a blend mode, which is transparency.
@@ -394,6 +395,19 @@ internal static partial class ConformanceWriter
                     page.Annotations.Remove(annotation);
                     change($"Removed the {subtype} annotations");
                     continue;
+                }
+
+                if (IsHidden(dictionary) && !HasNoSize(dictionary))
+                {
+                    if (subtype != "Widget")
+                    {
+                        page.Annotations.Remove(annotation);
+                        change($"Removed the hidden {subtype} annotations: PDF/A shows every annotation");
+                        continue;
+                    }
+
+                    RemoveFromView(document, dictionary);
+                    change("Removed the size and the appearance of the hidden form fields, which keep their values: PDF/A shows every annotation");
                 }
 
                 if (dictionary.GetResolved(AppearanceName) is PdfDictionary appearances)
@@ -421,6 +435,41 @@ internal static partial class ConformanceWriter
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Makes a widget show nothing without the flags that hide it: it has no size, as the widget of an invisible signature,
+    /// and an empty appearance, for each state of a button, whose names are the values of the field.
+    /// </summary>
+    private static void RemoveFromView(PdfDocument document, PdfDictionary widget)
+    {
+        widget[PdfNames.F] = PdfInteger.Get((int)PdfAnnotationFlags.Print | (widget.GetInteger(PdfNames.F, 0) & ~(long)(PdfAnnotationFlags.Hidden | PdfAnnotationFlags.NoView)));
+        widget[PdfNames.Rect] = PdfRectangle.TryRead(widget.Get<PdfArray>(PdfNames.Rect), out var rectangle)
+            ? PdfArray.FromNumbers(rectangle.Left, rectangle.Bottom, rectangle.Left, rectangle.Bottom)
+            : PdfArray.FromNumbers(0, 0, 0, 0);
+
+        // PDF/A-1 needs an appearance for each field, even without size (ISO 19005-1, 6.9)
+        var empty = new PdfStream(new PdfDictionary
+        {
+            [PdfNames.Type] = PdfNames.XObject,
+            [PdfNames.Subtype] = PdfNames.Form,
+            [PdfNames.BBox] = PdfArray.FromNumbers(0, 0, 1, 1),
+        });
+        empty.SetData([]);
+        var reference = document.Objects.Add(empty);
+        PdfObject appearance = reference;
+        if (widget.Get<PdfDictionary>(AppearanceName)?.GetResolved(PdfNames.N) is PdfDictionary states)
+        {
+            var emptyStates = new PdfDictionary();
+            foreach (var (state, _) in states)
+            {
+                emptyStates[state] = reference;
+            }
+
+            appearance = emptyStates;
+        }
+
+        widget[AppearanceName] = new PdfDictionary { [PdfNames.N] = appearance };
     }
 
     /// <summary>

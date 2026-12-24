@@ -822,6 +822,71 @@ public sealed class PdfDocumentTests
         Assert.True(dark > 200, $"{dark} dark pixels");
     }
 
+    [Theory]
+    [InlineData(PdfAConformance.PdfA1B)]
+    [InlineData(PdfAConformance.PdfA2B)]
+    [InlineData(PdfAConformance.PdfA4)]
+    public void ConvertToPdfA_DoesNotShowTheHiddenAnnotations(PdfAConformance conformance)
+    {
+        // A hidden stamp, a link that is not shown on the screen, a hidden text field and a hidden check box, whose
+        // appearances are red, and a visible stamp, which is green
+        const string Widget = "<< /Type /Annot /Subtype /Widget /P 3 0 R ";
+        var document = OpenForPdfA(
+            pageEntries: "/Annots [5 0 R 6 0 R 7 0 R 8 0 R 9 0 R 12 0 R]",
+            catalogEntries: "/AcroForm << /Fields [7 0 R 8 0 R] /DA (/Helv 12 Tf 0 g) /DR << /Font << /Helv << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> >> >> >>",
+            objects:
+            [
+                "<< /Type /Annot /Subtype /Stamp /Rect [0 0 50 50] /F 2 /AP << /N 10 0 R >> /Popup 12 0 R >>",
+                "<< /Type /Annot /Subtype /Link /Rect [0 50 50 100] /F 36 /A << /S /URI /URI (https://example.com) >> >>",
+                Widget + "/FT /Tx /T (Text) /V (Value) /Rect [50 0 100 20] /F 6 /AP << /N 10 0 R >> >>",
+                Widget + "/FT /Btn /T (Box) /V /Yes /AS /Yes /Rect [50 20 100 50] /F 2 /AP << /N << /Yes 10 0 R /Off 10 0 R >> >> >>",
+                "<< /Type /Annot /Subtype /Stamp /Rect [50 50 100 100] /F 4 /AP << /N 11 0 R >> >>",
+                HandWrittenPdf.Stream("1 0 0 rg 0 0 50 50 re f", " /Type /XObject /Subtype /Form /BBox [0 0 50 50]"),
+                HandWrittenPdf.Stream("0 1 0 rg 0 0 50 50 re f", " /Type /XObject /Subtype /Form /BBox [0 0 50 50]"),
+                "<< /Type /Annot /Subtype /Popup /Rect [0 0 50 50] /F 2 /Parent 5 0 R >>",
+            ]);
+        var options = new PdfRenderOptions { UseSystemFonts = false };
+        using var before = document.Pages[0].Render(options);
+        Assert.Contains("hidden annotations", GetPdfAErrors(document, conformance), StringComparison.Ordinal);
+        document.PdfAConformance = PdfAConformance.None;
+
+        var result = document.ConvertToPdfA(conformance);
+
+        Assert.True(result.Succeeded, string.Join('\n', result.Violations));
+        Assert.Contains("Removed the hidden Stamp annotations: PDF/A shows every annotation", result.Changes);
+        Assert.Contains("Removed the hidden Link annotations: PDF/A shows every annotation", result.Changes);
+        Assert.Contains("Removed the size and the appearance of the hidden form fields, which keep their values: PDF/A shows every annotation", result.Changes);
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        using var after = read.Pages[0].Render(options);
+        AssertSamePixels(before, after);
+        Assert.Equal(["Widget", "Widget", "Stamp"], read.Pages[0].Annotations.Select(annotation => annotation.Subtype));
+        Assert.All(read.Pages[0].Annotations, annotation => Assert.Equal(PdfAnnotationFlags.Print, annotation.Flags));
+        Assert.All(read.Pages[0].Annotations, annotation => Assert.True(annotation.Dictionary.ContainsKey(PdfName.Create("AP")), annotation.Subtype));
+        Assert.Equal("Value", read.Form.FindField("Text")!.Value);
+        Assert.True(Assert.IsType<PdfCheckBoxField>(read.Form.FindField("Box")).IsChecked);
+
+        // The page also stays the same when the fields change
+        ((PdfTextField)read.Form.FindField("Text")!).Value = "Other";
+        ((PdfCheckBoxField)read.Form.FindField("Box")!).IsChecked = false;
+        using var changed = PdfDocument.Open(read.ToByteArray()).Pages[0].Render(options);
+        AssertSamePixels(before, changed);
+    }
+
+    [Fact]
+    public void PdfAClearsTheFlagsOfTheAnnotationsThatShowNothing()
+    {
+        // The widget of an invisible signature has no size, and a pop-up is a window of the viewer
+        var document = OpenForPdfA(
+            pageEntries: "/Annots [5 0 R 6 0 R]",
+            catalogEntries: "/AcroForm << /Fields [5 0 R] >>",
+            objects: ["<< /Type /Annot /Subtype /Widget /FT /Sig /T (Signature) /Rect [0 0 0 0] /F 2 /P 3 0 R >>", "<< /Type /Annot /Subtype /Popup /Rect [0 0 50 50] /F 32 >>"]);
+
+        Assert.Equal("", GetPdfAErrors(document, PdfAConformance.PdfA2B));
+
+        Assert.All(document.Pages[0].Annotations, annotation => Assert.Equal(PdfAnnotationFlags.Print, annotation.Flags));
+    }
+
     [Fact]
     public void ConvertToPdfA_ReportsWhatItCannotFix()
     {
@@ -6196,6 +6261,18 @@ public sealed class PdfDocumentTests
         }
 
         return PdfDocument.Open(file.ToArray());
+    }
+
+    private static void AssertSamePixels(Image<Rgba32> expected, Image<Rgba32> actual)
+    {
+        Assert.Equal((expected.Width, expected.Height), (actual.Width, actual.Height));
+        for (var y = 0; y < expected.Height; y++)
+        {
+            for (var x = 0; x < expected.Width; x++)
+            {
+                Assert.True(expected.Frames[0][x, y] == actual.Frames[0][x, y], $"The pixel ({x}, {y}) changed from {expected.Frames[0][x, y]} to {actual.Frames[0][x, y]}");
+            }
+        }
     }
 
     private static string GetPdfAErrors(PdfDocument document, PdfAConformance conformance)

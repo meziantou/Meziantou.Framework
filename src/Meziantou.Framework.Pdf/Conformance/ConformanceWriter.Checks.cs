@@ -311,7 +311,7 @@ internal static partial class ConformanceWriter
     /// <summary>
     /// Checks the annotations (ISO 19005-1, 6.5.3; ISO 19005-2, 6.3.3; ISO 19005-4, 6.3.3): an appearance for every
     /// annotation from PDF/A-2 (except the popups, the links, the projections of PDF/A-4 and the annotations without
-    /// size), only the normal appearance, a stream (a dictionary of states for the buttons), and, for PDF/A-1, colors
+    /// size), no hidden annotation, only the normal appearance, a stream (a dictionary of states for the buttons), and, for PDF/A-1, colors
     /// only with an RGB output intent. The annotations are of the types the part allows (ISO 19005-1, 6.5.2;
     /// ISO 19005-2, 6.3.1; ISO 19005-4, 6.3.1).
     /// </summary>
@@ -330,6 +330,12 @@ internal static partial class ConformanceWriter
                 {
                     errors.Add($"PDF/A-{part} does not allow the {subtype} annotations (ISO 19005-{part}, {(part == 1 ? "6.5.2" : "6.3.1")})");
                     continue;
+                }
+
+                // An annotation without size shows nothing, such as the widget of an invisible signature: the save clears its flags
+                if (IsHidden(dictionary) && !HasNoSize(dictionary))
+                {
+                    errors.Add($"PDF/A-{part} does not allow the hidden annotations (the Hidden and NoView flags, ISO 19005-{part}, {(part == 1 ? "6.5.3" : "6.3.2")}): the {subtype} annotation of page {pageNumber} is hidden (remove it or show it)");
                 }
 
                 if (part == 1 && outputColorSpace != "RGB " && (dictionary.ContainsKey(PdfNames.C) || dictionary.ContainsKey(InteriorColorName)))

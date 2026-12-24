@@ -728,26 +728,38 @@ internal static partial class ConformanceWriter
         }
     }
 
-    /// <summary>The annotations of PDF/A are printed and visible (ISO 19005-2, 6.3.2): the Print flag is set, the Hidden, Invisible, NoView and ToggleNoView flags are cleared.</summary>
+    /// <summary>
+    /// The annotations of PDF/A are printed and visible (ISO 19005-2, 6.3.2): the Print flag is set, the Hidden, Invisible,
+    /// NoView and ToggleNoView flags are cleared. The annotations that this would show on the page are refused before
+    /// (<see cref="IsHidden"/>).
+    /// </summary>
     private static void SetAnnotationFlags(PdfDocument document)
     {
-        const int Invisible = 1;
-        const int Hidden = 2;
-        const int Print = 4;
-        const int NoView = 32;
-        const int ToggleNoView = 256;
+        const PdfAnnotationFlags Forbidden = PdfAnnotationFlags.Invisible | PdfAnnotationFlags.Hidden | PdfAnnotationFlags.NoView | PdfAnnotationFlags.ToggleNoView;
         foreach (var page in document.Pages)
         {
             foreach (var annotation in page.Annotations)
             {
                 var flags = (int)annotation.Dictionary.GetInteger(PdfNames.F, 0);
-                var expected = (flags | Print) & ~(Invisible | Hidden | NoView | ToggleNoView);
+                var expected = (flags | (int)PdfAnnotationFlags.Print) & ~(int)Forbidden;
                 if (flags != expected)
                 {
                     annotation.Dictionary[PdfNames.F] = PdfInteger.Get(expected);
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether an annotation is not shown because of its flags (ISO 32000-2, 12.5.3), which PDF/A
+    /// does not allow: without them, it would appear on the page. The Invisible flag hides the annotations of an unknown
+    /// type only. A pop-up is a window of the viewer, not a part of the page, unless it has an appearance.
+    /// </summary>
+    private static bool IsHidden(PdfDictionary annotation)
+    {
+        var flags = (PdfAnnotationFlags)(int)annotation.GetInteger(PdfNames.F, 0);
+        return (flags & (PdfAnnotationFlags.Hidden | PdfAnnotationFlags.NoView)) != 0
+            && (annotation.GetName(PdfNames.Subtype)?.Value != "Popup" || annotation.ContainsKey(AppearanceName));
     }
 
     /// <summary>Gets the names of the fonts the pages, forms, patterns and annotation appearances use without embedding them.</summary>

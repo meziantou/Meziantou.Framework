@@ -490,6 +490,19 @@ public sealed class PaintingTests : IDisposable
             => [.. document.GetDisplayList()!.Items.ToArray().OfType<DrawRectItem>().Select(item => item.Source).OfType<Element>().Where(element => element.ClassName == "box").Select(element => element.Id).Order(StringComparer.Ordinal)];
     }
 
+    [Theory]
+    [InlineData("position: relative; z-index: 0; overflow: hidden", "position: relative; z-index: 1", "position: fixed; top: 0")]
+    [InlineData("position: relative; z-index: 0; overflow: auto", "opacity: 0.9", "position: fixed; top: 0")]
+    [InlineData("position: relative; z-index: 0", "overflow: scroll; opacity: 0.9", "position: fixed; top: 0")]
+    [InlineData("opacity: 0.9", "overflow: hidden; height: 100px'><div style='opacity: 0.9", "position: absolute; top: 550px")]
+    public void GetDisplayList_BoxThatEscapesTheScrollContainersOfItsStackingContexts(string outer, string inner, string box)
+    {
+        // The scroll container is outside of the viewport, and does not clip the box, whose containing block is outside of it
+        var document = Parse($"<div style='{outer}; height: 300px'><div style='{inner}'><div id=box style='{box}; width: 20px; height: 20px; background: rgb(0, 128, 0)'></div></div></div></div><div style='height: 3000px'></div>");
+        _ = document.DefaultView!.ScrollTo(0, 500);
+        Assert.Contains("[div#box]", Dump(document), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void GetDisplayList_PrintMediaPaintsTheBlocksOfAnInlineLayerOnceInEachPainting()
     {

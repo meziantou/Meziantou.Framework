@@ -1117,7 +1117,7 @@ public sealed partial class DomEventLoop
         // and the documents whose styles may create scroll snap containers: the rendering steps snap them
         foreach (var document in cssDocuments.Concat(styleDocuments))
         {
-            if (document.IsFullyActive && document.LayoutEngineOrNull is not { IsLayoutRequested: true }
+            if (document.IsFullyActive && document.LayoutEngineOrNull is not ({ IsLayoutRequested: true } or { IsTooDeep: true })
                 && (document.GetStyleEngine().MayHaveContentVisibility() || document.GetStyleEngine().MayHaveScrollStateQueries() || document.GetStyleEngine().MayHavePositionTryFallbacks()
                     || document.GetStyleEngine().MayHaveScrollNavigationControls() || document.GetStyleEngine().MayHaveScrollSnapContainers()))
             {
@@ -1132,7 +1132,7 @@ public sealed partial class DomEventLoop
         _documentsWithLayout.RemoveAll(reference => !reference.TryGetTarget(out _));
         foreach (var reference in _documentsWithLayout.ToArray())
         {
-            if (reference.TryGetTarget(out var document) && document.IsFullyActive && document.LayoutEngineOrNull is { } layoutEngine && !document.IsSkippedByRenderingUpdate(renderingUpdate))
+            if (reference.TryGetTarget(out var document) && document.IsFullyActive && document.LayoutEngineOrNull is { IsTooDeep: false } layoutEngine && !document.IsSkippedByRenderingUpdate(renderingUpdate))
             {
                 layoutEngine.UpdateRendering();
             }

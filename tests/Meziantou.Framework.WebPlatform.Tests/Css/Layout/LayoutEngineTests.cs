@@ -252,6 +252,33 @@ public sealed class LayoutEngineTests : IDisposable
     }
 
     [Fact]
+    public void DeeplyNestedBoxes_LayoutThatThrows_IsNotReportedAgainByTheRenderingUpdates()
+    {
+        // The exception is thrown to the script that reads the geometry, which can catch it: the event loop does not throw it later
+        RunOnDeepTree(1_000, "", "div", "<div id=leaf>x</div>", (document, contexts) =>
+        {
+            var engine = document.GetLayoutEngine();
+            var leaf = document.GetElementById("leaf")!;
+            StackGuard.ChainedThreads = StackGuard.MaxChainedThreads;
+            leaf.TextContent = "y";
+            Assert.Throws<InsufficientExecutionStackException>(() => engine.EnsureLayout());
+            Assert.True(engine.IsTooDeep);
+            document.DefaultView!.RequestAnimationFrame(_ => { });
+            contexts.EventLoop.RunUntilIdle();
+            Assert.Throws<InsufficientExecutionStackException>(() => engine.EnsureLayout());
+
+            // The document is laid out again after a change
+            StackGuard.ChainedThreads = 0;
+            leaf.TextContent = "z";
+            Assert.False(engine.IsTooDeep);
+            document.DefaultView!.RequestAnimationFrame(_ => { });
+            contexts.EventLoop.RunUntilIdle();
+            Assert.Equal(800, engine.GetBorderBoxRect(leaf)?.Width);
+            Assert.False(engine.IsTooDeep);
+        });
+    }
+
+    [Fact]
     public void DeeplyNestedElements_InnerTextAndSelectedText_DoNotOverflowTheStack()
     {
         RunOnDeepTree(10_000, "", "div", "<div id=leaf>x</div>", (document, _) =>

@@ -190,6 +190,10 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < 16; i++)
         {
+            // A box with each position in two nested stacking contexts that are scrolled out of the viewport, in or around a scroll container
+            yield return ($"escaped-{i}", [100, 0, 0, 0, 1, 0x33, 0, 0x33, 1, 0x03, 0, 0x33, (byte)(1 + (i * 8)), 0, 0, 0x33, 0, 0, 0, .. spacer, .. spacer]);
+            yield return ($"escaped-inner-{i}", [100, 0, 0, 0, 1, 0x03, 0, 0x33, 1, 0x33, 0, 0x33, 1, 0x03, 0, 0x33, (byte)(1 + (i * 8)), 0, 0, 0x33, 0, 0, 0, 0, .. spacer, .. spacer]);
+
             // A clip, and a box in it with each filter; a block and floats in an inline box of a printed document, with each effect
             yield return ($"clipped-filter-{i}", [0, 0, 0, 0, 1, (byte)(i < 8 ? 0x80 | (i % 4 * 16) : 0x40), 0x33, 0x5A, 1, (byte)(0xC0 | (i % 4 * 16)), 0, 0x43, 0, 0, .. spacer]);
             yield return ($"print-inline-{i}", [0, 128, 0, 0, (byte)(2 + (i * 8)), (byte)i, 0, 0x33, 1, 0, 0, 0x33, 0, 105, 0, 0, 0x22, 0, 2, 0, 0, 0, 1, (byte)(i * 16), 0, 0x22, 0, 0, 0, .. spacer]);

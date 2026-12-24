@@ -160,7 +160,7 @@ internal sealed partial class Painter
                         // (the stacking context of the root element paints the background of the canvas)
                         var isCulled = !context.IsRoot && !(open.Count > 0 && open[^1].HasFilter);
                         order.SetBounds(context.Index, i, isCulled ? bounds : PaintBounds.Unlimited, context.Space);
-                        AddToStackingContext(open, bounds, context.Space);
+                        AddToStackingContext(open, bounds, context.Space, context.HasEscapedBoxes);
                         break;
                     }
 
@@ -170,19 +170,22 @@ internal sealed partial class Painter
 
                         // An item in a filter is painted with the whole stacking context: the filter can move its pixels
                         order.SetBounds(i, i, open.Count > 0 && open[^1].HasFilter ? PaintBounds.Unlimited : bounds, space);
-                        AddToStackingContext(open, bounds, space);
+                        AddToStackingContext(open, bounds, space, hasEscapedBoxes: false);
                         break;
                     }
                 }
             }
         }
 
-        private void AddToStackingContext(List<OpenStackingContextBounds> open, in PaintBounds bounds, int space)
+        /// <param name="hasEscapedBoxes">Whether the bounds are unlimited because of a box that escapes its stacking context: the scroll containers that contain this stacking context do not clip the box either.</param>
+        private void AddToStackingContext(List<OpenStackingContextBounds> open, in PaintBounds bounds, int space, bool hasEscapedBoxes)
         {
             if (open.Count > 0)
             {
                 ref var context = ref CollectionsMarshal.AsSpan(open)[^1];
-                context.Bounds = context.Bounds.Union(order.ToSpace(bounds, space, context.Space));
+                var added = order.ToSpace(bounds, space, context.Space, out var isEscaped);
+                context.HasEscapedBoxes |= isEscaped || hasEscapedBoxes;
+                context.Bounds = context.HasEscapedBoxes ? PaintBounds.Unlimited : context.Bounds.Union(added);
             }
         }
 
@@ -650,6 +653,9 @@ internal sealed partial class Painter
 
         /// <summary>Whether its root is the root element or the viewport.</summary>
         public bool IsRoot;
+
+        /// <summary>Whether a box that it contains escapes a scroll container that contains the stacking context: its bounds are unlimited.</summary>
+        public bool HasEscapedBoxes;
     }
 
     /// <summary>The coordinates that a box is painted in, the ones of its contents, and its position (see <see cref="Fragment.GetOffsetInRoot"/>).</summary>

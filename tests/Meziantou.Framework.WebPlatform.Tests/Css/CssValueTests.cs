@@ -173,6 +173,9 @@ public sealed class CssValueTests
     [InlineData("box-shadow", "", "{0}px 0px red", "", true)]
     [InlineData("box-shadow", "", "{0}px 0px red", ", none", false)]
     [InlineData("background-size", "", "{0}px", ", cover", true)]
+    [InlineData("column-rule-width", "repeat(auto, 1px), ", "{0}px", "", true)]
+    [InlineData("column-rule-width", "", "{0}px", ", repeat(auto, 1px)", true)]
+    [InlineData("column-rule-width", "", "{0}px", ", repeat(auto, 1px), repeat(auto, 1px)", false)]
     [InlineData("cursor", "", "url(a{0}.png) 1 2", " auto", false)]
     [InlineData("cursor", "", "url(a{0}.png) 1 2", "", false)]
     public void Validation_LongCommaSeparatedLists(string property, string prefix, string component, string suffix, bool valid)

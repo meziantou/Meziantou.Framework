@@ -3793,11 +3793,13 @@ internal sealed partial class StyleEngine
         }
         else if (pseudoElement is null && element.NamespaceUri == Namespaces.Svg && PresentationalHints.GetSvgDeclarations(element) is { Count: > 0 } svgHints)
         {
+            RecordTreeCountingFunctions(svgHints);
             blocks.Add(new MatchedBlock(svgHints, Important: false, CascadeOrigin.Author, depth, Attached: false, CascadeRule.PresentationalHints, default, NoProximity, int.MaxValue, Source: null));
             hasOwnDeclarations = true;
         }
         else if (pseudoElement is null && element.NamespaceUri == Namespaces.MathML && PresentationalHints.GetMathMLDeclarations(element) is { Count: > 0 } mathMLHints)
         {
+            RecordTreeCountingFunctions(mathMLHints);
             blocks.Add(new MatchedBlock(mathMLHints, Important: false, CascadeOrigin.Author, depth, Attached: false, CascadeRule.PresentationalHints, default, NoProximity, int.MaxValue, Source: null));
             hasOwnDeclarations = true;
         }
@@ -3865,10 +3867,7 @@ internal sealed partial class StyleEngine
                 _inlineStylesDeclareTimelines = true;
             }
 
-            if (!_inlineStylesUseTreeCountingFunctions && StyleInvalidationFeatures.UsesTreeCountingFunction(declarations))
-            {
-                _inlineStylesUseTreeCountingFunctions = true;
-            }
+            RecordTreeCountingFunctions(declarations);
 
             var source = GetStyleAttributeSource(root);
             var currentBaseUrl = source?.BaseUrl;

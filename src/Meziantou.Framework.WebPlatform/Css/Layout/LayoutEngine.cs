@@ -444,6 +444,11 @@ internal sealed partial class LayoutEngine
             // https://drafts.csswg.org/css-anchor-position-1/#scroll: the default scroll shifts of the anchor-positioned boxes
             UpdateAnchorPositionedBoxes();
         }
+        catch (InsufficientExecutionStackException)
+        {
+            _tooDeepVersions = (_document.DomVersion, _document.ElementStateVersion, _document.StyleSheetsVersion);
+            throw;
+        }
         finally
         {
             suspension.Dispose();
@@ -497,6 +502,16 @@ internal sealed partial class LayoutEngine
             }
         }
     }
+
+    /// <summary>The versions of the document when its boxes were nested too deep to be laid out.</summary>
+    private (int Dom, int ElementState, int StyleSheets)? _tooDeepVersions;
+
+    /// <summary>
+    /// Whether the last layout threw an <see cref="InsufficientExecutionStackException"/>, and the document did not change since. The
+    /// error was reported once, to the script that read the geometry (which may have caught it) or to the host: the rendering
+    /// updates do not lay out the document again until it changes.
+    /// </summary>
+    internal bool IsTooDeep => _needsLayout && _tooDeepVersions == (_document.DomVersion, _document.ElementStateVersion, _document.StyleSheetsVersion);
 
     /// <summary>
     /// Called when a layout throws (e.g. an <see cref="InsufficientExecutionStackException"/> for boxes nested too deep): the document is

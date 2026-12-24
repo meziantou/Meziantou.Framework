@@ -1896,7 +1896,11 @@ internal sealed partial class ComputedStyle
     /// <summary>Discards the values computed since a substitution was interrupted (see <see cref="StyleEngine.OnSubstitutionInterrupted"/>): they are computed again when they are needed.</summary>
     internal void DiscardComputedValues()
     {
+        // (with the values derived from them: the next layout must not read the ones of the interrupted computation)
         _computed = default;
+        _layout = null;
+        _fontSize = double.NaN;
+        _lineHeight = double.NaN;
         if (_rareData is { } rareData)
         {
             rareData.CustomProperties = null;

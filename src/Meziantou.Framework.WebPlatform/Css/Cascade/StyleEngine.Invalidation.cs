@@ -41,8 +41,16 @@ internal sealed partial class StyleEngine
     /// <summary>Whether styles of WebVTT objects were computed (they inherit from their media element, out of the tree).</summary>
     private bool _hasWebVttStyles;
 
-    /// <summary>Whether a style attribute uses a tree-counting function (see <see cref="StyleInvalidationFeatures.UsesTreeCountingFunctions"/>).</summary>
+    /// <summary>Whether a style attribute, or a presentation attribute of an SVG or MathML element, uses a tree-counting function (see <see cref="StyleInvalidationFeatures.UsesTreeCountingFunctions"/>).</summary>
     private bool _inlineStylesUseTreeCountingFunctions;
+
+    private void RecordTreeCountingFunctions(List<Om.CssDeclarationEntry> declarations)
+    {
+        if (!_inlineStylesUseTreeCountingFunctions && StyleInvalidationFeatures.UsesTreeCountingFunction(declarations))
+        {
+            _inlineStylesUseTreeCountingFunctions = true;
+        }
+    }
 
     /// <summary>Whether a keyframe of an effect of a style uses a tree-counting function, since the styles were all invalidated.</summary>
     internal bool EffectsUseTreeCountingFunctions { get; set; }

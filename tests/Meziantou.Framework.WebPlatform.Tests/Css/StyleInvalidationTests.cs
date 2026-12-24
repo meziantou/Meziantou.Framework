@@ -1030,6 +1030,21 @@ public sealed class StyleInvalidationTests : IDisposable
         Assert.Equal("30px", Get(document, "#b", "width"));
     }
 
+    [Theory]
+    [InlineData("svg", "rect", "width", "calc(sibling-index() * 10px)", "width", "20px", "30px")]
+    [InlineData("svg", "rect", "opacity", "calc(sibling-index() / 10)", "opacity", "0.2", "0.3")]
+    [InlineData("math", "mi", "mathsize", "calc(sibling-count() * 10px)", "font-size", "20px", "30px")]
+    public void TreeCountingFunctions_PresentationAttributes(string root, string element, string attribute, string value, string property, string before, string after)
+    {
+        var item = $"<{element} {attribute}='{value}'></{element}>";
+        var document = Parse($"<{root} id=root>{item}<{element} id=b {attribute}='{value}'></{element}></{root}>");
+        Assert.Equal(before, Get(document, "#b", property));
+        var parent = Find(document, "#root");
+        parent.Prepend(parent.FirstElementChild!.CloneNode());
+        Assert.Equal(after, Get(document, "#b", property));
+        AssertSameAsNewStyles(document);
+    }
+
     [Fact]
     public void Has_ChangeOfADescendant()
     {

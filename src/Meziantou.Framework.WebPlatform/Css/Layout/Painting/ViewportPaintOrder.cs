@@ -61,12 +61,20 @@ internal sealed class ViewportPaintOrder(List<PaintItem> items)
     /// Returns the bounds, in the coordinates of a space, of what has some bounds in another space, whatever the scroll positions:
     /// the clip of the space.
     /// </summary>
-    public PaintBounds ToSpace(PaintBounds bounds, int from, int to)
+    /// <param name="bounds">The bounds of what is painted.</param>
+    /// <param name="from">The space of the bounds.</param>
+    /// <param name="to">The space of the result.</param>
+    /// <param name="isEscaped">Whether the space of the result does not contain the one of the bounds: a box escapes a scroll container that contains its stacking context, which does not clip it.</param>
+    public PaintBounds ToSpace(PaintBounds bounds, int from, int to, out bool isEscaped)
     {
+        isEscaped = false;
         while (from != to && !bounds.IsEmpty)
         {
             if (from == 0)
+            {
+                isEscaped = true;
                 return PaintBounds.Unlimited;
+            }
 
             var space = _spaces[from];
             bounds = space.Clip;

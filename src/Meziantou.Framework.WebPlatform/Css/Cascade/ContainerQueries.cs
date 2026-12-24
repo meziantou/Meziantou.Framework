@@ -754,6 +754,18 @@ internal sealed class ContainerQueryContext(ComputedStyle container)
                 return false;
         }
 
+        // The value of an unregistered custom property is a token sequence, which is already computed when it has no substitution
+        // function and is not a keyword (the initial value is the guaranteed-invalid value): the declarations of the container are
+        // not copied for each test of a long chain of if()
+        if (longhands is [var customProperty] && CssPropertyRegistry.IsCustomProperty(customProperty.Name) && !Container.RegisteredProperties.ContainsKey(customProperty.Name))
+        {
+            if (value is null)
+                return Container.GetCustomPropertyValue(customProperty.Name) is not null;
+
+            if (!CssSubstitution.MayContainSubstitution(customProperty.Value) && !ValueMatcher.CssWideKeywords.Contains(InfraAscii.ToAsciiLowercase(customProperty.Value.Trim())))
+                return customProperty.Value == Container.GetCustomPropertyValue(customProperty.Name);
+        }
+
         // The value of the query is not animated
         var query = Container.WithDeclarations(longhands, overridesAnimations: true);
         foreach (var longhand in longhands)

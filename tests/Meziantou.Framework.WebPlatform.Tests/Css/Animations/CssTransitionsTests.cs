@@ -354,6 +354,21 @@ public sealed class CssTransitionsTests : IDisposable
         Assert.True(transition.Effect!.GetTiming().Duration.Value is double duration && duration < 30_000, "The reversed transition is shortened");
     }
 
+    [Theory]
+    [InlineData("stroke-dasharray", "calc(var(--value) / 100 * 283px) 283px", "165.555px, 283px")]
+    [InlineData("text-indent", "hanging calc(1px * var(--value) / 7)", "8.357143px hanging")]
+    [InlineData("offset-rotate", "calc(var(--value) * 1deg / 7) auto", "auto 8.357143deg")]
+    public void MathFunctionWhoseResultIsRounded_StartsATransition(string property, string value, string expected)
+    {
+        // (57 / 100 * 283 is not a number with 6 decimals in double precision: the serialization of the value rounds it)
+        var document = Load($"<div id=target style='--value: 60; {property}: {value}; transition: {property} 100s linear'></div>");
+        var target = (HtmlElement)document.GetElementById("target")!;
+        GetComputed(target, property);
+        target.Style.SetProperty("--value", "57");
+        Assert.Single(target.GetAnimations()).CurrentTime = 50_000;
+        Assert.Equal(expected, GetComputed(target, property));
+    }
+
     [Fact]
     public void ChangingOnlyTheTaintOfTheEndValueReplacesTheTransition()
     {

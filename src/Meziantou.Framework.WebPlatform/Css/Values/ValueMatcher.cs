@@ -312,6 +312,7 @@ internal static class ValueMatcher
         var values = context.Values;
         var results = new List<(int End, CapturePath? Path)>();
         var start = position;
+        var initialPath = path;
         for (var count = 1; count <= node.Max; count++)
         {
             (int End, CapturePath? Path)? next = null;
@@ -349,6 +350,12 @@ internal static class ValueMatcher
         for (var i = results.Count - 1; i >= 0; i--)
         {
             yield return results[i];
+        }
+
+        // An optional list may be missing: what follows it in the grammar matches the values
+        if (node.Min == 0)
+        {
+            yield return (position, initialPath);
         }
     }
 

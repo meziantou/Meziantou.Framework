@@ -269,26 +269,29 @@ internal static class CssShorthands
                 computationValue = CssSerializer.SerializeValuePreservingNumbers(values, property);
             }
 
+            var serialized = Serialize(grid);
             if (computationValue is null && ContainsMathFunction(significant))
             {
                 // The numbers of the math functions are rounded by their serialization, which simplifies them and converts their
                 // units: the computed value is computed from the values with their full precision (100dpi - 20dpi is 0.833333dppx,
-                // not 1.041667dppx - 0.208333dppx, and the sine of a large angle is another value when a factor is rounded)
-                var precise = CssSerializer.WithPreservedNumbers(() => CssSerializer.SerializeValue(values, property));
-                if (!string.Equals(precise, CssSerializer.SerializeValue(values, property), StringComparison.Ordinal))
+                // not 1.041667dppx - 0.208333dppx, and the sine of a large angle is another value when a factor is rounded). It
+                // is canonical, as the value that has only exact numbers: the animations and the transitions interpolate the two
+                var precise = CssSerializer.WithPreservedNumbers(() => Serialize(CssGrid.CanonicalizeLonghand(property, significant)));
+                if (!string.Equals(precise, serialized, StringComparison.Ordinal))
                 {
                     computationValue = precise;
                 }
             }
 
             computationValue ??= CssPropertyRules.GetOverflowClipMarginComputationValue(property.Name, significant);
-
-            var serialized = grid ?? CssPropertyRules.CanonicalizeLonghand(property, significant) ?? CssBackgrounds.CanonicalizeLonghand(property.Name, significant) ?? SerializeLonghand(property, grammar, values, significant);
             computationValue ??= CssPropertyRules.GetFontStyleComputationValue(property.Name, serialized, significant);
 
             // The Typed OM reifies the value as specified: the serialization does not always keep its structure
             var typedValue = originalText is not null && !string.Equals(originalText, serialized, StringComparison.OrdinalIgnoreCase) ? originalText : null;
             return [new CssLonghandValue(property.Name, serialized, ComputationValue: computationValue, TypedValue: typedValue)];
+
+            string Serialize(string? gridValue)
+                => gridValue ?? CssPropertyRules.CanonicalizeLonghand(property, significant) ?? CssBackgrounds.CanonicalizeLonghand(property.Name, significant) ?? SerializeLonghand(property, grammar, values, significant);
         }
 
         if (!CssPropertyRules.IsValid(property, significant))

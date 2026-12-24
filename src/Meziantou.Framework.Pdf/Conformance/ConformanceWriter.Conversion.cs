@@ -163,39 +163,68 @@ internal static partial class ConformanceWriter
     {
         var part = PdfALevel.GetPart(conformance);
         var allowedActions = GetAllowedActions(conformance);
-        bool IsAllowed(PdfObject? value, int depth, out string? type)
+        // The result of each action and array of actions, evaluated once: several actions can have the same next actions.
+        // A null result is one being evaluated: the actions that lead to it make a loop
+        var results = new Dictionary<PdfObject, (bool IsAllowed, string? Type)?>(ReferenceEqualityComparer.Instance);
+        bool IsAllowed(PdfObject? value, out string? type)
         {
-            type = null;
-            if (depth > MaxDepth)
-                return false;
-
-            switch (Resolve(value))
+            var pending = new Stack<(PdfObject Node, int Index)>();
+            var root = Resolve(value);
+            var (isAllowed, forbiddenType) = Evaluate(root) ?? (false, null);
+            while (pending.TryPop(out var item))
             {
-                case PdfDictionary action:
-                    type = action.GetName(PdfNames.S)?.Value;
-                    if (type is not null && !allowedActions.Contains(type, StringComparer.Ordinal))
-                        return false;
+                // The result is the one of the next action evaluated last
+                var next = isAllowed ? GetNext(item.Node, item.Index) : null;
+                if (next is null)
+                {
+                    results[item.Node] = (isAllowed, forbiddenType);
+                    continue;
+                }
 
-                    if (type == "Named" && action.GetName(PdfNames.N)?.Value is not ("NextPage" or "PrevPage" or "FirstPage" or "LastPage"))
-                        return false;
-
-                    return action[PdfNames.Next] is null || IsAllowed(action[PdfNames.Next], depth + 1, out type);
-                case PdfArray actions:
-                    foreach (var item in actions)
-                    {
-                        if (!IsAllowed(item, depth + 1, out type))
-                            return false;
-                    }
-
-                    return true;
-                default:
-                    return true;
+                pending.Push((item.Node, item.Index + 1));
+                (isAllowed, forbiddenType) = Evaluate(Resolve(next)) ?? (false, null);
             }
+
+            type = forbiddenType;
+            return isAllowed;
+
+            // Gets the result of a value that needs no next action, or the one of an earlier evaluation. The others are
+            // allowed until one of their next actions is not
+            (bool IsAllowed, string? Type)? Evaluate(PdfObject? node)
+            {
+                if (node is not (PdfDictionary or PdfArray))
+                    return (true, null);
+
+                if (results.TryGetValue(node, out var known))
+                    return known;
+
+                if (node is PdfDictionary action)
+                {
+                    var actionType = action.GetName(PdfNames.S)?.Value;
+                    if ((actionType is not null && !allowedActions.Contains(actionType, StringComparer.Ordinal))
+                        || (actionType == "Named" && action.GetName(PdfNames.N)?.Value is not ("NextPage" or "PrevPage" or "FirstPage" or "LastPage")))
+                    {
+                        results.Add(node, (false, actionType));
+                        return (false, actionType);
+                    }
+                }
+
+                results.Add(node, null);
+                pending.Push((node, 0));
+                return (true, null);
+            }
+
+            static PdfObject? GetNext(PdfObject node, int index) => node switch
+            {
+                PdfDictionary action when index == 0 => action[PdfNames.Next],
+                PdfArray actions when index < actions.Count => actions[index],
+                _ => null,
+            };
         }
 
         void RemoveAction(PdfDictionary owner, PdfName key)
         {
-            if (owner[key] is { } action && !IsAllowed(action, depth: 0, out var type))
+            if (owner[key] is { } action && !IsAllowed(action, out var type))
             {
                 owner.Remove(key);
                 change($"Removed the {type ?? "unknown"} actions");
@@ -218,7 +247,7 @@ internal static partial class ConformanceWriter
 
             foreach (var (trigger, action) in additionalActions.ToList())
             {
-                if ((!isFormField && !IsAllowedPdfA4Trigger(trigger)) || !IsAllowed(action, depth: 0, out _))
+                if ((!isFormField && !IsAllowedPdfA4Trigger(trigger)) || !IsAllowed(action, out _))
                 {
                     additionalActions.Remove(trigger);
                     change("Removed the additional actions PDF/A-4 does not allow (AA)");
@@ -239,7 +268,7 @@ internal static partial class ConformanceWriter
 
         RemoveAdditionalActions(catalog, isFormField: false);
         if (catalog.Get<PdfDictionary>(PdfNames.Names) is { } names && names.Get<PdfDictionary>(JavaScriptName) is { } scripts
-            && (part != 4 || EnumerateNameTreeValues(scripts).Any(action => !IsAllowed(action, depth: 0, out _))))
+            && (part != 4 || EnumerateNameTreeValues(scripts).Any(action => !IsAllowed(action, out _))))
         {
             names.Remove(JavaScriptName);
             change("Removed the JavaScript of the document");

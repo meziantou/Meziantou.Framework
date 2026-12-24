@@ -1402,6 +1402,25 @@ public sealed class PdfDocumentTests
     }
 
     [Theory]
+    [InlineData("/S /URI /URI (https://example.com)", true)]
+    [InlineData("/S /Launch /F (a.exe)", false)]
+    [InlineData("/S /URI /URI (https://example.com) /Next 6 0 R", false)]
+    public void ConvertToPdfA_FollowsTheChainedActionsOnce(string lastAction, bool isKept)
+    {
+        // 40 levels of actions, each with 10 references to the following one: 10^40 paths
+        const int Levels = 40;
+        var annotation = "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /F 4 /A 6 0 R >>";
+        var actions = Enumerable.Range(0, Levels).Select(i => string.Create(CultureInfo.InvariantCulture, $"<< /S /URI /URI (https://example.com) /Next [{string.Join(' ', Enumerable.Repeat(string.Create(CultureInfo.InvariantCulture, $"{i + 7} 0 R"), 10))}] >>"));
+        var document = OpenForPdfA(catalogEntries: "", pageEntries: "/Annots [5 0 R 5 0 R]", objects: [annotation, .. actions, "<< " + lastAction + " >>"]);
+
+        var result = document.ConvertToPdfA(PdfAConformance.PdfA2B);
+
+        Assert.True(result.Succeeded, string.Join('\n', result.Violations));
+        Assert.Equal(isKept, document.Pages[0].Annotations[0].Dictionary.ContainsKey(PdfNames.A));
+        Assert.Equal(isKept, !result.Changes.Any(change => change is "Removed the Launch actions" or "Removed the unknown actions"));
+    }
+
+    [Theory]
     [InlineData(PdfAConformance.PdfA1B, "/2.7", "1.4")]
     [InlineData(PdfAConformance.PdfA2B, "/2.7", "1.7")]
     [InlineData(PdfAConformance.PdfA2B, "/1.9", "1.7")]

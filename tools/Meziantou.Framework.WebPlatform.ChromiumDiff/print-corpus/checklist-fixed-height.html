@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Checklist of the workshop</title>
+<style>
+  /* A checklist in a flex item, whose list has a fixed height and is followed by the name of the inspector;
+     the first page is narrower than the next ones. The list is longer than its area and continues in the second page: the name is
+     in the first page only (https://github.com/meziantou/Meziantou.Framework/pull/) */
+  @page { size: 560px 280px; margin: 20px }
+  @page :first { margin-right: 220px }
+  body { margin: 0; font-size: 13px; line-height: 20px }
+  h1 { font-size: 16px; line-height: 20px; margin: 0 0 20px }
+  p { margin: 0 }
+  .page { display: flex }
+  .list { height: 140px }
+  .name { margin: 0 0 0 180px }
+</style>
+</head>
+<body>
+<h1>Checklist of the workshop</h1>
+<div class="page">
+<div>
+<div class="list">
+<p>
+Fire doors closed<br>
+Alarm tested<br>
+Extinguishers dated<br>
+Exit signs lit<br>
+First aid kit full<br>
+Guards on the saws<br>
+Floor swept<br>
+Dust filter new<br>
+Lamps above the shelves<br>
+Paints on low shelves<br>
+Product list on the door<br>
+Phone numbers posted<br>
+Ladders tied<br>
+Gloves available<br>
+Glasses available<br>
+Kitchen clean<br>
+Heater switched off<br>
+Windows locked
+</p>
+</div>
+<p class="name">The inspector</p>
+</div>
+</div>
+</body>
+</html>

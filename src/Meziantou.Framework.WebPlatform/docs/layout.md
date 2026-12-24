@@ -3504,6 +3504,8 @@ page box and the fragment of its page area) and `Paint()` their display lists (s
   fragmentainer). When one of them is in the page too, the page has several contents side by side, which break at their own
   positions: it does not start a segment. A segment is also rejected when the strip does not have its anchor, or when a box
   after the content of the anchor is before its start in the strip: it would be lost with the content of the previous pages.
+  The same rules apply to the items of a row (a flex item, a grid item, a table cell), whose anchors have their own finished
+  boxes (`BreakAnchor.GetAllFinishedAfter`).
   A segment also starts at a break between the rows of a container whose rows are the same in any inline size
   (`IsRowContainer`: a table wrapper box, a table grid box and its row groups, a single-line column flex container, a grid
   whose columns have no `auto-fill`/`auto-fit` repetition and that is not a subgrid of both axes (a subgrid of the columns has

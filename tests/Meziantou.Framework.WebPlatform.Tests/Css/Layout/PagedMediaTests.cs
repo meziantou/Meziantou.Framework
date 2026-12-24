@@ -3589,6 +3589,12 @@ public sealed class PagedMediaTests : IDisposable
     [InlineData("<div style='height: 30px'><p>LINES</p></div><p style='position: relative'>N<span style='position: absolute; top: 40px'>O</span></p>", "N a b c d e | O f g h i j | k l")]
     [InlineData("<div style='height: 60px'><div style='width: 50%; aspect-ratio: 2'></div><p style='break-before: page'>b</p></div><p>N</p>", " | N b")]
     [InlineData("<div style='display: grid; grid-auto-rows: 20px'><div style='height: 40px'>a<br>b<p style='break-before: page'>c<br>d</p></div><p>N</p></div>", "N a b | c d")]
+    [InlineData("<div style='display: flex'><div><div style='height: 20px'><p>LINES</p></div><p>N</p></div></div>", "N a b c d e | f g h i j | k l")]
+    [InlineData("<div style='display: flex'><div style='width: 50%'><div style='height: 20px'><p>LINES</p></div><p>N</p></div><div style='width: 50%'><p>A<br>B<br>C<br>D<br>E<br>F</p></div></div>", "A B C D E N a b c d e | F f g h i j | k l")]
+    [InlineData("<div style='display: flex'><div><div style='display: grid'><div><div style='height: 20px'><p>LINES</p></div><p>N</p></div></div><p>M</p></div></div>", "M N a b c d e | f g h i j | k l")]
+    [InlineData("<div style='display: grid'><div><div style='height: 20px'><p>LINES</p></div><p>N</p></div></div><p>M</p>", "M N a b c d e | f g h i j | k l")]
+    [InlineData("<table style='border-spacing: 0'><td style='padding: 0'><div style='height: 20px'><p>LINES</p></div><p>N</p></table>", "N a b c d e | f g h i j | k l")]
+    [InlineData("<div style='columns: 2'><div style='height: 20px'><p>LINES</p></div><p>N</p></div>", "N a b c d e f g h i j | k l")]
     public void Pages_ContentThatOverflowsABoxAcrossABreakToAnotherInlineSizeIsPrintedOnce(string body, string expected, double width = 0)
     {
         // The box ends before the break, its content continues after it: the second page starts with that content, and the boxes after

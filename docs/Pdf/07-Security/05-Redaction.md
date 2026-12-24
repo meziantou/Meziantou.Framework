@@ -52,7 +52,9 @@ document.RedactText(numbers);
 <!-- endref -->
 
 - The areas are the boxes of the parts of the matches on each line, made smaller where they touch the box of another glyph, so that the glyphs around a match stay, the lines above and below included. The areas of text that is neither horizontal nor vertical are the boxes of its glyphs: they are rectangles, so they can reach the glyphs next to the match, which are removed too.
-- A glyph whose outline reaches into an area, such as the overhang of an italic letter, is removed, as is a glyph whose text cannot be extracted. Everything else in the areas is redacted as by [Redact](cref:Meziantou.Framework.Pdf.PdfPage.Redact): paths, image pixels and annotations.
+- A glyph whose outline reaches into an area, such as the overhang of an italic letter, is removed, as is a glyph whose text cannot be extracted. The annotations that touch the areas are removed as by [Redact](cref:Meziantou.Framework.Pdf.PdfPage.Redact).
+- The paths, the shadings and the pixels of the images are redacted in the whole boxes of the matches, not only in the smaller areas: on a scanned page, the word that is visible is in the image. When the lines of the text layer overlap, the image of a neighbor line can lose the part that is in the box of a match.
+- The areas that are painted are as wide as the text removed: see [What the result can tell](#what-the-result-can-tell).
 - The pages of the document are searched and redacted one after the other. When a page throws, the pages before it stay redacted.
 - [PdfTextRedactionResult](cref:Meziantou.Framework.Pdf.PdfTextRedactionResult) gives the matches, and what was removed from each page in [PageResults](cref:Meziantou.Framework.Pdf.PdfTextRedactionResult.PageResults).
 
@@ -97,9 +99,15 @@ The content of the page is rewritten, and so is the content of the forms it pain
 - **Images**: the pixels under an area are erased (transparent). The image is replaced by a copy without them, stored in sRGB, as JPEG when it was JPEG; an image without pixels left is removed.
 - **Forms**: a form XObject that loses content is replaced on this page by a redacted copy. The other pages that paint the form are not changed. A form whose `/BBox` touches no area shows nothing in the areas, but the text and the images it clips can be extracted: the glyphs whose box touches an area, and the pixels under it, are removed from it too.
 - **Annotations**: the annotations whose rectangle touches an area, with their pop-ups. A form field whose widgets are all removed is removed with its value. Set [RemoveAnnotations](cref:Meziantou.Framework.Pdf.PdfRedactionOptions.RemoveAnnotations) to `false` to keep them.
-- **Replacement texts**: the `/ActualText`, `/Alt` and `/E` entries of the marked-content sequences that lose content, which could tell what was removed.
+- **Replacement texts**: the `/ActualText`, `/Alt` and `/E` entries of the marked-content sequences that lose content, which could tell what was removed, and the files associated with them.
+- **Thumbnail and private data**: the thumbnail of the page (`/Thumb`), its metadata, and the private data of the application that made it (`/PieceInfo`), which can be an editable copy of the page. The redacted copy of a form has no private data, metadata, associated files, OPI information or reference to a page of another file. The private data of the document is removed too.
 
 [PdfRedactionResult](cref:Meziantou.Framework.Pdf.PdfRedactionResult) counts what was removed. The areas are painted black; set [FillColor](cref:Meziantou.Framework.Pdf.PdfRedactionOptions.FillColor) to another color, or to `null` to paint nothing.
+
+## What the result can tell
+
+- The glyphs kept stay in place. The position of the text kept **after** an area on the same line therefore shows the width of what was removed, and so does the painted area when it is tight to the text, as those of `RedactText` are. With the font known, a width can be enough to choose between a few names or amounts. When this matters, redact an area that is larger than the text, up to the end of its line. Nothing is written about the glyphs removed at the end of a line.
+- A text that clips what is painted after it (a picture shown through letters) still clips when it loses its glyphs: nothing that was hidden is shown.
 
 ## Save the redacted document
 
@@ -123,7 +131,7 @@ To remove the content from the whole file, redact every place that shows it: the
 ## What is not removed
 
 - The content of the tiling patterns, the definitions of the shadings, the soft masks, the glyphs of Type 3 fonts, and the appearances of the annotations that are kept.
-- The text of the document outside the pages: its metadata, its bookmarks, the names of its files, the alternate descriptions of its structure elements.
+- The text of the document outside the pages: its metadata, its bookmarks, its attached files and their names, the alternate descriptions of its structure elements.
 - The paths of the forms whose `/BBox` touches no area: they are clipped out of the areas, but stay in the file.
 - The images of these forms that cannot be decoded, and the forms that cannot be decoded or that are nested more than 32 levels deep.
 - The parts of the paths that cross an area: their coordinates stay in the file, clipped out of the area.

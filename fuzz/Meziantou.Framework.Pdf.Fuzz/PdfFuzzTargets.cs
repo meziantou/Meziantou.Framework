@@ -2147,6 +2147,11 @@ public static partial class PdfFuzzTargets
             "2 0 0 2 0 0 cm q /Fm3 Do Q Q 100 0 0 100 0 0 cm BI /W 1 /H 1 /CS /G /BPC 8 /F /AHx ID 00> EI q",
             "q 50 0 0 50 0 0 cm /Im1 Do Q 20 20 20 20 re f 0 0 m 200 200 l S",
             "q 30 30 10 10 re W n /Sh1 sh Q q 100 0 50 50 re W n /Sh1 sh Q /Sh1 sh",
+            "q BT 7 Tr /F1 24 Tf 20 100 Td (SEC) Tj [(RE) 10 (T)] TJ ( ) Tj ET 0 0 200 200 re f Q",
+            "q BT 7 Tr /F1 24 Tf 20 100 Td (SECRET) Tj 0 40 Td (KEPT) Tj ET /Sh1 sh Q",
+            "BT /F1 10 Tf 10 100 Td (ab) Tj (secret) Tj [(re) 100 (t)] TJ (z) Tj 0 -14 Td (next) Tj ET",
+            "/Fm3 Do /Fm3 Do /Fm2 Do /Fm2 Do q 50 0 0 50 20 20 cm /Im1 Do /Im1 Do Q",
+            "0 0 200 200 re 40 40 100 100 re f* 0 1 -1 0 200 0 cm 30 30 100 100 re f",
         ];
         return seeds.Select((seed, index) => FuzzSeed.FromText(string.Create(CultureInfo.InvariantCulture, $"redaction-{index}"), seed));
     }

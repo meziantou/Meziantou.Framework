@@ -1599,6 +1599,216 @@ public sealed class PdfPageTests
         Assert.Throws<ArgumentNullException>(() => document.RedactText((string)null!));
     }
 
+    [Theory]
+    [InlineData("Witness: secret", "14 TL T* (next) Tj")]
+    [InlineData("Witness: secret", "0 -14 Td (next) Tj")]
+    [InlineData("Witness: secret", "0 -14 TD (next) Tj")]
+    [InlineData("Witness: secret", "14 TL (next) '")]
+    [InlineData("Witness: secret", "14 TL 0 0 (next) \"")]
+    [InlineData("Witness: secret", "1 0 0 1 10 86 Tm (next) Tj")]
+    [InlineData("Witness: secret", "ET BT 10 86 Td (next) Tj")]
+    [InlineData("secret", "0 -14 Td (next) Tj")]
+    [InlineData("secret", "ET Q q BT /F1 10 Tf 10 86 Td (next) Tj")]
+    [InlineData("secret", "ET Q q q Q BT /F1 10 Tf 10 86 Td (next) Tj")]
+    public void RedactText_DoesNotWriteTheWidthOfTheTextRemovedAtTheEndOfALine(string text, string next)
+    {
+        var document = CreateRedactionDocument($"q BT /F1 10 Tf 10 100 Td ({text}) Tj {next} ET Q");
+
+        document.Pages[0].RedactText("secret", redactionOptions: new PdfRedactionOptions { FillColor = null });
+
+        var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.DoesNotMatch(@"-\d+(\.\d+)?\s*\]", Encoding.Latin1.GetString(page.GetContentData()));
+        Assert.Equal(text.Replace("secret", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal) + "next", Regex.Replace(page.ExtractText(), @"\s", ""));
+        Assert.Equal(86, FindGlyph(page, "x").Bounds.Bottom + 2, tolerance: 1);
+        Assert.Equal(21.12, FindGlyph(page, "x").Bounds.Left, tolerance: 0.01);
+    }
+
+    [Theory]
+    [InlineData("(ab) Tj (secret) Tj (z) Tj")]
+    [InlineData("(ab) Tj (sec) Tj [(re) 100 (t)] TJ (z) Tj")]
+    [InlineData("(ab) Tj (secret) Tj 1 0 0 rg [-200] TJ (z) Tj")]
+    [InlineData("(ab) Tj (secret) Tj /F1 20 Tf (z) Tj")]
+    [InlineData("(absecretz) Tj")]
+    [InlineData("(ab) Tj (secret) Tj ET (z) Tj BT /F1 10 Tf 10 100 Td")]
+    [InlineData("(ab) Tj (secret) Tj q 50 50 Td Q (z) Tj")]
+    [InlineData("0 Tr /F1 0 Tf 0 Tc (ab) Tj /F1 10 Tf (secret) Tj (z) Tj")]
+    public void RedactText_KeepsTheTextOfTheSameLineInPlace(string content)
+    {
+        var document = CreateRedactionDocument("BT /F1 10 Tf 10 100 Td " + content + " 0 -20 Td (next) Tj ET");
+        var expected = FindGlyph(document.Pages[0], "z").Bounds.Left;
+
+        document.Pages[0].RedactText("secret");
+
+        var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.DoesNotContain("s", page.ExtractText(), StringComparison.Ordinal);
+        Assert.Equal(expected, FindGlyph(page, "z").Bounds.Left, tolerance: 0.01);
+        Assert.Equal(10, FindGlyph(page, "n").Bounds.Left, tolerance: 0.01);
+    }
+
+    [Theory]
+    [InlineData(14)]
+    [InlineData(10)]
+    [InlineData(8)]
+    public void RedactText_ErasesTheImageUnderTheWholeMatch(int leading)
+    {
+        // The text layer of a scanned page: the visible words are in the image
+        var document = CreateRedactionDocument(
+            $"q 200 0 0 200 0 0 cm /Im1 Do Q BT 3 Tr {leading} TL /F1 12 Tf 10 100 Td (above) Tj T* (a secret word) Tj T* (below) Tj ET",
+            "/XObject << /Im1 6 0 R >>",
+            "<< /Type /XObject /Subtype /Image /Width 200 /Height 200 /ColorSpace /DeviceGray /BitsPerComponent 1 /Length 5000 >>\nstream\n" + new string('\0', 5000) + "\nendstream");
+        var match = Assert.Single(document.Pages[0].FindText("secret"));
+        var box = match.Glyphs.Aggregate(match.Glyphs[0].Bounds, (union, glyph) => new PdfRectangle(Math.Min(union.Left, glyph.Bounds.Left), Math.Min(union.Bottom, glyph.Bounds.Bottom), Math.Max(union.Right, glyph.Bounds.Right), Math.Max(union.Top, glyph.Bounds.Top)));
+
+        var result = document.Pages[0].RedactText("secret", redactionOptions: new PdfRedactionOptions { FillColor = null });
+
+        Assert.Equal(6, result.RemovedGlyphCount);
+        var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.Contains("above", page.ExtractText(), StringComparison.Ordinal);
+        Assert.Contains("below", page.ExtractText(), StringComparison.Ordinal);
+        using var image = page.Render(new PdfRenderOptions { Dpi = 72, UseSystemFonts = false });
+        for (var y = (int)Math.Ceiling(box.Bottom); y < (int)box.Top; y++)
+        {
+            for (var x = (int)Math.Ceiling(box.Left); x < (int)box.Right; x++)
+            {
+                AssertColor(Pixel(image, x, y), 255, 255, 255);
+            }
+        }
+
+        AssertColor(Pixel(image, 150, 50), 0, 0, 0);
+    }
+
+    [Theory]
+    [InlineData("q BT 7 Tr /F1 24 Tf 20 100 Td (SECRET) Tj ET 1 0 0 rg 0 0 200 200 re f Q")]
+    [InlineData("q BT 7 Tr /F1 24 Tf 20 100 Td (SEC) Tj [(RE) 10 (T)] TJ ( ) Tj ET 1 0 0 rg 0 0 200 200 re f Q")]
+    [InlineData("q BT 4 Tr 1 1 1 rg /F1 24 Tf 20 100 Td (SECRET) Tj 3 Tr (kept) Tj ET 1 0 0 rg 0 0 200 200 re f Q")]
+    [InlineData("q BT 7 Tr /None 24 Tf 20 100 Td (SECRET) Tj ET 1 0 0 rg 0 0 200 200 re f Q")]
+    public void Redact_ATextThatClipsShowsNothingMore(string content)
+    {
+        var document = CreateRedactionDocument(content);
+
+        document.Pages[0].Redact([new PdfRectangle(10, 90, 130, 125)], new PdfRedactionOptions { FillColor = null });
+
+        Assert.Equal(0, CountRedPixels(PdfDocument.Open(document.ToByteArray()).Pages[0]));
+    }
+
+    [Theory]
+    [InlineData("q BT 7 Tr /F1 24 Tf 20 100 Td (SECRET) Tj 0 -60 Td (KEPT) Tj ET 1 0 0 rg 0 0 200 200 re f Q")]
+    [InlineData("q BT 0 Tr /F1 24 Tf 20 100 Td (SECRET) Tj ET 1 0 0 rg 0 0 200 80 re f Q")]
+    [InlineData("q BT 7 Tr /F1 24 Tf 20 100 Td (SECRET) Tj ET Q BT 7 Tr /F1 24 Tf 20 40 Td (KEPT) Tj ET 1 0 0 rg 0 0 200 200 re f")]
+    public void Redact_ATextThatClipsKeepsWhatItsOtherGlyphsShow(string content)
+    {
+        var document = CreateRedactionDocument(content);
+
+        document.Pages[0].Redact([new PdfRectangle(10, 90, 150, 125)], new PdfRedactionOptions { FillColor = null });
+
+        Assert.InRange(CountRedPixels(PdfDocument.Open(document.ToByteArray()).Pages[0]), 50, 16_000);
+    }
+
+    [Fact]
+    public void Redact_RemovesTheTextShownAfterAMatrixThatIsRestored()
+    {
+        // The text moves inside q and Q: the text after them is on the first line again, for the renderer as for the redaction
+        var document = CreateRedactionDocument("BT /F1 24 Tf 1 0 0 rg 20 100 Td q 0 -60 Td (kept) Tj Q (SECRET) Tj ET");
+        var before = CountRedPixels(document.Pages[0]);
+
+        var result = document.Pages[0].Redact([new PdfRectangle(0, 90, 200, 130)], new PdfRedactionOptions { FillColor = null });
+
+        Assert.Equal(6, result.RemovedGlyphCount);
+        var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.InRange(CountRedPixels(page), 1, before - 1);
+        using var image = page.Render(new PdfRenderOptions { Dpi = 72, UseSystemFonts = false });
+        Assert.All(Enumerable.Range(0, 200 * 40), i => AssertColor(Pixel(image, i % 200, 90 + (i / 200)), 255, 255, 255));
+    }
+
+    [Fact]
+    public void Redact_RemovesTheThumbnailAndThePrivateDataOfTheApplications()
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /PieceInfo << /App << /Private 9 0 R >> >> >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 4 0 R >> /XObject << /Fm1 6 0 R >> /Properties << /P1 << /MCAF [8 0 R] >> >> >> /Contents 5 0 R /Thumb 7 0 R /Metadata 8 0 R /PieceInfo << /App << /Private << /Text (LEAK1) >> >> >> >>")
+            .Add(4, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+            .Add(5, HandWrittenPdf.Stream("/Fm1 Do /Span /P1 BDC BT /F1 10 Tf 10 50 Td (SECRET) Tj ET EMC"))
+            .Add(6, HandWrittenPdf.Stream("BT /F1 10 Tf 10 100 Td (SECRET) Tj ET", " /Type /XObject /Subtype /Form /BBox [0 0 200 200] /PieceInfo << /App << /Private 8 0 R >> >> /Metadata 8 0 R /OPI << /2.0 << /F (LEAK2) >> >> /Ref << /F (LEAK3) /Page 0 >> /AF [8 0 R]"))
+            .Add(7, HandWrittenPdf.Stream("LEAK4", " /Width 5 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8"))
+            .Add(8, HandWrittenPdf.Stream("LEAK5"))
+            .Add(9, HandWrittenPdf.Stream("LEAK6"));
+        var document = PdfDocument.Open(file.ToArray());
+
+        var result = document.Pages[0].Redact([new PdfRectangle(0, 0, 200, 200)]);
+
+        Assert.Equal(12, result.RemovedGlyphCount);
+        var bytes = document.ToByteArray(new PdfSaveOptions { CompressStreams = false });
+        Assert.DoesNotContain("LEAK", Encoding.Latin1.GetString(bytes), StringComparison.Ordinal);
+        Assert.DoesNotContain("SECRET", Encoding.Latin1.GetString(bytes), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(2, 12)]
+    [InlineData(4, 8)]
+    public void Redact_CopiesAFormOnceForTheSameContent(int fanOut, int depth)
+    {
+        // Each form paints the next one several times at the same place
+        var paint = string.Concat(Enumerable.Repeat("/X Do ", fanOut));
+        var forms = Enumerable.Range(0, depth).Select(i => HandWrittenPdf.Stream(
+            i == depth - 1 ? "BT /F1 10 Tf 10 100 Td (S) Tj 0 -50 Td (K) Tj ET" : paint,
+            $" /Type /XObject /Subtype /Form /BBox [0 0 200 200] /Resources << /Font << /F1 4 0 R >> /XObject << /X {7 + i} 0 R >> >>")).ToArray();
+        forms[^1] = forms[^1].Replace($"/X {6 + depth} 0 R", "", StringComparison.Ordinal);
+        var document = CreateRedactionDocument(paint, "/XObject << /X 6 0 R >>", forms);
+        var length = document.ToByteArray().Length;
+
+        var result = document.Pages[0].Redact([new PdfRectangle(0, 90, 200, 120)], new PdfRedactionOptions { FillColor = null });
+
+        Assert.Equal((int)Math.Pow(fanOut, depth), result.RemovedGlyphCount);
+        var bytes = document.ToByteArray();
+        Assert.True(bytes.Length < 2 * length);
+        using var image = PdfDocument.Open(bytes).Pages[0].Render(new PdfRenderOptions { Dpi = 72, UseSystemFonts = false });
+        AssertColor(Pixel(image, 11, 53), 0, 0, 0, tolerance: 200);
+        Assert.Empty(result.FindRetainedResources());
+    }
+
+    [Fact]
+    public void Redact_StoresAnImagePaintedSeveralTimesOnce()
+    {
+        // 80 paintings at a place, 2 at another
+        var random = new Random(0);
+        var pixels = string.Create(100 * 100, random, static (span, random) =>
+        {
+            foreach (ref var c in span)
+            {
+                c = (char)random.Next(1, 256);
+            }
+        });
+        var paint = "q 100 0 0 100 0 0 cm " + string.Concat(Enumerable.Repeat("/Im1 Do ", 80)) + "Q q 100 0 0 100 50 0 cm /Im1 Do /Im1 Do Q";
+        var document = CreateRedactionDocument(paint, "/XObject << /Im1 6 0 R >>", HandWrittenPdf.Stream(pixels, " /Type /XObject /Subtype /Image /Width 100 /Height 100 /ColorSpace /DeviceGray /BitsPerComponent 8"));
+
+        var result = document.Pages[0].Redact([new PdfRectangle(60, 0, 80, 100)], new PdfRedactionOptions { FillColor = null });
+
+        Assert.Equal(82, result.RedactedImageCount);
+        var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.Equal(2, page.Resources!.Get<PdfDictionary>(PdfNames.XObject)!.Count);
+        Assert.Equal(82, page.GetImages().Count);
+    }
+
+    private static int CountRedPixels(PdfPage page)
+    {
+        using var image = page.Render(new PdfRenderOptions { Dpi = 72, UseSystemFonts = false });
+        var count = 0;
+        for (var y = 0; y < image.Height; y++)
+        {
+            for (var x = 0; x < image.Width; x++)
+            {
+                var pixel = image.Frames[0][x, y];
+                if (pixel.R > 200 && pixel.G < 128)
+                {
+                    count++;
+                }
+            }
+        }
+
+        return count;
+    }
+
     [Fact]
     public void Redact_KeepsTheOtherGlyphsInPlace()
     {
@@ -2030,13 +2240,55 @@ public sealed class PdfPageTests
         Assert.Equal(5, result.ClippedPathCount);
         var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
         var operators = Encoding.ASCII.GetString(page.GetContentData()).Split('\n');
-        Assert.Equal(["30 20 m", "30 20 m", "20 20 m", "30 20 m", "40 40 m"], operators.Where(line => line is "30 20 m" or "20 20 m" or "40 40 m"));
-        Assert.Equal(["50 40 l", "50 40 l", "30 30 l", "50 40 l", "60 60 l"], operators.Where(line => line is "50 40 l" or "30 30 l" or "60 60 l"));
+        Assert.Equal(["30 20 20 20 re", "30 20 20 20 re", "20 20 10 10 re", "30 20 20 20 re", "40 40 20 20 re"], operators.Where(line => line is "30 20 20 20 re" or "20 20 10 10 re" or "40 40 20 20 re"));
         using var image = page.Render(new PdfRenderOptions { Dpi = 72, UseSystemFonts = false });
         AssertColor(Pixel(image, 50, 50), 255, 255, 255);
         AssertColor(Pixel(image, 35, 50), 0, 0, 0);
         AssertColor(Pixel(image, 65, 50), 0, 0, 0);
         AssertColor(Pixel(image, 50, 65), 0, 0, 0);
+    }
+
+    [Fact]
+    public void Redact_ClipsAPathOnlyWithTheAreasItTouches()
+    {
+        // A rule across each area: a clip of all the areas for each rule would be 200 times longer
+        var content = string.Concat(Enumerable.Range(0, 200).Select(i => string.Create(CultureInfo.InvariantCulture, $"0 {i} 200 1 re f ")));
+        var document = CreateRedactionDocument(content);
+
+        var result = document.Pages[0].Redact(Enumerable.Range(0, 200).Select(i => new PdfRectangle(50, i, 60, i + 1)), new PdfRedactionOptions { FillColor = null });
+
+        Assert.Equal(200, result.ClippedPathCount);
+        var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.True(page.GetContentData().Length < 10 * content.Length);
+        using var image = page.Render(new PdfRenderOptions { Dpi = 72, UseSystemFonts = false });
+        Assert.All(Enumerable.Range(0, 200), y =>
+        {
+            AssertColor(Pixel(image, 55, y), 255, 255, 255);
+            Assert.True(Pixel(image, 45, y).R < 200);
+            Assert.True(Pixel(image, 65, y).R < 200);
+        });
+    }
+
+    [Theory]
+    [InlineData("0 0 m 200 200 l S")]
+    [InlineData("q 0.7 0.7 -0.7 0.7 0 0 cm 0 -100 300 200 re f Q")]
+    [InlineData("q 0 1 -1 0 200 0 cm 0 0 200 200 re f Q")]
+    [InlineData("q 0 0 180 200 re W n /Sh1 sh Q")]
+    [InlineData("/Sh1 sh")]
+    public void Redact_APathDoesNotPaintInAnyAreaItTouches(string content)
+    {
+        var document = CreateRedactionDocument(content, "/Shading << /Sh1 << /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 200 0] /Function << /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [0.5] /N 1 >> /Extend [true true] >> >>");
+        PdfRectangle[] areas = [new(10, 10, 30, 30), new(90, 90, 110, 110), new(170, 170, 195, 195), new(0, 150, 10, 160)];
+
+        document.Pages[0].Redact(areas, new PdfRedactionOptions { FillColor = null });
+
+        using var image = PdfDocument.Open(document.ToByteArray()).Pages[0].Render(new PdfRenderOptions { Dpi = 72, UseSystemFonts = false });
+        foreach (var area in areas)
+        {
+            AssertColor(Pixel(image, (int)area.Left + 5, (int)area.Bottom + 5), 255, 255, 255);
+        }
+
+        Assert.True(Pixel(image, 60, 60).R < 200);
     }
 
     [Theory]
@@ -2135,6 +2387,24 @@ public sealed class PdfPageTests
 
         Assert.Equal(1, result.RemovedPathCount);
         Assert.DoesNotContain("20 20 20 20 re", Encoding.Latin1.GetString(PdfDocument.Open(document.ToByteArray()).Pages[0].GetContentData()));
+    }
+
+    [Theory]
+    [InlineData("20 20 20 20 re /Sh1 sh 150 150 20 20 re f")]
+    [InlineData("20 20 20 20 re BT ET f")]
+    [InlineData("q 20 20 20 20 re /Sh1 sh Q q 150 150 20 20 re W n /Sh1 sh Q")]
+    [InlineData("20 20 20 20 re W BT ET n 0 0 200 200 re f")]
+    public void Redact_RemovesThePathsThatAnotherOperatorEnds(string content)
+    {
+        // The path is not painted by the operator that should: a reader can keep it for the next one
+        var document = CreateRedactionDocument(content, "/Shading << /Sh1 << /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 200 0] /Function << /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [0] /N 1 >> >> >>");
+
+        document.Pages[0].Redact([new PdfRectangle(10, 10, 50, 50)], new PdfRedactionOptions { FillColor = null });
+
+        var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.DoesNotContain("20 20 20 20 re", Encoding.Latin1.GetString(page.GetContentData()));
+        using var image = page.Render(new PdfRenderOptions { Dpi = 72, UseSystemFonts = false });
+        AssertColor(Pixel(image, 30, 30), 255, 255, 255);
     }
 
     [Fact]

@@ -26,8 +26,25 @@ internal sealed class ContentRedactor : IDisposable
     // The work of a page, as for the text extraction: four bytes of content, an operator or a glyph
     private const long MaxOperations = 200_000_000;
 
+    // The operators a form costs besides its content: a form of a few bytes can paint many others
+    internal const int FormCost = 400;
+
+    // The operators a copy of a form costs, besides its content and its XObjects: a new object, its dictionaries and its data
+    internal const int FormCopyCost = 2_000;
+
+    private static readonly PdfName AssociatedFiles = PdfName.Create("AF");
+    private static readonly PdfName MarkedContentAssociatedFiles = PdfName.Create("MCAF");
+
+    // What the dictionary of a form says of its content for the applications: the private data of the producer, the metadata,
+    // the files it was made from, and the page of another file or the OPI image it stands for
+    private static readonly PdfName[] FormDescriptionKeys = [PdfName.Create("PieceInfo"), PdfNames.Metadata, PdfName.Create("OPI"), PdfName.Create("Ref"), AssociatedFiles];
+
     private readonly PdfDocument _document;
-    private readonly PdfRectangle[] _areas;
+
+    // The areas the glyphs are chosen with, and those the paths, the shadings and the images lose: the same, except for the
+    // redaction of a text, whose areas are made smaller to keep the glyphs around it
+    private readonly PdfRectangle[] _textAreas;
+    private readonly PdfRectangle[] _graphicsAreas;
     private readonly PdfRectangle _world;
     private readonly PdfRedactionResult _result;
     private readonly HashSet<PdfStream> _activeForms = new(ReferenceEqualityComparer.Instance);
@@ -37,23 +54,38 @@ internal sealed class ContentRedactor : IDisposable
     private readonly Dictionary<PdfStream, byte[]?> _formData = new(ReferenceEqualityComparer.Instance);
     // The contents of the copies of the forms, and their resources: the copies are completed once all that is removed is known
     private readonly List<(RedactedContent Content, PdfDictionary Resources)> _copies = [];
-    // The operators of the last exclusion clip, and the matrix they were written for: the paths of a content often have the same
-    private ContentOp[]? _exclusionClip;
+    private readonly FormCopyCache _formCopies = new();
+
+    // The property lists of the sequences that lost content, and their copies without what tells the content
+    private readonly Dictionary<PdfDictionary, PdfDictionary> _properties = new(ReferenceEqualityComparer.Instance);
+
+    // The redacted images: an image painted again with the same matrix loses the same pixels. The color spaces an image names
+    // are those of the resources
+    private readonly Dictionary<(PdfStream Image, PdfMatrix Matrix, PdfDictionary? Resources), (ImageRedactionKind Kind, PdfReference? Image)> _images = [];
+    private readonly HashSet<PdfStream> _decodedImages = new(ReferenceEqualityComparer.Instance);
+    // The operators that clip out each area, and the matrix they were written for: the paths of a content often have the same
+    private readonly ContentOp[]?[] _exclusionClips;
     private PdfMatrix _exclusionClipMatrix;
+    // The areas the path being painted touches
+    private readonly bool[] _touchedAreas;
     private long _operations;
 
     /// <param name="document">The document of the page.</param>
-    /// <param name="areas">The areas.</param>
+    /// <param name="textAreas">The areas whose glyphs are removed.</param>
+    /// <param name="graphicsAreas">The areas whose paths, shadings and pixels are removed.</param>
     /// <param name="world">A rectangle that contains everything the page can show.</param>
     /// <param name="result">What is removed, updated.</param>
     /// <param name="renderCache">The fonts and the images the redaction reads, kept for the other pages of a batch.</param>
-    public ContentRedactor(PdfDocument document, PdfRectangle[] areas, PdfRectangle world, PdfRedactionResult result, RenderCache renderCache)
+    public ContentRedactor(PdfDocument document, PdfRectangle[] textAreas, PdfRectangle[] graphicsAreas, PdfRectangle world, PdfRedactionResult result, RenderCache renderCache)
     {
         _renderCache = renderCache;
         _glyphBounds = new PaintedGlyphBounds(renderCache, Charge);
         renderCache.BeginPage();
         _document = document;
-        _areas = areas;
+        _textAreas = textAreas;
+        _graphicsAreas = graphicsAreas;
+        _exclusionClips = new ContentOp[]?[graphicsAreas.Length];
+        _touchedAreas = new bool[graphicsAreas.Length];
         _world = world;
         _result = result;
     }
@@ -78,11 +110,11 @@ internal sealed class ContentRedactor : IDisposable
 
         foreach (var (copyContent, copyResources) in _copies)
         {
-            copyContent.ReplaceSources(copyResources, _result);
+            copyContent.ReplaceSources(copyResources, _result, _properties);
             copyContent.ApplyTo(copyResources);
         }
 
-        result!.ReplaceSources(resources, _result);
+        result!.ReplaceSources(resources, _result, _properties);
         return result;
     }
 
@@ -114,9 +146,9 @@ internal sealed class ContentRedactor : IDisposable
 
     internal static bool Intersects(PdfRectangle box, PdfRectangle area) => box.Left < area.Right && box.Right > area.Left && box.Bottom < area.Top && box.Top > area.Bottom;
 
-    private bool IntersectsAny(PdfRectangle box)
+    private static bool IntersectsAny(PdfRectangle box, PdfRectangle[] areas)
     {
-        foreach (var area in _areas)
+        foreach (var area in areas)
         {
             if (Intersects(box, area))
                 return true;
@@ -125,9 +157,13 @@ internal sealed class ContentRedactor : IDisposable
         return false;
     }
 
+    private bool IntersectsText(PdfRectangle box) => IntersectsAny(box, _textAreas);
+
+    private bool IntersectsGraphics(PdfRectangle box) => IntersectsAny(box, _graphicsAreas);
+
     private bool IsInsideOneArea(PdfRectangle box)
     {
-        foreach (var area in _areas)
+        foreach (var area in _graphicsAreas)
         {
             if (box.Left >= area.Left && box.Right <= area.Right && box.Bottom >= area.Bottom && box.Top <= area.Top)
                 return true;
@@ -141,6 +177,35 @@ internal sealed class ContentRedactor : IDisposable
         _operations += count;
         if (_operations > MaxOperations)
             throw new PdfResourceLimitException($"The redaction of the page runs more than {MaxOperations} operators and glyphs");
+    }
+
+    /// <summary>Selects the areas a path can paint in: those its subpaths touch, or all of them when the points of one are not all known.</summary>
+    private void SelectTouchedAreas(List<Subpath> subpaths, double expansion)
+    {
+        if (subpaths.Exists(subpath => subpath.HasUnknownPoints || !subpath.HasPoints))
+        {
+            _touchedAreas.AsSpan().Fill(true);
+            return;
+        }
+
+        _touchedAreas.AsSpan().Clear();
+        foreach (var subpath in subpaths)
+        {
+            var bounds = subpath.GetBounds(expansion);
+            for (var i = 0; i < _graphicsAreas.Length; i++)
+            {
+                _touchedAreas[i] |= Intersects(bounds, _graphicsAreas[i]);
+            }
+        }
+    }
+
+    /// <summary>Selects the areas a region touches, or all of them when the region is not known.</summary>
+    private void SelectTouchedAreas(PdfRectangle? region)
+    {
+        for (var i = 0; i < _graphicsAreas.Length; i++)
+        {
+            _touchedAreas[i] = region is not { } bounds || Intersects(bounds, _graphicsAreas[i]);
+        }
     }
 
     /// <summary>Indicates whether matrices have the same bits: 0 and -0 are not written the same.</summary>
@@ -211,6 +276,9 @@ internal sealed class ContentRedactor : IDisposable
 
         public double StartY { get; init; }
 
+        /// <summary>Gets a value indicating whether the subpath starts with a segment without a current point, or with a point that cannot be read.</summary>
+        public bool HasNoStart { get; init; }
+
         public double Left { get; private set; } = double.PositiveInfinity;
 
         public double Bottom { get; private set; } = double.PositiveInfinity;
@@ -260,11 +328,30 @@ internal sealed class ContentRedactor : IDisposable
         private Subpath? _current;
         private double _currentX;
         private double _currentY;
+        private bool _hasCurrentPoint;
+
+        // A path that no operator painted was removed: the next one is, and the clipping path of one of them becomes empty
+        private bool _lostPath;
+        private bool _lostPathClips;
         private string? _pendingClip;
         private int _nextName = 1;
 
         // The parts of the text being shown, kept for the next text
         private readonly List<TextPiece> _pieces = [];
+
+        // The displacements written after the last glyph kept: the last number of a TJ operator (no operator to remove), or the
+        // operators that only move the text. They tell the width of the glyphs removed, and are needed only by a glyph
+        // shown before the next operator that sets the position of the
+        // text. Each has the number of states saved when it was written: a Q restores the text matrix.
+        private readonly List<(int Index, int Count, int Depth)> _trailingDisplacements = [];
+
+        // The text object lost glyphs shown in a clipping mode, and it keeps one that paints: the glyphs are the clipping path
+        // of what follows the text object (9.3.6)
+        private bool _lostClippingGlyphs;
+        private bool _hasClippingGlyph;
+
+        // The names given to the copies: a copy painted several times has one
+        private readonly Dictionary<PdfReference, PdfName> _copyNames = [];
 
         // A form kept as it is that has no resources uses those of the content
         private readonly HashSet<(PdfName Category, PdfName Name)> _usedByForms = [];
@@ -309,6 +396,7 @@ internal sealed class ContentRedactor : IDisposable
 
             // A path the content does not paint is kept as it is
             FlushUnpaintedPath();
+            DropTrailingDisplacements(depth: 0);
         }
 
         private void Process(string name, List<PdfObject> operands)
@@ -331,6 +419,7 @@ internal sealed class ContentRedactor : IDisposable
             // points of the path, so they are written before it. The other operators end a path that is not painted.
             if (!IsStateOperator(name))
             {
+                RemoveUnpaintedPath();
                 FlushUnpaintedPath();
             }
 
@@ -347,6 +436,8 @@ internal sealed class ContentRedactor : IDisposable
                         return;
                     }
 
+                    // The text matrix is restored too
+                    DropTrailingDisplacements();
                     _state = _states.Pop();
                     break;
                 case "cm" when operands.Count >= 6:
@@ -362,9 +453,15 @@ internal sealed class ContentRedactor : IDisposable
                     ApplyExtGState(stateName);
                     break;
                 case "BT":
+                    DropTrailingDisplacements();
                     _state.TextMatrix = PdfMatrix.Identity;
                     _state.LineMatrix = PdfMatrix.Identity;
                     break;
+                case "ET":
+                    // The text matrix stays until the next BT: readers show a text outside a text object with it
+                    Emit(name, operands);
+                    EndTextClip();
+                    return;
                 case "Tc" when operands.Count >= 1:
                     _state.CharacterSpacing = Number(operands, 0);
                     break;
@@ -397,6 +494,7 @@ internal sealed class ContentRedactor : IDisposable
                     MoveText(Number(operands, 0), Number(operands, 1));
                     break;
                 case "Tm" when operands.Count >= 6:
+                    DropTrailingDisplacements();
                     _state.TextMatrix = ReadOperandMatrix(operands);
                     _state.LineMatrix = _state.TextMatrix;
                     break;
@@ -480,6 +578,7 @@ internal sealed class ContentRedactor : IDisposable
 
         private void MoveText(double x, double y)
         {
+            DropTrailingDisplacements();
             _state.LineMatrix = PdfMatrix.CreateTranslation(x, y) * _state.LineMatrix;
             _state.TextMatrix = _state.LineMatrix;
         }
@@ -494,7 +593,7 @@ internal sealed class ContentRedactor : IDisposable
             switch (name)
             {
                 case "m":
-                    _current = new Subpath { StartX = Number(operands, 0), StartY = Number(operands, 1) };
+                    _current = new Subpath { StartX = Number(operands, 0), StartY = Number(operands, 1), HasNoStart = !valid || operands.Count < 2 };
                     _subpaths.Add(_current);
                     _current.Ops.Add(op);
                     _current.HasUnknownPoints = !valid || operands.Count != 2;
@@ -502,6 +601,7 @@ internal sealed class ContentRedactor : IDisposable
                     {
                         _currentX = Number(operands, 0);
                         _currentY = Number(operands, 1);
+                        _hasCurrentPoint = true;
                         _current.AddPoint(ctm.Transform(_currentX, _currentY));
                     }
 
@@ -520,6 +620,7 @@ internal sealed class ContentRedactor : IDisposable
                         rectangle.AddPoint(ctm.Transform(x + width, y + height));
                         _currentX = x;
                         _currentY = y;
+                        _hasCurrentPoint = true;
                     }
 
                     // The rectangle is a closed subpath: a segment after it starts a new one at its first corner
@@ -529,7 +630,7 @@ internal sealed class ContentRedactor : IDisposable
 
             if (_current is null)
             {
-                _current = new Subpath { StartX = _currentX, StartY = _currentY };
+                _current = new Subpath { StartX = _currentX, StartY = _currentY, HasNoStart = !_hasCurrentPoint };
                 _current.AddPoint(ctm.Transform(_currentX, _currentY));
                 _subpaths.Add(_current);
             }
@@ -560,6 +661,27 @@ internal sealed class ContentRedactor : IDisposable
             }
         }
 
+        /// <summary>
+        /// Removes a path that touches the areas when an operator ends it before it is painted: some readers keep it, and add
+        /// it to the next one. That one is removed too: without the first, it would not paint, nor clip to, the same shape.
+        /// </summary>
+        private void RemoveUnpaintedPath()
+        {
+            if (_isClippedOut || (_subpaths.Count == 0 && _pendingClip is null))
+                return;
+
+            var expansion = GetStrokeExpansion();
+            if (!_lostPath && !_subpaths.Exists(subpath => subpath.HasUnknownPoints || (subpath.HasPoints && _owner.IntersectsGraphics(subpath.GetBounds(expansion)))))
+                return;
+
+            _owner._result.RemovedPathCount += _subpaths.Count;
+            MarkRemoval();
+            Changed = true;
+            _lostPath = true;
+            _lostPathClips |= _pendingClip is not null;
+            ClearPath();
+        }
+
         private void FlushUnpaintedPath()
         {
             if (_subpaths.Count == 0 && _pendingClip is null)
@@ -582,11 +704,26 @@ internal sealed class ContentRedactor : IDisposable
         {
             _subpaths.Clear();
             _current = null;
+            _hasCurrentPoint = false;
             _pendingClip = null;
         }
 
         private void PaintPath(string paint)
         {
+            if (_lostPath)
+            {
+                _owner._result.RemovedPathCount += _subpaths.Count;
+                if (_lostPathClips || _pendingClip is not null)
+                {
+                    EmitClip([], "W");
+                }
+
+                _lostPath = false;
+                _lostPathClips = false;
+                ClearPath();
+                return;
+            }
+
             if (_pendingClip is not null)
             {
                 IntersectClip();
@@ -618,7 +755,7 @@ internal sealed class ContentRedactor : IDisposable
                     removed[i] = true;
                     removedCount++;
                 }
-                else if (_owner.IntersectsAny(bounds))
+                else if (_owner.IntersectsGraphics(bounds))
                 {
                     crosses = true;
                 }
@@ -663,6 +800,7 @@ internal sealed class ContentRedactor : IDisposable
             {
                 _owner._result.ClippedPathCount++;
                 Emit("q");
+                _owner.SelectTouchedAreas(kept, expansion);
                 EmitExclusionClip();
                 EmitSubpaths(kept);
                 Emit(paint);
@@ -718,7 +856,7 @@ internal sealed class ContentRedactor : IDisposable
         /// </summary>
         private void PaintShading(List<PdfObject> operands)
         {
-            if (_state.Clip is { } clip && !_owner.IntersectsAny(clip))
+            if (_state.Clip is { } clip && !_owner.IntersectsGraphics(clip))
             {
                 Emit("sh", operands);
                 return;
@@ -732,6 +870,7 @@ internal sealed class ContentRedactor : IDisposable
                 return;
 
             Emit("q");
+            _owner.SelectTouchedAreas(_state.Clip);
             EmitExclusionClip();
             Emit("sh", operands);
             Emit("Q");
@@ -739,19 +878,17 @@ internal sealed class ContentRedactor : IDisposable
 
         /// <summary>
         /// Writes a clipping path. Without subpaths, the clip is empty: the subpaths removed were inside the areas, so the
-        /// clipping path only let content inside the areas through, which the redaction removes.
+        /// clipping path only let content inside the areas through, which the redaction removes. The subpaths without a point,
+        /// which readers ignore, are not enough to clip.
         /// </summary>
         private void EmitClip(List<Subpath> kept, string clip)
         {
-            if (kept.Count == 0)
+            if (!kept.Exists(subpath => subpath.HasPoints && !subpath.HasNoStart))
             {
                 Emit("re", PdfInteger.Get(0), PdfInteger.Get(0), PdfInteger.Get(0), PdfInteger.Get(0));
             }
-            else
-            {
-                EmitSubpaths(kept);
-            }
 
+            EmitSubpaths(kept);
             Emit(clip);
             Emit("n");
         }
@@ -760,6 +897,10 @@ internal sealed class ContentRedactor : IDisposable
         {
             foreach (var subpath in subpaths)
             {
+                // Without a current point, readers ignore the segments: they would start from the clipping path written before
+                if (subpath.HasNoStart)
+                    continue;
+
                 // A subpath that started from the current point after a closed subpath starts with its point
                 if (subpath.Ops.Count == 0 || subpath.Ops[0].Name is not ("m" or "re"))
                 {
@@ -771,7 +912,7 @@ internal sealed class ContentRedactor : IDisposable
         }
 
         /// <summary>
-        /// Clips out the areas: one clipping path per area, the rectangle of the page with the area as a hole (even-odd
+        /// Clips out the areas selected: one clipping path per area, the rectangle of the page with the area as a hole (even-odd
         /// rule), in the current user space.
         /// </summary>
         private void EmitExclusionClip()
@@ -779,31 +920,44 @@ internal sealed class ContentRedactor : IDisposable
             if (!_state.Ctm.TryInvert(out var inverse))
                 return;
 
-            // The operands are never changed, so the operators can be in the content several times
-            if (_owner._exclusionClip is { } clip && HasSameBits(_owner._exclusionClipMatrix, inverse))
+            if (!HasSameBits(_owner._exclusionClipMatrix, inverse))
             {
-                _ops.AddRange(clip);
+                _owner._exclusionClips.AsSpan().Clear();
+                _owner._exclusionClipMatrix = inverse;
+            }
+
+            for (var i = 0; i < _owner._touchedAreas.Length; i++)
+            {
+                if (!_owner._touchedAreas[i])
+                    continue;
+
+                // The operands are never changed, so the operators can be in the content several times
+                if (_owner._exclusionClips[i] is { } clip)
+                {
+                    _ops.AddRange(clip);
+                    continue;
+                }
+
+                var start = _ops.Count;
+                EmitRectangle(inverse, _owner._world);
+                EmitRectangle(inverse, _owner._graphicsAreas[i]);
+                Emit("W*");
+                Emit("n");
+                _owner._exclusionClips[i] = [.. CollectionsMarshal.AsSpan(_ops)[start..]];
+            }
+        }
+
+        private void EmitRectangle(PdfMatrix inverse, PdfRectangle rectangle)
+        {
+            var (x1, y1) = inverse.Transform(rectangle.Left, rectangle.Bottom);
+            var (x3, y3) = inverse.Transform(rectangle.Right, rectangle.Top);
+            if ((inverse.B == 0 && inverse.C == 0) || (inverse.A == 0 && inverse.D == 0))
+            {
+                Emit("re", PdfReal.Get(x1), PdfReal.Get(y1), PdfReal.Get(x3 - x1), PdfReal.Get(y3 - y1));
                 return;
             }
 
-            var start = _ops.Count;
-            foreach (var area in _owner._areas)
-            {
-                EmitPolygon(inverse, _owner._world);
-                EmitPolygon(inverse, area);
-                Emit("W*");
-                Emit("n");
-            }
-
-            _owner._exclusionClip = [.. CollectionsMarshal.AsSpan(_ops)[start..]];
-            _owner._exclusionClipMatrix = inverse;
-        }
-
-        private void EmitPolygon(PdfMatrix inverse, PdfRectangle rectangle)
-        {
-            var (x1, y1) = inverse.Transform(rectangle.Left, rectangle.Bottom);
             var (x2, y2) = inverse.Transform(rectangle.Right, rectangle.Bottom);
-            var (x3, y3) = inverse.Transform(rectangle.Right, rectangle.Top);
             var (x4, y4) = inverse.Transform(rectangle.Left, rectangle.Top);
             Emit("m", PdfReal.Get(x1), PdfReal.Get(y1));
             Emit("l", PdfReal.Get(x2), PdfReal.Get(y2));
@@ -853,6 +1007,7 @@ internal sealed class ContentRedactor : IDisposable
             if (font is null && _isClippedOut)
             {
                 // Nothing is painted in the areas, and the text extraction ignores a text without a font
+                _trailingDisplacements.Clear();
                 _ops.Add(original);
                 return;
             }
@@ -862,6 +1017,7 @@ internal sealed class ContentRedactor : IDisposable
                 // Without a font, the position of the glyphs is unknown: the text is removed, and the operator still
                 // moves to the next line
                 MarkRemoval();
+                _lostClippingGlyphs |= _state.TextRenderingMode >= 4;
                 EmitLineMove(name, operands);
                 return;
             }
@@ -894,6 +1050,11 @@ internal sealed class ContentRedactor : IDisposable
 
             if (!removedAny)
             {
+                if (pieces.Exists(piece => piece.Text is { Bytes.Length: > 0 }))
+                {
+                    _trailingDisplacements.Clear();
+                }
+
                 _ops.Add(original);
                 return;
             }
@@ -924,6 +1085,12 @@ internal sealed class ContentRedactor : IDisposable
         /// </summary>
         private void EmitPieces(List<TextPiece> pieces, GraphicsState before)
         {
+            var lastText = pieces.FindLastIndex(piece => piece.Text is not null);
+            if (lastText >= 0)
+            {
+                _trailingDisplacements.Clear();
+            }
+
             if (before.FontSize != 0)
             {
                 var items = new List<PdfObject>();
@@ -949,26 +1116,87 @@ internal sealed class ContentRedactor : IDisposable
                 if (adjustment != 0)
                 {
                     items.Add(PdfReal.Get(adjustment));
+                    _trailingDisplacements.Add((_ops.Count, 0, _states.Count));
                 }
 
-                Emit("TJ", new PdfArray(items));
+                if (items.Count > 0)
+                {
+                    Emit("TJ", new PdfArray(items));
+                }
+
                 return;
             }
 
             // A font size of 0: the numbers of a TJ array move nothing, so the displacements are written with a font size of 1
-            foreach (var piece in pieces)
+            for (var i = 0; i < pieces.Count; i++)
             {
+                var piece = pieces[i];
                 if (piece.Text is { } text)
                 {
                     Emit("Tj", text);
                 }
                 else if (before.FontName is { } fontName && piece.Value != 0)
                 {
+                    if (i > lastText)
+                    {
+                        _trailingDisplacements.Add((_ops.Count, 3, _states.Count));
+                    }
+
                     Emit("Tf", fontName, PdfInteger.Get(1));
                     Emit("TJ", new PdfArray(PdfReal.Get(piece.Value)));
                     Emit("Tf", fontName, PdfInteger.Get(0));
                 }
             }
+        }
+
+        /// <summary>
+        /// Removes the displacements written after the last glyph kept: what follows does not depend on them, and they would
+        /// tell the width of the glyphs removed.
+        /// </summary>
+        private void DropTrailingDisplacements() => DropTrailingDisplacements(_states.Count);
+
+        private void DropTrailingDisplacements(int depth)
+        {
+            for (var i = _trailingDisplacements.Count - 1; i >= 0; i--)
+            {
+                var (index, count, writtenDepth) = _trailingDisplacements[i];
+                if (writtenDepth < depth)
+                    break;
+
+                _trailingDisplacements.RemoveAt(i);
+                if (count > 0)
+                {
+                    // The operators keep their indexes: those without a name are not written
+                    CollectionsMarshal.AsSpan(_ops).Slice(index, count).Clear();
+                }
+                else
+                {
+                    var array = (PdfArray)_ops[index].Operands[0];
+                    _ops[index] = array.Count > 1 ? new ContentOp("TJ", [new PdfArray(array.SkipLast(1))]) : default;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Ends the clipping path of a text object. Readers do not clip to a text object without a glyph that has an outline
+        /// (9.3.6): the one that loses all of them would show what was hidden around them, so the clipping path becomes empty.
+        /// </summary>
+        private void EndTextClip()
+        {
+            if (_lostClippingGlyphs && !_hasClippingGlyph)
+            {
+                EmitClip([], "W");
+            }
+
+            _lostClippingGlyphs = false;
+            _hasClippingGlyph = false;
+        }
+
+        /// <summary>Indicates whether a glyph shown is a part of the clipping path of its text object: a blank glyph is not. A glyph whose outline is not known is one.</summary>
+        private bool IsClippingGlyph(uint code)
+        {
+            return _state.TextRenderingMode >= 4
+                && (_state.FontDictionary is not { } dictionary || !_owner._glyphBounds.TryGet(dictionary, code, _state.LineWidth, _state.MiterLimit, out var bounds) || bounds is not null);
         }
 
         /// <summary>
@@ -1018,7 +1246,7 @@ internal sealed class ContentRedactor : IDisposable
                 var (startX, startY) = matrix.Transform(x, y + _state.Rise);
                 var (advanceVectorX, advanceVectorY) = matrix.TransformVector(advanceX, advanceY);
                 var bounds = TextExtractor.GetBounds(startX, startY, advanceVectorX, advanceVectorY, acrossX, acrossY, low, high);
-                if (_owner.IntersectsAny(bounds) || (!_isClippedOut && IsPaintedInAreas(font, code, x, y)))
+                if (_owner.IntersectsText(bounds) || (!_isClippedOut && IsPaintedInAreas(font, code, x, y)))
                 {
                     if (position > keptStart)
                     {
@@ -1032,6 +1260,11 @@ internal sealed class ContentRedactor : IDisposable
                     keptStart = position + length;
                     removedAny = true;
                     _owner._result.RemovedGlyphCount++;
+                    _lostClippingGlyphs = _lostClippingGlyphs || IsClippingGlyph(code);
+                }
+                else
+                {
+                    _hasClippingGlyph = _hasClippingGlyph || IsClippingGlyph(code);
                 }
 
                 x += advanceX;
@@ -1089,12 +1322,12 @@ internal sealed class ContentRedactor : IDisposable
 
             // The miters reach that far only at the sharp corners: the stroke itself tells
             return _owner._glyphBounds.GetStrokeBounds(dictionary, code, rendering, Math.Max(lineWidth, GetHairlineWidth()), _state.MiterLimit) is not { } strokeBounds
-                || _owner.IntersectsAny(Transform(_state.Ctm, strokeBounds));
+                || _owner.IntersectsText(Transform(_state.Ctm, strokeBounds));
 
             bool Touches(PdfRectangle rectangle, double expansion)
             {
                 var user = Transform(rendering, rectangle);
-                return _owner.IntersectsAny(Transform(_state.Ctm, new PdfRectangle(user.Left - expansion, user.Bottom - expansion, user.Right + expansion, user.Top + expansion)));
+                return _owner.IntersectsText(Transform(_state.Ctm, new PdfRectangle(user.Left - expansion, user.Bottom - expansion, user.Right + expansion, user.Top + expansion)));
             }
         }
 
@@ -1119,26 +1352,40 @@ internal sealed class ContentRedactor : IDisposable
             if (subtype == PdfNames.Image)
             {
                 var bounds = Transform(_state.Ctm, new PdfRectangle(0, 0, 1, 1));
-                if (!_owner.IntersectsAny(bounds))
+                if (!_owner.IntersectsGraphics(bounds))
                 {
                     Emit("Do", operands);
                     return;
                 }
 
-                DecodedImage? decoded;
-                bool lacksData;
-                try
+                var key = (stream, _state.Ctm, _resources);
+                if (!_owner._images.TryGetValue(key, out var image))
                 {
-                    decoded = PdfImageDecoder.Decode(stream, _resources, _owner._renderCache, checkData: true, out lacksData);
-                }
-                catch (PdfException) when (_isClippedOut)
-                {
-                    Emit("Do", operands);
-                    return;
+                    DecodedImage? decoded;
+                    bool lacksData;
+                    try
+                    {
+                        decoded = PdfImageDecoder.Decode(stream, _resources, _owner._renderCache, checkData: true, out lacksData);
+                    }
+                    catch (PdfException) when (_isClippedOut)
+                    {
+                        Emit("Do", operands);
+                        return;
+                    }
+
+                    ThrowIfDataIsMissing(lacksData);
+
+                    // The first copy is in proportion to the image: the ones for other matrices cost a few bytes of content
+                    if (!_owner._decodedImages.Add(stream))
+                    {
+                        ChargePixels(decoded);
+                    }
+
+                    image = ImageRedactor.Redact(_owner._document, decoded, stream.Dictionary, _state.Ctm, _owner._graphicsAreas);
+                    _owner._images.Add(key, image);
                 }
 
-                ThrowIfDataIsMissing(lacksData);
-                if (ReplaceImage(name, decoded, stream.Dictionary, new ContentOp("Do", [.. operands])))
+                if (ReplaceImage(name, image, new ContentOp("Do", [.. operands])))
                 {
                     _owner._result.AddSource(stream);
                     _owner._result.AddSource(stream.Dictionary.GetResolved(PdfNames.SMask) as PdfStream);
@@ -1158,7 +1405,7 @@ internal sealed class ContentRedactor : IDisposable
         {
             var matrix = ReadMatrix(form.Dictionary.Get<PdfArray>(PdfNames.Matrix)) * _state.Ctm;
             var ownResources = form.Dictionary.Get<PdfDictionary>(PdfNames.Resources);
-            var isClippedOut = _isClippedOut || (PdfRectangle.TryRead(form.Dictionary.Get<PdfArray>(PdfNames.BBox), out var bbox) && !_owner.IntersectsAny(Transform(matrix, bbox)));
+            var isClippedOut = _isClippedOut || (PdfRectangle.TryRead(form.Dictionary.Get<PdfArray>(PdfNames.BBox), out var bbox) && !_owner.IntersectsText(Transform(matrix, bbox)) && !_owner.IntersectsGraphics(Transform(matrix, bbox)));
             if (_owner._activeForms.Contains(form))
             {
                 // A form that paints itself: the readers stop the recursion, the redaction removes it, with the resource
@@ -1187,6 +1434,7 @@ internal sealed class ContentRedactor : IDisposable
             var isRemoval = false;
             if (data is not null)
             {
+                _owner.Charge(FormCost);
                 _owner._activeForms.Add(form);
                 try
                 {
@@ -1216,13 +1464,24 @@ internal sealed class ContentRedactor : IDisposable
             }
 
             // A copy of the form: the form can be painted elsewhere, outside the areas
-            var dictionary = form.Dictionary.CloneShallow();
-            var resources = CloneResources(formResources);
-            _owner._copies.Add((content, resources));
-            dictionary[PdfNames.Resources] = resources;
-            var copy = new PdfStream(dictionary);
-            copy.SetData(content.Data);
-            var reference = _owner._document.Objects.Add(copy);
+            if (!_owner._formCopies.TryGet(form, formResources, content, out var reference))
+            {
+                _owner.Charge(FormCopyCost + (content.Data.Length / 4) + (formResources?.Get<PdfDictionary>(PdfNames.XObject)?.Count ?? 0));
+                var dictionary = form.Dictionary.CloneShallow();
+                foreach (var key in FormDescriptionKeys)
+                {
+                    dictionary.Remove(key);
+                }
+
+                var resources = CloneResources(formResources);
+                _owner._copies.Add((content, resources));
+                dictionary[PdfNames.Resources] = resources;
+                var copy = new PdfStream(dictionary);
+                copy.SetData(content.Data);
+                reference = _owner._document.Objects.Add(copy);
+                _owner._formCopies.Add(form, formResources, content, reference);
+            }
+
             ReplaceXObject(name, reference, operands);
             if (isRemoval)
             {
@@ -1270,7 +1529,7 @@ internal sealed class ContentRedactor : IDisposable
         {
             var bounds = Transform(_state.Ctm, new PdfRectangle(0, 0, 1, 1));
             var original = new ContentOp("BI", [inline], data.Bytes);
-            if (!_owner.IntersectsAny(bounds))
+            if (!_owner.IntersectsGraphics(bounds))
             {
                 _ops.Add(original);
                 return;
@@ -1290,7 +1549,20 @@ internal sealed class ContentRedactor : IDisposable
             }
 
             ThrowIfDataIsMissing(lacksData);
-            ReplaceImage(name: null, decoded, PdfImageOccurrence.ExpandInlineDictionary(inline), original);
+            if (_depth > 0)
+            {
+                ChargePixels(decoded);
+            }
+
+            ReplaceImage(name: null, ImageRedactor.Redact(_owner._document, decoded, PdfImageOccurrence.ExpandInlineDictionary(inline), _state.Ctm, _owner._graphicsAreas), original);
+        }
+
+        private void ChargePixels(DecodedImage? image)
+        {
+            if (image is not null)
+            {
+                _owner.Charge((long)image.Width * image.Height);
+            }
         }
 
         /// <summary>
@@ -1305,9 +1577,9 @@ internal sealed class ContentRedactor : IDisposable
 
         /// <summary>Replaces an image by a copy without its pixels in the areas, painted as an image XObject.</summary>
         /// <returns>Whether the image lost pixels.</returns>
-        private bool ReplaceImage(PdfName? name, DecodedImage? decoded, PdfDictionary dictionary, ContentOp original)
+        private bool ReplaceImage(PdfName? name, (ImageRedactionKind Kind, PdfReference? Image) redacted, ContentOp original)
         {
-            var (kind, reference) = ImageRedactor.Redact(_owner._document, decoded, dictionary, _state.Ctm, _owner._areas);
+            var (kind, reference) = redacted;
             switch (kind)
             {
                 case ImageRedactionKind.Unchanged:
@@ -1332,7 +1604,12 @@ internal sealed class ContentRedactor : IDisposable
 
         private void ReplaceXObject(PdfName? name, PdfReference reference, IEnumerable<PdfObject> operands)
         {
-            var newName = AddResource(PdfNames.XObject, reference);
+            if (!_copyNames.TryGetValue(reference, out var newName))
+            {
+                newName = AddResource(PdfNames.XObject, reference);
+                _copyNames.Add(reference, newName);
+            }
+
             if (name is not null)
             {
                 _replaced.Add((PdfNames.XObject, name));
@@ -1349,7 +1626,7 @@ internal sealed class ContentRedactor : IDisposable
             {
                 var name = PdfName.Create("Rd" + _nextName.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 _nextName++;
-                if ((existing is null || !existing.ContainsKey(name)) && !_added.Exists(item => item.Category == category && item.Name == name))
+                if (existing is null || !existing.ContainsKey(name))
                 {
                     _added.Add((category, name, value));
                     return name;
@@ -1380,6 +1657,10 @@ internal sealed class ContentRedactor : IDisposable
             var used = new HashSet<(PdfName Category, PdfName Name)>(_usedByForms);
             foreach (var op in _ops)
             {
+                // An operator removed
+                if (op.Name is null)
+                    continue;
+
                 ContentStreamWriter.Write(writer, op.Name, op.Operands, op.InlineData.Span);
                 AddUse(used, op);
             }
@@ -1388,8 +1669,8 @@ internal sealed class ContentRedactor : IDisposable
         }
 
         /// <summary>
-        /// Removes the replacement texts, alternate descriptions and expansions (14.9) of the marked-content sequences that
-        /// lost content: they could tell what was removed.
+        /// Removes the replacement texts, alternate descriptions and expansions (14.9), and the associated files (14.13.5), of
+        /// the marked-content sequences that lost content: they could tell what was removed.
         /// </summary>
         private void RemoveReplacementTexts()
         {
@@ -1406,13 +1687,19 @@ internal sealed class ContentRedactor : IDisposable
                     PdfName name => _resources?.Get<PdfDictionary>(PdfNames.Properties)?.Get<PdfDictionary>(name),
                     _ => null,
                 };
-                if (properties is null || !(properties.ContainsKey(PdfNames.ActualText) || properties.ContainsKey(PdfNames.Alt) || properties.ContainsKey(E)))
+                if (properties is null || !(properties.ContainsKey(PdfNames.ActualText) || properties.ContainsKey(PdfNames.Alt) || properties.ContainsKey(E) || properties.ContainsKey(MarkedContentAssociatedFiles)))
                     continue;
 
-                var copy = properties.CloneShallow();
-                copy.Remove(PdfNames.ActualText);
-                copy.Remove(PdfNames.Alt);
-                copy.Remove(E);
+                if (!_owner._properties.TryGetValue(properties, out var copy))
+                {
+                    copy = properties.CloneShallow();
+                    copy.Remove(PdfNames.ActualText);
+                    copy.Remove(PdfNames.Alt);
+                    copy.Remove(E);
+                    copy.Remove(MarkedContentAssociatedFiles);
+                    _owner._properties.Add(properties, copy);
+                }
+
                 PdfObject replacement = copy;
                 if (operand is PdfName propertyName)
                 {

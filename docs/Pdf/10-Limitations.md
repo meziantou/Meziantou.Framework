@@ -52,6 +52,7 @@ description: What the library does not do, so that you can plan around it.
 - A path that crosses an area is clipped, not cut: its coordinates stay in the file. A redacted image is stored again in sRGB.
 - A form, an image or a content stream that something else than the redacted placement uses keeps its content, which is in the saved file: see [Shared resources](07-Security/05-Redaction.md#shared-resources).
 - The redaction of text ([Redact text](07-Security/05-Redaction.md#redact-text)) uses rectangles: for text that is neither horizontal nor vertical, they can reach the glyphs next to a match, which are removed too. A glyph whose outline reaches into the box of a match is removed with it.
+- The text kept after an area on the same line stays in place: its position shows the width of what was removed (see [What the result can tell](07-Security/05-Redaction.md#what-the-result-can-tell)).
 
 ## Rendering
 

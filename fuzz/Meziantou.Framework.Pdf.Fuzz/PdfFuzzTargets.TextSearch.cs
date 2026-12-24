@@ -271,5 +271,31 @@ public static partial class PdfFuzzTargets
             new PdfDictionary(),
             "BT /F1 12 Tf 20 250 Td (of\\001ce secret) Tj 0 -20 Td [(se) -200 (cret)] TJ 0 -20 Td 5 Ts (secret) Tj 0 Ts 0 -20 Td 2 Tc (sec-) Tj 0 Tc 0 -14 Td (ret) Tj ET /Span << /ActualText (secret) >> BDC BT /F1 12 Tf 20 100 Td (xyz) Tj ET EMC"u8));
         yield return ("text-search-content.pdf", file.ToByteArray());
+
+        // The fonts of the text: one of a graphics state, and one of a character collection without a ToUnicode CMap
+        var cidFont = new PdfDictionary
+        {
+            [PdfNames.Type] = PdfNames.Font,
+            [PdfNames.Subtype] = PdfNames.CIDFontType0,
+            [PdfNames.BaseFont] = PdfName.Create("Custom"),
+            [PdfNames.CIDSystemInfo] = new PdfDictionary { [PdfNames.Registry] = new PdfString("Adobe"u8.ToArray(), isHexadecimal: false), [PdfNames.Ordering] = new PdfString("Japan1"u8.ToArray(), isHexadecimal: false) },
+        };
+        var compositeFont = file.Objects.Add(new PdfDictionary
+        {
+            [PdfNames.Type] = PdfNames.Font,
+            [PdfNames.Subtype] = PdfNames.Type0,
+            [PdfNames.BaseFont] = PdfName.Create("Custom"),
+            [PdfNames.Encoding] = PdfName.Create("Identity-H"),
+            [PdfNames.DescendantFonts] = new PdfArray(file.Objects.Add(cidFont)),
+        });
+        page.Dictionary[PdfNames.Resources] = new PdfDictionary
+        {
+            [PdfNames.Font] = new PdfDictionary { [PdfName.Create("F1")] = font },
+            [PdfNames.ExtGState] = new PdfDictionary { [PdfName.Create("G1")] = new PdfDictionary { [PdfNames.Font] = new PdfArray(compositeFont, PdfInteger.Get(12)) } },
+        };
+        page.Dictionary[PdfNames.Contents] = file.Objects.Add(new PdfStream(
+            new PdfDictionary(),
+            "BT /F1 -12 Tf -1 0 0 -1 20 250 Tm (secret) Tj 50 Tz [(se) -20 (cret) -300 (text)] TJ 100 Tz q /G1 gs 1 0 0 1 20 200 Tm <0022002300240CD4> Tj Q ( after) Tj ET"u8));
+        yield return ("text-search-fonts.pdf", file.ToByteArray());
     }
 }

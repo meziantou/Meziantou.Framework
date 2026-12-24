@@ -32,7 +32,7 @@ public sealed class PdfTextGlyph
     /// </summary>
     public PdfRectangle Bounds { get; }
 
-    /// <summary>Gets the font size of the glyph in user space units: the font size of the text state scaled by the text and transformation matrices.</summary>
+    /// <summary>Gets the font size of the glyph in user space units: the font size of the text state scaled by the text and transformation matrices. For a Type 3 font whose glyphs are not drawn at the size of the font, it is the height of its glyphs.</summary>
     public double FontSize { get; }
 
     /// <summary>Gets the PostScript name of the font (<c>/BaseFont</c>), or <see langword="null"/>.</summary>

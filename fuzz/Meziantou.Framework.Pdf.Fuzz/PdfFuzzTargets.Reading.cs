@@ -788,9 +788,9 @@ public static partial class PdfFuzzTargets
     }
 
     /// <summary>
-    /// The input is the content stream of a page whose font shows Hebrew letters for the codes a to d: the text and the text
-    /// layout agree, and the reordering of a line neither loses nor repeats a glyph, so each line is its glyphs and the
-    /// spaces put between them.
+    /// The input is the content stream of a page whose font shows Hebrew letters for the codes a to d, and points without
+    /// width for the codes e and f: the text and the text layout agree, and the reordering of a line neither loses nor repeats
+    /// a glyph, so each line is its glyphs and the spaces put between them. <see cref="RightToLeftOrder"/> checks the order.
     /// </summary>
     [FuzzTarget("pdf-right-to-left-text")]
     [FuzzSeedSource(nameof(GetRightToLeftTextSeeds))]
@@ -799,18 +799,8 @@ public static partial class PdfFuzzTargets
     {
         var document = new PdfDocument();
         var page = document.Pages.Add(PdfSize.Letter);
-        var toUnicode = new PdfStream();
-        toUnicode.SetData("begincmap 1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfrange <61> <64> <05D0> endbfrange endcmap"u8);
-        var font = new PdfDictionary
-        {
-            [PdfNames.Type] = PdfNames.Font,
-            [PdfNames.Subtype] = PdfName.Create("Type1"),
-            [PdfNames.BaseFont] = PdfName.Create("Helvetica"),
-            [PdfName.Create("Encoding")] = PdfName.Create("WinAnsiEncoding"),
-            [PdfNames.ToUnicode] = document.Objects.Add(toUnicode),
-        };
         page.CreateContentBuilder().AppendRawContent(content);
-        page.Resources![PdfNames.Font] = new PdfDictionary { [PdfName.Create("F1")] = document.Objects.Add(font) };
+        page.Resources![PdfNames.Font] = new PdfDictionary { [PdfName.Create("F1")] = document.Objects.Add(CreateHebrewFont(document)) };
 
         PdfTextLayout layout;
         string text;
@@ -838,6 +828,8 @@ public static partial class PdfFuzzTargets
     {
         yield return FuzzSeed.FromText("adjusted", "BT /F1 10 Tf 150 700 Td [(a) 1112 (b) 1112 (c)] TJ ET");
         yield return FuzzSeed.FromText("moved-back", "BT /F1 10 Tf 150 700 Td (cba) Tj -50 0 Td (dc) Tj ET");
+        yield return FuzzSeed.FromText("points", "BT /F1 10 Tf 1 0 0 1 150 700 Tm (a) Tj 1 0 0 1 153 700 Tm (e) Tj 1 0 0 1 144 700 Tm (b) Tj 1 0 0 1 146 700 Tm (fe) Tj ET");
+        yield return FuzzSeed.FromText("replacement-text", "BT /F1 10 Tf 1 0 0 1 112 700 Tm (c) Tj /Span << /ActualText <FEFF05D005B8> >> BDC 1 0 0 1 109 700 Tm (e) Tj 1 0 0 1 106 700 Tm (a) Tj EMC 1 0 0 1 100 700 Tm (b) Tj ET");
         yield return FuzzSeed.FromText("mixed", "BT /F1 10 Tf 150 700 Td (12 ba \\(XY\\)) Tj 0 -12 Td (Next line) Tj ET");
     }
 }

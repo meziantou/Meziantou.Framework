@@ -590,6 +590,53 @@ public sealed class PdfTextExtractionTests
     [InlineData(936, 0xA2A1u, "\u2170")]
     public void CodePagesOfThePredefinedCMaps(int codePage, uint code, string? expected) => Assert.Equal(expected, CMapCharset.CodePage(codePage).Decode(code, 2));
 
+    [Theory]
+    [InlineData("Japan1", "<0022002300240CD4>", "ABC\u65E5")]
+    [InlineData("GB1", "<0022002300240501>", "ABC\u803B")]
+    [InlineData("CNS1", "<0022002300240300>", "ABC\u4ED9")]
+    [InlineData("Korea1", "<002200230024088E>", "ABC\uC0AC")]
+    [InlineData("Japan1", "<0465027905511D35>", "\u4E9C\u3000\u73C2\u7464")] // The first and the last kanji of JIS X 0208, and an ideographic space
+    [InlineData("Japan1", "<20A720F4211A220D>", "\u7E8A\u5BEC\u6609\u9ED1")] // The kanji of the IBM extensions
+    [InlineData("GB1", "<03AC125612571E16>", "\u554A\u5EA7\u4E8D\u9F44")] // The ends of the two levels of GB 2312
+    [InlineData("CNS1", "<0253176B176C354D>", "\u4E00\u7C72\u4E42\u9F98")] // The ends of the two levels of Big Five
+    [InlineData("Korea1", "<043E0D6B0D6C1F772475>", "\uAC00\uD79D\u4F3D\u8A70\uAC02")] // The ends of the hangul and the hanja of KS X 1001, and a syllable of code page 949
+    [InlineData("Identity", "<0022002300240CD4>", "")]
+    [InlineData("Japan1", "<00005000FFFF>", "")] // The CID 0, and CIDs without a known character
+    public void TheCidsOfTheCharacterCollectionsHaveTheirCharacters(string ordering, string codes, string expected)
+    {
+        foreach (var encoding in (ReadOnlySpan<string>)["Identity-H", "Identity-V"])
+        {
+            Assert.Equal(expected, Open("/Encoding /" + encoding).Pages[0].ExtractText());
+        }
+
+        // An embedded CMap gives the CIDs too; those of an encoding that is not known are not the CIDs of the collection
+        Assert.Equal(expected, Open("/Encoding 6 0 R", (6, HandWrittenPdf.Stream("begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 begincidrange <0000> <FFFF> 0 endcidrange endcmap", "/Type /CMap /CMapName /Custom"))).Pages[0].ExtractText());
+        Assert.Equal("", Open("/Encoding /Unknown-H").Pages[0].ExtractText());
+        Assert.Equal("", Open("/Encoding /Identity-H", registry: "Other").Pages[0].ExtractText());
+
+        PdfDocument Open(string encoding, (int Number, string Body)? encodingStream = null, string registry = "Adobe") => OpenComposite("BT /F1 12 Tf 50 700 Td " + codes + " Tj ET", encoding, encodingStream: encodingStream, registry: registry, ordering: ordering);
+    }
+
+    [Fact]
+    public void TheToUnicodeMapWinsOverTheCharacterCollection()
+    {
+        var document = OpenComposite("BT /F1 12 Tf 50 700 Td <002200230CD4> Tj ET", toUnicode: "begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfchar <0022> <0058> endbfchar endcmap", ordering: "Japan1");
+
+        Assert.Equal("XB\u65E5", document.Pages[0].ExtractText());
+    }
+
+    [Fact]
+    public void TheTextOfTheCharacterCollectionsIsRedacted()
+    {
+        var document = OpenComposite("BT /F1 12 Tf 50 700 Td <0022002300240CD4> Tj ET", ordering: "Japan1");
+
+        Assert.Equal(1, document.RedactText("C\u65E5").MatchCount);
+
+        var redacted = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.Equal("AB", redacted.ExtractText());
+        Assert.DoesNotContain("0CD4", Encoding.Latin1.GetString(redacted.GetContentData()), StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void PredefinedCMapsSplitMixedLengthCodes()
     {
@@ -1214,7 +1261,7 @@ public sealed class PdfTextExtractionTests
     private static PdfPoint Round(PdfPoint point) => new(Math.Round(point.X, 6, MidpointRounding.AwayFromZero), Math.Round(point.Y, 6, MidpointRounding.AwayFromZero));
 
     /// <summary>Opens a page that shows text with a composite font F1 (a CIDFontType2 that is not embedded, DW 1000).</summary>
-    private static PdfDocument OpenComposite(string content, string encoding = "/Encoding /Identity-H", string cidFontEntries = "", (int Number, string Body)? encodingStream = null, (int Number, string Body)? toUnicodeStream = null, string? toUnicode = null)
+    private static PdfDocument OpenComposite(string content, string encoding = "/Encoding /Identity-H", string cidFontEntries = "", (int Number, string Body)? encodingStream = null, (int Number, string Body)? toUnicodeStream = null, string? toUnicode = null, string registry = "Adobe", string ordering = "Identity")
     {
         if (toUnicode is not null)
         {
@@ -1227,7 +1274,7 @@ public sealed class PdfTextExtractionTests
             .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>")
             .Add(4, "<< /Type /Font /Subtype /Type0 /BaseFont /Custom " + encoding + " /DescendantFonts [8 0 R]" + (toUnicodeStream is not null ? " /ToUnicode 7 0 R" : "") + " >>")
             .Add(5, HandWrittenPdf.Stream(content))
-            .Add(8, "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Custom /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /DW 1000 " + cidFontEntries + " >>");
+            .Add(8, "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Custom /CIDSystemInfo << /Registry (" + registry + ") /Ordering (" + ordering + ") /Supplement 0 >> /DW 1000 " + cidFontEntries + " >>");
         if (encodingStream is { } e)
         {
             file.Add(e.Number, e.Body);

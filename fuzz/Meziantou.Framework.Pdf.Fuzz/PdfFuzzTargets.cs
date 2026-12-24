@@ -2578,6 +2578,7 @@ public static partial class PdfFuzzTargets
             "begincmap 1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfrange <61> <64> <05D0> endbfrange endcmap",
             "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Test def 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfchar <0001> <0048> endbfchar endcmap CMapName currentdict /CMap defineresource pop end end",
             "begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfrange <0010> <0012> [<0041> <0042> (C)] endbfrange 1 beginbfchar <0001> /fi endbfchar 1 begincidrange <0100> <01FF> 5 endcidrange (lit\\(eral\\)) /Identity-H usecmap endcmap",
+            "begincmap 1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfrange <00> <FF> <" + string.Concat(Enumerable.Repeat("0061", 300)) + "> endbfrange endcmap",
         ];
         for (var i = 0; i < cmaps.Length; i++)
         {

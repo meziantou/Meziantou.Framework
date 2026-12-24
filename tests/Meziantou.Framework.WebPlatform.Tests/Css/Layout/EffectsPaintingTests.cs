@@ -281,6 +281,36 @@ public sealed class EffectsPaintingTests : IDisposable
     }
 
     [Fact]
+    public void Transforms3D_ManyContextsOfIntersectingPlanesDoNotTakeMoreTimeThanTheLimit()
+    {
+        // The parts of the planes of a context that exceeds the limit are not painted, but they are computed
+        var context = CreateContext(planeCount: 250);
+        var few = GetAllocatedBytes(string.Concat(Enumerable.Repeat(context, 10)));
+        var many = GetAllocatedBytes(string.Concat(Enumerable.Repeat(context, 40)));
+        Assert.True(many < 2 * few, $"{few}, {many}");
+
+        static string CreateContext(int planeCount)
+        {
+            var html = new System.Text.StringBuilder("<div style='transform-style: preserve-3d; position: relative; width: 200px; height: 200px'>");
+            for (var i = 0; i < planeCount; i++)
+            {
+                html.Append(System.Globalization.CultureInfo.InvariantCulture, $"<div style='position: absolute; inset: 0; background: red; transform: rotate3d({(i * 37 % 19) - 9}, {(i * 53 % 23) - 11}, {(i * 29 % 17) - 8}, {(i * 71 % 180) + 1}deg) translateZ({i % 7 * 3}px)'></div>");
+            }
+
+            return html.Append("</div>").ToString();
+        }
+
+        long GetAllocatedBytes(string html)
+        {
+            var document = Parse(html);
+            document.DocumentElement!.GetBoundingClientRect();
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            Assert.NotNull(document.GetDisplayList());
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
+    [Fact]
     public void Transforms3D_EdgesCreatedBySplitsAreNotAntialiased()
     {
         var document = Parse("""

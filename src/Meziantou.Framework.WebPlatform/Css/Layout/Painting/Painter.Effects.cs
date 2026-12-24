@@ -1144,6 +1144,16 @@ internal sealed partial class Painter
     /// <summary>What remains of <see cref="MaxSplitPlaneItems"/>.</summary>
     private long _remainingSplitPlaneItems = MaxSplitPlaneItems;
 
+    /// <summary>
+    /// The maximum number of times the planes are split to sort them in the whole painting, those of the contexts that exceed
+    /// <see cref="MaxSplitPlaneItems"/> included: their parts are not painted, but computing them takes time. The planes that are painted
+    /// never need as many.
+    /// </summary>
+    internal const long MaxPlaneSplits = 4 * MaxSplitPlaneItems;
+
+    /// <summary>What remains of <see cref="MaxPlaneSplits"/>.</summary>
+    private long _remainingPlaneSplits = MaxPlaneSplits;
+
     /// <summary>A plane of a 3D rendering context: a stacking context that participates in it, with its accumulated transform.</summary>
     private sealed class Plane(BoxFragment fragment, double[] matrix, int order)
     {
@@ -1271,7 +1281,8 @@ internal sealed partial class Painter
                 polygons,
                 (index, x, y) => LayoutTransforms.TryInverseTransformPoint(matrices[index], new PhysicalOffset(x, y), out var local) ? local : null,
                 index => planes[index].Items.Count + 1,
-                ref _remainingSplitPlaneItems) is { } sorted)
+                ref _remainingSplitPlaneItems,
+                ref _remainingPlaneSplits) is { } sorted)
         {
             order = sorted.ConvertAll(polygon => (planes[polygon.Plane], (PlaneSorting.Polygon?)polygon));
         }

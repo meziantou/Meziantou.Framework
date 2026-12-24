@@ -966,6 +966,39 @@ public sealed class CanvasTests : IDisposable
         Assert.Equal("0,0,0,0,0,0,1282,1282,0", result);
     }
 
+    [Theory]
+    [InlineData(100, 0)]
+    [InlineData(-100, 10)]
+    [InlineData(0, 100)]
+    [InlineData(-10, -100)]
+    public void WebGL_LineToAVertexCloseToTheCameraOnlyVisitsThePixelsOfTheCanvas(float x, float y)
+    {
+        // With the precision of a float, the line is not clipped before its second vertex, which is far from the viewport
+        var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = _engine, UnhandledScriptError = (_, error) => _errors.Add(error) });
+        var document = context.Navigate("https://example.com/", _ => "<canvas id=c width=16 height=16></canvas><script>" + WebGLHelpers + """
+            const gl = document.getElementById('c').getContext('webgl');
+            createProgram(gl, 'attribute vec4 a; void main() { gl_Position = a; }', 'precision mediump float; void main() { gl_FragColor = vec4(1); }');
+            gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+            gl.enableVertexAttribArray(0);
+            gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+            """ + "</script>");
+        Assert.Empty(_errors);
+        var gl = Assert.IsType<WebGLRenderingContext>(Assert.IsType<HtmlCanvasElement>(document.GetElementById("c")).GetContext("webgl"));
+        float[] values = [0, 0, 0, 1e12f, x, y, 0, 2e-6f];
+        var vertices = new byte[values.Length * 4];
+        for (var i = 0; i < values.Length; i++)
+        {
+            System.Buffers.Binary.BinaryPrimitives.WriteSingleLittleEndian(vertices.AsSpan(i * 4), values[i]);
+        }
+
+        gl.BufferData(WebGLConstants.ARRAY_BUFFER, vertices, WebGLConstants.STATIC_DRAW);
+        gl.DrawBudget = 1000;
+        gl.DrawArrays(WebGLConstants.LINES, 0, 2);
+        gl.DrawArrays(WebGLConstants.LINE_LOOP, 0, 2);
+        Assert.False(gl.IsContextLost());
+        Assert.Equal(WebGLConstants.NO_ERROR, gl.GetError());
+    }
+
     [Fact]
     public void WebGL2_EmptyLevelOfDetailRange_Draws()
     {

@@ -963,9 +963,18 @@ public abstract partial class WebGLRenderingContextBase
         var step = length > 0 ? 1 : -1;
         var first = (int)MathF.Round(from, MidpointRounding.ToEven);
         var last = (int)MathF.Round(to, MidpointRounding.ToEven);
+
+        // The pixels outside of the bounds are not drawn. With large coordinates, the precision of a float can move the clipped
+        // vertices far from the viewport
+        var (min, max) = xMajor ? (state.Bounds.X0, state.Bounds.X1 - 1) : (state.Bounds.Y0, state.Bounds.Y1 - 1);
+        (first, last) = step > 0 ? (Math.Max(first, min), Math.Min(last, max + 1)) : (Math.Min(first, max), Math.Max(last, min - 1));
+        var count = ((long)last - first) * step;
+        if (count <= 0)
+            return;
+
         var varyings = state.Varyings;
         var isFlat = state.Program.VaryingIsFlat;
-        state.Budget.Charge(Math.Abs((long)last - first) / 8);
+        state.Budget.Charge(count / 8);
         for (var major = first; major != last; major += step)
         {
             var center = major + 0.5f;

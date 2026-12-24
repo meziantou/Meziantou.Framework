@@ -21,7 +21,7 @@ public sealed class InlineImgTagHelper : InlineTagHelper
 {
     private static readonly FileExtensionContentTypeProvider ContentTypeProvider = new();
 
-    /// <summary>Gets or sets the path to the image file relative to the web root.</summary>
+    /// <summary>Gets or sets the path to the image file relative to the web root. It can start with <c>~/</c>.</summary>
     [HtmlAttributeName("src")]
     public string? Src { get; set; }
 

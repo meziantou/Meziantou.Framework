@@ -1,0 +1,22 @@
+<h2>Guard</h2>
+<a href="guarded">Guarded link</a>
+<NavigationLock ConfirmExternalNavigation="ConfirmExternalNavigation" OnBeforeInternalNavigation="OnBeforeInternalNavigation" />
+
+@code {
+    [Parameter]
+    public bool ConfirmExternalNavigation { get; set; }
+
+    [Parameter]
+    public Func<LocationChangingContext, Task>? Handler { get; set; }
+
+    public List<string> Targets { get; } = [];
+
+    private async Task OnBeforeInternalNavigation(LocationChangingContext context)
+    {
+        Targets.Add(context.TargetLocation);
+        if (Handler is not null)
+        {
+            await Handler(context);
+        }
+    }
+}

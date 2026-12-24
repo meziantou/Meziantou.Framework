@@ -29,8 +29,10 @@ The delegate runs immediately, during the [UseMeziantouConventions](cref:Meziant
 | `Https.Enabled` | `true` | Adds `UseHttpsRedirection` |
 | `Https.HstsEnabled` | `true` | Adds `UseHsts` outside Development, when `Https.Enabled` is also `true` |
 | `OpenApi.Enabled` | `true` | Registers OpenAPI and maps the document |
+| `OpenApi.CacheEnabled` | `true` | Keeps the generated document in the output cache; see [OpenAPI document](03-DefaultEndpoints.md#openapi-document) |
 | `OpenApi.ConfigureOpenApi` | `null` | Configures the `OpenApiOptions` of the document |
 | `OpenApi.RoutePattern` | `/openapi/{documentName}.json` | The route of the OpenAPI document |
+| `OpenTelemetry.UseOtlpExporter` | `true` | Adds the [OTLP exporter](#otlp-exporter) when `OTEL_EXPORTER_OTLP_ENDPOINT` is set |
 | `OpenTelemetry.ConfigureLogging` | `null` | Configures the `OpenTelemetryLoggerOptions`, after the defaults |
 | `OpenTelemetry.ConfigureMetrics` | `null` | Configures the `MeterProviderBuilder`, after the defaults |
 | `OpenTelemetry.ConfigureTracing` | `null` | Configures the `TracerProviderBuilder`, after the defaults |
@@ -47,7 +49,16 @@ The delegate runs immediately, during the [UseMeziantouConventions](cref:Meziant
 - **Your own `ActivitySource` or `Meter`** has a name that does not start with `Meziantou.`: add it with [ConfigureTracing](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouOpenTelemetryConfiguration.ConfigureTracing) (`AddSource`) or [ConfigureMetrics](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouOpenTelemetryConfiguration.ConfigureMetrics) (`AddMeter`). The source named after the application (`IHostEnvironment.ApplicationName`) is already traced.
 - **An API without OpenAPI**: set `OpenApi.Enabled = false`.
 - **Long-lived cacheable responses everywhere**: set `Caching.SetNoCacheWhenMissingCacheHeaders = false`, or set `Cache-Control` on those responses.
+- **Another dependency injection container**: set `ValidateDependencyContainersOnStartup = false`, or configure the container with `builder.Host.UseServiceProviderFactory`. The validation uses the default container, and replaces the one set with `ConfigureContainer`.
+- **An OpenAPI document that depends on the request**, for instance with a transformer that reads the user or the query string: set `OpenApi.CacheEnabled = false`.
 - **A registration that cannot be validated at startup**, such as a service built from a factory that needs a running host: set `ValidateDependencyContainersOnStartup = false`. Keep it on otherwise: it turns a missing registration into an error on startup instead of on the first request that needs it.
+
+## OTLP exporter
+
+The conventions call `UseOtlpExporter()` when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. OpenTelemetry supports only one call to this method, and does not allow the `AddOtlpExporter()` methods with it:
+
+- When the application calls `UseOtlpExporter()` before [UseMeziantouConventions](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouServiceDefaults.UseMeziantouConventions), the conventions do not call it again.
+- When the application calls it after, or calls `AddOtlpExporter()`, set `OpenTelemetry.UseOtlpExporter = false`. Otherwise, the application throws an exception when it starts.
 
 ## Built-in telemetry
 

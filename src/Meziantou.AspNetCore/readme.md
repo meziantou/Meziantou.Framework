@@ -101,5 +101,6 @@ Two consequences worth knowing before adding it:
 - Register it **after** anything serving cacheable content, such as `UseStaticFiles`. The static file middleware sets
   `ETag` and `Last-Modified` but no `Cache-Control`, so an earlier registration marks every static asset
   non-cacheable.
-- Because the default includes `no-store`, responses it defaults are not stored by `UseResponseCaching`,
-  `UseOutputCache` or a CDN.
+- Because the default includes `no-store`, responses it defaults are not stored by the browsers, `UseResponseCaching` or
+  a CDN. `UseOutputCache` ignores this header: an endpoint with an output cache policy is stored, unless its policy is
+  `NoCache()`.

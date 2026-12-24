@@ -31,9 +31,23 @@ app.Run();
 2. **No-cache default**, when `Caching.SetNoCacheWhenMissingCacheHeaders` is `true`: responses without `Cache-Control` get `no-cache,no-store,must-revalidate`. See [Default no-cache header](../04-Middleware/02-NoCache.md).
 3. **HTTPS redirection**, when `Https.Enabled` is `true`.
 4. **Outside Development**: an exception handler that re-executes the request on `/Error` in a new scope, and HSTS when `Https.Enabled` and `Https.HstsEnabled` are `true`.
-5. **Antiforgery**, when `AntiForgery.Enabled` is `true`.
+5. **Authentication** and **authorization**, when `AddAuthentication` and `AddAuthorization` are called and the application does not call `UseAuthentication` or `UseAuthorization` itself.
+6. **Antiforgery**, when `AntiForgery.Enabled` is `true`.
 
-The exception handler re-executes failed requests on `/Error`: map an endpoint or a page with that path to render the error response that production users see.
+The exception handler re-executes failed requests on `/Error`: map a page with that path to render the error response that production users see. Without this page, the response is a problem details body (`application/problem+json`) with the status code, when the client accepts it. The message of the exception is not sent.
+
+On .NET 10, a minimal API endpoint mapped to `/Error` returns an empty response, because `AddValidation` ignores the result of an endpoint when the status code is already an error. Use a Razor page, a controller, a Razor component, or a middleware such as `app.Map("/Error", branch => branch.Run(...))`.
+
+## Authentication and authorization
+
+`WebApplication` adds the authentication and the authorization at the very start of the pipeline when the application does not add them. [MapMeziantouDefaultEndpoints](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouServiceDefaults.MapMeziantouDefaultEndpoints) moves them after the forwarded headers and the HTTPS redirection, so that:
+
+- the authentication handlers see the scheme, the host and the IP address that the proxy forwards, and redirect to the public address,
+- a plain HTTP request is redirected to HTTPS before it gets a challenge, so a browser does not send a password in clear text.
+
+Call `UseAuthentication` and `UseAuthorization` after [MapMeziantouDefaultEndpoints](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouServiceDefaults.MapMeziantouDefaultEndpoints) when a middleware must run before them, such as `UseCors`, or between them. They then run where you call them, and the antiforgery token is validated again before the endpoint, as the token of a user is only valid once the user is authenticated. If you also call `UseEndpoints`, call `UseAntiforgery` between `UseAuthorization` and `UseEndpoints`.
+
+The middleware that you add before [MapMeziantouDefaultEndpoints](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouServiceDefaults.MapMeziantouDefaultEndpoints) run before the authentication, so they do not know the user.
 
 ## Endpoints
 
@@ -44,9 +58,17 @@ The exception handler re-executes failed requests on `/Error`: map an endpoint o
 | `OpenApi.RoutePattern` (`/openapi/{documentName}.json`) | The OpenAPI document, when `OpenApi.Enabled` is `true` |
 | The static assets | When `StaticAssets.Enabled` is `true` and the build produced a `<ApplicationName>.staticwebassets.endpoints.json` manifest next to the application |
 
-Use `/alive` for a liveness probe: it only tells that the process answers. Use `/health` for a readiness probe, and add your own checks with `builder.Services.AddHealthChecks()`; they run on `/health` unless you tag them `live`.
+Use `/alive` for a liveness probe: it only tells that the process answers. Use `/health` for a readiness probe, and add your own checks with `builder.Services.AddHealthChecks()`: `/health` runs all of them, and `/alive` only the ones that you tag `live`. A check named `self` replaces the built-in one.
+
+When the application maps an endpoint with the same route, such as `/health` or the document of `MapOpenApi()`, its endpoint handles the requests.
 
 These endpoints are mapped in every environment and do not require authorization. Put the OpenAPI document behind a flag or turn it off when the API must not describe itself publicly.
+
+## OpenAPI document
+
+The document is generated once for each scheme and host, then kept in the output cache for the default duration of the output cache (`OutputCacheOptions.DefaultExpirationTimeSpan`, 60 seconds). The query string is ignored. The responses to the authenticated requests are not cached. In Development too, a change made with hot reload is only visible after this duration.
+
+Set `OpenApi.CacheEnabled = false` when a transformer returns a different document for each request. The conventions only cache this document: call `UseOutputCache` to cache the endpoints of the application.
 
 ## Forwarded headers
 

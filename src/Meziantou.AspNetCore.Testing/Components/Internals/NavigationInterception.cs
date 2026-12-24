@@ -58,7 +58,7 @@ internal sealed class NavigationInterception(TestNavigationManager navigationMan
 
         var href = anchor.GetAttribute("href");
         var absoluteUri = navigationManager.ToAbsoluteUri(href).AbsoluteUri;
-        if (!absoluteUri.StartsWith(navigationManager.BaseUri, StringComparison.Ordinal))
+        if (!navigationManager.IsWithinBaseUri(absoluteUri))
             return;
 
         domEvent.PreventDefault();

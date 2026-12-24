@@ -1697,6 +1697,14 @@ internal static class Fetching
             loaderCancellation?.Dispose();
         }
 
+        // https://fetch.spec.whatwg.org/#fetch-timing-info-final-network-response-start-time: the headers of the final response
+        // are received (the rest of a body that arrives over time is received later)
+        interimResponses.Complete();
+        if (request.Timing.IsRecorded)
+        {
+            request.Timing.FinalNetworkResponseStart = eventLoop.TimeProvider.GetTimestamp();
+        }
+
         // https://w3c.github.io/network-error-logging/: the response (or the failure) of the request generates a network-error
         // report when its origin has a NEL policy, from a task of the event loop of the request (only when a policy exists or
         // the response sets one: the other requests queue no task, and do not read the clock). The elapsed time is the one of the
@@ -1714,14 +1722,6 @@ internal static class Fetching
             var reportedUrl = request.CurrentUrl;
             var sentHeaders = headers;
             eventLoop.QueueTask(() => NetworkErrorLogging.OnNetworkResponse(request, reportedUrl, sentHeaders, reportedResource, loaderException, elapsedTime, endTime));
-        }
-
-        // https://fetch.spec.whatwg.org/#fetch-timing-info-final-network-response-start-time: the headers of the final response
-        // are received (the rest of a body that arrives over time is received later)
-        interimResponses.Complete();
-        if (request.Timing.IsRecorded)
-        {
-            request.Timing.FinalNetworkResponseStart = eventLoop.TimeProvider.GetTimestamp();
         }
 
         // https://www.rfc-editor.org/rfc/rfc9842#section-4: the body of a response compressed with a dictionary is decoded with

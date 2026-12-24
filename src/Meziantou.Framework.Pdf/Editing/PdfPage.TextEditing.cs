@@ -86,7 +86,10 @@ public sealed partial class PdfPage
                 throw new ArgumentException("The matches must be found on this page", nameof(matches));
         }
 
-        var replacer = new TextReplacer(Document, list.Select(match => (match, match.RegexMatch is { } regexMatch ? regexMatch.Result(replacement) : replacement)), options ?? PdfTextReplaceOptions.Default);
+        if (list.Count == 0)
+            return new PdfTextReplaceResult([], []);
+
+        using var replacer = new TextReplacer(Document, list.Select(match => (match, match.RegexMatch is { } regexMatch ? regexMatch.Result(replacement) : replacement)), options ?? PdfTextReplaceOptions.Default);
         var (replaced, skipped) = replacer.Apply(this);
         return new PdfTextReplaceResult(replaced, skipped);
     }

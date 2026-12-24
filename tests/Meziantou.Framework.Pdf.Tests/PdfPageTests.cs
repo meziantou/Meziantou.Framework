@@ -3157,6 +3157,90 @@ public sealed class PdfPageTests
         Assert.Equal(digit.X, FindGlyph(read, "4").Origin.X, 0.001);
     }
 
+    [Theory]
+    [InlineData("q BT 7 Tr /F1 24 Tf 20 100 Td (SECRET) Tj ET 1 0 0 rg 0 0 200 200 re f Q", "")]
+    [InlineData("q BT 7 Tr /F1 24 Tf 20 100 Td (SECRET) Tj ET 1 0 0 rg 0 0 200 200 re f Q", " ")]
+    [InlineData("q BT 7 Tr /F1 24 Tf 20 100 Td (SEC) Tj [(RE) 10 (T)] TJ ( ) Tj ET 1 0 0 rg 0 0 200 200 re f Q", "")]
+    [InlineData("q BT 4 Tr 1 1 1 rg /F1 24 Tf 20 100 Td (SECRET) Tj 3 Tr (kept) Tj ET 1 0 0 rg 0 0 200 200 re f Q", "")]
+    public void ReplaceText_ATextThatClips_ShowsNothingMore(string content, string replacement)
+    {
+        var document = CreateRedactionDocument(content);
+
+        var result = document.ReplaceText("SECRET", replacement);
+
+        Assert.Equal(1, result.ReplacedCount);
+        Assert.Equal(0, CountRedPixels(PdfDocument.Open(document.ToByteArray()).Pages[0]));
+    }
+
+    [Theory]
+    [InlineData("q BT 7 Tr /F1 24 Tf 20 100 Td (SECRET) Tj 0 -60 Td (KEPT) Tj ET 1 0 0 rg 0 0 200 200 re f Q", "")]
+    [InlineData("q BT 7 Tr /F1 24 Tf 20 100 Td (SECRET) Tj ET 1 0 0 rg 0 0 200 200 re f Q", "PUBLIC")]
+    [InlineData("q BT 0 Tr /F1 24 Tf 20 100 Td (SECRET) Tj ET 1 0 0 rg 0 0 200 80 re f Q", "")]
+    [InlineData("q BT 7 Tr /F1 24 Tf 20 100 Td (SECRET) Tj ET Q BT 7 Tr /F1 24 Tf 20 40 Td (KEPT) Tj ET 1 0 0 rg 0 0 200 200 re f", "")]
+    public void ReplaceText_ATextThatClips_KeepsWhatItsOtherGlyphsShow(string content, string replacement)
+    {
+        var document = CreateRedactionDocument(content);
+
+        var result = document.ReplaceText("SECRET", replacement);
+
+        Assert.Equal(1, result.ReplacedCount);
+        Assert.InRange(CountRedPixels(PdfDocument.Open(document.ToByteArray()).Pages[0]), 50, 16_000);
+    }
+
+    [Fact]
+    public void ReplaceText_WithoutAMatch_DoesNotReadTheContentAgain()
+    {
+        // The text is not searched here: the matches are those of a search that found nothing
+        var content = string.Concat(Enumerable.Range(0, 2000).Select(i => string.Create(CultureInfo.InvariantCulture, $"BT /F1 1 Tf 10 {i % 200} Td (Lorem ipsum dolor sit amet) Tj ET\n")));
+        var document = CreateRedactionDocument(content);
+        var page = document.Pages[0];
+        var matches = page.FindText("absent").ToList();
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var result = page.ReplaceText(matches, "new");
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, result.ReplacedCount);
+        Assert.Empty(result.SkippedMatches);
+        Assert.True(allocated < 10_000, $"{allocated} bytes allocated");
+        Assert.Equal(content, Encoding.ASCII.GetString(page.GetContentData()).TrimEnd() + "\n");
+    }
+
+    [Fact]
+    public void ReplaceText_ManyMatchesAtTheSamePlace()
+    {
+        // Each glyph was looked for from the start of the list of the glyphs of its place
+        const int Count = 20_000;
+        var document = CreateRedactionDocument(string.Concat(Enumerable.Repeat("BT /F1 10 Tf 10 100 Td (secret) Tj ET\n", Count)));
+
+        var result = document.Pages[0].ReplaceText("secret", "public");
+
+        Assert.Equal(Count, result.ReplacedCount);
+        Assert.Empty(result.SkippedMatches);
+        Assert.DoesNotContain("secret", Encoding.ASCII.GetString(document.Pages[0].GetContentData()), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(2, 12)]
+    [InlineData(4, 6)]
+    public void ReplaceText_CopiesAFormOnceForTheSameContent(int fanOut, int depth)
+    {
+        // Each form paints the next one several times at the same place
+        var paint = string.Concat(Enumerable.Repeat("/X Do ", fanOut));
+        var forms = Enumerable.Range(0, depth).Select(i => HandWrittenPdf.Stream(
+            i == depth - 1 ? "BT /F1 10 Tf 10 100 Td (S) Tj ET" : paint,
+            " /Type /XObject /Subtype /Form /BBox [0 0 200 200] /Resources << /Font << /F1 4 0 R >>" + (i == depth - 1 ? "" : $" /XObject << /X {7 + i} 0 R >>") + " >>")).ToArray();
+        var document = CreateRedactionDocument(paint, "/XObject << /X 6 0 R >>", forms);
+        var length = document.ToByteArray().Length;
+
+        var result = document.Pages[0].ReplaceText("S", "T");
+
+        Assert.Empty(result.SkippedMatches);
+        var bytes = document.ToByteArray();
+        Assert.True(bytes.Length < 2 * length, $"{bytes.Length} bytes, {length} before");
+        Assert.DoesNotContain("S", PdfDocument.Open(bytes).Pages[0].ExtractText(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ReplaceText_InAFormPaintedByTwoPages_ChangesOnlyThePage()
     {
@@ -3418,6 +3502,28 @@ public sealed class PdfPageTests
     }
 
     [Fact]
+    public void ConvertColors_ToCmyk_ConvertsAColorOnceForAllItsOperators()
+    {
+        var content = string.Concat(Enumerable.Range(0, 5000).Select(i => string.Create(CultureInfo.InvariantCulture, $"0.{i % 10} 0.3 0.7 rg 0 0 1 1 re f\n")));
+
+        // The first conversion solves the grid of the inks, once for all the documents
+        Convert(PdfDeviceColorSpace.Cmyk);
+        var gray = Convert(PdfDeviceColorSpace.Gray);
+        var cmyk = Convert(PdfDeviceColorSpace.Cmyk);
+
+        // The CMYK operators have four operands; solving the inks allocates about 400 bytes for each operator
+        Assert.True(cmyk - gray < 5000 * 250, $"{cmyk} bytes allocated, {gray} to convert to gray");
+
+        long Convert(PdfDeviceColorSpace target)
+        {
+            var document = CreateRedactionDocument(content);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            document.ConvertColors(target);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
+    [Fact]
     public void ConvertColors_RendersTheSameColors()
     {
         var builder = new PdfDocument();
@@ -3558,6 +3664,56 @@ public sealed class PdfPageTests
         var read = PdfDocument.Open(document.ToByteArray());
         var glyph = (PdfStream)read.Pages[0].Resources!.Get<PdfDictionary>(PdfNames.Font)!.Get<PdfDictionary>(PdfName.Create("F2"))!.Get<PdfDictionary>(PdfName.Create("CharProcs"))!.GetResolved(PdfName.Create("a"))!;
         Assert.Matches(@"0\.\d+ g", Encoding.ASCII.GetString(glyph.GetDecodedData()));
+    }
+
+    [Fact]
+    public void ConvertColors_FormsThatShareTheirResources()
+    {
+        // Two forms have the same resource dictionary and paint a third one, which uses the color space of the content that
+        // paints it: it is converted once for each color space
+        const string Shared = " /Type /XObject /Subtype /Form /BBox [0 0 50 50] /Resources 9 0 R";
+        var document = CreateRedactionDocument(
+            "/DeviceRGB cs /X Do q 1 0 0 1 50 0 cm /Lab cs /A Do Q q 1 0 0 1 100 0 cm /DeviceRGB cs /B Do Q",
+            "/XObject << /X 6 0 R /A 7 0 R /B 8 0 R >> /ColorSpace << /Lab [/Lab << /WhitePoint [0.9505 1 1.089] /Range [-100 100 -100 100] >>] >>",
+            HandWrittenPdf.Stream("1 0 0 sc 0 0 50 50 re f", " /Type /XObject /Subtype /Form /BBox [0 0 50 50]"),
+            HandWrittenPdf.Stream("/X Do", Shared),
+            HandWrittenPdf.Stream("/X Do", Shared),
+            "<< /XObject << /X 6 0 R >> >>");
+
+        document.ConvertColors(PdfDeviceColorSpace.Gray);
+
+        using var image = PdfRenderer.RenderPage(PdfDocument.Open(document.ToByteArray()).Pages[0], new PdfRenderOptions { Dpi = 72, Background = null });
+        foreach (var x in new[] { 25, 75, 125 })
+        {
+            Assert.Equal(255, image.Frames[0][x, image.Height - 25].A);
+        }
+
+        Assert.Equal(0, image.Frames[0][175, image.Height - 25].A);
+    }
+
+    [Fact]
+    public void ConvertColors_GlyphsThatPaintAFormInSeveralColorSpaces()
+    {
+        // The resources of the glyphs are those of the font (9.6.4): the form is converted for each color space, and both
+        // glyphs find their copy, and the one that does not change still finds the form
+        var document = CreateRedactionDocument(
+            "BT /F2 50 Tf 0 100 Td (abc) Tj ET",
+            "/Font << /F2 6 0 R >>",
+            "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << /a 7 0 R /b 8 0 R /c 9 0 R >> /Encoding << /Differences [97 /a /b /c] >> /FirstChar 97 /LastChar 99 /Widths [1000 1000 1000] /Resources << /XObject << /X 10 0 R >> /ColorSpace << /CS0 [/Indexed /DeviceRGB 1 <0000FF00FF00>] /Lab [/Lab << /WhitePoint [0.9505 1 1.089] /Range [-100 100 -100 100] >>] >> >> >>",
+            HandWrittenPdf.Stream("1000 0 d0 /DeviceRGB cs /X Do"),
+            HandWrittenPdf.Stream("1000 0 d0 /Lab cs /X Do"),
+            HandWrittenPdf.Stream("1000 0 d0 /CS0 cs /X Do"),
+            HandWrittenPdf.Stream("1 sc 0 0 1000 1000 re f", " /Type /XObject /Subtype /Form /BBox [0 0 1000 1000]"));
+
+        document.ConvertColors(PdfDeviceColorSpace.Gray);
+
+        using var image = PdfRenderer.RenderPage(PdfDocument.Open(document.ToByteArray()).Pages[0], new PdfRenderOptions { Dpi = 72, Background = null });
+        foreach (var x in new[] { 25, 75, 125 })
+        {
+            var pixel = image.Frames[0][x, image.Height - 125];
+            Assert.Equal(255, pixel.A);
+            Assert.True(pixel.R == pixel.G && pixel.G == pixel.B, $"The pixel at {x} is {pixel}");
+        }
     }
 
     [Fact]

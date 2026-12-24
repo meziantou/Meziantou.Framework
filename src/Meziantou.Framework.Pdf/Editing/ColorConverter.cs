@@ -47,6 +47,9 @@ internal sealed class ColorConverter : ContentEditor, IDisposable
     private static readonly PdfName SoftMaskGroup = PdfName.Create("G");
     private const int MaxSpaceDepth = 8;
 
+    // The colors of the operators and of the functions kept with their inks
+    private const int MaxCachedColors = 4096;
+
     // The entries of an image dictionary that describe its samples: the converted image has its own
     private static readonly HashSet<PdfName> SampleEntries =
     [
@@ -59,6 +62,7 @@ internal sealed class ColorConverter : ContentEditor, IDisposable
     private readonly RenderCache _cache = new(new PdfRenderOptions());
     private readonly IccColorTransform? _transform;
     private readonly SrgbToCmyk? _cmyk;
+    private readonly Dictionary<(double Red, double Green, double Blue), double[]> _inks = [];
     private readonly HashSet<PdfStream> _images = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<PdfDictionary> _shadings = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<PdfDictionary> _groups = new(ReferenceEqualityComparer.Instance);
@@ -178,10 +182,11 @@ internal sealed class ColorConverter : ContentEditor, IDisposable
             if (PdfReference.ResolveIfReference(value) is not PdfDictionary font || font.GetName(PdfNames.Subtype) != PdfNames.Type3 || font.GetResolved(CharProcs) is not PdfDictionary procedures)
                 continue;
 
-            var fontResources = font.GetResolved(PdfNames.Resources) as PdfDictionary ?? resources;
             foreach (var (_, procedure) in procedures)
             {
-                if (PdfReference.ResolveIfReference(procedure) is PdfStream stream && EditStream(stream, fontResources, PdfMatrix.Identity))
+                // The resources are those of the font, not of the procedure (9.6.4): the ones an edit adds go there
+                var fontResources = font.GetResolved(PdfNames.Resources) as PdfDictionary ?? resources;
+                if (PdfReference.ResolveIfReference(procedure) is PdfStream stream && EditStream(stream, fontResources, PdfMatrix.Identity, font))
                 {
                     ContentStreamCount++;
                 }
@@ -438,8 +443,20 @@ internal sealed class ColorConverter : ContentEditor, IDisposable
 
         if (_cmyk is not null)
         {
-            var inks = new double[4];
-            _cmyk.Convert(red, green, blue, inks);
+            // A content uses a few colors many times
+            var key = (red, green, blue);
+            if (!_inks.TryGetValue(key, out var inks))
+            {
+                inks = new double[4];
+                _cmyk.Convert(red, green, blue, inks);
+                if (_inks.Count >= MaxCachedColors)
+                {
+                    _inks.Clear();
+                }
+
+                _inks.Add(key, inks);
+            }
+
             return inks;
         }
 

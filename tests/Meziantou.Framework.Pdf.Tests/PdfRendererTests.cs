@@ -980,6 +980,312 @@ public sealed class PdfRendererTests
         AssertColor(Pixel(image, 99, 50), 0, 0, 255, tolerance: 12);
     }
 
+    [Theory]
+    [InlineData("<< /ShadingType 2 /Coords [0 0 100 0] /Domain [0 10]", "[0 10]", 1)]
+    [InlineData("<< /ShadingType 3 /Coords [50 50 0 50 50 80] /Domain [-4 -1]", "[-4 -1]", 1)]
+    [InlineData("<< /ShadingType 1 /Domain [0 10 0 10] /Matrix [10 0 0 10 0 0]", "[0 10 0 10]", 2)]
+    public void AShadingWithAnArrayOfFunctionsIsTheOneOfTheFunctionOfTheirOutputs(string shading, string domain, int inputs)
+    {
+        // The colors are x/10, 1 - x/10 and the last input: one function of three outputs, then three functions of one
+        var last = inputs == 1 ? "dup" : "exch";
+        var pop = inputs == 1 ? "" : " exch pop";
+        using var expected = RenderShading("7 0 R");
+        using var actual = RenderShading("[8 0 R 9 0 R 10 0 R]");
+
+        Assert.NotEqual(Pixel(expected, 5, 50), Pixel(expected, 60, 50));
+        AssertSamePixels(expected, actual);
+
+        Image<Rgba32> RenderShading(string function) => RenderHandWritten("/Sh1 sh", resources: "<< /Shading << /Sh1 6 0 R >> >>", objects: [
+            "null",
+            $"{shading} /ColorSpace /DeviceRGB /Function {function} >>",
+            Calculator($"{{ {(inputs == 1 ? "dup" : "exch dup 3 -1 roll")} 10 div exch abs 10 div dup 1 exch sub 3 -1 roll }}", 3),
+            Calculator(inputs == 1 ? "{ abs 10 div }" : "{ pop abs 10 div }", 1),
+            Calculator(inputs == 1 ? "{ abs 10 div 1 exch sub }" : "{ pop abs 10 div 1 exch sub }", 1),
+            Calculator("{ 10 div }", 1),
+        ]);
+
+        string Calculator(string code, int outputs) => HandWrittenPdf.Stream(code, $" /FunctionType 4 /Domain {domain} /Range [{string.Join(' ', Enumerable.Repeat("0 1", outputs))}]");
+    }
+
+    [Fact]
+    public void AnArrayOfFunctionsClipsTheInputsToTheDomainOfEachFunction()
+    {
+        // The second function stops at 0.5, the third one starts at 1: the array goes from 0 to 2
+        using var cache = new RenderCache(new PdfRenderOptions());
+        var function = Rendering.Functions.RenderFunction.Read(new PdfArray(Linear(0, 1), Linear(0, 0.5), Linear(1, 2)), cache);
+        var outputs = new double[3];
+
+        function.Evaluate([1.5], outputs);
+
+        Assert.Equal((0d, 2d), function.GetDomain(0));
+        Assert.Equal([1, 0.5, 1.5], outputs);
+
+        static PdfDictionary Linear(double start, double end) => new()
+        {
+            [PdfName.Create("FunctionType")] = PdfInteger.Get(2),
+            [PdfName.Create("Domain")] = PdfArray.FromNumbers(start, end),
+            [PdfNames.N] = PdfInteger.Get(1),
+        };
+    }
+
+    [Fact]
+    public void AnArrayOfFunctionsOfDifferentNumbersOfInputsIsInvalid()
+    {
+        using var cache = new RenderCache(new PdfRenderOptions());
+        PdfDictionary Function(params double[] domain) => new() { [PdfName.Create("FunctionType")] = PdfInteger.Get(2), [PdfName.Create("Domain")] = PdfArray.FromNumbers(domain) };
+
+        Assert.Throws<InvalidPdfContentException>(() => Rendering.Functions.RenderFunction.Read(new PdfArray(Function(0, 1), Function(0, 1, 0, 1)), cache));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(8)]
+    [InlineData(9)]
+    [InlineData(12)]
+    public void SampledFunctionsInterpolateAllTheirInputs(int inputs)
+    {
+        // Two samples per input: the output is the first input, then the mean of the inputs
+        var samples = new byte[2 << inputs];
+        for (var i = 0; i < 1 << inputs; i++)
+        {
+            samples[2 * i] = (byte)((i & 1) * 255);
+            samples[(2 * i) + 1] = (byte)(System.Numerics.BitOperations.PopCount((uint)i) * 20);
+        }
+
+        var domain = PdfArray.FromNumbers([.. Enumerable.Repeat(new double[] { 0, 1 }, inputs).SelectMany(pair => pair)]);
+        var stream = new PdfStream(new PdfDictionary
+        {
+            [PdfName.Create("FunctionType")] = PdfInteger.Get(0),
+            [PdfName.Create("Domain")] = domain,
+            [PdfName.Create("Range")] = PdfArray.FromNumbers(0, 1, 0, 255),
+            [PdfName.Create("Size")] = PdfArray.FromNumbers([.. Enumerable.Repeat(2d, inputs)]),
+            [PdfName.Create("BitsPerSample")] = PdfInteger.Get(8),
+        });
+        stream.SetData(samples);
+        using var cache = new RenderCache(new PdfRenderOptions());
+        var function = Rendering.Functions.RenderFunction.Read(stream, cache);
+
+        foreach (var first in new[] { 0, 0.25, 0.5, 1 })
+        {
+            foreach (var others in new[] { 0, 0.5, 0.75, 1 })
+            {
+                double[] values = [first, .. Enumerable.Repeat(others, inputs - 1)];
+                var outputs = new double[2];
+                function.Evaluate(values, outputs);
+                Assert.Equal(first, outputs[0], 1e-9);
+                Assert.Equal(values.Sum() * 20, outputs[1], 1e-6);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("{ % inverts the tint\n1 exch sub }")]
+    [InlineData("% a comment { before\r{ 1%one\rexch sub% } not the end\r\n}")]
+    public void CommentsOfCalculatorFunctionsAreIgnored(string code)
+    {
+        using var expected = RenderShading("{ 1 exch sub }");
+        using var actual = RenderShading(code);
+
+        Assert.NotEqual(Pixel(expected, 5, 50), Pixel(expected, 95, 50));
+        AssertSamePixels(expected, actual);
+
+        static Image<Rgba32> RenderShading(string code) => RenderHandWritten(
+            "/Sh1 sh",
+            resources: "<< /Shading << /Sh1 << /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 100 0] /Function 5 0 R >> >> >>",
+            objects: HandWrittenPdf.Stream(code, " /FunctionType 4 /Domain [0 1] /Range [0 1]"));
+    }
+
+    [Theory]
+    [InlineData("2 copy add 2 div", "0.75 0.25", 0.5)]
+    [InlineData("7 2 idiv 3 sub", "", 0)]
+    [InlineData("5 3 mod 4 div", "", 0.5)]
+    [InlineData("0.5 neg abs", "", 0.5)]
+    [InlineData("1 0 atan 180 div", "", 0.5)]
+    [InlineData("0.2 ceiling 0.8 floor sub 0.4 round add 1.5 truncate add 2 div", "", 1)]
+    [InlineData("0.7 cvi 0.25 cvr add", "", 0.25)]
+    [InlineData("60 cos", "", 0.5)]
+    [InlineData("30 sin", "", 0.5)]
+    [InlineData("0.25 sqrt", "", 0.5)]
+    [InlineData("0.5 2 exp", "", 0.25)]
+    [InlineData("1 ln 10 log add 4 div", "", 0.25)]
+    [InlineData("1 1 eq 1 2 ne and", "", 1)]
+    [InlineData("2 1 gt 2 2 ge and 1 2 lt and 2 2 le and", "", 1)]
+    [InlineData("true false or", "", 1)]
+    [InlineData("true true xor", "", 0)]
+    [InlineData("false not", "", 1)]
+    [InlineData("1 3 bitshift 16 div", "", 0.5)]
+    [InlineData("0.25 0.5 pop", "", 0.25)]
+    [InlineData("0.5 dup mul", "", 0.25)]
+    [InlineData("0.25 0.5 exch", "", 0.25)]
+    [InlineData("0.25 0.5 0.75 2 index", "", 0.25)]
+    [InlineData("0.25 0.5 0.75 3 1 roll", "", 0.5)]
+    [InlineData("2 1 gt { 0.25 } { 0.75 } ifelse", "", 0.25)]
+    [InlineData("0.5 1 2 gt { unknown } if", "", 0.5)]
+    public void CalculatorOperators(string code, string inputs, double expected)
+    {
+        var program = Rendering.Functions.PostScriptProgram.Parse(Encoding.Latin1.GetBytes($"{{ {inputs} {code} }}"));
+        var outputs = new double[1];
+
+        program.Execute([], outputs);
+
+        Assert.Equal(expected, outputs[0], 1e-9);
+    }
+
+    [Fact]
+    public void CalculatorFunctionsCountTheInstructionsTheyRun()
+    {
+        var program = Rendering.Functions.PostScriptProgram.Parse("{ 0 gt { 1 2 add } { 1 } ifelse }"u8);
+
+        // 0, gt and ifelse, then one of the two procedures
+        Assert.Equal(6, program.Execute([1], new double[1]));
+        Assert.Equal(4, program.Execute([-1], new double[1]));
+        Assert.Throws<InvalidPdfContentException>(() => Rendering.Functions.PostScriptProgram.Parse("{ unknown }"u8).Execute([1], new double[1]));
+    }
+
+    [Theory]
+    [InlineData("/Sh1 sh")]
+    [InlineData("q 612 0 0 792 0 0 cm /Im1 Do Q")]
+    public void TheWorkOfTheFunctionsIsBoundedAndCanceled(string content)
+    {
+        // A calculator function of 64,000 instructions, for each pixel of a shading or each color of an image. A page
+        // that needs all of them would take minutes
+        var code = "{ " + string.Concat(Enumerable.Repeat("dup pop ", 32_000)) + "0 }";
+        var samples = string.Concat(Enumerable.Range(0, 300 * 300).SelectMany(i => new[] { (char)(i & 255), (char)(i >> 8) }));
+        var document = OpenHandWritten(
+            content,
+            "<< /Shading << /Sh1 << /ShadingType 1 /ColorSpace /DeviceRGB /Matrix [612 0 0 792 0 0] /Function 5 0 R >> >> /XObject << /Im1 6 0 R >> >>",
+            pageEntries: "/CropBox [0 0 612 792]",
+            objects: [
+                HandWrittenPdf.Stream(code, " /FunctionType 4 /Domain [0 1 0 1] /Range [0 1 0 1 0 1]"),
+                HandWrittenPdf.Stream(samples, " /Type /XObject /Subtype /Image /Width 300 /Height 300 /BitsPerComponent 8 /ColorSpace [/DeviceN [/A /B] /DeviceRGB 5 0 R]"),
+            ]);
+
+        Assert.Throws<PdfResourceLimitException>(() => PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { MaxOperations = 200_000 }));
+
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        Assert.Throws<OperationCanceledException>(() => PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { MaxOperations = long.MaxValue }, cancellation.Token));
+    }
+
+    [Theory]
+    [InlineData("/DeviceCMYK", 4)]
+    [InlineData("[/Separation /Spot /DeviceCMYK 6 0 R]", 1)]
+    [InlineData("[/Lab << /WhitePoint [0.9505 1 1.089] >>]", 3)]
+    public void AFunctionBasedShadingConvertsTheColorsOfItsFunction(string colorSpace, int components)
+    {
+        // The colors of a row are converted together: they are those of the same colors painted one by one
+        var code = components == 1 ? "{ add 2 div }" : "{ 2 copy" + string.Concat(Enumerable.Repeat(" 2 copy mul", components - 2)) + " }";
+        string[] objects =
+        [
+            HandWrittenPdf.Stream(code, $" /FunctionType 4 /Domain [0 1 0 1] /Range [{string.Join(' ', Enumerable.Repeat("0 1", components))}]"),
+            "<< /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 1 0.5 0] /N 1 >>",
+        ];
+        using var shading = RenderHandWritten("/Sh1 sh", resources: $"<< /Shading << /Sh1 << /ShadingType 1 /ColorSpace {colorSpace} /Matrix [100 0 0 100 0 0] /Function 5 0 R >> >> >>", objects: objects);
+
+        foreach (var (x, y) in new[] { (0, 0), (30, 70), (99, 99), (99, 0) })
+        {
+            var (u, v) = ((x + 0.5) / 100, (y + 0.5) / 100);
+            double[] color = components == 1 ? [(u + v) / 2] : [u, v, .. Enumerable.Repeat(u * v, components - 2)];
+            if (components == 4)
+            {
+                // The program multiplies the two values on top of the stack each time
+                color = [u, v, u * v, u * v * v];
+            }
+
+            using var solid = RenderHandWritten(string.Create(CultureInfo.InvariantCulture, $"/CS1 cs {string.Join(' ', color.Select(value => value.ToString("F9", CultureInfo.InvariantCulture)))} scn 0 0 100 100 re f"), resources: $"<< /ColorSpace << /CS1 {(colorSpace == "/DeviceCMYK" ? "[/DeviceCMYK]" : colorSpace)} >> >>", objects: objects);
+            AssertColor(Pixel(shading, x, y), Pixel(solid, 50, 50).R, Pixel(solid, 50, 50).G, Pixel(solid, 50, 50).B, tolerance: 0);
+        }
+    }
+
+    [Fact]
+    public void TheCacheOfTheIccColorsGivesTheColorsOfTheTransform()
+    {
+        // More colors than the cache has places, twice: colors that are found, and colors that were replaced
+        var transform = IccColorTransform.Create(IccProfile.Cgats001CompatibleCmyk, IccProfile.Srgb);
+        var cache = new Rendering.Colors.IccColorCache(transform);
+        var source = new byte[4 * 100_000];
+        new Random(42).NextBytes(source);
+        source.AsSpan(0, 4 * 1000).Clear();
+        var expected = new byte[3 * 100_000];
+        transform.Convert(source, expected);
+        var differences = 0;
+        for (var pass = 0; pass < 2; pass++)
+        {
+            for (var i = 0; i < 100_000; i++)
+            {
+                var color = cache.ToRgb([source[4 * i] / 255.0, source[(4 * i) + 1] / 255.0, source[(4 * i) + 2] / 255.0, source[(4 * i) + 3] / 255.0]);
+                if (color != new Rendering.Colors.RgbColor(expected[3 * i] / 255.0, expected[(3 * i) + 1] / 255.0, expected[(3 * i) + 2] / 255.0))
+                {
+                    differences++;
+                }
+            }
+        }
+
+        Assert.Equal(0, differences);
+    }
+
+    [Theory]
+    [InlineData("[100 -100 -100 100]")]
+    [InlineData("[-100 100 100 -100]")]
+    [InlineData("[-100 100 -100 100]")]
+    public void ALabColorSpaceWithAReversedRangeHasTheDefaultOne(string range)
+    {
+        using var image = RenderHandWritten("/CS1 cs 50 60 0 scn 0 0 100 100 re f", resources: $"<< /ColorSpace << /CS1 [/Lab << /WhitePoint [0.95 1 1.09] /Range {range} >>] >> >>");
+
+        AssertColor(Pixel(image, 50, 50), 207, 60, 119, tolerance: 6);
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(6)]
+    [InlineData(7)]
+    public void OnlyTheLowBitsOfTheFlagsOfAMeshCount(int type)
+    {
+        using var expected = RenderMesh(type, bitsPerFlag: 8, flagBits: 0);
+        using var actual = RenderMesh(type, bitsPerFlag: 8, flagBits: 0xFC);
+
+        Assert.NotEqual(0, CountPixels(expected, 55, 0, 100, 100, pixel => pixel != new Rgba32(255, 255, 255, 255)));
+        AssertSamePixels(expected, actual);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(16)]
+    [InlineData(int.MaxValue)]
+    public void AMeshWithInvalidBitsPerFlagIsNotPainted(int bitsPerFlag)
+    {
+        using var image = RenderMesh(type: 4, bitsPerFlag, flagBits: 0);
+
+        Assert.Equal(0, CountPixels(image, pixel => pixel != new Rgba32(255, 255, 255, 255)));
+    }
+
+    /// <summary>Renders a mesh of two triangles or patches, the second one continuing the first one at the right of x = 50.</summary>
+    private static Image<Rgba32> RenderMesh(int type, int bitsPerFlag, int flagBits)
+    {
+        var data = new List<byte>();
+        if (type == 4)
+        {
+            data.AddRange([(byte)flagBits, 0, 0, 0, (byte)flagBits, 128, 0, 128, (byte)flagBits, 128, 255, 255, (byte)(flagBits | 1), 255, 128, 0]);
+        }
+        else
+        {
+            // The second patch continues the third edge of the first one (flag 2)
+            data.Add((byte)flagBits);
+            data.AddRange([0, 0, 0, 80, 0, 160, 0, 255, 40, 255, 80, 255, 128, 255, 128, 160, 128, 80, 128, 0, 80, 0, 40, 0]);
+            data.AddRange(type == 7 ? [40, 80, 40, 160, 80, 160, 80, 80] : []);
+            data.AddRange([0, 80, 160, 255]);
+            data.Add((byte)(flagBits | 2));
+            data.AddRange([170, 0, 210, 0, 255, 0, 255, 80, 255, 160, 255, 255, 210, 255, 170, 255]);
+            data.AddRange(type == 7 ? [170, 160, 170, 80, 210, 80, 210, 160] : []);
+            data.AddRange([0, 128]);
+        }
+
+        return RenderHandWritten(
+            "/Sh1 sh",
+            resources: "<< /Shading << /Sh1 5 0 R >> >>",
+            objects: HandWrittenPdf.Stream(Encoding.Latin1.GetString([.. data]), $" /ShadingType {type} /ColorSpace /DeviceGray /BitsPerCoordinate 8 /BitsPerComponent 8 /BitsPerFlag {bitsPerFlag} /Decode [0 100 0 100 0 0.9]"));
+    }
+
     [Fact]
     public void ADefaultColorSpaceThatIsNotSupportedIsTheDeviceColorSpace()
     {

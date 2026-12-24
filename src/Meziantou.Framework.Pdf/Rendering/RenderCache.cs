@@ -47,6 +47,11 @@ internal sealed class RenderCache(PdfRenderOptions options) : IDisposable
     // The masks of the glyphs of PdfGlyphRendering.Cached, kept from one page to the next
     private const long MaxGlyphMaskBytes = 16L * 1024 * 1024;
 
+    // The steps of the functions (an instruction of a calculator function, a sample of a table) that are one operation of
+    // the page, and the ones done before they are charged: a step is much cheaper than the check of the budget
+    private const int FunctionStepsPerOperation = 32;
+    private const int MaxPendingFunctionSteps = 64 * 1024;
+
     private readonly Dictionary<(PdfObject Value, PdfDictionary? ColorSpaces), RenderColorSpace> _colorSpaces = new(ReferenceKeyComparer.Instance);
     private readonly Dictionary<PdfObject, RenderFunction> _functions = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<(PdfObject Value, PdfDictionary? ColorSpaces), object?> _objects = new(ReferenceKeyComparer.Instance);
@@ -62,6 +67,7 @@ internal sealed class RenderCache(PdfRenderOptions options) : IDisposable
     private int _softMaskImages;
     private long _operations;
     private long _functionBytes;
+    private long _functionSteps;
     private CancellationToken _cancellationToken;
 
     public PdfRenderOptions Options { get; } = options;
@@ -86,6 +92,7 @@ internal sealed class RenderCache(PdfRenderOptions options) : IDisposable
     {
         _operations = 0;
         _functionBytes = 0;
+        _functionSteps = 0;
         _cancellationToken = cancellationToken;
         if (CachedBytes > MaxCachedBytes)
         {
@@ -405,6 +412,27 @@ internal sealed class RenderCache(PdfRenderOptions options) : IDisposable
         if (_operations > Options.MaxOperations)
             throw new PdfResourceLimitException($"The page does more than {Options.MaxOperations} operations");
     }
+
+    /// <summary>
+    /// Counts the steps of the evaluation of a function, which a shading or an image can evaluate for each of its pixels:
+    /// they are charged together to the work of the page, once they are enough.
+    /// </summary>
+    /// <exception cref="PdfResourceLimitException">The page does more work than <see cref="PdfRenderOptions.MaxOperations"/>.</exception>
+    /// <exception cref="OperationCanceledException">The rendering of the page was canceled.</exception>
+    public void ChargeFunctionSteps(long count)
+    {
+        _functionSteps += count;
+        if (_functionSteps >= MaxPendingFunctionSteps)
+        {
+            var operations = _functionSteps / FunctionStepsPerOperation;
+            _functionSteps = 0;
+            Charge(operations);
+        }
+    }
+
+    /// <summary>Checks that the rendering of the page is not canceled, in a loop whose work is charged before it.</summary>
+    /// <exception cref="OperationCanceledException">The rendering of the page was canceled.</exception>
+    public void ThrowIfCancellationRequested() => _cancellationToken.ThrowIfCancellationRequested();
 
     /// <summary>Gets what a color space read with resources depends on: their dictionary of color spaces, with its named and default color spaces.</summary>
     private static PdfDictionary? GetColorSpaces(PdfDictionary? resources) => resources?.Get<PdfDictionary>(PdfNames.ColorSpace);

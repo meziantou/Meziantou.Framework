@@ -1572,6 +1572,19 @@ public sealed class JsEngineTests
         }
     }
 
+    // BigInteger converts a number of this size to decimal in quadratic time before .NET 11 (about 25 seconds), and cannot be interrupted
+    [Theory]
+    [InlineData("((1n << 4000000n) - 1n).toLocaleString('fr')")]
+    [InlineData("new Intl.NumberFormat('fr').format((1n << 4000000n) - 1n)")]
+    public void ExecutionLimits_TimeoutStopsBigIntLocaleFormatting(string code)
+    {
+        using var engine = new JsEngine(new JsEngineOptions { Timeout = TimeSpan.FromMilliseconds(100) });
+        var stopwatch = Stopwatch.StartNew();
+        var exception = Assert.Throws<JsTerminationException>(() => engine.CreateRealm().Execute(code));
+        Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(15), $"Elapsed: {stopwatch.Elapsed}");
+    }
+
     [Fact]
     public void ExecutionLimits_TimeoutStopsBuiltins()
     {

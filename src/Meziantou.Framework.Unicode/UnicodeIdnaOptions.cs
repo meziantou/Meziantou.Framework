@@ -25,6 +25,7 @@ public sealed class UnicodeIdnaOptions
     public bool TransitionalProcessing { get; init; }
 
     /// <summary>Gets a value indicating whether <see cref="UnicodeIdna.TryToAscii(string, UnicodeIdnaOptions?, out string?)"/> rejects a domain name or a label that is empty or too long for the DNS (VerifyDnsLength). The default is <see langword="true"/>.</summary>
+    /// <remarks>A name that ends with a dot, such as <c>example.com.</c>, has an empty last label, the root: it is rejected when the value is <see langword="true"/>.</remarks>
     public bool VerifyDnsLength { get; init; } = true;
 
     /// <summary>Gets a value indicating whether a label that starts with <c>xn--</c> but is not valid Punycode is kept as it is and checked like a decoded label, instead of being an error right away (IgnoreInvalidPunycode). The default is <see langword="false"/>.</summary>

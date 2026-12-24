@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
+using Meziantou.Framework;
 
 namespace SpecGen;
 
@@ -13,12 +15,15 @@ namespace SpecGen;
 /// The patterns (<c>hyph-*.pat.txt</c>) and the exceptions (<c>hyph-*.hyp.txt</c>) of a language are compiled into a packed trie
 /// (Liang's algorithm, https://tug.org/docs/liang/): the exceptions are whole-word patterns (<c>.a10s11s10o11c10i10a10t10e.</c>) whose
 /// odd and even values override the values of the patterns (digits). The letters are numbered (0 is the word boundary <c>.</c>), and
-/// the alphabet maps each letter and the characters whose simple lowercase mapping is a letter to its number.
+/// the alphabet maps each letter and the characters whose simple lowercase mapping is a letter to its number. The letters that
+/// extend the grapheme cluster before them (the combining marks, U+200C and U+200D) have the last numbers: a word is never
+/// hyphenated before them.
 /// </para>
 /// <para>
 /// Format (little-endian, not compressed, so that <c>HyphenationDictionary</c> reads it in place, in the memory of the
 /// assembly): a header of 16 bytes: version (u8), variant count P (u8), alphabet length A (u16), node count N (i32, at most
-/// 65,535), value table length V (u16), reserved (6 bytes, 0); the code points of the alphabet (A × u16, sorted) and their
+/// 65,535), value table length V (u16), number of the first letter that extends a grapheme cluster (u8, the letter count + 1
+/// when there is none), reserved (5 bytes, 0); the code points of the alphabet (A × u16, sorted) and their
 /// letters (A × u8); then, each section starting at a multiple of 4 bytes, the trie in breadth-first order, so that the
 /// children of a node are consecutive and sorted by letter: the first child of each node, and N (N + 1 × u16: the children of
 /// node i are the nodes firstChildren[i] to firstChildren[i + 1] - 1), the offset of the value of each node in the value
@@ -32,9 +37,9 @@ namespace SpecGen;
 /// the longest of its digits in the variants). The dictionaries whose patterns are the same share a variant.
 /// </para>
 /// </remarks>
-internal static class HyphenationGenerator
+internal static partial class HyphenationGenerator
 {
-    private const byte FormatVersion = 3;
+    private const byte FormatVersion = 4;
     private const int HeaderLength = 16;
 
     /// <summary>
@@ -97,13 +102,7 @@ internal static class HyphenationGenerator
             notices.Append('\n').Append('=', 100).Append('\n');
             notices.Append(CultureInfo.InvariantCulture, $"{name}: hyph-{source}.tex\n");
             notices.Append('=', 100).Append('\n');
-            foreach (var line in File.ReadLines(Path.Combine(patternsDirectory, "tex", $"hyph-{source}.tex")))
-            {
-                if (!line.StartsWith('%', StringComparison.Ordinal))
-                    break;
-
-                notices.Append(line.TrimEnd()).Append('\n');
-            }
+            AppendNotice(notices, Path.Combine(patternsDirectory, "tex"), $"hyph-{source}.tex", []);
         }
 
         foreach (var (name, trie, values) in resources)
@@ -138,6 +137,52 @@ internal static class HyphenationGenerator
         context.WriteFile(Path.Combine(projectDirectory, "HyphenationDictionary.Dictionaries.g.cs"), writer.ToString());
     }
 
+    /// <summary>
+    /// Writes the header of a source file (its first comment, with its copyright and license notices), then the headers of the
+    /// files it includes: hyph-nb.tex and hyph-nn.tex have no pattern, they include the ones of hyph-no.tex.
+    /// </summary>
+    private static void AppendNotice(StringBuilder notices, string directory, string fileName, HashSet<string> readFiles)
+    {
+        if (!readFiles.Add(fileName))
+            return;
+
+        var path = Path.Combine(directory, fileName);
+        if (!File.Exists(path))
+            throw new InvalidOperationException($"The notice of {fileName} cannot be read: add the file to the hyphenation source of sources.json and versions.json");
+
+        var lines = File.ReadAllLines(path);
+        var header = lines.TakeWhile(line => line.StartsWith('%', StringComparison.Ordinal)).ToArray();
+        if (!header.Any(line => line.Contains("copyright", StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException($"{fileName} does not start with a copyright notice");
+
+        foreach (var line in header)
+        {
+            notices.Append(line.TrimEnd()).Append('\n');
+        }
+
+        foreach (var line in lines)
+        {
+            // What follows an unescaped % is a comment
+            foreach (Match match in InputRegex().Matches(CommentRegex().Replace(line, "")))
+            {
+                var includedFile = match.Groups["file"].Value;
+                if (!Path.HasExtension(includedFile))
+                {
+                    includedFile += ".tex";
+                }
+
+                notices.Append(CultureInfo.InvariantCulture, $"\n{new string('-', 100)}\n{includedFile}, included by {fileName}\n{new string('-', 100)}\n");
+                AppendNotice(notices, directory, includedFile, readFiles);
+            }
+        }
+    }
+
+    [GeneratedRegex(@"\\input\s*(\{\s*(?<file>[^\s{}]+)\s*\}|(?<file>[^\s{}]+))", RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex InputRegex();
+
+    [GeneratedRegex(@"(?<!\\)%.*$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex CommentRegex();
+
     /// <summary>Writes a resource: the trie, and the value table of each variant.</summary>
     private static byte[] Write(CompiledTrie trie, List<byte[][]> variants)
     {
@@ -162,7 +207,8 @@ internal static class HyphenationGenerator
         writer.Write(checked((ushort)trie.Alphabet.Length));
         writer.Write(nodeCount);
         writer.Write((ushort)poolLength);
-        writer.Write(new byte[HeaderLength - 10]);
+        writer.Write(trie.FirstExtendingLetter);
+        writer.Write(new byte[HeaderLength - 11]);
         foreach (var c in trie.Alphabet)
         {
             writer.Write((ushort)c);
@@ -212,13 +258,14 @@ internal static class HyphenationGenerator
     }
 
     /// <summary>
-    /// The trie of a language: the code points of the alphabet and their letters, and in breadth-first order, the child count,
+    /// The trie of a language: the code points of the alphabet and their letters, the first letter that extends a grapheme
+    /// cluster (all the letters after it do too), and in breadth-first order, the child count,
     /// the letter of the edge and the value (1 to D, 0 for none) of each node.
     /// </summary>
-    private sealed record CompiledTrie(char[] Alphabet, byte[] Letters, byte[] ChildCounts, byte[] EdgeLetters, ushort[] ValueIds)
+    private sealed record CompiledTrie(char[] Alphabet, byte[] Letters, byte FirstExtendingLetter, byte[] ChildCounts, byte[] EdgeLetters, ushort[] ValueIds)
     {
         /// <summary>The trie as bytes, to find the languages whose tries are the same.</summary>
-        public byte[] Key { get; } = [.. Alphabet.SelectMany(c => (byte[])[(byte)c, (byte)(c >> 8)]), .. Letters, .. ChildCounts, .. EdgeLetters, .. ValueIds.SelectMany(id => (byte[])[(byte)id, (byte)(id >> 8)])];
+        public byte[] Key { get; } = [.. Alphabet.SelectMany(c => (byte[])[(byte)c, (byte)(c >> 8)]), .. Letters, FirstExtendingLetter, .. ChildCounts, .. EdgeLetters, .. ValueIds.SelectMany(id => (byte[])[(byte)id, (byte)(id >> 8)])];
     }
 
     /// <summary>The simple lowercase mappings of the BMP (field 13 of UnicodeData.txt), used to match the uppercase letters.</summary>
@@ -241,6 +288,14 @@ internal static class HyphenationGenerator
 
         return mappings;
     }
+
+    /// <summary>
+    /// Determines whether a letter extends the grapheme cluster before it (the rules GB9 and GB9a of UAX #29), or is a combining
+    /// mark: there is no hyphenation opportunity before it.
+    /// </summary>
+    private static bool ExtendsGraphemeCluster(char c)
+        => UnicodeProperties.GetGraphemeClusterBreak(c) is UnicodeGraphemeClusterBreak.Extend or UnicodeGraphemeClusterBreak.ZWJ or UnicodeGraphemeClusterBreak.SpacingMark
+            || UnicodeProperties.GetGeneralCategory(c) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
 
     private sealed class TrieNode
     {
@@ -321,11 +376,14 @@ internal static class HyphenationGenerator
         if (letterSet.Count > 254)
             throw new InvalidOperationException($"hyph-{source}: too many letters ({letterSet.Count})");
 
+        // The letters that extend a grapheme cluster are numbered last, so that a comparison tells whether a letter is one
         var codes = new Dictionary<char, byte> { ['.'] = 0 };
-        foreach (var c in letterSet)
+        foreach (var c in letterSet.OrderBy(ExtendsGraphemeCluster).ThenBy(c => c))
         {
             codes[c] = (byte)codes.Count;
         }
+
+        var firstExtendingLetter = checked((byte)(1 + letterSet.Count(c => !ExtendsGraphemeCluster(c))));
 
         var alphabet = new SortedDictionary<char, byte>();
         foreach (var c in letterSet)
@@ -337,6 +395,9 @@ internal static class HyphenationGenerator
         {
             if (!letterSet.Contains(c) && codes.TryGetValue(lowercase, out var code) && lowercase != '.')
             {
+                if (ExtendsGraphemeCluster(c) != ExtendsGraphemeCluster(lowercase))
+                    throw new InvalidOperationException($"hyph-{source}: only one of U+{(int)c:X4} and its lowercase mapping extends a grapheme cluster");
+
                 alphabet[c] = code;
             }
         }
@@ -397,7 +458,7 @@ internal static class HyphenationGenerator
             valueIds[i] = checked((ushort)id);
         }
 
-        var trie = new CompiledTrie([.. alphabet.Keys], [.. alphabet.Values], [.. nodes.Select(node => checked((byte)node.Node.Children.Count))], [.. nodes.Select(node => node.Code)], valueIds);
+        var trie = new CompiledTrie([.. alphabet.Keys], [.. alphabet.Values], firstExtendingLetter, [.. nodes.Select(node => checked((byte)node.Node.Children.Count))], [.. nodes.Select(node => node.Code)], valueIds);
         return (trie, [.. pool]);
 
         void Add(string letters, byte[] values)

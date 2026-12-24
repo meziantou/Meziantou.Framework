@@ -288,6 +288,7 @@ internal sealed partial class LayoutEngine
         var cacheHits = 0;
         var boxTreeMeasure = default(WebPlatformTelemetry.Measure);
         Activity? passActivity = null;
+        var completed = false;
         try
         {
             _needsLayout = false;
@@ -420,6 +421,7 @@ internal sealed partial class LayoutEngine
             }
 
             _initialContainingBlockSize = context.InitialContainingBlockSize;
+            completed = true;
             if (_printSession is not null)
                 return;
 
@@ -440,6 +442,10 @@ internal sealed partial class LayoutEngine
         {
             suspension.Dispose();
             _inLayout = false;
+            if (!completed)
+            {
+                DiscardInterruptedLayout();
+            }
 
             // The phase that threw is stopped before the layout
             WebPlatformTelemetry.StopLayoutPass(ref passActivity, cacheHits: 0);
@@ -484,6 +490,20 @@ internal sealed partial class LayoutEngine
                 _snapshotRelayoutCount--;
             }
         }
+    }
+
+    /// <summary>
+    /// Called when a layout throws (e.g. an <see cref="InsufficientExecutionStackException"/> for boxes nested too deep): the document is
+    /// still out of date, and the next layout starts from a new box tree. The boxes were patched or laid out in part, and their
+    /// measures and fragments refer to the state of the interrupted pass, whose number is used up.
+    /// </summary>
+    private void DiscardInterruptedLayout()
+    {
+        _needsLayout = true;
+        _boxTree = null;
+        _discardedBoxTree = null;
+        LayoutCount++;
+        LayoutCacheGeneration++;
     }
 
     /// <summary>

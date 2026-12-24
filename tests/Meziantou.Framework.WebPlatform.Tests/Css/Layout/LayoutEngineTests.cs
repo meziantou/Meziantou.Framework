@@ -228,6 +228,30 @@ public sealed class LayoutEngineTests : IDisposable
     }
 
     [Fact]
+    public void DeeplyNestedBoxes_LayoutThatThrows_DoesNotChangeTheNextLayouts()
+    {
+        // The records that the interrupted layout kept with the boxes (the measures, the fragments and their users) are not the ones of
+        // the next layout, which lays out the document again although nothing changed since then
+        RunOnDeepTree(1_000, "", "div", "<div id=leaf>x</div>", (document, _) =>
+        {
+            var engine = document.GetLayoutEngine();
+            StackGuard.ChainedThreads = StackGuard.MaxChainedThreads;
+            Assert.Throws<InsufficientExecutionStackException>(() => engine.EnsureLayout());
+            StackGuard.ChainedThreads = 0;
+            Assert.Equal(800, engine.GetBorderBoxRect(document.GetElementById("leaf")!)?.Width);
+
+            // (a change of another element: the boxes of the grid are the ones of the interrupted layout)
+            document.GetElementById("a")!.SetAttribute("style", "height: 30px");
+            StackGuard.ChainedThreads = StackGuard.MaxChainedThreads;
+            document.GetElementById("leaf")!.ParentElement!.SetAttribute("style", "color: red");
+            Assert.Throws<InsufficientExecutionStackException>(() => engine.EnsureLayout());
+            StackGuard.ChainedThreads = 0;
+            document.GetElementById("grid")!.NextElementSibling!.Remove();
+            Assert.Equal(new PhysicalRect(0, 0, 400, 50), engine.GetBorderBoxRect(document.GetElementById("a")!.ParentElement!));
+        }, "<div id=grid style='display: grid; grid-template-columns: 1fr 1fr'><div><div id=a style='height: 20px'></div><div style='height: 20px'></div></div><div><div style='height: 10px'></div></div></div>");
+    }
+
+    [Fact]
     public void DeeplyNestedElements_InnerTextAndSelectedText_DoNotOverflowTheStack()
     {
         RunOnDeepTree(10_000, "", "div", "<div id=leaf>x</div>", (document, _) =>

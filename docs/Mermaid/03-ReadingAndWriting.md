@@ -7,10 +7,11 @@ description: The parts of Mermaid every diagram shares, the configuration, the e
 
 Every type of diagram reads the parts of Mermaid they share:
 
-- The YAML front matter between two `---` lines: its `title` is the title of the diagram, and its `config` the configuration.
+- The YAML front matter between two `---` lines: its `title` is the title of the diagram, and its `config` the configuration. The front matter can be indented, as in a list of a Markdown document, when its two `---` lines have the same indent. A front matter that is not a mapping is ignored.
 - The `%%{init: ...}%%` directives, which also set the configuration.
-- The `%%` comments, on their own line.
+- The `%%` comments, on their own line. As in Mermaid, a `%%` inside a text is part of the text for most of the types of diagrams (`A --> B : 50%% done`).
 - The accessibility statements `accTitle:` and `accDescr:` (or `accDescr { ... }` on several lines), which become the title and the description of the SVG.
+- The entity codes, such as `#quot;` for a quote and `#35;` for a `#`, in the texts of the diagram and in the accessibility statements. The `title` of the front matter is written as it is.
 
 The configuration sets the theme (`theme`, `themeVariables`, see [themes](../Diagrams/05-Theming.md)), `fontFamily`, `fontSize`, and the options of the diagram, such as `flowchart.curve`, `flowchart.nodeSpacing`, `flowchart.rankSpacing`, `flowchart.wrappingWidth` and `flowchart.diagramPadding`.
 
@@ -32,13 +33,13 @@ Assert.Equal((3, 11), (error.Line, error.Column));
 ```
 <!-- endref -->
 
-[MermaidParseOptions](cref:Meziantou.Framework.Mermaid.MermaidParseOptions) limits the size of the text, the number of nodes and edges and the depth of the nesting, as Mermaid does: keep the limits when the text comes from users. The depth also bounds the expressions of a railroad diagram: each group, and each operator such as `*`, `?`, `+` or the `-` of an EBNF exception, nests the expression one level deeper. `(b*)*` has the same depth as `b**`. In a packet diagram, a field counts as one node for each of its rows.
+[MermaidParseOptions](cref:Meziantou.Framework.Mermaid.MermaidParseOptions) limits the size of the text, the number of nodes and edges and the depth of the nesting, as Mermaid does: keep the limits when the text comes from users. The depth also bounds the expressions of a railroad diagram: each group, and each operator such as `*`, `?`, `+` or the `-` of an EBNF exception, nests the expression one level deeper. `(b*)*` has the same depth as `b**`. In a packet diagram, a field counts as one node for each of its rows. The classes given to the elements (`class A,B x,y` gives two classes to two elements) are limited to 20 times the number of nodes, and so are the values of a radar chart.
 
 A text within these limits can still describe a diagram that is [too large to draw](../Diagrams/04-DiagramTypes/01-Overview.md): drawing it throws an `InvalidOperationException`.
 
 ## Warnings
 
-Some valid Mermaid has no equivalent in the diagrams: the JavaScript callbacks of `click`, the hand-drawn look, the icons, the animations of the edges. The parser ignores them and reports them in [Warnings](cref:Meziantou.Framework.Mermaid.MermaidDocument.Warnings), with their position. A link whose address could run a script (`javascript:`) is ignored too: only `http`, `https`, `mailto` and relative addresses are kept.
+Some valid Mermaid has no equivalent in the diagrams: the JavaScript callbacks of `click`, the hand-drawn look, the icons, the animations of the edges, and the style properties or values that are not supported. The parser ignores them and reports them in [Warnings](cref:Meziantou.Framework.Mermaid.MermaidDocument.Warnings), with their position. A link whose address could run a script (`javascript:`) is ignored too: only `http`, `https`, `mailto` and relative addresses are kept.
 
 ## Write a diagram
 
@@ -55,7 +56,7 @@ var text = MermaidWriter.Write(flowchart);
 ```
 <!-- endref -->
 
-The writer throws an `ArgumentException` for what Mermaid cannot express, such as an identifier with spaces or a keyword (`end`, `style`...). It writes the theme when it is one of the themes of Mermaid; a modified theme is not written. An empty or blank accessible title or description is not written, so reading the text back gives no title or description. As in Mermaid, only a line feed or a carriage return ends an accessible title: it throws for a title with one, while the other Unicode line breaks (U+0085, U+2028, U+2029) are written as they are.
+The writer throws an `ArgumentException` for what Mermaid cannot express, such as an identifier with spaces or a keyword (`end`, `style`...). The other cases are the elements that would be lost or read as something else: several nodes with the same identifier, a lollipop interface without relation, a label where the syntax has none... A text never becomes a directive: the writer encodes `%%`, or throws when the syntax has no way to write it. It writes the theme when it is one of the themes of Mermaid; a modified theme is not written. An empty or blank accessible title or description is not written, so reading the text back gives no title or description. As in Mermaid, only a line feed or a carriage return ends an accessible title: it throws for a title with one, while the other Unicode line breaks (U+0085, U+2028, U+2029) are written as they are.
 
 ## Supported diagrams
 

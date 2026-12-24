@@ -1,4 +1,8 @@
+#if MEZIANTOU_INLINE_SNAPSHOT_TESTING
 namespace Meziantou.Framework.InlineSnapshotTesting;
+#else
+namespace Meziantou.Framework.SnapshotTesting;
+#endif
 
 internal sealed class LineReplaceScrubber : LineScrubber
 {

@@ -232,6 +232,7 @@ internal static class PdfMetadataWriter
         }
     }
 
-    // Points are 1/72 inch: a thousandth is far below a pixel, and hides the rounding of the millimeter page sizes
-    private static double Round(double value) => Math.Round(value, 3, MidpointRounding.AwayFromZero);
+    // Points are 1/72 inch: a thousandth is far below a pixel, and hides the rounding of the millimeter page sizes. Adding zero
+    // turns the negative zero that a small negative number is rounded to into zero.
+    private static double Round(double value) => Math.Round(value, 3, MidpointRounding.AwayFromZero) + 0.0;
 }

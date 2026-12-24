@@ -1,93 +1,43 @@
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CodeActions;
 using Microsoft.CodeAnalysis.CodeFixes;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Formatting;
 using Microsoft.CodeAnalysis.Operations;
 
 namespace Meziantou.Framework.Analyzers.FullPath;
 
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(FullPathDivisionWithFullPathRightCodeFixProvider))]
-public sealed class FullPathDivisionWithFullPathRightCodeFixProvider : CodeFixProvider
+public sealed class FullPathDivisionWithFullPathRightCodeFixProvider : FullPathCodeFixProviderBase
 {
     public override ImmutableArray<string> FixableDiagnosticIds => [FullPathAnalyzerCommon.DivisionWithFullPathRightDiagnosticId];
 
-    public override FixAllProvider GetFixAllProvider()
-    {
-        return WellKnownFixAllProviders.BatchFixer;
-    }
+    protected override string Title => "Use right FullPath value";
 
-    public override async Task RegisterCodeFixesAsync(CodeFixContext context)
-    {
-        var root = await context.Document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false);
-        if (root is null)
-            return;
-
-        var semanticModel = await context.Document.GetSemanticModelAsync(context.CancellationToken).ConfigureAwait(false);
-        if (semanticModel is null)
-            return;
-
-        var fullPathType = semanticModel.Compilation.GetTypeByMetadataName("Meziantou.Framework.FullPath");
-        if (fullPathType is null)
-            return;
-
-        foreach (var diagnostic in context.Diagnostics)
-        {
-            var expression = root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true).FirstAncestorOrSelf<ExpressionSyntax>();
-            if (expression is null)
-                continue;
-
-            if (!TryGetReplacementExpression(semanticModel, expression, fullPathType, context.CancellationToken, out _))
-                continue;
-
-            context.RegisterCodeFix(
-                CodeAction.Create(
-                    title: "Use right FullPath value",
-                    createChangedDocument: cancellationToken => ApplyFixAsync(context.Document, expression, fullPathType, cancellationToken),
-                    equivalenceKey: GetType().FullName),
-                diagnostic);
-        }
-    }
-
-    private static async Task<Document> ApplyFixAsync(Document document, ExpressionSyntax expressionSyntax, INamedTypeSymbol fullPathType, CancellationToken cancellationToken)
-    {
-        var root = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
-        if (root is null)
-            return document;
-
-        var semanticModel = await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
-        if (semanticModel is null)
-            return document;
-
-        if (!TryGetReplacementExpression(semanticModel, expressionSyntax, fullPathType, cancellationToken, out var replacementExpression))
-            return document;
-
-        replacementExpression = replacementExpression.WithTriviaFrom(expressionSyntax).WithAdditionalAnnotations(Formatter.Annotation);
-        var newRoot = root.ReplaceNode(expressionSyntax, replacementExpression);
-        return document.WithSyntaxRoot(newRoot);
-    }
-
-    private static bool TryGetReplacementExpression(
+    private protected override bool TryGetReplacementExpression(
         SemanticModel semanticModel,
         ExpressionSyntax expressionSyntax,
-        INamedTypeSymbol fullPathType,
+        FullPathContext analyzerContext,
         CancellationToken cancellationToken,
         out ExpressionSyntax replacementExpression)
     {
-        if (semanticModel.GetOperation(expressionSyntax, cancellationToken) is IBinaryOperation binaryOperation &&
-            binaryOperation.OperatorKind == BinaryOperatorKind.Divide &&
-            SymbolEqualityComparer.Default.Equals(binaryOperation.OperatorMethod?.ContainingType, fullPathType))
+        replacementExpression = null!;
+
+        if (semanticModel.GetOperation(expressionSyntax, cancellationToken) is not IBinaryOperation { OperatorKind: BinaryOperatorKind.Divide } binaryOperation ||
+            !analyzerContext.IsFullPathType(binaryOperation.OperatorMethod?.ContainingType) ||
+            GetFullPathExpression(binaryOperation.RightOperand, analyzerContext) is not { } rightExpression)
         {
-            var rightOperand = FullPathAnalyzerCommon.UnwrapToFullPath(binaryOperation.RightOperand, fullPathType);
-            if (SymbolEqualityComparer.Default.Equals(rightOperand.Type, fullPathType) && rightOperand.Syntax is ExpressionSyntax rightExpression)
-            {
-                replacementExpression = rightExpression;
-                return true;
-            }
+            return false;
         }
 
-        replacementExpression = null!;
-        return false;
+        // The empty path is not rooted: 'left / FullPath.Empty' is 'left'
+        if (analyzerContext.IsEmptyFullPath(analyzerContext.UnwrapToFullPath(binaryOperation.RightOperand)))
+            return false;
+
+        // The left operand is dropped
+        if (CanHaveSideEffects(binaryOperation.LeftOperand, analyzerContext))
+            return false;
+
+        replacementExpression = rightExpression;
+        return true;
     }
 }

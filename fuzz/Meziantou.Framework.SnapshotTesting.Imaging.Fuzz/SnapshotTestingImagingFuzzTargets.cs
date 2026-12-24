@@ -7,8 +7,7 @@ namespace Meziantou.Framework.SnapshotTesting.Imaging.Fuzz;
 /// <summary>
 /// An image file is decoded twice, and one byte of the pixels of a frame of the second copy is changed. The exact comparison
 /// of <see cref="ImageComparer"/>, which compares the rows in place, reports the same first different frame as a reference
-/// that copies the pixels of every frame and compares them one by one, with 8-bit, 16-bit and
-/// floating-point samples.
+/// that copies the pixels of every frame and compares them one by one, with 8-bit, 16-bit and floating-point samples.
 /// </summary>
 public static class SnapshotTestingImagingFuzzTargets
 {
@@ -25,6 +24,7 @@ public static class SnapshotTestingImagingFuzzTargets
         "GIF87a", "GIF89a", "NETSCAPE2.0", "!ù", ",", ";",
         "ÿØÿà", "ÿØÿÛ", "ÿÄ", "ÿÚ", "ÿÙ",
         "BM", "II*\0", "MM\0*", "qoif", "RIFF", "WEBPVP8L", "WEBPVP8 ", "WEBPVP8X",
+        "v/1\u0001\u0002\0\0\0", "#?RADIANCE\n", "DDS ", "\u00ABKTX 20\u00BB\r\n\u001A\n", "P6\n", "P7\n", "8BPS",
         FuzzDictionary.Bytes(0, 0, 1, 0), FuzzDictionary.Bytes(0, 0, 2, 0),
         FuzzDictionary.Bytes(0), FuzzDictionary.Bytes(0xFF), FuzzDictionary.Bytes(0x80),
     ]);
@@ -75,22 +75,93 @@ public static class SnapshotTestingImagingFuzzTargets
         }
     }
 
+    /// <summary>
+    /// A PNM file has the same images when other bytes, such as padding, follow the last one. The input is the number of images
+    /// (1 to 4), 3 bytes per image (its variant, its width and its height), the pixels of the images, then the other bytes.
+    /// </summary>
+    [FuzzTarget("snapshot-pnm-trailing-data")]
+    [FuzzSeedSource(nameof(GetPnmSeeds))]
+    [FuzzDictionary(nameof(PnmTokens))]
+    internal static void ReadPnmFollowedByOtherBytes(ReadOnlySpan<byte> data)
+    {
+        var count = (FuzzReader.ReadByte(ref data) % 4) + 1;
+        var headers = new (byte Variant, int Width, int Height)[count];
+        for (var i = 0; i < count; i++)
+        {
+            headers[i] = (FuzzReader.ReadByte(ref data), (FuzzReader.ReadByte(ref data) % 16) + 1, (FuzzReader.ReadByte(ref data) % 16) + 1);
+        }
+
+        var file = new List<byte>();
+        foreach (var (variant, width, height) in headers)
+        {
+            var (header, rowLength) = (variant % 5) switch
+            {
+                0 => ($"P4\n{width} {height}\n", (width + 7) / 8),
+                1 => ($"P5\n{width} {height}\n255\n", width),
+                2 => ($"P5\n{width} {height}\n65535\n", width * 2),
+                3 => ($"P6 # comment\n{width} {height} 255\n", width * 3),
+                _ => ($"P7\nWIDTH {width}\nHEIGHT {height}\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n", width * 4),
+            };
+            file.AddRange(Encoding.ASCII.GetBytes(header));
+            for (var i = 0; i < rowLength * height; i++)
+            {
+                file.Add(FuzzReader.ReadByte(ref data));
+            }
+
+            // The white space between two images is optional
+            if (variant >= 128)
+            {
+                file.Add((byte)'\n');
+            }
+        }
+
+        var otherBytes = data.TrimStart(" \t\n\r\v\f"u8);
+        if (otherBytes.StartsWith("P"u8))
+            return;
+
+        using var expected = DecodedSnapshot.Load([.. file]);
+        using var actual = DecodedSnapshot.Load([.. file, .. data]);
+        FuzzAssert.Equal(count, expected.Frames.Count, "Every image is decoded.");
+        FuzzAssert.Equal(count, actual.Frames.Count, "The bytes after the images do not change the number of images.");
+        FuzzAssert.Equal(-1, ReferenceIndexOfDifferentFrame<Rgba64>(expected, actual), "The bytes after the images do not change the pixels.");
+    }
+
+    private static readonly byte[][] PnmTokens = FuzzDictionary.Binary(["P1\n", "P2\n", "P4\n", "P5\n", "P6\n", "P7\n", "\n", "#", "\0\0\0\0", "ENDHDR\n"]);
+
+    private static IEnumerable<(string Name, byte[] Data)> GetPnmSeeds()
+    {
+        yield return ("no-other-bytes", [0, 1, 1, 1, .. "abcd"u8]);
+        yield return ("padding", [0, 1, 1, 1, .. "abcd\0\0"u8]);
+        yield return ("text", [0, 3, 0, 0, .. "abcXYZ"u8]);
+        yield return ("two-images", [1, 129, 1, 1, 4, 0, 0, .. "abcdefgh\0\0"u8]);
+        yield return ("every-variant", [3, 0, 8, 1, 2, 0, 0, 131, 0, 0, 4, 0, 0, .. "abcdefghijklm\n\0"u8]);
+        yield return ("another-image", [0, 1, 1, 1, .. "abcdP5\n1 1\n255\n"u8]);
+    }
+
     /// <summary>Gets the number of pixels of every frame without decoding them, the way <see cref="DecodedSnapshot.Load(byte[])"/> splits the file.</summary>
     /// <exception cref="ImageException">The headers cannot be read.</exception>
     /// <exception cref="NotSupportedException">The library cannot read the file.</exception>
     private static long CountPixels(byte[] bytes)
     {
         var format = Image.DetectFormat(bytes.AsSpan(0, Math.Min(bytes.Length, Image.FormatDetectionPrefixLength)));
-        if (format is ImageFormat.Tiff or ImageFormat.Ico or ImageFormat.Cur)
+        if (DecodedSnapshot.IsCollection(format))
         {
-            using var collection = ImageCollection.Load(bytes);
-            var pixels = 0L;
-            foreach (var entry in collection.Entries)
+            try
             {
-                pixels += (long)entry.Size.Width * entry.Size.Height;
-            }
+                using var collection = ImageCollection.Load(bytes);
+                var pixels = 0L;
+                foreach (var entry in collection.Entries)
+                {
+                    pixels += (long)entry.Size.Width * entry.Size.Height;
+                }
 
-            return pixels;
+                return pixels;
+            }
+            catch (InvalidImageContentException) when (format is ImageFormat.Pnm)
+            {
+                // The images can be followed by other bytes, which the collection rejects. A pixel has at least one bit.
+                return bytes.Length * 8L;
+            }
         }
 
         var info = Image.Identify(bytes);
@@ -249,6 +320,27 @@ public static class SnapshotTestingImagingFuzzTargets
         using (var rgb = new Image<Rgb24>(3, 2, new Rgb24(4, 5, 6)))
         {
             yield return CreateSeed("rgb24-last-byte", mask: 1, position: 17, Encode(rgb, new BmpEncoder()));
+        }
+
+        // Samples outside [0, 1]: the change of a bit of the mantissa is only visible with floating-point pixels
+        using (var highDynamicRange = new Image<RgbaFloat>(3, 2, new RgbaFloat(2, -1, 0.5f, 1)))
+        {
+            yield return CreateSeed("exr-unchanged", mask: 0, position: 0, Encode(highDynamicRange, new OpenExrEncoder()));
+            yield return CreateSeed("exr-low-byte", mask: 1, position: 16, Encode(highDynamicRange, new OpenExrEncoder()));
+            yield return CreateSeed("ktx2-low-byte", mask: 1, position: 16, Encode(highDynamicRange, new Ktx2Encoder()));
+            yield return CreateSeed("dds-high-byte", mask: 0x40, position: 3, Encode(highDynamicRange, new DdsEncoder()));
+        }
+
+        using (var hdr = new Image<RgbaFloat>(3, 2, new RgbaFloat(2, 4, 0.5f, 1)))
+        {
+            yield return CreateSeed("hdr-low-byte", mask: 1, position: 4, Encode(hdr, new RadianceEncoder()));
+        }
+
+        using (var rgb = new Image<Rgb24>(3, 2, new Rgb24(4, 5, 6)))
+        {
+            var file = Encode(rgb, new PnmEncoder());
+            yield return CreateSeed("pnm-second-image", mask: 1, position: 1, [.. file, .. file]);
+            yield return CreateSeed("pnm-padding", mask: 1, position: 1, [.. file, .. file, 0, 0]);
         }
 
         using (var animation = new Image<Rgba32>(2, 2, new Rgba32(7, 8, 9)))

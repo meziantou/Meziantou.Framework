@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -15,13 +16,15 @@ public sealed class MethodShouldReturnFullPathAnalyzer : DiagnosticAnalyzer
         messageFormat: "Method '{0}' returns FullPath values and should return FullPath instead of string",
         category: "FullPath",
         defaultSeverity: DiagnosticSeverity.Info,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        customTags: [WellKnownDiagnosticTags.CompilationEnd]);
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [Descriptor];
 
     public override void Initialize(AnalysisContext context)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
+        // Generated code can use a method as a delegate. Nothing is reported on the generated code itself.
+        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.Analyze);
         context.EnableConcurrentExecution();
         context.RegisterCompilationStartAction(context =>
         {
@@ -29,17 +32,41 @@ public sealed class MethodShouldReturnFullPathAnalyzer : DiagnosticAnalyzer
             if (!analyzerContext.IsValid)
                 return;
 
-            context.RegisterOperationBlockAction(context => AnalyzeOperationBlock(context, analyzerContext));
-            context.RegisterOperationAction(context => AnalyzeLocalFunction(context, analyzerContext), OperationKind.LocalFunction);
+            var candidates = new ConcurrentQueue<IMethodSymbol>();
+            var methodsUsedAsDelegate = new ConcurrentQueue<IMethodSymbol>();
+
+            context.RegisterOperationBlockAction(context => AnalyzeOperationBlock(context, analyzerContext, candidates));
+            context.RegisterOperationAction(context => AnalyzeLocalFunction(context, analyzerContext, candidates), OperationKind.LocalFunction);
+            context.RegisterOperationAction(context => methodsUsedAsDelegate.Enqueue(GetDefinition(((IMethodReferenceOperation)context.Operation).Method)), OperationKind.MethodReference);
+            context.RegisterCompilationEndAction(context =>
+            {
+                // A method that returns a FullPath cannot be converted to Func<string>
+                var excludedMethods = new HashSet<ISymbol>(methodsUsedAsDelegate, SymbolEqualityComparer.Default);
+                foreach (var candidate in candidates)
+                {
+                    if (!excludedMethods.Contains(GetDefinition(candidate)))
+                    {
+                        ReportDiagnostic(context, candidate);
+                    }
+                }
+            });
         });
     }
 
-    private static void AnalyzeOperationBlock(OperationBlockAnalysisContext context, FullPathContext analyzerContext)
+    /// <summary>Returns the symbol shared by the usages and by the body of a method, which can be generic or partial.</summary>
+    private static IMethodSymbol GetDefinition(IMethodSymbol methodSymbol)
+    {
+        var definition = methodSymbol.OriginalDefinition;
+        return definition.PartialDefinitionPart ?? definition;
+    }
+
+    private static void AnalyzeOperationBlock(OperationBlockAnalysisContext context, FullPathContext analyzerContext, ConcurrentQueue<IMethodSymbol> candidates)
     {
         if (context.OwningSymbol is not IMethodSymbol methodSymbol)
             return;
 
-        if (methodSymbol.MethodKind is MethodKind.LocalFunction)
+        // The return type of a conversion operator is its purpose
+        if (methodSymbol.MethodKind is MethodKind.LocalFunction or MethodKind.Conversion)
             return;
 
         // Accessors are reported by PropertyShouldReturnFullPathAnalyzer, which points at the property itself
@@ -68,10 +95,10 @@ public sealed class MethodShouldReturnFullPathAnalyzer : DiagnosticAnalyzer
         if (!hasReturnValue || !allReturnsAreFullPath)
             return;
 
-        ReportDiagnostic(context, methodSymbol);
+        candidates.Enqueue(methodSymbol);
     }
 
-    private static void AnalyzeLocalFunction(OperationAnalysisContext context, FullPathContext analyzerContext)
+    private static void AnalyzeLocalFunction(OperationAnalysisContext context, FullPathContext analyzerContext, ConcurrentQueue<IMethodSymbol> candidates)
     {
         var localFunctionOperation = (ILocalFunctionOperation)context.Operation;
         if (localFunctionOperation.Symbol.ReturnType.SpecialType != SpecialType.System_String)
@@ -87,7 +114,7 @@ public sealed class MethodShouldReturnFullPathAnalyzer : DiagnosticAnalyzer
         if (!hasReturnValue || !allReturnsAreFullPath)
             return;
 
-        ReportDiagnostic(context, localFunctionOperation.Symbol);
+        candidates.Enqueue(localFunctionOperation.Symbol);
     }
 
     private static void ReportDiagnostic(DiagnosticReporter reporter, IMethodSymbol methodSymbol)

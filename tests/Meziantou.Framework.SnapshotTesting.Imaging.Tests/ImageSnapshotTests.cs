@@ -80,6 +80,10 @@ public sealed class ImageSnapshotTests
         Assert.All(ImageTypes, type => Assert.IsType<ImageComparer>(settings.Comparers.Get(type)));
         Assert.IsType<ImageComparer>(settings.Comparers.Get(SnapshotType.Create("jpg")));
         Assert.IsType<ImageComparer>(settings.Comparers.Get(SnapshotType.Create("tif")));
+        foreach (var extension in new[] { "exr", "hdr", "pic", "psd", "psb", "dng", "dds", "dpx", "cin", "ktx2" })
+        {
+            Assert.IsType<ImageComparer>(settings.Comparers.Get(SnapshotType.Create(extension)));
+        }
     }
 
     [Theory]
@@ -483,6 +487,148 @@ public sealed class ImageSnapshotTests
     }
 
     [Fact]
+    public void ImageComparer_ComparesTheTimingOfAnAnimation()
+    {
+        using var animation = CreateAnimation(White, Black);
+        var expected = new SnapshotData("gif", Encode(animation, new GifEncoder()));
+        var ignoreTiming = new ImageComparer(new ImageComparisonSettings { IgnoreAnimationTiming = true });
+
+        animation.Frames[1].Metadata.Duration = FrameDuration.FromMilliseconds(250);
+        var actual = new SnapshotData("gif", Encode(animation, new GifEncoder()));
+        Assert.False(ImageComparer.Instance.Equals(expected, actual, out var reason));
+        Assert.Equal("Frame 2 of 2: The frames have different durations: expected 100 ms, actual 250 ms.", reason);
+        Assert.True(ignoreTiming.Equals(expected, actual));
+
+        // The timing is compared with a threshold too
+        Assert.False(new ImageComparer(new ImageComparisonSettings { SimilarityThreshold = 0.9f }).Equals(expected, actual, out reason));
+        Assert.Contains("different durations", reason);
+
+        animation.Frames[1].Metadata.Duration = FrameDuration.FromMilliseconds(100);
+        animation.Animation!.TotalPlays = 3;
+        actual = new SnapshotData("gif", Encode(animation, new GifEncoder()));
+        Assert.False(ImageComparer.Instance.Equals(expected, actual, out reason));
+        Assert.Equal("The animations do not play the same number of times: expected infinite, actual 3.", reason);
+        Assert.True(ignoreTiming.Equals(expected, actual));
+
+        // The pixels are still compared
+        animation.Frames[1][1, 1] = White;
+        Assert.False(ignoreTiming.Equals(expected, new SnapshotData("gif", Encode(animation, new GifEncoder()))));
+    }
+
+    [Fact]
+    public void ImageComparer_ExactComparison_ComparesFloatingPointSamplesOutsideTheIntegerRange()
+    {
+        // Integer pixels cannot tell these values apart
+        Assert.True(ImageComparer.Instance.Equals(CreateExr(2, OpenExrCompression.Zip), CreateExr(2, OpenExrCompression.None)));
+        Assert.False(ImageComparer.Instance.Equals(CreateExr(2), CreateExr(3), out var reason));
+        Assert.Equal("The images have different pixels.", reason);
+        Assert.False(ImageComparer.Instance.Equals(CreateExr(-1), CreateExr(-2)));
+        Assert.False(ImageComparer.Instance.Equals(CreateExr(0.5f), CreateExr(0.5000001f)));
+
+        // Transparent pixels hide their color
+        Assert.True(ImageComparer.Instance.Equals(CreateExr(2, alpha: 0), CreateExr(3, alpha: 0)));
+
+        Assert.False(ImageComparer.Instance.Equals(CreateHdr(2), CreateHdr(4)));
+        Assert.True(ImageComparer.Instance.Equals(CreateHdr(2), CreateHdr(2, new RadianceEncoder { MetadataHandling = MetadataHandling.Strip })));
+    }
+
+    [Fact]
+    public void ImageComparer_WithSimilarityThreshold_ComparesThePixelsOfHighDynamicRangeImages()
+    {
+        var comparer = new ImageComparer(new ImageComparisonSettings { SimilarityThreshold = 0.5f });
+
+        Assert.True(comparer.Equals(CreateExr(2, OpenExrCompression.Zip), CreateExr(2, OpenExrCompression.None)));
+        Assert.False(comparer.Equals(CreateExr(2), CreateExr(3), out var reason));
+        Assert.Equal("The images have different pixels, and samples outside the 0 to 1 range that the similarity measures support.", reason);
+
+        // The measures support the samples from 0 to 1
+        Assert.True(comparer.Equals(CreateExr(0.5f), CreateExr(0.5001f)));
+    }
+
+    [Fact]
+    public void ImageComparer_ComparesEveryImageOfAPnmFile()
+    {
+        var expected = new SnapshotData("pnm", [.. CreatePnm(White), .. CreatePnm(Black)]);
+
+        Assert.False(ImageComparer.Instance.Equals(expected, new SnapshotData("pnm", [.. CreatePnm(White), .. CreatePnm(White)]), out var reason));
+        Assert.Equal("Frame 2 of 2: The images have different pixels.", reason);
+        Assert.False(ImageComparer.Instance.Equals(expected, new SnapshotData("pnm", CreatePnm(White)), out reason));
+        Assert.Equal("The images have a different number of frames: expected 2, actual 1.", reason);
+
+        static byte[] CreatePnm(Rgba32 color)
+        {
+            using var image = new Image<Rgb24>(4, 4, new Rgb24(color.R, color.G, color.B));
+            return Encode(image, new PnmEncoder());
+        }
+    }
+
+    [Theory]
+    [InlineData("\0\0")]
+    [InlineData("XYZ")]
+    [InlineData("\n\0")]
+    [InlineData("P8\n1 1\n255\na")]
+    public void ImageComparer_IgnoresTheBytesAfterTheImagesOfAPnmFile(string trailingData)
+    {
+        const string FirstImage = "P5\n2 2\n255\nabcd";
+        const string SecondImage = "P6\n1 1\n255\nabc";
+        const string PlainImage = "P2\n1 1\n255\n7";
+
+        AssertEqual(FirstImage + trailingData, FirstImage);
+        AssertEqual(FirstImage + SecondImage + trailingData, FirstImage + SecondImage);
+        AssertEqual(FirstImage + "\n" + SecondImage + trailingData, FirstImage + SecondImage + "\n");
+
+        Assert.False(ImageComparer.Instance.Equals(CreatePnm(FirstImage + trailingData), CreatePnm("P5\n2 2\n255\nabce"), out var reason));
+        Assert.Equal("The images have different pixels.", reason);
+        Assert.False(ImageComparer.Instance.Equals(CreatePnm(FirstImage + SecondImage + trailingData), CreatePnm(FirstImage), out reason));
+        Assert.Equal("The images have a different number of frames: expected 2, actual 1.", reason);
+        Assert.False(ImageComparer.Instance.Equals(CreatePnm(FirstImage + PlainImage), CreatePnm(FirstImage + trailingData), out reason));
+        Assert.Equal("The images have a different number of frames: expected 2, actual 1.", reason);
+
+        static void AssertEqual(string expected, string actual)
+        {
+            Assert.True(ImageComparer.Instance.Equals(CreatePnm(expected), CreatePnm(actual), out var reason), reason);
+            Assert.True(ImageComparer.Instance.Equals(CreatePnm(actual), CreatePnm(expected), out reason), reason);
+        }
+    }
+
+    [Theory]
+    [InlineData("P5\n2 2\n255\nabc")]
+    [InlineData("P5\n2 2\n255\nabcdP5\n2 2\n255\nabc")]
+    [InlineData("P5\n2 2\n255\nabcd\nP5")]
+    [InlineData("P5\n2 2\n255\nabcdP2\n2 2\n255\n1 2 3")]
+    public void ImageComparer_RejectsAPnmFileWithATruncatedImage(string data)
+    {
+        Assert.False(ImageComparer.Instance.Equals(CreatePnm(data), CreatePnm("P5\n2 2\n255\nabcd"), out var reason));
+        Assert.StartsWith("The expected snapshot cannot be decoded as an image: ", reason);
+    }
+
+    private static SnapshotData CreatePnm(string data) => new("pnm", Encoding.Latin1.GetBytes(data));
+
+    [Theory]
+    [InlineData("dds")]
+    [InlineData("ktx2")]
+    public void ImageComparer_ComparesEverySurfaceOfATexture(string extension)
+    {
+        var expected = CreateTexture(Black);
+
+        Assert.True(ImageComparer.Instance.Equals(expected, new SnapshotData(extension, [.. expected.Data])));
+        Assert.False(ImageComparer.Instance.Equals(expected, CreateTexture(White), out var reason));
+        Assert.Equal("Frame 2 of 2: The images have different pixels.", reason);
+
+        SnapshotData CreateTexture(Rgba32 secondColor)
+        {
+            using var collection = ImageCollection.Create(ImageCollectionKind.TextureSurfaces);
+            using var first = new Image<Rgba32>(4, 4, White);
+            using var second = new Image<Rgba32>(4, 4, secondColor);
+            collection.Add(first, new TextureSurface(arrayIndex: 0));
+            collection.Add(second, new TextureSurface(arrayIndex: 1));
+            using var stream = new MemoryStream();
+            collection.Save(stream, extension is "dds" ? new DdsEncoder() : new Ktx2Encoder());
+            return new SnapshotData(extension, stream.ToArray());
+        }
+    }
+
+    [Fact]
     public void ImageComparer_ComparesEveryPageOfATiffFile()
     {
         var expected = new SnapshotData("tiff", CreateTwoPageTiff(Black));
@@ -558,20 +704,28 @@ public sealed class ImageSnapshotTests
     }
 
     [Fact]
-    public void ImageComparer_SimilarityOfFloatingPointImages()
+    public void ImageComparer_WithAnyThreshold_ComparesThePixelsOfHighDynamicRangeImages()
     {
-        var expected = CreateFloatTiff(new RgbaFloat(0.5f, 2.5f, -0.25f));
-        var close = CreateFloatTiff(new RgbaFloat(0.5f, 2.501f, -0.25f));
-        var far = CreateFloatTiff(new RgbaFloat(0.5f, 3.5f, -0.25f));
-        var psnr = new ImageComparer(new ImageComparisonSettings { PsnrThreshold = 40 });
-        Assert.True(psnr.Equals(expected, close));
-        Assert.False(psnr.Equals(expected, far, out var reason));
-        Assert.Contains("PSNR", reason);
-
-        // The hashes read 8-bit samples: an image that has none does not match, and the reason says why
-        var hash = new ImageComparer(new ImageComparisonSettings { DHashThreshold = 4 });
-        Assert.False(hash.Equals(expected, close, out reason));
-        Assert.Contains("cannot be computed", reason);
+        var expected = CreateFloatTiff(new RgbaFloat(2.5f, 2.5f, 2.5f));
+        using var gray = new Image<GrayFloat>(1, 1, new GrayFloat(2.5f));
+        var samePixels = new SnapshotData("tiff", Encode(gray, new TiffEncoder()));
+        var close = CreateFloatTiff(new RgbaFloat(2.5f, 2.501f, 2.5f));
+        ImageComparisonSettings[] settings =
+        [
+            new() { SimilarityThreshold = 0.5f },
+            new() { PsnrThreshold = 10 },
+            new() { DHashThreshold = 64 },
+            new() { PHashThreshold = 64 },
+            new() { Ssimulacra2Threshold = 10 },
+            new() { ButteraugliThreshold = 100 },
+        ];
+        foreach (var setting in settings)
+        {
+            var comparer = new ImageComparer(setting);
+            Assert.True(comparer.Equals(expected, samePixels));
+            Assert.False(comparer.Equals(expected, close, out var reason));
+            Assert.Contains("samples outside the 0 to 1 range", reason);
+        }
     }
 
     private static SnapshotData CreateFloatTiff(RgbaFloat pixel)
@@ -1053,13 +1207,8 @@ public sealed class ImageSnapshotTests
         Assert.Equal(verifiedData, File.ReadAllBytes(verifiedPath));
     }
 
-    private static SnapshotType[] ImageTypes =>
-    [
-        SnapshotType.Bmp, SnapshotType.Png, SnapshotType.Jpeg, SnapshotType.Tiff, SnapshotType.Webp, SnapshotType.Gif, SnapshotType.Ico,
-        SnapshotType.Avif, SnapshotType.Heic, SnapshotType.JpegXl, SnapshotType.Jpeg2000,
-        "apng", "dib", "cur", "ani", "qoi", "tga", "icb", "vda", "vst", "pnm", "pbm", "pgm", "ppm", "pam",
-        "avifs", "heif", "heics", "heifs", "j2k", "j2c", "jpc", "jpx", "jpf", "jph", "jhc",
-    ];
+    // Every extension of the formats the library decodes
+    private static IEnumerable<SnapshotType> ImageTypes => ImageFormatInfo.All.SelectMany(format => format.FileExtensions).Select(extension => SnapshotType.Create(extension.TrimStart('.')));
 
     private static SnapshotSettings CreateSettings(TemporaryDirectory directory, string extension, SnapshotUpdateStrategy strategy)
     {
@@ -1117,6 +1266,18 @@ public sealed class ImageSnapshotTests
     {
         using var image = Image.ImportPixelData<Rgba32>(pixels, width, height);
         return new SnapshotData("png", Encode(image, new PngEncoder()));
+    }
+
+    private static SnapshotData CreateExr(float red, OpenExrCompression compression = OpenExrCompression.Zip, float alpha = 1)
+    {
+        using var image = new Image<RgbaFloat>(16, 16, new RgbaFloat(red, 0.25f, 0.5f, alpha));
+        return new SnapshotData("exr", Encode(image, new OpenExrEncoder { Compression = compression }));
+    }
+
+    private static SnapshotData CreateHdr(float red, RadianceEncoder? encoder = null)
+    {
+        using var image = new Image<RgbaFloat>(16, 16, new RgbaFloat(red, 0.25f, 0.5f, 1));
+        return new SnapshotData("hdr", Encode(image, encoder ?? new RadianceEncoder()));
     }
 
     private static PixelFormat GetPixelFormat(SnapshotData snapshot)

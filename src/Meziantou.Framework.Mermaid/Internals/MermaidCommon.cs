@@ -1,6 +1,3 @@
-using Meziantou.Framework.Yaml;
-using Meziantou.Framework.Yaml.Nodes;
-
 namespace Meziantou.Framework.Mermaid.Internals;
 
 /// <summary>The statements and values that several diagrams share.</summary>
@@ -23,8 +20,8 @@ internal static class MermaidCommon
         _ => "TB",
     };
 
-    /// <summary>Splits class names separated by commas. A <c>%%</c> after a comma starts a comment, as after a space.</summary>
-    public static string[] SplitClassNames(string value) => [.. value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).TakeWhile(name => !IsComment(name))];
+    /// <summary>Splits class names separated by commas, without the duplicates. A <c>%%</c> after a comma starts a comment, as after a space.</summary>
+    public static string[] SplitClassNames(string value) => [.. value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).TakeWhile(name => !IsComment(name)).Distinct(StringComparer.Ordinal)];
 
     /// <summary>Indicates whether a name would be read as a <c>%%</c> comment.</summary>
     public static bool IsComment(string name) => name.StartsWith("%%", StringComparison.Ordinal);
@@ -74,7 +71,7 @@ internal static class MermaidCommon
             scanner.Position += "accTitle".Length;
             scanner.SkipSpaces();
             scanner.Expect(":");
-            content.AccessibleTitle = scanner.ReadLine().Trim();
+            content.AccessibleTitle = MermaidText.DecodeEntities(scanner.ReadLine().Trim());
             return true;
         }
 
@@ -85,7 +82,7 @@ internal static class MermaidCommon
             scanner.SkipSpaces();
             if (scanner.TryConsume(":"))
             {
-                content.Description = scanner.ReadLine().Trim();
+                content.Description = MermaidText.DecodeEntities(scanner.ReadLine().Trim());
                 return true;
             }
 
@@ -97,7 +94,7 @@ internal static class MermaidCommon
 
                 // The %% comments of the block are not part of the description
                 var lines = scanner.Text[scanner.Position..end].Split('\n').Select(line => line.Trim()).Where(line => !line.StartsWith("%%", StringComparison.Ordinal));
-                content.Description = string.Join('\n', lines).Trim();
+                content.Description = MermaidText.DecodeEntities(string.Join('\n', lines).Trim());
                 scanner.Position = end + 1;
                 return true;
             }
@@ -135,27 +132,41 @@ internal static class MermaidCommon
         }
     }
 
-    /// <summary>Reads an inline YAML mapping, as the <c>@{ shape: rect }</c> of the flowcharts; the scanner is on the opening brace.</summary>
+    /// <summary>
+    /// Reads an inline YAML mapping, as the <c>@{ shape: rect }</c> of the flowcharts; the scanner is on the opening brace.
+    /// As in Mermaid, data on one line is a flow mapping, and data on several lines is a block mapping.
+    /// </summary>
     public static Dictionary<string, object?> ReadInlineMapping(Scanner scanner)
     {
         var start = scanner.Position;
+        var text = scanner.Text;
         var depth = 0;
         var quote = '\0';
+
+        // The last character that is not a space: a single quote opens a string only where a value starts, not in "O'Neil"
+        var previous = '\0';
         var position = start;
-        for (; position < scanner.Text.Length; position++)
+        for (; position < text.Length; position++)
         {
-            var c = scanner.Text[position];
+            var c = text[position];
             if (quote != '\0')
             {
                 if (c == quote)
                 {
-                    quote = '\0';
+                    if (quote == '\'' && position + 1 < text.Length && text[position + 1] == '\'')
+                    {
+                        position++;
+                    }
+                    else
+                    {
+                        quote = '\0';
+                    }
                 }
 
                 continue;
             }
 
-            if (c is '"' or '\'')
+            if (c == '"' || (c == '\'' && previous is '{' or '[' or ',' or ':' or '\n'))
             {
                 quote = c;
             }
@@ -169,25 +180,43 @@ internal static class MermaidCommon
                 if (depth == 0)
                     break;
             }
+
+            if (c is not (' ' or '\t'))
+            {
+                previous = c;
+            }
         }
 
-        if (position >= scanner.Text.Length)
+        if (position >= text.Length)
             throw scanner.Error(start, "The data is not closed by '}'.");
 
-        var yaml = scanner.Text[start..(position + 1)];
         scanner.Position = position + 1;
-        try
+        var flow = text[start..(position + 1)];
+        var block = text[(start + 1)..position];
+        string? error = null;
+        object? value;
+        if (!block.Contains('\n', StringComparison.Ordinal))
         {
-            var stream = YamlStream.Load(new StringReader(yaml));
-            if (stream.Count > 0 && MermaidConfiguration.FromYaml(stream[0].Contents) is Dictionary<string, object?> map)
+            if (scanner.Context.TryReadYaml(flow, out value, out error) && value is Dictionary<string, object?> map)
                 return map;
         }
-        catch (Exception exception) when (exception is YamlException or InvalidOperationException or ArgumentException or FormatException or OverflowException or InvalidCastException or NotSupportedException or KeyNotFoundException)
+        else
         {
-            throw scanner.Error(start, "The data is not a valid YAML mapping: " + exception.Message);
+            // Lines that end with a comma are a flow mapping, which Mermaid does not read on several lines
+            var isFlow = block.Split('\n').Any(line => line.AsSpan().TrimEnd().EndsWith(","));
+            foreach (var yaml in isFlow ? (ReadOnlySpan<string>)[flow, block] : [block, flow])
+            {
+                if (scanner.Context.TryReadYaml(yaml, out value, out var yamlError) && value is Dictionary<string, object?> map)
+                    return map;
+
+                error ??= yamlError;
+            }
+
+            if (string.IsNullOrWhiteSpace(block))
+                return new Dictionary<string, object?>(StringComparer.Ordinal);
         }
 
-        throw scanner.Error(start, "The data must be a mapping.");
+        throw scanner.Error(start, error is null ? "The data must be a mapping." : "The data is not a valid YAML mapping: " + error);
     }
 
     /// <summary>Keeps the addresses that cannot run a script: http, https, mailto, relative addresses and fragments.</summary>
@@ -196,7 +225,9 @@ internal static class MermaidCommon
         var trimmed = url.Trim();
         var colon = trimmed.IndexOf(':', StringComparison.Ordinal);
         var slash = trimmed.IndexOfAny(['/', '?', '#']);
-        if (colon < 0 || (slash >= 0 && slash < colon))
+
+        // A scheme starts with a letter: %%{a: b} is a relative address
+        if (colon < 0 || (slash >= 0 && slash < colon) || trimmed.StartsWith('%', StringComparison.Ordinal))
             return trimmed;
 
         var scheme = trimmed[..colon].ToLowerInvariant();

@@ -171,4 +171,17 @@ public sealed class ErDiagramParserTests
         diagram.AddRelationship(diagram.AddEntity("A"), diagram.AddEntity("B"), ErCardinality.ExactlyOne, ErCardinality.Parent);
         Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
     }
+
+    [Fact]
+    public void EntityCodes()
+    {
+        var diagram = (ErDiagram)MermaidDocument.Parse("erDiagram\n\"a #quot;b\" {\nint id \"c #35;1\"\n}\n\"a #quot;b\" ||--o{ B : \"x #35;2\"").Content;
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Equal(["a \"b", "B"], diagram.Entities.Select(entity => entity.Id));
+            Assert.Equal("c #1", Assert.Single(diagram.Entities[0].Attributes).Comment);
+            Assert.Equal("x #2", Assert.Single(diagram.Relationships).Label?.Text);
+            diagram = (ErDiagram)MermaidDocument.Parse(MermaidWriter.Write(diagram)).Content;
+        }
+    }
 }

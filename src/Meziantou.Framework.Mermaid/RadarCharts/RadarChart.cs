@@ -1,4 +1,4 @@
-
+using System.Globalization;
 using Meziantou.Framework.Charts;
 
 namespace Meziantou.Framework.Mermaid;
@@ -332,22 +332,20 @@ public sealed class RadarChart : MermaidChart
         if (Curves.Count is 0)
             return;
 
-        // The legend lists the curves by label: the duplicate labels get zero-width spaces, so each curve keeps its color
+        // Several curves can have the same label: the key of a curve is its index, and the legend shows its label
         var keys = new string[Curves.Count];
-        var usedKeys = new HashSet<string>(StringComparer.Ordinal);
         for (var i = 0; i < keys.Length; i++)
         {
-            var key = SingleLine(Curves[i].Label ?? Curves[i].Name);
-            while (!usedKeys.Add(key))
-            {
-                key += "\u200B";
-            }
-
-            keys[i] = key;
+            keys[i] = i.ToString(CultureInfo.InvariantCulture);
         }
 
         var theme = plot.Theme;
-        plot.ColorScale = new OrdinalColorScale { Domain = keys, Palette = [.. keys.Select((_, index) => theme.GetPaletteColor(index))] };
+        plot.ColorScale = new OrdinalColorScale
+        {
+            Domain = keys,
+            LabelFormat = key => GetLegendLabel(Curves[int.Parse(key, CultureInfo.InvariantCulture)]),
+            Palette = [.. keys.Select((_, index) => theme.GetPaletteColor(index))],
+        };
         plot.Legend.Visible = ShowLegend;
         plot.Legend.Position = LegendPosition.Right;
 
@@ -387,6 +385,8 @@ public sealed class RadarChart : MermaidChart
             CssClass = "radarCurves",
         });
     }
+
+    private static string GetLegendLabel(RadarCurve curve) => SingleLine(curve.Label ?? curve.Name);
 
     private void AddAxisLabels(Plot plot, double radius)
     {

@@ -64,13 +64,10 @@ internal static class MermaidWriterHelpers
         {
             if (description.Contains('\n', StringComparison.Ordinal))
             {
-                if (description.Contains('}', StringComparison.Ordinal))
-                    throw new ArgumentException("A description of several lines cannot contain '}' in Mermaid.", nameof(diagram));
-
                 builder.AppendIndent(indent).Append("accDescr {\n");
                 foreach (var line in description.Split('\n'))
                 {
-                    builder.AppendIndent(indent + 1).Append(SingleLine(line, nameof(content.Description))).Append('\n');
+                    builder.AppendIndent(indent + 1).Append(SingleLine(line, nameof(content.Description)).Replace("}", "#125;", StringComparison.Ordinal)).Append('\n');
                 }
 
                 builder.AppendIndent(indent).Append("}\n");
@@ -82,14 +79,14 @@ internal static class MermaidWriterHelpers
         }
     }
 
-    /// <summary>Checks that the value stays on its line. As in Mermaid, the value ends at the line feed only (a carriage return reads as one):
+    /// <summary>Encodes the value, and checks that it stays on its line. As in Mermaid, the value ends at the line feed only (a carriage return reads as one):
     /// the other Unicode line breaks, such as U+2028, are part of the value.</summary>
     private static string SingleLine(string value, string name)
     {
         if (value.AsSpan().IndexOfAny('\r', '\n') >= 0)
             throw new ArgumentException($"The {name} cannot contain a line break in Mermaid.", name);
 
-        return value.Trim();
+        return MermaidText.EncodeEntities(value.Trim());
     }
 
     public static string YamlSingleQuoted(string value) => "'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";

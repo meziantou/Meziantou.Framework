@@ -1,5 +1,6 @@
 using System.CommandLine;
 using System.Runtime.CompilerServices;
+using Meziantou.Framework.SnapshotTesting.Utils;
 
 [assembly: InternalsVisibleTo("Meziantou.Framework.SnapshotTesting.Tool.Tests")]
 
@@ -7,6 +8,8 @@ namespace Meziantou.Framework.SnapshotTesting.Tool;
 
 internal static class Program
 {
+    private const string SnapshotDirectoryName = "__snapshots__";
+
     public static Task<int> Main(string[] args)
     {
         return MainImpl(args, configure: null);
@@ -70,7 +73,7 @@ internal static class Program
             return 1;
         }
 
-        var actualFiles = EnumerateActualSnapshotFiles(rootPath, recurse)
+        var actualFiles = FindActualSnapshotFiles(rootPath, recurse, error)
             .OrderBy(path => path.Value, StringComparer.Ordinal)
             .ToArray();
 
@@ -82,7 +85,7 @@ internal static class Program
         foreach (var actualFile in actualFiles)
         {
             var verifiedFile = GetVerifiedPath(actualFile);
-            if (interactive && !ShouldApproveSnapshot(reader, output, actualFile, verifiedFile))
+            if (interactive && !ShouldApproveSnapshot(reader, output, rootPath, actualFile, verifiedFile))
             {
                 skippedCount++;
                 continue;
@@ -90,8 +93,7 @@ internal static class Program
 
             try
             {
-                verifiedFile.CreateParentDirectory();
-                File.Move(actualFile, verifiedFile, overwrite: true);
+                Approve(actualFile, verifiedFile);
                 approvedCount++;
             }
             catch (Exception ex)
@@ -105,51 +107,113 @@ internal static class Program
         return failureCount is 0 ? 0 : 1;
     }
 
-    private static IEnumerable<FullPath> EnumerateActualSnapshotFiles(FullPath rootPath, bool recurse)
+    private static void Approve(FullPath actualFile, FullPath verifiedFile)
     {
-        foreach (var snapshotDirectory in EnumerateSnapshotDirectories(rootPath, recurse))
+        // As the library does when it updates a verified file: a link is kept, and the file it points to is replaced
+        var targetFile = FullPath.FromPath(SnapshotFileLink.ResolveTarget(verifiedFile));
+        targetFile.CreateParentDirectory();
+
+        // Windows does not replace a read-only file, as some source control systems leave the files
+        var targetFileInfo = new FileInfo(targetFile);
+        if (targetFileInfo.Exists)
         {
-            foreach (var file in Directory.EnumerateFiles(snapshotDirectory, "*.actual.*", SearchOption.TopDirectoryOnly))
+            targetFileInfo.TrySetReadOnly(false);
+        }
+
+        File.Move(actualFile, targetFile, overwrite: true);
+    }
+
+    private static List<FullPath> FindActualSnapshotFiles(FullPath rootPath, bool recurse, TextWriter error)
+    {
+        var result = new List<FullPath>();
+        foreach (var snapshotDirectory in FindSnapshotDirectories(rootPath, recurse, error))
+        {
+            foreach (var file in ReadDirectory(snapshotDirectory, static path => Directory.GetFiles(path, "*.actual.*", SearchOption.TopDirectoryOnly), error))
             {
                 // The pattern also matches a verified file whose name contains '.actual.', such as the snapshot of a test
                 // called 'Parse.actual.value': renaming it would take out a committed snapshot.
                 if (SnapshotFileName.GetVerifiedFileName(Path.GetFileName(file)) is null)
                     continue;
 
-                yield return FullPath.FromPath(file);
+                result.Add(FullPath.FromPath(file));
             }
+        }
+
+        return result;
+    }
+
+    /// <summary>Finds the snapshot folders under a folder, without following the links to other folders.</summary>
+    /// <remarks>
+    /// Approving a snapshot replaces the previous one, so the tool must not leave the folder it was given. A link to a
+    /// parent folder would also give the same files again at each level.
+    /// </remarks>
+    private static List<FullPath> FindSnapshotDirectories(FullPath rootPath, bool recurse, TextWriter error)
+    {
+        var result = new List<FullPath>();
+        if (IsSnapshotDirectoryName(rootPath.Name))
+        {
+            result.Add(rootPath);
+            if (!recurse)
+                return result;
+        }
+
+        var directories = new Stack<FullPath>();
+        directories.Push(rootPath);
+        while (directories.TryPop(out var parent))
+        {
+            foreach (var directory in ReadDirectory(parent, static path => new DirectoryInfo(path).GetDirectories(), error))
+            {
+                var path = FullPath.FromPath(directory.FullName);
+                var isSnapshotDirectory = IsSnapshotDirectoryName(directory.Name);
+                if (IsLink(directory))
+                {
+                    if (isSnapshotDirectory)
+                    {
+                        error.WriteLine($"Warning: The folder '{path}' is skipped as it is a link to another folder. To approve its snapshots, use it as the '--folder' option.");
+                    }
+
+                    continue;
+                }
+
+                if (isSnapshotDirectory)
+                {
+                    result.Add(path);
+                }
+
+                if (recurse)
+                {
+                    directories.Push(path);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Lists the content of a folder. A folder that cannot be read is reported, and does not prevent the approval of the other snapshots.</summary>
+    private static T[] ReadDirectory<T>(FullPath path, Func<string, T[]> read, TextWriter error)
+    {
+        try
+        {
+            return read(path);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+        {
+            error.WriteLine($"Warning: The folder '{path}' is skipped as it cannot be read: {ex.Message}");
+            return [];
         }
     }
 
-    private static IEnumerable<FullPath> EnumerateSnapshotDirectories(FullPath rootPath, bool recurse)
+    private static bool IsLink(DirectoryInfo directory)
     {
-        if (string.Equals(rootPath.Name, "__snapshots__", StringComparison.Ordinal))
-        {
-            yield return rootPath;
-        }
-        else
-        {
-            var localSnapshotDirectory = rootPath / "__snapshots__";
-            if (Directory.Exists(localSnapshotDirectory))
-            {
-                yield return localSnapshotDirectory;
-            }
-        }
+        // Other directories have this attribute, such as the ones a cloud storage provider synchronizes on Windows
+        return directory.Attributes.HasFlag(FileAttributes.ReparsePoint) && directory.LinkTarget is not null;
+    }
 
-        if (!recurse)
-            yield break;
-
-        var rootSnapshotDirectory = rootPath / "__snapshots__";
-        foreach (var directory in Directory.EnumerateDirectories(rootPath, "__snapshots__", SearchOption.AllDirectories))
-        {
-            var snapshotDirectory = FullPath.FromPath(directory);
-            if (string.Equals(snapshotDirectory.Value, rootSnapshotDirectory.Value, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            yield return snapshotDirectory;
-        }
+    private static bool IsSnapshotDirectoryName(string name)
+    {
+        var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        return string.Equals(name, SnapshotDirectoryName, comparison);
     }
 
     private static FullPath GetVerifiedPath(FullPath actualFile)
@@ -159,11 +223,13 @@ internal static class Program
         return actualFile.Parent / verifiedName;
     }
 
-    private static bool ShouldApproveSnapshot(TextReader input, TextWriter output, FullPath actualFile, FullPath verifiedFile)
+    private static bool ShouldApproveSnapshot(TextReader input, TextWriter output, FullPath rootPath, FullPath actualFile, FullPath verifiedFile)
     {
+        // Two projects can have files with the same name, so the question tells the folder too
+        var relativePath = actualFile.MakePathRelativeTo(rootPath);
         while (true)
         {
-            output.Write($"Approve '{actualFile.Name}' => '{verifiedFile.Name}'? [y/N] ");
+            output.Write($"Approve '{relativePath}' => '{verifiedFile.Name}'? [y/N] ");
             var answer = input.ReadLine();
             if (answer is null)
                 return false;

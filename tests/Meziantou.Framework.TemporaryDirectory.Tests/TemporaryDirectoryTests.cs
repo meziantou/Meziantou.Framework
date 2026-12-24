@@ -1,3 +1,6 @@
+using System.Diagnostics;
+using Meziantou.Xunit;
+
 namespace Meziantou.Framework.Tests;
 
 public class TemporaryDirectoryTests
@@ -191,6 +194,45 @@ public class TemporaryDirectoryTests
         Assert.False(Directory.Exists(path));
     }
 
+    [Theory]
+    [RunIf(TestOperatingSystems.Windows)]
+    [InlineData("NUL", false)]
+    [InlineData("NUL", true)]
+    [InlineData(@"dir.\file.txt", false)]
+    [InlineData(@"dir.\file.txt", true)]
+    public async Task DisposeDeletesTheNamesChangedByWindows(string relativePath, bool useAsync)
+    {
+        var dir = TemporaryDirectory.Create();
+        var extendedPath = dir.FullPath.ToWindowsExtendedPath();
+        try
+        {
+            // Only an extended path can create these files
+            var file = Path.Combine(extendedPath, relativePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            await File.WriteAllTextAsync(file, "content", XunitCancellationToken);
+            File.SetAttributes(file, FileAttributes.ReadOnly);
+
+            if (useAsync)
+            {
+                await dir.DisposeAsync();
+            }
+            else
+            {
+                dir.Dispose();
+            }
+
+            Assert.False(Directory.Exists(extendedPath));
+        }
+        finally
+        {
+            if (Directory.Exists(extendedPath))
+            {
+                File.SetAttributes(Path.Combine(extendedPath, relativePath), FileAttributes.Normal);
+                Directory.Delete(extendedPath, recursive: true);
+            }
+        }
+    }
+
     [Fact]
     public async Task DisposeDoesNotChangeThePermissionsOfSymbolicLinkTargets()
     {
@@ -345,6 +387,27 @@ public class TemporaryDirectoryTests
 
         Assert.True(File.Exists(path));
         Assert.True(Directory.Exists(dir.GetFullPath("sub/nested")));
+    }
+
+    [Fact]
+    [RunIf(TestOperatingSystems.Windows)]
+    public void GetFullPath_CannotEscapeADirectoryOfAVolumePath()
+    {
+        using var parent = TemporaryDirectory.Create();
+        Assert.True(parent.FullPath.TryGetCanonicalPath(out var canonicalPath));
+
+        using var process = Process.Start(new ProcessStartInfo("mountvol", [Path.GetPathRoot(canonicalPath.Value)!, "/L"]) { RedirectStandardOutput = true, UseShellExecute = false })!;
+        var volume = process.StandardOutput.ReadToEnd().Trim();
+        process.WaitForExit();
+
+        var root = FullPath.FromPath(volume + canonicalPath.Value.RawValue[3..]);
+        using var dir = TemporaryDirectory.Create(root);
+        dir.CreateTextFile("a/b.txt", "content");
+
+        Assert.Equal(root, dir.FullPath.Parent);
+        Assert.Equal("content", File.ReadAllText(dir.FullPath / "a/b.txt"));
+        Assert.Throws<ArgumentException>(() => dir.GetFullPath("../x"));
+        Assert.Throws<ArgumentException>(() => dir.GetFullPath("a/../../x"));
     }
 
     [Fact]

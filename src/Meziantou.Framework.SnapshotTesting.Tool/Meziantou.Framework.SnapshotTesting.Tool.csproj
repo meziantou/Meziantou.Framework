@@ -10,7 +10,9 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../Meziantou.Framework.SnapshotTesting/SnapshotFileLink.cs" Link="SnapshotFileLink.cs" />
     <Compile Include="../Meziantou.Framework.SnapshotTesting/SnapshotFileName.cs" Link="SnapshotFileName.cs" />
+    <Compile Include="../Meziantou.Framework.SnapshotTesting/common/Utils/FileInfoExtensions.cs" Link="Utils/FileInfoExtensions.cs" />
   </ItemGroup>
 
   <ItemGroup>

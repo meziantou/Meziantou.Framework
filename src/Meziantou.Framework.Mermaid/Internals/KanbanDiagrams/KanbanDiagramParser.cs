@@ -238,9 +238,8 @@ internal sealed class KanbanDiagramParser
 
         var id = _scanner.Text[idStart.._scanner.Position].TrimEnd();
 
-        // Mermaid reads 'kanban' as the keyword wherever a token starts
-        if (id.StartsWith("kanban", StringComparison.OrdinalIgnoreCase))
-            throw _scanner.Error(start, $"'{id}' cannot be an item: the identifiers cannot start with 'kanban'.");
+        if (StartsWithKeyword(id))
+            throw _scanner.Error(start, $"'{id}' cannot be an item: the identifiers cannot start with the word 'kanban'.");
 
         if (_scanner.IsEnd || _scanner.Current is '\n' or '@' || _scanner.IsCommentAt(_scanner.Position))
         {
@@ -296,6 +295,9 @@ internal sealed class KanbanDiagramParser
 
         return (id.Length is 0 ? label : id, label);
     }
+
+    /// <summary>Indicates whether a text starts with the word <c>kanban</c>, which Mermaid reads as the keyword wherever a token starts.</summary>
+    internal static bool StartsWithKeyword(string text) => text.StartsWith("kanban", StringComparison.OrdinalIgnoreCase) && (text.Length == 6 || !(char.IsAsciiLetterOrDigit(text[6]) || text[6] == '_'));
 
     internal static bool IsIdCharacter(char c) => c is not ('(' or '[' or '\n' or ')' or '{' or '}' or '@');
 

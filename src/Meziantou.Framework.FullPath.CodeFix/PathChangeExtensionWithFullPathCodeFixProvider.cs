@@ -1,108 +1,41 @@
 using System.Collections.Immutable;
-using Meziantou.Framework.Roslyn;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CodeActions;
 using Microsoft.CodeAnalysis.CodeFixes;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Formatting;
-using Microsoft.CodeAnalysis.Operations;
 
 namespace Meziantou.Framework.Analyzers.FullPath;
 
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(PathChangeExtensionWithFullPathCodeFixProvider))]
-public sealed class PathChangeExtensionWithFullPathCodeFixProvider : CodeFixProvider
+public sealed class PathChangeExtensionWithFullPathCodeFixProvider : FullPathCodeFixProviderBase
 {
     public override ImmutableArray<string> FixableDiagnosticIds => [FullPathAnalyzerCommon.PathChangeExtensionWithFullPathDiagnosticId];
 
-    public override FixAllProvider GetFixAllProvider()
-    {
-        return WellKnownFixAllProviders.BatchFixer;
-    }
+    protected override string Title => "Use FullPath.WithExtension";
 
-    public override async Task RegisterCodeFixesAsync(CodeFixContext context)
-    {
-        var root = await context.Document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false);
-        if (root is null)
-            return;
-
-        var semanticModel = await context.Document.GetSemanticModelAsync(context.CancellationToken).ConfigureAwait(false);
-        if (semanticModel is null)
-            return;
-
-        var pathType = semanticModel.Compilation.GetTypeByMetadataName("System.IO.Path");
-        var fullPathType = semanticModel.Compilation.GetTypeByMetadataName("Meziantou.Framework.FullPath");
-        if (pathType is null || fullPathType is null)
-            return;
-
-        foreach (var diagnostic in context.Diagnostics)
-        {
-            var expression = root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true).FirstAncestorOrSelf<ExpressionSyntax>();
-            if (expression is null)
-                continue;
-
-            if (!TryGetReplacementExpression(semanticModel, expression, pathType, fullPathType, context.CancellationToken, out _))
-                continue;
-
-            context.RegisterCodeFix(
-                CodeAction.Create(
-                    title: "Use FullPath.WithExtension",
-                    createChangedDocument: cancellationToken => ApplyFixAsync(context.Document, expression, pathType, fullPathType, cancellationToken),
-                    equivalenceKey: GetType().FullName),
-                diagnostic);
-        }
-    }
-
-    private static async Task<Document> ApplyFixAsync(Document document, ExpressionSyntax expressionSyntax, INamedTypeSymbol pathType, INamedTypeSymbol fullPathType, CancellationToken cancellationToken)
-    {
-        var root = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
-        if (root is null)
-            return document;
-
-        var semanticModel = await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
-        if (semanticModel is null)
-            return document;
-
-        if (!TryGetReplacementExpression(semanticModel, expressionSyntax, pathType, fullPathType, cancellationToken, out var replacementExpression))
-            return document;
-
-        replacementExpression = replacementExpression.WithTriviaFrom(expressionSyntax).WithAdditionalAnnotations(Formatter.Annotation);
-        var newRoot = root.ReplaceNode(expressionSyntax, replacementExpression);
-        return document.WithSyntaxRoot(newRoot);
-    }
-
-    private static bool TryGetReplacementExpression(
+    private protected override bool TryGetReplacementExpression(
         SemanticModel semanticModel,
         ExpressionSyntax expressionSyntax,
-        INamedTypeSymbol pathType,
-        INamedTypeSymbol fullPathType,
+        FullPathContext analyzerContext,
         CancellationToken cancellationToken,
         out ExpressionSyntax replacementExpression)
     {
-        if (semanticModel.GetOperation(expressionSyntax, cancellationToken) is IInvocationOperation invocationOperation &&
-            invocationOperation.TargetMethod is { IsStatic: true, Name: "ChangeExtension" } targetMethod &&
-            SymbolEqualityComparer.Default.Equals(targetMethod.ContainingType, pathType) &&
-            invocationOperation.Arguments.Length == 2)
+        replacementExpression = null!;
+
+        var invocationOperation = GetPathInvocation(semanticModel, expressionSyntax, analyzerContext, "ChangeExtension", cancellationToken);
+        if (invocationOperation is null ||
+            GetFullPathExpression(FullPathAnalyzerCommon.GetArgumentValue(invocationOperation, 0), analyzerContext) is not { } fullPathExpression ||
+            FullPathAnalyzerCommon.GetArgumentValue(invocationOperation, 1) is not { Syntax: ExpressionSyntax extensionExpression } extension)
         {
-            var fullPathOperation = FullPathAnalyzerCommon.UnwrapToFullPath(invocationOperation.Arguments[0].Value, fullPathType);
-            if (SymbolEqualityComparer.Default.Equals(fullPathOperation.Type, fullPathType) &&
-                fullPathOperation.Syntax is ExpressionSyntax fullPathExpression &&
-                invocationOperation.Arguments[1].Value.Syntax is ExpressionSyntax extensionExpression)
-            {
-                replacementExpression = SyntaxFactory.InvocationExpression(
-                    SyntaxFactory.MemberAccessExpression(
-                        SyntaxKind.SimpleMemberAccessExpression,
-                        fullPathExpression.WithoutTrivia().Parenthesize(),
-                        SyntaxFactory.IdentifierName("WithExtension")),
-                    SyntaxFactory.ArgumentList(
-                    [
-                        SyntaxFactory.Argument(extensionExpression.WithoutTrivia()),
-                    ]));
-                return true;
-            }
+            return false;
         }
 
-        replacementExpression = null!;
-        return false;
+        if (!StringUsage.AcceptsFullPath(invocationOperation, analyzerContext, lastSegment: extension))
+            return false;
+
+        replacementExpression = SyntaxFactory.InvocationExpression(
+            CreateMemberAccess(fullPathExpression, "WithExtension"),
+            SyntaxFactory.ArgumentList([SyntaxFactory.Argument(extensionExpression.WithoutTrivia())]));
+        return true;
     }
 }

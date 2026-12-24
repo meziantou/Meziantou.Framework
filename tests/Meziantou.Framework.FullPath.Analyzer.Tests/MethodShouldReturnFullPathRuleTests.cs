@@ -29,6 +29,32 @@ public sealed class MethodShouldReturnFullPathRuleTests : FullPathAnalyzerTestBa
     }
 
     [Fact]
+    public async Task Analyzer_NoDiagnostic_ForPartialMethodUsedAsDelegate()
+    {
+        var source = """
+            using System;
+            using Meziantou.Framework;
+
+            namespace Sample
+            {
+                public static partial class TestClass
+                {
+                    public static Func<string> GetDelegate() => M;
+
+                    private static partial string M();
+                }
+
+                public static partial class TestClass
+                {
+                    private static partial string M() => FullPath.Empty;
+                }
+            }
+            """;
+
+        await CreateAnalyzerTest<MethodShouldReturnFullPathAnalyzerType>(source).RunAsync(XunitCancellationToken);
+    }
+
+    [Fact]
     public async Task Analyzer_ReportDiagnostic_ForExpressionBodiedMethodReturningFullPathEmpty()
     {
         var source = """
@@ -156,6 +182,64 @@ public sealed class MethodShouldReturnFullPathRuleTests : FullPathAnalyzerTestBa
                         throw new InvalidOperationException(string.Join(", ", paths));
                     }
                 }
+            }
+            """;
+
+        await CreateAnalyzerTest<MethodShouldReturnFullPathAnalyzerType>(source).RunAsync(XunitCancellationToken);
+    }
+
+    [Fact]
+    public async Task Analyzer_DoesNotReportDiagnostic_ForConversionOperator()
+    {
+        var source = """
+            using Meziantou.Framework;
+
+            public sealed class Dir
+            {
+                public FullPath Path { get; init; }
+                public static implicit operator string(Dir d) => d.Path;
+            }
+            """;
+
+        await CreateAnalyzerTest<MethodShouldReturnFullPathAnalyzerType>(source).RunAsync(XunitCancellationToken);
+    }
+
+    [Fact]
+    public async Task Analyzer_DoesNotReportDiagnostic_ForMethodUsedAsDelegate()
+    {
+        var source = """
+            using System;
+            using System.CodeDom.Compiler;
+            using Meziantou.Framework;
+
+            public static class Sample
+            {
+                static string Get() => FullPath.CurrentDirectory();
+                static readonly Func<string> F = Get;
+
+                internal static string GetForGeneratedCode() => FullPath.CurrentDirectory();
+
+                static string {|MFFP0011:Call|}() => FullPath.CurrentDirectory();
+
+                static void M()
+                {
+                    _ = Call();
+                    _ = nameof(Call);
+                    Func<string> generic = Generic<int>;
+                    Func<string> f = Local;
+
+                    string Local() => FullPath.CurrentDirectory();
+                    string {|MFFP0011:Local2|}() => FullPath.CurrentDirectory();
+                }
+
+                static string Generic<T>() => FullPath.CurrentDirectory();
+            }
+
+            [GeneratedCode("x", "1")]
+            public static class Generated
+            {
+                static readonly Func<string> F = Sample.GetForGeneratedCode;
+                static string NotReported() => FullPath.CurrentDirectory();
             }
             """;
 

@@ -75,6 +75,12 @@ internal static class KanbanDiagramWriter
             text = null;
         }
 
+        // The labels are read as markdown
+        if (text is not null && label is { Format: DiagramTextFormat.Plain })
+        {
+            text = MermaidText.EscapeMarkdown(text);
+        }
+
         if (IsBareIdentifier(id))
         {
             builder.Append(id);
@@ -121,7 +127,7 @@ internal static class KanbanDiagramWriter
         if (id.Length is 0 || char.IsWhiteSpace(id[0]) || char.IsWhiteSpace(id[^1]) || id[0] is ':' or '"')
             return false;
 
-        if (id.StartsWith("kanban", StringComparison.OrdinalIgnoreCase) || id.Contains("%%", StringComparison.Ordinal))
+        if (KanbanDiagramParser.StartsWithKeyword(id) || id.Contains("%%", StringComparison.Ordinal))
             return false;
 
         foreach (var c in id)
@@ -146,7 +152,7 @@ internal static class KanbanDiagramWriter
     /// <summary>Quotes a YAML string so that the reading of the inline mapping, which ignores the escapes, finds its end.</summary>
     private static string QuoteYaml(string value)
     {
-        if (!value.Any(c => char.IsControl(c) || char.IsSurrogate(c) || c is '\u2028' or '\u2029' or '\u0085' or '\ufeff' or '\ufffe' or '\uffff'))
+        if (!value.Contains("%%", StringComparison.Ordinal) && !value.Any(c => char.IsControl(c) || char.IsSurrogate(c) || c is '\u2028' or '\u2029' or '\u0085' or '\ufeff' or '\ufffe' or '\uffff'))
             return MermaidWriterHelpers.YamlSingleQuoted(value);
 
         var builder = new StringBuilder("\"");
@@ -158,7 +164,7 @@ internal static class KanbanDiagramWriter
                 builder.Append(c).Append(value[i + 1]);
                 i++;
             }
-            else if (c is '"' or '\\' || char.IsControl(c) || char.IsSurrogate(c) || c is '\u2028' or '\u2029' or '\u0085' or '\ufeff' or '\ufffe' or '\uffff')
+            else if (c is '"' or '\\' or '%' || char.IsControl(c) || char.IsSurrogate(c) || c is '\u2028' or '\u2029' or '\u0085' or '\ufeff' or '\ufffe' or '\uffff')
             {
                 builder.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
             }

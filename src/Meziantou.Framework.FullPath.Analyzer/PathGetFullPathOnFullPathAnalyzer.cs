@@ -40,7 +40,7 @@ public sealed class PathGetFullPathOnFullPathAnalyzer : DiagnosticAnalyzer
         var invocationOperation = (IInvocationOperation)context.Operation;
         if (invocationOperation.TargetMethod is { IsStatic: true, Name: "GetFullPath" } targetMethod && SymbolEqualityComparer.Default.Equals(targetMethod.ContainingType, analyzerContext.PathType))
         {
-            if (analyzerContext.IsFullPathType(invocationOperation.Arguments[0].Value))
+            if (FullPathAnalyzerCommon.GetArgumentValue(invocationOperation, 0) is { } path && analyzerContext.IsFullPathType(path))
             {
                 context.ReportDiagnostic(Descriptor, invocationOperation);
                 return;

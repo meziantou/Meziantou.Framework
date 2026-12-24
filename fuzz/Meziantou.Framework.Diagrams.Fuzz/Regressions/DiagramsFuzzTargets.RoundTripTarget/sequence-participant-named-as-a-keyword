@@ -1,0 +1,36 @@
+sequenceDiagram
+    title Sequence title
+    box overqua overlice & John
+        participant over as overlice
+        participant J as John
+    end
+    box Group without color
+        actor B
+    end
+    autonumber 10 31
+    loop Every minute
+        over->>J: Ping; J-->>over: Pong #9829;
+    end
+    rect rgba(0, 0, 255, 0.5)
+        par_over first
+          " over->>B: one
+        and second
+            J->>B: two
+        end
+    end
+    critical Connect
+        over->>()J: connect
+    option Timeout
+        over()->>()J: retry
+    end
+    create participant C as Carl
+    over->>C: Hi
+    destroy C
+    C-xover: Bye # a comment
+    activate over
+    deactivate over
+    autonumber off
+    link over: Dashboard @ https://example.com
+    break when failing
+        over->>over: wrap:Self
+    end

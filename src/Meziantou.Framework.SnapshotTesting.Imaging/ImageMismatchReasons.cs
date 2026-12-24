@@ -1,3 +1,5 @@
+using Meziantou.Framework.Imaging;
+
 namespace Meziantou.Framework.SnapshotTesting.Imaging;
 
 /// <summary>The descriptions of image mismatches, shown under the changed file in the assertion message.</summary>
@@ -5,15 +7,12 @@ internal static class ImageMismatchReasons
 {
     public const string DifferentPixels = "The images have different pixels.";
 
+    public const string DifferentPixelsWithoutSimilarity = "The images have different pixels, and samples outside the 0 to 1 range that the similarity measures support.";
+
     /// <param name="snapshot"><c>expected</c> or <c>actual</c>.</param>
     public static string CannotDecode(string snapshot, Exception error)
     {
         return $"The {snapshot} snapshot cannot be decoded as an image: {error.Message}";
-    }
-
-    public static string CannotCompare(Exception error)
-    {
-        return $"The similarity of the images cannot be computed: {error.Message}";
     }
 
     public static string DifferentFrameCounts(int expectedCount, int actualCount)
@@ -24,6 +23,20 @@ internal static class ImageMismatchReasons
     public static string DifferentSizes(int expectedWidth, int expectedHeight, int actualWidth, int actualHeight)
     {
         return string.Create(CultureInfo.InvariantCulture, $"The images have different sizes: expected {expectedWidth}x{expectedHeight}, actual {actualWidth}x{actualHeight}.");
+    }
+
+    public static string DifferentDurations(FrameDuration expected, FrameDuration actual)
+    {
+        return string.Create(CultureInfo.InvariantCulture, $"The frames have different durations: expected {expected.TotalMilliseconds:0.###} ms, actual {actual.TotalMilliseconds:0.###} ms.");
+    }
+
+    /// <param name="expected">The number of times the animation plays, or <see langword="null"/> when it never stops.</param>
+    /// <param name="actual">The number of times the animation plays, or <see langword="null"/> when it never stops.</param>
+    public static string DifferentPlays(int? expected, int? actual)
+    {
+        return $"The animations do not play the same number of times: expected {Format(expected)}, actual {Format(actual)}.";
+
+        static string Format(int? plays) => plays is { } count ? count.ToString(CultureInfo.InvariantCulture) : "infinite";
     }
 
     public static string SimilarityBelowThreshold(double score, float threshold)

@@ -1,0 +1,3 @@
+sequenceDiagram
+    Alice->>John: Hello John, how are yoou?
+    activate J)ohní¿¿John

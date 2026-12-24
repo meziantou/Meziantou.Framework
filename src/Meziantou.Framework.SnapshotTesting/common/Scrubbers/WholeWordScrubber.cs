@@ -1,4 +1,8 @@
+#if MEZIANTOU_INLINE_SNAPSHOT_TESTING
 namespace Meziantou.Framework.InlineSnapshotTesting;
+#else
+namespace Meziantou.Framework.SnapshotTesting;
+#endif
 
 /// <summary>
 /// Replaces the occurrences of a value that form a whole word. The value contains no line break, so no occurrence spans

@@ -62,6 +62,8 @@ The scales map the values of the channels: the x and y scales to positions, the 
 | [SequentialColorScale](cref:Meziantou.Framework.Charts.SequentialColorScale), [DivergingColorScale](cref:Meziantou.Framework.Charts.DivergingColorScale) | numbers, on a ramp of colors interpolated in OKLab |
 | [SizeScale](cref:Meziantou.Framework.Charts.SizeScale) | numbers, as radii whose areas are proportional to the values |
 
+The categories of an `OrdinalColorScale` are the entries of the legend. Set [LabelFormat](cref:Meziantou.Framework.Charts.OrdinalColorScale.LabelFormat) to show another text than the category, for instance when the categories are identifiers. Several categories can have the same label.
+
 An axis of durations has ticks at round durations (15 s, 5 min, 1 h...), with labels such as `30 s`, `5 min` or `1:30:00`. An axis of times has its ticks on the calendar of UTC, or of [TimeScale.TimeZone](cref:Meziantou.Framework.Charts.TimeScale.TimeZone).
 
 The minimum and the maximum of a scale can be set separately. An axis is only reversed by [Reverse](cref:Meziantou.Framework.Charts.Scale.Reverse), or by a minimum greater than the maximum: when a single bound is past all the data, the other one moves after it. A log scale ignores a bound that is not positive, and bars and histograms start at the bottom of its axis.

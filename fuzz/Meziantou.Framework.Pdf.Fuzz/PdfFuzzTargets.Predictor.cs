@@ -60,6 +60,13 @@ public static partial class PdfFuzzTargets
         {
             FuzzAssert.True(data[i] == roundTrip[i], $"The byte {i} of the encoded data decodes to {roundTrip[i]}, not {data[i]} ({bytesPerPixel} bytes per pixel, {columns} columns)");
         }
+
+        // Some of the rows are encoded as they are with the others
+        var rows = (data.Length + rowLength - 1) / rowLength;
+        using var parts = new MemoryStream();
+        Predictor.EncodePng(data, 0, rows / 3, rowLength, bytesPerPixel, parts);
+        Predictor.EncodePng(data, rows / 3, rows - (rows / 3), rowLength, bytesPerPixel, parts);
+        FuzzAssert.True(parts.ToArray().AsSpan().SequenceEqual(encoded), "The rows encoded in two parts are not those encoded together");
     }
 
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating seeds, and the fixed seed keeps them reproducible.")]

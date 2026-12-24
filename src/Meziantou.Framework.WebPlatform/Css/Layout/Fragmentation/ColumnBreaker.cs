@@ -1065,6 +1065,12 @@ internal static partial class ColumnBreaker
             {
                 (next, appeal) = (lastResortBreak, BreakAppeal.LastResort);
             }
+            else if (_flow.SlicesMonolithicContent && FindFirstValid(_flow, _candidateIndex, _position, Math.Min(_end, blockedFrom), _overflowStart, _overflowEnd, blockSize) is { } nextBreak && _flow.GetContentEndBefore(nextBreak) <= _position + Epsilon)
+            {
+                // No content of the page is before the next break: only the end of a parallel flow does not fit (e.g. the padding of a
+                // cell, before the footer that the table repeats). There is nothing to slice, the page ends there
+                (next, appeal) = (nextBreak.ResolveRepeated(), BreakAppeal.LastResort);
+            }
             else if (_flow.SlicesMonolithicContent && GetLimitPosition(blockSize) is var sliceEnd && sliceEnd > _position + Epsilon && sliceEnd < _end - Epsilon)
             {
                 // The pages slice the monolithic content that does not fit in an empty page (PageBreakRules): the next page shows

@@ -3276,6 +3276,39 @@ public sealed class PagedMediaTests : IDisposable
         Assert.Equal(1, document.GetLayoutEngine().BoxTreeIndex.ComputeCount);
     }
 
+    [Theory]
+    [InlineData(91, "", 1, false)]
+    [InlineData(91, "columns: 2; column-gap: 0", 1, false)]
+    [InlineData(100, "columns: 2; column-gap: 0", 13, true)]
+    public void Pages_RowAfterARowThatEndsWithThePageStartsAfterTheRepeatedHeader(int pageHeight, string style, int padding, bool hasFooter)
+    {
+        // The page ends in the border spacing between the two rows, or in the padding of the first row, before the repeated footer:
+        // the spacing disappears, and the second row starts after the header of the next page
+        for (var lines = 4; lines < 40; lines++)
+        {
+            var document = Parse($$"""
+                <style>@page { size: 320px {{pageHeight}}px; margin: 0 } td { padding: 1px 0; line-height: 18px } .long { padding: {{padding}}px 0 }</style>
+                <table style='border-spacing: 2px'>
+                  <thead id=header><tr style='height: 15px'><td></td></tr></thead>
+                  {{(hasFooter ? "<tfoot id=footer><tr style='height: 15px'><td></td></tr></tfoot>" : "")}}
+                  <tbody><tr id=r0><td class=long><div style='{{style}}'>{{string.Join("<br>", Enumerable.Repeat("XX", lines))}}</div></td></tr><tr id=r1><td>XX</td></tr></tbody>
+                </table>
+                """);
+            using var session = document.BeginPrint(new PrintOptions { PageWidth = 320, PageHeight = pageHeight });
+            var pages = session.GetPages();
+            var rows = GetPageRects(pages, document.GetElementById("r1")!);
+            Assert.True(rows.Count == 1, $"{lines} lines: the row is in {rows.Count} pages");
+            var (page, row) = rows[0];
+            var headerBottom = GetPageRects(pages, document.GetElementById("header")!).Single(rect => rect.Page == page).Rect.Bottom;
+            Assert.True(row.Top >= headerBottom - 0.01, $"{lines} lines: the row starts at {row.Top}, before the end of the header at {headerBottom}");
+            if (hasFooter)
+            {
+                var footerTop = GetPageRects(pages, document.GetElementById("footer")!).Single(rect => rect.Page == page).Rect.Top;
+                Assert.True(row.Bottom <= footerTop + 0.01, $"{lines} lines: the row ends at {row.Bottom}, after the start of the footer at {footerTop}");
+            }
+        }
+    }
+
     [Fact]
     public void Pages_RepeatedFooterFollowsTheLastRowAfterACellThatSpansRows()
     {

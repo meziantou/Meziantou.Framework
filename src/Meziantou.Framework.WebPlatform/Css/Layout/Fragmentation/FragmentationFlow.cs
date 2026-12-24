@@ -2934,7 +2934,10 @@ internal sealed class FragmentationFlow
         var margins = (previous is BoxFragment previousBox ? Math.Max(0, GetCollapsedBlockEndMargin(previousBox, _writingDirection)) : 0)
             + (next is BoxFragment followingBox ? Math.Max(0, ReferenceEquals(followingBox.CollapsedMargins, CollapsedBlockMargins.None) ? followingBox.Margin.Get(_writingDirection.BlockStart) : followingBox.CollapsedMargins.Start.Sum) : 0);
         var avoid = context.Avoid || IsAvoidBreak(after) || IsAvoidBreak(before);
-        AddCandidate(new BreakCandidate(nextTop, previousBottom, avoid ? BreakAppeal.Avoid : BreakAppeal.Perfect) { IsBetweenMargins = nextTop - previousBottom <= margins + Epsilon, EndsWithContent = endsWithContent, IsAfterRepeatedHeader = isAfterRepeatedHeader }, context);
+
+        // (or of the border spacing between two rows of a table, or between two sections: it disappears at the break too, as in Blink)
+        var isBorderSpacing = next is BoxFragment { Box.Display.Internal: DisplayInternal.TableRow or DisplayInternal.TableRowGroup or DisplayInternal.TableHeaderGroup or DisplayInternal.TableFooterGroup };
+        AddCandidate(new BreakCandidate(nextTop, previousBottom, avoid ? BreakAppeal.Avoid : BreakAppeal.Perfect) { IsBetweenMargins = isBorderSpacing || nextTop - previousBottom <= margins + Epsilon, EndsWithContent = endsWithContent, IsAfterRepeatedHeader = isAfterRepeatedHeader }, context);
     }
 
     /// <summary>

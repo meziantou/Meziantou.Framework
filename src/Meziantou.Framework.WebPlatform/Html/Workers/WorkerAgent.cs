@@ -245,6 +245,9 @@ internal sealed class WorkerAgent
             Dom.FileApi.BlobUrlStore.Get(global.EnvironmentDocument).RemoveEntries(global.EnvironmentDocument);
             BroadcastChannel.RemoveChannels(global);
 
+            // https://fetch.spec.whatwg.org/#concept-fetch-group-terminate: the fetches of the worker are terminated
+            global.EnvironmentDocument.FetchGroup.Abort();
+
             // The connections of the WebSockets of the worker are closed (with the going away status code)
             WebSocket.MakeDisappear(global);
             WebTransportHostSession.MakeDisappear(global, cleanUpScriptObjects: false);

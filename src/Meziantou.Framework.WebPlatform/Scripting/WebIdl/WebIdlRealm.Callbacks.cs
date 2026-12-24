@@ -223,10 +223,17 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
               // are defined as data properties, without the iterators.
               const {
                 defineProperty, String_, Number_, RangeError_, Proxy_, ReflectGet, ReflectSet, ReflectHas, ownKeys, ReflectGetOwnPropertyDescriptor,
-                ReflectDefineProperty, ReflectDeleteProperty, apply, hasOwn,
+                ReflectDefineProperty, ReflectDeleteProperty, apply, hasOwn, SymbolIterator,
               } = intrinsics;
               const setIndex = (array, index, value) => defineProperty(array, index, { __proto__: null, value, writable: true, enumerable: true, configurable: true });
               const copyOf = (array, length) => { const copy = []; for (let i = 0; i < length; i++) setIndex(copy, i, array[i]); return copy; };
+              const iterableOf = (array) => ({
+                __proto__: null,
+                [SymbolIterator]() {
+                  let i = 0;
+                  return { __proto__: null, next: () => i < array.length ? { __proto__: null, done: false, value: array[i++] } : { __proto__: null, done: true, value: undefined } };
+                },
+              });
               const backing = [];
               const refresh = () => { const items = getItems(); backing.length = 0; for (let i = 0; i < items.length; i++) setIndex(backing, i, items[i]); };
               const isIndex = p => typeof p === 'string' && String_(p >>> 0) === p && (p >>> 0) !== 4294967295;
@@ -245,7 +252,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                   refresh();
                   const copy = copyOf(t, t.length);
                   if (p === 'length') copy.length = d.value; else { if ((p >>> 0) > copy.length) return false; setIndex(copy, p >>> 0, d.value); }
-                  setItems(copy);
+                  setItems(iterableOf(copy));
                   refresh();
                   return true;
                 },
@@ -262,7 +269,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                     if ((p >>> 0) > copy.length) return false;
                     setIndex(copy, p >>> 0, v);
                   }
-                  setItems(copy);
+                  setItems(iterableOf(copy));
                   refresh();
                   return true;
                 },
@@ -271,7 +278,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                   refresh();
                   if ((p >>> 0) !== t.length - 1) return false;
                   const copy = copyOf(t, t.length - 1);
-                  setItems(copy);
+                  setItems(iterableOf(copy));
                   refresh();
                   return true;
                 },

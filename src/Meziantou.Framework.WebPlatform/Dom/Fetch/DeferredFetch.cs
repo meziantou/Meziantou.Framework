@@ -296,6 +296,8 @@ internal static class DeferredFetch
         _ = Fetching.FetchAsync(request, CancellationToken.None).ContinueWith(
             completed =>
             {
+                // The response is not used
+                ResponseBodies.Discard(Fetching.GetResult(completed).Internal.Resource);
                 if (eventLoop is null)
                 {
                     fetchRecord.Dispose();

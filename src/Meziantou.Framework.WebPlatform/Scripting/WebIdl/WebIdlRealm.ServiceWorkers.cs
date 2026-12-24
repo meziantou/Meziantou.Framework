@@ -132,7 +132,16 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IServiceWorkerFetchO
 
         var worker = (global as ServiceWorkerGlobalScope)?.ServiceWorkerRecord;
         Action onTerminated = () => body.Fail(new IOException("The service worker was terminated"));
-        body = new FetchBodyChannel(cancel: () => CallReading("cancel"), resume: () => CallReading("resume"), ended: () => worker?.Registration.Registry.RemoveTerminationCallback(worker, onTerminated));
+
+        // A pull algorithm that exceeds a limit in a microtask never settles its promise: the body fails. The callbacks are changed on
+        // the thread of the service worker, and the body can end on the one of the client.
+        Action onMicrotaskTerminated = () => body.Fail(new IOException("The body of the response of the service worker cannot be read"));
+        body = new FetchBodyChannel(cancel: () => CallReading("cancel"), resume: () => CallReading("resume"), ended: () =>
+        {
+            worker?.Registration.Registry.RemoveTerminationCallback(worker, onTerminated);
+            global.QueueGlobalTask(() => global.RemoveMicrotaskTerminationCallback(onMicrotaskTerminated));
+        });
+        global.AddMicrotaskTerminationCallback(onMicrotaskTerminated);
         worker?.Registration.Registry.AddTerminationCallback(worker, onTerminated);
         var onStreamedResponse = adapter.CreateFunction("", 1, (_, arguments) =>
         {

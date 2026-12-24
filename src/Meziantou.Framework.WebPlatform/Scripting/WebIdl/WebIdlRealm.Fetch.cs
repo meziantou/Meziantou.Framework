@@ -378,6 +378,8 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         // as it arrives is aborted too: its stream is errored with an "AbortError" DOMException.
         var done = false;
         var abortedByFetchGroup = false;
+        FetchResponse? receivedResponse = null;
+        var isDocumentDestroyed = false;
         var finished = false;
         FetchBodyReader? bodyReader = null;
         Action? bodyEnded = null;
@@ -433,28 +435,53 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             controller.Cancel();
             bodyReader?.Cancel();
             document.QueueGlobalTask(() => Complete(FetchResponse.NetworkError(aborted: true)));
-        }, request);
+        }, request, onDocumentDestroyed: () =>
+        {
+            // Nothing reads the response of a keepalive request once its document is destroyed
+            Volatile.Write(ref isDocumentDestroyed, true);
+            Interlocked.MemoryBarrier();
+            if (done)
+            {
+                controller.Cancel();
+                bodyReader?.Cancel();
+                Finish(disposeController: false);
+            }
+            else
+            {
+                ResponseBodies.Discard(Volatile.Read(ref receivedResponse)?.Internal.Resource);
+            }
+        });
 
         var timing = ResourceTiming.Start(GlobalScope, request, "fetch");
         var task = Fetching.FetchAsync(request, controller.Token);
         _ = task.ContinueWith(
-            completed => document.QueueGlobalTask(() =>
+            completed =>
             {
-                var report = !done && !abortedByFetchGroup;
-                Complete(completed.Result);
+                var response = Fetching.GetResult(completed);
+                Volatile.Write(ref receivedResponse, response);
+                Interlocked.MemoryBarrier();
+                if (Volatile.Read(ref isDocumentDestroyed))
+                {
+                    ResponseBodies.Discard(response.Internal.Resource);
+                }
 
-                // The timing of a body read as it arrives is reported at the end of the body (https://fetch.spec.whatwg.org/#fetch-finale)
-                if (report && bodyReader is null)
+                document.QueueGlobalTask(() =>
                 {
-                    timing?.Report(completed.Result);
-                }
-                else if (report && timing is not null)
-                {
-                    var response = completed.Result;
-                    var reader = bodyReader;
-                    bodyEnded = () => timing.ReportEndOfBody(response, reader!.Length);
-                }
-            }),
+                    var report = !done && !abortedByFetchGroup;
+                    Complete(response);
+
+                    // The timing of a body read as it arrives is reported at the end of the body (https://fetch.spec.whatwg.org/#fetch-finale)
+                    if (report && bodyReader is null)
+                    {
+                        timing?.Report(response);
+                    }
+                    else if (report && timing is not null)
+                    {
+                        var reader = bodyReader;
+                        bodyEnded = () => timing.ReportEndOfBody(response, reader!.Length);
+                    }
+                });
+            },
             CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);

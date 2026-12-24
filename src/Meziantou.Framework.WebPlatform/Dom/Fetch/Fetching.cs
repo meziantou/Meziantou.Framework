@@ -480,6 +480,8 @@ internal static class Fetching
         // Step 19: a null body status, or a HEAD or CONNECT request, has no body
         if (!response.IsNetworkError && (internalResponse.Status is 101 or 103 or 204 or 205 or 304 || request.Method is "HEAD" or "CONNECT"))
         {
+            ResponseBodies.Discard(internalResponse.Resource);
+            request.ResponseBody = null;
             internalResponse.Body = null;
             response.Body = null;
         }
@@ -669,6 +671,28 @@ internal static class Fetching
     /// <summary>The Content-Type of the response of a blob: its type, or the empty string when it is not a valid MIME type.</summary>
     private static string GetBlobContentType(FileApi.Blob blob) => MimeType.Parse(blob.Type) is null ? "" : blob.Type;
 
+    /// <summary>
+    /// Records the rest of the body of a response that does not come from the loader (from a service worker, or a copy of another
+    /// response): it is discarded when the fetch is aborted, even if nothing reads it. The body of a response of the loader is
+    /// canceled with its request. Returns an aborted network error when the fetch is already aborted.
+    /// </summary>
+    private static FetchResponse KeepBodyUntilAbort(FetchRequest request, FetchResponse response, CancellationToken cancellationToken)
+    {
+        request.ResponseBody = response.Internal.Resource?.RemainingContentBytes;
+        if (request.ResponseBody is { } body)
+        {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                request.DiscardResponseBody();
+                return FetchResponse.NetworkError(aborted: true);
+            }
+
+            _ = cancellationToken.UnsafeRegister(static body => ResponseBodies.Discard((IAsyncEnumerable<ReadOnlyMemory<byte>>)body!), body);
+        }
+
+        return response;
+    }
+
     /// <summary>https://fetch.spec.whatwg.org/#concept-http-fetch</summary>
     private static async Task<FetchResponse> HttpFetchAsync(FetchRequest request, bool makeCorsPreflight, CancellationToken cancellationToken)
     {
@@ -681,12 +705,14 @@ internal static class Fetching
             && serviceWorkerGlobal.ServiceWorkerRecord.GetRaceResponse(request.CurrentUrl.Serialize()) is { } raceResponse)
         {
             if (await raceResponse.CloneAndReleaseAsync().ConfigureAwait(false) is { } raceNetworkResponse)
-                return raceNetworkResponse;
+                return KeepBodyUntilAbort(request, raceNetworkResponse, cancellationToken);
         }
 
         if (request.ServiceWorkersMode == ServiceWorkersMode.All && await ServiceWorkerFetchHandling.HandleFetchAsync(request, cancellationToken).ConfigureAwait(false) is { } serviceWorkerResponse)
         {
-            request.ResponseBody = serviceWorkerResponse.Internal.Resource?.RemainingContentBytes;
+            if (KeepBodyUntilAbort(request, serviceWorkerResponse, cancellationToken) is { IsNetworkError: true, Aborted: true } abortedResponse && !serviceWorkerResponse.IsNetworkError)
+                return abortedResponse;
+
             if (serviceWorkerResponse.Type == FetchResponseType.Error
                 || (request.Mode == RequestMode.SameOrigin && serviceWorkerResponse.Type == FetchResponseType.Cors)
                 || (request.Mode != RequestMode.NoCors && serviceWorkerResponse.Type == FetchResponseType.Opaque)
@@ -1316,7 +1342,10 @@ internal static class Fetching
 
         var revalidationRequest = request.Clone();
         revalidationRequest.Synchronous = false;
+
+        // Nothing reads the body as it arrives: the cache stores it once it is complete
         revalidationRequest.StreamsBody = false;
+        revalidationRequest.IsBodyReadCompletely = true;
         revalidationRequest.ProcessEarlyHintsResponse = null;
         _ = RevalidateAsync(revalidationRequest, cache, key, storedResponse, requestHeaders, includeCredentials);
 
@@ -1745,7 +1774,7 @@ internal static class Fetching
         }
         else if (resource is { ContentBytes: not null, RemainingContentBytes: not null } streamedResource && !isWebSocket
             && (!request.StreamsBody || !CanHaveBody(request, resource.StatusCode))
-            && (request.Mode != RequestMode.Navigate || (resource.MimeType?.Essence ?? "text/html") != "text/html")
+            && (request.Mode != RequestMode.Navigate || request.IsBodyReadCompletely || (resource.MimeType?.Essence ?? "text/html") != "text/html")
             && !IsBlockedByCorsCheck(request, documentRequest, resource))
         {
             resource = await LoadAsync(eventLoop, (_, token) => new ValueTask<DocumentResource?>(ReadCompleteBodyAsync(streamedResource, token)), documentRequest, request.Synchronous, cancellationToken).ConfigureAwait(false);

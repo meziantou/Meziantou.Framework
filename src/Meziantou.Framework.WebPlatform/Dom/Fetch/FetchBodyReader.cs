@@ -79,6 +79,8 @@ internal sealed class FetchBodyReader
                 }
             }
 
+            // A body that is discarded because the fetch is aborted can end without exception: it is not complete
+            _cancellationToken.ThrowIfCancellationRequested();
             return null;
         }
         finally

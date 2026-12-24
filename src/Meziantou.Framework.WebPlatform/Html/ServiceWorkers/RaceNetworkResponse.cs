@@ -16,23 +16,22 @@ internal sealed class RaceNetworkResponse
 
     public RaceNetworkResponse(Task<FetchResponse> response)
     {
-        Response = response;
+        Response = ShareBodyAsync(response);
+    }
 
-        // It is the first continuation of the task: the body is shared before the client or the service worker gets the response
-        _ = response.ContinueWith(
-            completed =>
+    /// <summary>Shares the body of the response before the client, or a request of the service worker, gets the response.</summary>
+    private async Task<FetchResponse> ShareBodyAsync(Task<FetchResponse> response)
+    {
+        var result = await response.ConfigureAwait(false);
+        lock (_lock)
+        {
+            if (_useCount > 0 && !result.IsNetworkError)
             {
-                lock (_lock)
-                {
-                    if (_useCount > 0 && Fetching.GetResult(completed) is { IsNetworkError: false } networkResponse)
-                    {
-                        _sharedBody = networkResponse.ShareBody();
-                    }
-                }
-            },
-            CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
+                _sharedBody = result.ShareBody();
+            }
+        }
+
+        return result;
     }
 
     /// <summary>The network response, whose body is the one of the client of the request.</summary>
@@ -53,7 +52,13 @@ internal sealed class RaceNetworkResponse
         try
         {
             await ((Task)Response).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-            return Fetching.GetResult(Response) is { IsNetworkError: false } response ? response.Clone(_sharedBody) : null;
+            if (Fetching.GetResult(Response) is not { IsNetworkError: false } response)
+                return null;
+
+            lock (_lock)
+            {
+                return response.Clone(_sharedBody);
+            }
         }
         finally
         {

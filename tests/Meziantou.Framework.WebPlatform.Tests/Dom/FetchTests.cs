@@ -2125,6 +2125,24 @@ public sealed class FetchTests : IDisposable
         Assert.Equal(3, _loader.Requests.Count(request => request.Url == "https://example.com/misdirected"));
     }
 
+    // The value that errors the stream cannot always be converted to a string: the promise is still settled
+    [Theory]
+    [InlineData("Symbol('error')")]
+    [InlineData("{ toString() { throw 1; } }")]
+    [InlineData("new Error('error')")]
+    public async Task Fetch_StreamedRequestBodyThatErrors_RejectsWithATypeError(string error)
+    {
+        var document = Load($$"""
+            <script>
+              fetch('body', { method: 'POST', duplex: 'half', body: new ReadableStream({ pull(c) { c.error({{error}}); } }) })
+                .then(() => document.title = 'resolved', e => document.title = e.name);
+            </script>
+            """);
+
+        await WaitUntilAsync(() => document.Title.Length > 0, () => document.Title);
+        Assert.Equal("TypeError", document.Title);
+    }
+
     [Fact]
     public void Fetch_StreamBody_IsNotReadByTheFetchOfADataUrl()
     {

@@ -2027,6 +2027,10 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     [InlineData("return new Response()", "DataCloneError")]
     [InlineData("return window", "DataCloneError")]
     [InlineData("return document.createElement('p')", "DataCloneError")]
+    [InlineData("return caches", "DataCloneError")]
+    [InlineData("return new Headers().entries()", "DataCloneError")]
+    [InlineData("return new URLSearchParams('a=1').keys()", "DataCloneError")]
+    [InlineData("return new FormData().values()", "DataCloneError")]
     public void StructuredClone_KindIsTheOneOfTheInternalSlots(string body, string expected)
     {
         var document = Load("<script>const getValue = function () {" + body + """

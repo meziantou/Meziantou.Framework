@@ -1171,10 +1171,11 @@
         useBody(request.body);
         start(request.body.source);
       } else {
-        streams.readAllBytes(request.body.stream, start, (e) => {
+        // (the value that errors the stream may have no string conversion)
+        streams.readAllBytes(request.body.stream, start, () => {
           if (state.aborted) return;
           state.end();
-          deferred.reject(new TypeError_('Failed to fetch: ' + e));
+          deferred.reject(new TypeError_('Failed to fetch: the body of the request cannot be read'));
         });
       }
     } catch (e) {

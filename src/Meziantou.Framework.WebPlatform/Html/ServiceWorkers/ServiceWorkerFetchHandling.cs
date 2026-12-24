@@ -114,6 +114,7 @@ internal static class ServiceWorkerFetchHandling
             preloadRequest.HeaderList = [.. request.HeaderList, new("Service-Worker-Navigation-Preload", headerValue)];
             preloadRequest.ServiceWorkersMode = ServiceWorkersMode.None;
             preloadRequest.ReservedClient = null;
+            preloadRequest.IsBodyReadCompletely = true;
 
             // The redirect of the preload request is not followed: the service worker gets an opaque-redirect filtered
             // response (the fetch of a navigation gives the response of the redirect itself)
@@ -180,9 +181,9 @@ internal static class ServiceWorkerFetchHandling
             {
                 var response = completed.IsCompletedSuccessfully ? completed.Result : FetchResponse.NetworkError(aborted: completed.IsCanceled);
                 eventLoop.QueueTask(() => completion.TrySetResult(response));
-                if (eventLoop.IsDisposed)
+                if (eventLoop.IsDisposed && completion.TrySetResult(FetchResponse.NetworkError(aborted: true)))
                 {
-                    completion.TrySetResult(FetchResponse.NetworkError(aborted: true));
+                    ResponseBodies.Discard(response?.Internal.Resource);
                 }
 
                 eventLoop.EndOperation();
@@ -325,8 +326,8 @@ internal static class ServiceWorkerFetchHandling
         request.Timing.ServiceWorkerStart = registration.Registry.EventLoop.TimeProvider.GetTimestamp();
 #pragma warning disable CA2000, CA2025 // The cancellation is disposed when the network request completes (the fetch event can win before)
         var networkCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var network = Fetching.StartFetch(networkRequest, networkCancellation.Token);
-        var race = new RaceNetworkResponse(network);
+        var race = new RaceNetworkResponse(Fetching.StartFetch(networkRequest, networkCancellation.Token));
+        var network = race.Response;
         _ = network.ContinueWith(_ => networkCancellation.Dispose(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 #pragma warning restore CA2000, CA2025
 

@@ -53,7 +53,8 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             var hooks = CreateInternalObject();
             SetMember(hooks, "interfaces", interfaces);
             SetMember(hooks, "intrinsics", BuiltInIntrinsics);
-            SetMember(hooks, "internals", CreateInternalSlotMap());
+            // (the map of the scripted platform objects, which cannot be cloned)
+            SetMember(hooks, "internals", Agent.FetchInternals ??= CreateInternalSlotMap());
             SetMember(hooks, "members", GetBuiltInScriptMembers("AbortController.signal", "AbortController.abort"));
             SetMember(hooks, "fetchSupport", Adapter.Get(fetch, Key("cacheSupport")));
             SetMember(hooks, "fetchSupportRequest", Adapter.Get(fetch, Key("Request")));

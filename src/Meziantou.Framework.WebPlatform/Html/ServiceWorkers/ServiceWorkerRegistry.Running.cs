@@ -14,6 +14,7 @@ internal sealed partial class ServiceWorkerRegistry
         WorkerAgent agent;
         TaskCompletionSource<ServiceWorkerStartStatus> start;
         StoredServiceWorkerScript? mainScript;
+        List<Action> discarded;
         lock (_lock)
         {
             if (worker.Agent is { IsClosing: false } && worker.StartStatus is { } status)
@@ -26,6 +27,16 @@ internal sealed partial class ServiceWorkerRegistry
             start = new TaskCompletionSource<ServiceWorkerStartStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
             worker.Agent = agent;
             worker.StartStatus = start.Task;
+
+            // The tasks of the previous agent, which is closing (e.g. the service worker called close()), do not run: when it ends, it
+            // is not the agent of the service worker anymore
+            discarded = [.. worker.PendingTaskDiscards];
+            worker.PendingTaskDiscards.Clear();
+        }
+
+        foreach (var discard in discarded)
+        {
+            discard();
         }
 
         // The worker stops running when its agent ends (it is terminated, or its script could not run)

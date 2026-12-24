@@ -754,6 +754,7 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
             {
                 // Each job is an entry of the engine, with its own limits: the next ones run
                 ReportException(realm, ex);
+                realm?.GlobalScope.OnMicrotaskTerminated();
             }
         }
 

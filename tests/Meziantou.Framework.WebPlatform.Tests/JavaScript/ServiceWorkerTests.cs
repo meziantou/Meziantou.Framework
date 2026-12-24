@@ -27,10 +27,10 @@ public sealed class ServiceWorkerTests : IDisposable
         TestScriptEngines.Dispose(_engine);
     }
 
-    private BrowsingContext CreateContext(ServiceWorkerBackend? backend = null, WebAssembly.WebAssemblyRuntime? webAssembly = null, DocumentLoader? loader = null) => _contexts.Create(new BrowsingContextOptions
+    private BrowsingContext CreateContext(ServiceWorkerBackend? backend = null, WebAssembly.WebAssemblyRuntime? webAssembly = null, DocumentLoader? loader = null, ScriptEngine? engine = null) => _contexts.Create(new BrowsingContextOptions
     {
         WebAssemblyRuntime = webAssembly,
-        ScriptEngine = _engine,
+        ScriptEngine = engine ?? _engine,
         DocumentLoader = loader ?? _loader,
         ServiceWorkers = backend,
         UnhandledScriptError = (_, error) =>
@@ -832,6 +832,90 @@ public sealed class ServiceWorkerTests : IDisposable
             """);
 
         Assert.Equal("read 1024", await WaitForTitleAsync(document));
+    }
+
+    // The body of a response is canceled even when the client stops before it reads anything: the service worker waits for the
+    // client to read the first chunks, so nothing else stops its stream
+    [Theory]
+    [InlineData("const x = new XMLHttpRequest(); x.open('GET', 'body'); x.onreadystatechange = () => { if (x.readyState === 2) x.abort(); }; x.send();")]
+    [InlineData("const x = new XMLHttpRequest(); x.open('GET', 'late'); x.send(); await state(); x.abort(); await state('release');")]
+    [InlineData("const x = new XMLHttpRequest(); x.open('HEAD', 'body'); x.send();")]
+    [InlineData("await fetch('body', { method: 'HEAD' });")]
+    [InlineData("const c = new AbortController(); fetch('late', { signal: c.signal }).catch(() => { }); await state(); c.abort(); await state('release');")]
+    [InlineData("const s = new EventSource('events'); s.onopen = () => s.close();")]
+    [InlineData("new EventSource('body');")]
+    [InlineData("frame.contentWindow.fetch('/dir/late').catch(() => { }); await state(); frame.remove(); await state('release');")]
+    [InlineData("frame.contentWindow.fetch('/dir/late', { keepalive: true }); await state(); frame.remove(); await state('release');")]
+    [InlineData("await frame.contentWindow.fetch('/dir/body', { keepalive: true }); frame.remove();")]
+    [InlineData("const w = createWorker(`onmessage = async () => { globalThis.response = await fetch('https://example.com/dir/body'); postMessage(''); }`); await message(w); w.terminate();")]
+    [InlineData("const w = createWorker(`onmessage = async () => { globalThis.response = await fetch('https://example.com/dir/body'); postMessage(''); close(); }`); await message(w);")]
+    public async Task FetchEvent_StreamedBody_IsCanceledWhenTheClientStopsBeforeItsFirstRead(string script)
+    {
+        AddScript("https://example.com/dir/sw.js", """
+            let canceled = 0;
+            let release;
+            const released = new Promise(resolve => release = resolve);
+            self.addEventListener('activate', e => e.waitUntil(clients.claim()));
+            self.addEventListener('fetch', e => {
+              const name = new URL(e.request.url).pathname.split('/').pop();
+              const respond = type => new Response(new ReadableStream({ pull(c) { c.enqueue(new Uint8Array(65536).fill(10)); }, cancel() { canceled++; } }), { headers: { 'Content-Type': type } });
+              if (name === 'state') e.respondWith(new Response(String(canceled)));
+              else if (name === 'release') { release(); e.respondWith(new Response(String(canceled))); }
+              else if (name === 'body') e.respondWith(respond('text/plain'));
+              else if (name === 'events') e.respondWith(respond('text/event-stream'));
+              else if (name === 'late') e.respondWith(released.then(() => respond('text/plain')));
+            });
+            """);
+        var document = Load($$"""
+            <script>
+              const state = async (name = 'state') => await (await fetch(name)).text();
+              const createWorker = source => new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
+              const message = worker => new Promise(resolve => { worker.onmessage = resolve; worker.postMessage(''); });
+              navigator.serviceWorker.oncontrollerchange = async () => {
+                // The initial document of a frame is controlled by the service worker of its parent
+                const frame = document.body.appendChild(document.createElement('iframe'));
+                await (async () => { {{script}} })();
+                while (await state() !== '1') await new Promise(resolve => setTimeout(resolve, 1));
+                document.title = 'canceled';
+              };
+              navigator.serviceWorker.register('sw.js');
+            </script>
+            """);
+
+        Assert.Equal("canceled", await WaitForTitleAsync(document));
+    }
+
+    // A pull algorithm stopped by a limit of the engine in a microtask never settles its promise: the client gets an error
+    [Fact]
+    public async Task FetchEvent_StreamedBody_FailsWhenThePullAlgorithmExceedsALimit()
+    {
+        using var engine = TestScriptEngines.CreateDisposable(new() { MaxStatements = 100_000 });
+        AddScript("https://example.com/dir/sw.js", """
+            self.addEventListener('activate', e => e.waitUntil(clients.claim()));
+            self.addEventListener('fetch', e => {
+              const loops = e.request.url.endsWith('/loop');
+              if (!loops && !e.request.url.endsWith('/valid')) return;
+              let count = 0;
+              e.respondWith(new Response(new ReadableStream({
+                pull(c) {
+                  if (++count === 2 && loops) while (true) { }
+                  if (count === 3) c.close(); else c.enqueue(new Uint8Array(1));
+                },
+              }, { highWaterMark: 0 })));
+            });
+            """);
+        var document = Load(CreateContext(engine: engine), """
+            <script>
+              navigator.serviceWorker.oncontrollerchange = async () => {
+                const results = [];
+                for (const url of ['loop', 'valid']) results.push(await fetch(url).then(r => r.text()).then(text => text.length, e => e.name));
+                document.title = results.join();
+              };
+              navigator.serviceWorker.register('sw.js');
+            </script>
+            """);
+
+        Assert.Equal("TypeError,2", await WaitForTitleAsync(document));
     }
 
     [Fact]

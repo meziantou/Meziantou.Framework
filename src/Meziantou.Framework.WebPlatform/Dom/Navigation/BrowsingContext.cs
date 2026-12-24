@@ -4200,7 +4200,7 @@ public sealed partial class BrowsingContext : IDisposable
 
         // https://fetch.spec.whatwg.org/#concept-fetch-group-terminate: the fetches of the document are terminated, and its
         // deferred fetches are processed
-        document.FetchGroup.Abort();
+        document.FetchGroup.OnDocumentDestroyed();
         DeferredFetch.ProcessAll(document);
 
         // The media elements of a document that is no longer fully active stop playing: their players are released

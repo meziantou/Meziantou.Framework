@@ -164,7 +164,7 @@ public sealed class WebIdlAgent<TAdapter, TValue>
     /// <summary>The WeakMap of the internal slots of the stream objects (Streams.js), shared by the realms of the agent.</summary>
     internal TValue? StreamInternals { get; set; }
 
-    /// <summary>The WeakMap of the internal slots of the Request and Response objects (Fetch.js), shared by the realms of the agent.</summary>
+    /// <summary>The WeakMap of the internal slots of the Request and Response objects (Fetch.js), of the caches (CacheStorage.js) and of the default iterators, shared by the realms of the agent.</summary>
     internal TValue? FetchInternals { get; set; }
 
     /// <summary>The WeakMap of the internal slots of the Observable and Subscriber objects (Observable.js), shared by the realms of the agent.</summary>

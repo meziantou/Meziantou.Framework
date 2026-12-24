@@ -914,25 +914,25 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         // current pairs of the target, so they see the changes made during the iteration. Their prototype is the iterator
         // prototype object of the interface (https://webidl.spec.whatwg.org/#es-iterator-prototype-object).
         var definePairIterators = EvaluateBuiltIn("""
-            (function (intrinsics, prototype, pairAt, name) {
+            (function (intrinsics, prototype, pairAt, name, iterators) {
               // The intrinsics of the realm (Intrinsics.js): the interface can be created after the page patched the global
               // object (e.g. WeakMap.prototype.get, which would receive the states of the iterators)
-              const { apply, ObjectCreate, Object_, defineProperty, WeakMap_, weakMapGet, weakMapSet, TypeError_, IteratorPrototype, SymbolIterator, SymbolToStringTag } = intrinsics;
-              const iterators = new WeakMap_();
+              const { apply, ObjectCreate, Object_, defineProperty, weakMapGet, weakMapSet, TypeError_, IteratorPrototype, SymbolIterator, SymbolToStringTag } = intrinsics;
+              const interfaceName = name + ' Iterator';
               const iteratorPrototype = ObjectCreate(IteratorPrototype);
               defineProperty(iteratorPrototype, 'next', { __proto__: null, value: { next() {
                 const iterator = apply(weakMapGet, iterators, [Object_(this)]);
-                if (iterator === undefined) throw new TypeError_(`next() called on an object that is not a ${name} iterator`);
+                if (iterator === undefined || iterator.kind !== interfaceName) throw new TypeError_(`next() called on an object that is not a ${name} iterator`);
                 const pair = apply(pairAt, iterator.target, [iterator.index]);
                 if (pair === undefined) return { value: undefined, done: true };
                 iterator.index++;
-                return { value: iterator.kind === 'key' ? pair[0] : iterator.kind === 'value' ? pair[1] : pair, done: false };
+                return { value: iterator.type === 'key' ? pair[0] : iterator.type === 'value' ? pair[1] : pair, done: false };
               } }.next, writable: true, enumerable: true, configurable: true });
-              defineProperty(iteratorPrototype, SymbolToStringTag, { __proto__: null, value: name + ' Iterator', configurable: true });
-              const createIterator = (target, kind) => {
+              defineProperty(iteratorPrototype, SymbolToStringTag, { __proto__: null, value: interfaceName, configurable: true });
+              const createIterator = (target, type) => {
                 apply(pairAt, target, [-1]);
                 const iterator = ObjectCreate(iteratorPrototype);
-                apply(weakMapSet, iterators, [iterator, { __proto__: null, target, kind, index: 0 }]);
+                apply(weakMapSet, iterators, [iterator, { __proto__: null, kind: interfaceName, target, type, index: 0 }]);
                 return iterator;
               };
               const define = (name, value) => defineProperty(prototype, name, { __proto__: null, value, writable: true, enumerable: true, configurable: true });
@@ -949,7 +949,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
               defineProperty(prototype, SymbolIterator, { __proto__: null, value: prototype.entries, writable: true, enumerable: false, configurable: true });
             })
             """);
-        Adapter.Call(definePairIterators, Adapter.Undefined, [BuiltInIntrinsics, prototype, pairAtFunction, Adapter.FromString(binding.Name)]);
+        Adapter.Call(definePairIterators, Adapter.Undefined, [BuiltInIntrinsics, prototype, pairAtFunction, Adapter.FromString(binding.Name), Agent.FetchInternals ??= CreateInternalSlotMap()]);
     }
 
     /// <summary>

@@ -479,6 +479,12 @@ internal sealed partial class FetchRequest
     /// </summary>
     public UrlRecord? HttpsUpgradeFallbackUrl { get; set; }
 
+    /// <summary>
+    /// Whether the body of the response of a navigation request is received completely before the response is given: the request is
+    /// a copy whose response is not interpreted by the HTML parser (a navigation preload, the revalidation of a stored response).
+    /// </summary>
+    public bool IsBodyReadCompletely { get; set; }
+
     /// <summary>The last request given to the loader, or null.</summary>
     public DocumentRequest? LoaderRequest { get; set; }
 

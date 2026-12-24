@@ -359,6 +359,78 @@ public sealed class RoslynSnapshotSerializerTests
         Assert.Contains("LinePosition: 3,5", text);
     }
 
+    [Fact]
+    public void Serialize_WritesTheLocationsInAdditionalFiles()
+    {
+        var location = Location.Create("config.json", new TextSpan(20, 3), new LinePositionSpan(new LinePosition(4, 0), new LinePosition(4, 3)));
+        var diagnostic = Diagnostic.Create(new DiagnosticDescriptor("X1", "Title", "bad", "Usage", DiagnosticSeverity.Warning, isEnabledByDefault: true), location);
+
+        Assert.Equal("config.json(5,1): warning X1: bad\n", SerializeText(diagnostic));
+
+        var text = SerializeText(new { Diagnostic = diagnostic, External = location, Location.None });
+        Assert.Contains("Diagnostic: config.json(5,1): warning X1: bad", text);
+        Assert.Contains("External: config.json(4,0)-(4,3)", text);
+        Assert.Contains("None: None", text);
+    }
+
+    [Fact]
+    public void Serialize_DiagnosticsThatOnlyDifferByTheirSeverityHaveAnOrder()
+    {
+        var warning = Diagnostic.Create(SampleDescriptor, Location.None, "a");
+        var error = Diagnostic.Create(SampleDescriptor, Location.None, DiagnosticSeverity.Error, additionalLocations: null, properties: null, "a");
+
+        const string Expected = "warning SG0001: Sample message 'a'\nerror SG0001: Sample message 'a'\n";
+        Assert.Equal(Expected, SerializeText(new[] { warning, error }));
+        Assert.Equal(Expected, SerializeText(new[] { error, warning }));
+    }
+
+    [Fact]
+    public void Serialize_VisualBasicGeneratedSourcesAreVisualBasicFiles()
+    {
+        var generator = new TestGenerator { Sources = [("a.g.vb", "Class A\r\nEnd Class\r\n")] };
+        var compilation = Microsoft.CodeAnalysis.VisualBasic.VisualBasicCompilation.Create("compilation", [Microsoft.CodeAnalysis.VisualBasic.VisualBasicSyntaxTree.ParseText("Class Sample\nEnd Class")]);
+        var run = Microsoft.CodeAnalysis.VisualBasic.VisualBasicGeneratorDriver.Create([generator.AsSourceGenerator()]).RunGenerators(compilation).GetRunResult();
+
+        var source = Assert.Single(CreateSettings().Serializers.Serialize(SnapshotType.Default, run).Data);
+        Assert.Equal("vb", source.Extension);
+        Assert.Equal("' HintName: a.g.vb\nClass A\nEnd Class\n", GetText(source));
+        Assert.Empty(Microsoft.CodeAnalysis.VisualBasic.VisualBasicSyntaxTree.ParseText(GetText(source)).GetDiagnostics());
+    }
+
+    [Fact]
+    public void Serialize_OrderOfTheGeneratorsDoesNotChangeTheSnapshots()
+    {
+        IIncrementalGenerator[] generators =
+        [
+            new TestGenerator { Sources = [("same.g.cs", "class B;")] },
+            new TestGenerator { Sources = [("same.g.cs", "class A;")] },
+            new OtherTestGenerator(),
+            new TestGenerator { Exception = new InvalidOperationException("second") },
+            new TestGenerator { Exception = new InvalidOperationException("first") },
+        ];
+
+        var expected = Serialize(generators);
+        Assert.HasCount(4, expected);
+        Assert.Equal(expected, Serialize([.. generators.Reverse()]));
+
+        static string[] Serialize(IIncrementalGenerator[] generators)
+        {
+            var compilation = CSharpCompilation.Create("compilation", [CSharpSyntaxTree.ParseText("class Sample;")]);
+            var run = CSharpGeneratorDriver.Create(generators).RunGenerators(compilation).GetRunResult();
+            return [.. CreateSettings().Serializers.Serialize(SnapshotType.Default, run).Data.Select(data => data.Extension + ":" + GetText(data))];
+        }
+    }
+
+    private static string SerializeText(object value) => GetText(Assert.Single(CreateSettings().Serializers.Serialize(SnapshotType.Default, value).Data));
+
+    private sealed class OtherTestGenerator : IIncrementalGenerator
+    {
+        public void Initialize(IncrementalGeneratorInitializationContext context)
+        {
+            context.RegisterPostInitializationOutput(static context => context.AddSource("same.g.cs", SourceText.From("class C;", Encoding.UTF8)));
+        }
+    }
+
     private static SnapshotSettings CreateSettings()
     {
         var settings = new SnapshotSettings();

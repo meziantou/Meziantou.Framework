@@ -63,6 +63,7 @@ public sealed class SnapshotType : IEquatable<SnapshotType>
         "bin", "dat",
         "png", "apng", "bmp", "dib", "jpeg", "jpg", "tiff", "tif", "webp", "gif", "ico", "cur", "ani", "qoi", "tga", "icb", "vda", "vst",
         "pnm", "pbm", "pgm", "ppm", "pam", "avif", "avifs", "heic", "heif", "heics", "heifs", "jxl", "jp2", "j2k", "j2c", "jpc", "jpx", "jpf", "jph", "jhc",
+        "exr", "hdr", "pic", "psd", "psb", "dng", "dds", "dpx", "cin", "ktx2",
         "pdf", "zip", "gz", "tgz", "7z", "tar", "br", "zst", "nupkg", "snupkg",
         "docx", "xlsx", "pptx", "odt", "ods", "odp",
         "dll", "exe", "pdb", "so", "dylib", "wasm",

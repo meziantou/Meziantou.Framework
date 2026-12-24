@@ -1,0 +1,21 @@
+<Project Sdk="Meziantou.NET.Sdk.Test">
+  <!-- Fuzz targets of Meziantou.Framework.SnapshotTesting.Roslyn. See fuzz/README.md. -->
+  <PropertyGroup>
+    <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
+    <IncludeDefaultTestReferences>false</IncludeDefaultTestReferences>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The sources of the library are seeds: they are valid C# files -->
+    <EmbeddedResource Include="..\..\src\Meziantou.Framework.SnapshotTesting.Roslyn\*.cs" LogicalName="Seeds/%(Filename)%(Extension)" Link="Seeds\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Meziantou.Framework.Fuzzing\Meziantou.Framework.Fuzzing.csproj" />
+    <ProjectReference Include="..\..\src\Meziantou.Framework.SnapshotTesting.Roslyn\Meziantou.Framework.SnapshotTesting.Roslyn.csproj" />
+  </ItemGroup>
+</Project>

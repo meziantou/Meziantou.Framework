@@ -1596,6 +1596,7 @@ internal static class Fetching
         return new DocumentRequest(request.CurrentUrl.Serialize())
         {
             InterimResponseHandler = interimResponseHandler,
+            OutlivesPage = request.OutlivesPage,
             CookieJar = cookieContext is null ? request.Client?.CookieJar : cookieContext.CookieJar,
             SiteForCookies = cookieContext is null ? request.Client?.SiteForCookies : cookieContext.SiteForCookies,
             TopLevelOrigin = cookieContext is null ? request.Client?.TopLevelOriginForCookies : cookieContext.TopLevelOrigin,
@@ -1680,17 +1681,22 @@ internal static class Fetching
         var isWebSocket = request.Mode == RequestMode.WebSocket;
         DocumentResource? resource;
 
-        // The request is canceled when its response is discarded, and with the page: only the keepalive requests (and the pings) outlive it.
+        // The request is canceled when its response is discarded, and with the page: only some requests outlive it
+        // (FetchRequest.OutlivesPage).
         // The connection of a WebSocket is closed by the WebSocket.
         CancellationTokenSource? loaderCancellation = null;
+        var pageRegistration = default(CancellationTokenRegistration);
         var loaderToken = cancellationToken;
         if (!isWebSocket)
         {
-            var pageToken = request.Keepalive || request.Destination == RequestDestination.Ping ? CancellationToken.None : (request.Navigable ?? request.Client?.BrowsingContext)?.Top.DisposalToken ?? CancellationToken.None;
 #pragma warning disable CA2000 // The source is disposed at the end of the body (see LoaderResponseBody)
-            loaderCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, pageToken);
+            loaderCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 #pragma warning restore CA2000
             loaderToken = loaderCancellation.Token;
+            if (!request.OutlivesPage && (request.Navigable ?? request.Client?.BrowsingContext) is { } page)
+            {
+                pageRegistration = page.Top.DisposalToken.UnsafeRegister(static state => LoaderResponseBody.Cancel((CancellationTokenSource)state!), loaderCancellation);
+            }
         }
 
         // The fast fallback of an upgraded request (https://whatpr.org/fetch/1655.html#https-upgrade-fallback): the request is
@@ -1718,11 +1724,12 @@ internal static class Fetching
 
         if (resource?.RemainingContentBytes is { } loaderBody && loaderCancellation is not null)
         {
-            resource = resource.WithRemainingContentBytes(new LoaderResponseBody(loaderBody, loaderCancellation));
+            resource = resource.WithRemainingContentBytes(new LoaderResponseBody(loaderBody, loaderCancellation, pageRegistration));
             request.ResponseBody = resource.RemainingContentBytes;
         }
         else
         {
+            _ = pageRegistration.Unregister();
             loaderCancellation?.Dispose();
         }
 
@@ -2286,6 +2293,9 @@ internal static class Fetching
             TaintedOrigin = request.TaintedOrigin,
             Synchronous = request.Synchronous,
             KeepaliveBrowsingContext = request.KeepaliveBrowsingContext,
+
+            // (the request is sent after its preflight, also when the page is closed meanwhile)
+            OutlivesPage = request.OutlivesPage,
             IsCorsPreflight = true,
         };
 

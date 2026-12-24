@@ -1175,6 +1175,9 @@ public sealed class DocumentRequest
     /// <summary>The exception thrown by the <see cref="DocumentLoader"/> when the request failed (the type of the <c>network-error</c> reports), or null.</summary>
     internal Exception? LoaderException { get; set; }
 
+    /// <summary>Whether the request goes on when its page is closed (e.g. a keepalive request).</summary>
+    internal bool OutlivesPage { get; init; }
+
     /// <summary>Creates a request.</summary>
     /// <param name="url">The absolute URL of the document, serialized as specified by the WHATWG URL Standard.</param>
     public DocumentRequest(string url)

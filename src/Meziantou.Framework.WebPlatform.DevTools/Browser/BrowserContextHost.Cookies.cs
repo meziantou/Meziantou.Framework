@@ -196,10 +196,11 @@ internal sealed partial class BrowserContextHost
     /// <summary>Removes the cookies of a name that match a URL, a domain and a path (<c>Network.deleteCookies</c>).</summary>
     public void DeleteCookies(JsonElement parameters)
     {
-        var name = parameters.GetRequiredString("name");
+        // The jar stores the bytes of the name and of the path, as a Set-Cookie header does (see SetCookie)
+        var name = InfraString.Utf8EncodeToIsomorphic(parameters.GetRequiredString("name"));
         var url = parameters.GetString("url");
         var domain = parameters.GetString("domain");
-        var path = parameters.GetString("path");
+        var path = parameters.GetString("path") is { } pathParameter ? InfraString.Utf8EncodeToIsomorphic(pathParameter) : null;
         var candidates = url is not null ? Cookies.GetCookies(url) : Cookies.GetCookies();
         foreach (var cookie in candidates.ToArray())
         {

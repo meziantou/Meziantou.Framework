@@ -9,6 +9,11 @@ internal interface IDiscardableBody : IAsyncEnumerable<ReadOnlyMemory<byte>>
 {
     /// <summary>Releases what sends the body. An enumerator that waits for a chunk fails or ends.</summary>
     void Discard();
+
+    /// <summary>The body is given to something that outlives the page (a download): closing the page does not cancel it anymore.</summary>
+    void DetachFromPage()
+    {
+    }
 }
 
 /// <summary>Discards the bodies of the responses that are not used (e.g. a response blocked by the CORS check).</summary>
@@ -52,9 +57,10 @@ internal static class ResponseBodies
 /// <summary>
 /// The rest of the body of a response of the loader. Discarding it cancels the request given to the loader (with
 /// <paramref name="cancellation"/>, the source of the cancellation token of its request), and disposes an enumerator when it
-/// was never enumerated, so that the loader closes the connection. The source is disposed once the body is read.
+/// was never enumerated, so that the loader closes the connection. The source is disposed once the body is read. Closing the page
+/// cancels it too, until <paramref name="pageRegistration"/> is disposed.
 /// </summary>
-internal sealed class LoaderResponseBody(IAsyncEnumerable<ReadOnlyMemory<byte>> body, CancellationTokenSource cancellation) : IDiscardableBody
+internal sealed class LoaderResponseBody(IAsyncEnumerable<ReadOnlyMemory<byte>> body, CancellationTokenSource cancellation, CancellationTokenRegistration pageRegistration) : IDiscardableBody
 {
     private int _isEnumerated;
 
@@ -63,7 +69,7 @@ internal sealed class LoaderResponseBody(IAsyncEnumerable<ReadOnlyMemory<byte>> 
         Volatile.Write(ref _isEnumerated, 1);
 
         // The caller that has no cancellation token discards the body to stop an enumerator that waits for a chunk
-        return new Enumerator(body.GetAsyncEnumerator(cancellationToken.CanBeCanceled ? cancellationToken : cancellation.Token), cancellation, cancellationToken);
+        return new Enumerator(body.GetAsyncEnumerator(cancellationToken.CanBeCanceled ? cancellationToken : cancellation.Token), cancellation, pageRegistration, cancellationToken);
     }
 
     public void Discard()
@@ -84,7 +90,21 @@ internal sealed class LoaderResponseBody(IAsyncEnumerable<ReadOnlyMemory<byte>> 
         }
     }
 
-    private sealed class Enumerator(IAsyncEnumerator<ReadOnlyMemory<byte>> inner, CancellationTokenSource cancellation, CancellationToken cancellationToken) : IAsyncEnumerator<ReadOnlyMemory<byte>>
+    public void DetachFromPage() => _ = pageRegistration.Unregister();
+
+    /// <summary>Cancels the request of a closed page, unless its body was read meanwhile (the source is then disposed).</summary>
+    public static void Cancel(CancellationTokenSource cancellation)
+    {
+        try
+        {
+            cancellation.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    private sealed class Enumerator(IAsyncEnumerator<ReadOnlyMemory<byte>> inner, CancellationTokenSource cancellation, CancellationTokenRegistration pageRegistration, CancellationToken cancellationToken) : IAsyncEnumerator<ReadOnlyMemory<byte>>
     {
         public ReadOnlyMemory<byte> Current => inner.Current;
 
@@ -103,6 +123,7 @@ internal sealed class LoaderResponseBody(IAsyncEnumerable<ReadOnlyMemory<byte>> 
 
         public ValueTask DisposeAsync()
         {
+            _ = pageRegistration.Unregister();
             cancellation.Dispose();
             return inner.DisposeAsync();
         }
@@ -115,4 +136,6 @@ internal sealed class TransformedResponseBody(IAsyncEnumerable<ReadOnlyMemory<by
     public IAsyncEnumerator<ReadOnlyMemory<byte>> GetAsyncEnumerator(CancellationToken cancellationToken = default) => body.GetAsyncEnumerator(cancellationToken);
 
     public void Discard() => ResponseBodies.Discard(source);
+
+    public void DetachFromPage() => (source as IDiscardableBody)?.DetachFromPage();
 }

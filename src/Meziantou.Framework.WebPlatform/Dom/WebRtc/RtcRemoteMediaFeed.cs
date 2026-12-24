@@ -65,6 +65,9 @@ internal sealed class RtcRemoteMediaFeed
     private bool? _isSilenced;
     private bool _isSendingStopped;
 
+    // Whether the sender had another track when the feed had to start (set before the sender publishes its next track)
+    private volatile bool _isNeverStarted;
+
     /// <summary>Creates a feed, on the event loop of the receiver.</summary>
     public RtcRemoteMediaFeed(RtcPeerConnection receivingConnection, RtcSentMedia media, MediaStreamTrack sentTrack, string? mid, RtcEncodedMediaLink? link)
     {
@@ -87,10 +90,10 @@ internal sealed class RtcRemoteMediaFeed
     /// <summary>The track of the receiver that plays the media. It is disabled while the track of the sender is disabled, muted or ended.</summary>
     public MediaStreamTrack Track { get; }
 
-    /// <summary>Uses what the sender published again. Returns false when another feed is needed (another track, or the frames are encoded or not).</summary>
+    /// <summary>Uses what the sender published again. Returns false when another feed is needed (another track, the frames are encoded or not, or this feed did not start).</summary>
     public bool TryUpdate(RtcSentMedia media, bool isEncoded)
     {
-        if (!ReferenceEquals(media.Sender, _sender) || !ReferenceEquals(media.Track, _sentTrack) || isEncoded != _link is not null)
+        if (!ReferenceEquals(media.Sender, _sender) || !ReferenceEquals(media.Track, _sentTrack) || isEncoded != _link is not null || _isNeverStarted)
             return false;
 
         Media = media;
@@ -109,9 +112,15 @@ internal sealed class RtcRemoteMediaFeed
 
     private void StartSending()
     {
-        // The peer is told when its sender changes: it creates another feed
-        if (_isSendingStopped || _sendingConnection.IsClosed || !ReferenceEquals(_sender.Track, _sentTrack))
+        if (_isSendingStopped || _sendingConnection.IsClosed)
             return;
+
+        // The peer is told when its sender changes: it creates another feed, also when the sender has the first track again
+        if (!ReferenceEquals(_sender.Track, _sentTrack))
+        {
+            _isNeverStarted = true;
+            return;
+        }
 
         var global = _sendingConnection.Global!;
         _sendingConnection.MediaFeeds.Add(this);

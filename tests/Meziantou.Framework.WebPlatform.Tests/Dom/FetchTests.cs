@@ -1,5 +1,6 @@
 extern alias MeziantouFramework;
 
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -866,6 +867,33 @@ public sealed class FetchTests : IDisposable
         Assert.True(body.WasCanceled);
     }
 
+    [Theory]
+    [InlineData("const reader = response.clone(); response.body.cancel()")]
+    [InlineData("const reader = response; response.clone().body.cancel()")]
+    [InlineData("const other = response.clone(); const reader = response.clone(); response.body.cancel(); other.body.cancel()")]
+    public async Task Fetch_AbortAfterABodyOfACloneIsCanceled_StopsReadingTheOtherOne(string script)
+    {
+        var body = new TrackedBody();
+        _loader.Responses["https://example.com/stream"] = new DocumentResource("a"u8.ToArray()) { RemainingContentBytes = body };
+        var document = Load($$"""
+            <script>
+              {{StreamLogScript}}
+              const controller = new AbortController();
+              fetch('stream', { signal: controller.signal }).then(response => {
+                {{script}};
+                readAll(reader);
+                window.abortFetch = () => controller.abort();
+              });
+            </script>
+            """);
+
+        await WaitUntilAsync(() => document.Title == "a" && body.IsReading, () => document.Title);
+        Assert.False(body.WasCanceled);
+        TestScriptEngines.Evaluate(_engine, document.DefaultView!, "abortFetch()");
+        await WaitUntilAsync(() => document.Title == "a|AbortError" && body.IsDisposed, () => document.Title + ":" + body.IsDisposed);
+        Assert.True(body.WasCanceled);
+    }
+
     [Fact]
     public async Task Fetch_CompletedFetches_AreNotKeptByTheSignal()
     {
@@ -1331,6 +1359,79 @@ public sealed class FetchTests : IDisposable
         await WaitForAsync(() => body.IsReleased || _loader.IsCanceled("/body"), "The body is not released");
     }
 
+    [Theory]
+    [InlineData("fetch('https://other.example/body', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: '{}' })", 2)]
+    [InlineData("navigator.serviceWorker.register('/body')", 1)]
+    [InlineData("fetch('https://other.example/body', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })", -1)]
+    public async Task Close_DoesNotCancelTheRequestsThatOutliveThePage(string script, int expectedRequests)
+    {
+        // The response arrives once the page is closed: the CORS-preflight request of a keepalive request, or the script of a service worker
+        var response = new TaskCompletionSource<DocumentResource?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var tokens = new ConcurrentQueue<CancellationToken>();
+        var loader = new TokenRecordingLoader((url, cancellationToken) =>
+        {
+            if (url == "https://example.com/popup.html")
+                return ValueTask.FromResult<DocumentResource?>(new DocumentResource("<script>" + script + "</script>"));
+
+            tokens.Enqueue(cancellationToken);
+            return new ValueTask<DocumentResource?>(response.Task);
+        });
+        var context = _contexts.Create(new BrowsingContextOptions { DocumentLoader = loader, ScriptEngine = _engine });
+        var document = context.Navigate("https://example.com/", _ => """
+            <script>
+              const popup = open('popup.html');
+              function closePopup() {
+                popup.close();
+                setInterval(() => { if (popup.closed) document.title = 'closed'; }, 1);
+              }
+            </script>
+            """);
+        await WaitUntilAsync(() => !tokens.IsEmpty, () => "The request is not sent");
+        TestScriptEngines.Evaluate(_engine, document.DefaultView!, "closePopup()");
+        await WaitUntilAsync(() => document.Title == "closed", () => "The page is not closed");
+        Assert.True(tokens.TryPeek(out var token));
+        Assert.Equal(expectedRequests < 0, token.IsCancellationRequested);
+        if (expectedRequests < 0)
+            return;
+
+        response.SetResult(new DocumentResource("")
+        {
+            Headers = [new("Access-Control-Allow-Origin", "*"), new("Access-Control-Allow-Headers", "content-type"), new("Access-Control-Allow-Methods", "POST"), new("Content-Type", "text/javascript")],
+        });
+        await WaitUntilAsync(() => tokens.Count >= expectedRequests, () => "The request is not sent after its preflight");
+    }
+
+    private sealed class TokenRecordingLoader(Func<string, CancellationToken, ValueTask<DocumentResource?>> load) : DocumentLoader
+    {
+        public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken) => load(request.Url, cancellationToken);
+    }
+
+    [Fact]
+    public async Task Dispose_DoesNotReleaseTheBodyOfADownload()
+    {
+        var body = new PendingBody();
+        _loader.Handler = _ => new DocumentResource("a"u8.ToArray()) { Headers = [new("Content-Disposition", "attachment")], RemainingContentBytes = body };
+        Download? download = null;
+        var context = _contexts.Create(new BrowsingContextOptions { DocumentLoader = _loader, DownloadStarted = (_, value) => download = value });
+        var document = context.Navigate("https://example.com/", _ => "<a href='file'>x</a>");
+        ((HtmlElement)document.QuerySelector("a")!).Click();
+        await WaitUntilAsync(() => download is not null, () => "The download does not start");
+
+        // The application still receives the file, and can cancel it
+        using var cancellation = new CancellationTokenSource();
+        var enumerator = download!.Resource.RemainingContentBytes!.GetAsyncEnumerator(cancellation.Token);
+        var read = enumerator.MoveNextAsync().AsTask();
+        context.Dispose();
+        Assert.False(body.IsReleased);
+        Assert.False(_loader.IsCanceled("/file"));
+        Assert.False(read.IsCompleted);
+
+        await cancellation.CancelAsync();
+        await Assert.ThrowsAsync<TaskCanceledException>(() => read);
+        await enumerator.DisposeAsync();
+        Assert.True(body.IsReleased);
+    }
+
     private static async Task WaitForAsync(Func<bool> condition, string description)
     {
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
@@ -1625,22 +1726,30 @@ public sealed class FetchTests : IDisposable
     {
         // The chunks are available synchronously and are given in one buffer: the allocations of the loader are not counted
         const int Length = 16 * 1024 * 1024;
-        static async IAsyncEnumerable<ReadOnlyMemory<byte>> ReadChunks()
+        static async IAsyncEnumerable<ReadOnlyMemory<byte>> ReadChunks(int length)
         {
             await Task.CompletedTask;
             var chunk = new byte[64 * 1024];
-            for (var i = 0; i < Length / chunk.Length; i++)
+            for (var i = 0; i < length / chunk.Length; i++)
             {
                 yield return chunk;
             }
         }
 
-        _loader.Responses["https://example.com/large"] = new DocumentResource(ReadOnlyMemory<byte>.Empty)
+        DocumentResource CreateResponse(int length) => new(ReadOnlyMemory<byte>.Empty)
         {
-            Headers = hasContentLength ? [new("Content-Length", Length.ToString(CultureInfo.InvariantCulture)), new("Cache-Control", "no-store")] : [new("Cache-Control", "no-store")],
-            RemainingContentBytes = ReadChunks(),
+            Headers = hasContentLength ? [new("Content-Length", length.ToString(CultureInfo.InvariantCulture)), new("Cache-Control", "no-store")] : [new("Cache-Control", "no-store")],
+            RemainingContentBytes = ReadChunks(length),
         };
+
+        // The first request also initializes the scripts of the library
+        _loader.Responses["https://example.com/large"] = CreateResponse(64 * 1024);
         var document = Load($"<script>document.addEventListener('start', () => {{ {script} }})</script>");
+        document.DispatchEvent(new Event("start"));
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal("65536", document.Title);
+
+        _loader.Responses["https://example.com/large"] = CreateResponse(Length);
         var allocated = GC.GetAllocatedBytesForCurrentThread();
         document.DispatchEvent(new Event("start"));
         _contexts.EventLoop.RunUntilIdle();

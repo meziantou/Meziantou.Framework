@@ -317,6 +317,13 @@ internal sealed partial class FetchRequest
     public bool Keepalive { get; set; }
 
     /// <summary>
+    /// Whether the request is not canceled when its page is closed: a keepalive request, a ping, or a request whose response is used by
+    /// something else than the page (e.g. a shared worker that another page uses, a service worker). It is set for the latter, which
+    /// do not have the limits of a keepalive request.
+    /// </summary>
+    public bool OutlivesPage { get => field || Keepalive || Destination == RequestDestination.Ping; set; }
+
+    /// <summary>
     /// The browsing context whose loader sends a keepalive request, set when the fetch starts: the request is still sent
     /// when the browsing context of its client is discarded (e.g. a removed iframe).
     /// </summary>

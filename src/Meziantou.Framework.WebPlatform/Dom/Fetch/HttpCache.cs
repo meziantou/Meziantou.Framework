@@ -918,6 +918,8 @@ internal sealed class HttpCacheBody(ReadOnlyMemory<byte> first, IAsyncEnumerable
 {
     public void Discard() => ResponseBodies.Discard(remaining);
 
+    public void DetachFromPage() => (remaining as IDiscardableBody)?.DetachFromPage();
+
     public async IAsyncEnumerator<ReadOnlyMemory<byte>> GetAsyncEnumerator(CancellationToken cancellationToken = default)
     {
         ReceivedBytesBuffer? body = new();

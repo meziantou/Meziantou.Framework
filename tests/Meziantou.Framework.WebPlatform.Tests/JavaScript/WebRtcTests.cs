@@ -936,6 +936,12 @@ public sealed class WebRtcTests : IDisposable
 
         public IEnumerable<string> Errors => _errors;
 
+        /// <summary>Gives a message to the script of a page, on the current thread.</summary>
+        public static void Signal(Document page, string message) => page.DefaultView!.DispatchEvent(new CustomEvent("signal", new CustomEventInit { Detail = message }));
+
+        /// <summary>Runs the event loop of a page, on the current thread, without running the one of the other page.</summary>
+        public void Run(Document page) => _contexts[page == Caller ? 0 : 1].EventLoop.RunUntilIdle();
+
         /// <summary>Runs the two event loops in turn, on the current thread, until the caller sets its title.</summary>
         /// <param name="clock">The clock of the pages.</param>
         /// <param name="useWorkers">Whether the pages wait for workers, which have their own threads.</param>
@@ -1149,6 +1155,61 @@ public sealed class WebRtcTests : IDisposable
         Assert.Empty(pages.Errors);
         Assert.Equal("", pages.Callee.Title);
         Assert.Equal(isEncoded ? "4 2, 4 2, 4 2" : "0.5 4 2 255 0 0 255 1 2, 0 4 2 0 0 0 255 1 2, 0.5 4 2 255 0 0 255 1 2", pages.Caller.Title);
+    }
+
+    [Fact]
+    public void PeerConnection_AnotherEventLoop_StartsAgainTheTrackReplacedBeforeItsFeedStarted()
+    {
+        var clock = new FakeTimeProvider();
+        using var pages = new PagePair(clock, CreateVideoTrackScript + """
+            async function run() {
+              const tracks = [(await createVideoTrack()).track, (await createVideoTrack()).track];
+              const pc = new RTCPeerConnection();
+              const handler = signal(pc, 1);
+              const sender = pc.addTrack(tracks[1]);
+              receive(message => reportErrors(message.track !== undefined ? sender.replaceTrack(tracks[message.track]) : handler(message)));
+              await call(pc, 1);
+              document.title = 'called';
+            }
+            setTimeout(() => reportErrors(run()), 0);
+            """, ReadTrackScript + """
+            const pc = new RTCPeerConnection();
+            const handler = signal(pc, 1);
+            receive(message => {
+              if (message.read) return reportErrors(pixel(pc.getReceivers()[0].track).then(value => document.title = value));
+              reportErrors(handler(message));
+            });
+            """);
+        pages.RunInTurn(clock, useWorkers: false);
+        for (var i = 0; i < 20; i++)
+        {
+            pages.Run(pages.Caller);
+            pages.Run(pages.Callee);
+            clock.Advance(TimeSpan.FromMilliseconds(20));
+        }
+
+        Assert.Equal("called", pages.Caller.Title);
+
+        // The callee creates the feed of the first track while the caller already replaces it
+        PagePair.Signal(pages.Caller, """{ "track": 0 }""");
+        pages.Run(pages.Caller);
+        PagePair.Signal(pages.Caller, """{ "track": 1 }""");
+        pages.Run(pages.Callee);
+        pages.Run(pages.Caller);
+
+        // The caller sends the first track again before the callee knows that it was replaced
+        PagePair.Signal(pages.Caller, """{ "track": 0 }""");
+        pages.Run(pages.Caller);
+        PagePair.Signal(pages.Callee, """{ "read": true }""");
+        for (var i = 0; i < 50 && pages.Callee.Title.Length == 0; i++)
+        {
+            pages.Run(pages.Callee);
+            pages.Run(pages.Caller);
+            clock.Advance(TimeSpan.FromMilliseconds(20));
+        }
+
+        Assert.Empty(pages.Errors);
+        Assert.Equal("4 2 255 0 0 255", pages.Callee.Title);
     }
 
     [Theory]

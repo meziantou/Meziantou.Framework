@@ -2917,6 +2917,8 @@ public sealed partial class BrowsingContext : IDisposable
         if ((GetFinalSandboxingFlags(resource.Headers, parameters.TargetSandboxingFlags) & SandboxingFlags.Downloads) != SandboxingFlags.None)
             return false;
 
+        // The application saves the download, also when the user closes the tab that has no document
+        (resource.RemainingContentBytes as IDiscardableBody)?.DetachFromPage();
         downloadStarted(CallbackContext.For(this), new Download(resource.Url ?? url.Serialize(), filename: null, resource));
         return true;
     }

@@ -17,6 +17,9 @@ internal sealed class WorkerAgent
     private const int StackSize = 16 * 1024 * 1024;
 
     private readonly CancellationTokenSource _termination = new();
+
+    /// <summary>The token canceled when the worker is terminated. It must be read before the worker starts.</summary>
+    public CancellationToken TerminationToken => _termination.Token;
     private readonly ScriptEngine? _ownerScriptEngine;
     private readonly List<Action> _pendingConnections = [];
     private volatile bool _closing;
@@ -630,7 +633,7 @@ internal static class WorkerScriptFetching
     /// Fetches the script of a new worker with the environment of its creator. <paramref name="onComplete"/> is called with
     /// the script, or null when the fetch fails (a network error, a non-ok status or a MIME type that is not JavaScript).
     /// </summary>
-    public static void FetchWorkerScript(GlobalScope owner, DomEventLoop workerEventLoop, UrlRecord url, bool isShared, WorkerType type, RequestCredentials credentials, Action<FetchedWorkerScript?> onComplete)
+    public static void FetchWorkerScript(GlobalScope owner, DomEventLoop workerEventLoop, UrlRecord url, bool isShared, WorkerType type, RequestCredentials credentials, Action<FetchedWorkerScript?> onComplete, CancellationToken cancellationToken = default)
     {
         var client = owner.EnvironmentDocument;
         var credentialsMode = type == WorkerType.Classic ? FetchCredentialsMode.SameOrigin : ToCredentialsMode(credentials);
@@ -645,6 +648,10 @@ internal static class WorkerScriptFetching
             Mode = RequestMode.SameOrigin,
             CredentialsMode = credentialsMode,
             BlobUrlEntry = url.Scheme == "blob" ? Dom.FileApi.BlobUrlStore.Get(client).Resolve(url) : null,
+
+            // The page that creates a shared worker can be closed while another one is connected to it: the request is canceled when
+            // the worker is terminated
+            OutlivesPage = isShared,
 
             // The environment of the worker, which a service worker may control (https://w3c.github.io/ServiceWorker/#control-and-use-worker-client)
             ReservedClient = new ReservedClient(url.SerializeOrigin()),
@@ -661,7 +668,7 @@ internal static class WorkerScriptFetching
         Task<FetchResponse> fetch;
         try
         {
-            fetch = Fetching.FetchAsync(request, CancellationToken.None);
+            fetch = Fetching.FetchAsync(request, cancellationToken);
         }
 #pragma warning disable CA1031 // A failure of the fetch is a network error
         catch (Exception ex)

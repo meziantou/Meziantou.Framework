@@ -18,7 +18,7 @@
   const {
     apply, ObjectCreate, MathTrunc, TypeError_, RangeError_, Promise_, promiseThen, promiseReject: promiseRejectFunction,
     weakMapGet, weakMapSet, SymbolAsyncIterator, SymbolIterator, Error_, errorStackGetter, stringTrim, stringSlice, stringStartsWith,
-    stringEndsWith, stringLastIndexOf, NumberParseInt, uncurryThis, functionCall, append, createList, copyList, splitString, defineInterface, adopt,
+    stringEndsWith, stringLastIndexOf, NumberParseInt, uncurryThis, functionCall, arrayIndexOf, arraySplice, append, createList, copyList, splitString, defineInterface, adopt,
   } = hooks.intrinsics;
 
   const { AbortController: AbortController_ } = hooks.interfaces;
@@ -69,11 +69,8 @@
   const push = (list, item) => { list[list.length] = item; };
   // Removes the first occurrence of an item of a list
   const remove = (list, item) => {
-    let index = 0;
-    while (index < list.length && list[index] !== item) index++;
-    if (index === list.length) return;
-    for (; index < list.length - 1; index++) list[index] = list[index + 1];
-    list.length--;
+    const index = apply(arrayIndexOf, list, [item]);
+    if (index >= 0) apply(arraySplice, list, [index, 1]);
   };
 
   // ------------------------------------------------------------------------------------------------------------------
@@ -1056,7 +1053,9 @@
       state.innerObserver = undefined;
       state.innerOptions = undefined;
       state.subscribing = false;
-      state.completed = false;
+      state.subscriptionId = 0;
+      state.completedId = 0;
+      state.depth = 0;
       const sourceObserver = newInternalObserver();
       sourceObserver.next = (value) => {
         if (state.activeInnerSubscription) {
@@ -1076,8 +1075,10 @@
   }
 
   // https://wicg.github.io/observable/#flatmap-process-next-value-steps: the steps process the next value of the queue when the
-  // inner Observable completes. When it completes while it is subscribed to (e.g. an array), a loop processes the next value:
-  // a recursion would need one level of the call stack per value.
+  // inner Observable completes. When many of them complete while they are subscribed to (e.g. arrays), a loop processes the next
+  // values: the recursion would need one level of the call stack per value.
+  const maxFlatMapDepth = 16;
+
   function flatMapProcessNextValue(value, subscriber, mapper, state) {
     if (flatMapSubscribe(value, subscriber, mapper, state)) flatMapProcessQueue(subscriber, mapper, state);
   }
@@ -1102,7 +1103,7 @@
     } while (flatMapSubscribe(nextValue, subscriber, mapper, state));
   }
 
-  // Subscribes to the inner Observable of a value. Returns whether it is already complete.
+  // Subscribes to the inner Observable of a value. Returns whether it is already complete and the caller must process the queue.
   function flatMapSubscribe(value, subscriber, mapper, state) {
     let mappedResult;
     try {
@@ -1116,11 +1117,13 @@
     const innerObservable = tryConvertToObservable(subscriber, mappedResult);
     if (innerObservable === undefined) return false;
     if (state.innerObserver === undefined) createFlatMapInnerObserver(subscriber, mapper, state);
+
+    // (a value of the source can be processed before the end of this subscription, once the inner Observable is complete)
+    const id = ++state.subscriptionId;
     state.subscribing = true;
-    state.completed = false;
     subscribeTo(innerObservable, state.innerObserver, state.innerOptions);
     state.subscribing = false;
-    return state.completed;
+    return state.completedId === id;
   }
 
   // The inner Observables are subscribed to one after the other: their subscriptions share an observer, and the abort algorithm
@@ -1131,8 +1134,17 @@
     innerObserver.error = (error) => subscriberError(subscriber, error);
     innerObserver.complete = () => {
       innerObserver.subscriber = undefined;
-      state.completed = true;
-      if (!state.subscribing) flatMapProcessQueue(subscriber, mapper, state);
+      if (state.subscribing && state.depth === maxFlatMapDepth && state.queue.length !== state.queueHead) {
+        state.completedId = state.subscriptionId;
+        return;
+      }
+
+      state.depth++;
+      try {
+        flatMapProcessQueue(subscriber, mapper, state);
+      } finally {
+        state.depth--;
+      }
     };
     const signal = subscriberSignal(subscriber);
     addAbortAlgorithm(signal, () => {

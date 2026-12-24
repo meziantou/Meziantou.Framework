@@ -2889,6 +2889,70 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     }
 
     [Fact]
+    public void Observable_FlatMap_StartsTheNextValueWhenTheInnerObservableIsComplete()
+    {
+        // The inner Observable of the first value is complete, but its subscribe callback still runs
+        var document = Load("""
+            <script>
+              const log = [];
+              const run = (count, late) => {
+                let source;
+                new Observable(s => { source = s; }).flatMap(value => new Observable(s => {
+                  if (late === value) setLate = () => { s.next('late' + value); s.complete(); };
+                  else { s.next(value); s.complete(); }
+                  log.push('after ' + value);
+                  if (value < count) source.next(value + 1);
+                  if (value === count) source.complete();
+                  if (value === 1 && late) setLate();
+                  log.push('end ' + value);
+                })).subscribe({ next: value => log.push('next ' + value), complete: () => log.push('complete') });
+                source.next(1);
+                log.push('|');
+              };
+              let setLate;
+              run(3);
+              run(3, 2);
+
+              // The values that wait for the inner Observable
+              let source;
+              new Observable(s => { source = s; }).flatMap(value => new Observable(s => {
+                if (value === 1) { source.next(2); source.next(3); source.complete(); }
+                s.next(value);
+                s.complete();
+                log.push('end ' + value);
+              })).subscribe({ next: value => log.push(value), complete: () => log.push('complete') });
+              source.next(1);
+              document.title = log.join();
+            </script>
+            """);
+        Assert.Equal("next 1,after 1,next 2,after 2,next 3,after 3,complete,end 3,end 2,end 1,|,next 1,after 1,after 2,end 2,next late2,next 3,after 3,complete,end 3,end 1,|,1,2,3,complete,end 3,end 2,end 1", document.Title);
+        Assert.Empty(_errors);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void Observable_UnsubscribingManyObservers_IsNotSlow()
+    {
+        const int Count = 40_000;
+        var document = Load($$"""
+            <script>
+              document.addEventListener('start', () => {
+                const controller = new AbortController();
+                const observable = new Observable(s => s.addTeardown(() => document.title = 'teardown'));
+                for (let i = 0; i < {{Count}}; i++) observable.subscribe(() => {}, { signal: controller.signal });
+                controller.abort();
+              });
+            </script>
+            """);
+        CpuTimeBudget.Run("unsubscribe", TimeSpan.FromSeconds(4), () =>
+        {
+            document.DispatchEvent(new Event("start"));
+            return true;
+        });
+        Assert.Equal("teardown", document.Title);
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
     public void Observable_SignalReadAfterTheSubscriptionIsClosed_IsAborted()
     {
         var document = Load("""

@@ -1338,6 +1338,81 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
         await AssertEndsAsync(client, method, targetId, sessionId, contextId);
     }
 
+    [Theory]
+    [InlineData("Target.closeTarget", "addEventListener('pagehide', () => navigator.sendBeacon('https://test.local/log', 'bye'))", false)]
+    [InlineData("Target.closeTarget", "addEventListener('pagehide', () => navigator.sendBeacon('https://test.local/log', 'bye'))", true)]
+    [InlineData("Page.close", "addEventListener('pagehide', () => navigator.sendBeacon('https://test.local/log', 'bye'))", false)]
+    [InlineData("Target.closeTarget", "fetch('https://test.local/log', { method: 'POST', mode: 'no-cors', keepalive: true, body: 'bye' })", true)]
+    [InlineData("Page.close", "fetch('https://test.local/log', { method: 'POST', mode: 'no-cors', keepalive: true, body: 'bye' })", true)]
+    public async Task Protocol_ClosedPage_SendsItsKeepaliveRequests(string method, string script, bool isPaused)
+    {
+        var loader = new KeepaliveLoader();
+        await using var server = new DevToolsServer(new DevToolsServerOptions { DocumentLoader = loader });
+        await server.StartAsync(TestContext.Current.CancellationToken);
+        using var client = await CdpClient.ConnectAsync(server.WebSocketEndpoint);
+        var contextId = (await client.CallAsync(sessionId: null, "Target.createBrowserContext")).GetProperty("result").GetProperty("browserContextId").GetString()!;
+        var (targetId, sessionId) = await client.CreatePageAsync(contextId);
+        await client.CallAsync(sessionId, "Page.navigate", """{"url":"https://test.local/page"}""");
+        if (isPaused)
+        {
+            // The client never answers
+            await client.CallAsync(sessionId, "Fetch.enable");
+        }
+
+        await client.CallAsync(sessionId, "Runtime.evaluate", "{\"expression\":\"" + script + "; 0\"}");
+        if (isPaused && script.StartsWith("fetch", StringComparison.Ordinal))
+        {
+            await client.WaitForEventAsync("Fetch.requestPaused");
+        }
+
+        await AssertEndsAsync(client, method, targetId, sessionId, contextId);
+
+        var cancellationToken = await loader.Sent.WaitAsync(TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
+        Assert.False(cancellationToken.IsCancellationRequested);
+        loader.Response.SetResult();
+    }
+
+    /// <summary>A loader that records the cancellation token of the request of <c>/log</c>, whose response arrives later.</summary>
+    private sealed class KeepaliveLoader : DocumentLoader
+    {
+        private readonly TaskCompletionSource<CancellationToken> _sent = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<CancellationToken> Sent => _sent.Task;
+
+        public TaskCompletionSource Response { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override async ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken)
+        {
+            if (request.Url == "https://test.local/log")
+            {
+                _sent.TrySetResult(cancellationToken);
+                await Response.Task;
+            }
+
+            return new DocumentResource("<p>page</p>") { Headers = [new("Content-Type", "text/html")] };
+        }
+    }
+
+    [Theory]
+    [InlineData("""{"name":"é","url":"https://test.local/"}""", "b")]
+    [InlineData("""{"name":"é","path":"/ü"}""", "b")]
+    [InlineData("""{"name":"é","path":"/u"}""", "é,b")]
+    [InlineData("""{"name":"b"}""", "é")]
+    public async Task Protocol_DeleteCookies(string parameters, string expected)
+    {
+        using var client = await CdpClient.ConnectAsync(fixture.Server.WebSocketEndpoint);
+        var contextId = (await client.CallAsync(sessionId: null, "Target.createBrowserContext")).GetProperty("result").GetProperty("browserContextId").GetString()!;
+        var (_, sessionId) = await client.CreatePageAsync(contextId);
+        var path = parameters.Contains("url", StringComparison.Ordinal) ? "/" : "/ü";
+        await client.CallAsync(sessionId, "Network.setCookie", "{\"name\":\"é\",\"value\":\"1\",\"url\":\"https://test.local/\",\"path\":\"" + path + "\"}");
+        await client.CallAsync(sessionId, "Network.setCookie", """{"name":"b","value":"2","url":"https://test.local/"}""");
+
+        await client.CallAsync(sessionId, "Network.deleteCookies", parameters);
+
+        var cookies = (await client.CallAsync(sessionId, "Storage.getCookies")).GetProperty("result").GetProperty("cookies").EnumerateArray().Select(cookie => cookie.GetProperty("name").GetString());
+        Assert.Equal(expected.Split(',').Order(StringComparer.Ordinal), cookies.Order(StringComparer.Ordinal));
+    }
+
     private static async Task AssertEndsAsync(CdpClient client, string method, string targetId, string sessionId, string contextId)
     {
         var isPageCommand = method is "Fetch.disable" or "Page.disable" or "Page.close";

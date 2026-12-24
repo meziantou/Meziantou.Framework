@@ -411,6 +411,7 @@ internal static class SharedWorkerManager
             {
                 agent = new WorkerAgent(owner, url, options.Name, options.Type, isShared: true) { Credentials = options.Credentials, ExtendedLifetime = options.ExtendedLifetime };
                 registry.Add((key, owner.OriginRecord, agent, [worker]));
+                var terminationToken = agent.TerminationToken;
                 agent.Start();
                 var newAgent = agent;
                 using var activityScope = newAgent.EnterStartActivity();
@@ -423,7 +424,7 @@ internal static class SharedWorkerManager
                     }
 
                     Worker.RunScript(owner, newAgent, script);
-                });
+                }, terminationToken);
             }
         }
 

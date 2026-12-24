@@ -648,6 +648,51 @@ public sealed class WorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task SharedWorker_StartsWhenItsCreatorIsClosedBeforeItsScriptArrives()
+    {
+        // The script arrives once the popup that creates the worker is closed
+        var isClosed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            DocumentLoader = new DelegateDocumentLoader(async (url, cancellationToken) =>
+            {
+                switch (url)
+                {
+                    case "https://example.com/dir/shared.js":
+                        await isClosed.Task.WaitAsync(cancellationToken);
+                        return new DocumentResource("onconnect = e => e.ports[0].postMessage('hello');") { Headers = [new("Content-Type", "text/javascript")] };
+
+                    case "https://example.com/dir/popup.html":
+                        return new DocumentResource("<script>new SharedWorker('shared.js'); opener.connect();</script>");
+
+                    case "https://example.com/dir/closed":
+                        isClosed.TrySetResult();
+                        return new DocumentResource("");
+
+                    default:
+                        return new DocumentResource("");
+                }
+            }),
+        });
+        var document = context.Navigate("https://example.com/dir/page.html", _ => """
+            <script>
+              const popup = window.open('popup.html');
+              async function connect() {
+                const worker = new SharedWorker('shared.js');
+                worker.onerror = () => document.title = 'error';
+                worker.port.onmessage = e => document.title = e.data;
+                popup.close();
+                while (!popup.closed) await fetch('wait');
+                await fetch('closed');
+              }
+            </script>
+            """);
+
+        Assert.Equal("hello", await WaitForTitleAsync(document));
+    }
+
+    [Fact]
     public async Task SharedWorker_DistinctOpaqueOriginsDoNotShareAWorker()
     {
         // The two sandboxed frames have distinct opaque origins, which both serialize to "null": each one gets its own worker,

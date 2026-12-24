@@ -152,8 +152,9 @@ internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? 
             target!.OnRequestStarted(frame);
         }
 
-        // The requests end when the page closes, even the synchronous ones, that block the thread of the context
-        using var closing = target is null ? null : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, target.Closing);
+        // The requests end when the page closes, even the synchronous ones, that block the thread of the context, except the ones
+        // that outlive it (e.g. a beacon sent by a handler of the pagehide event)
+        using var closing = target is null || request.OutlivesPage ? null : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, target.Closing);
 
         // A navigation canceled by another one ends at once: its identifier is not the one of the next document
         using var aborted = isNavigation ? cancellationToken.UnsafeRegister(static state =>
@@ -236,7 +237,7 @@ internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? 
             FetchDecision decision;
             try
             {
-                decision = await decisionTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+                decision = await WaitForDecisionAsync(info, decisionTask, cancellationToken).ConfigureAwait(false) ?? FetchInterception.CreateContinue();
             }
             catch (OperationCanceledException)
             {
@@ -277,6 +278,26 @@ internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? 
         }
 
         return await LoadFromNetworkAsync(info, url, method, postData, interception: null, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Waits for the decision of the client about a paused request. Returns null when the page of a request that outlives it is
+    /// closed: the client may not answer anymore.
+    /// </summary>
+    private static async Task<FetchDecision?> WaitForDecisionAsync(RequestInfo info, Task<FetchDecision> decision, CancellationToken cancellationToken)
+    {
+        if (!info.Request.OutlivesPage || info.Target is not { } target)
+            return await decision.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        using var closing = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, target.Closing);
+        try
+        {
+            return await decision.WaitAsync(closing.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
     }
 
     private static (PageSession Session, FetchInterception Fetch)? FindInterception(PageTarget target, string url, string resourceType)
@@ -324,7 +345,7 @@ internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? 
                         ["realm"] = realm,
                     },
                 });
-                if (await authTask.WaitAsync(cancellationToken).ConfigureAwait(false) is not FetchDecision.Auth { Response: "ProvideCredentials" } credentials)
+                if (await WaitForDecisionAsync(info, authTask, cancellationToken).ConfigureAwait(false) is not FetchDecision.Auth { Response: "ProvideCredentials" } credentials)
                     break;
 
                 var authorization = "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes((credentials.Username ?? "") + ":" + (credentials.Password ?? "")));

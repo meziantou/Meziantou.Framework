@@ -402,10 +402,9 @@
   function cloneBody(body) {
     // The bytes are read by the two bodies: the stream, which nothing got, does not have to be teed
     if (body.stream === null) return createBody(null, body.source, body.length);
+    // The end steps stay on the stream that is teed: the body ends when the two bodies read it, or when they are both canceled
     const branches = streams.tee(body.stream);
-    if (body.endSteps !== null) streams.onSettled(body.stream, undefined);
     body.stream = branches[0];
-    if (body.endSteps !== null) observeBodyStream(body);
     return createBody(branches[1], body.source, body.length);
   }
 

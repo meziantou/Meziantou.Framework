@@ -18,6 +18,8 @@ Meziantou.Framework.SnapshotTesting.Tool approve
 Meziantou.Framework.SnapshotTesting.Tool approve --interactive
 ```
 
+The tool does not follow the links to other folders, and prints a warning for the folders it cannot read. A verified file that is a symbolic link is kept: the file it points to is replaced.
+
 <!-- help -->
 ## Help
 

@@ -1,7 +1,19 @@
+#if MEZIANTOU_INLINE_SNAPSHOT_TESTING
 namespace Meziantou.Framework.InlineSnapshotTesting;
+#else
+namespace Meziantou.Framework.SnapshotTesting;
+#endif
 
 internal abstract class LineScrubber : Scrubber
 {
+    // Removing the last line of a text that does not end with a line break leaves the line break of the previous line at the
+    // end. The inline snapshots remove it. The file snapshots keep it: it is in the verified files that already exist.
+#if MEZIANTOU_INLINE_SNAPSHOT_TESTING
+    private static bool RemovesLineBreakBeforeRemovedLastLine => true;
+#else
+    private static bool RemovesLineBreakBeforeRemovedLastLine => false;
+#endif
+
     public sealed override string Scrub(string text)
     {
         // The result is built only once a line changes, so a text that no line changes is returned without a copy.
@@ -25,7 +37,7 @@ internal abstract class LineScrubber : Scrubber
                 sb.Append(newLine).Append(eol);
                 lastEndOfLineLength = eol.Length;
             }
-            else if (eol.IsEmpty)
+            else if (eol.IsEmpty && RemovesLineBreakBeforeRemovedLastLine)
             {
                 // Removing the last line must also remove the line break that separated it from the previous line.
                 // Otherwise the text would end with a line break it did not have. A text that ends with a line break

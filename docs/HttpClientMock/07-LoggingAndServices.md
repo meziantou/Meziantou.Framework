@@ -70,6 +70,22 @@ The application of the mock runs in the `Production` environment, with the direc
 
 A bare `null` matches several of these constructors, and does not compile. Name the argument to choose one: `new HttpClientMock(configureLogging: null, configureServices: services => ...)`.
 
+## Start the mock
+
+The mock starts when the first client or handler is created. [CreateHttpClient](cref:Meziantou.Framework.HttpClientMock.CreateHttpClient) and [CreateHttpMessageHandler](cref:Meziantou.Framework.HttpClientMock.CreateHttpMessageHandler) block until the hosted services added with `configureServices` are started. To start the mock without blocking, map the endpoints, then await [StartAsync](cref:Meziantou.Framework.HttpClientMock.StartAsync):
+
+<!-- ref:../../tests/Meziantou.Framework.HttpClientMock.Tests/MockTests.cs;region=HttpClientMock_StartAsync;format=md-fenced-code-block;dedent=true -->
+```csharp
+await using var mock = new HttpClientMock();
+mock.MapGet("/", () => "ok");
+await mock.StartAsync();
+
+// The mock is already started, so creating the client does not block
+using var httpClient = mock.CreateHttpClient();
+Assert.Equal("ok", await httpClient.GetStringAsync(new Uri("/", UriKind.Relative)));
+```
+<!-- endref -->
+
 ## Startup errors
 
-The mock starts when the first client or handler is created. When the application fails to start, for instance because a hosted service added with `configureServices` throws while starting, [CreateHttpClient](cref:Meziantou.Framework.HttpClientMock.CreateHttpClient) and [CreateHttpMessageHandler](cref:Meziantou.Framework.HttpClientMock.CreateHttpMessageHandler) throw that error.
+When the application fails to start, for instance because a hosted service added with `configureServices` throws while starting, [CreateHttpClient](cref:Meziantou.Framework.HttpClientMock.CreateHttpClient) and [CreateHttpMessageHandler](cref:Meziantou.Framework.HttpClientMock.CreateHttpMessageHandler) throw that error, and so does [StartAsync](cref:Meziantou.Framework.HttpClientMock.StartAsync).

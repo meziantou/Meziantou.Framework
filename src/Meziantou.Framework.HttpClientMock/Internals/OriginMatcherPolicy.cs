@@ -4,8 +4,9 @@ using Microsoft.AspNetCore.Routing.Matching;
 
 namespace Meziantou.Framework.Internals;
 
+// RequireHost is not used because it does not support IPv6 addresses, and matches every port when the URL has none
 [SuppressMessage("Performance", "CA1812", Justification = "Use by dependency injection")]
-internal sealed class SchemeMatcherPolicy : MatcherPolicy, IEndpointSelectorPolicy
+internal sealed class OriginMatcherPolicy : MatcherPolicy, IEndpointSelectorPolicy
 {
     public override int Order => 0;
 
@@ -19,7 +20,7 @@ internal sealed class SchemeMatcherPolicy : MatcherPolicy, IEndpointSelectorPoli
     {
         foreach (var endpoint in endpoints)
         {
-            if (endpoint.Metadata.GetMetadata<SchemeMetadata>()?.Scheme is not null)
+            if (endpoint.Metadata.GetMetadata<OriginMetadata>() is not null)
                 return true;
         }
 
@@ -33,18 +34,16 @@ internal sealed class SchemeMatcherPolicy : MatcherPolicy, IEndpointSelectorPoli
 
         for (var i = 0; i < candidates.Count; i++)
         {
-            var metadata = candidates[i].Endpoint?.Metadata.GetMetadata<SchemeMetadata>();
-            if (metadata?.Scheme is null)
+            var metadata = candidates[i].Endpoint?.Metadata.GetMetadata<OriginMetadata>();
+            if (metadata is null)
                 continue;
 
             if (!candidates.IsValidCandidate(i))
                 continue;
 
-            var scheme = httpContext.Request.Scheme;
-            if (!string.Equals(scheme, metadata.Scheme, StringComparison.OrdinalIgnoreCase))
+            if (!metadata.IsMatch(httpContext.Request))
             {
                 candidates.SetValidity(i, false);
-                continue;
             }
         }
 

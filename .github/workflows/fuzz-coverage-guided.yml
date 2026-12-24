@@ -57,6 +57,7 @@ on:
           - html-to-markdown
           - http-caching
           - http
+          - http-client-mock
           - human-readable-serializer
           - iconify
           - imaging

@@ -12,6 +12,10 @@ public static class HarContentExtensions
     /// <see cref="HarContent.Encoding"/>, or when that encoding is not understood, rather than reporting the
     /// undecoded text as the payload.
     /// </returns>
+    /// <remarks>
+    /// A text without an <see cref="HarContent.Encoding"/> is returned as UTF-8, whatever the charset of the
+    /// <see cref="HarContent.MimeType"/>. The converted <see cref="HttpResponseMessage"/> uses this charset instead.
+    /// </remarks>
     public static bool TryGetRawData(this HarContent? content, [NotNullWhen(true)] out byte[]? rawData)
     {
         if (content?.Text is null)
@@ -28,23 +32,10 @@ public static class HarContentExtensions
                 return false;
             }
 
-            return TryDecodeBase64(content.Text, out rawData);
+            return HarBase64.TryDecode(content.Text, out rawData);
         }
 
         rawData = Encoding.UTF8.GetBytes(content.Text);
         return true;
-    }
-
-    private static bool TryDecodeBase64(string text, [NotNullWhen(true)] out byte[]? bytes)
-    {
-        var buffer = new byte[((text.Length / 4) + 1) * 3];
-        if (Convert.TryFromBase64String(text, buffer, out var written))
-        {
-            bytes = buffer.AsSpan(0, written).ToArray();
-            return true;
-        }
-
-        bytes = null;
-        return false;
     }
 }

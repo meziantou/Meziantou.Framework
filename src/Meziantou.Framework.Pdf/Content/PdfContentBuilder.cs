@@ -913,15 +913,12 @@ public sealed class PdfContentBuilder
     /// <param name="remainingText">The text of the lines that do not fit in the height of the rectangle, from the start of the first of them; empty when the whole text is drawn.</param>
     /// <returns>The builder.</returns>
     /// <exception cref="ArgumentException">A character of the text has no glyph in the font. Nothing is drawn.</exception>
-    public PdfContentBuilder DrawTextBox(string text, PdfFont font, double fontSize, PdfRectangle rectangle, PdfTextBoxOptions? options, out string remainingText) => DrawTextBox(text, font, fontSize, rectangle, options, visibleTextOnly: false, out remainingText);
+    public PdfContentBuilder DrawTextBox(string text, PdfFont font, double fontSize, PdfRectangle rectangle, PdfTextBoxOptions? options, out string remainingText) => DrawTextBox(text, font, fontSize, rectangle, options, needsRemainingText: true, out remainingText);
 
-    /// <summary>
-    /// Draws the lines of a text that fit in a rectangle, when the text after them is not used: it is not laid out when the
-    /// font shapes the text, unless it may have a character the font does not have.
-    /// </summary>
-    internal PdfContentBuilder DrawVisibleTextBox(string text, PdfFont font, double fontSize, PdfRectangle rectangle, PdfTextBoxOptions options) => DrawTextBox(text, font, fontSize, rectangle, options, visibleTextOnly: !font.HasCharacterWidths && font.CanEncode(text), out _);
+    /// <summary>Draws the lines of a text that fit in a rectangle, when the text after them is not used.</summary>
+    internal PdfContentBuilder DrawVisibleTextBox(string text, PdfFont font, double fontSize, PdfRectangle rectangle, PdfTextBoxOptions options) => DrawTextBox(text, font, fontSize, rectangle, options, needsRemainingText: false, out _);
 
-    private PdfContentBuilder DrawTextBox(string text, PdfFont font, double fontSize, PdfRectangle rectangle, PdfTextBoxOptions? options, bool visibleTextOnly, out string remainingText)
+    private PdfContentBuilder DrawTextBox(string text, PdfFont font, double fontSize, PdfRectangle rectangle, PdfTextBoxOptions? options, bool needsRemainingText, out string remainingText)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(font);
@@ -930,17 +927,19 @@ public sealed class PdfContentBuilder
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.LineHeight, nameof(options));
         EnsureNotInText();
 
-        // Lay out first: a character the font does not have leaves the content unchanged. All the text is laid out when the
-        // rectangle has room for more lines than the text has characters: lines can be empty.
+        // Lay out first: a character the font does not have leaves the content unchanged. The text after the lines that fit
+        // is not laid out, unless it may have such a character, which is an error wherever it is: laying out the rest of a
+        // long text for each page it continues on would be quadratic. All the text is laid out when the rectangle has room
+        // for more lines than the text has characters: lines can be empty.
         var maxLines = int.MaxValue;
-        if (visibleTextOnly && GetFittingLineCount(text.Length, font, fontSize, options.LineHeight, rectangle.Height) is var fittingLines && fittingLines < text.Length)
+        if (GetFittingLineCount(text.Length, font, fontSize, options.LineHeight, rectangle.Height) is var fittingLines && fittingLines < text.Length && PdfTextWrapper.CanShow(text, 0, font))
         {
             maxLines = fittingLines;
         }
 
-        var lines = PdfTextWrapper.Wrap(text, font, fontSize, rectangle.Width, options.Hyphenator, useCharacterWidths: true, usePrefixes: true, maxLines);
+        var lines = PdfTextWrapper.Wrap(text, font, fontSize, rectangle.Width, options.Hyphenator, useCharacterWidths: true, usePrefixes: true, maxLines, start: 0, canShowText: maxLines != int.MaxValue);
         var count = GetFittingLineCount(lines.Count, font, fontSize, options.LineHeight, rectangle.Height);
-        remainingText = count < lines.Count ? text[lines[count].Start..] : "";
+        remainingText = needsRemainingText && count < lines.Count ? text[lines[count].Start..] : "";
         return DrawLines(lines, 0, count, font, fontSize, rectangle.Left, rectangle.Width, rectangle.Top, options.Alignment, options.LineHeight);
     }
 

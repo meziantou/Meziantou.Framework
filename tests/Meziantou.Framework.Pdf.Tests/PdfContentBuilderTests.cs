@@ -448,6 +448,147 @@ public sealed class PdfContentBuilderTests
         Assert.Equal(expected, lines);
     }
 
+    [Theory]
+    [InlineData("path/\u200Bto/\u200Bfile", 300, "path/to/file")]
+    [InlineData("path/\u200Btoto/\u200Bfile", 30, "path/|toto/|file")]
+    [InlineData("aaaa\u200Bbbbb", 30, "aaaa|bbbb")]
+    [InlineData("a\tb", 300, "a b")]
+    [InlineData("aaaa\tbbbb", 30, "aaaa|bbbb")]
+    [InlineData("\u200B", 300, "")]
+    public void ZeroWidthSpacesAreNotShownAndTabsAreSpaces(string text, double width, string expected)
+    {
+        foreach (var font in (PdfFont[])[PdfFont.GetStandardFont(PdfStandardFont.Courier), PdfFont.GetStandardFont(PdfStandardFont.Helvetica)])
+        {
+            var (page, builder) = Create();
+            builder.DrawTextBox(text, font, 10, new PdfRectangle(50, 50, 50 + width, 300), options: null, out var remaining);
+            Assert.Equal("", remaining);
+            Assert.Equal(expected, page.ExtractText().ReplaceLineEndings("|"));
+
+            // The columns are as wide as the text drawn
+            var (tablePage, tableBuilder) = Create();
+            var table = new PdfTable(new PdfTableColumn(width == 300 ? PdfTableColumnWidth.Auto : PdfTableColumnWidth.Fixed(width))) { Font = font, FontSize = 10, CellPadding = 0 };
+            table.AddRow(text);
+            tableBuilder.DrawTable(table, new PdfRectangle(50, 50, 350, 300));
+            Assert.Equal(expected, tablePage.ExtractText().ReplaceLineEndings("|"));
+            if (width == 300)
+            {
+                Assert.Equal(font.GetTextWidth(expected, 10), table.GetColumnWidths(300)[0], tolerance: 1e-9);
+            }
+        }
+    }
+
+    [Fact]
+    public void ALongTextContinuesInOtherTextBoxesAndCells()
+    {
+        var random = new Random(42);
+        PdfFont[] fonts = [PdfFont.GetStandardFont(PdfStandardFont.Helvetica), PdfFont.FromFace(LoadNotoSans())];
+        var area = new PdfRectangle(50, 50, 200, 150);
+        foreach (var font in fonts)
+        {
+            var words = Enumerable.Range(0, 300).Select(_ => new string('x', random.Next(1, 9)) + random.Next(12) switch { 0 => "\n", 1 => "\u00AD", 2 => "\n\n", 3 => "  ", 4 => "-", _ => " " });
+            var text = string.Concat(words);
+            var lines = PdfTextWrapper.Wrap(text, font, 10, area.Width);
+
+            // The text left is the text from the line after those drawn, as when the whole text is laid out
+            var drawn = 0;
+            var remaining = text;
+            while (remaining.Length > 0)
+            {
+                var (page, builder) = Create();
+                builder.DrawTextBox(remaining, font, 10, area, new PdfTextBoxOptions { LineHeight = 1 }, out remaining);
+                var count = page.ExtractTextLayout().Lines.Count;
+                Assert.True(count > 0);
+                while (count > 0)
+                {
+                    count -= lines[drawn].Text.Length > 0 ? 1 : 0;
+                    drawn++;
+                }
+
+                while (drawn < lines.Count && lines[drawn].Text.Length == 0 && lines[drawn].Start < text.Length - remaining.Length)
+                {
+                    drawn++;
+                }
+
+                Assert.Equal(drawn < lines.Count ? text[lines[drawn].Start..] : "", remaining);
+            }
+
+            Assert.Equal(lines.Count, drawn);
+
+            // A character the font does not have is an error of the first part, wherever it is
+            var error = text + "\u65E5";
+            Assert.Contains("U+65E5", Assert.Throws<ArgumentException>(() => Create().Builder.DrawTextBox(error, font, 10, area)).Message, StringComparison.Ordinal);
+            var table = new PdfTable(new PdfTableColumn()) { Font = font };
+            table.AddRow(error);
+            Assert.Contains("U+65E5", Assert.Throws<ArgumentException>(() => Create().Builder.DrawTable(table, area)).Message, StringComparison.Ordinal);
+
+            // The cells split between rectangles have the lines of the whole text
+            table = new PdfTable(new PdfTableColumn()) { Font = font, FontSize = 10, CellPadding = 0 };
+            table.AddRow(text);
+            var cellLines = new List<string>();
+            PdfTableDrawResult? result = null;
+            do
+            {
+                var (page, builder) = Create();
+                result = builder.DrawTable(table, area, result);
+                cellLines.AddRange(page.ExtractTextLayout().Lines.Select(line => line.Text));
+            }
+            while (!result.IsComplete);
+
+            Assert.Equal(lines.Select(line => line.Text.Replace("  ", " ", StringComparison.Ordinal)).Where(line => line.Length > 0), cellLines.Select(line => line.Replace("  ", " ", StringComparison.Ordinal)));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheAllocationsOfALongTextAreLinear(bool embedded)
+    {
+        var font = embedded ? PdfFont.FromFace(LoadNotoSans()) : PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+        var area = new PdfRectangle(50, 50, 550, 800);
+        Measure(DrawCell, 1000);
+        Measure(DrawTextBoxes, 1000);
+
+        // The cells: linear. The text boxes: linear without the strings of the text left, which are the result of the method
+        Assert.True(Measure(DrawCell, 32_000) < 2.5 * Measure(DrawCell, 16_000));
+        Assert.True(Measure(DrawTextBoxes, 32_000) < 2.5 * Measure(DrawTextBoxes, 16_000));
+
+        long Measure(Func<string, long> draw, int words)
+        {
+            var text = string.Concat(Enumerable.Repeat("xxxx xx xxxxx ", words / 3));
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var remainingTexts = draw(text);
+            return GC.GetAllocatedBytesForCurrentThread() - before - remainingTexts;
+        }
+
+        long DrawTextBoxes(string text)
+        {
+            var document = new PdfDocument();
+            var remainingTexts = 0L;
+            while (text.Length > 0)
+            {
+                document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawTextBox(text, font, 10, area, options: null, out text);
+                remainingTexts += text.Length * sizeof(char);
+            }
+
+            return remainingTexts;
+        }
+
+        long DrawCell(string text)
+        {
+            var document = new PdfDocument();
+            var table = new PdfTable(new PdfTableColumn()) { Font = font };
+            table.AddRow(text);
+            PdfTableDrawResult? result = null;
+            do
+            {
+                result = document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawTable(table, area, result);
+            }
+            while (!result.IsComplete);
+
+            return 0;
+        }
+    }
+
     [Fact]
     public void TextBoxHyphenatesTheWordThatDoesNotFit()
     {
@@ -829,6 +970,44 @@ public sealed class PdfContentBuilderTests
 
         // The automatic column is as wide as "abc" (18 points) and the padding (2 x 4); the relative columns share the 374 points left
         Assert.Equal([100, 93.5, 280.5, 26], table.GetColumnWidths(500));
+    }
+
+    [Fact]
+    public void TheTextOfAutomaticColumnsIsNotWrapped()
+    {
+        PdfFont[] fonts = [PdfFont.GetStandardFont(PdfStandardFont.Helvetica), PdfFont.FromFace(LoadNotoSans())];
+        foreach (var font in fonts)
+        {
+            var characters = Enumerable.Range('0', 'z' - '0' + 1).Select(c => (char)c).Where(c => char.IsLetterOrDigit(c) && font.CanEncode(c.ToString())).ToArray();
+            Assert.HasCountGreaterThanOrEqual(5, characters);
+            var random = new Random(7551);
+            for (var i = 0; i < 1500; i++)
+            {
+                var columnCount = random.Next(1, 7);
+                var table = new PdfTable { Font = font, FontSize = 6 + (random.NextDouble() * 8), CellPadding = random.NextDouble() * 6 };
+                for (var column = 0; column < columnCount; column++)
+                {
+                    table.Columns.Add(new PdfTableColumn(PdfTableColumnWidth.Auto));
+                }
+
+                var texts = Enumerable.Range(0, columnCount).Select(_ => new string([.. Enumerable.Range(0, random.Next(2, 9)).Select(position => position is 3 or 5 ? " \u00AD-\u200B"[random.Next(4)] : characters[random.Next(characters.Length)])])).ToArray();
+                if (random.Next(4) == 0)
+                {
+                    // The hyphen of a soft hyphen is wider than the letter after it
+                    texts[0] += "\u00AD" + characters[random.Next(characters.Length)];
+                }
+
+                table.AddRow(texts);
+                var spanning = new PdfTableRow();
+                spanning.Cells.Add(new PdfTableCell(texts[0]) { ColumnSpan = columnCount });
+                table.Rows.Add(spanning);
+
+                var builder = new PdfDocument().Pages.Add(PdfSize.A4).CreateContentBuilder();
+                var result = builder.DrawTable(table, new PdfRectangle(50 + random.NextDouble(), 50, 580, 800));
+                var height = 2 * (((font.Ascent - font.Descent) * table.FontSize / 1000) + (2 * table.CellPadding));
+                Assert.Equal(800 - height, result.Bottom, tolerance: 1e-6);
+            }
+        }
     }
 
     [Fact]

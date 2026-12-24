@@ -757,11 +757,34 @@ public sealed class PdfFlowDocumentTests
     [InlineData("a\rb\nc", "a\nb\nc")]
     [InlineData("a \u2029", "a")]
     [InlineData("\u00AD", "")]
+    [InlineData("path/\u200Bto/\u200Bfile", "path/to/file")]
+    [InlineData("a\tb", "a b")]
+    [InlineData("\u200B", "")]
     public void TheBreakCharactersAreNotShown(string text, string expected)
     {
         var document = new PdfFlowDocument(SmallPages).Paragraph(text).Build();
 
         Assert.Equal(expected, document.Pages[0].ExtractText());
+    }
+
+    [Fact]
+    public void AParagraphOfManyRunsHasTheLinesOfItsText()
+    {
+        // The runs of a source listing with colors: words, empty runs, and a line break after some of them
+        var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+        var random = new Random(7561);
+        var texts = Enumerable.Range(0, 20_000).Select(_ => random.Next(10) switch { 0 => "", 1 => "\n", 2 => "\n\n", 3 => "ab\u00ADcd", 4 => " ", _ => new string('x', random.Next(1, 8)) + " " }).ToArray();
+
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        var lines = FlowText.Break([.. texts.Select(text => new FlowRun(text, null, null))], _ => (font, 10, PdfColor.Black), 150, 1.2);
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromMinutes(1), stopwatch.Elapsed.ToString());
+
+        var expected = FlowText.Break([new FlowRun(string.Concat(texts), null, null)], _ => (font, 10, PdfColor.Black), 150, 1.2);
+        Assert.Equal(expected.Select(GetText), lines.Select(GetText));
+        Assert.Equal(expected.Select(line => line.EndsParagraph), lines.Select(line => line.EndsParagraph));
+        Assert.Equal(expected.Select(line => line.Height), lines.Select(line => line.Height));
+
+        static string GetText(FlowLine line) => string.Concat(line.Fragments.Select(fragment => fragment.Text));
     }
 
     [Fact]

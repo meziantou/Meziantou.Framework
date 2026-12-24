@@ -37,6 +37,11 @@ internal sealed class StandardPdfFont : PdfFont
     public override bool CanEncode(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
+        return CanEncode(text.AsSpan());
+    }
+
+    internal override bool CanEncode(ReadOnlySpan<char> text)
+    {
         var encoding = _encoding.Value;
         foreach (var rune in text.EnumerateRunes())
         {

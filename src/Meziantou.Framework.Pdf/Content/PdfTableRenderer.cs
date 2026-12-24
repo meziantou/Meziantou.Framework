@@ -5,6 +5,8 @@ internal static class PdfTableRenderer
 {
     private const double Tolerance = 1e-9;
 
+    private static readonly PdfTableCellText EmptyText = new("", Start: 0, CheckedFont: null);
+
     public static PdfTableDrawResult Draw(PdfContentBuilder builder, PdfTable table, PdfRectangle rectangle, PdfTableDrawResult? previous)
     {
         if (table.Columns.Count == 0)
@@ -26,7 +28,7 @@ internal static class PdfTableRenderer
         var y = rectangle.Top;
         for (var i = 0; i < headerCount; i++)
         {
-            var header = LayoutRow(table, table.Rows[i], rectangle.Left, offsets, pendingTexts: null);
+            var header = LayoutRow(table, table.Rows[i], rectangle.Left, widths, offsets, pendingTexts: null, availableHeight: double.PositiveInfinity);
             if (header.Height > y - rectangle.Bottom + Tolerance)
                 throw new InvalidOperationException("The rectangle is too small for the header rows of the table");
 
@@ -39,8 +41,14 @@ internal static class PdfTableRenderer
         var bodyRows = 0;
         while (nextRow < table.Rows.Count)
         {
-            var row = LayoutRow(table, table.Rows[nextRow], rectangle.Left, offsets, pendingTexts);
             var available = y - rectangle.Bottom;
+            var row = LayoutRow(table, table.Rows[nextRow], rectangle.Left, widths, offsets, pendingTexts, available);
+            if (row.IsTruncated && row.Height <= available + Tolerance)
+            {
+                // The lines are too close to each other for the ones laid out to go beyond the rectangle
+                row = LayoutRow(table, table.Rows[nextRow], rectangle.Left, widths, offsets, pendingTexts, availableHeight: double.PositiveInfinity);
+            }
+
             if (row.Height <= available + Tolerance)
             {
                 placements.Add(Placement.Whole(row, y));
@@ -82,9 +90,14 @@ internal static class PdfTableRenderer
         return new PdfTableDrawResult(isComplete, y, rowCount, nextRow, pendingTexts, drewNothing: false, rectangle.Width, widths);
     }
 
-    private static RowLayout LayoutRow(PdfTable table, PdfTableRow row, double left, double[] offsets, string[]? pendingTexts)
+    /// <summary>
+    /// Lays out a row. When a cell has more lines than the available height holds, the lines after them are left out: the
+    /// row is higher than the available height whatever their number, and the text left is laid out in the next rectangle.
+    /// </summary>
+    private static RowLayout LayoutRow(PdfTable table, PdfTableRow row, double left, double[] widths, double[] offsets, PdfTableCellText[]? pendingTexts, double availableHeight)
     {
-        var columnCount = offsets.Length - 1;
+        var columnCount = widths.Length;
+        var isTruncated = false;
         var cells = new List<CellLayout>(columnCount);
         var column = 0;
         var contentHeight = 0d;
@@ -100,9 +113,32 @@ internal static class PdfTableRenderer
                 throw new ArgumentException("The font size of a cell of the table must be a finite number, more than 0", nameof(table));
 
             var x = left + offsets[column];
-            var width = offsets[column + cell.ColumnSpan] - offsets[column];
-            var text = pendingTexts is not null && i < pendingTexts.Length ? pendingTexts[i] : cell.Text;
-            var lines = PdfTextWrapper.Wrap(text, font, fontSize, Math.Max(width - (2 * table.CellPadding), 0), table.Hyphenator);
+
+            // The sum of the widths of the columns, not a difference of offsets: the width of an automatic column is the one
+            // of its widest text, which a rounded difference may not hold
+            var width = widths[column];
+            for (var spanned = column + 1; spanned < column + cell.ColumnSpan; spanned++)
+            {
+                width += widths[spanned];
+            }
+
+            var text = pendingTexts is not null && i < pendingTexts.Length ? pendingTexts[i] : new PdfTableCellText(cell.Text, Start: 0, CheckedFont: null);
+            var maxLines = int.MaxValue;
+            if (double.IsFinite(availableHeight))
+            {
+                // One more line than what fits, so that the row is higher than the available height despite the rounding.
+                // The characters after these lines are checked: one the font does not have is an error wherever it is
+                var lineCount = PdfContentBuilder.GetFittingLineCount(text.Length, font, fontSize, table.LineHeight, availableHeight - (2 * table.CellPadding)) + 1;
+                if (lineCount < text.Length && (ReferenceEquals(text.CheckedFont, font) || PdfTextWrapper.CanShow(text.Text, text.Start, font)))
+                {
+                    maxLines = lineCount;
+                    text = text with { CheckedFont = font };
+                }
+            }
+
+            var contentWidth = Math.Max(width - (2 * table.CellPadding), 0);
+            var lines = PdfTextWrapper.Wrap(text.Text, font, fontSize, contentWidth + (Tolerance * Math.Max(1, width)), table.Hyphenator, useCharacterWidths: true, usePrefixes: true, maxLines, text.Start, canShowText: maxLines != int.MaxValue);
+            isTruncated |= lines.Count > maxLines;
             var layout = new CellLayout(
                 text,
                 x,
@@ -123,12 +159,12 @@ internal static class PdfTableRenderer
         var rowFontSize = row.FontSize ?? table.FontSize;
         for (; column < columnCount; column++)
         {
-            var layout = new CellLayout("", left + offsets[column], offsets[column + 1] - offsets[column], rowFont, rowFontSize, PdfTextAlignment.Left, TextColor: null, row.Background, Lines: []);
+            var layout = new CellLayout(EmptyText, left + offsets[column], widths[column], rowFont, rowFontSize, PdfTextAlignment.Left, TextColor: null, row.Background, Lines: []);
             cells.Add(layout);
             contentHeight = Math.Max(contentHeight, GetContentHeight(layout, 1, table.LineHeight));
         }
 
-        return new RowLayout([.. cells], contentHeight + (2 * table.CellPadding));
+        return new RowLayout([.. cells], contentHeight + (2 * table.CellPadding), isTruncated);
     }
 
     // The height of the first lines of a cell: from the ascent of the first line to the descent of the last one
@@ -143,18 +179,18 @@ internal static class PdfTableRenderer
     }
 
     // Splits a row between two rectangles: the lines of each cell that fit in the height left
-    private static (Placement Placement, string[] PendingTexts)? Split(PdfTable table, RowLayout row, double top, double available)
+    private static (Placement Placement, PdfTableCellText[] PendingTexts)? Split(PdfTable table, RowLayout row, double top, double available)
     {
         var contentHeight = available - (2 * table.CellPadding);
         var counts = new int[row.Cells.Length];
-        var pendingTexts = new string[row.Cells.Length];
+        var pendingTexts = new PdfTableCellText[row.Cells.Length];
         var progress = false;
         for (var i = 0; i < row.Cells.Length; i++)
         {
             var cell = row.Cells[i];
             var count = contentHeight < 0 ? 0 : PdfContentBuilder.GetFittingLineCount(cell.Lines.Count, cell.Font, cell.FontSize, table.LineHeight, contentHeight);
             counts[i] = count;
-            pendingTexts[i] = count < cell.Lines.Count ? cell.Text[cell.Lines[count].Start..] : "";
+            pendingTexts[i] = count < cell.Lines.Count ? cell.Text with { Start = cell.Lines[count].Start } : EmptyText;
 
             // A blank line is progress too, except the one of a cell without text left
             progress |= count > 0 && pendingTexts[i].Length < cell.Text.Length;
@@ -231,9 +267,9 @@ internal static class PdfTableRenderer
         }
     }
 
-    private sealed record CellLayout(string Text, double X, double Width, PdfFont Font, double FontSize, PdfTextAlignment Alignment, PdfColor? TextColor, PdfColor? Background, List<PdfTextWrapper.Line> Lines);
+    private sealed record CellLayout(PdfTableCellText Text, double X, double Width, PdfFont Font, double FontSize, PdfTextAlignment Alignment, PdfColor? TextColor, PdfColor? Background, List<PdfTextWrapper.Line> Lines);
 
-    private sealed record RowLayout(CellLayout[] Cells, double Height);
+    private sealed record RowLayout(CellLayout[] Cells, double Height, bool IsTruncated);
 
     // A row drawn at a position: all the lines of its cells, or the first lines of each cell for a split row
     private readonly record struct Placement(RowLayout Row, double Top, double Height, int[]? LineCounts)

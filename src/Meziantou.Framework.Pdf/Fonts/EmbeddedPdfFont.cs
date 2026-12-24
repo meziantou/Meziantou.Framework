@@ -149,6 +149,11 @@ internal sealed class EmbeddedPdfFont : PdfFont
     public override bool CanEncode(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
+        return CanEncode(text.AsSpan());
+    }
+
+    internal override bool CanEncode(ReadOnlySpan<char> text)
+    {
         foreach (var rune in text.EnumerateRunes())
         {
             if (Face.MapCodePoint(rune.Value) == 0 && !IsInvisible(rune))

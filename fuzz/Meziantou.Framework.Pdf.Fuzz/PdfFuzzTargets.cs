@@ -3086,6 +3086,19 @@ public static partial class PdfFuzzTargets
         var maxLines = text.Length % 5;
         var (firstLines, _) = Wrap(text, font, size, width, hyphenation, measureWholeTexts: false, maxLines);
         FuzzAssert.True(lines.Count is 0 || lines.Take(maxLines).SequenceEqual(firstLines.Take(maxLines)), "The first lines depend on the number of lines");
+
+        // A text continued from one of its lines, as in the next text box, has the lines of the text left; the characters are
+        // checked before
+        FuzzAssert.True(!PdfTextWrapper.CanShow(text, 0, font) || lines.Count > 0 || log.Contains("The hyphenator", StringComparison.Ordinal), "A text the font can show is not accepted");
+        if (lines.Count > 0 && text.Length > 0)
+        {
+            var start = lines[text.Length % lines.Count].Start;
+            var (restLines, restLog) = Wrap(text[start..], font, size, width, hyphenation, measureWholeTexts: false);
+            var (continuedLines, continuedLog) = Wrap(text, font, size, width, hyphenation, measureWholeTexts: false, start: start);
+            FuzzAssert.Equal(restLog, continuedLog, "The hyphenated words or the errors depend on the text before the start");
+            FuzzAssert.True(restLines.Select(line => line with { Start = line.Start + start }).SequenceEqual(continuedLines), "The lines depend on the text before the start");
+        }
+
         for (var i = 0; i < lines.Count; i++)
         {
             FuzzAssert.True(lines[i].Start >= 0 && lines[i].Start <= text.Length, "A line starts outside of the text");
@@ -3117,13 +3130,13 @@ public static partial class PdfFuzzTargets
             return false;
         }
 
-        static (List<PdfTextWrapper.Line> Lines, string Log) Wrap(string text, PdfFont font, double size, double width, byte hyphenation, bool measureWholeTexts, int maxLines = int.MaxValue)
+        static (List<PdfTextWrapper.Line> Lines, string Log) Wrap(string text, PdfFont font, double size, double width, byte hyphenation, bool measureWholeTexts, int maxLines = int.MaxValue, int start = 0)
         {
             var log = new StringBuilder();
             var hyphenator = hyphenation == 0 ? null : new FuzzHyphenator(hyphenation, log);
             try
             {
-                return (PdfTextWrapper.Wrap(text, font, size, width, hyphenator, useCharacterWidths: !measureWholeTexts, usePrefixes: !measureWholeTexts, maxLines), log.ToString());
+                return (PdfTextWrapper.Wrap(text, font, size, width, hyphenator, useCharacterWidths: !measureWholeTexts, usePrefixes: !measureWholeTexts, maxLines, start, canShowText: PdfTextWrapper.CanShow(text, start, font)), log.ToString());
             }
             catch (ArgumentException ex)
             {

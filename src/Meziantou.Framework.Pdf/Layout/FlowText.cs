@@ -59,12 +59,16 @@ internal static class FlowText
         return context.Lines;
     }
 
+    /// <summary>Breaks the text of the runs into lines, from their start to their end.</summary>
     private sealed class LineContext(FlowRun[] runs, int[] starts, (PdfFont Font, double Size, PdfColor Color)[] styles, string text, double width, double lineHeight, IPdfHyphenator? hyphenator)
     {
         private int _lineStart = -1;
         private int _lineEnd;
         private double _lineWidth;
         private int[] _hyphenPositions = [];
+
+        // The zero width spaces are not shown: a font without a glyph for them still shows the text
+        private readonly bool[] _hasZeroWidthSpace = Array.ConvertAll(styles, style => style.Font.CanEncode("\u200B"));
 
         public List<FlowLine> Lines { get; } = [];
 
@@ -141,14 +145,16 @@ internal static class FlowText
             var ascent = 0d;
             var descent = 0d;
             var maxSize = 0d;
-            for (var run = 0; run < runs.Length; run++)
+
+            // From the first run that contains or touches the start, as the metrics of an empty line are those of its runs
+            for (var run = GetRun(start - 1); run < runs.Length && (starts[run] < end || starts[run] <= start); run++)
             {
                 var (font, size, color) = styles[run];
                 var a = Math.Max(start, starts[run]);
                 var b = Math.Min(end, starts[run + 1]);
                 if (b > a)
                 {
-                    var fragmentText = PdfTextWrapper.RemoveBreakCharacters(text.AsSpan(a, b - a));
+                    var fragmentText = PdfTextWrapper.RemoveBreakCharacters(text.AsSpan(a, b - a), _hasZeroWidthSpace[run]);
                     if (hyphenate && b == end)
                     {
                         fragmentText += PdfTextWrapper.Hyphen;
@@ -266,16 +272,26 @@ internal static class FlowText
             return Measure(lineStart, candidate) + font.GetTextWidth(PdfTextWrapper.Hyphen, size) <= width;
         }
 
-        /// <summary>Gets the run of the character at an index.</summary>
+        /// <summary>Gets the run of the character at an index: the first run that ends after it, or the last run.</summary>
         private int GetRun(int index)
         {
-            for (var run = 0; run < runs.Length; run++)
+            // A binary search: a paragraph can have a run for each of its words
+            var low = 0;
+            var high = runs.Length - 1;
+            while (low < high)
             {
-                if (index >= starts[run] && index < starts[run + 1])
-                    return run;
+                var middle = low + ((high - low) / 2);
+                if (starts[middle + 1] > index)
+                {
+                    high = middle;
+                }
+                else
+                {
+                    low = middle + 1;
+                }
             }
 
-            return runs.Length - 1;
+            return low;
         }
 
         /// <summary>Gets the end of the text without its trailing spaces and mandatory breaks.</summary>
@@ -295,28 +311,23 @@ internal static class FlowText
             if (end <= start || text[end - 1] != PdfTextWrapper.SoftHyphen)
                 return 0;
 
-            for (var run = 0; run < runs.Length; run++)
-            {
-                if (end > starts[run] && end <= starts[run + 1])
-                {
-                    var (font, size, _) = styles[run];
-                    return font.CanEncode(PdfTextWrapper.Hyphen) ? font.GetTextWidth(PdfTextWrapper.Hyphen, size) : 0;
-                }
-            }
-
-            return 0;
+            var (font, size, _) = styles[GetRun(end - 1)];
+            return font.CanEncode(PdfTextWrapper.Hyphen) ? font.GetTextWidth(PdfTextWrapper.Hyphen, size) : 0;
         }
 
         private double Measure(int start, int end)
         {
             var total = 0d;
-            for (var run = 0; run < runs.Length && end > start; run++)
+            if (end <= start)
+                return total;
+
+            for (var run = GetRun(start); run < runs.Length && starts[run] < end; run++)
             {
                 var a = Math.Max(start, starts[run]);
                 var b = Math.Min(end, starts[run + 1]);
                 if (b > a)
                 {
-                    var segment = PdfTextWrapper.RemoveBreakCharacters(text.AsSpan(a, b - a));
+                    var segment = PdfTextWrapper.RemoveBreakCharacters(text.AsSpan(a, b - a), _hasZeroWidthSpace[run]);
                     if (segment.Length > 0)
                     {
                         total += styles[run].Font.GetTextWidth(segment, styles[run].Size);

@@ -142,6 +142,9 @@ internal sealed class FlowLayout
             if (fallbackFonts is { Count: > 0 })
             {
                 var font = Resolve(run, style, headingLevel).Font;
+
+                // A tab is shown as a space, which the font of the run has
+                run = run with { Text = run.Text.Replace('\t', ' ') };
                 var parts = FontFallback.Split(run.Text, font, fallbackFonts);
                 if (parts.Count > 1 || (parts.Count == 1 && !ReferenceEquals(parts[0].Font, font)))
                 {

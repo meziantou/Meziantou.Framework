@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Meziantou.Framework.Pdf.Objects;
@@ -1312,6 +1313,127 @@ public sealed class PdfReaderTests
         Assert.Equal("Page 3", repaired.Pages[2].ExtractText().Trim());
     }
 
+    [Fact]
+    public async Task LoadingAllTheObjectsDownloadsTheFileWithAFewRequests()
+    {
+        var file = CreateLargeDocument(pageCount: 60, linearize: false);
+        using var handler = new RangeHandler(file);
+        using var client = new HttpClient(handler, disposeHandler: false);
+
+        var document = await PdfDocument.OpenAsync(client, new Uri("https://example.com/a.pdf"), new PdfReadOptions { LoadAllObjects = true });
+
+        // The start and the end of the file, a few objects to open it, then requests of 4 MiB
+        Assert.InRange(handler.Requests, 3, 6 + (file.Length / (4 * 1024 * 1024)));
+        Assert.Equal(file.Length, handler.ServedBytes);
+        Assert.Equal(0, handler.SynchronousRequests);
+        Assert.Equal("Page 60", document.Pages[59].ExtractText().Trim());
+        Assert.Equal(0, handler.SynchronousRequests);
+
+        // The invalid objects are reported as they are for a file in memory
+        var deep = HandWrittenPdf.CreateSimple().Add(6, new string('[', 300) + new string(']', 300)).ToArray();
+        using var deepHandler = new RangeHandler(deep);
+        using var deepClient = new HttpClient(deepHandler, disposeHandler: false);
+        await Assert.ThrowsAsync<PdfResourceLimitException>(() => PdfDocument.OpenAsync(deepClient, new Uri("https://example.com/a.pdf"), new PdfReadOptions { LoadAllObjects = true }));
+    }
+
+    [Fact]
+    public async Task ARepairDownloadsTheFileWithAFewRequests()
+    {
+        var text = Encoding.Latin1.GetString(CreateLargeDocument(pageCount: 40, linearize: false));
+        var damaged = Encoding.Latin1.GetBytes(text[..text.LastIndexOf("startxref", StringComparison.Ordinal)]);
+        using var handler = new RangeHandler(damaged);
+        using var client = new HttpClient(handler, disposeHandler: false);
+
+        var document = await PdfDocument.OpenAsync(client, new Uri("https://example.com/a.pdf"));
+
+        Assert.True(document.IsRepaired);
+        Assert.InRange(handler.Requests, 3, 6 + (damaged.Length / (4 * 1024 * 1024)));
+        Assert.Equal("Page 40", document.Pages[39].ExtractText().Trim());
+    }
+
+    [Fact]
+    public async Task ALengthAnnouncedByTheServerIsNotAllocated()
+    {
+        // The first range says that the file has 1.9 GB; the next response has 10 bytes, and no length
+        var requests = 0;
+        using var handler = new BodyHandler(request =>
+        {
+            if (Interlocked.Increment(ref requests) > 1)
+                return new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StreamContent(new BodyStream(10, _ => Task.CompletedTask)) };
+
+            var content = new ByteArrayContent(HandWrittenPdf.CreateSimple(new string('a', 20_000)).ToArray(), 0, 16 * 1024);
+            content.Headers.ContentRange = new System.Net.Http.Headers.ContentRangeHeaderValue(0, (16 * 1024) - 1, 1_900_000_000);
+            return new HttpResponseMessage(System.Net.HttpStatusCode.PartialContent) { Content = content };
+        });
+        using var client = new HttpClient(handler, disposeHandler: false);
+
+        // Nothing is asynchronous: the allocations are those of this thread
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var task = PdfDocument.OpenAsync(client, new Uri("https://example.com/a.pdf"));
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => task);
+        Assert.Equal(2, requests);
+        Assert.True(allocated < 1_000_000, $"{allocated} bytes allocated");
+    }
+
+    [Fact]
+    public async Task TheWholeFileIsReadFromAResponseWithoutALength()
+    {
+        var file = CreateLargeDocument(pageCount: 10, linearize: false);
+        using var handler = new BodyHandler(_ => new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StreamContent(new BodyStream(file, _ => Task.CompletedTask)) });
+        using var client = new HttpClient(handler, disposeHandler: false);
+
+        var document = await PdfDocument.OpenAsync(client, new Uri("https://example.com/a.pdf"));
+
+        Assert.Equal("Page 10", document.Pages[9].ExtractText().Trim());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ABodyThatStopsIsCanceledByTheTimeoutOfTheClient(bool prefetch)
+    {
+        var file = CreateLargeDocument(pageCount: 10, linearize: false);
+        var stops = false;
+        using var handler = new BodyHandler(request =>
+        {
+            var range = Assert.Single(request.Headers.Range!.Ranges);
+            var to = Math.Min(range.To!.Value, file.Length - 1);
+            var data = file[(int)range.From!.Value..((int)to + 1)];
+            var content = new StreamContent(new BodyStream(data, cancellationToken => stops ? Task.Delay(Timeout.Infinite, cancellationToken) : Task.CompletedTask));
+            content.Headers.ContentRange = new System.Net.Http.Headers.ContentRangeHeaderValue(range.From.Value, to, file.Length);
+            return new HttpResponseMessage(System.Net.HttpStatusCode.PartialContent) { Content = content };
+        });
+        using var client = new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(1) };
+        var document = await PdfDocument.OpenAsync(client, new Uri("https://example.com/a.pdf"));
+        stops = true;
+
+        var read = prefetch ? document.PrefetchPageAsync(5) : Task.Run(() => document.Pages[5].ExtractText());
+        var exception = await Assert.ThrowsAsync<TaskCanceledException>(() => read.WaitAsync(TimeSpan.FromMinutes(1)));
+
+        Assert.IsType<TimeoutException>(exception.InnerException);
+
+        // The document can still be used when the server answers again
+        stops = false;
+        await document.PrefetchPageAsync(5);
+        Assert.Equal("Page 6", document.Pages[5].ExtractText().Trim());
+    }
+
+    [Fact]
+    public async Task ASlowBodyIsReadWhenEachOfItsBlocksArrivesBeforeTheTimeout()
+    {
+        // 10 blocks, one every 400 ms: longer than the timeout in total
+        var file = CreateLargeDocument(pageCount: 2, linearize: false);
+        Assert.True(file.Length > 10 * 16 * 1024);
+        using var handler = new BodyHandler(_ => new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StreamContent(new BodyStream(file, cancellationToken => Task.Delay(400, cancellationToken))) });
+        using var client = new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(3) };
+
+        var document = await PdfDocument.OpenAsync(client, new Uri("https://example.com/a.pdf"));
+
+        Assert.Equal("Page 2", document.Pages[1].ExtractText().Trim());
+    }
+
     [Theory]
     [InlineData(100)]
     [InlineData(-100)]
@@ -1410,6 +1532,81 @@ public sealed class PdfReaderTests
         }
 
         return document.ToByteArray(new PdfSaveOptions { Linearize = linearize, CompressStreams = false });
+    }
+
+    private sealed class BodyHandler(Func<HttpRequestMessage, HttpResponseMessage> serve) : HttpMessageHandler
+    {
+        protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken) => serve(request);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Task.FromResult(serve(request));
+    }
+
+    /// <summary>The body of a response, without a length: a function runs before each block of 16 KiB. As the stream of a connection, a synchronous read ends when the stream is disposed.</summary>
+    private sealed class BodyStream(byte[] data, Func<CancellationToken, Task> beforeBlock) : Stream
+    {
+        private readonly CancellationTokenSource _disposed = new();
+        private int _position;
+
+        public BodyStream(int length, Func<CancellationToken, Task> beforeBlock)
+            : this(new byte[length], beforeBlock)
+        {
+        }
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+        public override int Read(Span<byte> buffer)
+        {
+            try
+            {
+                beforeBlock(_disposed.Token).GetAwaiter().GetResult();
+            }
+            catch (OperationCanceledException ex)
+            {
+                throw new IOException("The connection was closed", ex);
+            }
+
+            return Copy(buffer);
+        }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await beforeBlock(cancellationToken);
+            return Copy(buffer.Span);
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            _disposed.Cancel();
+            base.Dispose(disposing);
+        }
+
+        private int Copy(Span<byte> buffer)
+        {
+            var count = Math.Min(Math.Min(buffer.Length, 16 * 1024), data.Length - _position);
+            data.AsSpan(_position, count).CopyTo(buffer);
+            _position += count;
+            return count;
+        }
     }
 
     /// <summary>Serves a file with range requests (RFC 9110, 14), synchronously or not, and counts what it serves.</summary>

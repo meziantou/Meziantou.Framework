@@ -91,6 +91,8 @@ var text = document.Pages[0].ExtractText();
 - [PrefetchPageAsync](cref:Meziantou.Framework.Pdf.PdfDocument.PrefetchPageAsync) downloads what a page needs: its content, fonts, images and annotations. Without it, an object read for the first time is downloaded synchronously, which the browser does not support. An object that cannot be read is skipped: reading the page reports the error only if the page needs it.
 - A server that does not support range requests sends the whole file, which is read from memory.
 - A damaged file is repaired by scanning it, which downloads it whole: set [AllowFullDownload](cref:Meziantou.Framework.Pdf.PdfReadOptions.AllowFullDownload) to `false` to refuse such files instead.
+- [LoadAllObjects](cref:Meziantou.Framework.Pdf.PdfReadOptions.LoadAllObjects) reads the whole file: it is downloaded with a few requests of up to 4 MiB.
+- The timeout of the `HttpClient` applies to the headers of each response, then to each block of its body: a slow download completes, but a server that stops sending the file throws `TaskCanceledException`, with a `TimeoutException` as its inner exception. An object that is downloaded when it is read for the first time throws it where the object is used.
 - The `HttpClient` must stay usable, and the file unchanged, while the document is used.
 
 ## Read options

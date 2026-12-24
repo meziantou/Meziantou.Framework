@@ -257,11 +257,19 @@ internal sealed class PdfFileReader : IPdfObjectLoader
         return _scanner;
     }
 
-    /// <summary>Refuses to read the whole file of a document opened over HTTP when the options do not allow it.</summary>
+    /// <summary>
+    /// Refuses to read the whole file of a document opened over HTTP when the options do not allow it, or downloads it:
+    /// the scan would otherwise start again for each part of the file it misses.
+    /// </summary>
     private void CheckFullDownload()
     {
-        if (_input is HttpRangePdfInput { AllowFullDownload: false })
+        if (_input is not HttpRangePdfInput input)
+            return;
+
+        if (!input.AllowFullDownload)
             throw new UnsupportedPdfFeatureException($"The file must be scanned to be read, which downloads it whole ({nameof(PdfReadOptions)}.{nameof(PdfReadOptions.AllowFullDownload)} is false)");
+
+        input.EnsureDownloaded();
     }
 
     /// <summary>Authenticates the password of an encrypted file (7.6): the encryption dictionary is not encrypted itself.</summary>
@@ -1072,9 +1080,17 @@ internal sealed class PdfFileReader : IPdfObjectLoader
         try
         {
             // Each chunk [start, end) is read with the byte before it and the bytes of a keyword that starts at its end
+            var isDownloaded = false;
             for (var end = input.Length; end > 0; end -= StartXrefSearchChunk)
             {
                 var start = Math.Max(0, end - StartXrefSearchChunk);
+                if (!isDownloaded && input is HttpRangePdfInput { AllowFullDownload: true } remote && start < input.Length - HttpRangePdfInput.EndLength)
+                {
+                    // The keyword is not at the end of the file: the file is damaged, and all of it is needed
+                    remote.EnsureDownloaded();
+                    isDownloaded = true;
+                }
+
                 var readStart = Math.Max(0, start - 1);
                 var readEnd = Math.Min(input.Length, end + keyword.Length + 1);
                 var read = input.Read(readStart, buffer.AsSpan(0, (int)(readEnd - readStart)));

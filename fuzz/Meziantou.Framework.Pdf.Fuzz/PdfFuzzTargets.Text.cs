@@ -213,7 +213,7 @@ public static partial class PdfFuzzTargets
     internal static void CharacterCollections(byte collection, ReadOnlySpan<byte> data)
     {
         data = data[..Math.Min(data.Length / 2 * 2, MaxLineGlyphs * 2)];
-        var ordering = FuzzReader.Pick((string[])["Japan1", "GB1", "CNS1", "Korea1", "Identity"], collection);
+        var ordering = FuzzReader.Pick((string[])["Japan1", "GB1", "CNS1", "Korea1", "Identity", "KR"], collection);
         var cidFont = new PdfDictionary
         {
             [PdfNames.Type] = PdfNames.Font,
@@ -229,7 +229,7 @@ public static partial class PdfFuzzTargets
         {
             var cid = (data[i] << 8) | data[i + 1];
             var character = characters?.GetText(cid);
-            FuzzAssert.True(character is null || (character.Length == 1 && !char.IsSurrogate(character[0]) && !char.IsControl(character[0])), $"The text of the CID {cid} is not a character");
+            FuzzAssert.True(character is null || (Rune.TryGetRuneAt(character, 0, out var rune) && rune.Utf16SequenceLength == character.Length && !Rune.IsControl(rune)), $"The text of the CID {cid} is not a character");
             expected.Append(character);
         }
 
@@ -281,6 +281,8 @@ public static partial class PdfFuzzTargets
         yield return ("simplified-chinese", [1, 0x00, 0x22, 0x05, 0x01, 0x1E, 0x16]);
         yield return ("traditional-chinese", [2, 0x00, 0x22, 0x03, 0x00, 0x35, 0x4D]);
         yield return ("korean", [3, 0x00, 0x22, 0x08, 0x8E, 0x24, 0x75, 0x08, 0x8E]);
+        yield return ("korean-9", [5, 0x00, 0x22, 0x0B, 0xBF, 0x10, 0x00]);
+        yield return ("supplements", [0, 0x35, 0x8A, 0x21, 0xC6, 0x35, 0x8A]);
         yield return ("unknown", [4, 0x00, 0x22, 0x00, 0x00, 0xFF, 0xFF]);
     }
 

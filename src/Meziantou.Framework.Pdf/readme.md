@@ -687,8 +687,8 @@ specification says; a content stream that cannot be decoded throws when its data
 - The text extraction follows the order of the content, or finds the columns from the blank spaces of the page
   (`PdfTextReadingOrder.Layout`, read from left to right). The predefined CMaps other than `Identity-H` and `Identity-V` split the codes and give their
   text, but not their CIDs: their glyphs get the default width of the font. A font without a `ToUnicode` map whose codes are the CIDs of an Adobe
-  collection (`Japan1`, `GB1`, `CNS1`, `Korea1`) gives the characters of the national standards, not those of the later
-  supplements.
+  collection (`Japan1`, `GB1`, `CNS1`, `Korea1`, `KR`) gives its characters, except the variants of a glyph that no Unicode encoding of the
+  collection selects.
 - The fields of a saved document whose default appearance names an embedded font are filled with that font only when
   it is given again (`PdfInteractiveForm.AddFont`); otherwise their values are drawn with Helvetica. The text boxes
   break the lines at the spaces, without the Unicode line breaking rules nor hyphenation.

@@ -624,6 +624,12 @@ public sealed class PdfTextExtractionTests
     [InlineData("GB1", "<03AC125612571E16>", "\u554A\u5EA7\u4E8D\u9F44")] // The ends of the two levels of GB 2312
     [InlineData("CNS1", "<0253176B176C354D>", "\u4E00\u7C72\u4E42\u9F98")] // The ends of the two levels of Big Five
     [InlineData("Korea1", "<043E0D6B0D6C1F772475>", "\uAC00\uD79D\u4F3D\u8A70\uAC02")] // The ends of the hangul and the hanja of KS X 1001, and a syllable of code page 949
+    [InlineData("Japan1", "<358A2201>", "\U00020BB7\u9AD9")] // The kanji of the supplements, one of them outside the basic multilingual plane
+    [InlineData("GB1", "<2174>", "\u9AD4")] // A traditional character
+    [InlineData("CNS1", "<3E89>", "\u55BA")] // A character of the Hong Kong supplement
+    [InlineData("KR", "<0022002300DD>", "AB\uAC00")]
+    [InlineData("Japan1", "<1ECF1ED0>", "\u3001\u3002")] // The glyphs of the vertical writing mode have the characters of the text
+    [InlineData("Japan1", "<00E8011B>", "!T")] // The half-width letters
     [InlineData("Identity", "<0022002300240CD4>", "")]
     [InlineData("Japan1", "<00005000FFFF>", "")] // The CID 0, and CIDs without a known character
     public void TheCidsOfTheCharacterCollectionsHaveTheirCharacters(string ordering, string codes, string expected)

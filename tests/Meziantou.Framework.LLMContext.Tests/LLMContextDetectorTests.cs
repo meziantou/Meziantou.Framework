@@ -43,6 +43,7 @@ public sealed class LLMContextDetectorTests
         {
             { LLMContextKind.ClaudeCode, "CLAUDECODE", "1" },
             { LLMContextKind.ClaudeCode, "CLAUDE_CODE_ENTRYPOINT", "1" },
+            { LLMContextKind.Cursor, "CURSOR_AGENT", "1" },
             { LLMContextKind.Cursor, "CURSOR_EDITOR", "1" },
             { LLMContextKind.Cursor, "CURSOR_AI", "1" },
             { LLMContextKind.Gemini, "GEMINI_CLI", "true" },
@@ -50,6 +51,8 @@ public sealed class LLMContextDetectorTests
             { LLMContextKind.GitHubCopilot, "GH_COPILOT_WORKING_DIRECTORY", "1" },
             { LLMContextKind.GitHubCopilot, "COPILOT_CLI", "1" },
             { LLMContextKind.GitHubCopilot, "COPILOT_AGENT", "1" },
+            { LLMContextKind.Codex, "CODEX_THREAD_ID", "0199a213-81c0-7800-8aa1-bbab2a035a53" },
+            { LLMContextKind.Codex, "CODEX_CI", "1" },
             { LLMContextKind.Codex, "CODEX_CLI", "1" },
             { LLMContextKind.Codex, "CODEX_SANDBOX", "1" },
             { LLMContextKind.Aider, "OR_APP_NAME", "Aider" },
@@ -57,14 +60,20 @@ public sealed class LLMContextDetectorTests
             { LLMContextKind.Amp, "AMP_CURRENT_THREAD_ID", "T-0123" },
             { LLMContextKind.QwenCode, "QWEN_CODE", "1" },
             { LLMContextKind.Droid, "DROID_CLI", "true" },
+            { LLMContextKind.OpenCode, "OPENCODE", "1" },
             { LLMContextKind.OpenCode, "OPENCODE_AI", "1" },
             { LLMContextKind.KimiCLI, "KIMI_CLI", "true" },
             { LLMContextKind.OpenHands, "OR_APP_NAME", "OpenHands" },
             { LLMContextKind.Goose, "GOOSE_TERMINAL", "1" },
+            { LLMContextKind.Cline, "CLINE_ACTIVE", "true" },
             { LLMContextKind.Cline, "CLINE_TASK_ID", "1" },
+            { LLMContextKind.RooCode, "ROO_ACTIVE", "true" },
             { LLMContextKind.RooCode, "ROO_CODE_TASK_ID", "1" },
             { LLMContextKind.Windsurf, "WINDSURF_SESSION", "1" },
             { LLMContextKind.GenericAgent, "AGENT_CLI", "true" },
+            { LLMContextKind.GenericAgent, "AI_AGENT", "my-agent" },
+            { LLMContextKind.Antigravity, "ANTIGRAVITY_AGENT", "1" },
+            { LLMContextKind.Augment, "AUGMENT_AGENT", "1" },
         };
     }
 
@@ -122,6 +131,7 @@ public sealed class LLMContextDetectorTests
     [InlineData("ZED_TERM", "true")]
     [InlineData("ZED_ENVIRONMENT", "1")]
     [InlineData("AMP_HOME", "/home/user/.amp")]
+    [InlineData("CURSOR_TRACE_ID", "0123456789abcdef")]
     public void Detect_IgnoresVariablesThatAreNotSpecificToAnAgent(string variable, string value)
     {
         var result = Detect((variable, value));
@@ -149,6 +159,8 @@ public sealed class LLMContextDetectorTests
     public void Detect_ReturnsAllMatchesInStableOrder()
     {
         var result = Detect(
+            ("AUGMENT_AGENT", "1"),
+            ("ANTIGRAVITY_AGENT", "1"),
             ("AGENT_CLI", "true"),
             ("CODEX_SANDBOX", "seatbelt"),
             ("CLAUDECODE", "1"),
@@ -160,8 +172,23 @@ public sealed class LLMContextDetectorTests
                 LLMContextKind.Codex,
                 LLMContextKind.OpenCode,
                 LLMContextKind.GenericAgent,
+                LLMContextKind.Antigravity,
+                LLMContextKind.Augment,
             ],
             result);
+    }
+
+    [Theory]
+    [InlineData(LLMContextKind.ClaudeCode, "CLAUDECODE", "1", "claude-code_2-1-355_agent")]
+    [InlineData(LLMContextKind.GitHubCopilot, "COPILOT_AGENT", "1", "github_copilot_vscode_agent")]
+    [InlineData(LLMContextKind.OpenCode, "OPENCODE", "1", "opencode")]
+    [InlineData(LLMContextKind.GenericAgent, "AGENT_CLI", "true", "my-agent")]
+    [InlineData(LLMContextKind.Augment, "AUGMENT_AGENT", "1", "augment")]
+    public void Detect_IgnoresAgentNameWhenAnotherRuleMatches(LLMContextKind expected, string variable, string value, string agentName)
+    {
+        var result = Detect((variable, value), ("AI_AGENT", agentName));
+
+        Assert.Equal([expected], result);
     }
 
     [Fact]

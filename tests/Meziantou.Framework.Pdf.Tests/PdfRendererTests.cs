@@ -1175,6 +1175,116 @@ public sealed class PdfRendererTests
     }
 
     [Fact]
+    public void AVisibilityExpressionSharedByTheOperandsOfOthersIsEvaluatedOnce()
+    {
+        // Fifteen levels, each with four times the next one: 4^15 paths to the group, but 60 operands
+        var objects = new List<string> { "<< /Type /OCG /Name (Off) >>" };
+        for (var i = 0; i < 15; i++)
+        {
+            var operand = i == 14 ? "5 0 R" : string.Create(CultureInfo.InvariantCulture, $"{7 + i} 0 R");
+            objects.Add($"[{(i % 2 == 0 ? "/Or" : "/And")} [/Not {operand}] [/Not {operand}] {operand} {operand}]");
+        }
+
+        var document = OpenHandWritten(
+            "/OC /M BDC 1 0 0 rg 0 0 100 100 re f EMC",
+            "<< /Properties << /M << /Type /OCMD /VE 6 0 R >> >> >>",
+            catalogEntries: "/OCProperties << /OCGs [5 0 R] /D << /OFF [5 0 R] >> >>",
+            objects: [.. objects]);
+
+        using var image = PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { UseSystemFonts = false, MaxOperations = 1000 });
+
+        AssertColor(Pixel(image, 50, 50), 255, 0, 0);
+    }
+
+    [Theory]
+    [InlineData("[/And 5 0 R 6 0 R]", false)]
+    [InlineData("[/And 5 0 R 5 0 R]", true)]
+    [InlineData("[/And]", true)]
+    [InlineData("[/Or 6 0 R 5 0 R]", true)]
+    [InlineData("[/Or 6 0 R 6 0 R]", false)]
+    [InlineData("[/Or]", false)]
+    [InlineData("[/Not 6 0 R]", true)]
+    [InlineData("[/Not 5 0 R 6 0 R]", false)]
+    [InlineData("[/Not]", false)]
+    [InlineData("[/Or [/Not 5 0 R] [/And 5 0 R [/Not 6 0 R]]]", true)]
+    [InlineData("[/And [/Or 5 0 R 6 0 R] [/Not [/Not 6 0 R]]]", false)]
+    [InlineData("[/Other 6 0 R]", true)]
+    public void VisibilityExpressions(string expression, bool isVisible)
+    {
+        // The object 5 is on, and the object 6 is off
+        using var image = RenderHandWritten(
+            "/OC /M BDC 1 0 0 rg 0 0 100 100 re f EMC",
+            "<< /Properties << /M << /Type /OCMD /VE " + expression + " >> >> >>",
+            catalogEntries: "/OCProperties << /OCGs [5 0 R 6 0 R] /D << /OFF [6 0 R] >> >>",
+            objects: ["<< /Type /OCG /Name (On) >>", "<< /Type /OCG /Name (Off) >>"]);
+
+        AssertColor(Pixel(image, 50, 50), 255, isVisible ? 0 : 255, isVisible ? 0 : 255);
+    }
+
+    [Fact]
+    public void TheWorkOfAVisibilityExpressionIsChargedToThePage()
+    {
+        var document = OpenHandWritten(
+            "/OC /M BDC 1 0 0 rg 0 0 100 100 re f EMC",
+            "<< /Properties << /M << /Type /OCMD /VE [/And " + string.Concat(Enumerable.Repeat("5 0 R ", 2000)) + "] >> >> >>",
+            catalogEntries: "/OCProperties << /OCGs [5 0 R] /D << >> >>",
+            objects: ["<< /Type /OCG /Name (On) >>"]);
+
+        using var image = PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { UseSystemFonts = false, MaxOperations = 5000 });
+        Assert.Throws<PdfResourceLimitException>(() => PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { UseSystemFonts = false, MaxOperations = 1000 }));
+    }
+
+    [Fact]
+    public void TheUsagesOfTheGroupsAreAppliedOnceForEachArrayOfGroups()
+    {
+        // 5000 usage application dictionaries that share an array of 5000 groups: 25 million states to read one by one
+        var document = OpenHandWritten(
+            "/OC /G BDC 1 0 0 rg 0 0 100 100 re f EMC",
+            "<< /Properties << /G 5 0 R >> >>",
+            catalogEntries: "/OCProperties << /OCGs 6 0 R /D << /AS 8 0 R >> >>",
+            objects:
+            [
+                "<< /Type /OCG /Name (Off) /Usage << /View << /ViewState /OFF >> >> >>",
+                "[" + string.Concat(Enumerable.Repeat("5 0 R ", 5000)) + "]",
+                "<< /Event /View /Category [/View] /OCGs 6 0 R >>",
+                "[" + string.Concat(Enumerable.Repeat("7 0 R ", 5000)) + "]",
+            ]);
+
+        using var image = PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { UseSystemFonts = false, MaxOperations = 20_000 });
+        AssertColor(Pixel(image, 50, 50), 255, 255, 255);
+        Assert.Throws<PdfResourceLimitException>(() => PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { UseSystemFonts = false, MaxOperations = 7000 }));
+    }
+
+    [Theory]
+    [InlineData("7 0 R 8 0 R", true)]
+    [InlineData("8 0 R 7 0 R", false)]
+    [InlineData("7 0 R 8 0 R 7 0 R", false)]
+    [InlineData("8 0 R 7 0 R 8 0 R", true)]
+    [InlineData("7 0 R 9 0 R", false)]
+    [InlineData("8 0 R 10 0 R", true)]
+    [InlineData("8 0 R 11 0 R", false)]
+    public void TheLastUsageApplicationThatGivesAStateToAGroupSetsIt(string applications, bool isVisible)
+    {
+        // The usage of the group is off for View and on for Zoom at 100%
+        using var image = RenderHandWritten(
+            "/OC /G BDC 1 0 0 rg 0 0 100 100 re f EMC",
+            "<< /Properties << /G 5 0 R >> >>",
+            catalogEntries: "/OCProperties << /OCGs [5 0 R] /D << /AS [" + applications + "] >> >>",
+            objects:
+            [
+                "<< /Type /OCG /Name (Group) /Usage << /View << /ViewState /OFF >> /Zoom << /min 50 /max 200 >> >> >>",
+                "[5 0 R]",
+                "<< /Event /View /Category [/View] /OCGs 6 0 R >>",
+                "<< /Event /View /Category [/Zoom] /OCGs 6 0 R >>",
+                "<< /Event /View /Category [/Print] /OCGs 6 0 R >>",
+                "<< /Event /Print /Category [/View] /OCGs 6 0 R >>",
+                "<< /Event /View /Category [/Zoom /View] /OCGs 6 0 R >>",
+            ]);
+
+        AssertColor(Pixel(image, 50, 50), 255, isVisible ? 0 : 255, isVisible ? 0 : 255);
+    }
+
+    [Fact]
     public void AnnotationAppearances()
     {
         var document = new PdfDocument();

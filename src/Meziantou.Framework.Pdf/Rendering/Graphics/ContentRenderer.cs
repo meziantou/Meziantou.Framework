@@ -40,7 +40,7 @@ internal sealed partial class ContentRenderer
         _document = document;
         _state = state;
         _depth = depth;
-        _optionalContent = optionalContent ?? new OptionalContent(document, cache.Options);
+        _optionalContent = optionalContent ?? new OptionalContent(document, cache);
         if (depth > MaxDepth)
             throw new InvalidPdfContentException("The content paints forms, patterns or glyphs nested too deeply");
     }

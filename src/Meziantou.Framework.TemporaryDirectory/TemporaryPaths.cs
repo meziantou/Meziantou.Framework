@@ -4,7 +4,7 @@ using System.Text;
 
 namespace Meziantou.Framework;
 
-/// <summary>Creates the directories and files backing <see cref="TemporaryDirectory"/> and <see cref="TemporaryFile"/> so that other users cannot read them.</summary>
+/// <summary>Creates the directories and files backing <c>TemporaryDirectory</c> and <c>TemporaryFile</c> so that other users cannot read them.</summary>
 internal static partial class TemporaryPaths
 {
     private const UnixFileMode OwnerOnlyDirectoryMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
@@ -227,6 +227,10 @@ internal static partial class TemporaryPaths
         var owner = BitConverter.ToUInt32(buffer[16..]);
         return CreateStatus(mode, owner);
     }
+
+    /// <summary>Returns the identifier of the user running the process, to give each user a root directory of their own.</summary>
+    [UnsupportedOSPlatform("windows")]
+    internal static uint GetCurrentUserId() => UnixInterop.GetEffectiveUserId();
 
     private static RootDirectoryStatus CreateStatus(int mode, uint owner)
     {

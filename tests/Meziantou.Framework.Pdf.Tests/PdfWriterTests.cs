@@ -513,6 +513,77 @@ public sealed class PdfWriterTests
         Assert.Equal("Hello", read.Pages[0].ExtractText());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheVersionOfTheOptionsReplacesALaterVersionOfTheCatalog(bool linearize)
+    {
+        foreach (var version in new[] { "1.7", "1.3" })
+        {
+            var document = PdfDocument.Open(new HandWrittenPdf { Header = "%PDF-1.4\n" }
+                .Add(1, $"<< /Type /Catalog /Version /{version} /Pages 2 0 R /Lang (en) >>")
+                .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+                .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
+                .ToArray());
+            var saved = document.ToByteArray(new PdfSaveOptions { Version = PdfVersion.Pdf14, UseObjectStreams = false, Linearize = linearize });
+
+            var read = PdfDocument.Open(saved);
+            Assert.StartsWith("%PDF-1.4", Encoding.Latin1.GetString(saved), StringComparison.Ordinal);
+            Assert.Equal(PdfVersion.Pdf14, read.Version);
+            Assert.Equal("en", read.Language);
+            Assert.Single(read.Pages);
+            Assert.Empty(read.ValidateStructure());
+
+            // The document does not change
+            Assert.Equal(version, document.Catalog.GetName(PdfNames.Version)?.Value);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void IncrementalSaveKeepsTheOriginOfTheOffsets(bool countsFromHeader, bool useXrefStream)
+    {
+        const string Prefix = "9 bytes!\n";
+        var file = new HandWrittenPdf { UseXrefStream = useXrefStream, Header = (countsFromHeader ? "" : Prefix) + "%PDF-1.7\n" }
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
+            .ToArray();
+        if (countsFromHeader)
+        {
+            file = [.. Encoding.Latin1.GetBytes(Prefix), .. file];
+        }
+
+        var document = PdfDocument.Open(file);
+        document.Pages[0].Rotation = 90;
+        document.Pages.Add(PdfSize.A5).CreateContentBuilder().DrawText("Text", PdfFont.GetStandardFont(PdfStandardFont.Helvetica), 10, 10, 10);
+        using var output = new MemoryStream();
+        document.SaveIncremental(output);
+        var saved = output.ToArray();
+
+        // Every offset of the output has the origin of the original file: a file that counts from its header is right once
+        // the bytes before it are removed
+        var text = Encoding.Latin1.GetString(saved);
+        var origin = countsFromHeader ? Prefix.Length : 0;
+        var startXrefs = System.Text.RegularExpressions.Regex.Matches(text, @"startxref\n(\d+)\n", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(10));
+        Assert.HasCount(2, startXrefs);
+        foreach (System.Text.RegularExpressions.Match match in startXrefs)
+        {
+            var offset = int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) + origin;
+            Assert.StartsWith(useXrefStream ? "<<" : "xref\n", useXrefStream ? text[(text.IndexOf("obj\n", offset, StringComparison.Ordinal) + 4)..] : text[offset..], StringComparison.Ordinal);
+        }
+
+        var read = PdfDocument.Open(saved[origin..]);
+        Assert.HasCount(2, read.Pages);
+        Assert.Equal(90, read.Pages[0].Rotation);
+        Assert.Equal("Text", read.Pages[1].ExtractText());
+        Assert.DoesNotContain(read.ValidateStructure(), diagnostic => diagnostic.Kind != PdfDiagnosticKind.HeaderNotAtStart);
+        Assert.HasCount(2, PdfDocument.Open(saved).Pages);
+        Assert.False(PdfDocument.Open(saved).IsRepaired);
+    }
 
     [Fact]
     public void SavingALoadedDocumentAllocatesLittleForEachObject()

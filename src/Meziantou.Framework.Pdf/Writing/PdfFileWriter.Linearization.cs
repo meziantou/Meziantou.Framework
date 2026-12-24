@@ -59,6 +59,11 @@ internal sealed partial class PdfFileWriter
             throw new InvalidOperationException("A linearized file has at least one page");
 
         var overrides = PushInheritedAttributes(objects, catalogEntry);
+        if (GetCatalogWithoutLaterVersion() is { } catalogWithoutVersion)
+        {
+            overrides[catalogEntry] = catalogWithoutVersion;
+        }
+
         var graph = new LinearizationGraph(this, overrides);
 
         // Who uses each object (F.3): the entries of the catalog that open the document, each page, the page tree, the

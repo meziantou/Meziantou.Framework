@@ -2580,6 +2580,29 @@ public sealed class PdfDocumentTests
     }
 
     [Fact]
+    public void XmpMetadataKeepsTheLineBreaksOfTheInformation()
+    {
+        const string Text = "a\r\nb\rc\nd\te";
+        foreach (var conformance in new[] { PdfAConformance.PdfA2B, PdfAConformance.PdfA4 })
+        {
+            var document = new PdfDocument { PdfAConformance = conformance };
+            document.Information.Title = Text;
+            document.Information.Subject = Text;
+            document.Information.Author = Text;
+            document.Information.Keywords = Text;
+            document.Pages.Add(PdfSize.A5);
+
+            var read = PdfDocument.Open(document.ToByteArray());
+
+            // PDF/A-4 has the information in the packet only
+            Assert.Equal(conformance == PdfAConformance.PdfA4 ? null : Text, read.Information.Subject);
+            using var stream = new MemoryStream(read.GetXmpMetadata()!);
+            var packet = System.Xml.Linq.XDocument.Load(stream, System.Xml.Linq.LoadOptions.PreserveWhitespace);
+            Assert.HasCount(4, packet.Descendants().Where(element => !element.HasElements && element.Value == Text));
+        }
+    }
+
+    [Fact]
     public void XmpMetadataReplacesTheCharactersXmlDoesNotAllow()
     {
         var document = new PdfDocument();
@@ -5859,6 +5882,8 @@ public sealed class PdfDocumentTests
         Assert.False(document.Catalog.ContainsKey(PdfName.Create("OCProperties")));
     }
 
+    private static string Form(string content, string entries = "/Resources << /Properties << /H 10 0 R /V 11 0 R >> >>") => HandWrittenPdf.Stream(content, " /Type /XObject /Subtype /Form /BBox [0 0 100 100] " + entries);
+
     private static PdfDocument CreateDocumentWithHiddenLayer(string content)
     {
         var document = new PdfDocument();
@@ -5962,6 +5987,48 @@ public sealed class PdfDocumentTests
     }
 
     private static string NormalizeContent(ReadOnlyMemory<byte> content) => string.Join(' ', Encoding.Latin1.GetString(content.Span).Split((char[])[' ', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries));
+
+    [Fact]
+    public void OptimizerKeepsTheResourcesOfTheContentsWithoutResources()
+    {
+        // The group of the soft mask, the cell of the pattern and the forms use the resources of the page
+        var document = PdfDocument.Open(new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R /Resources << /ExtGState << /GS1 << /SMask << /S /Luminosity /G 5 0 R >> >> /Unused << >> >> /XObject << /W 6 0 R /X 7 0 R /Y 6 0 R /Unused 6 0 R >> /Pattern << /P1 8 0 R >> >> >>")
+            .Add(4, HandWrittenPdf.Stream("/GS1 gs /Pattern cs /P1 scn 0 0 100 100 re f"))
+            .Add(5, Form("/X Do", "/Group << /S /Transparency /CS /DeviceGray >>"))
+            .Add(6, Form("1 g 0 0 100 100 re f", ""))
+            .Add(7, Form("/W Do", ""))
+            .Add(8, HandWrittenPdf.Stream("/Y Do", " /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10"))
+            .ToArray());
+        PdfOptimizer.Apply(PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { PruneUnusedResources = true }));
+
+        var resources = document.Pages[0].Resources!;
+        Assert.Equal(["W", "X", "Y"], resources.Get<PdfDictionary>(PdfNames.XObject)!.Keys.Select(key => key.Value));
+        Assert.Equal(["GS1"], resources.Get<PdfDictionary>(PdfNames.ExtGState)!.Keys.Select(key => key.Value));
+    }
+
+    [Fact]
+    public void OptimizerReadsEachNestedFormOnce()
+    {
+        // 10 ^ 40 paintings
+        const int Depth = 40;
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R /Resources << /XObject << " + string.Join(' ', Enumerable.Range(0, Depth + 1).Select(i => string.Create(CultureInfo.InvariantCulture, $"/Fm{i} {10 + i} 0 R"))) + " >> >> >>")
+            .Add(4, HandWrittenPdf.Stream("/Fm0 Do"));
+        for (var i = 0; i <= Depth; i++)
+        {
+            // The last form is painted by none
+            file.Add(10 + i, Form(i < Depth - 1 ? string.Concat(Enumerable.Repeat(string.Create(CultureInfo.InvariantCulture, $"/Fm{i + 1} Do "), 10)) : "0 0 1 1 re f", ""));
+        }
+
+        var plan = PdfOptimizer.CreatePlan(PdfDocument.Open(file.ToArray()), new PdfOptimizationOptions { PruneUnusedResources = true });
+
+        Assert.Equal("Fm40", Assert.Single(plan.Actions).ResourceName);
+    }
 
     [Fact]
     public void OptimizerKeepsTheResourcesOfType3FontsSelectedByAGraphicsState()

@@ -70,6 +70,12 @@ internal sealed class PdfFileReader : IPdfObjectLoader
     /// <summary>Gets the offset of the header: the offsets of some files count from it, not from the start of the file.</summary>
     public long HeaderOffset { get; private set; }
 
+    /// <summary>
+    /// Gets the position the offsets of the last cross-reference section count from: the start of the file, or its header
+    /// when bytes come before it and the offsets do not count them.
+    /// </summary>
+    public long OffsetOrigin { get; private set; }
+
     public PdfDictionary Trailer { get; private set; } = new();
 
     /// <summary>Gets a value indicating whether the cross-reference information was rebuilt by scanning the file.</summary>
@@ -343,7 +349,7 @@ internal sealed class PdfFileReader : IPdfObjectLoader
                 if (!visited.Add(offset) || visited.Count > MaxXrefSections)
                     break;
 
-                var section = ReadSection(offset);
+                var section = ReadSection(offset, out var countsFromHeader);
                 if (section is null || (section.IsTrailerDamaged && trailer is null))
                 {
                     if (trailer is null)
@@ -362,6 +368,7 @@ internal sealed class PdfFileReader : IPdfObjectLoader
                 if (trailer is null)
                 {
                     trailer = section.Trailer;
+                    OffsetOrigin = countsFromHeader ? HeaderOffset : 0;
                     LastXrefOffset = offset;
                     LastXrefIsStream = section.IsStream;
                 }
@@ -406,12 +413,14 @@ internal sealed class PdfFileReader : IPdfObjectLoader
         return true;
     }
 
-    private XrefSection? ReadSection(long offset)
+    private XrefSection? ReadSection(long offset, out bool countsFromHeader)
     {
+        countsFromHeader = false;
         var section = TryReadSection(offset);
         if (section is null && HeaderOffset > 0 && offset + HeaderOffset < _input.Length)
         {
             section = TryReadSection(offset + HeaderOffset);
+            countsFromHeader = section is not null;
         }
 
         return section;

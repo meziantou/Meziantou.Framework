@@ -39,6 +39,10 @@ internal sealed partial class PdfFileWriter : IDisposable
     private SecurityHandler? _security;
     private byte[]? _firstId;
 
+    // The position the offsets of an incremental update count from: the header of the file, when bytes come before it
+    // and the offsets of the file count from it
+    private long _offsetOrigin;
+
     private PdfFileWriter(PdfDocument document, PdfSaveOptions options, PdfByteWriter output, CancellationToken cancellationToken)
     {
         _document = document;
@@ -66,6 +70,9 @@ internal sealed partial class PdfFileWriter : IDisposable
         _compressed.Dispose();
         _compressedRows?.Dispose();
     }
+
+    /// <summary>Gets the offset written in the file for the position of the output.</summary>
+    private long CurrentOffset => _output.Position - _offsetOrigin;
 
     private void WriteFull()
     {
@@ -106,7 +113,15 @@ internal sealed partial class PdfFileWriter : IDisposable
             }
         }
 
+        // The catalog can be written without its version
         var root = trailer[PdfNames.Root];
+        var catalogWithoutVersion = GetCatalogWithoutLaterVersion();
+        var catalogEntry = catalogWithoutVersion is not null && root is PdfReference rootReference ? GetTargetEntry(objects, rootReference) : null;
+        if (catalogWithoutVersion is not null && root is PdfDictionary)
+        {
+            root = catalogWithoutVersion;
+        }
+
         var info = GetInformation(trailer);
         var others = GetOtherTrailerEntries(trailer);
         foreach (var value in new[] { root, info }.Concat(others.Select(e => e.Value)))
@@ -120,6 +135,11 @@ internal sealed partial class PdfFileWriter : IDisposable
         for (var i = 0; i < ordered.Count; i++)
         {
             _cancellationToken.ThrowIfCancellationRequested();
+            if (ordered[i].Entry == catalogEntry)
+            {
+                ordered[i] = (ordered[i].Entry, catalogWithoutVersion!);
+            }
+
             Visit(ordered[i].Value);
         }
 
@@ -283,6 +303,8 @@ internal sealed partial class PdfFileWriter : IDisposable
             changed.Add(rootEntry);
         }
 
+        // Every offset of the file has one origin: the update counts its offsets as the file does
+        _offsetOrigin = reader.OffsetOrigin;
         _output.Write(input, 0, input.Length);
         if (input.GetLastByte() is >= 0 and not ('\n' or '\r'))
         {
@@ -320,7 +342,7 @@ internal sealed partial class PdfFileWriter : IDisposable
             if (compressedNumbers.Contains(entry.Reference.ObjectNumber))
                 continue;
 
-            entries.Add((entry.Reference.ObjectNumber, (1, _output.Position, entry.Reference.Generation)));
+            entries.Add((entry.Reference.ObjectNumber, (1, CurrentOffset, entry.Reference.Generation)));
             WriteIndirectObject(entry.Reference.ObjectNumber, entry.Reference.Generation, entry.Value!, references);
         }
 
@@ -350,7 +372,7 @@ internal sealed partial class PdfFileWriter : IDisposable
         {
             var xrefNumber = nextNumber;
             var size = xrefNumber + 1;
-            var xrefOffset = _output.Position;
+            var xrefOffset = CurrentOffset;
             entries.Add((xrefNumber, (1, xrefOffset, 0)));
             entries.Sort((a, b) => a.Number.CompareTo(b.Number));
             var ranges = GetRanges(entries.Select(e => e.Number));
@@ -361,7 +383,7 @@ internal sealed partial class PdfFileWriter : IDisposable
         else
         {
             var size = nextNumber;
-            var xrefOffset = _output.Position;
+            var xrefOffset = CurrentOffset;
             entries.Sort((a, b) => a.Number.CompareTo(b.Number));
             _output.WriteAscii("xref\n");
             var index = 0;
@@ -429,6 +451,21 @@ internal sealed partial class PdfFileWriter : IDisposable
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// Gets a copy of the catalog without its <c>/Version</c>, when it is later than the version requested: it would
+    /// replace the version of the header (7.5.2).
+    /// </summary>
+    /// <returns>The copy, or <see langword="null"/> when the catalog is written as it is.</returns>
+    private PdfDictionary? GetCatalogWithoutLaterVersion()
+    {
+        if (_options.Version is not { } requested || _document.Catalog.GetName(PdfNames.Version) is not { } name || !PdfVersion.TryParse(name.Value, out var version) || version <= requested)
+            return null;
+
+        var catalog = _document.Catalog.CloneShallow();
+        catalog.Remove(PdfNames.Version);
+        return catalog;
     }
 
     private PdfVersion GetVersion(bool useObjectStreams)
@@ -610,7 +647,7 @@ internal sealed partial class PdfFileWriter : IDisposable
         {
             _cancellationToken.ThrowIfCancellationRequested();
             var batch = objects.GetRange(start, Math.Min(ObjectsPerObjectStream, objects.Count - start));
-            var offset = _output.Position;
+            var offset = CurrentOffset;
             WriteObjectStream(containerNumber, batch, references);
             yield return (containerNumber, batch, offset);
             containerNumber++;

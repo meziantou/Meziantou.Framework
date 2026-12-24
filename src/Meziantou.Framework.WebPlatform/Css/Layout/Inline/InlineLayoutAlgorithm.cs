@@ -196,6 +196,8 @@ internal sealed partial class InlineLayoutAlgorithm
                     lines.BlockOffset = push;
                     lines.HasLines = true;
                 }
+
+                AddOutOfFlowBoxesBeforeResume(context, lines, resume.Item);
             }
 
             // https://drafts.csswg.org/css-overflow-4/#line-clamp: the lines after the clamp point are hidden, and the block container
@@ -363,6 +365,40 @@ internal sealed partial class InlineLayoutAlgorithm
         finally
         {
             End();
+        }
+    }
+
+    /// <summary>
+    /// Adds the out-of-flow boxes before the position of the content where the line boxes start in a page of another inline size
+    /// (see <see cref="LayoutContext.InlineResumes"/>), at the first line box: the boxes that the previous pages did not print
+    /// (see <see cref="LayoutContext.FinishedBoxes"/>). A float that does not fit in the previous page is pushed to the
+    /// start of the page; the insets of an absolutely positioned box may place it in any page after its static position.
+    /// </summary>
+    private void AddOutOfFlowBoxesBeforeResume(LayoutContext context, in LineLayoutState lines, int end)
+    {
+        for (var i = 0; i < end; i++)
+        {
+            ref var item = ref Items[i];
+            if (item.Kind != InlineItemKind.OutOfFlow || item.Box is not ContainerBox { InitialLetter: null } box || context.FinishedBoxes?.Contains(box) == true)
+                continue;
+
+            if (item.IsFloat)
+            {
+                item.Flags |= InlineItemFlags.FloatPlaced;
+                PlaceFloat(lines.Builder, i, lines.BlockOffset);
+            }
+            else
+            {
+                var (inlineEdge, blockEdge) = PositionedLayout.GetStaticPositionAlignment(box, box.Parent ?? _block, _writingDirection);
+                var staticInline = inlineEdge switch
+                {
+                    StaticPositionEdge.End => _content.Offset.Inline + _content.InlineSize,
+                    StaticPositionEdge.Center => _content.Offset.Inline + (_content.InlineSize / 2),
+                    _ => _content.Offset.Inline,
+                };
+
+                lines.Builder.AddOutOfFlowCandidate(box, new LogicalOffset(staticInline, _content.Offset.Block + lines.BlockOffset), inlineEdge, blockEdge, adjustment: GetInlineAncestorsRelativeOffset(item.Container));
+            }
         }
     }
 

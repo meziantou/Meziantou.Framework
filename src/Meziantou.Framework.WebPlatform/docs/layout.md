@@ -3470,6 +3470,11 @@ page box and the fragment of its page area) and `Paint()` their display lists (s
   again, and the content after the break is not beside them. A page that has a float that precedes the box, pushed to it
   or broken by its break (`HasFloatBeforeAnchor`), does not start a segment there: it is split after its content as the
   other breaks whose anchor is not the content of the page.
+  When the segment continues the inline content of a block container, its floats follow the same rules, before or after the
+  position where the line boxes start again: the ones printed before the segment are finished, and a page where one of them
+  continues does not start a segment. The floats and the absolutely positioned boxes before that position that are not printed
+  yet (a float pushed to the page, a box placed in it by its insets) are placed at the first line box of the segment
+  (`InlineLayoutAlgorithm.AddOutOfFlowBoxesBeforeResume`): the inline layout does not visit the content before it.
   The absolutely positioned boxes are printed once too, wherever the content before the break ends in the new strip: the ones
   printed in the pages before the segment, none of them after it, are in `LayoutContext.FinishedBoxes` (they have no fragment
   in the strip), and the ones that are not printed yet start in the pages of the segment (`ResumedOutOfFlow`), e.g. a box at its

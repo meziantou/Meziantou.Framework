@@ -3539,6 +3539,46 @@ public sealed class PagedMediaTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("<p><span class=f>A<br>B<br>C<br>D<br>E<br>F<br>G</span>LINES</p>", "A B C D E a b c d e | F G f g h i j | k l")]
+    [InlineData("<p>a<br>b<br>c<br>d<br><span class=f>A<br>B<br>C</span>REST</p>", "A a b c d e | B C f g h i j | k l")]
+    [InlineData("<p><span class=f>A<br>B</span>LINES</p>", "A B a b c d e | f g h i j | k l")]
+    [InlineData("<p>a<br>b<br>c<br>d<br><span class='f u'>A<br>B<br>C</span>REST</p>", "a b c d e | A B C f g h i j | k l")]
+    [InlineData("<div>a<br>b<br>c<br>d<br><b><div class='f u'>A<br>B<br>C</div></b>REST</div>", "a b c d e | A B C f g h i j | k l")]
+    [InlineData("<p>LINES<br><span class=f>A<br>B</span>m<br>n</p>", "a b c d e | f g h i j | A B k l m n")]
+    public void Pages_FloatOfAParagraphBrokenBetweenPagesOfOtherInlineSizesIsPrintedOnce(string body, string expected)
+    {
+        // The lines after the break are laid out again in the width of the second page, from the line that starts it: the floats
+        // before that line that continue in the page, or that are pushed to it, are printed too, and the ones printed before are not
+        // printed again
+        body = body.Replace("LINES", "a<br>b<br>c<br>d<br>e<br>f<br>g<br>h<br>i<br>j<br>k<br>l", StringComparison.Ordinal)
+            .Replace("REST", "e<br>f<br>g<br>h<br>i<br>j<br>k<br>l", StringComparison.Ordinal);
+        var document = Parse($$"""
+            <style>
+              @page { size: 400px 50px; margin: 0 } @page :first { size: 200px 50px }
+              p { margin: 0 } b { font: inherit } .f { float: left; width: 50px } .u { break-inside: avoid }
+            </style>
+            {{body}}
+            """);
+        using var session = document.BeginPrint(Options);
+        Assert.Equal(expected, GetPageWords(session.GetPages()));
+    }
+
+    [Fact]
+    public void Pages_AbsolutelyPositionedBoxOfAParagraphBrokenBetweenPagesOfOtherInlineSizesIsPrintedOnce()
+    {
+        // The box is in the first lines of the paragraph, and its inset places it in the second page, where the lines start after it
+        var document = Parse("""
+            <style>
+              @page { size: 400px 50px; margin: 0 } @page :first { size: 200px 50px }
+              p { margin: 0 } span { position: absolute; left: 50px; top: 70px }
+            </style>
+            <p>a<br>b<span>NOTE</span><br>c<br>d<br>e<br>f<br>g<br>h<br>i<br>j<br>k<br>l</p>
+            """);
+        using var session = document.BeginPrint(Options);
+        Assert.Equal("a b c d e | NOTE f g h i j | k l", GetPageWords(session.GetPages()));
+    }
+
     [Fact]
     public void Pages_FragmentedBoxAtItsStaticPositionFollowsTheBreaksOfTheContent()
     {

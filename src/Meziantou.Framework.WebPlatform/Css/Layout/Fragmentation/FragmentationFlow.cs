@@ -1908,7 +1908,7 @@ internal sealed class FragmentationFlow
     /// <param name="containerTop">The block-start edge of the border box of the containing block in the strip.</param>
     /// <param name="containerPortion">The portion of the strip (the content between two column spanners) where the containing block starts.</param>
     /// <param name="isStripChild">Whether the box is a child of the strip (its containing block is an inline box of the strip): <paramref name="container"/> is the box itself.</param>
-    /// <param name="isPlacedFromStart">Whether the box is placed from its position in the strip, from the block-start edge of its containing block (a box of the initial containing block of the pages, laid out in it).</param>
+    /// <param name="isPlacedFromStart">Whether the box is placed from its position in the strip, from the block-start edge of its containing block (a box of the initial containing block of the pages, laid out in it, unless it is at its static position, which follows the breaks of the content).</param>
     private void AddOutOfFlow(BoxFragment box, double top, double bottom, VisitContext context, BoxFragment container, double containerTop, int containerPortion, bool isStripChild = false, bool isPlacedFromStart = false)
     {
         // (the box is added before its contents: the boxes are placed in the order of the content, a containing block first)
@@ -1962,11 +1962,6 @@ internal sealed class FragmentationFlow
         var isStatic = insets.Get(_writingDirection.BlockStart).IsAuto && insets.Get(_writingDirection.BlockEnd).IsAuto;
         var isInlineStatic = insets.Get(_writingDirection.InlineStart).IsAuto && insets.Get(_writingDirection.InlineEnd).IsAuto;
         var endRatio = !isPlacedFromStart && !isStripChild && insets.Get(_writingDirection.BlockStart).IsAuto && !insets.Get(_writingDirection.BlockEnd).IsAuto ? 1d : 0;
-        if (isPlacedFromStart)
-        {
-            isStatic = false;
-        }
-
         var containerState = isStripChild ? null : container.Box.LayoutState;
         if (isStatic && containerState is FlexContainerState or GridContainerState && ReferenceEquals(box.Box.Parent, container.Box))
         {

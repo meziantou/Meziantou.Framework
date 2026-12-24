@@ -797,8 +797,8 @@ internal sealed class BlockFormattingContext : FormattingContext
         var exclusions = blockFormattingContext.Exclusions;
 
         // (a float printed in the pages before the strip of a page of another inline size is not placed again in it, see
-        // LayoutContext.FinishedFloats: it has no fragment and no exclusion there)
-        if (context.FinishedFloats is { } finishedFloats && finishedFloats.Contains(box))
+        // LayoutContext.FinishedBoxes: it has no fragment and no exclusion there)
+        if (context.FinishedBoxes is { } finishedBoxes && finishedBoxes.Contains(box))
             return new LogicalRect(new LogicalOffset(content.BlockFormattingContextOffset.Inline, ceiling), default);
 
         // https://drafts.csswg.org/css2/#flow-control: "the top outer edge of the float must be below the bottom outer edge of

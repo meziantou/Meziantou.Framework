@@ -64,9 +64,34 @@ internal sealed partial class LayoutEngine
         /// </summary>
         public CarriedContent? Carried { get; init; }
 
-        /// <summary>The floats printed in the pages before the segment, which precede its content (see <see cref="GetFinishedFloats"/>), or null.</summary>
-        public HashSet<ContainerBox>? FinishedFloats { get; init; }
+        /// <summary>The floats and the absolutely positioned boxes printed in the pages before the segment (see <see cref="GetFinishedBoxes"/>), or null.</summary>
+        public HashSet<ContainerBox>? FinishedBoxes { get; init; }
+
+        /// <summary>
+        /// The absolutely positioned boxes that start in the pages before the segment and continue in it, with the part of their
+        /// content printed in these pages, or null. The boxes that are neither there nor in <see cref="FinishedBoxes"/> are not
+        /// printed yet: they are in the pages of the segment, wherever its content starts in the strip.
+        /// </summary>
+        public Dictionary<ContainerBox, ContinuedBox>? ContinuedBoxes { get; init; }
+
+        /// <summary>The offsets from the start of the segment of the absolutely positioned boxes that its content does not move (see <see cref="ResumedOutOfFlow.StartOffsets"/>), or null.</summary>
+        public Dictionary<ContainerBox, double>? OutOfFlowOffsets { get; init; }
+
+        /// <summary>
+        /// The block size of the pages before the segment (without the blank ones): the boxes placed by their insets in the initial
+        /// containing block, which starts at the first page, are at this distance from the start of the segment.
+        /// </summary>
+        public double PrecedingBlockSize { get; init; }
     }
+
+    /// <summary>
+    /// The part of the content of an absolutely positioned box that is printed in the pages before a segment (see
+    /// <see cref="PageSegmentStart.ContinuedBoxes"/>): the position of the break in its content (+∞ when all its content is in
+    /// these pages, NaN when its content has no position where it can be broken), and the inline size of the box and the block
+    /// size of its content in the strip of these pages.
+    /// </summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct ContinuedBox(double Consumed, double InlineSize, double ContentSize);
 
     /// <summary>
     /// The content at the start of a page of another inline size that cannot be laid out again in its page area (a line box or a
@@ -213,8 +238,8 @@ internal sealed partial class LayoutEngine
         Dictionary<ContainerBox, GridLanesBreaks>? lanesBreaks = null;
 
         // The absolutely positioned boxes of the initial containing block that do not fit in the rest of their page: they are
-        // fragmented apart
-        HashSet<ContainerBox>? fragmentedBoxes = null;
+        // fragmented apart (also the ones that continue from the pages before the segment)
+        var fragmentedBoxes = GetContinuedBoxes();
         var stripRelayout = new StripRelayout();
 
         // The content of a row broken by the break of the segment (see BreakAnchor.Items): its items, laid out again in the strip,
@@ -242,7 +267,7 @@ internal sealed partial class LayoutEngine
             var outerRowResumes = context.RowResumes;
             var outerAnchorPushes = context.AnchorPushes;
             var outerResumedItems = context.ResumedRowItems;
-            var outerFinishedFloats = context.FinishedFloats;
+            var outerFinishedBoxes = context.FinishedBoxes;
             context.FloatPushes = floatPushes;
             context.GridLanesBreaks = lanesBreaks;
             context.StripRelayout = stripRelayout;
@@ -250,7 +275,7 @@ internal sealed partial class LayoutEngine
             context.RowResumes = segment is null ? null : GetRowResumes(segment.Anchor);
             context.AnchorPushes = anchorPushes;
             context.ResumedRowItems = rowAnchor is null ? null : GetResumedRowItems(rowAnchor);
-            context.FinishedFloats = segment?.FinishedFloats;
+            context.FinishedBoxes = segment?.FinishedBoxes;
             var outerStrip = context.BeginStrip(hasInputs: true);
             stripRelayout.BeginLayout();
             BoxFragment initialContainingBlock;
@@ -269,7 +294,7 @@ internal sealed partial class LayoutEngine
                 context.RowResumes = outerRowResumes;
                 context.AnchorPushes = outerAnchorPushes;
                 context.ResumedRowItems = outerResumedItems;
-                context.FinishedFloats = outerFinishedFloats;
+                context.FinishedBoxes = outerFinishedBoxes;
             }
 
             icbSize = initialContainingBlock.Size;
@@ -544,7 +569,7 @@ internal sealed partial class LayoutEngine
                 split = null;
                 floatPushes = null;
                 lanesBreaks = null;
-                fragmentedBoxes = null;
+                fragmentedBoxes = GetContinuedBoxes();
                 stripRelayout = new StripRelayout();
                 pass = -1;
                 context.ClearNestedColumnStates();
@@ -559,11 +584,9 @@ internal sealed partial class LayoutEngine
                 // (a box at its static position in the columns of a nested multi-column container is in the column of its static
                 // position, see ColumnBreaker.TryGetNestedStaticPosition)
                 if (PageBreakRules.IsAtStaticBlockPosition(box) && flow.HasNestedColumns && ColumnBreaker.TryGetNestedStaticPosition(flow, box.Box, out var staticIndex, out var staticOffset, out _))
-                    return (staticIndex, staticOffset);
+                    return StartInSegment(staticIndex, staticOffset);
 
-                var anchor = box.Box.Style.Layout.Anchor;
-                if (segment is not null || PageBreakRules.IsAtStaticBlockPosition(box) || box.Box.Style.PositionBaseStyle is not null || anchor.UsesAnchorFunctions
-                    || anchor.PositionArea is not null || anchor.PositionAnchor is PositionAnchorKind.Auto or PositionAnchorKind.Name or PositionAnchorKind.MatchParent)
+                if (FollowsContent(box))
                 {
                     var placement = map.Map(position);
                     var breakIndex = placement.Index - baseIndex - 1;
@@ -577,8 +600,12 @@ internal sealed partial class LayoutEngine
                         return (placement.Index - 1, previousOffset);
                     }
 
-                    return placement;
+                    return StartInSegment(placement.Index, placement.Offset);
                 }
+
+                position -= segment?.PrecedingBlockSize ?? 0;
+                if (position < 0 && segment is not null)
+                    return (baseIndex, 0);
 
                 var pageIndex = 0;
                 while (pageIndex < sizes.Count - 1 && position >= sizes[pageIndex] - 0.01)
@@ -587,7 +614,12 @@ internal sealed partial class LayoutEngine
                     pageIndex++;
                 }
 
-                return (pageIndex, position);
+                return (baseIndex + pageIndex, position);
+
+                // (the previous segments printed the boxes of their pages, see PageSegmentStart.FinishedBoxes: the other ones are in
+                // the pages of the segment, also when their position in the strip is before its content, e.g. a box at its static
+                // position before the block-start margin of the box that starts the segment)
+                (int Index, double Offset) StartInSegment(int index, double offset) => index < baseIndex ? (baseIndex, map.GetOffsetIn(baseIndex, segmentStart)) : (index, offset);
             }
 
             // (a box placed on its page that does not fit in the rest of the page is fragmented apart by a new layout)
@@ -653,7 +685,8 @@ internal sealed partial class LayoutEngine
             // (the pages they add alternate between left and right pages, with the block sizes of their page areas)
             if (flow.OutOfFlowItems is not null || flow.HasNestedColumns)
             {
-                var placed = ColumnBreaker.PlaceOutOfFlow(flow, map, blockSizes, blockSizes[^1], [0], addFragmentainer: AddPage);
+                var resumed = segment is null ? null : new ResumedOutOfFlow(baseIndex, map.GetOffsetIn(baseIndex, segmentStart), GetOutOfFlowOffsets(segment, flow));
+                var placed = ColumnBreaker.PlaceOutOfFlow(flow, map, blockSizes, blockSizes[^1], [0], addFragmentainer: AddPage, resumed: resumed);
                 for (var count = Math.Max(placed.Count, placed.NestedCount); fragmentainers.Count < count;)
                 {
                     AddPage();
@@ -704,6 +737,15 @@ internal sealed partial class LayoutEngine
                 {
                     fixedPlacements.Add((box, writingDirection.ToLogical(box.Offset - box.RelativeOffset, icbSize, box.Size)));
                 }
+            }
+
+            // (the absolutely positioned boxes that continue from the previous pages must continue from the same position of their
+            // content, else the previous segment is laid out again without ending at the break, see LayoutPages)
+            if (segment?.ContinuedBoxes is { } continuedBoxes && !ContinueFromSamePosition(flow, continuedBoxes, baseIndex, writingDirection))
+            {
+                isRejected = true;
+                context.ClearNestedColumnStates();
+                return null;
             }
 
             // A page of another inline size whose content after its break cannot be laid out again in its page area (a line box or
@@ -932,7 +974,20 @@ internal sealed partial class LayoutEngine
 
             if (next is not null)
             {
-                next = next with { FinishedFloats = GetFinishedFloats(placedFragments, baseIndex, nextIndex, next.Anchor.Box, segment?.FinishedFloats) };
+                var finishedBoxes = GetFinishedBoxes(placedFragments, placedBoxPages, baseIndex, nextIndex, fragmentainers.Count, next.Anchor.Box, segment?.FinishedBoxes, out var continued);
+                var precedingBlockSize = segment?.PrecedingBlockSize ?? 0;
+                foreach (var (_, selection, hasContent) in sequence.Take(segmentEnd))
+                {
+                    precedingBlockSize += hasContent ? writingDirection.ToLogical(GetPageGeometry(geometries, selection).LayoutAreaSize).Block : 0;
+                }
+
+                next = next with
+                {
+                    FinishedBoxes = finishedBoxes,
+                    ContinuedBoxes = continued is null ? null : GetContinuedContent(flow, continued, nextIndex, writingDirection),
+                    OutOfFlowOffsets = FindOutOfFlowOffsets(flow, map, blockSizes, continued, nextIndex - (next.Carried is null ? 0 : 1)),
+                    PrecedingBlockSize = precedingBlockSize,
+                };
             }
 
             // The fragments of a content page (by its index in the fragmentainers): the fragments of the strip, the absolutely
@@ -1021,6 +1076,123 @@ internal sealed partial class LayoutEngine
 
             return next;
         }
+
+        HashSet<ContainerBox>? GetContinuedBoxes() => segment?.ContinuedBoxes is { } boxes ? [.. boxes.Keys] : null;
+    }
+
+    /// <summary>
+    /// Returns whether an absolutely positioned box of the initial containing block is at a position of the content (its static
+    /// position, or the position of its anchor), else its insets place it in the initial containing block.
+    /// </summary>
+    private static bool FollowsContent(BoxFragment box)
+    {
+        var anchor = box.Box.Style.Layout.Anchor;
+        return PageBreakRules.IsAtStaticBlockPosition(box) || box.Box.Style.PositionBaseStyle is not null || anchor.UsesAnchorFunctions
+            || anchor.PositionArea is not null || anchor.PositionAnchor is PositionAnchorKind.Auto or PositionAnchorKind.Name or PositionAnchorKind.MatchParent;
+    }
+
+    /// <summary>
+    /// Returns the offsets from the start of the next segment of the absolutely positioned boxes of a strip that its content does
+    /// not move (see <see cref="ResumedOutOfFlow.StartOffsets"/>), or null.
+    /// </summary>
+    /// <param name="continued">The boxes that start before the next segment and continue in it.</param>
+    /// <param name="nextIndex">The index of the fragmentainer of the first page of the next segment.</param>
+    private static Dictionary<ContainerBox, double>? FindOutOfFlowOffsets(FragmentationFlow flow, FlowMap map, List<double> blockSizes, HashSet<ContainerBox>? continued, int nextIndex)
+    {
+        Dictionary<ContainerBox, double>? result = null;
+        foreach (var item in flow.OutOfFlowItems ?? [])
+        {
+            if (item is not { Box: { } box, Map: not null, OutOfFlow: { } placement })
+                continue;
+
+            // (a box that the insets place from the block-start edge of a containing block that starts before the segment)
+            var isInStartedBlock = !placement.IsPlacedInContent && placement.EndRatio == 0 && !FollowsContent(box)
+                && (placement.Owner is null ? map : placement.Owner.Map)?.Map(placement.ContainerStart).Index < nextIndex;
+            if (!isInStartedBlock && continued?.Contains(box.Box) != true)
+                continue;
+
+            var offset = placement.StartOffset;
+            for (var i = nextIndex; i < placement.StartIndex; i++)
+            {
+                offset += blockSizes[Math.Min(i, blockSizes.Count - 1)];
+            }
+
+            for (var i = placement.StartIndex; i < nextIndex; i++)
+            {
+                offset -= blockSizes[i];
+            }
+
+            (result ??= [])[box.Box] = offset;
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Returns the offsets of the absolutely positioned boxes of the strip of a segment that its content does not move: the ones
+    /// found in the strip of the previous segment, and the boxes that the insets place in the initial containing block (which the
+    /// previous strip may not have fragmented apart), or null.
+    /// </summary>
+    private static Dictionary<ContainerBox, double>? GetOutOfFlowOffsets(PageSegmentStart segment, FragmentationFlow flow)
+    {
+        Dictionary<ContainerBox, double>? result = null;
+        foreach (var item in flow.OutOfFlowItems ?? [])
+        {
+            if (item is { Box: { } box, OutOfFlow.Container.Box.Kind: ContainerBoxKind.Viewport } && !FollowsContent(box) && segment.OutOfFlowOffsets?.ContainsKey(box.Box) != true)
+            {
+                (result ??= segment.OutOfFlowOffsets is { } offsets ? new(offsets) : [])[box.Box] = item.Start - segment.PrecedingBlockSize;
+            }
+        }
+
+        return result ?? segment.OutOfFlowOffsets;
+    }
+
+    /// <summary>Returns the part of the content of the absolutely positioned boxes broken by the start of the next segment that is before it (see <see cref="ContinuedBox"/>).</summary>
+    private static Dictionary<ContainerBox, ContinuedBox> GetContinuedContent(FragmentationFlow flow, HashSet<ContainerBox> continued, int nextIndex, WritingDirection writingDirection)
+    {
+        var result = new Dictionary<ContainerBox, ContinuedBox>(continued.Count);
+        foreach (var box in continued)
+        {
+            result[box] = new ContinuedBox(double.NaN, 0, 0);
+        }
+
+        foreach (var item in flow.OutOfFlowItems ?? [])
+        {
+            if (item is { Box: { } box, Map: not null } && result.ContainsKey(box.Box))
+            {
+                result[box.Box] = MeasureContinuedBox(item, box, nextIndex, writingDirection);
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Returns whether the absolutely positioned boxes that continue in a segment have the same content before it in its strip as in the one of the previous segment.</summary>
+    private static bool ContinueFromSamePosition(FragmentationFlow flow, Dictionary<ContainerBox, ContinuedBox> continued, int baseIndex, WritingDirection writingDirection)
+    {
+        foreach (var item in flow.OutOfFlowItems ?? [])
+        {
+            if (item is not { Box: { } box, Map: not null } || !continued.TryGetValue(box.Box, out var previous) || double.IsNaN(previous.Consumed))
+                continue;
+
+            var current = MeasureContinuedBox(item, box, baseIndex, writingDirection);
+            if (double.IsPositiveInfinity(previous.Consumed) ? !double.IsPositiveInfinity(current.Consumed)
+                : !(Math.Abs(current.Consumed - previous.Consumed) <= BreakAnchorEpsilon && Math.Abs(current.InlineSize - previous.InlineSize) <= BreakAnchorEpsilon && Math.Abs(current.ContentSize - previous.ContentSize) <= BreakAnchorEpsilon))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static ContinuedBox MeasureContinuedBox(ParallelItem item, BoxFragment box, int index, WritingDirection writingDirection)
+    {
+        // (the content of a multi-column container and monolithic content continue from the block size used before the break)
+        var consumed = item.Nested is not null || (item.Flow.Candidates.Count == 0 && item.Flow.Groups is null) ? double.NaN
+            : item.Map!.GetRange(index) is not { Start: var start } || start >= item.Flow.ContentEnd - BreakAnchorEpsilon ? double.PositiveInfinity
+            : start - item.Start;
+        return new ContinuedBox(consumed, writingDirection.ToLogical(box.Size).Inline, item.Flow.ContentEnd - item.Start);
     }
 
     /// <summary>
@@ -1060,18 +1232,22 @@ internal sealed partial class LayoutEngine
     }
 
     /// <summary>
-    /// Returns the floats that precede the box that starts a segment in the tree order (other than its ancestors) and that are
-    /// printed in the pages before it, none of them in its pages, with the ones of the previous segments: as in Blink, where the
-    /// content after a break continues from the break, the strip of the segment does not place them (it would print them again,
-    /// and place the content after the break beside them, see <see cref="LayoutContext.FinishedFloats"/>).
+    /// Returns the floats that precede the box that starts a segment in the tree order (other than its ancestors) and the
+    /// absolutely positioned boxes that are printed in the pages before it, none of them in its pages, with the ones of the
+    /// previous segments: as in Blink, where the content after a break continues from the break, the strip of the segment does
+    /// not place them (it would print them again, and place the content after the break beside the floats, see
+    /// <see cref="LayoutContext.FinishedBoxes"/>).
     /// </summary>
     /// <param name="placedFragments">The fragments of the pages of the strip, by index of fragmentainer.</param>
+    /// <param name="placedBoxPages">The absolutely positioned boxes of the initial containing block placed in one page, with the index of its fragmentainer.</param>
     /// <param name="baseIndex">The index of the fragmentainer of the first page of the strip (the content before it is printed by the previous segments).</param>
     /// <param name="nextIndex">The index of the fragmentainer of the first page of the segment.</param>
     /// <param name="anchor">The box that starts the segment.</param>
-    /// <param name="previous">The floats of the previous segments, which the strip did not place.</param>
-    private static HashSet<ContainerBox>? GetFinishedFloats(List<FragmentSlicer.PlacedFragment>[] placedFragments, int baseIndex, int nextIndex, ContainerBox anchor, HashSet<ContainerBox>? previous)
+    /// <param name="previous">The boxes of the previous segments, which the strip did not place.</param>
+    /// <param name="continued">The absolutely positioned boxes that are in the pages before the segment and in its pages, or null.</param>
+    private static HashSet<ContainerBox>? GetFinishedBoxes(List<FragmentSlicer.PlacedFragment>[] placedFragments, List<(BoxFragment Box, int Index, double Offset)>? placedBoxPages, int baseIndex, int nextIndex, int fragmentainerCount, ContainerBox anchor, HashSet<ContainerBox>? previous, out HashSet<ContainerBox>? continued)
     {
+        HashSet<ContainerBox>? continuedBoxes = null;
         var ancestors = new HashSet<ContainerBox>();
         for (var box = anchor.Parent; box is not null; box = box.Parent)
         {
@@ -1079,24 +1255,35 @@ internal sealed partial class LayoutEngine
         }
 
         HashSet<ContainerBox>? result = previous is null ? null : [.. previous];
-        for (var index = baseIndex; index < nextIndex && index < placedFragments.Length; index++)
+        VisitPages(baseIndex, nextIndex, add: true);
+
+        // (not a box that continues in the pages of the segment)
+        if (result is { Count: > 0 })
         {
-            foreach (var (fragment, _) in placedFragments[index])
-            {
-                Visit(fragment, add: true);
-            }
+            VisitPages(Math.Max(0, nextIndex), int.MaxValue, add: false);
         }
 
-        // (not a float that continues in the pages of the segment)
-        for (var index = Math.Max(0, nextIndex); index < placedFragments.Length && result is { Count: > 0 }; index++)
-        {
-            foreach (var (fragment, _) in placedFragments[index])
-            {
-                Visit(fragment, add: false);
-            }
-        }
-
+        continued = continuedBoxes;
         return result is { Count: > 0 } ? result : null;
+
+        void VisitPages(int first, int end, bool add)
+        {
+            for (var index = first; index < end && index < placedFragments.Length; index++)
+            {
+                foreach (var (fragment, _) in placedFragments[index])
+                {
+                    Visit(fragment, add);
+                }
+            }
+
+            foreach (var (box, boxIndex, _) in placedBoxPages ?? [])
+            {
+                if (Math.Clamp(boxIndex, 0, fragmentainerCount - 1) is var index && index >= first && index < end)
+                {
+                    Visit(box, add);
+                }
+            }
+        }
 
         void Visit(Fragment fragment, bool add)
         {
@@ -1117,6 +1304,19 @@ internal sealed partial class LayoutEngine
                     else if (IsBeforeInTreeOrder(floatBox, anchor))
                     {
                         (result ??= []).Add(floatBox);
+                    }
+                }
+                else if (box.Box.IsOutOfFlow && PositionedLayout.IsAbsolutelyPositioned(box.Box) && !box.Box.IsFixedToViewport)
+                {
+                    // (an absolutely positioned box is printed once wherever it is in the tree: its insets may place it in a page
+                    // before the content that precedes it)
+                    if (add)
+                    {
+                        (result ??= []).Add(box.Box);
+                    }
+                    else if (result?.Remove(box.Box) == true)
+                    {
+                        (continuedBoxes ??= []).Add(box.Box);
                     }
                 }
 

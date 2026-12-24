@@ -3466,10 +3466,17 @@ page box and the fragment of its page area) and `Paint()` their display lists (s
   `orphans`), starts the next segment at the same position of its inline content (`GetResumedStart`): the lines before it
   are printed in the previous pages, they are not laid out again.
   The floats that precede that box in the tree order and are printed in the pages before the segment, none of them after it
-  (`GetFinishedFloats`), are not placed in its strip (`LayoutContext.FinishedFloats`): as in Blink, they are not printed
+  (`GetFinishedBoxes`), are not placed in its strip (`LayoutContext.FinishedBoxes`): as in Blink, they are not printed
   again, and the content after the break is not beside them. A page that has a float that precedes the box, pushed to it
   or broken by its break (`HasFloatBeforeAnchor`), does not start a segment there: it is split after its content as the
   other breaks whose anchor is not the content of the page.
+  The absolutely positioned boxes are printed once too, wherever the content before the break ends in the new strip: the ones
+  printed in the pages before the segment, none of them after it, are in `LayoutContext.FinishedBoxes` (they have no fragment
+  in the strip), and the ones that are not printed yet start in the pages of the segment (`ResumedOutOfFlow`), e.g. a box at its
+  static position before the block-start margin that the break truncates. The boxes placed by their insets from the block-start
+  edge of a containing block that starts before the segment, or in the initial containing block, are at their distance from the
+  start of the segment in the pages (`PageSegmentStart.OutOfFlowOffsets`, `PrecedingBlockSize`). A box that continues in the
+  segment must have the same content before it in the new strip (`ContinueFromSamePosition`), else the segment is rejected.
   A segment also starts at a break between the rows of a container whose rows are the same in any inline size
   (`IsRowContainer`: a table wrapper box, a table grid box and its row groups, a single-line column flex container, a grid
   whose columns have no `auto-fill`/`auto-fit` repetition and that is not a subgrid of both axes (a subgrid of the columns has

@@ -3478,4 +3478,80 @@ public sealed class PagedMediaTests : IDisposable
             }
         }
     }
+
+    /// <summary>Returns the words of each page, sorted, separated by spaces (the pages are separated by <c> | </c>).</summary>
+    private static string GetPageWords(IReadOnlyList<LayoutPage> pages)
+    {
+        return string.Join(" | ", pages.Select(page =>
+        {
+            var words = new List<string>();
+            Collect(page.Content, words);
+            words.Sort(StringComparer.Ordinal);
+            return string.Join(' ', words);
+        }));
+
+        static void Collect(Fragment fragment, List<string> words)
+        {
+            if (fragment is TextFragment text)
+            {
+                words.AddRange(text.Run.Data[text.Start..text.End].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            }
+
+            foreach (var child in fragment.ChildrenSpan)
+            {
+                Collect(child, words);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("<div class=h>a</div><div class=abs>NOTE</div><h1>b</h1>", "NOTE a | b")]
+    [InlineData("<div class=page>a</div><div class=abs>NOTE</div><p class=m>b</p>", "a | NOTE b")]
+    [InlineData("<div class=page>a</div><div class=abs style='bottom: -10px'>NOTE</div><p class=m>b</p>", "a | NOTE b")]
+    [InlineData("<p>LINES</p><div class=abs style='top: 10px'>NOTE</div>", "0 1 2 3 4 NOTE | 5 6 7 8 9 | 10 11")]
+    [InlineData("<p>LINES</p><div class=abs style='top: 80px'>NOTE</div>", "0 1 2 3 4 | 5 6 7 8 9 NOTE | 10 11")]
+    [InlineData("<p>LINES</p><div class=abs style='top: 30px'>A<br>B<br>C<br>D</div>", "0 1 2 3 4 A B | 5 6 7 8 9 C D | 10 11")]
+    [InlineData("<div class=page>a</div><p class=m>LINES</p><div class=abs style='top: 30px'>A<br>B<br>C<br>D</div>", "A B a | 0 1 2 3 4 C D | 5 6 7 8 9 | 10 11")]
+    [InlineData("<div class=h>a<div class=abs>NOTE<div class=abs style='top: 110px'>IN</div></div></div><p>LINES</p>", "0 1 NOTE a | 2 3 4 5 6 | 10 11 7 8 9 IN")]
+    public void Pages_AbsolutelyPositionedBoxIsPrintedOnceAroundABreakToAnotherInlineSize(string body, string expected)
+    {
+        // The document is laid out again from the start of the second page, which is wider: an absolutely positioned box is in the
+        // page of its position, whatever the position in the new layout of the content that was before the break. In the initial
+        // containing block, then in a relatively positioned one
+        body = body.Replace("LINES", string.Join("<br>", Enumerable.Range(0, 12)), StringComparison.Ordinal);
+        foreach (var container in (ReadOnlySpan<string>)["static", "relative"])
+        {
+            var document = Parse($$"""
+                <style>
+                  @page { size: 400px 50px; margin: 0 } @page :first { size: 200px 50px }
+                  p, h1 { margin: 0; font: inherit } h1 { break-before: page } .m { margin-top: 8px } .h { height: 30px } .page { height: 50px } .abs { position: absolute; left: 50px }
+                </style>
+                <div style='position: {{container}}'>{{body}}</div>
+                """);
+            using var session = document.BeginPrint(Options);
+            var words = GetPageWords(session.GetPages());
+
+            // (a box placed from the block-end edge of a relatively positioned container is not in the same page)
+            if (container == "static" || !body.Contains("bottom", StringComparison.Ordinal))
+            {
+                Assert.Equal(expected, words);
+            }
+        }
+    }
+
+    [Fact]
+    public void Pages_FragmentedBoxAtItsStaticPositionFollowsTheBreaksOfTheContent()
+    {
+        // The absolutely positioned box overflows its page (its descendant is in the next one): it is fragmented apart, from its
+        // static position after the forced break, which is not at its distance from the start of the first page
+        var document = Parse("""
+            <div style='height: 100px'></div>
+            <div style='break-before: page; height: 20px'></div>
+            <div id=box style='position: absolute; width: 10px; height: 10px'><div id=in style='position: absolute; top: 210px; width: 10px; height: 10px'></div></div>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal((1, new PhysicalRect(0, 20, 10, 10)), GetPageRects(pages, document.GetElementById("box")!)[0]);
+        Assert.Equal([(2, new PhysicalRect(0, 30, 10, 10))], GetPageRects(pages, document.GetElementById("in")!));
+    }
 }

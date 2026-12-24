@@ -60,10 +60,12 @@ internal sealed class EmbeddedPdfFont : PdfFont
 
         if (!options.IgnoreEmbeddingRestrictions && face.TryGetTable(Os2Tag, out var os2) && os2.Length >= 10)
         {
-            // The embedding permissions (OpenType specification, "OS/2", fsType): restricted license, or bitmaps only
+            // The embedding permissions (OpenType specification, "OS/2", fsType): restricted license, bitmaps only, or no subsetting
             var type = (os2.Span[8] << 8) | os2.Span[9];
             if ((type & 0x000F) == 0x0002 || ((type & 0x0200) != 0 && !face.IsBitmapOnly))
                 throw new UnsupportedPdfFeatureException($"The license of the font '{face.FamilyName}' does not allow embedding its outlines");
+
+            ForbidsSubsetting = (type & 0x0100) != 0;
         }
 
         Face = face;
@@ -81,6 +83,9 @@ internal sealed class EmbeddedPdfFont : PdfFont
 
     /// <summary>Gets the italic angle: the one of the slant axis of an instance of a variable font, or the one of the font.</summary>
     public double ItalicAngle { get; }
+
+    /// <summary>Gets a value indicating whether the license of the font only allows embedding all its glyphs.</summary>
+    public bool ForbidsSubsetting { get; }
 
     public override string PostScriptName { get; }
 
@@ -287,7 +292,7 @@ internal sealed class EmbeddedPdfFont : PdfFont
     {
         if (!document.EmbeddedFonts.TryGetValue(this, out var usage))
         {
-            usage = new EmbeddedFontUsage(this, document.Objects.Add(new PdfDictionary()));
+            usage = new EmbeddedFontUsage(this, document.Objects.Add(new PdfDictionary())) { EmbedAllGlyphs = ForbidsSubsetting };
             document.EmbeddedFonts.Add(this, usage);
         }
 

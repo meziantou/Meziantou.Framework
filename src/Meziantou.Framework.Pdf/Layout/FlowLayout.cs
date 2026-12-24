@@ -1068,6 +1068,11 @@ internal sealed class FlowLayout
         {
             foreach (var command in content.Parts[part])
             {
+                // An artifact has no structure element, which the annotation of a link needs in a tagged document (ISO 14289-1,
+                // 7.18.5): the links of the header rows are those of the first page of the table
+                if (asArtifact && _options.Tagged && command is LinkCommand)
+                    continue;
+
                 var placed = command.Translate(rectangle.Left + table.CellPadding, rectangle.Top - table.CellPadding);
                 area.Add(asArtifact ? placed with { Node = null } : placed);
             }

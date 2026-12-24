@@ -985,6 +985,31 @@ public sealed class PdfFlowDocumentTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheLinksOfTheRepeatedHeaderRowsAreInTheStructureTree(bool tagged)
+    {
+        var flow = new PdfFlowDocument(new PdfFlowOptions { PageSize = new PdfSize(300, 300), Tagged = tagged }).Table(table =>
+        {
+            table.Columns(1).HeaderRow(row => row.Cell(cell => cell.Paragraph(paragraph => paragraph.Link("site", new Uri("https://example.com/")))));
+            for (var i = 0; i < 30; i++)
+            {
+                table.Row(row => row.Cell(cell => cell.Paragraph(paragraph => paragraph.Link("row", new Uri("https://example.com/row")))));
+            }
+        });
+
+        var read = PdfDocument.Open(flow.Build().ToByteArray());
+
+        // The header rows are repeated on all the pages. The annotation of a link must be tagged (ISO 14289-1, 7.18.5), and an
+        // artifact cannot be: a tagged document has the links of the header row on its first page only
+        Assert.HasCountGreaterThanOrEqual(3, read.Pages);
+        Assert.All(read.Pages, page => Assert.StartsWith("site", page.ExtractText()));
+        var annotations = read.Pages.SelectMany(page => page.Annotations).ToList();
+        Assert.HasCount(30 + (tagged ? 1 : read.Pages.Count), annotations);
+        Assert.All(annotations, annotation => Assert.Equal(tagged, annotation.Dictionary.ContainsKey(PdfName.Create("StructParent"))));
+    }
+
     [Fact]
     public void ADrawingInARepeatedHeaderRowIsDrawnOnEachPage()
     {

@@ -185,6 +185,21 @@ internal sealed class StandardPdfFont : PdfFont
             codes.TryAdd(0xA0, 0xA0);
             codes.TryAdd(0xAD, 0xAD);
         }
+        else if (!isZapfDingbats)
+        {
+            // The Adobe Glyph List gives the glyphs of these Greek letters to the increment, ohm and micro signs
+            AddSameGlyph(0x0394, 0x2206);
+            AddSameGlyph(0x03A9, 0x2126);
+            AddSameGlyph(0x03BC, 0x00B5);
+        }
+
+        void AddSameGlyph(int character, int sign)
+        {
+            if (codes.TryGetValue(sign, out var code))
+            {
+                codes.TryAdd(character, code);
+            }
+        }
 
         return new FontEncoding(codes, widths);
     }

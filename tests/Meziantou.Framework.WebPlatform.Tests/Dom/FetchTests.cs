@@ -1,6 +1,7 @@
 extern alias MeziantouFramework;
 
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading.Channels;
 using MeziantouFramework::Meziantou.Framework.Diagnostics;
@@ -2311,6 +2312,53 @@ public sealed class FetchTests : IDisposable
         await WaitUntilAsync(() => document.Title.Length > 0, () => document.Title);
         Assert.Equal("ab|ab", document.Title);
         Assert.Single(_loader.Requests, request => request.Url == "https://example.com/stream");
+    }
+
+    [Theory]
+    [InlineData("controller.abort()")]
+    [InlineData("reader.cancel()")]
+    public async Task HttpCache_DoesNotStoreTheStartOfACanceledBody(string cancel)
+    {
+        // The sequence of the loader ends without exception when the request is canceled
+        var count = 0;
+        var ended = false;
+        async IAsyncEnumerable<ReadOnlyMemory<byte>> ReadChunks([EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            yield return "partial"u8.ToArray();
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                await Task.Delay(1, CancellationToken.None);
+            }
+
+            Volatile.Write(ref ended, true);
+        }
+
+        _loader.Handler = request => request.Url switch
+        {
+            "https://example.com/stream" when ++count == 1 => new DocumentResource(ReadOnlyMemory<byte>.Empty) { Headers = [new("Cache-Control", "max-age=3600")], RemainingContentBytes = ReadChunks() },
+            "https://example.com/stream" => new DocumentResource("complete") { Headers = [new("Cache-Control", "max-age=3600")] },
+            "https://example.com/ended" => new DocumentResource(Volatile.Read(ref ended) ? "true" : "false"),
+            _ => null,
+        };
+        var document = Load($$"""
+            <script>
+              (async () => {
+                const controller = new AbortController();
+                const reader = (await fetch('stream', { signal: controller.signal })).body.getReader();
+                const first = await reader.read();
+                const second = reader.read().then(result => result.done ? 'done' : 'chunk', e => e.name);
+                {{cancel}};
+                const results = [new TextDecoder().decode(first.value), await second];
+                for (let i = 0; i < 5; await new Promise(resolve => setTimeout(resolve, 1))) if (await (await fetch('ended', { cache: 'no-store' })).text() === 'true') i++;
+                results.push(await (await fetch('stream')).text());
+                document.title = results.join('|');
+              })().catch(e => document.title = 'error: ' + e);
+            </script>
+            """);
+
+        await WaitUntilAsync(() => document.Title.Length > 0, () => document.Title);
+        Assert.Equal(cancel.StartsWith("reader", StringComparison.Ordinal) ? "partial|done|complete" : "partial|AbortError|complete", document.Title);
+        Assert.Equal(2, count);
     }
 
     [Fact]

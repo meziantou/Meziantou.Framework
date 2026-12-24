@@ -63,7 +63,7 @@ internal sealed class LoaderResponseBody(IAsyncEnumerable<ReadOnlyMemory<byte>> 
         Volatile.Write(ref _isEnumerated, 1);
 
         // The caller that has no cancellation token discards the body to stop an enumerator that waits for a chunk
-        return new Enumerator(body.GetAsyncEnumerator(cancellationToken.CanBeCanceled ? cancellationToken : cancellation.Token), cancellation);
+        return new Enumerator(body.GetAsyncEnumerator(cancellationToken.CanBeCanceled ? cancellationToken : cancellation.Token), cancellation, cancellationToken);
     }
 
     public void Discard()
@@ -84,11 +84,22 @@ internal sealed class LoaderResponseBody(IAsyncEnumerable<ReadOnlyMemory<byte>> 
         }
     }
 
-    private sealed class Enumerator(IAsyncEnumerator<ReadOnlyMemory<byte>> inner, CancellationTokenSource cancellation) : IAsyncEnumerator<ReadOnlyMemory<byte>>
+    private sealed class Enumerator(IAsyncEnumerator<ReadOnlyMemory<byte>> inner, CancellationTokenSource cancellation, CancellationToken cancellationToken) : IAsyncEnumerator<ReadOnlyMemory<byte>>
     {
         public ReadOnlyMemory<byte> Current => inner.Current;
 
-        public ValueTask<bool> MoveNextAsync() => inner.MoveNextAsync();
+        public async ValueTask<bool> MoveNextAsync()
+        {
+            if (await inner.MoveNextAsync().ConfigureAwait(false))
+                return true;
+
+            // The sequence of a loader can end without exception when the request is canceled: the chunks received so far are
+            // not the complete body (e.g. they must not be stored in the HTTP cache)
+            if (cancellation.IsCancellationRequested || cancellationToken.IsCancellationRequested)
+                throw new OperationCanceledException("The request was canceled before the end of the body");
+
+            return false;
+        }
 
         public ValueTask DisposeAsync()
         {

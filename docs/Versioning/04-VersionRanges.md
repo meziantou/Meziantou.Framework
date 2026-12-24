@@ -23,8 +23,9 @@ Assert.Equal("[1.0.0]", SemanticVersionRange.ParseNuGet("[1.0.0]").ToString());
 Assert.Equal("(, 2.0.0]", SemanticVersionRange.ParseNuGet("(,2.0.0]").ToString());
 Assert.False(SemanticVersionRange.TryParseNuGet("[1.0.0, 2.0.0", out _));
 
-// The versions need three numbers
-Assert.False(SemanticVersionRange.TryParseNuGet("[1.0, 2.0)", out _));
+// The missing numbers of a version are zeros
+Assert.Equal(range, SemanticVersionRange.ParseNuGet("[1.0, 2.0)"));
+Assert.Equal("[1.0.0, )", SemanticVersionRange.ParseNuGet("1").ToString());
 
 // The range without bounds is written as "*", which can be parsed back
 Assert.Equal("*", SemanticVersionRange.ParseNuGet("(,)").ToString());
@@ -47,7 +48,7 @@ Assert.Equal(SemanticVersionRange.All, SemanticVersionRange.ParseNuGet("*"));
 
 `[` and `]` include the bound, `(` and `)` exclude it. Spaces around the bounds are allowed. `*` is accepted because `ToString` writes the range without bounds this way; the other floating versions, such as `1.*`, are not supported.
 
-The bounds are [semantic versions](02-GettingStarted.md), which have exactly three numbers. NuGet also reads versions with fewer or more numbers, but [ParseNuGet](cref:Meziantou.Framework.Versioning.SemanticVersionRange.ParseNuGet) rejects them: write `1.0.0` instead of `1.0`, and `[1.0.0,2.0.0)` instead of `[1.0,2.0)`. A version with four numbers, such as `1.0.0.0`, is not supported.
+The missing numbers of a version are zeros, as in NuGet: `1.0` and `1` mean 1.0.0 or greater, and `[1.0,2.0)` is the same as `[1.0.0,2.0.0)`. An [npm range](#npm-ranges) reads `1.0` differently, as any 1.0.x version. A version with four numbers, such as `1.0.0.0`, is not a [semantic version](02-GettingStarted.md), and is not supported.
 
 ## npm ranges
 

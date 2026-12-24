@@ -131,7 +131,8 @@ public static partial class VersioningFuzzTargets
     /// Parses a NuGet or npm range (the first byte selects the syntax) with every overload. A range formats back to an equal
     /// range, writing its bounds as npm comparators gives an equal range, it is satisfied exactly by the versions between its
     /// bounds, and an npm range is satisfied by the versions that satisfy each of its whitespace-separated comparators. An npm range is accepted exactly when
-    /// a reference implementation of node-semver's grammar accepts it, with the same bounds.
+    /// a reference implementation of node-semver's grammar accepts it, with the same bounds. A NuGet range is the same when the
+    /// missing numbers of its versions are written as zeros.
     /// </summary>
     [FuzzTarget("semver-range")]
     [FuzzSeedSource(nameof(GetRangeSeeds))]
@@ -150,6 +151,11 @@ public static partial class VersioningFuzzTargets
 
             var normalized = NpmWhiteSpaceRegex().Replace(text, "\t");
             FuzzAssert.Equal(range, ParseNpmRange(normalized), $"The kind of whitespace changes the meaning of {FuzzAssert.Format(text)}");
+        }
+        else
+        {
+            var completed = NuGetShortVersionRegex().Replace(text, match => match.Value + (match.Value.Contains('.', StringComparison.Ordinal) ? ".0" : ".0.0"));
+            FuzzAssert.Equal(ParseNuGetRange(completed), range, $"Writing the missing numbers of the versions changes the meaning of {FuzzAssert.Format(text)}");
         }
 
         if (range is null)
@@ -749,6 +755,10 @@ public static partial class VersioningFuzzTargets
 
     [GeneratedRegex(NpmWhiteSpace + @"-" + NpmWhiteSpace, RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex NpmHyphenRegex();
+
+    // The numbers of a NuGet version that has one or two of them
+    [GeneratedRegex(@"(?<=^|[\[(,\s])[vV]?[0-9]+(?:\.[0-9]+)?(?=[-+\s,\])]|\z)", RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex NuGetShortVersionRegex();
 
     [GeneratedRegex(NpmWhiteSpace + "+", RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex NpmWhiteSpaceRegex();

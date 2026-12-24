@@ -234,8 +234,8 @@ public sealed class SemanticVersionRange : IEquatable<SemanticVersionRange>
     /// <item><description><c>(1.0.0,2.0.0)</c> - Range exclusive on both ends</description></item>
     /// <item><description><c>(,)</c>, <c>*</c> - Any version</description></item>
     /// </list>
-    /// The bounds are semantic versions, which have exactly three numbers. NuGet also reads versions with fewer or more numbers,
-    /// such as <c>1.0</c>, <c>[1.0,2.0)</c> or <c>1.0.0.0</c>, but this method rejects them.
+    /// The missing numbers of a version are zeros: <c>1.0</c> and <c>1</c> are the same as <c>1.0.0</c>, and <c>[1.0,2.0)</c> is
+    /// the same as <c>[1.0.0,2.0.0)</c>. Versions with four numbers, such as <c>1.0.0.0</c>, are not supported.
     /// </remarks>
     /// <param name="value">The string to parse.</param>
     /// <returns>The parsed version range.</returns>
@@ -315,7 +315,7 @@ public sealed class SemanticVersionRange : IEquatable<SemanticVersionRange>
         if (!hasOpenBracket)
         {
             // Simple version: 1.0.0 means >=1.0.0
-            if (!SemanticVersion.TryParse(value, out var minVersion))
+            if (!TryParseNuGetVersion(value, out var minVersion))
             {
                 return false;
             }
@@ -342,7 +342,7 @@ public sealed class SemanticVersionRange : IEquatable<SemanticVersionRange>
                 return false;
             }
 
-            if (!SemanticVersion.TryParse(inner.Trim(), out var exactVersion))
+            if (!TryParseNuGetVersion(inner.Trim(), out var exactVersion))
             {
                 return false;
             }
@@ -360,7 +360,7 @@ public sealed class SemanticVersionRange : IEquatable<SemanticVersionRange>
 
         if (!minPart.IsEmpty)
         {
-            if (!SemanticVersion.TryParse(minPart, out minVersion2))
+            if (!TryParseNuGetVersion(minPart, out minVersion2))
             {
                 return false;
             }
@@ -368,7 +368,7 @@ public sealed class SemanticVersionRange : IEquatable<SemanticVersionRange>
 
         if (!maxPart.IsEmpty)
         {
-            if (!SemanticVersion.TryParse(maxPart, out maxVersion))
+            if (!TryParseNuGetVersion(maxPart, out maxVersion))
             {
                 return false;
             }
@@ -396,6 +396,26 @@ public sealed class SemanticVersionRange : IEquatable<SemanticVersionRange>
 
         result = new SemanticVersionRange(minVersion2, maxVersion, isMinInclusive, isMaxInclusive);
         return true;
+    }
+
+    // NuGet reads the missing numbers of a version as zeros: "1", "1.0" and "1.0.0" are the same version, and so are
+    // "1.0-beta" and "1.0.0-beta".
+    private static bool TryParseNuGetVersion(ReadOnlySpan<char> value, [NotNullWhen(true)] out SemanticVersion? version)
+    {
+        var core = GetVersionCore(value);
+        var missingNumbers = core.Count('.') switch
+        {
+            0 => ".0.0",
+            1 => ".0",
+            _ => null,
+        };
+
+        if (missingNumbers is null)
+        {
+            return SemanticVersion.TryParse(value, out version);
+        }
+
+        return SemanticVersion.TryParse(string.Concat(core, missingNumbers, value[core.Length..]), out version);
     }
 
     /// <summary>Parses a version range in npm format.</summary>

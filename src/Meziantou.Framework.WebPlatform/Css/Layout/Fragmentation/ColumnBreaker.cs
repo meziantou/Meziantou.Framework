@@ -415,14 +415,21 @@ internal static partial class ColumnBreaker
                 return;
 
             // (a group that ends before the start, whose box does not follow its contents that overflow it after the start, e.g. a
-            // root element as tall as the page area of the first page: the contents continue from the start, see Resume)
+            // root element as tall as the page area of the first page, or a flex item that contains such a box: the contents continue
+            // from the start, see Resume)
             for (var i = 0; i < _groupIndex; i++)
             {
-                if (groups[i].Items.Exists(item => item.IsDefiniteBox && item.Nested is null && item.End <= start + Epsilon && item.GetContentEnd() > start + Epsilon))
+                if (groups[i].Items.Exists(item => item.End <= start + Epsilon && item.HasContentAfter(start + Epsilon)))
                 {
                     _groupIndex = i;
                     break;
                 }
+            }
+
+            // (no cursor placed the groups before it: the previous pages are laid out in another strip)
+            for (var i = 0; i < _groupIndex; i++)
+            {
+                groups[i].Items.ForEach(PlaceBefore);
             }
 
             for (var i = _groupIndex; i < groups.Count && groups[i].Start < start - Epsilon; i++)
@@ -434,7 +441,7 @@ internal static partial class ColumnBreaker
                 {
                     foreach (var item in group.StartingItems[track])
                     {
-                        if (item.End <= start + Epsilon && !(item.IsDefiniteBox && item.Nested is null && item.GetContentEnd() > start + Epsilon))
+                        if (item.End <= start + Epsilon && !item.HasContentAfter(start + Epsilon))
                         {
                             PlaceBefore(item);
                         }
@@ -444,7 +451,8 @@ internal static partial class ColumnBreaker
                             if (item.End <= start + Epsilon)
                             {
                                 // (the contents that overflow a box whose block size does not follow them, e.g. a root element as tall as
-                                // the page area of the first page, continue after its block-end edge, placed in the previous pages)
+                                // the page area of the first page, continue after its block-end edge, placed in the previous pages; also
+                                // the ones of a box in the item, e.g. a box of a definite block size in a flex item)
                                 item.IsBoxDone = true;
                                 item.EndIndex = _index - 1;
                                 item.EndOffset = item.End;

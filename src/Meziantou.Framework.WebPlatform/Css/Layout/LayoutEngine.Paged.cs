@@ -465,7 +465,7 @@ internal sealed partial class LayoutEngine
 
                     if (rowColumns is var (rowNested, rowColumnsStart))
                     {
-                        if (!ResumeColumns(rowNested, Math.Max(0, rowStart), isInRows: true, segment.Anchor.ColumnsConsumedBlockSize))
+                        if (!ResumeColumns(rowNested, Math.Max(0, rowStart), rowAnchor, segment.Anchor.ColumnsConsumedBlockSize))
                         {
                             isRejected = true;
                             context.ClearNestedColumnStates();
@@ -583,7 +583,13 @@ internal sealed partial class LayoutEngine
                     pageMap.Add(double.NegativeInfinity, 0, 0, isBreak: true);
                 }
 
-                var contentEnd = printedContentEnd is { } printed ? Math.Min(flow.ContentEnd, Math.Max(segmentStart, printed)) : flow.ContentEnd;
+                // (the rest of the containers of the boxes printed in the previous pages may fill the first page of the segment, but
+                // adds no page. The containers may also end before the segment, which starts with content that overflows them: a break
+                // before the start would print the content of the previous pages again)
+                var contentEnd = printedContentEnd is { } printed
+                    ? Math.Min(flow.ContentEnd, Math.Max(segmentStart + Math.Max(0, pageSizes[0] - flow.ResumeLeadingBlockSize), printed))
+                    : flow.ContentEnd;
+                contentEnd = Math.Max(segmentStart, contentEnd);
                 ColumnBreaker.FindBreaks(flow, segmentStart, contentEnd, new FragmentainerSizes([.. pageSizes], 1), breaks, out _, out _, pageMap, baseIndex);
                 var pageSequence = GetPageSequence(rules, children, stripSize, writingDirection, breaks, rootFragment, rightToLeft, segmentStart, segment?.Previous);
                 if (carried is not null)
@@ -961,7 +967,7 @@ internal sealed partial class LayoutEngine
                     // (also content of the previous page that overflows a box before the anchor, e.g. a grid item of a definite block size,
                     // and the boxes after the one that the anchor overflows)
                     if (HasFloatBeforeAnchor(placedFragments, baseIndex, index, candidate) || ContinuesInPages(candidate, placedFragments, index)
-                        || (!candidate.IsInRows && HasContentBeforeAnchor(placedFragments[index], placedBoxPages: null, index, fragmentainers.Count, candidate.Box, writingDirection, inFlowOnly: true)))
+                        || ((candidate.ColumnContent ?? candidate) is { IsInRows: false } start && HasContentBeforeAnchor(placedFragments[index], placedBoxPages: null, index, fragmentainers.Count, start.Box, writingDirection, inFlowOnly: true)))
                     {
                         if ((unresolvedBreaks ??= []).Add(breakPosition))
                         {
@@ -1621,8 +1627,8 @@ internal sealed partial class LayoutEngine
                 // end, after the item: the contents of the page are shorter than the page, e.g. the body of a root element that is a
                 // column flex container)
                 // (also a box without block size at the break, e.g. a block with height: 0: the flow of the container ends with it)
-                if ((item.Start < position - BreakAnchorEpsilon || (item.IsDefiniteBox && item.Start <= position + BreakAnchorEpsilon && item.End <= position + BreakAnchorEpsilon && item.GetContentEnd() > position + BreakAnchorEpsilon))
-                    && (item.End >= position - BreakAnchorEpsilon || (item.IsDefiniteBox && item.GetContentEnd() > position + BreakAnchorEpsilon)
+                if ((item.Start < position - BreakAnchorEpsilon || (item.Start <= position + BreakAnchorEpsilon && item.End <= position + BreakAnchorEpsilon && item.HasContentAfter(position + BreakAnchorEpsilon)))
+                    && (item.End >= position - BreakAnchorEpsilon || item.HasContentAfter(position + BreakAnchorEpsilon)
                     || (item.Map?.GetRange(index) is { Start: var itemStart } && itemStart > item.Start + BreakAnchorEpsilon && itemStart < position - BreakAnchorEpsilon)))
                 {
                     breakItem = item;
@@ -1644,7 +1650,7 @@ internal sealed partial class LayoutEngine
             // forced break after empty boxes whose margins collapse with the start of the box, see ColumnBreaker.GetForcedBreakBefore:
             // the first range of the map starts at negative infinity, a range that starts at the start of the item follows a break)
             var start = breakItem.Map?.GetRange(index) is { Start: var rangeStart } && rangeStart > breakItem.Start - BreakAnchorEpsilon
-                && (rangeStart < position - BreakAnchorEpsilon || (breakItem.IsDefiniteBox && breakItem.End <= position + BreakAnchorEpsilon)
+                && (rangeStart < position - BreakAnchorEpsilon || (breakItem.End <= position + BreakAnchorEpsilon && (breakItem.IsDefiniteBox || breakItem.HasContentAfter(position + BreakAnchorEpsilon)))
                     || (rangeStart > position && (breakItem.Flow.GetGapStart(rangeStart) <= position + BreakAnchorEpsilon || IsBreakAfterTruncatedMargins(breakItem.Flow, rangeStart, position)))) ? rangeStart : position;
             var inner = GetInnerBreakPosition(breakItem.Flow, start, index);
             if (Math.Abs(inner - position) > BreakAnchorEpsilon)
@@ -2188,6 +2194,10 @@ internal sealed partial class LayoutEngine
                     return null;
                 }
             }
+
+            // (the content that overflows a box of the columns breaks after the end of the box, where the columns end, see
+            // GetInnerBreakPosition)
+            position = GetInnerBreakPosition(nested.Flow, position, first);
         }
 
         // (the content after the break is a box, a block container resumed at a line box, the rows after a break between the rows
@@ -2227,7 +2237,7 @@ internal sealed partial class LayoutEngine
         }
 
         // (a block container resumed at a line box starts with that line box: its content before it is not laid out again)
-        return ResumeColumns(nested, Math.Max(0, contentStart), content.IsInRows, anchor.ColumnsConsumedBlockSize) ? start : null;
+        return ResumeColumns(nested, Math.Max(0, contentStart), content, anchor.ColumnsConsumedBlockSize) ? start : null;
     }
 
     /// <summary>
@@ -2260,16 +2270,87 @@ internal sealed partial class LayoutEngine
     /// <summary>
     /// Places the rows of columns of a multi-column container from a position of its strip (see <see cref="NestedColumns.ResumeStart"/>),
     /// or returns false: the position is not in a column spanner, nor in a parallel flow unless the content after the break is
-    /// in rows (see <see cref="BreakAnchor.IsInRows"/>: the parallel flows are resumed from it).
+    /// in rows (see <see cref="BreakAnchor.IsInRows"/>: the parallel flows are resumed from it), and no content of the previous
+    /// pages is after it (the flow of the columns is already collected: that content cannot be removed from their strip, as
+    /// <see cref="RemovePrintedContent"/> does in the strip of the pages).
     /// </summary>
-    private static bool ResumeColumns(NestedColumns nested, double position, bool isInRows, (double Content, double Row) consumedBlockSize)
+    private static bool ResumeColumns(NestedColumns nested, double position, BreakAnchor content, (double Content, double Row) consumedBlockSize)
     {
-        if ((!isInRows && CrossesParallelFlow(nested.Flow, position)) || nested.Flow.Spanners.Exists(spanner => spanner.MarginBoxStart < position - BreakAnchorEpsilon && spanner.MarginBoxEnd > position + BreakAnchorEpsilon))
+        if (HasOverflowBeforeAnchor(nested.Children, nested.StripSize, nested.WritingDirection, content, position))
+            return false;
+
+        if ((!content.IsInRows && CrossesParallelFlow(nested.Flow, position)) || nested.Flow.Spanners.Exists(spanner => spanner.MarginBoxStart < position - BreakAnchorEpsilon && spanner.MarginBoxEnd > position + BreakAnchorEpsilon))
             return false;
 
         nested.ResumeStart = position;
         nested.ResumeConsumedBlockSize = consumedBlockSize;
         return true;
+    }
+
+    /// <summary>Returns whether a box before an anchor in a strip, or a row before its break, has in-flow content that overflows the box after a position.</summary>
+    private static bool HasOverflowBeforeAnchor(ReadOnlySpan<Fragment> children, PhysicalSize stripSize, WritingDirection writingDirection, BreakAnchor anchor, double position)
+    {
+        var rowItems = GetResumedRowItems(anchor);
+        List<ContainerBox> targets = [anchor.Container ?? anchor.Box];
+        foreach (var item in anchor.Items ?? [])
+        {
+            targets.Add(item.Container ?? item.Box);
+        }
+
+        foreach (var target in targets)
+        {
+            var ancestors = new HashSet<ContainerBox> { target };
+            for (var box = target.Parent; box is not null; box = box.Parent)
+            {
+                ancestors.Add(box);
+            }
+
+            var siblings = children;
+            var parentSize = stripSize;
+            var parentTop = 0d;
+            var isFound = true;
+            while (isFound)
+            {
+                isFound = false;
+                foreach (var sibling in siblings)
+                {
+                    if (sibling is not BoxFragment { Box.IsOutOfFlow: false } box)
+                        continue;
+
+                    var (top, bottom, _) = FragmentationFlow.GetBlockRange(box, parentSize, writingDirection, parentTop);
+                    if (ancestors.Contains(box.Box))
+                    {
+                        if (!ReferenceEquals(box.Box, target) && box.WritingDirection.BlockStart == writingDirection.BlockStart)
+                        {
+                            siblings = box.ChildrenSpan[..Math.Min(box.InFlowChildCount, box.ChildrenSpan.Length)];
+                            parentSize = box.Size;
+                            parentTop = top;
+                            isFound = true;
+                        }
+
+                        break;
+                    }
+
+                    // (the content of the items of a broken row beside the anchor is not after the start, see MeasureRowBreak)
+                    if (rowItems?.Contains(box.Box) != true && HasContentAfter(box, writingDirection, top, Math.Max(position, bottom), inFlowOnly: true))
+                        return true;
+                }
+            }
+        }
+
+        foreach (var row in (IEnumerable<BreakAnchor>)[anchor, .. anchor.NestedRows ?? []])
+        {
+            foreach (var preceding in row.Preceding ?? [])
+            {
+                if (FindBoxFragment(children, stripSize, writingDirection, preceding, parentTop: 0) is var (box, top)
+                    && HasContentAfter(box, writingDirection, top, Math.Max(position, top + writingDirection.ToLogical(box.Size).Block), inFlowOnly: true))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -2540,8 +2621,8 @@ internal sealed partial class LayoutEngine
 
     /// <summary>
     /// Removes from the strip of a segment the in-flow content printed in the pages before it that is after its start: the content
-    /// of the boxes before the anchor that overflows them (a box of a definite block size, whose content may also be longer in the
-    /// inline size of the strip), and the boxes after the content of the anchor that ended before it (see
+    /// of the boxes before the anchor, and of the rows before the break, that overflows them (a box of a definite block size, whose
+    /// content may also be longer in the inline size of the strip), and the boxes after the content of the anchor that ended before it (see
     /// <see cref="BreakAnchor.FinishedAfter"/>). The boxes keep their size and their position.
     /// </summary>
     /// <param name="start">The position of the strip where the segment starts.</param>
@@ -2610,8 +2691,50 @@ internal sealed partial class LayoutEngine
             }
         }
 
+        // (the rows before the break of the containers broken between or inside their rows)
+        foreach (var row in (IEnumerable<BreakAnchor>)[anchor, .. anchor.NestedRows ?? []])
+        {
+            foreach (var box in row.Preceding ?? [])
+            {
+                if (isPrinted && FindBoxFragment(root.ChildrenSpan, root.Size, writingDirection, box, rootTop) is var (rowFragment, rowTop))
+                {
+                    isPrinted = RemoveOverflow(rowFragment, rowTop, rowTop + writingDirection.ToLogical(rowFragment.Size).Block);
+                }
+            }
+        }
+
         firstRemainingTop = remainingTop;
         return isPrinted;
+
+        // Removes the content of a box before the anchor that overflows it after the start; false when it is not all printed
+        bool RemoveOverflow(BoxFragment box, double top, double bottom)
+        {
+            if (box.InFlowChildCount == 0 || !HasContentAfter(box, writingDirection, top, Math.Max(start, bottom), inFlowOnly: true))
+                return true;
+
+            var children = box.ChildrenSpan[..Math.Min(box.InFlowChildCount, box.ChildrenSpan.Length)];
+            if (box.Box.Display.Internal is DisplayInternal.TableRowGroup or DisplayInternal.TableRow)
+            {
+                // (the content of a cell, which overflows it: the table keeps its cells)
+                foreach (var child in children)
+                {
+                    if (child is BoxFragment part)
+                    {
+                        var (partTop, partBottom, _) = FragmentationFlow.GetBlockRange(part, box.Size, writingDirection, top);
+                        if (!RemoveOverflow(part, partTop, partBottom))
+                            return false;
+                    }
+                }
+
+                return true;
+            }
+
+            if (HasUnprintedOutOfFlowBox(children))
+                return false;
+
+            box.ReplaceInFlowChildren([]);
+            return true;
+        }
 
         bool RemoveFrom(BoxFragment parent, double parentTop, ContainerBox target, out double? contentEnd)
         {
@@ -2641,13 +2764,8 @@ internal sealed partial class LayoutEngine
                         }
                         else if (next is null)
                         {
-                            if (child.InFlowChildCount > 0 && HasContentAfter(child, writingDirection, top, Math.Max(start, bottom), inFlowOnly: true))
-                            {
-                                if (HasUnprintedOutOfFlowBox(child.ChildrenSpan[..child.InFlowChildCount]))
-                                    return false;
-
-                                child.ReplaceInFlowChildren([]);
-                            }
+                            if (!RemoveOverflow(child, top, bottom))
+                                return false;
                         }
                         else if (finished?.Contains(child.Box) == true)
                         {

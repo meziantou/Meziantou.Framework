@@ -3595,6 +3595,15 @@ public sealed class PagedMediaTests : IDisposable
     [InlineData("<div style='display: grid'><div><div style='height: 20px'><p>LINES</p></div><p>N</p></div></div><p>M</p>", "M N a b c d e | f g h i j | k l")]
     [InlineData("<table style='border-spacing: 0'><td style='padding: 0'><div style='height: 20px'><p>LINES</p></div><p>N</p></table>", "N a b c d e | f g h i j | k l")]
     [InlineData("<div style='columns: 2'><div style='height: 20px'><p>LINES</p></div><p>N</p></div>", "N a b c d e f g h i j | k l")]
+    [InlineData("<p>A<br>B</p><div style='display: flex'><div><div style='height: 10px'><p>a</p><p>b<br>c<br>d<br>e<br>f<br>g<br>h<br>i<br>j<br>k<br>l</p></div></div></div>", "A B a b c | d e f g h | i j k l")]
+    [InlineData("<p>A<br>B<br>C<br>D</p><div style='display: flex'><div><div style='height: 10px'><p>a</p><p>b<br>c<br>d<br>e<br>f<br>g<br>h<br>i<br>j<br>k<br>l</p></div></div></div>", "A B C D a | b c d e f | g h i j k | l")]
+    [InlineData("<p>A<br>B<br>C<br>D</p><div style='display: flex'><div style='height: 10px'><p>a</p><p>b<br>c<br>d<br>e<br>f<br>g<br>h<br>i<br>j<br>k<br>l</p></div></div>", "A B C D a | b c d e f | g h i j k | l")]
+    [InlineData("<p>A<br>B<br>C<br>D</p><div style='display: grid'><div style='height: 10px'><p>a</p><p>b<br>c<br>d<br>e<br>f<br>g<br>h<br>i<br>j<br>k<br>l</p></div></div>", "A B C D a | b c d e f | g h i j k | l")]
+    [InlineData("<p>A</p><div style='display: flex'><div><div style='height: 0'><p>LINES</p></div></div></div>", "A a b c d | e f g h i | j k l")]
+    [InlineData("<p>A</p><div style='display: grid'><div style='height: 0'><p>LINES</p></div></div>", "A a b c d | e f g h i | j k l")]
+    [InlineData("<div style='height: 10px'><p>X<br>Y<br>Z</p></div><div style='height: 10px'><p>a<br>b</p><div style='height: 20px'><p>c<br>d<br>e<br>f<br>g<br>h<br>i<br>j<br>k<br>l<br>m<br>n<br>o</p></div></div>", "X Y Z a b c d | e f g h i | j k l m n | o")]
+    [InlineData("<p>A</p><div><div style='height: 0'><p>LINES<br>LINES</p></div><p>M<br>N</p></div><p>X<br>Y<br>Z</p>", "A M N X Y a b c d | Z e f g h i | a b j k l | c d e f g | h i j k l")]
+    [InlineData("<div style='columns: 2'><div style='height: 20px'><p>LINES</p></div></div>", "a b c d e f g h i j | k l")]
     public void Pages_ContentThatOverflowsABoxAcrossABreakToAnotherInlineSizeIsPrintedOnce(string body, string expected, double width = 0)
     {
         // The box ends before the break, its content continues after it: the second page starts with that content, and the boxes after
@@ -3617,6 +3626,53 @@ public sealed class PagedMediaTests : IDisposable
             var rects = GetPageRects(pages, document.GetElementById("t")!);
             Assert.Equal([(0, 200d), (1, width), (2, width)], rects.Select(rect => (rect.Page, rect.Rect.Width)));
         }
+    }
+
+    [Theory]
+    [InlineData("<div style='display: grid'><div style='height: 30px'>WORDS</div><div style='height: 20px'>N</div><div>LINES</div></div>")]
+    [InlineData("<div style='display: flex; flex-direction: column'><div style='height: 30px; flex: none'>WORDS</div><div style='height: 20px; flex: none'>N</div><div>LINES</div></div>")]
+    [InlineData("<table style='border-spacing: 0'><tr><td style='padding: 0'><div style='height: 30px'>WORDS</div><tr><td style='padding: 0'><div style='height: 20px'>N</div><tr><td style='padding: 0'>LINES</table>")]
+    [InlineData("<div style='display: flex'><div style='width: 100%'><div style='height: 30px'>WORDS</div><div style='height: 20px'>N</div><p>LINES</p></div></div>")]
+    public void Pages_ContentLongerInTheNextPagesThanItsBoxBeforeTheBreakIsNotPrintedAgain(string body)
+    {
+        // The words fill their box in the first page, and overflow it past the break in the width of the second page: the row is
+        // printed in the first page
+        body = body.Replace("LINES", "a<br>b<br>c<br>d<br>e<br>f<br>g", StringComparison.Ordinal)
+            .Replace("WORDS", string.Join(' ', Enumerable.Repeat("mmmmmmmm", 12)), StringComparison.Ordinal);
+        var document = Parse($$"""
+            <style>
+              @page { size: 100px 50px; margin: 0 } @page :first { size: 400px 50px }
+              p { margin: 0; orphans: 1; widows: 1 }
+            </style>
+            {{body}}
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = GetPageWords(session.GetPages()).Split(" | ");
+        Assert.Contains("mmmmmmmm", pages[0], StringComparison.Ordinal);
+        Assert.Equal(["a b c d e", "f g"], pages[1..]);
+    }
+
+    [Fact]
+    public void Pages_ContentThatOverflowsABoxBeforeTheColumnsOfAPageOfAnotherInlineSizeIsNotPrintedAgain()
+    {
+        // The columns of the third page start after the end of the content that overflows the first box, printed in the previous pages
+        var document = Parse($$"""
+            <style>
+              @page { size: 400px 50px; margin: 0 } @page :first { size: 200px 50px }
+              p { margin: 0; orphans: 1; widows: 1 }
+            </style>
+            <p>{{Lines(0, 2)}}</p>
+            <div style='columns: 2; column-gap: 0'>
+              <div style='height: 10px'><p>{{Lines(2, 10)}}</p></div>
+              <div style='height: 60px'><p>{{Lines(12, 9)}}</p><p>{{Lines(21, 31)}}</p></div>
+            </div>
+            """);
+        using var session = document.BeginPrint(Options);
+        var words = GetPageWords(session.GetPages()).Split([' ', '|'], StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(Enumerable.Range(0, 52).Select(GetLine), words.Order(StringComparer.Ordinal));
+
+        static string GetLine(int index) => string.Create(CultureInfo.InvariantCulture, $"L{index:00}");
+        static string Lines(int start, int count) => string.Join("<br>", Enumerable.Range(start, count).Select(GetLine));
     }
 
     [Fact]

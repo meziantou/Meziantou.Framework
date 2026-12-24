@@ -4352,6 +4352,23 @@ internal sealed class ParallelItem(FragmentationFlow flow)
 
     private double GetContentEndOnNewStack() => StackGuard.RunOnNewStack(GetContentEnd);
 
+    /// <summary>
+    /// Returns whether contents of the item, or of a box of its parallel flows, end after a position: contents that overflow a box
+    /// whose block size does not follow them continue there even when the item ends before it. The contents of a
+    /// nested multi-column container are in its columns, which end with it, and the flow of the container does not wait for the
+    /// end of a float fragmented apart (see <see cref="IsFloat"/>).
+    /// </summary>
+    public bool HasContentAfter(double position)
+    {
+        if (Nested is not null || IsFloat)
+            return false;
+
+        if (!StackGuard.HasSufficientStack)
+            return StackGuard.RunOnNewStack(() => HasContentAfter(position));
+
+        return Flow.ContentEnd > position || Flow.Groups?.Exists(group => group.Items.Exists(item => item.HasContentAfter(position))) == true;
+    }
+
     /// <summary>The block-end edge of the first content of the box when it is monolithic and nothing precedes it, else NaN: it is placed with the box when the box fits in the fragmentainer.</summary>
     public double LeadingMonolithicEnd { get; set; } = double.NaN;
 

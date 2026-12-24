@@ -1760,12 +1760,53 @@ public sealed class PdfRendererTests
         AssertColor(Pixel(image, 75, 50), 255, 255, 255);
     }
 
+    [Theory]
+    [InlineData("10 20 60 60 re W n 30 10 50 50 re W n", 30, 20, 70, 60)]
+    [InlineData("10 20 60 60 re W n 0 0 100 100 re W n", 10, 20, 70, 80)]
+    [InlineData("10 20 60 60 re W* n 20 30 10 10 re W n", 20, 30, 30, 40)]
+    [InlineData("10 20 60 60 re W n 80 10 10 50 re W n 10 20 60 60 re W n", 0, 0, 0, 0)]
+    [InlineData("q 10 20 60 60 re W n 80 10 10 50 re W n Q 5 5 30 30 re W n", 5, 5, 35, 35)]
+    [InlineData("0 1 -1 0 100 0 cm 10 20 60 60 re W n 30 10 50 50 re W n", 40, 30, 80, 70)]
+    [InlineData("10 20 m 70 20 l 70 80 l 10 80 l W n 30 10 m 30 60 l 80 60 l 80 10 l 30 10 l h W n", 30, 20, 70, 60)]
+    [InlineData("10 20 60 60 re 30 40 20 20 re W* n 30 40 70 70 re W n 0 0 60 100 re W n", 50, 40, 60, 80)]
+    public void NestedRectangularClipsClipToTheirIntersection(string clips, int left, int bottom, int right, int top)
+    {
+        using var image = RenderHandWritten(clips + " 1 0 0 rg -500 -500 1000 1000 re f");
+
+        for (var y = 0; y < 100; y++)
+        {
+            for (var x = 0; x < 100; x++)
+            {
+                // The last case also shows what is above the hole of its first path
+                var isPainted = (x >= left && x < right && y >= bottom && y < top) || (clips.Contains("W* n 30", StringComparison.Ordinal) && x is >= 30 and < 60 && y is >= 60 and < 80);
+                AssertColor(Pixel(image, x, y), 255, isPainted ? 0 : 255, isPainted ? 0 : 255, tolerance: 0);
+            }
+        }
+    }
+
+    [Fact]
+    public void NestedRectangularClipsAreOneClippingPath()
+    {
+        // The allocations of a text do not grow with the rectangles that clip it
+        long Measure(int count)
+        {
+            var clips = string.Concat(Enumerable.Range(0, count).Select(i => string.Create(CultureInfo.InvariantCulture, $"{i + 1.3} {i + 1.3} {90 - (2 * i)} {90 - (2 * i)} re W n ")));
+            var document = OpenHandWritten(clips + string.Concat(Enumerable.Repeat("30 30 2 2 re f ", 2000)));
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { UseSystemFonts = false }).Dispose();
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        Measure(1);
+        Assert.True(Measure(8) - Measure(1) < 100_000);
+    }
+
     [Fact]
     public void ClipsBeyondTheDepthLimitAfterAnEmptyIntersectionAreNotCombined()
     {
         // Sixteen nested clips, then one out of them: the clip is empty. The glyphs of the text that clips next are stacked
         // on each other, which would take a long time to combine: the intersection with the empty clip is empty without it
-        var content = string.Concat(Enumerable.Repeat("0 0 100 100 re W n ", 16)) +
+        var content = string.Concat(Enumerable.Repeat("-10 -10 m 120 -10 l 110 120 l -20 110 l h W n ", 16)) +
             "200 200 10 10 re W n " +
             "BT /F1 0.3 Tf 7 Tr -0.2 Tc 10 40 Td (" + string.Concat(Enumerable.Repeat("ABCDEFGHIJKLMNOPQRSTUVWXYZ", 160)) + ") Tj ET " +
             "1 0 0 rg 0 0 100 100 re f";
@@ -1783,7 +1824,7 @@ public sealed class PdfRendererTests
     {
         // Sixteen nested clips, then text objects that clip with glyphs stacked on each other: each one is intersected with
         // the innermost clip, which collects their segments. The work of the intersections counts in the operations of the page
-        var content = string.Concat(Enumerable.Repeat("0 0 100 100 re W n ", 16)) +
+        var content = string.Concat(Enumerable.Repeat("-10 -10 m 120 -10 l 110 120 l -20 110 l h W n ", 16)) +
             string.Concat(Enumerable.Repeat("BT /F1 40 Tf 7 Tr -20 Tc 10 40 Td (ABCDEFGHIJKLMNOPQRSTUVWXYZ) Tj ET ", 8)) +
             "1 0 0 rg 0 0 100 100 re f";
         var document = OpenHandWritten(content, "<< /Font << /F1 5 0 R >> >>", objects: ["<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]);

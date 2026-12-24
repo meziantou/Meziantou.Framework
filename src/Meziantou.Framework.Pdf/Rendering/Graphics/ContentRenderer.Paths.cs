@@ -189,8 +189,10 @@ internal sealed partial class ContentRenderer
         if (!(right > left && bottom > top))
             return EmptyPath;
 
-        return new VectorPathBuilder().MoveTo(left, top).LineTo(right, top).LineTo(right, bottom).LineTo(left, bottom).Close().Build();
+        return CreateDeviceRectangle(left, top, right, bottom);
     }
+
+    private static VectorPath CreateDeviceRectangle(double left, double top, double right, double bottom) => new VectorPathBuilder().MoveTo(left, top).LineTo(right, top).LineTo(right, bottom).LineTo(left, bottom).Close().Build();
 
     private static VectorPath EmptyPath => new VectorPathBuilder().Build();
 
@@ -198,6 +200,10 @@ internal sealed partial class ContentRenderer
     private void AddClip(VectorPath devicePath, FillRule fillRule)
     {
         var previous = _state.Clip;
+        var clip = new ClipPath(devicePath, fillRule, previous);
+        if (clip.Rectangle is { } rectangle && TryAddClipRectangle(devicePath, rectangle, previous))
+            return;
+
         if (previous is not null && previous.Depth >= MaxClipDepth)
         {
             // Too many nested clips: the new path is intersected with the innermost one. Paths whose boxes do not overlap
@@ -223,8 +229,39 @@ internal sealed partial class ContentRenderer
             }
         }
 
-        _state.Clip = new ClipPath(devicePath, fillRule, previous);
+        _state.Clip = clip;
     }
+
+    /// <summary>
+    /// Intersects the clipping region with a rectangle whose sides are those of the device without a clipping path more:
+    /// each path is applied to each drawing, and the rectangles of a page, of a frame and of a cell are often nested. The
+    /// rectangle is intersected with the innermost clipping path when it is one too, and does nothing when the device is
+    /// inside it. Returns <see langword="false"/> when it is a clipping path of its own.
+    /// </summary>
+    private bool TryAddClipRectangle(VectorPath devicePath, RectangleD rectangle, ClipPath? previous)
+    {
+        if (previous is null)
+            return Contains(rectangle, new RectangleD(0, 0, DeviceSize.Width, DeviceSize.Height));
+
+        if (previous.Rectangle is not { } innermost)
+            return false;
+
+        if (Contains(rectangle, innermost))
+            return true;
+
+        var path = devicePath;
+        if (!Contains(innermost, rectangle))
+        {
+            var (left, top) = (Math.Max(innermost.Left, rectangle.Left), Math.Max(innermost.Top, rectangle.Top));
+            var (right, bottom) = (Math.Min(innermost.Right, rectangle.Right), Math.Min(innermost.Bottom, rectangle.Bottom));
+            path = right > left && bottom > top ? CreateDeviceRectangle(left, top, right, bottom) : EmptyPath;
+        }
+
+        _state.Clip = new ClipPath(path, FillRule.NonZero, previous.Previous);
+        return true;
+    }
+
+    private static bool Contains(RectangleD outer, RectangleD inner) => outer.Left <= inner.Left && outer.Top <= inner.Top && outer.Right >= inner.Right && outer.Bottom >= inner.Bottom;
 
     private void FillUserPath(DrawingCanvas canvas, VectorPath path, FillRule fillRule)
     {

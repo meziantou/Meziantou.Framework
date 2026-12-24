@@ -308,12 +308,196 @@ public sealed class PdfFormScriptSessionTests
     [InlineData("var event = { value: -1234.5 }; AFNumber_Format(1, 2, 2, 0, ' €', false); event.value", "(1.234,5 €)")]
     [InlineData("var event = { value: '5551234567' }; AFSpecial_Format(2); event.value", "(555) 123-4567")]
     [InlineData("var event = { value: 0.125 }; AFPercent_Format(2, 0); event.value", "12.50%")]
+    [InlineData("String(AFMakeNumber('1,234'))", "1234")]
+    [InlineData("String(AFMakeNumber('1,5'))", "1.5")]
+    [InlineData("String(AFMakeNumber('0,125'))", "0.125")]
+    [InlineData("String(AFMakeNumber('1,234,567'))", "1234567")]
+    [InlineData("util.printd(0, new Date(2000, 7, 1, 14, 56, 5))", "D:20000801145605+00'00'")]
+    [InlineData("util.printd(1, new Date(2000, 7, 1, 14, 56, 5))", "2000.08.01 14:56:05")]
+    [InlineData("util.printd(2, new Date(2000, 7, 1, 14, 56, 5))", "2000/08/01 14:56:05")]
+    [InlineData("util.printd('yyyy-mm-dd', util.scand('mm/dd/yyyy', '01/02/24'))", "2024-01-02")]
+    [InlineData("util.printd('yyyy-mm-dd', util.scand('mm/dd/yyyy', '01/02/50'))", "1950-01-02")]
+    [InlineData("util.printd('yyyy-mm-dd', util.scand('m/d/yy', '1/2/2024'))", "2024-01-02")]
+    [InlineData("util.printd('yyyy-mm-dd HH:MM', util.scand('yyyy-mm-dd', '2024-01-02 pm'))", "2024-01-02 00:00")]
+    [InlineData("String(util.scand('HH:MM', '10:75'))", "null")]
+    [InlineData("String(util.scand('HH:MM', '24:00'))", "null")]
+    [InlineData("String(util.scand('HH:MM:ss', '10:15:60'))", "null")]
+    [InlineData("util.printd('yyyy-mm-dd', util.scand('dddd, mmmm d, yyyy', 'Friday, January 5, 2024'))", "2024-01-05")]
+    [InlineData("util.printd('yyyy-mm-dd', util.scand('ddd d mmm yyyy', 'Mon 4 Mar 2024'))", "2024-03-04")]
+    [InlineData("String(util.scand('dddd, mmmm d, yyyy', 'Friday, 5, 2024'))", "null")]
+    [InlineData("String(util.scand('mmmm d, yyyy', 'Friday 5, 2024'))", "null")]
     public void ViewerFunctionsFormatWithFixedRules(string script, string expected)
     {
         var document = CreateOrderForm();
         using var scripts = document.Form.CreateScriptSession();
 
         Assert.Equal(expected, scripts.Evaluate(script));
+    }
+
+    [Theory]
+    [InlineData("AFNumber_Keystroke(2, 0, 0, 0, '', true);", "1,234", "1234")]
+    [InlineData("AFNumber_Keystroke(2, 1, 0, 0, '', true);", "1,234", "1234")]
+    [InlineData("AFNumber_Keystroke(2, 0, 0, 0, '', true);", "-1,234,567.5", "-1234567.5")]
+    [InlineData("AFNumber_Keystroke(2, 0, 0, 0, '', true);", "1,5", "1.5")]
+    [InlineData("AFNumber_Keystroke(2, 2, 0, 0, '', true);", "1.234,5", "1234.5")]
+    [InlineData("AFNumber_Keystroke(2, 3, 0, 0, '', true);", "1.234,5", "1234.5")]
+    [InlineData("AFNumber_Keystroke(2, 2, 0, 0, '', true);", "1.234", "1234")]
+    [InlineData("AFNumber_Keystroke(2, 2, 0, 0, '', true);", "1,234", "1.234")]
+    [InlineData("AFNumber_Keystroke(2, 2, 0, 0, '', true);", "1234.5", "1234.5")]
+    [InlineData("AFNumber_Keystroke(2, 4, 0, 0, '', true);", "1'234.5", "1234.5")]
+    [InlineData("AFPercent_Keystroke(2, 2);", "0,125", "0.125")]
+    [InlineData("AFNumber_Keystroke(2, 0, 0, 0, '', true);", "abc", null)]
+    [InlineData("AFDate_KeystrokeEx('HH:MM');", "10:75", null)]
+    [InlineData("AFDate_KeystrokeEx('dddd, mmmm d, yyyy');", "Friday, January 5, 2024", "Friday, January 5, 2024")]
+    [InlineData("AFSpecial_KeystrokeEx('AA99');", "ab12", "ab12")]
+    [InlineData("AFSpecial_KeystrokeEx('AA99');", "1234", null)]
+    [InlineData("AFSpecial_KeystrokeEx('AA99');", "ab123", null)]
+    [InlineData("AFSpecial_KeystrokeEx('OX-9');", "4é-1", "4é-1")]
+    [InlineData("AFSpecial_KeystrokeEx('OX-9');", "éé-1", null)]
+    [InlineData("AFSpecial_KeystrokeEx('OX-9');", "4é.1", null)]
+    public void KeystrokeFunctionsCheckTheFormat(string script, string value, string? expected)
+    {
+        var document = CreateOrderForm();
+        var notes = document.Form.FindField("Notes")!;
+        SetActions(notes, keystroke: script);
+        using var scripts = document.Form.CreateScriptSession();
+
+        var result = scripts.SetValue("Notes", value);
+
+        Assert.Equal(expected is not null, result.IsAccepted);
+        Assert.Equal(expected, notes.Value);
+        Assert.Equal(expected is null ? 1 : 0, result.Diagnostics.Count(diagnostic => diagnostic.Kind == PdfFormScriptDiagnosticKind.Alert));
+    }
+
+    [Fact]
+    public void AYearOfTwoDigitsIsShownInItsCentury()
+    {
+        var document = CreateOrderForm();
+        SetActions(document.Form.FindField("Date")!, keystroke: "AFDate_KeystrokeEx('mm/dd/yyyy');", format: "AFDate_FormatEx('mm/dd/yyyy');");
+        using var scripts = document.Form.CreateScriptSession();
+
+        var result = scripts.SetValue("Date", "01/02/24");
+
+        Assert.Equal("01/02/2024", result.Changes.Single(change => change.Field.FullName == "Date").DisplayText);
+    }
+
+    [Theory]
+    [InlineData("AFSimple_Calculate('SUM', new Array('p'));", "0.3")]
+    [InlineData("AFSimple_Calculate('SUM', new Array('p.x', 'p.q.y'));", "0.3")]
+    [InlineData("AFSimple_Calculate('AVG', 'p');", "0.15")]
+    [InlineData("AFSimple_Calculate('MIN', 'p');", "0.1")]
+    [InlineData("AFSimple_Calculate('PRD', 'p');", "0.02")]
+    [InlineData("AFSimple_Calculate('SUM', 'missing');", "0")]
+    [InlineData("event.value = this.getField('p').getArray().map(function (field) { return field.name; }).join();", "p.x,p.q.y")]
+    [InlineData("event.value = this.getField('p.x').getArray()[0].name;", "p.x")]
+    public void AParentFieldStandsForTheFieldsUnderIt(string script, string expected)
+    {
+        var document = new PdfDocument();
+        var page = document.Pages.Add(PdfSize.A4);
+        document.Form.AddTextField(page, "p.x", new PdfRectangle(50, 780, 200, 800)).Value = "0.1";
+        document.Form.AddTextField(page, "p.q.y", new PdfRectangle(50, 750, 200, 770)).Value = "0.2";
+        var total = document.Form.AddTextField(page, "total", new PdfRectangle(50, 720, 200, 740));
+        SetActions(total, calculate: script);
+        document.Form.Dictionary![PdfName.Create("CO")] = new PdfArray(total.Reference!);
+        using var scripts = document.Form.CreateScriptSession();
+
+        var result = scripts.Recalculate();
+
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal(expected, total.Value);
+    }
+
+    [Theory]
+    [InlineData("12345678901.23", "0.1", "12345678901.33")]
+    [InlineData("9007199254740991", "0", "9007199254740991")]
+    [InlineData("1234567890123.45", "0", "1234567890123.45")]
+    [InlineData("-0.1", "-0.2", "-0.3")]
+    [InlineData("0.0000004", "1", "1")]
+    public void TheNoiseOfTheTotalsIsRemoved(string first, string second, string expected)
+    {
+        var document = CreateOrderForm();
+        SetActions(document.Form.FindField("Total")!, calculate: "AFSimple_Calculate('SUM', 'Notes, Date');");
+        SetActions(document.Form.FindField("Date")!);
+        using var scripts = document.Form.CreateScriptSession();
+
+        scripts.SetValues([new("Notes", first), new("Date", second)]);
+
+        Assert.Equal(expected, document.Form.FindField("Total")!.Value);
+    }
+
+    [Fact]
+    public void AScriptChecksTheBoxesByTheirIndex()
+    {
+        var document = new PdfDocument();
+        var page = document.Pages.Add(PdfSize.A4);
+        var source = document.Form.AddTextField(page, "Source", new PdfRectangle(50, 780, 200, 800));
+        var box = document.Form.AddCheckBox(page, "Box", new PdfRectangle(50, 750, 60, 760), new PdfCheckBoxOptions { OnValue = "On" });
+        var radio = document.Form.AddRadioButtons("Radio", [new PdfRadioButton(page, new PdfRectangle(50, 720, 60, 730), "first"), new PdfRadioButton(page, new PdfRectangle(70, 720, 80, 730), "second")]);
+        SetActions(source, validate: "event.value = run(event.value);");
+        using var scripts = document.Form.CreateScriptSession();
+        scripts.Evaluate("function run(name) { return String(commands[name]()); }");
+        scripts.Evaluate("""
+            var box = this.getField("Box"), radio = this.getField("Radio");
+            var commands = {
+              check: function () { box.checkThisBox(0, true); return box.isBoxChecked(0); },
+              uncheck: function () { box.checkThisBox(0, false); return box.isBoxChecked(0); },
+              checkByDefault: function () { box.checkThisBox(0); return box.isBoxChecked(0); },
+              missing: function () { box.checkThisBox(3, true); return box.isBoxChecked(3); },
+              second: function () { radio.checkThisBox(1, true); return radio.isBoxChecked(0) + "," + radio.isBoxChecked(1); },
+              uncheckRadio: function () { radio.checkThisBox(1, false); return radio.isBoxChecked(1); },
+            };
+            """);
+
+        Assert.Equal(("true", "On"), (Run("check"), box.Value));
+        Assert.Equal(("false", "Off"), (Run("uncheck"), box.Value));
+        Assert.Equal(("true", "On"), (Run("checkByDefault"), box.Value));
+        Assert.Equal(("false", "On"), (Run("missing"), box.Value));
+        Assert.Equal(("false,true", "second"), (Run("second"), radio.Value));
+        Assert.Equal(("true", "second"), (Run("uncheckRadio"), radio.Value));
+
+        string? Run(string command)
+        {
+            var result = scripts.SetValue("Source", command);
+            Assert.Empty(result.Diagnostics);
+            return source.Value;
+        }
+    }
+
+    [Fact]
+    public void TheAlertCallbackCannotUseTheSession()
+    {
+        var document = CreateOrderForm();
+        SetActions(document.Form.FindField("Notes")!, validate: "try { app.alert('Saved'); } catch (e) { event.rc = false; }");
+        PdfFormScriptSession? session = null;
+        var exceptions = new List<InvalidOperationException>();
+        var catches = true;
+        using var scripts = document.Form.CreateScriptSession(new PdfFormScriptOptions
+        {
+            Alert = _ =>
+            {
+                if (!catches)
+                {
+                    session!.Recalculate();
+                }
+
+                exceptions.Add(Assert.Throws<InvalidOperationException>(() => session!.SetValue("Quantity", "1")));
+                exceptions.Add(Assert.Throws<InvalidOperationException>(() => session!.Recalculate()));
+            },
+        });
+        session = scripts;
+
+        var result = scripts.SetValues([new("Price", "10"), new("Notes", "a")]);
+
+        Assert.Equal(2, exceptions.Count);
+        Assert.True(result.IsAccepted);
+        Assert.Equal(["Price", "Notes", "Total", "Tax"], result.Changes.Select(change => change.Field.FullName));
+        Assert.Equal(["Saved"], result.Diagnostics.Select(diagnostic => diagnostic.Message));
+
+        // An exception of the callback ends the call, and the session can be used again
+        catches = false;
+        Assert.Throws<InvalidOperationException>(() => scripts.SetValue("Notes", "b"));
+        Assert.Equal("a", document.Form.FindField("Notes")!.Value);
+        Assert.Equal(["Quantity", "Total", "Tax"], scripts.SetValue("Quantity", "2").Changes.Select(change => change.Field.FullName));
     }
 
     [Fact]

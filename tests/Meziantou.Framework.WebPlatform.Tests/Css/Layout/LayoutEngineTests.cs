@@ -6,6 +6,9 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Css.Layout;
 
+// The garbage collector stops all the threads while it walks the stacks of these tests, which have thousands of frames: in parallel, they
+// slow each other and the other tests down, until the ones that wait for another thread (e.g. a service worker) reach their time limit
+[TestClass(DisableParallelization = true)]
 public sealed class LayoutEngineTests : IDisposable
 {
     private readonly BrowsingContextScope _contexts = new();

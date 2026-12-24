@@ -298,7 +298,7 @@ public sealed class ServiceDefaultTests
         using var httpClient = new HttpClient() { BaseAddress = new Uri(GetServerAddress(app)) };
         Assert.Equal("42", await httpClient.GetStringAsync("/items/42?name=value", XunitCancellationToken));
 
-        var server = await processor.WaitForActivity(ActivityKind.Server, "/items/42");
+        var server = await processor.WaitForServerActivity(httpClient.BaseAddress, "/items/42");
         Assert.Equal("Microsoft.AspNetCore", server.Source.Name);
         Assert.Equal("GET /items/{id}", server.DisplayName);
         Assert.Equal("GET", server.GetTagItem("http.request.method"));
@@ -329,7 +329,7 @@ public sealed class ServiceDefaultTests
         using var httpClient = new HttpClient() { BaseAddress = new Uri(GetServerAddress(app)) };
         using var response = await httpClient.GetAsync("/fail", XunitCancellationToken);
 
-        var server = await processor.WaitForActivity(ActivityKind.Server, "/fail");
+        var server = await processor.WaitForServerActivity(httpClient.BaseAddress, "/fail");
         Assert.Equal(ActivityStatusCode.Error, server.Status);
         Assert.Equal("503", server.GetTagItem("error.type"));
     }
@@ -353,7 +353,7 @@ public sealed class ServiceDefaultTests
             await httpClient.GetStringAsync(path, XunitCancellationToken);
         }
 
-        await processor.WaitForActivity(ActivityKind.Server, "/last");
+        await processor.WaitForServerActivity(httpClient.BaseAddress, "/last");
         // Other tests can run in parallel and the listeners are process-wide, so other requests can be collected
         Assert.DoesNotContain(processor.Activities, activity => activity.Kind is ActivityKind.Server && activity.GetTagItem("url.path") is "/health" or "/alive" or "/HEALTH");
         Assert.DoesNotContain(processor.Activities, activity => activity.Source.Name == source.Name);
@@ -371,7 +371,7 @@ public sealed class ServiceDefaultTests
         using var httpClient = new HttpClient() { BaseAddress = new Uri(GetServerAddress(app)) };
         await httpClient.GetStringAsync("/custom", XunitCancellationToken);
 
-        var server = await processor.WaitForActivity(ActivityKind.Server, "/custom");
+        var server = await processor.WaitForServerActivity(httpClient.BaseAddress, "/custom");
         Assert.Equal(source.Name, server.Source.Name);
     }
 
@@ -1050,12 +1050,13 @@ public sealed class ServiceDefaultTests
             }
         }
 
-        // The server span ends after the client received the response
-        public async Task<Activity> WaitForActivity(ActivityKind kind, string path)
+        // The server span ends after the client received the response. The listeners are process-wide, so the processor also
+        // gets the requests of the tests that run in parallel: the port identifies the application
+        public async Task<Activity> WaitForServerActivity(Uri address, string path)
         {
             while (true)
             {
-                var activity = Activities.FirstOrDefault(activity => activity.Kind == kind && path.Equals(activity.GetTagItem("url.path")));
+                var activity = Activities.FirstOrDefault(activity => activity.Kind is ActivityKind.Server && path.Equals(activity.GetTagItem("url.path")) && address.Port.Equals(activity.GetTagItem("server.port")));
                 if (activity is not null)
                     return activity;
 

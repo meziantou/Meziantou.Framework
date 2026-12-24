@@ -469,8 +469,8 @@ internal sealed partial class DisplayListPdfWriter
                     var itemBounds = PdfGeometry.GetBounds(item);
                     if (item is DrawGlyphsItem glyphs && itemBounds is { } glyphBounds)
                     {
-                        // The bounds of the glyphs are estimated: their ink can overhang their advances
-                        itemBounds = PdfGeometry.Inflate(glyphBounds, glyphs.Run.Font.Size);
+                        // The bounds of the glyphs are estimated: their ink can overhang their advances, and their outlines can be stroked
+                        itemBounds = PdfGeometry.Inflate(glyphBounds, glyphs.Run.Font.Size + PdfGeometry.GetStrokeReach(glyphs.Paint));
                     }
 
                     if (!TryAdd(itemBounds))

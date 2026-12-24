@@ -491,6 +491,8 @@ public sealed class PdfPrintTests : IDisposable
     [InlineData("<div style='filter: opacity(0.5)'><div style='position: relative; left: 60px; width: 30px; height: 30px; background: blue; filter: blur(4px) drop-shadow(50px 40px 0 lime)'></div></div>")]
     [InlineData("<div style='filter: opacity(0.5); transform: scale(2); transform-origin: 0 0; width: 20px; height: 20px'><div style='transform: translate(40px, 30px) rotate(30deg); width: 30px; height: 10px; background: blue; box-shadow: 0 0 4px 4px red'></div></div>")]
     [InlineData("<svg width=0 height=0 style='position: absolute'><filter id=f x=0 y=0 width=3 height=3><feFlood flood-color=lime /></filter></svg><div style='width: 40px; height: 30px; filter: url(#f)'></div>")]
+    [InlineData("<p style='margin: 60px; font-size: 16px; -webkit-text-stroke: 80px red; filter: blur(1px)'>Hello</p>")]
+    [InlineData("<p style='margin: 60px; font-size: 16px; -webkit-text-stroke: 60px red; mask-image: linear-gradient(black, black); mask-clip: no-clip'>Hello</p>")]
     public void PrintToPdf_RasterizedContentIsNotCut(string html)
     {
         var context = _pages.Load(PageStyle + html);

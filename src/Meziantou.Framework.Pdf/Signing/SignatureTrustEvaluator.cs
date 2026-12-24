@@ -19,6 +19,10 @@ internal sealed class SignatureTrustEvaluator : IDisposable
     private readonly List<CertificateRevocationListData> _crls = [];
     private readonly List<OcspResponseData> _ocsps = [];
 
+    // The signatures of the revocation data, checked once: by the revocation data and the digest of the issuer
+    private readonly Dictionary<(CertificateRevocationListData Crl, string Issuer), bool> _signedCrls = [];
+    private readonly Dictionary<(OcspResponseData Ocsp, string Issuer), bool> _authorizedResponses = [];
+
     public SignatureTrustEvaluator(PdfSignatureVerificationOptions options, PdfValidationData storeData)
     {
         _options = options;
@@ -26,6 +30,7 @@ internal sealed class SignatureTrustEvaluator : IDisposable
         _certificates.AddRange(storeData.Certificates);
         _ownedCertificates.AddRange(storeData.Certificates);
         AddRevocationData(storeData.CertificateRevocationLists, storeData.OcspResponses, _crls, _ocsps);
+        AddResponderCertificates(_ocsps, _certificates);
     }
 
     public void Dispose()
@@ -45,16 +50,7 @@ internal sealed class SignatureTrustEvaluator : IDisposable
         var certificates = new List<X509Certificate2>(_certificates);
         certificates.AddRange(info.Certificates);
         certificates.AddRange(info.TimestampCertificates);
-        foreach (var ocsp in ocsps)
-        {
-            foreach (var data in ocsp.Certificates)
-            {
-                if (LoadCertificate(data) is { } certificate)
-                {
-                    certificates.Add(certificate);
-                }
-            }
-        }
+        AddResponderCertificates(ocsps.Skip(_ocsps.Count), certificates);
 
         var evidence = new Evidence(certificates, crls, ocsps);
         if (info.TimestampCertificate is { } timestampCertificate && info.TimestampTime is { } timestampTime && !info.IsDocumentTimestamp)
@@ -88,7 +84,9 @@ internal sealed class SignatureTrustEvaluator : IDisposable
         var trustService = GetTrustService(certificate, time, evidence);
         var anchors = trustService is { IsGranted: true } ? trustService.TrustAnchors : [];
         using var chain = CreateChain(time, evidence.Certificates, anchors, X509RevocationMode.NoCheck);
-        var built = chain.Build(certificate);
+        if (!TryBuild(chain, certificate, out var built))
+            return (X509ChainStatusFlags.PartialChain, false, PdfRevocationStatus.Unknown, trustService);
+
         var status = X509ChainStatusFlags.NoError;
         foreach (var item in chain.ChainStatus)
         {
@@ -122,11 +120,31 @@ internal sealed class SignatureTrustEvaluator : IDisposable
         return (status, built && status == X509ChainStatusFlags.NoError && revocation != PdfRevocationStatus.Revoked, revocation, trustService);
     }
 
+    /// <summary>
+    /// Builds a chain; <see langword="false"/> when the system cannot build one, not even a partial one: the certificate of
+    /// a signature can have content that the system does not read, which must not stop the verification of the others.
+    /// </summary>
+    private static bool TryBuild(X509Chain chain, X509Certificate2 certificate, out bool isValid)
+    {
+        try
+        {
+            isValid = chain.Build(certificate);
+            return true;
+        }
+        catch (CryptographicException)
+        {
+            isValid = false;
+            return false;
+        }
+    }
+
     /// <summary>The revocation status of the certificates the evidence of the document does not cover, as the online checks of the system give it.</summary>
     private void CheckOnline(X509Certificate2 certificate, DateTimeOffset time, Evidence evidence, IReadOnlyList<X509Certificate2> anchors, PdfRevocationStatus[] statuses)
     {
         using var chain = CreateChain(time, evidence.Certificates, anchors, X509RevocationMode.Online);
-        chain.Build(certificate);
+        if (!TryBuild(chain, certificate, out _))
+            return;
+
         for (var i = 0; i < Math.Min(chain.ChainElements.Count, statuses.Length); i++)
         {
             if (statuses[i] != PdfRevocationStatus.Unknown)
@@ -229,107 +247,131 @@ internal sealed class SignatureTrustEvaluator : IDisposable
     /// responder or a revocation list of its issuer revokes it at or before the time, good when one covers the time
     /// without revoking it (a response or a list issued after the time, or whose next update is after it).
     /// </summary>
-    private static PdfRevocationStatus GetRevocationStatus(X509Certificate2 certificate, X509Certificate2 issuer, DateTimeOffset time, Evidence evidence)
+    private PdfRevocationStatus GetRevocationStatus(X509Certificate2 certificate, X509Certificate2 issuer, DateTimeOffset time, Evidence evidence)
     {
         var isGood = false;
-        var serialNumber = certificate.SerialNumberBytes.ToArray();
+        var serialNumber = certificate.SerialNumberBytes;
+        var issuerDigest = Convert.ToHexString(SHA256.HashData(issuer.RawDataMemory.Span));
         foreach (var ocsp in evidence.OcspResponses)
         {
             foreach (var response in ocsp.Responses)
             {
-                if (!response.SerialNumber.AsSpan().SequenceEqual(serialNumber) || !IdentifiesIssuer(response, issuer) || !IsAuthorized(ocsp, issuer, evidence))
+                if (!response.SerialNumber.AsSpan().SequenceEqual(serialNumber.Span) || response.GetStatus(time) is var status && status == PdfRevocationStatus.Unknown || !response.IdentifiesIssuer(issuer) || !IsAuthorized(ocsp, issuer, issuerDigest, evidence))
                     continue;
 
-                switch (response.Status)
-                {
-                    case OcspCertificateStatus.Revoked when response.RevocationTime <= time:
-                        return PdfRevocationStatus.Revoked;
-                    case OcspCertificateStatus.Revoked:
-                    case OcspCertificateStatus.Good when (response.NextUpdate ?? response.ThisUpdate) >= time:
-                        isGood = true;
-                        break;
-                }
+                if (status == PdfRevocationStatus.Revoked)
+                    return PdfRevocationStatus.Revoked;
+
+                isGood = true;
             }
         }
 
         foreach (var crl in evidence.CertificateRevocationLists)
         {
-            if (!crl.Issuer.AsSpan().SequenceEqual(certificate.IssuerName.RawData) || !X509Signature.Verify(crl.SignatureAlgorithm, crl.SignatureParameters, issuer, crl.SignedData.Span, crl.Signature))
+            if (!crl.Issuer.AsSpan().SequenceEqual(certificate.IssuerName.RawData) || crl.GetStatus(serialNumber.Span, time) is var status && status == PdfRevocationStatus.Unknown || !IsSignedBy(crl, issuer, issuerDigest))
                 continue;
 
-            var entry = crl.RevokedCertificates.Find(item => item.SerialNumber.AsSpan().SequenceEqual(serialNumber));
-            if (entry.SerialNumber is not null)
-            {
-                if (entry.RevocationDate <= time)
-                    return PdfRevocationStatus.Revoked;
+            if (status == PdfRevocationStatus.Revoked)
+                return PdfRevocationStatus.Revoked;
 
-                isGood = true;
-            }
-            else if ((crl.NextUpdate ?? crl.ThisUpdate) >= time)
-            {
-                isGood = true;
-            }
+            isGood = true;
         }
 
         return isGood ? PdfRevocationStatus.Good : PdfRevocationStatus.Unknown;
     }
 
-    /// <summary>The digests of the name and of the key of the issuer of the certificate of a single response (RFC 6960, 4.1.1).</summary>
-    private static bool IdentifiesIssuer(OcspSingleResponseData response, X509Certificate2 issuer)
+    /// <summary>Whether the key of the issuer signed a revocation list, checked once for all the certificates and the signatures.</summary>
+    private bool IsSignedBy(CertificateRevocationListData crl, X509Certificate2 issuer, string issuerDigest)
     {
-        var nameHash = RevocationReader.Hash(response.HashAlgorithm, issuer.SubjectName.RawData);
-        var keyHash = RevocationReader.Hash(response.HashAlgorithm, issuer.PublicKey.EncodedKeyValue.RawData);
-        return nameHash is not null && keyHash is not null && nameHash.AsSpan().SequenceEqual(response.IssuerNameHash) && keyHash.AsSpan().SequenceEqual(response.IssuerKeyHash);
+        if (!_signedCrls.TryGetValue((crl, issuerDigest), out var result))
+        {
+            result = crl.IsSignedBy(issuer);
+            _signedCrls.Add((crl, issuerDigest), result);
+        }
+
+        return result;
     }
 
     /// <summary>
     /// Whether the signature of an OCSP response is valid, and its responder is the issuer of the certificate or a
     /// responder the issuer delegated: a certificate of the issuer with the <c>id-kp-OCSPSigning</c> extended key usage,
-    /// valid when the response was produced (RFC 6960, 4.2.2.2).
+    /// valid when the response was produced (RFC 6960, 4.2.2.2). The answer does not depend on the single response: it is
+    /// kept for the others, and the one of the certificates of the document for the other signatures.
     /// </summary>
-    private static bool IsAuthorized(OcspResponseData ocsp, X509Certificate2 issuer, Evidence evidence)
+    private bool IsAuthorized(OcspResponseData ocsp, X509Certificate2 issuer, string issuerDigest, Evidence evidence)
     {
-        foreach (var candidate in evidence.Certificates.Append(issuer))
+        if (!_authorizedResponses.TryGetValue((ocsp, issuerDigest), out var result))
         {
-            var identifiesResponder = ocsp.ResponderName is { } name
-                ? name.AsSpan().SequenceEqual(candidate.SubjectName.RawData)
-                : ocsp.ResponderKeyHash.AsSpan().SequenceEqual(RevocationReader.GetKeyHash(candidate));
-            if (!identifiesResponder || !X509Signature.Verify(ocsp.SignatureAlgorithm, ocsp.SignatureParameters, candidate, ocsp.SignedData.Span, ocsp.Signature))
-                continue;
-
-            if (candidate.SubjectName.RawData.AsSpan().SequenceEqual(issuer.SubjectName.RawData) && candidate.PublicKey.EncodedKeyValue.RawData.AsSpan().SequenceEqual(issuer.PublicKey.EncodedKeyValue.RawData))
-                return true;
-
-            if (candidate.IssuerName.RawData.AsSpan().SequenceEqual(issuer.SubjectName.RawData)
-                && HasOcspSigningUsage(candidate)
-                && candidate.NotBefore.ToUniversalTime() <= ocsp.ProducedAt.UtcDateTime && ocsp.ProducedAt.UtcDateTime <= candidate.NotAfter.ToUniversalTime()
-                && X509Signature.IsSignedBy(candidate, issuer))
-            {
-                return true;
-            }
+            result = _certificates.Append(issuer).Any(candidate => IsAuthorized(ocsp, issuer, candidate));
+            _authorizedResponses.Add((ocsp, issuerDigest), result);
         }
 
-        return false;
+        if (result)
+            return true;
+
+        if (!evidence.AuthorizedResponses.TryGetValue((ocsp, issuerDigest), out result))
+        {
+            result = evidence.Certificates.Skip(_certificates.Count).Any(candidate => IsAuthorized(ocsp, issuer, candidate));
+            evidence.AuthorizedResponses.Add((ocsp, issuerDigest), result);
+        }
+
+        return result;
+    }
+
+    private static bool IsAuthorized(OcspResponseData ocsp, X509Certificate2 issuer, X509Certificate2 candidate)
+    {
+        // The names, the usage and the validity first: checking a signature costs much more
+        var identifiesResponder = ocsp.ResponderName is { } name
+            ? name.AsSpan().SequenceEqual(candidate.SubjectName.RawData)
+            : ocsp.ResponderKeyHash.AsSpan().SequenceEqual(RevocationReader.GetKeyHash(candidate));
+        if (!identifiesResponder)
+            return false;
+
+        var isIssuer = candidate.SubjectName.RawData.AsSpan().SequenceEqual(issuer.SubjectName.RawData) && candidate.PublicKey.EncodedKeyValue.RawData.AsSpan().SequenceEqual(issuer.PublicKey.EncodedKeyValue.RawData);
+        if (!isIssuer)
+        {
+            var isDelegated = candidate.IssuerName.RawData.AsSpan().SequenceEqual(issuer.SubjectName.RawData)
+                && candidate.NotBefore.ToUniversalTime() <= ocsp.ProducedAt.UtcDateTime && ocsp.ProducedAt.UtcDateTime <= candidate.NotAfter.ToUniversalTime()
+                && HasOcspSigningUsage(candidate);
+            if (!isDelegated)
+                return false;
+        }
+
+        return X509Signature.Verify(ocsp.SignatureAlgorithm, ocsp.SignatureParameters, candidate, ocsp.SignedData.Span, ocsp.Signature)
+            && (isIssuer || X509Signature.IsSignedBy(candidate, issuer));
     }
 
     private static bool HasOcspSigningUsage(X509Certificate2 certificate)
     {
-        foreach (var extension in certificate.Extensions)
+        try
         {
-            if (extension is X509EnhancedKeyUsageExtension usage)
+            foreach (var extension in certificate.Extensions)
             {
-                foreach (var oid in usage.EnhancedKeyUsages)
-                {
-                    if (oid.Value == OcspSigningOid)
-                        return true;
-                }
+                // .NET decodes the extension when its usages are read
+                if (extension is X509EnhancedKeyUsageExtension usage && usage.EnhancedKeyUsages.Cast<Oid>().Any(oid => oid.Value == OcspSigningOid))
+                    return true;
             }
+        }
+        catch (CryptographicException)
+        {
+            // An extension that cannot be read does not give the usage
         }
 
         return false;
     }
 
     private static bool IsSelfIssued(X509Certificate2 certificate) => certificate.SubjectName.RawData.AsSpan().SequenceEqual(certificate.IssuerName.RawData);
+
+    private void AddResponderCertificates(IEnumerable<OcspResponseData> ocsps, List<X509Certificate2> certificates)
+    {
+        foreach (var data in ocsps.SelectMany(ocsp => ocsp.Certificates))
+        {
+            if (LoadCertificate(data) is { } certificate)
+            {
+                certificates.Add(certificate);
+            }
+        }
+    }
 
     private X509Certificate2? LoadCertificate(byte[] data)
     {
@@ -364,5 +406,9 @@ internal sealed class SignatureTrustEvaluator : IDisposable
         }
     }
 
-    private sealed record Evidence(List<X509Certificate2> Certificates, List<CertificateRevocationListData> CertificateRevocationLists, List<OcspResponseData> OcspResponses);
+    private sealed record Evidence(List<X509Certificate2> Certificates, List<CertificateRevocationListData> CertificateRevocationLists, List<OcspResponseData> OcspResponses)
+    {
+        /// <summary>Gets whether the responses are authorized by a certificate of the signature only.</summary>
+        public Dictionary<(OcspResponseData Ocsp, string Issuer), bool> AuthorizedResponses { get; } = [];
+    }
 }

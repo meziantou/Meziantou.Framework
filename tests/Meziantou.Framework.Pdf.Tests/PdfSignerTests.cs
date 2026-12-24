@@ -2216,6 +2216,26 @@ public sealed class PdfSignerTests
     }
 
     [Fact]
+    public async Task AResponderWithAMalformedUsageIsNotAuthorized()
+    {
+        // The extended key usage of the responder is an OCTET STRING: .NET throws when it decodes it
+        using var pki = new TestCertificateAuthority(hasMalformedResponderUsage: true);
+        using var httpClient = new HttpClient(pki, disposeHandler: false);
+        var signed = PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(pki.Signer));
+        var validationDataOptions = new PdfValidationDataOptions { DownloadMissingData = true, HttpClient = httpClient };
+        validationDataOptions.Certificates.Add(pki.Root);
+        var file = await PdfSigner.AddValidationDataAsync(PdfDocument.Open(signed), validationDataOptions, XunitCancellationToken);
+        Assert.Single(PdfSignatureVerifier.GetValidationData(file).OcspResponses);
+
+        var verificationOptions = new PdfSignatureVerificationOptions();
+        verificationOptions.TrustedRoots.Add(pki.Root);
+        var signature = PdfSignatureVerifier.Verify(file, options: null, verificationOptions).Single();
+        Assert.True(signature.IsValid, signature.Error);
+        Assert.Equal(PdfRevocationStatus.Unknown, signature.RevocationStatus);
+        Assert.True(signature.IsTrusted);
+    }
+
+    [Fact]
     public async Task PadesLevelsAreDetected()
     {
         using var pki = new TestCertificateAuthority();

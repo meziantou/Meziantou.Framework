@@ -465,7 +465,7 @@ internal sealed partial class LayoutEngine
 
                     if (rowColumns is var (rowNested, rowColumnsStart))
                     {
-                        if (!ResumeColumns(rowNested, Math.Max(0, rowStart), rowAnchor, segment.Anchor.ColumnsConsumedBlockSize))
+                        if (!ResumeColumns(rowNested, Math.Max(0, rowStart), rowAnchor, segment.Anchor.ColumnsConsumedBlockSize, segment.FinishedBoxes))
                         {
                             isRejected = true;
                             context.ClearNestedColumnStates();
@@ -497,7 +497,7 @@ internal sealed partial class LayoutEngine
             {
                 // (the columns of the multi-column container continue from the content that starts the first column of the page: it
                 // must be found in this strip, else the previous segment is laid out again without ending at the break, see LayoutPages)
-                if (FindColumnsStart(flow, children, stripSize, writingDirection, segment.Anchor, columnContent) is not { } columnsStart)
+                if (FindColumnsStart(flow, children, stripSize, writingDirection, segment.Anchor, columnContent, segment.FinishedBoxes) is not { } columnsStart)
                 {
                     isRejected = true;
                     context.ClearNestedColumnStates();
@@ -516,6 +516,16 @@ internal sealed partial class LayoutEngine
                 }
 
                 segmentStart = Math.Max(0, anchorStart.Value);
+            }
+
+            // (a float after the content of the previous pages may be before the start in this strip, e.g. when it follows a box of a
+            // definite block size whose content before the break is longer in this inline size: the segment would lose it; the floats of
+            // the columns of a multi-column container are checked in their strip, see ResumeColumns)
+            if (segmentStart > 0 && segment!.Anchor.ColumnContent is null && HasFloatBefore(children, stripSize, writingDirection, segmentStart, segment.FinishedBoxes))
+            {
+                isRejected = true;
+                context.ClearNestedColumnStates();
+                return null;
             }
 
             var baseIndex = segmentStart > 0 ? 1 : 0;
@@ -1029,7 +1039,7 @@ internal sealed partial class LayoutEngine
 
             if (next is not null)
             {
-                var finishedBoxes = GetFinishedBoxes(placedFragments, placedBoxPages, baseIndex, nextIndex, fragmentainers.Count, next.Anchor, segment?.FinishedBoxes, out var continued);
+                var finishedBoxes = GetFinishedBoxes(placedFragments, placedBoxPages, baseIndex, nextIndex, fragmentainers.Count, segment?.FinishedBoxes, out var continued);
                 if (next.Anchor.GetAllFinishedAfter() is { } finishedAfter)
                 {
                     finishedBoxes = finishedBoxes is null ? finishedAfter : [.. finishedBoxes, .. finishedAfter];
@@ -1304,27 +1314,25 @@ internal sealed partial class LayoutEngine
     private static bool IsCarriedEnd(FragmentationFlow flow, Fragment[] children, PhysicalSize stripSize, WritingDirection writingDirection, double position)
     {
         return !CrossesParallelFlow(flow, position)
+            && flow.Groups?.Exists(group => group.Start < position - BreakAnchorEpsilon && group.Items.Exists(item => item.HasContentAfter(position + BreakAnchorEpsilon))) != true
             && FindSegmentAnchor(children, stripSize, writingDirection, position) is { SliceOffset: null, IsInRows: false, IsInColumns: false, Items: null, Container: null, FinishedAfter: null };
     }
 
     /// <summary>
-    /// Returns the floats that precede the box that starts a segment in the tree order (other than its ancestors) or that are in
-    /// the inline content that the segment continues (see <see cref="FloatsBeforeAnchor"/>), and the absolutely positioned boxes
-    /// that are printed in the pages before it, none of them in its pages, with the ones of the previous segments: as in Blink,
-    /// where the content after a break continues from the break, the strip of the segment does not place them (it would print
-    /// them again, and place the content after the break beside the floats, see <see cref="LayoutContext.FinishedBoxes"/>).
+    /// Returns the floats and the absolutely positioned boxes that are printed in the pages before a segment, none of them in its
+    /// pages, with the ones of the previous segments: as in Blink, where the content after a break continues from the break, the
+    /// strip of the segment does not place them (it would print them again, and place the content after the break beside the
+    /// floats, see <see cref="LayoutContext.FinishedBoxes"/>).
     /// </summary>
     /// <param name="placedFragments">The fragments of the pages of the strip, by index of fragmentainer.</param>
     /// <param name="placedBoxPages">The absolutely positioned boxes of the initial containing block placed in one page, with the index of its fragmentainer.</param>
     /// <param name="baseIndex">The index of the fragmentainer of the first page of the strip (the content before it is printed by the previous segments).</param>
     /// <param name="nextIndex">The index of the fragmentainer of the first page of the segment.</param>
-    /// <param name="anchor">The content that starts the segment.</param>
     /// <param name="previous">The boxes of the previous segments, which the strip did not place.</param>
     /// <param name="continued">The absolutely positioned boxes that are in the pages before the segment and in its pages, or null.</param>
-    private static HashSet<ContainerBox>? GetFinishedBoxes(List<FragmentSlicer.PlacedFragment>[] placedFragments, List<(BoxFragment Box, int Index, double Offset)>? placedBoxPages, int baseIndex, int nextIndex, int fragmentainerCount, BreakAnchor anchor, HashSet<ContainerBox>? previous, out HashSet<ContainerBox>? continued)
+    private static HashSet<ContainerBox>? GetFinishedBoxes(List<FragmentSlicer.PlacedFragment>[] placedFragments, List<(BoxFragment Box, int Index, double Offset)>? placedBoxPages, int baseIndex, int nextIndex, int fragmentainerCount, HashSet<ContainerBox>? previous, out HashSet<ContainerBox>? continued)
     {
         HashSet<ContainerBox>? continuedBoxes = null;
-        var floats = new FloatsBeforeAnchor(anchor);
         HashSet<ContainerBox>? result = previous is null ? null : [.. previous];
         VisitPages(baseIndex, nextIndex, add: true);
 
@@ -1368,13 +1376,15 @@ internal sealed partial class LayoutEngine
 
                 if (box.Box is { IsOutOfFlow: true, Style.Layout.IsFloating: true } floatBox)
                 {
-                    if (!add)
-                    {
-                        result?.Remove(floatBox);
-                    }
-                    else if (floats.Contains(floatBox) || floats.IsInContinuedContent(floatBox))
+                    // (a float is printed once wherever it is in the tree: a float after the content that starts the segment is before
+                    // the break when that content overflows a box before the float)
+                    if (add)
                     {
                         (result ??= []).Add(floatBox);
+                    }
+                    else
+                    {
+                        result?.Remove(floatBox);
                     }
                 }
                 else if (box.Box.IsOutOfFlow && PositionedLayout.IsAbsolutelyPositioned(box.Box) && !box.Box.IsFixedToViewport)
@@ -1400,10 +1410,11 @@ internal sealed partial class LayoutEngine
     }
 
     /// <summary>
-    /// Returns whether the fragments of a page have a float that precedes the content that starts it (see
-    /// <see cref="FloatsBeforeAnchor"/>): a float of the previous page that continues in it, or that is pushed to it (see
-    /// <see cref="FloatPusher"/>). A float of the inline content that the page continues does only when it starts in a previous
-    /// page: the other ones are placed again in the strip of the next segment (see <see cref="LayoutContext.InlineResumes"/>).
+    /// Returns whether the fragments of a page have a float that the strip of a segment that starts with the page would not place
+    /// there: a float that precedes the content that starts the page in the tree order (it is pushed to the page, see
+    /// <see cref="FloatPusher"/>, or continues in it), or a float that starts in a previous page and continues in the page (e.g. a
+    /// float of the inline content that the page continues, or a float after the box that the content of the page overflows). The
+    /// other floats are placed again in the strip of the segment (see <see cref="LayoutContext.InlineResumes"/>).
     /// </summary>
     /// <param name="placedFragments">The fragments of the pages of the strip, by index of fragmentainer.</param>
     /// <param name="baseIndex">The index of the fragmentainer of the first page of the strip.</param>
@@ -1411,69 +1422,80 @@ internal sealed partial class LayoutEngine
     /// <param name="anchor">The content that starts the page.</param>
     private static bool HasFloatBeforeAnchor(List<FragmentSlicer.PlacedFragment>[] placedFragments, int baseIndex, int index, BreakAnchor anchor)
     {
-        var floats = new FloatsBeforeAnchor(anchor);
-        HashSet<ContainerBox>? started = null;
-        if (floats.HasContinuedContent)
+        // (a page that starts inside a multi-column container starts with the content of its first column)
+        var start = (anchor.ColumnContent ?? anchor).Box;
+        var ancestors = new HashSet<ContainerBox>();
+        for (var box = start.Parent; box is not null; box = box.Parent)
+        {
+            ancestors.Add(box);
+        }
+
+        HashSet<ContainerBox>? floats = null;
+        if (VisitFloats(placedFragments[index], floatBox =>
+            {
+                // (the footer of a table is repeated in the pages)
+                if (!IsInTableFooter(floatBox))
+                {
+                    (floats ??= []).Add(floatBox);
+                }
+
+                return !ancestors.Contains(floatBox) && IsBeforeInTreeOrder(floatBox, start);
+            }))
+        {
+            return true;
+        }
+
+        if (floats is not null)
         {
             for (var i = baseIndex; i < index; i++)
             {
-                VisitFloats(placedFragments[i], floatBox =>
-                {
-                    if (floats.IsInContinuedContent(floatBox))
-                    {
-                        (started ??= []).Add(floatBox);
-                    }
-
-                    return false;
-                });
+                if (VisitFloats(placedFragments[i], floats.Contains))
+                    return true;
             }
         }
 
-        return VisitFloats(placedFragments[index], floatBox => floats.Contains(floatBox) || started?.Contains(floatBox) == true);
+        return false;
+
+        static bool IsInTableFooter(ContainerBox box)
+        {
+            for (var ancestor = box.Parent; ancestor is not null; ancestor = ancestor.Parent)
+            {
+                if (ancestor.Display.Internal == DisplayInternal.TableFooterGroup)
+                    return true;
+            }
+
+            return false;
+        }
     }
 
     /// <summary>
-    /// The floats before the content that starts a page (see <see cref="BreakAnchor"/>), in the tree order: the floats that
-    /// precede its box, other than the ancestors of the box, and, when the break separates two line boxes, the floats of the
-    /// inline content that the page continues that are printed before the break.
+    /// Returns whether a float starts before a position of the strip of a segment, other than the ones that the pages before the
+    /// segment print (<paramref name="finished"/>), and than the ones of the headers and of the footers of the tables, repeated in the pages.
     /// </summary>
-    private readonly struct FloatsBeforeAnchor
+    private static bool HasFloatBefore(ReadOnlySpan<Fragment> children, PhysicalSize stripSize, WritingDirection writingDirection, double position, HashSet<ContainerBox>? finished)
     {
-        private readonly ContainerBox _anchor;
-        private readonly HashSet<ContainerBox> _ancestors;
-        private readonly Dictionary<ContainerBox, InlineResume>? _resumes;
-
-        public FloatsBeforeAnchor(BreakAnchor anchor)
+        // (the fragments are visited with a stack instead of a recursion: the tree may be deeper than the stack allows)
+        var pending = new Stack<(BoxFragment Box, double Top)>();
+        Push(children, stripSize, parentTop: 0);
+        while (pending.TryPop(out var current))
         {
-            // (a page that starts inside a multi-column container starts with the content of its first column)
-            _anchor = (anchor.ColumnContent ?? anchor).Box;
-            _resumes = GetInlineResumes(anchor);
-            _ancestors = [];
-            for (var box = _anchor.Parent; box is not null; box = box.Parent)
-            {
-                _ancestors.Add(box);
-            }
+            if (current.Box.Box is { IsOutOfFlow: true, Style.Layout.IsFloating: true } floatBox && current.Top < position - BreakAnchorEpsilon && finished?.Contains(floatBox) != true)
+                return true;
+
+            Push(current.Box.ChildrenSpan, current.Box.Size, current.Top);
         }
 
-        /// <summary>Whether the page continues the inline content of a block container from one of its line boxes.</summary>
-        public bool HasContinuedContent => _resumes is not null;
+        return false;
 
-        /// <summary>Returns whether a float precedes the box that starts the page.</summary>
-        public bool Contains(ContainerBox floatBox) => !_ancestors.Contains(floatBox) && IsBeforeInTreeOrder(floatBox, _anchor);
-
-        /// <summary>Returns whether a float is in the inline content that the page continues (before or after the break).</summary>
-        public bool IsInContinuedContent(ContainerBox floatBox)
+        void Push(ReadOnlySpan<Fragment> fragments, PhysicalSize parentSize, double parentTop)
         {
-            if (_resumes is null)
-                return false;
-
-            var container = floatBox.Parent;
-            while (container is { IsInlineBox: true })
+            foreach (var fragment in fragments)
             {
-                container = container.Parent;
+                if (fragment is BoxFragment { Box.Display.Internal: not (DisplayInternal.TableHeaderGroup or DisplayInternal.TableFooterGroup) } box)
+                {
+                    pending.Push((box, FragmentationFlow.GetBlockRange(box, parentSize, writingDirection, parentTop).Top));
+                }
             }
-
-            return container is not null && _resumes.ContainsKey(container);
         }
     }
 
@@ -2228,7 +2250,7 @@ internal sealed partial class LayoutEngine
     /// <see cref="BreakAnchor.ColumnContent"/>), or null: the rows of columns of the container are placed from the content of
     /// the anchor in its strip (see <see cref="ResumeColumns"/>).
     /// </summary>
-    private static double? FindColumnsStart(FragmentationFlow flow, ReadOnlySpan<Fragment> children, PhysicalSize stripSize, WritingDirection writingDirection, BreakAnchor anchor, BreakAnchor content)
+    private static double? FindColumnsStart(FragmentationFlow flow, ReadOnlySpan<Fragment> children, PhysicalSize stripSize, WritingDirection writingDirection, BreakAnchor anchor, BreakAnchor content, HashSet<ContainerBox>? finished)
     {
         if (FindResumableColumns(flow, children, stripSize, writingDirection, anchor) is not var (nested, start)
             || FindSegmentStart(nested.Children, nested.StripSize, nested.WritingDirection, content) is not { } contentStart)
@@ -2237,7 +2259,7 @@ internal sealed partial class LayoutEngine
         }
 
         // (a block container resumed at a line box starts with that line box: its content before it is not laid out again)
-        return ResumeColumns(nested, Math.Max(0, contentStart), content, anchor.ColumnsConsumedBlockSize) ? start : null;
+        return ResumeColumns(nested, Math.Max(0, contentStart), content, anchor.ColumnsConsumedBlockSize, finished) ? start : null;
     }
 
     /// <summary>
@@ -2271,12 +2293,13 @@ internal sealed partial class LayoutEngine
     /// Places the rows of columns of a multi-column container from a position of its strip (see <see cref="NestedColumns.ResumeStart"/>),
     /// or returns false: the position is not in a column spanner, nor in a parallel flow unless the content after the break is
     /// in rows (see <see cref="BreakAnchor.IsInRows"/>: the parallel flows are resumed from it), and no content of the previous
-    /// pages is after it (the flow of the columns is already collected: that content cannot be removed from their strip, as
-    /// <see cref="RemovePrintedContent"/> does in the strip of the pages).
+    /// pages is after it, nor a float that they do not print before it (the flow of the columns is already collected: that content
+    /// cannot be removed from their strip, as <see cref="RemovePrintedContent"/> does in the strip of the pages).
     /// </summary>
-    private static bool ResumeColumns(NestedColumns nested, double position, BreakAnchor content, (double Content, double Row) consumedBlockSize)
+    private static bool ResumeColumns(NestedColumns nested, double position, BreakAnchor content, (double Content, double Row) consumedBlockSize, HashSet<ContainerBox>? finished)
     {
-        if (HasOverflowBeforeAnchor(nested.Children, nested.StripSize, nested.WritingDirection, content, position))
+        if (HasOverflowBeforeAnchor(nested.Children, nested.StripSize, nested.WritingDirection, content, position)
+            || HasFloatBefore(nested.Children, nested.StripSize, nested.WritingDirection, position, finished))
             return false;
 
         if ((!content.IsInRows && CrossesParallelFlow(nested.Flow, position)) || nested.Flow.Spanners.Exists(spanner => spanner.MarginBoxStart < position - BreakAnchorEpsilon && spanner.MarginBoxEnd > position + BreakAnchorEpsilon))

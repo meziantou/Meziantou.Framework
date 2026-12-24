@@ -3480,11 +3480,13 @@ page box and the fragment of its page area) and `Paint()` their display lists (s
   break at the block-start edge of such a block container, before its first line box (e.g. pushed to the next page by
   `orphans`), starts the next segment at the same position of its inline content (`GetResumedStart`): the lines before it
   are printed in the previous pages, they are not laid out again.
-  The floats that precede that box in the tree order and are printed in the pages before the segment, none of them after it
+  The floats that are printed in the pages before the segment, none of them after it
   (`GetFinishedBoxes`), are not placed in its strip (`LayoutContext.FinishedBoxes`): as in Blink, they are not printed
-  again, and the content after the break is not beside them. A page that has a float that precedes the box, pushed to it
-  or broken by its break (`HasFloatBeforeAnchor`), does not start a segment there: it is split after its content as the
-  other breaks whose anchor is not the content of the page.
+  again, and the content after the break is not beside them. They precede that box in the tree order, or follow it when its
+  content overflows a box before them. A page that has a float that precedes the box, pushed to it
+  or broken by its break, or a float that starts in a previous page (`HasFloatBeforeAnchor`), does not start a segment there: it
+  is split after its content as the other breaks whose anchor is not the content of the page. A segment is rejected when a float
+  that is not printed yet is before its start in the strip (`HasFloatBefore`): it would be lost.
   When the segment continues the inline content of a block container, its floats follow the same rules, before or after the
   position where the line boxes start again: the ones printed before the segment are finished, and a page where one of them
   continues does not start a segment. The floats and the absolutely positioned boxes before that position that are not printed

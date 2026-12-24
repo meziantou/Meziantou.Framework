@@ -3546,11 +3546,15 @@ public sealed class PagedMediaTests : IDisposable
     [InlineData("<p>a<br>b<br>c<br>d<br><span class='f u'>A<br>B<br>C</span>REST</p>", "a b c d e | A B C f g h i j | k l")]
     [InlineData("<div>a<br>b<br>c<br>d<br><b><div class='f u'>A<br>B<br>C</div></b>REST</div>", "a b c d e | A B C f g h i j | k l")]
     [InlineData("<p>LINES<br><span class=f>A<br>B</span>m<br>n</p>", "a b c d e | f g h i j | A B k l m n")]
+    [InlineData("<div style='height: 20px'><p>LINES</p></div><div class=f>A<br>B</div>", "A B a b c d e | f g h i j | k l")]
+    [InlineData("<div style='height: 20px'><p>LINES</p></div><p>N<span class=f>A<br>B</span></p>", "A B N a b c d e | f g h i j | k l")]
+    [InlineData("<div style='height: 20px'><p>LINES</p></div><div class=f>A<br>B<br>C<br>D<br>E</div>", "A B C a b c d e | D E f g h i j | k l")]
+    [InlineData("<p>M<br>N<br>O<br>P</p><div class=f>A<br>B<br>C</div><div style='height: 20px; orphans: 1'>LINES</div><div class=f style='clear: both'>D<br>E</div>", "A M N O P a | B C D E b c d e f | g h i j | k l")]
     public void Pages_FloatOfAParagraphBrokenBetweenPagesOfOtherInlineSizesIsPrintedOnce(string body, string expected)
     {
         // The lines after the break are laid out again in the width of the second page, from the line that starts it: the floats
         // before that line that continue in the page, or that are pushed to it, are printed too, and the ones printed before are not
-        // printed again
+        // printed again (also a float after the box that the lines overflow)
         body = body.Replace("LINES", "a<br>b<br>c<br>d<br>e<br>f<br>g<br>h<br>i<br>j<br>k<br>l", StringComparison.Ordinal)
             .Replace("REST", "e<br>f<br>g<br>h<br>i<br>j<br>k<br>l", StringComparison.Ordinal);
         var document = Parse($$"""
@@ -3562,6 +3566,26 @@ public sealed class PagedMediaTests : IDisposable
             """);
         using var session = document.BeginPrint(Options);
         Assert.Equal(expected, GetPageWords(session.GetPages()));
+    }
+
+    [Fact]
+    public void Pages_FloatAfterABoxWhoseContentIsLongerInTheNextPageIsPrinted()
+    {
+        // In the width of the second page, the first paragraph is taller than its box: the float after the box would be before the
+        // start of that page, and would be lost. The page keeps the width of the first page
+        var document = Parse($$"""
+            <style>
+              @page { size: 100px 50px; margin: 0 } @page :first { size: 400px 50px }
+              p { margin: 0; orphans: 1; widows: 1 }
+            </style>
+            <div style='height: 60px'>
+              <p>{{string.Join(' ', Enumerable.Repeat("mmmmmmmm", 12))}}</p>
+              <p style='break-before: page'>a<br>b<br>c<br>d<br>e<br>f</p>
+            </div>
+            <div style='float: left; width: 50px'>N</div>
+            """);
+        using var session = document.BeginPrint(Options);
+        Assert.EndsWith("mmmmmmmm | N a b c d e | f", GetPageWords(session.GetPages()), StringComparison.Ordinal);
     }
 
     [Fact]

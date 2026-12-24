@@ -321,4 +321,109 @@ public static partial class PdfFuzzTargets
         yield return ("touching", [1, 128, 16, 132, 16, 124, 16, 124, 0]);
         yield return ("same-start", [1, 128, 0, 128, 40, 200, 0, 128, 255]);
     }
+
+    /// <summary>
+    /// The input chooses the color of a rectangle: a spot color, a tiling pattern or a shading pattern, with bytes for its
+    /// numbers. The page is equivalent to the page with other names for its resources, and not to the page where the
+    /// colorant, the cell, the shading or the place of the pattern changes.
+    /// </summary>
+    [FuzzTarget("pdf-compare-colors", MaxLength = 32)]
+    [FuzzSeedSource(nameof(GetColorSeeds))]
+    internal static void CompareColors(ReadOnlySpan<byte> data)
+    {
+        var kind = FuzzReader.ReadByte(ref data) % 3;
+        var isStroke = (FuzzReader.ReadByte(ref data) & 1) != 0;
+        var isInForm = (FuzzReader.ReadByte(ref data) & 1) != 0;
+        var tint = FuzzReader.ReadByte(ref data) / 255.0;
+        var x = FuzzReader.ReadByte(ref data);
+        var expected = Create("C1", change: 0, move: 0);
+        var renamed = PdfDocumentComparer.Compare(expected, Create("Other", change: 0, move: 0.25));
+        FuzzAssert.True(renamed.AreEquivalent, "The names of the resources, or a move closer than the tolerance, change the page: " + renamed);
+        var changed = PdfDocumentComparer.Compare(expected, Create("C1", change: 1 + (FuzzReader.ReadByte(ref data) % 100), move: 0));
+        FuzzAssert.True(changed.Pages[0].Changes.HasFlag(PdfPageChangeKinds.Paths), "The change of the color is not reported: " + changed);
+        if (kind != 0)
+        {
+            var moved = PdfDocumentComparer.Compare(expected, Create("C1", change: 0, move: 1 + FuzzReader.ReadByte(ref data)));
+            FuzzAssert.True(moved.Pages[0].Changes is PdfPageChangeKinds.Paths or PdfPageChangeKinds.Shadings, "The move of the pattern is not reported: " + moved);
+        }
+
+        PdfDocument Create(string name, int change, double move)
+        {
+            var document = new PdfDocument();
+            var page = document.Pages.Add(new PdfSize(400, 400));
+            var function = new PdfDictionary
+            {
+                [PdfName.Create("FunctionType")] = PdfInteger.Get(2),
+                [PdfName.Create("Domain")] = PdfArray.FromNumbers(0, 1),
+                [PdfName.Create("C0")] = PdfArray.FromNumbers(0, 0, 0),
+                [PdfName.Create("C1")] = PdfArray.FromNumbers(1, change / 100.0, tint),
+                [PdfNames.N] = PdfInteger.Get(1),
+            };
+            var resources = new PdfDictionary();
+            var matrix = PdfArray.FromNumbers(1, 0, 0, 1, x + move, 0);
+            PdfObject color;
+            switch (kind)
+            {
+                case 0:
+                    color = new PdfArray(PdfName.Create("Separation"), PdfName.Create("Spot"), PdfNames.DeviceRGB, document.Objects.Add(function));
+                    break;
+                case 1:
+                    var cell = new PdfStream();
+                    cell.SetData(Encoding.ASCII.GetBytes(string.Create(CultureInfo.InvariantCulture, $"0 0 {5 + change} 5 re f")));
+                    cell.Dictionary[PdfName.Create("PatternType")] = PdfInteger.Get(1);
+                    cell.Dictionary[PdfName.Create("PaintType")] = PdfInteger.Get(1);
+                    cell.Dictionary[PdfName.Create("TilingType")] = PdfInteger.Get(1);
+                    cell.Dictionary[PdfNames.BBox] = PdfArray.FromNumbers(0, 0, 10, 10);
+                    cell.Dictionary[PdfName.Create("XStep")] = PdfInteger.Get(10);
+                    cell.Dictionary[PdfName.Create("YStep")] = PdfInteger.Get(10);
+                    cell.Dictionary[PdfNames.Matrix] = matrix;
+                    color = cell;
+                    break;
+                default:
+                    var shading = new PdfDictionary
+                    {
+                        [PdfName.Create("ShadingType")] = PdfInteger.Get(2),
+                        [PdfNames.ColorSpace] = PdfNames.DeviceRGB,
+                        [PdfName.Create("Coords")] = PdfArray.FromNumbers(0, 0, 100, 0),
+                        [PdfName.Create("Function")] = document.Objects.Add(function),
+                    };
+                    color = new PdfDictionary { [PdfName.Create("PatternType")] = PdfInteger.Get(2), [PdfNames.Shading] = shading, [PdfNames.Matrix] = matrix };
+                    break;
+            }
+
+            resources[kind == 0 ? PdfNames.ColorSpace : PdfNames.Pattern] = new PdfDictionary { [PdfName.Create(name)] = document.Objects.Add(color) };
+            var (cs, scn) = isStroke ? ("CS", "SCN") : ("cs", "scn");
+            var content = string.Create(CultureInfo.InvariantCulture, $"{(kind == 0 ? $"/{name} {cs} {tint:0.###} {scn}" : $"/Pattern {cs} /{name} {scn}")} 10 10 {x + 1} 50 re {(isStroke ? "S" : "f")}");
+            if (isInForm)
+            {
+                var form = new PdfStream();
+                form.SetData(Encoding.ASCII.GetBytes(content));
+                form.Dictionary[PdfNames.Subtype] = PdfNames.Form;
+                form.Dictionary[PdfNames.BBox] = PdfArray.FromNumbers(0, 0, 400, 400);
+                form.Dictionary[PdfNames.Resources] = resources;
+                page.Resources![PdfNames.XObject] = new PdfDictionary { [PdfName.Create("Fm")] = document.Objects.Add(form) };
+                content = "/Fm Do";
+            }
+            else
+            {
+                foreach (var (key, value) in resources)
+                {
+                    page.Resources![key] = value;
+                }
+            }
+
+            page.CreateContentBuilder().AppendRawContent(Encoding.ASCII.GetBytes(content));
+            return document;
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetColorSeeds()
+    {
+        yield return ("spot", [0, 0, 0, 128, 40, 3, 9]);
+        yield return ("spot-stroke", [0, 1, 1, 255, 40, 3, 9]);
+        yield return ("tiling", [1, 0, 1, 0, 60, 7, 0]);
+        yield return ("tiling-stroke", [1, 1, 0, 0, 60, 7, 200]);
+        yield return ("shading", [2, 0, 0, 90, 100, 99, 30]);
+        yield return ("shading-stroke", [2, 1, 1, 90, 100, 0, 0]);
+    }
 }

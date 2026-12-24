@@ -1345,6 +1345,40 @@ public sealed class PdfTextExtractionTests
         Assert.Null(result.Failure);
     }
 
+    [Theory]
+    [InlineData(1, "c")]
+    [InlineData(3, "c")]
+    [InlineData(3, "v")]
+    [InlineData(3, "y")]
+    public void TablesWithRoundedCornersAreExtracted(double radius, string curve)
+    {
+        // A border of 200 x 100 with rounded corners, and the inner rules of a 2 x 2 table
+        var (left, bottom, right, top) = (50d, 500d, 250d, 600d);
+        var content = string.Create(CultureInfo.InvariantCulture, $"""
+            {left + radius} {bottom} m {right - radius} {bottom} l {Curve(right, bottom, right, bottom + radius)}
+            {right} {top - radius} l {Curve(right, top, right - radius, top)}
+            {left + radius} {top} l {Curve(left, top, left, top - radius)}
+            {left} {bottom + radius} l {Curve(left, bottom, left + radius, bottom)} h S
+            150 500 m 150 600 l S 50 550 m 250 550 l S
+            BT /F1 10 Tf 60 570 Td (A) Tj 100 0 Td (B) Tj -100 -50 Td (C) Tj 100 0 Td (D) Tj ET
+            """);
+
+        var page = OpenWithHelvetica(content);
+        var result = PdfTableExtractor.Extract(page, new PdfRectangle(40, 490, 260, 610));
+
+        Assert.True(result.Succeeded, result.Message);
+        Assert.Equal([["A", "B"], ["C", "D"]], result.Table.Rows);
+
+        // A curve is not a rule: only the sides, the closing segment, which is empty, and the inner rules are
+        var rules = PdfPageElements.GetRules(page, maxThickness: 3);
+        Assert.HasCount(7, rules);
+        Assert.All(rules, rule => Assert.True(rule.X1 == rule.X2 || rule.Y1 == rule.Y2, rule.ToString()));
+
+        string Curve(double cornerX, double cornerY, double x, double y) => curve == "c"
+            ? string.Create(CultureInfo.InvariantCulture, $"{cornerX} {cornerY} {cornerX} {cornerY} {x} {y} c")
+            : string.Create(CultureInfo.InvariantCulture, $"{cornerX} {cornerY} {x} {y} {curve}");
+    }
+
     [Fact]
     public void TableExtractionTellsWhyItFails()
     {

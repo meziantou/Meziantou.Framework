@@ -157,7 +157,7 @@ if (result.Succeeded)
 <!-- endref -->
 
 - [Rows](cref:Meziantou.Framework.Pdf.PdfExtractedTable.Rows) lists the rows from the top, each with the text of its cells from the left; the lines of a cell are separated by line feeds. [ColumnBoundaries](cref:Meziantou.Framework.Pdf.PdfExtractedTable.ColumnBoundaries) and [RowBoundaries](cref:Meziantou.Framework.Pdf.PdfExtractedTable.RowBoundaries) give the positions of the rules.
-- The region must contain the whole grid, its outer border included. Rules closer than [Tolerance](cref:Meziantou.Framework.Pdf.PdfTableExtractionOptions.Tolerance) are the same line, and filled rectangles thinner than [MaxRuleThickness](cref:Meziantou.Framework.Pdf.PdfTableExtractionOptions.MaxRuleThickness) are rules.
+- The region must contain the whole grid, its outer border included. Rules closer than [Tolerance](cref:Meziantou.Framework.Pdf.PdfTableExtractionOptions.Tolerance) are the same line, and filled rectangles thinner than [MaxRuleThickness](cref:Meziantou.Framework.Pdf.PdfTableExtractionOptions.MaxRuleThickness) are rules. A curve is not a rule: a rule can stop before the end of its row or column by twice the tolerance, as the sides of a border with rounded corners do.
 - When a table cannot be rebuilt correctly, there is no table: [Failure](cref:Meziantou.Framework.Pdf.PdfTableExtractionResult.Failure) tells why, and [Message](cref:Meziantou.Framework.Pdf.PdfTableExtractionResult.Message) where.
 
 | [PdfTableExtractionFailureKind](cref:Meziantou.Framework.Pdf.PdfTableExtractionFailureKind) | Reason |

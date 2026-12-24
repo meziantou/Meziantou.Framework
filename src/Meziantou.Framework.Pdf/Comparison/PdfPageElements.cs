@@ -1,8 +1,11 @@
 using System.Globalization;
+using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using Meziantou.Framework.Pdf.Content;
 using Meziantou.Framework.Pdf.Objects;
+using Meziantou.Framework.Pdf.Text;
 
 namespace Meziantou.Framework.Pdf;
 
@@ -17,7 +20,7 @@ public sealed class PdfPageElements
     private const int MaxFormDepth = 16;
     private const int MaxOperations = 2_000_000;
 
-    private PdfPageElements(PdfRectangle visibleBox, double width, double height, int rotation, IReadOnlyList<PdfTextElement> text, IReadOnlyList<PdfImageElement> images, IReadOnlyList<PdfPathElement> paths, IReadOnlyList<PdfShadingElement> shadings)
+    private PdfPageElements(PdfRectangle visibleBox, double width, double height, int rotation, IReadOnlyList<PdfTextElement> text, IReadOnlyList<PdfImageElement> images, IReadOnlyList<PdfPathElement> paths, IReadOnlyList<PdfShadingElement> shadings, IReadOnlyList<PdfPatternElement> patterns, bool isTruncated)
     {
         VisibleBox = visibleBox;
         Width = width;
@@ -27,6 +30,8 @@ public sealed class PdfPageElements
         Images = images;
         Paths = paths;
         Shadings = shadings;
+        Patterns = patterns;
+        IsTruncated = isTruncated;
     }
 
     /// <summary>Gets the width of the crop box of the page.</summary>
@@ -53,6 +58,16 @@ public sealed class PdfPageElements
     /// <summary>Gets the shadings painted, in the order of the content, forms included.</summary>
     public IReadOnlyList<PdfShadingElement> Shadings { get; }
 
+    /// <summary>
+    /// Gets a value indicating whether the page has more elements than those listed: more than 100,000 paths or shadings, more
+    /// than 2,000,000 operators, forms nested more than 16 levels deep, or a text or a form that exceeds the limits of the
+    /// document (<see cref="PdfReadOptions"/>). The others are not listed.
+    /// </summary>
+    public bool IsTruncated { get; }
+
+    /// <summary>Gets the patterns that paint the paths, in the order of the content, except the shading patterns that fill them, which are in <see cref="Shadings"/>.</summary>
+    internal IReadOnlyList<PdfPatternElement> Patterns { get; }
+
     // The entries of an image dictionary that change what it shows (8.9.5), inline abbreviations included (8.9.7), and
     // its optional content group (8.11.3.3), which can hide it
     private static readonly PdfName[] ImageDisplayKeys = [.. new[] { "ColorSpace", "CS", "BitsPerComponent", "BPC", "Decode", "D", "ImageMask", "IM", "Mask", "SMask", "SMaskInData", "Filter", "F", "DecodeParms", "DP", "OC" }.Select(PdfName.Create)];
@@ -66,15 +81,35 @@ public sealed class PdfPageElements
 
         var crop = page.CropBox;
         var text = new List<PdfTextElement>();
+        var isTruncated = false;
+
+        // The content is decoded once for its three readers. The text extraction skips the streams that cannot be decoded
+        byte[]? content = null;
+        PdfException? error = null;
         try
         {
-            foreach (var line in page.ExtractTextLayout().Lines)
+            content = page.GetContentData();
+        }
+        catch (PdfException ex)
+        {
+            error = ex;
+        }
+
+        try
+        {
+            foreach (var line in TextExtractor.ExtractLayout(page, PdfTextExtractionOptions.Default, content).Lines)
             {
                 text.Add(new PdfTextElement(line.Text, line.Bounds));
             }
         }
-        catch (PdfException)
+        catch (PdfException ex)
         {
+            isTruncated = ex is PdfResourceLimitException;
+        }
+
+        if (error is PdfResourceLimitException)
+        {
+            ExceptionDispatchInfo.Throw(error);
         }
 
         // An image painted several times is decoded once
@@ -82,7 +117,7 @@ public sealed class PdfPageElements
         var digests = new Dictionary<PdfDictionary, string>(ReferenceEqualityComparer.Instance);
         try
         {
-            foreach (var image in page.GetImages())
+            foreach (var image in content is null ? [] : PdfImageExtractor.Extract(page, content))
             {
                 if (!digests.TryGetValue(image.Dictionary, out var digest))
                 {
@@ -100,13 +135,16 @@ public sealed class PdfPageElements
         var walker = new ContentWalker();
         try
         {
-            walker.Walk(page.GetContentData(), page.Resources, PdfMatrix.Identity, depth: 0);
+            if (content is not null)
+            {
+                walker.Walk(content, page.Resources, PdfMatrix.Identity, depth: 0);
+            }
         }
         catch (PdfException)
         {
         }
 
-        return new PdfPageElements(page.VisibleBox, crop.Width, crop.Height, page.Rotation, text, images, walker.Paths, walker.Shadings);
+        return new PdfPageElements(page.VisibleBox, crop.Width, crop.Height, page.Rotation, text, images, walker.Paths, walker.Shadings, walker.Patterns, isTruncated || walker.IsTruncated);
     }
 
     /// <summary>
@@ -151,15 +189,38 @@ public sealed class PdfPageElements
         return walker.Rules;
     }
 
-    /// <summary>Follows the graphics state of a content (8.4): the transformation, the colors and the paths it paints.</summary>
+    /// <summary>
+    /// Follows the graphics state of a content (8.4): the transformation, the colors and the paths it paints; or only the
+    /// line segments it paints, when <see cref="Rules"/> is set.
+    /// </summary>
     private sealed class ContentWalker
     {
+        // The longest text of a color operator that is formatted without an allocation
+        private const int MaxColorTextLength = 256;
+
+        private static readonly PdfName PatternTypeName = PdfName.Create("PatternType");
+        private static readonly PdfName ShadingTypeName = PdfName.Create("ShadingType");
+
         private readonly HashSet<PdfStream> _activeForms = new(ReferenceEqualityComparer.Instance);
         private readonly List<(double X1, double Y1, double X2, double Y2)> _segments = [];
         private readonly List<(double X1, double Y1, double X2, double Y2)> _thinRectangles = [];
+
+        // The digests of the objects, computed once however many times the content uses them
+        private readonly Dictionary<PdfObject, string> _shadingDigests = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<PdfObject, string> _colorDigests = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<PdfObject, string> _patternDigests = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<PdfStream, string> _streamDigests = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<(string? Space, string? Pattern), string> _digests = [];
+
+        // The texts of the color operators: a page has a few colors
+        private readonly Dictionary<string, string> _colorTexts = new(StringComparer.Ordinal);
+
         private (double X, double Y) _current;
         private (double X, double Y) _start;
         private int _operations;
+
+        // The bounding box of the points of the current path, or null when it has none
+        private PathBounds? _bounds;
 
         public List<(double X1, double Y1, double X2, double Y2)>? Rules { get; init; }
 
@@ -169,90 +230,86 @@ public sealed class PdfPageElements
 
         public List<PdfShadingElement> Shadings { get; } = [];
 
+        public List<PdfPatternElement> Patterns { get; } = [];
+
+        public bool IsTruncated { get; private set; }
+
         /// <summary>Walks a content. A form inherits the colors of the content that paints it (8.10.1).</summary>
-        public void Walk(ReadOnlyMemory<byte> content, PdfDictionary? resources, PdfMatrix ctm, int depth, string? fill = null, string? stroke = null, PdfObject? fillPattern = null)
+        public void Walk(ReadOnlyMemory<byte> content, PdfDictionary? resources, PdfMatrix ctm, int depth, Color? fill = null, Color? stroke = null)
         {
             var reader = new ContentStreamReader(content);
-            var operands = new List<PdfObject>();
-            var stack = new Stack<(PdfMatrix Ctm, string? Fill, string? Stroke, PdfObject? FillPattern)>();
-            var points = new List<(double X, double Y)>();
-            while (reader.TryRead(operands, out var name) && _operations++ < MaxOperations)
+            var stack = new Stack<(PdfMatrix Ctm, Color? Fill, Color? Stroke)>();
+            Span<double> numbers = stackalloc double[6];
+            while (reader.TryRead(out var name))
             {
+                if (_operations++ >= MaxOperations)
+                {
+                    IsTruncated = true;
+                    return;
+                }
+
+                var operands = reader.Operands;
                 switch (name)
                 {
                     case "q":
                         if (stack.Count < 256)
                         {
-                            stack.Push((ctm, fill, stroke, fillPattern));
+                            stack.Push((ctm, fill, stroke));
                         }
 
                         break;
                     case "Q":
                         if (stack.TryPop(out var saved))
                         {
-                            (ctm, fill, stroke, fillPattern) = saved;
+                            (ctm, fill, stroke) = saved;
                         }
 
                         break;
-                    case "cm" when operands.Count >= 6 && TryGetNumbers(operands, 6, out var m):
-                        ctm = new PdfMatrix(m[0], m[1], m[2], m[3], m[4], m[5]) * ctm;
+                    case "cm" when TryGetNumbers(operands, numbers):
+                        ctm = new PdfMatrix(numbers[0], numbers[1], numbers[2], numbers[3], numbers[4], numbers[5]) * ctm;
                         break;
 
-                    case "g" or "rg" or "k" or "sc" or "scn" or "cs":
-                        fill = Format(name, operands);
-                        fillPattern = name == "scn" && operands is [.., PdfName pattern] ? GetResource(resources, PdfNames.Pattern, pattern) : null;
+                    case "g" or "rg" or "k" or "sc" or "scn" or "cs" when Rules is null:
+                        fill = GetColor(fill, name, reader, resources);
                         break;
-                    case "G" or "RG" or "K" or "SC" or "SCN" or "CS":
-                        stroke = Format(name, operands);
+                    case "G" or "RG" or "K" or "SC" or "SCN" or "CS" when Rules is null:
+                        stroke = GetColor(stroke, name, reader, resources);
                         break;
 
-                    case "m" or "l" when TryGetNumbers(operands, 2, out var p):
-                        AddPoint(points, ctm, p[0], p[1]);
-                        if (Rules is not null)
-                        {
-                            var point = ctm.Transform(p[0], p[1]);
-                            if (name == "l")
-                            {
-                                AddSegment(_current, point);
-                            }
-                            else
-                            {
-                                _start = point;
-                            }
-
-                            _current = point;
-                        }
-
+                    case "m" when TryGetNumbers(operands, numbers[..2]):
+                        _start = _current = AddPoint(ctm, numbers[0], numbers[1]);
                         break;
-                    case "h" when Rules is not null:
+                    case "l" when TryGetNumbers(operands, numbers[..2]):
+                        var point = AddPoint(ctm, numbers[0], numbers[1]);
+                        AddSegment(_current, point);
+                        _current = point;
+                        break;
+                    case "h":
                         AddSegment(_current, _start);
                         _current = _start;
                         break;
-                    case "c" when TryGetNumbers(operands, 6, out var c):
-                        AddPoint(points, ctm, c[0], c[1]);
-                        AddPoint(points, ctm, c[2], c[3]);
-                        AddPoint(points, ctm, c[4], c[5]);
+                    case "c" when TryGetNumbers(operands, numbers):
+                        // A curve is not a rule: the next segment starts at its end
+                        AddPoint(ctm, numbers[0], numbers[1]);
+                        AddPoint(ctm, numbers[2], numbers[3]);
+                        _current = AddPoint(ctm, numbers[4], numbers[5]);
                         break;
-                    case "v" or "y" when TryGetNumbers(operands, 4, out var v):
-                        AddPoint(points, ctm, v[0], v[1]);
-                        AddPoint(points, ctm, v[2], v[3]);
+                    case "v" or "y" when TryGetNumbers(operands, numbers[..4]):
+                        AddPoint(ctm, numbers[0], numbers[1]);
+                        _current = AddPoint(ctm, numbers[2], numbers[3]);
                         break;
-                    case "re" when TryGetNumbers(operands, 4, out var r):
-                        AddPoint(points, ctm, r[0], r[1]);
-                        AddPoint(points, ctm, r[0] + r[2], r[1]);
-                        AddPoint(points, ctm, r[0] + r[2], r[1] + r[3]);
-                        AddPoint(points, ctm, r[0], r[1] + r[3]);
+                    case "re" when TryGetNumbers(operands, numbers[..4]):
+                        var a = AddPoint(ctm, numbers[0], numbers[1]);
+                        var b = AddPoint(ctm, numbers[0] + numbers[2], numbers[1]);
+                        var c = AddPoint(ctm, numbers[0] + numbers[2], numbers[1] + numbers[3]);
+                        var d = AddPoint(ctm, numbers[0], numbers[1] + numbers[3]);
+                        _start = _current = a;
                         if (Rules is not null)
                         {
-                            var a = ctm.Transform(r[0], r[1]);
-                            var b = ctm.Transform(r[0] + r[2], r[1]);
-                            var c2 = ctm.Transform(r[0] + r[2], r[1] + r[3]);
-                            var d = ctm.Transform(r[0], r[1] + r[3]);
                             AddSegment(a, b);
-                            AddSegment(b, c2);
-                            AddSegment(c2, d);
+                            AddSegment(b, c);
+                            AddSegment(c, d);
                             AddSegment(d, a);
-                            _start = _current = a;
 
                             // A thin filled rectangle is a rule: its center line, along its longer side
                             var width = Math.Abs(b.X - a.X) + Math.Abs(b.Y - a.Y);
@@ -260,8 +317,8 @@ public sealed class PdfPageElements
                             if (Math.Min(width, height) <= MaxRuleThickness)
                             {
                                 _thinRectangles.Add(width >= height
-                                    ? ((a.X + d.X) / 2, (a.Y + d.Y) / 2, (b.X + c2.X) / 2, (b.Y + c2.Y) / 2)
-                                    : ((a.X + b.X) / 2, (a.Y + b.Y) / 2, (d.X + c2.X) / 2, (d.Y + c2.Y) / 2));
+                                    ? ((a.X + d.X) / 2, (a.Y + d.Y) / 2, (b.X + c.X) / 2, (b.Y + c.Y) / 2)
+                                    : ((a.X + b.X) / 2, (a.Y + b.Y) / 2, (d.X + c.X) / 2, (d.Y + c.Y) / 2));
                             }
                         }
 
@@ -269,8 +326,8 @@ public sealed class PdfPageElements
 
                     case "f" or "F" or "f*":
                         PaintRules(stroke: false);
-                        AddPath(points, PdfPathPaint.Fill, fill, stroke);
-                        AddPatternShading(fillPattern);
+                        AddPath(PdfPathPaint.Fill, fill, stroke);
+                        AddPatternShading(fill?.Pattern);
                         break;
                     case "S" or "s":
                         if (name == "s")
@@ -279,7 +336,7 @@ public sealed class PdfPageElements
                         }
 
                         PaintRules(stroke: true);
-                        AddPath(points, PdfPathPaint.Stroke, fill, stroke);
+                        AddPath(PdfPathPaint.Stroke, fill, stroke);
                         break;
                     case "B" or "B*" or "b" or "b*":
                         if (name is "b" or "b*")
@@ -288,38 +345,53 @@ public sealed class PdfPageElements
                         }
 
                         PaintRules(stroke: true);
-                        AddPath(points, PdfPathPaint.FillAndStroke, fill, stroke);
-                        AddPatternShading(fillPattern);
+                        AddPath(PdfPathPaint.FillAndStroke, fill, stroke);
+                        AddPatternShading(fill?.Pattern);
                         break;
                     case "n":
                         PaintRules(stroke: false, paint: false);
-                        points.Clear();
+                        _bounds = null;
                         break;
 
-                    case "sh" when operands is [PdfName shadingName, ..] && GetResource(resources, PdfNames.Shading, shadingName) is { } shading:
+                    case "sh" when Rules is null && operands.Length > 0 && reader.TryGetName(operands[0], out var shadingName) && GetResource(resources, PdfNames.Shading, shadingName) is { } shading:
                         AddShading(shading, ctm);
                         break;
 
-                    case "Do" when operands is [.., PdfName xobjectName] && GetResource(resources, PdfNames.XObject, xobjectName) is PdfStream form
-                        && form.Dictionary.GetName(PdfNames.Subtype)?.Value == "Form" && depth < MaxFormDepth && _activeForms.Add(form):
-                        try
+                    case "Do" when operands.Length > 0 && reader.TryGetName(operands[^1], out var xobjectName) && GetResource(resources, PdfNames.XObject, xobjectName) is PdfStream form && form.Dictionary.GetName(PdfNames.Subtype)?.Value == "Form":
+                        if (depth >= MaxFormDepth)
                         {
-                            var matrix = form.Dictionary.GetResolved(PdfNames.Matrix) is PdfArray array && array.Count == 6
-                                ? new PdfMatrix(array.GetNumber(0), array.GetNumber(1), array.GetNumber(2), array.GetNumber(3), array.GetNumber(4), array.GetNumber(5))
-                                : PdfMatrix.Identity;
-                            Walk(form.GetDecodedData(), form.Dictionary.GetResolved(PdfNames.Resources) as PdfDictionary ?? resources, matrix * ctm, depth + 1, fill, stroke, fillPattern);
+                            IsTruncated = true;
                         }
-                        catch (PdfException)
+                        else if (_activeForms.Add(form))
                         {
-                        }
-                        finally
-                        {
-                            _activeForms.Remove(form);
+                            // A form does not continue the path of its parent
+                            var bounds = _bounds;
+                            _bounds = null;
+                            try
+                            {
+                                Walk(form.GetDecodedData(), form.Dictionary.GetResolved(PdfNames.Resources) as PdfDictionary ?? resources, GetMatrix(form.Dictionary) * ctm, depth + 1, fill, stroke);
+                            }
+                            catch (PdfException ex)
+                            {
+                                IsTruncated |= ex is PdfResourceLimitException;
+                            }
+                            finally
+                            {
+                                _bounds = bounds;
+                                _activeForms.Remove(form);
+                            }
                         }
 
                         break;
                 }
             }
+        }
+
+        private static PdfMatrix GetMatrix(PdfDictionary dictionary)
+        {
+            return dictionary.GetResolved(PdfNames.Matrix) is PdfArray { Count: 6 } array
+                ? new PdfMatrix(array.GetNumber(0), array.GetNumber(1), array.GetNumber(2), array.GetNumber(3), array.GetNumber(4), array.GetNumber(5))
+                : PdfMatrix.Identity;
         }
 
         private void AddSegment((double X, double Y) from, (double X, double Y) to)
@@ -342,86 +414,286 @@ public sealed class PdfPageElements
             _thinRectangles.Clear();
         }
 
-        private void AddPath(List<(double X, double Y)> points, PdfPathPaint paint, string? fill, string? stroke)
+        private void AddPath(PdfPathPaint paint, Color? fill, Color? stroke)
         {
-            if (points.Count > 0 && Paths.Count < MaxElements)
+            if (_bounds is { } bounds && Rules is null)
             {
-                var left = points.Min(point => point.X);
-                var bottom = points.Min(point => point.Y);
-                var right = points.Max(point => point.X);
-                var top = points.Max(point => point.Y);
-                Paths.Add(new PdfPathElement(new PdfRectangle(left, bottom, right, top), paint, paint == PdfPathPaint.Stroke ? null : fill, paint == PdfPathPaint.Fill ? null : stroke));
+                if (Paths.Count < MaxElements)
+                {
+                    fill = paint == PdfPathPaint.Stroke ? null : fill;
+                    stroke = paint == PdfPathPaint.Fill ? null : stroke;
+                    Paths.Add(new PdfPathElement(new PdfRectangle(bounds.Left, bounds.Bottom, bounds.Right, bounds.Top), paint, fill?.Text, stroke?.Text) { FillSource = fill?.Source, StrokeSource = stroke?.Source });
+                    AddPattern(fill, isFill: true);
+                    AddPattern(stroke, isFill: false);
+                }
+                else
+                {
+                    IsTruncated = true;
+                }
             }
 
-            points.Clear();
+            _bounds = null;
+        }
+
+        /// <summary>Records where a pattern is: its matrix is compared with the tolerance, unlike what it shows.</summary>
+        private void AddPattern(Color? color, bool isFill)
+        {
+            // The shading that fills a path is an element of the page
+            if (color?.Pattern is not { } pattern || (isFill && GetShading(pattern) is not null) || GetDictionary(pattern) is not { } dictionary)
+                return;
+
+            if (Patterns.Count < MaxElements)
+            {
+                Patterns.Add(new PdfPatternElement(GetPatternDigest(pattern), GetMatrix(dictionary)));
+            }
+            else
+            {
+                IsTruncated = true;
+            }
         }
 
         /// <summary>A path filled with a shading pattern paints the shading of the pattern, in the space of the pattern (8.7.3.1).</summary>
         private void AddPatternShading(PdfObject? pattern)
         {
-            var dictionary = pattern is PdfStream stream ? stream.Dictionary : pattern as PdfDictionary;
-            if (dictionary?.GetInteger(PdfName.Create("PatternType")) == 2 && dictionary.GetResolved(PdfNames.Shading) is { } shading)
+            if (GetShading(pattern) is { } shading)
             {
-                var matrix = dictionary.GetResolved(PdfNames.Matrix) is PdfArray array && array.Count == 6
-                    ? new PdfMatrix(array.GetNumber(0), array.GetNumber(1), array.GetNumber(2), array.GetNumber(3), array.GetNumber(4), array.GetNumber(5))
-                    : PdfMatrix.Identity;
-                AddShading(shading, matrix);
+                AddShading(shading, GetMatrix(GetDictionary(pattern)!));
             }
         }
+
+        /// <summary>Gets the shading of a shading pattern, or <see langword="null"/> for another pattern.</summary>
+        private static PdfObject? GetShading(PdfObject? pattern) => GetDictionary(pattern) is { } dictionary && dictionary.GetInteger(PatternTypeName) == 2 ? dictionary.GetResolved(PdfNames.Shading) : null;
+
+        private static PdfDictionary? GetDictionary(PdfObject? value) => value is PdfStream stream ? stream.Dictionary : value as PdfDictionary;
 
         private void AddShading(PdfObject shading, PdfMatrix ctm)
         {
-            var dictionary = shading is PdfStream stream ? stream.Dictionary : shading as PdfDictionary;
-            if (dictionary is null || Shadings.Count >= MaxElements)
+            if (GetDictionary(shading) is not { } dictionary)
                 return;
 
-            Shadings.Add(new PdfShadingElement((int)dictionary.GetInteger(PdfName.Create("ShadingType")), ctm, ObjectDigest.Compute(shading)));
-        }
-
-        private static void AddPoint(List<(double X, double Y)> points, PdfMatrix ctm, double x, double y)
-        {
-            if (points.Count < MaxElements)
+            if (Shadings.Count >= MaxElements)
             {
-                var (tx, ty) = ctm.Transform(x, y);
-                if (double.IsFinite(tx) && double.IsFinite(ty))
-                {
-                    points.Add((tx, ty));
-                }
+                IsTruncated = true;
+                return;
             }
+
+            Shadings.Add(new PdfShadingElement((int)dictionary.GetInteger(ShadingTypeName), ctm, GetShadingDigest(shading)));
         }
 
-        private static bool TryGetNumbers(List<PdfObject> operands, int count, out double[] values)
+        private string GetShadingDigest(PdfObject shading)
         {
-            values = new double[count];
-            if (operands.Count < count)
+            if (!_shadingDigests.TryGetValue(shading, out var digest))
+            {
+                digest = ObjectDigest.Compute(shading);
+                _shadingDigests.Add(shading, digest);
+            }
+
+            return digest;
+        }
+
+        /// <summary>Adds a point to the bounding box of the path, unless it is not finite.</summary>
+        /// <returns>The point in default user space.</returns>
+        private (double X, double Y) AddPoint(PdfMatrix ctm, double x, double y)
+        {
+            var point = ctm.Transform(x, y);
+            if (!double.IsFinite(point.X) || !double.IsFinite(point.Y))
+                return point;
+
+            // The first of two equal coordinates is kept, which can be zero and negative zero
+            _bounds = _bounds is { } bounds
+                ? new PathBounds(
+                    point.X < bounds.Left ? point.X : bounds.Left,
+                    point.Y < bounds.Bottom ? point.Y : bounds.Bottom,
+                    point.X > bounds.Right ? point.X : bounds.Right,
+                    point.Y > bounds.Top ? point.Y : bounds.Top)
+                : new PathBounds(point.X, point.Y, point.X, point.Y);
+            return point;
+        }
+
+        /// <summary>Gets the last operands, when they are numbers.</summary>
+        private static bool TryGetNumbers(ReadOnlySpan<ContentOperand> operands, Span<double> values)
+        {
+            if (operands.Length < values.Length)
                 return false;
 
-            var start = operands.Count - count;
-            for (var i = 0; i < count; i++)
+            operands = operands[^values.Length..];
+            for (var i = 0; i < values.Length; i++)
             {
-                if (operands[start + i] is not PdfNumber number)
+                if (!operands[i].TryGetNumber(out values[i]))
                     return false;
-
-                values[i] = number.DoubleValue;
             }
 
             return true;
         }
 
-        private static string Format(string name, List<PdfObject> operands)
+        /// <summary>Gets the color that an operator sets: the current one when it is the same.</summary>
+        private Color GetColor(Color? current, string name, ContentStreamReader reader, PdfDictionary? resources)
         {
-            var builder = new StringBuilder();
-            foreach (var operand in operands.Take(32))
+            var operands = reader.Operands;
+            string? space = null;
+            PdfObject? pattern = null;
+            switch (name)
             {
-                builder.Append(operand switch
-                {
-                    PdfNumber number => number.DoubleValue.ToString("0.###", CultureInfo.InvariantCulture),
-                    PdfName value => "/" + value.Value,
-                    _ => operand.ToString(),
-                }).Append(' ');
+                case "cs" or "CS":
+                    if (operands.Length > 0 && reader.TryGetName(operands[^1], out var spaceName))
+                    {
+                        var value = GetResource(resources, PdfNames.ColorSpace, spaceName) ?? spaceName;
+                        space = value is PdfName device ? "/" + device.Value : GetDigest(value);
+                    }
+
+                    break;
+                case "sc" or "SC" or "scn" or "SCN":
+                    space = current?.Space;
+                    if (name is "scn" or "SCN" && operands.Length > 0 && reader.TryGetName(operands[^1], out var patternName))
+                    {
+                        pattern = GetResource(resources, PdfNames.Pattern, patternName);
+                    }
+
+                    break;
             }
 
-            return builder.Append(name).ToString();
+            var text = GetColorText(reader, operands, name);
+            if (current is not null && ReferenceEquals(current.Text, text) && string.Equals(current.Space, space, StringComparison.Ordinal) && ReferenceEquals(current.Pattern, pattern))
+                return current;
+
+            return new Color(text, space, pattern, GetSource(reader, operands, name, text, space, pattern));
+        }
+
+        /// <summary>
+        /// Gets what the operands of a color stand for: the numbers, and the digest of the color space and of the pattern. The
+        /// names of the resources do not matter. The operators of the device colors have no resource.
+        /// </summary>
+        private PdfPathColorSource? GetSource(ContentStreamReader reader, ReadOnlySpan<ContentOperand> operands, string name, string text, string? space, PdfObject? pattern)
+        {
+            if (space is null && pattern is null)
+                return null;
+
+            var key = (space, pattern is null ? null : GetPatternDigest(pattern));
+            if (!_digests.TryGetValue(key, out var digest))
+            {
+                digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(space + "\n" + key.Item2)));
+                _digests.Add(key, digest);
+            }
+
+            // The name of the color space, or of the pattern, is the last operand
+            var hasResourceName = name is "cs" or "CS" || pattern is not null;
+            return new PdfPathColorSource(hasResourceName ? GetColorText(reader, operands[..^1], name) : text, digest);
+        }
+
+        /// <summary>Gets a digest of what a pattern shows, without its matrix.</summary>
+        private string GetPatternDigest(PdfObject pattern)
+        {
+            if (_patternDigests.TryGetValue(pattern, out var digest))
+                return digest;
+
+            if (GetShading(pattern) is { } shading)
+            {
+                digest = "shading " + GetShadingDigest(shading);
+            }
+            else if (GetDictionary(pattern) is { } dictionary)
+            {
+                // The patterns of a page often share their resources, which are read once
+                var entries = dictionary.CloneShallow();
+                foreach (var key in (ReadOnlySpan<PdfName>)[PdfNames.Matrix, PdfNames.Resources, PdfNames.Filter, PdfNames.DecodeParms, PdfNames.DP, PdfNames.DL])
+                {
+                    entries.Remove(key);
+                }
+
+                digest = ObjectDigest.Compute(entries, _streamDigests);
+                if (dictionary.GetResolved(PdfNames.Resources) is { } resources)
+                {
+                    digest += " " + GetDigest(resources);
+                }
+
+                if (pattern is PdfStream cell)
+                {
+                    digest += " " + ObjectDigest.ComputeData(cell, _streamDigests);
+                }
+            }
+            else
+            {
+                digest = GetDigest(pattern);
+            }
+
+            _patternDigests.Add(pattern, digest);
+            return digest;
+        }
+
+        private string GetDigest(PdfObject value)
+        {
+            if (!_colorDigests.TryGetValue(value, out var digest))
+            {
+                digest = ObjectDigest.Compute(value, _streamDigests);
+                _colorDigests.Add(value, digest);
+            }
+
+            return digest;
+        }
+
+        /// <summary>Gets the text of a color operator and of its operands: the same string for the same color.</summary>
+        private string GetColorText(ContentStreamReader reader, ReadOnlySpan<ContentOperand> operands, string name)
+        {
+            if (operands.Length > 32)
+            {
+                operands = operands[..32];
+            }
+
+            Span<char> buffer = stackalloc char[MaxColorTextLength];
+            var length = 0;
+            foreach (var operand in operands)
+            {
+                int written;
+                if (operand.TryGetNumber(out var number))
+                {
+                    if (!number.TryFormat(buffer[length..], out written, "0.###", CultureInfo.InvariantCulture))
+                        return Format(operands);
+                }
+                else
+                {
+                    var value = reader.GetObject(operand);
+                    var valueText = value is PdfName valueName ? "/" + valueName.Value : value.ToString() ?? "";
+                    if (!valueText.TryCopyTo(buffer[length..]))
+                        return Format(operands);
+
+                    written = valueText.Length;
+                }
+
+                length += written;
+                if (length == buffer.Length)
+                    return Format(operands);
+
+                buffer[length++] = ' ';
+            }
+
+            if (!name.TryCopyTo(buffer[length..]))
+                return Format(operands);
+
+            var lookup = _colorTexts.GetAlternateLookup<ReadOnlySpan<char>>();
+            ReadOnlySpan<char> text = buffer[..(length + name.Length)];
+            if (!lookup.TryGetValue(text, out var result))
+            {
+                result = text.ToString();
+                _colorTexts.Add(result, result);
+            }
+
+            return result;
+
+            string Format(ReadOnlySpan<ContentOperand> operands)
+            {
+                var builder = new StringBuilder();
+                foreach (var operand in operands)
+                {
+                    var value = reader.GetObject(operand);
+                    builder.Append(value switch
+                    {
+                        PdfNumber number => number.DoubleValue.ToString("0.###", CultureInfo.InvariantCulture),
+                        PdfName valueName => "/" + valueName.Value,
+                        _ => value.ToString(),
+                    }).Append(' ');
+                }
+
+                return builder.Append(name).ToString();
+            }
         }
 
         private static PdfObject? GetResource(PdfDictionary? resources, PdfName category, PdfName name)
@@ -435,5 +707,15 @@ public sealed class PdfPageElements
                 return null;
             }
         }
+
+        /// <summary>A current color (8.6.8).</summary>
+        /// <param name="Text">The operator that sets it, with its operands.</param>
+        /// <param name="Space">The digest of the color space <c>cs</c> selected, or its name when it is not a resource; <see langword="null"/> for a device color.</param>
+        /// <param name="Pattern">The pattern.</param>
+        /// <param name="Source">What the operands stand for, when they name a resource.</param>
+        public sealed record Color(string Text, string? Space, PdfObject? Pattern, PdfPathColorSource? Source);
+
+        [StructLayout(LayoutKind.Auto)]
+        private readonly record struct PathBounds(double Left, double Bottom, double Right, double Top);
     }
 }

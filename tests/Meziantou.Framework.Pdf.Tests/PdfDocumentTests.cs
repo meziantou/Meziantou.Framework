@@ -4787,6 +4787,187 @@ public sealed class PdfDocumentTests
         Assert.Equal(PdfPageChangeKinds.Size | PdfPageChangeKinds.VisibleBox, PdfDocumentComparer.Compare(expected, Create(new PdfRectangle(10, 0, 50, 50))).Changes);
     }
 
+    [Theory]
+    [InlineData("cs", "scn", "f")]
+    [InlineData("CS", "SCN", "S")]
+    public void ComparisonSeesTheColorSpaceOfTheColors(string selectSpace, string setColor, string paint)
+    {
+        var expected = Create("/Red {cs} 1 {scn}", "Red", "Spot red", "1 0 0");
+
+        // The same color under another name, then another colorant and another tint under the same name
+        AssertEquivalent(expected, Create("/Spot {cs} 1 {scn}", "Spot", "Spot red", "1 0 0"));
+        var green = PdfDocumentComparer.Compare(expected, Create("/Red {cs} 1 {scn}", "Red", "Spot green", "1 0 0"));
+        Assert.Equal(PdfPageChangeKinds.Paths, green.Changes);
+        Assert.Equal(PdfPageChangeKinds.Paths, PdfDocumentComparer.Compare(expected, Create("/Red {cs} 1 {scn}", "Red", "Spot red", "0 1 0")).Changes);
+        Assert.Equal(PdfPageChangeKinds.Paths, PdfDocumentComparer.Compare(expected, Create("/Red {cs} 0.5 {scn}", "Red", "Spot red", "1 0 0")).Changes);
+        Assert.Equal(PdfPageChangeKinds.Paths, PdfDocumentComparer.Compare(expected, Create("/Red {cs}", "Red", "Spot red", "1 0 0")).Changes);
+
+        // The diff tells the two colors apart
+        Assert.HasCount(2, green.Details);
+        Assert.NotEqual(green.Details[0][2..], green.Details[1][2..]);
+        var path = Assert.Single(expected.Paths);
+        Assert.Equal("1 " + setColor, paint == "f" ? path.FillColor : path.StrokeColor);
+        Assert.NotNull(paint == "f" ? path.FillDigest : path.StrokeDigest);
+        Assert.Null(paint == "f" ? path.StrokeDigest : path.FillDigest);
+
+        PdfPageElements Create(string color, string name, string colorant, string tint)
+        {
+            return CreateElements(
+                color.Replace("{cs}", selectSpace, StringComparison.Ordinal).Replace("{scn}", setColor, StringComparison.Ordinal) + " 100 100 50 50 re " + paint,
+                "/ColorSpace",
+                $"<< /{name} [/Separation /{colorant.Replace(" ", "#20", StringComparison.Ordinal)} /DeviceRGB << /FunctionType 2 /Domain [0 1] /C0 [1 1 1] /C1 [{tint}] /N 1 >>] >>");
+        }
+    }
+
+    [Theory]
+    [InlineData("cs", "scn", "f")]
+    [InlineData("CS", "SCN", "S")]
+    public void ComparisonSeesTheCellAndTheMatrixOfThePatterns(string selectSpace, string setColor, string paint)
+    {
+        var expected = Create("P1", "1 0 0 rg 0 0 5 5 re f", 0);
+        AssertEquivalent(expected, Create("P2", "1 0 0 rg 0 0 5 5 re f", 0));
+        AssertEquivalent(expected, Create("P1", "1 0 0 rg 0 0 5 5 re f", 0.25));
+        Assert.Equal(PdfPageChangeKinds.Paths, PdfDocumentComparer.Compare(expected, Create("P1", "0 0 1 rg 0 0 5 5 re f", 0)).Changes);
+        var moved = PdfDocumentComparer.Compare(expected, Create("P1", "1 0 0 rg 0 0 5 5 re f", 3));
+        Assert.Equal(PdfPageChangeKinds.Paths, moved.Changes);
+        Assert.Equal(["~ pattern [1 0 0 1 0 0] -> [1 0 0 1 3 0]"], moved.Details);
+
+        PdfPageElements Create(string name, string cell, double x)
+        {
+            var document = CreateDocument($"/Pattern {selectSpace} /{name} {setColor} 100 100 50 50 re {paint}");
+            var pattern = new PdfStream();
+            pattern.SetData(Encoding.ASCII.GetBytes(cell));
+            pattern.Dictionary[PdfName.Create("PatternType")] = PdfInteger.Get(1);
+            pattern.Dictionary[PdfName.Create("PaintType")] = PdfInteger.Get(1);
+            pattern.Dictionary[PdfName.Create("TilingType")] = PdfInteger.Get(1);
+            pattern.Dictionary[PdfNames.BBox] = PdfArray.FromNumbers(0, 0, 10, 10);
+            pattern.Dictionary[PdfName.Create("XStep")] = PdfInteger.Get(10);
+            pattern.Dictionary[PdfName.Create("YStep")] = PdfInteger.Get(10);
+            pattern.Dictionary[PdfNames.Matrix] = PdfArray.FromNumbers(1, 0, 0, 1, x, 0);
+            document.Pages[0].Resources![PdfNames.Pattern] = new PdfDictionary { [PdfName.Create(name)] = document.Objects.Add(pattern) };
+            return PdfPageElements.Create(PdfDocument.Open(document.ToByteArray()).Pages[0]);
+        }
+    }
+
+    [Fact]
+    public void ComparisonSeesTheShadingPatternsOfTheStrokes()
+    {
+        var expected = Create("/Pattern CS /P1 SCN 10 10 50 50 re S", "P1", 0, 1);
+        AssertEquivalent(expected, Create("/Pattern CS /P2 SCN 10 10 50 50 re S", "P2", 0, 1));
+        Assert.Equal(PdfPageChangeKinds.Paths, PdfDocumentComparer.Compare(expected, Create("/Pattern CS /P1 SCN 10 10 50 50 re S", "P1", 0, 0.5)).Changes);
+        Assert.Equal(PdfPageChangeKinds.Paths, PdfDocumentComparer.Compare(expected, Create("/Pattern CS /P1 SCN 10 10 50 50 re S", "P1", 5, 1)).Changes);
+
+        // The shading that fills a path is compared as the shadings are: a move is a move of the shading
+        var filled = Create("/Pattern cs /P1 scn 10 10 50 50 re f", "P1", 0, 1);
+        AssertEquivalent(filled, Create("/Pattern cs /P2 scn 10 10 50 50 re f", "P2", 0.25, 1));
+        Assert.Equal(PdfPageChangeKinds.Shadings, PdfDocumentComparer.Compare(filled, Create("/Pattern cs /P1 scn 10 10 50 50 re f", "P1", 5, 1)).Changes);
+        Assert.Equal(PdfPageChangeKinds.Paths | PdfPageChangeKinds.Shadings, PdfDocumentComparer.Compare(filled, Create("/Pattern cs /P1 scn 10 10 50 50 re f", "P1", 0, 0.5)).Changes);
+
+        static PdfPageElements Create(string content, string name, double x, double red) => CreateElements(
+            content,
+            "/Pattern",
+            string.Create(CultureInfo.InvariantCulture, $"<< /{name} << /PatternType 2 /Matrix [1 0 0 1 {x} 0] /Shading << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 100 0] /Function << /FunctionType 2 /Domain [0 1] /C0 [0 0 0] /C1 [{red} 0 0] /N 1 >> >> >> >>"));
+    }
+
+    [Fact]
+    public void ThePagesComparedInPartAreNotEquivalent()
+    {
+        const int MaxPaths = 100_000;
+        var complete = Create(MaxPaths, "");
+        Assert.False(complete.IsTruncated);
+        AssertEquivalent(complete, complete);
+
+        var truncated = Create(MaxPaths, "1 0 0 rg 100 100 50 50 re f");
+        Assert.True(truncated.IsTruncated);
+        Assert.HasCount(MaxPaths, truncated.Paths);
+        var comparison = PdfDocumentComparer.Compare(complete, truncated);
+        Assert.Equal(PdfPageChangeKinds.Truncated, comparison.Changes);
+        Assert.HasCount(1, comparison.Details);
+        Assert.Equal(PdfPageChangeKinds.Truncated, PdfDocumentComparer.Compare(truncated, truncated).Changes);
+
+        static PdfPageElements Create(int count, string end) => PdfPageElements.Create(CreateDocument(string.Concat(Enumerable.Repeat("0 0 9 9 re f\n", count)) + end).Pages[0]);
+    }
+
+    [Fact]
+    public void TheFormsDoNotContinueThePathOfTheirParent()
+    {
+        var document = CreateDocument("0 0 m /Fm Do 10 10 l f");
+        var form = new PdfStream();
+        form.SetData("50 50 m 60 60 l"u8);
+        form.Dictionary[PdfNames.Subtype] = PdfNames.Form;
+        form.Dictionary[PdfNames.BBox] = PdfArray.FromNumbers(0, 0, 100, 100);
+        document.Pages[0].Resources![PdfNames.XObject] = new PdfDictionary { [PdfName.Create("Fm")] = document.Objects.Add(form) };
+
+        Assert.Equal(new PdfRectangle(0, 0, 10, 10), Assert.Single(PdfPageElements.Create(document.Pages[0]).Paths).Bounds);
+    }
+
+    [Fact]
+    public void AShadingPaintedManyTimesIsHashedOnce()
+    {
+        const int Length = 1_000_000;
+        var document = CreateDocument(string.Concat(Enumerable.Repeat("/S1 sh /Pattern cs /P1 scn 0 0 9 9 re f\n", 500)));
+        var mesh = new PdfStream();
+        mesh.SetData(new byte[Length]);
+        mesh.Dictionary[PdfName.Create("ShadingType")] = PdfInteger.Get(4);
+        var resources = document.Pages[0].Resources!;
+        var reference = document.Objects.Add(mesh);
+        resources[PdfNames.Shading] = new PdfDictionary { [PdfName.Create("S1")] = reference };
+        resources[PdfNames.Pattern] = new PdfDictionary { [PdfName.Create("P1")] = new PdfDictionary { [PdfName.Create("PatternType")] = PdfInteger.Get(2), [PdfNames.Shading] = reference } };
+        var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
+
+        // Each digest decodes the data again
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var elements = PdfPageElements.Create(page);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.HasCount(1000, elements.Shadings);
+        Assert.HasCount(1, elements.Shadings.Select(shading => shading.Digest).Distinct());
+        Assert.True(allocated < 20L * Length, $"{allocated} bytes are allocated");
+    }
+
+    [Fact]
+    public void TheElementsOfADrawingAreReadWithoutAnObjectPerOperand()
+    {
+        const int Count = 10_000;
+        var page = CreateDocument(string.Concat(Enumerable.Range(0, Count).Select(i => string.Create(CultureInfo.InvariantCulture, $"0.{i % 10} 0.5 1 rg {i % 500}.25 {i / 25}.5 m {(i % 500) + 10} {i / 25} l {(i % 500) + 10} {(i / 25) + 3} l f\n")))).Pages[0];
+
+        // The content is parsed for the text, the images and the paths
+        var parsing = Measure(() => page.GetImages());
+        var elements = Measure(() => Assert.HasCount(Count, PdfPageElements.Create(page).Paths));
+        var colorants = Measure(() => Assert.HasCount(2, PdfSeparations.GetColorants(page).ProcessColorants));
+
+        Assert.True(elements < (3 * parsing) + 2_000_000, $"{elements} bytes are allocated for the elements, {parsing} for the parsing");
+        Assert.True(colorants < parsing + 2_000_000, $"{colorants} bytes are allocated for the colorants, {parsing} for the parsing");
+
+        static long Measure(Action action)
+        {
+            action();
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            action();
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
+    private static void AssertEquivalent(PdfPageElements expected, PdfPageElements actual)
+    {
+        var comparison = PdfDocumentComparer.Compare(expected, actual);
+        Assert.True(comparison.Changes is PdfPageChangeKinds.None, string.Join("\n", comparison.Details));
+    }
+
+    private static PdfDocument CreateDocument(string content)
+    {
+        var document = new PdfDocument();
+        document.Pages.Add(new PdfSize(400, 400)).CreateContentBuilder().AppendRawContent(Encoding.ASCII.GetBytes(content));
+        return document;
+    }
+
+    private static PdfPageElements CreateElements(string content, string category, string resources) => PdfPageElements.Create(PdfDocument.Open(new HandWrittenPdf()
+        .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+        .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+        .Add(3, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 400] /Contents 4 0 R /Resources << {category} {resources} >> >>")
+        .Add(4, HandWrittenPdf.Stream(content))
+        .ToArray()).Pages[0]);
+
     [Fact]
     public void ElementsCloseToEachOtherAreNotAllCompared()
     {

@@ -27,7 +27,9 @@ internal sealed partial class ContentRenderer
 
     private readonly RenderCache _cache;
     private readonly PdfDocument _document;
-    private readonly Stack<RenderGraphicsState> _savedStates = new();
+
+    // The matrices of the text are saved too, as the text extraction and the redaction do: they are where the glyphs are
+    private readonly Stack<(RenderGraphicsState State, PdfMatrix TextMatrix, PdfMatrix LineMatrix)> _savedStates = new();
     private readonly OptionalContent _optionalContent;
 
     // The images of the brushes of patterns, disposed when the drawing that uses them is done
@@ -129,7 +131,7 @@ internal sealed partial class ContentRenderer
     {
         while (_savedStates.Count > savedDepth)
         {
-            _state = _savedStates.Pop();
+            (_state, _textMatrix, _lineMatrix) = _savedStates.Pop();
         }
 
         EndText();
@@ -148,7 +150,7 @@ internal sealed partial class ContentRenderer
             case "q":
                 if (_savedStates.Count < MaxSavedStates)
                 {
-                    _savedStates.Push(_state);
+                    _savedStates.Push((_state, _textMatrix, _lineMatrix));
                     _state = _state.Clone();
                 }
 
@@ -156,7 +158,7 @@ internal sealed partial class ContentRenderer
             case "Q":
                 if (_savedStates.Count > 0)
                 {
-                    _state = _savedStates.Pop();
+                    (_state, _textMatrix, _lineMatrix) = _savedStates.Pop();
                 }
 
                 break;

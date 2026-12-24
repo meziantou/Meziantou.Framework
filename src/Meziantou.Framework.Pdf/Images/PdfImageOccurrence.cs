@@ -136,6 +136,28 @@ public sealed class PdfImageOccurrence
     /// <summary>Gets the limits of the decoding of the data.</summary>
     internal PdfDecodeLimits DecodeLimits => _stream?.DecodeLimits ?? Page.Document.Reader?.DecodeLimits ?? PdfDecodeLimits.Default;
 
+    /// <summary>
+    /// Gets the color space that the resources of the content that paints the image give to the name of its color space: the
+    /// named one, or the default one of a device color space (8.6.5.6). It is <see langword="null"/> when the pixels do not
+    /// depend on the resources.
+    /// </summary>
+    internal PdfObject? InheritedColorSpace
+    {
+        get
+        {
+            if (Dictionary.GetResolved(PdfNames.ColorSpace) is not PdfName name || _resources?.Get<PdfDictionary>(PdfNames.ColorSpace) is not { } spaces)
+                return null;
+
+            return spaces.GetResolved(name.Value switch
+            {
+                "DeviceGray" => PdfName.Create("DefaultGray"),
+                "DeviceRGB" => PdfName.Create("DefaultRGB"),
+                "DeviceCMYK" => PdfName.Create("DefaultCMYK"),
+                _ => name,
+            });
+        }
+    }
+
     /// <summary>Gets the stream of the image XObject, or <see langword="null"/> for an inline image.</summary>
     internal PdfStream? Stream => _stream;
 

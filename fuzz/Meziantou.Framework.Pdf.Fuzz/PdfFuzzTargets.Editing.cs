@@ -142,7 +142,7 @@ public static partial class PdfFuzzTargets
     /// <summary>
     /// The input is the content of a page with color spaces, a pattern, a shading, an image and a form. Its colors are
     /// converted to a device color space, then converted again: the second conversion changes nothing, and the document
-    /// is read back.
+    /// is read back. The converted page paints the same pixels, with other colors.
     /// </summary>
     [FuzzTarget("pdf-color-conversion")]
     [FuzzSeedSource(nameof(GetColorConversionSeeds))]
@@ -157,8 +157,10 @@ public static partial class PdfFuzzTargets
         var document = CreateColorDocument(data.ToArray());
         try
         {
+            var before = RenderAlpha(document.Pages[0]);
             document.ConvertColors(target, options);
             var read = PdfDocument.Open(document.ToByteArray(), ReadOptions);
+            FuzzAssert.True(RenderAlpha(read.Pages[0]).AsSpan().SequenceEqual(before), "The converted page does not paint the same shapes");
             var again = read.ConvertColors(target, options);
             FuzzAssert.Equal(0, again.ContentStreamCount, "The second conversion changes a content stream");
             FuzzAssert.Equal(0, again.ImageCount, "The second conversion changes an image");

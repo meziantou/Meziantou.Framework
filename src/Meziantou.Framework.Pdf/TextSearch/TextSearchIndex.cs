@@ -198,7 +198,8 @@ internal sealed class TextSearchIndex : IDisposable
     /// vertical text, the box of each glyph for rotated text, made smaller so that they do not touch the boxes of the other
     /// glyphs of the page when the glyphs of the match still touch them.
     /// </summary>
-    public List<PdfRectangle> GetRedactionAreas(IEnumerable<PdfTextMatch> matches)
+    /// <returns>The areas, and the same boxes before they are made smaller: what the page paints under the glyphs of the matches (the image of a scanned page) is in them.</returns>
+    public (List<PdfRectangle> Areas, List<PdfRectangle> Boxes) GetRedactionAreas(IEnumerable<PdfTextMatch> matches)
     {
         var redacted = new HashSet<(double, double, double, double)>();
         var parts = new List<PdfTextGlyph[]>();
@@ -225,24 +226,28 @@ internal sealed class TextSearchIndex : IDisposable
         }
 
         var areas = new List<PdfRectangle>();
+        var boxes = new List<PdfRectangle>();
         foreach (var segment in parts)
         {
             var required = segment.Where(glyph => !IsBlank(glyph)).Select(glyph => glyph.Bounds).ToArray();
             var angle = segment[0].Angle * Math.PI / 180;
             if (Math.Abs(Math.Sin(angle)) < 1e-6 || Math.Abs(Math.Cos(angle)) < 1e-6)
             {
-                areas.Add(Inflate(Shrink(PdfTextLine.Union(segment), required, obstacles)));
+                var union = PdfTextLine.Union(segment);
+                areas.Add(Inflate(Shrink(union, required, obstacles)));
+                boxes.Add(Inflate(union));
             }
             else
             {
                 foreach (var box in required)
                 {
                     areas.Add(Inflate(Shrink(box, [box], obstacles)));
+                    boxes.Add(Inflate(box));
                 }
             }
         }
 
-        return areas;
+        return (areas, boxes);
 
         static (double, double, double, double) GetKey(PdfTextGlyph glyph) => (glyph.Origin.X, glyph.Origin.Y, glyph.End.X, glyph.End.Y);
     }

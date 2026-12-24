@@ -347,7 +347,9 @@ internal sealed partial class ContentRenderer
         var hasDashes = dashes.Length > 0 && dashLength >= 1.0 / 1024 && dashLength * scale > 1.0 / 1024 && dashes.All(value => value <= 16_777_216 && double.IsFinite(value));
         var cap = _state.LineCap;
         var join = _state.LineJoin;
-        var miterLimit = _state.MiterLimit;
+
+        // The largest limit of a pen: a content can set any number
+        var miterLimit = Math.Min(_state.MiterLimit, 1048576);
         var phase = double.IsFinite(_state.DashPhase) ? _state.DashPhase : 0;
         return brush => hasDashes
             ? new Pen(brush, penWidth) { LineCap = cap, LineJoin = join, MiterLimit = miterLimit, ScalesWithTransform = scalesWithTransform, DashPattern = dashes, DashOffset = phase }

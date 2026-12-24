@@ -37,6 +37,7 @@ document.ReplaceText(pattern, "${amount} USD");
   - [MoveFollowingText](cref:Meziantou.Framework.Pdf.PdfTextReplacementFit.MoveFollowingText) moves the glyphs that follow in the same text operator; the other text stays in place.
 - The replacement uses the font of the replaced text when the font has a glyph for each of its characters. The fonts embedded as subsets often have only the glyphs the document used: set [FallbackFont](cref:Meziantou.Framework.Pdf.PdfTextReplaceOptions.FallbackFont) to show the characters they lack, otherwise these matches are left as they are.
 - A match inside a form that other pages also paint is replaced in a copy of the form, on this page only.
+- When a text cuts what is painted after it to the shape of its letters (the rendering modes that clip) and it is deleted, what showed through the letters is no longer painted.
 - [SkippedMatches](cref:Meziantou.Framework.Pdf.PdfTextReplaceResult.SkippedMatches) lists the matches left as they are, with the reason ([PdfTextReplaceFailureKind](cref:Meziantou.Framework.Pdf.PdfTextReplaceFailureKind)): text written vertically, replacement texts (`/ActualText`), the glyphs of Type 3 fonts, and the characters no font can show.
 
 Replacing text is not redaction: the glyphs are gone from the content, but an incremental save keeps the earlier content in the file, and the text can remain in the metadata, the bookmarks or the annotations. To remove sensitive content, use [redaction](../07-Security/05-Redaction.md).
@@ -67,6 +68,8 @@ document.ReplaceImage(reference, PdfImage.FromImage(blue));
 <!-- endref -->
 
 [PdfDocument.RemoveImage](cref:Meziantou.Framework.Pdf.PdfDocument.RemoveImage) removes every placement of an image from the pages and the forms they paint.
+
+An image can be in an optional content group (a layer that the reader shows or hides). The image that replaces it is in the same group: the replacement of a hidden image is hidden too.
 
 ## Convert colors
 
@@ -100,7 +103,8 @@ var count = document.CompressScannedImages();
 ```
 <!-- endref -->
 
-- An image is a scanned page when it covers most of the page ([MinPageCoverage](cref:Meziantou.Framework.Pdf.PdfScanCompressionOptions.MinPageCoverage), default 80% of the crop box), has no mask, and has 8 bits per component or is compressed with JPEG or JPEG 2000. It is replaced only when it has text and the new images are smaller.
+- An image is a scanned page when it covers most of the page ([MinPageCoverage](cref:Meziantou.Framework.Pdf.PdfScanCompressionOptions.MinPageCoverage), default 80% of the crop box), has no mask, and has 8 bits per component or is compressed with JPEG or JPEG 2000. It is replaced only when it has text and the new images are smaller. The images of a page that has several of them, such as a scan stored as strips, are compressed together when `MinPageCoverage` allows it.
+- An image that several pages paint, such as a background or a letterhead, is compressed once, and the pages share the new images. The new images of an image in an optional content group are in the same group.
 - [BackgroundResolution](cref:Meziantou.Framework.Pdf.PdfScanCompressionOptions.BackgroundResolution) (default 100 dpi), [ForegroundResolution](cref:Meziantou.Framework.Pdf.PdfScanCompressionOptions.ForegroundResolution) (default 50 dpi) and [JpegQuality](cref:Meziantou.Framework.Pdf.PdfScanCompressionOptions.JpegQuality) (default 50) trade the size of the file for the quality of the paper, the pictures and the colors of the text. The shapes of the text keep the resolution of the scan.
 - The text that recognition added to the page (invisible text) does not change.
 - The method returns the number of images replaced; [PdfPage.CompressScannedImages](cref:Meziantou.Framework.Pdf.PdfPage.CompressScannedImages) compresses one page.

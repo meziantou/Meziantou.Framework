@@ -32,7 +32,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// The other resources and the layers are skipped. The layer count is negative when the first channel after the color
 /// channels is the transparency of the composite ("merged alpha"); Photoshop writes the layers of 16 and 32-bit
 /// documents in an <c>Lr16</c> or <c>Lr32</c> tagged block after the global layer mask information, whose layer count
-/// says the same. The bytes after the image data are not read.
+/// says the same. An <c>Mtrn</c>, <c>Mt16</c> or <c>Mt32</c> tagged block before it ("Saving Merged Transparency") says so
+/// too, whatever the layer count. The bytes after the image data are not read.
 /// </para>
 /// </remarks>
 internal sealed class PsdStructureParser : ImageParser<ImageInfo>
@@ -50,6 +51,7 @@ internal sealed class PsdStructureParser : ImageParser<ImageInfo>
     private long _skip;
     private long _position;
     private long _sectionRemaining;
+    private int _blockPadding;
 
     // Image resources
     private int _resourceId;
@@ -135,7 +137,7 @@ internal sealed class PsdStructureParser : ImageParser<ImageInfo>
     /// <summary>Gets a value indicating whether the version information (resource 1057) says the file has no real composite.</summary>
     public bool HasNoRealComposite { get; private set; }
 
-    /// <summary>Gets a value indicating whether the layer count is negative: the first channel after the color channels is the transparency of the composite.</summary>
+    /// <summary>Gets a value indicating whether the layer count is negative, or a tagged block says that the file has a merged transparency: the first channel after the color channels is the transparency of the composite.</summary>
     public bool HasMergedAlpha { get; private set; }
 
     /// <summary>Gets the compression of the image data.</summary>
@@ -359,7 +361,7 @@ internal sealed class PsdStructureParser : ImageParser<ImageInfo>
                     if (remaining.Length < 2)
                         return ParseStatus.NeedMoreData(2);
 
-                    HasMergedAlpha = BinaryPrimitives.ReadInt16BigEndian(remaining) < 0;
+                    HasMergedAlpha |= BinaryPrimitives.ReadInt16BigEndian(remaining) < 0;
                     Advance(ref consumed, 2);
                     _sectionRemaining -= 2;
                     if (EndLayerSection())
@@ -402,8 +404,19 @@ internal sealed class PsdStructureParser : ImageParser<ImageInfo>
                     if (remaining.Length < 8)
                         return ParseStatus.NeedMoreData(8);
 
+                    // The blocks are padded to a multiple of 4 bytes, which their length does not count and the
+                    // specification does not say: the padding is only skipped when no block starts there
                     var signature = remaining[..4];
-                    if (!signature.SequenceEqual(PsdFormat.ResourceSignature) && !signature.SequenceEqual(PsdFormat.LargeBlockSignature))
+                    var hasSignature = signature.SequenceEqual(PsdFormat.ResourceSignature) || signature.SequenceEqual(PsdFormat.LargeBlockSignature);
+                    if (!hasSignature && _blockPadding > 0)
+                    {
+                        Advance(ref consumed, _blockPadding);
+                        _sectionRemaining -= _blockPadding;
+                        _blockPadding = 0;
+                        break;
+                    }
+
+                    if (!hasSignature)
                         throw PsdFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"the tagged block at offset {_position} does not start with the signature '8BIM' or '8B64'."));
 
                     var key = remaining.Slice(4, 4);
@@ -420,6 +433,7 @@ internal sealed class PsdStructureParser : ImageParser<ImageInfo>
 
                     var length = ReadLength(remaining[8..], lengthSize);
                     var isLayerInfo = PsdFormat.IsLayerInfoBlock(key);
+                    HasMergedAlpha |= PsdFormat.IsMergedTransparencyBlock(key);
                     Advance(ref consumed, 8 + lengthSize);
                     _sectionRemaining -= 8 + lengthSize;
                     if (length > _sectionRemaining)
@@ -432,6 +446,7 @@ internal sealed class PsdStructureParser : ImageParser<ImageInfo>
                     }
 
                     _sectionRemaining -= length;
+                    _blockPadding = (int)(-length & 3);
                     StartSkip(length, State.TaggedBlockHeader);
                     break;
                 }

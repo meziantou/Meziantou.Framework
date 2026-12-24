@@ -459,6 +459,134 @@ public sealed class IccColorTransformTests
     }
 
     [Fact]
+    public void TheGainIsTheOneOfTheRenditionOfTheLargerHeadroom()
+    {
+        // The samples of a gain map are the log2 of the ratio of the high dynamic range color to the standard one, whichever
+        // of the two the base image is (libavif and Skia read and write them so): the gain is taken off a high dynamic range
+        // base. White at 1/4 of the peak of a base of 2 stops: 0.5029 (sRGB 188) / 2^2 = 0.1257 on a standard display
+        using var white = new Image<Rgb24>(3, 2, new Rgb24(188, 188, 188));
+        using var maximum = new Image<Gray8>(3, 2, new Gray8(255));
+        var fromHdr = new GainMapMetadata(2, 0, [new GainMapChannel(0, 2, 1, 0, 0)]);
+        AssertColor(fromHdr, headroom: 0, 0.12573);
+        AssertColor(fromHdr, headroom: 1, 0.25145);
+        AssertColor(fromHdr, headroom: 2, 0.50289);
+        AssertColor(fromHdr, headroom: 5, 0.50289);
+
+        // The same samples on a standard base
+        var fromSdr = new GainMapMetadata(0, 2, fromHdr.Channels);
+        AssertColor(fromSdr, headroom: 0, 0.50289);
+        AssertColor(fromSdr, headroom: 1, 1.00577);
+        AssertColor(fromSdr, headroom: 2, 2.01155);
+
+        // The two directions are the inverse of each other, with a gamma, offsets and negative gains: the high dynamic range
+        // color that a standard base gives comes back to the standard color
+        GainMapChannel[] channels = [new(-1, 3, 2, 1.0 / 64, 1.0 / 32), new(0, 2, 1, 0, 0), new(-0.5, 1.5, 0.5, 0.25, 0.125)];
+        GainMapChannel[] swapped = [.. channels.Select(channel => new GainMapChannel(channel.GainMapMin, channel.GainMapMax, channel.Gamma, channel.AlternateOffset, channel.BaseOffset))];
+        using var gainMap = new Image<Rgb24>(1, 1, new Rgb24(40, 130, 220));
+        using var standard = new Image<Rgba64>(1, 1, new Rgba64(6000, 9000, 3000, 65535));
+        standard.Metadata.TransferFunction = ColorTransferFunction.Linear;
+        using var rendition = new GainMapMetadata(0, 3, channels).Apply(standard, gainMap, 3);
+        var hdr = rendition.Frames[0][0, 0];
+        using var hdrBase = new Image<Rgba64>(1, 1, new Rgba64(ToSample(hdr.R), ToSample(hdr.G), ToSample(hdr.B), 65535));
+        hdrBase.Metadata.TransferFunction = ColorTransferFunction.Linear;
+        using var back = new GainMapMetadata(3, 0, swapped).Apply(hdrBase, gainMap, 0);
+        Assert.Equal(6000 / 65535.0, back.Frames[0][0, 0].R, 1e-4);
+        Assert.Equal(9000 / 65535.0, back.Frames[0][0, 0].G, 1e-4);
+        Assert.Equal(3000 / 65535.0, back.Frames[0][0, 0].B, 1e-4);
+
+        void AssertColor(GainMapMetadata metadata, double headroom, double expected)
+        {
+            using var result = metadata.Apply(white, maximum, headroom);
+            for (var x = 0; x < 3; x++)
+            {
+                var pixel = result.Frames[0][x, 1];
+                Assert.Equal(expected, pixel.R, 1e-5);
+                Assert.Equal(expected, pixel.G, 1e-5);
+                Assert.Equal(expected, pixel.B, 1e-5);
+            }
+        }
+
+        static ushort ToSample(float value)
+        {
+            Assert.True(value is >= 0 and <= 1);
+            return (ushort)Math.Round(value * 65535, MidpointRounding.ToEven);
+        }
+    }
+
+    [Theory]
+    [InlineData(PixelFormat.Rgba32, false)]
+    [InlineData(PixelFormat.Rgba32, true)]
+    [InlineData(PixelFormat.Rgba64, false)]
+    [InlineData(PixelFormat.Rgba64, true)]
+    [InlineData(PixelFormat.Gray8, false)]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void GainMapRowsAreRenderedAlikeByAnyNumberOfWorkers(PixelFormat format, bool hasProfile)
+    {
+        // 331 columns: the vectors end after the last pixel. The rendition of a crop of one column, or of a few rows, is the
+        // one of the whole image when the gain map has the size of the image: each pixel only depends on its samples
+        const int Width = 331;
+        const int Height = 203;
+        var random = new Random(42);
+        using var source = new Image<Rgba64>(Width, Height, default);
+        using var gains = new Image<Rgb24>(Width, Height, default);
+        for (var y = 0; y < Height; y++)
+        {
+            for (var x = 0; x < Width; x++)
+            {
+                source.Frames[0][x, y] = new Rgba64((ushort)random.Next(65536), (ushort)random.Next(65536), (ushort)random.Next(65536), (ushort)random.Next(65536));
+                gains.Frames[0][x, y] = new Rgb24((byte)random.Next(256), (byte)random.Next(256), (byte)random.Next(256));
+            }
+        }
+
+        var metadata = new GainMapMetadata(0, 3, [new(-1, 3, 2, 1.0 / 64, 1.0 / 32), new(0, 2, 1, 0, 0), new(-0.5, 1.5, 0.5, 0.25, 0.125)]);
+        var sequential = Render(workers: 1, new Rectangle(0, 0, Width, Height));
+        Assert.Equal(sequential, Render(workers: 7, new Rectangle(0, 0, Width, Height)));
+        foreach (var x in new[] { 0, 5, Width - 1 })
+        {
+            var column = Render(workers: 1, new Rectangle(x, 0, 1, Height));
+            for (var y = 0; y < Height; y++)
+            {
+                Assert.Equal(sequential[(y * Width) + x], column[y]);
+            }
+        }
+
+        RgbaFloat[] Render(int workers, Rectangle region)
+        {
+            var configuration = new ImageConfiguration { MaxDegreeOfParallelism = workers };
+            using Image baseImage = format switch
+            {
+                PixelFormat.Rgba32 => Copy<Rgba32>(source, region, configuration),
+                PixelFormat.Gray8 => Copy<Gray8>(source, region, configuration),
+                _ => Copy<Rgba64>(source, region, configuration),
+            };
+            using var gainMap = Copy<Rgb24>(gains, region, configuration);
+            if (hasProfile)
+                baseImage.Metadata.IccProfile = DisplayP3;
+
+            using var result = metadata.Apply(baseImage, gainMap, 2);
+            var pixels = new RgbaFloat[region.Width * region.Height];
+            result.Frames[0].CopyPixelDataTo(pixels);
+            return pixels;
+        }
+
+        static Image<TPixel> Copy<TPixel>(Image image, Rectangle region, ImageConfiguration configuration)
+            where TPixel : unmanaged
+        {
+            using var converted = image.CloneAs<TPixel>(new PixelConversionOptions { BackgroundColor = default(Rgba64) with { A = 65535 } });
+            var result = new Image<TPixel>(region.Width, region.Height, default, configuration);
+            for (var y = 0; y < region.Height; y++)
+            {
+                for (var x = 0; x < region.Width; x++)
+                {
+                    result.Frames[0][x, y] = converted.Frames[0][region.X + x, region.Y + y];
+                }
+            }
+
+            return result;
+        }
+    }
+
+    [Fact]
     public void GainMapApplicationNeedsAKnownLinearColorSpace()
     {
         var metadata = new GainMapMetadata(0, 2, [new GainMapChannel(0, 2, 1, 0, 0)]);

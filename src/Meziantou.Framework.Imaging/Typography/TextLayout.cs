@@ -130,7 +130,8 @@ public sealed class TextLayout
 
     /// <summary>Gets the width of the text, in pixels: the width of its widest line, with the indent of a first line.</summary>
     /// <remarks>
-    /// The white space that ends a wrapped line hangs and does not count; the spaces that end a paragraph do. Lines are
+    /// The white space that ends a wrapped line hangs and does not count; the spaces that end a paragraph do, and can go
+    /// beyond <see cref="TextLayoutOptions.MaxWidth"/>. A text laid out again in its width keeps its lines. Lines are
     /// aligned in <see cref="TextLayoutOptions.MaxWidth"/> when it is set, which can be wider than the text. In a
     /// vertical layout (<see cref="TextLayoutOptions.WritingMode"/>), it is the sum of the widths of the lines.
     /// </remarks>
@@ -477,7 +478,11 @@ public sealed class TextLayout
             result = options.WritingMode == TextWritingMode.Horizontal
                 ? TextLayoutEngine.Create(text, spans, options, scale, width, double.PositiveInfinity)
                 : TextLayoutEngine.Create(text, spans, options, scale, double.PositiveInfinity, height);
-            return !result.IsTruncated && result.Width <= width && result.Height <= height;
+            // A line may be as much wider than the box as the engine lets it be, along the lines
+            var isHorizontal = options.WritingMode == TextWritingMode.Horizontal;
+            return !result.IsTruncated
+                && result.Width <= width + (isHorizontal ? TextLayoutEngine.GetFitTolerance(width) : 0)
+                && result.Height <= height + (isHorizontal ? 0 : TextLayoutEngine.GetFitTolerance(height));
         }
     }
 
@@ -675,6 +680,10 @@ public sealed class TextLayout
     /// equally. In a text that mixes directions, the characters of a line are not in the order of the text: the hit
     /// gives the index in the text, and <see cref="TextHit.IsTrailing"/> is relative to the direction of the character.
     /// </para>
+    /// <para>
+    /// The hyphen or the ellipsis that ends a line is not a character of the text: a point on it gives the nearest
+    /// character of the line, and is not inside it.
+    /// </para>
     /// </remarks>
     /// <param name="point">The point, from the top-left corner of the layout: the point of the canvas, less the origin the layout is drawn at.</param>
     /// <returns>The character and the side of it the point is on.</returns>
@@ -817,7 +826,8 @@ public sealed class TextLayout
     /// <remarks>
     /// Each rectangle is as tall as its line and covers the advances of characters that follow each other on it. A
     /// range that spans several lines has at least one rectangle per line; in a text that mixes directions, a range
-    /// can be several rectangles on one line. Line breaks and the characters that have no glyph take no space, and a
+    /// can be several rectangles on one line. Line breaks and the characters that have no glyph take no space, the hyphen
+    /// or the ellipsis that ends a line is never covered, and a
     /// part of a ligature takes its share of the width of the ligature. In a vertical layout, each rectangle is as wide
     /// as its line and covers the characters that follow each other down it.
     /// </remarks>

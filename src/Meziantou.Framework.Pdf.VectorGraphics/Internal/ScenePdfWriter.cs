@@ -553,7 +553,8 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
         if (group.Children.Count is 0)
             return;
 
-        if (group.Clip is { } clip && !IsFinite(clip.X, clip.Y, clip.Width, clip.Height))
+        // A clip without area leaves nothing visible: PDF would accept its negative width
+        if (group.Clip is { } clip && !SceneValues.HasArea(clip))
             return;
 
         if (group.Transform is { } transform && !IsFinite(transform.A, transform.B, transform.C, transform.D, transform.E, transform.F))
@@ -916,7 +917,7 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
     private void DrawShape(SceneShape shape, PathData path, double opacity, PdfFillRule fillRule, bool canFill, bool drawStroke)
     {
         var fill = canFill ? shape.Fill : null;
-        var stroke = drawStroke && shape.StrokeWidth > 0 && double.IsFinite(shape.StrokeWidth) ? shape.Stroke : null;
+        var stroke = drawStroke && SceneValues.HasStrokeWidth(shape.StrokeWidth) ? shape.Stroke : null;
         if ((fill is null && stroke is null) || path.IsEmpty || !IsFinite(path))
             return;
 
@@ -1026,7 +1027,7 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
             .SetMiterLimit(miterLimit >= 1 && double.IsFinite(miterLimit) ? miterLimit : DefaultMiterLimit);
 
         // SVG draws a solid line when a length of the pattern is negative or when they are all 0
-        if (dashArray is { Count: > 0 } dashes && dashes.All(dash => dash >= 0 && double.IsFinite(dash)) && dashes.Sum() > 0)
+        if (dashArray is { } dashes && SceneValues.HasDashes(dashes))
         {
             // An odd number of lengths is repeated, as in SVG
             double[] pattern = dashes.Count % 2 == 0 ? [.. dashes] : [.. dashes, .. dashes];
@@ -1133,8 +1134,8 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
 
         var degenerate = stops.Count is 1 || gradient switch
         {
-            LinearGradientPaint linear => (linear.X1 == linear.X2 && linear.Y1 == linear.Y2) || !IsFinite(linear.X1, linear.Y1, linear.X2, linear.Y2),
-            RadialGradientPaint radial => !(radial.Radius > 0) || !IsFinite(radial.CenterX, radial.CenterY, radial.Radius, radial.FocalX, radial.FocalY) || FocalRadius(radial) >= radial.Radius && radial.FocalX == radial.CenterX && radial.FocalY == radial.CenterY,
+            LinearGradientPaint linear => (linear.X1 == linear.X2 && linear.Y1 == linear.Y2) || !SceneValues.HasFiniteGeometry(linear),
+            RadialGradientPaint radial => !(radial.Radius > 0) || !SceneValues.HasFiniteGeometry(radial) || FocalRadius(radial) >= radial.Radius && radial.FocalX == radial.CenterX && radial.FocalY == radial.CenterY,
             _ => true,
         };
 
@@ -1333,15 +1334,18 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
         }
     }
 
+    // The distance between two stops at the same offset, which PDF does not accept
+    private const double StopGap = 1e-6;
+
     private static List<(double Offset, SceneColor Color)> GetStops(IReadOnlyList<SceneGradientStop> gradientStops)
     {
         var stops = new List<(double Offset, SceneColor Color)>();
         foreach (var stop in gradientStops)
         {
-            var offset = double.IsNaN(stop.Offset) ? 0 : Math.Clamp(stop.Offset, 0, 1);
+            var offset = SceneValues.GetStopOffset(stop.Offset);
             if (stops.Count > 0 && offset <= stops[^1].Offset)
             {
-                offset = stops[^1].Offset + 1e-6;
+                offset = stops[^1].Offset + StopGap;
             }
 
             stops.Add((offset, stop.Color));
@@ -1349,6 +1353,12 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
 
         if (stops.Count < 2)
             return stops;
+
+        // The stops after the end of the gradient are brought back before it: the last one gives the color beyond the end
+        for (var (i, limit) = (stops.Count - 1, 1.0); i >= 0 && stops[i].Offset > limit; i--, limit -= StopGap)
+        {
+            stops[i] = (limit, stops[i].Color);
+        }
 
         if (stops[0].Offset > 0)
         {
@@ -1371,7 +1381,7 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
             return;
         }
 
-        if (text.Text.Length is 0 || !(opacity > 0) || !IsFinite(text.X, text.Y, text.Rotation))
+        if (text.Text.Length is 0 || !(opacity > 0) || !IsFinite(text.X, text.Y))
             return;
 
         var (parts, placement) = GetTextLayout(text);
@@ -1381,7 +1391,7 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
         // The glyphs are drawn upright in the flipped space, scaled to the length of the text, turned around their origin
         // by the rotation of their span, and the text is rotated clockwise around its anchor. Each part (a span, or the
         // characters of a span that a face draws) is a text object of its own, with its paints and its opacity.
-        var rotation = SceneTransform.Rotate(text.Rotation, text.X, text.Y);
+        var rotation = SceneTransform.Rotate(double.IsFinite(text.Rotation) ? text.Rotation : 0, text.X, text.Y);
         var rotationMatrix = new PdfMatrix(rotation.A, rotation.B, rotation.C, rotation.D, rotation.E, rotation.F);
         for (var i = 0; i < parts.Count; i++)
         {

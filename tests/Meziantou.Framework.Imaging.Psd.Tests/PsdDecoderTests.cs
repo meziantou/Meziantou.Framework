@@ -193,6 +193,106 @@ public sealed class PsdDecoderTests
         Assert.Equal(ReferencePsd.Read(data).GetRgba(), GetRgba64(image));
     }
 
+    [Theory]
+    [InlineData(1, "Mtrn", null)]
+    [InlineData(2, "Mtrn", null)]
+    [InlineData(1, "Mt16", null)]
+    [InlineData(1, "Mt16", "Lr16")]
+    [InlineData(2, "Mt16", "Lr16")]
+    [InlineData(1, "Mt32", "Lr32")]
+    public void AMergedTransparencyBlockGivesTheTransparency(int version, string key, string? layerBlockKey)
+    {
+        // Two extra channels: the first one is the transparency, as ImageMagick reads the same file. The layer count is positive
+        var stored = key == "Mtrn" ? PsdFileBuilder.Planes8([227, 128, 7, 10, 255, 9], 3) : PsdFileBuilder.Planes16([0xBFFF, 0x8000, 7, 0x1234, 0xFFFF, 9], 3);
+        var builder = new PsdFileBuilder(2, 1, key == "Mtrn" ? 8 : 16, Grayscale, stored) { Version = version, LayerCount = layerBlockKey is null ? null : 1, LayerBlockKey = layerBlockKey };
+        builder.GlobalBlocks.Add((key, []));
+        var data = builder.Build();
+        using var image = Image.Load(data);
+        if (key == "Mtrn")
+        {
+            // round((227 × 255 − 255 × 127) / 128)
+            var gray = Assert.IsType<Image<La16>>(image);
+            Assert.Equal(new La16(199, 128), gray.Frames[0][0, 0]);
+            Assert.Equal(new La16(10, 255), gray.Frames[0][1, 0]);
+        }
+        else
+        {
+            var gray = Assert.IsType<Image<La32>>(image);
+            Assert.Equal(new La32(0x8000, 0x8000), gray.Frames[0][0, 0]);
+            Assert.Equal(new La32(0x1234, 0xFFFF), gray.Frames[0][1, 0]);
+            Assert.Equal(ReferencePsd.Read(data).GetRgba(), GetRgba64(image));
+        }
+
+        Assert.Equal(ImageColorModel.GrayscaleAlpha, Image.Identify(data).ColorModel);
+        Assert.Equal(true, Image.Identify(data).MayHaveTransparency);
+    }
+
+    [Fact]
+    public void AMergedTransparencyBlockWithoutExtraChannelIsIgnored()
+    {
+        var builder = new PsdFileBuilder(3, 2, 8, Rgb, PsdFileBuilder.Planes8(RgbPixels, 3));
+        builder.GlobalBlocks.Add(("Mtrn", []));
+        using var image = Image.Load(builder.Build());
+        Assert.IsType<Image<Rgb24>>(image);
+        Assert.Equal(RgbPixels, GetBytes(image));
+    }
+
+    public static TheoryData<int, int, bool, bool> TaggedBlockCases()
+    {
+        var cases = new TheoryData<int, int, bool, bool>();
+        foreach (var version in new[] { 1, 2 })
+        {
+            for (var length = 0; length <= 5; length++)
+            {
+                foreach (var isPadded in new[] { true, false })
+                {
+                    cases.Add(version, length, isPadded, true);
+                    cases.Add(version, length, isPadded, false);
+                }
+            }
+        }
+
+        return cases;
+    }
+
+    [Theory]
+    [MemberData(nameof(TaggedBlockCases))]
+    public void TheTaggedBlocksArePaddedToFourBytes(int version, int length, bool isPadded, bool hasLayers)
+    {
+        // The length does not count the padding; the files that have none (the specification does not tell it) are read too
+        var builder = new PsdFileBuilder(3, 2, 8, Rgb, PsdFileBuilder.Planes8(RgbPixels, 3)) { Version = version, PadsGlobalBlocks = isPadded };
+        if (hasLayers)
+        {
+            builder.LayerCount = 1;
+            builder.LayerBlockKey = "Lr16";
+        }
+
+        builder.GlobalBlocks.Add(("Patt", [.. "Pattern"u8[..length]]));
+        builder.GlobalBlocks.Add(("cinf", [.. "Block"u8[..length]]));
+        var data = builder.Build();
+        Assert.Equal(PixelFormat.Rgb24, Image.Identify(data).PixelFormat);
+        using var image = Image.Load(data);
+        Assert.Equal(RgbPixels, GetBytes(image));
+        if (isPadded)
+        {
+            Assert.Equal(hasLayers ? 1 : null, ReferencePsd.Read(data).LayerCount);
+        }
+    }
+
+    [Fact]
+    public void MalformedTaggedBlocksAreRejected()
+    {
+        // The second block starts neither at the end of the first one nor after its padding
+        var builder = new PsdFileBuilder(3, 2, 8, Rgb, PsdFileBuilder.Planes8(RgbPixels, 3)) { PadsGlobalBlocks = false };
+        builder.GlobalBlocks.Add(("Patt", [1, 2, 3, 4, 5]));
+        builder.GlobalBlocks.Add(("cinf", [1, 2, 3, 4]));
+        var data = builder.Build();
+        var second = data.AsSpan().LastIndexOf("8BIM"u8);
+        data[second + 1] = (byte)'?';
+        Assert.Throws<InvalidImageContentException>(() => Image.Load(data).Dispose());
+        Assert.Throws<InvalidImageContentException>(() => Image.Identify(data));
+    }
+
     [Fact]
     public void FloatingPointSamplesAreLinearLight()
     {
@@ -576,6 +676,7 @@ public sealed class PsdDecoderTests
     public void EveryProperPrefixIsTruncated()
     {
         var builder = new PsdFileBuilder(3, 2, 8, Rgb, PsdFileBuilder.Planes8(RgbPixels, 3)) { Compression = 1, LayerCount = -1, LayerBlockKey = "Lr16" };
+        builder.GlobalBlocks.Add(("Patt", [1, 2, 3, 4, 5]));
         builder.AddResolution(72 << 16, 72 << 16);
         var data = builder.Build();
         for (var length = 1; length < data.Length; length++)

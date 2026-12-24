@@ -264,7 +264,6 @@ internal sealed class DngRawDescriptor : IDisposable
             _charges.Add(context.Scope.Charge((long)field.Count * sizeof(ushort), AllocationKind.DecoderState));
             var values = Directory.ReadUnsignedArray(field, (long)field.Count);
             LinearizationTable = [.. values.Select(value => (ushort)value)];
-            maxStored = LinearizationTable.Max();
         }
 
         var repeat = DngTagReader.TryReadIntegers(Directory, DngFormat.BlackLevelRepeatDimTag, "BlackLevelRepeatDim", 2) ?? [1, 1];

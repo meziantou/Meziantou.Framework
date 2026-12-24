@@ -431,6 +431,70 @@ public sealed class DrawingCompositeTests
         Assert.Equal(new Gray8(102), Blend(new Gray8(102), new Rgba32(200, 200, 200), BlendMode.Color));
     }
 
+    [Theory]
+    [InlineData(CompositingSpace.Encoded)]
+    [InlineData(CompositingSpace.LinearSrgb)]
+    public void TheSourceOperatorKeepsTheBlendedColorOfAnOpaquePaint(CompositingSpace space)
+    {
+        // Yellow multiplied by blue is black, for an opaque paint as for one that is almost opaque
+        AssertBlack(new Rgba32(0, 0, 255), new Rgba32(0, 0, 0));
+        AssertBlack(new Bgra32(0, 0, 255), new Bgra32(0, 0, 0));
+        AssertBlack(new Rgba64(0, 0, 65535), new Rgba64(0, 0, 0));
+        AssertBlack(new RgbaFloat(0, 0, 1), new RgbaFloat(0, 0, 0));
+        AssertBlack(new RgbaHalf(Half.Zero, Half.Zero, Half.One, Half.One), new RgbaHalf(Half.Zero, Half.Zero, Half.Zero, Half.One));
+
+        // On a transparent pixel, there is nothing to multiply
+        Assert.Equal(new Rgba32(255, 255, 0), Draw(new Rgba32(0, 0, 255, 0)));
+        Assert.Equal(new RgbaFloat(1, 1, 0), Draw(new RgbaFloat(0, 0, 1, 0)));
+
+        void AssertBlack<TPixel>(TPixel pixel, TPixel expected)
+            where TPixel : unmanaged
+            => Assert.Equal(expected, Draw(pixel));
+
+        TPixel Draw<TPixel>(TPixel pixel)
+            where TPixel : unmanaged
+        {
+            using var image = new Image<TPixel>(1, 1, pixel);
+            var brush = new SolidBrush(new Rgba32(255, 255, 0)) { CompositeMode = CompositeMode.Source, BlendMode = BlendMode.Multiply };
+            image.Draw(canvas => canvas.Compositing(space, inner => inner.FillRectangle(brush, WholePixel)), Ct);
+            return image.Frames[0][0, 0];
+        }
+    }
+
+    [Theory]
+    [InlineData(CompositingSpace.Encoded)]
+    [InlineData(CompositingSpace.LinearSrgb)]
+    public void ABlendModeKeepsTheSamplesOfAFloatingPointCanvasInTheirRange(CompositingSpace space)
+    {
+        // The primaries are the colors whose luminosity is brought back into the range with a rounding
+        var random = new Random(7018);
+        foreach (var blend in Enum.GetValues<BlendMode>())
+        {
+            using var image = new Image<RgbaFloat>(16, 16);
+            var paints = new Rgba64[image.Width * image.Height];
+            for (var i = 0; i < paints.Length; i++)
+            {
+                image.Frames[0][i % 16, i / 16] = new RgbaFloat(random.Next(256) / 255f, random.Next(256) / 255f, random.Next(256) / 255f);
+                paints[i] = new Rgba32((byte)random.Next(256), (byte)random.Next(256), (byte)random.Next(256));
+            }
+
+            image.Draw(
+                canvas => canvas.Compositing(space, inner =>
+                {
+                    for (var i = 0; i < paints.Length; i++)
+                    {
+                        inner.FillRectangle(new SolidBrush(paints[i]) { BlendMode = blend }, new Rectangle(i % 16, i / 16, 1, 1));
+                    }
+                }),
+                Ct);
+            for (var i = 0; i < paints.Length; i++)
+            {
+                var pixel = image.Frames[0][i % 16, i / 16];
+                Assert.True(pixel is { R: >= 0 and <= 1, G: >= 0 and <= 1, B: >= 0 and <= 1, A: 1 }, $"{blend}, pixel {i}: {pixel}");
+            }
+        }
+    }
+
     [Fact]
     public void ABlendedPaintIsCompositedAsAnyPaint()
     {

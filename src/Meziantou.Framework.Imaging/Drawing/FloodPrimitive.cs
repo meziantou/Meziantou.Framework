@@ -22,6 +22,8 @@ public sealed class FloodPrimitive : FilterPrimitive
 
     internal override FilterInput GetInput(int index) => throw new ArgumentOutOfRangeException(nameof(index));
 
+    internal override FilterLocality GetLocality(ReadOnlySpan<FilterLocality> inputs, bool isAfterReach) => FilterLocality.Pointwise;
+
     internal override void Evaluate(FilterGraphContext context, FilterSurface result, Rectangle subregion)
     {
         var (red, green, blue, alpha) = context.GetColor(Color);

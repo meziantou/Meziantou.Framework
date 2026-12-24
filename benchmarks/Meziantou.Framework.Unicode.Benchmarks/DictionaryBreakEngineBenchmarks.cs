@@ -24,6 +24,16 @@ public class DictionaryBreakEngineBenchmarks
         "我喜歡吃水果和蔬菜",
     ];
 
+    // The run is not normalized: the engine normalizes it to NFKC first
+    private static readonly string[] HalfwidthSentences =
+    [
+        "ｺﾝﾋﾟｭｰﾀｰﾃﾞ仕事ｦｼﾃｲﾏｽ",
+        "ｶﾀｶﾅﾉ単語",
+        "ﾃﾞｰﾀﾍﾞｰｽｻｰﾊﾞｰ",
+        "東京ﾄﾞｰﾑに行きました",
+        "ﾌﾟﾛｸﾞﾗﾐﾝｸﾞ言語の勉強",
+    ];
+
     private string[] _thaiPhrases = [];
     private int[] _breaks = [];
 
@@ -39,6 +49,9 @@ public class DictionaryBreakEngineBenchmarks
 
     [Benchmark]
     public int ChineseJapanese() => FindBreaks(IcuDictionaryBreakEngine.ChineseJapanese, CjkSentences);
+
+    [Benchmark]
+    public int ChineseJapaneseHalfwidth() => FindBreaks(IcuDictionaryBreakEngine.ChineseJapanese, HalfwidthSentences);
 
     private int FindBreaks(IcuDictionaryBreakEngine engine, string[] texts)
     {

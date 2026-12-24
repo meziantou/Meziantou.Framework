@@ -1226,6 +1226,31 @@ public sealed class AutoCropTests
     }
 
     [Fact]
+    public void Trim_ContentOnlyInTheFirstColumnOrRowIsBackground()
+    {
+        // The rule of ImageMagick, as its trims of the corpus show (corner-bottom-left, corner-top-right): a content that
+        // reaches no other column, or no other row, leaves nothing to keep. The last column and row are content
+        var options = new AutoCropOptions { Fuzz = 0.05 };
+        var white = new Rgba32(255, 255, 255);
+        var black = new Rgba32(0, 0, 0);
+        foreach (var (line, expected) in new[]
+        {
+            (new Rectangle(0, 40, 1, 20), Rectangle.Empty),
+            (new Rectangle(40, 0, 20, 1), Rectangle.Empty),
+            (new Rectangle(99, 40, 1, 20), new Rectangle(99, 40, 1, 20)),
+            (new Rectangle(40, 99, 20, 1), new Rectangle(40, 99, 20, 1)),
+            (new Rectangle(0, 40, 2, 20), new Rectangle(0, 40, 2, 20)),
+        })
+        {
+            using var image = new Image<Rgba32>(100, 100, white);
+            Fill(image.Frames[0], line, black);
+            Assert.Equal(expected, image.AnalyzeAutoCrop(options, Ct).Bounds);
+            Assert.True(image.AutoCrop(options, Ct));
+            Assert.Equal(expected.IsEmpty ? new Size(1, 1) : expected.Size, image.Size);
+        }
+    }
+
+    [Fact]
     public void Trim_ContentBoxIsTheUnionOfTheTrimOfEveryFrame()
     {
         // Frame 0: (2, 2). Frame 1: (4, 3), then also its top-left pixel: its left and top bounds are those of the first

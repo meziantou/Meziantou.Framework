@@ -96,15 +96,6 @@ public sealed class Image<TPixel> : Image
     /// <inheritdoc />
     public override PixelFormat PixelFormat => PixelFormats.GetPixelFormat<TPixel>();
 
-    // The floating-point formats hold linear light: a new image says so. Decoders and conversions set the label of their source
-    private void LabelNewImage()
-    {
-        if (PixelConverter.IsFloat<TPixel>())
-        {
-            Metadata.TransferFunction = ColorTransferFunction.Linear;
-        }
-    }
-
     /// <summary>Gets the typed view of the displayed frames. The frame objects are the same as those of the untyped <see cref="Image.Frames"/>.</summary>
     /// <exception cref="ObjectDisposedException">The image is disposed.</exception>
     public override ImageFrameCollection<TPixel> Frames
@@ -132,19 +123,19 @@ public sealed class Image<TPixel> : Image
     {
         ThrowIfDisposed();
 
-        // Every row of the first frame is copied before the clone is returned: it is not zeroed
+        // Every row of every frame is copied before the clone is returned: they are not zeroed
         var clone = new Image<TPixel>(Configuration, Size, scope: null, LayoutOptions, clearPixels: false);
         try
         {
             clone.CopyFrameFrom(FrameCore(0), 0);
             for (var i = 1; i < FrameCountCore; i++)
             {
-                CopyPixels(FrameCore(i), clone.AppendFrameUnchecked(FrameCore(i).MetadataCore.Clone()));
+                CopyPixels(FrameCore(i), clone.AppendFrameUnchecked(FrameCore(i).MetadataCore.Clone(), clear: false));
             }
 
             if (PosterCore is { } poster)
             {
-                CopyPixels(poster, clone.AttachPosterFrameUnchecked(poster.MetadataCore.Clone()));
+                CopyPixels(poster, clone.AttachPosterFrameUnchecked(poster.MetadataCore.Clone(), clear: false));
             }
 
             clone.CopyImageStateFrom(Metadata.Clone(), Animation);
@@ -207,10 +198,12 @@ public sealed class Image<TPixel> : Image
     /// used while building an image that is not yet visible to callers (clones, conversions, decoders that charge frames
     /// through their own <see cref="InputResourceTracker"/>).
     /// </summary>
-    internal ImageFrame<TPixel> AppendFrameUnchecked(FrameMetadata? metadata = null) => (ImageFrame<TPixel>)AppendFrameCore(metadata ?? new FrameMetadata());
+    /// <param name="metadata">The metadata of the frame, or <see langword="null"/> for the default ones.</param>
+    /// <param name="clear"><see langword="false"/> when the caller writes every row before the image is used, and disposes of the image when it fails before: the frame is then not zeroed.</param>
+    internal ImageFrame<TPixel> AppendFrameUnchecked(FrameMetadata? metadata = null, bool clear = true) => (ImageFrame<TPixel>)AppendFrameCore(metadata ?? new FrameMetadata(), clear);
 
-    /// <summary>Attaches a zeroed poster frame to an image under construction that has none.</summary>
-    internal ImageFrame<TPixel> AttachPosterFrameUnchecked(FrameMetadata? metadata = null) => (ImageFrame<TPixel>)AttachPosterFrameCore(metadata ?? new FrameMetadata());
+    /// <summary>Attaches a poster frame to an image under construction that has none, zeroed unless <paramref name="clear"/> is <see langword="false"/> (see <see cref="AppendFrameUnchecked"/>).</summary>
+    internal ImageFrame<TPixel> AttachPosterFrameUnchecked(FrameMetadata? metadata = null, bool clear = true) => (ImageFrame<TPixel>)AttachPosterFrameCore(metadata ?? new FrameMetadata(), clear);
 
     private protected override ImageFrame CreateFrame(PixelStorage storage, FrameMetadata metadata) => new ImageFrame<TPixel>(this, storage, metadata);
 
@@ -245,7 +238,8 @@ public sealed class Image<TPixel> : Image
     /// <summary>Creates a new still image from one frame: pixels, a copy of the frame metadata and of the image metadata; no animation settings and no poster.</summary>
     private Image<TPixel> CloneStill(ImageFrame source)
     {
-        var result = new Image<TPixel>(Configuration, Size, scope: null, LayoutOptions);
+        // Every row is copied before the image is returned: they are not zeroed
+        var result = new Image<TPixel>(Configuration, Size, scope: null, LayoutOptions, clearPixels: false);
         try
         {
             result.CopyFrameFrom(source, 0);

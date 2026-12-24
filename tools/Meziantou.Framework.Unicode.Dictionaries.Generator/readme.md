@@ -5,9 +5,12 @@ Generates the word lists embedded in `src/Meziantou.Framework.Unicode.Dictionari
 - `Data/*.dict`: the word lists of `data/brkitr/dictionaries/` of the ICU data release (`icu4c-<version>-data.zip` of
   the release of unicode-org/icu): `cjdict.txt` (Chinese and Japanese), `thaidict.txt`, `laodict.txt`,
   `khmerdict.txt` and `burmesedict.txt`, one embedded resource per list.
-- `IcuWordDictionary.g.cs`: the version of ICU, and the version line of `THIRD-PARTY-NOTICES.md`.
+- `IcuWordDictionary.g.cs`: the version of ICU.
+- `THIRD-PARTY-NOTICES.md`: the version line, and the licenses, copied from the sections of the `LICENSE` file of the same
+  release that apply to the package (`IcuLicense.cs`). The run fails when a section is missing, or when the file has a
+  section for a word list that the generator does not know.
 
-The release is pinned in `data-versions.json` (version and SHA-256 of the archive). The archive is downloaded once into
+The release is pinned in `data-versions.json` (version, SHA-256 of the archive and of the license). They are downloaded once into
 `artifacts/unicode-dictionaries` (ignored by git).
 
 ## How the word lists are compiled

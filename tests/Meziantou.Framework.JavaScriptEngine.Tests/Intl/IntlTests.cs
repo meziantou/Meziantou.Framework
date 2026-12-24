@@ -1,3 +1,4 @@
+using System.Globalization;
 using Meziantou.Framework.JavaScriptEngine.Intl;
 
 namespace Meziantou.Framework.JavaScriptEngine.Tests.Intl;
@@ -217,6 +218,19 @@ public sealed class IntlTests
     public void NumberFormat(string locale, string options, string value, string expected)
     {
         Assert.Equal(expected, Evaluate($"new Intl.NumberFormat('{locale}', {options}).format({value})"));
+    }
+
+    // The numbers of more than 2^14 bits are converted to decimal in several parts
+    [Fact]
+    public void NumberFormat_LargeBigInt()
+    {
+        foreach (var bits in new[] { 16_384, 16_385, 100_000 })
+        {
+            var expected = (System.Numerics.BigInteger.One << bits).ToString(CultureInfo.InvariantCulture);
+            Assert.Equal(expected, Evaluate($"new Intl.NumberFormat('en', {{ useGrouping: false }}).format(1n << {bits}n)"));
+            Assert.Equal("-" + expected + ".00", Evaluate($"new Intl.NumberFormat('en', {{ useGrouping: false, minimumFractionDigits: 2 }}).format(-(1n << {bits}n))"));
+            Assert.Equal(expected, Evaluate($"(1n << {bits}n).toLocaleString('en').replaceAll(',', '')"));
+        }
     }
 
     // ToIntlMathematicalValue converts a Number with Number::toString, so 1.005 (1.00499999999999989... in binary) rounds

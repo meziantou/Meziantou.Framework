@@ -41,7 +41,8 @@ public static partial class ImagingFuzzTargets
     /// The layout of a rich text read from the input, with any options, laid out with the fonts of the corpus and drawn at a
     /// point and along a path. The fonts are valid: nothing may throw. The lines of a layout follow each other and cover
     /// the text, or the layout says it is truncated, within the largest number of lines; every measure is a finite number;
-    /// the path of a layout is empty when, and only when, its ink bounds are. Keeping the glyphs of the parts of the text cut
+    /// the path of a layout is empty when, and only when, its ink bounds are. A point of a line gives a character of that
+    /// line, and a text fits in the width it is measured to have. Keeping the glyphs of the parts of the text cut
     /// into lines gives the layout shaping each part again gives. The input is a byte of width (75%: 0 to 119 pixels,
     /// otherwise unbounded), a byte of height (20%: 0 to 79 pixels), a byte of lines (20%: 1 to 4), a byte of breaking
     /// (bit 0: no wrapping, bits 1 and 2: the word break, bits 3 and 4: the line break, bit 5: the overflow wrap, bit 6:
@@ -131,6 +132,8 @@ public static partial class ImagingFuzzTargets
         var layout = TextLayout.Create(rich, options);
         CheckTextLayout(rich, options, layout);
         CheckShapedGlyphs(rich, options);
+        CheckTextPositions(rich, layout);
+        CheckMeasuredWidth(rich, options);
 
         using var image = new Image<Rgba32>(96, 64);
         var pen = new Pen(new SolidBrush(new Rgba32(0, 0, 0, 120)), 0.75);
@@ -193,6 +196,43 @@ public static partial class ImagingFuzzTargets
         FuzzAssert.True(position <= text.Text.Length && (position == text.Text.Length || layout.IsTruncated), $"The lines end at {position} of {text.Text.Length} characters and the layout is truncated: {layout.IsTruncated}");
         FuzzAssert.True(Math.Abs(y - layout.Height) <= 1e-9, $"The lines are {y} tall and the layout {layout.Height}");
         FuzzAssert.True(layout.LineCount <= options.MaxLines, $"The layout has {layout.LineCount} lines for a maximum of {options.MaxLines}");
+    }
+
+    /// <summary>Checks that a point of a line gives a character of that line, also on what the line adds (a hyphen, an ellipsis), and that the rectangles of the text are finite.</summary>
+    private static void CheckTextPositions(RichText text, TextLayout layout)
+    {
+        for (var i = 0; i < layout.LineCount; i++)
+        {
+            var line = layout.Lines[i];
+            for (var step = -1; step <= 9; step++)
+            {
+                var hit = layout.HitTest(new PointD(line.X + (line.Width * step / 8), line.Y + (line.Height / 2)));
+                FuzzAssert.True(hit.LineIndex == i && hit.TextIndex >= line.Start && hit.TextIndex + hit.Length <= line.Start + line.Length, $"A point of the line {i} (from {line.Start}, {line.Length} characters) gives the {hit.Length} characters at {hit.TextIndex} of the line {hit.LineIndex}");
+                FuzzAssert.True(hit.CaretIndex >= 0 && hit.CaretIndex <= text.Text.Length, $"The caret of a point is at {hit.CaretIndex} of {text.Text.Length} characters");
+            }
+
+            var caret = layout.GetCaretRectangle(line.Start);
+            FuzzAssert.True(double.IsFinite(caret.X) && caret.Width == 0, $"The caret of the start of the line {i} is {caret}");
+        }
+
+        foreach (var rectangle in layout.GetSelectionRectangles(0, text.Text.Length))
+        {
+            FuzzAssert.True(double.IsFinite(rectangle.X) && double.IsFinite(rectangle.Width) && rectangle.Width >= 0, $"A rectangle of the selection of the text is {rectangle}");
+        }
+    }
+
+    /// <summary>Checks that a text fits in the width it is measured to have: laid out again in that width, no line is cut nor trimmed.</summary>
+    private static void CheckMeasuredWidth(RichText text, TextLayoutOptions options)
+    {
+        // With a negative spacing or indent, the start of a line can be wider than the whole of it
+        if (options.FirstLineIndent < 0 || options.MaxLines != int.MaxValue || text.Spans.Any(span => span.Style.LetterSpacing < 0 || span.Style.WordSpacing < 0))
+            return;
+
+        var spans = text.SpanList.ToArray();
+        var measured = TextLayoutEngine.Create(text.Text, spans, options, 1, double.PositiveInfinity, double.PositiveInfinity);
+        var fitted = TextLayoutEngine.Create(text.Text, spans, options, 1, measured.Width, double.PositiveInfinity);
+        FuzzAssert.False(fitted.IsTruncated, $"A text is trimmed in the width it has ({measured.Width})");
+        FuzzAssert.Equal(measured.Lines.Length, fitted.Lines.Length, $"The lines of a text in the width it has ({measured.Width})");
     }
 
     /// <summary>

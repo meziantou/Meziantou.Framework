@@ -152,11 +152,13 @@ internal sealed class TiffPageSpec
 
     private byte[] Finish(byte[] block, int rowLength, bool bigEndian)
     {
-        if (Predictor == 2)
+        // The predictor is a part of these compressions: the tag of a page that uses another one describes nothing
+        var usesPredictor = Compression is 5 or 8 or 32946;
+        if (usesPredictor && Predictor == 2)
         {
             block = ApplyHorizontalDifferencing(block, bigEndian);
         }
-        else if (Predictor == 3)
+        else if (usesPredictor && Predictor == 3)
         {
             var predicted = new byte[block.Length];
             for (var offset = 0; offset < block.Length; offset += rowLength)

@@ -181,6 +181,92 @@ public static partial class ImagingFuzzTargets
     }
 
     /// <summary>
+    /// An effect (a filter, a mask, an inner shadow, a layer whose operator changes what it does not cover) is computed
+    /// around what is drawn only: it must give the pixels it gives when the whole canvas of its layer is drawn on, which
+    /// clearing that canvas first does without changing a pixel. The input is a byte of format, a byte of effect and one of
+    /// operator, then the bytes the generator reads its choices from: the size, the filter, the shapes.
+    /// </summary>
+    [FuzzTarget("imaging-drawing-effect")]
+    [FuzzSeedSource(nameof(GetDrawingEffectSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void DrawingEffectTarget(byte formatByte, byte effect, byte operatorByte, ReadOnlySpan<byte> data)
+    {
+        // The other formats read the layers as these do
+        var isWide = (formatByte & 1) != 0;
+        var input = new DrawingInput(data.ToArray());
+        var width = input.Next(1, 120);
+        var height = input.Next(1, 90);
+        var filter = CreateDrawingFilter(input);
+        var shape = new RectangleD((input.NextDouble() * 1.4 * width) - (0.2 * width), (input.NextDouble() * 1.4 * height) - (0.2 * height), input.NextDouble() * 12, input.NextDouble() * 12);
+        var other = new RectangleD((input.NextDouble() * 1.4 * width) - (0.2 * width), (input.NextDouble() * 1.4 * height) - (0.2 * height), input.NextDouble() * 12, input.NextDouble() * 12);
+        var color = CreateDrawingColor(input);
+        var otherColor = CreateDrawingColor(input);
+        var offset = new PointD((input.NextDouble() - 0.5) * 8, (input.NextDouble() - 0.5) * 8);
+        var blur = input.NextDouble() * 3;
+        var transform = input.Chance(50) ? AffineTransform.Identity : AffineTransform.CreateScale(0.3 + (input.NextDouble() * 2), 0.3 + (input.NextDouble() * 2));
+        using Image local = isWide ? new Image<Rgba64>(width, height) : new Image<Rgba32>(width, height);
+        using var whole = local.Clone();
+        var isLimited = false;
+        try
+        {
+            whole.Draw(canvas => Render(canvas, isCleared: true));
+        }
+        catch (ImageResourceLimitException)
+        {
+            isLimited = true;
+        }
+
+        try
+        {
+            local.Draw(canvas => Render(canvas, isCleared: false));
+        }
+        catch (ImageResourceLimitException)
+        {
+            // What is computed for a part of the canvas is never more than for the whole of it
+            FuzzAssert.True(isLimited, "The effect of a small drawing exceeds a limit that the one of the whole canvas does not");
+            return;
+        }
+
+        if (!isLimited)
+        {
+            FuzzAssert.True(GetPixelBytes(local.Frames[0]).AsSpan().SequenceEqual(GetPixelBytes(whole.Frames[0])), $"The effect differs when the whole canvas is drawn on ({local.PixelFormat} {width}x{height})");
+        }
+
+        void Render(DrawingCanvas canvas, bool isCleared) => canvas.Transform(transform, inner =>
+        {
+            switch (effect % 4)
+            {
+                case 0:
+                    inner.Filter(filter, layer => DrawShape(layer, isCleared));
+                    break;
+                case 1:
+                    inner.Mask(mask => mask.FillEllipse(otherColor, new PointD(other.X, other.Y), other.Width, other.Height), layer => DrawShape(layer, isCleared), (MaskMode)((effect >> 2) & 1));
+                    break;
+                case 2:
+                    inner.InnerShadow(otherColor, offset, blur, layer => DrawShape(layer, isCleared));
+                    break;
+                default:
+                    inner.Layer(1, layer =>
+                    {
+                        DrawShape(layer, isCleared);
+                        layer.Layer(0.75, top => top.FillRectangle(otherColor, other), (CompositeMode)(operatorByte % 12));
+                    });
+                    break;
+            }
+        });
+
+        void DrawShape(DrawingCanvas canvas, bool isCleared)
+        {
+            if (isCleared)
+            {
+                canvas.Fill(new SolidBrush(new Rgba32(0, 0, 0)) { CompositeMode = CompositeMode.Clear });
+            }
+
+            canvas.FillRectangle(color, shape);
+        }
+    }
+
+    /// <summary>
     /// After the events of a height, the sweep passes quickly over the edges whose winding number did not change and
     /// computes again only the crossings of the pairs of neighbors that are new or that cross: the coverages must be those
     /// of the walk that updates every edge and every pair it passes (<see cref="CoverageRasterizer.WalksEveryEdge"/>), bit
@@ -1187,6 +1273,14 @@ public static partial class ImagingFuzzTargets
         {
             byte[] pixels = [.. CreateDrawingSeedBytes((uint)(100 + command), 256)];
             yield return ($"command-{command}", [0, 3, 3, 0, 0, .. pixels, 0, 0, (byte)command, .. CreateDrawingSeedBytes((uint)(200 + command), 512)]);
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetDrawingEffectSeeds()
+    {
+        for (var i = 0; i < 48; i++)
+        {
+            yield return ($"effect-{i}", [(byte)(i >> 2), (byte)(i % 3 == 0 ? 4 + i : i << 2), (byte)i, .. CreateDrawingSeedBytes((uint)(5000 + i), 512)]);
         }
     }
 

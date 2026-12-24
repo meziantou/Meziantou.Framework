@@ -96,7 +96,7 @@ public sealed class DngRawImage : IDisposable
     /// <summary>Gets the black level added for each row of the active area (<c>BlackLevelDeltaV</c>), or <see langword="null"/>.</summary>
     public ReadOnlyCollection<double>? BlackLevelDeltaV { get; }
 
-    /// <summary>Gets the white level of each sample (<c>WhiteLevel</c>).</summary>
+    /// <summary>Gets the white level of each sample (<c>WhiteLevel</c>): by default, the largest value of the bits of a sample, also with a linearization table, or 1 for floating-point samples.</summary>
     public ReadOnlyCollection<double> WhiteLevels { get; }
 
     /// <summary>Loads the raw image of a DNG file.</summary>
@@ -253,9 +253,15 @@ public sealed class DngRawImage : IDisposable
 
                 document = DngDocument.Read(source, header, ifd0, context);
                 raw = DngRawDescriptor.Resolve(document.RawImage, context);
-                stored = DngPipeline.ReadStage1(source, raw, context);
-                var linear = DngPipeline.Linearize(stored, raw, context);
-                return new DngRawImage(document, raw, stored, linear);
+                var size = raw.Page.Size;
+                context.Tracker.Work.AddPixels((long)size.Width * size.Height);
+                using (var stage1 = DngPipeline.CreateStage1(source, raw, context))
+                {
+                    stored = stage1.ToImage();
+                }
+
+                using var stage2 = DngPipeline.CreateStage2(new DngImageSource(context, stored, ownsImage: false), raw, context);
+                return new DngRawImage(document, raw, stored, stage2.ToImage());
             }
             catch
             {

@@ -22,6 +22,11 @@ namespace Meziantou.Framework;
 /// not a letter of the patterns are not hyphenated.
 /// </para>
 /// <para>
+/// Unlike the hyphenation of Chrome, a word is never hyphenated before a character that extends the grapheme cluster before
+/// it: a combining mark, U+200C ZERO WIDTH NON-JOINER or U+200D ZERO WIDTH JOINER. The patterns of some languages, such as
+/// Tamil, allow a hyphen on both sides of U+200C.
+/// </para>
+/// <para>
 /// A dictionary is loaded on first use and is immutable: an instance can be used by several threads at the same time. It is
 /// read in place, in the memory of the embedded resource (or in one pinned copy when the resource stream does not expose its
 /// memory), so that the trie takes no memory of the managed heap.
@@ -30,7 +35,7 @@ namespace Meziantou.Framework;
 public sealed partial class HyphenationDictionary
 {
     private const string ResourcePrefix = "Meziantou.Framework.Unicode.Hyphenation.";
-    private const byte FormatVersion = 3;
+    private const byte FormatVersion = 4;
     private const int HeaderLength = 16;
 
     // The greatest node count of a dictionary: the first children of the nodes are 16-bit, and the largest dictionary has about 58,000 nodes
@@ -101,6 +106,9 @@ public sealed partial class HyphenationDictionary
     private readonly byte* _letters;
     private readonly int _alphabetLength;
 
+    // The letters from this one extend the grapheme cluster before them: there is no opportunity before them
+    private readonly byte _firstExtendingLetter;
+
     // The trie in breadth-first order: the children of node i are the nodes _firstChildren[i] to _firstChildren[i + 1] - 1.
     // Each node has the offset of its value in _values (0 for none) and the letter of the edge from its parent.
     private readonly ushort* _firstChildren;
@@ -123,7 +131,8 @@ public sealed partial class HyphenationDictionary
         _alphabetLength = BinaryPrimitives.ReadUInt16LittleEndian(data[2..]);
         var nodeCount = BinaryPrimitives.ReadInt32LittleEndian(data[4..]);
         int valuesLength = BinaryPrimitives.ReadUInt16LittleEndian(data[8..]);
-        if (data[0] != FormatVersion || (uint)variant >= variantCount || nodeCount is < 1 or > MaxNodeCount || valuesLength < 1)
+        _firstExtendingLetter = data[10];
+        if (data[0] != FormatVersion || (uint)variant >= variantCount || nodeCount is < 1 or > MaxNodeCount || valuesLength < 1 || _firstExtendingLetter < 1)
             throw CreateInvalidDataException();
 
         // The sections, each aligned on 4 bytes
@@ -259,8 +268,8 @@ public sealed partial class HyphenationDictionary
     /// </returns>
     /// <exception cref="ArgumentException"><paramref name="breakPositions"/> is too small for the positions of the word.</exception>
     /// <remarks>
-    /// The positions are at least 2 code units after the start of the word and 3 before its end. <see cref="HyphenatesCapitalizedWords"/>
-    /// is not applied: the caller decides whether a capitalized word is hyphenated.
+    /// The positions are at least 2 code units after the start of the word and 3 before its end, and never before a combining
+    /// mark, U+200C or U+200D. <see cref="HyphenatesCapitalizedWords"/> is not applied: the caller decides whether a capitalized word is hyphenated.
     /// </remarks>
     public int Hyphenate(ReadOnlySpan<char> word, Span<int> breakPositions)
     {
@@ -294,7 +303,7 @@ public sealed partial class HyphenationDictionary
     /// UTF-16 code units, or with a character that is not a letter of the patterns.
     /// </returns>
     /// <exception cref="ArgumentException"><paramref name="result"/> is shorter than <paramref name="word"/>.</exception>
-    /// <remarks>The points are at least 2 code units after the start of the word and 3 before its end.</remarks>
+    /// <remarks>The points are at least 2 code units after the start of the word and 3 before its end, and never before a combining mark, U+200C or U+200D.</remarks>
     public bool Hyphenate(ReadOnlySpan<char> word, Span<bool> result)
     {
         if (result.Length < word.Length)
@@ -354,10 +363,10 @@ public sealed partial class HyphenationDictionary
             }
         }
 
-        // An odd value is a hyphenation opportunity
+        // An odd value is a hyphenation opportunity, unless the letter after it extends the grapheme cluster before it
         for (var i = PatternMinPrefix; i <= word.Length - PatternMinSuffix; i++)
         {
-            result[i] = (points[i + 1] & 1) != 0;
+            result[i] = (points[i + 1] & 1) != 0 && letters[i + 1] < _firstExtendingLetter;
         }
 
         return true;

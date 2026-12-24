@@ -30,6 +30,13 @@ public sealed class ColorMatrixPrimitive : FilterPrimitive
 
     internal override FilterInput GetInput(int index) => index == 0 ? Input : throw new ArgumentOutOfRangeException(nameof(index));
 
+    // The straight color of a value left by the running sums of a blur is anything: it must not add to the alpha
+    internal override FilterLocality GetLocality(ReadOnlySpan<FilterLocality> inputs, bool isAfterReach)
+    {
+        var m = Matrix.Values;
+        return GetPixelLocality(inputs[0], isAfterReach ? m[15] <= 0 && m[16] <= 0 && m[17] <= 0 && KeepsTransparent(m[18], m[19]) : m[19] <= 0);
+    }
+
     internal override void Evaluate(FilterGraphContext context, FilterSurface result, Rectangle subregion)
     {
         FilterGraphContext.Copy(context.GetInput(0), result, subregion);

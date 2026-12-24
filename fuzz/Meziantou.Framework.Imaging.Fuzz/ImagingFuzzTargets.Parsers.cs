@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Meziantou.Framework.Fuzzing;
+using Meziantou.Framework.Imaging.Formats;
 using Meziantou.Framework.Imaging.Internals;
 
 namespace Meziantou.Framework.Imaging.Fuzz;
@@ -57,7 +58,8 @@ public static partial class ImagingFuzzTargets
     /// The auxiliary images of a file: only documented exceptions; the same images from a span and from a stream read in short
     /// reads; no image for the formats that store none; a resolution level and only it has a level; each decoded image has the
     /// size it describes, and its untyped and <see cref="Rgba64"/> decodes succeed together; the gain map that an HDR decode
-    /// applies is one of the images, and an HDR decode has the size of the primary image.
+    /// applies is one of the images, and an HDR decode has the size of the primary image; a small photo and its gain map,
+    /// written as an AVIF file with an orientation and a clean aperture, are read back.
     /// </summary>
     [FuzzTarget("imaging-auxiliary-images", MaxLength = 256 * 1024)]
     [FuzzSeedSource(nameof(GetAuxiliaryImageSeeds))]
@@ -113,8 +115,40 @@ public static partial class ImagingFuzzTargets
                 // The primary image decodes as with a load
                 using var primary = Image.Load(input, new ImageDecodeOptions { Configuration = AuxiliaryConfiguration });
                 FuzzAssert.Equal(primary.Size, hdr!.Size, "The size of the HDR decode and of the primary image");
+                CheckWrittenGainMap(primary, gainMap, input[^1]);
             }
         }
+    }
+
+    // Writes a small photo and its gain map as an AVIF file, with the orientation of the photo and a clean aperture: the gain
+    // map that is read has the part of the samples that the aperture shows, and the HDR decode the size of the aperture
+    private static void CheckWrittenGainMap(Image primary, AuxiliaryImage auxiliaryImage, byte options)
+    {
+        const int MaxSide = 64;
+        if (primary.Width > MaxSide || primary.Height > MaxSide || auxiliaryImage.Size.Width > MaxSide || auxiliaryImage.Size.Height > MaxSide)
+            return;
+
+        // The samples of a gain map are gray or RGB, and opaque
+        var conversion = new PixelConversionOptions { BackgroundColor = new Rgba64(0, 0, 0, ushort.MaxValue), DiscardIncompatibleColorProfile = true, OutOfRangeSamples = OutOfRangeSampleHandling.Clip };
+        using var still = primary.CloneAs<Rgba32>(conversion);
+        using var decodedGainMap = auxiliaryImage.Decode();
+        using var gainMap = decodedGainMap.CloneAs<Rgb24>(conversion);
+        Rectangle? aperture = (options & 16) != 0 ? new Rectangle(still.Width / 4, still.Height / 4, Math.Max(1, still.Width / 2), Math.Max(1, still.Height / 2)) : null;
+        var encoder = new AvifEncoder { MetadataHandling = MetadataHandling.Strip, Effort = 0, CleanAperture = aperture, GainMap = new GainMap(gainMap, auxiliaryImage.GainMapMetadata!) };
+        using var output = new MemoryStream();
+        if (CatchImageException(() => still.Save(output, encoder)) is { } exception)
+        {
+            FuzzAssert.True(exception is UnsupportedImageFeatureException or ImageResourceLimitException, $"The photo and its gain map are not written: {exception.Message}");
+            return;
+        }
+
+        var written = AuxiliaryImageCollection.Load(output.ToArray(), AuxiliaryConfiguration);
+        var expectedSize = aperture?.Size ?? still.Size;
+        var size = written.GainMapImage?.Size;
+        FuzzAssert.True(size is { } gainMapSize && (long)gainMapSize.Width * still.Width == (long)expectedSize.Width * gainMap.Width && (long)gainMapSize.Height * still.Height == (long)expectedSize.Height * gainMap.Height, $"The gain map of {gainMap.Size} of an image of {still.Size} with the aperture {aperture} is read as {size}");
+        FuzzAssert.True(written.GainMapImage!.GainMapMetadata is not null, "The parameters of the gain map that was written are not read");
+        using var writtenImage = Image.Load(output.ToArray(), new ImageDecodeOptions { Configuration = AuxiliaryConfiguration });
+        FuzzAssert.True(writtenImage.Size == expectedSize && writtenImage.Metadata.Orientation == still.Metadata.Orientation, $"The photo of {still.Size} with the orientation {still.Metadata.Orientation} is read as {writtenImage.Size} with the orientation {writtenImage.Metadata.Orientation}");
     }
 
     private static (AuxiliaryImageCollection? Collection, ImageException? Exception) LoadAuxiliaryImages(Func<AuxiliaryImageCollection> load)

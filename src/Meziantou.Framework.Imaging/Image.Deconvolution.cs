@@ -19,7 +19,7 @@ public abstract partial class Image
         frames ??= GetAllFrames();
         EnsureLinearLightDomain(transfer, frames, "deconvolution", "deconvolve");
         var format = KernelPixelFormat;
-        using var copy = new WorkingFrameCopy(format, _size, options.EdgeMode, workers: 1, transfer, rowDoublesPerWorker: 0);
+        using var copy = new WorkingFrameCopy(format, _size, options.EdgeMode, workers: 1, transfer, rowDoublesPerWorker: 0, IgnoresKernelAlpha);
         copy.Prepare(Owner);
         using var deconvolver = WienerDeconvolver.Create(Owner, _size, options.Kernel, options.NoiseToSignalRatio, options.EdgeMode, cancellationToken);
         _metadata.RemoveStaleThumbnail();

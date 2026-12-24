@@ -1139,6 +1139,75 @@ public sealed class PixelConversionTests
         var clip = PixelConversionPlan.Create<RgbaFloat, GrayHalf>(new PixelConversionOptions { BackgroundColor = new Rgba64(0, 0, 0), OutOfRangeSamples = OutOfRangeSampleHandling.Clip });
         clip.ConvertRow<RgbaFloat, GrayHalf>([new(100000, 100000, 100000, 0.5f), new(200000, 200000, 200000, 0.5f)], gray);
         Assert.Equal([new GrayHalf((Half)50000), new GrayHalf(Half.MaxValue)], gray);
+
+        // An alpha above 1 enlarges the color it flattens, from halves too: 60000 at alpha 1.5 is 90000, 40000 is 60000
+        var opaque = PixelConversionPlan.Create<RgbaFloat, GrayHalf>(background);
+        opaque.ConvertRow<RgbaFloat, GrayHalf>([new(40000, 40000, 40000, 1.5f), new(-40000, -40000, -40000, 1.5f)], gray);
+        Assert.Equal([new GrayHalf((Half)60000), new GrayHalf((Half)(-60000))], gray);
+        Assert.Throws<UnsupportedImageFeatureException>(() => opaque.ConvertRow<RgbaFloat, GrayHalf>([new(0, 0, 0), new(60000, 60000, 60000, 1.5f)], gray));
+        Assert.Equal([new GrayHalf((Half)60000), new GrayHalf((Half)(-60000))], gray);
+        clip.ConvertRow<RgbaFloat, GrayHalf>([new(60000, 60000, 60000, 1.5f), new(-60000, -60000, -60000, 2)], gray);
+        Assert.Equal([new GrayHalf(Half.MaxValue), new GrayHalf(-Half.MaxValue)], gray);
+
+        RgbaHalf[] halves = [new((Half)60000, (Half)60000, (Half)60000, (Half)1.5), new((Half)40000, (Half)40000, (Half)40000, (Half)1.5)];
+        Assert.Throws<UnsupportedImageFeatureException>(() => PixelConversionPlan.Create<RgbaHalf, GrayHalf>(background).ConvertRow<RgbaHalf, GrayHalf>(halves, gray));
+        var clipHalves = new PixelConversionOptions { BackgroundColor = new Rgba64(0, 0, 0), OutOfRangeSamples = OutOfRangeSampleHandling.Clip };
+        PixelConversionPlan.Create<RgbaHalf, GrayHalf>(clipHalves).ConvertRow<RgbaHalf, GrayHalf>(halves, gray);
+        Assert.Equal([new GrayHalf(Half.MaxValue), new GrayHalf((Half)60000)], gray);
+
+        LaHalf[] translucentGray = [new((Half)60000, (Half)1.5), new((Half)40000, (Half)1.5)];
+        Assert.Throws<UnsupportedImageFeatureException>(() => PixelConversionPlan.Create<LaHalf, GrayHalf>(background).ConvertRow<LaHalf, GrayHalf>(translucentGray, gray));
+        PixelConversionPlan.Create<LaHalf, GrayHalf>(clipHalves).ConvertRow<LaHalf, GrayHalf>(translucentGray, gray);
+        Assert.Equal([new GrayHalf(Half.MaxValue), new GrayHalf((Half)60000)], gray);
+    }
+
+    [Fact]
+    public void EveryHalfConvertsToTheFloatOfItsValue()
+    {
+        // The infinities and the values that are not numbers are 4 consecutive pixels or more, and also next to finite halves
+        var halves = new RgbaHalf[65536 / 2];
+        for (var i = 0; i < 65536; i++)
+        {
+            var value = BitConverter.UInt16BitsToHalf((ushort)i);
+            halves[i / 4] = (i % 4) switch
+            {
+                0 => halves[i / 4] with { R = value },
+                1 => halves[i / 4] with { G = value },
+                2 => halves[i / 4] with { B = value },
+                _ => halves[i / 4] with { A = value },
+            };
+            if (i % 4 == 0)
+            {
+                halves[(65536 / 4) + (i / 4)] = new RgbaHalf((Half)0.5, value, (Half)(-1), Half.One);
+            }
+        }
+
+        var floats = new RgbaFloat[halves.Length];
+        PixelConverter.ConvertRow<RgbaHalf, RgbaFloat>(halves, floats);
+        for (var i = 0; i < halves.Length; i++)
+        {
+            Assert.Equal(new RgbaFloat((float)halves[i].R, (float)halves[i].G, (float)halves[i].B, (float)halves[i].A), floats[i]);
+        }
+    }
+
+    [Fact]
+    public void EightBitSamplesAreTheHalvesNearestToTheirFractions()
+    {
+        var pixels = Enumerable.Range(0, 256).Select(i => new Rgba32((byte)i, (byte)(255 - i), (byte)(i ^ 0x55), (byte)(i ^ 0xAA))).ToArray();
+        var halves = new RgbaHalf[256];
+        PixelConverter.ConvertRow<Rgba32, RgbaHalf>(pixels, halves);
+        Assert.Equal(pixels.Select(pixel => new RgbaHalf(ToHalf(pixel.R), ToHalf(pixel.G), ToHalf(pixel.B), ToHalf(pixel.A))), halves);
+
+        var levels = Enumerable.Range(0, 256).Select(i => new La16((byte)i, (byte)(255 - i))).ToArray();
+        var gray = new LaHalf[256];
+        PixelConverter.ConvertRow<La16, LaHalf>(levels, gray);
+        Assert.Equal(levels.Select(pixel => new LaHalf(ToHalf(pixel.L), ToHalf(pixel.A))), gray);
+
+        var opaque = new GrayHalf[256];
+        PixelConverter.ConvertRow<Gray8, GrayHalf>(levels.Select(pixel => new Gray8(pixel.L)).ToArray(), opaque);
+        Assert.Equal(levels.Select(pixel => new GrayHalf(ToHalf(pixel.L))), opaque);
+
+        static Half ToHalf(byte value) => (Half)(value / 255d);
     }
 
     [Fact]

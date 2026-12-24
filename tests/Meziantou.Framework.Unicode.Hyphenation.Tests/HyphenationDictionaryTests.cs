@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace Meziantou.Framework.Tests;
@@ -59,6 +60,90 @@ public sealed class HyphenationDictionaryTests
     [InlineData("en-us", "imple2mentation", "imple2mentation")] // not a letter of the patterns
     public void Hyphenate_Words(string language, string word, string expected) => Assert.Equal(expected, Hyphenate(language, word));
 
+    // The patterns of the Indic scripts allow a break on both sides of the joiners, but a line does not start with a joiner
+    [Theory]
+    [InlineData("ta", "\u0BAA\u0B95\u0BCD\u200C\u0BB7\u0BAE\u0BCD", new[] { 4 })]
+    [InlineData("ta", "\u0BB0\u0BBF\u0B95\u0BCD\u200C\u0BB7\u0BBE", new int[0])]
+    [InlineData("hi", "\u091B\u0943\u200C\u0923\u091E", new int[0])]
+    public void Hyphenate_Joiners(string language, string word, int[] expected)
+    {
+        var positions = new int[word.Length];
+        var count = HyphenationDictionary.Get(language)!.Hyphenate(word, positions);
+        Assert.Equal(expected, positions[..count]);
+    }
+
+    /// <summary>
+    /// The dictionaries find the positions that <see cref="Hyphenator"/> finds with the patterns they are generated from, in
+    /// words made of the patterns and in the exceptions.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Languages_Data))]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void Hyphenate_SamePositionsAsThePatterns(string language)
+    {
+        var source = language switch
+        {
+            "el" => "el-monoton",
+            "sr-cyrl" => "sh-cyrl",
+            "sr-latn" => "sh-latn",
+            _ => language,
+        };
+        var patterns = ReadSource(source + ".pat")!;
+        var exceptions = ReadSource(source + ".hyp") ?? "";
+        var hyphenator = Hyphenator.Parse(patterns, exceptions, new HyphenatorOptions { LeftHyphenMin = 1, RightHyphenMin = 1 });
+        var dictionary = HyphenationDictionary.Get(language)!;
+
+        string[] pieces = [.. patterns.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(pattern => string.Concat(pattern.Where(c => !char.IsAsciiDigit(c) && c != '.'))).Where(piece => piece.Length > 0)];
+        string[] words = [.. exceptions.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(word => word.Replace("-", "", StringComparison.Ordinal))];
+        var random = new Random(42);
+        var positions = new int[HyphenationDictionary.MaxWordLength];
+        var expected = new int[HyphenationDictionary.MaxWordLength];
+        var breakCount = 0;
+        for (var i = 0; i < 5000 + words.Length; i++)
+        {
+            var word = i < words.Length ? words[i] : string.Concat(Enumerable.Range(0, random.Next(1, 6)).Select(_ => pieces[random.Next(pieces.Length)]));
+            if (word.Length > HyphenationDictionary.MaxWordLength || HasMarkAfterLinker(word))
+                continue;
+
+            var actual = positions.AsSpan(0, dictionary.Hyphenate(word, positions)).ToArray();
+            var expectedCount = hyphenator.Hyphenate(word, expected);
+            int[] expectedPositions = [.. expected.AsSpan(0, expectedCount).ToArray().Where(position => position >= 2 && position <= word.Length - 3)];
+            Assert.Equal(expectedPositions, actual, $"{language}: {word} ({string.Join(' ', word.Select(c => ((int)c).ToString("X4", CultureInfo.InvariantCulture)))})");
+            breakCount += actual.Length;
+        }
+
+        Assert.True(breakCount > 100, $"{language}: only {breakCount} positions");
+
+        // The conjuncts are grapheme clusters, which only Hyphenator reads. The patterns do not break them, except when a
+        // mark follows a virama, which only the random words have.
+        static bool HasMarkAfterLinker(string word)
+        {
+            var isAfterLinker = false;
+            foreach (var c in word)
+            {
+                var conjunctBreak = UnicodeProperties.GetIndicConjunctBreak(c);
+                if (isAfterLinker && c != '\u200D' && conjunctBreak is UnicodeIndicConjunctBreak.Extend)
+                    return true;
+
+                isAfterLinker = conjunctBreak is UnicodeIndicConjunctBreak.Linker || (isAfterLinker && c == '\u200D');
+            }
+
+            return false;
+        }
+
+        static string? ReadSource(string name)
+        {
+            using var stream = typeof(HyphenationDictionaryTests).Assembly.GetManifestResourceStream("patterns/hyph-" + name + ".txt");
+            if (stream is null)
+                return null;
+
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd();
+        }
+    }
+
+    public static TheoryData<string> Languages_Data() => [.. HyphenationDictionary.SupportedLanguages];
+
     [Fact]
     public void Hyphenate_LongWord_NotHyphenated()
     {
@@ -96,6 +181,8 @@ public sealed class HyphenationDictionaryTests
     [InlineData("de", "de-1996")]
     [InlineData("De-dE", "de-1996")]
     [InlineData("de-CH", "de-1996")]
+    [InlineData("de-DE-1901", "de-1996")] // the patterns of 1901 are not bundled
+    [InlineData("de-AT-1901", "de-1996")]
     [InlineData("de-CH-1901", "de-ch-1901")]
     [InlineData("de-LI-1901", "de-ch-1901")]
     [InlineData("pt-BR", "pt")]
@@ -117,6 +204,7 @@ public sealed class HyphenationDictionaryTests
     [InlineData("zh")]
     [InlineData("zh-Latn-pinyin")]
     [InlineData("ja")]
+    [InlineData("de-1901")] // not bundled
     [InlineData("cs")] // GPL patterns, not bundled
     [InlineData("hu")] // MPL/GPL/LGPL patterns, not bundled
     [InlineData("x-unknown")]

@@ -91,7 +91,7 @@ Register a comparer for `SnapshotType.Png` (`AddImageComparer` or `AddImaging`) 
 
 `ImageComparer` decodes both snapshots with `Meziantou.Framework.Imaging`, so every format the library reads is supported, CMYK JPEG and TIFF included. Every frame is compared: the frames of an animated GIF, APNG, WebP, ANI, AVIF, HEIC or JPEG XL file, the pages of a TIFF file, the images of a PNM file, the representations of an ICO or CUR file and the surfaces of a DDS or KTX 2.0 texture. The images must have the same number of frames and the same size. The timing of an animation is compared too (the duration of each frame and the number of plays), unless `ImageComparisonSettings.IgnoreAnimationTiming` is set. Identical bytes always match, and a snapshot that cannot be decoded does not match. The metadata (orientation, color profile, resolution, EXIF, XMP, texts) is not compared.
 
-By default, images are compared pixel by pixel (exact comparison). Fully transparent pixels are equal whatever color they hide. Images with samples of more than 8 bits, such as 16-bit PNG files, are compared on 16 bits: an 8-bit sample `v` equals the 16-bit sample `v × 257`.
+By default, images are compared pixel by pixel (exact comparison). Fully transparent pixels are equal whatever color they hide. Images with samples of more than 8 bits, such as 16-bit PNG files, are compared on 16 bits: an 8-bit sample `v` equals the 16-bit sample `v × 257`. Floating-point images are compared by the values they store, which can be outside [0, 1].
 
 To allow minor rendering differences, configure thresholds (on `SnapshotSettings.Default` in the module initializer
 shown above):

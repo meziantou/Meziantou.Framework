@@ -77,6 +77,46 @@ public sealed class UnicodeConformanceTests
     }
 
     [Fact]
+    public void Names_MatchDerivedName()
+    {
+        var names = new Dictionary<int, string>();
+        foreach (var line in ReadLines("DerivedName.txt.gz"))
+        {
+            if (line.Length == 0 || line[0] == '#')
+                continue;
+
+            // "0041 ; LATIN CAPITAL LETTER A", or "4E00..9FFF ; CJK UNIFIED IDEOGRAPH-*"
+            var fields = line.Split(';', StringSplitOptions.TrimEntries);
+            var range = fields[0].Split("..");
+            for (var codePoint = int.Parse(range[0], NumberStyles.HexNumber, CultureInfo.InvariantCulture); codePoint <= int.Parse(range[^1], NumberStyles.HexNumber, CultureInfo.InvariantCulture); codePoint++)
+            {
+                names.Add(codePoint, fields[1].Replace("*", codePoint.ToString("X4", CultureInfo.InvariantCulture), StringComparison.Ordinal));
+            }
+        }
+
+        Assert.HasCountGreaterThan(170_000, names);
+        var unnamed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var info in Unicode.AllCharacters)
+        {
+            var codePoint = info.Rune.Value;
+            var name = Unicode.GetCharacterInfo(info.Rune)!.Value.Name;
+            Assert.Equal(name, info.Name);
+            if (names.Remove(codePoint, out var expected))
+            {
+                Assert.Equal(expected, name);
+            }
+            else
+            {
+                Assert.True(info.Category is UnicodeCategory.Control or UnicodeCategory.PrivateUse, $"U+{codePoint:X4} has no name");
+                unnamed.Add(name);
+            }
+        }
+
+        Assert.Empty(names);
+        Assert.Equal(["<Plane 15 Private Use>", "<Plane 16 Private Use>", "<Private Use>", "<control>"], unnamed.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void Normalization_MatchesNormalizationTest()
     {
         var count = 0;

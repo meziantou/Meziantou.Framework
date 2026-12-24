@@ -900,6 +900,33 @@ public sealed class SceneRendererTests
     }
 
     [Fact]
+    public void GradientsAndPatternsOfContextPaintsStayInTheCoordinatesOfTheShape()
+    {
+        var gradient = new LinearGradientPaint(20, 0, 180, 0, [new(0, (SceneColor)"#ff0000"), new(1, (SceneColor)"#0000ff")]);
+        var halves = new PatternPaint(new SceneBounds(0, 0, 200, 200));
+        halves.Content.Add(new SceneRectangle(0, 0, 100, 200) { Fill = (SceneColor)"#ff0000" });
+        halves.Content.Add(new SceneRectangle(100, 0, 100, 200) { Fill = (SceneColor)"#0000ff" });
+        var radial = new RadialGradientPaint(20, 20, 160, [new(0, (SceneColor)"#ff0000"), new(1, (SceneColor)"#0000ff")]);
+        foreach (var paint in new ScenePaint[] { gradient, halves, radial })
+        {
+            // The marker is turned with the line, and its content has transforms of its own
+            var marker = new SceneMarker { Units = SceneMarkerUnits.UserSpace };
+            var turned = marker.Content.Add(new SceneGroup { Transform = SceneTransform.Rotate(30).Then(SceneTransform.Scale(2, 2)) });
+            turned.Add(new SceneCircle(0, 0, 4) { Fill = ContextPaint.Stroke, Transform = SceneTransform.Scale(1.5, 1.5) });
+
+            // The marker of a line of a marker paints with the paint of the outer line
+            var outer = new SceneMarker { Units = SceneMarkerUnits.UserSpace };
+            outer.Content.Add(new SceneLine(0, 0, 0, 30) { Stroke = ContextPaint.Stroke, MarkerEnd = marker });
+            var scene = new Scene(200, 200, "sans-serif") { Background = SceneColor.White };
+            scene.Root.Add(new SceneLine(20, 20, 180, 100) { Stroke = paint, StrokeWidth = 4, MarkerStart = marker, MarkerEnd = outer });
+            using var image = scene.ToImage();
+            var pixels = image.Frames[0];
+            Assert.True(pixels[15, 20] is { R: > 230, B: < 25 }, $"{paint}: {pixels[15, 20]}");
+            Assert.True(pixels[167, 127] is { R: < 35, B: > 220 }, $"{paint}: {pixels[167, 127]}");
+        }
+    }
+
+    [Fact]
     public void PaintOrderAndNonScalingStrokes()
     {
         var scene = new Scene(100, 60, "sans-serif") { Background = SceneColor.White };
@@ -1337,6 +1364,211 @@ public sealed class SceneRendererTests
         using var image = scene.ToImage();
         Assert.Equal(Red, image.Frames[0][2, 2]);
         Assert.Equal(Colors.White, image.Frames[0][9, 9]);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void StrokesWithoutAValidWidthAreNotDrawn(double width)
+    {
+        var marker = new SceneMarker();
+        marker.Content.Add(new SceneRectangle(-2, -2, 4, 4) { Fill = SceneColor.Black });
+        var scene = new Scene(40, 40, "sans-serif") { Background = SceneColor.White };
+        scene.Root.Add(new SceneLine(0, 5, 40, 5) { Stroke = SceneColor.Black, StrokeWidth = width, MarkerEnd = marker });
+        scene.Root.Add(new SceneRectangle(5, 10, 20, 10) { Stroke = SceneColor.Black, StrokeWidth = width });
+        scene.Root.Add(new SceneRectangle(5, 10, 20, 10) { Stroke = SceneColor.Black, StrokeWidth = width, CornerRadius = 2 });
+        scene.Root.Add(new SceneCircle(20, 20, 10) { Stroke = SceneColor.Black, StrokeWidth = width });
+        scene.Root.Add(new ScenePath(new PathBuilder().MoveTo(0, 0).LineTo(40, 40).Build()) { Stroke = SceneColor.Black, StrokeWidth = width });
+        scene.Root.Add(new SceneText(5, 30, "Text", new SceneFont(12), new SceneColor(0, 0, 0, 0)) { Stroke = SceneColor.Black, StrokeWidth = width });
+        AssertIsBlank(scene);
+    }
+
+    [Fact]
+    public void ShapesWithoutLengthOrAreaAreNotDrawn()
+    {
+        foreach (var cap in new[] { SceneLineCap.Butt, SceneLineCap.Round, SceneLineCap.Square })
+        {
+            var scene = new Scene(40, 40, "sans-serif") { Background = SceneColor.White };
+            scene.Root.Add(new SceneRectangle(5, 5, 0, 20) { Fill = SceneColor.Black, Stroke = SceneColor.Black, StrokeWidth = 4, LineCap = cap });
+            scene.Root.Add(new SceneRectangle(5, 5, 20, 0) { Fill = SceneColor.Black, Stroke = SceneColor.Black, StrokeWidth = 4, LineCap = cap });
+            scene.Root.Add(new SceneRectangle(25, 5, -10, 20) { Fill = SceneColor.Black, Stroke = SceneColor.Black, StrokeWidth = 4 });
+            scene.Root.Add(new ScenePath(new PathBuilder().MoveTo(20, 20).Build()) { Stroke = SceneColor.Black, StrokeWidth = 10, LineCap = cap });
+            AssertIsBlank(scene);
+
+            // The moves before and after a line do not add caps to it
+            scene.Root.Add(new ScenePath(new PathBuilder().MoveTo(10, 10).MoveTo(10, 30).LineTo(30, 30).MoveTo(30, 10).Build()) { Stroke = (SceneColor)"#ff0000", StrokeWidth = 6, LineCap = cap });
+            using var image = scene.ToImage();
+            Assert.Equal(Red, image.Frames[0][20, 30]);
+            Assert.Equal(Colors.White, image.Frames[0][10, 10]);
+            Assert.Equal(Colors.White, image.Frames[0][30, 10]);
+        }
+
+        // A closed point has the caps of a segment without length
+        var dot = new Scene(40, 40, "sans-serif") { Background = SceneColor.White };
+        dot.Root.Add(new ScenePath(new PathBuilder().MoveTo(20, 20).Close().Build()) { Stroke = (SceneColor)"#ff0000", StrokeWidth = 10, LineCap = SceneLineCap.Round });
+        using var dotImage = dot.ToImage();
+        Assert.Equal(Red, dotImage.Frames[0][20, 20]);
+    }
+
+    [Fact]
+    public void DashesThatAreNotValidDrawASolidLine()
+    {
+        foreach (var dashes in new double[][] { [], [5, -5], [5, double.NaN], [double.NaN], [5, double.PositiveInfinity], [0, 0], [1e-9, 1e-9], [1e9, 5] })
+        {
+            var scene = new Scene(40, 40, "sans-serif") { Background = SceneColor.White };
+            scene.Root.Add(new SceneLine(0, 10, 40, 10) { Stroke = (SceneColor)"#ff0000", StrokeWidth = 4, StrokeDashArray = dashes });
+            scene.Root.Add(new SceneText(0, 35, "Text", new SceneFont(12), SceneColor.White) { Stroke = SceneColor.White, StrokeDashArray = dashes });
+            using var image = scene.ToImage();
+            for (var x = 0; x < 40; x++)
+            {
+                Assert.Equal(Red, image.Frames[0][x, 10]);
+            }
+        }
+    }
+
+    [Fact]
+    public void CoordinatesBeyondTheLimitsOfTheCanvasAreBroughtWithinThem()
+    {
+        foreach (var far in new[] { 1e8, 1e300 })
+        {
+            Assert.Equal(Red, Draw(new SceneRectangle(-far, 5, 2 * far, 20) { Fill = (SceneColor)"#ff0000" }));
+            Assert.Equal(Red, Draw(new SceneRectangle(5, 5, far, far) { Fill = (SceneColor)"#ff0000", CornerRadius = 1, Stroke = SceneColor.Black }));
+            Assert.Equal(Red, Draw(new SceneCircle(10, 10, far) { Fill = (SceneColor)"#ff0000", Stroke = SceneColor.Black }));
+            Assert.Equal(Red, Draw(new SceneLine(-far, 10, far, 10) { Stroke = (SceneColor)"#ff0000", StrokeWidth = 8 }));
+            Assert.Equal(Red, Draw(new SceneLine(0, 10, 20, 10) { Stroke = (SceneColor)"#ff0000", StrokeWidth = far }));
+            Assert.Equal(Red, Draw(new ScenePath(new PathBuilder().MoveTo(0, 0).LineTo(far, 0).LineTo(far, far).LineTo(0, far).Close().Build()) { Fill = (SceneColor)"#ff0000", Stroke = SceneColor.Black }));
+            Assert.Equal(Red, Draw(new SceneRectangle(0, 0, 40, 40) { Fill = new LinearGradientPaint(-far, 0, far, 0, [new(0, (SceneColor)"#ff0000"), new(1, (SceneColor)"#ff0000")]) }));
+            Assert.Equal(Red, Draw(new SceneRectangle(0, 0, 40, 40) { Fill = new RadialGradientPaint(far, 0, far, [new(0, (SceneColor)"#ff0000"), new(1, (SceneColor)"#ff0000")]) }));
+
+            var clipped = new SceneGroup { Clip = new SceneBounds(-far, 5, 2 * far, 20) };
+            clipped.Add(new SceneRectangle(0, 0, 40, 40) { Fill = (SceneColor)"#ff0000" });
+            Assert.Equal(Red, Draw(clipped));
+
+            // The combined transforms are not finite: nothing is drawn
+            var outer = new SceneGroup { Transform = SceneTransform.Scale(far, far) };
+            outer.Add(new SceneRectangle(0, 0, 1, 1) { Fill = SceneColor.Black, Transform = SceneTransform.Scale(1e200, 1e200) });
+            Assert.Equal(Colors.White, Draw(outer));
+            Draw(new SceneText(0, 20, "Text", new SceneFont(far), SceneColor.Black));
+            Draw(new ScenePath(new PathBuilder().MoveTo(0, 0).ArcTo(far, far, 0, largeArc: true, sweep: true, 10, 10).Build()) { Fill = SceneColor.Black, Stroke = SceneColor.Black });
+        }
+
+        static Rgba32 Draw(SceneElement element)
+        {
+            var scene = new Scene(40, 40, "sans-serif") { Background = SceneColor.White };
+            scene.Root.Add(element);
+            using var image = scene.ToImage();
+            return image.Frames[0][10, 10];
+        }
+    }
+
+    [Fact]
+    public void PathsThatDoNotStartWithAMoveStartAtTheOrigin()
+    {
+        var scene = new Scene(40, 40, "sans-serif") { Background = SceneColor.White };
+        scene.Root.Add(new ScenePath(new PathBuilder().LineTo(40, 0).LineTo(40, 20).LineTo(0, 20).Build()) { Fill = (SceneColor)"#ff0000" });
+        scene.Root.Add(new ScenePath(new PathBuilder().Close().MoveTo(0, 30).ArcTo(-10, -10, 0, largeArc: true, sweep: true, 20, 30).Build()) { Fill = (SceneColor)"#0000ff" });
+        using var image = scene.ToImage();
+        Assert.Equal(Red, image.Frames[0][20, 10]);
+        Assert.Equal(Blue, image.Frames[0][10, 25]);
+    }
+
+    [Fact]
+    public void GradientsWithValuesThatAreNotValid()
+    {
+        var (red, blue, black) = ((SceneColor)"#ff0000", (SceneColor)"#0000ff", SceneColor.Black);
+
+        // An offset is at least the one before, between 0 and 1, and 0 when it is not a number
+        Assert.Equal(Red, Draw(new LinearGradientPaint(0, 0, 40, 0, [new(0.6, red), new(0.2, blue)]), 10));
+        Assert.Equal(Blue, Draw(new LinearGradientPaint(0, 0, 40, 0, [new(0.6, red), new(0.2, blue)]), 30));
+        Assert.Equal(Blue, Draw(new LinearGradientPaint(0, 0, 40, 0, [new(double.NegativeInfinity, red), new(-0.5, black), new(double.NaN, blue), new(5, blue)]), 10));
+        Assert.Equal(Blue, Draw(new RadialGradientPaint(20, 20, 10, [new(0.5, red), new(double.PositiveInfinity, black), new(2, blue)]), 2));
+
+        // Nothing without a stop or with a transform that cannot be inverted
+        Assert.Equal(Colors.White, Draw(new LinearGradientPaint(0, 0, 40, 0, []), 10));
+        Assert.Equal(Colors.White, Draw(new RadialGradientPaint(0, 0, 40, []), 10));
+        Assert.Equal(Colors.White, Draw(new LinearGradientPaint(0, 0, 40, 0, [new(0, red), new(1, blue)]) { Transform = SceneTransform.Translate(double.NaN, 0) }, 10));
+        Assert.Equal(Colors.White, Draw(new LinearGradientPaint(0, 0, 40, 0, [new(0, red), new(1, blue)]) { Transform = SceneTransform.Scale(0, 1) }, 10));
+
+        // The color of the last stop when the geometry is not valid
+        Assert.Equal(Blue, Draw(new LinearGradientPaint(0, 0, double.NaN, 0, [new(0, red), new(1, blue)]), 10));
+        Assert.Equal(Blue, Draw(new LinearGradientPaint(5, 5, 5, 5, [new(0, red), new(1, blue)]), 10));
+        foreach (var radius in new[] { 0, -1, double.NaN, double.PositiveInfinity })
+        {
+            Assert.Equal(Blue, Draw(new RadialGradientPaint(20, 20, radius, [new(0, red), new(1, blue)]), 20));
+        }
+
+        static Rgba32 Draw(ScenePaint paint, int x)
+        {
+            var scene = new Scene(40, 40, "sans-serif") { Background = SceneColor.White };
+            scene.Root.Add(new SceneRectangle(0, 0, 40, 40) { Fill = paint });
+            using var image = scene.ToImage();
+            return image.Frames[0][x, 20];
+        }
+    }
+
+    [Fact]
+    public void GradientsMixTheColorsAndTheOpacitiesSeparately()
+    {
+        var scene = new Scene(200, 40, "sans-serif");
+        scene.Root.Add(new SceneRectangle(0, 0, 200, 20) { Fill = new LinearGradientPaint(0, 0, 200, 0, [new(0, (SceneColor)"#ff0000"), new(1, new SceneColor(0, 0, 255, 0))]) });
+        scene.Root.Add(new SceneRectangle(0, 20, 200, 20) { Fill = new LinearGradientPaint(0, 0, 200, 0, [new(0, (SceneColor)"#ff0000"), new(1, (SceneColor)"#0000ff")]) });
+        using var image = scene.ToImage();
+        for (var x = 0; x < 150; x++)
+        {
+            // The color is the one of the opaque gradient
+            var actual = image.Frames[0][x, 10];
+            var opaque = image.Frames[0][x, 30];
+            Assert.Equal((double)opaque.R, actual.R, 3.0);
+            Assert.Equal((double)opaque.B, actual.B, 3.0);
+            Assert.Equal(255 * (1 - ((x + 0.5) / 200)), actual.A, 1.5);
+        }
+    }
+
+    [Fact]
+    public void ClipsTextsAndImagesWithValuesThatAreNotValid()
+    {
+        var scene = new Scene(40, 40, "sans-serif") { Background = SceneColor.White };
+        foreach (var width in new[] { 0, -10, double.NaN, double.PositiveInfinity })
+        {
+            var clipped = scene.Root.Add(new SceneGroup { Clip = new SceneBounds(20, 0, width, 40) });
+            clipped.Add(new SceneRectangle(0, 0, 40, 40) { Fill = SceneColor.Black });
+            scene.Root.Add(new SceneText(0, 20, "Text", new SceneFont(width), SceneColor.Black));
+            scene.Root.Add(new SceneText(0, 20, [new SceneTextSpan("Text") { Font = new SceneFont(width) }], new SceneFont(12), SceneColor.Black));
+        }
+
+        AssertIsBlank(scene);
+
+        // A rotation that is not finite is ignored
+        using var expected = DrawText(0);
+        using var actual = DrawText(double.NaN);
+        for (var y = 0; y < 40; y++)
+        {
+            for (var x = 0; x < 40; x++)
+            {
+                Assert.Equal(expected.Frames[0][x, y], actual.Frames[0][x, y]);
+            }
+        }
+
+        static Image<Rgba32> DrawText(double rotation)
+        {
+            var scene = new Scene(40, 40, "sans-serif") { Background = SceneColor.White };
+            scene.Root.Add(new SceneText(5, 20, "Text", new SceneFont(12), SceneColor.Black) { Rotation = rotation });
+            return scene.ToImage();
+        }
+    }
+
+    private static void AssertIsBlank(Scene scene)
+    {
+        using var image = scene.ToImage();
+        for (var y = 0; y < image.Height; y++)
+        {
+            for (var x = 0; x < image.Width; x++)
+            {
+                Assert.Equal(Colors.White, image.Frames[0][x, y]);
+            }
+        }
     }
 
     [Fact]

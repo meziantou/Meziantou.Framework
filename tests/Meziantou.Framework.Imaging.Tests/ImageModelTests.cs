@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Imaging.Formats;
 using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.Imaging.Metadata;
@@ -438,12 +440,136 @@ public sealed class ImageModelTests
         Assert.Equal(PixelFormat.RgbaFloat, floats.PixelFormat);
         Assert.Equal(new RgbaHalf(Half.One, Half.One, Half.One), halves.Frames[0][0, 0]);
 
+        // Every way to create an image from floating-point pixels gives the same label, and the integers stay sRGB
+        AssertLabel<RgbaFloat>(ColorTransferFunction.Linear);
+        AssertLabel<RgbaHalf>(ColorTransferFunction.Linear);
+        AssertLabel<GrayFloat>(ColorTransferFunction.Linear);
+        AssertLabel<GrayHalf>(ColorTransferFunction.Linear);
+        AssertLabel<LaFloat>(ColorTransferFunction.Linear);
+        AssertLabel<LaHalf>(ColorTransferFunction.Linear);
+        AssertLabel<Rgba32>(ColorTransferFunction.Srgb);
+        AssertLabel<Rgba64>(ColorTransferFunction.Srgb);
+        AssertLabel<Gray16>(ColorTransferFunction.Srgb);
+        using var custom = Image.ImportCustomPixelData<CustomFloat>([new CustomFloat(0.5f)], 1, 1);
+        Assert.Equal(PixelFormat.RgbaFloat, custom.PixelFormat);
+        Assert.Equal(ColorTransferFunction.Linear, custom.Metadata.TransferFunction);
+
         // A conversion keeps the label of its source: it never converts colors
         using var encoded = new Image<Rgba64>(1, 1);
         using var converted = encoded.CloneAs<RgbaFloat>();
         Assert.Equal(ColorTransferFunction.Srgb, converted.Metadata.TransferFunction);
         using var back = floats.CloneAs<Rgba32>();
         Assert.Equal(ColorTransferFunction.Linear, back.Metadata.TransferFunction);
+
+        static void AssertLabel<TPixel>(ColorTransferFunction expected)
+            where TPixel : unmanaged
+        {
+            var bytes = new byte[Unsafe.SizeOf<TPixel>()];
+            using var created = new Image<TPixel>(1, 1);
+            using var wrapped = Image.WrapMemory<TPixel>(bytes, 1, 1);
+            using var pixels = Image.ImportPixelData<TPixel>([default], 1, 1);
+            using var imported = Image.ImportPixelBytes<TPixel>(bytes, 1, 1);
+            Assert.All([created, wrapped, pixels, imported], image => Assert.Equal(expected, image.Metadata.TransferFunction));
+        }
+    }
+
+    [Fact]
+    public void ImportedFloatingPointImagesAreResizedAsTheLinearLightTheyHold()
+    {
+        // Black and white in linear light: their average is 0.5, whatever the way the image was created
+        RgbaFloat[] pixels = [new(0, 0, 0), new(1, 1, 1)];
+        using var imported = Image.ImportPixelData<RgbaFloat>(pixels, 2, 1);
+        using var created = new Image<RgbaFloat>(2, 1, pixels[0]);
+        created.Frames[0][1, 0] = pixels[1];
+        foreach (var image in new[] { imported, created })
+        {
+            image.Resize(new ResizeOptions(1, 1) { Mode = ResizeMode.Stretch, Filter = ResamplingFilter.Box, WorkingSpace = ResizeWorkingSpace.LinearSrgb }, XunitCancellationToken);
+            Assert.Equal(0.5f, image.Frames[0][0, 0].R);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CopiesOfAnImageDoNotShowTheContentOfTheBuffersTheyReuse(bool segmented)
+    {
+        var configuration = new ImageConfiguration { BufferAllocator = new DirtyAllocator() };
+        var options = segmented ? new PixelStorageLayoutOptions { RowAlignment = 16, TargetSlabBytes = 64 } : null;
+        var pixels = Enumerable.Range(0, 7 * 5).Select(static i => new Rgb24((byte)i, (byte)(i * 3), (byte)(255 - i))).ToArray();
+        using var source = Image.ImportPixelDataCore<Rgb24>(pixels, 7, 5, 7, configuration, options);
+        source.AppendFrame(source.Frames[0]);
+        source.SetPosterFrame(source.Frames[0]);
+        using var clone = source.Clone();
+        using var converted = source.CloneAs<Rgba64>();
+        using var still = source.CloneFrame(1);
+        using var bytes = Image.ImportPixelBytesCore<Rgb24>(unsafe(MemoryMarshal.AsBytes<Rgb24>(pixels)), 7, 5, 21, configuration, options);
+        using var back = converted.CloneAs<Rgb24>();
+        foreach (var image in new[] { source, clone, still, bytes, back })
+        {
+            foreach (var frame in image.Frames)
+            {
+                AssertPixels(frame, pixels);
+            }
+
+            if (image.PosterFrame is { } poster)
+            {
+                AssertPixels(poster, pixels);
+            }
+        }
+
+        Assert.NotNull(clone.PosterFrame);
+        Assert.NotNull(back.PosterFrame);
+
+        // A blank frame is still blank
+        clone.AppendFrame();
+        AssertPixels(clone.Frames[^1], new Rgb24[pixels.Length]);
+        using var blank = new Image<Rgb24>(7, 5, configuration: configuration);
+        AssertPixels(blank.Frames[0], new Rgb24[pixels.Length]);
+
+        static void AssertPixels(ImageFrame<Rgb24> frame, Rgb24[] expected)
+        {
+            var actual = new Rgb24[expected.Length];
+            frame.CopyPixelDataTo(actual, 0);
+            Assert.Equal(expected, actual);
+        }
+    }
+
+    private readonly record struct CustomFloat(float Value) : ICustomPixel<CustomFloat>
+    {
+        public static PixelFormat StorageFormat => PixelFormat.RgbaFloat;
+
+        public static void FromStorage(ReadOnlySpan<byte> source, Span<CustomFloat> destination)
+        {
+            for (var i = 0; i < destination.Length; i++)
+            {
+                destination[i] = new CustomFloat(BitConverter.ToSingle(source[(i * 16)..]));
+            }
+        }
+
+        public static void ToStorage(ReadOnlySpan<CustomFloat> source, Span<byte> destination)
+        {
+            for (var i = 0; i < source.Length; i++)
+            {
+                foreach (var (channel, value) in new[] { source[i].Value, source[i].Value, source[i].Value, 1f }.Index())
+                {
+                    BitConverter.TryWriteBytes(destination[((i * 16) + (channel * 4))..], value);
+                }
+            }
+        }
+    }
+
+    private sealed class DirtyAllocator : ImageBufferAllocator
+    {
+        public override byte[] Rent(int length)
+        {
+            var buffer = new byte[length];
+            buffer.AsSpan().Fill(0xCD);
+            return buffer;
+        }
+
+        public override void Return(byte[] buffer)
+        {
+        }
     }
 
     [Fact]

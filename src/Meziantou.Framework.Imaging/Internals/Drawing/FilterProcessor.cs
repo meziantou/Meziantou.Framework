@@ -32,6 +32,7 @@ internal sealed class FilterProcessor : IDisposable
 
     private readonly AllocationScope _scope;
     private readonly ImageConfiguration _configuration;
+    private readonly DrawingSession? _session;
     private PooledBuffer? _row;
     private PooledBuffer? _weights;
     private PooledBuffer? _strip;
@@ -52,10 +53,25 @@ internal sealed class FilterProcessor : IDisposable
     // The weights of the matrices of convolutions applied to pixels, by the filters of the session
     private long _convolutionWeights;
 
-    public FilterProcessor(AllocationScope scope, ImageConfiguration configuration)
+    /// <param name="scope">The scope the surfaces are rented from.</param>
+    /// <param name="configuration">The configuration of the images the callbacks of the filters draw on.</param>
+    /// <param name="session">The session whose draw calls are filtered, which gives the colors and the callbacks of the filters its rendering state; <see langword="null"/> for the state a canvas starts with.</param>
+    public FilterProcessor(AllocationScope scope, ImageConfiguration configuration, DrawingSession? session = null)
     {
         _scope = scope;
         _configuration = configuration;
+        _session = session;
+    }
+
+    /// <summary>Gets the color of a filter as fractions of one, with straight alpha: in the color space of the image, as the color of a paint.</summary>
+    public (double Red, double Green, double Blue, double Alpha) GetColor(Rgba64 color)
+    {
+        if (_session is not null)
+        {
+            color = _session.ToImageColor(color);
+        }
+
+        return (color.R / 65535.0, color.G / 65535.0, color.B / 65535.0, color.A / 65535.0);
     }
 
     /// <summary>
@@ -151,14 +167,23 @@ internal sealed class FilterProcessor : IDisposable
 
     /// <summary>
     /// Draws a callback on a rectangle of a surface, through the transformation of the canvas: on an image of the
-    /// rectangle, 16-bit, then read as colors multiplied by their alpha.
+    /// rectangle, 16-bit, then read as colors multiplied by their alpha. The callback draws with the rendering state of
+    /// the session (<see cref="DrawingSession.DrawOnFilterImage"/>).
     /// </summary>
     public void Draw(DrawingAction action, FilterSurface surface, Rectangle area)
     {
         using var image = new Image<Rgba64>(_configuration, new Size(area.Width, area.Height), _scope, layoutOptions: null);
         var placement = new AffineTransform(_m11, _m12, _m21, _m22, _offsetX - area.Left, _offsetY - area.Top);
         var frame = image.Frames[0];
-        frame.Draw(canvas => canvas.Transform(placement, action), _cancellationToken);
+        if (_session is not null)
+        {
+            _session.DrawOnFilterImage(image, placement, action);
+        }
+        else
+        {
+            frame.Draw(canvas => canvas.Transform(placement, action), _cancellationToken);
+        }
+
         var values = surface.Values;
         for (var y = 0; y < area.Height; y++)
         {

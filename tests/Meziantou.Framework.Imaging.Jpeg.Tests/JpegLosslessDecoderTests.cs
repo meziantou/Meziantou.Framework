@@ -141,6 +141,56 @@ public sealed class JpegLosslessDecoderTests
         }
     }
 
+    [Theory]
+    [InlineData(8, false)]
+    [InlineData(8, true)]
+    [InlineData(12, false)]
+    [InlineData(16, false)]
+    public void ThreeComponentsWithoutColorSegmentAreRgbUnlessTheirSamplingFactorsSayOtherwise(int precision, bool arithmetic)
+    {
+        // libjpeg-turbo, FFmpeg, Chromium and Firefox read the components of a lossless frame that no segment describes as RGB.
+        // FFmpeg writes its YCbCr frames without segment too, with sampling factors other than 1x1
+        var image = JpegLosslessTestImage.CreateRandom(11, 7, Layouts["4:4:4"], precision, seed: precision, rgb: true);
+        var file = image.Encode(new JpegLosslessTestOptions { Predictor = 4, Arithmetic = arithmetic });
+        if (arithmetic)
+        {
+            // The helper that rewrites the identifiers reads the Huffman-coded frames only
+            file = JpegTestVariants.WithoutSegments(file, (marker, _) => marker == 0xEE);
+            var frame = FindSegment(file, 0xCB);
+            var scan = FindSegment(file, 0xDA);
+            for (var c = 0; c < 3; c++)
+            {
+                file[frame + 10 + (3 * c)] = (byte)(c + 1);
+                file[scan + 5 + (2 * c)] = (byte)(c + 1);
+            }
+        }
+
+        foreach (var identifiers in arithmetic ? [[1, 2, 3]] : (byte[][])[[1, 2, 3], [0, 1, 2], [(byte)'R', (byte)'G', (byte)'B']])
+        {
+            var data = arithmetic ? file : JpegTestVariants.WithColorSegments(file, identifiers, hasJfif: false, adobeTransform: null);
+            Assert.Equal(ImageColorModel.Rgb, Image.Identify(data).ColorModel);
+            Assert.Equal(ImageColorModel.Rgb, Image.Identify(data, new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan }).ColorModel);
+            using var decoded = Image.Load(data);
+            AssertPixels(image.GetExpectedPixels(), decoded, $"identifiers {string.Join(", ", identifiers)}");
+        }
+
+        if (!arithmetic)
+        {
+            // What a segment says comes first
+            Assert.Equal(ImageColorModel.YCbCr, Image.Identify(JpegTestVariants.WithColorSegments(file, [1, 2, 3], hasJfif: true, adobeTransform: null)).ColorModel);
+            Assert.Equal(ImageColorModel.YCbCr, Image.Identify(JpegTestVariants.WithColorSegments(file, [1, 2, 3], hasJfif: false, adobeTransform: 1)).ColorModel);
+        }
+
+        foreach (var sampling in new[] { [(1, 2), (1, 2), (1, 2)], Layouts["4:2:0"] })
+        {
+            var chroma = JpegLosslessTestImage.CreateRandom(12, 8, sampling, precision, seed: precision + 1);
+            var data = JpegTestVariants.WithoutSegments(chroma.Encode(new JpegLosslessTestOptions { Arithmetic = arithmetic }), (marker, _) => marker == 0xE0);
+            Assert.Equal(ImageColorModel.YCbCr, Image.Identify(data).ColorModel);
+            using var decoded = Image.Load(data);
+            AssertPixels(chroma.GetExpectedPixels(), decoded, $"sampling {sampling[0]}");
+        }
+    }
+
     [Fact]
     public void ADatastreamWrittenByHandDecodesToItsSamples()
     {

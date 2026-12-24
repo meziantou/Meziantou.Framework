@@ -17,10 +17,12 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </description></item>
 /// <item><description>
 /// The code: the contexts and the residuals of every group are computed, counted, and the code is built
-/// (<see cref="JpegXlModularEntropyCode"/>); then they are computed again and written, group by group. Each group is coded
-/// by one worker; the counts are sums and the sections are appended in order, so the bytes never depend on the workers.
+/// (<see cref="JpegXlModularEntropyCode"/>); then they are computed again and written, group by group.
 /// </description></item>
 /// </list>
+/// Each group is analyzed and coded by one worker: the samples of a group have their place in those of the frame, the
+/// estimated sizes are added and the sections appended in the order of the groups, and the counts are integers, so the
+/// bytes never depend on the workers.
 /// The memory is bounded by the samples of the tree, the counts of the contexts and, for each worker, one group.
 /// </remarks>
 internal sealed class JpegXlLosslessFrameEncoder
@@ -503,14 +505,15 @@ internal sealed class JpegXlLosslessFrameEncoder
     /// <summary>The color transform of three color channels whose residuals with the gradient predictor are the smallest over the groups (one in four when there are many).</summary>
     private void ChooseColorTransform()
     {
-        ReadOnlySpan<int> candidates = [YCgCoTransform, SubtractGreenTransform, NoColorTransform];
-        Span<double> costs = stackalloc double[candidates.Length];
-        costs.Clear();
+        int[] candidates = [YCgCoTransform, SubtractGreenTransform, NoColorTransform];
         var groupStep = GroupCount > 16 ? 4 : 1;
-        for (var group = 0; group < GroupCount; group += groupStep)
+        var groupCount = (GroupCount + groupStep - 1) / groupStep;
+        var channelCosts = new double[groupCount * candidates.Length * 3];
+        var workers = JpegXlGroupWorkers.GetWorkerCount(_maxDegreeOfParallelism, groupCount, (long)_width * _height / groupStep);
+        JpegXlGroupWorkers.Run(workers, groupCount, index =>
         {
             _cancellationToken.ThrowIfCancellationRequested();
-            using var image = LoadRaw(group);
+            using var image = LoadRaw(index * groupStep);
             var length = image.Channels[0].Samples.Length;
             using var original = Av1PooledArray<int>.Rent(_scope, (long)length * 3, clear: false);
             using var residuals = Av1PooledArray<uint>.Rent(_scope, length, clear: false);
@@ -529,9 +532,17 @@ internal sealed class JpegXlLosslessFrameEncoder
                 JpegXlModularEncoder.ApplyColorTransform(candidates[i], image.Channels[0].Samples, image.Channels[1].Samples, image.Channels[2].Samples);
                 for (var c = 0; c < 3; c++)
                 {
-                    costs[i] += JpegXlModularEncoder.EstimateCost(image.Channels[c], GradientPredictor, residuals.Span, _scope);
+                    channelCosts[(((index * candidates.Length) + i) * 3) + c] = JpegXlModularEncoder.EstimateCost(image.Channels[c], GradientPredictor, residuals.Span, _scope);
                 }
             }
+        });
+
+        // Floating-point sums depend on their order: the one of the groups
+        Span<double> costs = stackalloc double[candidates.Length];
+        costs.Clear();
+        for (var i = 0; i < channelCosts.Length; i++)
+        {
+            costs[i / 3 % candidates.Length] += channelCosts[i];
         }
 
         var best = 0;
@@ -641,18 +652,20 @@ internal sealed class JpegXlLosslessFrameEncoder
         }
 
         // The rows of each group whose index is the phase of the group modulo the step: the number of samples is known
-        // before any is taken, and they are rented at once
+        // before any is taken, and they are rented at once. Many groups of a large frame have no such row
         var pixelCount = (long)_width * _height;
         var rowStep = (int)Math.Max(1, (pixelCount + samplesPerChannel - 1) / samplesPerChannel);
         long capacity = 0;
+        var sampledGroups = new List<(int Group, int Start)>();
         for (var group = 0; group < GroupCount; group++)
         {
             var width = Math.Min(GroupDimension, _width - (group % _columns * GroupDimension));
             var height = Math.Min(GroupDimension, _height - (group / _columns * GroupDimension));
-            var phase = (group * 7) % rowStep;
-            if (height > phase)
+            var rowCount = JpegXlTreeCoder.GetSampledRowCount(height, rowStep, (group * 7) % rowStep);
+            if (rowCount != 0)
             {
-                capacity += (long)(((height - 1 - phase) / rowStep) + 1) * width;
+                sampledGroups.Add((group, (int)capacity));
+                capacity += (long)rowCount * width;
             }
         }
 
@@ -665,30 +678,38 @@ internal sealed class JpegXlLosslessFrameEncoder
             }
 
             var lfGroupCount = GetLfGroupCount();
-            for (var group = 0; group < GroupCount; group++)
+            var workers = JpegXlGroupWorkers.GetWorkerCount(_maxDegreeOfParallelism, sampledGroups.Count, pixelCount);
+            JpegXlGroupWorkers.Run(workers, sampledGroups.Count, index =>
             {
                 _cancellationToken.ThrowIfCancellationRequested();
+                var (group, start) = sampledGroups[index];
                 using var image = LoadGroup(group, includeMeta: IsSingleGroup);
                 var first = image.Channels.Count - groupChannels;
                 var streamIndex = IsSingleGroup ? 0 : GetStreamIndex(group, lfGroupCount);
                 for (var c = 0; c < groupChannels; c++)
                 {
-                    JpegXlTreeCoder.Sample(image, first + c, streamIndex, sets[c]!, rowStep, (group * 7) % rowStep, _scope);
+                    JpegXlTreeCoder.Sample(image, first + c, streamIndex, sets[c]!, start, rowStep, (group * 7) % rowStep, _scope);
                 }
-            }
+            });
 
             var learner = new JpegXlTreeLearner.LearnerSettings(maxLeaves, _settings.MaxBuckets, _settings.SplitCost, _settings.SplitPredictors);
             var trees = new JpegXlTreeLearner.TreeNode[groupChannels];
-            cost = 0;
-            for (var c = 0; c < groupChannels; c++)
+            var channelCosts = new double[groupChannels];
+            JpegXlGroupWorkers.Run(JpegXlGroupWorkers.GetWorkerCount(_maxDegreeOfParallelism, groupChannels, capacity * groupChannels), groupChannels, c =>
             {
                 var set = sets[c]!;
-                set.Scale = set.Count == 0 ? 1 : (double)pixelCount / set.Count;
-                trees[c] = JpegXlTreeLearner.Learn(set, learner, _scope, out var channelCost, _cancellationToken);
-                cost += channelCost;
+                set.Count = (int)capacity;
+                set.Scale = capacity == 0 ? 1 : (double)pixelCount / capacity;
+                trees[c] = JpegXlTreeLearner.Learn(set, learner, _scope, out channelCosts[c], _cancellationToken);
 
                 // The samples of a channel are released once its tree is learned
                 set.Dispose();
+            });
+
+            cost = 0;
+            foreach (var channelCost in channelCosts)
+            {
+                cost += channelCost;
             }
 
             return trees;

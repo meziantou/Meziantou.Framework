@@ -53,6 +53,29 @@ public sealed class CompositePrimitive : FilterPrimitive
         _ => throw new ArgumentOutOfRangeException(nameof(index)),
     };
 
+    internal override FilterLocality GetLocality(ReadOnlySpan<FilterLocality> inputs, bool isAfterReach)
+    {
+        var least = GetLeast(inputs);
+        if (least == FilterLocality.Everywhere)
+            return FilterLocality.Everywhere;
+
+        // The result is transparent where the first input is, where the second one is, or where one of them is
+        var first = inputs[0] == FilterLocality.Local;
+        var second = inputs[1] == FilterLocality.Local;
+        var isLocal = Operator switch
+        {
+            FilterCompositeOperator.In => first || second,
+            FilterCompositeOperator.Out => first,
+            FilterCompositeOperator.Atop => second,
+            FilterCompositeOperator.Arithmetic => (first || second || K1 <= 0)
+                && (first || K2 <= 0)
+                && (second || K3 <= 0)
+                && (isAfterReach ? KeepsTransparent(Math.Max(K1, Math.Max(K2, K3)), K4) : K4 <= 0),
+            _ => first && second,
+        };
+        return isLocal ? FilterLocality.Local : FilterLocality.Pointwise;
+    }
+
     internal override void Evaluate(FilterGraphContext context, FilterSurface result, Rectangle subregion)
     {
         var a = context.GetInput(0).Values;

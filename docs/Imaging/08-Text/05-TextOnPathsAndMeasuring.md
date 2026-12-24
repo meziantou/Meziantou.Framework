@@ -155,6 +155,7 @@ public static TextHit DrawSelection(string fontPath, PointD click, string output
 - A caret is a rectangle without width, as tall as its line: give it the width you want when you draw it.
 - A right-to-left character starts on its right. In a text that mixes directions, the characters of a line are not in the order of the text: a caret jumps where the direction changes, and a range can be several rectangles on one line.
 - In a vertical layout, a character is found down its column, and a caret lies across its column.
+- A hyphen or an ellipsis that the layout adds is not a character of the text: a point on it gives the nearest character, and a selection does not cover it.
 
 ## Draw your own glyph runs
 

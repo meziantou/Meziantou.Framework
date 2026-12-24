@@ -55,8 +55,16 @@ internal sealed class TiffCodec : ImageCodec
         {
             // Only the first page is retained
             using var released = count == 0 ? null : directory;
-            var page = TiffPage.Resolve(directory, count, context);
-            first ??= page;
+            try
+            {
+                var page = TiffPage.Resolve(directory, count, context);
+                first ??= page;
+            }
+            catch (UnsupportedImageFeatureException) when (first is not null)
+            {
+                // Only the first page is described; the collection has an entry for the page all the same
+            }
+
             count++;
             if (mode != ImageIdentifyMode.FullScan)
                 break;

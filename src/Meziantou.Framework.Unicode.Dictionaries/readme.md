@@ -104,8 +104,9 @@ Assert.True(cost > 0);
 ```
 <!-- endref -->
 
-`IcuWordDictionary.CreateLineBreakDictionary()` creates a `LineBreakDictionary` of Meziantou.Framework.Unicode with the
-words of Thai, Lao, Khmer and Burmese, for `Unicode.EnumerateLineBreaks`. `LineBreakDictionary` segments a text with its
+`IcuWordDictionary.CreateLineBreakDictionary()` gives a `LineBreakDictionary` of Meziantou.Framework.Unicode with the
+words of Thai, Lao, Khmer and Burmese, for `Unicode.EnumerateLineBreaks`. The first call creates it (about 4 MB of
+memory), and the other calls return the same instance. `LineBreakDictionary` segments a text with its
 own rule: its breaks are close to the ones of the engines of ICU, but not always the same. The text layout of
 Meziantou.Framework.Imaging uses the engines themselves: its lines of Thai, Lao, Khmer and Burmese break as the line
 break iterator of ICU breaks them.

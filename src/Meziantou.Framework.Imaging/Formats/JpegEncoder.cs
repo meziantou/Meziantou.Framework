@@ -276,7 +276,7 @@ public sealed class JpegEncoder : ImageEncoder
     private GainMap? _gainMap;
 
     /// <inheritdoc />
-    private protected override void PrepareGainMapImageSettings()
+    private protected override void PrepareGainMapImageSettings(Size imageSize, Size gainMapSize)
     {
         _gainMap = null;
         _chromaSubsampling = JpegChromaSubsampling.Ratio444;

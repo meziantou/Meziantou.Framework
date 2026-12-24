@@ -11,6 +11,7 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 /// <item><description><c>imaging-jxl-layers-load</c>: the layers of any input are read or rejected with the documented exceptions; layers that are read are written again losslessly and read back the same (a document round trip).</description></item>
 /// <item><description><c>imaging-jxl-truncated</c>: the renderings of a file that ends early are intermediate, then the truncation is reported; a whole file has no rendering after its frame, which is the one an eager load gives.</description></item>
 /// <item><description><c>imaging-jxl-optimized-animation</c>: an animation written as the regions that change decodes to its frames exactly.</description></item>
+/// <item><description><c>imaging-jxl-groups</c>: a lossless image of several groups, progressive or not, decodes exactly, and its file does not depend on the number of workers.</description></item>
 /// </list>
 /// </summary>
 public static partial class ImagingFuzzTargets
@@ -210,14 +211,48 @@ public static partial class ImagingFuzzTargets
         }
     }
 
-    private static Image CreateLayerImage(PixelFormat format, int width, int height, ReadOnlySpan<byte> pixels) => format switch
+    /// <summary>
+    /// Reads the settings (a byte of pixel format, a byte of effort with the progressive bit, two bytes for each side), then the
+    /// bytes of the pixels, which are repeated: writes an image larger than a group without loss, with one worker and with
+    /// several, and decodes it.
+    /// </summary>
+    [FuzzTarget("imaging-jxl-groups")]
+    [FuzzSeedSource(nameof(GetJpegXlGroupsSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void JpegXlGroupsTarget(ReadOnlySpan<byte> data)
     {
-        PixelFormat.Rgba32 => Create<Rgba32>(pixels, width, height),
-        PixelFormat.Rgb24 => Create<Rgb24>(pixels, width, height),
-        PixelFormat.Gray8 => Create<Gray8>(pixels, width, height),
-        PixelFormat.Gray16 => Create<Gray16>(pixels, width, height),
-        PixelFormat.Rgba64 => Create<Rgba64>(pixels, width, height),
-        PixelFormat.Bgra32 => Create<Bgra32>(pixels, width, height),
+        // At most 160,000 pixels: a side longer than a group, and an image that several workers share (65,536 pixels)
+        const int MaxPixels = 160_000;
+        var format = JpegXlLayerFormats[FuzzReader.ReadByte(ref data) % JpegXlLayerFormats.Length];
+        var settings = FuzzReader.ReadByte(ref data);
+        var width = 1 + (((FuzzReader.ReadByte(ref data) << 8) | FuzzReader.ReadByte(ref data)) % 2100);
+        var height = 1 + (((FuzzReader.ReadByte(ref data) << 8) | FuzzReader.ReadByte(ref data)) % Math.Min(2100, MaxPixels / width));
+        var encoder = new JpegXlEncoder { Effort = (settings & 0x0F) % 6, Progressive = (settings & 0x10) != 0 };
+        byte[]? file = null;
+        foreach (var workers in (ReadOnlySpan<int>)[1, 4])
+        {
+            using var image = CreateLayerImage(format, width, height, data, new ImageConfiguration { MaxDegreeOfParallelism = workers });
+            using var stream = new MemoryStream();
+            image.Save(stream, encoder);
+            var encoded = stream.ToArray();
+            FuzzAssert.True(file is null || file.AsSpan().SequenceEqual(encoded), "The file written by several workers is the one of one worker");
+            file = encoded;
+        }
+
+        using var source = CreateLayerImage(format, width, height, data);
+        using var decoded = Image.Load(file);
+        FuzzAssert.Equal(source.Size, decoded.Size, "The size of the image");
+        FuzzAssert.True(GetRgba64Bytes(source).AsSpan().SequenceEqual(GetRgba64Bytes(decoded)), "The samples of the image");
+    }
+
+    private static Image CreateLayerImage(PixelFormat format, int width, int height, ReadOnlySpan<byte> pixels, ImageConfiguration? configuration = null) => format switch
+    {
+        PixelFormat.Rgba32 => Create<Rgba32>(pixels, width, height, configuration),
+        PixelFormat.Rgb24 => Create<Rgb24>(pixels, width, height, configuration),
+        PixelFormat.Gray8 => Create<Gray8>(pixels, width, height, configuration),
+        PixelFormat.Gray16 => Create<Gray16>(pixels, width, height, configuration),
+        PixelFormat.Rgba64 => Create<Rgba64>(pixels, width, height, configuration),
+        PixelFormat.Bgra32 => Create<Bgra32>(pixels, width, height, configuration),
         _ => throw new InvalidOperationException("The format is not listed."),
     };
 
@@ -311,6 +346,17 @@ public static partial class ImagingFuzzTargets
             yield return (seed.Name + "-middle", [0x80, 0, .. seed.Data]);
             yield return (seed.Name + "-end", [0xF0, 0, .. seed.Data]);
         }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetJpegXlGroupsSeeds()
+    {
+        // The sizes of the unit tests: sides next to the ones of a group and of an LF group, and lines
+        yield return ("rgb-300x260-progressive", [1, 0x11, 0x01, 0x2B, 0x01, 0x03, 10, 200, 30, 90, 60, 7, 45]);
+        yield return ("rgba-513x257-progressive", [0, 0x14, 0x02, 0x00, 0x01, 0x00, 1, 2, 3, 255, 90, 0, 40, 128]);
+        yield return ("gray16-2100x70-progressive", [3, 0x10, 0x08, 0x33, 0x00, 0x45, 0, 1, 255, 255, 128, 0, 9]);
+        yield return ("rgb-1x512-progressive", [1, 0x12, 0x00, 0x00, 0x01, 0xFF, 5, 80, 160, 3, 7]);
+        yield return ("rgba64-400x300", [4, 0x05, 0x01, 0x8F, 0x01, 0x2B, 1, 2, 3, 4, 5, 6, 7, 8, 250]);
+        yield return ("gray-600x200", [2, 0x03, 0x02, 0x57, 0x00, 0xC7, 0, 10, 20, 200, 90]);
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetJpegXlOptimizedAnimationSeeds()

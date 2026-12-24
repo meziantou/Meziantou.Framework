@@ -22,7 +22,7 @@ UNICODE LICENSE V3
 
 COPYRIGHT AND PERMISSION NOTICE
 
-Copyright © 2016-2025 Unicode, Inc.
+Copyright © 1991-2026 Unicode, Inc.
 
 NOTICE TO USER: Carefully read the following legal agreement. BY
 DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
@@ -59,7 +59,9 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 
 SPDX-License-Identifier: Unicode-3.0
+
 ----------------------------------------------------------------------
+
 ICU License - ICU 1.8.1 to ICU 57.1
 
 COPYRIGHT AND PERMISSION NOTICE
@@ -94,7 +96,9 @@ of the copyright holder.
 
 All trademarks and registered trademarks mentioned herein are the
 property of their respective owners.
+
 ----------------------------------------------------------------------
+
 Chinese/Japanese Word Break Dictionary Data (cjdict.txt)
 
  #     The Google Chrome software developed by Google is licensed under
@@ -298,7 +302,9 @@ Chinese/Japanese Word Break Dictionary Data (cjdict.txt)
  #  above as far as the program is concerned.
  #
  #  ---------------COPYING.ipadic-----END----------------------------------
+
 ----------------------------------------------------------------------
+
 Lao Word Break Dictionary Data (laodict.txt)
 
  # Copyright (C) 2016 and later: Unicode, Inc. and others.
@@ -338,7 +344,9 @@ Lao Word Break Dictionary Data (laodict.txt)
  # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED
  # OF THE POSSIBILITY OF SUCH DAMAGE.
  #  --------------------------------------------------------------------------
+
 ----------------------------------------------------------------------
+
 Burmese Word Break Dictionary Data (burmesedict.txt)
 
  #  Copyright (c) 2014 International Business Machines Corporation

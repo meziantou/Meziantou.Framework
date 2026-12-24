@@ -133,6 +133,9 @@ internal static class NormalizationWriter
             """);
         PropertyTablesWriter.AppendBytes(tables, resource, "NormalizationTuples", [.. tuples], "See GetNormalization.");
 
+        PropertyTablesWriter.AppendBytes(tables, resource, "StableBlocks", CreateStableBlocks(combiningClass, quickCheck),
+            "One bit per block of 16 code points of the BMP, 512 bytes per form (NFC, NFD, NFKC, NFKD): set when the block has no surrogate, and all its code points are starters whose quick check value for the form is Yes.");
+
         // Fixed-size records of three-byte little-endian fields, searched by their first fields.
         PropertyTablesWriter.AppendBytes(tables, resource, "CanonicalMappings",
             PropertyTablesWriter.EncodeUInt24(canonical.SelectMany(pair => new[] { pair.Key, pair.Value[0], pair.Value.Length == 2 ? pair.Value[1] : 0 })),
@@ -187,6 +190,29 @@ internal static class NormalizationWriter
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  Normalization tables: {sizes.Sum(size => size.Bytes):N0} bytes"));
         var updated = await GeneratorFiles.WriteTextIfChanged(outputPath / "UnicodeNormalizationTables.g.cs", content);
         return updated;
+    }
+
+    /// <summary>Creates the bitmaps of the blocks of the BMP that the quick check of each form skips.</summary>
+    private static byte[] CreateStableBlocks(byte[] combiningClass, byte[] quickCheck)
+    {
+        const int BlockSize = 16;
+        const int FormLength = 0x10000 / BlockSize / 8;
+
+        // The quick check flags of NFC, NFD, NFKC and NFKD
+        int[] flags = [0x04 | 0x08, 0x01, 0x10 | 0x20, 0x02];
+        var result = new byte[flags.Length * FormLength];
+        for (var form = 0; form < flags.Length; form++)
+        {
+            for (var block = 0; block < FormLength * 8; block++)
+            {
+                if (Enumerable.Range(block * BlockSize, BlockSize).All(codePoint => codePoint is not (>= 0xD800 and <= 0xDFFF) && combiningClass[codePoint] == 0 && (quickCheck[codePoint] & flags[form]) == 0))
+                {
+                    result[(form * FormLength) + (block >> 3)] |= (byte)(1 << (block & 7));
+                }
+            }
+        }
+
+        return result;
     }
 
     /// <summary>Loads the one-step decomposition mappings of UnicodeData.txt: a canonical mapping has no tag.</summary>

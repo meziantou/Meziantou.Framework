@@ -893,6 +893,41 @@ public sealed class ScenePdfRendererTests
     }
 
     [Fact]
+    public void ClipsAndRotationsThatAreNotValid()
+    {
+        var scene = new Scene(40, 40, "sans-serif") { Background = SceneColor.White };
+        foreach (var width in new[] { 0, -10, double.NaN, double.PositiveInfinity })
+        {
+            var clipped = scene.Root.Add(new SceneGroup { Clip = new SceneBounds(20, 0, width, 40) });
+            clipped.Add(new SceneRectangle(0, 0, 40, 40) { Fill = SceneColor.Black });
+        }
+
+        using var image = Render(scene);
+        for (var x = 0; x < 40; x++)
+        {
+            Assert.Equal(new Rgba32(255, 255, 255), image.Frames[0][x, 20]);
+        }
+
+        // A rotation that is not finite is ignored
+        scene.Root.Add(new SceneText(5, 20, "Text", new SceneFont(12), SceneColor.Black) { Rotation = double.NaN });
+        Assert.Equal("Text", scene.ToPdf().Pages[0].ExtractText().Trim());
+    }
+
+    [Fact]
+    public void GradientStopsAfterTheEndOfTheGradient()
+    {
+        // The last stop gives the color beyond the circle, even when it has the offset of the stop before it
+        foreach (var last in new[] { 1, double.PositiveInfinity })
+        {
+            var scene = new Scene(40, 40, "sans-serif") { Background = SceneColor.White };
+            scene.Root.Add(new SceneRectangle(0, 0, 40, 40) { Fill = new RadialGradientPaint(20, 20, 10, [new(0, (SceneColor)"#ff0000"), new(1, (SceneColor)"#00ff00"), new(last, (SceneColor)"#0000ff")]) });
+            using var image = Render(scene);
+            Assert.True(image.Frames[0][2, 2] is { R: < 25, G: < 25, B: > 230 }, image.Frames[0][2, 2].ToString());
+            Assert.True(image.Frames[0][20, 20] is { R: > 200, B: < 25 }, image.Frames[0][20, 20].ToString());
+        }
+    }
+
+    [Fact]
     public void FocalRadiusAndAspectRatiosOfImages()
     {
         var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGP4zwAE/0Ho////AB/uBftt3M6tAAAAAElFTkSuQmCC");

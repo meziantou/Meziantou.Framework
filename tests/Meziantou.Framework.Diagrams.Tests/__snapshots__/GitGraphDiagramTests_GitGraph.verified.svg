@@ -59,23 +59,23 @@
 </g>
 </g>
 <g class="commit-labels">
-<g class="commit-label" transform="matrix(0.707107 -0.707107 0.707107 0.707107 -14.742186 13.759414)">
+<g class="commit-label" transform="matrix(0.707106781 -0.707106781 0.707106781 0.707106781 -14.742186 13.759414)">
 <rect x="1.61" y="11.5" width="16.78" height="13.25" fill="#ffffde" opacity="0.5"/>
 <text x="3.61" y="20.68" font-size="10" fill="#000021">init</text>
 </g>
-<g class="commit-label" transform="matrix(0.707107 -0.707107 0.707107 0.707107 -70.596136 81.612142)">
+<g class="commit-label" transform="matrix(0.707106781 -0.707106781 0.707106781 0.707106781 -70.596136 81.612142)">
 <rect x="42.59" y="101.5" width="34.83" height="13.25" fill="#ffffde" opacity="0.5"/>
 <text x="44.59" y="110.68" font-size="10" fill="#000021">feature</text>
 </g>
-<g class="commit-label" transform="matrix(0.707107 -0.707107 0.707107 0.707107 -48.036075 109.885281)">
+<g class="commit-label" transform="matrix(0.707106781 -0.707106781 0.707106781 0.707106781 -48.036075 109.885281)">
 <rect x="103" y="101.5" width="14" height="13.25" fill="#ffffde" opacity="0.5"/>
 <text x="105" y="110.68" font-size="10" fill="#000021">fix</text>
 </g>
-<g class="commit-label" transform="matrix(0.707107 -0.707107 0.707107 0.707107 24.966196 123.606231)">
+<g class="commit-label" transform="matrix(0.707106781 -0.707106781 0.707106781 0.707106781 24.966196 123.606231)">
 <rect x="146.05" y="11.5" width="27.9" height="13.25" fill="#ffffde" opacity="0.5"/>
 <text x="148.05" y="20.68" font-size="10" fill="#000021">hotfix</text>
 </g>
-<g class="commit-label" transform="matrix(0.707107 -0.707107 0.707107 0.707107 36.232657 161.98417)">
+<g class="commit-label" transform="matrix(0.707106781 -0.707106781 0.707106781 0.707106781 36.232657 161.98417)">
 <rect x="191.61" y="11.5" width="36.79" height="13.25" fill="#ffffde" opacity="0.5"/>
 <text x="193.61" y="20.68" font-size="10" fill="#000021">release</text>
 </g>
@@ -89,7 +89,7 @@
 <circle cx="210.7" cy="158.8" r="1.5" fill="#333333"/>
 <text x="218.7" y="162" font-size="10" fill="#131300">cherry-pick:feature</text>
 </g>
-<g class="commit-label" transform="matrix(0.707107 -0.707107 0.707107 0.707107 -67.464841 290.522427)">
+<g class="commit-label" transform="matrix(0.707106781 -0.707106781 0.707106781 0.707106781 -67.464841 290.522427)">
 <rect x="284.1" y="191.5" width="51.81" height="13.25" fill="#ffffde" opacity="0.5"/>
 <text x="286.1" y="200.68" font-size="10" fill="#000021">6-38453d7</text>
 </g>

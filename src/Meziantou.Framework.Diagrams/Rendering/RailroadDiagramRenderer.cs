@@ -15,17 +15,17 @@ internal static class RailroadDiagramRenderer
     private const double ArcRadius = 10;
     private const double MarkerRadius = 5;
     private const double StrokeWidth = 2;
-    private const int MaxDepth = 256;
 
     public static SceneBounds Render(RailroadDiagram diagram, DiagramRenderContext context, SceneGroup group)
     {
         var bounds = new BoundsBuilder();
+        var measurer = new ExpressionMeasurer(context);
         var y = Padding;
         foreach (var rule in diagram.Rules)
         {
             var ruleGroup = group.Add(new SceneGroup { CssClass = "railroad-rule" });
             ruleGroup.SetDataAttribute("name", rule.Name);
-            var (width, height) = DrawRule(rule, context, ruleGroup, y);
+            var (width, height) = DrawRule(rule, measurer, context, ruleGroup, y);
             bounds.Add(new SceneBounds(0, y, width, height));
             y += height + VerticalSeparation;
         }
@@ -37,13 +37,13 @@ internal static class RailroadDiagramRenderer
         return new SceneBounds(result.X - Padding, result.Y - Padding, result.Width + (2 * Padding), result.Height + (2 * Padding));
     }
 
-    private static (double Width, double Height) DrawRule(RailroadRule rule, DiagramRenderContext context, SceneGroup target, double top)
+    private static (double Width, double Height) DrawRule(RailroadRule rule, ExpressionMeasurer measurer, DiagramRenderContext context, SceneGroup target, double top)
     {
         var theme = context.Theme;
         var name = context.Text(rule.Name + " =", bold: true);
         var nameWidth = name.Width + 20;
         var definitionX = nameWidth + 20;
-        var box = Measure(rule.Definition, context, depth: 0);
+        var box = measurer.Measure(rule.Definition, depth: 0);
         var baseline = top + Math.Max(20, box.Up);
         name.Draw(target, name.Width / 2, baseline, theme.TitleColor);
         Line(target, theme, nameWidth + MarkerRadius, baseline, definitionX, baseline);
@@ -63,22 +63,37 @@ internal static class RailroadDiagramRenderer
         public double Height => Up + Down;
     }
 
-    private static Box Measure(RailroadExpression expression, DiagramRenderContext context, int depth)
+    /// <summary>Measures the expressions of a diagram. An expression used at several places is drawn at each one, except inside itself.</summary>
+    private sealed class ExpressionMeasurer(DiagramRenderContext context)
     {
-        if (depth > MaxDepth)
-            return Empty();
+        private readonly HashSet<RailroadExpression> _ancestors = new(ReferenceEqualityComparer.Instance);
+        private int _count;
 
-        return expression switch
+        public Box Measure(RailroadExpression expression, int depth)
         {
-            RailroadTerminal terminal => Text(context, terminal.Value, rounded: true, context.Theme.SecondaryColor, context.Theme.SecondaryBorderColor, context.Theme.SecondaryTextColor, "railroad-terminal"),
-            RailroadNonterminal nonterminal => Text(context, nonterminal.Name, rounded: false, context.Theme.NodeBackground, context.Theme.PrimaryBorderColor, context.Theme.PrimaryTextColor, "railroad-nonterminal"),
-            RailroadSpecial special => Text(context, "? " + special.Text + " ?", rounded: false, context.Theme.TertiaryColor, context.Theme.TertiaryBorderColor, context.Theme.TertiaryTextColor, "railroad-special"),
-            RailroadSequence sequence => MeasureSequence(sequence.Items.Select(item => Measure(item, context, depth + 1)).ToList(), context),
-            RailroadChoice choice => MeasureChoice(choice.Alternatives.Select(item => Measure(item, context, depth + 1)).ToList(), context),
-            RailroadOptional optional => MeasureOptional(Measure(optional.Expression, context, depth + 1), context),
-            RailroadRepetition repetition => MeasureRepetition(repetition, Measure(repetition.Expression, context, depth + 1), context),
-            _ => Empty(),
-        };
+            if (!_ancestors.Add(expression))
+                return Empty();
+
+            if (depth > Nesting.MaxTreeDepth)
+                throw Nesting.CreateTooDeepException("expressions");
+
+            if (++_count > Nesting.MaxItems)
+                throw Nesting.CreateTooManyItemsException("expressions");
+
+            var result = expression switch
+            {
+                RailroadTerminal terminal => Text(context, terminal.Value, rounded: true, context.Theme.SecondaryColor, context.Theme.SecondaryBorderColor, context.Theme.SecondaryTextColor, "railroad-terminal"),
+                RailroadNonterminal nonterminal => Text(context, nonterminal.Name, rounded: false, context.Theme.NodeBackground, context.Theme.PrimaryBorderColor, context.Theme.PrimaryTextColor, "railroad-nonterminal"),
+                RailroadSpecial special => Text(context, "? " + special.Text + " ?", rounded: false, context.Theme.TertiaryColor, context.Theme.TertiaryBorderColor, context.Theme.TertiaryTextColor, "railroad-special"),
+                RailroadSequence sequence => MeasureSequence(sequence.Items.Select(item => Measure(item, depth + 1)).ToList(), context),
+                RailroadChoice choice => MeasureChoice(choice.Alternatives.Select(item => Measure(item, depth + 1)).ToList(), context),
+                RailroadOptional optional => MeasureOptional(Measure(optional.Expression, depth + 1), context),
+                RailroadRepetition repetition => MeasureRepetition(repetition, Measure(repetition.Expression, depth + 1), context),
+                _ => Empty(),
+            };
+            _ancestors.Remove(expression);
+            return result;
+        }
     }
 
     private static Box Empty() => new(0, 0, 0, (_, _, _) => { });

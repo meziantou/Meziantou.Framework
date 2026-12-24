@@ -50,6 +50,10 @@ Calls are serialized: when several threads request a dump at the same time, the 
 ## Remarks
 
 - A memory dump may contain sensitive data such as credentials, tokens, or connection strings. Store and share it accordingly.
+- On Linux and macOS, only the user that runs the process can read the dump (mode `0600`). On Windows, the dump inherits the permissions of its directory.
+- The dump replaces the file at the path, if any, once it is complete. A dump that fails or is canceled keeps the previous file.
+- The dump is written to a temporary file (`MemoryDump-<id>.tmp`) of the same directory. If the process ends before the dump is complete, this file stays in the directory. Delete the `MemoryDump-*.tmp` files when nothing writes a dump there.
+- On Linux and macOS, a dump to a named pipe that belongs to the current user or to root is written to the pipe.
 - A full dump is as large as the memory used by the process, often hundreds of megabytes.
 - The process is suspended while the dump is written.
 - A process in a bad state (e.g. out of memory) may not be able to dump itself.

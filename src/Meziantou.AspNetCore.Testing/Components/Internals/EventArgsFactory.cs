@@ -188,7 +188,7 @@ internal static class EventArgsFactory
         object? value = domEvent.Target switch
         {
             HtmlInputElement { Type: "checkbox" } checkbox => checkbox.Checked,
-            HtmlInputElement input => input.Value,
+            HtmlInputElement input => GetInputValue(input),
             HtmlSelectElement { Multiple: true } select => select.QuerySelectorAll<HtmlOptionElement>("option").Where(option => option.Selected).Select(option => option.Value).ToArray(),
             HtmlSelectElement select => select.Value,
             HtmlTextAreaElement textArea => textArea.Value,
@@ -198,6 +198,15 @@ internal static class EventArgsFactory
 
         return new ChangeEventArgs { Value = value };
     }
+
+    // The inputs leave out the seconds when they are zero, and the format of @bind expects them
+    // (https://github.com/dotnet/aspnetcore/blob/main/src/Components/Web.JS/src/Rendering/Events/EventTypes.ts)
+    private static string GetInputValue(HtmlInputElement input) => (input.GetAttribute("type"), input.Value) switch
+    {
+        ("datetime-local", { Length: 16 } value) => value + ":00",
+        ("time", { Length: 5 } value) => value + ":00",
+        (_, var value) => value,
+    };
 
     private static TouchPoint[] ToTouchPoints(TouchList touches)
     {

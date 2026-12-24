@@ -34,7 +34,9 @@ Assert.Equal("TypeError", cause.JavaScriptErrorName);
 | `InnerException` | The `cause` of the error, if any |
 | [ExitCode](cref:Meziantou.Framework.NodeJs.NodeJsException.ExitCode) | `null`: the process is still running |
 
-A thrown value that is not an `Error` is described by its JSON representation when it is an object. The host keeps working after a JavaScript error: the next calls run as usual.
+A thrown value that is not an `Error` is described by its JSON representation when it is an object. An error whose properties cannot be read, such as a `message` getter that throws, still fails the call, with a generic message. A message or a stack longer than 1 million characters is truncated.
+
+The host keeps working after a JavaScript error: the next calls run as usual.
 
 ## The process exits
 
@@ -64,6 +66,8 @@ The process is not stopped by an error thrown outside of a call, such as by a ti
 [ExitCode](cref:Meziantou.Framework.NodeJs.NodeJsException.ExitCode) is `null` when the error does not come from an exit of the process:
 
 - The process was killed because a canceled call blocked its event loop for longer than [UnresponsiveTimeout](cref:Meziantou.Framework.NodeJs.NodeJsHostOptions.UnresponsiveTimeout). See [Cancellation and timeouts](10-CancellationAndTimeouts.md).
+- The process was killed because the host received a message it cannot read, for instance because native code wrote to the connection.
+- The process was killed because a worker thread did not stop, as native code, such as `child_process.execSync`, blocks it. See [Running calls in parallel](11-ParallelCalls.md#worker-threads).
 - With [worker threads](11-ParallelCalls.md#worker-threads), a worker thread exited or was terminated: its calls, and the calls made through its references, fail, while the process keeps running.
 
 ## Other exceptions

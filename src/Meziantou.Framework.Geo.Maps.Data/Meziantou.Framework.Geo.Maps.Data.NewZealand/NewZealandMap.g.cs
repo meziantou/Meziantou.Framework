@@ -21,7 +21,7 @@ internal sealed class NewZealandMap : global::Meziantou.Framework.Geo.Maps.Map
         {
             Name = "New Zealand",
             Attribution = "© OpenStreetMap contributors (ODbL): borders and subdivisions via country-levels. Cities, rivers, lakes, land, ocean, coastline, marine areas and physical regions: Natural Earth (public domain).",
-            Bounds = new global::Meziantou.Framework.Geo.GeoBounds(166.427d, -47.29d, 178.578d, -34.393d),
+            Bounds = new global::Meziantou.Framework.Geo.GeoBounds(166.427d, -47.29d, -175.832d, -34.393d),
             LastModified = new global::System.DateTimeOffset(639295200000000000L, global::System.TimeSpan.Zero),
             Sources =
             [

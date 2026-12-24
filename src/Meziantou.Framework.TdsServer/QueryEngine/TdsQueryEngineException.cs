@@ -4,13 +4,13 @@ namespace Meziantou.Framework.Tds.QueryEngine;
 [SuppressMessage("Design", "CA1064:Exceptions should be public", Justification = "Internal exception used only within the query engine.")]
 internal sealed class TdsQueryEngineException : Exception
 {
-    public TdsQueryEngineException(string message)
-        : this(message, errorNumber: 50004)
-    {
-    }
+    private const uint DefaultErrorNumber = 50004;
 
-    public TdsQueryEngineException(string message, uint errorNumber)
-        : base(message)
+    /// <param name="message">The message for the client.</param>
+    /// <param name="errorNumber">The number of the error.</param>
+    /// <param name="innerException">The cause, which the server logs: it can contain values that the client may not be allowed to read.</param>
+    public TdsQueryEngineException(string message, uint errorNumber = DefaultErrorNumber, Exception? innerException = null)
+        : base(message, innerException)
     {
         ErrorNumber = errorNumber;
     }

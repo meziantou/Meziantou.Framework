@@ -9,7 +9,6 @@ internal static class TreeViewDiagramRenderer
     private const double IconSize = 14;
     private const double IconGap = 4;
     private const double DescriptionGap = 16;
-    private const int MaxDepth = 256;
 
     private static readonly SceneColor DefaultIconColor = (SceneColor)"#546e7a";
     private static readonly SceneColor DefaultDescriptionColor = (SceneColor)"#6a9955";
@@ -39,7 +38,31 @@ internal static class TreeViewDiagramRenderer
             root.Children.Add(node);
         }
 
-        Draw(root, depth: 0, isRoot: true);
+        // The nodes in order, without recursion: a tree can have any depth
+        var parents = new Stack<Parent>();
+        parents.Push(new Parent(root, DrawNode(root, depth: 0, isRoot: true)));
+        while (parents.TryPeek(out var parent))
+        {
+            if (parent.NextChild < parent.Node.Children.Count)
+            {
+                // A node that appears twice is drawn once, which also stops the cycles
+                var child = parent.Node.Children[parent.NextChild++];
+                if (visited.Add(child))
+                {
+                    parent.LastRow = DrawNode(child, parents.Count, isRoot: false);
+                    parents.Push(new Parent(child, parent.LastRow));
+                }
+
+                continue;
+            }
+
+            parents.Pop();
+            if (parent.LastRow is { } last)
+            {
+                var lineX = parent.Row.X + diagram.PaddingX;
+                lines.Add(new SceneLine(lineX, parent.Row.Y + parent.Row.Height, lineX, last.CenterY + (thickness / 2)) { Stroke = lineColor, StrokeWidth = thickness });
+            }
+        }
 
         // The descriptions are aligned in a column after the widest label
         var describedRows = rows.Where(row => !string.IsNullOrWhiteSpace(row.Node.Description)).ToList();
@@ -55,12 +78,12 @@ internal static class TreeViewDiagramRenderer
         }
 
         // The highlighted rows span the whole width of the tree
+        var highlightRight = width + 8;
         foreach (var row in rows)
         {
             if (IsHighlighted(row.Node))
             {
-                var rectangleWidth = width - row.X + 8;
-                highlights.Add(new SceneRectangle(row.X, row.Y + 1, rectangleWidth, Math.Max(0, row.Height - 2))
+                highlights.Add(new SceneRectangle(row.X, row.Y + 1, highlightRight - row.X, Math.Max(0, row.Height - 2))
                 {
                     CornerRadius = 3,
                     Fill = diagram.HighlightBackground ?? DefaultHighlightBackground,
@@ -68,13 +91,13 @@ internal static class TreeViewDiagramRenderer
                     StrokeWidth = 1,
                     CssClass = "highlight",
                 });
-                width = Math.Max(width, row.X + rectangleWidth + 2);
+                width = highlightRight + 2;
             }
         }
 
         return new SceneBounds(-thickness / 2, 0, width, top);
 
-        void Draw(TreeViewNode node, int depth, bool isRoot)
+        Row DrawNode(TreeViewNode node, int depth, bool isRoot)
         {
             var x = depth * (diagram.RowIndent + diagram.PaddingX);
             var label = context.Text(Display(node.Name), fontSize, bold: node.IsDirectory);
@@ -100,27 +123,20 @@ internal static class TreeViewDiagramRenderer
 
             width = Math.Max(width, x + (labelX - x) + label.Width + diagram.PaddingX);
             top += height;
-            if (depth >= MaxDepth)
-                return;
-
-            Row? last = null;
-            foreach (var child in node.Children)
-            {
-                // A node that appears twice is drawn once, which also stops the cycles
-                if (!visited.Add(child))
-                    continue;
-
-                var childRow = rows.Count;
-                Draw(child, depth + 1, isRoot: false);
-                last = rows[childRow];
-            }
-
-            if (last is not null)
-            {
-                var lineX = x + diagram.PaddingX;
-                lines.Add(new SceneLine(lineX, row.Y + height, lineX, last.CenterY + (thickness / 2)) { Stroke = lineColor, StrokeWidth = thickness });
-            }
+            return row;
         }
+    }
+
+    /// <summary>A node whose children are being drawn.</summary>
+    private sealed class Parent(TreeViewNode node, Row row)
+    {
+        public TreeViewNode Node { get; } = node;
+
+        public Row Row { get; } = row;
+
+        public int NextChild { get; set; }
+
+        public Row? LastRow { get; set; }
     }
 
     private static bool IsHighlighted(TreeViewNode node) => node.CssClass is { } cssClass && cssClass.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries).Contains("highlight", StringComparer.Ordinal);

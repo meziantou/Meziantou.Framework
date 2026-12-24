@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace Meziantou.Framework.VectorGraphics;
@@ -16,6 +17,11 @@ public static class SvgSceneRenderer
     /// <param name="scene">The scene.</param>
     /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
     /// <returns>The SVG document, without an XML declaration.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// Two elements of the scene have the same identifier, or the clipping paths of the scene draw more than 250,000 elements
+    /// through uses: SVG has no groups in a clipping path, so each use writes its content again.
+    /// </exception>
+    /// <exception cref="InsufficientExecutionStackException">The groups of the scene are nested too deeply for the stack of the thread.</exception>
     public static string Render(Scene scene, SvgRenderOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(scene);
@@ -29,6 +35,11 @@ public static class SvgSceneRenderer
     /// <param name="writer">The destination.</param>
     /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
     /// <remarks>The document is written to the writer by blocks of a few thousand characters. The writer is not flushed.</remarks>
+    /// <exception cref="InvalidOperationException">
+    /// Two elements of the scene have the same identifier, or the clipping paths of the scene draw more than 250,000 elements
+    /// through uses: SVG has no groups in a clipping path, so each use writes its content again.
+    /// </exception>
+    /// <exception cref="InsufficientExecutionStackException">The groups of the scene are nested too deeply for the stack of the thread.</exception>
     public static void Render(Scene scene, TextWriter writer, SvgRenderOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(scene);
@@ -47,13 +58,14 @@ public static class SvgSceneRenderer
 
     // The characters Escape replaces or removes, and the surrogates, which it checks: the other characters are copied
     private static readonly SearchValues<char> CharactersToEscape = SearchValues.Create(GetCharactersToEscape());
+    private static readonly SearchValues<char> AttributeCharactersToEscape = SearchValues.Create(GetCharactersToEscape() + "\t\n");
 
     private static string GetCharactersToEscape()
     {
         var builder = new StringBuilder("&<>\"\uFFFE\uFFFF");
         for (var c = '\0'; c < ' '; c++)
         {
-            if (c is not ('\t' or '\n' or '\r'))
+            if (c is not ('\t' or '\n'))
             {
                 builder.Append(c);
             }
@@ -72,7 +84,7 @@ public static class SvgSceneRenderer
         private readonly Dictionary<object, string> _ids = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<SceneGroup, string> _clipPathIds = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<SceneElement, string> _filterIds = new(ReferenceEqualityComparer.Instance);
-        private readonly Dictionary<SceneElement, string> _maskIds = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<SceneMask, string> _maskIds = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<SceneText, string> _textPathIds = new(ReferenceEqualityComparer.Instance);
         private readonly List<(string Id, SceneMask Mask)> _masks = [];
         private readonly List<(string Id, PatternPaint Pattern)> _patterns = [];
@@ -83,6 +95,17 @@ public static class SvgSceneRenderer
         private readonly Dictionary<(SceneClipPath ClipPath, SceneTransform? Base), string> _clipPathDefinitionIds = [];
         private readonly List<(string Id, SceneClipPath ClipPath, SceneTransform? Base)> _clipPathDefinitions = [];
         private int _clipCount;
+
+        // The elements the clipping paths write again, because a use draws them or for another transform: contents that
+        // use each other twice would give an output exponential in their number
+        private const int MaxRepeatedClipElements = 250_000;
+        private int _repeatedClipElements;
+
+        // The uses that are in their own contents, found once for all the uses
+        private readonly SceneGraph _graph = new(followUses: true);
+
+        // The paints of the shapes that the contents of the markers use
+        private readonly Dictionary<SceneMarker, (bool Fill, bool Stroke)> _contextPaints = new(ReferenceEqualityComparer.Instance);
 
         // While a clipping path is written: the transform of the group of its content being written, and of the text being written
         private bool _inClipPath;
@@ -150,7 +173,12 @@ public static class SvgSceneRenderer
                 {
                     output.Write("<mask");
                     Attribute("id", id);
-                    output.Write(" maskUnits=\"userSpaceOnUse\" x=\"-100000\" y=\"-100000\" width=\"200000\" height=\"200000\"");
+                    output.Write(" maskUnits=\"userSpaceOnUse\"");
+                    var region = GetMaskRegion(mask);
+                    Attribute("x", region.X);
+                    Attribute("y", region.Y);
+                    Attribute("width", region.Width);
+                    Attribute("height", region.Height);
                     if (mask.Mode is SceneMaskMode.Alpha)
                     {
                         output.Write(" mask-type=\"alpha\"");
@@ -250,6 +278,70 @@ public static class SvgSceneRenderer
             output.Write("</svg>\n");
         }
 
+        // The region of a mask: a square larger than most drawings, enlarged to contain what the mask draws. The size of a
+        // text is not known without measuring it: each of its characters is counted as twice the size of its font.
+        private static SceneBounds GetMaskRegion(SceneMask mask)
+        {
+            const double Limit = 100_000;
+            var (left, top, right, bottom) = (-Limit, -Limit, Limit, Limit);
+            var bounds = SceneGeometry.GetBoundsWithFilter(mask.Content, GetLargestTextBounds);
+            if (bounds is { } box && double.IsFinite(box.Width) && double.IsFinite(box.Height))
+            {
+                // Whole numbers, with a margin for the precision of the viewers (24 bits)
+                var margin = Math.Max(1, Math.Ceiling(Math.Max(box.Width, box.Height) * 1e-6));
+                left = box.X < left ? Math.Floor(box.X) - margin : left;
+                top = box.Y < top ? Math.Floor(box.Y) - margin : top;
+                right = box.Right > right ? Math.Ceiling(box.Right) + margin : right;
+                bottom = box.Bottom > bottom ? Math.Ceiling(box.Bottom) + margin : bottom;
+            }
+
+            return LimitRegion(new SceneBounds(left, top, right - left, bottom - top));
+        }
+
+        // The browsers that follow Chromium draw nothing when the region of a filter or of a mask starts below -2^25, in the
+        // coordinates of the element whatever their scale: the region starts later, when it reaches the coordinates they have
+        private static SceneBounds LimitRegion(SceneBounds region)
+        {
+            const double Limit = -30_000_000;
+            var left = region.X < Limit && region.Right > Limit ? Limit : region.X;
+            var top = region.Y < Limit && region.Bottom > Limit ? Limit : region.Y;
+            return left == region.X && top == region.Y ? region : new SceneBounds(left, top, region.Right - left, region.Bottom - top);
+        }
+
+        private static SceneBounds? GetLargestTextBounds(SceneText text)
+        {
+            var (left, top, right, bottom) = (text.X, text.Y, text.X, text.Y);
+            var reach = 0.0;
+            if (text.Spans.Count is 0)
+            {
+                Add(text.Text, text.Font, text.LetterSpacing, text.WordSpacing);
+            }
+
+            foreach (var span in text.Spans)
+            {
+                Add(span.Text, span.Font ?? text.Font, span.LetterSpacing ?? text.LetterSpacing, span.WordSpacing ?? text.WordSpacing);
+                reach += Magnitude(span.Dx) + Magnitude(span.Dy) + Magnitude(span.BaselineShift);
+                if (span.X is { } x && double.IsFinite(x))
+                {
+                    left = Math.Min(left, x);
+                    right = Math.Max(right, x);
+                }
+
+                if (span.Y is { } y && double.IsFinite(y))
+                {
+                    top = Math.Min(top, y);
+                    bottom = Math.Max(bottom, y);
+                }
+            }
+
+            reach += Magnitude(text.TextLength ?? 0);
+            return new SceneBounds(left - reach, top - reach, right - left + (2 * reach), bottom - top + (2 * reach));
+
+            void Add(string value, SceneFont font, double letterSpacing, double wordSpacing) => reach += (value.Length + 1) * ((2 * Magnitude(font.Size)) + Magnitude(letterSpacing) + Magnitude(wordSpacing));
+
+            static double Magnitude(double value) => double.IsFinite(value) ? Math.Abs(value) : 0;
+        }
+
         // The identifiers of the elements, which must be different: the generated identifiers avoid them
         private void CollectIds(List<SceneElement> elements)
         {
@@ -268,7 +360,7 @@ public static class SvgSceneRenderer
                     _useTargets.Add(target);
                 }
 
-                if (element is SceneUse { Content: { Id: null } content } use && !_contentIds.ContainsKey(content) && !use.IsCircular())
+                if (element is SceneUse { Content: { Id: null } content } use && !_contentIds.ContainsKey(content) && !_graph.IsCircular(use))
                 {
                     _contentIds[content] = NextId("element", ref elementCount);
                 }
@@ -323,6 +415,9 @@ public static class SvgSceneRenderer
             var textPathCount = 0;
             var patternCount = 0;
             var markerCount = 0;
+            var imageCount = 0;
+            var imageReferences = new Dictionary<(SceneElement Content, SceneBounds Region), string>();
+            var newImageReferences = new List<(string Id, string ContentId, SceneBounds Region)>();
             // Most of the elements are visited: the set does not grow
             var visited = new HashSet<SceneElement>(elementCount, ReferenceEqualityComparer.Instance);
             var visitedClipPaths = new HashSet<SceneClipPath>(ReferenceEqualityComparer.Instance);
@@ -343,6 +438,8 @@ public static class SvgSceneRenderer
             // An element is visited once: it is written with the same definitions wherever it is
             void Visit(SceneElement element)
             {
+                // The depth is the one of the groups of the application: an exception it can catch, not a stack overflow
+                RuntimeHelpers.EnsureSufficientExecutionStack();
                 if (!visited.Add(element))
                     return;
 
@@ -382,10 +479,11 @@ public static class SvgSceneRenderer
                     VisitClipPath(clippingPath);
                 }
 
-                if (element.Mask is { } mask)
+                // The identifier is set before the content is visited: a mask on its own content is not visited again
+                if (element.Mask is { } mask && !_maskIds.ContainsKey(mask))
                 {
                     var id = NextId("mask", ref maskCount);
-                    _maskIds[element] = id;
+                    _maskIds[mask] = id;
                     _masks.Add((id, mask));
                     Visit(mask.Content);
                 }
@@ -461,6 +559,7 @@ public static class SvgSceneRenderer
 
             void VisitClipContent(SceneElement element)
             {
+                RuntimeHelpers.EnsureSufficientExecutionStack();
                 if (!visitedClipContents.Add(element))
                     return;
 
@@ -476,7 +575,7 @@ public static class SvgSceneRenderer
 
                         break;
 
-                    case SceneUse use when !use.IsCircular():
+                    case SceneUse use when !_graph.IsCircular(use):
                         VisitClipContent(use.Content);
                         break;
                 }
@@ -519,7 +618,7 @@ public static class SvgSceneRenderer
                     applyClips: false);
                 if (!hasText)
                 {
-                    var region = SceneGeometry.Inflate(bounds ?? default, (3 * deviation) + Math.Max(Math.Abs(offsetX), Math.Abs(offsetY)) + 1);
+                    var region = LimitRegion(ExtendFilterRegion(element, bounds, SceneGeometry.Inflate(bounds ?? default, (3 * deviation) + Math.Max(Math.Abs(offsetX), Math.Abs(offsetY)) + 1)));
                     definitions.Append(" filterUnits=\"userSpaceOnUse\" x=\"").Append(Number(region.X)).Append("\" y=\"").Append(Number(region.Y))
                         .Append("\" width=\"").Append(Number(region.Width)).Append("\" height=\"").Append(Number(region.Height)).Append('"');
                 }
@@ -555,6 +654,36 @@ public static class SvgSceneRenderer
                 definitions.Append("</filter>\n");
             }
 
+            // The browsers draw nothing when the region does not touch the shapes of the element, before their own clips and
+            // filters: the shadow of a shape that is cut by a clip can be far from the shape. The region is extended until it
+            // touches them, and no further: some primitives fill it.
+            static SceneBounds ExtendFilterRegion(SceneElement element, SceneBounds? bounds, SceneBounds region)
+            {
+                // Less than the margin of the region, and more than the rounding of the numbers
+                const double Overlap = 0.5;
+                if (bounds is null || SceneGeometry.GetGeometryBounds(element) is not { } shapes || !double.IsFinite(shapes.Right) || !double.IsFinite(shapes.Bottom))
+                    return region;
+
+                var (left, right) = Extend(region.X, region.Right, shapes.X, shapes.Right);
+                var (top, bottom) = Extend(region.Y, region.Bottom, shapes.Y, shapes.Bottom);
+                if (left == region.X && right == region.Right && top == region.Y && bottom == region.Bottom)
+                    return region;
+
+                return new SceneBounds(left, top, right - left, bottom - top);
+
+                static (double Start, double End) Extend(double start, double end, double shapeStart, double shapeEnd)
+                {
+                    // Beyond the ends of the shapes, for the precision of the viewers (24 bits)
+                    if (shapeEnd < start + Overlap)
+                        return (shapeEnd - 1 - (Math.Abs(shapeEnd) * 1e-6), end);
+
+                    if (shapeStart > end - Overlap)
+                        return (start, shapeStart + 1 + (Math.Abs(shapeStart) * 1e-6));
+
+                    return (start, end);
+                }
+            }
+
             // The region of a graph is its own, or the bounds of the element enlarged by the reach of the primitives
             // (with a margin of a pixel, as the other filters); the percentages of the bounding box for a text
             void AddFilterGraph(string id, SceneElement element, SceneFilterGraph graph)
@@ -568,13 +697,19 @@ public static class SvgSceneRenderer
                         return null;
                     },
                     applyClips: false);
-                if (graph.Region is { } region)
+                var filterRegion = graph.Region;
+                SceneBounds? defaultSubregion = null;
+                if (filterRegion is null && !hasText)
+                {
+                    // The primitives keep the region that is not extended: a flood or a tile fills its subregion
+                    var ownRegion = LimitRegion(SceneGeometry.Inflate(graph.GetRegion(bounds ?? default), 1));
+                    filterRegion = LimitRegion(ExtendFilterRegion(element, bounds, ownRegion));
+                    defaultSubregion = filterRegion == ownRegion ? null : ownRegion;
+                }
+
+                if (filterRegion is { } region)
                 {
                     AppendRegion(" filterUnits=\"userSpaceOnUse\"", region);
-                }
-                else if (!hasText)
-                {
-                    AppendRegion(" filterUnits=\"userSpaceOnUse\"", SceneGeometry.Inflate(graph.GetRegion(bounds ?? default), 1));
                 }
                 else
                 {
@@ -598,10 +733,36 @@ public static class SvgSceneRenderer
 
                 for (var i = 0; i < graph.Primitives.Count; i++)
                 {
-                    AppendPrimitive(graph.Primitives[i], referenced.Contains(i) ? "r" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) : null);
+                    AppendPrimitive(graph.Primitives[i], filterRegion, defaultSubregion, referenced.Contains(i) ? "r" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) : null);
                 }
 
                 definitions.Append("</filter>\n");
+                foreach (var (referenceId, contentId, origin) in newImageReferences)
+                {
+                    definitions.Append("<g id=\"").Append(Escape(referenceId)).Append("\" transform=\"translate(").Append(Number(-origin.X)).Append(' ').Append(Number(-origin.Y))
+                        .Append(")\"><use href=\"#").Append(Escape(contentId)).Append("\"/></g>\n");
+                }
+
+                newImageReferences.Clear();
+            }
+
+            // The browsers place the element an image primitive refers to from the corner of the subregion of the primitive,
+            // which is the region of the filter by default: the reference is a group that moves the element back
+            string GetImageReference(SceneElement content, SceneBounds subregion)
+            {
+                var contentId = content.Id ?? _contentIds[content];
+                if (Number(subregion.X) is "0" && Number(subregion.Y) is "0")
+                    return contentId;
+
+                var key = (content, new SceneBounds(subregion.X, subregion.Y, 0, 0));
+                if (!imageReferences.TryGetValue(key, out var id))
+                {
+                    id = NextId("image", ref imageCount);
+                    imageReferences.Add(key, id);
+                    newImageReferences.Add((id, contentId, subregion));
+                }
+
+                return id;
             }
 
             void AppendRegion(string prefix, SceneBounds region)
@@ -610,8 +771,11 @@ public static class SvgSceneRenderer
                     .Append("\" width=\"").Append(Number(region.Width)).Append("\" height=\"").Append(Number(region.Height)).Append('"');
             }
 
-            void AppendPrimitive(SceneFilterPrimitive primitive, string? result)
+            void AppendPrimitive(SceneFilterPrimitive primitive, SceneBounds? filterRegion, SceneBounds? defaultSubregion, string? result)
             {
+                // The corner of a region in percentages (an element with a text) is not known: the primitive has a subregion
+                // that contains it, and that the region cuts
+                var subregion = primitive.Subregion ?? defaultSubregion ?? (primitive is SceneImagePrimitive { IsInlineImage: false } && filterRegion is null ? new SceneBounds(-100_000, -100_000, 200_000, 200_000) : null);
                 var (name, input) = primitive switch
                 {
                     SceneGaussianBlurPrimitive blur => ("feGaussianBlur", blur.Input),
@@ -636,9 +800,9 @@ public static class SvgSceneRenderer
 
                 definitions.Append('<').Append(name);
                 AppendInput("in", input);
-                if (primitive.Subregion is { } subregion)
+                if (subregion is { } primitiveRegion)
                 {
-                    AppendRegion("", subregion);
+                    AppendRegion("", primitiveRegion);
                 }
 
                 if (primitive.ColorSpace is SceneFilterColorSpace.Srgb)
@@ -813,7 +977,7 @@ public static class SvgSceneRenderer
                         break;
 
                     case SceneImagePrimitive reference:
-                        definitions.Append(" href=\"#").Append(Escape(reference.Content.Id ?? _contentIds[reference.Content])).Append('"');
+                        definitions.Append(" href=\"#").Append(Escape(GetImageReference(reference.Content, (subregion ?? filterRegion)!.Value))).Append('"');
                         break;
 
                     case SceneColorMatrixPrimitive matrix:
@@ -1059,6 +1223,7 @@ public static class SvgSceneRenderer
 
         private void WriteElement(SceneElement element)
         {
+            RuntimeHelpers.EnsureSufficientExecutionStack();
             _pendingId = element.Id ?? _contentIds.GetValueOrDefault(element);
             if (!string.IsNullOrEmpty(element.Hyperlink))
             {
@@ -1107,10 +1272,7 @@ public static class SvgSceneRenderer
                     Attribute("y", rectangle.Y);
                     Attribute("width", rectangle.Width);
                     Attribute("height", rectangle.Height);
-                    if (rectangle.CornerRadius > 0)
-                    {
-                        Attribute("rx", rectangle.CornerRadius);
-                    }
+                    CornerAttribute(rectangle);
 
                     ShapeAttributes(rectangle);
                     EndElement("rect", rectangle);
@@ -1138,7 +1300,7 @@ public static class SvgSceneRenderer
 
                 case ScenePath path:
                     StartTag("path");
-                    PathAttribute(path.Data);
+                    PathAttribute(path.Data, keepVertices: path.MarkerMid is not null);
                     if (path.FillRule is SceneFillRule.EvenOdd)
                     {
                         Attribute("fill-rule", "evenodd");
@@ -1154,7 +1316,7 @@ public static class SvgSceneRenderer
                     break;
 
                 // A use in its own content draws nothing: it is an empty group, which the uses that refer to it can draw
-                case SceneUse use when use.IsCircular():
+                case SceneUse use when _graph.IsCircular(use):
                     if (_pendingId is not null)
                     {
                         StartTag("g");
@@ -1184,6 +1346,17 @@ public static class SvgSceneRenderer
             }
         }
 
+        // The radius is limited by both sides: a viewer limits rx to half the width and ry to half the height, so a radius
+        // larger than half a side would draw the corners of an ellipse
+        private void CornerAttribute(SceneRectangle rectangle)
+        {
+            if (rectangle.CornerRadius > 0)
+            {
+                var limit = Math.Min(rectangle.Width, rectangle.Height) / 2;
+                Attribute("rx", rectangle.CornerRadius > limit && limit > 0 ? limit : rectangle.CornerRadius);
+            }
+        }
+
         private void WriteGroupContent(SceneGroup group)
         {
             // The clips are in the coordinates of the parent: an outer group clips, an inner one transforms. The last
@@ -1202,7 +1375,7 @@ public static class SvgSceneRenderer
                 layers.Add(("opacity", SvgNumber.Format(Math.Max(0, group.Opacity), 3)));
             }
 
-            if (_maskIds.TryGetValue(group, out var maskId))
+            if (group.Mask is { } mask && _maskIds.TryGetValue(mask, out var maskId))
             {
                 layers.Add(("mask", "url(#" + maskId + ")"));
             }
@@ -1378,7 +1551,15 @@ public static class SvgSceneRenderer
 
             if (text.TextLength is { } length && length >= 0 && double.IsFinite(length))
             {
-                Attribute("textLength", length);
+                // textLength is the length with the shifts of the spans, TextLength the one of the advances. The shifts of
+                // the first span move the whole text; from right to left, a shift to the right makes the text shorter.
+                var shifts = 0.0;
+                foreach (var span in text.Spans.Where(span => span.Text.Length > 0).Skip(1))
+                {
+                    shifts += double.IsFinite(span.Dx) ? span.Dx : 0;
+                }
+
+                Attribute("textLength", Math.Max(0, text.Direction is SceneTextDirection.RightToLeft ? length - shifts : length + shifts));
                 if (text.LengthAdjust is SceneTextLengthAdjust.SpacingAndGlyphs)
                 {
                     Attribute("lengthAdjust", "spacingAndGlyphs");
@@ -1438,6 +1619,12 @@ public static class SvgSceneRenderer
                 output.Write('"');
             }
 
+            // A viewer collapses the spaces of a text, and drops the ones at its start and at its end
+            if (HasPreservedSpaces(text))
+            {
+                Attribute("xml:space", "preserve");
+            }
+
             CommonAttributes(text);
             if (clipPathId is not null)
             {
@@ -1472,19 +1659,22 @@ public static class SvgSceneRenderer
                     Fill(fill, fillColor);
                     ResetOpacity("fill-opacity", fill, fillColor, decorationFill, default);
                     output.Write('>');
-                    output.Write(Escape(text.Text));
+                    output.Write(Escape(TextPlacement.NormalizeWhiteSpace(text.Text)));
                     output.Write("</tspan>");
                 }
                 else
                 {
-                    output.Write(Escape(text.Text));
+                    output.Write(Escape(TextPlacement.NormalizeWhiteSpace(text.Text)));
                 }
             }
             else
             {
+                // A viewer orders the characters of the whole text: the spans of a text that has another direction than
+                // from left to right are isolated from each other, so they keep their order
+                var isolation = GetSpanIsolation(text);
                 foreach (var span in text.Spans)
                 {
-                    WriteSpan(text, span, onPath: textPathId is not null);
+                    WriteSpan(text, span, onPath: textPathId is not null, isolation);
                 }
             }
 
@@ -1496,9 +1686,75 @@ public static class SvgSceneRenderer
             output.Write("</text>\n");
         }
 
+        private static bool HasPreservedSpaces(SceneText text)
+        {
+            var isAfterSpace = true;
+            if (text.Spans.Count is 0)
+                return HasCollapsedSpace(text.Text, ref isAfterSpace) || (isAfterSpace && text.Text.Length > 0);
+
+            var isEmpty = true;
+            foreach (var span in text.Spans)
+            {
+                if (HasCollapsedSpace(span.Text, ref isAfterSpace))
+                    return true;
+
+                isEmpty &= span.Text.Length is 0;
+            }
+
+            return isAfterSpace && !isEmpty;
+
+            static bool HasCollapsedSpace(string value, ref bool isAfterSpace)
+            {
+                for (var i = 0; i < value.Length; i++)
+                {
+                    // CR LF is one space
+                    var isSpace = value[i] is ' ' or '\t' or '\n' or '\r';
+                    if (value[i] is '\r' && i + 1 < value.Length && value[i + 1] is '\n')
+                    {
+                        i++;
+                    }
+
+                    if (isSpace && isAfterSpace)
+                        return true;
+
+                    isAfterSpace = isSpace;
+                }
+
+                return false;
+            }
+        }
+
+        // The value of unicode-bidi of the spans, or null when their order does not depend on it. From left to right, each
+        // span has the direction of its first strong character, as in the other renderers.
+        private static string? GetSpanIsolation(SceneText text)
+        {
+            if (text.Spans.Count(span => span.Text.Length > 0) < 2)
+                return null;
+
+            if (text.Direction is SceneTextDirection.RightToLeft)
+                return "isolate";
+
+            return text.Spans.Any(span => HasRightToLeftCharacter(span.Text)) ? "plaintext" : null;
+
+            static bool HasRightToLeftCharacter(string value)
+            {
+                // The first characters written from right to left are the ones of Hebrew
+                if (!value.AsSpan().ContainsAnyInRange('\u0590', '\uFFFF'))
+                    return false;
+
+                foreach (var rune in value.EnumerateRunes())
+                {
+                    if (rune.Value >= 0x590 && UnicodeProperties.GetBidiClass(rune.Value) is UnicodeBidirectionalCategory.RightToLeft or UnicodeBidirectionalCategory.RightToLeftArabic or UnicodeBidirectionalCategory.ArabicNumber or UnicodeBidirectionalCategory.RightToLeftEmbedding or UnicodeBidirectionalCategory.RightToLeftOverride or UnicodeBidirectionalCategory.RightToLeftIsolate)
+                        return true;
+                }
+
+                return false;
+            }
+        }
+
         // A span is a tspan with the attributes that differ from the text, or its characters when it has none. A span
         // whose lines have another paint than its glyphs has them, and its glyphs are in a tspan with their own fill.
-        private void WriteSpan(SceneText text, SceneTextSpan span, bool onPath)
+        private void WriteSpan(SceneText text, SceneTextSpan span, bool onPath, string? isolation)
         {
             var font = span.Font ?? text.Font;
             var (fill, fillColor) = TextPlacement.GetFill(text, span);
@@ -1520,9 +1776,10 @@ public static class SvgSceneRenderer
             var shift = double.IsFinite(span.BaselineShift) ? span.BaselineShift : 0;
             var hasPosition = x is not null || y is not null || dx != 0 || dy != 0 || rotate != 0 || shift != 0;
             var hasStyle = font != text.Font || hasFill || hasStroke || decoration is not null || hasLetterSpacing || hasWordSpacing || hasPosition;
-            if (!hasStyle)
+            isolation = span.Text.Length is 0 ? null : isolation;
+            if (!hasStyle && isolation is null)
             {
-                output.Write(Escape(span.Text));
+                output.Write(Escape(TextPlacement.NormalizeWhiteSpace(span.Text)));
                 return;
             }
 
@@ -1545,6 +1802,11 @@ public static class SvgSceneRenderer
             if (dy != 0)
             {
                 Attribute("dy", dy);
+            }
+
+            if (isolation is not null)
+            {
+                Attribute("unicode-bidi", isolation);
             }
 
             if (rotate != 0)
@@ -1623,12 +1885,12 @@ public static class SvgSceneRenderer
                 Fill(fill, fillColor);
                 ResetOpacity("fill-opacity", fill, fillColor, decorationFill, default);
                 output.Write('>');
-                output.Write(Escape(span.Text));
+                output.Write(Escape(TextPlacement.NormalizeWhiteSpace(span.Text)));
                 output.Write("</tspan>");
             }
             else
             {
-                output.Write(Escape(span.Text));
+                output.Write(Escape(TextPlacement.NormalizeWhiteSpace(span.Text)));
             }
 
             output.Write("</tspan>");
@@ -1746,14 +2008,23 @@ public static class SvgSceneRenderer
         private void ShapeAttributes(SceneShape shape, bool isLine = false)
         {
             // A line is not filled; its fill is the context-fill of its markers
-            if (!isLine || shape is SceneLine { MarkerStart: not null } or SceneLine { MarkerEnd: not null })
+            var (start, middle, end) = SceneGeometry.GetMarkerDefinitions(shape);
+            var hasMarkers = start is not null || middle is not null || end is not null;
+            var (usesFill, usesStroke) = hasMarkers ? GetContextPaints(start, middle, end) : default;
+            if (!isLine || hasMarkers)
             {
-                Paint("fill", shape.Fill);
+                Paint("fill", shape.Fill, usesFill);
+            }
+
+            // The width of a shape without a stroke is the scale of its markers
+            if (shape.Stroke is null && shape.StrokeWidth != 1 && (start is { Units: SceneMarkerUnits.StrokeWidth } || middle is { Units: SceneMarkerUnits.StrokeWidth } || end is { Units: SceneMarkerUnits.StrokeWidth }))
+            {
+                Attribute("stroke-width", shape.StrokeWidth);
             }
 
             if (shape.Stroke is not null)
             {
-                Paint("stroke", shape.Stroke);
+                Paint("stroke", shape.Stroke, usesStroke);
                 if (shape.StrokeWidth != 1)
                 {
                     Attribute("stroke-width", shape.StrokeWidth);
@@ -1815,6 +2086,86 @@ public static class SvgSceneRenderer
             }
 
             CommonAttributes(shape);
+        }
+
+        // The paints of a shape that its markers use: context-fill and context-stroke have the color of the paint, but not
+        // fill-opacity and stroke-opacity, so the alpha of these paints is written in the color
+        private (bool Fill, bool Stroke) GetContextPaints(params ReadOnlySpan<SceneMarker?> markers)
+        {
+            var (fill, stroke) = (false, false);
+            foreach (var marker in markers)
+            {
+                if (marker is null)
+                    continue;
+
+                if (!_contextPaints.TryGetValue(marker, out var paints))
+                {
+                    paints = FindContextPaints(marker.Content);
+                    _contextPaints.Add(marker, paints);
+                }
+
+                fill |= paints.Fill;
+                stroke |= paints.Stroke;
+            }
+
+            return (fill, stroke);
+        }
+
+        private static (bool Fill, bool Stroke) FindContextPaints(SceneElement content)
+        {
+            var (fill, stroke) = (false, false);
+            var visited = new HashSet<SceneElement>(ReferenceEqualityComparer.Instance);
+            var pending = new Stack<SceneElement>();
+            pending.Push(content);
+            while (pending.TryPop(out var element))
+            {
+                if (!visited.Add(element))
+                    continue;
+
+                switch (element)
+                {
+                    case SceneShape shape:
+                        Add(shape.Fill);
+                        Add(shape.Stroke);
+                        break;
+
+                    case SceneText text:
+                        Add(text.Fill);
+                        Add(text.Stroke);
+                        Add(text.DecorationFill);
+                        foreach (var span in text.Spans)
+                        {
+                            Add(span.Fill);
+                            Add(span.Stroke);
+                            Add(span.DecorationFill);
+                        }
+
+                        break;
+
+                    case SceneGroup group:
+                        foreach (var child in group.Children)
+                        {
+                            pending.Push(child);
+                        }
+
+                        break;
+
+                    case SceneUse use:
+                        pending.Push(use.Content);
+                        break;
+                }
+            }
+
+            return (fill, stroke);
+
+            void Add(ScenePaint? paint)
+            {
+                if (paint is ContextPaint context)
+                {
+                    fill |= !context.IsStroke;
+                    stroke |= context.IsStroke;
+                }
+            }
         }
 
         // The shortest value of paint-order: the parts that are not named follow in the order of normal
@@ -1936,7 +2287,7 @@ public static class SvgSceneRenderer
                 Attribute("clip-path", "url(#" + GetClipPathId(clippingPath, transform: null) + ")");
             }
 
-            if (_maskIds.TryGetValue(element, out var maskId))
+            if (element.Mask is { } mask && _maskIds.TryGetValue(mask, out var maskId))
             {
                 Attribute("mask", "url(#" + maskId + ")");
             }
@@ -1992,7 +2343,7 @@ public static class SvgSceneRenderer
             _inClipPath = true;
             try
             {
-                WriteClipContent(clipPath.Content, transform, new HashSet<SceneUse>(ReferenceEqualityComparer.Instance));
+                WriteClipContent(clipPath.Content, transform, isRepeated: transform is not null);
             }
             finally
             {
@@ -2005,22 +2356,25 @@ public static class SvgSceneRenderer
         // The content of a clipping path is made of shapes and texts: the groups and the uses are flattened, their
         // transforms on the shapes. The clipping path of a shape is in the coordinates of its parent, outside of its
         // transform: it is written for the space of the shape.
-        private void WriteClipContent(SceneElement element, SceneTransform? parentTransform, HashSet<SceneUse> uses)
+        private void WriteClipContent(SceneElement element, SceneTransform? parentTransform, bool isRepeated)
         {
+            RuntimeHelpers.EnsureSufficientExecutionStack();
+            if (isRepeated && ++_repeatedClipElements > MaxRepeatedClipElements)
+                throw new InvalidOperationException($"The clipping paths of the scene draw more than {MaxRepeatedClipElements.ToString(System.Globalization.CultureInfo.InvariantCulture)} elements through uses.");
+
             var transform = element.Transform is { } own ? (parentTransform is { } parent ? own.Then(parent) : own) : parentTransform;
             switch (element)
             {
                 case SceneGroup group:
                     foreach (var child in group.Children)
                     {
-                        WriteClipContent(child, transform, uses);
+                        WriteClipContent(child, transform, isRepeated);
                     }
 
                     return;
 
-                case SceneUse use when !use.IsCircular() && uses.Add(use):
-                    WriteClipContent(use.Content, transform, uses);
-                    uses.Remove(use);
+                case SceneUse use when !_graph.IsCircular(use):
+                    WriteClipContent(use.Content, transform, isRepeated: true);
                     return;
 
                 case SceneRectangle or SceneCircle or ScenePath or SceneText:
@@ -2050,10 +2404,7 @@ public static class SvgSceneRenderer
                     Attribute("y", rectangle.Y);
                     Attribute("width", rectangle.Width);
                     Attribute("height", rectangle.Height);
-                    if (rectangle.CornerRadius > 0)
-                    {
-                        Attribute("rx", rectangle.CornerRadius);
-                    }
+                    CornerAttribute(rectangle);
 
                     break;
 
@@ -2146,7 +2497,7 @@ public static class SvgSceneRenderer
             }
         }
 
-        private void Paint(string name, ScenePaint? paint)
+        private void Paint(string name, ScenePaint? paint, bool alphaInColor = false)
         {
             switch (paint)
             {
@@ -2154,7 +2505,7 @@ public static class SvgSceneRenderer
                     Attribute(name, "none");
                     break;
                 case SolidPaint solid:
-                    Paint(name, solid.Color);
+                    Paint(name, solid.Color, alphaInColor);
                     break;
                 case SceneGradientPaint or PatternPaint:
                     Attribute(name, "url(#" + _ids[paint] + ")");
@@ -2165,8 +2516,14 @@ public static class SvgSceneRenderer
             }
         }
 
-        private void Paint(string name, SceneColor color)
+        private void Paint(string name, SceneColor color, bool alphaInColor = false)
         {
+            if (alphaInColor)
+            {
+                Attribute(name, color.ToString());
+                return;
+            }
+
             StartAttribute(name);
             var buffer = output.GetSpan(8);
             buffer[0] = '#';
@@ -2218,7 +2575,9 @@ public static class SvgSceneRenderer
             if (transform.IsTranslation)
                 return "translate(" + Number(transform.E) + " " + Number(transform.F) + ")";
 
-            return "matrix(" + string.Join(' ', new[] { transform.A, transform.B, transform.C, transform.D, transform.E, transform.F }.Select(value => SvgNumber.Format(value, Math.Max(_precision, 6)))) + ")";
+            using var matrix = new SvgOutput(initialCapacity: 128);
+            WriteMatrix(matrix, transform);
+            return matrix.ToString();
         }
 
         private void TransformAttribute(SceneTransform transform)
@@ -2241,20 +2600,23 @@ public static class SvgSceneRenderer
                 return;
             }
 
+            WriteMatrix(output, transform);
+        }
+
+        // The factors multiply the coordinates, which can be large in a group that scales them down: they have significant
+        // digits, not decimals. The factors of a coordinate (A and B, C and D) have the same number of decimals.
+        private void WriteMatrix(SvgOutput destination, SceneTransform transform)
+        {
             var precision = Math.Max(_precision, 6);
-            output.Write("matrix(");
-            WriteNumber(transform.A, precision);
-            output.Write(' ');
-            WriteNumber(transform.B, precision);
-            output.Write(' ');
-            WriteNumber(transform.C, precision);
-            output.Write(' ');
-            WriteNumber(transform.D, precision);
-            output.Write(' ');
-            WriteNumber(transform.E, precision);
-            output.Write(' ');
-            WriteNumber(transform.F, precision);
-            output.Write(')');
+            destination.Write("matrix(");
+            SvgNumber.WriteFactors(destination, transform.A, transform.B, precision);
+            destination.Write(' ');
+            SvgNumber.WriteFactors(destination, transform.C, transform.D, precision);
+            destination.Write(' ');
+            SvgNumber.Write(destination, transform.E, precision);
+            destination.Write(' ');
+            SvgNumber.Write(destination, transform.F, precision);
+            destination.Write(')');
         }
 
         // With fonts, the other families of the collection follow the requested ones, so a viewer looks for the
@@ -2264,20 +2626,15 @@ public static class SvgSceneRenderer
             if (_scene.Fonts is not { } fonts)
                 return requested;
 
-            // The families the collection has come first, in the order of the request (the default family when it has
-            // none of them), then the other families of the collection: a family it does not have would draw the texts
-            // with other widths than the measured ones. A generic family (sans-serif) stays last, for a viewer without
-            // the fonts.
+            // The first family of the request the collection has (or the default family), then the other families of the
+            // collection in its order, as SceneFontCollection.GetFaces: a viewer that looks for a character in another
+            // order, or in a family the collection does not have, would draw it with another width than the measured one.
+            // A generic family (sans-serif) stays last, for a viewer without the fonts.
             var names = CssFontFamily.Parse(requested);
-            var resolved = names.Select(name => fonts.Families.FirstOrDefault(family => string.Equals(family, name, StringComparison.OrdinalIgnoreCase))).OfType<string>().ToList();
-            if (resolved.Count is 0)
-            {
-                resolved.Add(fonts.DefaultFamily);
-            }
-
-            resolved.AddRange(fonts.Families.Where(family => !resolved.Contains(family, StringComparer.OrdinalIgnoreCase)));
+            var first = names.Select(name => fonts.Families.FirstOrDefault(family => string.Equals(family, name, StringComparison.OrdinalIgnoreCase))).FirstOrDefault(family => family is not null) ?? fonts.DefaultFamily;
+            var others = fonts.Families.Where(family => !string.Equals(family, first, StringComparison.OrdinalIgnoreCase));
             var generic = names.Where(CssFontFamily.IsGenericFamily).Distinct(StringComparer.OrdinalIgnoreCase);
-            return string.Join(", ", resolved.Distinct(StringComparer.OrdinalIgnoreCase).Select(CssFontFamily.Format).Concat(generic));
+            return string.Join(", ", others.Prepend(first).Select(CssFontFamily.Format).Concat(generic));
         }
 
         private static string GetFontFaceRules(Scene scene, SceneFontCollection fonts)
@@ -2317,7 +2674,7 @@ public static class SvgSceneRenderer
 
             void AddRuns(string text, SceneFont font)
             {
-                foreach (var run in fonts.GetRuns(text, font, scene.FontFamily))
+                foreach (var run in fonts.GetRuns(TextPlacement.NormalizeWhiteSpace(text), font, scene.FontFamily))
                 {
                     used.Add(run.Face);
                 }
@@ -2373,15 +2730,15 @@ public static class SvgSceneRenderer
         private void Attribute(string name, string value)
         {
             StartAttribute(name);
-            output.Write(Escape(value));
+            output.Write(EscapeAttribute(value));
             output.Write('"');
         }
 
         // The data of a path is made of numbers, letters, commas and spaces, which never need to be escaped
-        private void PathAttribute(PathData path)
+        private void PathAttribute(PathData path, bool keepVertices = false)
         {
             StartAttribute("d");
-            SvgNumber.WritePath(output, path, _precision);
+            SvgNumber.WritePath(output, path, _precision, keepVertices);
             output.Write('"');
         }
 
@@ -2390,7 +2747,7 @@ public static class SvgSceneRenderer
             output.Write(" data-");
             output.Write(name);
             output.Write("=\"");
-            output.Write(Escape(value));
+            output.Write(EscapeAttribute(value));
             output.Write('"');
         }
 
@@ -2410,10 +2767,16 @@ public static class SvgSceneRenderer
 
         private string Number(double value) => SvgNumber.Format(value, _precision);
 
-        private static string Escape(string value)
+        // An XML parser reads a carriage return as a line feed, and the line breaks and the tabs of an attribute as spaces,
+        // unless they are character references
+        private static string Escape(string value) => Escape(value, CharactersToEscape);
+
+        private static string EscapeAttribute(string value) => Escape(value, AttributeCharactersToEscape);
+
+        private static string Escape(string value, SearchValues<char> charactersToEscape)
         {
             // Most values have no character to escape or to remove
-            var i = value.AsSpan().IndexOfAny(CharactersToEscape);
+            var i = value.AsSpan().IndexOfAny(charactersToEscape);
             if (i < 0)
                 return value;
 
@@ -2430,6 +2793,11 @@ public static class SvgSceneRenderer
                     '<' => "&lt;",
                     '>' => "&gt;",
                     '"' => "&quot;",
+                    '\r' => "&#13;",
+
+                    // Only the characters of an attribute
+                    '\n' => "&#10;",
+                    '\t' => "&#9;",
                     _ => null,
                 };
 
@@ -2451,7 +2819,7 @@ public static class SvgSceneRenderer
                     }
                     else
                     {
-                        isValid = c is '\t' or '\n' or '\r' || (c >= 0x20 && !char.IsLowSurrogate(c) && c is not '\uFFFE' and not '\uFFFF');
+                        isValid = c >= 0x20 && !char.IsLowSurrogate(c) && c is not '\uFFFE' and not '\uFFFF';
                     }
                 }
 
@@ -2463,7 +2831,7 @@ public static class SvgSceneRenderer
                 }
 
                 i += length;
-                var next = value.AsSpan(i).IndexOfAny(CharactersToEscape);
+                var next = value.AsSpan(i).IndexOfAny(charactersToEscape);
                 if (next < 0)
                     break;
 

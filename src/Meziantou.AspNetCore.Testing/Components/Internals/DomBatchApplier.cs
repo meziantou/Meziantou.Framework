@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
 using Meziantou.Framework.WebPlatform.Dom;
 using Microsoft.AspNetCore.Components.RenderTree;
 
@@ -15,8 +17,9 @@ internal sealed class DomBatchApplier(Document document, EventDelegator eventDel
 
     private readonly Dictionary<int, LogicalContainer> _componentContainers = [];
 
-    // The value of a <select> element, applied once its options are inserted
-    private readonly Dictionary<Element, string?> _pendingSelectValues = [];
+    // The value of a <select> element whose option is not rendered yet. The value is applied once, when the option is inserted
+    // or gets its value: applying it again later would override the selection of the user
+    private readonly ConditionalWeakTable<HtmlSelectElement, DeferredSelectValue> _deferredSelectValues = [];
 
     public Document Document { get; } = document;
 
@@ -54,6 +57,20 @@ internal sealed class DomBatchApplier(Document document, EventDelegator eventDel
         return true;
     }
 
+    /// <summary>Determines whether a node is rendered by a component, at the root of the component.</summary>
+    /// <param name="node">The node.</param>
+    public bool IsRendered(Node node)
+    {
+        var nodes = new List<Node>();
+        foreach (var componentId in _componentContainers.Keys)
+        {
+            // The container of a root component is an element of the page
+            _ = TryGetComponentDomNodes(componentId, nodes);
+        }
+
+        return nodes.Contains(node);
+    }
+
     public void ApplyBatch(in RenderBatch batch)
     {
         var updatedComponents = batch.UpdatedComponents;
@@ -63,7 +80,14 @@ internal sealed class DomBatchApplier(Document document, EventDelegator eventDel
             if (!_componentContainers.TryGetValue(diff.ComponentId, out var container))
                 throw new InvalidOperationException($"No element is currently associated with component {diff.ComponentId.ToString(CultureInfo.InvariantCulture)}");
 
+            var activeElement = Document.ActiveElement;
             ApplyEdits(batch, diff.ComponentId, container, diff.Edits);
+
+            // An element that moves is removed from the document, then inserted again: it lost the focus
+            if (activeElement is HtmlElement previousActiveElement && !ReferenceEquals(Document.ActiveElement, previousActiveElement))
+            {
+                previousActiveElement.Focus();
+            }
         }
 
         var disposedComponents = batch.DisposedComponentIDs;
@@ -139,11 +163,6 @@ internal sealed class DomBatchApplier(Document document, EventDelegator eventDel
                     break;
 
                 case RenderTreeEditType.StepOut:
-                    if (parent is LogicalElement { Element: var steppedOutElement })
-                    {
-                        ApplyPendingSelectValue(steppedOutElement);
-                    }
-
                     parent = parent.Parent!;
                     break;
 
@@ -242,13 +261,14 @@ internal sealed class DomBatchApplier(Document document, EventDelegator eventDel
         {
             "svg" => Document.CreateElementNS(SvgNamespace, tagName),
             "math" => Document.CreateElementNS(MathMLNamespace, tagName),
-            _ when parentElement is { NamespaceUri: SvgNamespace } && parentElement.LocalName != "foreignObject" => Document.CreateElementNS(SvgNamespace, tagName),
+            _ when IsForeignContent(parentElement, SvgNamespace) => Document.CreateElementNS(SvgNamespace, tagName),
             _ when parentElement is { NamespaceUri: MathMLNamespace } => Document.CreateElementNS(MathMLNamespace, tagName),
             _ => Document.CreateElement(tagName),
         };
 
         var logicalElement = new LogicalElement(element);
         InsertLogicalChild(logicalElement, parent, childIndex);
+        string? deferredValue = null;
 
         // Apply the attributes, then insert the child frames
         var descendantsEndIndexExclusive = frameIndex + frame.ElementSubtreeLength;
@@ -258,6 +278,10 @@ internal sealed class DomBatchApplier(Document document, EventDelegator eventDel
             if (descendantFrame.FrameType == RenderTreeFrameType.Attribute)
             {
                 ApplyAttribute(componentId, element, ref descendantFrame);
+                if (descendantFrame.AttributeName is "value" && element is HtmlInputElement or HtmlTextAreaElement)
+                {
+                    deferredValue = NormalizeInputValue(element, GetAttributeValue(descendantFrame.AttributeValue) ?? "");
+                }
             }
             else
             {
@@ -266,10 +290,25 @@ internal sealed class DomBatchApplier(Document document, EventDelegator eventDel
             }
         }
 
-        ApplyPendingSelectValue(element);
-        if (element is HtmlOptionElement option)
+        // The value is applied again once the element is complete: the other attributes (min and max) constrain the value, and
+        // the options of a <select> element can be markup
+        switch (element)
         {
-            TrySelectOptionFromParentValue(option);
+            case HtmlInputElement input when deferredValue is not null:
+                input.Value = deferredValue;
+                break;
+
+            case HtmlTextAreaElement textArea when deferredValue is not null:
+                textArea.Value = deferredValue;
+                break;
+
+            case HtmlSelectElement select when _deferredSelectValues.TryGetValue(select, out var selectValue):
+                selectValue.ApplyTo(select);
+                break;
+
+            case HtmlOptionElement option:
+                SelectOptionFromDeferredValue(option);
+                break;
         }
     }
 
@@ -280,7 +319,7 @@ internal sealed class DomBatchApplier(Document document, EventDelegator eventDel
 
         var parentElement = GetClosestDomElement(parent);
         Node[] nodes;
-        if (parentElement is { NamespaceUri: SvgNamespace })
+        if (IsForeignContent(parentElement, SvgNamespace))
         {
             var svg = Document.CreateElementNS(SvgNamespace, "svg");
             svg.InnerHtml = markup;
@@ -299,6 +338,10 @@ internal sealed class DomBatchApplier(Document document, EventDelegator eventDel
             InsertLogicalChild(new LogicalDomNode(Document.AdoptNode(nodes[i])), container, i);
         }
     }
+
+    // The content of a <foreignObject> element is HTML
+    private static bool IsForeignContent(Element? parent, string namespaceUri)
+        => parent is not null && parent.NamespaceUri == namespaceUri && !(namespaceUri == SvgNamespace && parent.LocalName == "foreignObject");
 
     private void ApplyAttribute(int componentId, Element element, ref RenderTreeFrame frame)
     {
@@ -364,7 +407,7 @@ internal sealed class DomBatchApplier(Document document, EventDelegator eventDel
                 switch (element)
                 {
                     case HtmlInputElement input:
-                        input.Value = value ?? "";
+                        input.Value = NormalizeInputValue(input, value ?? "");
                         return true;
 
                     case HtmlTextAreaElement textArea:
@@ -372,9 +415,9 @@ internal sealed class DomBatchApplier(Document document, EventDelegator eventDel
                         return true;
 
                     case HtmlSelectElement select:
-                        // The options may not be inserted yet: the value is applied again once they are
-                        _pendingSelectValues[select] = value;
-                        SetSelectValue(select, value);
+                        var deferredValue = new DeferredSelectValue(select, value);
+                        deferredValue.ApplyTo(select);
+                        _deferredSelectValues.AddOrUpdate(select, deferredValue);
                         return true;
 
                     case HtmlOptionElement option:
@@ -387,7 +430,7 @@ internal sealed class DomBatchApplier(Document document, EventDelegator eventDel
                             option.RemoveAttribute("value");
                         }
 
-                        TrySelectOptionFromParentValue(option);
+                        SelectOptionFromDeferredValue(option);
                         return true;
                 }
 
@@ -402,37 +445,26 @@ internal sealed class DomBatchApplier(Document document, EventDelegator eventDel
         }
     }
 
-    private void ApplyPendingSelectValue(Element element)
+    // The seconds are left out when they are zero, or when the input rounds its value to the minute
+    // (https://github.com/dotnet/aspnetcore/blob/main/src/Components/Web.JS/src/Rendering/DomSpecialPropertyUtil.ts)
+    private static string NormalizeInputValue(Element element, string value)
     {
-        if (element is HtmlSelectElement select && _pendingSelectValues.TryGetValue(select, out var value))
+        var lengthWithoutSeconds = (element.GetAttribute("type"), value.Length) switch
         {
-            SetSelectValue(select, value);
-        }
+            ("time", 8) => 5,
+            ("datetime-local", 19) => 16,
+            _ => value.Length,
+        };
+
+        return value.EndsWith("00", StringComparison.Ordinal) || !element.HasAttribute("step") ? value[..lengthWithoutSeconds] : value;
     }
 
-    private void TrySelectOptionFromParentValue(HtmlOptionElement option)
+    private void SelectOptionFromDeferredValue(HtmlOptionElement option)
     {
-        var select = option.ParentElement as HtmlSelectElement ?? (option.ParentElement?.ParentElement as HtmlSelectElement);
-        if (select is not null && _pendingSelectValues.TryGetValue(select, out var value))
+        if (option.Closest("select") is HtmlSelectElement select && _deferredSelectValues.TryGetValue(select, out var value) && value.TrySelect(select, option))
         {
-            SetSelectValue(select, value);
+            _deferredSelectValues.Remove(select);
         }
-    }
-
-    private static void SetSelectValue(HtmlSelectElement select, string? value)
-    {
-        if (select.Multiple && value is not null && value.StartsWith('[', StringComparison.Ordinal))
-        {
-            var values = System.Text.Json.JsonSerializer.Deserialize<string[]>(value) ?? [];
-            foreach (var option in select.QuerySelectorAll<HtmlOptionElement>("option"))
-            {
-                option.Selected = values.Contains(option.Value, StringComparer.Ordinal);
-            }
-
-            return;
-        }
-
-        select.Value = value ?? "";
     }
 
     private static Element? GetClosestDomElement(LogicalContainer container)
@@ -629,6 +661,59 @@ internal sealed class DomBatchApplier(Document document, EventDelegator eventDel
         foreach (var (to, node) in moved)
         {
             InsertDomNodes(node, parent, to);
+        }
+    }
+
+    /// <summary>The value set on a <c>select</c> element: the values of its selected options, or null.</summary>
+    private sealed class DeferredSelectValue
+    {
+        private readonly bool _multiple;
+        private readonly string? _value;
+        private readonly string?[] _values;
+
+        public DeferredSelectValue(HtmlSelectElement select, string? value)
+        {
+            _multiple = select.Multiple;
+            _value = value;
+            _values = value switch
+            {
+                null or "" => [],
+
+                // @bind serializes an array
+                ['[', ..] when _multiple => JsonSerializer.Deserialize<string?[]>(value) ?? [],
+                _ => [value],
+            };
+        }
+
+        public void ApplyTo(HtmlSelectElement select)
+        {
+            if (!_multiple)
+            {
+                select.Value = _value ?? "";
+                return;
+            }
+
+            foreach (var option in select.QuerySelectorAll<HtmlOptionElement>("option"))
+            {
+                option.Selected = _values.Contains(option.Value, StringComparer.Ordinal);
+            }
+        }
+
+        /// <summary>Selects an option that is inserted, or whose value changes.</summary>
+        /// <returns>True when the value is applied and must not be applied to the next options.</returns>
+        public bool TrySelect(HtmlSelectElement select, HtmlOptionElement option)
+        {
+            if (_multiple)
+            {
+                option.Selected = _values.Contains(option.Value, StringComparer.Ordinal);
+                return false;
+            }
+
+            if (!string.Equals(_value, option.Value, StringComparison.Ordinal))
+                return false;
+
+            select.Value = option.Value;
+            return true;
         }
     }
 }

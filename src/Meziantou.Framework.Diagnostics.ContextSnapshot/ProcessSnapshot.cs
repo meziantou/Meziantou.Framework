@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
+using Meziantou.Framework.Diagnostics.ContextSnapshot.Internals;
 
 namespace Meziantou.Framework.Diagnostics.ContextSnapshot;
 
@@ -8,30 +9,31 @@ public class ProcessSnapshot
 {
     internal ProcessSnapshot(Process process)
     {
-        Id = process.Id;
-        ProcessName = process.ProcessName;
-        StartTime = process.StartTime;
+        // Each member is read on its own, so that one that cannot be read does not lose the others
+        Id = Utils.SafeGet(() => process.Id);
+        ProcessName = Utils.SafeGet(() => process.ProcessName) ?? "";
+        StartTime = Utils.SafeGet(() => process.StartTime);
 
-        MainModule = process.MainModule is null ? null : new ProcessModuleSnapshot(process.MainModule);
-        Modules = process.Modules.Cast<ProcessModule>().Select(module => new ProcessModuleSnapshot(module)).ToImmutableArray();
+        MainModule = Utils.SafeGet(() => process.MainModule is { } mainModule ? new ProcessModuleSnapshot(mainModule) : null);
+        Modules = Utils.SafeGet<ImmutableArray<ProcessModuleSnapshot>?>(() => process.Modules.Cast<ProcessModule>().Select(module => new ProcessModuleSnapshot(module)).ToImmutableArray()) ?? [];
 
-        UserProcessorTime = process.UserProcessorTime;
-        TotalProcessorTime = process.TotalProcessorTime;
-        PrivilegedProcessorTime = process.PrivilegedProcessorTime;
+        UserProcessorTime = Utils.SafeGet(() => process.UserProcessorTime);
+        TotalProcessorTime = Utils.SafeGet(() => process.TotalProcessorTime);
+        PrivilegedProcessorTime = Utils.SafeGet(() => process.PrivilegedProcessorTime);
 
-        HandleCount = process.HandleCount;
+        HandleCount = Utils.SafeGet(() => process.HandleCount);
 
-        WorkingSet64 = process.WorkingSet64;
-        VirtualMemorySize64 = process.VirtualMemorySize64;
-        PrivateMemorySize64 = process.PrivateMemorySize64;
-        PagedMemorySize64 = process.PagedMemorySize64;
-        PagedSystemMemorySize64 = process.PagedSystemMemorySize64;
-        NonpagedSystemMemorySize64 = process.NonpagedSystemMemorySize64;
+        WorkingSet64 = Utils.SafeGet(() => process.WorkingSet64);
+        VirtualMemorySize64 = Utils.SafeGet(() => process.VirtualMemorySize64);
+        PrivateMemorySize64 = Utils.SafeGet(() => process.PrivateMemorySize64);
+        PagedMemorySize64 = Utils.SafeGet(() => process.PagedMemorySize64);
+        PagedSystemMemorySize64 = Utils.SafeGet(() => process.PagedSystemMemorySize64);
+        NonpagedSystemMemorySize64 = Utils.SafeGet(() => process.NonpagedSystemMemorySize64);
 
-        PeakWorkingSet64 = process.PeakWorkingSet64;
-        PeakVirtualMemorySize64 = process.PeakVirtualMemorySize64;
-        PeakPagedMemorySize64 = process.PeakPagedMemorySize64;
-        PriorityClass = process.PriorityClass;
+        PeakWorkingSet64 = Utils.SafeGet(() => process.PeakWorkingSet64);
+        PeakVirtualMemorySize64 = Utils.SafeGet(() => process.PeakVirtualMemorySize64);
+        PeakPagedMemorySize64 = Utils.SafeGet(() => process.PeakPagedMemorySize64);
+        PriorityClass = Utils.SafeGet(() => process.PriorityClass);
     }
 
     public int Id { get; }

@@ -1,8 +1,5 @@
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Reflection;
-using System.Reflection.Metadata;
-using System.Reflection.PortableExecutable;
 using System.Runtime.CompilerServices;
 using Meziantou.Framework.SnapshotTesting;
 
@@ -22,6 +19,7 @@ namespace Meziantou.Framework.InlineSnapshotTesting;
 /// <param name="CallerTypeName">The name of the type declaring the member containing the call to update, as written in source, or null when it cannot be named.</param>
 /// <param name="CallerParameterCount">The number of parameters of the member containing the call to update, or -1 when the call is in a lambda or a local function, whose parameters are not the ones of that member.</param>
 /// <param name="AssemblyLocation">The assembly whose PDB describes how the source file was compiled.</param>
+/// <param name="CompiledFilePath">The path of the source file as the compiler recorded it in the PDB, before it is mapped to a file of the disk.</param>
 internal readonly record struct CallerContext(
     FullPath FilePath,
     int LineNumber,
@@ -36,56 +34,42 @@ internal readonly record struct CallerContext(
     string? CallerMemberName,
     string? CallerTypeName,
     int CallerParameterCount,
-    string? AssemblyLocation)
+    string? AssemblyLocation,
+    string? CompiledFilePath)
 {
-    private static readonly Guid CompilationOptionsGuid = new(0xB5FEEC05, 0x8CD0, 0x4A83, 0x96, 0xDA, 0x46, 0x62, 0x84, 0xBB, 0x4B, 0xD8) /* B5FEEC05-8CD0-4A83-96DA-466284BB4BD8 */;
-    private static readonly ConcurrentDictionary<string, PdbCompilationOptions> CompilationOptionsCache = new(StringComparer.Ordinal);
-
     [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.NoOptimization)]
     public static CallerContext Get(InlineSnapshotSettings settings, string? filePath, int lineNumber)
     {
-        MethodBase? attributedMethod = null;
-        InlineSnapshotAssertionAttribute? attribute = null;
-        StackFrame? attributedFrame = null;
-        StackFrame? callerFrame = null;
-
-        var stackTrace = new StackTrace(fNeedFileInfo: true);
-        for (var i = stackTrace.FrameCount - 1; i >= 0; i--)
+        var callerFilePath = CallerContextUtilities.ResolveSourceFilePath(filePath, fallbackToOriginalPath: true);
+        if (FindCall(new StackTrace(fNeedFileInfo: true), callerFilePath, lineNumber) is not { } call)
         {
-            var frame = stackTrace.GetFrame(i);
-            if (frame is null)
-                continue;
-
-            var method = frame.GetMethod();
-            if (method is null)
-                continue;
-
-            method = CallerContextUtilities.ResolveActualMethod(method);
-
-            attribute = method.GetCustomAttribute<InlineSnapshotAssertionAttribute>();
-            if (attribute is null)
-                continue;
-
-            attributedMethod = method;
-            attributedFrame = frame;
-            callerFrame = stackTrace.GetFrame(i + 1);
-            break;
-        }
-
-        if (attributedMethod is null || attribute is null || callerFrame is null)
             throw new InlineSnapshotException($"""
                 Cannot find the call to update: no method of the call stack is decorated with [{nameof(InlineSnapshotAssertionAttribute)}].
                 The attribute marks the method that receives the snapshot, so that the call to this method can be found and updated in the source code.
                 The JIT may have inlined the method. Build the project in Debug configuration, or mark the method with [MethodImpl(MethodImplOptions.NoInlining)].
                 """);
+        }
 
+        // A helper that does not forward [CallerFilePath] and [CallerLineNumber] reports its own location, which is
+        // the call it makes inside its body rather than the call to update.
+        var callerFrame = call.CallerFrame;
+        if (call.Location is CallLocation.Match && callerFrame.GetMethod() is { } helperMethod && IsInlineSnapshotAssertion(helperMethod))
+        {
+            helperMethod = CallerContextUtilities.ResolveActualMethod(helperMethod);
+            throw new InlineSnapshotException($"""
+                The location of the snapshot points inside '{helperMethod.DeclaringType?.FullName}.{helperMethod.Name}' instead of its caller.
+                Add [CallerFilePath] and [CallerLineNumber] parameters to this method and forward them to the validation method it calls.
+                """);
+        }
+
+        var attributedMethod = call.Method;
         var methodName = attributedMethod.Name;
         if (CallerContextUtilities.TryParseLocalFunctionName(methodName, out var localFunctionName))
         {
             methodName = localFunctionName;
         }
 
-        var parameterName = attribute.ParameterName;
+        var parameterName = call.Attribute.ParameterName;
         var parameters = attributedMethod.GetParameters();
         var parameterIndex = Array.FindIndex(parameters, parameter => parameter.Name == parameterName);
 
@@ -100,21 +84,7 @@ internal readonly record struct CallerContext(
 
         var pdbFileName = callerFrame.GetFileName();
         var stackTraceFilePath = CallerContextUtilities.ResolveSourceFilePath(pdbFileName, fallbackToOriginalPath: true);
-        var callerFilePath = CallerContextUtilities.ResolveSourceFilePath(filePath, fallbackToOriginalPath: true);
         var pdbLine = callerFrame.GetFileLineNumber();
-
-        // A helper that does not forward [CallerFilePath] and [CallerLineNumber] reports its own location, which is
-        // the call it makes inside its body rather than the call to update.
-        if (attributedFrame is not null && pdbFileName is not null && callerFilePath is not null &&
-            CallerContextUtilities.ResolveSourceFilePath(attributedFrame.GetFileName(), fallbackToOriginalPath: true) == callerFilePath &&
-            attributedFrame.GetFileLineNumber() == lineNumber &&
-            (stackTraceFilePath != callerFilePath || pdbLine != lineNumber))
-        {
-            throw new InlineSnapshotException($"""
-                The location of the snapshot points inside '{attributedMethod.DeclaringType?.FullName}.{attributedMethod.Name}' instead of its caller.
-                Add [CallerFilePath] and [CallerLineNumber] parameters to this method and forward them to the validation method it calls.
-                """);
-        }
 
         if (settings.ValidateSourceFilePathUsingPdbInfoWhenAvailable && stackTraceFilePath is not null && callerFilePath is not null && stackTraceFilePath != callerFilePath)
         {
@@ -160,9 +130,8 @@ internal readonly record struct CallerContext(
         {
             // The caller frame has no source information, typically because an async helper resumed after an await on
             // a thread-pool thread: the frame above it belongs to the runtime, not to the code calling the helper.
-            // The helper is usually compiled with the code calling it, so its assembly is the best remaining source of
-            // compilation options.
-            assemblyLocation = attributedMethod.DeclaringType?.Assembly.Location;
+            // The PDB that describes the file is the one of an assembly that calls the helper.
+            assemblyLocation = FindAssemblyLocation(attributedMethod.Module.Assembly, filePath);
             sequencePointLine = 0;
             sequencePointColumn = 0;
         }
@@ -181,7 +150,139 @@ internal readonly record struct CallerContext(
             GetSourceMemberName(callerFrame.GetMethod()),
             GetSourceTypeName(callerFrame.GetMethod()),
             GetSourceParameterCount(callerFrame.GetMethod()),
-            string.IsNullOrEmpty(assemblyLocation) ? null : assemblyLocation);
+            string.IsNullOrEmpty(assemblyLocation) ? null : assemblyLocation,
+            filePath ?? pdbFileName);
+    }
+
+    /// <summary>
+    /// Finds the call whose snapshot must be updated: the call to a decorated method made at the reported location. The
+    /// decorated methods it calls forward this location. The search starts from the newest frame, as an older decorated
+    /// method may run a callback that validates its own snapshot.
+    /// </summary>
+    private static AssertionCall? FindCall(StackTrace stackTrace, FullPath? filePath, int lineNumber)
+    {
+        var methods = new MethodBase?[stackTrace.FrameCount];
+        var calls = new List<AssertionCall>();
+        AssertionCall? callInsideHelper = null;
+        for (var i = 0; i < stackTrace.FrameCount; i++)
+        {
+            if (stackTrace.GetFrame(i)?.GetMethod() is not { } method)
+                continue;
+
+            method = CallerContextUtilities.ResolveActualMethod(method);
+            methods[i] = method;
+            if (method.GetCustomAttribute<InlineSnapshotAssertionAttribute>() is not { } attribute || stackTrace.GetFrame(i + 1) is not { } callerFrame)
+                continue;
+
+            var call = new AssertionCall(i, method, attribute, callerFrame, GetCallLocation(callerFrame, filePath, lineNumber));
+
+            // The location is in the body of a helper. The helper does not forward the location of its caller, unless both are
+            // on the same line.
+            if (callInsideHelper is not null)
+                return call.Location is CallLocation.Match ? call : callInsideHelper;
+
+            if (call.Location is CallLocation.Match)
+            {
+                if (!IsInlineSnapshotAssertion(callerFrame.GetMethod()))
+                    return call;
+
+                callInsideHelper = call;
+            }
+
+            calls.Add(call);
+        }
+
+        if (callInsideHelper is not null)
+            return callInsideHelper;
+
+        // The location of the calls is not always known, for instance without a PDB or when an async method resumes after an
+        // await. Use the oldest of these calls that the frames in between do not separate from the newest one.
+        var candidates = calls.FindAll(call => call.Location is CallLocation.Unknown);
+        if (candidates.Count == 0)
+        {
+            candidates = calls;
+        }
+
+        AssertionCall? result = null;
+        foreach (var candidate in candidates)
+        {
+            if (result is not null && candidate.Method != result.Method && methods[(result.FrameIndex + 1)..candidate.FrameIndex].Any(method => method is not null && IsCallback(method, candidate.Method)))
+                break;
+
+            result = candidate;
+        }
+
+        return result;
+    }
+
+    private static bool IsInlineSnapshotAssertion(MethodBase? method) => method is not null && CallerContextUtilities.ResolveActualMethod(method).IsDefined(typeof(InlineSnapshotAssertionAttribute), inherit: false);
+
+    /// <summary>
+    /// Reports whether a method runs independently of an older method of the call stack: a lambda that another member
+    /// declares, or the infrastructure that resumes the async methods.
+    /// </summary>
+    private static bool IsCallback(MethodBase method, MethodBase olderMethod)
+    {
+        // The builders of the async methods run them synchronously until the first await
+        if (method.Name is not "Start" && method.DeclaringType?.Namespace is "System.Runtime.CompilerServices" or "System.Threading" or "System.Threading.Tasks")
+            return true;
+
+        return method.Name.Contains(">b__", StringComparison.Ordinal) && GetDeclaringMemberName(method.Name) != GetDeclaringMemberName(olderMethod.Name);
+
+        // Lambdas and local functions are named after the member declaring them, for example "<Test>b__0_0"
+        static string GetDeclaringMemberName(string name)
+        {
+            var end = name.StartsWith('<', StringComparison.Ordinal) ? name.LastIndexOf('>', StringComparison.Ordinal) : -1;
+            return end > 0 ? name[1..end] : name;
+        }
+    }
+
+    /// <summary>Compares the statement a frame is running with the reported location of the call.</summary>
+    private static CallLocation GetCallLocation(StackFrame frame, FullPath? filePath, int lineNumber)
+    {
+        var startLine = frame.GetFileLineNumber();
+        if (filePath is null || startLine == 0 || CallerContextUtilities.ResolveSourceFilePath(frame.GetFileName(), fallbackToOriginalPath: true) is not { } frameFilePath)
+            return CallLocation.Unknown;
+
+        if (frameFilePath != filePath)
+            return CallLocation.Mismatch;
+
+        if (startLine == lineNumber)
+            return CallLocation.Match;
+
+        // The line of a frame is approximate when the JIT optimizes the code, so another line does not exclude the call
+        var otherLine = IsOptimized(frame) ? CallLocation.Unknown : CallLocation.Mismatch;
+        if (startLine > lineNumber)
+            return otherLine;
+
+        // The frame gives the line where the statement starts, and the caller information the line of the method name
+        if (frame.GetMethod() is not { } method || PdbInformation.GetStatementEndLine(method, startLine, frame.GetFileColumnNumber()) is not { } endLine)
+            return CallLocation.Unknown;
+
+        return lineNumber <= endLine ? CallLocation.Match : otherLine;
+
+        static bool IsOptimized(StackFrame frame) => frame.GetMethod()?.Module.Assembly.GetCustomAttribute<DebuggableAttribute>() is not { IsJITOptimizerDisabled: true };
+    }
+
+    /// <summary>
+    /// Returns the location of the assembly that was compiled with a source file: the one of the helper when it is compiled
+    /// with the code calling it, or a loaded assembly that references it.
+    /// </summary>
+    internal static string? FindAssemblyLocation(Assembly helperAssembly, string? filePath)
+    {
+        if (filePath is null || ContainsFile(helperAssembly, filePath))
+            return helperAssembly.Location;
+
+        var helperAssemblyName = helperAssembly.GetName().Name;
+        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            if (!assembly.IsDynamic && Array.Exists(assembly.GetReferencedAssemblies(), reference => reference.Name == helperAssemblyName) && ContainsFile(assembly, filePath))
+                return assembly.Location;
+        }
+
+        return helperAssembly.Location;
+
+        static bool ContainsFile(Assembly assembly, string filePath) => assembly.Location is { Length: > 0 } location && PdbInformation.Get(location).DocumentHashes.ContainsKey(filePath);
     }
 
     /// <summary>
@@ -259,14 +360,14 @@ internal readonly record struct CallerContext(
         return method.GetParameters().Length;
     }
 
-    public string[]? GetCompilationDefines() => GetCompilationOptions().Defines;
+    public string[]? GetCompilationDefines() => PdbInformation.Get(AssemblyLocation).Defines;
 
     public CSharpStringFormats FilterFormats(CSharpStringFormats formats)
     {
         if (!formats.HasFlag(CSharpStringFormats.DetermineFeatureFromPdb))
             return formats;
 
-        var languageVersion = GetCompilationOptions().LanguageVersion;
+        var languageVersion = PdbInformation.Get(AssemblyLocation).LanguageVersion;
         if (languageVersion is not null && languageVersion.Major < 11)
         {
             formats &= ~(CSharpStringFormats.LeftAlignedRaw | CSharpStringFormats.Raw);
@@ -275,80 +376,27 @@ internal readonly record struct CallerContext(
         return formats;
     }
 
-    private PdbCompilationOptions GetCompilationOptions()
+    /// <summary>
+    /// Returns the hash of the source file when it was compiled, or <see langword="null"/> when the PDB does not contain it.
+    /// </summary>
+    public string? GetCompiledFileHash() => CompiledFilePath is null ? null : PdbInformation.Get(AssemblyLocation).DocumentHashes.GetValueOrDefault(CompiledFilePath);
+
+    /// <param name="FrameIndex">The index of the frame of the method in the call stack.</param>
+    /// <param name="Method">The decorated method.</param>
+    /// <param name="Attribute">The attribute of the method.</param>
+    /// <param name="CallerFrame">The frame that calls the method.</param>
+    /// <param name="Location">Whether the call is at the location reported by the caller information.</param>
+    private sealed record AssertionCall(int FrameIndex, MethodBase Method, InlineSnapshotAssertionAttribute Attribute, StackFrame CallerFrame, CallLocation Location);
+
+    private enum CallLocation
     {
-        if (AssemblyLocation is null)
-            return PdbCompilationOptions.Unknown;
+        /// <summary>The debug information does not tell where the call is.</summary>
+        Unknown,
 
-        return CompilationOptionsCache.GetOrAdd(AssemblyLocation, ReadCompilationOptions);
-    }
+        /// <summary>The call is at the reported location.</summary>
+        Match,
 
-    private static PdbCompilationOptions ReadCompilationOptions(string assemblyLocation)
-    {
-        try
-        {
-            using var stream = File.OpenRead(assemblyLocation);
-            using var reader = new PEReader(stream);
-            if (!reader.TryOpenAssociatedPortablePdb(assemblyLocation, File.OpenRead, out var metadataReaderProvider, out _) || metadataReaderProvider is null)
-            {
-                metadataReaderProvider?.Dispose();
-                return PdbCompilationOptions.Unknown;
-            }
-
-            using (metadataReaderProvider)
-            {
-                var metadataReader = metadataReaderProvider.GetMetadataReader();
-                foreach (var handle in metadataReader.GetCustomDebugInformation(EntityHandle.ModuleDefinition))
-                {
-                    var customDebugInformation = metadataReader.GetCustomDebugInformation(handle);
-                    if (metadataReader.GetGuid(customDebugInformation.Kind) != CompilationOptionsGuid)
-                        continue;
-
-                    Version? languageVersion = null;
-                    string[]? defines = null;
-
-                    // Compiler flag bytes are UTF-8 null-terminated key-value pairs
-                    var blobReader = metadataReader.GetBlobReader(customDebugInformation.Value);
-                    var nullIndex = blobReader.IndexOf(0);
-                    while (nullIndex >= 0)
-                    {
-                        var key = blobReader.ReadUTF8(nullIndex);
-                        blobReader.ReadByte();
-
-                        nullIndex = blobReader.IndexOf(0);
-                        if (nullIndex < 0)
-                            break;
-
-                        var value = blobReader.ReadUTF8(nullIndex);
-                        blobReader.ReadByte();
-
-                        nullIndex = blobReader.IndexOf(0);
-                        switch (key)
-                        {
-                            case "define":
-                                defines = value.Split(',');
-                                break;
-
-                            case "language-version":
-                                // "preview" has no exact version, but it is at least 12.0 as the minimum supported TFM is .NET 8, which requires C# 12.
-                                languageVersion = Version.TryParse(value, out var version) ? version : value is "preview" ? new Version(12, 0) : null;
-                                break;
-                        }
-                    }
-
-                    return new PdbCompilationOptions(languageVersion, defines);
-                }
-            }
-        }
-        catch
-        {
-        }
-
-        return PdbCompilationOptions.Unknown;
-    }
-
-    private sealed record PdbCompilationOptions(Version? LanguageVersion, string[]? Defines)
-    {
-        public static PdbCompilationOptions Unknown { get; } = new(LanguageVersion: null, Defines: null);
+        /// <summary>The call is somewhere else.</summary>
+        Mismatch,
     }
 }

@@ -202,6 +202,72 @@ public sealed class QRCode
     }
 
     /// <summary>
+    /// Creates a GS1 QR code from GS1 element strings, with the error correction level <see cref="ErrorCorrectionLevel.M"/>.
+    /// </summary>
+    /// <param name="elements">The element strings, in the order they are encoded.</param>
+    /// <returns>A new <see cref="QRCode"/> instance.</returns>
+    /// <remarks>
+    /// The symbol is a standard QR code that starts with the FNC1 mode indicator that identifies GS1 data, and a FNC1 separator
+    /// follows each element whose application identifier does not have a predefined length, except the last one. A reader
+    /// returns the data with the separators as the ASCII group separator character (U+001D) and the symbology identifier
+    /// <c>]Q3</c>.
+    /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="elements"/> is empty or contains <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The data does not fit in the largest QR code.</exception>
+    /// <example>
+    /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.Barcodes.Tests/QRCodeTests.cs" ref:region="QRCode_CreateGs1" ref:dedent="true">
+    /// // GTIN, expiration date, batch and serial number: a FNC1 separates the batch, of variable length, from the serial number
+    /// var qrCode = QRCode.CreateGs1(
+    ///     new Gs1Element("01", "09521234543213"),
+    ///     new Gs1Element("17", "250101"),
+    ///     new Gs1Element("10", "ABC123"),
+    ///     new Gs1Element("21", "XYZ"));
+    ///
+    /// Assert.Equal((QRCodeType.Standard, 25, 25), (qrCode.Type, qrCode.Width, qrCode.Height));
+    /// </code>
+    /// </example>
+    public static QRCode CreateGs1(params ReadOnlySpan<Gs1Element> elements)
+    {
+        return CreateGs1(elements, ErrorCorrectionLevel.M, options: null);
+    }
+
+    /// <summary>
+    /// Creates a GS1 QR code from GS1 element strings.
+    /// </summary>
+    /// <param name="elements">The element strings, in the order they are encoded.</param>
+    /// <param name="errorCorrectionLevel">The error correction level.</param>
+    /// <param name="options">The options, or <see langword="null"/> for the defaults: the smallest version that holds the data.</param>
+    /// <returns>A new <see cref="QRCode"/> instance.</returns>
+    /// <remarks>
+    /// The symbol is a standard QR code that starts with the FNC1 mode indicator that identifies GS1 data, and a FNC1 separator
+    /// follows each element whose application identifier does not have a predefined length, except the last one. A reader
+    /// returns the data with the separators as the ASCII group separator character (U+001D) and the symbology identifier
+    /// <c>]Q3</c>.
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="elements"/> is empty or contains <see langword="null"/>, or <paramref name="options"/> has an ECI
+    /// assignment number (the characters of element strings are ASCII) or a minimum version greater than the maximum version.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="errorCorrectionLevel"/> is not a valid level.</exception>
+    /// <exception cref="InvalidOperationException">The data does not fit in the largest allowed version.</exception>
+    public static QRCode CreateGs1(ReadOnlySpan<Gs1Element> elements, ErrorCorrectionLevel errorCorrectionLevel, QRCodeOptions? options = null)
+    {
+        if (elements.IsEmpty)
+            throw new ArgumentException("The elements cannot be empty.", nameof(elements));
+
+        ValidateErrorCorrectionLevel(errorCorrectionLevel);
+        if (options?.EciAssignmentNumber is not null)
+            throw new ArgumentException("A GS1 QR code has no ECI designator: the characters of element strings are ASCII.", nameof(options));
+
+        var (minVersion, maxVersion) = GetVersionRange(options);
+
+        // The FNC1 separators are given to the encoder as GS characters, which the data of an element cannot contain
+        var data = Gs1ElementStrings.Concatenate(elements, QRFnc1.Separator, nameof(elements));
+        var (segments, version) = QRSegmentOptimizer.OptimizeGs1(data, errorCorrectionLevel, minVersion, maxVersion);
+        return BuildStandardMatrix(segments, version, errorCorrectionLevel);
+    }
+
+    /// <summary>
     /// Creates a structured append sequence: standard QR codes that each hold a part of a text, for data too large for one
     /// symbol or to print several smaller symbols.
     /// </summary>

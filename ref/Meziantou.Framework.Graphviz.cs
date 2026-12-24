@@ -50,10 +50,12 @@ namespace Meziantou.Framework.Graphviz
     {
         public static Meziantou.Framework.Graphviz.GraphvizParseOptions Default { get => throw null; }
         public Meziantou.Framework.Diagrams.DiagramTheme? DefaultTheme { get => throw null; init { } }
+        public int MaxAttributeTextSize { get => throw null; init { } }
         public int MaxDepth { get => throw null; init { } }
         public int MaxEdges { get => throw null; init { } }
         public int MaxInheritedAttributes { get => throw null; init { } }
         public int MaxNodes { get => throw null; init { } }
+        public int MaxSubgraphs { get => throw null; init { } }
         public int MaxTextSize { get => throw null; init { } }
     }
 

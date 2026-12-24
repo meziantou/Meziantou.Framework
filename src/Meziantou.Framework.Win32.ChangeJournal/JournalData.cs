@@ -3,6 +3,9 @@ namespace Meziantou.Framework.Win32;
 /// <summary>Contains information about the change journal on a volume.</summary>
 public sealed class JournalData
 {
+    // The size of USN_JOURNAL_DATA_V1, which has no information about the tracking of the modified ranges
+    private const int Version1Length = 64;
+
     internal JournalData()
     {
     }
@@ -12,7 +15,7 @@ public sealed class JournalData
     ///     populating elements from the corresponding structure.
     /// </summary>
     /// <param name="nativeData"></param>
-    internal JournalData(Windows.Win32.System.Ioctl.USN_JOURNAL_DATA_V2 nativeData)
+    private JournalData(Windows.Win32.System.Ioctl.USN_JOURNAL_DATA_V2 nativeData)
     {
         IsActive = true;
         ID = nativeData.UsnJournalID;
@@ -27,6 +30,30 @@ public sealed class JournalData
         Flags = (ChangeJournalFlags)nativeData.Flags;
         RangeTrackChunkSize = nativeData.RangeTrackChunkSize;
         RangeTrackFileSizeThreshold = nativeData.RangeTrackFileSizeThreshold;
+    }
+
+    /// <summary>Creates an instance from the structure that the driver filled in.</summary>
+    /// <param name="nativeData">The structure.</param>
+    /// <param name="length">The number of bytes that the driver returned.</param>
+    /// <exception cref="InvalidDataException">The driver did not return the members that all the supported versions have.</exception>
+    internal static JournalData Create(Windows.Win32.System.Ioctl.USN_JOURNAL_DATA_V2 nativeData, int length)
+    {
+        unsafe
+        {
+            if (length < Version1Length)
+                throw new InvalidDataException($"The device returned {length.ToString(CultureInfo.InvariantCulture)} bytes for the description of the change journal");
+
+            if (length < sizeof(Windows.Win32.System.Ioctl.USN_JOURNAL_DATA_V2))
+            {
+                // ReFS returns the version 1 of the structure, and does not track the modified ranges. The padding at the end
+                // of this version is where the version 2 has its flags, so its value has no meaning.
+                nativeData.Flags = 0;
+                nativeData.RangeTrackChunkSize = 0;
+                nativeData.RangeTrackFileSizeThreshold = 0;
+            }
+
+            return new JournalData(nativeData);
+        }
     }
 
     /// <summary>Gets a value indicating whether a change journal is active on the volume.</summary>

@@ -34,15 +34,15 @@
 </g>
 </g>
 <g class="commit-labels">
-<g class="commit-label" transform="matrix(0.707107 -0.707107 0.707107 0.707107 -91.693197 52.030003)">
+<g class="commit-label" transform="matrix(0.707106781 -0.707106781 0.707106781 0.707106781 -91.693197 52.030003)">
 <rect x="-15.91" y="101.5" width="51.81" height="13.25" fill="#ffffde" opacity="0.5"/>
 <text x="-13.91" y="110.68" font-size="10" fill="#000021">0-e3779b1</text>
 </g>
-<g class="commit-label" transform="matrix(0.707107 -0.707107 0.707107 0.707107 -12.139725 59.889353)">
+<g class="commit-label" transform="matrix(0.707106781 -0.707106781 0.707106781 0.707106781 -12.139725 59.889353)">
 <rect x="35.77" y="11.5" width="48.47" height="13.25" fill="#ffffde" opacity="0.5"/>
 <text x="37.77" y="20.68" font-size="10" fill="#000021">1-c6ef362</text>
 </g>
-<g class="commit-label" transform="matrix(0.707107 -0.707107 0.707107 0.707107 -126.043485 149.101071)">
+<g class="commit-label" transform="matrix(0.707106781 -0.707106781 0.707106781 0.707106781 -126.043485 149.101071)">
 <rect x="84.1" y="191.5" width="51.81" height="13.25" fill="#ffffde" opacity="0.5"/>
 <text x="86.1" y="200.68" font-size="10" fill="#000021">2-aa66d13</text>
 </g>

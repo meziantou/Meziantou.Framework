@@ -234,6 +234,8 @@ public sealed class SemanticVersionRange : IEquatable<SemanticVersionRange>
     /// <item><description><c>(1.0.0,2.0.0)</c> - Range exclusive on both ends</description></item>
     /// <item><description><c>(,)</c>, <c>*</c> - Any version</description></item>
     /// </list>
+    /// The missing numbers of a version are zeros: <c>1.0</c> and <c>1</c> are the same as <c>1.0.0</c>, and <c>[1.0,2.0)</c> is
+    /// the same as <c>[1.0.0,2.0.0)</c>. Versions with four numbers, such as <c>1.0.0.0</c>, are not supported.
     /// </remarks>
     /// <param name="value">The string to parse.</param>
     /// <returns>The parsed version range.</returns>
@@ -313,7 +315,7 @@ public sealed class SemanticVersionRange : IEquatable<SemanticVersionRange>
         if (!hasOpenBracket)
         {
             // Simple version: 1.0.0 means >=1.0.0
-            if (!SemanticVersion.TryParse(value, out var minVersion))
+            if (!TryParseNuGetVersion(value, out var minVersion))
             {
                 return false;
             }
@@ -340,7 +342,7 @@ public sealed class SemanticVersionRange : IEquatable<SemanticVersionRange>
                 return false;
             }
 
-            if (!SemanticVersion.TryParse(inner.Trim(), out var exactVersion))
+            if (!TryParseNuGetVersion(inner.Trim(), out var exactVersion))
             {
                 return false;
             }
@@ -358,7 +360,7 @@ public sealed class SemanticVersionRange : IEquatable<SemanticVersionRange>
 
         if (!minPart.IsEmpty)
         {
-            if (!SemanticVersion.TryParse(minPart, out minVersion2))
+            if (!TryParseNuGetVersion(minPart, out minVersion2))
             {
                 return false;
             }
@@ -366,7 +368,7 @@ public sealed class SemanticVersionRange : IEquatable<SemanticVersionRange>
 
         if (!maxPart.IsEmpty)
         {
-            if (!SemanticVersion.TryParse(maxPart, out maxVersion))
+            if (!TryParseNuGetVersion(maxPart, out maxVersion))
             {
                 return false;
             }
@@ -396,6 +398,26 @@ public sealed class SemanticVersionRange : IEquatable<SemanticVersionRange>
         return true;
     }
 
+    // NuGet reads the missing numbers of a version as zeros: "1", "1.0" and "1.0.0" are the same version, and so are
+    // "1.0-beta" and "1.0.0-beta".
+    private static bool TryParseNuGetVersion(ReadOnlySpan<char> value, [NotNullWhen(true)] out SemanticVersion? version)
+    {
+        var core = GetVersionCore(value);
+        var missingNumbers = core.Count('.') switch
+        {
+            0 => ".0.0",
+            1 => ".0",
+            _ => null,
+        };
+
+        if (missingNumbers is null)
+        {
+            return SemanticVersion.TryParse(value, out version);
+        }
+
+        return SemanticVersion.TryParse(string.Concat(core, missingNumbers, value[core.Length..]), out version);
+    }
+
     /// <summary>Parses a version range in npm format.</summary>
     /// <remarks>
     /// Supported formats:
@@ -410,6 +432,7 @@ public sealed class SemanticVersionRange : IEquatable<SemanticVersionRange>
     /// <item><description><c>~1.2.3</c> - Tilde range: allows patch-level changes (&gt;=1.2.3 &lt;1.3.0)</description></item>
     /// <item><description><c>~1.2</c> - Tilde range (&gt;=1.2.0 &lt;1.3.0)</description></item>
     /// <item><description><c>~1</c> - Tilde range (&gt;=1.0.0 &lt;2.0.0)</description></item>
+    /// <item><description><c>~&gt;1.2.3</c> - Synonym of <c>~1.2.3</c></description></item>
     /// <item><description><c>^1.2.3</c> - Caret range: allows changes that don't modify left-most non-zero (&gt;=1.2.3 &lt;2.0.0)</description></item>
     /// <item><description><c>^0.2.3</c> - Caret range (&gt;=0.2.3 &lt;0.3.0)</description></item>
     /// <item><description><c>^0.0.3</c> - Caret range (&gt;=0.0.3 &lt;0.0.4)</description></item>
@@ -618,6 +641,7 @@ public sealed class SemanticVersionRange : IEquatable<SemanticVersionRange>
             ['>', ..] => (NpmOperator.GreaterThan, 1),
             ['<', ..] => (NpmOperator.LessThan, 1),
             ['=', ..] => (NpmOperator.Exact, 1),
+            ['~', '>', ..] => (NpmOperator.Tilde, 2),
             ['~', ..] => (NpmOperator.Tilde, 1),
             ['^', ..] => (NpmOperator.Caret, 1),
             _ => (NpmOperator.Exact, 0),

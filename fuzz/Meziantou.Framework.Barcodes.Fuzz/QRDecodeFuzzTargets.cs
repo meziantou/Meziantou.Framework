@@ -27,7 +27,7 @@ internal static class QRDecodeFuzzTargets
 
     private static readonly string[] ReadQRCodeRoundTripTokens = ["HELLO", "0123456789", "https://", "日本"];
 
-    private static IEnumerable<(string Name, byte[] Data)> GetRead2DRoundTripSeeds() => Barcode2DSeedTexts.Select((text, index) => FuzzSeed.FromText($"roundtrip-2d-{index}", [(byte)index, (byte)(index * 37)], text));
+    private static IEnumerable<(string Name, byte[] Data)> GetRead2DRoundTripSeeds() => Barcode2DSeedTexts.SelectMany((text, index) => new[] { FuzzSeed.FromText($"roundtrip-2d-{index}", [(byte)index, (byte)(index * 37)], text), FuzzSeed.FromText($"roundtrip-2d-datamatrix-rectangle-{index}", [0, (byte)(0x40 | (index * 17 % 0x40))], text) });
 
     private static readonly string[] Read2DRoundTripTokens = ["HELLO", "0123456789", "abc", "*>\r", "@^_"];
 
@@ -226,8 +226,12 @@ internal static class QRDecodeFuzzTargets
         FuzzAssert.True(result.Segments.All(segment => segment.Mode is QRCodeSegmentMode.Byte or QRCodeSegmentMode.Eci || segment.Text is not null), "A segment of characters has no text");
         FuzzAssert.True(QRCodeDecoder.TryDecode(modules, out var other) && other.Text == result.Text && other.CorrectedErrorCount == result.CorrectedErrorCount, "Decoding twice gives different results");
 
-        // Without structured append, the decoded segments can be encoded again, in a symbol that decodes to the same text
-        if (result.StructuredAppend is null && result.Type is QRCodeType.Standard && result.Segments.Any(segment => segment.Mode is not QRCodeSegmentMode.Eci))
+        FuzzAssert.True(!result.IsGs1 || result.ApplicationIndicator is null, "A symbol has a single FNC1 mode indicator");
+        FuzzAssert.True(result.ApplicationIndicator is null || result.Text.StartsWith(result.ApplicationIndicator, StringComparison.Ordinal), "The text starts with the application indicator");
+        FuzzAssert.True(result.Type is not QRCodeType.MicroQR || (!result.IsGs1 && result.ApplicationIndicator is null), "A Micro QR code has no FNC1 mode indicator");
+
+        // Without structured append and FNC1, the decoded segments can be encoded again, in a symbol that decodes to the same text
+        if (result.StructuredAppend is null && !result.IsGs1 && result.ApplicationIndicator is null && result.Type is QRCodeType.Standard && result.Segments.Any(segment => segment.Mode is not QRCodeSegmentMode.Eci))
         {
             QRCode reencoded;
             try
@@ -260,7 +264,10 @@ internal static class QRDecodeFuzzTargets
             yield return Create2DSeed($"decode-aztec-{index}", Barcode2D.CreateAztec(text));
         }
 
+        yield return Create2DSeed("decode-pdf417-macro", Barcode2D.CreateMacroPdf417("Macro PDF417 0123456789", new Pdf417Options { Columns = 3, RowHeight = 1 }, new MacroPdf417Options { FileId = "001", FileName = "a.txt" })[0]);
         yield return Create2DSeed("decode-datamatrix-rectangle", Barcode2D.CreateDataMatrix("ABC-12345", new DataMatrixOptions { Shape = DataMatrixShape.Rectangle }));
+        yield return Create2DSeed("decode-datamatrix-extension-8x96", Barcode2D.CreateDataMatrix("ABC-12345", new DataMatrixOptions { Height = 8, Width = 96 }));
+        yield return Create2DSeed("decode-datamatrix-extension-26x40", Barcode2D.CreateDataMatrix("ABC-12345", new DataMatrixOptions { Height = 26, Width = 40 }));
         yield return Create2DSeed("decode-datamatrix-gs1", Barcode2D.CreateGs1DataMatrix(new Gs1Element("01", "09521234543213"), new Gs1Element("10", "ABC123"), new Gs1Element("21", "XYZ")));
         yield return Create2DSeed("decode-datamatrix-binary", Barcode2D.CreateDataMatrix([0x00, 0xFF, 0x10, 0x80, 0x7F]));
         yield return Create2DSeed("decode-aztec-full", Barcode2D.CreateAztec("Full-range", new AztecOptions { Compact = false }));
@@ -322,6 +329,22 @@ internal static class QRDecodeFuzzTargets
         FuzzAssert.True(result.CorrectedErrorCount >= 0, "The number of corrected errors");
         FuzzAssert.True(result.EciAssignmentNumber is null or (>= 0 and <= 999999 + 810900), $"ECI {result.EciAssignmentNumber}");
         FuzzAssert.True(!result.IsGs1 || type is Barcode2DType.DataMatrix or Barcode2DType.Aztec, "A PDF417 symbol is read as GS1 data");
+        if (result.MacroPdf417 is { } info)
+        {
+            FuzzAssert.Equal(Barcode2DType.Pdf417, type, "The type of a symbol that has a Macro PDF417 control block");
+            FuzzAssert.True(info.SegmentIndex is >= 0 and <= 99_999 && info.SegmentCount is null or (>= 1 and <= 99_999), $"The symbol {info}");
+            FuzzAssert.True(info.FileId.Length % 3 is 0 && info.FileId.All(char.IsAsciiDigit), $"The file identifier {info.FileId}");
+            FuzzAssert.True(info.FileSize is null or >= 0 && info.Checksum is null or (>= 0 and <= ushort.MaxValue), "The size and the checksum of the file");
+
+            // A sequence of one symbol has the data of the symbol
+            if (info.SegmentIndex is 0 && (info.SegmentCount ?? (info.IsLastSegment ? 1 : 0)) is 1)
+            {
+                var merged = Barcode2DDecoder.MergeMacroPdf417([result]);
+                FuzzAssert.Equal((result.Text, result.EciAssignmentNumber), (merged.Text, merged.EciAssignmentNumber), "The data of a sequence of one symbol");
+                FuzzAssert.True(merged.Bytes.Span.SequenceEqual(result.Bytes.Span), "The bytes of a sequence of one symbol");
+            }
+        }
+
         FuzzAssert.True(Barcode2DDecoder.TryDecode(modules, type, out var other) && other.Text == result.Text && other.Bytes.Span.SequenceEqual(result.Bytes.Span), "Decoding twice gives different results");
     }
 
@@ -486,7 +509,7 @@ internal static class QRDecodeFuzzTargets
 
     private static IEnumerable<(string Name, byte[] Data)> Get2DImageSeeds()
     {
-        foreach (var (name, barcode) in new[] { ("datamatrix", Barcode2D.CreateDataMatrix("HELLO")), ("pdf417", Barcode2D.CreatePdf417("HELLO", new Pdf417Options { Columns = 1, RowHeight = 2 })), ("aztec", Barcode2D.CreateAztec("HELLO")) })
+        foreach (var (name, barcode) in new[] { ("datamatrix", Barcode2D.CreateDataMatrix("HELLO")), ("datamatrix-extension", Barcode2D.CreateDataMatrix("HELLO", new DataMatrixOptions { Height = 8, Width = 48 })), ("pdf417", Barcode2D.CreatePdf417("HELLO", new Pdf417Options { Columns = 1, RowHeight = 2 })), ("aztec", Barcode2D.CreateAztec("HELLO")) })
         {
             using var image = barcode.ToImage(new Barcode2DRenderOptions { ModuleSize = 2, QuietZoneModules = 2 });
             yield return CreateImageSeed($"image-2d-{name}", image);
@@ -510,7 +533,8 @@ internal static class QRDecodeFuzzTargets
         }
     }
 
-    // A Data Matrix, PDF417 or Aztec symbol rendered with modules of 3 to 6 pixels, turned by a multiple of 90°, is read back
+    // A Data Matrix (square, or rectangular with the sizes of the rectangular extension), PDF417 or Aztec symbol rendered with
+    // modules of 3 to 6 pixels, turned by a multiple of 90°, is read back
     [FuzzTarget("barcodes-read-2d-roundtrip")]
     [FuzzSeedSource(nameof(GetRead2DRoundTripSeeds))]
     [FuzzDictionary(nameof(Read2DRoundTripTokens))]
@@ -522,6 +546,7 @@ internal static class QRDecodeFuzzTargets
         {
             barcode = type switch
             {
+                Barcode2DType.DataMatrix when (flags & 0x40) is not 0 => Barcode2D.CreateDataMatrix(text, new DataMatrixOptions { Shape = DataMatrixShape.Rectangle, AllowRectangularExtension = true }),
                 Barcode2DType.DataMatrix => Barcode2D.CreateDataMatrix(text),
                 Barcode2DType.Pdf417 => Barcode2D.CreatePdf417(text),
                 _ => Barcode2D.CreateAztec(text),
@@ -682,40 +707,353 @@ internal static class QRDecodeFuzzTargets
 
         using (image)
         {
-            // Each corner moves inward by up to a fifth of the side: the perspective of a photograph taken at an angle
-            var size = image.Width;
-            var maximum = size / 5.0;
-            double Offset(int index) => corners[index] / 255.0 * maximum;
-            var transform = ProjectiveTransform.CreateFromQuadrilateral(
-                new RectangleD(0, 0, image.Width, image.Height),
-                new PointD(Offset(0), Offset(1)),
-                new PointD(image.Width - Offset(2), Offset(3)),
-                new PointD(image.Width - Offset(4), image.Height - Offset(5)),
-                new PointD(Offset(6), image.Height - Offset(7)));
-            image.Transform(transform, new TransformOptions { BackgroundColor = Rgba64.FromRgba32(Colors.White) });
-            if (blur > 0)
+            using var photograph = Photograph(image, corners, blur, lighting, moduleSize);
+            AssertNoMisread(photograph, type, expected);
+        }
+    }
+
+    private static Image<Rgba32> Photograph(Image<Rgba32> image, byte[] corners, byte blur, byte lighting, int moduleSize)
+    {
+        // Each corner moves inward by up to a fifth of the side: the perspective of a photograph taken at an angle
+        var maximum = Math.Min(image.Width, image.Height) / 5.0;
+        double Offset(int index) => corners[index] / 255.0 * maximum;
+        var transform = ProjectiveTransform.CreateFromQuadrilateral(
+            new RectangleD(0, 0, image.Width, image.Height),
+            new PointD(Offset(0), Offset(1)),
+            new PointD(image.Width - Offset(2), Offset(3)),
+            new PointD(image.Width - Offset(4), image.Height - Offset(5)),
+            new PointD(Offset(6), image.Height - Offset(7)));
+        image.Transform(transform, new TransformOptions { BackgroundColor = Rgba64.FromRgba32(Colors.White) });
+        if (blur > 0)
+        {
+            image.GaussianBlur(blur / 255.0 * moduleSize * 0.6);
+        }
+
+        // A shadow across the image: the luminance falls from left to right
+        var pixels = new Rgba32[image.Width * image.Height];
+        image.Frames[0].CopyPixelDataTo(pixels);
+        for (var i = 0; lighting > 0 && i < pixels.Length; i++)
+        {
+            var factor = 1 - (lighting / 255.0 * 0.6 * (i % image.Width) / image.Width);
+            var pixel = pixels[i];
+            pixels[i] = new Rgba32((byte)(pixel.R * factor), (byte)(pixel.G * factor), (byte)(pixel.B * factor), pixel.A);
+        }
+
+        return Image.ImportPixelData<Rgba32>(pixels, image.Width, image.Height);
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetRMQRPhotoSeeds()
+    {
+        byte[][] distortions = [[0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 60, 40, 0, 90, 40, 0, 0, 0], [0, 0, 60, 40, 60, 90, 60, 0, 64, 0], [30, 90, 0, 0, 80, 0, 0, 60, 30, 120]];
+        for (var size = 0; size < 32; size += 5)
+        {
+            for (var index = 0; index < distortions.Length; index++)
             {
-                image.GaussianBlur(blur / 255.0 * moduleSize * 0.6);
+                yield return FuzzSeed.FromText($"rmqr-{size}-{index}", [(byte)size, (byte)(index + 1), .. distortions[index]], "P42");
+            }
+        }
+    }
+
+    // An rMQR code, photographed as the symbols of the previous target.
+    [FuzzTarget("barcodes-read-rmqr-photo-roundtrip")]
+    [FuzzSeedSource(nameof(GetRMQRPhotoSeeds))]
+    [FuzzDictionary(nameof(ReadPhotoRoundTripTokens))]
+    internal static void ReadRMQRPhotoRoundTripTarget(ReadOnlySpan<byte> data)
+    {
+        ReadOnlySpan<int> heights = [7, 9, 11, 13, 15, 17];
+        ReadOnlySpan<int> widths = [27, 43, 59, 77, 99, 139];
+        var size = FuzzReader.ReadByte(ref data) % 36;
+        var moduleSize = 3 + (FuzzReader.ReadByte(ref data) % 4);
+        var corners = new byte[8];
+        for (var i = 0; i < corners.Length; i++)
+        {
+            corners[i] = FuzzReader.ReadByte(ref data);
+        }
+
+        var blur = FuzzReader.ReadByte(ref data);
+        var lighting = FuzzReader.ReadByte(ref data);
+        QRCode qrCode;
+        try
+        {
+            qrCode = QRCode.CreateRMQR(FuzzText.Decode(data), ErrorCorrectionLevel.M, new RMQRCodeOptions { Height = heights[size / 6], Width = widths[size % 6] });
+        }
+        catch (ArgumentException)
+        {
+            return;
+        }
+        catch (InvalidOperationException)
+        {
+            return;
+        }
+
+        var expected = QRCodeDecoder.Decode(qrCode).Text;
+        using var image = qrCode.ToImage(new QRCodeRenderOptions { ModuleSize = moduleSize }).CloneAs<Rgba32>();
+        using var photograph = Photograph(image, corners, blur, lighting, moduleSize);
+        AssertNoMisread(photograph, type: 0, expected);
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetMicroQRPhotoSeeds()
+    {
+        string[] texts = ["12345", "HELLO", "hello mic", "hello micro qr"];
+        byte[][] distortions = [[0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 60, 40, 200, 220, 40, 90, 0, 0], [0, 0, 120, 80, 240, 250, 60, 130, 64, 0], [90, 90, 0, 0, 80, 0, 0, 60, 30, 120]];
+        for (var text = 0; text < texts.Length; text++)
+        {
+            for (var index = 0; index < distortions.Length; index++)
+            {
+                yield return FuzzSeed.FromText($"micro-{text}-{index}", [(byte)(index + 1), .. distortions[index]], texts[text]);
+            }
+        }
+    }
+
+    // A Micro QR code, photographed as the symbols of the previous target.
+    [FuzzTarget("barcodes-read-micro-qr-photo-roundtrip")]
+    [FuzzSeedSource(nameof(GetMicroQRPhotoSeeds))]
+    [FuzzDictionary(nameof(ReadPhotoRoundTripTokens))]
+    internal static void ReadMicroQRPhotoRoundTripTarget(ReadOnlySpan<byte> data)
+    {
+        var moduleSize = 3 + (FuzzReader.ReadByte(ref data) % 4);
+        var corners = new byte[8];
+        for (var i = 0; i < corners.Length; i++)
+        {
+            corners[i] = FuzzReader.ReadByte(ref data);
+        }
+
+        var blur = FuzzReader.ReadByte(ref data);
+        var lighting = FuzzReader.ReadByte(ref data);
+        QRCode qrCode;
+        try
+        {
+            qrCode = QRCode.CreateMicroQR(FuzzText.Decode(data));
+        }
+        catch (ArgumentException)
+        {
+            return;
+        }
+        catch (InvalidOperationException)
+        {
+            return;
+        }
+
+        var expected = QRCodeDecoder.Decode(qrCode).Text;
+        using var image = qrCode.ToImage(new QRCodeRenderOptions { ModuleSize = moduleSize });
+        using var photograph = Photograph(image, corners, blur, lighting, moduleSize);
+        AssertNoMisread(photograph, type: 0, expected);
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetPdf417PhotoSeeds()
+    {
+        byte[][] distortions = [[0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 60, 40, 60, 40, 0, 0, 0, 0], [0, 0, 60, 90, 90, 60, 20, 0, 64, 0], [30, 90, 0, 0, 0, 0, 0, 60, 30, 120]];
+        for (var index = 0; index < SeedTexts.Length; index++)
+        {
+            yield return FuzzSeed.FromText($"pdf417-{index}", [(byte)index, (byte)index, (byte)(index * 23), .. distortions[index % distortions.Length]], SeedTexts[index]);
+        }
+    }
+
+    // A PDF417 symbol, turned by any angle and photographed as the symbols of the previous targets
+    [FuzzTarget("barcodes-read-pdf417-photo-roundtrip")]
+    [FuzzSeedSource(nameof(GetPdf417PhotoSeeds))]
+    [FuzzDictionary(nameof(ReadPhotoRoundTripTokens))]
+    internal static void ReadPdf417PhotoRoundTripTarget(ReadOnlySpan<byte> data)
+    {
+        var columns = 1 + (FuzzReader.ReadByte(ref data) % 8);
+        var moduleSize = 2 + (FuzzReader.ReadByte(ref data) % 3);
+        var angle = FuzzReader.ReadByte(ref data) * 360 / 256.0;
+        var corners = new byte[8];
+        for (var i = 0; i < corners.Length; i++)
+        {
+            corners[i] = FuzzReader.ReadByte(ref data);
+        }
+
+        var blur = FuzzReader.ReadByte(ref data);
+        var lighting = FuzzReader.ReadByte(ref data);
+        Barcode2D barcode;
+        try
+        {
+            barcode = Barcode2D.CreatePdf417(FuzzText.Decode(data), new Pdf417Options { Columns = columns });
+        }
+        catch (ArgumentException)
+        {
+            return;
+        }
+        catch (InvalidOperationException)
+        {
+            return;
+        }
+
+        if (barcode.Height > 120)
+            return;
+
+        var expected = Barcode2DDecoder.Decode(barcode).Text;
+        using var image = barcode.ToImage(new Barcode2DRenderOptions { ModuleSize = moduleSize }).CloneAs<Rgba32>();
+        image.Rotate(angle, new TransformOptions { BackgroundColor = Rgba64.FromRgba32(Colors.White) });
+        using var photograph = Photograph(image, corners, blur, lighting, moduleSize);
+        AssertNoMisread(photograph, type: 1, expected);
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetStretchedDataMatrixSeeds()
+    {
+        for (var index = 0; index < SeedTexts.Length; index++)
+        {
+            yield return FuzzSeed.FromText($"stretched-{index}", [(byte)index, 0, 0, 0, 1, 1, 2, 2, 2, 0, 0, 0, 0, 1, 1, 1, 1], SeedTexts[index]);
+        }
+    }
+
+    // A Data Matrix symbol whose columns and rows have different sizes: the reader may not read it, but what it reads is its text
+    [FuzzTarget("barcodes-read-stretched-data-matrix")]
+    [FuzzSeedSource(nameof(GetStretchedDataMatrixSeeds))]
+    [FuzzDictionary(nameof(ReadPhotoRoundTripTokens))]
+    internal static void ReadStretchedDataMatrixTarget(ReadOnlySpan<byte> data)
+    {
+        const int Margin = 16;
+        var rotation = FuzzReader.ReadByte(ref data) % 4;
+        var columnSizes = new byte[8];
+        var rowSizes = new byte[8];
+        for (var i = 0; i < 16; i++)
+        {
+            (i < 8 ? columnSizes : rowSizes)[i % 8] = FuzzReader.ReadByte(ref data);
+        }
+
+        Barcode2D barcode;
+        try
+        {
+            barcode = Barcode2D.CreateDataMatrix(FuzzText.Decode(data));
+        }
+        catch (ArgumentException)
+        {
+            return;
+        }
+        catch (InvalidOperationException)
+        {
+            return;
+        }
+
+        if (barcode.Width > 60)
+            return;
+
+        var expected = Barcode2DDecoder.Decode(barcode).Text;
+        var columns = GetEdges(barcode.Width, columnSizes);
+        var rows = GetEdges(barcode.Height, rowSizes);
+        var width = columns[^1] + Margin;
+        var pixels = new Rgba32[width * (rows[^1] + Margin)];
+        Array.Fill(pixels, Colors.White);
+        for (var row = 0; row < barcode.Height; row++)
+        {
+            for (var column = 0; column < barcode.Width; column++)
+            {
+                for (var y = rows[row]; y < rows[row + 1] && barcode[row, column]; y++)
+                {
+                    pixels.AsSpan((y * width) + columns[column], columns[column + 1] - columns[column]).Fill(Colors.Black);
+                }
+            }
+        }
+
+        using var image = Image.ImportPixelData<Rgba32>(pixels, width, rows[^1] + Margin);
+        if (rotation is not 0)
+        {
+            image.Rotate(rotation switch { 1 => RotateMode.Rotate90, 2 => RotateMode.Rotate180, _ => RotateMode.Rotate270 });
+        }
+
+        AssertNoMisread(image, type: 1, expected);
+
+        // Modules of 3 to 6 pixels: each size is the one of an eighth of the symbol
+        static int[] GetEdges(int count, byte[] sizes)
+        {
+            var edges = new int[count + 1];
+            edges[0] = Margin;
+            for (var i = 0; i < count; i++)
+            {
+                edges[i + 1] = edges[i] + 3 + (sizes[i * sizes.Length / count] % 4);
             }
 
-            // A shadow across the image: the luminance falls from left to right
-            if (lighting > 0)
-            {
-                var pixels = new Rgba32[image.Width * image.Height];
-                image.Frames[0].CopyPixelDataTo(pixels);
-                for (var i = 0; i < pixels.Length; i++)
-                {
-                    var factor = 1 - (lighting / 255.0 * 0.6 * (i % image.Width) / image.Width);
-                    var pixel = pixels[i];
-                    pixels[i] = new Rgba32((byte)(pixel.R * factor), (byte)(pixel.G * factor), (byte)(pixel.B * factor), pixel.A);
-                }
+            return edges;
+        }
+    }
 
-                using var shaded = Image.ImportPixelData<Rgba32>(pixels, image.Width, image.Height);
-                AssertNoMisread(shaded, type, expected);
+    private static IEnumerable<(string Name, byte[] Data)> GetSmallModuleSeeds()
+    {
+        for (var kind = 0; kind < 8; kind++)
+        {
+            for (var size = 0; size < 3; size++)
+            {
+                yield return FuzzSeed.FromText($"small-{kind}-{size}", [(byte)kind, (byte)(60 + (size * 70)), (byte)(118 + (size * 9)), 140], kind is 6 ? "590123412345" : SeedTexts[0]);
+            }
+        }
+    }
+
+    // A symbol of a low-resolution photograph, whose modules are 1 to 3 pixels wide: the reader enlarges the image. The
+    // smallest ones are not always read, but must not be read as something else.
+    [FuzzTarget("barcodes-read-small-modules")]
+    [FuzzSeedSource(nameof(GetSmallModuleSeeds))]
+    [FuzzDictionary(nameof(ReadPhotoRoundTripTokens))]
+    internal static void ReadSmallModulesTarget(ReadOnlySpan<byte> data)
+    {
+        const int ModuleSize = 8;
+        var kind = FuzzReader.ReadByte(ref data) % 8;
+        var targetSize = 1 + (FuzzReader.ReadByte(ref data) / 127.5);
+        var angle = (FuzzReader.ReadByte(ref data) - 128) / 8.0;
+        var blur = FuzzReader.ReadByte(ref data) / 255.0 * ModuleSize * 0.5;
+        var text = FuzzText.Decode(data);
+        string expected;
+        Image<Rgba32> image;
+        try
+        {
+            switch (kind)
+            {
+                case < 3:
+                    var qrCode = kind switch { 0 => QRCode.Create(text), 1 => QRCode.CreateMicroQR(text), _ => QRCode.CreateRMQR(text) };
+                    if (qrCode.Width > 80)
+                        return;
+
+                    expected = QRCodeDecoder.Decode(qrCode).Text;
+                    image = qrCode.ToImage(new QRCodeRenderOptions { ModuleSize = ModuleSize });
+                    break;
+                case < 6:
+                    var symbol = kind switch { 3 => Barcode2D.CreateDataMatrix(text), 4 => Barcode2D.CreateAztec(text), _ => Barcode2D.CreatePdf417(text) };
+                    if (symbol.Width > 140 || symbol.Height > 80)
+                        return;
+
+                    expected = Barcode2DDecoder.Decode(symbol).Text;
+                    image = symbol.ToImage(new Barcode2DRenderOptions { ModuleSize = ModuleSize });
+                    break;
+                default:
+                    var barcode = kind is 6 ? Barcode.CreateEan13(text) : Barcode.CreateCode128(text);
+                    if (barcode.Width > 200)
+                        return;
+
+                    expected = barcode.Type is BarcodeType.Ean13 && barcode.Text[0] == '0' ? barcode.Text[1..] : barcode.Text;
+                    image = barcode.ToImage(new BarcodeRenderOptions { ModuleWidth = ModuleSize, ModuleHeight = 400 });
+                    break;
+            }
+        }
+        catch (ArgumentException)
+        {
+            return;
+        }
+        catch (InvalidOperationException)
+        {
+            return;
+        }
+
+        using (image)
+        {
+            image.Rotate(angle, new TransformOptions { BackgroundColor = Rgba64.FromRgba32(Colors.White) });
+            if (blur > 0)
+            {
+                image.GaussianBlur(blur);
+            }
+
+            image.Resize(new ResizeOptions(Math.Max(1, (int)(image.Width * targetSize / ModuleSize)), Math.Max(1, (int)(image.Height * targetSize / ModuleSize))));
+            if (kind < 6)
+            {
+                AssertNoMisread(image, kind < 3 ? 0 : 1, expected);
                 return;
             }
 
-            AssertNoMisread(image, type, expected);
+            // The blurred bars can look like a symbol of the symbologies whose check is weak or missing
+            foreach (var result in image.ReadBarcodes().Where(result => result.Result.Type is not (BarcodeType.Code39 or BarcodeType.Codabar or BarcodeType.Itf or BarcodeType.Gs1DataBarLimited)))
+            {
+                FuzzAssert.Equal(expected, result.Text, "The text read in the small barcode");
+            }
         }
     }
 

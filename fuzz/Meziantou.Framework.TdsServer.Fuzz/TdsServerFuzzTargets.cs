@@ -46,7 +46,7 @@ public static partial class TdsServerFuzzTargets
         "SELECT ", " FROM ", " WHERE ", " AND ", " OR ", " NOT ", " IN ", " IS NULL", " IS NOT NULL", " LIKE ", " BETWEEN ", " EXISTS ", " AS ", " ON ", " JOIN ", " INNER JOIN ", " LEFT JOIN ", " RIGHT JOIN ", " FULL JOIN ", " CROSS APPLY ",
         " GROUP BY ", " HAVING ", " ORDER BY ", " ASC", " DESC", " OFFSET ", " ROWS", " FETCH NEXT ", " ROWS ONLY", " TOP ", " DISTINCT ", " UNION ", " UNION ALL ", " INTERSECT ", " EXCEPT ", "WITH ", " CASE ", " WHEN ", " THEN ", " ELSE ", " END",
         "COUNT(*)", "COUNT(", "SUM(", "AVG(", "MIN(", "MAX(", "CAST(", "CONVERT(", "TRY_CAST(", "COALESCE(", "ISNULL(", "NULLIF(", "IIF(", "LEN(", "UPPER(", "LOWER(", "LTRIM(", "RTRIM(", "TRIM(", "SUBSTRING(", "REPLACE(", "CHARINDEX(", "CONCAT(",
-        "ABS(", "ROUND(", "FLOOR(", "CEILING(", "DATEADD(", "DATEDIFF(", "YEAR(", "MONTH(", "DAY(", "GETDATE()", "SYSDATETIME()", "JSON_VALUE(", "JSON_QUERY(", "ISJSON(", "OPENJSON(", ".value(", ".query(", ".exist(", ".nodes(", "'lax $.name'", "'strict $.items[0]'",
+        "ABS(", "ROUND(", "FLOOR(", "CEILING(", "DATEADD(", "DATEDIFF(", "YEAR(", "MONTH(", "DAY(", "GETDATE()", "SYSDATETIME()", "JSON_VALUE(", "JSON_QUERY(", "JSON_PATH_EXISTS(", "ISJSON(", "OPENJSON(", ".value(", ".query(", ".exist(", ".nodes(", "'lax $.name'", "'strict $.items[0]'", "'$..*'", "FORMAT(", "'D4'",
         " AS int)", " AS nvarchar(max))", " AS bigint)", " AS decimal(38, 10))", " AS float)", " AS date)", " AS datetime2)", " AS xml)", " AS bit)", " AS uniqueidentifier)",
         "customers", "orders", "nullable_customers", "json_docs", "xml_docs", "employees", "products", "Id", "Name", "Region", "Amount", "Score", "Payload", "ManagerId", "Price", "Stock",
         "INSERT INTO ", " VALUES ", " DEFAULT VALUES", "DEFAULT", "UPDATE ", " SET ", "+=", "DELETE ", "DELETE FROM ", " OUTPUT ", " OPTION (MAXRECURSION ", "WITH c AS (", "WITH c (n) AS (", " FROM c",  "c.", "o.", "*", ", ", "(", ")", "'", "''", "N'", "[", "]", "\"", "@p0", "@id", "--", "/*", "*/", ";",
@@ -93,6 +93,14 @@ public static partial class TdsServerFuzzTargets
     [ThreadStatic]
     private static long s_modifiedRows;
 
+    /// <summary>Whether the current input uses a resource that the authorization handler denies.</summary>
+    [ThreadStatic]
+    private static bool s_isAccessDenied;
+
+    /// <summary>Whether the query engine reads a column of <c>products</c> during the current input.</summary>
+    [ThreadStatic]
+    private static bool s_readsProductColumns;
+
     // Queries over these rows mirror the query engine tests. Each authorization mode gets its own handler, as the
     // options are snapshotted when the handler is created.
     private static readonly TdsQueryDelegate[] QueryEngineRpcHandlers = [.. Enum.GetValues<QueryEngineAuthorization>().Select(authorization => TdsQueryEngine.CreateQueryHandler(CreateQueryEngineOptions(authorization)))];
@@ -124,7 +132,8 @@ public static partial class TdsServerFuzzTargets
         using var output = new MemoryStream();
         try
         {
-            RunConnection(options, logger, data.ToArray(), output, new BulkLoadRecorder());
+            _ = AnswersPreLogin(data, out var isMarsRequested);
+            RunConnection(options, logger, data.ToArray(), isMarsRequested, output, new BulkLoadRecorder());
         }
         catch (InvalidDataException)
         {
@@ -267,7 +276,8 @@ public static partial class TdsServerFuzzTargets
                 expectedResponses.Add((packetType, payload.ToArray()));
             }
 
-            // An ATTENTION right after a request, as a client that cancels it sends
+            // An ATTENTION after the response of a request, as a client that cancels it too late sends: RequestResponseStream
+            // gives it to the server once the response is sent
             if ((header & 0x80) != 0)
             {
                 TdsWire.WriteMessage(input, TdsWire.Attention, []);
@@ -280,7 +290,7 @@ public static partial class TdsServerFuzzTargets
         var bulkLoads = new BulkLoadRecorder();
 
         // The framing is valid and every message fits in MaxMessageSize, so nothing may escape
-        RunConnection(options, logger, [.. input], output, bulkLoads);
+        RunConnection(options, logger, [.. input], usesMars: false, output, bulkLoads);
         CheckLogs(logger);
         var responses = CheckResponses(output.ToArray(), Math.Min(options.PacketSize, 4096), answersPreLogin: true, protocol: protocol);
         FuzzAssert.Equal(expectedResponses.Count + 2, responses.Count, "Each message must get exactly one response, and a message the client ignores none");
@@ -307,6 +317,11 @@ public static partial class TdsServerFuzzTargets
         {
             var response = responses[i + 2].Payload;
             var (requestType, requestPayload) = expectedResponses[i];
+            if (requestType is not (TdsWire.SqlBatch or TdsWire.BulkLoad))
+            {
+                bulkCopy.OnOtherMessage();
+            }
+
             switch (requestType)
             {
                 case TdsWire.Attention:
@@ -704,7 +719,11 @@ public static partial class TdsServerFuzzTargets
     [FuzzDictionary(nameof(QueryEngineRpcTokens))]
     internal static void QueryEngineRpc(byte authorizationByte, ReadOnlySpan<byte> data)
     {
-        var authorization = (QueryEngineAuthorization)(authorizationByte & 0x03);
+        var authorization = authorizationByte is (byte)QueryEngineAuthorization.DenyReadingProducts
+            ? QueryEngineAuthorization.DenyReadingProducts
+            : (QueryEngineAuthorization)(authorizationByte & 0x03);
+        s_isAccessDenied = false;
+        s_readsProductColumns = false;
         var packet = new TdsPacket { Type = TdsPacketType.Rpc, Payload = data.ToArray() };
         var context = TdsQueryRequestParser.Parse(packet, ConnectionId, RemoteEndPoint, userContext: null);
 
@@ -712,6 +731,8 @@ public static partial class TdsServerFuzzTargets
         var result = QueryEngineRpcHandlers[(int)authorization](context, CancellationToken.None).AsTask().GetAwaiter().GetResult();
         var decoded = TdsWire.ReadTabularResult(TdsResponseSerializer.CreateQueryResponse(result, PayloadSizePerPacket, LatestProtocolWithJson), PayloadSizePerPacket, LatestProtocolWithJson);
         FuzzAssert.Equal(result.Error is null ? 0 : 1, decoded.Errors.Count, "An error result must be serialized as one ERROR token");
+        FuzzAssert.Equal(s_isAccessDenied, result.Error?.Number is 229, "A request must be rejected if and only if it uses a denied resource");
+        FuzzAssert.False(authorization is QueryEngineAuthorization.DenyReadingProducts && s_readsProductColumns, "The columns of a table that cannot be read must not be read");
         if (result.Error is null)
         {
             CheckDecodedResult(result, decoded, LatestProtocolWithJson);
@@ -1342,14 +1363,12 @@ public static partial class TdsServerFuzzTargets
     /// </summary>
     private static bool IsDateTimeOverflow(DateTime value) => GetDateTimeWireValue(value).Days is < -53690 or > 2958463;
 
-    private static void RunConnection(TdsServerOptions options, RecordingLogger logger, byte[] input, MemoryStream output, BulkLoadRecorder bulkLoads)
+    private static void RunConnection(TdsServerOptions options, RecordingLogger logger, byte[] input, bool usesMars, MemoryStream output, BulkLoadRecorder bulkLoads)
     {
-        // The handlers complete synchronously and the streams are in memory, so the request never runs concurrently with
-        // a read: the connection is over, and nothing is left running, once ProcessAsync returns
-        RunConnectionAsync(options, logger, input, output, bulkLoads).GetAwaiter().GetResult();
+        RunConnectionAsync(options, logger, input, usesMars, output, bulkLoads).GetAwaiter().GetResult();
     }
 
-    private static async Task RunConnectionAsync(TdsServerOptions options, RecordingLogger logger, byte[] input, MemoryStream output, BulkLoadRecorder bulkLoads)
+    private static async Task RunConnectionAsync(TdsServerOptions options, RecordingLogger logger, byte[] input, bool usesMars, MemoryStream output, BulkLoadRecorder bulkLoads)
     {
         var authenticated = false;
         options.BulkLoadHandler = bulkLoads.CreateHandler();
@@ -1374,8 +1393,8 @@ public static partial class TdsServerFuzzTargets
             ConnectionId);
         try
         {
-            using var inputStream = new MemoryStream(input, writable: false);
-            await processor.ProcessAsync(inputStream, output, RemoteEndPoint, CancellationToken.None).ConfigureAwait(false);
+            using var stream = new RequestResponseStream(input, usesMars, output);
+            await processor.ProcessAsync(stream, stream, RemoteEndPoint, CancellationToken.None).ConfigureAwait(false);
         }
         finally
         {
@@ -1614,7 +1633,10 @@ public static partial class TdsServerFuzzTargets
             FuzzAssert.True(length >= SmpHeaderLength && length <= output.Length, "The output ends with a truncated SMP packet");
             if (flags != 0x08)
             {
+                // A client drops the connection when a control packet carries the number of a DATA packet it did not receive
                 FuzzAssert.Equal((uint)SmpHeaderLength, length, "An SMP control packet must have no payload");
+                var lastSequenceNumber = currentSessionOutputs.TryGetValue(sessionId, out var controlledSession) ? controlledSession.SequenceNumber : 0;
+                FuzzAssert.Equal(lastSequenceNumber, sequenceNumber, "An SMP control packet must carry the number of the last DATA packet of its session");
                 if (flags == 0x04)
                 {
                     // A client may open a session again with the identifier of a closed one, which numbers its DATA
@@ -1660,7 +1682,19 @@ public static partial class TdsServerFuzzTargets
             QueryEngineAuthorization.DenyOrders => (_, resourceKind, resourceName) => !string.Equals(resourceName, resourceKind is TdsQueryEngineResourceKind.StoredProcedure ? DeniedProcedureName : "orders", StringComparison.OrdinalIgnoreCase),
             QueryEngineAuthorization.DenyAll => (_, _, _) => false,
             QueryEngineAuthorization.DenyStoredProcedures => (_, resourceKind, _) => resourceKind is not TdsQueryEngineResourceKind.StoredProcedure,
+
+            // The rows of the table can be modified, but not read
+            QueryEngineAuthorization.DenyReadingProducts => (_, resourceKind, resourceName) => resourceKind is not TdsQueryEngineResourceKind.QueryRoot || resourceName is not "products",
             _ => options.IsAuthorized,
+        };
+        var isAuthorized = options.IsAuthorized;
+        options.IsAuthorized = (context, resourceKind, resourceName) =>
+        {
+            var names = resourceKind is TdsQueryEngineResourceKind.StoredProcedure ? options.StoredProcedures.Keys : options.QueryRoots.Select(queryRoot => queryRoot.Name);
+            FuzzAssert.True(names.Contains(resourceName, StringComparer.Ordinal), $"The authorization handler must receive the registered name of the resource, not {resourceName}");
+            var result = isAuthorized(context, resourceKind, resourceName);
+            s_isAccessDenied |= !result;
+            return result;
         };
 
         // The procedures cannot fail: the engine converts the RPC parameters to their parameter types, or reports an error
@@ -1719,12 +1753,15 @@ public static partial class TdsServerFuzzTargets
     private static ValueTask CountModifiedRows(IReadOnlyList<Product> rows)
     {
         FuzzAssert.True(rows.Count > 0, "A write handler must not be called without rows");
+        var readsProductColumns = s_readsProductColumns;
         foreach (var row in rows)
         {
             FuzzAssert.True(row is not null, "A write handler must not receive a null row");
             FuzzAssert.True(row.Name is not null, "A non-nullable column must not be set to NULL");
         }
 
+        // This handler reads the columns, not the query engine
+        s_readsProductColumns = readsProductColumns;
         s_modifiedRows += rows.Count;
         return ValueTask.CompletedTask;
     }
@@ -2002,6 +2039,13 @@ public static partial class TdsServerFuzzTargets
             yield return FuzzSeed.FromText(string.Create(CultureInfo.InvariantCulture, $"test-{index++}"), commandText);
         }
 
+        index = 0;
+        foreach (Match match in InlineDataRegex().Matches(FuzzResources.ReadText(typeof(TdsServerFuzzTargets).Assembly, "TdsQueryEngineTests.cs")))
+        {
+            yield return FuzzSeed.FromText(string.Create(CultureInfo.InvariantCulture, $"inline-data-{index++}"), Regex.Unescape(match.Groups["text"].Value));
+        }
+
+        yield return FuzzSeed.FromText("json-path-too-many-nodes", "SELECT JSON_VALUE('[[[[1,2,3]]]]', '$..*..*') AS X FROM customers");
         yield return FuzzSeed.FromText("divide", "SELECT Id / 2 AS Half, Amount % 3 AS Remainder FROM orders WHERE Amount > 0");
         yield return FuzzSeed.FromText("cast", "SELECT CAST(Id AS nvarchar(10)) AS Text, CAST('12' AS int) AS Number FROM customers");
         yield return FuzzSeed.FromText("not-a-select", "UPDATE customers SET Name = 'x'");
@@ -2047,6 +2091,12 @@ public static partial class TdsServerFuzzTargets
             yield return Seed($"{name}-no-table", [mode, .. CreateExecuteSqlPayload("SELECT @id + @offset AS Total, FUZZ_TEXT(@name) AS Text")]);
             yield return Seed($"{name}-get-customer", [mode, .. TdsWire.RpcPayload("get_customer", TdsWire.Parameter("@id", TdsWire.IntN(4, 2)))]);
             yield return Seed($"{name}-denied", [mode, .. TdsWire.RpcPayload(DeniedProcedureName)]);
+            yield return Seed($"{name}-read-products", [mode, .. CreateExecuteSqlPayload("SELECT Name FROM Products WHERE Id = @id")]);
+            yield return Seed($"{name}-insert", [mode, .. CreateExecuteSqlPayload("INSERT INTO products (Id, Name) VALUES (@id, @name)")]);
+            yield return Seed($"{name}-update", [mode, .. CreateExecuteSqlPayload("UPDATE products SET Name = @name, Stock = @id")]);
+            yield return Seed($"{name}-update-reading", [mode, .. CreateExecuteSqlPayload("UPDATE p SET Price = Price * @factor FROM products AS p WHERE p.Id = @id")]);
+            yield return Seed($"{name}-delete", [mode, .. CreateExecuteSqlPayload("DELETE FROM products")]);
+            yield return Seed($"{name}-delete-reading", [mode, .. CreateExecuteSqlPayload("DELETE FROM products WHERE Id = @id")]);
         }
 
         yield return Seed("custom-functions", [0, .. CreateExecuteSqlPayload("SELECT FUZZ_TEXT(Id) AS Text, FUZZ_COALESCE(Name, @name) AS Name FROM customers WHERE Id > @id")]);
@@ -2282,6 +2332,10 @@ public static partial class TdsServerFuzzTargets
     [GeneratedRegex("""CommandText\s*=\s*(?<!\$)\"{3}[ \t]*\r?\n(?<body>[\s\S]*?)\r?\n(?<indent>[ \t]*)\"{3}(?!\")""", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex CommandTextRegex();
 
+    // [InlineData("SELECT ...")] in the query engine tests
+    [GeneratedRegex("""\[InlineData\("(?<text>(SELECT|INSERT|UPDATE|DELETE|WITH) ([^"\\]|\\.)*)"[,)]""", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex InlineDataRegex();
+
     private sealed record Customer(int Id, string Name);
 
     private sealed record Order(int Id, string Region, int Amount);
@@ -2292,13 +2346,19 @@ public static partial class TdsServerFuzzTargets
 
     private sealed class Product
     {
-        public int Id { get; set; }
+        private static T Read<T>(T value)
+        {
+            s_readsProductColumns = true;
+            return value;
+        }
 
-        public string Name { get; set; } = "";
+        public int Id { get => Read(field); set; }
 
-        public decimal Price { get; set; }
+        public string Name { get => Read(field); set; } = "";
 
-        public int? Stock { get; set; }
+        public decimal Price { get => Read(field); set; }
+
+        public int? Stock { get => Read(field); set; }
     }
 
     private sealed record JsonDocumentRow(int Id, string? Payload);
@@ -2313,5 +2373,6 @@ public static partial class TdsServerFuzzTargets
         DenyOrders,
         DenyAll,
         DenyStoredProcedures,
+        DenyReadingProducts,
     }
 }

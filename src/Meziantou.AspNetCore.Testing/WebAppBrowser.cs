@@ -54,14 +54,19 @@ public sealed class WebAppBrowser : IAsyncDisposable, IDisposable
     /// <summary>Gets the open pages.</summary>
     public IReadOnlyList<BrowserPage> Pages => [.. _pages];
 
-    /// <summary>Creates a browser connected to an ASP.NET Core application in memory.</summary>
+    /// <summary>
+    /// Creates a browser connected to an ASP.NET Core application in memory. The application answers the requests for the host
+    /// of <see cref="TestServer.BaseAddress"/> and for <see cref="WebAppBrowserOptions.ApplicationHosts"/>; the requests for the
+    /// other hosts are network errors.
+    /// </summary>
     /// <param name="server">The test server (<c>WebApplicationFactory.Server</c>).</param>
     /// <param name="options">The options, or null for the default options.</param>
     /// <returns>The browser.</returns>
     public static WebAppBrowser Create(TestServer server, WebAppBrowserOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(server);
-        return new WebAppBrowser(server.BaseAddress, TestDocumentLoaders.FromTestServer(server), options);
+        var loader = new HostFilterDocumentLoader(TestDocumentLoaders.FromTestServer(server), [server.BaseAddress.Host, .. options?.ApplicationHosts ?? []]);
+        return new WebAppBrowser(server.BaseAddress, loader, options);
     }
 
     /// <summary>Creates a browser connected to a server over the network (HTTP).</summary>
@@ -81,7 +86,7 @@ public sealed class WebAppBrowser : IAsyncDisposable, IDisposable
             CookieJar = Cookies,
             ConfigureBrowsingContext = _options.ConfigureBrowsingContext,
             Dialogs = _options.Dialogs,
-            ScriptEngine = _options.EnableJavaScript ? new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = _options.DefaultTimeout, TimeProvider = _options.TimeProvider }) : null,
+            ScriptEngine = _options.EnableJavaScript ? new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = _options.DefaultTimeout == Timeout.InfiniteTimeSpan ? null : _options.DefaultTimeout, TimeProvider = _options.TimeProvider }) : null,
             WebAssemblyRuntime = _options.WebAssemblyRuntime,
             TimeProvider = _options.TimeProvider,
             DefaultTimeout = _options.DefaultTimeout,
@@ -95,10 +100,20 @@ public sealed class WebAppBrowser : IAsyncDisposable, IDisposable
     /// <param name="url">The URL, relative to <see cref="BaseAddress"/>.</param>
     /// <param name="cancellationToken">A token to cancel the wait.</param>
     /// <returns>The page.</returns>
+    /// <exception cref="PageNavigationException">The request got no response: the server refused the connection, or the application threw an exception. The response of an error (404, 500...) opens its page.</exception>
     public async Task<BrowserPage> OpenAsync(string url = "", CancellationToken cancellationToken = default)
     {
         var page = NewPage();
-        await page.GoToAsync(url, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await page.GoToAsync(url, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            await page.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+
         return page;
     }
 

@@ -21,7 +21,7 @@ internal sealed class RussiaMap : global::Meziantou.Framework.Geo.Maps.Map
         {
             Name = "Russia",
             Attribution = "© OpenStreetMap contributors (ODbL): borders and subdivisions via country-levels. Cities, rivers, lakes, land, ocean, coastline, marine areas and physical regions: Natural Earth (public domain).",
-            Bounds = new global::Meziantou.Framework.Geo.GeoBounds(19.639d, 41.185d, 180d, 81.859d),
+            Bounds = new global::Meziantou.Framework.Geo.GeoBounds(19.639d, 41.185d, -168.998d, 81.859d),
             LastModified = new global::System.DateTimeOffset(639295200000000000L, global::System.TimeSpan.Zero),
             Sources =
             [

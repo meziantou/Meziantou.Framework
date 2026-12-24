@@ -86,10 +86,10 @@ EC-Q.png	0	symbol 0	read
 EC-Q.png	90	symbol 0	read
 EC-Q.png	180	symbol 0	read
 EC-Q.png	270	symbol 0	read
-gs1-figure-4.15.1-2.png	0	symbol 0	missing
-gs1-figure-4.15.1-2.png	90	symbol 0	missing
-gs1-figure-4.15.1-2.png	180	symbol 0	missing
-gs1-figure-4.15.1-2.png	270	symbol 0	missing
+gs1-figure-4.15.1-2.png	0	symbol 0	read
+gs1-figure-4.15.1-2.png	90	symbol 0	read
+gs1-figure-4.15.1-2.png	180	symbol 0	read
+gs1-figure-4.15.1-2.png	270	symbol 0	read
 qr-model-1.png	0	symbol 0	missing
 qr-model-1.png	90	symbol 0	missing
 qr-model-1.png	180	symbol 0	missing

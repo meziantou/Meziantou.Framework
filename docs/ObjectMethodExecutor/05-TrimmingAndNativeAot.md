@@ -26,4 +26,6 @@ Assert.Equal(13, await executor.ExecuteAsync(new Sample { Offset = 10 }, [1, 2])
 
 The exceptions that the method throws are not wrapped in a `TargetInvocationException`. [ExecuteAsync](cref:Meziantou.Framework.ObjectMethodExecutor.ExecuteAsync) awaits only `Task`, `Task<T>`, `ValueTask` and `ValueTask<T>`. A method that returns another awaitable type, such as a custom awaitable or an F# `Async<T>`, is not asynchronous for this executor: [IsMethodAsync](cref:Meziantou.Framework.ObjectMethodExecutor.IsMethodAsync) is `false`, and [ExecuteAsync](cref:Meziantou.Framework.ObjectMethodExecutor.ExecuteAsync) completes with the awaitable itself.
 
+The two executors also accept different arguments, such as an `int` for a `long` parameter: see [Conversions of the arguments](04-Parameters.md#conversions-of-the-arguments).
+
 The trimmer keeps the method only if your code references it, for instance through `typeof(T).GetMethod("Name")` with a constant name, or a `[DynamicallyAccessedMembers]` annotation on the type you get the method from.

@@ -75,9 +75,14 @@ internal readonly struct Frequency
 
     public static bool TryParse(string s, FrequencyUnit unit, out Frequency freq)
     {
-        var result2 = double.TryParse(s, NumberStyles.Any, CultureInfo.InvariantCulture, out var result);
-        freq = new Frequency(result, unit);
-        return result2;
+        if (double.TryParse(s, NumberStyles.Any, CultureInfo.InvariantCulture, out var result))
+        {
+            freq = new Frequency(result, unit);
+            return double.IsFinite(freq.Hertz);
+        }
+
+        freq = Zero;
+        return false;
     }
 
     public static bool TryParseMHz(string s, out Frequency freq)

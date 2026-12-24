@@ -23,9 +23,19 @@ internal sealed class DirectoryEnumerationSession : IDisposable
         }
 
         _enumerator ??= Entries.GetEnumerator();
-        if (_enumerator.MoveNext())
+        try
         {
-            return _enumerator.Current;
+            if (_enumerator.MoveNext())
+            {
+                return _enumerator.Current;
+            }
+        }
+        catch
+        {
+            // The provider can compute its entries lazily and throw here. An iterator that threw then ends without returning
+            // anything, which would look like an empty directory if the application asks again.
+            Reset();
+            throw;
         }
 
         return null;

@@ -7,7 +7,7 @@ description: Generate QR codes, Micro QR codes, rectangular Micro QR codes, Data
 
 ## What you can do with it
 
-- **Generate QR codes** of three kinds: standard QR codes, Micro QR codes for very small spaces, and rectangular Micro QR codes (rMQR) for narrow ones. The version, the encoding and the mask are chosen for you. See [QR codes](03-QRCodes.md).
+- **Generate QR codes** of three kinds: standard QR codes, Micro QR codes for very small spaces, and rectangular Micro QR codes (rMQR) for narrow ones. GS1 QR codes hold GS1 element strings. The version, the encoding and the mask are chosen for you. See [QR codes](03-QRCodes.md).
 - **Generate Data Matrix, PDF417 and Aztec symbols**, including GS1 Data Matrix. See [Data Matrix, PDF417 and Aztec](09-TwoDimensionalBarcodes.md).
 - **Generate linear barcodes**: Code 39, Code 93, Code 128, GS1-128, EAN-8, EAN-13, UPC-A, UPC-E (with their 2- or 5-digit add-ons), GS1 DataBar (Omnidirectional, Stacked, Limited, Expanded), Codabar and Interleaved 2 of 5. Check digits are computed or checked. See [Linear barcodes](04-LinearBarcodes.md).
 - **Build the content** of QR codes that phones understand: Wi-Fi networks, contacts, events, payments, two-factor authentication. See [QR code content](05-QRCodeContent.md).

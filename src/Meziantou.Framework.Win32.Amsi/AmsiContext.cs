@@ -124,9 +124,10 @@ public sealed class AmsiContext : IDisposable
     }
 
     /// <summary>Scans a string for malware using the Windows antimalware provider.</summary>
-    /// <param name="payload">The string content to scan.</param>
+    /// <param name="payload">The string content to scan. The whole string is scanned, including what follows a null character.</param>
     /// <param name="contentName">The name or identifier of the content being scanned.</param>
-    /// <returns><see langword="true"/> if the content is detected as malware; otherwise, <see langword="false"/>.</returns>
+    /// <returns><see langword="true"/> if the content is detected as malware; otherwise, <see langword="false"/>. An empty content is not malware.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="payload"/> is <see langword="null"/>.</exception>
     /// <exception cref="COMException">Thrown when the scan operation fails.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the context has been disposed.</exception>
     /// <remarks>Content blocked by administrator policy is not reported as malware. Use <see cref="Scan(string, string)"/> and <see cref="AmsiResultExtensions.ShouldBlock"/> to cover that case.</remarks>
@@ -138,7 +139,8 @@ public sealed class AmsiContext : IDisposable
     /// <summary>Scans a byte buffer for malware using the Windows antimalware provider.</summary>
     /// <param name="payload">The byte buffer to scan.</param>
     /// <param name="contentName">The name or identifier of the content being scanned.</param>
-    /// <returns><see langword="true"/> if the content is detected as malware; otherwise, <see langword="false"/>.</returns>
+    /// <returns><see langword="true"/> if the content is detected as malware; otherwise, <see langword="false"/>. An empty content is not malware.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="payload"/> is <see langword="null"/>.</exception>
     /// <exception cref="COMException">Thrown when the scan operation fails.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the context has been disposed.</exception>
     /// <remarks>Content blocked by administrator policy is not reported as malware. Use <see cref="Scan(string, string)"/> and <see cref="AmsiResultExtensions.ShouldBlock"/> to cover that case.</remarks>
@@ -148,35 +150,33 @@ public sealed class AmsiContext : IDisposable
     }
 
     /// <summary>Scans a string for malware using the Windows antimalware provider.</summary>
-    /// <param name="payload">The string content to scan.</param>
+    /// <param name="payload">The string content to scan. The whole string is scanned, including what follows a null character.</param>
     /// <param name="contentName">The name or identifier of the content being scanned.</param>
-    /// <returns>The result reported by the antimalware provider.</returns>
+    /// <returns>The result reported by the antimalware provider, or <see cref="AmsiResult.NotDetected"/> when <paramref name="payload"/> is empty.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="payload"/> is <see langword="null"/>.</exception>
     /// <exception cref="COMException">Thrown when the scan operation fails.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the context has been disposed.</exception>
     public AmsiResult Scan(string payload, string contentName)
     {
-        unsafe
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            Amsi.AmsiScanString(_handle, payload, contentName, DefaultSession, out var result).ThrowOnFailure();
-            return result;
-        }
+        ArgumentNullException.ThrowIfNull(payload);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        return Amsi.Scan(_handle, payload, contentName, DefaultSession);
     }
 
     /// <summary>Scans a byte buffer for malware using the Windows antimalware provider.</summary>
     /// <param name="payload">The byte buffer to scan.</param>
     /// <param name="contentName">The name or identifier of the content being scanned.</param>
-    /// <returns>The result reported by the antimalware provider.</returns>
+    /// <returns>The result reported by the antimalware provider, or <see cref="AmsiResult.NotDetected"/> when <paramref name="payload"/> is empty.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="payload"/> is <see langword="null"/>.</exception>
     /// <exception cref="COMException">Thrown when the scan operation fails.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the context has been disposed.</exception>
     public AmsiResult Scan(byte[] payload, string contentName)
     {
-        unsafe
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            Amsi.AmsiScanBuffer(_handle, payload, (uint)payload.Length, contentName, DefaultSession, out var result).ThrowOnFailure();
-            return result;
-        }
+        ArgumentNullException.ThrowIfNull(payload);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        return Amsi.Scan(_handle, payload, contentName, DefaultSession);
     }
 
     public void Dispose()

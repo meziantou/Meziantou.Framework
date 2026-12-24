@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Windows.Win32;
 using Windows.Win32.Foundation;
@@ -63,7 +64,25 @@ internal static partial class Amsi
         }
     }
 
-    internal static HRESULT AmsiScanString(AmsiContextSafeHandle amsiContext, string payload, string contentName, AmsiSessionSafeHandle session, out AmsiResult result)
+    internal static AmsiResult Scan(AmsiContextSafeHandle amsiContext, string payload, string contentName, AmsiSessionSafeHandle session)
+    {
+        // AmsiScanString reads the string up to its first null character: the rest would be reported as not detected
+        // without being scanned. Scan the characters as a buffer instead, which includes the null characters.
+        return Scan(amsiContext, unsafe(MemoryMarshal.AsBytes(payload.AsSpan())), contentName, session);
+    }
+
+    internal static AmsiResult Scan(AmsiContextSafeHandle amsiContext, ReadOnlySpan<byte> payload, string contentName, AmsiSessionSafeHandle session)
+    {
+        // AMSI rejects an empty buffer with E_INVALIDARG, although there is nothing to detect in it
+        if (payload.IsEmpty)
+            return AmsiResult.NotDetected;
+
+        var hr = AmsiScanBuffer(amsiContext, payload, contentName, session, out var result);
+        _ = unsafe(hr.ThrowOnFailure());
+        return result;
+    }
+
+    private static HRESULT AmsiScanBuffer(AmsiContextSafeHandle amsiContext, ReadOnlySpan<byte> buffer, string contentName, AmsiSessionSafeHandle session, out AmsiResult result)
     {
         unsafe
         {
@@ -77,33 +96,7 @@ internal static partial class Amsi
                 amsiContext.DangerousAddRef(ref contextAddRef);
                 session.DangerousAddRef(ref sessionAddRef);
 
-                var returnValue = PInvoke.AmsiScanString((HAMSICONTEXT)amsiContext.DangerousGetHandle(), payload, contentName, (HAMSISESSION)session.DangerousGetHandle(), out var nativeResult);
-                result = (AmsiResult)nativeResult;
-                return returnValue;
-            }
-            finally
-            {
-                if (sessionAddRef)
-                    session.DangerousRelease();
-
-                if (contextAddRef)
-                    amsiContext.DangerousRelease();
-            }
-        }
-    }
-
-    internal static HRESULT AmsiScanBuffer(AmsiContextSafeHandle amsiContext, byte[] buffer, uint length, string contentName, AmsiSessionSafeHandle session, out AmsiResult result)
-    {
-        unsafe
-        {
-            var contextAddRef = false;
-            var sessionAddRef = false;
-            try
-            {
-                amsiContext.DangerousAddRef(ref contextAddRef);
-                session.DangerousAddRef(ref sessionAddRef);
-
-                var returnValue = PInvoke.AmsiScanBuffer((HAMSICONTEXT)amsiContext.DangerousGetHandle(), buffer.AsSpan(0, checked((int)length)), contentName, (HAMSISESSION)session.DangerousGetHandle(), out var nativeResult);
+                var returnValue = PInvoke.AmsiScanBuffer((HAMSICONTEXT)amsiContext.DangerousGetHandle(), buffer, contentName, (HAMSISESSION)session.DangerousGetHandle(), out var nativeResult);
                 result = (AmsiResult)nativeResult;
                 return returnValue;
             }

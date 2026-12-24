@@ -45,6 +45,18 @@
       </_IconifyRemoteIconSet>
     </ItemGroup>
 
+    <ItemGroup>
+      <_IconifyIconSetFile Include="@(_IconifyLocalIconSet->'%(FullPath)')" />
+      <_IconifyIconSetFile Include="@(_IconifyRemoteIconSet->'%(_IconifyPath)')" />
+    </ItemGroup>
+
+    <!-- The compiler attaches the metadata to the path of the file, so the generator would only see the last item of a file.
+         MSBuild ignores the case when it batches the items, so DistinctWithCase separates the files that differ only by their case. -->
+    <Error Code="MFICONIFY005"
+           File="$(MSBuildProjectFullPath)"
+           Text="Several IconifyIconSet items with different ClassName or Icons metadata use the icon set '%(_IconifyIconSetFile.Identity)'. Merge them into one item."
+           Condition="'@(_IconifyIconSetFile->'%(Identity)|%(ClassName)|%(Icons)'->DistinctWithCase()->Count())' != '@(_IconifyIconSetFile->DistinctWithCase()->Count())'" />
+
     <!-- A cached file is never downloaded again. Pin the Version metadata for reproducible builds.
          The builds of the target frameworks of a project share the cache, and so can several projects (IconifyCacheDirectory).
          So that a build never reads a file that another build is replacing:
@@ -68,16 +80,14 @@
              BuildInParallel="$(BuildInParallel)"
              Condition="'@(_IconifyDownloadRequest)' != ''" />
 
+    <!-- The metadata go to the generator through the generated .editorconfig file, where a semicolon starts a comment and a line break ends the value:
+         the names of Icons are separated by commas there. The Metadata function splits the names and removes the empty ones. The value goes through
+         item functions because a property function does not support a value that contains a quote. -->
     <ItemGroup>
-      <AdditionalFiles Include="@(_IconifyLocalIconSet->'%(FullPath)')">
+      <AdditionalFiles Include="@(_IconifyIconSetFile->DistinctWithCase())">
         <IconifyIconSet>true</IconifyIconSet>
-        <IconifyClassName>%(_IconifyLocalIconSet.ClassName)</IconifyClassName>
-        <IconifyIcons>%(_IconifyLocalIconSet.Icons)</IconifyIcons>
-      </AdditionalFiles>
-      <AdditionalFiles Include="@(_IconifyRemoteIconSet->'%(_IconifyPath)')">
-        <IconifyIconSet>true</IconifyIconSet>
-        <IconifyClassName>%(_IconifyRemoteIconSet.ClassName)</IconifyClassName>
-        <IconifyIcons>%(_IconifyRemoteIconSet.Icons)</IconifyIcons>
+        <IconifyClassName>%(_IconifyIconSetFile.ClassName)</IconifyClassName>
+        <IconifyIcons Condition="'%(_IconifyIconSetFile.Identity)|%(_IconifyIconSetFile.Icons)' != '|'">@(_IconifyIconSetFile->Metadata('Icons')->Replace('%3B', ',')->Replace('%0D', ',')->Replace('%0A', ',')->DistinctWithCase(), ',')</IconifyIcons>
       </AdditionalFiles>
     </ItemGroup>
   </Target>

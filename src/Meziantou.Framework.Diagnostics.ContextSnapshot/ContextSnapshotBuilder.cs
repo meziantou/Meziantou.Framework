@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Immutable;
+using Meziantou.Framework.Diagnostics.ContextSnapshot.Internals;
 
 namespace Meziantou.Framework.Diagnostics.ContextSnapshot;
 
@@ -27,10 +28,10 @@ public sealed class ContextSnapshotBuilder
         return this;
     }
 
-    /// <summary>Builds and returns the snapshot as a sorted dictionary of key-value pairs.</summary>
+    /// <summary>Builds and returns the snapshot as a dictionary of key-value pairs, sorted by key in ordinal order.</summary>
     public IReadOnlyDictionary<string, object?> BuildSnapshot()
     {
-        return _contextSnapshot.OrderBy(kvp => kvp.Key, StringComparer.Ordinal).ToImmutableSortedDictionary();
+        return _contextSnapshot.ToImmutableSortedDictionary(StringComparer.Ordinal);
     }
 
     /// <summary>Adds all available diagnostic information including environment variables, GC, drives, processes, OS details, and more.</summary>
@@ -93,8 +94,8 @@ public sealed class ContextSnapshotBuilder
     /// <summary>Adds current user information including username and domain.</summary>
     public ContextSnapshotBuilder AddUser() => AddValue("User", new UserSnapshot());
 
-    /// <summary>Adds the current working directory path.</summary>
-    public ContextSnapshotBuilder AddCurrentDirectory() => AddValue("CurrentDirectory", Environment.CurrentDirectory);
+    /// <summary>Adds the current working directory path, or <see langword="null"/> when it cannot be read, for instance because the directory was deleted.</summary>
+    public ContextSnapshotBuilder AddCurrentDirectory() => AddValue("CurrentDirectory", Utils.SafeGet(() => Environment.CurrentDirectory));
 
     /// <summary>Adds the newline string for the current platform.</summary>
     public ContextSnapshotBuilder AddNewLine() => AddValue("NewLine", Environment.NewLine);
@@ -356,7 +357,7 @@ public sealed class ContextSnapshotBuilder
 
         static ImmutableSortedDictionary<string, object> GetEnvironmentVariables(EnvironmentVariableTarget target, Func<string, bool> shouldRedact)
         {
-            return Environment.GetEnvironmentVariables(target).Cast<DictionaryEntry>().Select(item => Parse(item, shouldRedact)).ToImmutableSortedDictionary();
+            return Environment.GetEnvironmentVariables(target).Cast<DictionaryEntry>().Select(item => Parse(item, shouldRedact)).ToImmutableSortedDictionary(StringComparer.Ordinal);
 
             static KeyValuePair<string, object> Parse(DictionaryEntry entry, Func<string, bool> shouldRedact)
             {

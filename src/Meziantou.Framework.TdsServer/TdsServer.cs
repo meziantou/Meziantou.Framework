@@ -52,6 +52,9 @@ public sealed class TdsServer : IDisposable
     public int? SqlServerBrowserPort => _browserResponder?.Port;
 
     /// <summary>Starts the server.</summary>
+    /// <param name="cancellationToken">
+    /// A token that cancels the start. It has no effect once the server is started: use <see cref="Dispose"/> to stop it.
+    /// </param>
     public Task StartAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -60,14 +63,15 @@ public sealed class TdsServer : IDisposable
             return Task.CompletedTask;
         }
 
-        _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        WarnWhenEncryptionIsUnavailable(_options, _logger);
+        cancellationToken.ThrowIfCancellationRequested();
+        _cts = new CancellationTokenSource();
         var listenerOptions = _options.TcpListeners.Count > 0
             ? _options.TcpListeners
             : [new TdsTcpListenerOptions { BindAddress = IPAddress.Loopback, Port = 1433 }];
 
         try
         {
+            WarnWhenEncryptionIsUnavailable(_options, _logger);
             foreach (var listenerOption in listenerOptions)
             {
                 var listener = new TcpListener(listenerOption.BindAddress, listenerOption.Port);
@@ -83,7 +87,7 @@ public sealed class TdsServer : IDisposable
         }
         catch
         {
-            // Binding is all-or-nothing: the caller has no reason to dispose a server whose start threw.
+            // The start is all-or-nothing: the caller has no reason to dispose a server whose start threw, and can start it again.
             StopListeners();
             _cts.Dispose();
             _cts = null;
@@ -107,9 +111,19 @@ public sealed class TdsServer : IDisposable
         }
 
         _disposed = true;
-        _cts?.Cancel();
-        StopListeners();
-        _cts?.Dispose();
+        try
+        {
+            _cts?.Cancel();
+        }
+        catch (AggregateException ex)
+        {
+            _logger.LogError(ex, "Unhandled exception in a cancellation callback of a handler while stopping the TDS server");
+        }
+        finally
+        {
+            StopListeners();
+            _cts?.Dispose();
+        }
     }
 
     private void StopListeners()
@@ -219,7 +233,8 @@ public sealed class TdsServer : IDisposable
             // Leave the accept loop before reading, which may complete synchronously
             await Task.Yield();
 
-            // Disposed last, once the socket is closed: it waits for the handlers, which must not keep the socket open
+            // Disposed last, once the socket is closed: it waits for the canceled handlers, which must not keep the socket open. Only
+            // the handler of a request whose client stopped sending keeps it open, as the client may still read the response.
             var processor = new TdsConnectionProcessor(_options, _authenticationHandler, _queryHandler, _logger, Guid.NewGuid().ToString("N"), client.Client);
             await using var processorScope = processor.ConfigureAwait(false);
             using var clientScope = client;

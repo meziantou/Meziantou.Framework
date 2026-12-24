@@ -21,7 +21,7 @@ internal sealed class FijiMap : global::Meziantou.Framework.Geo.Maps.Map
         {
             Name = "Fiji",
             Attribution = "© OpenStreetMap contributors (ODbL): borders and subdivisions via country-levels. Cities, rivers, lakes, land, ocean, coastline, marine areas and physical regions: Natural Earth (public domain).",
-            Bounds = new global::Meziantou.Framework.Geo.GeoBounds(176.91d, -19.193d, 180d, -12.462d),
+            Bounds = new global::Meziantou.Framework.Geo.GeoBounds(176.91d, -21.042d, -178.23d, -12.462d),
             LastModified = new global::System.DateTimeOffset(639295200000000000L, global::System.TimeSpan.Zero),
             Sources =
             [

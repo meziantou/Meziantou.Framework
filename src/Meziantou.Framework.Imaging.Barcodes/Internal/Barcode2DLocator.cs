@@ -10,7 +10,7 @@ namespace Meziantou.Framework.Imaging.Barcodes.Internal;
 /// <item>Data Matrix: the region of dark pixels that holds the solid sides of the finder pattern; its minimum-area
 /// rectangle has two solid sides, and the alternating modules of the two other sides give the number of modules;</item>
 /// <item>Aztec: the concentric squares of the bullseye, whose inner ring gives the orientation;</item>
-/// <item>PDF417: the start and stop patterns of the rows.</item>
+/// <item>PDF417: the start and stop patterns of the rows, then of the sides of the symbol (<see cref="Pdf417SideLocator"/>).</item>
 /// </list>
 /// The decoder finds the orientation of a Data Matrix or Aztec symbol by itself.
 /// </summary>
@@ -24,29 +24,47 @@ internal static class Barcode2DLocator
         (10, 10), (12, 12), (14, 14), (16, 16), (18, 18), (20, 20), (22, 22), (24, 24), (26, 26), (32, 32), (36, 36), (40, 40),
         (44, 44), (48, 48), (52, 52), (64, 64), (72, 72), (80, 80), (88, 88), (96, 96), (104, 104), (120, 120), (132, 132), (144, 144),
         (8, 18), (8, 32), (12, 26), (12, 36), (16, 36), (16, 48),
+
+        // The rectangular extension (DMRE, ISO/IEC 21471)
+        (8, 48), (8, 64), (8, 80), (8, 96), (8, 120), (8, 144), (12, 64), (12, 88), (16, 64), (20, 36), (20, 44), (20, 64),
+        (22, 48), (24, 48), (24, 64), (26, 40), (26, 48), (26, 64),
     ];
 
-    public static void Locate(BinaryImage image, Func<Barcode2DType, bool> isIncluded, List<Barcode2DImageResult> results, int maximumResults, CancellationToken cancellationToken)
+    /// <summary>Adds the symbols of a binary image to the results.</summary>
+    /// <returns>What the image shows of the symbols that are not in the results.</returns>
+    public static UnreadSymbols Locate(BinaryImage image, Func<Barcode2DType, bool> isIncluded, List<Barcode2DImageResult> results, int maximumResults, CancellationToken cancellationToken)
     {
+        var unread = new List<UnreadPattern>();
         if (isIncluded(Barcode2DType.Aztec) && results.Count < maximumResults)
         {
-            LocateAztec(image, results, maximumResults, cancellationToken);
+            LocateAztec(image, results, unread, maximumResults, cancellationToken);
         }
 
         if (isIncluded(Barcode2DType.DataMatrix) && results.Count < maximumResults)
         {
-            LocateDataMatrix(image, results, maximumResults, cancellationToken);
+            LocateDataMatrix(image, results, unread, maximumResults, cancellationToken);
         }
 
         if (isIncluded(Barcode2DType.Pdf417) && results.Count < maximumResults)
         {
-            LocatePdf417(image, results, maximumResults, cancellationToken);
+            LocatePdf417(image, results, unread, maximumResults, cancellationToken);
         }
+
+        var symbols = UnreadSymbols.None;
+        foreach (var pattern in unread)
+        {
+            if (!results.Exists(result => Contains(result.Corners, pattern.Point)))
+            {
+                symbols |= pattern.Symbols;
+            }
+        }
+
+        return symbols;
     }
 
     // ───── Data Matrix ─────
 
-    private static void LocateDataMatrix(BinaryImage image, List<Barcode2DImageResult> results, int maximumResults, CancellationToken cancellationToken)
+    private static void LocateDataMatrix(BinaryImage image, List<Barcode2DImageResult> results, List<UnreadPattern> unread, int maximumResults, CancellationToken cancellationToken)
     {
         foreach (var hull in FindComponentHulls(image, cancellationToken))
         {
@@ -59,27 +77,42 @@ internal static class Barcode2DLocator
             if (Geometry.GetMinimumAreaRectangle(hull) is not { } rectangle)
                 continue;
 
-            if ((TryDecodeDataMatrix(image, rectangle) ?? (Geometry.FitToEdges(image, rectangle) is { } quadrilateral ? TryDecodeDataMatrix(image, quadrilateral) : null)) is { } result)
+            var unreadCount = unread.Count;
+            var hasSolidSides = false;
+            var result = TryDecodeDataMatrix(image, rectangle, unread, ref hasSolidSides) ??
+                (Geometry.FitToEdges(image, rectangle) is { } quadrilateral ? TryDecodeDataMatrix(image, quadrilateral, unread, ref hasSolidSides) : null) ??
+                (hasSolidSides && Geometry.FitToEdges(image, rectangle, outermost: true) is { } outermost ? TryDecodeDataMatrix(image, outermost, unread, ref hasSolidSides) : null);
+            if (result is not null)
             {
+                unread.RemoveRange(unreadCount, unread.Count - unreadCount);
                 Add(results, result);
+            }
+            else if (LooksLikeSmallDataMatrix(image, rectangle))
+            {
+                unread.Add(new UnreadPattern(Geometry.GetCenter(rectangle), ModuleSize: 1, IsWhole: false));
             }
         }
     }
 
-    private static Barcode2DImageResult? TryDecodeDataMatrix(BinaryImage image, PointD[] corners)
+    private static Barcode2DImageResult? TryDecodeDataMatrix(BinaryImage image, PointD[] corners, List<UnreadPattern> unread, ref bool hasSolidSides)
     {
         // Two adjacent sides are solid: the finder pattern
         var center = Geometry.GetCenter(corners);
         // Each side is solid (darker than 0.8) or not (lighter than 0.75): a side between them is neither, and the symbol is
         // not a Data Matrix
         Span<bool> solid = stackalloc bool[4];
+        // A symbol has at least 8 modules in each direction
+        var largestModuleSize = Math.Min(corners[0].DistanceTo(corners[1]), corners[1].DistanceTo(corners[2])) / 8;
         for (var side = 0; side < 4; side++)
         {
             // The edges of a turned symbol are jagged: the darkest of a few depths into the side, which is solid as soon as
-            // one of them is
+            // one of them is. The modules next to the finder pattern do not count: the 6 ones of a column of data can all be dark.
             var darkness = 0.0;
             foreach (var inset in (ReadOnlySpan<double>)[1, 1.5, 2.5])
             {
+                if (inset > 1 && inset > largestModuleSize)
+                    break;
+
                 darkness = Math.Max(darkness, GetDarkness(image, corners[side], corners[(side + 1) % 4], center, inset));
                 if (darkness > 0.8)
                     break;
@@ -108,6 +141,8 @@ internal static class Barcode2DLocator
         if (solidCorner < 0)
             return null;
 
+        hasSolidSides = true;
+
         // The module is as thick as a solid side where no dark module is next to it; the alternating sides have a dark
         // module every other module
         // The second thinnest of the bands along both sides
@@ -125,8 +160,10 @@ internal static class Barcode2DLocator
 
         // The sides 0 and 2 have the width of the rectangle in modules, the sides 1 and 3 its height
         var (width, height) = timing1 % 2 == 0 ? (count1, count2) : (count2, count1);
+        var hasFinderPattern = false;
         foreach (var (h, w) in GetDataMatrixSizeCandidates(height, width))
         {
+            hasFinderPattern |= h == height && w == width;
             if (Homography.Create([new(0, 0), new(w, 0), new(w, h), new(0, h)], corners) is not { } transform)
                 continue;
 
@@ -135,7 +172,137 @@ internal static class Barcode2DLocator
                 return new Barcode2DImageResult(result, OrderCorners(corners));
         }
 
+        if (TryDecodeStretchedDataMatrix(image, corners, height, width) is { } stretched)
+            return stretched;
+
+        if (hasFinderPattern)
+        {
+            unread.Add(new UnreadPattern(center, moduleSize, IsWhole: true));
+        }
+
         return null;
+    }
+
+    /// <summary>
+    /// Indicates whether a region looks like a Data Matrix symbol whose modules are 1 to 4 pixels wide, which are not exact
+    /// enough to read it: two adjacent sides are darker than the other two, which alternate between narrow dark and light runs
+    /// of about the same width.
+    /// </summary>
+    private static bool LooksLikeSmallDataMatrix(BinaryImage image, PointD[] corners)
+    {
+        // From 8 modules of 1.25 pixels to 144 of 3.5 pixels, the longest symbol (8 x 144 modules) being 18 times as wide as high
+        var (length, otherLength) = (corners[0].DistanceTo(corners[1]), corners[1].DistanceTo(corners[2]));
+        if (Math.Min(length, otherLength) < 10 || Math.Max(length, otherLength) > Math.Min(500, 19 * Math.Min(length, otherLength)))
+            return false;
+
+        var center = Geometry.GetCenter(corners);
+        Span<double> darkness = stackalloc double[4];
+        Span<int> transitions = stackalloc int[4];
+        for (var side = 0; side < 4; side++)
+        {
+            var samples = (int)(2 * corners[side].DistanceTo(corners[(side + 1) % 4]));
+            var inward = GetInwardNormal(corners[side], corners[(side + 1) % 4], center);
+            foreach (var inset in (ReadOnlySpan<double>)[0.5, 1, 1.5, 2])
+            {
+                var dark = 0;
+                var changes = 0;
+                var previous = false;
+                for (var i = 0; i < samples; i++)
+                {
+                    var isDark = image.IsDark(Move(Geometry.Lerp(corners[side], corners[(side + 1) % 4], (i + 0.5) / samples), inward, inset));
+                    dark += isDark ? 1 : 0;
+                    changes += isDark != previous ? 1 : 0;
+                    previous = isDark;
+                }
+
+                darkness[side] = Math.Max(darkness[side], dark / (double)samples);
+                transitions[side] = Math.Max(transitions[side], changes);
+            }
+        }
+
+        for (var side = 0; side < 4; side++)
+        {
+            var (third, fourth) = ((side + 2) % 4, (side + 3) % 4);
+            var solid = Math.Min(darkness[side], darkness[(side + 1) % 4]);
+            if (solid < 0.7 || solid < Math.Max(darkness[third], darkness[fourth]) + 0.1 || Math.Min(darkness[third], darkness[fourth]) < 0.2)
+                continue;
+
+            if (Math.Min(transitions[third], transitions[fourth]) < 6)
+                continue;
+
+            // The opposite sides of the rectangle have the same length
+            var width = (third % 2 is 0 ? length : otherLength) / transitions[third];
+            var otherWidth = (fourth % 2 is 0 ? length : otherLength) / transitions[fourth];
+            if (Math.Max(width, otherWidth) <= Math.Min(4, 1.3 * Math.Min(width, otherWidth)))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Decodes a Data Matrix symbol whose modules do not have the same size (a label around a cylinder, a printer that slips):
+    /// the alternating modules of two sides of the symbol give the position of each column and of each row.
+    /// </summary>
+    private static Barcode2DImageResult? TryDecodeStretchedDataMatrix(BinaryImage image, PointD[] corners, int height, int width)
+    {
+        const int SmallestSize = 8;
+        if (height < SmallestSize || width < SmallestSize || !Geometry.IsConvexQuadrilateral(corners) || Homography.Create([new(0, 0), new(1, 0), new(1, 1), new(0, 1)], corners) is not { } transform)
+            return null;
+
+        // The alternating sides are the ones that have as many runs as modules: a solid side has a single run. The narrowest
+        // modules can be half as wide as the others: the runs are searched near the edge first.
+        foreach (var inset in (ReadOnlySpan<double>)[0.3, 0.5])
+        {
+            var columns = FindModuleCenters(image, transform, inset / height, horizontal: true) ?? FindModuleCenters(image, transform, 1 - (inset / height), horizontal: true);
+            var rows = FindModuleCenters(image, transform, inset / width, horizontal: false) ?? FindModuleCenters(image, transform, 1 - (inset / width), horizontal: false);
+            if (columns is null || rows is null)
+                continue;
+
+            var (h, w) = (rows.Count, columns.Count);
+            if (!DataMatrixSizes.Contains((h, w)) && !DataMatrixSizes.Contains((w, h)))
+                continue;
+
+            var modules = new bool[h, w];
+            for (var row = 0; row < h; row++)
+            {
+                for (var column = 0; column < w; column++)
+                {
+                    modules[row, column] = image.IsDark(transform.Transform(columns[column], rows[row]));
+                }
+            }
+
+            if (Barcode2DDecoder.TryDecode(modules, Barcode2DType.DataMatrix, out var result))
+                return new Barcode2DImageResult(result, OrderCorners(corners));
+        }
+
+        return null;
+    }
+
+    // The middle of each dark or light run along a side, from 0 to 1, or null when the side is not made of alternating modules
+    private static List<double>? FindModuleCenters(BinaryImage image, Homography transform, double position, bool horizontal)
+    {
+        PointD GetPoint(double along) => horizontal ? transform.Transform(along, position) : transform.Transform(position, along);
+
+        var samples = Math.Max(16, (int)(GetPoint(0).DistanceTo(GetPoint(1)) * 4));
+        var centers = new List<double>();
+        var start = 0;
+        var isDark = image.IsDark(GetPoint(0.5 / samples));
+        var shortest = samples;
+        var longest = 0;
+        for (var i = 1; i <= samples; i++)
+        {
+            if (i < samples && image.IsDark(GetPoint((i + 0.5) / samples)) == isDark)
+                continue;
+
+            centers.Add((start + i) / 2.0 / samples);
+            shortest = Math.Min(shortest, i - start);
+            longest = Math.Max(longest, i - start);
+            start = i;
+            isDark = !isDark;
+        }
+
+        return centers.Count >= 8 && longest <= shortest * 4 ? centers : null;
     }
 
     private static IEnumerable<(int Height, int Width)> GetDataMatrixSizeCandidates(int height, int width)
@@ -175,10 +342,11 @@ internal static class Barcode2DLocator
     {
         var length = from.DistanceTo(to);
         var samples = Math.Max(8, (int)length);
+        var inward = GetInwardNormal(from, to, center);
         var dark = 0;
         for (var i = 0; i < samples; i++)
         {
-            var point = MoveToward(Geometry.Lerp(from, to, (i + 0.5) / samples), center, inset);
+            var point = Move(Geometry.Lerp(from, to, (i + 0.5) / samples), inward, inset);
             if (image.IsDark(point.X, point.Y))
             {
                 dark++;
@@ -200,13 +368,14 @@ internal static class Barcode2DLocator
     // second smallest one so far, which it cannot replace. The widths are multiples of 0.25, without rounding.
     private static void AddSolidThicknesses(BinaryImage image, PointD from, PointD to, PointD center, ref SolidThickness thinnest)
     {
+        // A band goes to the middle of the symbol at most
+        var inward = GetInwardNormal(from, to, center);
+        var (directionX, directionY) = (inward.X, inward.Y);
+        var distance = ((center.X - from.X) * directionX) + ((center.Y - from.Y) * directionY);
         for (var i = 1; i < 10; i++)
         {
-            // From the first dark pixel, which a jagged edge can push a pixel or two inside. The points toward the center
-            // are the ones of MoveToward, with the direction computed once.
+            // From the first dark pixel, which a jagged edge can push a pixel or two inside
             var start = Geometry.Lerp(from, to, i / 10.0);
-            var distance = start.DistanceTo(center);
-            var (directionX, directionY) = distance < 1e-9 ? (0d, 0d) : ((center.X - start.X) / distance, (center.Y - start.Y) / distance);
             var offset = 0.25;
             while (offset < 3 && !image.IsDark(start.X + (directionX * offset), start.Y + (directionY * offset)))
             {
@@ -248,12 +417,13 @@ internal static class Barcode2DLocator
     {
         var length = from.DistanceTo(to);
         const double Step = 0.5;
+        var inward = GetInwardNormal(from, to, center);
         var runs = 0;
         var runLength = 0d;
         var counted = false;
         for (var position = 0d; position <= length; position += Step)
         {
-            if (image.IsDark(MoveToward(Geometry.Lerp(from, to, position / length), center, inset)))
+            if (image.IsDark(Move(Geometry.Lerp(from, to, position / length), inward, inset)))
             {
                 runLength += Step;
                 if (!counted && runLength >= moduleSize / 3)
@@ -272,14 +442,19 @@ internal static class Barcode2DLocator
         return runs;
     }
 
-    private static PointD MoveToward(PointD point, PointD target, double distance)
+    // The unit vector perpendicular to a side, toward the center. The direction of the center itself is almost the one of the
+    // side near the ends of a long and narrow symbol (8 x 144 modules).
+    private static PointD GetInwardNormal(PointD from, PointD to, PointD center)
     {
-        var length = point.DistanceTo(target);
+        var length = from.DistanceTo(to);
         if (length < 1e-9)
-            return point;
+            return default;
 
-        return new PointD(point.X + ((target.X - point.X) / length * distance), point.Y + ((target.Y - point.Y) / length * distance));
+        var normal = new PointD(-(to.Y - from.Y) / length, (to.X - from.X) / length);
+        return ((center.X - from.X) * normal.X) + ((center.Y - from.Y) * normal.Y) < 0 ? new PointD(-normal.X, -normal.Y) : normal;
     }
+
+    private static PointD Move(PointD point, PointD direction, double distance) => new(point.X + (direction.X * distance), point.Y + (direction.Y * distance));
 
     // The convex hull of each region of connected dark pixels (8-connectivity) large enough to be a symbol
     private static IEnumerable<ArraySegment<PointD>> FindComponentHulls(BinaryImage image, CancellationToken cancellationToken)
@@ -389,7 +564,7 @@ internal static class Barcode2DLocator
 
     // ───── Aztec ─────
 
-    private static void LocateAztec(BinaryImage image, List<Barcode2DImageResult> results, int maximumResults, CancellationToken cancellationToken)
+    private static void LocateAztec(BinaryImage image, List<Barcode2DImageResult> results, List<UnreadPattern> unread, int maximumResults, CancellationToken cancellationToken)
     {
         foreach (var (center, bullseyeModuleSize, isFullRange) in FindBullseyes(image, cancellationToken))
         {
@@ -403,13 +578,20 @@ internal static class Barcode2DLocator
             var v = new PointD(-u.Y, u.X);
 
             // The rings of a compact bullseye can continue in the mode message as if it were a full-range one: both are tried
+            var isRead = false;
             foreach (var compact in isFullRange ? (ReadOnlySpan<bool>)[true, false] : [true])
             {
                 if ((TryDecodeAztec(image, center, u, v, moduleSize, compact) ?? TryDecodeAztecInPerspective(image, center, bullseyeModuleSize, compact)) is { } result)
                 {
                     Add(results, result);
+                    isRead = true;
                     break;
                 }
+            }
+
+            if (!isRead)
+            {
+                unread.Add(new UnreadPattern(center, bullseyeModuleSize, IsWhole: true));
             }
         }
     }
@@ -1042,15 +1224,15 @@ internal static class Barcode2DLocator
 
     // ───── PDF417 ─────
 
-    private static readonly int[] Pdf417Start = [8, 1, 1, 1, 1, 1, 1, 3];
-    private static readonly int[] Pdf417Stop = [7, 1, 1, 3, 1, 1, 1, 2, 1];
-    private static readonly int[] Pdf417StopReversed = [1, 2, 1, 1, 1, 3, 1, 1, 7];
-    private static readonly int[] Pdf417StartReversed = [1, 1, 1, 1, 1, 1, 8];
+    internal static readonly int[] Pdf417Start = [8, 1, 1, 1, 1, 1, 1, 3];
+    internal static readonly int[] Pdf417Stop = [7, 1, 1, 3, 1, 1, 1, 2, 1];
+    internal static readonly int[] Pdf417StopReversed = [1, 2, 1, 1, 1, 3, 1, 1, 7];
+    internal static readonly int[] Pdf417StartReversed = [1, 1, 1, 1, 1, 1, 8];
 
     // Rounded up from 587.5 modules 1.2 times as wide as those of the start pattern
-    private const int MaximumPdf417Width = 706;
+    internal const int MaximumPdf417Width = 706;
 
-    private static void LocatePdf417(BinaryImage image, List<Barcode2DImageResult> results, int maximumResults, CancellationToken cancellationToken)
+    private static void LocatePdf417(BinaryImage image, List<Barcode2DImageResult> results, List<UnreadPattern> unread, int maximumResults, CancellationToken cancellationToken)
     {
         // The rows of the symbol are rows of the image, or its columns for a turned symbol
         var buffer = new int[image.RunBufferLength];
@@ -1058,11 +1240,12 @@ internal static class Barcode2DLocator
         {
             var lines = vertical ? image.Width : image.Height;
             var rows = new List<(int Line, double Start, double End, int Columns, bool[] Modules)>();
+            var sides = new Pdf417SideLocator(vertical);
             for (var line = 0; line < lines; line++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var runs = vertical ? image.GetColumnRuns(line, buffer) : image.GetRowRuns(line, buffer);
-                FindPdf417Rows(image, runs, line, vertical, rows);
+                FindPdf417Rows(image, runs, line, vertical, rows, sides);
             }
 
             // The rows of a symbol have the same columns and start at the same place. Each row has its own modules: the rows
@@ -1110,6 +1293,9 @@ internal static class Barcode2DLocator
                     }
                 }
             }
+
+            // The symbols that these rows do not read: turned, or photographed at an angle
+            sides.Locate(image, results, unread, maximumResults, cancellationToken);
         }
     }
 
@@ -1139,7 +1325,7 @@ internal static class Barcode2DLocator
     }
 
     // The rows of a line: a start pattern, then a stop pattern, in either direction, sampled as modules
-    private static void FindPdf417Rows(BinaryImage image, ReadOnlySpan<int> runs, int line, bool vertical, List<(int Line, double Start, double End, int Columns, bool[] Modules)> rows)
+    private static void FindPdf417Rows(BinaryImage image, ReadOnlySpan<int> runs, int line, bool vertical, List<(int Line, double Start, double End, int Columns, bool[] Modules)> rows, Pdf417SideLocator sides)
     {
         var buffer = ArrayPool<double>.Shared.Rent(runs.Length + 1);
         try
@@ -1152,6 +1338,7 @@ internal static class Barcode2DLocator
             }
 
             FindPdf417Rows(image, runs, positions, line, vertical, rows);
+            sides.AddLine(runs, positions, line);
         }
         finally
         {
@@ -1223,7 +1410,7 @@ internal static class Barcode2DLocator
         return comparisons;
     }
 
-    private static bool MatchesPattern(ReadOnlySpan<int> runs, int start, int[] pattern, out double moduleSize)
+    internal static bool MatchesPattern(ReadOnlySpan<int> runs, int start, int[] pattern, out double moduleSize)
     {
         var total = 0;
         var modules = 0;
@@ -1264,7 +1451,7 @@ internal static class Barcode2DLocator
     }
 
     // Clockwise in the image, from the corner nearest to its top-left
-    private static PointD[] OrderCorners(PointD[] corners)
+    internal static PointD[] OrderCorners(PointD[] corners)
     {
         var center = new PointD(corners.Average(corner => corner.X), corners.Average(corner => corner.Y));
         var ordered = corners.OrderBy(corner => Math.Atan2(corner.Y - center.Y, corner.X - center.X)).ToArray();
@@ -1272,7 +1459,7 @@ internal static class Barcode2DLocator
         return [.. ordered[first..], .. ordered[..first]];
     }
 
-    private static void Add(List<Barcode2DImageResult> results, Barcode2DImageResult result)
+    internal static void Add(List<Barcode2DImageResult> results, Barcode2DImageResult result)
     {
         var center = new PointD(result.Corners.Average(corner => corner.X), result.Corners.Average(corner => corner.Y));
         for (var i = 0; i < results.Count; i++)
@@ -1299,7 +1486,7 @@ internal static class Barcode2DLocator
     }
 
     /// <summary>Indicates whether a point is inside a convex quadrilateral: on the same side of its 4 edges.</summary>
-    private static bool Contains(IReadOnlyList<PointD> corners, PointD point)
+    internal static bool Contains(IReadOnlyList<PointD> corners, PointD point)
     {
         var sign = 0;
         for (var i = 0; i < corners.Count; i++)

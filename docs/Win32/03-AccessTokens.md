@@ -143,7 +143,7 @@ Assert.Contains(token.EnumeratePrivileges(), privilege => privilege.Name == Priv
 | --- | --- |
 | [GetTokenType()](cref:Meziantou.Framework.Win32.AccessToken.GetTokenType) | [TokenPrimary](cref:Meziantou.Framework.Win32.TokenType.TokenPrimary) for the token of a process, [TokenImpersonation](cref:Meziantou.Framework.Win32.TokenType.TokenImpersonation) for a token that a thread impersonates |
 | [GetElevationType()](cref:Meziantou.Framework.Win32.AccessToken.GetElevationType), [IsElevated()](cref:Meziantou.Framework.Win32.AccessToken.IsElevated) | The elevation of the token, see [above](#check-whether-the-process-is-elevated) |
-| [IsRestricted()](cref:Meziantou.Framework.Win32.AccessToken.IsRestricted) | Whether restricted security identifiers limit what the token can access |
+| [IsRestricted()](cref:Meziantou.Framework.Win32.AccessToken.IsRestricted) | Whether restricted security identifiers limit what the token can access. It throws a `Win32Exception` when the token cannot be queried, for instance when it was opened without [Query](cref:Meziantou.Framework.Win32.TokenAccessLevels.Query) |
 | [GetOwner()](cref:Meziantou.Framework.Win32.AccessToken.GetOwner) | The security identifier that owns the objects the process creates |
 | [GetMandatoryIntegrityLevel()](cref:Meziantou.Framework.Win32.AccessToken.GetMandatoryIntegrityLevel) | The integrity level; its [Sid](cref:Meziantou.Framework.Win32.SecurityIdentifier.Sid) is `S-1-16-8192` for the medium level, `S-1-16-12288` for the high level |
 | [EnumerateGroups()](cref:Meziantou.Framework.Win32.AccessToken.EnumerateGroups) | The groups, with their [GroupSidAttributes](cref:Meziantou.Framework.Win32.GroupSidAttributes) ([SE\_GROUP\_ENABLED](cref:Meziantou.Framework.Win32.GroupSidAttributes.SE_GROUP_ENABLED), [SE\_GROUP\_USE\_FOR\_DENY\_ONLY](cref:Meziantou.Framework.Win32.GroupSidAttributes.SE_GROUP_USE_FOR_DENY_ONLY)…) |
@@ -200,7 +200,8 @@ Assert.Equal("S-1-16-12288", highIntegrity.Sid);
 
 - [Sid](cref:Meziantou.Framework.Win32.SecurityIdentifier.Sid) is the string form of the identifier, such as `S-1-5-32-544`. Compare identifiers with it, or with `==`, never with their name.
 - [Name](cref:Meziantou.Framework.Win32.SecurityIdentifier.Name), [Domain](cref:Meziantou.Framework.Win32.SecurityIdentifier.Domain) and [FullName](cref:Meziantou.Framework.Win32.SecurityIdentifier.FullName) (`Domain\Name`) are looked up the first time they are read. The names are localized (the Administrators group has another name on a French Windows), and the lookup may query a domain controller. [Name](cref:Meziantou.Framework.Win32.SecurityIdentifier.Name) and [Domain](cref:Meziantou.Framework.Win32.SecurityIdentifier.Domain) are `null` when the account cannot be resolved.
-- `ToString()` returns the full name when it is available, and the [Sid](cref:Meziantou.Framework.Win32.SecurityIdentifier.Sid) otherwise.
+- [FullName](cref:Meziantou.Framework.Win32.SecurityIdentifier.FullName) is the name alone when the account has no domain, such as `Everyone`, the domain alone for the identifier of a domain or a computer, and the [Sid](cref:Meziantou.Framework.Win32.SecurityIdentifier.Sid) when the account cannot be resolved.
+- `ToString()` returns the [FullName](cref:Meziantou.Framework.Win32.SecurityIdentifier.FullName).
 
 ## Duplicate a token
 

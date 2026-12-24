@@ -98,7 +98,7 @@ internal sealed class ClassDiagramParser
             var names = ReadWord();
             _scanner.SkipSpaces();
             var style = MermaidStyle.Parse(_scanner.ReadStatement(), _context, start);
-            foreach (var name in names.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            foreach (var name in MermaidCommon.SplitClassNames(names))
             {
                 _diagram.ClassDefinitions[name] = _diagram.ClassDefinitions.TryGetValue(name, out var existing) ? existing.Merge(style) : style;
             }

@@ -72,6 +72,16 @@ internal sealed class GanttDateFormat
         return parts;
     }
 
+    /// <summary>
+    /// Gets a value that indicates whether the format has the year, the month and the day as numbers of a fixed width,
+    /// apart from each other, so a text is the date of at most one day, which <see cref="TryParse"/> reads.
+    /// </summary>
+    public bool HasFixedWidthDate =>
+        _parts.All(part => part.IsToken ? part.Value is "YYYY" or "MM" or "DD" or "HH" or "mm" or "ss" or "SSS" : !part.Value.Any(char.IsAsciiLetterOrDigit))
+        && _parts.Exists(part => part is (true, "YYYY"))
+        && _parts.Exists(part => part is (true, "MM"))
+        && _parts.Exists(part => part is (true, "DD"));
+
     public string Format(DateTime date)
     {
         var builder = new StringBuilder();
@@ -302,11 +312,11 @@ internal sealed class GanttDateFormat
 
         if (unixMilliseconds is { } milliseconds)
         {
-            if (Math.Abs(milliseconds) > 2.5e14)
+            if (milliseconds < (DateTime.MinValue - UnixEpoch).TotalMilliseconds || milliseconds > Math.Floor((DateTime.MaxValue - UnixEpoch).TotalMilliseconds))
                 return false;
 
             date = UnixEpoch.AddMilliseconds(milliseconds);
-            return date.Year is >= 1 and <= 9999;
+            return true;
         }
 
         var y = year ?? 1970;

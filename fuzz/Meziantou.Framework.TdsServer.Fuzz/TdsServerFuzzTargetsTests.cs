@@ -40,6 +40,21 @@ public sealed class TdsServerFuzzTargetsTests
         Assert.Throws<FuzzAssertionException>(() => TdsServerFuzzTargets.CheckSmpResponses(output, PacketSize, Protocol));
     }
 
+    [Theory]
+    [InlineData(0x02, 2u)]
+    [InlineData(0x02, 0u)]
+    [InlineData(0x04, 2u)]
+    public void CheckSmpResponses_ControlPacketWithAnotherSequenceNumber_Fails(byte flags, uint sequenceNumber)
+    {
+        byte[] output =
+        [
+            .. TdsWire.SmpPacket(0x08, 0, 1, 4, DoneResponse),
+            .. TdsWire.SmpPacket(flags, 0, sequenceNumber, 6),
+        ];
+
+        Assert.Throws<FuzzAssertionException>(() => TdsServerFuzzTargets.CheckSmpResponses(output, PacketSize, Protocol));
+    }
+
     [Fact]
     public void CheckSmpResponses_SkippedSequenceNumber_Fails()
     {

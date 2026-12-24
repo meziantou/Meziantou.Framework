@@ -8,8 +8,8 @@ description: Await the result of any awaitable method, call async void methods, 
 A method is asynchronous ([IsMethodAsync](cref:Meziantou.Framework.ObjectMethodExecutor.IsMethodAsync) is `true`) when its return type follows the awaitable pattern: it has a `GetAwaiter()` method that returns an awaiter with `IsCompleted`, `GetResult()` and `OnCompleted`. This covers:
 
 - `Task` and `Task<T>`, `ValueTask` and `ValueTask<T>`;
-- custom awaitable types, including those whose awaiter only implements `INotifyCompletion`;
-- F# `Async<T>` (`FSharpAsync<T>`), which is started as a task. The executor finds the F# types at run time, so applications that do not use F# do not need FSharp.Core.
+- custom awaitable types, including those whose awaiter only implements `INotifyCompletion`, and the interfaces that inherit `GetAwaiter()` from another interface;
+- F# `Async<T>` (`FSharpAsync<T>`), which is started as a task. The executor finds the F# types at run time, so applications that do not use F# do not need FSharp.Core. Several copies of FSharp.Core can be loaded, for instance when each plug-in has its own `AssemblyLoadContext`.
 
 An F# `Async<unit>`, `Task<unit>` or `ValueTask<unit>` is awaited as a `Task` or a `ValueTask`, which have no result.
 

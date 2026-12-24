@@ -123,6 +123,13 @@ internal sealed class DotParser
             {
                 ParseEdges(scope, new Operand(null, subgraph), token.Start);
             }
+            else if (_lexer.Peek().Kind is DotTokenKind.LeftBracket)
+            {
+                // Graphviz reads the attributes and gives them to the nodes of the statement: a subgraph has none
+                var position = _lexer.Peek().Start;
+                ParseAttributeLists();
+                _context.WarnOnce("subgraph-attributes", position, "The attributes after a subgraph have no effect, as in Graphviz: write them between its braces.");
+            }
 
             return;
         }
@@ -136,18 +143,42 @@ internal sealed class DotParser
             return;
         }
 
-        ParsePort();
-        var node = Mention(id, scope);
+        var nodes = ParseNodeList(id, scope);
         if (IsEdgeOperator(_lexer.Peek()))
         {
-            ParseEdges(scope, new Operand(node, null), id.Start);
+            ParseEdges(scope, new Operand(nodes, null), id.Start);
             return;
         }
 
         if (_lexer.Peek().Kind is DotTokenKind.LeftBracket)
         {
-            node.Attributes.SetAll(ParseAttributeLists());
+            var attributes = ParseAttributeLists();
+            for (var i = 0; i < nodes.Count; i++)
+            {
+                if (i > 0)
+                {
+                    CountInheritedAttributes(attributes, id.Start);
+                }
+
+                nodes[i].Attributes.SetAll(attributes);
+            }
         }
+    }
+
+    /// <summary>Reads the end of a list of nodes (<c>a, b:port, c</c>), whose first name is already read. The published grammar does not have the lists, but Graphviz reads them.</summary>
+    private List<DotNode> ParseNodeList(DotToken first, Scope scope)
+    {
+        ParsePort();
+        var nodes = new List<DotNode> { Mention(first, scope) };
+        while (_lexer.Peek().Kind is DotTokenKind.Comma)
+        {
+            _lexer.Next();
+            var id = ParseId();
+            ParsePort();
+            nodes.Add(Mention(id, scope));
+        }
+
+        return nodes;
     }
 
     private DotSubgraph ParseSubgraph(Scope scope)
@@ -191,16 +222,19 @@ internal sealed class DotParser
 
     private DotAttributes CloneDefaults(DotAttributes attributes, int position)
     {
-        CountInheritedAttributes(attributes.Count, position);
+        CountInheritedAttributes(attributes, position);
         return attributes.Clone();
     }
 
-    private void CountInheritedAttributes(int count, int position)
+    private void CountInheritedAttributes(DotAttributes attributes, int position)
     {
-        // The defaults are copied to each node, edge and subgraph: a long list of defaults and many elements would multiply the memory used
-        _inheritedAttributeCount += count;
+        // The attributes are copied to each node, edge and subgraph: a long list of attributes and many elements would multiply the memory used
+        _inheritedAttributeCount += attributes.Count;
         if (_inheritedAttributeCount > _context.Options.MaxInheritedAttributes)
-            throw _context.Error(position, string.Create(CultureInfo.InvariantCulture, $"The default attributes are copied to too many nodes, edges and subgraphs: the limit is {_context.Options.MaxInheritedAttributes} attributes."));
+            throw _context.Error(position, string.Create(CultureInfo.InvariantCulture, $"The attributes are copied to too many nodes, edges and subgraphs: the limit is {_context.Options.MaxInheritedAttributes} attributes."));
+
+        // The copies share the names, but each one hashes them and compares them again
+        _context.CountAttributeText(attributes.NameLength, position);
     }
 
     private void ParseEdges(Scope scope, Operand first, int start)
@@ -222,13 +256,12 @@ internal sealed class DotParser
             }
             else
             {
-                var id = ParseId();
-                ParsePort();
-                operands.Add(new Operand(Mention(id, scope), null));
+                operands.Add(new Operand(ParseNodeList(ParseId(), scope), null));
             }
         }
 
         var attributes = _lexer.Peek().Kind is DotTokenKind.LeftBracket ? ParseAttributeLists() : new DotAttributes();
+        var isFirst = true;
         for (var i = 0; i + 1 < operands.Count; i++)
         {
             var tails = operands[i].GetNodes();
@@ -237,6 +270,12 @@ internal sealed class DotParser
             {
                 foreach (var head in heads)
                 {
+                    if (!isFirst)
+                    {
+                        CountInheritedAttributes(attributes, start);
+                    }
+
+                    isFirst = false;
                     AddEdge(tail, head, scope.EdgeDefaults, attributes, start);
                 }
             }
@@ -323,9 +362,9 @@ internal sealed class DotParser
         {
             case DotTokenKind.Identifier when IsKeyword(token):
                 throw _context.Error(token.Start, $"'{token.Value}' is a keyword: quote it to use it as a name.");
-            case DotTokenKind.Identifier or DotTokenKind.Numeral or DotTokenKind.HtmlString:
+            case DotTokenKind.Identifier or DotTokenKind.Numeral:
                 return token;
-            case DotTokenKind.QuotedString:
+            case DotTokenKind.QuotedString or DotTokenKind.HtmlString:
                 if (_lexer.Peek().Kind is not DotTokenKind.Plus)
                     return token;
 
@@ -334,13 +373,14 @@ internal sealed class DotParser
                 {
                     _lexer.Next();
                     var next = _lexer.Next();
-                    if (next.Kind is not DotTokenKind.QuotedString)
-                        throw _context.Error(next.Start, $"Only quoted strings can be joined with '+', but found {Describe(next)}.");
+                    if (next.Kind is not DotTokenKind.QuotedString and not DotTokenKind.HtmlString)
+                        throw _context.Error(next.Start, $"Only quoted strings and HTML strings can be joined with '+', but found {Describe(next)}.");
 
                     value.Append(next.Value);
                 }
 
-                return token with { Value = value.ToString() };
+                // As in Graphviz, the result is a plain string, even when a part is an HTML string
+                return token with { Kind = DotTokenKind.QuotedString, Value = value.ToString() };
             default:
                 throw _context.Error(token.Start, $"Expected a name, a number or a string, but found {Describe(token)}.");
         }
@@ -355,9 +395,6 @@ internal sealed class DotParser
 
     private DotNode Mention(DotToken id, Scope scope)
     {
-        if (id.Value.Length is 0)
-            throw _context.Error(id.Start, "The name of a node cannot be empty.");
-
         if (!_graph.NodesById.TryGetValue(id.Value, out var node))
         {
             if (_graph.Nodes.Count >= _context.Options.MaxNodes)
@@ -368,16 +405,20 @@ internal sealed class DotParser
             _graph.NodesById.Add(node.Id, node);
         }
 
+        // A subgraph that already has the node, from a nested subgraph, does not change the innermost cluster of the node: it is not a new mention
         var subgraph = scope.Subgraph;
-        if (subgraph.Parent is not null && !node.Mentions.Contains(subgraph))
+        if (subgraph.AddNode(node))
         {
-            node.Mentions.Add(subgraph);
-        }
+            if (subgraph.Parent is not null)
+            {
+                node.Mentions.Add(subgraph);
+            }
 
-        for (var current = subgraph; current is not null; current = current.Parent)
-        {
-            if (!current.AddNode(node))
-                break;
+            for (var current = subgraph.Parent; current is not null; current = current.Parent)
+            {
+                if (!current.AddNode(node))
+                    break;
+            }
         }
 
         return node;
@@ -397,8 +438,11 @@ internal sealed class DotParser
         if (parent.Depth + 1 > _context.Options.MaxDepth)
             throw _context.Error(position, string.Create(CultureInfo.InvariantCulture, $"The subgraphs are nested too deeply: the limit is {_context.Options.MaxDepth}."));
 
+        if (_graph.Subgraphs.Count >= _context.Options.MaxSubgraphs)
+            throw _context.Error(position, string.Create(CultureInfo.InvariantCulture, $"The graph has too many subgraphs: the limit is {_context.Options.MaxSubgraphs}."));
+
         // A subgraph starts with the attributes of its parent graph, as in Graphviz
-        CountInheritedAttributes(parent.Attributes.Count, position);
+        CountInheritedAttributes(parent.Attributes, position);
         var subgraph = new DotSubgraph(name, parent, position, parent.Attributes.CloneInherited())
         {
             GeneratedName = name is null ? "%" + (++_anonymousSubgraphs).ToString(CultureInfo.InvariantCulture) : null,
@@ -444,8 +488,8 @@ internal sealed class DotParser
 
     private sealed record Scope(DotSubgraph Subgraph, DotAttributes NodeDefaults, DotAttributes EdgeDefaults);
 
-    private readonly record struct Operand(DotNode? Node, DotSubgraph? Subgraph)
+    private readonly record struct Operand(List<DotNode>? Nodes, DotSubgraph? Subgraph)
     {
-        public IReadOnlyList<DotNode> GetNodes() => Node is not null ? [Node] : [.. Subgraph!.Nodes];
+        public List<DotNode> GetNodes() => Nodes ?? Subgraph!.Nodes;
     }
 }

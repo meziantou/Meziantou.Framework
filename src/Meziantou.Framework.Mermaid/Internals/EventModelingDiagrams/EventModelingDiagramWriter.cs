@@ -113,7 +113,7 @@ internal static class EventModelingDiagramWriter
             foreach (var line in data.Content.Split('\n'))
             {
                 // A line that starts with } would close the block, and the comments are removed before the reading
-                if ((line.StartsWith('}', StringComparison.Ordinal) && (line.Length is 1 || char.IsWhiteSpace(line[1]))) || line.TrimStart().StartsWith("%%", StringComparison.Ordinal) || line.Contains("%%{", StringComparison.Ordinal) || line.Contains('\r', StringComparison.Ordinal))
+                if ((line.StartsWith('}', StringComparison.Ordinal) && (line.Length is 1 || char.IsWhiteSpace(line[1]))) || line.TrimStart(' ', '\t').StartsWith("%%", StringComparison.Ordinal) || line.Contains("%%{", StringComparison.Ordinal) || line.Contains('\r', StringComparison.Ordinal))
                     throw new ArgumentException($"The line '{line}' of a data block cannot be written as Mermaid.", nameof(data));
             }
 

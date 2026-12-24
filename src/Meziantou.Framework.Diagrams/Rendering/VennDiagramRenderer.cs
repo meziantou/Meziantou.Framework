@@ -12,6 +12,9 @@ internal static class VennDiagramRenderer
 {
     private const double ReferenceWidth = 1600;
 
+    /// <summary>The part of the diameter of a circle that a line of its label takes.</summary>
+    private const double LabelWidthRatio = 0.9;
+
     /// <summary>The padding of the circles in the drawing, the default of venn.js.</summary>
     private const double CirclePadding = 15;
 
@@ -105,12 +108,53 @@ internal static class VennDiagramRenderer
                 var font = new SceneFont(fontSize);
                 var x = Math.Floor(centre.X);
                 var y = Math.Floor(centre.Y) + (0.35 * fontSize);
-                areaGroup.Add(new SceneText(x, y, label, font, textColor) { Anchor = SceneTextAnchor.Middle, MeasuredWidth = context.Measurer.Measure(label, font).Width });
+                var labelWidth = context.Measurer.Measure(label, font).Width;
+                var maxWidth = GetLabelWidth(label, centre, area.Sets, circles);
+                if (labelWidth > maxWidth && double.IsFinite(maxWidth))
+                {
+                    // A label wider than its circle is on several lines
+                    TextBlock.Create(new DiagramText(label), context.Measurer, fontSize, maxWidth: Math.Max(1, maxWidth)).Draw(areaGroup, x, Math.Floor(centre.Y), textColor);
+                }
+                else
+                {
+                    areaGroup.Add(new SceneText(x, y, label, font, textColor) { Anchor = SceneTextAnchor.Middle, MeasuredWidth = labelWidth });
+                }
             }
         }
 
         DrawTextNodes(diagram, context, group, data, circles, textCentres, styles, colors, scale);
         return new SceneBounds(0, 0, width, height);
+    }
+
+    /// <summary>
+    /// Returns the width of the lines of a label: the space around its center in the area, or, for a single word, the
+    /// diameter of the smallest circle, as a word is not cut to leave the space of the other areas free.
+    /// </summary>
+    private static double GetLabelWidth(string label, VennTextCentre centre, IReadOnlyList<string> sets, VennKeyedMap<VennCircle> circles)
+    {
+        var width = 2 * sets.Min(set => circles[set].Radius) * LabelWidthRatio;
+        if (!label.Contains(' ', StringComparison.Ordinal))
+            return width;
+
+        var halfWidth = width / 2;
+        foreach (var set in circles.Keys)
+        {
+            // The horizontal line through the center of the label crosses the circle at two points
+            var circle = circles[set];
+            var dy = centre.Y - circle.Y;
+            var halfChord = Math.Sqrt(Math.Max(0, (circle.Radius * circle.Radius) - (dy * dy)));
+            var dx = Math.Abs(centre.X - circle.X);
+            if (sets.Contains(set, StringComparer.Ordinal))
+            {
+                halfWidth = Math.Min(halfWidth, halfChord - dx);
+            }
+            else if (halfChord > 0 && dx > halfChord)
+            {
+                halfWidth = Math.Min(halfWidth, dx - halfChord);
+            }
+        }
+
+        return halfWidth > 0 ? 2 * halfWidth * 0.95 : width;
     }
 
     /// <summary>Draws the texts of each area in a grid, inside the largest circle that fits in the area around its label.</summary>

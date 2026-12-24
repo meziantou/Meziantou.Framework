@@ -86,6 +86,7 @@ public sealed class FontFaceTextMeasurer : ITextMeasurer
     public TextMetrics Measure(string text, SceneFont font, double letterSpacing, double wordSpacing)
     {
         ArgumentNullException.ThrowIfNull(text);
+        text = TextPlacement.NormalizeWhiteSpace(text);
         var spacing = (Letter: TextSpacing.Normalize(letterSpacing), Word: TextSpacing.Normalize(wordSpacing));
         if (Fonts is not null)
             return MeasureWithFallback(text, font, Fonts.GetFaces(font), spacing);

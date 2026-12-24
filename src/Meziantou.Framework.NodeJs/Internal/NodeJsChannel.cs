@@ -69,8 +69,17 @@ internal sealed class NodeJsChannel
         ReadTask = ReadMessagesAsync();
     }
 
-    /// <summary>Gets a value indicating whether a call is canceled while its JavaScript code may still be running.</summary>
-    public bool IsAbandoned(long id) => _abandonedRequests.ContainsKey(id);
+    /// <summary>Gets a value indicating whether code that belongs to one or two calls can be stopped: a call is canceled, and the other one, if any, is canceled or completed.</summary>
+    /// <param name="id">The identifier of a call, or a value that is not one when the code does not belong to a call.</param>
+    /// <param name="otherId">The identifier of the other call, or 0.</param>
+    public bool CanStopCode(long id, long otherId)
+    {
+        // A call being canceled is briefly in both collections. The host checks the process again once it is removed from the pending requests.
+        if (_pendingRequests.ContainsKey(id) || _pendingRequests.ContainsKey(otherId))
+            return false;
+
+        return _abandonedRequests.ContainsKey(id) || _abandonedRequests.ContainsKey(otherId);
+    }
 
     /// <summary>Fails the handshake, when the connection is closed before receiving it.</summary>
     public void FailHello(Exception exception) => _hello.TrySetException(exception);
@@ -394,15 +403,18 @@ internal sealed class NodeJsChannel
         }
     }
 
+    // Whatever the reason why the connection cannot be read anymore, the host is notified, as the pending calls would never complete
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "The exception is reported to the callers")]
     private async Task ReadMessagesAsync()
     {
         Exception? error = null;
 
         // Messages are read as UTF-8 bytes and parsed in place, so a large result is not converted to a string, and only the parsed result is allocated.
         // Messages are separated by a line break, which JSON.stringify never writes in a value.
-        var buffer = ArrayPool<byte>.Shared.Rent(ReadBufferSize);
+        byte[] buffer = [];
         try
         {
+            buffer = ArrayPool<byte>.Shared.Rent(ReadBufferSize);
             var messageStart = 0;
             var dataEnd = 0;
             while (true)
@@ -429,6 +441,7 @@ internal sealed class NodeJsChannel
                     }
                 }
 
+                _host.TestHooks?.Reading?.Invoke();
                 var bytesRead = await _stream.ReadAsync(buffer.AsMemory(dataEnd)).ConfigureAwait(false);
                 if (bytesRead is 0)
                     break;
@@ -462,19 +475,23 @@ internal sealed class NodeJsChannel
                     // Do not keep the large buffer needed by a large message
                     if (buffer.Length > ReadBufferSize)
                     {
-                        ArrayPool<byte>.Shared.Return(buffer);
+                        var largeBuffer = buffer;
                         buffer = ArrayPool<byte>.Shared.Rent(ReadBufferSize);
+                        ArrayPool<byte>.Shared.Return(largeBuffer);
                     }
                 }
             }
         }
-        catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException or JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
+        catch (Exception ex)
         {
             error = ex;
         }
         finally
         {
-            ArrayPool<byte>.Shared.Return(buffer);
+            if (buffer.Length > 0)
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
         }
 
         await _host.OnChannelClosedAsync(this, error).ConfigureAwait(false);
@@ -592,8 +609,8 @@ internal sealed class NodeJsChannel
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "The exception of the delegate is reported to the JavaScript code")]
     private async Task InvokeCallbackAsync(long call, JSCallback? callback, JsonElement[] arguments)
     {
-        // The value flows to the delegate, so the calls it makes do not wait for the concurrency limit held by the call waiting for it
-        NodeJsHost.RunningCallbackHost = _host;
+        // The calls made by the delegate do not wait for the concurrency limit held by the call waiting for it
+        var scope = ConcurrencyScope.Start(_host);
 
         JsonNode? result = null;
         Exception? error = null;
@@ -607,6 +624,10 @@ internal sealed class NodeJsChannel
         catch (Exception ex)
         {
             error = ex;
+        }
+        finally
+        {
+            scope.Complete();
         }
 
         if (IsTerminated)
@@ -622,35 +643,54 @@ internal sealed class NodeJsChannel
         }
     }
 
+    // The JavaScript promise would never complete without a result, so what cannot be serialized is replaced by an error that can be
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "The exception is reported to the JavaScript code")]
     private PooledBufferWriter SerializeCallbackResult(long call, JsonNode? result, Exception? error)
     {
+        if (error is null)
+        {
+            try
+            {
+                return SerializeMessage(writer =>
+                {
+                    WriteCallbackResultStart(writer, call);
+                    ArgumentWriter.Write(writer, this, [result]);
+                }, registeredCallbacks: null);
+            }
+            catch (Exception ex)
+            {
+                // The result cannot be serialized, e.g. it contains a disposed reference
+                error = ex;
+            }
+        }
+
         try
         {
-            return SerializeMessage(writer => WriteCallbackResult(writer, call, result, error), registeredCallbacks: null);
+            return SerializeCallbackError(call, error, error.Message);
         }
-        catch (Exception ex) when (error is null)
+        catch (Exception)
         {
-            // The result cannot be serialized, e.g. it contains a disposed reference
-            return SerializeMessage(writer => WriteCallbackResult(writer, call, result: null, ex), registeredCallbacks: null);
+            // Exception.Message is user code that can throw, and the message can be too large to be sent
+            return SerializeCallbackError(call, error, "The message of the exception cannot be sent to the Node.js process.");
         }
     }
 
-    private void WriteCallbackResult(Utf8JsonWriter writer, long call, JsonNode? result, Exception? error)
+    private static PooledBufferWriter SerializeCallbackError(long call, Exception error, string message)
+    {
+        return SerializeMessage(writer =>
+        {
+            WriteCallbackResultStart(writer, call);
+            writer.WriteStartObject("error");
+            writer.WriteString("name", error.GetType().Name);
+            writer.WriteString("message", message);
+            writer.WriteEndObject();
+        }, registeredCallbacks: null);
+    }
+
+    private static void WriteCallbackResultStart(Utf8JsonWriter writer, long call)
     {
         writer.WriteString("type", "callbackResult");
         writer.WriteNumber("call", call);
-        if (error is null)
-        {
-            ArgumentWriter.Write(writer, this, [result]);
-        }
-        else
-        {
-            writer.WriteStartObject("error");
-            writer.WriteString("name", error.GetType().Name);
-            writer.WriteString("message", error.Message);
-            writer.WriteEndObject();
-        }
     }
 
     // The cause of the error, if any, is the inner exception. The depth of the causes is bounded by the Node.js process.

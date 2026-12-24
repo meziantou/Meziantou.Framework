@@ -1,50 +1,55 @@
 namespace Meziantou.Framework.Imaging.Barcodes.Internal;
 
 /// <summary>
-/// The binary images the readers search, in order, until one of them gives a symbol: each classification of the pixels,
+/// The binary images the readers search, in order, until one of them gives the symbols: each classification of the pixels,
 /// then the same classification inverted for the symbols printed light on a dark background.
 /// </summary>
 internal static class BinarizationPasses
 {
     /// <summary>
-    /// Runs a locator on the binary images of an image until it finds a symbol.
+    /// Gets all the thresholds. The local threshold first: it follows the shadows and the gradients of photographs. The
+    /// threshold of the whole image is for the symbols whose modules are larger than the blocks of the local threshold, and
+    /// Sauvola for the remaining images of uneven lighting.
     /// </summary>
-    /// <param name="image">The image.</param>
-    /// <param name="tryInverted">Whether the inverted images are searched too.</param>
-    /// <param name="locate">Searches a binary image and returns whether the results have a symbol.</param>
-    /// <param name="cancellationToken">A token to cancel the reading.</param>
-    public static void Run(Image image, bool tryInverted, Func<BinaryImage, bool> locate, CancellationToken cancellationToken)
-    {
-        using var luminance = Luminance.Create(image);
-        Run(luminance, tryInverted, locate, cancellationToken);
-    }
+    public static ReadOnlySpan<BinarizationMethod> AllMethods => [BinarizationMethod.LocalBlocks, BinarizationMethod.Otsu, BinarizationMethod.Sauvola];
 
-    /// <summary>Runs a locator on the binary images of the luminance of an image until it finds a symbol.</summary>
+    /// <summary>Runs a locator on the binary images of the luminance of an image until it finds the symbols.</summary>
     /// <param name="luminance">The luminance of the image.</param>
+    /// <param name="methods">The thresholds to try, in order.</param>
     /// <param name="tryInverted">Whether the inverted images are searched too.</param>
-    /// <param name="locate">Searches a binary image and returns whether the results have a symbol.</param>
+    /// <param name="locate">Searches a binary image and returns whether another one can give more symbols.</param>
     /// <param name="cancellationToken">A token to cancel the reading.</param>
-    /// <param name="includeSauvola">Whether the threshold of Sauvola is tried last.</param>
-    public static void Run(Luminance luminance, bool tryInverted, Func<BinaryImage, bool> locate, CancellationToken cancellationToken, bool includeSauvola = true)
+    public static void Run(Luminance luminance, ReadOnlySpan<BinarizationMethod> methods, bool tryInverted, Func<BinaryImage, LocateOutcome> locate, CancellationToken cancellationToken)
     {
-        // The local threshold first: it follows the shadows and the gradients of photographs. The threshold of the whole
-        // image is for the symbols whose modules are larger than the blocks of the local threshold, and Sauvola for the
-        // remaining images of uneven lighting.
-        foreach (var method in (ReadOnlySpan<BinarizationMethod>)[BinarizationMethod.LocalBlocks, BinarizationMethod.Otsu, BinarizationMethod.Sauvola])
+        var tryNormal = true;
+        foreach (var method in methods)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!includeSauvola && method is BinarizationMethod.Sauvola)
-                continue;
-
             using var binary = Create(luminance, method, cancellationToken);
-            if (locate(binary))
-                return;
+            if (tryNormal)
+            {
+                var outcome = locate(binary);
+                if (outcome is LocateOutcome.Complete)
+                    return;
+
+                // The unread symbols are of the same colors as the ones that were read
+                if (outcome is LocateOutcome.Partial)
+                {
+                    tryInverted = false;
+                }
+            }
 
             if (tryInverted)
             {
                 using var inverted = binary.Invert();
-                if (locate(inverted))
+                var outcome = locate(inverted);
+                if (outcome is LocateOutcome.Complete)
                     return;
+
+                if (outcome is LocateOutcome.Partial)
+                {
+                    tryNormal = false;
+                }
             }
         }
     }
@@ -60,12 +65,5 @@ internal static class BinarizationPasses
         // The window spans a few modules of any reasonable size
         var window = Math.Clamp((Math.Min(luminance.Width, luminance.Height) / 8) | 1, 15, 201);
         return BinaryImage.Create(luminance, new ThresholdOptions { Method = ThresholdMethod.Sauvola, WindowSize = window }, cancellationToken);
-    }
-
-    private enum BinarizationMethod
-    {
-        LocalBlocks,
-        Otsu,
-        Sauvola,
     }
 }

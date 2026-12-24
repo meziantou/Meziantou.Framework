@@ -50,7 +50,7 @@ internal sealed partial class TdsQueryEngineExecutor
 
     private readonly TdsQueryEngineOptions _options;
     private readonly FrozenDictionary<string, TdsQueryRoot> _queryRoots;
-    private readonly FrozenDictionary<string, Delegate> _storedProcedures;
+    private readonly FrozenDictionary<string, KeyValuePair<string, Delegate>> _storedProcedures;
     private readonly FrozenDictionary<string, TdsQueryScalarFunction> _scalarFunctions;
     private readonly FrozenDictionary<string, XmlSchemaSet> _xmlSchemaCollections;
 
@@ -64,7 +64,7 @@ internal sealed partial class TdsQueryEngineExecutor
         // read from every connection thread. Snapshot them once so a late registration cannot race an in-flight
         // query, and so the query-root lookup is not rebuilt per request.
         _queryRoots = BuildQueryRoots(options.QueryRoots);
-        _storedProcedures = options.StoredProcedures.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+        _storedProcedures = options.StoredProcedures.ToFrozenDictionary(item => item.Key, StringComparer.OrdinalIgnoreCase);
         _scalarFunctions = options.ScalarFunctions.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
         _xmlSchemaCollections = options.XmlSchemaCollections.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
     }
@@ -116,6 +116,7 @@ internal sealed partial class TdsQueryEngineExecutor
                 State = 1,
                 Class = 16,
                 Message = ex.Message,
+                Exception = ex.InnerException,
             });
         }
     }
@@ -137,8 +138,9 @@ internal sealed partial class TdsQueryEngineExecutor
             throw new TdsQueryEngineException($"Unknown stored procedure '{context.ProcedureName}'.");
         }
 
-        EnsureAuthorized(context, TdsQueryEngineResourceKind.StoredProcedure, context.ProcedureName);
-        var value = await InvokeStoredProcedureAsync(storedProcedure, context, cancellationToken).ConfigureAwait(false);
+        // The registered name, as the client chooses the casing of the name it sends
+        EnsureAuthorized(context, TdsQueryEngineResourceKind.StoredProcedure, storedProcedure.Key);
+        var value = await InvokeStoredProcedureAsync(storedProcedure.Value, context, cancellationToken).ConfigureAwait(false);
         return TdsQueryResultBuilder.FromValue(value);
     }
 
@@ -274,10 +276,12 @@ internal sealed partial class TdsQueryEngineExecutor
         // The numbers are the ones SQL Server reports for these errors
         return exception switch
         {
-            DivideByZeroException => new TdsQueryEngineException("Divide by zero error encountered.", errorNumber: 8134),
-            ArithmeticException => new TdsQueryEngineException("Arithmetic overflow error.", errorNumber: 8115),
+            DivideByZeroException => new TdsQueryEngineException("Divide by zero error encountered.", errorNumber: 8134, innerException: exception),
+            ArithmeticException => new TdsQueryEngineException("Arithmetic overflow error.", errorNumber: 8115, innerException: exception),
             XPathException => new TdsQueryEngineException($"The XQuery expression cannot be evaluated: {exception.Message}"),
-            _ => new TdsQueryEngineException($"Conversion failed: {exception.Message}"),
+
+            // The message of the exception can contain a value of a row, which the client may not be allowed to read
+            _ => new TdsQueryEngineException("Conversion failed when converting a value.", innerException: exception),
         };
     }
 
@@ -617,7 +621,7 @@ internal sealed partial class TdsQueryEngineExecutor
             throw new TdsQueryEngineException($"Unknown query root '{tableName}'.");
         }
 
-        var query = ResolveConfiguredQueryRoot(queryExecutionContext, tableName, queryRoot);
+        var query = ResolveConfiguredQueryRoot(queryExecutionContext, queryRoot);
         var alias = tableExpression.Alias?.Value ?? tableName;
         return new QuerySource(
             query,
@@ -628,16 +632,16 @@ internal sealed partial class TdsQueryEngineExecutor
             });
     }
 
-    private IQueryable ResolveConfiguredQueryRoot(QueryExecutionContext queryExecutionContext, string queryRootName, TdsQueryRoot queryRoot)
+    private IQueryable ResolveConfiguredQueryRoot(QueryExecutionContext queryExecutionContext, TdsQueryRoot queryRoot)
     {
-        if (queryExecutionContext.ResolvedQueryRoots.TryGetValue(queryRootName, out var query))
+        if (queryExecutionContext.ResolvedQueryRoots.TryGetValue(queryRoot.Name, out var query))
         {
             return query;
         }
 
-        EnsureAuthorized(queryExecutionContext.QueryContext, TdsQueryEngineResourceKind.QueryRoot, queryRootName);
+        EnsureAuthorized(queryExecutionContext.QueryContext, TdsQueryEngineResourceKind.QueryRoot, queryRoot.Name);
         query = queryExecutionContext.QueryContext.ResolveQuery(queryRoot);
-        queryExecutionContext.ResolvedQueryRoots.Add(queryRootName, query);
+        queryExecutionContext.ResolvedQueryRoots.Add(queryRoot.Name, query);
         return query;
     }
 
@@ -2295,7 +2299,27 @@ internal sealed partial class TdsQueryEngineExecutor
             throw new TdsQueryEngineException($"Scalar function '{function.FunctionName}' is not supported.");
         }
 
-        return mapping(arguments);
+        return new CancellationTokenVisitor(arguments, SqlFunctions.CancellationTokenPlaceholder, SqlFunctions.CaptureCancellationToken(queryExecutionContext.CancellationToken)).Visit(mapping(arguments));
+    }
+
+    /// <summary>
+    /// Gives the token of the query to the built-in functions that a scalar function calls. The application can wrap a built-in
+    /// mapping in its own, so the calls can be anywhere in the expression. The arguments are already processed.
+    /// </summary>
+    private sealed class CancellationTokenVisitor(Expression[] arguments, Expression placeholder, Expression cancellationToken) : ExpressionVisitor
+    {
+        private readonly HashSet<Expression> _arguments = [.. arguments];
+
+        [return: NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
+        {
+            if (node == placeholder)
+            {
+                return cancellationToken;
+            }
+
+            return node is null || _arguments.Contains(node) ? node : base.Visit(node);
+        }
     }
 
     private Expression BuildCastScalarFunction(SqlCastExpression function, IReadOnlyDictionary<string, AliasBinding> aliases, ParameterExpression parameter, IReadOnlyDictionary<string, TdsQueryParameter> parameters, IReadOnlyDictionary<string, TdsQueryRoot> cteRoots, QueryExecutionContext queryExecutionContext)
@@ -3460,8 +3484,9 @@ internal sealed partial class TdsQueryEngineExecutor
         }
         catch (Exception ex) when (ex is FormatException or InvalidCastException or OverflowException or ArgumentException)
         {
-            // The value comes from a literal, a parameter, or a row (CAST, CONVERT), so it is the query that is invalid
-            throw new TdsQueryEngineException($"Conversion failed when converting the value '{Convert.ToString(value, CultureInfo.InvariantCulture)}' to data type '{targetType.Name}'.");
+            // The value comes from a literal, a parameter, or a row (CAST, CONVERT), so it is the query that is invalid. The
+            // message does not contain the value, as the client may not be allowed to read the row.
+            throw new TdsQueryEngineException($"Conversion failed when converting a value of type '{value.GetType().Name}' to data type '{targetType.Name}'.", innerException: ex);
         }
     }
 

@@ -87,9 +87,11 @@ The server does not apply the options: they describe what the client asked for. 
 
 The server also reads the bulk loads of the clients of TDS 7.1, in the layout of their TDS version. Their text columns are described as `nvarchar(4000)` and `ntext`, as TDS 7.1 has no `(max)` types.
 
+The rows must directly follow the `insert bulk` statement that announces them, as `SqlBulkCopy` sends them. Any other request in between, or the cancellation of the statement, cancels it, and the server rejects the rows with the error 4804.
+
 ## Reject a batch
 
-Return [TdsBulkLoadResult.FromError](cref:Meziantou.Framework.Tds.Handler.TdsBulkLoadResult.FromError) to reject the rows, for instance on a duplicate key: `WriteToServer` throws a `SqlException` with the number and the message of the [TdsQueryError](cref:Meziantou.Framework.Tds.Handler.TdsQueryError), and the connection stays usable. The batches that came before are not undone: there are no transactions.
+Return [TdsBulkLoadResult.FromError](cref:Meziantou.Framework.Tds.Handler.TdsBulkLoadResult.FromError) to reject the rows, for instance on a duplicate key: `WriteToServer` throws a `SqlException` with the number and the message of the [TdsQueryError](cref:Meziantou.Framework.Tds.Handler.TdsQueryError), and the connection stays usable. The batches that came before are not undone. To undo them, run the copy in a `SqlTransaction`, or use `SqlBulkCopyOptions.UseInternalTransaction` for a transaction per batch, and drop the rows when the [transaction handler](05-HandlingQueries.md#transactions) receives the rollback. The [TdsBulkLoadContext](cref:Meziantou.Framework.Tds.Handler.TdsBulkLoadContext) does not give the transaction: use its [ConnectionId](cref:Meziantou.Framework.Tds.Handler.TdsBulkLoadContext.ConnectionId), as a connection has one transaction at a time.
 
 An exception thrown by a callback returns the error 50002 "Unhandled bulk load handler exception", as for the query handler.
 

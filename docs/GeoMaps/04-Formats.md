@@ -45,7 +45,17 @@ Assert.HasCount(26, map.Load(MapLayer.StatesProvinces));
 
 [MapCatalog.Default](cref:Meziantou.Framework.Geo.Maps.MapCatalog.Default) reads only the folder formats: create a catalog of its [Directory](cref:Meziantou.Framework.Geo.Maps.MapCatalog.Directory) with the GeoPackage format to read the GeoPackage bundles that packages copy to the `maps` folder (`pack --package-content files`). A catalog that finds a map in a format it does not read names it in the message of the `KeyNotFoundException` of [GetMap](cref:Meziantou.Framework.Geo.Maps.MapCatalog.GetMap).
 
-A layer is the table named after the layer with underscores, such as `states_provinces`, and the metadata of the map, the JSON of `metadata.json`, is in the metadata extension of the file. Its columns have the GeoPackage types of the properties: `rank` is a `MEDIUMINT`, `population` an `INTEGER` and `capital` a `BOOLEAN`. SQLite does not store NaN: a `NaN` value is written as `NULL`, so the feature does not have the property once read.
+A layer is the table named after the layer with underscores, such as `states_provinces`, and the metadata of the map, the JSON of `metadata.json`, is in the metadata extension of the file. Its columns have the GeoPackage types of the properties: `rank` is a `MEDIUMINT`, `population` an `INTEGER` and `capital` a `BOOLEAN`. A `DateOnly` value is a `DATE`, and a `DateTime` or `DateTimeOffset` value a `DATETIME`; in a `TEXT` column, which a property with values of different types gets, a `DateOnly` value is written as `yyyy-MM-dd`. SQLite does not store NaN: a `NaN` value is written as `NULL`, so the feature does not have the property once read.
+
+Some features cannot be written to a GeoPackage file, and [Write](cref:Meziantou.Framework.Geo.Maps.MapFormat.Write) throws an `ArgumentException` for them:
+
+- a property named `fid` or `geom`, the names of the identifier and of the geometry, whatever their case;
+- two properties whose names differ only by case;
+- a property whose name has the character U+0000 or an unpaired surrogate;
+- a layer with more than 1,997 different properties, as SQLite limits the number of columns of a table;
+- a position whose longitude or latitude is `NaN`.
+
+A catalog lists the files whose extension is `.gpkg`. Where the names of the files are case-sensitive, such as on Linux, it does not list a file named `France.GPKG`: rename it.
 
 The files are opened as [files from an untrusted source](../Geo/04-Formats/10-GeoPackage.md#read-a-file-from-an-untrusted-source): a layer that is a view, or that has a value larger than 64 MB, throws a `FormatException`.
 
@@ -69,8 +79,8 @@ Assert.HasCount(26, copy.Load(MapLayer.StatesProvinces));
 ```
 <!-- endref -->
 
-[GetPath](cref:Meziantou.Framework.Geo.Maps.MapFormat.GetPath) gives the path of the map of a region in the folder of a catalog: a folder for the folder formats, a file for GeoPackage. Writing a map replaces the map at this path.
+[GetPath](cref:Meziantou.Framework.Geo.Maps.MapFormat.GetPath) gives the path of the map of a region in the folder of a catalog: a folder for the folder formats, a file for GeoPackage. Writing a map replaces the map at this path. The new map is first written to temporary files next to it: when `Write` throws, the previous map is unchanged, and nothing is left of the new one. When a file of the previous map was set aside and cannot be put back, such as a file that another process opened in the meantime, the message of the `IOException` says where it is.
 
 ## Other formats
 
-Derive from [MapFormat](cref:Meziantou.Framework.Geo.Maps.MapFormat) to store the maps another way: implement [TryGetRegion](cref:Meziantou.Framework.Geo.Maps.MapFormat.TryGetRegion) to recognize a map in the folder of a catalog, [Open](cref:Meziantou.Framework.Geo.Maps.MapFormat.Open) to return a [Map](cref:Meziantou.Framework.Geo.Maps.Map) that loads its layers, and [Write](cref:Meziantou.Framework.Geo.Maps.MapFormat.Write). [FormatMetadata](cref:Meziantou.Framework.Geo.Maps.MapFormat.FormatMetadata) and [ParseMetadata](cref:Meziantou.Framework.Geo.Maps.MapFormat.ParseMetadata) read and write the metadata as the JSON of `metadata.json`.
+Derive from [MapFormat](cref:Meziantou.Framework.Geo.Maps.MapFormat) to store the maps another way: implement [TryGetRegion](cref:Meziantou.Framework.Geo.Maps.MapFormat.TryGetRegion) to recognize a map in the folder of a catalog, [Open](cref:Meziantou.Framework.Geo.Maps.MapFormat.Open) to return a [Map](cref:Meziantou.Framework.Geo.Maps.Map) that loads its layers, and [Write](cref:Meziantou.Framework.Geo.Maps.MapFormat.Write), which should not change the previous map when it throws. [FormatMetadata](cref:Meziantou.Framework.Geo.Maps.MapFormat.FormatMetadata) and [ParseMetadata](cref:Meziantou.Framework.Geo.Maps.MapFormat.ParseMetadata) read and write the metadata as the JSON of `metadata.json`.

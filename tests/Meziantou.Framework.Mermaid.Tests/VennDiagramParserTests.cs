@@ -136,6 +136,19 @@ public sealed class VennDiagramParserTests
         Assert.Equal(2, document.Warnings.Count);
     }
 
+    [Theory]
+    [InlineData("1000", 1000.0)]
+    [InlineData("1001", null)]
+    [InlineData("99999999999999999999", null)]
+    public void StrokeWidthHasAMaximum(string value, double? expected)
+    {
+        var document = MermaidDocument.Parse($"venn-beta\n set A\n set B\n style A stroke-width: {value}\n style B fill: red\n");
+        var diagram = (VennDiagram)document.Content;
+        Assert.Equal(expected, diagram.Styles[0].Style.StrokeWidth);
+        Assert.HasCount(expected is null ? 1 : 0, document.Warnings);
+        Assert.InRange(diagram.CreateScene().Width, 0, 3_000);
+    }
+
     [Fact]
     public void Configuration()
     {

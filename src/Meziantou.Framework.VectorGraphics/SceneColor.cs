@@ -185,6 +185,12 @@ public readonly record struct SceneColor(byte R, byte G, byte B, byte A = 255)
     /// Parses a CSS color: <c>#rgb</c>, <c>#rgba</c>, <c>#rrggbb</c>, <c>#rrggbbaa</c>, a CSS color name such as
     /// <c>steelblue</c>, or the functions <c>rgb()</c>, <c>rgba()</c>, <c>hsl()</c> and <c>hsla()</c>, with commas or spaces.
     /// </summary>
+    /// <remarks>
+    /// The functions have the syntax of CSS Color 4: a hue in degrees or with a unit (<c>deg</c>, <c>grad</c>, <c>rad</c>,
+    /// <c>turn</c>), numbers or percentages, and <c>none</c> for 0. As in CSS, the syntax with commas does not mix numbers and
+    /// percentages, and has no <c>none</c>. Unlike in CSS, the comments, the escapes, <c>calc()</c> and a missing closing
+    /// parenthesis are not supported.
+    /// </remarks>
     /// <param name="value">The text to parse.</param>
     /// <returns>The color.</returns>
     /// <exception cref="FormatException"><paramref name="value"/> is not a supported color.</exception>
@@ -204,10 +210,10 @@ public readonly record struct SceneColor(byte R, byte G, byte B, byte A = 255)
     public static bool TryParse([NotNullWhen(true)] string? value, out SceneColor color)
     {
         color = default;
-        if (string.IsNullOrWhiteSpace(value))
+        var text = value.AsSpan().Trim(CssWhiteSpace);
+        if (text.IsEmpty)
             return false;
 
-        var text = value.AsSpan().Trim();
         if (text[0] is not '#')
         {
             if (TryParseFunction(text, out color))
@@ -272,7 +278,8 @@ public readonly record struct SceneColor(byte R, byte G, byte B, byte A = 255)
     /// <returns>The hexadecimal notation of the color.</returns>
     public override string ToString() => IsOpaque ? ToHexRgb() : string.Create(CultureInfo.InvariantCulture, $"#{R:x2}{G:x2}{B:x2}{A:x2}");
 
-    /// <summary>Parses <c>rgb(r, g, b)</c>, <c>rgb(r g b / a)</c>, <c>hsl(h, s%, l%)</c> and their <c>a</c> variants.</summary>
+    // The functions of CSS Color 4: the components are separated by commas (the legacy syntax, which has the same type of
+    // components and no none), or by white space with a slash before the alpha
     private static bool TryParseFunction(ReadOnlySpan<char> text, out SceneColor color)
     {
         color = default;
@@ -280,98 +287,77 @@ public readonly record struct SceneColor(byte R, byte G, byte B, byte A = 255)
         if (open <= 0 || text[^1] is not ')')
             return false;
 
-        var name = text[..open].Trim();
+        var name = text[..open];
         var isRgb = name.Equals("rgb", StringComparison.OrdinalIgnoreCase) || name.Equals("rgba", StringComparison.OrdinalIgnoreCase);
         var isHsl = name.Equals("hsl", StringComparison.OrdinalIgnoreCase) || name.Equals("hsla", StringComparison.OrdinalIgnoreCase);
         if (!isRgb && !isHsl)
             return false;
 
-        // The arguments: separated by commas, or by spaces with a slash before the alpha
         Span<double> values = stackalloc double[4];
-        Span<bool> percents = stackalloc bool[4];
+        Span<ComponentKind> kinds = stackalloc ComponentKind[4];
         var count = 0;
-        var arguments = text[(open + 1)..^1];
-        var hasComma = arguments.Contains(',');
+        var isLegacy = false;
+        var arguments = text[(open + 1)..^1].TrimStart(CssWhiteSpace);
         while (true)
         {
-            arguments = arguments.TrimStart();
-            if (arguments.IsEmpty)
-                break;
-
-            if (count == 3 && !hasComma)
-            {
-                if (arguments[0] is not '/')
-                    return false;
-
-                arguments = arguments[1..].TrimStart();
-            }
-
-            var end = 0;
-            while (end < arguments.Length && arguments[end] is not (',' or ' ' or '/' or '\t'))
-            {
-                end++;
-            }
-
-            if (end == 0 || count == 4)
-                return false;
-
-            var token = arguments[..end];
-            arguments = arguments[end..].TrimStart();
-            if (hasComma && count < 3)
-            {
-                if (arguments.IsEmpty || arguments[0] is not ',')
-                {
-                    if (!(count == 2 && arguments.IsEmpty))
-                        return false;
-                }
-                else
-                {
-                    arguments = arguments[1..];
-                }
-            }
-            else if (hasComma && count == 3 && !arguments.IsEmpty)
-            {
-                return false;
-            }
-
-            percents[count] = token[^1] is '%';
-            if (percents[count])
-            {
-                token = token[..^1];
-            }
-            else if (isHsl && count == 0 && token.EndsWith("deg", StringComparison.OrdinalIgnoreCase))
-            {
-                token = token[..^3];
-            }
-
-            if (!double.TryParse(token, System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out values[count]) || !double.IsFinite(values[count]))
+            if (!TryReadComponent(ref arguments, isAngleAllowed: isHsl && count is 0, out values[count], out kinds[count]))
                 return false;
 
             count++;
+            arguments = arguments.TrimStart(CssWhiteSpace);
+            if (arguments.IsEmpty)
+                break;
+
+            if (count is 4)
+                return false;
+
+            // The separator after the first component gives the syntax
+            isLegacy |= count is 1 && arguments[0] is ',';
+            if (isLegacy ? arguments[0] is not ',' : count is 3 && arguments[0] is not '/')
+                return false;
+
+            if (isLegacy || count is 3)
+            {
+                arguments = arguments[1..].TrimStart(CssWhiteSpace);
+            }
         }
 
-        if (count is not (3 or 4))
+        if (count < 3)
             return false;
 
-        var alpha = count == 4 ? (percents[3] ? values[3] / 100 : values[3]) : 1;
-        alpha = Math.Clamp(alpha, 0, 1);
+        if (isLegacy)
+        {
+            if (kinds[..count].Contains(ComponentKind.None))
+                return false;
+
+            // The channels of rgb() are all numbers or all percentages, and the saturation and the lightness are percentages
+            if (kinds[1] != kinds[2] || (isRgb ? kinds[0] != kinds[1] : kinds[1] is not ComponentKind.Percentage))
+                return false;
+        }
+
+        // A percentage is not a hue
+        if (isHsl && kinds[0] is ComponentKind.Percentage)
+            return false;
+
+        var alpha = count is 4 ? Math.Clamp(kinds[3] is ComponentKind.Percentage ? values[3] / 100 : values[3], 0, 1) : 1;
         double r;
         double g;
         double b;
         if (isRgb)
         {
-            r = percents[0] ? values[0] * 255 / 100 : values[0];
-            g = percents[1] ? values[1] * 255 / 100 : values[1];
-            b = percents[2] ? values[2] * 255 / 100 : values[2];
+            r = kinds[0] is ComponentKind.Percentage ? values[0] * 255 / 100 : values[0];
+            g = kinds[1] is ComponentKind.Percentage ? values[1] * 255 / 100 : values[1];
+            b = kinds[2] is ComponentKind.Percentage ? values[2] * 255 / 100 : values[2];
         }
         else
         {
-            var hue = values[0] % 360;
+            var hue = double.IsFinite(values[0]) ? values[0] % 360 : 0;
             if (hue < 0)
             {
                 hue += 360;
             }
 
+            // The numbers of the saturation and of the lightness are the ones of the percentages
             var saturation = Math.Clamp(values[1] / 100, 0, 1);
             var lightness = Math.Clamp(values[2] / 100, 0, 1);
             (r, g, b) = HslToRgb(hue, saturation, lightness);
@@ -381,6 +367,124 @@ public readonly record struct SceneColor(byte R, byte G, byte B, byte A = 255)
         return true;
 
         static byte ToByte(double value) => (byte)Math.Clamp(Math.Round(value, MidpointRounding.AwayFromZero), 0, 255);
+    }
+
+    // The white space of CSS: no other character of Unicode separates the components
+    private const string CssWhiteSpace = " \t\n\r\f";
+
+    private enum ComponentKind
+    {
+        Number,
+        Percentage,
+
+        /// <summary>The keyword <c>none</c>, a missing component, whose value is 0.</summary>
+        None,
+    }
+
+    // Reads a component as the tokens of CSS Syntax 3: a number, a percentage, an angle in degrees, or none. The next one can
+    // follow it without a separator, when it starts with a sign or a decimal point.
+    private static bool TryReadComponent(ref ReadOnlySpan<char> text, bool isAngleAllowed, out double value, out ComponentKind kind)
+    {
+        value = 0;
+        kind = ComponentKind.Number;
+        var length = GetNumberLength(text);
+        if (length is 0)
+        {
+            kind = ComponentKind.None;
+            var keyword = text[..GetIdentifierLength(text)];
+            text = text[keyword.Length..];
+            return keyword.Equals("none", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // A number that is too large is infinite: it is clamped as the other ones
+        if (!double.TryParse(text[..length], NumberStyles.Float, CultureInfo.InvariantCulture, out value))
+            return false;
+
+        text = text[length..];
+        if (text is ['%', ..])
+        {
+            kind = ComponentKind.Percentage;
+            text = text[1..];
+            return true;
+        }
+
+        var unit = text[..GetIdentifierLength(text)];
+        if (unit.IsEmpty)
+            return true;
+
+        if (!isAngleAllowed)
+            return false;
+
+        text = text[unit.Length..];
+        if (unit.Equals("grad", StringComparison.OrdinalIgnoreCase))
+        {
+            value *= 0.9;
+        }
+        else if (unit.Equals("rad", StringComparison.OrdinalIgnoreCase))
+        {
+            value *= 180 / Math.PI;
+        }
+        else if (unit.Equals("turn", StringComparison.OrdinalIgnoreCase))
+        {
+            value *= 360;
+        }
+        else if (!unit.Equals("deg", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    // The length of the number at the start of a text: a sign, digits, decimals and an exponent, or 0
+    private static int GetNumberLength(ReadOnlySpan<char> text)
+    {
+        var position = text is ['+' or '-', ..] ? 1 : 0;
+        var digits = CountDigits(text[position..]);
+        position += digits;
+        if (text[position..] is ['.', >= '0' and <= '9', ..])
+        {
+            digits++;
+            position += 1 + CountDigits(text[(position + 1)..]);
+        }
+
+        if (digits is 0)
+            return 0;
+
+        var exponent = text[position..];
+        if (exponent is ['e' or 'E', >= '0' and <= '9', ..])
+        {
+            position += 1 + CountDigits(exponent[1..]);
+        }
+        else if (exponent is ['e' or 'E', '+' or '-', >= '0' and <= '9', ..])
+        {
+            position += 2 + CountDigits(exponent[2..]);
+        }
+
+        return position;
+
+        static int CountDigits(ReadOnlySpan<char> text)
+        {
+            var end = text.IndexOfAnyExceptInRange('0', '9');
+            return end < 0 ? text.Length : end;
+        }
+    }
+
+    // The length of the identifier at the start of a text, or 0: a hyphen starts one before a letter or another hyphen
+    private static int GetIdentifierLength(ReadOnlySpan<char> text)
+    {
+        if (text.IsEmpty || !(IsStart(text[0]) || (text[0] is '-' && text.Length > 1 && (text[1] is '-' || IsStart(text[1])))))
+            return 0;
+
+        var length = 1;
+        while (length < text.Length && (IsStart(text[length]) || text[length] is '-' or (>= '0' and <= '9')))
+        {
+            length++;
+        }
+
+        return length;
+
+        static bool IsStart(char c) => char.IsAsciiLetter(c) || c is '_' or '\\' or >= '\u0080';
     }
 
     /// <summary>Creates a color from its hue, saturation and lightness, as the CSS function <c>hsl()</c>.</summary>

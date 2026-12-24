@@ -68,7 +68,7 @@ app.MapMiddlewarePipelineDebugEndpoint(developmentOnly: false)
 ```
 <!-- endref -->
 
-The route is registered in every environment, so the returned builder can always be chained.
+The route is registered in every environment, so the returned builder can always be chained. It is not described in the OpenAPI document.
 
 ## Trimming and Native AOT
 

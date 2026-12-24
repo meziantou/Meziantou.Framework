@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using Meziantou.Framework.Pdf.Filters;
@@ -26,8 +27,10 @@ internal sealed partial class PdfFileWriter : IDisposable
     private PdfByteWriter _output;
     private readonly CancellationToken _cancellationToken;
 
-    // The buffers reused by every stream of the save: the compressed data, and the parts of an object stream
+    // The buffers reused by every stream of the save: the compressed data, without and with a PNG predictor, and the
+    // parts of an object stream
     private readonly MemoryStream _compressed = new();
+    private MemoryStream? _compressedRows;
     private PdfByteWriter? _objectStreamHeader;
     private PdfByteWriter? _objectStreamBody;
 
@@ -58,7 +61,11 @@ internal sealed partial class PdfFileWriter : IDisposable
         output.Flush();
     }
 
-    public void Dispose() => _compressed.Dispose();
+    public void Dispose()
+    {
+        _compressed.Dispose();
+        _compressedRows?.Dispose();
+    }
 
     private void WriteFull()
     {
@@ -71,40 +78,30 @@ internal sealed partial class PdfFileWriter : IDisposable
         var objects = _document.Objects;
         var trailer = _document.Trailer;
 
-        // Number the objects in the order they are reached from the trailer
-        var ordered = new List<IndirectObjectEntry>();
-        var numbers = new Dictionary<IndirectObjectEntry, int>();
-        var queue = new Queue<IndirectObjectEntry>();
+        // Number the objects in the order they are reached from the trailer: the objects numbered are also the queue of
+        // those to visit
+        var ordered = new List<(IndirectObjectEntry Entry, PdfObject Value)>(objects.Count);
+        var numbers = new Dictionary<IndirectObjectEntry, int>(objects.Count);
+        var pending = new List<PdfObject>();
         void Visit(PdfObject value)
         {
-            var stack = new Stack<PdfObject>();
-            stack.Push(value);
-            while (stack.Count > 0)
+            pending.Add(value);
+            while (TryPop(pending, out var item))
             {
-                switch (stack.Pop())
+                if (item is not PdfReference reference)
                 {
-                    case PdfReference reference:
-                        if (ReferenceEquals(reference.Owner, objects) && objects.GetEntry(reference) is { } entry && !numbers.ContainsKey(entry) && !IsNullObject(objects.Load(entry)))
-                        {
-                            numbers.Add(entry, numbers.Count + 1);
-                            ordered.Add(entry);
-                            queue.Enqueue(entry);
-                        }
+                    PushChildren(pending, item);
+                    continue;
+                }
 
-                        break;
-                    case PdfArray array:
-                        for (var i = array.Count - 1; i >= 0; i--)
-                        {
-                            stack.Push(array[i]);
-                        }
+                if (!ReferenceEquals(reference.Owner, objects) || objects.GetEntry(reference) is not { } entry || numbers.ContainsKey(entry))
+                    continue;
 
-                        break;
-                    case PdfDictionary dictionary:
-                        PushEntries(stack, dictionary, skipLength: false);
-                        break;
-                    case PdfStream stream:
-                        PushEntries(stack, stream.Dictionary, skipLength: true);
-                        break;
+                var target = objects.Load(entry);
+                if (!IsNullObject(target))
+                {
+                    numbers.Add(entry, numbers.Count + 1);
+                    ordered.Add((entry, target));
                 }
             }
         }
@@ -120,10 +117,10 @@ internal sealed partial class PdfFileWriter : IDisposable
             }
         }
 
-        while (queue.Count > 0)
+        for (var i = 0; i < ordered.Count; i++)
         {
             _cancellationToken.ThrowIfCancellationRequested();
-            Visit(queue.Dequeue().Value!);
+            Visit(ordered[i].Value);
         }
 
         // The encryption: the keys of the file the document was read from, or new keys; the encryption dictionary is an
@@ -145,12 +142,12 @@ internal sealed partial class PdfFileWriter : IDisposable
         WriteHeader(version);
 
         var offsets = new long[ordered.Count + 1];
-        var compressed = new List<(int Number, PdfObject Value)>();
+        var compressed = new List<(int Number, PdfObject Value)>(useObjectStreams ? ordered.Count : 0);
         for (var i = 0; i < ordered.Count; i++)
         {
             _cancellationToken.ThrowIfCancellationRequested();
             var number = i + 1;
-            var value = ordered[i].Value!;
+            var value = ordered[i].Value;
             if (useObjectStreams && value is not PdfStream)
             {
                 compressed.Add((number, value));
@@ -498,7 +495,8 @@ internal sealed partial class PdfFileWriter : IDisposable
     /// Writes a stream object whose data is <paramref name="data"/> followed by <paramref name="suffix"/>: compressed when
     /// allowed, then encrypted, with its length direct. The data of a stream of the document is written without a copy
     /// when the output keeps its blocks; the compressed data is in a buffer reused by the next stream. With a PNG
-    /// predictor, the data is also compressed after the predictor, and the smaller output is kept.
+    /// predictor, the data is also compressed after the predictor, and the smaller output is kept: for a large image,
+    /// <see cref="PngPredictorSelector"/> usually tells which one it is from a sample.
     /// </summary>
     private void WriteStreamObject(int number, int generation, PdfDictionary source, ReadOnlyMemory<byte> data, ReadOnlySpan<byte> suffix, bool compressible, ReferenceWriter references, bool encrypt, PdfPngPredictor? predictor = null)
     {
@@ -506,34 +504,36 @@ internal sealed partial class PdfFileWriter : IDisposable
         var isShared = false;
         if (_options.CompressStreams && compressible && !dictionary.ContainsKey(PdfNames.Filter) && data.Length + suffix.Length > 0)
         {
-            var raw = data;
-            _compressed.SetLength(0);
-            using (var zlib = new ZLibStream(_compressed, CompressionLevel.Optimal, leaveOpen: true))
+            // The PNG predictors make most photos smaller, and some flat images larger: the smaller data is kept
+            var candidates = predictor is not null && suffix.Length == 0 ? PngPredictorSelector.GetCandidates(data.Span, predictor.RowLength, predictor.BytesPerPixel) : PngPredictorCandidates.Unfiltered;
+            var compressed = _compressed;
+            compressed.SetLength(0);
+            if (candidates.HasFlag(PngPredictorCandidates.Unfiltered))
             {
+                using var zlib = new ZLibStream(compressed, CompressionLevel.Optimal, leaveOpen: true);
                 zlib.Write(data.Span);
                 zlib.Write(suffix);
             }
 
-            data = _compressed.GetBuffer().AsMemory(0, (int)_compressed.Length);
-            isShared = true;
-            if (predictor is not null && suffix.Length == 0)
+            if (predictor is not null && candidates.HasFlag(PngPredictorCandidates.Png))
             {
-                // The PNG predictors make most photos smaller, and some flat images larger: the smaller data is kept
                 // The rows are compressed as they are filtered: the samples of a large image are not copied (fuzz regression)
-                using var predicted = new MemoryStream();
-                using (var zlib = new ZLibStream(predicted, CompressionLevel.Optimal, leaveOpen: true))
+                var rows = _compressedRows ??= new MemoryStream();
+                rows.SetLength(0);
+                using (var zlib = new ZLibStream(rows, CompressionLevel.Optimal, leaveOpen: true))
                 {
-                    Predictor.EncodePng(raw.Span, predictor.RowLength, predictor.BytesPerPixel, zlib);
+                    Predictor.EncodePng(data.Span, predictor.RowLength, predictor.BytesPerPixel, zlib);
                 }
 
-                if (predicted.Length < data.Length)
+                if (candidates == PngPredictorCandidates.Png || rows.Length < compressed.Length)
                 {
-                    data = predicted.ToArray();
-                    isShared = false;
+                    compressed = rows;
                     dictionary[PdfNames.DecodeParms] = predictor.CreateParameters();
                 }
             }
 
+            data = compressed.GetBuffer().AsMemory(0, (int)compressed.Length);
+            isShared = true;
             suffix = [];
             dictionary[PdfNames.Filter] = PdfNames.FlateDecode;
         }
@@ -816,21 +816,67 @@ internal sealed partial class PdfFileWriter : IDisposable
         _output.WriteAscii("\n%%EOF\n");
     }
 
-    private static void PushEntries(Stack<PdfObject> stack, PdfDictionary dictionary, bool skipLength)
+    /// <summary>
+    /// Adds the items of a container to the values to visit, so that <see cref="TryPop"/> gives them in their order. The
+    /// list is shared by all the objects of a save: a stack for each object would be half of the memory a save allocates.
+    /// </summary>
+    private static void PushChildren(List<PdfObject> pending, PdfObject value)
     {
-        var values = new List<PdfObject>(dictionary.Count);
-        foreach (var entry in dictionary)
+        var start = pending.Count;
+        switch (value)
         {
-            if (skipLength && entry.Key == PdfNames.Length)
-                continue;
+            case PdfArray array:
+                foreach (var item in array)
+                {
+                    Push(item);
+                }
 
-            values.Add(entry.Value);
+                break;
+            case PdfDictionary dictionary:
+                foreach (var entry in dictionary)
+                {
+                    Push(entry.Value);
+                }
+
+                break;
+            case PdfStream stream:
+                foreach (var entry in stream.Dictionary)
+                {
+                    // The length is written by the save
+                    if (entry.Key != PdfNames.Length)
+                    {
+                        Push(entry.Value);
+                    }
+                }
+
+                break;
         }
 
-        for (var i = values.Count - 1; i >= 0; i--)
+        pending.Reverse(start, pending.Count - start);
+
+        void Push(PdfObject item)
         {
-            stack.Push(values[i]);
+            if (CanHoldReference(item))
+            {
+                pending.Add(item);
+            }
         }
+    }
+
+    private static bool CanHoldReference(PdfObject value) => value is PdfReference or PdfArray or PdfDictionary or PdfStream;
+
+    /// <summary>Removes the last value to visit from the list.</summary>
+    private static bool TryPop(List<PdfObject> pending, [NotNullWhen(true)] out PdfObject? value)
+    {
+        if (pending.Count == 0)
+        {
+            value = null;
+            return false;
+        }
+
+        value = pending[^1];
+        pending.RemoveAt(pending.Count - 1);
+        return true;
     }
 
     private static List<(int Start, int Count)> GetRanges(IEnumerable<int> numbers)

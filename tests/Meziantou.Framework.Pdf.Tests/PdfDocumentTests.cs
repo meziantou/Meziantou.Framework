@@ -9,6 +9,7 @@ using Meziantou.Framework.Pdf.Fonts;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Rendering;
 using Meziantou.Framework.Pdf.TestHarness;
+using Meziantou.Framework.Pdf.Writing;
 
 namespace Meziantou.Framework.Pdf.Tests;
 
@@ -3308,6 +3309,47 @@ public sealed class PdfDocumentTests
         var stored = uncompressed.Objects.GetReferences().Select(r => r.Resolve()).OfType<PdfStream>().First(s => s.Dictionary.Get<PdfName>(PdfNames.ColorSpace)?.Value == "DeviceRGB");
         Assert.Empty(stored.Filters);
         Assert.Equal(expected, stored.GetDecodedData());
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void ThePredictorsOfALargeImageAreChosenFromASample()
+    {
+        // A photo: colors that change slowly, with noise
+        const int Width = 1600;
+        const int Height = 1200;
+        var random = new Random(42);
+        var photo = new byte[Width * Height * 3];
+        for (var i = 0; i < photo.Length; i++)
+        {
+            var x = i / 3 % Width;
+            var y = i / 3 / Width;
+            photo[i] = (byte)(128 + (100 * Math.Sin((x + (i % 3 * 50)) / 200.0) * Math.Cos(y / 150.0)) + random.Next(-3, 4));
+        }
+
+        // Rows of a palette of colors that do not follow each other: the differences of the predictors have more values
+        var indexes = new byte[Width * Height * 3];
+        var palette = new byte[] { 100, 150, 117, 133, 166, 109 };
+        for (var i = 0; i < indexes.Length; i++)
+        {
+            indexes[i] = palette[random.Next(palette.Length)];
+        }
+
+        Assert.Equal(PngPredictorCandidates.Png, PngPredictorSelector.GetCandidates(photo, Width * 3, 3));
+        Assert.Equal(PngPredictorCandidates.Unfiltered, PngPredictorSelector.GetCandidates(indexes, Width * 3, 3));
+
+        // A sample does not tell them apart: a flat image, random bytes, a small image, few long rows
+        Assert.Equal(PngPredictorCandidates.Both, PngPredictorSelector.GetCandidates(new byte[Width * Height * 3], Width * 3, 3));
+        Assert.Equal(PngPredictorCandidates.Both, PngPredictorSelector.GetCandidates(RandomNumberGenerator.GetBytes(Width * Height * 3), Width * 3, 3));
+        Assert.Equal(PngPredictorCandidates.Both, PngPredictorSelector.GetCandidates(photo.AsSpan(0, Width * 3 * 100), Width * 3, 3));
+        Assert.Equal(PngPredictorCandidates.Both, PngPredictorSelector.GetCandidates(photo, Width * Height * 3 / 8, 3));
+
+        using var image = Image.ImportPixelData<Rgb24>([.. photo.Chunk(3).Select(pixel => new Rgb24(pixel[0], pixel[1], pixel[2]))], Width, Height);
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawImage(PdfImage.FromImage(image), 0, 0, 100, 100);
+        var stream = Assert.Single(PdfDocument.Open(document.ToByteArray()).Pages[0].GetImages()).Dictionary;
+        Assert.Equal(15, stream.Get<PdfDictionary>(PdfNames.DecodeParms)?.GetInteger(PdfNames.Predictor));
+        Assert.True(photo.AsSpan().SequenceEqual(Assert.Single(PdfDocument.Open(document.ToByteArray()).Pages[0].GetImages()).Stream!.GetDecodedData()));
     }
 
     [Fact]

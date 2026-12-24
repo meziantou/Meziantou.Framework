@@ -27,6 +27,7 @@ internal sealed partial class PdfFileWriter
     private static readonly PdfName UseOutlinesName = PdfName.Create("UseOutlines");
     private static readonly PdfName KidsName = PdfName.Create("Kids");
     private static readonly PdfName ParentName = PdfName.Create("Parent");
+    private static readonly PdfName StructureDestinationName = PdfName.Create("SD");
     private static readonly PdfName PageName = PdfName.Create("Page");
     private static readonly PdfName PagesName = PdfName.Create("Pages");
 
@@ -58,7 +59,7 @@ internal sealed partial class PdfFileWriter
             throw new InvalidOperationException("A linearized file has at least one page");
 
         var overrides = PushInheritedAttributes(objects, catalogEntry);
-        var graph = new LinearizationGraph(objects, overrides, _cancellationToken);
+        var graph = new LinearizationGraph(this, overrides);
 
         // Who uses each object (F.3): the entries of the catalog that open the document, each page, the page tree, the
         // outline and the others. A traversal does not enter the pages it does not start from, nor the page tree.
@@ -124,6 +125,8 @@ internal sealed partial class PdfFileWriter
                 graph.Traverse(value, o => o.IsOther = true, startPage: null);
             }
         }
+
+        graph.TraverseDeferred();
 
         // The parts of the file (F.2), each in the order the objects were reached; a page object comes first in its part
         var all = graph.Objects;
@@ -591,13 +594,18 @@ internal sealed partial class PdfFileWriter
     }
 
     /// <summary>The objects reached from the parts of the document, in the order they are reached.</summary>
-    private sealed class LinearizationGraph(PdfIndirectObjectCollection objects, Dictionary<IndirectObjectEntry, PdfObject> overrides, CancellationToken cancellationToken)
+    private sealed class LinearizationGraph(PdfFileWriter writer, Dictionary<IndirectObjectEntry, PdfObject> overrides)
     {
+        private readonly PdfIndirectObjectCollection _indirectObjects = writer._document.Objects;
         private readonly Dictionary<IndirectObjectEntry, LinearizedObject> _objects = [];
+        private readonly List<PdfObject> _pending = [];
+
+        // What the traversals of the pages did not enter
+        private readonly PdfArray _deferred = [];
 
         public List<LinearizedObject> Objects { get; } = [];
 
-        public PdfObject GetValue(IndirectObjectEntry entry) => overrides.GetValueOrDefault(entry) ?? objects.Load(entry);
+        public PdfObject GetValue(IndirectObjectEntry entry) => overrides.GetValueOrDefault(entry) ?? _indirectObjects.Load(entry);
 
         public LinearizedObject Get(IndirectObjectEntry entry)
         {
@@ -612,42 +620,70 @@ internal sealed partial class PdfFileWriter
         }
 
         /// <summary>Marks the objects reached from a value, without entering a page other than <paramref name="startPage"/> or a node of the page tree.</summary>
+        /// <remarks>
+        /// The traversal of a page does not enter what is shared by the document rather than by its pages: it would read
+        /// the whole form or the whole structure of the document again for each page. These are the objects that open the
+        /// document, whose own objects have the same part, and, for the end of the traversals
+        /// (<see cref="TraverseDeferred"/>), the field of a widget and the structure element of a destination.
+        /// </remarks>
         public void Traverse(PdfObject start, Action<LinearizedObject> mark, IndirectObjectEntry? startPage)
         {
             var visited = new HashSet<IndirectObjectEntry>();
-            var stack = new Stack<PdfObject>();
-            stack.Push(start);
-            while (stack.Count > 0)
+            _pending.Add(start);
+            while (TryPop(_pending, out var item))
             {
-                switch (stack.Pop())
+                if (item is PdfDictionary dictionary && startPage is not null)
                 {
-                    case PdfReference reference:
-                        if (!ReferenceEquals(reference.Owner, objects) || objects.GetEntry(reference) is not { } entry || !visited.Add(entry))
-                            break;
+                    PushPageEntries(dictionary);
+                    continue;
+                }
 
-                        var value = GetValue(entry);
-                        if (IsNullObject(value) || (value is PdfDictionary target && ((target.IsType(PageName) && entry != startPage) || target.IsType(PagesName))))
-                            break;
+                if (item is not PdfReference reference)
+                {
+                    PushChildren(_pending, item);
+                    continue;
+                }
 
-                        cancellationToken.ThrowIfCancellationRequested();
-                        mark(Get(entry));
-                        stack.Push(value);
-                        break;
-                    case PdfArray array:
-                        for (var i = array.Count - 1; i >= 0; i--)
-                        {
-                            stack.Push(array[i]);
-                        }
+                if (!ReferenceEquals(reference.Owner, _indirectObjects) || _indirectObjects.GetEntry(reference) is not { } entry || !visited.Add(entry))
+                    continue;
 
-                        break;
-                    case PdfDictionary dictionary:
-                        PushEntries(stack, dictionary, skipLength: false);
-                        break;
-                    case PdfStream stream:
-                        PushEntries(stack, stream.Dictionary, skipLength: true);
-                        break;
+                var value = GetValue(entry);
+                if (IsNullObject(value) || (value is PdfDictionary target && ((target.IsType(PageName) && entry != startPage) || target.IsType(PagesName))))
+                    continue;
+
+                writer._cancellationToken.ThrowIfCancellationRequested();
+                var result = Get(entry);
+                mark(result);
+                if (startPage is null || !result.IsDocument)
+                {
+                    _pending.Add(value);
                 }
             }
+        }
+
+        /// <summary>Marks the objects that only the values left by the traversals of the pages reach: they are written with the other objects.</summary>
+        public void TraverseDeferred() => Traverse(_deferred, o => o.IsOther = true, startPage: null);
+
+        private void PushPageEntries(PdfDictionary dictionary)
+        {
+            var isWidget = dictionary.GetName(PdfNames.Subtype) == PdfFormField.WidgetName;
+            var start = _pending.Count;
+            foreach (var (key, value) in dictionary)
+            {
+                if (!CanHoldReference(value))
+                    continue;
+
+                if (key == StructureDestinationName || (isWidget && key == ParentName))
+                {
+                    _deferred.Add(value);
+                }
+                else
+                {
+                    _pending.Add(value);
+                }
+            }
+
+            _pending.Reverse(start, _pending.Count - start);
         }
 
         /// <summary>Marks the nodes of the page tree, and the objects their other entries use.</summary>
@@ -659,7 +695,7 @@ internal sealed partial class PdfFileWriter
             while (stack.Count > 0)
             {
                 var (reference, depth) = stack.Pop();
-                if (depth > MaxPageTreeDepth || !ReferenceEquals(reference.Owner, objects) || objects.GetEntry(reference) is not { } entry || !visited.Add(entry))
+                if (depth > MaxPageTreeDepth || !ReferenceEquals(reference.Owner, _indirectObjects) || _indirectObjects.GetEntry(reference) is not { } entry || !visited.Add(entry))
                     continue;
 
                 var linked = GetValue(entry);

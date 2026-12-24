@@ -515,6 +515,28 @@ public sealed class PdfWriterTests
 
 
     [Fact]
+    public void SavingALoadedDocumentAllocatesLittleForEachObject()
+    {
+        const int Count = 50_000;
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4);
+        var array = new PdfArray();
+        for (var i = 0; i < Count; i++)
+        {
+            array.Add(document.Objects.Add(new PdfDictionary { [PdfNames.N] = PdfInteger.Get(i), [PdfNames.S] = PdfNames.GoTo }));
+        }
+
+        document.Catalog[PdfName.Create("Private")] = array;
+        document.Save(Stream.Null);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        document.Save(Stream.Null);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        // A stack or a list for each object is about 160 bytes more
+        Assert.InRange(allocated / (double)Count, 0, 300);
+    }
+
+    [Fact]
     public void NumbersReadFromAFileKeepTheirValue()
     {
         var file = HandWrittenPdf.CreateSimple()
@@ -851,6 +873,76 @@ public sealed class PdfWriterTests
         Assert.DoesNotContain("/ObjStm", text, StringComparison.Ordinal);
 
         Assert.Equal(bytes, document.ToByteArray(new PdfSaveOptions { Linearize = true }));
+    }
+
+    [Fact]
+    public void LinearizingAFormSharedByThePagesAllocatesInProportionToTheDocument()
+    {
+        Assert.InRange(Measure(200) / Measure(50), 0, 7);
+
+        static double Measure(int pageCount)
+        {
+            var document = new PdfDocument();
+            var kids = new PdfArray();
+            var root = document.Objects.Add(new PdfDictionary { [PdfName.Create("T")] = PdfString.FromText("form1"), [PdfNames.Kids] = kids });
+            for (var i = 0; i < pageCount; i++)
+            {
+                var page = document.Pages.Add(PdfSize.A4);
+                var annotations = new PdfArray();
+                page.Dictionary[PdfNames.Annots] = annotations;
+                for (var j = 0; j < 20; j++)
+                {
+                    var widget = document.Objects.Add(new PdfDictionary
+                    {
+                        [PdfNames.Subtype] = PdfName.Create("Widget"),
+                        [PdfName.Create("FT")] = PdfName.Create("Tx"),
+                        [PdfName.Create("T")] = PdfString.FromText("f" + i + "_" + j),
+                        [PdfNames.Rect] = PdfArray.FromNumbers(0, j * 10, 100, (j * 10) + 9),
+                        [PdfNames.Parent] = root,
+                    });
+                    annotations.Add(widget);
+                    kids.Add(widget);
+                }
+            }
+
+            document.Catalog[PdfName.Create("AcroForm")] = new PdfDictionary { [PdfName.Create("Fields")] = new PdfArray(root) };
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var saved = document.ToByteArray(new PdfSaveOptions { Linearize = true });
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            var read = PdfDocument.Open(saved);
+            Assert.HasCount(pageCount, read.Pages);
+            Assert.HasCount(pageCount * 20, read.Form.GetFields());
+            Assert.Empty(read.ValidateStructure());
+            return allocated;
+        }
+    }
+
+    [Fact]
+    public void LinearizedFilesHaveTheObjectsThatOnlyAWidgetOrAStructureDestinationReaches()
+    {
+        // The field is not one of the form, and the element is not in the structure tree
+        var document = PdfDocument.Open(new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [4 0 R 5 0 R] >>")
+            .Add(4, "<< /Type /Annot /Subtype /Widget /Rect [0 0 10 10] /Parent 6 0 R >>")
+            .Add(5, "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /A << /S /GoTo /D [3 0 R /Fit] /SD [7 0 R /Fit] >> >>")
+            .Add(6, "<< /T (Orphan) /Kids [4 0 R] /Private 8 0 R >>")
+            .Add(7, "<< /Type /StructElem /S /H1 /Pg 3 0 R >>")
+            .Add(8, "(Private)")
+            .ToArray());
+
+        var read = PdfDocument.Open(document.ToByteArray(new PdfSaveOptions { Linearize = true }));
+
+        var annotations = read.Pages[0].Annotations;
+        var field = annotations[0].Dictionary.Get<PdfDictionary>(PdfNames.Parent)!;
+        Assert.Equal("Orphan", field.GetText(PdfName.Create("T")));
+        Assert.Equal("Private", field.GetText(PdfName.Create("Private")));
+        Assert.Same(annotations[0].Dictionary, field.Get<PdfArray>(PdfNames.Kids)!.GetResolved(0));
+        var element = Assert.IsType<PdfDictionary>(annotations[1].Dictionary.Get<PdfDictionary>(PdfNames.A)!.Get<PdfArray>(PdfName.Create("SD"))!.GetResolved(0));
+        Assert.Equal("H1", element.GetName(PdfNames.S)?.Value);
+        Assert.Empty(read.ValidateStructure());
     }
 
     [Fact]

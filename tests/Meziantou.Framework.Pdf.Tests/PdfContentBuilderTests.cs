@@ -383,6 +383,28 @@ public sealed class PdfContentBuilderTests
         Assert.StartsWith("The quick brown fox", PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Example_TextBoxPages()
+    {
+        var text = string.Concat(Enumerable.Range(0, 3000).Select(i => string.Create(CultureInfo.InvariantCulture, $"word{i} ")));
+
+        #region Pdf_TextBoxPages
+        var document = new PdfDocument();
+        var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+
+        // Each page starts at the first line that did not fit the previous one
+        var index = 0;
+        while (index < text.Length)
+        {
+            var builder = document.Pages.Add(PdfSize.A4).CreateContentBuilder();
+            builder.DrawTextBox(text, index, font, 11, new PdfRectangle(50, 50, 545, 792), options: null, out index);
+        }
+        #endregion
+
+        Assert.Equal(6, document.Pages.Count);
+        Assert.Equal(text.TrimEnd(' ').Split(' '), document.Pages.SelectMany(page => page.ExtractText().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)));
+    }
+
     [Theory]
     [InlineData(PdfTextAlignment.Left, "10")]
     [InlineData(PdfTextAlignment.Center, "22")]
@@ -419,6 +441,35 @@ public sealed class PdfContentBuilderTests
         Assert.Equal("x", remaining);
 
         Assert.Equal("BT\n/F1 10 Tf\n1 0 0 1 0 5.71 Tm\n(one) Tj\nET\n", Encoding.ASCII.GetString(page.GetContentData()));
+    }
+
+    [Fact]
+    public void TextBoxStartsAtAPositionOfTheText()
+    {
+        const string Text = "\u4E2Done two three";
+        var (page, builder) = Create();
+        var font = PdfFont.GetStandardFont(PdfStandardFont.Courier);
+        var line = new PdfRectangle(0, 0, 30, 12);
+
+        // The text before the position is not read: the font does not have its first character
+        Assert.Same(builder, builder.DrawTextBox(Text, 1, font, 10, line, options: null, out var next));
+        Assert.Equal(Text.IndexOf("two", StringComparison.Ordinal), next);
+        Assert.Equal("BT\n/F1 10 Tf\n1 0 0 1 0 5.71 Tm\n(one) Tj\nET\n", Encoding.ASCII.GetString(page.GetContentData()));
+
+        // No line fits, or there is no text left
+        builder.DrawTextBox(Text, 5, font, 10, new PdfRectangle(0, 0, 30, 2), options: null, out next);
+        Assert.Equal(5, next);
+        builder.DrawTextBox(Text, Text.Length, font, 10, line, options: null, out next);
+        Assert.Equal(Text.Length, next);
+        builder.DrawTextBox("", 0, font, 10, line, options: null, out next);
+        Assert.Equal(0, next);
+
+        var content = page.GetContentData();
+        Assert.Throws<ArgumentException>(() => builder.DrawTextBox(Text, 0, font, 10, line, options: null, out _));
+        Assert.Throws<ArgumentException>(() => builder.DrawTextBox("one two \u4E2D", 4, font, 10, line, options: null, out _));
+        Assert.Equal("startIndex", Assert.Throws<ArgumentOutOfRangeException>(() => builder.DrawTextBox(Text, -1, font, 10, line, options: null, out _)).ParamName);
+        Assert.Equal("startIndex", Assert.Throws<ArgumentOutOfRangeException>(() => builder.DrawTextBox(Text, Text.Length + 1, font, 10, line, options: null, out _)).ParamName);
+        Assert.Equal(content, page.GetContentData());
     }
 
     [Fact]
@@ -494,10 +545,17 @@ public sealed class PdfContentBuilderTests
             // The text left is the text from the line after those drawn, as when the whole text is laid out
             var drawn = 0;
             var remaining = text;
+            var index = 0;
             while (remaining.Length > 0)
             {
                 var (page, builder) = Create();
                 builder.DrawTextBox(remaining, font, 10, area, new PdfTextBoxOptions { LineHeight = 1 }, out remaining);
+
+                // The position gives the same pages as the text left
+                var (indexPage, indexBuilder) = Create();
+                indexBuilder.DrawTextBox(text, index, font, 10, area, new PdfTextBoxOptions { LineHeight = 1 }, out index);
+                Assert.Equal(text.Length - remaining.Length, index);
+                Assert.Equal(page.GetContentData(), indexPage.GetContentData());
                 var count = page.ExtractTextLayout().Lines.Count;
                 Assert.True(count > 0);
                 while (count > 0)
@@ -549,9 +607,12 @@ public sealed class PdfContentBuilderTests
         var area = new PdfRectangle(50, 50, 550, 800);
         Measure(DrawCell, 1000);
         Measure(DrawTextBoxes, 1000);
+        Measure(DrawTextBoxesFromPositions, 1000);
 
-        // The cells: linear. The text boxes: linear without the strings of the text left, which are the result of the method
+        // The cells, and the text boxes that continue from a position: linear. The text boxes that return the text left:
+        // linear without these strings, which are the result of the method
         Assert.True(Measure(DrawCell, 32_000) < 2.5 * Measure(DrawCell, 16_000));
+        Assert.True(Measure(DrawTextBoxesFromPositions, 32_000) < 2.5 * Measure(DrawTextBoxesFromPositions, 16_000));
         Assert.True(Measure(DrawTextBoxes, 32_000) < 2.5 * Measure(DrawTextBoxes, 16_000));
 
         long Measure(Func<string, long> draw, int words)
@@ -573,6 +634,18 @@ public sealed class PdfContentBuilderTests
             }
 
             return remainingTexts;
+        }
+
+        long DrawTextBoxesFromPositions(string text)
+        {
+            var document = new PdfDocument();
+            var index = 0;
+            while (index < text.Length)
+            {
+                document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawTextBox(text, index, font, 10, area, options: null, out index);
+            }
+
+            return 0;
         }
 
         long DrawCell(string text)

@@ -518,6 +518,7 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfContentBuilder DrawText(string text, Meziantou.Framework.Pdf.PdfFont font, double fontSize, double x, double y) => throw null;
         public Meziantou.Framework.Pdf.PdfContentBuilder DrawTextBox(string text, Meziantou.Framework.Pdf.PdfFont font, double fontSize, Meziantou.Framework.Pdf.PdfRectangle rectangle, Meziantou.Framework.Pdf.PdfTextBoxOptions? options = null) => throw null;
         public Meziantou.Framework.Pdf.PdfContentBuilder DrawTextBox(string text, Meziantou.Framework.Pdf.PdfFont font, double fontSize, Meziantou.Framework.Pdf.PdfRectangle rectangle, Meziantou.Framework.Pdf.PdfTextBoxOptions? options, out string remainingText) => throw null;
+        public Meziantou.Framework.Pdf.PdfContentBuilder DrawTextBox(string text, int startIndex, Meziantou.Framework.Pdf.PdfFont font, double fontSize, Meziantou.Framework.Pdf.PdfRectangle rectangle, Meziantou.Framework.Pdf.PdfTextBoxOptions? options, out int nextIndex) => throw null;
         public Meziantou.Framework.Pdf.PdfContentBuilder Ellipse(double centerX, double centerY, double radiusX, double radiusY) => throw null;
         public Meziantou.Framework.Pdf.PdfContentBuilder EndMarkedContent() => throw null;
         public Meziantou.Framework.Pdf.PdfContentBuilder EndPath() => throw null;

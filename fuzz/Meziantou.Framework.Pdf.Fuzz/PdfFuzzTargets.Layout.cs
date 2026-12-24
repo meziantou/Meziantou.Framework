@@ -177,6 +177,64 @@ public static partial class PdfFuzzTargets
         yield return FuzzSeed.FromText("paragraphs", [8, 63, 3], "one\ntwo three|four");
     }
 
+    /// <summary>
+    /// The input is a font, a font size, the size of a text box, an alignment, then a text. The text drawn box after box from
+    /// the positions of the lines that do not fit has the content, and the errors, of the text drawn from the texts left.
+    /// </summary>
+    [FuzzTarget("pdf-text-box-chain", MaxLength = 1024)]
+    [FuzzSeedSource(nameof(GetTextBoxChainSeeds))]
+    [FuzzDictionary(nameof(TextWrappingTokens))]
+    internal static void TextBoxChain(byte fontIndex, byte sizeByte, byte widthByte, byte heightByte, byte alignmentByte, string text)
+    {
+        var font = FuzzReader.Pick(TextWrappingFonts.Value, fontIndex);
+        var size = 1 + (sizeByte / 8d);
+        var area = new PdfRectangle(0, 0, widthByte, heightByte * 2);
+        var options = new PdfTextBoxOptions { Alignment = (PdfTextAlignment)(alignmentByte % 4) };
+        var index = 0;
+        var remaining = text;
+        for (var i = 0; i < 32; i++)
+        {
+            var (expected, expectedError) = Draw(builder => builder.DrawTextBox(remaining, font, size, area, options, out remaining));
+            var start = index;
+            var (actual, actualError) = Draw(builder => builder.DrawTextBox(text, start, font, size, area, options, out index));
+            FuzzAssert.Equal(expectedError, actualError, "The error depends on the text before the position");
+            FuzzAssert.True(expected.AsSpan().SequenceEqual(actual), "The content depends on the text before the position");
+            if (expectedError is not null)
+                return;
+
+            FuzzAssert.Equal(text.Length - remaining.Length, index, "The position is not the one of the text left");
+            FuzzAssert.True(index > start || index == text.Length || actual.Length == 0, "A box has lines and the position does not move");
+            if (index == start || index == text.Length)
+                return;
+        }
+
+        static (byte[] Content, string? Error) Draw(Action<PdfContentBuilder> draw)
+        {
+            var page = new PdfDocument().Pages.Add(PdfSize.A4);
+            string? error = null;
+            try
+            {
+                draw(page.CreateContentBuilder());
+            }
+            catch (ArgumentException ex)
+            {
+                error = ex.Message;
+            }
+
+            return (page.GetContentData(), error);
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetTextBoxChainSeeds()
+    {
+        yield return FuzzSeed.FromText("words", [4, 72, 60, 8, 0], "The quick brown fox jumps over the lazy dog, then goes back.");
+        yield return FuzzSeed.FromText("embedded-justified", [14, 72, 90, 12, 3], "AVATAR Office AVATAR To Office\n\nAVATAR To Office AVATAR");
+        yield return FuzzSeed.FromText("soft-hyphens", [4, 60, 30, 8, 1], "extra\u00ADordinary\u200Bwords\tand\u2029paragraphs");
+        yield return FuzzSeed.FromText("long-word", [0, 40, 10, 10, 2], new string('x', 60));
+        yield return FuzzSeed.FromText("no-room", [0, 72, 60, 1, 0], "one two");
+        yield return FuzzSeed.FromText("missing-glyph", [0, 72, 30, 8, 0], "one two three \u4E2D");
+    }
+
     // The numbers of the operators: the usual ones, then those whose sums and products are not finite
     private static readonly double[] OperandValues = [0, 1, -1, 0.5, 10, 100, -250.25, 1e-300, 1e10, 1e300, double.MaxValue, double.MinValue, double.NaN, double.PositiveInfinity, double.NegativeInfinity];
 

@@ -940,9 +940,13 @@ public sealed class PdfContentBuilder
     /// <param name="options">The alignment, the line height and the hyphenation, or <see langword="null"/> for the defaults.</param>
     /// <returns>The builder.</returns>
     /// <exception cref="ArgumentException">A character of the text has no glyph in the font. Nothing is drawn.</exception>
-    public PdfContentBuilder DrawTextBox(string text, PdfFont font, double fontSize, PdfRectangle rectangle, PdfTextBoxOptions? options = null) => DrawTextBox(text, font, fontSize, rectangle, options, out _);
+    public PdfContentBuilder DrawTextBox(string text, PdfFont font, double fontSize, PdfRectangle rectangle, PdfTextBoxOptions? options = null) => DrawTextBox(text, startIndex: 0, font, fontSize, rectangle, options, out _);
 
-    /// <summary>Draws a text in a rectangle, broken into lines, and returns the text that does not fit, to draw it in another rectangle (the next column or page).</summary>
+    /// <summary>
+    /// Draws a text in a rectangle, broken into lines, and returns the text that does not fit, to draw it in another
+    /// rectangle (the next column or page). For a text of many pages, <see cref="DrawTextBox(string, int, PdfFont, double, PdfRectangle, PdfTextBoxOptions?, out int)"/>
+    /// does not copy the text that does not fit.
+    /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="font">The font.</param>
     /// <param name="fontSize">The font size, more than 0.</param>
@@ -951,14 +955,51 @@ public sealed class PdfContentBuilder
     /// <param name="remainingText">The text of the lines that do not fit in the height of the rectangle, from the start of the first of them; empty when the whole text is drawn.</param>
     /// <returns>The builder.</returns>
     /// <exception cref="ArgumentException">A character of the text has no glyph in the font. Nothing is drawn.</exception>
-    public PdfContentBuilder DrawTextBox(string text, PdfFont font, double fontSize, PdfRectangle rectangle, PdfTextBoxOptions? options, out string remainingText) => DrawTextBox(text, font, fontSize, rectangle, options, needsRemainingText: true, out remainingText);
+    public PdfContentBuilder DrawTextBox(string text, PdfFont font, double fontSize, PdfRectangle rectangle, PdfTextBoxOptions? options, out string remainingText)
+    {
+        DrawTextBox(text, startIndex: 0, font, fontSize, rectangle, options, out var nextIndex);
+        remainingText = text[nextIndex..];
+        return this;
+    }
 
-    /// <summary>Draws the lines of a text that fit in a rectangle, when the text after them is not used.</summary>
-    internal PdfContentBuilder DrawVisibleTextBox(string text, PdfFont font, double fontSize, PdfRectangle rectangle, PdfTextBoxOptions options) => DrawTextBox(text, font, fontSize, rectangle, options, needsRemainingText: false, out _);
-
-    private PdfContentBuilder DrawTextBox(string text, PdfFont font, double fontSize, PdfRectangle rectangle, PdfTextBoxOptions? options, bool needsRemainingText, out string remainingText)
+    /// <summary>
+    /// Draws a text in a rectangle, broken into lines, from a position of the text, and returns the position of the first
+    /// line that does not fit, to continue in another rectangle (the next column or page) without copying the rest of the
+    /// text. The lines are those of the text from <paramref name="startIndex"/>: the text before it is not read.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="startIndex">The position where the first line starts: 0, then the value of <paramref name="nextIndex"/> of the previous call.</param>
+    /// <param name="font">The font.</param>
+    /// <param name="fontSize">The font size, more than 0.</param>
+    /// <param name="rectangle">The rectangle: the first baseline is below its top by the ascent of the font.</param>
+    /// <param name="options">The alignment, the line height and the hyphenation, or <see langword="null"/> for the defaults.</param>
+    /// <param name="nextIndex">
+    /// The position of the first line that does not fit in the height of the rectangle, or the length of the text when the
+    /// text is drawn to its end. It is <paramref name="startIndex"/> when the rectangle has no room for a line: a larger
+    /// rectangle is needed to continue.
+    /// </param>
+    /// <returns>The builder.</returns>
+    /// <example>
+    /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../../tests/Meziantou.Framework.Pdf.Tests/PdfContentBuilderTests.cs" ref:region="Pdf_TextBoxPages" ref:dedent="true">
+    /// var document = new PdfDocument();
+    /// var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+    ///
+    /// // Each page starts at the first line that did not fit the previous one
+    /// var index = 0;
+    /// while (index &lt; text.Length)
+    /// {
+    ///     var builder = document.Pages.Add(PdfSize.A4).CreateContentBuilder();
+    ///     builder.DrawTextBox(text, index, font, 11, new PdfRectangle(50, 50, 545, 792), options: null, out index);
+    /// }
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentException">A character of the text, from <paramref name="startIndex"/>, has no glyph in the font. Nothing is drawn.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="startIndex"/> is negative or greater than the length of the text.</exception>
+    public PdfContentBuilder DrawTextBox(string text, int startIndex, PdfFont font, double fontSize, PdfRectangle rectangle, PdfTextBoxOptions? options, out int nextIndex)
     {
         ArgumentNullException.ThrowIfNull(text);
+        ArgumentOutOfRangeException.ThrowIfNegative(startIndex);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(startIndex, text.Length);
         ArgumentNullException.ThrowIfNull(font);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(fontSize);
         ThrowIfNotFinite(fontSize);
@@ -972,14 +1013,15 @@ public sealed class PdfContentBuilder
         // long text for each page it continues on would be quadratic. All the text is laid out when the rectangle has room
         // for more lines than the text has characters: lines can be empty.
         var maxLines = int.MaxValue;
-        if (GetFittingLineCount(text.Length, font, fontSize, options.LineHeight, rectangle.Height) is var fittingLines && fittingLines < text.Length && PdfTextWrapper.CanShow(text, 0, font))
+        var length = text.Length - startIndex;
+        if (GetFittingLineCount(length, font, fontSize, options.LineHeight, rectangle.Height) is var fittingLines && fittingLines < length && PdfTextWrapper.CanShow(text, startIndex, font))
         {
             maxLines = fittingLines;
         }
 
-        var lines = PdfTextWrapper.Wrap(text, font, fontSize, rectangle.Width, options.Hyphenator, useCharacterWidths: true, usePrefixes: true, maxLines, start: 0, canShowText: maxLines != int.MaxValue);
+        var lines = PdfTextWrapper.Wrap(text, font, fontSize, rectangle.Width, options.Hyphenator, useCharacterWidths: true, usePrefixes: true, maxLines, startIndex, canShowText: maxLines != int.MaxValue);
         var count = GetFittingLineCount(lines.Count, font, fontSize, options.LineHeight, rectangle.Height);
-        remainingText = needsRemainingText && count < lines.Count ? text[lines[count].Start..] : "";
+        nextIndex = count < lines.Count ? lines[count].Start : text.Length;
         return DrawLines(lines, PlaceLines(lines, count, font, fontSize, rectangle.Left, rectangle.Width, rectangle.Top, options.Alignment, options.LineHeight), font, fontSize);
     }
 

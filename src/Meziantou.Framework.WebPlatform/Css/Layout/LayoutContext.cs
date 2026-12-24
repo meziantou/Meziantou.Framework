@@ -218,9 +218,10 @@ internal sealed class LayoutContext
     /// The identifier of the layout of the strip whose inputs change the sizes of its boxes, or 0: each layout of the strip of the pages
     /// (see <c>LayoutEngine.LayoutPageSegment</c>) has its own content after a break (<see cref="InlineResumes"/>, <see cref="RowResumes"/>) and its own <see cref="AnchorPushes"/>, so the intrinsic
     /// block sizes measured in another one are not valid in it (e.g. the block size of a flex item of a column flex container
-    /// whose line boxes are moved down).
+    /// whose line boxes are moved down). The strip of a nested multi-column container, which is laid out again for the fragmentation of the
+    /// strip that contains it (see <see cref="MultiColumnState"/>), has the content after the break of that strip, and its identifier.
     /// </summary>
-    internal int StripLayoutCount { get; private set; }
+    internal int StripLayoutCount { get; set; }
 
     /// <summary>
     /// The items of a row broken by a page of another inline size (see <see cref="AnchorPushes"/>: the cells of a table row, the

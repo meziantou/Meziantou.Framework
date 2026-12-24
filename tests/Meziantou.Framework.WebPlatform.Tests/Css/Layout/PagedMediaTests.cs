@@ -1327,6 +1327,27 @@ public sealed class PagedMediaTests : IDisposable
         Assert.Equal(105, pages.Sum(page => CountWords(page.Content)));
     }
 
+    [Fact]
+    public void Pages_NestedGridBrokenInAMultiColumnContainerContinuedOnAPageOfAnotherInlineSize_HasTheBlockSizeOfItsRest()
+    {
+        // The strip of the columns is laid out twice for the second page: the padding of the first item is before its content after the
+        // break, so the content of the nested grid is moved down to the same position. The nested grid is measured again with the
+        // space added before its content. On the first page, the second item has 15 words (lines of 20px); on the second page, two
+        // words per line: 23 lines remain
+        static string Words(int count) => string.Join(' ', Enumerable.Repeat("XXXX", count));
+        var document = Parse($$"""
+            <style>@page { size: 400px 300px; margin: 0 } @page :first { size: 200px 300px }</style>
+            <div style="columns: 2; column-gap: 0"><div style="height: 300px"></div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr"><div style="padding-top: 40px; line-height: 30px">{{Words(20)}}</div><div style="display: grid"><div id=b style="line-height: 20px">{{Words(60)}}</div></div></div>
+            <div id=after style="height: 10px"></div></div>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(2, pages.Count);
+        Assert.Equal([(0, new PhysicalRect(150, 0, 50, 300)), (1, new PhysicalRect(100, 0, 100, 240)), (1, new PhysicalRect(300, 0, 100, 220))], GetPageRects(pages, document.GetElementById("b")!));
+        Assert.Equal([(1, new PhysicalRect(200, 220, 200, 10))], GetPageRects(pages, document.GetElementById("after")!));
+    }
+
     [Theory]
     [InlineData("height: 400px")]
     [InlineData("max-height: 400px")]

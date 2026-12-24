@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Association bulletin</title>
+<style>
+  /* A bulletin in columns, with an interview in a grid: the questions beside the answers, which are the items of a grid of their own. The page break is inside the interview, and the next page is wider: the rest of the answers keeps its block size there, and the text after the interview starts below their end, not over them. The tracks of the interview have a fixed size, as the browsers do not size the tracks of a grid again in the next pages */
+  @page { size: 720px 360px; margin: 20px }
+  @page :first { margin-right: 300px }
+  body { margin: 0; font-size: 12px; line-height: 16px }
+  h1 { font-size: 20px; line-height: 32px; margin: 0 }
+  p { margin: 0 }
+  .bulletin { columns: 2; column-gap: 20px; column-fill: auto }
+  .interview { display: grid; grid-template-columns: 60px 120px; column-gap: 10px }
+  .questions { padding-top: 40px; line-height: 24px; font-style: italic }
+  .answers { display: grid }
+</style>
+</head>
+<body>
+<h1>The bulletin of the rowing club</h1>
+<div class="bulletin">
+<p>The season starts on the first Sunday of April with the cleaning of the boats. The members meet at the boathouse at nine, and the club provides the lunch. The new members are invited to come and see the boats, and to try the rowing machines of the training room. The lessons for the beginners are on Saturday mornings from April to June, by groups of eight, with two instructors. The boats of the club may be used on the other days by the members who passed the test of the federation. The regatta of the lake takes place on the second weekend of June, and the volunteers are welcome.</p>
+<div class="interview">
+<div class="questions">How did you start to row, and what do you say to the people who hesitate to come?</div>
+<div class="answers"><div>I came with a neighbor, ten years ago, to help with the painting of the boathouse. At noon they put me in a boat with three others, and I did not want to leave it. The first weeks are hard for the hands, then the body finds the movement, and the lake does the rest. To the people who hesitate, I say that nobody here was born in a boat. Our oldest member started at seventy, and she rows twice a week. Come on a Saturday, when the water is quiet, and stay for the coffee. The club lends the shoes and the vests, and the first three lessons are free. We also need people on the shore: to repair the boats, to drive the trailer to the regattas, to keep the accounts. A club lives with all of them, and many started there before they took an oar.</div></div>
+</div>
+<p>The committee thanks the members who answered the survey about the new opening hours. The boathouse is open until sunset from May to September, and the keys are at the reception of the campsite. The annual meeting is on the last Friday of March, in the village hall.</p>
+</div>
+</body>
+</html>

@@ -84,7 +84,8 @@ public static partial class WebPlatformFuzzTargets
     /// not, columns of a fixed width, filled sequentially, column spanners, a definite or maximum block size, rows of columns of a
     /// fixed block size), whose content is
     /// blocks, a column flex container, the rows of a table or of a grid, the lines of a flex container that wraps, the cells of
-    /// a table row, the items of a single-line flex container, absolutely positioned boxes, a nested multi-column container.
+    /// a table row, the items of a single-line flex container, absolutely positioned boxes, a nested multi-column container, a
+    /// container nested in the items of a grid row.
     /// </summary>
     private static readonly (string Start, string Row, string End)[] PagedInlineSizeColumnContainers =
     [
@@ -119,7 +120,14 @@ public static partial class WebPlatformFuzzTargets
         // (rows of columns of a fixed block size, which wrap or not)
         ("<div style='columns: 2; column-height: 120px'>", "<div id={0} style='{1}'>{2}</div>", "</div>"),
         ("<div style='columns: 2; column-height: 170px; column-wrap: wrap; row-gap: 10px'>", "<div id={0} style='{1}'>{2}</div>", "</div>"),
+
+        // (a grid, or a column flex container, in an item of a grid row, beside a paragraph whose first line starts lower: the
+        // block size of the item is measured again with the space added before the rest of its content)
+        (PagedInlineSizeNestedItemsStart, "<div style='padding-top: 40px; line-height: 3'>XXXX XXXX XXXX XXXX XXXX XXXX XXXX XXXX</div><div style='display: grid'><div id={0} style='line-height: 2; {1}'>{2}</div></div>", "</div></div>"),
+        (PagedInlineSizeNestedItemsStart, "<div style='padding-top: 40px; line-height: 3'>XXXX XXXX XXXX XXXX XXXX XXXX XXXX XXXX</div><div style='display: flex; flex-direction: column'><div id={0} style='line-height: 2; {1}'>{2}</div></div>", "</div></div>"),
     ];
+
+    private const string PagedInlineSizeNestedItemsStart = "<div style='columns: 2; column-gap: 0'><div style='display: grid; grid-template-columns: 1fr 1fr'>";
 
     /// <summary>Decodes the input to a document whose first page has another inline size than the next ones, and checks its pages.</summary>
     [FuzzTarget("webplatform-paged-inline-size")]
@@ -172,7 +180,9 @@ public static partial class WebPlatformFuzzTargets
         var rowBlockSizes = new int[rowCount];
         var markup = new StringBuilder(string.Create(CultureInfo.InvariantCulture, $"<!DOCTYPE html><style>body {{ margin: 0; font: 10px/1 Ahem }} @page {{ size: {width}px {height}px; margin: 0 }} @page :first {{ size: {firstWidth}px {height}px }}</style>"));
         markup.Append(start);
-        var words = 0;
+
+        // (the words of the containers whose rows have a paragraph beside them)
+        var words = rowCount * (row.Split("XXXX").Length - 1);
         for (var i = 0; i < rowCount; i++)
         {
             var flags = Next(data);
@@ -382,6 +392,15 @@ public static partial class WebPlatformFuzzTargets
 
         // (pages of 200px, 300px and 400px: a page of 400x300 then pages of 300x300, rows of 100px and a paragraph)
         yield return ("paged-inline-size-columns-several-sizes", [75, 55, 55, 0, 11, 1, 100, 1, 100, 1, 100, 1, 100, 2, 0, 39, 1, 100, 1, 100, 1, 100, 1, 100, 2, 0, 39, 1, 100, 1, 100]);
+
+        // (a first page of 200x300 then pages of 400x300: two rows with a paragraph of 39 words in the container nested in their item)
+        for (var i = 0; i < PagedInlineSizeColumnContainers.Length; i++)
+        {
+            if (PagedInlineSizeColumnContainers[i].Start == PagedInlineSizeNestedItemsStart)
+            {
+                yield return ("paged-inline-size-columns-nested-items-" + i.ToString(CultureInfo.InvariantCulture), [35, 75, 55, (byte)i, 1, 2, 0, 39, 2, 0, 39, 39]);
+            }
+        }
 
         // (pages of 400x300: a multi-column container nested in another one, after a block, with 12 rows of 50px that avoid breaks)
         var nested = (byte)Array.FindIndex(PagedInlineSizeColumnContainers, container => container.Start.EndsWith("<div style='height: 40px'></div><div style='columns: 2; column-gap: 0'>", StringComparison.Ordinal));

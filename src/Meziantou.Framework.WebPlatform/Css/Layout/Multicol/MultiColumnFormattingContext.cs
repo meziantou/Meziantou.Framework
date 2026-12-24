@@ -432,14 +432,14 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
     /// Lays out the content of a multi-column container nested in another fragmentation context in a new strip, for the
     /// fragmentation of the outer context (see <see cref="NestedColumns"/>).
     /// </summary>
-    private static NestedColumns CreateNestedColumns(LayoutContext context, ContainerBox box, ContentArea content, SegmentResumes resumes, int depth)
+    private static NestedColumns CreateNestedColumns(LayoutContext context, ContainerBox box, ContentArea content, SegmentResumes resumes, int stripLayoutCount, int depth)
     {
         var layout = box.Style.Layout;
         var fragmentation = layout.Fragmentation;
         var gap = GetColumnGap(layout, content.InlineSize);
         var (columnCount, exactColumnWidth) = GetColumns(fragmentation, content.InlineSize, gap);
         var columnWidth = FloorToLayoutUnit(exactColumnWidth);
-        var strip = LayoutNestedStrip(context, box, content, columnWidth, resumes, depth);
+        var strip = LayoutNestedStrip(context, box, content, columnWidth, resumes, stripLayoutCount, depth);
         var wraps = fragmentation.ColumnWrap == ColumnWrap.Wrap;
         return new NestedColumns
         {
@@ -466,16 +466,19 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
             MaxBlockSize = (content.BlockSize is null || content.IsBlockSizeImposed) && GetContainedBlockSize(content) is null ? content.MaxBlockSize : null,
             ContentOffset = content.Offset,
             ContentInlineSize = content.InlineSize,
-            Trials = context.GetNestedColumnTrials(box, content, resumes, depth, () => LayoutNestedStrip(context, box, content, columnWidth, resumes, depth).Flow),
+            Trials = context.GetNestedColumnTrials(box, content, resumes, depth, () => LayoutNestedStrip(context, box, content, columnWidth, resumes, stripLayoutCount, depth).Flow),
         };
     }
 
     /// <summary>Lays out the strip of a multi-column container nested in another fragmentation context (see <see cref="CreateNestedColumns"/>), with the content after the break of the strip of the outer context.</summary>
+    /// <param name="stripLayoutCount">The identifier of the strip of the outer context whose content after the break is <paramref name="resumes"/> (see <see cref="LayoutContext.StripLayoutCount"/>): the measures of the boxes depend on it.</param>
     /// <param name="depth">The number of fragmentation contexts that the container is nested in (<see cref="LayoutContext.MultiColumnDepth"/> when it was laid out): the outer context lays out the strip again once its own strip is laid out.</param>
-    private static ColumnStrip LayoutNestedStrip(LayoutContext context, ContainerBox box, in ContentArea content, double columnWidth, SegmentResumes resumes, int depth)
+    private static ColumnStrip LayoutNestedStrip(LayoutContext context, ContainerBox box, in ContentArea content, double columnWidth, SegmentResumes resumes, int stripLayoutCount, int depth)
     {
         var outer = context.SetSegmentResumes(resumes);
+        var outerStripLayoutCount = context.StripLayoutCount;
         var outerDepth = context.MultiColumnDepth;
+        context.StripLayoutCount = stripLayoutCount;
         context.MultiColumnDepth = depth;
         try
         {
@@ -485,6 +488,7 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
         finally
         {
             context.MultiColumnDepth = outerDepth;
+            context.StripLayoutCount = outerStripLayoutCount;
             context.SetSegmentResumes(outer);
         }
     }
@@ -509,8 +513,9 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
             // another inline size, see LayoutContext.GetSegmentResumes)
             var nestedContent = content;
             var resumes = context.GetSegmentResumes();
+            var stripLayoutCount = context.StripLayoutCount;
             var depth = context.MultiColumnDepth;
-            var state = new MultiColumnState(() => CreateNestedColumns(context, box, nestedContent, resumes, depth));
+            var state = new MultiColumnState(() => CreateNestedColumns(context, box, nestedContent, resumes, stripLayoutCount, depth));
             box.LayoutState = state;
             context.NestedColumnStates.Add(state);
             ownState = state;

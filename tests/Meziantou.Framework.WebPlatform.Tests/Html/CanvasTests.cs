@@ -762,6 +762,80 @@ public sealed class CanvasTests : IDisposable
     }
 
     [Fact]
+    public void WebGL2_LimitsTheStorageOfTheRenderbuffers()
+    {
+        // The renderbuffers and the textures share the storage of the context: an image of 4096 x 4096 texels is 256 MiB
+        var result = Run("""
+            const gl = new OffscreenCanvas(1, 1).getContext('webgl2');
+            const results = [];
+            const renderbuffers = [];
+            const specify = renderbuffer => {
+                gl.bindRenderbuffer(gl.RENDERBUFFER, renderbuffer);
+                gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, 4096, 4096);
+                results.push(gl.getError());
+            };
+
+            for (let i = 0; i < 17; i++) {
+                renderbuffers.push(gl.createRenderbuffer());
+                specify(renderbuffers[i]);
+            }
+
+            results.push(gl.getRenderbufferParameter(gl.RENDERBUFFER, gl.RENDERBUFFER_WIDTH));
+            gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 4096, 4096, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+            results.push(gl.getError());
+
+            // A replaced image and a deleted renderbuffer free their storage
+            specify(renderbuffers[0]);
+            gl.deleteRenderbuffer(renderbuffers[1]);
+            specify(renderbuffers[16]);
+            document.title = results.join();
+            """);
+
+        Assert.Equal(string.Concat(Enumerable.Repeat("0,", 16)) + "1285,0,1285,0,0", result);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void WebGL_TheDeletedObjectsDoNotKeepTheirStorage()
+    {
+        var before = GC.GetTotalMemory(forceFullCollection: true);
+        var result = Run("""
+            // The page keeps references to the deleted objects, and a framebuffer that is not bound keeps its attachments
+            const gl = document.getElementById('c').getContext('webgl');
+            window.objects = [];
+            const texels = new Uint8Array(512 * 512 * 4);
+            const results = new Set();
+            for (let i = 0; i < 16; i++) {
+                const texture = gl.createTexture();
+                gl.bindTexture(gl.TEXTURE_2D, texture);
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 512, 512, 0, gl.RGBA, gl.UNSIGNED_BYTE, texels);
+                const renderbuffer = gl.createRenderbuffer();
+                gl.bindRenderbuffer(gl.RENDERBUFFER, renderbuffer);
+                gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA4, 512, 512);
+                const framebuffer = gl.createFramebuffer();
+                gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+                gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, renderbuffer);
+                gl.clear(gl.COLOR_BUFFER_BIT);
+                results.add(gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE);
+                gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+                gl.deleteTexture(texture);
+                gl.deleteRenderbuffer(renderbuffer);
+                gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+                results.add(gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE);
+                results.add(gl.getError());
+                objects.push(texture, renderbuffer, framebuffer);
+            }
+
+            document.title = Array.from(results).join();
+            """);
+
+        // The texels of each object are 4 MB
+        Assert.Equal("true,false,0", result);
+        Assert.InRange(GC.GetTotalMemory(forceFullCollection: true) - before, long.MinValue, 50_000_000);
+        GC.KeepAlive(_contexts);
+    }
+
+    [Fact]
     public void WebGL2_ValidatesThePixelStoreParametersOfTheUploads()
     {
         // The rows of the data, and the images of the data of a 3D upload, do not overlap

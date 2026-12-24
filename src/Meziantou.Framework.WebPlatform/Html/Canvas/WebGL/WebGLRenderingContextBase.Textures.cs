@@ -9,20 +9,47 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 // The images of the textures: their specification, the upload of the pixels and the copies from the framebuffer
 public abstract partial class WebGLRenderingContextBase
 {
-    /// <summary>The textures of the context that have images, for the budget of their storage (a collected texture leaves the table).</summary>
-    private readonly ConditionalWeakTable<WebGLTexture, object?> _texturesWithImages = new();
+    /// <summary>The textures and the renderbuffers of the context that have images, for the budget of their storage (a collected object leaves the table).</summary>
+    private readonly ConditionalWeakTable<WebGLObject, object?> _objectsWithImages = new();
 
     /// <summary>
-    /// An upper bound of the storage of the images of the textures of the context: the images that are replaced and the
-    /// textures that are deleted or collected are subtracted when the bound exceeds the budget.
+    /// An upper bound of the storage of the images of the textures and of the renderbuffers of the context: the images that are
+    /// replaced and the objects that are deleted or collected are subtracted when the bound exceeds the budget.
     /// </summary>
     private long _textureStorageBytes;
 
-    /// <summary>Forgets the textures of the context, which are invalid after the context was lost.</summary>
+    /// <summary>Releases the images of the context, whose textures and renderbuffers are invalid after the context was lost.</summary>
     private void ResetTextureStorage()
     {
-        _texturesWithImages.Clear();
+        foreach (var (value, _) in _objectsWithImages)
+        {
+            foreach (var image in GetImages(value))
+            {
+                image.ReleaseStorage();
+            }
+        }
+
+        _objectsWithImages.Clear();
         _textureStorageBytes = 0;
+    }
+
+    /// <summary>Returns the images of a texture or of a renderbuffer.</summary>
+    private static IEnumerable<WebGLImage> GetImages(WebGLObject value) => value switch
+    {
+        WebGLTexture texture => texture.Images.Values,
+        WebGLRenderbuffer { Image: { } image } => [image],
+        _ => [],
+    };
+
+    /// <summary>Releases the texels of a deleted texture or renderbuffer.</summary>
+    private void ReleaseImages(WebGLObject value)
+    {
+        foreach (var image in GetImages(value))
+        {
+            image.ReleaseStorage();
+        }
+
+        _objectsWithImages.Remove(value);
     }
 
     /// <summary>The texels decoded from the data of an upload, in the order of the data (first row first).</summary>
@@ -183,7 +210,7 @@ public abstract partial class WebGLRenderingContextBase
 
     /// <summary>
     /// Validates the storage of an image that replaces the image of a face (given by the target) and a level of a texture: see
-    /// <see cref="ReserveTextureStorage(WebGLTexture, long, long, long)"/>.
+    /// <see cref="ReserveTextureStorage(WebGLObject, long, long, long)"/>.
     /// </summary>
     private bool ReserveTextureImage(WebGLTexture texture, uint target, int level, int width, int height, int depth)
     {
@@ -193,16 +220,16 @@ public abstract partial class WebGLRenderingContextBase
     }
 
     /// <summary>
-    /// Validates that new images can be stored in a texture, before they are created: <c>OUT_OF_MEMORY</c> when the largest
-    /// one exceeds <see cref="WebGLLimits.MaxTextureImageBytes"/>, or when the images of the textures of the context would
+    /// Validates that new images can be stored in a texture or in a renderbuffer, before they are created: <c>OUT_OF_MEMORY</c> when
+    /// the largest one exceeds <see cref="WebGLLimits.MaxTextureImageBytes"/>, or when the images of the context would
     /// exceed <see cref="WebGLLimits.MaxTextureStorageBytes"/>. The texels of an image are allocated when they are first
     /// written, so a small upload must not allocate a storage larger than the budget.
     /// </summary>
-    /// <param name="texture">The texture of the new images.</param>
+    /// <param name="owner">The texture or the renderbuffer of the new images.</param>
     /// <param name="largestImageBytes">The storage of the largest new image.</param>
     /// <param name="bytes">The storage of all the new images.</param>
-    /// <param name="replacedBytes">The storage of the images of the texture that the new images replace.</param>
-    private protected bool ReserveTextureStorage(WebGLTexture texture, long largestImageBytes, long bytes, long replacedBytes)
+    /// <param name="replacedBytes">The storage of the images of the object that the new images replace.</param>
+    private protected bool ReserveTextureStorage(WebGLObject owner, long largestImageBytes, long bytes, long replacedBytes)
     {
         if (largestImageBytes > WebGLLimits.MaxTextureImageBytes)
         {
@@ -212,16 +239,13 @@ public abstract partial class WebGLRenderingContextBase
 
         if (_textureStorageBytes + bytes > WebGLLimits.MaxTextureStorageBytes)
         {
-            // The bound is over the budget: count the images of the live textures again, without the replaced images
+            // The bound is over the budget: count the images of the live objects again, without the replaced images
             var total = 0L;
-            foreach (var (other, _) in _texturesWithImages)
+            foreach (var (other, _) in _objectsWithImages)
             {
-                if (!other.IsDeleted)
+                foreach (var image in GetImages(other))
                 {
-                    foreach (var image in other.Images.Values)
-                    {
-                        total += image.StorageBytes;
-                    }
+                    total += image.StorageBytes;
                 }
             }
 
@@ -234,7 +258,7 @@ public abstract partial class WebGLRenderingContextBase
         }
 
         _textureStorageBytes += bytes;
-        _texturesWithImages.AddOrUpdate(texture, value: null);
+        _objectsWithImages.AddOrUpdate(owner, value: null);
         return true;
     }
 

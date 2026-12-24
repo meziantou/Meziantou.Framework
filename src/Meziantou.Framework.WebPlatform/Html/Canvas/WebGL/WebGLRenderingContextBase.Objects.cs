@@ -449,6 +449,7 @@ public abstract partial class WebGLRenderingContextBase
         }
 
         DetachFromBoundFramebuffers(renderbuffer);
+        ReleaseImages(renderbuffer);
     }
 
     /// <summary>Detaches a deleted object from the framebuffers bound to the context.</summary>
@@ -509,6 +510,10 @@ public abstract partial class WebGLRenderingContextBase
             SynthesizeError(INVALID_OPERATION);
             return;
         }
+
+        var bytes = (long)width * height * WebGLImage.BytesPerTexel;
+        if (!ReserveTextureStorage(renderbuffer, bytes, bytes, renderbuffer.Image?.StorageBytes ?? 0))
+            return;
 
         renderbuffer.Image = new WebGLImage(width, height, 1, format, 0);
         renderbuffer.Samples = samples == 0 ? 0 : WebGLLimits.MaxSamples;
@@ -662,6 +667,7 @@ public abstract partial class WebGLRenderingContextBase
         }
 
         DetachFromBoundFramebuffers(texture);
+        ReleaseImages(texture);
     }
 
     /// <summary>Returns the texture bound to a target of the active unit (the cube map for its faces).</summary>

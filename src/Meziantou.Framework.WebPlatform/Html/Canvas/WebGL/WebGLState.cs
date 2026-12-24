@@ -38,7 +38,7 @@ internal static class WebGLLimits
     /// </summary>
     public const long MaxTextureImageBytes = 1L << 30;
 
-    /// <summary>The largest storage of the images of the textures of a context (4 GiB): more is an <c>OUT_OF_MEMORY</c> error.</summary>
+    /// <summary>The largest storage of the images of the textures and of the renderbuffers of a context (4 GiB): more is an <c>OUT_OF_MEMORY</c> error.</summary>
     public const long MaxTextureStorageBytes = 4L << 30;
 }
 
@@ -144,6 +144,19 @@ internal sealed class WebGLImage
 
     /// <summary>The bytes of the storage of the texels, once they are written.</summary>
     public long StorageBytes => TexelCount * BytesPerTexel;
+
+    /// <summary>
+    /// Releases the storage of the texels of a deleted texture or renderbuffer, which cannot be read or drawn any more. The page can keep
+    /// a reference to the deleted object, and a framebuffer that was not bound keeps its attachment, whose format can still be queried.
+    /// </summary>
+    public void ReleaseStorage()
+    {
+        _floats = null;
+        _ints = null;
+        _depth = null;
+        _stencil = null;
+        CompressedData = null;
+    }
 
     private int Index(int x, int y, int z) => (((z * Height) + y) * Width) + x;
 

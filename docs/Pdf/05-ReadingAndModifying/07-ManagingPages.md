@@ -35,6 +35,10 @@ document.Pages.Insert(document.Pages.Count, document.Pages[0]);
 To remove several pages, use [RemoveRange](cref:Meziantou.Framework.Pdf.PdfPageCollection.RemoveRange) or [RemoveAll](cref:Meziantou.Framework.Pdf.PdfPageCollection.RemoveAll): each call of `RemoveAt` reads the whole document to find these references, which takes long for a large document, while these methods read it once:
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfPageTests.cs;region=PdfPageCollection_RemoveAll;format=md-fenced-code-block;dedent=true -->
+```csharp
+// Read the structures of the document once, whatever the number of pages
+var removedCount = all.Pages.RemoveAll(page => heights.Contains(page.MediaBox.Height));
+```
 <!-- endref -->
 
 ## Merge documents

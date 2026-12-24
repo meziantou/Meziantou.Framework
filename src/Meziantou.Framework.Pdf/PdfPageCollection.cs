@@ -192,6 +192,8 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
     /// <returns>The number of pages removed.</returns>
     /// <example>
     /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.Pdf.Tests/PdfPageTests.cs" ref:region="PdfPageCollection_RemoveAll" ref:dedent="true">
+    /// // Read the structures of the document once, whatever the number of pages
+    /// var removedCount = all.Pages.RemoveAll(page =&gt; heights.Contains(page.MediaBox.Height));
     /// </code>
     /// </example>
     public int RemoveAll(Predicate<PdfPage> match)

@@ -141,7 +141,7 @@ public static class PdfOptimizer
             actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveOptionalContentProperties, "Remove the optional content properties (layers) of the document, when the optional content of every page was flattened", () =>
             {
                 // A page left unflattened still refers to its groups: without the properties, its hidden content would show
-                if (flattener.IsIncomplete || !pageActions.TrueForAll(action => action.IsEnabled))
+                if (flattener.IsIncomplete || !pageActions.TrueForAll(action => action.IsEnabled) || OptionalContentFlattener.IsUsed(document))
                     return false;
 
                 OptionalContentFlattener.RemoveProperties(document);

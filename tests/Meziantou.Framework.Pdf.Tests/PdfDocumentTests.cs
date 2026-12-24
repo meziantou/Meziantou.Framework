@@ -5882,7 +5882,100 @@ public sealed class PdfDocumentTests
         Assert.False(document.Catalog.ContainsKey(PdfName.Create("OCProperties")));
     }
 
+    /// <summary>Creates a page of 100 x 100 points, all red, unless something of the hidden layer /H or of the visible layer /V changes it.</summary>
+    /// <param name="content">The content of the page, before which a gray background is painted.</param>
+    /// <param name="resources">The entries of the resources. The objects 10 (/H) and 11 (/V) are the groups.</param>
+    /// <param name="objects">The other objects, from 20.</param>
+    private static PdfDocument CreateLayeredPage(string content, string resources, params string[] objects)
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [10 0 R 11 0 R] /D << /OFF [10 0 R] >> >> >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R /Resources << /Properties << /H 10 0 R /V 11 0 R >> " + resources + " >> >>")
+            .Add(4, HandWrittenPdf.Stream("0.5 g 0 0 100 100 re f " + content))
+            .Add(10, "<< /Type /OCG /Name (Hidden) >>")
+            .Add(11, "<< /Type /OCG /Name (Visible) >>");
+        for (var i = 0; i < objects.Length; i++)
+        {
+            file.Add(20 + i, objects[i]);
+        }
+
+        return PdfDocument.Open(file.ToArray());
+    }
+
     private static string Form(string content, string entries = "/Resources << /Properties << /H 10 0 R /V 11 0 R >> >>") => HandWrittenPdf.Stream(content, " /Type /XObject /Subtype /Form /BBox [0 0 100 100] " + entries);
+
+    public static TheoryData<string, string, string, string[], bool> LayeredPages() => new()
+    {
+        { "soft mask", "/GS1 gs 1 0 0 rg 0 0 100 100 re f", "/ExtGState << /GS1 << /SMask << /S /Luminosity /G 20 0 R >> >> >>", [Form("/OC /H BDC 1 g 0 0 100 100 re f EMC /OC /V BDC 1 g 0 0 20 20 re f EMC", "/Group << /S /Transparency /CS /DeviceGray >> /Resources << /Properties << /H 10 0 R /V 11 0 R >> >>")], true },
+
+        { "form of a soft mask", "/GS1 gs 1 0 0 rg 0 0 100 100 re f", "/ExtGState << /GS1 << /SMask << /S /Alpha /G 20 0 R >> >> >>", [Form("/Fm Do 0 0 20 20 re f", "/Group << /S /Transparency >> /Resources << /XObject << /Fm 21 0 R >> >>"), Form("0 0 100 100 re f", "/OC 10 0 R")], true },
+        { "type 3 font", "1 0 0 rg BT /F1 100 Tf 0 0 Td (a) Tj ET", "/Font << /F1 20 0 R >>", ["<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /FontMatrix [1 0 0 1 0 0] /FirstChar 97 /LastChar 97 /Widths [1] /Encoding << /Differences [97 /a] >> /CharProcs << /a 21 0 R >> /Resources << /Properties << /H 10 0 R >> >> >>", HandWrittenPdf.Stream("1 0 d0 /OC /H BDC 0 0 1 1 re f EMC 0 0 0.2 0.2 re f")], true },
+        { "membership", "/OC /M BDC 1 0 0 rg 0 0 50 100 re f EMC /OC /N BDC 1 0 0 rg 50 0 50 100 re f EMC", "/Properties << /M << /Type /OCMD /OCGs [11 0 R] /VE [/Not 11 0 R] >> /N << /Type /OCMD /OCGs [10 0 R] /VE [/Not 10 0 R] >> >>", [], true },
+
+        // The renderer paints the group of a soft mask whatever its own optional content, and the form is hidden elsewhere
+        { "group in a hidden layer", "/Fm Do /GS1 gs 1 0 0 rg 0 0 100 100 re f", "/XObject << /Fm 20 0 R >> /ExtGState << /GS1 << /SMask << /S /Alpha /G 20 0 R >> >> >>", [Form("0 0 1 rg 0 0 40 40 re f", "/OC 10 0 R /Group << /S /Transparency >>")], false },
+    };
+
+    [Theory]
+    [MemberData(nameof(LayeredPages))]
+    public void FlatteningOptionalContentDoesNotChangeTheRendering(string name, string content, string resources, string[] objects, bool isFlat)
+    {
+        _ = name;
+        var document = CreateLayeredPage(content, resources, objects);
+        var expected = Render(document);
+
+        PdfOptimizer.Apply(PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { FlattenOptionalContent = true, PruneUnusedResources = true, PruneUnreachableObjects = true }));
+        var read = PdfDocument.Open(document.ToByteArray());
+
+        Assert.Equal(expected, Render(read));
+        Assert.Equal(!isFlat, read.Catalog.ContainsKey(PdfName.Create("OCProperties")));
+
+        // The page has content that the layers do not hide, and content that they do
+        Assert.True(expected.Distinct().Count() > 1);
+
+        static byte[] Render(PdfDocument document)
+        {
+            using var image = document.Pages[0].Render();
+            var pixels = new byte[image.Width * image.Height * 4];
+            image.Frames[0].CopyPixelBytesTo(pixels);
+            return pixels;
+        }
+    }
+
+    [Fact]
+    public void FlatteningOptionalContentUsesTheResourcesOfThePageForTheContentsWithoutResources()
+    {
+        var document = CreateLayeredPage(
+            "/GS1 gs /Fm Do",
+            "/ExtGState << /GS1 << /SMask << /S /Alpha /G 20 0 R >> >> >> /XObject << /Fm 21 0 R >>",
+            Form("/OC /H BDC 0 0 100 100 re f EMC 0 0 20 20 re f", "/Group << /S /Transparency >>"),
+            Form("/OC /H BDC 0 0 100 100 re f EMC 0 0 30 30 re f", ""));
+        PdfOptimizer.Apply(PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { FlattenOptionalContent = true }));
+
+        Assert.False(document.Catalog.ContainsKey(PdfName.Create("OCProperties")));
+        Assert.Equal(
+            ["0 0 100 100 re n 0 0 20 20 re f", "0 0 100 100 re n 0 0 30 30 re f"],
+            new[] { 20, 21 }.Select(number => NormalizeContent(((PdfStream)document.Objects.Resolve(document.Objects.GetReferences().Single(reference => reference.ObjectNumber == number))).GetDecodedData())));
+    }
+
+    [Fact]
+    public void FlatteningOptionalContentReachesTheFormsNestedDeeply()
+    {
+        var objects = new string[60];
+        for (var i = 0; i < objects.Length; i++)
+        {
+            objects[i] = i == objects.Length - 1
+                ? Form("/OC /H BDC 1 0 0 rg 0 0 100 100 re f EMC")
+                : Form("/Fm Do", string.Create(CultureInfo.InvariantCulture, $"/Resources << /XObject << /Fm {21 + i} 0 R >> >>"));
+        }
+
+        var document = CreateLayeredPage("/Fm Do", "/XObject << /Fm 20 0 R >>", objects);
+        PdfOptimizer.Apply(PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { FlattenOptionalContent = true }));
+
+        Assert.False(document.Catalog.ContainsKey(PdfName.Create("OCProperties")));
+        Assert.DoesNotContain("BDC", Encoding.Latin1.GetString(document.ToByteArray(new PdfSaveOptions { CompressStreams = false })), StringComparison.Ordinal);
+    }
 
     private static PdfDocument CreateDocumentWithHiddenLayer(string content)
     {

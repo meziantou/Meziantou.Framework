@@ -2305,6 +2305,147 @@ public sealed class PdfRendererTests
     }
 
     [Theory]
+    [InlineData(72, 32767, 32767)]
+    [InlineData(300, 32767, 32767)]
+    [InlineData(300, -32767, -32767)]
+    [InlineData(300, 32767, 60)]
+    [InlineData(300, 60, 32767)]
+    public void ATilingPatternWithALargeStepIsSharpAndPaintedOnce(int dpi, int xStep, int yStep)
+    {
+        // Black stripes of 5 every 10, in a cell of 60 x 60 at (20, 20)
+        var stripes = string.Concat(Enumerable.Range(0, 6).Select(i => string.Create(CultureInfo.InvariantCulture, $"{i * 10} 0 5 60 re f ")));
+        using var image = RenderHandWritten(
+            "/Pattern cs /P1 scn 0 0 100 100 re f",
+            "<< /Pattern << /P1 5 0 R >> >>",
+            options: new PdfRenderOptions { UseSystemFonts = false, Dpi = dpi },
+            objects: HandWrittenPdf.Stream(stripes, string.Create(CultureInfo.InvariantCulture, $" /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 60 60] /XStep {xStep} /YStep {yStep} /Matrix [1 0 0 1 20 20] /Resources << >>")));
+
+        for (var y = 2; y < 100; y += 5)
+        {
+            for (var x = 2; x < 100; x += 5)
+            {
+                // The small steps repeat the cell
+                var isPainted = (Math.Abs(xStep) == 60 || x is > 20 and < 80) && (Math.Abs(yStep) == 60 || y is > 20 and < 80);
+                var expected = isPainted && x % 10 < 5 ? 0 : 255;
+                AssertColor(Pixel(image, (int)((x + 0.5) * dpi / 72), (int)((y + 0.5) * dpi / 72)), expected, expected, expected, tolerance: 0);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("1 0 0 1 0 0")]
+    [InlineData("0.8 0.6 -0.6 0.8 40 -20")]
+    [InlineData("-1 0 0 1 100 5")]
+    public void ATilingPatternWithCellsLargerThanAnImageHasTheDetailsOfItsContent(string matrix)
+    {
+        // Steps of 80, 2667 pixels: the squares of the cells are those of the page painted with the same matrix
+        const string Squares = "1 0 0 rg 0 0 40 40 re f 0 0 1 rg 41 41 0.5 0.5 re f 60 10 2 60 re f";
+        var options = new PdfRenderOptions { UseSystemFonts = false, Dpi = 2400, Region = new PdfRectangle(30, 30, 50, 50) };
+        var copies = string.Concat(from i in Enumerable.Range(-2, 5) from j in Enumerable.Range(-2, 5) select string.Create(CultureInfo.InvariantCulture, $"q 1 0 0 1 {i * 80} {j * 80} cm {Squares} Q "));
+        using var expected = RenderHandWritten($"{matrix} cm {copies}", options: options);
+        using var actual = RenderHandWritten(
+            "/Pattern cs /P1 scn 0 0 100 100 re f",
+            "<< /Pattern << /P1 5 0 R >> >>",
+            options: options,
+            objects: HandWrittenPdf.Stream(Squares, " /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 80 80] /XStep 80 /YStep 80 /Matrix [" + matrix + "] /Resources << >>"));
+
+        var differences = GetPixels(expected).Zip(GetPixels(actual)).Count(pair => Math.Abs(pair.First.R - pair.Second.R) > 8 || Math.Abs(pair.First.B - pair.Second.B) > 8);
+        Assert.InRange(differences, 0, matrix.StartsWith("0.8", StringComparison.Ordinal) ? expected.Width * 8 : 0);
+        Assert.True(CountPixels(expected, pixel => pixel != new Rgba32(255, 255, 255)) > 1000);
+    }
+
+    [Theory]
+    [InlineData("/Pattern cs /P1 scn", "1", "/Pattern cs /P1 scn")]
+    [InlineData("/Uncolored cs 1 0 0 /P1 scn", "2", "/Uncolored cs 0 0 1 /P1 scn")]
+    public void TheCellOfATilingPatternIsRenderedOnceForTheObjectsOfAPage(string color, string paintType, string otherColor)
+    {
+        // 100 objects, half of each color, and a cell of 1000 operations: they would be 100,000 operations and more
+        var content = string.Concat(Enumerable.Range(0, 100).Select(i => string.Create(CultureInfo.InvariantCulture, $"{(i % 2 == 0 ? color : otherColor)} {i % 10 * 10} {i / 10 * 10} 9 9 re f ")));
+        var document = OpenHandWritten(
+            content,
+            "<< /ColorSpace << /Uncolored [/Pattern /DeviceRGB] >> /Pattern << /P1 5 0 R >> >>",
+            objects: HandWrittenPdf.Stream(string.Concat(Enumerable.Repeat("0 0 5 10 re f ", 500)), " /PatternType 1 /PaintType " + paintType + " /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /Resources << >>"));
+
+        using var image = PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { UseSystemFonts = false, MaxOperations = 20_000 });
+
+        AssertColor(Pixel(image, 2, 2), paintType == "1" ? 0 : 255, 0, 0);
+        AssertColor(Pixel(image, 12, 2), 0, 0, paintType == "1" ? 0 : 255);
+        AssertColor(Pixel(image, 7, 2), 255, 255, 255);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" /Group << /S /Transparency /K true >>")]
+    public void AFormPaintedManyTimesIsDecodedOnce(string entries)
+    {
+        // The content of the form is a rectangle and a comment
+        long Measure(int length)
+        {
+            var document = OpenHandWritten(
+                string.Concat(Enumerable.Range(0, 100).Select(i => string.Create(CultureInfo.InvariantCulture, $"q 1 0 0 1 {i % 10 * 10} {i / 10 * 10} cm /X Do Q "))),
+                "<< /XObject << /X 5 0 R >> >>",
+                objects: HandWrittenPdf.Stream("1 0 0 rg 0 0 5 5 re f %" + new string('x', length), " /Type /XObject /Subtype /Form /BBox [0 0 10 10]" + entries));
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            using var image = PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { UseSystemFonts = false });
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            AssertColor(Pixel(image, 2, 2), 255, 0, 0);
+            AssertColor(Pixel(image, 92, 92), 255, 0, 0);
+            AssertColor(Pixel(image, 97, 97), 255, 255, 255);
+            return allocated;
+        }
+
+        Measure(10);
+        Assert.True(Measure(200_000) - Measure(10) < 200_000 * 10);
+    }
+
+    [Fact]
+    public void TheCacheDropsTheImagesUsedTheLongestAgo()
+    {
+        // Room for four images of 100 x 100 and the cost of the entries
+        using var cache = new RenderCache(new PdfRenderOptions(), maxCachedBytes: (4 * 40_000) + 10_000);
+        var streams = Enumerable.Range(0, 16).Select(_ => new PdfStream(new PdfDictionary())).ToArray();
+        var decoded = new List<Rendering.Images.DecodedImage>();
+        RenderCache.Lease<Rendering.Images.DecodedImage> Rent(int index) => cache.RentImage(streams[index], resources: null, () =>
+        {
+            var image = new Rendering.Images.DecodedImage(cache.Track(new Image<Rgba32>(100, 100)), isStencil: false, interpolate: false);
+            decoded.Add(image);
+            return image;
+        });
+
+        cache.BeginPage();
+        var used = Rent(0);
+        for (var i = 1; i < streams.Length; i++)
+        {
+            for (var j = 0; j < 3; j++)
+            {
+                using var lease = Rent(i);
+                Assert.Same(decoded[^1], lease.Value);
+            }
+
+            Assert.HasCount(i + 1, decoded);
+            Assert.InRange(cache.CachedBytes, 40_000, 170_000);
+        }
+
+        // The image a drawing uses is kept, and dropped once it is not used
+        Assert.NotNull(used.Value!.Image.Frames[0]);
+        using (var same = Rent(0))
+        {
+            Assert.Same(used.Value, same.Value);
+        }
+
+        used.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => decoded[1].Image.Clone());
+        for (var i = 1; i < 5; i++)
+        {
+            Rent(i).Dispose();
+        }
+
+        Assert.Throws<ObjectDisposedException>(() => decoded[0].Image.Clone());
+        Assert.HasCount(20, decoded);
+        cache.EndPage();
+    }
+
+    [Theory]
     [InlineData(7, 255, 255, 255)]
     [InlineData(4, 0, 0, 255)]
     public void Type3GlyphsClipInTheClippingModes(int mode, int r, int g, int b)

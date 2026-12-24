@@ -10,8 +10,9 @@ internal sealed partial class ContentRenderer
     // The clipping paths applied one inside the other: beyond, they are intersected into one path
     private const int MaxClipDepth = 16;
 
-    // The side of the image of a cell of a tiling pattern
+    // The side of the image of a step of a tiling pattern, and of the image of the part of the pattern the device shows
     private const int MaxTileSide = 2048;
+    private const int MaxVisibleTileSide = 32768;
 
     // The copies of the cell of a tiling pattern painted on its tile, on each axis
     private const int MaxTileCopies = 16;
@@ -114,7 +115,7 @@ internal sealed partial class ContentRenderer
     private void PaintKnockoutElement<TState>(DrawingCanvas canvas, bool stroke, TState state, Action<DrawingCanvas, Brush, TState> draw, RectangleD deviceBounds, double margin, Rectangle bounds)
         => canvas.Clip(bounds, target => PaintElement(target, stroke ? _state.StrokeAlpha : _state.FillAlpha, element => Paint(element, stroke, state, draw, deviceBounds, margin)));
 
-    /// <summary>Disposes of the images of the brushes created since a mark: a pattern does not keep its image for the rest of the page.</summary>
+    /// <summary>Releases the images of the brushes created since a mark: a shading pattern does not keep its image for the rest of the page.</summary>
     private void ReleaseBrushImages(int mark)
     {
         for (var i = _brushImages.Count - 1; i >= mark; i--)
@@ -378,8 +379,10 @@ internal sealed partial class ContentRenderer
     }
 
     /// <summary>
-    /// Renders the cell of a tiling pattern (8.7.3) to an image of one step by one step, at the resolution of the
-    /// device, and repeats it: the brush maps the pixels of the image to device space through the pattern matrix.
+    /// Renders the cell of a tiling pattern (8.7.3) to an image at the resolution of the device, which the brush maps to
+    /// device space through the pattern matrix. On each axis, the image is one step, which the brush repeats, or the part
+    /// of the pattern the device shows when a step is too large for an image. The objects painted with the same pattern
+    /// share the image.
     /// </summary>
     private ImageBrush? CreateTilingBrush(PdfStream cell, PdfMatrix patternMatrix, RgbColor? color, double alpha, BlendMode blend)
     {
@@ -389,54 +392,144 @@ internal sealed partial class ContentRenderer
         if (!PdfRectangle.TryRead(dictionary.Get<PdfArray>(PdfNames.BBox), out var bbox) || !double.IsFinite(xStep) || !double.IsFinite(yStep) || xStep == 0 || yStep == 0 || _depth >= MaxDepth)
             return null;
 
-        // The size of the image: the step vectors measured in device pixels
+        // The size of the steps in device pixels
         var (ax, ay) = patternMatrix.TransformVector(xStep, 0);
         var (bx, by) = patternMatrix.TransformVector(0, yStep);
-        var width = (int)Math.Clamp(Math.Ceiling(Math.Sqrt((ax * ax) + (ay * ay))), 1, MaxTileSide);
-        var height = (int)Math.Clamp(Math.Ceiling(Math.Sqrt((bx * bx) + (by * by))), 1, MaxTileSide);
-        var scaleX = width / Math.Abs(xStep);
-        var scaleY = height / Math.Abs(yStep);
-
-        // Pattern space to the pixels of the tile: the step that starts at the origin of the cell; negative steps are reversed
-        var originX = xStep > 0 ? 0 : xStep;
-        var originY = yStep > 0 ? 0 : yStep;
-        var toTile = PdfMatrix.CreateTranslation(-originX, -originY) * PdfMatrix.CreateScale(scaleX, scaleY);
-        _cache.Charge(((long)width * height / 256) + 1);
-        var tile = new Image<Rgba32>(width, height, _cache.Options.Configuration);
-        _brushImages.Add(tile);
-
-        // The cell is painted at each step whose copy of the bounding box overlaps the tile, so that a cell larger than
-        // the step wraps around; the copies are bounded, the nearest ones first
-        var (iMin, iMax) = GetOverlappingSteps(bbox.Left, bbox.Right, originX, Math.Abs(xStep));
-        var (jMin, jMax) = GetOverlappingSteps(bbox.Bottom, bbox.Top, originY, Math.Abs(yStep));
-        tile.Draw(canvas =>
-        {
-            for (var i = iMin; i <= iMax; i++)
-            {
-                for (var j = jMin; j <= jMax; j++)
-                {
-                    var offset = PdfMatrix.CreateTranslation(i * Math.Abs(xStep), j * Math.Abs(yStep)) * toTile;
-                    RenderForm(canvas, cell, dictionary.Get<PdfDictionary>(PdfNames.Resources), offset, bbox, color, offset, (width, height), applyFormMatrix: false, Plate);
-                }
-            }
-        });
-
-        // The pixels of the tile to device space
-        if (!TryGetDeviceTransform(PdfMatrix.CreateScale(1 / scaleX, 1 / scaleY) * PdfMatrix.CreateTranslation(originX, originY) * patternMatrix, out var transform))
+        var (x, y) = GetTileAxes(patternMatrix, bbox, xStep, yStep, Math.Sqrt((ax * ax) + (ay * ay)), Math.Sqrt((bx * bx) + (by * by)));
+        if (x.Size == 0 || y.Size == 0)
             return null;
 
-        return new ImageBrush(tile.Frames[0]) { Transform = transform, WrapMode = ImageWrapMode.Repeat, Opacity = alpha, BlendMode = blend };
+        // Pattern space to the pixels of the tile
+        var toTile = PdfMatrix.CreateTranslation(-x.Origin, -y.Origin) * PdfMatrix.CreateScale(x.Scale, y.Scale);
+        var lease = _cache.RentTile(new RenderCache.TileKey(cell, toTile, x.Size, y.Size, color, Plate, _depth), () => RenderTile(cell, bbox, x, y, toTile, color));
+        _brushImages.Add(lease);
+
+        // The pixels of the tile to device space
+        if (!TryGetDeviceTransform(PdfMatrix.CreateScale(1 / x.Scale, 1 / y.Scale) * PdfMatrix.CreateTranslation(x.Origin, y.Origin) * patternMatrix, out var transform))
+            return null;
+
+        return new ImageBrush(lease.Value!.Frames[0]) { Transform = transform, WrapModeX = x.WrapMode, WrapModeY = y.WrapMode, Opacity = alpha, BlendMode = blend };
+    }
+
+    private Image<Rgba32> RenderTile(PdfStream cell, PdfRectangle bbox, TileAxis x, TileAxis y, PdfMatrix toTile, RgbColor? color)
+    {
+        _cache.Charge(((long)x.Size * y.Size / 256) + 1);
+        var tile = new Image<Rgba32>(x.Size, y.Size, _cache.Options.Configuration);
+        try
+        {
+            // The cell is painted at each step whose copy of the bounding box overlaps the tile, so that a cell larger than
+            // the step wraps around; the copies are bounded, the nearest ones first
+            var (iMin, iMax) = GetOverlappingSteps(bbox.Left, bbox.Right, x);
+            var (jMin, jMax) = GetOverlappingSteps(bbox.Bottom, bbox.Top, y);
+            var resources = cell.Dictionary.Get<PdfDictionary>(PdfNames.Resources);
+            tile.Draw(canvas =>
+            {
+                for (var i = iMin; i <= iMax; i++)
+                {
+                    for (var j = jMin; j <= jMax; j++)
+                    {
+                        var offset = PdfMatrix.CreateTranslation(i * x.Step, j * y.Step) * toTile;
+                        RenderForm(canvas, cell, resources, offset, bbox, color, offset, (x.Size, y.Size), applyFormMatrix: false, Plate);
+                    }
+                }
+            });
+            return tile;
+        }
+        catch
+        {
+            tile.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>One axis of the image of a tiling pattern.</summary>
+    /// <param name="Origin">The position of the image in pattern space.</param>
+    /// <param name="Length">The length of the image in pattern space.</param>
+    /// <param name="Scale">The number of pixels of the image for a unit of pattern space.</param>
+    /// <param name="Size">The size of the image, in pixels; 0 when the device shows no copy of the cell.</param>
+    /// <param name="Step">The step of the pattern, which is positive: a negative step gives the same copies.</param>
+    /// <param name="WrapMode">Whether the image is repeated.</param>
+    private readonly record struct TileAxis(double Origin, double Length, double Scale, int Size, double Step, ImageWrapMode WrapMode);
+
+    /// <summary>Gets the part of a pattern its image has: one step, or what the device shows on an axis whose step is larger than <see cref="MaxTileSide"/>.</summary>
+    private (TileAxis X, TileAxis Y) GetTileAxes(PdfMatrix patternMatrix, PdfRectangle bbox, double xStep, double yStep, double xPixels, double yPixels)
+    {
+        var x = CreateStepAxis(xStep, xPixels);
+        var y = CreateStepAxis(yStep, yPixels);
+        if ((xPixels <= MaxTileSide && yPixels <= MaxTileSide) || !double.IsFinite(xPixels) || !double.IsFinite(yPixels) || !patternMatrix.TryInvert(out var inverse))
+            return (x, y);
+
+        // The box of the device in pattern space
+        var corners = new[] { inverse.Transform(0, 0), inverse.Transform(DeviceSize.Width, 0), inverse.Transform(0, DeviceSize.Height), inverse.Transform(DeviceSize.Width, DeviceSize.Height) };
+        var visibleX = xPixels > MaxTileSide ? CreateVisibleAxis(corners.Min(corner => corner.X), corners.Max(corner => corner.X), bbox.Left, bbox.Right, Math.Abs(xStep), xPixels) : x;
+        var visibleY = yPixels > MaxTileSide ? CreateVisibleAxis(corners.Min(corner => corner.Y), corners.Max(corner => corner.Y), bbox.Bottom, bbox.Top, Math.Abs(yStep), yPixels) : y;
+
+        // The axes of a pattern can be nearly parallel: the box is then much larger than the device, and the image of one step
+        // is used, as large as it can be
+        return visibleX is { } newX && visibleY is { } newY && (long)newX.Size * newY.Size <= ((long)DeviceSize.Width * DeviceSize.Height * 4) + (MaxTileSide * MaxTileSide) ? (newX, newY) : (x, y);
+    }
+
+    /// <summary>Gets the axis of an image of one step, from the origin of the cell; its size is a whole number of pixels, at most <see cref="MaxTileSide"/>.</summary>
+    private static TileAxis CreateStepAxis(double step, double pixels)
+    {
+        var size = (int)Math.Clamp(Math.Ceiling(pixels), 1, MaxTileSide);
+        var length = Math.Abs(step);
+        return new TileAxis(step > 0 ? 0 : step, length, size / length, size, length, ImageWrapMode.Repeat);
+    }
+
+    /// <summary>
+    /// Gets the axis of an image of the part of the pattern the device shows, at the scale of the device. Its pixels are
+    /// the ones of the device when the axes of the pattern are those of the device. Returns <see langword="null"/> when
+    /// the part is too large.
+    /// </summary>
+    /// <param name="start">The start of the device, in pattern space.</param>
+    /// <param name="end">The end of the device, in pattern space.</param>
+    /// <param name="low">The start of the bounding box of the cell.</param>
+    /// <param name="high">The end of the bounding box of the cell.</param>
+    /// <param name="step">The step of the pattern.</param>
+    /// <param name="pixels">The step, in pixels of the device.</param>
+    private static TileAxis? CreateVisibleAxis(double start, double end, double low, double high, double step, double pixels)
+    {
+        // With a pixel around the device, for the interpolation of a pattern that is not aligned with it
+        var scale = pixels / step;
+        var length = Math.Ceiling((end - start) * scale) + 2;
+        start -= 1 / scale;
+        if (!(length <= MaxVisibleTileSide) || !(Math.Abs(start) * scale <= MaxCoordinate))
+            return null;
+
+        // The pixels of the copies of the cell, from the first one the device shows to the last one. An empty box does not
+        // clip the cell (ClipToRectangle)
+        var from = 0.0;
+        var to = length;
+        if (high > low)
+        {
+            var first = Math.Ceiling((start - high) / step);
+            var last = Math.Floor((start + (length / scale) - low) / step);
+            from = Math.Max(from, Math.Floor((low + (first * step) - start) * scale));
+            to = Math.Min(to, Math.Ceiling((high + (last * step) - start) * scale));
+        }
+
+        var size = to > from ? (int)(to - from) : 0;
+        return new TileAxis(start + (from / scale), size / scale, scale, size, step, ImageWrapMode.Transparent);
     }
 
     /// <summary>
     /// Gets the steps i whose copy of the interval [<paramref name="low"/>, <paramref name="high"/>] moved by i steps
-    /// overlaps the tile, [<paramref name="origin"/>, <paramref name="origin"/> + <paramref name="step"/>]; at most
-    /// <see cref="MaxTileCopies"/> steps on each axis, around the step 0.
+    /// overlaps the tile; at most <see cref="MaxTileCopies"/> steps on each axis, around the step 0.
     /// </summary>
-    private static (int Min, int Max) GetOverlappingSteps(double low, double high, double origin, double step)
+    private static (int Min, int Max) GetOverlappingSteps(double low, double high, TileAxis axis)
     {
-        var min = Math.Floor((origin - high) / step);
-        var max = Math.Ceiling((origin + step - low) / step);
+        var step = axis.Step;
+        var min = Math.Floor((axis.Origin - high) / step);
+        var max = Math.Ceiling((axis.Origin + axis.Length - low) / step);
+        if (high > low)
+        {
+            // The first and the last ones only touch the tile, or are outside. An empty box does not clip the cell
+            // (ClipToRectangle), which can paint out of it
+            min++;
+            max--;
+        }
+
         if (!double.IsFinite(min) || !double.IsFinite(max) || max < min)
             return (-1, 1);
 
@@ -605,7 +698,7 @@ internal sealed partial class ContentRenderer
             Plate = plate,
         };
         renderer.ClipToRectangle(bbox);
-        renderer.Run(canvas, form.GetDecodedData(), resources);
+        renderer.Run(canvas, form, resources);
     }
 
     /// <summary>Clips to a rectangle of user space: the bounding box of a form, a pattern cell or a glyph.</summary>

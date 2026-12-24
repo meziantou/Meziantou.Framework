@@ -235,14 +235,6 @@ internal sealed partial class ContentRenderer
             ClipCollector = clipCollector,
         };
         renderer._activeForms.UnionWith(_activeForms);
-        // A glyph is shown many times: its procedure is decoded and parsed once
-        if (_cache.GetParsedContent(procedure) is { } content)
-        {
-            renderer.Run(canvas, content, glyphs.Resources ?? resources);
-        }
-        else
-        {
-            renderer.Run(canvas, procedure.GetDecodedData(), glyphs.Resources ?? resources);
-        }
+        renderer.Run(canvas, procedure, glyphs.Resources ?? resources, isRepeated: true);
     }
 }

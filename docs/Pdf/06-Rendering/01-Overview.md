@@ -65,7 +65,7 @@ foreach (var page in document.Pages)
 ```
 <!-- endref -->
 
-The work of each page is counted alone against [MaxOperations](cref:Meziantou.Framework.Pdf.Rendering.PdfRenderOptions.MaxOperations). The caches are emptied between two pages when they hold more than about 256 MB, and when the session is disposed of: dispose of it once the pages are rendered. A session renders one page at a time, from one thread. It finds the cached objects by the objects of the document, so a change made to the document after a page is rendered may not be seen by the next pages: create a new session after changing the document.
+The work of each page is counted alone against [MaxOperations](cref:Meziantou.Framework.Pdf.Rendering.PdfRenderOptions.MaxOperations). When the caches hold more than about 256 MB, they drop the images that were painted the longest ago, even in the middle of a page: a page that paints them again decodes them again. The caches are emptied when the session is disposed of: dispose of it once the pages are rendered. A session renders one page at a time, from one thread. It finds the cached objects by the objects of the document, so a change made to the document after a page is rendered may not be seen by the next pages: create a new session after changing the document.
 
 ## Render text faster
 

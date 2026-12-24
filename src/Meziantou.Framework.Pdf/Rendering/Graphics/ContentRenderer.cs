@@ -45,6 +45,23 @@ internal sealed partial class ContentRenderer
             throw new InvalidPdfContentException("The content paints forms, patterns or glyphs nested too deeply");
     }
 
+    /// <summary>Runs the content of a form, a pattern cell or a glyph procedure: one that runs many times is decoded and parsed once.</summary>
+    /// <param name="canvas">The canvas.</param>
+    /// <param name="content">The content stream.</param>
+    /// <param name="resources">The resources of the content.</param>
+    /// <param name="isRepeated">Whether the content is known to run many times.</param>
+    private void Run(DrawingCanvas canvas, PdfStream content, PdfDictionary? resources, bool isRepeated = false)
+    {
+        if (_cache.GetParsedContent(content, isRepeated) is { } parsed)
+        {
+            Run(canvas, parsed, resources);
+        }
+        else
+        {
+            Run(canvas, content.GetDecodedData(), resources);
+        }
+    }
+
     /// <summary>Runs a content stream with its resources.</summary>
     public void Run(DrawingCanvas canvas, ReadOnlyMemory<byte> content, PdfDictionary? resources)
     {
@@ -67,7 +84,7 @@ internal sealed partial class ContentRenderer
     }
 
     /// <summary>Runs the operations of a content stream read before, as <see cref="Run(DrawingCanvas, ReadOnlyMemory{byte}, PdfDictionary?)"/> runs the stream.</summary>
-    public void Run(DrawingCanvas canvas, ParsedContent content, PdfDictionary? resources)
+    private void Run(DrawingCanvas canvas, ParsedContent content, PdfDictionary? resources)
     {
         _cache.Charge((content.Length / 16) + 1);
         var operands = new List<PdfObject>();

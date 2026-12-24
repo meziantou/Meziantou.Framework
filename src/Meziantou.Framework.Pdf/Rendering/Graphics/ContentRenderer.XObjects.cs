@@ -61,7 +61,7 @@ internal sealed partial class ContentRenderer
                 state.Ctm = formMatrix * _state.Ctm;
                 var renderer = CreateChild(state, isKnockout: IsKnockoutContext, element: _element);
                 renderer.ClipToRectangle(bbox);
-                renderer.Run(canvas, form.GetDecodedData(), resources);
+                renderer.Run(canvas, form, resources);
                 return;
             }
 
@@ -105,7 +105,7 @@ internal sealed partial class ContentRenderer
         {
             var direct = CreateChild(state, isKnockout: false, element: null);
             direct.ClipToRectangle(bbox);
-            direct.Run(canvas, form.GetDecodedData(), resources);
+            direct.Run(canvas, form, resources);
             return;
         }
 
@@ -135,7 +135,7 @@ internal sealed partial class ContentRenderer
             // The objects of a group painted with an alpha, a blend mode or a soft mask are not opaque (11.7.5.2)
             var renderer = CreateChild(state, isKnockout, element: null, suppressHalftones: alpha < 1 || blend != BlendMode.Normal || softMask is not null);
             renderer.ClipToRectangle(bbox);
-            renderer.Run(target, form.GetDecodedData(), resources);
+            renderer.Run(target, form, resources);
         }
 
         void Draw(DrawingCanvas target)
@@ -244,11 +244,11 @@ internal sealed partial class ContentRenderer
     private void DrawImage(DrawingCanvas canvas, PdfStream stream, PdfDictionary? resources)
     {
         // The color space of the image may be a default color space of the resources (8.6.5.6)
-        var image = _cache.GetOrCreate(stream, resources, () => PdfImageDecoder.Decode(stream, resources, _cache));
+        using var image = _cache.RentImage(stream, resources, () => PdfImageDecoder.Decode(stream, resources, _cache));
 
         // An image with a soft mask is not opaque, for the halftones (11.7.5.2)
         var hasSoftMask = stream.Dictionary.GetResolved(PdfNames.SMask) is PdfStream || stream.Dictionary.GetInteger(PdfName.Create("SMaskInData"), 0) != 0;
-        DrawDecodedImage(canvas, image, hasSoftMask);
+        DrawDecodedImage(canvas, image.Value, hasSoftMask);
     }
 
     private void DrawInlineImage(DrawingCanvas canvas, PdfDictionary dictionary, ReadOnlyMemory<byte> data, PdfDictionary? resources)
@@ -256,7 +256,8 @@ internal sealed partial class ContentRenderer
         if (!_optionalContent.IsVisible)
             return;
 
-        DrawDecodedImage(canvas, PdfImageDecoder.DecodeInline(dictionary, data, resources, _document.Reader?.DecodeLimits ?? PdfDecodeLimits.Default, _cache));
+        using var image = _cache.RentInlineImage(() => PdfImageDecoder.DecodeInline(dictionary, data, resources, _document.Reader?.DecodeLimits ?? PdfDecodeLimits.Default, _cache));
+        DrawDecodedImage(canvas, image.Value);
     }
 
     /// <summary>Draws an image in the unit square of user space (8.9.4); a stencil mask is painted with the fill color.</summary>

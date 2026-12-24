@@ -484,12 +484,25 @@ public sealed class XmlParserTests
     [InlineData("<svg xmlns=\"http://www.w3.org/2000/svg\" xml:space=\"nowrap\"/>")]
     [InlineData("<a xml:space=\"\"><b xml:space=\"preserve\"> </b><c xml:space=\"default\"> </c> </a>")]
     [InlineData("<a xml:space=\"x\" b=\"xml:space\">xml:space='y'<!--xml:space='y'--><![CDATA[xml:space='y']]><?p xml:space='y'?></a>")]
+    [InlineData("<a xml:space=\"x\"><xml:space/><xml:space b=\"c\"> </xml:space></a>")]
     public void Parse_InvalidSpaceAttribute_KeepsTheValue(string xml)
     {
         var document = XmlDocumentParser.ParseDocument(xml);
         Assert.Equal(xml, Serialize(document));
         Assert.Equal(["space"], document.DocumentElement!.Attributes.Where(attribute => attribute.Prefix == "xml").Select(attribute => attribute.LocalName));
         Assert.Throws<XmlException>(() => XmlDocumentParser.ParseDocument("<a xml:space='x' xml:space='default'/>"));
+    }
+
+    [Fact]
+    public void Serialize_PrefixDeclaredAgainForAnotherNamespace_IsNotUsedForAnAttributeWithTheSameLocalName()
+    {
+        // p:k would be there twice
+        var document = XmlDocumentParser.ParseDocument("<r xmlns:p=\"u:1\"><m xmlns:p=\"u:2\" p:k=\"2\"/></r>");
+        var element = document.DocumentElement!.FirstElementChild!;
+        element.SetAttributeNS("u:1", "k", "1");
+        element = XmlDocumentParser.ParseDocument(Serialize(document)).DocumentElement!.FirstElementChild!;
+        Assert.Equal("1", element.GetAttributeNS("u:1", "k"));
+        Assert.Equal("2", element.GetAttributeNS("u:2", "k"));
     }
 
     [Fact]

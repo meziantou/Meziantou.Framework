@@ -1114,12 +1114,15 @@ internal static partial class ColumnBreaker
 
             // (the flow does not progress while an item that was pushed alone, taller than what remains of its track, is broken after
             // the end of the track, or while an item that ends after its track in the strip is broken after the end of the track: each
-            // fragmentainer takes its block size from the box of the item, which would never end)
+            // fragmentainer takes its block size from the box of the item, which would never end). The break can also be before the end
+            // of a track that ends in the fragmentainer (e.g. between the lines of a float beside it): the flow stays there.
             var consumesOverflow = false;
+            var isBlocked = !isPushed && next.Position <= _position + Epsilon;
             foreach (var item in _open)
             {
                 var isPushedItem = item.PushShift > Epsilon && item.End <= position + Epsilon;
-                if (isPushedItem || (item.End > position + Epsilon && item.Group!.TrackEnds[item.EndTrack] <= position + Epsilon))
+                var trackEnd = item.Group!.TrackEnds[item.EndTrack];
+                if (isPushedItem || (item.End > position + Epsilon && (trackEnd <= position + Epsilon || (isBlocked && item.End > trackEnd + Epsilon && GetOffset(trackEnd) <= blockSize + Epsilon))))
                 {
                     var remaining = Math.Max(0, GetItemEndOffset(item) - (blockSize - next.CloneEndEdges));
                     item.PushShift = Math.Min(item.PushShift, Math.Max(isPushedItem ? 2 * Epsilon : double.NegativeInfinity, position - item.End + remaining));

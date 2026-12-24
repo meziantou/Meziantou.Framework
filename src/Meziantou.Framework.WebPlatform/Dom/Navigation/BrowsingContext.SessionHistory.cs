@@ -936,6 +936,12 @@ public sealed partial class BrowsingContext
         }
     }
 
+    /// <summary>
+    /// Whether the last traversal changes no other navigable: it can be abandoned when the page reloads the document or navigates to a
+    /// <c>javascript:</c> URL. The other navigables of a traversal would already show the entries of its step: as in Chromium, it goes on.
+    /// </summary>
+    private bool IsOnlyNavigableOfTraversal => Traversable._lastTraversal is { } traversal && ReferenceEquals(traversal.Navigable, this);
+
     /// <summary>Whether the ongoing traversal of the navigable is loading the document of another entry than the active one.</summary>
     private bool IsTraversalLoadingDocument => _isTraversalOngoing && !_isTraversalCommitting && !ReferenceEquals(CurrentEntry, ActiveEntry);
 

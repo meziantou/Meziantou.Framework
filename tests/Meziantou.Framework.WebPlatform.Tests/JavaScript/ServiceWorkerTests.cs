@@ -918,6 +918,54 @@ public sealed class ServiceWorkerTests : IDisposable
         Assert.Equal("TypeError,2", await WaitForTitleAsync(document));
     }
 
+    // The script that settles the promise of the pull algorithm can be stopped in another task; a script stopped elsewhere in the
+    // worker does not fail the bodies that are still produced
+    [Fact]
+    public async Task FetchEvent_StreamedBody_FailsOnlyWhenItsOwnScriptIsStopped()
+    {
+        using var engine = TestScriptEngines.CreateDisposable(new() { MaxStatements = 100_000 });
+        AddScript("https://example.com/dir/sw.js", """
+            self.addEventListener('activate', e => e.waitUntil(clients.claim()));
+            self.addEventListener('fetch', e => {
+              const name = new URL(e.request.url).pathname.split('/').pop();
+              const loop = () => { while (true) { } };
+              let count = 0;
+              const respond = pull => e.respondWith(new Response(new ReadableStream({
+                pull(c) {
+                  if (++count === 1) c.enqueue(new Uint8Array(1)); else return pull(c);
+                },
+              }, { highWaterMark: 0 })));
+              if (name === 'timer') respond(() => new Promise(() => setTimeout(loop, 0)));
+              if (name === 'message') respond(() => new Promise(() => {
+                const channel = new MessageChannel();
+                channel.port1.onmessage = loop;
+                channel.port2.postMessage(0);
+              }));
+              if (name === 'slow') respond(async c => {
+                await new Promise(resolve => setTimeout(resolve, 20));
+                if (count === 6) c.close(); else c.enqueue(new Uint8Array(1));
+              });
+              if (name === 'unrelated') {
+                Promise.resolve().then(loop);
+                e.respondWith(new Response('x'));
+              }
+            });
+            """);
+        var document = Load(CreateContext(engine: engine), """
+            <script>
+              navigator.serviceWorker.oncontrollerchange = async () => {
+                const read = url => fetch(url).then(r => r.text()).then(text => text.length, e => e.name);
+                const results = [await read('timer'), await read('message')];
+                results.push(...await Promise.all([read('slow'), read('unrelated')]));
+                document.title = results.join();
+              };
+              navigator.serviceWorker.register('sw.js');
+            </script>
+            """);
+
+        Assert.Equal("TypeError,TypeError,5,1", await WaitForTitleAsync(document));
+    }
+
     [Fact]
     public async Task FetchEvent_StreamedBody_ManyQueuedChunksAndErrors()
     {

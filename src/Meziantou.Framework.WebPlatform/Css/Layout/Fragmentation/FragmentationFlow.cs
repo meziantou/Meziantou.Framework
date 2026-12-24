@@ -1057,16 +1057,19 @@ internal sealed class FragmentationFlow
         return low;
     }
 
+    /// <summary>The block-end edge of the border box of the in-flow box of the flow that ends last.</summary>
+    private double _boxEnd;
+
     /// <summary>The maximum of the ends of the ranges of <see cref="Ranges"/> up to each index (see <see cref="GetFirstRangeEndingAfter"/>).</summary>
     private double[]? _rangeMaxEnds;
 
     /// <summary>
-    /// Returns where the content of the flow ends, without the items of its groups that end after their track (they overflow the
-    /// box of the group): <see cref="ContentEnd"/> is after them.
+    /// Returns where the content and the boxes of the flow end, without the items of its groups that end after their track (they
+    /// overflow the box of the group): <see cref="ContentEnd"/> is after them.
     /// </summary>
     public double GetEndWithoutItemOverflow()
     {
-        var end = 0d;
+        var end = _boxEnd;
         foreach (var candidate in Candidates)
         {
             end = Math.Max(end, Math.Max(candidate.Position, double.IsNaN(candidate.RangeEnd) ? 0 : candidate.RangeEnd));
@@ -2345,6 +2348,11 @@ internal sealed class FragmentationFlow
         if (_writingDirection.IsHorizontal ? box.ClipsOverflowY : box.ClipsOverflowX)
         {
             childContext = childContext with { ClipEnd = Math.Min(childContext.ClipEnd, bottom) };
+        }
+
+        if (isInFlow && bottom > _boxEnd)
+        {
+            _boxEnd = Math.Min(bottom, Math.Max(_boxEnd, context.ClipEnd));
         }
 
         var children = box.ChildrenSpan;

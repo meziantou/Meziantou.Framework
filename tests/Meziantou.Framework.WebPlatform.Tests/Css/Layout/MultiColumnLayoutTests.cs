@@ -796,6 +796,16 @@ public sealed class MultiColumnLayoutTests : IDisposable
     }
 
     [Fact]
+    public void ItemsThatEndAfterTheirTrack_BesideAFloatThatEndsAfterTheTrack_EndWithTheirContent()
+    {
+        // The columns can break between the lines of the float, before the end of the track: the item ends in the next columns
+        var lines = string.Concat(Enumerable.Repeat("x<br>", 4));
+        var blocks = string.Concat(Enumerable.Repeat("<div style='height: 20px'></div>", 25));
+        var document = Parse($"<div id=c style='columns: 2; column-gap: 0; column-fill: auto; height: 300px; width: 400px; line-height: 16px'><div style='float: left'>{lines}</div><div style='display: grid; grid-template-rows: 60px; align-items: start'><div>{blocks}</div></div></div>");
+        Assert.True(document.GetElementById("c")!.ScrollWidth <= 600);
+    }
+
+    [Fact]
     public void NestedMulticol_ContainersNestedTooDeeplyAreMonolithic()
     {
         // Each fragmentation context lays out the content of the containers nested in it again to fragment them: a container

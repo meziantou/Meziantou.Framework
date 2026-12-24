@@ -2,26 +2,6 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 
 public abstract partial class GlobalScope
 {
-    /// <summary>
-    /// The actions called when a microtask of the global object is stopped because it exceeded a limit, or null: it does not settle
-    /// its promises (e.g. the one of the pull algorithm of a stream), so what waits for them would wait forever.
-    /// </summary>
-    private List<Action>? _microtaskTerminationCallbacks;
-
-    /// <summary>Calls an action when a microtask of the global object exceeds a limit. Called on the thread of the global object, as the other methods.</summary>
-    internal void AddMicrotaskTerminationCallback(Action callback) => (_microtaskTerminationCallbacks ??= []).Add(callback);
-
-    internal void RemoveMicrotaskTerminationCallback(Action callback) => _microtaskTerminationCallbacks?.Remove(callback);
-
-    /// <summary>Called when a microtask of the global object was stopped because it exceeded a limit.</summary>
-    internal void OnMicrotaskTerminated()
-    {
-        foreach (var callback in _microtaskTerminationCallbacks?.ToArray() ?? [])
-        {
-            callback();
-        }
-    }
-
     /// <summary>The service worker objects of the global object, created when first used (see <see cref="ServiceWorkerObjects"/>), or null.</summary>
     internal ServiceWorkerObjectMap? ServiceWorkerObjectsOrNull { get; private set; }
 

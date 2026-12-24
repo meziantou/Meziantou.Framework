@@ -60,8 +60,13 @@ public abstract class BaseAudioContext : EventTarget
     private bool _hasPanner;
     private bool _graphChanged = true;
 
-    // Whether a node with a long delay line was added to the nodes to render: its buffer is counted whatever the render quantum
-    private bool _hasLongDelayLines;
+    // The total delay, in seconds, beyond which the delay lines of a graph use much more memory than its other objects: they are
+    // counted whatever the render quantum. The number of channels of their inputs is not known when they are counted, so that a
+    // graph with a few common delays is not.
+    private const double MaxUncountedDelayTime = 10;
+
+    // The sum of the maximum delays of the nodes added to the nodes to render (it does not decrease when a node is removed)
+    private double _delayTime;
     private AudioNode[] _order = [];
     private AudioNode[] _splitNodes = [];
     private AudioContextState _state = AudioContextState.Suspended;
@@ -492,7 +497,7 @@ public abstract class BaseAudioContext : EventTarget
             current.IsInRendering = true;
             _nodesNeedSort |= _nodes.Count > 0 && _nodes[^1].CreationIndex > current.CreationIndex;
             _nodes.Add(current);
-            _hasLongDelayLines |= current is DelayNode { HasLongDelayLine: true };
+            _delayTime += current is DelayNode delayNode ? delayNode.MaxDelayTime : 0;
             if (_estimatedSamples is { } samples)
             {
                 _estimatedSamples = current.MaxIntrinsicOutputChannels > _estimatedChannels ? null : samples + current.EstimateRenderingSamples(_estimatedChannels);
@@ -530,7 +535,7 @@ public abstract class BaseAudioContext : EventTarget
     {
         // The buffers of a render quantum of the default size are not larger than the other objects of a node, except the long
         // delay lines
-        if (RenderQuantumSizeInternal <= DefaultRenderQuantumSize && !_hasLongDelayLines)
+        if (RenderQuantumSizeInternal <= DefaultRenderQuantumSize && _delayTime <= MaxUncountedDelayTime)
             return;
 
         // The nodes added since the last estimate are already counted: a script that connects many nodes does not read all of

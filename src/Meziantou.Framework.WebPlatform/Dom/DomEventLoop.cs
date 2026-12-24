@@ -1153,7 +1153,8 @@ public sealed partial class DomEventLoop
         _documentsWithScrollDrivenTimelines.RemoveAll(reference => !reference.TryGetTarget(out var document) || document.AnimationsOrNull is not { HasScrollDrivenTimelines: true });
         foreach (var reference in _documentsWithScrollDrivenTimelines.ToArray())
         {
-            if (reference.TryGetTarget(out var document) && document.IsFullyActive && !document.IsSkippedByRenderingUpdate(renderingUpdate) && document.Animations.UpdateScrollDrivenTimelines(staleOnly: true))
+            if (reference.TryGetTarget(out var document) && document.IsFullyActive && document.LayoutEngineOrNull is not { IsTooDeep: true } && !document.IsSkippedByRenderingUpdate(renderingUpdate)
+                && document.Animations.UpdateScrollDrivenTimelines(staleOnly: true))
             {
                 document.FlushAnimationStyles();
                 document.LayoutEngineOrNull?.UpdateLayout();
@@ -1182,7 +1183,7 @@ public sealed partial class DomEventLoop
         // boundary events are fired, as the browsers do after a layout
         foreach (var reference in _documentsWithLayout.ToArray())
         {
-            if (reference.TryGetTarget(out var document) && document.IsFullyActive && document.BrowsingContext is { Parent: null, InputOrNull: { } input })
+            if (reference.TryGetTarget(out var document) && document.IsFullyActive && document.LayoutEngineOrNull is not { IsTooDeep: true } && document.BrowsingContext is { Parent: null, InputOrNull: { } input })
             {
                 input.UpdateHoverAfterLayout();
             }
@@ -1217,7 +1218,8 @@ public sealed partial class DomEventLoop
         _documentsWithIntersectionObservers.RemoveAll(reference => !reference.TryGetTarget(out var document) || !document.HasIntersectionObservers);
         foreach (var reference in _documentsWithIntersectionObservers.ToArray())
         {
-            if (reference.TryGetTarget(out var document) && document.IsFullyActive && !document.IsSkippedByRenderingUpdate(renderingUpdate))
+            // (nothing is observed in a document that is too deep to be laid out)
+            if (reference.TryGetTarget(out var document) && document.IsFullyActive && document.LayoutEngineOrNull is not { IsTooDeep: true } && !document.IsSkippedByRenderingUpdate(renderingUpdate))
             {
                 document.RunUpdateIntersectionObservationsSteps(frameTimestamp);
             }

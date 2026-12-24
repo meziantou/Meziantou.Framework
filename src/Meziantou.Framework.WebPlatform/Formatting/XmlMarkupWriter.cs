@@ -526,6 +526,12 @@ internal class XmlMarkupWriter
                 // An attribute without prefix is written with the last declared prefix, even when it is bound to another namespace
                 // here, as specified (checked by WPT domparsing/XMLSerializer-serializeToString.html)
                 candidatePrefix = map.RetrievePreferredPrefix(attributeNamespace, prefix, includeRebound: prefix is null);
+                if (prefix is null && candidatePrefix is not null && !map.IsFound(attributeNamespace, candidatePrefix) && HasAttributeInAnotherNamespace(element, attributeNamespace, element.GetAttributeLocalName(i)))
+                {
+                    // (except when another attribute could be written with the same name)
+                    candidatePrefix = map.RetrievePreferredPrefix(attributeNamespace, preferredPrefix: null);
+                }
+
                 if (attributeNamespace == Namespaces.Xmlns)
                 {
                     // (a declaration that repeats the one of an ancestor is not written, also when the element already declares the
@@ -574,6 +580,18 @@ internal class XmlMarkupWriter
             Output.Write(localName);
             WriteAttributeValue(value);
         }
+    }
+
+    /// <summary>Whether the element has an attribute with a local name in a namespace other than <paramref name="ns"/>.</summary>
+    private static bool HasAttributeInAnotherNamespace(Element element, string ns, string localName)
+    {
+        for (var i = 0; i < element.AttributeCount; i++)
+        {
+            if (element.GetAttributeNamespace(i) is { } attributeNamespace && attributeNamespace != ns && element.GetAttributeLocalName(i) == localName)
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>Whether the name of the element, or of another of its attributes, has the prefix for another namespace, as declared by an ancestor: the element cannot declare it again.</summary>

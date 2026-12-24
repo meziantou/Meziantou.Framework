@@ -1038,6 +1038,7 @@ public sealed class WebAudioTests : IDisposable
     [Theory]
     [InlineData("", "for (let i = 0; i < 4; i++) source.connect(context.createDelay(179)).connect(context.destination);", false)]
     [InlineData("", "for (let i = 0; i < 20; i++) source.connect(context.createDelay(1)).connect(context.destination);", true)]
+    [InlineData("", "for (let i = 0; i < 60; i++) source.connect(context.createDelay(10)).connect(context.destination);", false)]
     [InlineData(", renderSizeHint: 288000", "new AudioWorkletNode(context, 'p');", false)]
     public async Task Script_BuffersAllocatedByTheRenderingAboveTheMemoryLimitOfTheScript_AreRefused(string options, string script, bool isAllowed)
     {

@@ -1630,6 +1630,7 @@ public sealed class PagedMediaTests : IDisposable
     [InlineData("<div style='display: flex; height: 100px'><table><tr><td>{0}</table></div>after", 30, 3)]
     [InlineData("<div style='display: grid; grid-auto-rows: 40px'><table><tr><td>{0}</table></div>after", 30, 3)]
     [InlineData("<div style='display: grid; grid-template-rows: 200px'><table><tr><td>{0}</table></div>", 40, 4)]
+    [InlineData("<div style='float: left'>a<br>a<br>a<br>a</div><div style='display: grid; grid-template-rows: 70px'><table><tr><td>{0}</table></div>", 20, 3)]
     public void Pages_ItemThatEndsAfterItsRowEndsWithItsContent(string format, int lineCount, int pageCount)
     {
         var lines = string.Join("<br>", Enumerable.Repeat("XXXX", lineCount));
@@ -1638,6 +1639,16 @@ public sealed class PagedMediaTests : IDisposable
         var pages = session.GetPages();
         Assert.Equal(pageCount, pages.Count);
         Assert.NotEmpty(GetLineRects(pages[^1].Content));
+    }
+
+    [Fact]
+    public void Pages_PaddingAfterAnItemThatEndsAfterItsRowIsNotCut()
+    {
+        // The content of the item ends on the third page, and the 800px of padding after its row of 60px need the next ones
+        var lines = string.Join("<br>", Enumerable.Repeat("XXXX", 30));
+        var document = Parse($"<style>@page {{ size: 400px 275px; margin: 0 }} body {{ line-height: 20px }}</style><div style='padding-bottom: 800px; background: red'><div style='display: grid; grid-template-rows: 60px; align-items: start'><div>{lines}</div></div></div>");
+        using var session = document.BeginPrint(Options);
+        Assert.InRange(session.GetPages().Count, 5, 6);
     }
 
     [Fact]

@@ -398,6 +398,26 @@ public sealed partial class DomEventLoop
         }
     }
 
+    /// <summary>The actions called when the worker has nothing to run, or null (see <see cref="AddIdleCallback"/>).</summary>
+    private List<Action>? _idleCallbacks;
+
+    /// <summary>
+    /// The number of scripts stopped because they exceeded a limit: they do not settle their promises (e.g. the one of the pull
+    /// algorithm of a stream), so what waits for them would wait forever.
+    /// </summary>
+    internal int StoppedScriptCount { get; private set; }
+
+    /// <summary>Called when a script was stopped because it exceeded a limit, on the thread of the event loop.</summary>
+    internal void OnScriptStopped() => StoppedScriptCount++;
+
+    /// <summary>
+    /// Calls an action each time the worker has no task, no timer and no pending operation: only another thread can make it run (e.g. a
+    /// message of a page). Called on the thread of the worker, as <see cref="RemoveIdleCallback"/>.
+    /// </summary>
+    internal void AddIdleCallback(Action callback) => (_idleCallbacks ??= []).Add(callback);
+
+    internal void RemoveIdleCallback(Action callback) => _idleCallbacks?.Remove(callback);
+
     /// <summary>
     /// Runs the event loop of a worker on the current thread until <paramref name="cancellationToken"/> is canceled (the
     /// worker is terminated), the event loop is disposed, or <paramref name="shouldStop"/> returns true when the worker is
@@ -432,6 +452,15 @@ public sealed partial class DomEventLoop
 
                 if (cancellationToken.IsCancellationRequested || IsDisposed)
                     return;
+
+                if (_idleCallbacks is { Count: > 0 } idleCallbacks && delay is null && Volatile.Read(ref _pendingOperations) == 0)
+                {
+                    // (the worker is still busy for its owner, and the tasks that they queue run before the wait)
+                    foreach (var callback in idleCallbacks.ToArray())
+                    {
+                        callback();
+                    }
+                }
 
                 // The signal is reset before checking the queue: a task queued afterwards sets it
                 var signal = _workerSignal!;

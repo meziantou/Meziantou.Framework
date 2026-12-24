@@ -554,6 +554,11 @@ public abstract partial class GlobalScope : EventTarget
     public bool ReportException(ScriptError error)
     {
         ArgumentNullException.ThrowIfNull(error);
+        if (error.TerminationException is not null)
+        {
+            EventLoop.OnScriptStopped();
+        }
+
         var notHandled = true;
         if (!_inErrorReportingMode)
         {

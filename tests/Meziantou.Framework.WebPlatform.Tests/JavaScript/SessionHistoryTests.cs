@@ -177,6 +177,45 @@ public sealed class SessionHistoryTests : IDisposable
         Assert.Equal("/away.html,/child.html,/b.html#fragment", document.Title);
     }
 
+    [Theory]
+    [InlineData("location.reload()")]
+    [InlineData("location.href = 'javascript:void 0'")]
+    public void ReloadOfAnIframeDuringATraversalOfSeveralIframes_DoesNotCancelTheTraversal(string script)
+    {
+        _loader.Resources["https://example.com/a.html"] = new DocumentResource("a");
+        _loader.Resources["https://example.com/b.html"] = new DocumentResource("b");
+        var document = Load($$"""
+            <iframe src="a.html"></iframe><iframe src="a.html"></iframe>
+            <script>
+              const wait = () => new Promise(resolve => setTimeout(resolve, 50));
+              const tick = () => new Promise(resolve => {
+                const channel = new MessageChannel();
+                channel.port1.onmessage = resolve;
+                channel.port2.postMessage(0);
+              });
+              window.onload = async () => {
+                await wait();
+                frames[0].location.href = 'b.html';
+                await wait();
+                frames[1].location.href = 'b.html';
+                await wait();
+                history.go(-2);
+                await tick();
+                frames[0].eval("{{script}}");
+                await wait();
+                document.title = frames[0].location.pathname + ',' + frames[1].location.pathname;
+              };
+            </script>
+            """);
+        for (var i = 0; i < 10 && document.Title.Length == 0; i++)
+        {
+            _contexts.EventLoop.RunUntilIdle();
+            Thread.Sleep(60);
+        }
+
+        Assert.Equal("/a.html,/a.html", document.Title);
+    }
+
     [Fact]
     public void BeforeUnloadAndUnload_AreFiredBeforeTheNewDocument()
     {

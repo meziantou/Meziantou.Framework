@@ -99,9 +99,12 @@ internal sealed partial class XmlTreeBuilder
     /// Renames the <c>xml:space</c> attributes of a document in which one of them has another value than <c>default</c> and
     /// <c>preserve</c>: it is an error, but not a fatal one (https://www.w3.org/TR/xml/#sec-white-space), and the browsers ignore it,
     /// whereas <see cref="XmlReader"/> rejects the document. <see cref="GetValue"/> and <see cref="OnElement"/> restore the names,
-    /// also in the text that looks like such an attribute.
+    /// also in the text that looks like such an attribute (the names of the elements and the longer names are kept).
     /// </summary>
-    private static string HideSpaceAttributes(string input) => input.Replace("xml:space", HiddenSpaceAttribute, StringComparison.Ordinal);
+    private static string HideSpaceAttributes(string input) => SpaceAttributeRegex.Replace(input, HiddenSpaceAttribute);
+
+    [GeneratedRegex("(?<!</?)xml:space(?=[ \\t\\r\\n=])", RegexOptions.CultureInvariant)]
+    private static partial Regex SpaceAttributeRegex { get; }
 
     [GeneratedRegex("""xml:space[ \t\r\n]*=[ \t\r\n]*(?:"(?![ \t\r\n]*(?:default|preserve)[ \t\r\n]*")|'(?![ \t\r\n]*(?:default|preserve)[ \t\r\n]*'))""", RegexOptions.CultureInvariant)]
     private static partial Regex InvalidSpaceAttributeRegex { get; }

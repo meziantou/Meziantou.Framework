@@ -259,6 +259,9 @@ public sealed class LayoutEngineTests : IDisposable
         {
             var engine = document.GetLayoutEngine();
             var leaf = document.GetElementById("leaf")!;
+            var observer = new IntersectionObserver((_, _) => { });
+            observer.Observe(document.Body!);
+            contexts.EventLoop.RunUntilIdle();
             StackGuard.ChainedThreads = StackGuard.MaxChainedThreads;
             leaf.TextContent = "y";
             Assert.Throws<InsufficientExecutionStackException>(() => engine.EnsureLayout());

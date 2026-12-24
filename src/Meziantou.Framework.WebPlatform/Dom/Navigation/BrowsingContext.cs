@@ -1641,7 +1641,11 @@ public sealed partial class BrowsingContext : IDisposable
                 var javaScriptNavigationId = 0;
                 if (sourceDocument is null || Document.IsSameOriginDomain(sourceDocument, activeDocument))
                 {
-                    AbandonOngoingTraversal();
+                    if (IsOnlyNavigableOfTraversal)
+                    {
+                        AbandonOngoingTraversal();
+                    }
+
                     CancelOngoingNavigation();
                     javaScriptNavigationId = Interlocked.Increment(ref s_nextNavigationId);
                     _ongoingNavigation = javaScriptNavigationId;
@@ -1716,7 +1720,7 @@ public sealed partial class BrowsingContext : IDisposable
             return 0;
 
         // A new navigation, or a reload of the active entry
-        if (traversalEntry is null || ReferenceEquals(traversalEntry, ActiveEntry))
+        if (traversalEntry is null || (ReferenceEquals(traversalEntry, ActiveEntry) && IsOnlyNavigableOfTraversal))
         {
             AbandonOngoingTraversal();
         }

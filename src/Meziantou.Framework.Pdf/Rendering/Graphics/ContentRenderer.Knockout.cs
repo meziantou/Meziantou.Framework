@@ -52,8 +52,7 @@ internal sealed partial class ContentRenderer
         {
             if (_state.SoftMask is { } softMask && _depth < MaxDepth && !_state.AlphaIsShape)
             {
-                var isLuminosity = softMask.Mask.GetName(PdfNames.S)?.Value != "Alpha";
-                canvas.KnockoutElement(opacity, element => draw(element), mask => RenderSoftMask(mask, softMask.Mask, softMask.Matrix, isLuminosity), isLuminosity ? MaskMode.Luminance : MaskMode.Alpha);
+                canvas.KnockoutElement(opacity, element => draw(element), mask => RenderSoftMask(mask, softMask), softMask.Mode);
             }
             else
             {

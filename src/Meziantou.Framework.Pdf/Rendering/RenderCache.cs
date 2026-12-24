@@ -461,12 +461,14 @@ internal sealed class RenderCache(PdfRenderOptions options) : IDisposable
         CachedBytes = 0;
     }
 
-    /// <summary>The key of the image of a soft mask: the mask, the matrix it was set with, the device and the nesting it is rendered at.</summary>
-    internal readonly struct SoftMaskKey(PdfDictionary mask, PdfMatrix matrix, int width, int height, int depth) : IEquatable<SoftMaskKey>
+    /// <summary>The key of the image of a soft mask: the mask, the matrix it was set with, the resources of its group, the device and the nesting it is rendered at.</summary>
+    internal readonly struct SoftMaskKey(PdfDictionary mask, PdfMatrix matrix, PdfDictionary? resources, int width, int height, int depth) : IEquatable<SoftMaskKey>
     {
         public PdfDictionary Mask { get; } = mask;
 
         public PdfMatrix Matrix { get; } = matrix;
+
+        public PdfDictionary? Resources { get; } = resources;
 
         public int Width { get; } = width;
 
@@ -474,7 +476,7 @@ internal sealed class RenderCache(PdfRenderOptions options) : IDisposable
 
         public int Depth { get; } = depth;
 
-        public bool Equals(SoftMaskKey other) => ReferenceEquals(Mask, other.Mask) && Matrix.Equals(other.Matrix) && Width == other.Width && Height == other.Height && Depth == other.Depth;
+        public bool Equals(SoftMaskKey other) => ReferenceEquals(Mask, other.Mask) && Matrix.Equals(other.Matrix) && ReferenceEquals(Resources, other.Resources) && Width == other.Width && Height == other.Height && Depth == other.Depth;
 
         public override bool Equals([NotNullWhen(true)] object? obj) => obj is SoftMaskKey other && Equals(other);
 

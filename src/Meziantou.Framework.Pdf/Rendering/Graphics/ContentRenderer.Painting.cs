@@ -62,7 +62,7 @@ internal sealed partial class ContentRenderer
             _state = _state.Clone();
             try
             {
-                SetGraphicsState(patternState);
+                SetGraphicsState(patternState, resources: null);
                 PaintWithBrush(canvas, stroke, state, draw, deviceBounds, margin, bounds);
             }
             finally
@@ -200,17 +200,15 @@ internal sealed partial class ContentRenderer
         var transferred = masked;
         if (softMask is { } mask && _depth < MaxDepth && (_element is null || _state.AlphaIsShape))
         {
-            var isLuminosity = mask.Mask.GetName(PdfNames.S)?.Value != "Alpha";
-            var maskMode = isLuminosity ? MaskMode.Luminance : MaskMode.Alpha;
             if (_state.BlendMode == BlendMode.Normal)
             {
-                masked = target => target.Mask(maskCanvas => DrawSoftMask(maskCanvas, mask.Mask, mask.Matrix, isLuminosity), content => transferred(content), maskMode);
+                masked = target => target.Mask(maskCanvas => DrawSoftMask(maskCanvas, mask), content => transferred(content), mask.Mode);
             }
             else
             {
                 // The drawing blends with what is under it, then the mask is applied: a non-isolated group of the drawing,
                 // whose mask multiplies its alpha (11.6.4.3), mixes with the backdrop where a mask layer would not
-                masked = target => target.Group(new GroupOptions { IsIsolated = false, MaskMode = maskMode }, content => transferred(content), maskCanvas => RenderSoftMask(maskCanvas, mask.Mask, mask.Matrix, isLuminosity));
+                masked = target => target.Group(new GroupOptions { IsIsolated = false, MaskMode = mask.Mode }, content => transferred(content), maskCanvas => RenderSoftMask(maskCanvas, mask));
             }
         }
 
@@ -418,7 +416,7 @@ internal sealed partial class ContentRenderer
                 for (var j = jMin; j <= jMax; j++)
                 {
                     var offset = PdfMatrix.CreateTranslation(i * Math.Abs(xStep), j * Math.Abs(yStep)) * toTile;
-                    RenderForm(canvas, cell, offset, bbox, color, offset, (width, height), applyFormMatrix: false, Plate);
+                    RenderForm(canvas, cell, dictionary.Get<PdfDictionary>(PdfNames.Resources), offset, bbox, color, offset, (width, height), applyFormMatrix: false, Plate);
                 }
             }
         });
@@ -458,39 +456,42 @@ internal sealed partial class ContentRenderer
     /// rendered once for the drawings it masks, the glyphs of a text for instance. The image is the mask rendered on a
     /// transparent image of the device, which is what the layer is: the pixels are the same.
     /// </summary>
-    private void DrawSoftMask(DrawingCanvas canvas, PdfDictionary mask, PdfMatrix matrix, bool isLuminosity)
+    private void DrawSoftMask(DrawingCanvas canvas, SoftMask mask)
     {
-        var key = new RenderCache.SoftMaskKey(mask, matrix, DeviceSize.Width, DeviceSize.Height, _depth);
-        if (_cache.GetSoftMaskImage(key, image => RenderSoftMask(image, mask, matrix, isLuminosity)) is { } cached)
+        if (mask.Group is not { } group)
+            return;
+
+        var key = new RenderCache.SoftMaskKey(mask.Dictionary, mask.Matrix, GetFormResources(group, mask.ContentResources), DeviceSize.Width, DeviceSize.Height, _depth);
+        if (_cache.GetSoftMaskImage(key, image => RenderSoftMask(image, mask)) is { } cached)
         {
             canvas.DrawImage(cached.Frames[0], new PointD(0, 0));
             return;
         }
 
-        RenderSoftMask(canvas, mask, matrix, isLuminosity);
+        RenderSoftMask(canvas, mask);
     }
 
     /// <summary>
     /// Renders the group of a soft mask on the canvas of the mask: over its backdrop color for a luminosity mask, then
     /// through its transfer function (11.6.5.2).
     /// </summary>
-    private void RenderSoftMask(DrawingCanvas canvas, PdfDictionary mask, PdfMatrix matrix, bool isLuminosity)
+    private void RenderSoftMask(DrawingCanvas canvas, SoftMask mask)
     {
-        if (mask.GetResolved(PdfNames.G) is not PdfStream group)
+        if (mask.Group is not { } group)
             return;
 
-        var transfer = mask.GetResolved(PdfName.Create("TR")) is { } transferObject and not PdfName ? TryCreateTransfer(transferObject) : null;
+        var transfer = mask.Dictionary.GetResolved(PdfName.Create("TR")) is { } transferObject and not PdfName ? TryCreateTransfer(transferObject) : null;
         if (transfer is not null)
         {
             // The luminosity of a gray group is its gray: the table is applied to the color components, or to the alpha
-            var primitive = isLuminosity
+            var primitive = mask.IsLuminosity
                 ? new ComponentTransferPrimitive { Red = transfer, Green = transfer, Blue = transfer }
                 : new ComponentTransferPrimitive { Alpha = transfer };
-            canvas.Filter(new FilterGraph(primitive), filtered => RenderSoftMaskGroup(filtered, mask, group, matrix, isLuminosity));
+            canvas.Filter(new FilterGraph(primitive), filtered => RenderSoftMaskGroup(filtered, mask, group));
             return;
         }
 
-        RenderSoftMaskGroup(canvas, mask, group, matrix, isLuminosity);
+        RenderSoftMaskGroup(canvas, mask, group);
     }
 
     /// <summary>
@@ -544,17 +545,19 @@ internal sealed partial class ContentRenderer
         }
     }
 
-    private void RenderSoftMaskGroup(DrawingCanvas canvas, PdfDictionary mask, PdfStream group, PdfMatrix matrix, bool isLuminosity)
+    private void RenderSoftMaskGroup(DrawingCanvas canvas, SoftMask mask, PdfStream group)
     {
-        if (isLuminosity)
+        var matrix = mask.Matrix;
+        var resources = GetFormResources(group, mask.ContentResources);
+        if (mask.IsLuminosity)
         {
             // The backdrop, in the color space of the group; black by default
             var backdrop = new RgbColor(0, 0, 0);
-            if (mask.Get<PdfArray>(PdfName.Create("BC")) is { } components && group.Dictionary.Get<PdfDictionary>(PdfNames.Group)?.GetResolved(PdfNames.CS) is { } colorSpace)
+            if (mask.Dictionary.Get<PdfArray>(PdfName.Create("BC")) is { } components && group.Dictionary.Get<PdfDictionary>(PdfNames.Group)?.GetResolved(PdfNames.CS) is { } colorSpace)
             {
                 try
                 {
-                    var space = RenderColorSpace.Read(colorSpace, group.Dictionary.Get<PdfDictionary>(PdfNames.Resources), _cache);
+                    var space = RenderColorSpace.Read(colorSpace, resources, _cache);
                     backdrop = space.ToRgb([.. components.Select(item => PdfReference.ResolveIfReference(item) is PdfNumber n ? n.DoubleValue : 0)]);
                 }
                 catch (Exception ex) when (RenderCache.IsContentError(ex))
@@ -573,21 +576,21 @@ internal sealed partial class ContentRenderer
         var attributes = group.Dictionary.Get<PdfDictionary>(PdfNames.Group);
         var isIsolated = attributes?.Get<PdfBoolean>(PdfNames.I)?.Value is true;
         var isKnockout = attributes?.Get<PdfBoolean>(PdfNames.K)?.Value is true;
-        if (isKnockout || (isIsolated && _cache.UsesBlendModes(group.Dictionary.Get<PdfDictionary>(PdfNames.Resources))))
+        if (isKnockout || (isIsolated && _cache.UsesBlendModes(resources)))
         {
-            canvas.Group(new GroupOptions { IsIsolated = isIsolated, IsKnockout = isKnockout }, content => RenderForm(content, group, matrix, bbox, forcedColor: null, formMatrix * matrix, DeviceSize, applyFormMatrix: true, plate: null, isKnockout));
+            canvas.Group(new GroupOptions { IsIsolated = isIsolated, IsKnockout = isKnockout }, content => RenderForm(content, group, resources, matrix, bbox, forcedColor: null, formMatrix * matrix, DeviceSize, applyFormMatrix: true, plate: null, isKnockout));
             return;
         }
 
         // A soft mask is a mask, not colors of the page: it is rendered in color even for a plate
-        RenderForm(canvas, group, matrix, bbox, forcedColor: null, formMatrix * matrix, DeviceSize, applyFormMatrix: true, plate: null);
+        RenderForm(canvas, group, resources, matrix, bbox, forcedColor: null, formMatrix * matrix, DeviceSize, applyFormMatrix: true, plate: null);
     }
 
     /// <summary>
     /// Renders a form or a pattern cell with a new graphics state: the matrix (with the <c>/Matrix</c> of a form, which
     /// is the pattern matrix of a cell), the bounding box as clipping path.
     /// </summary>
-    private void RenderForm(DrawingCanvas canvas, PdfStream form, PdfMatrix matrix, PdfRectangle bbox, RgbColor? forcedColor, PdfMatrix baseMatrix, (int Width, int Height) deviceSize, bool applyFormMatrix, string? plate, bool isKnockout = false)
+    private void RenderForm(DrawingCanvas canvas, PdfStream form, PdfDictionary? resources, PdfMatrix matrix, PdfRectangle bbox, RgbColor? forcedColor, PdfMatrix baseMatrix, (int Width, int Height) deviceSize, bool applyFormMatrix, string? plate, bool isKnockout = false)
     {
         var formMatrix = applyFormMatrix ? ReadMatrix(form.Dictionary.Get<PdfArray>(PdfNames.Matrix)) : PdfMatrix.Identity;
         var state = new RenderGraphicsState { Ctm = formMatrix * matrix };
@@ -602,7 +605,7 @@ internal sealed partial class ContentRenderer
             Plate = plate,
         };
         renderer.ClipToRectangle(bbox);
-        renderer.Run(canvas, form.GetDecodedData(), form.Dictionary.Get<PdfDictionary>(PdfNames.Resources));
+        renderer.Run(canvas, form.GetDecodedData(), resources);
     }
 
     /// <summary>Clips to a rectangle of user space: the bounding box of a form, a pattern cell or a glyph.</summary>

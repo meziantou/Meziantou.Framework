@@ -1154,6 +1154,69 @@ public sealed class PdfRendererTests
         AssertColor(Pixel(image, 75, 50), 255, 255, 0);
     }
 
+    [Theory]
+    [InlineData("/X Do", "", 0, 255, 0)]
+    [InlineData("/X Do", " /Group << /S /Transparency /I true >>", 0, 255, 0)]
+    [InlineData("/Nested Do", "", 0, 255, 0)]
+    [InlineData("/Own Do", "", 0, 0, 255)]
+    [InlineData("/OwnWithoutTheColor Do", "", 255, 255, 255)]
+    public void AFormWithoutResourcesUsesTheOnesOfTheContentThatPaintsIt(string content, string entries, int r, int g, int b)
+    {
+        // The form 5 paints with the graphics state and the form X of the page, green; the form 7 has its own form X, blue
+        using var image = RenderHandWritten(
+            content,
+            "<< /XObject << /X 5 0 R /Nested 6 0 R /Own 7 0 R /OwnWithoutTheColor 9 0 R /Square 8 0 R >> >>",
+            objects:
+            [
+                HandWrittenPdf.Stream("0 1 0 rg /Square Do", " /Type /XObject /Subtype /Form /BBox [0 0 100 100]" + entries),
+                HandWrittenPdf.Stream("/X Do", " /Type /XObject /Subtype /Form /BBox [0 0 100 100]"),
+                HandWrittenPdf.Stream("0 0 1 rg /X Do", " /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Resources << /XObject << /X 8 0 R >> >>"),
+                HandWrittenPdf.Stream("0 0 100 100 re f", " /Type /XObject /Subtype /Form /BBox [0 0 100 100]"),
+                HandWrittenPdf.Stream("0 0 1 rg /Square Do", " /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Resources << >>"),
+            ]);
+
+        AssertColor(Pixel(image, 50, 50), r, g, b);
+    }
+
+    [Fact]
+    public void TheGroupOfASoftMaskWithoutResourcesUsesTheOnesOfTheContentThatSetsIt()
+    {
+        // Two forms set the same mask, whose group paints the form /M of the content: the left half, then the right half
+        const string Mask = "/ExtGState << /G << /SMask 5 0 R >> >>";
+        using var image = RenderHandWritten(
+            "/A Do /B Do",
+            "<< /XObject << /A 7 0 R /B 8 0 R >> >>",
+            objects:
+            [
+                "<< /S /Luminosity /G 6 0 R >>",
+                HandWrittenPdf.Stream("/M Do", " /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Group << /S /Transparency /CS /DeviceGray >>"),
+                HandWrittenPdf.Stream("/G gs 1 0 0 rg 0 0 100 100 re f 0 0 100 100 re f", " /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Resources << /XObject << /M 9 0 R >> " + Mask + " >>"),
+                HandWrittenPdf.Stream("/G gs 0 0 1 rg 0 0 100 100 re f 0 0 100 100 re f", " /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Resources << /XObject << /M 10 0 R >> " + Mask + " >>"),
+                HandWrittenPdf.Stream("1 g 0 0 50 100 re f", " /Type /XObject /Subtype /Form /BBox [0 0 100 100]"),
+                HandWrittenPdf.Stream("1 g 50 0 50 100 re f", " /Type /XObject /Subtype /Form /BBox [0 0 100 100]"),
+            ]);
+
+        AssertColor(Pixel(image, 25, 50), 255, 0, 0);
+        AssertColor(Pixel(image, 75, 50), 0, 0, 255);
+    }
+
+    [Fact]
+    public void AnAppearanceWithoutResourcesUsesTheOnesOfThePage()
+    {
+        using var image = RenderHandWritten(
+            "",
+            "<< /XObject << /X 7 0 R >> >>",
+            pageEntries: "/Annots [5 0 R]",
+            objects:
+            [
+                "<< /Type /Annot /Subtype /Square /Rect [0 0 100 100] /AP << /N 6 0 R >> >>",
+                HandWrittenPdf.Stream("/X Do", " /Type /XObject /Subtype /Form /BBox [0 0 100 100]"),
+                HandWrittenPdf.Stream("0 1 0 rg 0 0 100 100 re f", " /Type /XObject /Subtype /Form /BBox [0 0 100 100]"),
+            ]);
+
+        AssertColor(Pixel(image, 50, 50), 0, 255, 0);
+    }
+
     [Fact]
     public void OptionalContentThatIsOffIsHidden()
     {

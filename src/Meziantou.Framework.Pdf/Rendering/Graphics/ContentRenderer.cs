@@ -172,7 +172,7 @@ internal sealed partial class ContentRenderer
                 _state.DashPhase = Number(operands, 1);
                 break;
             case "gs" when operands.Count >= 1 && operands[^1] is PdfName gsName:
-                SetGraphicsState(resources?.Get<PdfDictionary>(PdfNames.ExtGState)?.Get<PdfDictionary>(gsName));
+                SetGraphicsState(resources?.Get<PdfDictionary>(PdfNames.ExtGState)?.Get<PdfDictionary>(gsName), resources);
                 break;
 
             // Paths (8.5)
@@ -369,7 +369,7 @@ internal sealed partial class ContentRenderer
     private static int ToDevicePixel(double value) => double.IsFinite(value) ? (int)Math.Clamp(Math.Round(value, MidpointRounding.AwayFromZero), -(1 << 24), 1 << 24) : 0;
 
     /// <summary>Sets the parameters of a graphics state parameter dictionary (8.4.5).</summary>
-    private void SetGraphicsState(PdfDictionary? dictionary)
+    private void SetGraphicsState(PdfDictionary? dictionary, PdfDictionary? resources)
     {
         if (dictionary is null)
             return;
@@ -431,7 +431,7 @@ internal sealed partial class ContentRenderer
                     _state.TextKnockout = textKnockout.Value;
                     break;
                 case "SMask":
-                    _state.SoftMask = value is PdfDictionary mask ? (mask, _state.Ctm) : null;
+                    _state.SoftMask = value is PdfDictionary mask ? new SoftMask(mask, _state.Ctm, resources) : null;
                     break;
 
                 // TR2 replaces TR (8.4.5)

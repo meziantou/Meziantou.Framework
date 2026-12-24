@@ -99,7 +99,7 @@ internal static class AnnotationRenderer
         };
         if (groupAlpha >= 1)
         {
-            renderer.PaintAppearance(canvas, appearance);
+            renderer.PaintAppearance(canvas, appearance, page.Resources);
             return;
         }
 
@@ -115,7 +115,7 @@ internal static class AnnotationRenderer
         if (x1 <= x0 || y1 <= y0)
             return;
 
-        canvas.Clip(new Rectangle(x0, y0, x1 - x0, y1 - y0), clipped => clipped.Group(new GroupOptions { Opacity = groupAlpha, IsIsolated = true }, content => renderer.PaintAppearance(content, appearance)));
+        canvas.Clip(new Rectangle(x0, y0, x1 - x0, y1 - y0), clipped => clipped.Group(new GroupOptions { Opacity = groupAlpha, IsIsolated = true }, content => renderer.PaintAppearance(content, appearance, page.Resources)));
     }
 
     private static double? ReadAlpha(PdfDictionary annotation, string key) => annotation.GetResolved(PdfName.Create(key)) is PdfNumber number && double.IsFinite(number.DoubleValue) ? Math.Clamp(number.DoubleValue, 0, 1) : null;

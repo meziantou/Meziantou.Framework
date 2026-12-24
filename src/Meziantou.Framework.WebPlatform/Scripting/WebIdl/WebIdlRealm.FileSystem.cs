@@ -170,7 +170,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     private TValue CreateFileSystemWritableFileStream(FileSystemWritableFileStream stream)
     {
         var adapter = Adapter;
-        var sink = CreateObject();
+        var sink = CreateInternalObject();
         SetMember(sink, "mode", adapter.FromString(stream.Mode));
         SetMember(sink, "isBlob", adapter.CreateFunction("isBlob", 1, (_, args) => adapter.FromBoolean(Unwrap(args[0]) is Blob)));
         SetMember(sink, "write", adapter.CreateFunction("write", 4, (_, args) =>
@@ -280,6 +280,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
           const then = (promise, onFulfilled, onRejected) => apply(promiseThen, promise, [onFulfilled, onRejected]);
           const iteratorPrototype = ObjectCreate(AsyncIteratorPrototype);
           const methods = {
+            __proto__: null,
             next() {
               const iterator = (typeof this === 'object' && this !== null) ? apply(weakMapGet, iterators, [this]) : undefined;
               if (iterator === undefined) return apply(promiseReject, Promise_, [new TypeError_(`Illegal invocation: 'this' is not a ${interfaceName} async iterator`)]);
@@ -287,7 +288,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 if (iterator.isFinished) return new Promise_((resolve) => resolve({ value: undefined, done: true }));
                 let nextPromise;
                 try {
-                  nextPromise = new Promise_((resolve) => resolve(getNext(iterator.target, iterator.state)));
+                  nextPromise = getNext(iterator.target, iterator.state);
                 } catch (error) {
                   nextPromise = apply(promiseReject, Promise_, [error]);
                 }
@@ -318,7 +319,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
           function create(target, kind) {
             brandCheck(target);
             const object = ObjectCreate(iteratorPrototype);
-            apply(weakMapSet, iterators, [object, { target, kind, state: createState(target), ongoingPromise: null, isFinished: false }]);
+            apply(weakMapSet, iterators, [object, { __proto__: null, target, kind, state: createState(target), ongoingPromise: null, isFinished: false }]);
             return object;
           }
 
@@ -343,7 +344,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         // The state of an iterator: its past results ("Set iterator's past results to an empty set")
         var createState = adapter.CreateFunction("createState", 1, (_, _) =>
         {
-            var state = CreateObject();
+            var state = CreateInternalObject();
             Agent.SerializedPlatformObjects.AddOrUpdate(state, new FileSystemDirectoryIterator());
             return state;
         });

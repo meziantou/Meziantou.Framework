@@ -22323,6 +22323,7 @@ namespace Meziantou.Framework.WebPlatform.Scripting
         [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0014", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
         public object? GetModuleOfNamespace(TValue value) => throw null;
         bool GetOwnProperty(TValue obj, TValue key, out Meziantou.Framework.WebPlatform.Scripting.JsPropertyDescriptor<TValue> descriptor);
+        public TValue? GetPerformPromiseThen() => throw null;
         public int GetPropertyCount(TValue obj) => throw null;
         TValue GetPrototypeOf(TValue obj);
         public object? GetSharedDataBlock(TValue sharedArrayBuffer) => throw null;

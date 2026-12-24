@@ -10,22 +10,15 @@
 
   // The intrinsics of the realm, read when the realm was created (Intrinsics.js): the page may have patched the global
   // object before this script is evaluated
-  const { apply, ObjectCreate, ObjectFreeze, defineProperty, getOwnPropertyDescriptor, ownKeys, TypeError_, Promise_, promiseThen, promiseReject, weakMapGet, weakMapSet, SymbolIterator, SymbolToStringTag } = hooks.intrinsics;
+  const {
+    apply, ObjectCreate, ObjectFreeze, TypeError_, Promise_, promiseThen, promiseReject, weakMapGet, weakMapSet, SymbolIterator,
+    stringStartsWith, stringToLowerCase, stringTrim, splitString, append, createList, defineInterface,
+  } = hooks.intrinsics;
   // The original members of the interfaces (not the properties of the prototypes, which the page can replace)
   const { 'AbortController.signal': abortControllerSignal, 'AbortController.abort': abortControllerAbort } = hooks.members;
   const isObject = (value) => (typeof value === 'object' && value !== null) || typeof value === 'function';
   const fetchSupport = hooks.fetchSupport;
   const records = hooks.internals;
-
-  // Sets an element of an array of this script without [[Set]], which would run a setter of Array.prototype defined by the
-  // page (e.g. for the index 0) with the value: the arrays hold the records of the requests and the serialized responses,
-  // whose internal response is the unfiltered response of an opaque response. The descriptor has no prototype, whose get
-  // and set members would be read from Object.prototype. The arrays of the host are read with their indices, not with the
-  // iterators of Array.prototype.
-  const setAt = (list, index, value) => {
-    defineProperty(list, index, { __proto__: null, value, writable: true, enumerable: true, configurable: true });
-  };
-  const append = (list, value) => setAt(list, list.length, value);
 
   // https://webidl.spec.whatwg.org/#dfn-create-operation-function: the exceptions of the operations returning a promise reject the promise
   const promiseRejectedWith = (reason) => apply(promiseReject, Promise_, [reason]);
@@ -89,46 +82,40 @@
     if (!isObject(value)) throw new TypeError_('The requests are not a sequence');
     const method = value[SymbolIterator];
     if (typeof method !== 'function') throw new TypeError_('The requests are not iterable');
-    const items = [];
+    const items = createList();
     const iterator = apply(method, value, []);
+    if (!isObject(iterator)) throw new TypeError_('The iterator is not an object');
+    const nextMethod = iterator.next;
     while (true) {
-      const next = iterator.next();
+      const next = apply(nextMethod, iterator, []);
+      if (!isObject(next)) throw new TypeError_('The iterator result is not an object');
       if (next.done) break;
-      append(items, next.value);
+      items[items.length] = next.value;
     }
 
     return items;
   }
 
-  const isHttpUrl = (url) => url.startsWith('http:') || url.startsWith('https:');
+  const isHttpUrl = (url) => apply(stringStartsWith, url, ['http:']) || apply(stringStartsWith, url, ['https:']);
 
   // The values of the Vary header of a response record contain '*'
   function hasVaryStar(responseRecord) {
-    for (const [name, value] of hooks.headerList(responseRecord.headers)) {
-      if (name.toLowerCase() !== 'vary') continue;
-      for (const item of value.split(',')) {
-        if (item.trim() === '*') return true;
-      }
+    const headers = hooks.headerList(responseRecord.headers);
+    for (let i = 0; i < headers.length; i++) {
+      if (apply(stringToLowerCase, headers[i][0], []) === 'vary' && hasStarItem(headers[i][1])) return true;
     }
 
     return false;
   }
 
-  // Makes the members of a class follow WebIDL: the operations are enumerable, and the class has a @@toStringTag
-  function defineInterface(constructor, name, lengths) {
-    const prototype = constructor.prototype;
-    for (const key of ownKeys(prototype)) {
-      if (key === 'constructor') continue;
-      const descriptor = getOwnPropertyDescriptor(prototype, key);
-      descriptor.enumerable = typeof key === 'string';
-      defineProperty(prototype, key, descriptor);
+  // Whether an item of a comma-separated list is '*'
+  function hasStarItem(value) {
+    const items = splitString(value, ',');
+    for (let i = 0; i < items.length; i++) {
+      if (apply(stringTrim, items[i], []) === '*') return true;
     }
 
-    for (const key of ownKeys(lengths)) {
-      defineProperty(prototype[key], 'length', { value: lengths[key], writable: false, enumerable: false, configurable: true });
-    }
-
-    defineProperty(prototype, SymbolToStringTag, { value: name, writable: false, enumerable: false, configurable: true });
+    return false;
   }
 
   // ------------------------------------------------------------------------------------------------------------------
@@ -188,6 +175,71 @@
     });
   }
 
+  // https://w3c.github.io/ServiceWorker/#cache-addAll
+  function addAll(record, requests) {
+    const requestRecords = createList();
+    for (let i = 0; i < requests.length; i++) {
+      const requestRecord = fetchSupport.toRequestRecord(requests[i]);
+      const url = requestRecord.request.urlList[requestRecord.request.urlList.length - 1];
+      if (!isHttpUrl(url) || requestRecord.request.method !== 'GET') throw new TypeError_("Failed to execute 'addAll' on 'Cache': Request scheme or method is not supported");
+      requestRecords[i] = requestRecord;
+    }
+
+    const deferred = newPromise();
+    const count = requestRecords.length;
+    const operations = createList();
+    let remaining = count;
+    let failed = false;
+    const controllers = createList();
+    const fail = (e) => {
+      if (failed) return;
+      failed = true;
+      for (let i = 0; i < controllers.length; i++) apply(abortControllerAbort, controllers[i], []);
+      deferred.reject(e);
+    };
+
+    if (count === 0) {
+      batch(record, operations, deferred, () => undefined);
+      return deferred.promise;
+    }
+
+    for (let i = 0; i < count; i++) {
+      const requestRecord = requestRecords[i];
+      const requestObject = fetchSupport.createRequestObject(fetchSupport.serializeRequest(requestRecord));
+      // The fetches of the other requests are aborted when a fetch fails
+      const controller = new hooks.interfaces.AbortController();
+      controllers[i] = controller;
+      const signal = hooks.createDependentSignal(requestRecord.signal, apply(abortControllerSignal, controller, []));
+      const fetchRequest = new (hooks.fetchSupportRequest)(requestObject, { __proto__: null, signal });
+      apply(promiseThen, fetchSupport.fetch(fetchRequest), [(response) => {
+        if (failed) return;
+        const responseRecord = fetchSupport.getResponseRecord(response);
+        const status = responseRecord.response.status;
+        if (responseRecord.response.type === 'error' || status < 200 || status > 299 || status === 206) {
+          fail(new TypeError_("Failed to execute 'addAll' on 'Cache': Request failed"));
+          return;
+        }
+
+        if (hasVaryStar(responseRecord)) {
+          fail(new TypeError_("Failed to execute 'addAll' on 'Cache': Vary header contains *"));
+          return;
+        }
+
+        fetchSupport.readBody(responseRecord, (bytes) => {
+          if (failed) return;
+          const operation = ObjectCreate(null);
+          operation.request = fetchSupport.serializeRequest(requestRecord);
+          operation.response = fetchSupport.serializeResponse(responseRecord, bytes);
+          operation.options = null;
+          operations[i] = operation;
+          if (--remaining === 0) batch(record, operations, deferred, () => undefined);
+        }, fail);
+      }, fail]);
+    }
+
+    return deferred.promise;
+  }
+
   class Cache {
     constructor() {
       if (!constructing) throw new TypeError_('Illegal constructor');
@@ -214,9 +266,11 @@
 
     add(request) {
       try {
-        thisRecord(this, 'Cache');
+        const record = thisRecord(this, 'Cache');
         if (arguments.length < 1) throw new TypeError_("Failed to execute 'add' on 'Cache': 1 argument required, but only 0 present.");
-        return apply(Cache.prototype.addAll, this, [[request]]);
+        const requests = createList();
+        requests[0] = request;
+        return addAll(record, requests);
       } catch (e) {
         return promiseRejectedWith(e);
       }
@@ -227,67 +281,7 @@
       try {
         const record = thisRecord(this, 'Cache');
         if (arguments.length < 1) throw new TypeError_("Failed to execute 'addAll' on 'Cache': 1 argument required, but only 0 present.");
-        const requestRecords = [];
-        for (const request of convertSequence(requests)) {
-          const requestRecord = fetchSupport.toRequestRecord(request);
-          const url = requestRecord.request.urlList[requestRecord.request.urlList.length - 1];
-          if (!isHttpUrl(url) || requestRecord.request.method !== 'GET') throw new TypeError_("Failed to execute 'addAll' on 'Cache': Request scheme or method is not supported");
-          append(requestRecords, requestRecord);
-        }
-
-        const deferred = newPromise();
-        const count = requestRecords.length;
-        const operations = [];
-        let remaining = count;
-        let failed = false;
-        const controllers = [];
-        const fail = (e) => {
-          if (failed) return;
-          failed = true;
-          for (let i = 0; i < controllers.length; i++) apply(abortControllerAbort, controllers[i], []);
-          deferred.reject(e);
-        };
-
-        if (count === 0) {
-          batch(record, operations, deferred, () => undefined);
-          return deferred.promise;
-        }
-
-        for (let i = 0; i < count; i++) {
-          const requestRecord = requestRecords[i];
-          const requestObject = fetchSupport.createRequestObject(fetchSupport.serializeRequest(requestRecord));
-          // The fetches of the other requests are aborted when a fetch fails
-          const controller = new hooks.interfaces.AbortController();
-          append(controllers, controller);
-          const signal = hooks.anySignal([requestRecord.signal, apply(abortControllerSignal, controller, [])]);
-          const fetchRequest = new (hooks.fetchSupportRequest)(requestObject, { signal });
-          apply(promiseThen, fetchSupport.fetch(fetchRequest), [(response) => {
-            if (failed) return;
-            const responseRecord = fetchSupport.getResponseRecord(response);
-            const status = responseRecord.response.status;
-            if (responseRecord.response.type === 'error' || status < 200 || status > 299 || status === 206) {
-              fail(new TypeError_("Failed to execute 'addAll' on 'Cache': Request failed"));
-              return;
-            }
-
-            if (hasVaryStar(responseRecord)) {
-              fail(new TypeError_("Failed to execute 'addAll' on 'Cache': Vary header contains *"));
-              return;
-            }
-
-            fetchSupport.readBody(responseRecord, (bytes) => {
-              if (failed) return;
-              const operation = ObjectCreate(null);
-              operation.request = fetchSupport.serializeRequest(requestRecord);
-              operation.response = fetchSupport.serializeResponse(responseRecord, bytes);
-              operation.options = null;
-              setAt(operations, i, operation);
-              if (--remaining === 0) batch(record, operations, deferred, () => undefined);
-            }, fail);
-          }, fail]);
-        }
-
-        return deferred.promise;
+        return addAll(record, convertSequence(requests));
       } catch (e) {
         return promiseRejectedWith(e);
       }
@@ -499,5 +493,5 @@
 
   const caches = createCacheStorage(undefined);
 
-  return { Cache, CacheStorage, caches, createCacheStorage };
+  return { __proto__: null, Cache, CacheStorage, caches, createCacheStorage };
 });

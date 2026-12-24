@@ -64,23 +64,23 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             var script = s_fetchScript ??= LoadEmbeddedScript("Meziantou.Framework.WebPlatform.Scripting.WebIdl.Fetch.js");
             var adapter = Adapter;
             var streams = GetStreams();
-            var interfaces = CreateObject();
-            foreach (var name in (ReadOnlySpan<string>)["Headers", "AbortSignal", "Blob", "FormData", "URLSearchParams", "TextDecoder", "TextEncoder", "DOMException"])
+            var interfaces = CreateInternalObject();
+            foreach (var name in (ReadOnlySpan<string>)["Headers", "Blob", "FormData", "URLSearchParams", "TextDecoder", "TextEncoder", "DOMException"])
             {
-                Adapter.Set(interfaces, Key(name), GetInterfaceObject(name));
+                SetMember(interfaces, name, GetInterfaceObject(name));
             }
 
-            var hooks = CreateObject();
-            Adapter.Set(hooks, Key("interfaces"), interfaces);
-            Adapter.Set(hooks, Key("streams"), Adapter.Get(streams, Key("fetchSupport")));
-            Adapter.Set(hooks, Key("intrinsics"), BuiltInIntrinsics);
-            Adapter.Set(hooks, Key("internals"), Agent.FetchInternals ??= CreateInternalSlotMap());
-            Adapter.Set(hooks, Key("members"), GetBuiltInScriptMembers("Headers.append", "AbortSignal.any", "AbortSignal.aborted", "AbortSignal.reason", "Blob.type", "URLSearchParams.toString", "TextDecoder.decode"));
-            Adapter.Set(hooks, Key("SharedArrayBuffer"), SharedArrayBufferConstructor ?? Adapter.Undefined);
-            Adapter.Set(hooks, Key("localNetworkAccess"), Adapter.FromBoolean(Features.LocalNetworkAccessEnabled));
+            var hooks = CreateInternalObject();
+            SetMember(hooks, "interfaces", interfaces);
+            SetMember(hooks, "streams", Adapter.Get(streams, Key("fetchSupport")));
+            SetMember(hooks, "intrinsics", BuiltInIntrinsics);
+            SetMember(hooks, "internals", Agent.FetchInternals ??= CreateInternalSlotMap());
+            SetMember(hooks, "members", GetBuiltInScriptMembers("Headers.append", "AbortSignal.aborted", "AbortSignal.reason", "Blob.type", "URLSearchParams.toString", "TextDecoder.decode"));
+            SetMember(hooks, "SharedArrayBuffer", SharedArrayBufferConstructor ?? Adapter.Undefined);
+            SetMember(hooks, "localNetworkAccess", Adapter.FromBoolean(Features.LocalNetworkAccessEnabled));
 
             // The .NET exceptions (e.g. the TypeError of FetchBodyParsing) are thrown as JavaScript exceptions
-            void Define(string name, int length, JsHostFunction<TValue> function) => Adapter.Set(hooks, Key(name), adapter.CreateFunction(name, length, (thisValue, arguments) =>
+            void Define(string name, int length, JsHostFunction<TValue> function) => SetMember(hooks, name, adapter.CreateFunction(name, length, (thisValue, arguments) =>
             {
                 try
                 {
@@ -143,7 +143,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 if (UrlParser.Parse(Adapter.ToString(args[0]), GlobalScope.ApiBaseUrl)?.FromScript() is not { } url)
                     return adapter.Null;
 
-                var result = CreateObject();
+                var result = CreateInternalObject();
                 SetMember(result, "href", Adapter.FromString(url.Serialize()));
                 SetMember(result, "origin", Adapter.FromString(url.SerializeOrigin()));
                 SetMember(result, "includesCredentials", Adapter.FromBoolean(url.IncludesCredentials));
@@ -157,7 +157,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 if (UrlParser.Parse(Adapter.ToString(args[0]), baseUrl: null) is not { Scheme: "blob" } blobUrl || BlobUrlStore.Get(GlobalScope.EnvironmentDocument).Resolve(blobUrl) is not { } entry)
                     return adapter.Null;
 
-                var handle = CreateObject();
+                var handle = CreateInternalObject();
                 RequestBlobUrlEntries.AddOrUpdate(handle, entry);
                 return handle;
             });
@@ -174,6 +174,8 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 });
                 return adapter.Undefined;
             });
+
+            Define("createDependentSignal", 1, (_, args) => CreateDependentSignal(args));
 
             // https://dom.spec.whatwg.org/#abortsignal-add: returns a function that removes the algorithm
             Define("addAbortAlgorithm", 2, (_, args) =>
@@ -195,6 +197,25 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             _fetch = result;
             return result;
         });
+    }
+
+    /// <summary>
+    /// Creates a dependent abort signal (https://dom.spec.whatwg.org/#create-a-dependent-abort-signal) from the arguments that
+    /// are signals. The scripts of the implementation call it rather than <c>AbortSignal.any()</c>, whose argument is an
+    /// iterable: the page can change the iterator of the arrays.
+    /// </summary>
+    private TValue CreateDependentSignal(ReadOnlySpan<TValue> arguments)
+    {
+        var signals = new List<AbortSignal>(arguments.Length);
+        foreach (var argument in arguments)
+        {
+            if (!Adapter.IsNull(argument))
+            {
+                signals.Add((AbortSignal)Unwrap(argument)!);
+            }
+        }
+
+        return Run(() => Wrap(AbortSignal.Any(signals)));
     }
 
     /// <summary>
@@ -246,7 +267,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             record.InvokeState = DeferredFetchInvokeState.Aborted;
             document.FetchGroup.DeferredFetchRecords.Remove(record);
         });
-        var result = CreateObject();
+        var result = CreateInternalObject();
         SetMember(result, "isActivated", adapter.CreateFunction("isActivated", 0, (_, _) => adapter.FromBoolean(activated)));
         return result;
     }
@@ -484,7 +505,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     private TValue CreateBodyReader(FetchBodyReader reader, Document document, Func<bool> isAborted, Action<bool> finish, Action terminate)
     {
         var adapter = Adapter;
-        var result = CreateObject();
+        var result = CreateInternalObject();
         SetMember(result, "read", adapter.CreateFunction("read", 1, (thisValue, args) =>
         {
             var callback = args[0];
@@ -546,7 +567,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     /// </summary>
     private TValue FromFetchResponse(FetchResponse response, TValue? bodyReader = null, TValue? internalBodyReader = null)
     {
-        var result = CreateObject();
+        var result = CreateInternalObject();
         SetMember(result, "type", Adapter.FromString(response.Type switch
         {
             FetchResponseType.Basic => "basic",
@@ -590,7 +611,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     /// <summary>The internal response of an opaque response; the body of a body read as it arrives is set by Fetch.js at its end.</summary>
     private TValue FromInternalResponse(FetchResponse response, bool streamed = false)
     {
-        var result = CreateObject();
+        var result = CreateInternalObject();
         SetMember(result, "status", Adapter.FromNumber(response.Status));
         SetMember(result, "statusText", Adapter.FromString(response.StatusMessage));
         SetMember(result, "headers", FromHeaderList(response.HeaderList));

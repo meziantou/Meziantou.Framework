@@ -71,7 +71,8 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
         // Read before any script of the page runs: the scripts of the implementation are evaluated later, when the page
         // may have patched the global object
-        BuiltInIntrinsics = EvaluateBuiltIn(s_intrinsicsScript ??= LoadEmbeddedScript("Meziantou.Framework.WebPlatform.Scripting.WebIdl.Intrinsics.js"));
+        var createIntrinsics = EvaluateBuiltIn(s_intrinsicsScript ??= LoadEmbeddedScript("Meziantou.Framework.WebPlatform.Scripting.WebIdl.Intrinsics.js"));
+        BuiltInIntrinsics = Adapter.RunInRealm(engineRealm, () => Adapter.Call(createIntrinsics, Adapter.Undefined, [Adapter.GetPerformPromiseThen() ?? Adapter.Undefined]));
         JsRealmIntrinsics.Register(engineRealm, BuiltInIntrinsics);
     }
 
@@ -310,6 +311,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
               const { setPrototypeOf, getPrototypeOf, getOwnPropertyDescriptor, prototype: objectPrototype } = Object;
               const { apply, setPrototypeOf: reflectSetPrototypeOf } = Reflect;
               const protoSetter = getOwnPropertyDescriptor(objectPrototype, '__proto__').set;
+              const TypeError_ = TypeError;
               const weakSetHas = WeakSet.prototype.has;
               const weakSetAdd = WeakSet.prototype.add;
               const isObject = (value) => (typeof value === 'object' && value !== null) || typeof value === 'function';
@@ -321,7 +323,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 },
                 objectSetPrototypeOf(object, prototype) {
                   if (!isImmutable(object) || !isPrototype(prototype)) return apply(setPrototypeOf, this, arguments);
-                  if (prototype !== getPrototypeOf(object)) throw new TypeError('The prototype of an immutable prototype object cannot be changed');
+                  if (prototype !== getPrototypeOf(object)) throw new TypeError_('The prototype of an immutable prototype object cannot be changed');
                   return object;
                 },
                 reflectSetPrototypeOf(target, prototype) {
@@ -330,7 +332,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 },
                 protoSetter(prototype) {
                   if (!isImmutable(this) || !isPrototype(prototype)) return apply(protoSetter, this, arguments);
-                  if (prototype !== getPrototypeOf(this)) throw new TypeError('The prototype of an immutable prototype object cannot be changed');
+                  if (prototype !== getPrototypeOf(this)) throw new TypeError_('The prototype of an immutable prototype object cannot be changed');
                   return undefined;
                 },
               };
@@ -413,7 +415,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 return Adapter.Call(reflectGetOwnPropertyDescriptor, Adapter.Undefined, arguments);
 
             // [LegacyUnenumerableNamedProperties]: the named properties are not enumerable
-            var descriptor = CreateObject();
+            var descriptor = CreateInternalObject();
             SetMember(descriptor, "value", value);
             SetMember(descriptor, "writable", Adapter.FromBoolean(true));
             SetMember(descriptor, "enumerable", Adapter.FromBoolean(false));
@@ -426,6 +428,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
               const { defineProperty, getOwnPropertyDescriptor: getOwnPropertyDescriptorOf, getPrototypeOf, set } = Reflect;
               const hasOwn = Object.hasOwn;
               return new Proxy(target, {
+                __proto__: null,
                 getOwnPropertyDescriptor,
                 has,
                 get,
@@ -978,8 +981,8 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             return Unwrap(value) is { } target && setlike.ElementType.IsInstanceOfType(target) ? target : throw CreateTypeError($"The value is not of type '{setlike.ElementName}'");
         }
 
-        var functions = Adapter.CreateObject(ObjectPrototype);
-        void Set(string name, int length, JsHostFunction<TValue> function) => Adapter.Set(functions, Key(name), Adapter.CreateFunction(name, length, function));
+        var functions = Adapter.CreateObject(Adapter.Null);
+        void Set(string name, int length, JsHostFunction<TValue> function) => SetMember(functions, name, Adapter.CreateFunction(name, length, function));
         Set("size", 0, (thisValue, _) => Invoke(thisValue, target => Adapter.FromNumber(setlike.Count(target))));
         Set("has", 1, (thisValue, arguments) =>
         {
@@ -1083,8 +1086,8 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             return Unwrap(value) is { } target && maplike.ValueType.IsInstanceOfType(target) ? target : throw CreateTypeError($"The value is not of type '{maplike.ValueName}'");
         }
 
-        var functions = Adapter.CreateObject(ObjectPrototype);
-        void Set(string name, int length, JsHostFunction<TValue> function) => Adapter.Set(functions, Key(name), Adapter.CreateFunction(name, length, function));
+        var functions = Adapter.CreateObject(Adapter.Null);
+        void Set(string name, int length, JsHostFunction<TValue> function) => SetMember(functions, name, Adapter.CreateFunction(name, length, function));
         Set("size", 0, (thisValue, _) => Invoke(thisValue, target => Adapter.FromNumber(maplike.Count(target))));
         Set("get", 1, (thisValue, arguments) =>
         {
@@ -2255,6 +2258,14 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
     /// <summary>Creates an ordinary object of this realm.</summary>
     internal TValue CreateObject() => Adapter.RunInRealm(EngineRealm, () => Adapter.CreateObject(ObjectPrototype));
+
+    /// <summary>
+    /// Creates an object without prototype: an object that only the scripts of the implementation use (their hooks, the
+    /// functions and the records of the .NET code). The page can change <c>Object.prototype</c> before these scripts run: it
+    /// must not see the reads of the missing members of such an object. Its members are defined with <see cref="SetMember"/>,
+    /// which does not run the setters that the page adds to <c>Object.prototype</c>.
+    /// </summary>
+    internal TValue CreateInternalObject() => Adapter.RunInRealm(EngineRealm, () => Adapter.CreateObject(Adapter.Null));
 
     /// <summary>CreateDataProperty (https://tc39.es/ecma262/#sec-createdataproperty) with a string key.</summary>
     internal void SetMember(TValue obj, string name, TValue value) => Adapter.DefineOwnProperty(obj, Key(name), JsPropertyDescriptor<TValue>.Data(value, writable: true, enumerable: true, configurable: true));

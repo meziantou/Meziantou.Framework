@@ -380,6 +380,8 @@ internal readonly struct JavaScriptAdapter(JavaScriptAdapterState state) : IJsAd
         _ => throw new ArgumentOutOfRangeException(nameof(symbol)),
     };
 
+    public object? GetPerformPromiseThen() => Realm.PerformPromiseThen;
+
     public bool? HasInternalSlot(object value, WebIdlInternalSlot slot)
     {
         if (value is not JsObject obj)

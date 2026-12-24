@@ -484,10 +484,8 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     private bool IsTypeError(TValue value)
     {
         var typeError = GetIntrinsic("TypeError_");
-        return Adapter.IsObject(value) && Adapter.IsObject(typeError) && Adapter.ToBoolean(Adapter.Call(_wasmIsInstance ??= EvaluateBuiltIn("(function (value, constructor) { return value instanceof constructor; })"), Adapter.Undefined, [value, typeError]));
+        return Adapter.IsObject(value) && Adapter.IsObject(typeError) && Adapter.ToBoolean(Adapter.Call(GetIntrinsic("functionHasInstance"), typeError, [value]));
     }
-
-    private TValue? _wasmIsInstance;
 
     /// <summary>https://webassembly.github.io/spec/js-api/#instantiate-the-core-of-a-webassembly-module and https://webassembly.github.io/spec/js-api/#initialize-an-instance-object</summary>
     internal WebAssemblyInstanceObject InstantiateWasmModule(WebAssemblyModuleObject moduleObject, IReadOnlyList<WasmExtern> imports)

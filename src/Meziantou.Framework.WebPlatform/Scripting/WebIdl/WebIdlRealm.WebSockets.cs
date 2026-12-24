@@ -34,7 +34,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     private TValue CreateWebSocketOpenInfo(WebSocketStream stream, WebSocketOpenInfo info)
     {
         var adapter = Adapter;
-        var source = CreateObject();
+        var source = CreateInternalObject();
         SetMember(source, "pull", adapter.CreateFunction("pull", 0, (_, _) =>
         {
             stream.Pull();

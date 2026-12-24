@@ -53,21 +53,21 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
             var script = s_webCryptoScript ??= LoadEmbeddedScript("Meziantou.Framework.WebPlatform.Scripting.WebIdl.WebCrypto.js");
             var adapter = Adapter;
-            var interfaces = CreateObject();
+            var interfaces = CreateInternalObject();
             foreach (var name in (ReadOnlySpan<string>)["DOMException", "QuotaExceededError"])
             {
-                Adapter.Set(interfaces, Key(name), GetInterfaceObject(name));
+                SetMember(interfaces, name, GetInterfaceObject(name));
             }
 
-            var hooks = CreateObject();
-            Adapter.Set(hooks, Key("interfaces"), interfaces);
-            Adapter.Set(hooks, Key("intrinsics"), BuiltInIntrinsics);
-            Adapter.Set(hooks, Key("internals"), Agent.CryptoInternals ??= CreateInternalSlotMap());
-            Adapter.Set(hooks, Key("SharedArrayBuffer"), SharedArrayBufferConstructor ?? Adapter.Undefined);
-            Adapter.Set(hooks, Key("isSecureContext"), Adapter.FromBoolean(IsSecureContext));
+            var hooks = CreateInternalObject();
+            SetMember(hooks, "interfaces", interfaces);
+            SetMember(hooks, "intrinsics", BuiltInIntrinsics);
+            SetMember(hooks, "internals", Agent.CryptoInternals ??= CreateInternalSlotMap());
+            SetMember(hooks, "SharedArrayBuffer", SharedArrayBufferConstructor ?? Adapter.Undefined);
+            SetMember(hooks, "isSecureContext", Adapter.FromBoolean(IsSecureContext));
 
             // The .NET exceptions (e.g. the DataError of an invalid ASN.1 structure) are thrown as JavaScript exceptions
-            void Define(string name, int length, JsHostFunction<TValue> function) => Adapter.Set(hooks, Key(name), adapter.CreateFunction(name, length, (thisValue, arguments) =>
+            void Define(string name, int length, JsHostFunction<TValue> function) => SetMember(hooks, name, adapter.CreateFunction(name, length, (thisValue, arguments) =>
             {
                 try
                 {

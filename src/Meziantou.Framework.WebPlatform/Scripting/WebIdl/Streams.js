@@ -17,12 +17,13 @@
   // The intrinsics of the realm, read when the realm was created (Intrinsics.js): the page may have patched the global
   // object before this script is evaluated
   const {
-    apply, ownKeys, ObjectCreate, ObjectPrototype, defineProperty, getOwnPropertyDescriptor, getPrototypeOf, MathMin, MathMax, MathTrunc,
+    apply, ObjectCreate, defineProperty, getOwnPropertyDescriptor, getPrototypeOf, ReflectSetPrototypeOf, MathMin, MathMax, MathTrunc,
     NumberIsNaN, DateNow, TypeError_, RangeError_, Promise_, promiseThen, promiseReject: promiseRejectFunction, promiseWithResolvers, weakMapGet, weakMapSet,
-    Set_, SymbolAsyncIterator, SymbolIterator, SymbolToStringTag, ArrayBuffer_, arrayBufferSlice, arrayBufferByteLength,
+    Set_, setAdd, setDelete, setHas, setClear, setToList, SymbolAsyncIterator, SymbolIterator, SymbolToStringTag, ArrayBuffer_, arrayBufferByteLength,
     arrayBufferDetached, arrayBufferResizable, arrayBufferTransfer, Uint8Array_, DataView_, typedArrayPrototype, typedArrayName,
     typedArrayBuffer, typedArrayByteOffset, typedArrayByteLength, typedArrayLength, typedArraySet, dataViewBuffer, dataViewByteOffset,
-    dataViewByteLength, typedArrayConstructors, stringCharCodeAt: StringPrototypeCharCodeAt, stringSlice, uncurryThis,
+    dataViewByteLength, typedArrayConstructors, stringCharCodeAt: StringPrototypeCharCodeAt, stringSlice, uncurryThis, createDataProperty,
+    createList, defineInterface, adopt,
   } = hooks.intrinsics;
 
   // The arguments of the calls without argument (the functions receive a copy)
@@ -58,6 +59,12 @@
   const internals = hooks.internals;
   const getInternals = uncurryThis(weakMapGet);
   const setInternals = uncurryThis(weakMapSet);
+  const addToSet = uncurryThis(setAdd);
+  const deleteFromSet = uncurryThis(setDelete);
+  const isInSet = uncurryThis(setHas);
+  const clearSet = uncurryThis(setClear);
+  // The length of a Uint8Array of the implementation
+  const getByteLength = uncurryThis(typedArrayByteLength);
   const isObject = (value) => (typeof value === 'object' && value !== null) || typeof value === 'function';
 
   // Creates the record of the internal slots of an object
@@ -86,7 +93,7 @@
   // A FIFO list (the queues and the lists of requests of the specification)
   class List {
     constructor() {
-      this.items = [];
+      this.items = createList();
       this.head = 0;
     }
 
@@ -101,10 +108,10 @@
       this.items[this.head] = undefined;
       this.head++;
       if (this.head === this.items.length) {
-        this.items = [];
+        this.items.length = 0;
         this.head = 0;
       } else if (this.head >= 1024) {
-        const items = [];
+        const items = createList();
         for (let i = this.head; i < this.items.length; i++) items[items.length] = this.items[i];
         this.items = items;
         this.head = 0;
@@ -114,11 +121,14 @@
     }
 
     toArray() {
-      const result = [];
+      const result = createList();
       for (let i = this.head; i < this.items.length; i++) result[result.length] = this.items[i];
       return result;
     }
   }
+
+  // The assignments of the constructor do not reach the accessors that the page adds to Object.prototype
+  ReflectSetPrototypeOf(List.prototype, null);
 
   // ------------------------------------------------------------------------------------------------------------------
   // Promises (https://webidl.spec.whatwg.org/#es-promise-manipulation)
@@ -128,9 +138,8 @@
 
   // A promise with its resolving functions and its state
   function newPromise() {
-    const deferred = apply(promiseWithResolvers, Promise_, noArguments);
-    deferred.state = 'pending';
-    return deferred;
+    const capability = apply(promiseWithResolvers, Promise_, noArguments);
+    return { __proto__: null, promise: capability.promise, resolve: capability.resolve, reject: capability.reject, state: 'pending' };
   }
 
   function resolvePromise(deferred, value) {
@@ -170,17 +179,17 @@
   const resolvedPromise = promiseResolvedWith(undefined);
   const queueMicrotask = (callback) => { performPromiseThen(resolvedPromise, callback); };
 
-  // https://webidl.spec.whatwg.org/#wait-for-all
+  // https://webidl.spec.whatwg.org/#wait-for-all: the promise is fulfilled with a list of the script, not with an array
   function waitForAll(promises) {
     const result = newPromise();
     const total = promises.length;
     if (total === 0) {
-      queueMicrotask(() => resolvePromise(result, []));
+      queueMicrotask(() => resolvePromise(result, createList()));
       return result.promise;
     }
 
     let fulfilledCount = 0;
-    const values = [];
+    const values = createList();
     for (let index = 0; index < total; index++) {
       const promiseIndex = index;
       uponPromise(promises[index], (value) => {
@@ -193,10 +202,12 @@
     return result.promise;
   }
 
-  // Invokes a callback function whose return type is a promise (https://webidl.spec.whatwg.org/#invoke-a-callback-function)
+  // Invokes a callback function whose return type is a promise (https://webidl.spec.whatwg.org/#invoke-a-callback-function).
+  // The page does not receive the promise: the callbacks that return undefined, the most frequent ones, share the same.
   function promiseCall(callback, thisArg, args) {
     try {
-      return promiseResolvedWith(apply(callback, thisArg, args));
+      const result = apply(callback, thisArg, args);
+      return result === undefined ? resolvedPromise : promiseResolvedWith(result);
     } catch (error) {
       return promiseRejectedWith(error);
     }
@@ -283,34 +294,6 @@
     return value;
   }
 
-  // Makes the members of a class follow WebIDL: the operations and the attributes are enumerable, the class has a
-  // @@toStringTag, and the lengths of the functions are the number of required arguments.
-  function defineInterface(constructor, name, lengths) {
-    const prototype = constructor.prototype;
-    for (const key of ownKeys(prototype)) {
-      if (key === 'constructor') continue;
-      const descriptor = getOwnPropertyDescriptor(prototype, key);
-      descriptor.enumerable = typeof key === 'string';
-      defineProperty(prototype, key, descriptor);
-    }
-
-    for (const key of ownKeys(constructor)) {
-      if (key === 'length' || key === 'name' || key === 'prototype') continue;
-      const descriptor = getOwnPropertyDescriptor(constructor, key);
-      descriptor.enumerable = true;
-      defineProperty(constructor, key, descriptor);
-    }
-
-    if (lengths !== undefined) {
-      for (const key of ownKeys(lengths)) {
-        const target = key === 'constructor' ? constructor : prototype[key];
-        defineProperty(target, 'length', { value: lengths[key], writable: false, enumerable: false, configurable: true });
-      }
-    }
-
-    defineProperty(prototype, SymbolToStringTag, { value: name, writable: false, enumerable: false, configurable: true });
-  }
-
   // Creates an object of an interface without calling its constructor (the "new" objects of the algorithms)
   const createObject = (objectRealm, kind) => createRecord(ObjectCreate(objectRealm[kind].prototype), kind, objectRealm);
 
@@ -328,7 +311,12 @@
   }
 
   const canTransferArrayBuffer = (buffer) => !isDetachedBuffer(buffer);
-  const cloneArrayBuffer = (buffer, byteOffset, byteLength) => apply(arrayBufferSlice, buffer, [byteOffset, byteOffset + byteLength]);
+  // https://tc39.es/ecma262/#sec-clonearraybuffer
+  function cloneArrayBuffer(buffer, byteOffset, byteLength) {
+    const clone = new ArrayBuffer_(byteLength);
+    copyDataBlockBytes(clone, 0, buffer, byteOffset, byteLength);
+    return clone;
+  }
 
   function copyDataBlockBytes(destination, destinationStart, source, sourceStart, count) {
     apply(typedArraySet, new Uint8Array_(destination, destinationStart, count), [new Uint8Array_(source, sourceStart, count)]);
@@ -592,7 +580,7 @@
   }
 
   defineInterface(ReadableStream, 'ReadableStream');
-  defineProperty(ReadableStream.prototype, SymbolAsyncIterator, { value: ReadableStream.prototype.values, writable: true, enumerable: false, configurable: true });
+  defineProperty(ReadableStream.prototype, SymbolAsyncIterator, { __proto__: null, value: ReadableStream.prototype.values, writable: true, enumerable: false, configurable: true });
 
   // https://webidl.spec.whatwg.org/#es-asynchronous-iterator-prototype-object
   // The {value, done} object of a read is created in the current realm (https://webidl.spec.whatwg.org/#js-dictionary): the
@@ -601,6 +589,7 @@
   const createIterResultObject = (value, done) => ({ value, done });
   const ReadableStreamAsyncIteratorPrototype = ObjectCreate(AsyncIteratorPrototype);
   const asyncIteratorMethods = {
+    __proto__: null,
     next() {
       const iterator = getRecord(this, 'ReadableStreamAsyncIterator');
       if (iterator === undefined) return promiseRejectedWith(new TypeError_("Illegal invocation: 'this' is not a ReadableStream async iterator"));
@@ -623,7 +612,7 @@
       };
 
       const ongoingPromise = iterator.ongoingPromise;
-      iterator.ongoingPromise = ongoingPromise !== null ? performPromiseThen(ongoingPromise, nextSteps, nextSteps) : nextSteps();
+      iterator.ongoingPromise = ongoingPromise !== null ? performPromiseThen(ongoingPromise, () => adopt(nextSteps()), () => adopt(nextSteps())) : nextSteps();
       return iterator.ongoingPromise;
     },
     return(value) {
@@ -636,13 +625,13 @@
       };
 
       const ongoingPromise = iterator.ongoingPromise;
-      iterator.ongoingPromise = ongoingPromise !== null ? performPromiseThen(ongoingPromise, returnSteps, returnSteps) : returnSteps();
+      iterator.ongoingPromise = ongoingPromise !== null ? performPromiseThen(ongoingPromise, () => adopt(returnSteps()), () => adopt(returnSteps())) : returnSteps();
       return performPromiseThen(iterator.ongoingPromise, () => createIterResultObject(value, true));
     },
   };
-  defineProperty(ReadableStreamAsyncIteratorPrototype, 'next', { value: asyncIteratorMethods.next, writable: true, enumerable: true, configurable: true });
-  defineProperty(ReadableStreamAsyncIteratorPrototype, 'return', { value: asyncIteratorMethods.return, writable: true, enumerable: true, configurable: true });
-  defineProperty(ReadableStreamAsyncIteratorPrototype, SymbolToStringTag, { value: 'ReadableStream AsyncIterator', writable: false, enumerable: false, configurable: true });
+  defineProperty(ReadableStreamAsyncIteratorPrototype, 'next', { __proto__: null, value: asyncIteratorMethods.next, writable: true, enumerable: true, configurable: true });
+  defineProperty(ReadableStreamAsyncIteratorPrototype, 'return', { __proto__: null, value: asyncIteratorMethods.return, writable: true, enumerable: true, configurable: true });
+  defineProperty(ReadableStreamAsyncIteratorPrototype, SymbolToStringTag, { __proto__: null, value: 'ReadableStream AsyncIterator', writable: false, enumerable: false, configurable: true });
 
   const endOfIteration = ObjectCreate(null);
 
@@ -651,6 +640,7 @@
     const reader = iterator.reader;
     const promise = newPromise();
     readableStreamDefaultReaderRead(reader, {
+      __proto__: null,
       chunk(chunk) { resolvePromise(promise, chunk); },
       close() {
         readableStreamDefaultReaderRelease(reader);
@@ -725,21 +715,22 @@
       });
     };
     const asyncIterator = {
+      __proto__: null,
       next(value) {
-        return promiseOperation(() => {
+        return adopt(promiseOperation(() => {
           const result = arguments.length > 0 ? apply(syncNextMethod, syncIterator, [value]) : apply(syncNextMethod, syncIterator, noArguments);
           if (!isObject(result)) throw new TypeError_('The iterator result is not an object');
           return continuation(result, true);
-        });
+        }));
       },
       return(value) {
-        return promiseOperation(() => {
+        return adopt(promiseOperation(() => {
           const returnMethod = syncIterator.return;
           if (returnMethod === undefined || returnMethod === null) return promiseResolvedWith(createIterResultObject(value, true));
           const result = arguments.length > 0 ? apply(returnMethod, syncIterator, [value]) : apply(returnMethod, syncIterator, noArguments);
           if (!isObject(result)) throw new TypeError_('The iterator result is not an object');
           return continuation(result, false);
-        });
+        }));
       },
     };
     const record = ObjectCreate(null);
@@ -832,6 +823,7 @@
         if (reader.stream === undefined) return promiseRejectedWith(new TypeError_('The reader is released'));
         const promise = newPromise();
         readableStreamDefaultReaderRead(reader, {
+          __proto__: null,
           chunk(chunk, create = createIterResultObject) { resolvePromise(promise, create(chunk, false)); },
           close(create = createIterResultObject) { resolvePromise(promise, create(undefined, true)); },
           error(e) { rejectPromise(promise, e); },
@@ -894,6 +886,7 @@
         if (reader.stream === undefined) return promiseRejectedWith(new TypeError_('The reader is released'));
         const promise = newPromise();
         readableStreamBYOBReaderRead(reader, view, min, {
+          __proto__: null,
           chunk(chunk, create = createIterResultObject) { resolvePromise(promise, create(chunk, false)); },
           close(chunk, create = createIterResultObject) { resolvePromise(promise, create(chunk, true)); },
           error(e) { rejectPromise(promise, e); },
@@ -962,7 +955,8 @@
   function readableStreamDefaultReaderErrorReadRequests(reader, e) {
     const readRequests = reader.readRequests;
     reader.readRequests = new List();
-    for (const readRequest of readRequests.toArray()) readRequest.error(e);
+    const requests = readRequests.toArray();
+    for (let i = 0; i < requests.length; i++) requests[i].error(e);
   }
 
   function readableStreamBYOBReaderRelease(reader) {
@@ -973,7 +967,8 @@
   function readableStreamBYOBReaderErrorReadIntoRequests(reader, e) {
     const readIntoRequests = reader.readIntoRequests;
     reader.readIntoRequests = new List();
-    for (const readIntoRequest of readIntoRequests.toArray()) readIntoRequest.error(e);
+    const requests = readIntoRequests.toArray();
+    for (let i = 0; i < requests.length; i++) requests[i].error(e);
   }
 
   function readableStreamDefaultReaderRead(reader, readRequest) {
@@ -1060,7 +1055,8 @@
     if (reader !== undefined && reader.kind === 'ReadableStreamBYOBReader') {
       const readIntoRequests = reader.readIntoRequests;
       reader.readIntoRequests = new List();
-      for (const readIntoRequest of readIntoRequests.toArray()) readIntoRequest.close(undefined, createIterResultObject);
+      const requests = readIntoRequests.toArray();
+      for (let i = 0; i < requests.length; i++) requests[i].close(undefined, createIterResultObject);
     }
 
     const sourceCancelPromise = stream.controller.cancelSteps(reason);
@@ -1076,7 +1072,8 @@
     if (reader.kind === 'ReadableStreamDefaultReader') {
       const readRequests = reader.readRequests;
       reader.readRequests = new List();
-      for (const readRequest of readRequests.toArray()) readRequest.close(createIterResultObject);
+      const requests = readRequests.toArray();
+      for (let i = 0; i < requests.length; i++) requests[i].close(createIterResultObject);
     }
   }
 
@@ -1140,6 +1137,7 @@
 
       reading = true;
       readableStreamDefaultReaderRead(reader, {
+        __proto__: null,
         chunk(chunk) {
           queueMicrotask(() => {
             readAgain = false;
@@ -1151,7 +1149,7 @@
               } catch (error) {
                 readableStreamDefaultControllerError(branch1.controller, error);
                 readableStreamDefaultControllerError(branch2.controller, error);
-                resolvePromise(cancelPromise, readableStreamCancel(stream, error));
+                resolvePromise(cancelPromise, adopt(readableStreamCancel(stream, error)));
                 return;
               }
             }
@@ -1179,7 +1177,7 @@
       reason1 = reason;
       if (canceled2) {
         const cancelResult = readableStreamCancel(stream, [reason1, reason2]);
-        resolvePromise(cancelPromise, cancelResult);
+        resolvePromise(cancelPromise, adopt(cancelResult));
       }
 
       return cancelPromise.promise;
@@ -1189,7 +1187,7 @@
       reason2 = reason;
       if (canceled1) {
         const cancelResult = readableStreamCancel(stream, [reason1, reason2]);
-        resolvePromise(cancelPromise, cancelResult);
+        resolvePromise(cancelPromise, adopt(cancelResult));
       }
 
       return cancelPromise.promise;
@@ -1233,6 +1231,7 @@
       }
 
       readableStreamDefaultReaderRead(reader, {
+        __proto__: null,
         chunk(chunk) {
           queueMicrotask(() => {
             readAgainForBranch1 = false;
@@ -1245,7 +1244,7 @@
               } catch (error) {
                 readableByteStreamControllerError(branch1.controller, error);
                 readableByteStreamControllerError(branch2.controller, error);
-                resolvePromise(cancelPromise, readableStreamCancel(stream, error));
+                resolvePromise(cancelPromise, adopt(readableStreamCancel(stream, error)));
                 return;
               }
             }
@@ -1280,6 +1279,7 @@
       const byobBranch = forBranch2 ? branch2 : branch1;
       const otherBranch = forBranch2 ? branch1 : branch2;
       readableStreamBYOBReaderRead(reader, view, 1, {
+        __proto__: null,
         chunk(chunk) {
           queueMicrotask(() => {
             readAgainForBranch1 = false;
@@ -1293,7 +1293,7 @@
               } catch (error) {
                 readableByteStreamControllerError(byobBranch.controller, error);
                 readableByteStreamControllerError(otherBranch.controller, error);
-                resolvePromise(cancelPromise, readableStreamCancel(stream, error));
+                resolvePromise(cancelPromise, adopt(readableStreamCancel(stream, error)));
                 return;
               }
 
@@ -1355,7 +1355,7 @@
       reason1 = reason;
       if (canceled2) {
         const cancelResult = readableStreamCancel(stream, [reason1, reason2]);
-        resolvePromise(cancelPromise, cancelResult);
+        resolvePromise(cancelPromise, adopt(cancelResult));
       }
 
       return cancelPromise.promise;
@@ -1365,7 +1365,7 @@
       reason2 = reason;
       if (canceled1) {
         const cancelResult = readableStreamCancel(stream, [reason1, reason2]);
-        resolvePromise(cancelPromise, cancelResult);
+        resolvePromise(cancelPromise, adopt(cancelResult));
       }
 
       return cancelPromise.promise;
@@ -1399,7 +1399,7 @@
     };
     const waitForWritesToFinish = () => {
       const oldCurrentWrite = currentWrite;
-      return performPromiseThen(currentWrite, () => (oldCurrentWrite !== currentWrite ? waitForWritesToFinish() : undefined));
+      return performPromiseThen(currentWrite, () => (oldCurrentWrite !== currentWrite ? adopt(waitForWritesToFinish()) : undefined));
     };
     const shutdownWithAnAction = (action, originalIsError, originalError) => {
       if (shuttingDown) return;
@@ -1420,7 +1420,7 @@
     if (signal !== undefined) {
       const abortAlgorithm = () => {
         const error = apply(abortSignalReason, signal, noArguments);
-        const actions = [];
+        const actions = createList();
         if (!preventAbort) {
           actions[actions.length] = () => (dest.state === 'writable' ? writableStreamAbort(dest, error) : promiseResolvedWith(undefined));
         }
@@ -1430,7 +1430,7 @@
         }
 
         shutdownWithAnAction(() => {
-          const promises = [];
+          const promises = createList();
           for (let i = 0; i < actions.length; i++) promises[i] = actions[i]();
           return waitForAll(promises);
         }, true, error);
@@ -1450,15 +1450,16 @@
         if (dest.state === 'writable' && !dest.backpressure) return readStep();
       }
 
-      return performPromiseThen(writer.readyPromise.promise, readStep);
+      return performPromiseThen(writer.readyPromise.promise, readStepWhenReady);
     };
     const readStep = () => {
       const read = newPromise();
       readableStreamDefaultReaderRead(reader, {
+        __proto__: null,
         chunk(chunk) {
           // The chunk steps run synchronously when enqueue() fulfills the read request: the write is done in a microtask, so
           // that enqueue() does not call the write algorithm of the destination synchronously
-          currentWrite = performPromiseThen(resolvedPromise, () => performPromiseThen(writableStreamDefaultWriterWrite(writer, chunk), undefined, noop));
+          currentWrite = performPromiseThen(resolvedPromise, () => adopt(performPromiseThen(writableStreamDefaultWriterWrite(writer, chunk), undefined, noop)));
           resolvePromise(read, false);
         },
         close() { resolvePromise(read, true); },
@@ -1466,11 +1467,13 @@
       });
       return read.promise;
     };
+    const readStepWhenReady = () => adopt(readStep());
     const pipeLoop = () => {
       const loop = newPromise();
+      const fail = (e) => rejectPromise(loop, e);
       const next = (done) => {
         if (done) resolvePromise(loop, undefined);
-        else performPromiseThen(pipeStep(), next, (e) => rejectPromise(loop, e));
+        else performPromiseThen(pipeStep(), next, fail);
       };
       next(false);
       return loop.promise;
@@ -1850,7 +1853,7 @@
     } else if (readableStreamHasBYOBReader(stream)) {
       readableByteStreamControllerEnqueueChunkToQueue(controller, transferredBuffer, byteOffset, byteLength);
       const filledPullIntos = readableByteStreamControllerProcessPullIntoDescriptorsUsingQueue(controller);
-      for (const filledPullInto of filledPullIntos) readableByteStreamControllerCommitPullIntoDescriptor(stream, filledPullInto);
+      commitPullIntoDescriptors(stream, filledPullIntos);
     } else {
       readableByteStreamControllerEnqueueChunkToQueue(controller, transferredBuffer, byteOffset, byteLength);
     }
@@ -1964,8 +1967,12 @@
     controller.byobRequest = null;
   }
 
+  function commitPullIntoDescriptors(stream, filledPullIntos) {
+    for (let i = 0; i < filledPullIntos.length; i++) readableByteStreamControllerCommitPullIntoDescriptor(stream, filledPullIntos[i]);
+  }
+
   function readableByteStreamControllerProcessPullIntoDescriptorsUsingQueue(controller) {
-    const filledPullIntos = [];
+    const filledPullIntos = createList();
     while (controller.pendingPullIntos.size > 0) {
       if (controller.queueTotalSize === 0) break;
       const pullIntoDescriptor = controller.pendingPullIntos.peek();
@@ -2069,12 +2076,12 @@
     if (firstDescriptor.readerType === 'none') readableByteStreamControllerShiftPendingPullInto(controller);
     const stream = controller.stream;
     if (readableStreamHasBYOBReader(stream)) {
-      const filledPullIntos = [];
+      const filledPullIntos = createList();
       while (filledPullIntos.length < readableStreamGetNumReadIntoRequests(stream)) {
         filledPullIntos[filledPullIntos.length] = readableByteStreamControllerShiftPendingPullInto(controller);
       }
 
-      for (const pullIntoDescriptor of filledPullIntos) readableByteStreamControllerCommitPullIntoDescriptor(stream, pullIntoDescriptor);
+      commitPullIntoDescriptors(stream, filledPullIntos);
     }
   }
 
@@ -2083,7 +2090,7 @@
     if (pullIntoDescriptor.readerType === 'none') {
       readableByteStreamControllerEnqueueDetachedPullIntoToQueue(controller, pullIntoDescriptor);
       const filledPullIntos = readableByteStreamControllerProcessPullIntoDescriptorsUsingQueue(controller);
-      for (const filledPullInto of filledPullIntos) readableByteStreamControllerCommitPullIntoDescriptor(controller.stream, filledPullInto);
+      commitPullIntoDescriptors(controller.stream, filledPullIntos);
       return;
     }
 
@@ -2098,7 +2105,7 @@
     pullIntoDescriptor.bytesFilled -= remainderSize;
     const filledPullIntos = readableByteStreamControllerProcessPullIntoDescriptorsUsingQueue(controller);
     readableByteStreamControllerCommitPullIntoDescriptor(controller.stream, pullIntoDescriptor);
-    for (const filledPullInto of filledPullIntos) readableByteStreamControllerCommitPullIntoDescriptor(controller.stream, filledPullInto);
+    commitPullIntoDescriptors(controller.stream, filledPullIntos);
   }
 
   function readableByteStreamControllerRespondInternal(controller, bytesWritten) {
@@ -2376,7 +2383,8 @@
     stream.state = 'errored';
     resetQueue(stream.controller);
     const storedError = stream.storedError;
-    for (const writeRequest of stream.writeRequests.toArray()) rejectPromise(writeRequest, storedError);
+    const writeRequests = stream.writeRequests.toArray();
+    for (let i = 0; i < writeRequests.length; i++) rejectPromise(writeRequests[i], storedError);
     stream.writeRequests = new List();
     if (stream.pendingAbortRequest === undefined) {
       writableStreamRejectCloseAndClosedPromiseIfNeeded(stream);
@@ -2825,7 +2833,7 @@
   defineInterface(TransformStream, 'TransformStream');
 
   function initializeTransformStream(stream, startPromise, writableHighWaterMark, writableSizeAlgorithm, readableHighWaterMark, readableSizeAlgorithm) {
-    const startAlgorithm = () => startPromise.promise;
+    const startAlgorithm = () => adopt(startPromise.promise);
     const writeAlgorithm = (chunk) => transformStreamDefaultSinkWriteAlgorithm(stream, chunk);
     const abortAlgorithm = (reason) => transformStreamDefaultSinkAbortAlgorithm(stream, reason);
     const closeAlgorithm = () => transformStreamDefaultSinkCloseAlgorithm(stream);
@@ -2889,6 +2897,10 @@
     controller.stream = stream;
     stream.controller = controller;
     controller.transformAlgorithm = transformAlgorithm;
+    controller.onTransformError = (error) => {
+      transformStreamError(stream, error);
+      throw error;
+    };
     controller.flushAlgorithm = flushAlgorithm;
     controller.cancelAlgorithm = cancelAlgorithm;
     controller.finishPromise = undefined;
@@ -2940,10 +2952,7 @@
 
   function transformStreamDefaultControllerPerformTransform(controller, chunk) {
     const transformPromise = controller.transformAlgorithm(chunk);
-    return performPromiseThen(transformPromise, undefined, (r) => {
-      transformStreamError(controller.stream, r);
-      throw r;
-    });
+    return performPromiseThen(transformPromise, undefined, controller.onTransformError);
   }
 
   function transformStreamDefaultControllerTerminate(controller) {
@@ -2960,7 +2969,7 @@
       return performPromiseThen(backpressureChangePromise.promise, () => {
         const writable = stream.writable;
         if (writable.state === 'erroring') throw writable.storedError;
-        return transformStreamDefaultControllerPerformTransform(controller, chunk);
+        return adopt(transformStreamDefaultControllerPerformTransform(controller, chunk));
       });
     }
 
@@ -3071,7 +3080,7 @@
       convertDictionary(options, 'options');
       const fatal = convertBoolean(getMember(options, 'fatal'));
       const ignoreBOM = convertBoolean(getMember(options, 'ignoreBOM'));
-      const decoder = new TextDecoder_(label, { fatal, ignoreBOM });
+      const decoder = new TextDecoder_(label, { __proto__: null, fatal, ignoreBOM });
       const record = createRecord(this, 'TextDecoderStream');
       record.decoder = decoder;
       const transform = createObject(record.realm, 'TransformStream');
@@ -3085,7 +3094,7 @@
           }
         }
 
-        const output = apply(textDecoderDecode, decoder, [chunk, { stream: true }]);
+        const output = apply(textDecoderDecode, decoder, [chunk, { __proto__: null, stream: true }]);
         if (output !== '') transformStreamDefaultControllerEnqueue(transform.controller, output);
       }, () => {
         // https://encoding.spec.whatwg.org/#flush-and-enqueue
@@ -3130,7 +3139,7 @@
         if (input !== '') transformStreamDefaultControllerEnqueue(transform.controller, hooks.utf8Encode(input));
       }, () => {
         // https://encoding.spec.whatwg.org/#encode-and-flush
-        if (record.leadingSurrogate !== null) transformStreamDefaultControllerEnqueue(transform.controller, new Uint8Array_([0xEF, 0xBF, 0xBD]));
+        if (record.leadingSurrogate !== null) transformStreamDefaultControllerEnqueue(transform.controller, hooks.utf8Encode('\uFFFD'));
       });
       record.transform = transform;
     }
@@ -3221,14 +3230,14 @@
     let stream;
     const pullAlgorithm = () => {
       const controller = stream.controller;
-      if (position >= bytes.length) {
+      if (position >= getByteLength(bytes)) {
         readableByteStreamControllerClose(controller);
         const byobRequest = readableByteStreamControllerGetBYOBRequest(controller);
         if (byobRequest !== null) readableByteStreamControllerRespond(controller, 0);
         return promiseResolvedWith(undefined);
       }
 
-      const end = MathMin(position + chunkSize, bytes.length);
+      const end = MathMin(position + chunkSize, getByteLength(bytes));
       const chunk = new Uint8Array_(end - position);
       apply(typedArraySet, chunk, [new Uint8Array_(getViewBuffer(bytes), getViewByteOffset(bytes) + position, end - position)]);
       position = end;
@@ -3321,7 +3330,7 @@
     // The close promise settles once the parser stops parsing (after a pending parsing-blocking script)
     const closeAlgorithm = () => {
       try {
-        return promiseResolvedWith(sink.close());
+        return promiseResolvedWith(adopt(sink.close()));
       } catch (e) {
         return promiseRejectedWith(e);
       }
@@ -3353,7 +3362,7 @@
       return promiseRejectedWith(e);
     }
 
-    return promiseResolvedWith(result);
+    return promiseResolvedWith(adopt(result));
   }
 
   // A ReadableStream whose underlying source is implemented by the library: source.pull() and source.cancel(reason) are
@@ -3500,7 +3509,7 @@
       return promiseOperation(() => {
         const stream = thisFileSystemWritableFileStream(this);
         if (argumentCount < 1) throw new TypeError_("Not enough arguments to 'seek': 1 argument required, but only 0 present");
-        return fileSystemWritableFileStreamWrite(stream, { type: 'seek', position: convertUnsignedLongLong(position) });
+        return fileSystemWritableFileStreamWrite(stream, { __proto__: null, type: 'seek', position: convertUnsignedLongLong(position) });
       });
     }
 
@@ -3509,7 +3518,7 @@
       return promiseOperation(() => {
         const stream = thisFileSystemWritableFileStream(this);
         if (argumentCount < 1) throw new TypeError_("Not enough arguments to 'truncate': 1 argument required, but only 0 present");
-        return fileSystemWritableFileStreamWrite(stream, { type: 'truncate', size: convertUnsignedLongLong(size) });
+        return fileSystemWritableFileStreamWrite(stream, { __proto__: null, type: 'truncate', size: convertUnsignedLongLong(size) });
       });
     }
   }
@@ -3524,7 +3533,7 @@
     stream.fileSystemSink = sink;
     const writeAlgorithm = (chunk) => {
       try {
-        return performPromiseThen(promiseResolvedWith(fileSystemWriteChunk(sink, chunk)), undefined, (error) => {
+        return performPromiseThen(promiseResolvedWith(adopt(fileSystemWriteChunk(sink, chunk))), undefined, (error) => {
           sink.abort();
           throw error;
         });
@@ -3535,7 +3544,7 @@
     };
     const closeAlgorithm = () => {
       try {
-        return promiseResolvedWith(sink.close());
+        return promiseResolvedWith(adopt(sink.close()));
       } catch (error) {
         return promiseRejectedWith(error);
       }
@@ -3579,14 +3588,14 @@
       }
 
       try {
-        return promiseResolvedWith(source.write(data));
+        return promiseResolvedWith(adopt(source.write(data)));
       } catch (e) {
         return promiseRejectedWith(e);
       }
     };
     const closeAlgorithm = () => {
       try {
-        return promiseResolvedWith(source.close());
+        return promiseResolvedWith(adopt(source.close()));
       } catch (e) {
         return promiseRejectedWith(e);
       }
@@ -3649,6 +3658,7 @@
     let isReading = false;
     let hasRead = false;
     const readRequest = {
+      __proto__: null,
       chunk(chunk) {
         try {
           if (onChunk(chunk) === false) return;
@@ -3683,8 +3693,8 @@
   // callbacks (a promise resolved with the bytes would look up their 'then' property)
   function readAllBytes(stream, successSteps, failureSteps) {
     const reader = acquireReadableStreamDefaultReader(stream);
-    const parts = [];
-    const partLengths = [];
+    const parts = createList();
+    const partLengths = createList();
     let length = 0;
 
     // The small chunks are copied to a part of the result, whose size grows, instead of a new object for each one
@@ -3759,7 +3769,7 @@
   // The stream of an empty body has nothing to read: it is closed, so that the abort of the fetch does not error it
   fetchSupport.createByteStream = (bytes) => {
     const stream = getRecord(createBlobStream(bytes), 'ReadableStream');
-    if (bytes.length === 0) readableByteStreamControllerClose(stream.controller);
+    if (getByteLength(bytes) === 0) readableByteStreamControllerClose(stream.controller);
     return stream;
   };
   fetchSupport.createPullByteStream = createPullByteStream;
@@ -3858,10 +3868,10 @@
   function packAndPostMessageHandlingError(port, type, value) {
     try {
       packAndPostMessage(port, type, value);
-      return { ok: true };
+      return { __proto__: null, ok: true };
     } catch (error) {
       crossRealmTransformSendError(port, error);
-      return { ok: false, error };
+      return { __proto__: null, ok: false, error };
     }
   }
 
@@ -3934,10 +3944,10 @@
         const result = packAndPostMessageHandlingError(port, 'chunk', chunk);
         if (!result.ok) {
           crossRealm.disentangle(port);
-          return promiseRejectedWith(result.error);
+          return adopt(promiseRejectedWith(result.error));
         }
 
-        return promiseResolvedWith(undefined);
+        return adopt(promiseResolvedWith(undefined));
       });
     };
     const closeAlgorithm = () => {
@@ -3976,20 +3986,22 @@
   // https://streams.spec.whatwg.org/#rs-transfer: the stream is piped to a cross-realm writable stream; returns the
   // handle of the transferred port
   function transferReadableStream(stream) {
-    const [port, transferredPort] = crossRealm.createChannel();
+    const ports = crossRealm.createChannel();
+    const port = ports[0];
     const writable = createObject(realm, 'WritableStream');
     setUpCrossRealmTransformWritable(writable, port);
     setPromiseIsHandledToTrue(readableStreamPipeTo(stream, writable, false, false, false, undefined, true));
-    return transferredPort;
+    return ports[1];
   }
 
   // https://streams.spec.whatwg.org/#ws-transfer: a cross-realm readable stream is piped to the stream
   function transferWritableStream(stream) {
-    const [port, transferredPort] = crossRealm.createChannel();
+    const ports = crossRealm.createChannel();
+    const port = ports[0];
     const readable = createObject(realm, 'ReadableStream');
     setUpCrossRealmTransformReadable(readable, port);
     setPromiseIsHandledToTrue(readableStreamPipeTo(readable, stream, false, false, false, undefined, true));
-    return transferredPort;
+    return ports[1];
   }
 
   // The transfer steps: returns the data from which the transfer-receiving steps create the stream
@@ -4033,6 +4045,7 @@
   };
 
   const realm = {
+    __proto__: null,
     ReadableStream,
     ReadableStreamDefaultReader,
     ReadableStreamBYOBReader,
@@ -4094,8 +4107,8 @@
 
   function convertEnum(value, values, context) {
     const string = `${value}`;
-    for (const allowed of values) {
-      if (allowed === string) return string;
+    for (let i = 0; i < values.length; i++) {
+      if (values[i] === string) return string;
     }
 
     throw new TypeError_(`'${string}' is not a valid value of ${context}`);
@@ -4128,20 +4141,18 @@
     getStats() {
       return promiseOperation(() => {
         const group = thisRecord(this, 'WebTransportSendGroup');
-        const stats = ObjectCreate(ObjectPrototype);
         let bytesWritten = 0;
         let bytesSent = 0;
         let bytesAcknowledged = 0;
-        for (const stream of group.streams) {
-          bytesWritten += stream.webTransportSend.bytesWritten;
-          bytesSent += stream.webTransportSend.bytesSent;
-          bytesAcknowledged += stream.webTransportSend.bytesAcknowledged;
+        const streams = setToList(group.streams);
+        for (let i = 0; i < streams.length; i++) {
+          const send = streams[i].webTransportSend;
+          bytesWritten += send.bytesWritten;
+          bytesSent += send.bytesSent;
+          bytesAcknowledged += send.bytesAcknowledged;
         }
 
-        stats.bytesWritten = bytesWritten;
-        stats.bytesSent = bytesSent;
-        stats.bytesAcknowledged = bytesAcknowledged;
-        return promiseResolvedWith(stats);
+        return promiseResolvedWith({ bytesWritten, bytesSent, bytesAcknowledged });
       });
     }
   }
@@ -4180,9 +4191,9 @@
       const send = stream.webTransportSend;
       const group = convertSendGroup(send.transport, value, "The value of 'sendGroup'");
       if (group !== null && group.transport !== send.transport) throw invalidStateError('The send group belongs to another WebTransport');
-      if (send.sendGroup !== null) getRecord(send.sendGroup, 'WebTransportSendGroup').streams.delete(stream);
+      if (send.sendGroup !== null) deleteFromSet(getRecord(send.sendGroup, 'WebTransportSendGroup').streams, stream);
       send.sendGroup = group === null ? null : group.object;
-      if (group !== null) group.streams.add(stream);
+      if (group !== null) addToSet(group.streams, stream);
     }
 
     get sendOrder() { return thisSendStream(this).webTransportSend.sendOrder; }
@@ -4196,11 +4207,7 @@
     getStats() {
       return promiseOperation(() => {
         const send = thisSendStream(this).webTransportSend;
-        const stats = ObjectCreate(ObjectPrototype);
-        stats.bytesWritten = send.bytesWritten;
-        stats.bytesSent = send.bytesSent;
-        stats.bytesAcknowledged = send.bytesAcknowledged;
-        return promiseResolvedWith(stats);
+        return promiseResolvedWith({ bytesWritten: send.bytesWritten, bytesSent: send.bytesSent, bytesAcknowledged: send.bytesAcknowledged });
       });
     }
 
@@ -4253,7 +4260,7 @@
     send.abortReason = undefined;
     send.closed = false;
     stream.webTransportSend = send;
-    if (sendGroup !== null) sendGroup.streams.add(stream);
+    if (sendGroup !== null) addToSet(sendGroup.streams, stream);
     handle.setSendOrder(sendOrder);
 
     // https://w3c.github.io/webtransport/#webtransportsendstream-write
@@ -4267,12 +4274,13 @@
 
       const deferred = newPromise();
       send.pendingOperation = deferred;
-      send.bytesWritten += bytes.length;
+      const byteLength = getByteLength(bytes);
+      send.bytesWritten += byteLength;
       handle.write(bytes, (error) => {
         if (send.pendingOperation === deferred) send.pendingOperation = null;
         if (error === null) {
-          send.bytesSent += bytes.length;
-          send.bytesAcknowledged += bytes.length;
+          send.bytesSent += byteLength;
+          send.bytesAcknowledged += byteLength;
           resolvePromise(deferred, undefined);
         } else {
           rejectPromise(deferred, send.abortReason !== undefined ? send.abortReason : error);
@@ -4309,7 +4317,7 @@
 
     const controller = createObject(realm, 'WritableStreamDefaultController');
     setUpWritableStreamDefaultController(stream, controller, () => undefined, writeAlgorithm, closeAlgorithm, abortAlgorithm, 1, () => 1);
-    transport.sendStreams.add(stream);
+    addToSet(transport.sendStreams, stream);
 
     // abort() while a write or the close is in flight: the abort algorithm only runs once it completes, so the stream is
     // reset at once (the controller's signal is aborted synchronously), which fails the operation in flight
@@ -4323,7 +4331,7 @@
     // STOP_SENDING from the server (https://w3c.github.io/webtransport/#send-stream-receive-stop-sending): the stream is
     // errored with a WebTransportError with the code of the server
     handle.onStopSending((code) => {
-      if (!transport.sendStreams.has(stream)) return;
+      if (!isInSet(transport.sendStreams, stream)) return;
       removeSendStream(transport, stream);
       const error = wtHooks.webTransportError('The server stopped reading the stream', 'stream', code);
       const pending = send.pendingOperation;
@@ -4335,7 +4343,7 @@
   }
 
   function removeSendStream(transport, stream) {
-    transport.sendStreams.delete(stream);
+    deleteFromSet(transport.sendStreams, stream);
   }
 
   // ---------------------------------------------------------------------------
@@ -4355,11 +4363,8 @@
 
     getStats() {
       return promiseOperation(() => {
-        const receive = thisReceiveStream(this).webTransportReceive;
-        const stats = ObjectCreate(ObjectPrototype);
-        stats.bytesReceived = receive.bytesReceived;
-        stats.bytesRead = webTransportBytesRead(thisReceiveStream(this));
-        return promiseResolvedWith(stats);
+        const stream = thisReceiveStream(this);
+        return promiseResolvedWith({ bytesReceived: stream.webTransportReceive.bytesReceived, bytesRead: webTransportBytesRead(stream) });
       });
     }
   }
@@ -4391,7 +4396,7 @@
         if (error !== null) {
           // RESET_STREAM from the server (https://w3c.github.io/webtransport/#receive-stream-receive-reset-stream): the
           // data that was not read is discarded
-          transport.receiveStreams.delete(stream);
+          deleteFromSet(transport.receiveStreams, stream);
           receive.buffer = new List();
           receive.bufferedBytes = 0;
           errorReadableStream(stream, error);
@@ -4401,8 +4406,9 @@
         if (chunk === null) {
           receive.endOfStream = true;
         } else {
-          receive.bytesReceived += chunk.length;
-          receive.bufferedBytes += chunk.length;
+          const byteLength = getByteLength(chunk);
+          receive.bytesReceived += byteLength;
+          receive.bufferedBytes += byteLength;
           receive.buffer.append(chunk);
         }
 
@@ -4417,11 +4423,11 @@
         if (receive.buffer.size > 0) {
           receive.pullPending = false;
           const chunk = receive.buffer.shift();
-          receive.bufferedBytes -= chunk.length;
+          receive.bufferedBytes -= getByteLength(chunk);
           readableByteStreamControllerEnqueue(controller, chunk);
         } else if (receive.endOfStream) {
           receive.pullPending = false;
-          transport.receiveStreams.delete(stream);
+          deleteFromSet(transport.receiveStreams, stream);
           closeByteStream(stream);
         }
       } catch (e) {
@@ -4439,7 +4445,7 @@
 
     // https://w3c.github.io/webtransport/#webtransportreceivestream-cancel: sends STOP_SENDING with the code of the reason
     const cancelAlgorithm = (reason) => {
-      transport.receiveStreams.delete(stream);
+      deleteFromSet(transport.receiveStreams, stream);
       receive.buffer = new List();
       receive.bufferedBytes = 0;
       handle.abortRead(streamErrorCodeOf(reason));
@@ -4448,7 +4454,7 @@
 
     const controller = createObject(realm, 'ReadableByteStreamController');
     setUpReadableByteStreamController(stream, controller, () => undefined, pullAlgorithm, cancelAlgorithm, 0, undefined);
-    transport.receiveStreams.add(stream);
+    addToSet(transport.receiveStreams, stream);
     readAhead();
     return stream;
   }
@@ -4605,7 +4611,7 @@
     duplex.expiredIncoming = 0;
     duplex.expiredOutgoing = 0;
     duplex.lostOutgoing = 0;
-    duplex.writables = [];
+    duplex.writables = createList();
 
     // https://w3c.github.io/webtransport/#datagrams-pull: a datagram is delivered when the queue of the readable asks for one
     const pullAlgorithm = () => {
@@ -4657,7 +4663,7 @@
         if (stream.controller.kind === 'ReadableByteStreamController') {
           // A datagram is not split: a BYOB view smaller than the datagram is an error (https://w3c.github.io/webtransport/#datagrams-pull)
           const byobRequest = readableByteStreamControllerGetBYOBRequest(stream.controller);
-          if (byobRequest !== null && getViewByteLength(byobRequest.view) < datagram.bytes.length) {
+          if (byobRequest !== null && getViewByteLength(byobRequest.view) < getByteLength(datagram.bytes)) {
             errorReadableStream(stream, new RangeError_('The buffer is smaller than the datagram'));
             return;
           }
@@ -4695,7 +4701,7 @@
         return promiseRejectedWith(e);
       }
 
-      if (transport.session !== null && bytes.length > transport.session.maxDatagramSize()) return promiseResolvedWith(undefined);
+      if (transport.session !== null && getByteLength(bytes) > transport.session.maxDatagramSize()) return promiseResolvedWith(undefined);
       const deferred = newPromise();
       const datagram = ObjectCreate(null);
       datagram.bytes = bytes;
@@ -4760,11 +4766,11 @@
 
 
   function convertStringSequence(value, context) {
-    if (value === undefined) return [];
+    if (value === undefined) return createList();
     if (!isObject(value)) throw new TypeError_(`${context} is not iterable`);
     const iteratorMethod = value[SymbolIterator];
     if (typeof iteratorMethod !== 'function') throw new TypeError_(`${context} is not iterable`);
-    const result = [];
+    const result = createList();
     for (const item of { [SymbolIterator]: () => apply(iteratorMethod, value, noArguments) }) {
       result[result.length] = `${item}`;
     }
@@ -4773,11 +4779,11 @@
   }
 
   function convertHashSequence(value, context) {
-    if (value === undefined) return [];
+    if (value === undefined) return createList();
     if (!isObject(value)) throw new TypeError_(`${context} is not iterable`);
     const iteratorMethod = value[SymbolIterator];
     if (typeof iteratorMethod !== 'function') throw new TypeError_(`${context} is not iterable`);
-    const result = [];
+    const result = createList();
     for (const item of { [SymbolIterator]: () => apply(iteratorMethod, value, noArguments) }) {
       convertDictionary(item, 'A WebTransportHash');
       const algorithmValue = getMember(item, 'algorithm');
@@ -4879,15 +4885,15 @@
         const deferred = newPromise();
         const datagrams = transport.datagrams;
         const complete = (connectionStats) => {
-          const stats = connectionStats === null ? ObjectCreate(ObjectPrototype) : connectionStats;
-          const datagramStats = ObjectCreate(ObjectPrototype);
-          datagramStats.droppedIncoming = datagrams.droppedIncoming;
-          datagramStats.expiredIncoming = datagrams.expiredIncoming;
-          datagramStats.expiredOutgoing = datagrams.expiredOutgoing;
-          datagramStats.lostOutgoing = datagrams.lostOutgoing;
-          stats.datagrams = datagramStats;
-          if (stats.estimatedSendRate === undefined) stats.estimatedSendRate = null;
-          if (stats.atSendCapacity === undefined) stats.atSendCapacity = false;
+          const stats = connectionStats === null ? {} : connectionStats;
+          createDataProperty(stats, 'datagrams', {
+            droppedIncoming: datagrams.droppedIncoming,
+            expiredIncoming: datagrams.expiredIncoming,
+            expiredOutgoing: datagrams.expiredOutgoing,
+            lostOutgoing: datagrams.lostOutgoing,
+          });
+          if (getOwnPropertyDescriptor(stats, 'estimatedSendRate') === undefined) createDataProperty(stats, 'estimatedSendRate', null);
+          if (getOwnPropertyDescriptor(stats, 'atSendCapacity') === undefined) createDataProperty(stats, 'atSendCapacity', false);
           resolvePromise(deferred, stats);
         };
 
@@ -4975,10 +4981,7 @@
       const reason = wtHooks.truncateReason(reasonString);
       transport.connection.close(closeCode, reason);
       // Step 9: the closed promise gives the reason of the page, not the truncated one
-      const info = ObjectCreate(ObjectPrototype);
-      info.closeCode = closeCode;
-      info.reason = reasonString;
-      cleanupWebTransport(transport, wtHooks.domException('The WebTransport is closed', 'AbortError'), info);
+      cleanupWebTransport(transport, wtHooks.domException('The WebTransport is closed', 'AbortError'), { closeCode, reason: reasonString });
     }
 
     get datagrams() { return thisWebTransport(this).datagrams.object; }
@@ -5030,9 +5033,9 @@
           return;
         }
 
-        transport.pendingStreamCreations.add(deferred);
+        addToSet(transport.pendingStreamCreations, deferred);
         transport.session.openStream(bidirectional, waitUntilAvailable, (handle, errorName) => {
-          transport.pendingStreamCreations.delete(deferred);
+          deleteFromSet(transport.pendingStreamCreations, deferred);
           if (handle === null) {
             rejectPromise(deferred, errorName === 'quota' ? wtHooks.domException('The server does not allow more streams', 'QuotaExceededError') : invalidStateError('The WebTransport is closed'));
             return;
@@ -5073,8 +5076,8 @@
 
       // The protocol of the server is ignored when the client did not offer it
       let offered = false;
-      for (const candidate of transport.protocols) {
-        if (candidate === protocol) offered = true;
+      for (let i = 0; i < transport.protocols.length; i++) {
+        if (transport.protocols[i] === protocol) offered = true;
       }
 
       transport.protocol = offered ? protocol : '';
@@ -5092,10 +5095,7 @@
     // https://w3c.github.io/webtransport/#session-termination: the server closed the session cleanly
     events.closed = (closeCode, reason) => {
       if (transport.state === 'closed' || transport.state === 'failed') return;
-      const info = ObjectCreate(ObjectPrototype);
-      info.closeCode = closeCode;
-      info.reason = reason;
-      cleanupWebTransport(transport, wtHooks.webTransportError('The session is closed', 'session', null), info);
+      cleanupWebTransport(transport, wtHooks.webTransportError('The session is closed', 'session', null), { closeCode, reason });
     };
 
     // https://w3c.github.io/webtransport/#session-draining
@@ -5161,16 +5161,18 @@
 
   // https://w3c.github.io/webtransport/#webtransport-cleanup
   function cleanupWebTransport(transport, error, closeInfo) {
-    for (const incoming of [transport.incomingBidirectional, transport.incomingUnidirectional]) {
-      while (incoming.queue.size > 0) incoming.queue.shift().handle.abortRead(0);
+    const incomingQueues = [transport.incomingBidirectional.queue, transport.incomingUnidirectional.queue];
+    for (let i = 0; i < incomingQueues.length; i++) {
+      while (incomingQueues[i].size > 0) incomingQueues[i].shift().handle.abortRead(0);
     }
 
-    const sendStreams = [...transport.sendStreams];
-    const receiveStreams = [...transport.receiveStreams];
-    transport.sendStreams.clear();
-    transport.receiveStreams.clear();
+    const sendStreams = setToList(transport.sendStreams);
+    const receiveStreams = setToList(transport.receiveStreams);
+    clearSet(transport.sendStreams);
+    clearSet(transport.receiveStreams);
     transport.state = closeInfo === undefined ? 'failed' : 'closed';
-    for (const stream of sendStreams) {
+    for (let i = 0; i < sendStreams.length; i++) {
+      const stream = sendStreams[i];
       const send = stream.webTransportSend;
       const pending = send.pendingOperation;
       send.pendingOperation = null;
@@ -5178,21 +5180,23 @@
       if (stream.state === 'writable') writableStreamDefaultControllerErrorIfNeeded(stream.controller, error);
     }
 
-    for (const stream of receiveStreams) {
-      errorReadableStream(stream, error);
+    for (let i = 0; i < receiveStreams.length; i++) {
+      errorReadableStream(receiveStreams[i], error);
     }
 
-    for (const deferred of transport.pendingStreamCreations) {
-      rejectPromise(deferred, invalidStateError('The WebTransport is closed'));
+    const pendingStreamCreations = setToList(transport.pendingStreamCreations);
+    for (let i = 0; i < pendingStreamCreations.length; i++) {
+      rejectPromise(pendingStreamCreations[i], invalidStateError('The WebTransport is closed'));
     }
 
-    transport.pendingStreamCreations.clear();
+    clearSet(transport.pendingStreamCreations);
     const datagrams = transport.datagrams;
     while (datagrams.outgoingQueue.size > 0) {
       resolvePromise(datagrams.outgoingQueue.shift().promise, undefined);
     }
 
-    for (const writable of datagrams.writables) {
+    for (let i = 0; i < datagrams.writables.length; i++) {
+      const writable = datagrams.writables[i];
       if (writable.state === 'writable') writableStreamDefaultControllerErrorIfNeeded(writable.controller, error);
     }
 
@@ -5204,7 +5208,8 @@
         setPromiseIsHandledToTrue(transport.ready.promise);
       }
 
-      for (const stream of incomingStreams) {
+      for (let i = 0; i < incomingStreams.length; i++) {
+        const stream = incomingStreams[i];
         if (stream.state !== 'readable') continue;
         if (stream.controller.kind === 'ReadableByteStreamController') {
           closeByteStream(stream);
@@ -5217,14 +5222,15 @@
       setPromiseIsHandledToTrue(transport.closed.promise);
       rejectPromise(transport.ready, error);
       setPromiseIsHandledToTrue(transport.ready.promise);
-      for (const stream of incomingStreams) {
-        errorReadableStream(stream, error);
+      for (let i = 0; i < incomingStreams.length; i++) {
+        errorReadableStream(incomingStreams[i], error);
       }
     }
   }
 
 
   return {
+    __proto__: null,
     ReadableStream,
     ReadableStreamDefaultReader,
     ReadableStreamBYOBReader,

@@ -287,6 +287,72 @@ public sealed class CrossOriginPolicyTests : IDisposable
         Assert.Equal("leaked:", document.Title);
     }
 
+    // The body methods of Fetch.js do not give the record of the response, which holds the response behind the opaque one, to
+    // the setters of Object.prototype
+    [Theory]
+    [InlineData("record")]
+    [InlineData("state")]
+    [InlineData("promise")]
+    [InlineData("response")]
+    [InlineData("internal")]
+    [InlineData("body")]
+    [InlineData("stream")]
+    public void ObjectPrototypeAccessor_DoesNotReadTheBodyOfAnOpaqueResponse(string member)
+    {
+        AddCrossOriginSecret();
+        var document = LoadAndWaitForTitle($$"""
+            <script>
+              const received = [];
+              Object.defineProperty(Object.prototype, '{{member}}', {
+                get() { received.push(this); return undefined; },
+                set(value) {
+                  received.push(this, value);
+                  Object.defineProperty(this, '{{member}}', { value, writable: true, enumerable: true, configurable: true });
+                },
+                configurable: true,
+              });
+              const visited = new Set();
+              const isSecret = (value) => {
+                if (typeof value === 'string') return value.includes('top-secret');
+                if (value === null || (typeof value !== 'object' && typeof value !== 'function') || visited.has(value) || visited.size > 50000) return false;
+                visited.add(value);
+                if (value instanceof Uint8Array) return new TextDecoder().decode(value).includes('top-secret');
+                return Reflect.ownKeys(value).some(key => {
+                  const descriptor = Reflect.getOwnPropertyDescriptor(value, key);
+                  return Object.hasOwn(descriptor, 'value') && isSecret(descriptor.value);
+                });
+              };
+              fetch('https://other.example/secret', { mode: 'no-cors', credentials: 'include' })
+                .then(async response => {
+                  const text = await response.text() + await response.clone().text();
+                  await new Promise(resolve => setTimeout(resolve, 20));
+                  const objects = received.splice(0);
+                  delete Object.prototype.{{member}};
+                  document.title = response.type + ',' + text + ',' + objects.filter(value => value !== globalThis).some(isSecret);
+                }, e => document.title = 'error:' + e);
+            </script>
+            """);
+
+        Assert.Equal("opaque,,false", document.Title);
+    }
+
+    // A read-only member of Object.prototype does not prevent the body methods from storing their state
+    [Theory]
+    [InlineData("record")]
+    [InlineData("state")]
+    [InlineData("chunks")]
+    public void ReadOnlyMemberOfObjectPrototype_DoesNotBreakTheBodyMethods(string member)
+    {
+        var document = LoadAndWaitForTitle($$"""
+            <script>
+              Object.defineProperty(Object.prototype, '{{member}}', { value: 1, writable: false, configurable: true });
+              new Response('text').text().then(text => document.title = text, e => document.title = 'error:' + e);
+            </script>
+            """);
+
+        Assert.Equal("text", document.Title);
+    }
+
     // The structured clone algorithm reads the internal slots of the objects of Fetch.js with the intrinsics of the realm
     [Fact]
     public void PatchedIntrinsics_DoNotExposeTheRecordsOfFetchToStructuredClone()

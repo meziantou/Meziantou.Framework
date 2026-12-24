@@ -223,7 +223,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
               // are defined as data properties, without the iterators.
               const {
                 defineProperty, String_, Number_, RangeError_, Proxy_, ReflectGet, ReflectSet, ReflectHas, ownKeys, ReflectGetOwnPropertyDescriptor,
-                ReflectDefineProperty, ReflectDeleteProperty,
+                ReflectDefineProperty, ReflectDeleteProperty, apply, hasOwn,
               } = intrinsics;
               const setIndex = (array, index, value) => defineProperty(array, index, { __proto__: null, value, writable: true, enumerable: true, configurable: true });
               const copyOf = (array, length) => { const copy = []; for (let i = 0; i < length; i++) setIndex(copy, i, array[i]); return copy; };
@@ -240,6 +240,8 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 getOwnPropertyDescriptor(t, p) { refresh(); return ReflectGetOwnPropertyDescriptor(t, p); },
                 defineProperty(t, p, d) {
                   if (p !== 'length' && !isIndex(p)) return ReflectDefineProperty(t, p, d);
+                  // The value is not read from the prototype of the descriptor, which is an ordinary object
+                  if (!apply(hasOwn, d, ['value'])) return !apply(hasOwn, d, ['get']) && !apply(hasOwn, d, ['set']);
                   refresh();
                   const copy = copyOf(t, t.length);
                   if (p === 'length') copy.length = d.value; else { if ((p >>> 0) > copy.length) return false; setIndex(copy, p >>> 0, d.value); }

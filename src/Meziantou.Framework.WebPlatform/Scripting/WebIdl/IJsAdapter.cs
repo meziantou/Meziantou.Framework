@@ -305,6 +305,15 @@ public interface IJsAdapter<TValue>
     TValue GetWellKnownSymbol(JsWellKnownSymbol symbol);
 
     /// <summary>
+    /// Returns a function of the current realm that adds reactions to a promise as <c>Promise.prototype.then</c> (the promise is
+    /// its <c>this</c> value, and it returns a new promise of the realm), but that does not read the properties of the promise:
+    /// PerformPromiseThen (https://tc39.es/ecma262/#sec-performpromisethen). Returns null when the engine has no such function
+    /// (the default implementation): the scripts of the implementation then use <c>Promise.prototype.then</c>, and a page that
+    /// replaces <c>Promise.prototype.constructor</c> can see their promises.
+    /// </summary>
+    TValue? GetPerformPromiseThen() => null;
+
+    /// <summary>
     /// Returns whether a value is an object that has an internal slot, or null when the adapter cannot tell (the default
     /// implementation). The structured serialization needs it: the objects of an adapter that cannot tell are not serialized,
     /// except the ones that <see cref="IsOrdinaryObject"/> knows.

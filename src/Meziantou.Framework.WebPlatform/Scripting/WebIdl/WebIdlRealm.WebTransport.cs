@@ -36,7 +36,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     private TValue CreateWebTransportHooks()
     {
         var adapter = Adapter;
-        var hooks = CreateObject();
+        var hooks = CreateInternalObject();
         void Define(string name, int length, JsHostFunction<TValue> function) => SetMember(hooks, name, adapter.CreateFunction(name, length, function));
 
         Define("toUsvString", 1, (_, args) => adapter.FromString(ToUsvString(Arg(args, 0))));
@@ -47,7 +47,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             if (UrlParser.Parse(adapter.ToString(args[0]), baseUrl: null) is not { } url)
                 return adapter.Null;
 
-            var result = CreateObject();
+            var result = CreateInternalObject();
             SetMember(result, "href", adapter.FromString(url.Serialize(excludeFragment: true)));
             SetMember(result, "scheme", adapter.FromString(url.Scheme));
             SetMember(result, "hasFragment", adapter.FromBoolean(url.Fragment is not null));
@@ -205,7 +205,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     private TValue CreateWebTransportSessionHandle(WebTransportHostSession session)
     {
         var adapter = Adapter;
-        var handle = CreateObject();
+        var handle = CreateInternalObject();
         SetMember(handle, "abort", adapter.CreateFunction("abort", 0, (_, _) =>
         {
             session.Abort();
@@ -271,7 +271,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     private TValue CreateWebTransportStreamHandle(WebTransportHostStream stream)
     {
         var adapter = Adapter;
-        var handle = CreateObject();
+        var handle = CreateInternalObject();
         SetMember(handle, "read", adapter.CreateFunction("read", 1, (_, args) =>
         {
             var callback = args[0];

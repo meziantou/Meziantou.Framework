@@ -588,7 +588,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                     break;
 
                 case ExportedPlatformObject platformObject:
-                    imported = CreateObject();
+                    imported = CreateInternalObject();
                     if (platformObject.Value is { } data)
                     {
                         Agent.SerializedPlatformObjects.AddOrUpdate(imported, data);
@@ -706,7 +706,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 if (adapter.ToBoolean(args[1]))
                     throw adapter.CreateException(ToJsError(new DomException("A WebAssembly.Module could not be stored", "DataCloneError")));
 
-                var moduleHandle = CreateObject();
+                var moduleHandle = CreateInternalObject();
                 Agent.SerializedPlatformObjects.AddOrUpdate(moduleHandle, new SerializedWasmModule(moduleObject, GlobalScope.AgentClusterKey));
                 return moduleHandle;
             }
@@ -721,7 +721,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 if (!GlobalScope.CrossOriginIsolated)
                     throw adapter.CreateException(ToJsError(new DomException("A shared WebAssembly.Memory can only be cloned by a cross-origin isolated global", "DataCloneError")));
 
-                var memoryHandle = CreateObject();
+                var memoryHandle = CreateInternalObject();
                 Agent.SerializedPlatformObjects.AddOrUpdate(memoryHandle, new SerializedWasmSharedMemory(sharedMemory.Memory, GlobalScope.AgentClusterKey));
                 return memoryHandle;
             }
@@ -745,13 +745,13 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                     throw adapter.CreateException(ToJsError(ex));
                 }
 
-                var agentClusterHandle = CreateObject();
+                var agentClusterHandle = CreateInternalObject();
                 Agent.SerializedPlatformObjects.AddOrUpdate(agentClusterHandle, new AgentClusterSerializedObject(serializedValue, GlobalScope.AgentClusterKey));
                 return agentClusterHandle;
             }
 
             // The serialized form is the clone taken now, held by an empty object of the record
-            var handle = CreateObject();
+            var handle = CreateInternalObject();
             Agent.SerializedPlatformObjects.AddOrUpdate(handle, serializable.CloneForStructuredSerialization());
             return handle;
         }));
@@ -827,7 +827,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         var platformTransfer = Adapter.RunInRealm(EngineRealm, () => adapter.CreateFunction("platformTransfer", 1, (_, args) =>
         {
             // The data of the transferred object is held by an empty object of the record, as the serialized platform objects
-            var handle = CreateObject();
+            var handle = CreateInternalObject();
             Agent.SerializedPlatformObjects.AddOrUpdate(handle, StructuredClone.Transfer((IStructuredTransferable)Unwrap(args[0])!));
             return handle;
         }));
@@ -852,7 +852,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         // SharedArrayBuffer is held by an empty object of the record, as the serialized platform objects
         var platformShareBuffer = Adapter.RunInRealm(EngineRealm, () => adapter.CreateFunction("platformShareBuffer", 1, (_, args) =>
         {
-            var handle = CreateObject();
+            var handle = CreateInternalObject();
             Agent.SerializedPlatformObjects.AddOrUpdate(handle, new SerializedSharedArrayBuffer(adapter.GetSharedDataBlock(args[0]), args[0], Agent, GlobalScope.AgentClusterKey));
             return handle;
         }));
@@ -879,7 +879,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 TValue[] arguments = [args[1]];
                 if (!adapter.IsUndefined(args[2]))
                 {
-                    var options = CreateObject();
+                    var options = CreateInternalObject();
                     SetMember(options, "maxByteLength", args[2]);
                     arguments = [args[1], options];
                 }

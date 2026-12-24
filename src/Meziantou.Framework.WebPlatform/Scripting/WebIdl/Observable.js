@@ -16,18 +16,16 @@
   // The intrinsics of the realm, read when the realm was created (Intrinsics.js): the page may have patched the global
   // object before this script is evaluated
   const {
-    apply, ownKeys, ObjectCreate, defineProperty, getOwnPropertyDescriptor, MathTrunc, TypeError_, RangeError_, Promise_, promiseThen,
-    promiseReject: promiseRejectFunction, weakMapGet, weakMapSet, arrayPush, arraySlice, arrayIndexOf, arraySplice, SymbolAsyncIterator,
-    SymbolIterator, SymbolToStringTag, Error_, stringSplit, stringTrim, stringSlice, stringStartsWith, stringEndsWith, stringLastIndexOf,
-    NumberParseInt, uncurryThis, functionCall,
+    apply, ObjectCreate, MathTrunc, TypeError_, RangeError_, Promise_, promiseThen, promiseReject: promiseRejectFunction,
+    weakMapGet, weakMapSet, SymbolAsyncIterator, SymbolIterator, Error_, errorStackGetter, stringTrim, stringSlice, stringStartsWith,
+    stringEndsWith, stringLastIndexOf, NumberParseInt, uncurryThis, functionCall, append, createList, copyList, splitString, defineInterface, adopt,
   } = hooks.intrinsics;
-  const getter = (o, k) => getOwnPropertyDescriptor(o, k).get;
 
-  const { AbortController: AbortController_, AbortSignal: AbortSignal_ } = hooks.interfaces;
+  const { AbortController: AbortController_ } = hooks.interfaces;
   // The original members of the interfaces (not the properties of the prototypes, which the page can replace)
   const {
     'AbortController.signal': abortControllerSignal, 'AbortController.abort': abortControllerAbort, 'AbortSignal.aborted': abortSignalAborted,
-    'AbortSignal.reason': abortSignalReason, 'AbortSignal.any': abortSignalAny, 'EventTarget.addEventListener': addEventListener,
+    'AbortSignal.reason': abortSignalReason, 'EventTarget.addEventListener': addEventListener,
   } = hooks.members;
   const addAbortAlgorithm = hooks.addAbortAlgorithm;
   const hostReportException = hooks.reportException;
@@ -42,9 +40,10 @@
 
   // Parses the frames of the stack ("at name (url:line:column)" or "at url:line:column"): [url, line, column] or undefined
   function callerLocation() {
-    const stack = new Error_().stack;
+    const error = new Error_();
+    const stack = errorStackGetter !== null ? apply(errorStackGetter, error, []) : error.stack;
     if (typeof stack !== 'string') return undefined;
-    const lines = apply(stringSplit, stack, ['\n']);
+    const lines = splitString(stack, '\n');
     for (let i = 0; i < lines.length; i++) {
       let frame = apply(stringTrim, lines[i], []);
       if (!apply(stringStartsWith, frame, ['at '])) continue;
@@ -67,11 +66,14 @@
 
   // call(f, thisValue, ...args): the callbacks are called for each value, without an array of arguments
   const call = uncurryThis(functionCall);
-  const push = uncurryThis(arrayPush);
-  const copy = uncurryThis(arraySlice);
+  const push = (list, item) => { list[list.length] = item; };
+  // Removes the first occurrence of an item of a list
   const remove = (list, item) => {
-    const index = apply(arrayIndexOf, list, [item]);
-    if (index >= 0) apply(arraySplice, list, [index, 1]);
+    let index = 0;
+    while (index < list.length && list[index] !== item) index++;
+    if (index === list.length) return;
+    for (; index < list.length - 1; index++) list[index] = list[index + 1];
+    list.length--;
   };
 
   // ------------------------------------------------------------------------------------------------------------------
@@ -140,7 +142,7 @@
   const abortReason = uncurryThis(abortSignalReason);
 
   // https://dom.spec.whatwg.org/#create-a-dependent-abort-signal
-  const dependentSignal = (signals) => apply(abortSignalAny, AbortSignal_, [signals]);
+  const dependentSignal = hooks.createDependentSignal;
 
   function isAbortSignal(value) {
     if (!isObject(value)) return false;
@@ -298,7 +300,8 @@
     const subscriber = ObjectCreate(null);
     subscriber.kind = 'Subscriber';
     subscriber.observable = observable;
-    subscriber.observers = [internalObserver];
+    subscriber.observers = createList();
+    subscriber.observers[0] = internalObserver;
     subscriber.teardowns = undefined;
     subscriber.controller = undefined;
     subscriber.iteratorRecord = undefined;
@@ -308,7 +311,7 @@
   }
 
   function addTeardown(subscriber, teardown) {
-    if (subscriber.teardowns === undefined) subscriber.teardowns = [];
+    if (subscriber.teardowns === undefined) subscriber.teardowns = createList();
     push(subscriber.teardowns, teardown);
   }
 
@@ -342,7 +345,7 @@
       return;
     }
 
-    observers = copy(observers);
+    observers = copyList(observers);
     for (let i = 0; i < observers.length; i++) {
       observers[i].next(value);
     }
@@ -363,7 +366,7 @@
       return;
     }
 
-    observers = copy(observers);
+    observers = copyList(observers);
     for (let i = 0; i < observers.length; i++) {
       observers[i].error(error);
     }
@@ -379,7 +382,7 @@
       return;
     }
 
-    observers = copy(observers);
+    observers = copyList(observers);
     for (let i = 0; i < observers.length; i++) {
       observers[i].complete();
     }
@@ -654,7 +657,7 @@
   function getMethod(value, key) {
     const method = value[key];
     if (method === undefined || method === null) return undefined;
-    if (typeof method !== 'function') throw new TypeError_(`The ${typeof key === 'symbol' ? key.description : key} method is not callable`);
+    if (typeof method !== 'function') throw new TypeError_(`The ${key === SymbolIterator ? 'Symbol.iterator' : key === SymbolAsyncIterator ? 'Symbol.asyncIterator' : key} method is not callable`);
     return method;
   }
 
@@ -765,21 +768,22 @@
       });
     };
     const asyncIterator = {
+      __proto__: null,
       next(value) {
-        return promiseOperation(() => {
+        return adopt(promiseOperation(() => {
           const result = arguments.length > 0 ? apply(syncNextMethod, syncIterator, [value]) : apply(syncNextMethod, syncIterator, []);
           if (!isObject(result)) throw new TypeError_('The iterator result is not an object');
           return continuation(result, true);
-        });
+        }));
       },
       return(value) {
-        return promiseOperation(() => {
+        return adopt(promiseOperation(() => {
           const returnMethod = syncIterator.return;
           if (returnMethod === undefined || returnMethod === null) return promiseResolvedWith(createIterResultObject(value, true));
           const result = arguments.length > 0 ? apply(returnMethod, syncIterator, [value]) : apply(returnMethod, syncIterator, []);
           if (!isObject(result)) throw new TypeError_('The result of the iterator return() method is not an Object');
           return continuation(result, false);
-        });
+        }));
       },
     };
     return createIteratorRecord(asyncIterator);
@@ -1046,7 +1050,7 @@
       const state = ObjectCreate(null);
       state.idx = 0;
       state.outerSubscriptionHasCompleted = false;
-      state.queue = [];
+      state.queue = createList();
       state.queueHead = 0;
       state.activeInnerSubscription = false;
       state.innerObserver = undefined;
@@ -1092,7 +1096,7 @@
       state.queue[state.queueHead] = undefined;
       state.queueHead++;
       if (state.queueHead === state.queue.length) {
-        state.queue = [];
+        state.queue = createList();
         state.queueHead = 0;
       }
     } while (flatMapSubscribe(nextValue, subscriber, mapper, state));
@@ -1182,7 +1186,7 @@
         state.activeInnerAbortController = null;
       }
     };
-    const signal = dependentSignal([controllerSignal(state.activeInnerAbortController), subscriberSignal(subscriber)]);
+    const signal = dependentSignal(controllerSignal(state.activeInnerAbortController), subscriberSignal(subscriber));
     subscribeTo(innerObservable, innerObserver, signalOptions(signal));
   }
 
@@ -1326,9 +1330,7 @@
   // The internal options of the operators that can stop the subscription: a signal dependent on a controller of the
   // operator and on the signal of the options
   function internalOptions(controller, options) {
-    const signals = [controllerSignal(controller)];
-    if (options.signal !== undefined) push(signals, options.signal);
-    return signalOptions(dependentSignal(signals));
+    return signalOptions(dependentSignal(controllerSignal(controller), options.signal ?? null));
   }
 
   function toArray(observable, options) {
@@ -1336,7 +1338,7 @@
     if (options.signal !== undefined && !rejectOnAbort(p, options.signal)) return p.promise;
     const values = [];
     const observer = newInternalObserver();
-    observer.next = (value) => push(values, value);
+    observer.next = (value) => append(values, value);
     observer.error = (error) => p.reject(error);
     observer.complete = () => p.resolve(values);
     subscribeTo(observable, observer, options);
@@ -1549,7 +1551,7 @@
     const passiveValue = getMember(options, 'passive');
     const hasPassive = passiveValue !== undefined;
     const passive = !!passiveValue;
-    return { type, capture, hasPassive, passive };
+    return { __proto__: null, type, capture, hasPassive, passive };
   }
 
   // The steps of when() after the conversion of its arguments, in the relevant realm of this: the Observable is created in that
@@ -1559,38 +1561,14 @@
     return observableObject(createNativeObservable((subscriber) => {
       const signal = subscriberSignal(subscriber);
       if (isAborted(signal)) return;
-      const listenerOptions = { capture, once: false, signal };
+      const listenerOptions = { __proto__: null, capture, once: false, signal };
       if (hasPassive) listenerOptions.passive = passive;
       apply(addEventListener, eventTarget, [type, (event) => subscriberNext(subscriber, event), listenerOptions]);
     }));
   }
 
-  // ------------------------------------------------------------------------------------------------------------------
-  // WebIDL interface objects
-  // ------------------------------------------------------------------------------------------------------------------
-
-  // Makes the members of a class follow WebIDL: the operations and the attributes are enumerable, the class has a
-  // @@toStringTag. The lengths of the functions are the number of required arguments: the optional arguments have a default value.
-  function defineInterface(constructor, name) {
-    const prototype = constructor.prototype;
-    for (const key of ownKeys(prototype)) {
-      if (key === 'constructor') continue;
-      const descriptor = getOwnPropertyDescriptor(prototype, key);
-      descriptor.enumerable = typeof key === 'string';
-      defineProperty(prototype, key, descriptor);
-    }
-
-    for (const key of ownKeys(constructor)) {
-      if (key === 'length' || key === 'name' || key === 'prototype') continue;
-      const descriptor = getOwnPropertyDescriptor(constructor, key);
-      descriptor.enumerable = true;
-      defineProperty(constructor, key, descriptor);
-    }
-
-    defineProperty(prototype, SymbolToStringTag, { value: name, writable: false, enumerable: false, configurable: true });
-  }
-
   return {
+    __proto__: null,
     Observable,
     Subscriber,
     whenArguments,

@@ -18,10 +18,11 @@
   // The intrinsics of the realm, read when the realm was created (Intrinsics.js): the page may have patched the global
   // object before this script is evaluated
   const {
-    apply, ObjectCreate, defineProperty, getOwnPropertyDescriptor, getPrototypeOf, ownKeys, TypeError_, Promise_, weakMapGet, weakMapSet,
-    SymbolIterator, SymbolToStringTag, ArrayBuffer_, Array_, Uint8Array_, arrayBufferByteLength, typedArrayName, typedArrayBuffer,
-    typedArrayByteOffset, typedArrayByteLength, typedArrayLength, typedArraySet, dataViewBuffer, dataViewByteOffset, dataViewByteLength,
-    arrayPush, arrayIncludes, JSONParse, JSONStringify, NumberIsNaN, MathTrunc, MathFloor, StringFromCharCode, stringCharCodeAt, BigInt_,
+    apply, ObjectCreate, getOwnPropertyDescriptor, ownKeys, TypeError_, Promise_, weakMapGet, weakMapSet,
+    SymbolIterator, ArrayBuffer_, ArrayIsArray, Uint8Array_, arrayBufferByteLength, typedArrayName, typedArrayBuffer, typedArrayByteOffset,
+    typedArrayByteLength, typedArrayLength, typedArraySet, dataViewBuffer, dataViewByteOffset, dataViewByteLength, arrayIncludes, JSONParse,
+    JSONStringify, NumberIsNaN, MathTrunc, MathFloor, MathCeil, StringFromCharCode, stringCharCodeAt, stringStartsWith, BigInt_, promiseReject,
+    ReflectSetPrototypeOf, createDataProperty, createList, copyList, defineInterface,
   } = hooks.intrinsics;
   const getter = (o, k) => getOwnPropertyDescriptor(o, k).get;
   // %SharedArrayBuffer% (the global object has no SharedArrayBuffer property when the agent cluster is not cross-origin isolated)
@@ -38,7 +39,18 @@
   function mapArray(array, map) {
     const result = [];
     const length = array.length;
-    for (let i = 0; i < length; i++) defineProperty(result, i, { __proto__: null, value: map(array[i]), writable: true, enumerable: true, configurable: true });
+    for (let i = 0; i < length; i++) createDataProperty(result, i, map(array[i]));
+    return result;
+  }
+
+  function forEach(list, action) {
+    for (let i = 0; i < list.length; i++) action(list[i]);
+  }
+
+  // The items of two arrays, as a list
+  function concat(first, second) {
+    const result = copyList(first);
+    for (let i = 0; i < second.length; i++) result[result.length] = second[i];
     return result;
   }
 
@@ -69,36 +81,9 @@
     return record;
   }
 
-  // Makes the members of a class follow WebIDL: the operations and the attributes are enumerable, and the class has a @@toStringTag
-  function defineInterface(constructor, name, lengths) {
-    const prototype = constructor.prototype;
-    for (const key of ownKeys(prototype)) {
-      if (key === 'constructor') continue;
-      const descriptor = getOwnPropertyDescriptor(prototype, key);
-      descriptor.enumerable = typeof key === 'string';
-      defineProperty(prototype, key, descriptor);
-    }
-
-    for (const key of ownKeys(constructor)) {
-      if (key === 'length' || key === 'name' || key === 'prototype') continue;
-      const descriptor = getOwnPropertyDescriptor(constructor, key);
-      descriptor.enumerable = true;
-      defineProperty(constructor, key, descriptor);
-    }
-
-    if (lengths !== undefined) {
-      for (const key of ownKeys(lengths)) {
-        const target = key[0] === '@' ? constructor[key.substring(1)] : prototype[key];
-        defineProperty(target, 'length', { value: lengths[key], writable: false, enumerable: false, configurable: true });
-      }
-    }
-
-    defineProperty(prototype, SymbolToStringTag, { value: name, writable: false, enumerable: false, configurable: true });
-  }
-
   // Removes the [SecureContext] members of an interface (https://webidl.spec.whatwg.org/#SecureContext)
   function removeMembers(target, names) {
-    for (const name of names) delete target[name];
+    forEach(names, (name) => { delete target[name]; });
   }
 
   const illegalConstructor = () => new TypeError_('Illegal constructor');
@@ -255,7 +240,9 @@
   }
 
   function utf8Encode(string) {
-    const bytes = [];
+    // At most three bytes for each code unit
+    const bytes = new Uint8Array_(string.length * 3);
+    let length = 0;
     for (let i = 0; i < string.length; i++) {
       let c = apply(stringCharCodeAt, string, [i]);
       if (c >= 0xD800 && c <= 0xDBFF && i + 1 < string.length) {
@@ -267,13 +254,24 @@
       }
 
       if (c >= 0xD800 && c <= 0xDFFF) c = 0xFFFD;
-      if (c < 0x80) apply(arrayPush, bytes, [c]);
-      else if (c < 0x800) apply(arrayPush, bytes, [0xC0 | (c >> 6), 0x80 | (c & 63)]);
-      else if (c < 0x10000) apply(arrayPush, bytes, [0xE0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63)]);
-      else apply(arrayPush, bytes, [0xF0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63)]);
+      if (c < 0x80) {
+        bytes[length++] = c;
+      } else if (c < 0x800) {
+        bytes[length++] = 0xC0 | (c >> 6);
+        bytes[length++] = 0x80 | (c & 63);
+      } else if (c < 0x10000) {
+        bytes[length++] = 0xE0 | (c >> 12);
+        bytes[length++] = 0x80 | ((c >> 6) & 63);
+        bytes[length++] = 0x80 | (c & 63);
+      } else {
+        bytes[length++] = 0xF0 | (c >> 18);
+        bytes[length++] = 0x80 | ((c >> 12) & 63);
+        bytes[length++] = 0x80 | ((c >> 6) & 63);
+        bytes[length++] = 0x80 | (c & 63);
+      }
     }
 
-    return new Uint8Array_(bytes);
+    return sliceBytes(bytes, 0, length);
   }
 
   // ------------------------------------------------------------------------------------------------------------------
@@ -315,12 +313,12 @@
     const iterator = apply(method, value, []);
     if (!isObject(iterator)) throw typeError('The iterator is not an object');
     const next = iterator.next;
-    const result = [];
+    const result = createList();
     for (;;) {
       const step = apply(next, iterator, []);
       if (!isObject(step)) throw typeError('The iterator result is not an object');
       if (step.done) return result;
-      apply(arrayPush, result, [convertItem(step.value)]);
+      result[result.length] = convertItem(step.value);
     }
   }
 
@@ -342,12 +340,23 @@
   const dictionaries = ObjectCreate(null);
 
   function defineDictionary(name, parent, members) {
-    const sorted = [...members];
-    sorted.sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+    // An insertion sort: Array.prototype.sort sets the elements of an array of the realm
+    const sorted = createList();
+    for (let i = 0; i < members.length; i++) {
+      let position = i;
+      for (; position > 0 && sorted[position - 1].key > members[i][0]; position--) sorted[position] = sorted[position - 1];
+      const member = ObjectCreate(null);
+      member.key = members[i][0];
+      member.type = members[i][1];
+      member.required = members[i].length > 2;
+      sorted[position] = member;
+    }
+
     const dictionary = ObjectCreate(null);
     dictionary.name = name;
     dictionary.parent = parent === null ? null : dictionaries[parent];
     dictionary.members = sorted;
+    dictionary.allMembers = undefined;
     dictionaries[name] = dictionary;
   }
 
@@ -374,28 +383,32 @@
     throw typeError(`Unsupported type ${type}`);
   }
 
+  // The members of a dictionary type: the ones of the inherited dictionaries first, each dictionary in lexicographical order
+  function getDictionaryMembers(name) {
+    const dictionary = dictionaries[name];
+    return dictionary.allMembers ??= dictionary.parent === null ? dictionary.members : concat(getDictionaryMembers(dictionary.parent.name), dictionary.members);
+  }
+
   // Converts a value to a dictionary type: the members that are not present are not defined in the result. The members of
   // skippedMembers are not read (e.g. the name of an algorithm, already read).
   function convertDictionary(value, name, skippedMembers) {
     if (value !== undefined && value !== null && !isObject(value)) throw typeError(`The value is not of type '${name}'`);
-    const chain = [];
-    for (let dictionary = dictionaries[name]; dictionary !== null; dictionary = dictionary.parent) chain.unshift(dictionary);
+    const members = getDictionaryMembers(name);
     const result = ObjectCreate(null);
-    for (const dictionary of chain) {
-      for (const [key, type, required] of dictionary.members) {
-        if (skippedMembers !== undefined && skippedMembers[key] !== undefined) {
-          result[key] = skippedMembers[key];
-          continue;
-        }
-
-        const memberValue = value === undefined || value === null ? undefined : value[key];
-        if (memberValue === undefined) {
-          if (required) throw typeError(`Failed to read the '${key}' property from '${name}': Required member is undefined.`);
-          continue;
-        }
-
-        result[key] = convertMember(memberValue, type, `'${key}' member of ${name}`);
+    for (let i = 0; i < members.length; i++) {
+      const key = members[i].key;
+      if (skippedMembers !== undefined && skippedMembers[key] !== undefined) {
+        result[key] = skippedMembers[key];
+        continue;
       }
+
+      const memberValue = value === undefined || value === null ? undefined : value[key];
+      if (memberValue === undefined) {
+        if (members[i].required) throw typeError(`Failed to read the '${key}' property from '${name}': Required member is undefined.`);
+        continue;
+      }
+
+      result[key] = convertMember(memberValue, members[i].type, `'${key}' member of ${name}`);
     }
 
     return result;
@@ -411,11 +424,13 @@
   const implementations = ObjectCreate(null);
 
   function defineAlgorithm(name, operations, implementation) {
-    for (const op of ownKeys(operations)) {
+    forEach(ownKeys(operations), (op) => {
       const registered = supportedAlgorithms[op] ??= ObjectCreate(null);
       registered[name] = operations[op];
-    }
+    });
 
+    // The operations that the algorithm does not support are not read from Object.prototype
+    ReflectSetPrototypeOf(implementation, null);
     implementations[name] = implementation;
   }
 
@@ -432,8 +447,9 @@
   function findRegisteredName(registered, name) {
     if (registered === undefined) return undefined;
     const lower = asciiLowerCase(name);
-    for (const key of ownKeys(registered)) {
-      if (asciiLowerCase(key) === lower) return key;
+    const keys = ownKeys(registered);
+    for (let i = 0; i < keys.length; i++) {
+      if (asciiLowerCase(keys[i]) === lower) return keys[i];
     }
 
     return undefined;
@@ -457,16 +473,14 @@
     const normalizedAlgorithm = convertDictionary(alg, desiredType, initialAlg);
     normalizedAlgorithm.name = algName;
 
-    const chain = [];
-    for (let dictionary = dictionaries[desiredType]; dictionary !== null; dictionary = dictionary.parent) chain.unshift(dictionary);
-    for (const dictionary of chain) {
-      for (const [key, type] of dictionary.members) {
-        const idlValue = normalizedAlgorithm[key];
-        if (idlValue === undefined || key === 'name') continue;
-        if (type === 'BufferSource') normalizedAlgorithm[key] = copyBytes(idlValue);
-        else if (type === 'HashAlgorithmIdentifier') normalizedAlgorithm[key] = normalizeAlgorithm(idlValue, 'digest');
-        else if (type === 'AlgorithmIdentifier') normalizedAlgorithm[key] = normalizeAlgorithm(idlValue, implementations[algName].identifierOperation);
-      }
+    const members = getDictionaryMembers(desiredType);
+    for (let i = 0; i < members.length; i++) {
+      const { key, type } = members[i];
+      const idlValue = normalizedAlgorithm[key];
+      if (idlValue === undefined || key === 'name') continue;
+      if (type === 'BufferSource') normalizedAlgorithm[key] = copyBytes(idlValue);
+      else if (type === 'HashAlgorithmIdentifier') normalizedAlgorithm[key] = normalizeAlgorithm(idlValue, 'digest');
+      else if (type === 'AlgorithmIdentifier') normalizedAlgorithm[key] = normalizeAlgorithm(idlValue, implementations[algName].identifierOperation);
     }
 
     return normalizedAlgorithm;
@@ -496,10 +510,10 @@
 
   // https://w3c.github.io/webcrypto/#concept-usage-intersection
   function usageIntersection(a, b) {
-    const result = [];
-    for (const usage of keyUsages) {
-      if (apply(arrayIncludes, a, [usage]) && apply(arrayIncludes, b, [usage])) apply(arrayPush, result, [usage]);
-    }
+    const result = createList();
+    forEach(keyUsages, (usage) => {
+      if (apply(arrayIncludes, a, [usage]) && apply(arrayIncludes, b, [usage])) result[result.length] = usage;
+    });
 
     return result;
   }
@@ -508,9 +522,9 @@
   const normalizeUsages = (usages) => usageIntersection(usages, keyUsages);
 
   function checkUsages(usages, allowed) {
-    for (const usage of usages) {
+    forEach(usages, (usage) => {
       if (!apply(arrayIncludes, allowed, [usage])) throw syntaxError(`The key usage '${usage}' is not allowed for this key`);
-    }
+    });
   }
 
   const hasUsage = (record, usage) => apply(arrayIncludes, record.usages, [usage]);
@@ -540,14 +554,14 @@
   // Converts a KeyAlgorithm record (or a JsonWebKey...) to an ECMAScript object of this realm
   // (https://webidl.spec.whatwg.org/#js-dictionary: the members are in the order of the dictionary)
   function toObject(value) {
-    if (value instanceof Uint8Array_ || (isObject(value) && getTypedArrayName(value) === 'Uint8Array')) return new Uint8Array_(value);
-    if (Array_.isArray(value)) return mapArray(value, toObject);
+    if (getTypedArrayName(value) === 'Uint8Array') return new Uint8Array_(value);
+    if (ArrayIsArray(value)) return mapArray(value, toObject);
 
     if (isObject(value)) {
       const object = {};
-      for (const key of ownKeys(value)) {
-        if (typeof key === 'string') object[key] = toObject(value[key]);
-      }
+      forEach(ownKeys(value), (key) => {
+        if (typeof key === 'string') createDataProperty(object, key, toObject(value[key]));
+      });
 
       return object;
     }
@@ -565,7 +579,7 @@
       return record;
     }
 
-    if (Array_.isArray(value)) return mapArray(value, serializeValue);
+    if (ArrayIsArray(value)) return mapArray(value, serializeValue);
 
     if (isObject(value)) {
       const object = ObjectCreate(null);
@@ -582,7 +596,7 @@
   }
 
   function deserializeValue(value) {
-    if (Array_.isArray(value)) return mapArray(value, deserializeValue);
+    if (ArrayIsArray(value)) return mapArray(value, deserializeValue);
 
     if (isObject(value)) {
       if (isArrayBuffer(value.bytes)) return copyBufferBytes(value.bytes, 0, apply(arrayBufferByteLength, value.bytes, []));
@@ -630,18 +644,48 @@
 
   function jwkToObject(jwk) {
     const object = {};
-    for (const key of jsonWebKeyOrder) {
-      if (jwk[key] !== undefined) object[key] = toObject(jwk[key]);
-    }
+    forEach(jsonWebKeyOrder, (key) => {
+      if (jwk[key] !== undefined) createDataProperty(object, key, toObject(jwk[key]));
+    });
 
     return object;
   }
 
-  // https://w3c.github.io/webcrypto/#concept-parse-a-jwk
+  // https://w3c.github.io/webcrypto/#SubtleCrypto-method-wrapKey: the JSON is written in the context of a new global object,
+  // so the toJSON methods of the page are not called: the objects have no prototype
+  function jwkToJson(jwk) {
+    const object = ObjectCreate(null);
+    forEach(jsonWebKeyOrder, (key) => {
+      if (jwk[key] !== undefined) object[key] = ArrayIsArray(jwk[key]) ? copyList(jwk[key]) : jwk[key];
+    });
+    return JSONStringify(object);
+  }
+
+  // Removes the prototypes of a value parsed from JSON, as the ones of the page are not used. An array gets its own iterator.
+  function detachFromPrototypes(value) {
+    if (!isObject(value)) return value;
+    ReflectSetPrototypeOf(value, null);
+    forEach(ownKeys(value), (key) => {
+      if (key !== 'length' || !ArrayIsArray(value)) detachFromPrototypes(value[key]);
+    });
+    if (ArrayIsArray(value)) {
+      value[SymbolIterator] = () => {
+        let index = 0;
+        return {
+          __proto__: null,
+          next: () => ({ __proto__: null, done: index >= value.length, value: value[index++] }),
+        };
+      };
+    }
+
+    return value;
+  }
+
+  // https://w3c.github.io/webcrypto/#concept-parse-a-jwk: the JSON is parsed in the context of a new global object
   function parseJwk(bytes) {
     let result;
     try {
-      result = JSONParse(hooks.utf8Decode(bytes));
+      result = detachFromPrototypes(JSONParse(hooks.utf8Decode(bytes)));
     } catch {
       throw dataError('The data is not a valid JSON Web Key');
     }
@@ -662,9 +706,9 @@
         }
       }
 
-      for (const usage of usages) {
+      forEach(usages, (usage) => {
         if (!apply(arrayIncludes, operations, [usage])) throw dataError(`The key_ops member of the JSON Web Key does not contain '${usage}'`);
-      }
+      });
     }
 
     if (jwk.ext === false && extractable) throw dataError('The JSON Web Key is not extractable');
@@ -726,8 +770,8 @@
   ]);
 
   // The hash functions usable by the algorithms (the names are the normalized ones)
-  const hashLengths = { 'SHA-1': 160, 'SHA-256': 256, 'SHA-384': 384, 'SHA-512': 512 };
-  const hashBlockSizes = { 'SHA-1': 512, 'SHA-256': 512, 'SHA-384': 1024, 'SHA-512': 1024 };
+  const hashLengths = { __proto__: null, 'SHA-1': 160, 'SHA-256': 256, 'SHA-384': 384, 'SHA-512': 512 };
+  const hashBlockSizes = { __proto__: null, 'SHA-1': 512, 'SHA-256': 512, 'SHA-384': 1024, 'SHA-512': 1024 };
 
   // A hash function supported by the algorithms that use one (HMAC, HKDF, PBKDF2, RSA, ECDSA): the SHA-3 and the XOF
   // functions of the modern algorithms are only defined for digest()
@@ -740,11 +784,11 @@
   // SHA (https://w3c.github.io/webcrypto/#sha), SHA-3 (https://wicg.github.io/webcrypto-modern-algos/#sha3)
   // ------------------------------------------------------------------------------------------------------------------
 
-  for (const name of ['SHA-1', 'SHA-256', 'SHA-384', 'SHA-512']) {
+  forEach(['SHA-1', 'SHA-256', 'SHA-384', 'SHA-512'], (name) => {
     defineAlgorithm(name, { digest: 'Algorithm' }, {
       digest: (normalizedAlgorithm, message) => hooks.digest(normalizedAlgorithm.name, message),
     });
-  }
+  });
 
   // ------------------------------------------------------------------------------------------------------------------
   // Symmetric keys
@@ -789,7 +833,7 @@
   };
 
   function defineAes(name, usages, operations, implementation) {
-    const algSuffix = { 'AES-CTR': 'CTR', 'AES-CBC': 'CBC', 'AES-GCM': 'GCM', 'AES-KW': 'KW', 'AES-OCB': 'OCB' }[name];
+    const algSuffix = { __proto__: null, 'AES-CTR': 'CTR', 'AES-CBC': 'CBC', 'AES-GCM': 'GCM', 'AES-KW': 'KW', 'AES-OCB': 'OCB' }[name];
     defineAlgorithm(name, { generateKey: 'AesKeyGenParams', importKey: 'Algorithm', exportKey: 'Algorithm', 'get key length': 'AesDerivedKeyParams', ...operations }, {
       ...implementation,
       generateKey(normalizedAlgorithm, extractable, keyUsages) {
@@ -830,7 +874,7 @@
     if (normalizedAlgorithm.length === 0 || normalizedAlgorithm.length > 128) throw operationError('The counter length must be between 1 and 128 bits');
 
     // As in the browsers, the input cannot use the same counter block twice (the counter would wrap around and reuse the key stream)
-    if (normalizedAlgorithm.length < 64 && Math.ceil(bytesLength(input) / 16) > 2 ** normalizedAlgorithm.length) throw operationError('The input is too long for the counter length: the counter would wrap around');
+    if (normalizedAlgorithm.length < 64 && MathCeil(bytesLength(input) / 16) > 2 ** normalizedAlgorithm.length) throw operationError('The input is too long for the counter length: the counter would wrap around');
     return hooks.aesCtr(key.handle.secret, normalizedAlgorithm.counter, normalizedAlgorithm.length, input);
   }
 
@@ -887,7 +931,7 @@
   // HMAC (https://w3c.github.io/webcrypto/#hmac)
   // ------------------------------------------------------------------------------------------------------------------
 
-  const hmacJwkAlgs = { 'SHA-1': 'HS1', 'SHA-256': 'HS256', 'SHA-384': 'HS384', 'SHA-512': 'HS512' };
+  const hmacJwkAlgs = { __proto__: null, 'SHA-1': 'HS1', 'SHA-256': 'HS256', 'SHA-384': 'HS384', 'SHA-512': 'HS512' };
 
   // The number of bytes that contain length bits: the lengths go up to 2^32 - 1, beyond the 32-bit integers of the shifts
   const byteCount = (length) => MathFloor((length + 7) / 8);
@@ -1030,9 +1074,10 @@
   // ------------------------------------------------------------------------------------------------------------------
 
   const rsaJwkAlgs = {
-    'RSASSA-PKCS1-v1_5': { 'SHA-1': 'RS1', 'SHA-256': 'RS256', 'SHA-384': 'RS384', 'SHA-512': 'RS512' },
-    'RSA-PSS': { 'SHA-1': 'PS1', 'SHA-256': 'PS256', 'SHA-384': 'PS384', 'SHA-512': 'PS512' },
-    'RSA-OAEP': { 'SHA-1': 'RSA-OAEP', 'SHA-256': 'RSA-OAEP-256', 'SHA-384': 'RSA-OAEP-384', 'SHA-512': 'RSA-OAEP-512' },
+    __proto__: null,
+    'RSASSA-PKCS1-v1_5': { __proto__: null, 'SHA-1': 'RS1', 'SHA-256': 'RS256', 'SHA-384': 'RS384', 'SHA-512': 'RS512' },
+    'RSA-PSS': { __proto__: null, 'SHA-1': 'PS1', 'SHA-256': 'PS256', 'SHA-384': 'PS384', 'SHA-512': 'PS512' },
+    'RSA-OAEP': { __proto__: null, 'SHA-1': 'RSA-OAEP', 'SHA-256': 'RSA-OAEP-256', 'SHA-384': 'RSA-OAEP-384', 'SHA-512': 'RSA-OAEP-512' },
   };
 
   function rsaKeyAlgorithm(name, modulusLength, publicExponent, hash) {
@@ -1055,7 +1100,7 @@
     defineAlgorithm(name, { generateKey: 'RsaHashedKeyGenParams', importKey: 'RsaHashedImportParams', exportKey: 'Algorithm', ...operations }, {
       ...implementation,
       generateKey(normalizedAlgorithm, extractable, keyUsages) {
-        checkUsages(keyUsages, [...publicUsages, ...privateUsages]);
+        checkUsages(keyUsages, concat(publicUsages, privateUsages));
         const hash = checkHash(normalizedAlgorithm.hash);
         const handle = hooks.rsaGenerate(normalizedAlgorithm.modulusLength, normalizedAlgorithm.publicExponent);
         const algorithm = rsaKeyAlgorithm(name, normalizedAlgorithm.modulusLength, normalizedAlgorithm.publicExponent, hash);
@@ -1078,7 +1123,7 @@
           checkAsymmetricJwk(keyData, keyUsages, extractable, 'RSA', publicUsages, privateUsages, expectedUse);
           if (keyData.alg !== undefined) {
             let jwkHash;
-            for (const key of ownKeys(jwkAlgs)) if (jwkAlgs[key] === keyData.alg) jwkHash = key;
+            forEach(ownKeys(jwkAlgs), (key) => { if (jwkAlgs[key] === keyData.alg) jwkHash = key; });
             if (jwkHash === undefined) throw dataError(`The alg member of the JSON Web Key is not supported: '${keyData.alg}'`);
             if (jwkHash !== hash) throw dataError('The alg member of the JSON Web Key does not match the hash function');
           }
@@ -1120,7 +1165,7 @@
           jwk.n = base64UrlEncode(key.handle.n);
           jwk.e = base64UrlEncode(key.handle.e);
           if (key.type === 'private') {
-            for (const member of ['d', 'p', 'q', 'dp', 'dq', 'qi']) jwk[member] = base64UrlEncode(key.handle[member]);
+            forEach(['d', 'p', 'q', 'dp', 'dq', 'qi'], (member) => { jwk[member] = base64UrlEncode(key.handle[member]); });
           }
 
           return jwk;
@@ -1175,8 +1220,8 @@
   // ------------------------------------------------------------------------------------------------------------------
 
   const namedCurves = ['P-256', 'P-384', 'P-521'];
-  const ecFieldLengths = { 'P-256': 256, 'P-384': 384, 'P-521': 528 };
-  const ecdsaJwkAlgs = { 'P-256': 'ES256', 'P-384': 'ES384', 'P-521': 'ES512' };
+  const ecFieldLengths = { __proto__: null, 'P-256': 256, 'P-384': 384, 'P-521': 528 };
+  const ecdsaJwkAlgs = { __proto__: null, 'P-256': 'ES256', 'P-384': 'ES384', 'P-521': 'ES512' };
 
   function ecKeyAlgorithm(name, namedCurve) {
     const algorithm = keyAlgorithm(name);
@@ -1196,7 +1241,7 @@
     defineAlgorithm(name, { generateKey: 'EcKeyGenParams', importKey: 'EcKeyImportParams', exportKey: 'Algorithm', ...operations }, {
       ...implementation,
       generateKey(normalizedAlgorithm, extractable, keyUsages) {
-        checkUsages(keyUsages, [...publicUsages, ...privateUsages]);
+        checkUsages(keyUsages, concat(publicUsages, privateUsages));
         const namedCurve = normalizedAlgorithm.namedCurve;
         if (!apply(arrayIncludes, namedCurves, [namedCurve])) throw notSupportedError(`The named curve '${namedCurve}' is not supported`);
         const handle = hooks.ecGenerate(namedCurve);
@@ -1296,7 +1341,7 @@
   // Ed25519, X25519 (https://w3c.github.io/webcrypto/#ed25519), Ed448, X448 (https://wicg.github.io/webcrypto-secure-curves/)
   // ------------------------------------------------------------------------------------------------------------------
 
-  const okpKeyLengths = { Ed25519: 32, X25519: 32, Ed448: 57, X448: 56 };
+  const okpKeyLengths = { __proto__: null, Ed25519: 32, X25519: 32, Ed448: 57, X448: 56 };
 
   function okpPublicHandle(handle) {
     const result = ObjectCreate(null);
@@ -1308,7 +1353,7 @@
     defineAlgorithm(name, { generateKey: 'Algorithm', importKey: 'Algorithm', exportKey: 'Algorithm', ...operations }, {
       ...implementation,
       generateKey(normalizedAlgorithm, extractable, keyUsages) {
-        checkUsages(keyUsages, [...publicUsages, ...privateUsages]);
+        checkUsages(keyUsages, concat(publicUsages, privateUsages));
         const handle = hooks.okpGenerate(name);
         const algorithm = keyAlgorithm(name);
         return keyPair(
@@ -1446,7 +1491,7 @@
   // Argon2 (https://wicg.github.io/webcrypto-modern-algos/#argon2)
   // ------------------------------------------------------------------------------------------------------------------
 
-  for (const name of ['Argon2d', 'Argon2i', 'Argon2id']) {
+  forEach(['Argon2d', 'Argon2i', 'Argon2id'], (name) => {
     defineAlgorithm(name, { deriveBits: 'Argon2Params', importKey: 'Algorithm', 'get key length': 'Algorithm' }, {
       deriveBits(normalizedAlgorithm, key, length) {
         if (length === null || length % 8 !== 0 || length < 32) throw operationError('The length must be a multiple of 8 bits, at least 32 bits');
@@ -1465,17 +1510,17 @@
       },
       getKeyLength: () => null,
     });
-  }
+  });
 
   // ------------------------------------------------------------------------------------------------------------------
   // SHA-3, cSHAKE, TurboSHAKE, KangarooTwelve (https://wicg.github.io/webcrypto-modern-algos/#sha3)
   // ------------------------------------------------------------------------------------------------------------------
 
-  for (const name of ['SHA3-256', 'SHA3-384', 'SHA3-512']) {
+  forEach(['SHA3-256', 'SHA3-384', 'SHA3-512'], (name) => {
     defineAlgorithm(name, { digest: 'Algorithm' }, {
       digest: (normalizedAlgorithm, message) => hooks.digest(normalizedAlgorithm.name, message),
     });
-  }
+  });
 
   function xofOutputLength(normalizedAlgorithm) {
     const outputLength = normalizedAlgorithm.outputLength;
@@ -1491,7 +1536,7 @@
     return normalizedAlgorithm.outputLength / 8;
   }
 
-  for (const name of ['cSHAKE128', 'cSHAKE256']) {
+  forEach(['cSHAKE128', 'cSHAKE256'], (name) => {
     defineAlgorithm(name, { digest: 'CShakeParams' }, {
       digest(normalizedAlgorithm, message) {
         const length = cShakeOutputLength(normalizedAlgorithm);
@@ -1500,9 +1545,9 @@
       },
       checkDigest: cShakeOutputLength,
     });
-  }
+  });
 
-  for (const name of ['TurboSHAKE128', 'TurboSHAKE256']) {
+  forEach(['TurboSHAKE128', 'TurboSHAKE256'], (name) => {
     const domainSeparation = (normalizedAlgorithm) => {
       const value = normalizedAlgorithm.domainSeparation ?? 0x1F;
       if (value < 0x01 || value > 0x7F) throw operationError('The domain separation byte must be between 0x01 and 0x7F');
@@ -1518,9 +1563,9 @@
         domainSeparation(normalizedAlgorithm);
       },
     });
-  }
+  });
 
-  for (const name of ['KT128', 'KT256']) {
+  forEach(['KT128', 'KT256'], (name) => {
     defineAlgorithm(name, { digest: 'KangarooTwelveParams' }, {
       digest(normalizedAlgorithm, message) {
         const length = xofOutputLength(normalizedAlgorithm);
@@ -1528,13 +1573,13 @@
       },
       checkDigest: xofOutputLength,
     });
-  }
+  });
 
   // ------------------------------------------------------------------------------------------------------------------
   // KMAC (https://wicg.github.io/webcrypto-modern-algos/#kmac)
   // ------------------------------------------------------------------------------------------------------------------
 
-  for (const name of ['KMAC128', 'KMAC256']) {
+  forEach(['KMAC128', 'KMAC256'], (name) => {
     const jwkAlg = name === 'KMAC128' ? 'K128' : 'K256';
     const defaultLength = name === 'KMAC128' ? 128 : 256;
     const mac = (normalizedAlgorithm, key, message) => {
@@ -1583,7 +1628,7 @@
       },
       getKeyLength: (normalizedAlgorithm) => normalizedAlgorithm.length ?? defaultLength,
     });
-  }
+  });
 
   // ------------------------------------------------------------------------------------------------------------------
   // ChaCha20-Poly1305 (https://wicg.github.io/webcrypto-modern-algos/#chacha20-poly1305)
@@ -1652,7 +1697,7 @@
     defineAlgorithm(name, { generateKey: 'Algorithm', importKey: 'Algorithm', exportKey: 'Algorithm', ...operations }, {
       ...implementation,
       generateKey(normalizedAlgorithm, extractable, keyUsages) {
-        checkUsages(keyUsages, [...publicUsages, ...privateUsages]);
+        checkUsages(keyUsages, concat(publicUsages, privateUsages));
         const handle = keys.generate(name);
         const algorithm = keyAlgorithm(name);
         return keyPair(
@@ -1728,18 +1773,19 @@
   }
 
   const postQuantumKeys = {
+    __proto__: null,
     generate: (name) => hooks.pqGenerate(name),
     fromSeed: (name, seed) => hooks.pqFromSeed(name, seed),
     importAsn1: (name, format, keyData) => hooks.pqImport(name, format, keyData),
     exportAsn1: (name, format, keyData) => hooks.pqExport(name, format, keyData),
     publicKeyLength: (name) => hooks.pqPublicKeyLength(name),
-    seedLength: (name) => name.startsWith('ML-KEM') ? 64 : 32,
+    seedLength: (name) => apply(stringStartsWith, name, ['ML-KEM']) ? 64 : 32,
   };
 
   const kemPublicUsages = ['encapsulateKey', 'encapsulateBits'];
   const kemPrivateUsages = ['decapsulateKey', 'decapsulateBits'];
 
-  for (const name of ['ML-KEM-512', 'ML-KEM-768', 'ML-KEM-1024']) {
+  forEach(['ML-KEM-512', 'ML-KEM-768', 'ML-KEM-1024'], (name) => {
     defineAkp(name, kemPublicUsages, kemPrivateUsages, 'enc', { encapsulate: 'Algorithm', decapsulate: 'Algorithm', 'get shared key length': 'Algorithm' }, {
       encapsulate(normalizedAlgorithm, key) {
         requireKeyType(key, 'public');
@@ -1751,7 +1797,7 @@
       },
       getSharedKeyLength: () => 256,
     }, postQuantumKeys);
-  }
+  });
 
   function checkContext(normalizedAlgorithm) {
     const context = normalizedAlgorithm.context ?? empty();
@@ -1759,7 +1805,7 @@
     return context;
   }
 
-  for (const name of ['ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87']) {
+  forEach(['ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87'], (name) => {
     defineAkp(name, ['verify'], ['sign'], 'sig', { sign: 'ContextParams', verify: 'ContextParams' }, {
       sign(normalizedAlgorithm, key, message) {
         const context = checkContext(normalizedAlgorithm);
@@ -1773,10 +1819,11 @@
       },
       checkSign: checkContext,
     }, postQuantumKeys);
-  }
+  });
 
   {
     const hybridKeys = {
+      __proto__: null,
       generate: (name) => hooks.hybridFromSeed(name, hooks.randomBytes(32)),
       fromSeed: (name, seed) => hooks.hybridFromSeed(name, seed),
       importAsn1: null,
@@ -1785,7 +1832,7 @@
       seedLength: () => 32,
     };
 
-    for (const name of ['MLKEM768-P256', 'MLKEM768-X25519', 'MLKEM1024-P384']) {
+    forEach(['MLKEM768-P256', 'MLKEM768-X25519', 'MLKEM1024-P384'], (name) => {
       defineAkp(name, kemPublicUsages, kemPrivateUsages, 'enc', { encapsulate: 'Algorithm', decapsulate: 'Algorithm', 'get shared key length': 'Algorithm' }, {
         encapsulate(normalizedAlgorithm, key) {
           requireKeyType(key, 'public');
@@ -1799,7 +1846,7 @@
         },
         getSharedKeyLength: () => 256,
       }, hybridKeys);
-    }
+    });
   }
 
   // ------------------------------------------------------------------------------------------------------------------
@@ -1861,6 +1908,7 @@
   function determineSupport(op, normalizedAlgorithm, length) {
     const implementation = implementations[normalizedAlgorithm.name];
     const check = {
+      __proto__: null,
       encrypt: implementation.checkEncrypt,
       decrypt: implementation.checkDecrypt ?? implementation.checkEncrypt,
       sign: implementation.checkSign,
@@ -1882,11 +1930,11 @@
 
   // The checks of the operations that do not need a key or data
   function defineChecks(names, checks) {
-    for (const name of names) {
+    forEach(names, (name) => {
       const implementation = implementations[name];
-      if (implementation === undefined) continue;
-      for (const key of ownKeys(checks)) implementation[key] = checks[key];
-    }
+      if (implementation === undefined) return;
+      forEach(ownKeys(checks), (key) => { implementation[key] = checks[key]; });
+    });
   }
 
   const aesNames = ['AES-CTR', 'AES-CBC', 'AES-GCM', 'AES-KW', 'AES-OCB'];
@@ -1961,7 +2009,8 @@
     checkHash(normalizedAlgorithm.hash);
     const modulusLength = normalizedAlgorithm.modulusLength;
     let publicExponent = 0n;
-    for (const b of normalizedAlgorithm.publicExponent) publicExponent = (publicExponent << 8n) | BigInt_(b);
+    const exponentBytes = normalizedAlgorithm.publicExponent;
+    for (let i = 0; i < bytesLength(exponentBytes); i++) publicExponent = (publicExponent << 8n) | BigInt_(exponentBytes[i]);
     if (modulusLength < 256 || modulusLength > 16384 || modulusLength % 8 !== 0) throw operationError('The RSA modulus length is not supported');
     if (publicExponent < 3n || publicExponent % 2n === 0n || publicExponent >= (1n << BigInt_(modulusLength)) - 1n) throw operationError('The RSA public exponent is invalid');
   }
@@ -2007,7 +2056,7 @@
     try {
       parallelSteps = synchronousSteps();
     } catch (e) {
-      return apply(Promise_.reject, Promise_, [e]);
+      return apply(promiseReject, Promise_, [e]);
     }
 
     const deferred = newPromise();
@@ -2041,12 +2090,7 @@
 
   function keyResult(result) {
     if (result.privateKey !== undefined) {
-      return () => {
-        const pair = {};
-        pair.publicKey = result.publicKey.object;
-        pair.privateKey = result.privateKey.object;
-        return pair;
-      };
+      return () => ({ publicKey: result.publicKey.object, privateKey: result.privateKey.object });
     }
 
     return () => result.object;
@@ -2270,7 +2314,7 @@
         return () => {
           checkKeyAlgorithm(normalizedAlgorithm, wrappingKey, 'wrapKey');
           const exportedKey = exportKeyRecord(format, key);
-          const bytes = format === 'jwk' ? utf8Encode(JSONStringify(jwkToObject(exportedKey))) : exportedKey;
+          const bytes = format === 'jwk' ? utf8Encode(jwkToJson(exportedKey)) : exportedKey;
           let result;
           if (supportsOperation(normalizedAlgorithm.name, 'wrapKey')) result = getOperation(normalizedAlgorithm.name, 'wrapKey')(normalizedAlgorithm, wrappingKey, bytes);
           else if (supportsOperation(normalizedAlgorithm.name, 'encrypt')) result = getOperation(normalizedAlgorithm.name, 'encrypt')(normalizedAlgorithm, wrappingKey, bytes);
@@ -2325,12 +2369,7 @@
           checkKeyAlgorithm(normalizedEncapsulationAlgorithm, encapsulationKey, 'encapsulateKey');
           const encapsulatedBits = getOperation(encapsulationKey.algorithm.name, 'encapsulate')(normalizedEncapsulationAlgorithm, encapsulationKey);
           const sharedKey = importKeyRecord(normalizedSharedKeyAlgorithm, 'raw-secret', encapsulatedBits.sharedKey, extractable, keyUsages, false);
-          return () => {
-            const result = {};
-            result.ciphertext = toArrayBuffer(encapsulatedBits.ciphertext);
-            result.sharedKey = sharedKey.object;
-            return result;
-          };
+          return () => ({ ciphertext: toArrayBuffer(encapsulatedBits.ciphertext), sharedKey: sharedKey.object });
         };
       });
     }
@@ -2347,12 +2386,7 @@
         return () => {
           checkKeyAlgorithm(normalizedEncapsulationAlgorithm, encapsulationKey, 'encapsulateBits');
           const encapsulatedBits = getOperation(encapsulationKey.algorithm.name, 'encapsulate')(normalizedEncapsulationAlgorithm, encapsulationKey);
-          return () => {
-            const result = {};
-            result.ciphertext = toArrayBuffer(encapsulatedBits.ciphertext);
-            result.sharedKey = toArrayBuffer(encapsulatedBits.sharedKey);
-            return result;
-          };
+          return () => ({ ciphertext: toArrayBuffer(encapsulatedBits.ciphertext), sharedKey: toArrayBuffer(encapsulatedBits.sharedKey) });
         };
       });
     }
@@ -2526,6 +2560,7 @@
   createRecord(crypto, 'Crypto').subtle = subtle;
 
   return {
+    __proto__: null,
     crypto,
     Crypto,
     CryptoKey,

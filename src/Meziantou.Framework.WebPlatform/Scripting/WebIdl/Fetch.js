@@ -16,19 +16,20 @@
   // The intrinsics of the realm, read when the realm was created (Intrinsics.js): the page may have patched the global
   // object before this script is evaluated
   const {
-    apply, ObjectCreate, defineProperty, getOwnPropertyDescriptor, ownKeys, MathFloor, TypeError_, RangeError_, Promise_, promiseReject, promiseWithResolvers,
-    WeakRef_, weakRefDeref, weakMapGet, weakMapSet, SymbolToStringTag, arrayBufferSlice, Uint8Array_, typedArrayName, typedArrayBuffer,
-    typedArrayByteOffset, typedArrayByteLength, typedArraySet, dataViewBuffer, dataViewByteOffset, dataViewByteLength,
-    arrayBufferByteLength, arrayBufferResizable, JSONParse, JSONStringify, stringToWellFormed, RegExpTest, uncurryThis,
+    apply, ObjectCreate, defineProperty, getOwnPropertyDescriptor, getOwnProperty, defineInterface, createList, copyList, ownKeys, MathFloor, TypeError_, RangeError_, Promise_, promiseReject, promiseWithResolvers,
+    WeakRef_, weakRefDeref, weakMapGet, weakMapSet, Uint8Array_, typedArrayName, typedArrayBuffer,
+    typedArrayByteOffset, typedArrayByteLength, typedArraySet, arrayBufferDetached, dataViewBuffer, dataViewByteOffset, dataViewByteLength,
+    arrayBufferByteLength, arrayBufferResizable, JSONParse, JSONStringify, RegExpExec, stringCharCodeAt, stringIndexOf,
+    stringSlice, stringToUpperCase, stringToWellFormed, uncurryThis,
   } = hooks.intrinsics;
   const getter = (o, k) => getOwnPropertyDescriptor(o, k).get;
   // %SharedArrayBuffer% (the global object has no SharedArrayBuffer property when the agent cluster is not cross-origin isolated)
   const sharedArrayBufferByteLength = typeof hooks.SharedArrayBuffer === 'function' ? getter(hooks.SharedArrayBuffer.prototype, 'byteLength') : null;
 
-  const { Headers: Headers_, AbortSignal: AbortSignal_, DOMException: DOMException_ } = hooks.interfaces;
+  const { Headers: Headers_, DOMException: DOMException_ } = hooks.interfaces;
   // The original members of the interfaces (not the properties of the prototypes, which the page can replace)
   const {
-    'Headers.append': headersAppend, 'AbortSignal.any': abortSignalAny, 'AbortSignal.aborted': abortSignalAborted, 'AbortSignal.reason': abortSignalReason,
+    'Headers.append': headersAppend, 'AbortSignal.aborted': abortSignalAborted, 'AbortSignal.reason': abortSignalReason,
     'Blob.type': blobType, 'URLSearchParams.toString': urlSearchParamsToString,
   } = hooks.members;
   const streams = hooks.streams;
@@ -37,24 +38,6 @@
   const getInternals = uncurryThis(weakMapGet);
   const setInternals = uncurryThis(weakMapSet);
   const isObject = (value) => (typeof value === 'object' && value !== null) || typeof value === 'function';
-
-  // Appends a value to an array of this script without [[Set]], which would run a setter of Array.prototype defined by the
-  // page (e.g. for the index 0) with the value: the arrays hold the chunks of the body of an opaque response. The descriptor
-  // has no prototype, whose get and set members would be read from Object.prototype.
-  const append = (list, value) => {
-    defineProperty(list, list.length, { __proto__: null, value, writable: true, enumerable: true, configurable: true });
-  };
-
-  // Copies a list of this script (e.g. a URL list) by index: a spread would call Array.prototype[Symbol.iterator], which the
-  // page may have replaced to yield other values (e.g. the URL of another origin in the URL list of a response)
-  const copyList = (list) => {
-    const result = [];
-    for (let i = 0; i < list.length; i++) {
-      append(result, list[i]);
-    }
-
-    return result;
-  };
 
   function createRecord(object, kind) {
     const record = ObjectCreate(null);
@@ -80,36 +63,13 @@
   const promiseResolvedWith = (value) => new Promise_((resolve) => resolve(value));
   const promiseRejectedWith = (reason) => apply(promiseReject, Promise_, [reason]);
 
-  // A new promise with its resolving functions: { promise, resolve, reject }
+  // A new promise with its resolving functions, and the state of the reading of a body that settles it (see consumeBody). The
+  // result of Promise.withResolvers() inherits from Object.prototype: the page could get the state from a setter
   const createPromiseWithResolvers = uncurryThis(promiseWithResolvers);
-  const newPromise = () => createPromiseWithResolvers(Promise_);
-
-  // Makes the members of a class follow WebIDL: the operations and the attributes are enumerable, and the class has a @@toStringTag
-  function defineInterface(constructor, name, lengths) {
-    const prototype = constructor.prototype;
-    for (const key of ownKeys(prototype)) {
-      if (key === 'constructor') continue;
-      const descriptor = getOwnPropertyDescriptor(prototype, key);
-      descriptor.enumerable = typeof key === 'string';
-      defineProperty(prototype, key, descriptor);
-    }
-
-    for (const key of ownKeys(constructor)) {
-      if (key === 'length' || key === 'name' || key === 'prototype') continue;
-      const descriptor = getOwnPropertyDescriptor(constructor, key);
-      descriptor.enumerable = true;
-      defineProperty(constructor, key, descriptor);
-    }
-
-    if (lengths !== undefined) {
-      for (const key of ownKeys(lengths)) {
-        const target = key === 'constructor' ? constructor : key[0] === '@' ? constructor[key.substring(1)] : prototype[key];
-        defineProperty(target, 'length', { value: lengths[key], writable: false, enumerable: false, configurable: true });
-      }
-    }
-
-    defineProperty(prototype, SymbolToStringTag, { value: name, writable: false, enumerable: false, configurable: true });
-  }
+  const newPromise = () => {
+    const { promise, resolve, reject } = createPromiseWithResolvers(Promise_);
+    return { __proto__: null, promise, resolve, reject, record: null, convert: null };
+  };
 
   // ------------------------------------------------------------------------------------------------------------------
   // WebIDL conversions
@@ -117,12 +77,14 @@
 
   const convertDOMString = (value) => `${value}`;
 
+  const charCodeAt = uncurryThis(stringCharCodeAt);
+
   const convertUSVString = (value) => apply(stringToWellFormed, `${value}`, []);
 
   function convertByteString(value, context) {
     const string = `${value}`;
     for (let i = 0; i < string.length; i++) {
-      if (string.charCodeAt(i) > 255) throw new TypeError_(`${context} is not a valid ByteString`);
+      if (charCodeAt(string, i) > 255) throw new TypeError_(`${context} is not a valid ByteString`);
     }
 
     return string;
@@ -130,8 +92,8 @@
 
   function convertEnum(value, values, context) {
     const string = `${value}`;
-    for (const item of values) {
-      if (item === string) return string;
+    for (let i = 0; i < values.length; i++) {
+      if (values[i] === string) return string;
     }
 
     throw new TypeError_(`The provided value '${string}' is not a valid enum value of type ${context}`);
@@ -250,7 +212,7 @@
   }
 
   // A body whose source is bytes. The bytes are never changed nor given to the page, so several bodies can share them.
-  const bodyFromBytes = (bytes) => createBody(null, bytes, bytes.length);
+  const bodyFromBytes = (bytes) => createBody(null, bytes, apply(typedArrayByteLength, bytes, []));
 
   function getBodyStream(body) {
     if (body.stream === null) {
@@ -381,11 +343,17 @@
     }
   }
 
+  function copyBytes(buffer, offset, length) {
+    const copy = new Uint8Array_(length);
+    apply(typedArraySet, copy, [new Uint8Array_(buffer, offset, length)]);
+    return copy;
+  }
+
   // A copy of the bytes of a BufferSource (https://webidl.spec.whatwg.org/#dfn-get-buffer-source-copy)
   function getBufferSourceCopy(value) {
     if (isArrayBuffer(value)) {
       if (apply(arrayBufferResizable, value, [])) throw new TypeError_('The buffer is resizable');
-      return new Uint8Array_(apply(arrayBufferSlice, value, [0]));
+      return copyBytes(value, 0, apply(arrayBufferByteLength, value, []));
     }
 
     const kind = getViewKind(value);
@@ -395,7 +363,7 @@
     if (apply(arrayBufferResizable, buffer, [])) throw new TypeError_('The buffer is resizable');
     const offset = apply(isDataView ? dataViewByteOffset : typedArrayByteOffset, value, []);
     const length = apply(isDataView ? dataViewByteLength : typedArrayByteLength, value, []);
-    return new Uint8Array_(apply(arrayBufferSlice, buffer, [offset, offset + length]));
+    return copyBytes(buffer, offset, length);
   }
 
   const isBufferSource = (value) => isArrayBuffer(value) || getViewKind(value) !== undefined;
@@ -421,8 +389,8 @@
     if (isBufferSource(object)) return [bodyFromBytes(getBufferSourceCopy(object)), null];
 
     if (hooks.isFormData(object)) {
-      const [bytes, type] = hooks.serializeFormData(object);
-      return [bodyFromBytes(bytes), type];
+      const serialized = hooks.serializeFormData(object);
+      return [bodyFromBytes(serialized[0]), serialized[1]];
     }
 
     if (hooks.isURLSearchParams(object)) return [bodyFromBytes(utf8Encode(apply(urlSearchParamsToString, object, []))), 'application/x-www-form-urlencoded;charset=UTF-8'];
@@ -434,11 +402,11 @@
   function cloneBody(body) {
     // The bytes are read by the two bodies: the stream, which nothing got, does not have to be teed
     if (body.stream === null) return createBody(null, body.source, body.length);
-    const [out1, out2] = streams.tee(body.stream);
+    const branches = streams.tee(body.stream);
     if (body.endSteps !== null) streams.onSettled(body.stream, undefined);
-    body.stream = out1;
+    body.stream = branches[0];
     if (body.endSteps !== null) observeBodyStream(body);
-    return createBody(out2, body.source, body.length);
+    return createBody(branches[1], body.source, body.length);
   }
 
   // https://fetch.spec.whatwg.org/#body-unusable
@@ -508,6 +476,7 @@
   // https://fetch.spec.whatwg.org/#body-mixin: the methods are defined on the prototypes of Request and Response
   function defineBodyMixin(constructor, kind) {
     const methods = {
+      __proto__: null,
       get body() {
         const record = thisRecord(this, kind);
         return record.body === null ? null : getBodyStream(record.body).object;
@@ -565,11 +534,8 @@
       },
     };
 
-    for (const key of ownKeys(methods)) {
-      const descriptor = getOwnPropertyDescriptor(methods, key);
-      descriptor.enumerable = true;
-      defineProperty(constructor.prototype, key, descriptor);
-    }
+    const keys = ownKeys(methods);
+    for (let i = 0; i < keys.length; i++) defineProperty(constructor.prototype, keys[i], getOwnProperty(methods, keys[i]));
   }
 
   // ------------------------------------------------------------------------------------------------------------------
@@ -614,13 +580,27 @@
     return request;
   }
 
-  const isToken = (value) => apply(RegExpTest, /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/, [value]);
-  const isForbiddenMethod = (method) => apply(RegExpTest, /^(CONNECT|TRACE|TRACK)$/i, [method]);
+  const matches = (expression, value) => apply(RegExpExec, expression, [value]) !== null;
+  const isToken = (value) => matches(/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/, value);
+  const isForbiddenMethod = (method) => matches(/^(CONNECT|TRACE|TRACK)$/i, method);
   const isCorsSafelistedMethod = (method) => method === 'GET' || method === 'HEAD' || method === 'POST';
 
   function normalizeMethod(method) {
-    const upper = method.toUpperCase();
+    const upper = apply(stringToUpperCase, method, []);
     return upper === 'DELETE' || upper === 'GET' || upper === 'HEAD' || upper === 'OPTIONS' || upper === 'POST' || upper === 'PUT' ? upper : method;
+  }
+
+  // Appends the headers of a header list, an array of [name, value] arrays
+  function appendHeaders(headers, headerList) {
+    for (let i = 0; i < headerList.length; i++) apply(headersAppend, headers, [headerList[i][0], headerList[i][1]]);
+  }
+
+  // A copy of a request or a response, whose members are the same objects
+  function copyMembers(source) {
+    const copy = ObjectCreate(null);
+    const keys = ownKeys(source);
+    for (let i = 0; i < keys.length; i++) copy[keys[i]] = source[keys[i]];
+    return copy;
   }
 
   // Creates the Request object of a request (https://fetch.spec.whatwg.org/#request-create)
@@ -742,7 +722,7 @@
       if (initDict.signal !== undefined) signal = initDict.signal;
       if (initDict.priority !== undefined) request.priority = initDict.priority;
       record.request = request;
-      record.signal = apply(abortSignalAny, AbortSignal_, [signal === null ? [] : [signal]]);
+      record.signal = hooks.createDependentSignal(signal);
       record.headers = hooks.createHeaders(inputHeaderList, 'request');
       if (request.mode === 'no-cors') {
         if (!isCorsSafelistedMethod(request.method)) throw new TypeError_(`Failed to construct 'Request': '${request.method}' is unsupported in no-cors mode.`);
@@ -754,7 +734,7 @@
         if (initDict.headers !== undefined) headers = initDict.headers;
         const headerList = hooks.headerList(headers);
         hooks.clearHeaders(record.headers);
-        for (const [name, value] of headerList) apply(headersAppend, record.headers, [name, value]);
+        appendHeaders(record.headers, headerList);
       }
 
       // Steps 33 to 41: the body
@@ -765,8 +745,9 @@
 
       let initBody = null;
       if (initDict.body !== undefined && initDict.body !== null) {
-        const [body, contentType] = extractBody(initDict.body, request.keepalive);
-        initBody = body;
+        const bodyWithType = extractBody(initDict.body, request.keepalive);
+        const contentType = bodyWithType[1];
+        initBody = bodyWithType[0];
         if (contentType !== null && !hooks.hasHeader(record.headers, 'Content-Type')) apply(headersAppend, record.headers, ['Content-Type', contentType]);
       }
 
@@ -830,13 +811,12 @@
       const record = thisRecord(this, 'Request');
       if (isUnusable(record)) throw new TypeError_("Failed to execute 'clone' on 'Request': Request body is already used");
       const request = record.request;
-      const clonedRequest = ObjectCreate(null);
-      for (const key of ownKeys(request)) clonedRequest[key] = request[key];
+      const clonedRequest = copyMembers(request);
       clonedRequest.urlList = copyList(request.urlList);
       clonedRequest.body = request.body === null ? null : cloneBody(request.body);
       record.body = request.body;
       const headers = hooks.createHeaders(hooks.headerList(record.headers), hooks.getGuard(record.headers));
-      const signal = apply(abortSignalAny, AbortSignal_, [[record.signal]]);
+      const signal = hooks.createDependentSignal(record.signal);
       return createRequestObject(record.realm, clonedRequest, headers, signal);
     }
   }
@@ -898,12 +878,10 @@
     if (init.status < 200 || init.status > 599) throw new RangeError_(`Failed to construct 'Response': The status provided (${init.status}) is outside the range [200, 599].`);
 
     // https://httpwg.org/specs/rfc9112.html#status.line: reason-phrase = 1*( HTAB / SP / VCHAR / obs-text )
-    if (init.statusText !== '' && !apply(RegExpTest, /^[\t\x20-\x7E\x80-\xFF]*$/, [init.statusText])) throw new TypeError_("Failed to construct 'Response': Invalid statusText");
+    if (init.statusText !== '' && !matches(/^[\t\x20-\x7E\x80-\xFF]*$/, init.statusText)) throw new TypeError_("Failed to construct 'Response': Invalid statusText");
     record.response.status = init.status;
     record.response.statusText = init.statusText;
-    if (init.headers !== undefined) {
-      for (const [name, value] of hooks.headerList(init.headers)) apply(headersAppend, record.headers, [name, value]);
-    }
+    if (init.headers !== undefined) appendHeaders(record.headers, hooks.headerList(init.headers));
 
     if (bodyWithType !== null) {
       if (isNullBodyStatus(record.response.status)) throw new TypeError_("Failed to construct 'Response': Response with null body status cannot have body");
@@ -963,8 +941,8 @@
       const urlList = thisRecord(this, 'Response').response.urlList;
       if (urlList.length === 0) return '';
       const url = urlList[urlList.length - 1];
-      const index = url.indexOf('#');
-      return index < 0 ? url : url.substring(0, index);
+      const index = apply(stringIndexOf, url, ['#']);
+      return index < 0 ? url : apply(stringSlice, url, [0, index]);
     }
 
     get redirected() { return thisRecord(this, 'Response').response.urlList.length > 1; }
@@ -984,8 +962,7 @@
       const record = thisRecord(this, 'Response');
       if (isUnusable(record)) throw new TypeError_("Failed to execute 'clone' on 'Response': Response body is already used");
       const response = record.response;
-      const clonedResponse = ObjectCreate(null);
-      for (const key of ownKeys(response)) clonedResponse[key] = response[key];
+      const clonedResponse = copyMembers(response);
       clonedResponse.urlList = copyList(response.urlList);
       clonedResponse.body = response.body === null ? null : cloneBody(response.body);
       record.body = response.body;
@@ -1013,7 +990,7 @@
     const state = ObjectCreate(null);
     state.done = false;
     state.error = null;
-    state.waiters = [];
+    state.waiters = createList();
     let paused = false;
     state.resume = () => {
       if (paused) {
@@ -1021,7 +998,7 @@
         readNext();
       }
     };
-    const chunks = [];
+    const chunks = createList();
     let length = 0;
     const finish = (error) => {
       if (error === null) {
@@ -1039,7 +1016,7 @@
       state.error = error;
       endSteps();
       const waiters = state.waiters;
-      state.waiters = [];
+      state.waiters = createList();
       for (let i = 0; i < waiters.length; i++) waiters[i]();
     };
     const readNext = () => reader.read((chunk, failed, aborted) => {
@@ -1048,7 +1025,7 @@
       } else if (chunk === null) {
         finish(null);
       } else {
-        append(chunks, chunk);
+        chunks[chunks.length] = chunk;
         length += apply(typedArrayByteLength, chunk, []);
         if (length >= maxBufferedInternalBodyLength && state.waiters.length === 0) {
           paused = true;
@@ -1208,7 +1185,7 @@
     return deferred.promise;
   }
 
-  defineProperty(fetch, 'length', { value: 1, writable: false, enumerable: false, configurable: true });
+  defineProperty(fetch, 'length', { __proto__: null, value: 1, writable: false, enumerable: false, configurable: true });
 
   // ------------------------------------------------------------------------------------------------------------------
   // fetchLater() (https://fetch.spec.whatwg.org/#dom-window-fetchlater)
@@ -1256,7 +1233,7 @@
     return result;
   }
 
-  defineProperty(fetchLater, 'length', { value: 1, writable: false, enumerable: false, configurable: true });
+  defineProperty(fetchLater, 'length', { __proto__: null, value: 1, writable: false, enumerable: false, configurable: true });
 
   // ------------------------------------------------------------------------------------------------------------------
   // The internals used by the Cache API (CacheStorage.js): the requests and the responses of the cache entries are
@@ -1323,7 +1300,7 @@
     request.reloadNavigation = serialized.reloadNavigation === true;
     request.historyNavigation = serialized.historyNavigation === true;
     const headers = hooks.createHeaders(serialized.headers, request.mode === 'no-cors' ? 'request-no-cors' : 'request');
-    return createRequestObject(realm, request, headers, apply(abortSignalAny, AbortSignal_, [[]]));
+    return createRequestObject(realm, request, headers, hooks.createDependentSignal(null));
   };
 
   // A new Response object of the realm for a serialized response (https://fetch.spec.whatwg.org/#response-create)
@@ -1346,7 +1323,7 @@
     const internalBody = record.response.internalBody;
     if (internalBody !== null && internalBody !== undefined) {
       if (!internalBody.done) {
-        append(internalBody.waiters, () => cacheSupport.readBody(record, onBytes, onError));
+        internalBody.waiters[internalBody.waiters.length] = () => cacheSupport.readBody(record, onBytes, onError);
         internalBody.resume();
         return;
       }
@@ -1434,6 +1411,7 @@
   };
 
   const realm = {
+    __proto__: null,
     Request,
     Response,
     hooks,
@@ -1444,5 +1422,5 @@
   };
   // Response.prototype.arrayBuffer() for WebAssembly.compileStreaming(), before the page can replace it
   cacheSupport.responseArrayBuffer = Response.prototype.arrayBuffer;
-  return { Request, Response, fetch, fetchLater, FetchLaterResult, cacheSupport };
+  return { __proto__: null, Request, Response, fetch, fetchLater, FetchLaterResult, cacheSupport };
 });

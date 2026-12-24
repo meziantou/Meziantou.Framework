@@ -47,22 +47,20 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             var script = s_cacheStorageScript ??= LoadEmbeddedScript("Meziantou.Framework.WebPlatform.Scripting.WebIdl.CacheStorage.js");
             var adapter = Adapter;
             var fetch = GetFetch();
-            var interfaces = CreateObject();
-            Adapter.Set(interfaces, Key("AbortController"), GetInterfaceObject("AbortController"));
-            var abortSignal = GetInterfaceObject("AbortSignal");
-            var abortSignalAny = GetBuiltInScriptMember("AbortSignal.any");
+            var interfaces = CreateInternalObject();
+            SetMember(interfaces, "AbortController", GetInterfaceObject("AbortController"));
 
-            var hooks = CreateObject();
-            Adapter.Set(hooks, Key("interfaces"), interfaces);
-            Adapter.Set(hooks, Key("intrinsics"), BuiltInIntrinsics);
-            Adapter.Set(hooks, Key("internals"), CreateInternalSlotMap());
-            Adapter.Set(hooks, Key("members"), GetBuiltInScriptMembers("AbortController.signal", "AbortController.abort"));
-            Adapter.Set(hooks, Key("fetchSupport"), Adapter.Get(fetch, Key("cacheSupport")));
-            Adapter.Set(hooks, Key("fetchSupportRequest"), Adapter.Get(fetch, Key("Request")));
+            var hooks = CreateInternalObject();
+            SetMember(hooks, "interfaces", interfaces);
+            SetMember(hooks, "intrinsics", BuiltInIntrinsics);
+            SetMember(hooks, "internals", CreateInternalSlotMap());
+            SetMember(hooks, "members", GetBuiltInScriptMembers("AbortController.signal", "AbortController.abort"));
+            SetMember(hooks, "fetchSupport", Adapter.Get(fetch, Key("cacheSupport")));
+            SetMember(hooks, "fetchSupportRequest", Adapter.Get(fetch, Key("Request")));
 
             // The .NET exceptions (e.g. the InvalidStateError of a batch) are thrown as JavaScript exceptions; as in the
             // browsers, the message of an error of the backend is not given to the script
-            void Define(string name, int length, JsHostFunction<TValue> function) => Adapter.Set(hooks, Key(name), adapter.CreateFunction(name, length, (thisValue, arguments) =>
+            void Define(string name, int length, JsHostFunction<TValue> function) => SetMember(hooks, name, adapter.CreateFunction(name, length, (thisValue, arguments) =>
             {
                 try
                 {
@@ -80,7 +78,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 GlobalScope.QueueGlobalTask(() => adapter.Call(callback, adapter.Undefined, []));
                 return adapter.Undefined;
             });
-            Define("anySignal", 1, (_, args) => adapter.Call(abortSignalAny, abortSignal, [args[0]]));
+            Define("createDependentSignal", 2, (_, args) => CreateDependentSignal(args));
             Define("headerList", 1, (_, args) => FromHeaderList(((Headers)Unwrap(args[0])!).List));
 
             // CacheStorage (https://w3c.github.io/ServiceWorker/#cachestorage-interface)
@@ -270,7 +268,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
     private TValue FromCachedRequest(CachedRequest request)
     {
-        var result = CreateObject();
+        var result = CreateInternalObject();
         SetMember(result, "method", Adapter.FromString(request.Method));
         SetMember(result, "url", Adapter.FromString(request.Url));
         SetMember(result, "headers", FromHeaderList([.. request.Headers]));
@@ -312,7 +310,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         if (response.Type is "opaque" or "opaqueredirect")
         {
             // The filtered response, and its internal response (https://fetch.spec.whatwg.org/#concept-filtered-response-opaque)
-            var opaque = CreateObject();
+            var opaque = CreateInternalObject();
             SetMember(opaque, "type", Adapter.FromString(response.Type));
             SetMember(opaque, "status", Adapter.FromNumber(0));
             SetMember(opaque, "statusText", Adapter.FromString(""));
@@ -333,7 +331,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             return opaque;
         }
 
-        var result = CreateObject();
+        var result = CreateInternalObject();
         SetMember(result, "type", Adapter.FromString(response.Type));
         SetMember(result, "status", Adapter.FromNumber(response.Status));
         SetMember(result, "statusText", Adapter.FromString(response.StatusText));

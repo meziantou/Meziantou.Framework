@@ -5,7 +5,23 @@
 // receive the internal slots of the objects, or Reflect.apply). The other scripts of the implementation (the structured
 // clone algorithm, the iterators of the interfaces, WebAssembly...) and the C# code of the realm (WebIdlRealm.GetIntrinsic:
 // the promises of the platform, Object.freeze...) use them too, with the helper functions at the end.
-(() => {
+//
+// The built-in objects are shared with the page, which can also change the ones that the language uses without naming them.
+// The rules of these scripts, so that they neither run the code of the page nor give it their internal objects, except where
+// the specifications say so:
+// - Their objects have no prototype ({ __proto__: null }, ObjectCreate(null)): a missing member, the get and set members of a
+//   property descriptor and the assignment of a new member would reach the accessors that the page adds to Object.prototype.
+//   Their lists are created with createList(), or changed with append() when they need the prototype of the arrays.
+// - The values given to the page are ordinary: their members are defined (literals, createDataProperty()), not assigned.
+// - An array is read by index: the for-of statements, the spreads and the array patterns call Array.prototype[@@iterator].
+// - The methods are called with apply() or uncurryThis(), not as members of a string, an array, a Set...
+// - RegExpExec is used rather than RegExp.prototype.test, which calls the exec method of the page, and a buffer is copied
+//   rather than sliced: ArrayBuffer.prototype.slice reads the species constructor.
+// - A promise is not resolved with an internal object, whose then member is read, unless the object has no prototype. It is
+//   resolved with adopt(promise) rather than with a promise of the script, whose then method is the one of the page.
+//
+// performPromiseThen is the function of IJsAdapter.GetPerformPromiseThen, or undefined.
+((performPromiseThen) => {
   'use strict';
 
   const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
@@ -19,7 +35,9 @@
   const PromiseConstructor = Promise;
   const promiseResolve = Promise.resolve;
   const promiseReject = Promise.reject;
-  const promiseThen = Promise.prototype.then;
+  // PerformPromiseThen (https://tc39.es/ecma262/#sec-performpromisethen): Promise.prototype.then also reads the constructor
+  // property of the promise, an accessor of the page would receive the promises of the implementation
+  const promiseThen = performPromiseThen ?? Promise.prototype.then;
   const errorStack = getOwnPropertyDescriptor(Error.prototype, 'stack');
   const noop = () => {};
   const defineProperty = Object.defineProperty;
@@ -27,6 +45,11 @@
   const arrayBufferDetached = getter(ArrayBuffer.prototype, 'detached');
   const typedArrayBuffer = getter(typedArrayPrototype, 'buffer');
   const dataViewBuffer = getter(DataView.prototype, 'buffer');
+  const ownKeys = Reflect.ownKeys;
+  const setPrototypeOf = Reflect.setPrototypeOf;
+  const SymbolToStringTag = Symbol.toStringTag;
+  const stringSlice = String.prototype.slice;
+  const stringIndexOf = String.prototype.indexOf;
   const isBufferDetached = (buffer) => { try { return apply(arrayBufferDetached, buffer, []); } catch { return false; } };
 
   // The typed array constructors of the realm (Float16Array may not exist)
@@ -44,12 +67,30 @@
     if (name in RegExp.prototype) regExpFlagGetters.push({ __proto__: null, flag: regExpFlagNames[name], getter: getter(RegExp.prototype, name) });
   }
 
+  const createDataProperty = (object, key, value) => {
+    defineProperty(object, key, { __proto__: null, value, writable: true, enumerable: true, configurable: true });
+  };
+  const createList = () => {
+    const list = [];
+    setPrototypeOf(list, null);
+    return list;
+  };
+
+  const uncurryThis = (f) => apply(functionBind, functionCall, [f]);
+  const callPromiseThen = uncurryThis(promiseThen);
+  const adoptedPromisePrototype = {
+    __proto__: null,
+    then(onFulfilled, onRejected) { callPromiseThen(this.promise, onFulfilled, onRejected); },
+  };
+
+  const setForEach = Set.prototype.forEach;
+
   return Object.freeze({
     __proto__: null,
 
     // Objects
     apply,
-    ownKeys: Reflect.ownKeys,
+    ownKeys,
     ReflectSet: Reflect.set,
     ReflectConstruct: Reflect.construct,
     ReflectGet: Reflect.get,
@@ -58,7 +99,7 @@
     ReflectDefineProperty: Reflect.defineProperty,
     ReflectDeleteProperty: Reflect.deleteProperty,
     ReflectGetPrototypeOf: Reflect.getPrototypeOf,
-    ReflectSetPrototypeOf: Reflect.setPrototypeOf,
+    ReflectSetPrototypeOf: setPrototypeOf,
     Proxy_: Proxy,
     ObjectPreventExtensions: Object.preventExtensions,
     Object_: Object,
@@ -92,6 +133,7 @@
     MathMax: Math.max,
     MathTrunc: Math.trunc,
     MathFloor: Math.floor,
+    MathCeil: Math.ceil,
     NumberIsInteger: Number.isInteger,
     NumberIsNaN: Number.isNaN,
     NumberParseInt: Number.parseInt,
@@ -127,6 +169,9 @@
     mapIteratorNext: getPrototypeOf(new Map().entries()).next,
     Set_: Set,
     setAdd: Set.prototype.add,
+    setDelete: Set.prototype.delete,
+    setHas: Set.prototype.has,
+    setClear: Set.prototype.clear,
     setValues: Set.prototype.values,
     setSize: getter(Set.prototype, 'size'),
     setIteratorNext: getPrototypeOf(new Set().values()).next,
@@ -149,7 +194,7 @@
     // Symbols
     SymbolAsyncIterator: Symbol.asyncIterator,
     SymbolIterator,
-    SymbolToStringTag: Symbol.toStringTag,
+    SymbolToStringTag,
     SymbolHasInstance: Symbol.hasInstance,
     SymbolIsConcatSpreadable: Symbol.isConcatSpreadable,
     SymbolToPrimitive: Symbol.toPrimitive,
@@ -185,19 +230,89 @@
     JSONStringify: JSON.stringify,
     StringFromCharCode: String.fromCharCode,
     stringCharCodeAt: String.prototype.charCodeAt,
-    stringSplit: String.prototype.split,
     stringTrim: String.prototype.trim,
-    stringSlice: String.prototype.slice,
+    stringSlice,
+    stringIndexOf,
+    stringToLowerCase: String.prototype.toLowerCase,
+    stringToUpperCase: String.prototype.toUpperCase,
     stringStartsWith: String.prototype.startsWith,
     stringEndsWith: String.prototype.endsWith,
     stringLastIndexOf: String.prototype.lastIndexOf,
     stringToWellFormed: String.prototype.toWellFormed,
-    RegExpTest: RegExp.prototype.test,
+    RegExpExec: RegExp.prototype.exec,
 
     // Returns a function that calls f with its first argument as this value: uncurryThis(arrayPush)(list, item) is
     // apply(arrayPush, list, [item]) without the array of the arguments, for the code that runs for each value
-    uncurryThis: (f) => apply(functionBind, functionCall, [f]),
+    uncurryThis,
     functionCall,
+    // OrdinaryHasInstance (https://tc39.es/ecma262/#sec-ordinaryhasinstance): instanceof calls the @@hasInstance method of the page
+    functionHasInstance: Function.prototype[Symbol.hasInstance],
+
+    // CreateDataProperty (https://tc39.es/ecma262/#sec-createdataproperty): unlike an assignment, it does not run a setter of
+    // the prototype
+    createDataProperty,
+    // Appends a value to an array that has the prototype of the arrays (an array given to the page or to its functions)
+    append: (list, value) => createDataProperty(list, list.length, value),
+    // A list of a script: an array without prototype, whose elements can be assigned (list[list.length] = item)
+    createList,
+    // A copy of an array, as a list
+    copyList: (list) => {
+      const result = createList();
+      for (let i = 0; i < list.length; i++) result[i] = list[i];
+      return result;
+    },
+    // A value that resolves a promise with a promise of the script (or with another value), in as many microtasks as the promise
+    // itself: the callback of a reaction can return it
+    adopt: (promise) => (typeof promise !== 'object' || promise === null ? promise : { __proto__: adoptedPromisePrototype, promise }),
+    // The parts of a string between the occurrences of a separator, as a list
+    splitString: (string, separator) => {
+      const result = createList();
+      let start = 0;
+      for (let end; (end = apply(stringIndexOf, string, [separator, start])) >= 0; start = end + separator.length) {
+        result[result.length] = apply(stringSlice, string, [start, end]);
+      }
+
+      result[result.length] = apply(stringSlice, string, [start]);
+      return result;
+    },
+    // The values of a set, as a list
+    setToList: (set) => {
+      const result = createList();
+      apply(setForEach, set, [(value) => { result[result.length] = value; }]);
+      return result;
+    },
+    // The descriptor of an own property, without prototype: it can be given to defineProperty
+    getOwnProperty: (object, key) => {
+      const descriptor = getOwnPropertyDescriptor(object, key);
+      if (descriptor !== undefined) setPrototypeOf(descriptor, null);
+      return descriptor;
+    },
+    // Makes the members of a class follow WebIDL: the operations and the attributes are enumerable, and the class has a
+    // @@toStringTag. The members of lengths are the lengths of the functions that have optional arguments: the constructor,
+    // a static operation (@name) or an operation.
+    defineInterface: (constructor, name, lengths = { __proto__: null }) => {
+      const prototype = constructor.prototype;
+      const memberKeys = ownKeys(prototype);
+      for (let i = 0; i < memberKeys.length; i++) {
+        const key = memberKeys[i];
+        if (key !== 'constructor') defineProperty(prototype, key, { __proto__: null, enumerable: typeof key === 'string' });
+      }
+
+      const staticKeys = ownKeys(constructor);
+      for (let i = 0; i < staticKeys.length; i++) {
+        const key = staticKeys[i];
+        if (key !== 'length' && key !== 'name' && key !== 'prototype') defineProperty(constructor, key, { __proto__: null, enumerable: true });
+      }
+
+      const lengthKeys = ownKeys(lengths);
+      for (let i = 0; i < lengthKeys.length; i++) {
+        const key = lengthKeys[i];
+        const target = key === 'constructor' ? constructor : key[0] === '@' ? constructor[apply(stringSlice, key, [1])] : prototype[key];
+        defineProperty(target, 'length', { __proto__: null, value: lengths[key], writable: false, enumerable: false, configurable: true });
+      }
+
+      defineProperty(prototype, SymbolToStringTag, { __proto__: null, value: name, writable: false, enumerable: false, configurable: true });
+    },
 
     // The steps of the platform that need a script (WebIdlRealm): their functions use the intrinsics above, so that the
     // resolving functions of the promises of the platform and the values of the platform are not given to the page
@@ -244,7 +359,7 @@
     // The values of an iterable whose @@iterator method was read (e.g. the results of a WebAssembly host function)
     iterableToList: (iterable, method) => {
       const result = [];
-      for (const value of { [SymbolIterator]() { return apply(method, iterable, []); } }) defineProperty(result, result.length, { __proto__: null, value, writable: true, enumerable: true, configurable: true });
+      for (const value of { [SymbolIterator]() { return apply(method, iterable, []); } }) createDataProperty(result, result.length, value);
       return result;
     },
     // Whether the buffer of a buffer source is detached (false when the value is not a buffer source)
@@ -254,4 +369,4 @@
       return isBufferDetached(value);
     },
   });
-})()
+})

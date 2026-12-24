@@ -251,7 +251,7 @@ internal sealed class VennDiagramParser
                 return style with { TextColor = color };
             case "fill-opacity" when ParseNumber(value, allowPercent: true, allowPixels: false) is { } opacity:
                 return style with { FillOpacity = opacity };
-            case "stroke-width" when ParseNumber(value, allowPercent: false, allowPixels: true) is >= 0 and var width:
+            case "stroke-width" when ParseNumber(value, allowPercent: false, allowPixels: true) is >= 0 and <= 1000 and var width:
                 return style with { StrokeWidth = width };
             case "fill" or "stroke" or "color" or "fill-opacity" or "stroke-width":
                 _context.Warn(key.Offset, $"The value '{value}' of the style property '{key.Value}' is not valid and is ignored.");

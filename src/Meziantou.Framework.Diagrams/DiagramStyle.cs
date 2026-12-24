@@ -13,7 +13,12 @@ public sealed record DiagramStyle
     public SceneColor? Stroke { get; init; }
 
     /// <summary>Gets the width of the outline, or of the line of an edge (CSS <c>stroke-width</c>).</summary>
-    public double? StrokeWidth { get; init; }
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a number between 0 and 1,000,000.</exception>
+    public double? StrokeWidth
+    {
+        get;
+        init => field = SizeValidation.Validate(value);
+    }
 
     /// <summary>Gets the lengths of the dashes and gaps of the outline, or an empty list for a solid outline (CSS <c>stroke-dasharray</c>).</summary>
     public IReadOnlyList<double>? StrokeDashArray { get; init; }
@@ -28,7 +33,12 @@ public sealed record DiagramStyle
     public bool? Italic { get; init; }
 
     /// <summary>Gets the size of the text, in pixels (CSS <c>font-size</c>).</summary>
-    public double? FontSize { get; init; }
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a number between 0 and 1,000,000.</exception>
+    public double? FontSize
+    {
+        get;
+        init => field = SizeValidation.Validate(value);
+    }
 
     /// <summary>Gets the opacity of the element, from 0 to 1 (CSS <c>opacity</c>).</summary>
     public double? Opacity { get; init; }

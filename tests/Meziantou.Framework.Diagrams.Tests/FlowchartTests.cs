@@ -410,4 +410,37 @@ public sealed class FlowchartTests
         using var image = mono.ToImage(new SceneImageOptions { Fonts = fonts });
         Assert.Equal((int)Math.Ceiling(monoScene.Width), image.Width);
     }
+
+    [Theory]
+    [InlineData("2 * 3 = 6, 4 * 5 and a_b_c, 5 * x", "2 * 3 = 6, 4 * 5 and a_b_c, 5 * x", "", "")]
+    [InlineData("2 * 3", "2 * 3", "", "")]
+    [InlineData("5 *", "5 *", "", "")]
+    [InlineData("a ** b", "a ** b", "", "")]
+    [InlineData("*open", "*open", "", "")]
+    [InlineData("**open", "**open", "", "")]
+    [InlineData("a _ b", "a _ b", "", "")]
+    [InlineData("_open", "_open", "", "")]
+    [InlineData("snake_case_name", "snake_case_name", "", "")]
+    [InlineData("*a*", "a", "", "a")]
+    [InlineData("**a**", "a", "a", "")]
+    [InlineData("_a_", "a", "", "a")]
+    [InlineData("__a__", "a", "a", "")]
+    [InlineData("***a***", "a", "a", "a")]
+    [InlineData("x **a *b* c** y", "x a b c y", "a b c", "b")]
+    [InlineData("2 * 3 is *six*", "2 * 3 is six", "", "six")]
+    [InlineData("*", "*", "", "")]
+    [InlineData("****", "****", "", "")]
+    public void MarkdownDelimitersWithoutAMatchAreText(string markdown, string expected, string expectedBold, string expectedItalic)
+    {
+        var flowchart = new FlowchartDiagram { WrappingWidth = 1000 };
+        flowchart.AddNode("a", DiagramText.Markdown(markdown));
+        var text = Assert.Single(XDocument.Parse(flowchart.ToSvg()).Descendants(), element => element.Name.LocalName == "text");
+
+        Assert.Equal(expected, text.Value);
+        Assert.Equal(expectedBold, GetText("font-weight", "bold"));
+        Assert.Equal(expectedItalic, GetText("font-style", "italic"));
+
+        string GetText(string name, string value) =>
+            (string?)text.Attribute(name) == value ? text.Value : string.Concat(text.Elements().Where(span => (string?)span.Attribute(name) == value).Select(span => span.Value));
+    }
 }

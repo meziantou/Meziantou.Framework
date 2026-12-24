@@ -7,13 +7,14 @@ namespace Meziantou.Framework.Diagrams.Rendering;
 internal static class UserJourneyDiagramRenderer
 {
     private const double TaskWidth = 150;
-    private const double TaskHeight = 50;
+    private const double MinBoxHeight = 50;
+    private const double BoxTextMargin = 2;
     private const double TaskMargin = 50;
     private const double SectionY = 50;
-    private const double TaskY = 110;
     private const double FaceTop = 300;
     private const double FaceStep = 30;
     private const double LineBottom = 450;
+    private const double ActorStep = 10;
     private const double FaceRadius = 15;
     private const double ActorRadius = 7;
     private const double LegendLabelWidth = 360;
@@ -54,6 +55,26 @@ internal static class UserJourneyDiagramRenderer
             y += Math.Max(20, label.Height);
         }
 
+        // The boxes are high enough for their texts, and what is below them moves down
+        var sectionTexts = new Dictionary<UserJourneySection, TextBlock>(ReferenceEqualityComparer.Instance);
+        var taskTexts = new Dictionary<UserJourneyTask, TextBlock>(ReferenceEqualityComparer.Instance);
+        foreach (var section in diagram.Sections)
+        {
+            if (section.Tasks.Count is 0)
+                continue;
+
+            sectionTexts[section] = context.Text(section.Name, context.FontSize * 0.875, maxWidth: GetSectionWidth(section) - 10);
+            foreach (var task in section.Tasks)
+            {
+                taskTexts[task] = context.Text(task.Name, context.FontSize * 0.875, maxWidth: TaskWidth - 10);
+            }
+        }
+
+        var sectionHeight = GetBoxHeight(sectionTexts.Values);
+        var taskHeight = GetBoxHeight(taskTexts.Values);
+        var taskY = SectionY + sectionHeight + 10;
+        var shift = sectionHeight + taskHeight - (2 * MinBoxHeight);
+        var lineBottom = LineBottom + shift;
         var left = LeftMargin + legendWidth;
         var fills = GetSectionFills(theme);
         var tasksGroup = group.Add(new SceneGroup { CssClass = "tasks" });
@@ -67,16 +88,16 @@ internal static class UserJourneyDiagramRenderer
 
             var fill = fills[sectionNumber % fills.Length];
             var sectionX = left + (index * (TaskMargin + TaskWidth));
-            var sectionWidth = (TaskWidth * section.Tasks.Count) + (TaskMargin * (section.Tasks.Count - 1));
+            var sectionWidth = GetSectionWidth(section);
             var sectionGroup = tasksGroup.Add(new SceneGroup { CssClass = "journey-section section-type-" + (sectionNumber % fills.Length).ToString(System.Globalization.CultureInfo.InvariantCulture) });
-            sectionGroup.Add(new SceneRectangle(sectionX, SectionY, sectionWidth, TaskHeight) { Fill = fill, Stroke = DetailColor, StrokeWidth = 1, CornerRadius = 3 });
-            context.Text(section.Name, context.FontSize * 0.875, maxWidth: sectionWidth - 10).Draw(sectionGroup, sectionX + (sectionWidth / 2), SectionY + (TaskHeight / 2), theme.PrimaryTextColor);
-            bounds.Add(new SceneBounds(sectionX, SectionY, sectionWidth, TaskHeight));
+            sectionGroup.Add(new SceneRectangle(sectionX, SectionY, sectionWidth, sectionHeight) { Fill = fill, Stroke = DetailColor, StrokeWidth = 1, CornerRadius = 3 });
+            sectionTexts[section].Draw(sectionGroup, sectionX + (sectionWidth / 2), SectionY + (sectionHeight / 2), theme.PrimaryTextColor);
+            bounds.Add(new SceneBounds(sectionX, SectionY, sectionWidth, sectionHeight));
             foreach (var task in section.Tasks)
             {
                 var x = left + (index * (TaskMargin + TaskWidth));
-                DrawTask(tasksGroup, context, task, x, fill, actorColors);
-                bounds.Add(new SceneBounds(x, TaskY, TaskWidth, LineBottom - TaskY));
+                DrawTask(tasksGroup, context, task, taskTexts[task], new SceneBounds(x, taskY, TaskWidth, taskHeight), FaceTop + shift, lineBottom, fill, actorColors);
+                bounds.Add(new SceneBounds(x, taskY, TaskWidth, lineBottom - taskY));
                 lastX = x;
                 index++;
             }
@@ -88,7 +109,7 @@ internal static class UserJourneyDiagramRenderer
         if (index > 0)
         {
             var arrowEnd = lastX + TaskWidth + 46;
-            var arrowY = TaskHeight * 4;
+            var arrowY = (MinBoxHeight * 4) + shift;
             var arrow = group.Add(new SceneGroup { CssClass = "time" });
             arrow.Add(new SceneLine(left, arrowY, arrowEnd - 12, arrowY) { Stroke = theme.TextColor, StrokeWidth = 4 });
             arrow.Add(new ScenePath(Geometry.Polygon((arrowEnd, arrowY), (arrowEnd - 14, arrowY - 7), (arrowEnd - 14, arrowY + 7))) { Fill = theme.TextColor });
@@ -96,17 +117,26 @@ internal static class UserJourneyDiagramRenderer
         }
 
         return bounds.ToBounds();
+
+        static double GetSectionWidth(UserJourneySection section) => (TaskWidth * section.Tasks.Count) + (TaskMargin * (section.Tasks.Count - 1));
+
+        // A box that grows keeps its text apart from the dots of the actors, on its top side
+        static double GetBoxHeight(IEnumerable<TextBlock> texts)
+        {
+            var textHeight = texts.Select(text => text.Height).DefaultIfEmpty().Max();
+            return textHeight + (2 * BoxTextMargin) <= MinBoxHeight ? MinBoxHeight : textHeight + (2 * (ActorRadius + BoxTextMargin));
+        }
     }
 
-    private static void DrawTask(SceneGroup target, DiagramRenderContext context, UserJourneyTask task, double x, SceneColor fill, Dictionary<string, SceneColor> actorColors)
+    private static void DrawTask(SceneGroup target, DiagramRenderContext context, UserJourneyTask task, TextBlock name, SceneBounds box, double faceTop, double lineBottom, SceneColor fill, Dictionary<string, SceneColor> actorColors)
     {
-        var center = x + (TaskWidth / 2);
+        var center = box.X + (TaskWidth / 2);
         var taskGroup = target.Add(new SceneGroup { CssClass = "task" });
-        taskGroup.Add(new SceneLine(center, TaskY, center, LineBottom) { Stroke = DetailColor, StrokeWidth = 1, StrokeDashArray = [4, 2] });
+        taskGroup.Add(new SceneLine(center, box.Y, center, lineBottom) { Stroke = DetailColor, StrokeWidth = 1, StrokeDashArray = [4, 2] });
 
         // The face: the higher the score, the higher the face; it smiles above 3 and is sad below 3
         var score = double.IsFinite(task.Score) ? task.Score : 0;
-        var faceY = FaceTop + ((5 - Math.Clamp(score, 0, 5)) * FaceStep);
+        var faceY = faceTop + ((5 - Math.Clamp(score, 0, 5)) * FaceStep);
         var face = taskGroup.Add(new SceneGroup { CssClass = "face" });
         face.Add(new SceneCircle(center, faceY, FaceRadius) { Fill = FaceColor, Stroke = FaceStroke, StrokeWidth = 2 });
         face.Add(new SceneCircle(center - (FaceRadius / 3), faceY - (FaceRadius / 3), 1.5) { Fill = DetailColor, Stroke = DetailColor, StrokeWidth = 2 });
@@ -125,18 +155,21 @@ internal static class UserJourneyDiagramRenderer
             face.Add(new SceneLine(center - 5, faceY + 7, center + 5, faceY + 7) { Stroke = DetailColor, StrokeWidth = 1, CssClass = "mouth" });
         }
 
-        taskGroup.Add(new SceneRectangle(x, TaskY, TaskWidth, TaskHeight) { Fill = fill, Stroke = DetailColor, StrokeWidth = 1, CornerRadius = 3 });
-        var actorX = x + 14;
+        taskGroup.Add(new SceneRectangle(box.X, box.Y, box.Width, box.Height) { Fill = fill, Stroke = DetailColor, StrokeWidth = 1, CornerRadius = 3 });
+
+        // The dots of many actors are closer, to stay on the box
+        var actorX = box.X + 14;
+        var actorStep = Math.Min(ActorStep, (TaskWidth - (2 * ActorStep)) / Math.Max(1, task.Actors.Count - 1));
         foreach (var actor in task.Actors)
         {
             if (actorColors.TryGetValue(actor, out var color))
             {
-                taskGroup.Add(new SceneCircle(actorX, TaskY, ActorRadius) { Fill = color, Stroke = SceneColor.Black, StrokeWidth = 1, Tooltip = actor });
-                actorX += 10;
+                taskGroup.Add(new SceneCircle(actorX, box.Y, ActorRadius) { Fill = color, Stroke = SceneColor.Black, StrokeWidth = 1, Tooltip = actor });
+                actorX += actorStep;
             }
         }
 
-        context.Text(task.Name, context.FontSize * 0.875, maxWidth: TaskWidth - 10).Draw(taskGroup, center, TaskY + (TaskHeight / 2), context.Theme.PrimaryTextColor);
+        name.Draw(taskGroup, center, box.CenterY, context.Theme.PrimaryTextColor);
     }
 
     /// <summary>Returns the colors of the sections, as the <c>fillType</c> variables of Mermaid: the primary and the secondary colors, turned by 64 and 128 degrees.</summary>

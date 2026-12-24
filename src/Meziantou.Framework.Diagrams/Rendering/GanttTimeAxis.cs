@@ -44,8 +44,9 @@ internal static class GanttTimeAxis
         }
 
         var span = (stop - start).TotalMilliseconds;
-        if (interval is { } custom)
+        if (interval is { } requested)
         {
+            var custom = Normalize(requested);
             var unitDuration = custom.Unit switch
             {
                 GanttTimeUnit.Millisecond => 1,
@@ -54,12 +55,13 @@ internal static class GanttTimeAxis
                 GanttTimeUnit.Hour => Hour,
                 GanttTimeUnit.Day => Day,
                 GanttTimeUnit.Week => Week,
-                _ => Month,
+                GanttTimeUnit.Month => Month,
+                _ => Year,
             };
 
             // As Mermaid, an interval that gives too many ticks is ignored
-            if (Math.Ceiling(span / (unitDuration * custom.Count)) <= MaxTicks)
-                return Range(start, stop, custom.Unit, custom.Count, weekStart);
+            if (Math.Ceiling(span / (unitDuration * custom.Count)) <= MaxTicks && Range(start, stop, custom.Unit, custom.Count, weekStart) is { } ticks)
+                return ticks;
         }
 
         var target = span / 10;
@@ -72,17 +74,47 @@ internal static class GanttTimeAxis
         if (index == Intervals.Length)
         {
             var step = TickStep(ToMilliseconds(start) / Year, ToMilliseconds(stop) / Year, 10);
-            return Range(start, stop, GanttTimeUnit.Year, Math.Max(1, (int)Math.Min(Math.Floor(step), 10_000)), weekStart);
+            return Range(start, stop, GanttTimeUnit.Year, Math.Max(1, (int)Math.Min(Math.Floor(step), 10_000)), weekStart) ?? [];
         }
 
         if (index == 0)
         {
             var step = Math.Max(TickStep(ToMilliseconds(start), ToMilliseconds(stop), 10), 1);
-            return Range(start, stop, GanttTimeUnit.Millisecond, (int)Math.Min(Math.Floor(step), int.MaxValue), weekStart);
+            return Range(start, stop, GanttTimeUnit.Millisecond, (int)Math.Min(Math.Floor(step), int.MaxValue), weekStart) ?? [];
         }
 
         var chosen = target / Intervals[index - 1].Duration < Intervals[index].Duration / target ? Intervals[index - 1] : Intervals[index];
-        return Range(start, stop, chosen.Unit, chosen.Step, DayOfWeek.Sunday);
+        return Range(start, stop, chosen.Unit, chosen.Step, DayOfWeek.Sunday) ?? [];
+    }
+
+    /// <summary>
+    /// Returns the same ticks in the largest unit: the ticks of an interval are the dates whose field, such as the second,
+    /// is a multiple of the count, so 60 seconds or more is every minute.
+    /// </summary>
+    private static GanttTickInterval Normalize(GanttTickInterval interval)
+    {
+        if (interval is { Unit: GanttTimeUnit.Second, Count: >= 60 })
+        {
+            interval = new GanttTickInterval(1, GanttTimeUnit.Minute);
+        }
+        else if (interval is { Unit: GanttTimeUnit.Minute, Count: >= 60 })
+        {
+            interval = new GanttTickInterval(1, GanttTimeUnit.Hour);
+        }
+        else if (interval is { Unit: GanttTimeUnit.Hour, Count: >= 24 })
+        {
+            interval = new GanttTickInterval(1, GanttTimeUnit.Day);
+        }
+        else if (interval is { Unit: GanttTimeUnit.Day, Count: >= 31 })
+        {
+            interval = new GanttTickInterval(1, GanttTimeUnit.Month);
+        }
+        else if (interval is { Unit: GanttTimeUnit.Month, Count: >= 12 })
+        {
+            interval = new GanttTickInterval(1, GanttTimeUnit.Year);
+        }
+
+        return interval;
     }
 
     /// <summary>The step of d3 for about <paramref name="count"/> values between two numbers: 1, 2 or 5 times a power of ten.</summary>
@@ -112,8 +144,11 @@ internal static class GanttTimeAxis
 
     private static double ToMilliseconds(DateTime date) => (date - Epoch).TotalMilliseconds;
 
-    /// <summary>Returns the dates of an interval of d3 every <paramref name="step"/> units from the start to the stop, both included.</summary>
-    private static List<DateTime> Range(DateTime start, DateTime stop, GanttTimeUnit unit, int step, DayOfWeek weekStart)
+    /// <summary>
+    /// Returns the dates of an interval of d3 every <paramref name="step"/> units from the start to the stop, both included,
+    /// or <see langword="null"/> when there are too many.
+    /// </summary>
+    private static List<DateTime>? Range(DateTime start, DateTime stop, GanttTimeUnit unit, int step, DayOfWeek weekStart)
     {
         var result = new List<DateTime>();
         if (step < 1)
@@ -125,10 +160,16 @@ internal static class GanttTimeAxis
             current = Next(current, unit, step);
         }
 
-        for (var guard = 0; current is { } date && date <= stop && result.Count < MaxTicks && guard < MaxTicks * 40; guard++)
+        for (var guard = 0; current is { } date && date <= stop; guard++)
         {
+            if (guard >= MaxTicks * 40)
+                return null;
+
             if (Matches(date, unit, step, weekStart))
             {
+                if (result.Count >= MaxTicks)
+                    return null;
+
                 result.Add(date);
             }
 

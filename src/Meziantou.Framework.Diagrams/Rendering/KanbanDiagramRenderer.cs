@@ -35,7 +35,17 @@ internal static class KanbanDiagramRenderer
                 var label = context.Text(card.Label ?? card.Id, maxWidth: cardWidth - (2 * Padding));
                 var ticket = string.IsNullOrEmpty(card.Ticket) ? null : context.Text(card.Ticket, smallFontSize);
                 var assigned = string.IsNullOrEmpty(card.Assigned) ? null : context.Text(card.Assigned, smallFontSize);
-                var infoHeight = Math.Max(ticket?.Height ?? 0, assigned?.Height ?? 0);
+
+                // The assignee goes below the ticket when the two do not fit side by side
+                var infoWidth = cardWidth - (2 * Padding);
+                var isStacked = (ticket?.Width ?? 0) + (assigned?.Width ?? 0) + (ticket is null || assigned is null ? 0 : Padding) > infoWidth;
+                if (isStacked)
+                {
+                    ticket = ticket is null ? null : context.Text(card.Ticket, smallFontSize, maxWidth: infoWidth);
+                    assigned = assigned is null ? null : context.Text(card.Assigned, smallFontSize, maxWidth: infoWidth);
+                }
+
+                var infoHeight = isStacked ? (ticket?.Height ?? 0) + (assigned?.Height ?? 0) : Math.Max(ticket?.Height ?? 0, assigned?.Height ?? 0);
                 var height = label.Height + (2 * Padding) + (infoHeight > 0 ? infoHeight + (Padding / 2) : 0);
                 var cardLeft = centerX - (cardWidth / 2);
                 var cardGroup = cardsGroup.Add(new SceneGroup { CssClass = StyleHelpers.ToCssClass(card.CssClasses, "kanban-item") });
@@ -47,20 +57,25 @@ internal static class KanbanDiagramRenderer
                 }
 
                 label.Draw(cardGroup, cardLeft + Padding + (label.Width / 2), y + Padding + (label.Height / 2), theme.TextColor, SceneTextAnchor.Start);
-                var infoCenterY = y + Padding + label.Height + (Padding / 2) + (infoHeight / 2);
+                var infoTop = y + Padding + label.Height + (Padding / 2);
+                var infoCenterY = infoTop + (infoHeight / 2);
                 if (ticket is not null)
                 {
+                    var ticketCenterY = isStacked ? infoTop + (ticket.Height / 2) : infoCenterY;
                     var url = GetTicketLink(diagram.TicketLinkFormat, card.Ticket);
                     var ticketGroup = cardGroup.Add(new SceneGroup { CssClass = "kanban-ticket", Hyperlink = url });
-                    ticket.Draw(ticketGroup, cardLeft + Padding + (ticket.Width / 2), infoCenterY, theme.TextColor);
+                    ticket.Draw(ticketGroup, cardLeft + Padding + (ticket.Width / 2), ticketCenterY, theme.TextColor, isStacked ? SceneTextAnchor.Start : SceneTextAnchor.Middle);
                     if (url is not null)
                     {
-                        var underline = infoCenterY + (ticket.Height / 2) - 1;
-                        ticketGroup.Add(new SceneLine(cardLeft + Padding, underline, cardLeft + Padding + ticket.Width, underline) { Stroke = theme.TextColor, StrokeWidth = 1 });
+                        for (var line = 0; line < ticket.LineWidths.Count; line++)
+                        {
+                            var underline = ticketCenterY + (ticket.Height / 2) - 1 - ((ticket.LineWidths.Count - 1 - line) * ticket.LineHeight);
+                            ticketGroup.Add(new SceneLine(cardLeft + Padding, underline, cardLeft + Padding + ticket.LineWidths[line], underline) { Stroke = theme.TextColor, StrokeWidth = 1 });
+                        }
                     }
                 }
 
-                assigned?.Draw(cardGroup, cardLeft + cardWidth - Padding - (assigned.Width / 2), infoCenterY, theme.TextColor);
+                assigned?.Draw(cardGroup, cardLeft + cardWidth - Padding - (assigned.Width / 2), isStacked ? infoTop + infoHeight - (assigned.Height / 2) : infoCenterY, theme.TextColor, isStacked ? SceneTextAnchor.End : SceneTextAnchor.Middle);
                 y += height + (Padding / 2);
             }
 
@@ -117,13 +132,6 @@ internal static class KanbanDiagramRenderer
         if (string.IsNullOrEmpty(format))
             return null;
 
-        var url = format.Replace("#TICKET#", ticket, StringComparison.Ordinal);
-        var trimmed = url.Trim();
-        var colon = trimmed.IndexOf(':', StringComparison.Ordinal);
-        var slash = trimmed.IndexOfAny(['/', '?', '#']);
-        if (colon < 0 || (slash >= 0 && slash < colon))
-            return url;
-
-        return trimmed[..colon].ToLowerInvariant() is "http" or "https" or "mailto" ? url : null;
+        return SafeLink.Get(format.Replace("#TICKET#", ticket, StringComparison.Ordinal));
     }
 }

@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="719.16" height="267.5" viewBox="0 0 719.16 267.5" role="img" font-family="Helvetica, Arial, sans-serif">
-<rect width="719.16" height="267.5" fill="#ffffff"/>
-<g class="diagram" transform="translate(306.68 133)">
+<svg xmlns="http://www.w3.org/2000/svg" width="726.44" height="267.5" viewBox="0 0 726.44 267.5" role="img" font-family="Helvetica, Arial, sans-serif">
+<rect width="726.44" height="267.5" fill="#ffffff"/>
+<g class="diagram" transform="translate(313.96 133)">
 <g class="edges">
 <path d="M0,0 C76.11,0 76.11,-53 152.22,-53" fill="none" stroke="#ffff78" stroke-width="11" class="edge edge-depth-1 section-edge-0"/>
 <path d="M152.22,-53 C230.73,-53 230.73,-106 309.24,-106" fill="none" stroke="#ffff78" stroke-width="8" class="edge edge-depth-2 section-edge-0"/>
@@ -10,8 +10,8 @@
 <path d="M143.29,79.5 C219.85,79.5 219.85,53 296.41,53" fill="none" stroke="#d7ff86" stroke-width="8" class="edge edge-depth-2 section-edge-1"/>
 <path d="M143.29,79.5 C233.39,79.5 233.39,106 323.5,106" fill="none" stroke="#d7ff86" stroke-width="8" class="edge edge-depth-2 section-edge-1"/>
 <path d="M0,0 C-64.78,0 -64.78,0 -129.56,0" fill="none" stroke="#c286ff" stroke-width="11" class="edge edge-depth-1 section-edge-2"/>
-<path d="M-129.56,0 C-183.09,0 -183.09,-26.5 -236.62,-26.5" fill="none" stroke="#c286ff" stroke-width="8" class="edge edge-depth-2 section-edge-2"/>
-<path d="M-129.56,0 C-190.49,0 -190.49,26.5 -251.42,26.5" fill="none" stroke="#c286ff" stroke-width="8" class="edge edge-depth-2 section-edge-2"/>
+<path d="M-129.56,0 C-191.09,0 -191.09,-32.2 -252.62,-32.2" fill="none" stroke="#c286ff" stroke-width="8" class="edge edge-depth-2 section-edge-2"/>
+<path d="M-129.56,0 C-195.94,0 -195.94,37.5 -262.32,37.5" fill="none" stroke="#c286ff" stroke-width="8" class="edge edge-depth-2 section-edge-2"/>
 </g>
 <g class="nodes">
 <g class="mindmap-node section-root section--1">
@@ -56,12 +56,12 @@
 <text x="-129.56" y="4.09" text-anchor="middle" font-size="16" font-weight="bold" fill="#000000">Charts</text>
 </g>
 <g class="mindmap-node section-2">
-<path d="M-258.18,-45.5 A6.47,6.47 1 0,1 -247.4,-49.81 A15.09,15.09 1 0,1 -230.15,-54.12 A10.78,10.78 1 0,1 -215.06,-45.5 A6.47,6.47 1 0,1 -208.59,-32.2 A8.62,8.62 1 0,1 -215.06,-7.5 A10.78,6.47 1 0,1 -225.84,-1.03 A15.09,15.09 1 0,1 -247.4,-1.03 A6.47,6.47 1 0,1 -258.18,-7.5 A6.47,6.47 1 0,1 -262.49,-20.8 A8.62,8.62 1 0,1 -258.18,-45.5 L-258.18,-45.5 L-258.18,-45.5 Z" fill="#c286ff"/>
-<text x="-236.62" y="-22.41" text-anchor="middle" font-size="16" fill="#000000">Pie</text>
+<path d="M-274.18,-51.2 A6.47,6.47 1 0,1 -263.4,-55.51 A15.09,15.09 1 0,1 -246.15,-59.82 A10.78,10.78 1 0,1 -231.06,-51.2 A6.47,6.47 1 0,1 -224.59,-37.9 A8.62,8.62 1 0,1 -231.06,-13.2 A10.78,6.47 1 0,1 -241.84,-6.73 A15.09,15.09 1 0,1 -263.4,-6.73 A6.47,6.47 1 0,1 -274.18,-13.2 A6.47,6.47 1 0,1 -278.49,-26.5 A8.62,8.62 1 0,1 -274.18,-51.2 L-274.18,-51.2 L-274.18,-51.2 Z" fill="#c286ff"/>
+<text x="-252.62" y="-28.11" text-anchor="middle" font-size="16" fill="#000000">Pie</text>
 </g>
 <g class="mindmap-node section-2">
-<path d="M-287.78,7.5 A10.91,10.91 1 0,0 -269.6,3.7 A10.91,10.91 1 0,0 -251.42,3.7 A10.91,10.91 1 0,0 -233.24,3.7 A10.91,10.91 1 0,0 -215.06,7.5 A10.91,10.91 1 0,0 -204.15,20.04 A8.73,8.73 1 0,0 -204.15,32.96 A10.91,10.91 1 0,0 -215.06,45.5 A10.91,10.91 1 0,0 -233.24,51.2 A10.91,10.91 1 0,0 -251.42,51.2 A10.91,10.91 1 0,0 -269.6,51.2 A10.91,10.91 1 0,0 -287.78,45.5 A10.91,10.91 1 0,0 -295.05,32.96 A8.73,8.73 1 0,0 -295.05,20.04 A10.91,10.91 1 0,0 -287.78,7.5 L-287.78,7.5 L-287.78,7.5 Z" fill="#c286ff"/>
-<text x="-251.42" y="30.59" text-anchor="middle" font-size="16" fill="#000000">Sankey</text>
+<path d="M-298.68,18.5 A10.91,10.91 1 0,0 -280.5,14.7 A10.91,10.91 1 0,0 -262.32,14.7 A10.91,10.91 1 0,0 -244.14,14.7 A10.91,10.91 1 0,0 -225.96,18.5 A10.91,10.91 1 0,0 -215.06,31.04 A8.73,8.73 1 0,0 -215.06,43.96 A10.91,10.91 1 0,0 -225.96,56.5 A10.91,10.91 1 0,0 -244.14,62.2 A10.91,10.91 1 0,0 -262.32,62.2 A10.91,10.91 1 0,0 -280.5,62.2 A10.91,10.91 1 0,0 -298.68,56.5 A10.91,10.91 1 0,0 -305.96,43.96 A8.73,8.73 1 0,0 -305.96,31.04 A10.91,10.91 1 0,0 -298.68,18.5 L-298.68,18.5 L-298.68,18.5 Z" fill="#c286ff"/>
+<text x="-262.32" y="41.59" text-anchor="middle" font-size="16" fill="#000000">Sankey</text>
 </g>
 </g>
 </g>

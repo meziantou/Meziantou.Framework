@@ -46,7 +46,7 @@ internal static class MindmapDiagramRenderer
         var top = parent.Y - (total / 2);
         foreach (var child in children)
         {
-            child.X = parent.X + (direction * ((parent.Width / 2) + HorizontalGap + (child.Width / 2)));
+            child.X = parent.X + (direction * (parent.HalfWidth + HorizontalGap + child.HalfWidth));
             child.Y = top + (child.SubtreeHeight / 2);
             PlaceSide(child, child.Children, direction);
             top += child.SubtreeHeight + VerticalGap;
@@ -138,9 +138,7 @@ internal static class MindmapDiagramRenderer
 
         node.Text.Draw(nodeGroup, node.X, node.Y, textColor);
 
-        // The cloud and the bang go a little beyond their box
-        var overflow = node.Source.Shape is MindmapNodeShape.Cloud or MindmapNodeShape.Bang ? width * 0.15 : 0;
-        bounds.Add(new SceneBounds(left - overflow, top - overflow, width + (2 * overflow), height + (2 * overflow) + 1.5));
+        bounds.Add(new SceneBounds(node.X + node.Extent.X, node.Y + node.Extent.Y, node.Extent.Width, node.Extent.Height + 1.5));
         foreach (var child in node.Children)
         {
             DrawNodes(state, child, target, bounds);
@@ -148,7 +146,7 @@ internal static class MindmapDiagramRenderer
     }
 
     /// <summary>Returns the cloud of Mermaid in a box: arcs around its border.</summary>
-    private static PathData Cloud(double x, double y, double w, double h)
+    internal static PathData Cloud(double x, double y, double w, double h)
     {
         var r1 = 0.15 * w;
         var r2 = 0.25 * w;
@@ -178,7 +176,7 @@ internal static class MindmapDiagramRenderer
     }
 
     /// <summary>Returns the bang of Mermaid in a box: small arcs inward around its border.</summary>
-    private static PathData Bang(double x, double y, double w, double h)
+    internal static PathData Bang(double x, double y, double w, double h)
     {
         var r = 0.15 * w;
         var builder = new PathBuilder().MoveTo(x, y);

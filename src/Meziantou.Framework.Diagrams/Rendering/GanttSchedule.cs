@@ -8,7 +8,6 @@ namespace Meziantou.Framework.Diagrams.Rendering;
 /// </summary>
 internal static class GanttSchedule
 {
-    private const int MaxExclusionSteps = 20_000;
     private static readonly DateTime DefaultOrigin = new(1970, 1, 1, 0, 0, 0, DateTimeKind.Unspecified);
 
     public static List<GanttScheduledTask> Compute(GanttDiagram diagram)
@@ -221,45 +220,10 @@ internal static class GanttSchedule
             scheduled.End = end;
             if (exclusions.HasExclusions && !manual)
             {
-                ExtendOverExcludedDays(scheduled);
+                (scheduled.End, scheduled.RenderEnd) = exclusions.ExtendOverExcludedDays(start, end);
             }
 
             scheduled.IsResolved = true;
-        }
-
-        void ExtendOverExcludedDays(GanttScheduledTask scheduled)
-        {
-            if (scheduled.Start >= DateTime.MaxValue.AddDays(-1))
-                return;
-
-            var day = scheduled.Start.AddDays(1);
-            var end = scheduled.End;
-            DateTime? renderEnd = null;
-            var invalid = false;
-            for (var step = 0; day <= end && step < MaxExclusionSteps; step++)
-            {
-                if (!invalid)
-                {
-                    renderEnd = end;
-                }
-
-                invalid = exclusions.IsExcluded(day);
-                if (invalid)
-                {
-                    if (end >= DateTime.MaxValue.AddDays(-1))
-                        break;
-
-                    end = end.AddDays(1);
-                }
-
-                if (day >= DateTime.MaxValue.AddDays(-1))
-                    break;
-
-                day = day.AddDays(1);
-            }
-
-            scheduled.End = end;
-            scheduled.RenderEnd = renderEnd;
         }
     }
 }

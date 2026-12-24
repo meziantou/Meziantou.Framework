@@ -103,14 +103,21 @@ internal static class BlockDiagramRenderer
                         node.TitleSpace = node.Label.Height + CompositeTitleGap;
                     }
 
-                    if (depth < 64)
+                    // The composite blocks nested too deeply have no frame: their items are in the last one
+                    var items = depth < Nesting.MaxGroupDepth
+                        ? composite.Items
+                        : Nesting.Descendants<BlockDiagramItem>(composite, nested => nested is BlockDiagramComposite { Items: var nestedItems } ? nestedItems : []);
+                    foreach (var child in items)
                     {
-                        foreach (var child in composite.Items)
+                        if (depth >= Nesting.MaxGroupDepth && child is BlockDiagramComposite deepComposite)
                         {
-                            if (Measure(child, depth + 1) is { } childNode)
-                            {
-                                node.Children.Add(childNode);
-                            }
+                            _nodes.TryAdd(deepComposite, node);
+                            continue;
+                        }
+
+                        if (Measure(child, depth + 1) is { } childNode)
+                        {
+                            node.Children.Add(childNode);
                         }
                     }
 

@@ -13,7 +13,12 @@ public sealed record VennStyle
     public SceneColor? Stroke { get; init; }
 
     /// <summary>Gets the width of the outline of a circle (CSS <c>stroke-width</c>).</summary>
-    public double? StrokeWidth { get; init; }
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a number between 0 and 1,000,000.</exception>
+    public double? StrokeWidth
+    {
+        get;
+        init => field = SizeValidation.Validate(value);
+    }
 
     /// <summary>Gets the color of the label of an area, or of a text (CSS <c>color</c>).</summary>
     public SceneColor? TextColor { get; init; }

@@ -364,28 +364,34 @@ internal static class WardleyDiagramRenderer
             return;
 
         // The texts are listed by number, in a box that stays inside the map
+        const double BoxPadding = 10;
+        const double BoxExtraWidth = 105;
+        const double RowHeight = 16;
+        var padding = diagram.MapPadding;
+        var maxTextWidth = Math.Max(100, diagram.Width - (2 * padding) - (2 * BoxPadding) - BoxExtraWidth);
         var texts = diagram.Annotations
             .Where(annotation => annotation.Text.Length > 0)
             .OrderBy(annotation => annotation.Number)
-            .Select(annotation => context.Text(annotation.Number.ToString(CultureInfo.InvariantCulture) + ". " + annotation.Text, 11))
+            .Select(annotation => context.Text(annotation.Number.ToString(CultureInfo.InvariantCulture) + ". " + annotation.Text, 11, maxWidth: maxTextWidth))
             .ToList();
         if (texts.Count is 0)
             return;
 
-        const double BoxPadding = 10;
-        const double LineHeight = 16;
-        var boxWidth = texts.Max(text => text.Width) + (BoxPadding * 2) + 105;
-        var boxHeight = (texts.Count * LineHeight) + (BoxPadding * 2) + (texts.Max(text => text.Height) / 2);
-        var padding = diagram.MapPadding;
+        var boxWidth = texts.Max(text => text.Width) + (BoxPadding * 2) + BoxExtraWidth;
+        var boxHeight = texts.Sum(text => RowHeight + GetMoreLinesHeight(text)) + (BoxPadding * 2) + (texts.Max(text => text.LineHeight) / 2);
         var boxX = Math.Max(padding, Math.Min(projectX(box.Evolution * 100), diagram.Width - padding - boxWidth));
         var boxY = Math.Max(padding, Math.Min(projectY(box.Visibility * 100), diagram.Height - padding - boxHeight));
         var boxGroup = annotationsGroup.Add(new SceneGroup { CssClass = "wardley-annotations-box" });
         boxGroup.Add(new SceneRectangle(boxX, boxY, boxWidth, boxHeight) { Fill = colors.AnnotationFill, Stroke = colors.Axis, StrokeWidth = 1.5, CornerRadius = 4 });
-        for (var i = 0; i < texts.Count; i++)
+        var firstLineY = boxY + BoxPadding;
+        foreach (var text in texts)
         {
-            var text = texts[i];
-            text.Draw(boxGroup, boxX + BoxPadding + (text.Width / 2), boxY + BoxPadding + ((i + 1) * LineHeight), colors.AxisText, SceneTextAnchor.Start);
+            firstLineY += RowHeight;
+            text.Draw(boxGroup, boxX + BoxPadding + (text.Width / 2), firstLineY + (GetMoreLinesHeight(text) / 2), colors.AxisText, SceneTextAnchor.Start);
+            firstLineY += GetMoreLinesHeight(text);
         }
+
+        static double GetMoreLinesHeight(TextBlock text) => Math.Max(0, text.Height - text.LineHeight);
     }
 
     private static void DrawForces(DiagramRenderContext context, SceneGroup root, Colors colors, IList<WardleyAccelerator> forces, string cssClass, bool pointsRight, Func<double, double> projectX, Func<double, double> projectY)

@@ -66,4 +66,16 @@ public sealed class UseCaseDiagramTests
     {
         Assert.Throws<ArgumentException>(nameof(json), () => new UseCaseJsonTable("data", json));
     }
+
+    [Fact]
+    public void LargeJsonTablesAreCut()
+    {
+        var diagram = new UseCaseDiagram();
+        diagram.AddTable("t", "{ \"" + new string('k', 5_000) + "\": [" + string.Join(',', Enumerable.Repeat("[1]", 1_500)) + "] }");
+
+        var scene = new SceneInspector(diagram.CreateScene());
+        Assert.Null(scene.FindElementOutsideOfScene());
+        Assert.Single(scene.Texts, text => text.Text is "+500 more");
+        Assert.All(scene.Texts, text => Assert.InRange(text.Text.Length, 1, 250));
+    }
 }

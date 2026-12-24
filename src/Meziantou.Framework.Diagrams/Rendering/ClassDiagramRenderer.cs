@@ -95,11 +95,11 @@ internal static class ClassDiagramRenderer
 
         void AddNamespace(ClassDiagramNamespace ns, ClassDiagramNamespace? parent, int depth)
         {
-            if (clusters.ContainsKey(ns) || depth > 64)
+            if (clusters.ContainsKey(ns))
                 return;
 
             var title = context.Text(ns.Label ?? ns.Id, bold: true);
-            var cluster = new GraphCluster { Parent = parent is null ? null : clusters[parent], TitleSpace = title.Height + 8 };
+            var cluster = new GraphCluster { Parent = parent is null ? null : clusters[parent], TitleSpace = title.Height + 8, TitleWidth = title.IsEmpty ? 0 : title.Width + 16 };
             cluster.Draw = (target, bounds) =>
             {
                 var clusterGroup = target.Add(new SceneGroup { CssClass = "namespace" });
@@ -109,6 +109,29 @@ internal static class ClassDiagramRenderer
             };
             clusters[ns] = cluster;
             model.Clusters.Add(cluster);
+            AddClasses(ns);
+            if (depth == Nesting.MaxGroupDepth)
+            {
+                // The deeper namespaces have no frame: their classes are in the last one
+                foreach (var nested in Nesting.Descendants(ns, item => item.Namespaces))
+                {
+                    if (clusters.TryAdd(nested, cluster))
+                    {
+                        AddClasses(nested);
+                    }
+                }
+
+                return;
+            }
+
+            foreach (var child in ns.Namespaces)
+            {
+                AddNamespace(child, ns, depth + 1);
+            }
+        }
+
+        void AddClasses(ClassDiagramNamespace ns)
+        {
             foreach (var item in ns.Classes)
             {
                 classNamespace[item] = ns;
@@ -116,11 +139,6 @@ internal static class ClassDiagramRenderer
                 {
                     classes.Add(item);
                 }
-            }
-
-            foreach (var child in ns.Namespaces)
-            {
-                AddNamespace(child, ns, depth + 1);
             }
         }
 
@@ -148,7 +166,7 @@ internal static class ClassDiagramRenderer
             var node = model.AddNode(width, height, cluster);
             node.Draw = (target, x, y) =>
             {
-                var classGroup = target.Add(new SceneGroup { CssClass = StyleHelpers.ToCssClass(item.CssClasses, "class"), Opacity = style.Opacity ?? 1, Hyperlink = item.Link, Tooltip = item.Tooltip });
+                var classGroup = target.Add(new SceneGroup { CssClass = StyleHelpers.ToCssClass(item.CssClasses, "class"), Opacity = style.Opacity ?? 1, Hyperlink = SafeLink.Get(item.Link), Tooltip = item.Tooltip });
                 classGroup.SetDataAttribute("id", item.Id);
                 var left = x - (width / 2);
                 var top = y - (height / 2);
@@ -211,7 +229,7 @@ internal static class ClassDiagramRenderer
             };
             node.Draw = (target, x, y) =>
             {
-                var interfaceGroup = target.Add(new SceneGroup { CssClass = StyleHelpers.ToCssClass(item.CssClasses, "interface"), Opacity = style.Opacity ?? 1, Hyperlink = item.Link, Tooltip = item.Tooltip });
+                var interfaceGroup = target.Add(new SceneGroup { CssClass = StyleHelpers.ToCssClass(item.CssClasses, "interface"), Opacity = style.Opacity ?? 1, Hyperlink = SafeLink.Get(item.Link), Tooltip = item.Tooltip });
                 interfaceGroup.SetDataAttribute("id", item.Id);
                 var left = x - (width / 2);
                 interfaceGroup.Add(new SceneCircle(left + LollipopRadius, y, LollipopRadius) { Fill = style.Fill ?? theme.NodeBackground, Stroke = style.Stroke ?? theme.NodeBorderColor, StrokeWidth = style.StrokeWidth ?? theme.StrokeWidth });

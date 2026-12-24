@@ -37,7 +37,7 @@ diagram.AddNote(checkout, DiagramText.Markdown("Validates the **cart**"));
 - A [UseCase](cref:Meziantou.Framework.Diagrams.UseCase) is an ellipse or a rectangle.
 - A business actor or use case ([IsBusiness](cref:Meziantou.Framework.Diagrams.UseCase.IsBusiness)) has a slash, and both can show a [Stereotype](cref:Meziantou.Framework.Diagrams.UseCase.Stereotype) between guillemets.
 - A [UseCaseBoundary](cref:Meziantou.Framework.Diagrams.UseCaseBoundary) frames the actors and the use cases of a system, with its title at the top or in the tab of a [Package](cref:Meziantou.Framework.Diagrams.UseCaseBoundaryKind.Package).
-- A [UseCaseJsonTable](cref:Meziantou.Framework.Diagrams.UseCaseJsonTable) shows a JSON object as a table, a row per value with its path, such as `items[0].name`.
+- A [UseCaseJsonTable](cref:Meziantou.Framework.Diagrams.UseCaseJsonTable) shows a JSON object as a table, a row per value with its path, such as `items[0].name`. A table shows the first 1,000 values, then the number of the other ones, and shortens the paths of more than 200 characters.
 - A [UseCaseNote](cref:Meziantou.Framework.Diagrams.UseCaseNote) is attached to an actor or a use case.
 
 ## Relationships

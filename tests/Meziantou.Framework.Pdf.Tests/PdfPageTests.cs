@@ -3381,6 +3381,34 @@ public sealed class PdfPageTests
     }
 
     [Fact]
+    public void RemoveImage_ReadsOnlyThePagesThatCanPaintTheImage()
+    {
+        // The second page paints the image through two forms; the content of the third one cannot be read
+        const string Image = " /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8";
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 /MediaBox [0 0 200 200] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Im1 9 0 R /Fm1 10 0 R >> >> /Contents 11 0 R >>")
+            .Add(4, "<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Fm1 6 0 R >> >> /Contents 12 0 R >>")
+            .Add(5, "<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Fm1 10 0 R >> >> /Contents 13 0 R >>")
+            .Add(6, HandWrittenPdf.Stream("/Fm2 Do", " /Type /XObject /Subtype /Form /BBox [0 0 200 200] /Resources << /XObject << /Fm2 7 0 R /Fm1 6 0 R >> >>"))
+            .Add(7, HandWrittenPdf.Stream("q 100 0 0 100 0 0 cm /Im1 Do Q", " /Type /XObject /Subtype /Form /BBox [0 0 200 200] /Resources << /XObject << /Im1 8 0 R >> >>"))
+            .Add(8, HandWrittenPdf.Stream("a", Image))
+            .Add(9, HandWrittenPdf.Stream("b", Image))
+            .Add(10, HandWrittenPdf.Stream("/Im1 Do", " /Type /XObject /Subtype /Form /BBox [0 0 200 200] /Resources << /XObject << /Im1 9 0 R >> >>"))
+            .Add(11, HandWrittenPdf.Stream("/Im1 Do /Fm1 Do"))
+            .Add(12, HandWrittenPdf.Stream("/Fm1 Do /Fm1 Do"))
+            .Add(13, HandWrittenPdf.Stream("not deflated", " /Filter /FlateDecode"));
+        var document = PdfDocument.Open(file.ToArray());
+
+        Assert.Equal(2, document.RemoveImage(document.Pages[1].GetImages()[0].Reference!));
+
+        Assert.HasCount(2, document.Pages[0].GetImages());
+        Assert.Empty(document.Pages[1].GetImages());
+        Assert.ThrowsAny<PdfException>(() => document.RemoveImage(document.Pages[0].GetImages()[0].Reference!));
+    }
+
+    [Fact]
     public void RemoveImage_KeepsTheResourceOfAType3FontWithoutResources()
     {
         var document = CreateRedactionDocument(
@@ -3413,6 +3441,92 @@ public sealed class PdfPageTests
         var read = PdfDocument.Open(document.ToByteArray()).Pages[0];
         Assert.HasCount(2, read.GetImages());
         Assert.Contains("\u0091\u0007", Encoding.Latin1.GetString(read.GetContentData()), StringComparison.Ordinal);
+    }
+
+    /// <summary>A page whose image is in an optional content group that is hidden.</summary>
+    private static PdfDocument CreateDocumentWithAHiddenImage(string image)
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [6 0 R] /D << /OFF [6 0 R] >> >> >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /XObject << /Im1 5 0 R >> >> /Contents 4 0 R >>")
+            .Add(4, HandWrittenPdf.Stream("q 200 0 0 200 0 0 cm /Im1 Do Q"))
+            .Add(5, image)
+            .Add(6, "<< /Type /OCG /Name (Scan) >>");
+        return PdfDocument.Open(file.ToArray());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void AnImageThatReplacesAHiddenImage_StaysHidden(int operation)
+    {
+        // A page of dark dots, large enough to compress
+        var random = new Random(0);
+        var pixels = string.Create(400 * 400, random, static (span, random) =>
+        {
+            for (var i = 0; i < span.Length; i++)
+            {
+                var isInk = i % 400 % 20 < 4 && i / 400 % 20 < 4;
+                span[i] = (char)(isInk ? 10 : random.Next(225, 250));
+            }
+        });
+        var document = CreateDocumentWithAHiddenImage(HandWrittenPdf.Stream(pixels, " /Type /XObject /Subtype /Image /Width 400 /Height 400 /ColorSpace /DeviceGray /BitsPerComponent 8 /OC 6 0 R /StructParent 3"));
+        using var red = new Image<Rgba32>(2, 2, new Rgba32(255, 0, 0, 255));
+        var page = document.Pages[0];
+        var occurrence = Assert.Single(page.GetImages());
+        switch (operation)
+        {
+            case 0:
+                Assert.True(page.ReplaceImage(occurrence, PdfImage.FromImage(red), PdfImageFit.Stretch));
+                break;
+            case 1:
+                document.ReplaceImage(occurrence.Reference!, PdfImage.FromImage(red));
+                Assert.Equal(3, Assert.Single(page.GetImages()).Dictionary.GetInteger(PdfName.Create("StructParent"), -1));
+                break;
+            default:
+                Assert.Equal(1, document.CompressScannedImages());
+                break;
+        }
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.Equal(0, CountPaintedPixels(read));
+
+        // The image is there: it is shown with its group
+        Assert.True(read.Catalog.Get<PdfDictionary>(PdfName.Create("OCProperties"))!.Get<PdfDictionary>(PdfName.Create("D"))!.Remove(PdfName.Create("OFF")));
+        Assert.Equal(200 * 200, CountPaintedPixels(PdfDocument.Open(read.ToByteArray())));
+
+        static int CountPaintedPixels(PdfDocument document)
+        {
+            using var image = document.Pages[0].Render(new PdfRenderOptions { Dpi = 72, UseSystemFonts = false, Background = null });
+            var count = 0;
+            for (var y = 0; y < image.Height; y++)
+            {
+                for (var x = 0; x < image.Width; x++)
+                {
+                    count += image.Frames[0][x, y].A > 0 ? 1 : 0;
+                }
+            }
+
+            return count;
+        }
+    }
+
+    [Fact]
+    public void ReplaceImage_TheReplacementKeepsNoTraceOfTheGroupOfAnotherImage()
+    {
+        // The same new image replaces an image of a group and one that is in no group
+        using var red = new Image<Rgba32>(2, 2, new Rgba32(255, 0, 0, 255));
+        var replacement = PdfImage.FromImage(red);
+        var document = CreateDocumentWithAHiddenImage(HandWrittenPdf.Stream("a", " /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /OC 6 0 R"));
+        document.ReplaceImage(document.Pages[0].GetImages()[0].Reference!, replacement);
+
+        document.Pages.Add(new PdfSize(200, 200)).CreateContentBuilder().DrawImage(replacement, 0, 0, 200, 200);
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.Equal(0, CountRedPixels(read.Pages[0]));
+        Assert.Equal(200 * 200, CountRedPixels(read.Pages[1]));
     }
 
     [Fact]
@@ -3862,6 +3976,84 @@ public sealed class PdfPageTests
 
         var mean = difference / (3.0 * original.Width * original.Height);
         Assert.True(mean < 4, $"The mean difference is {mean}");
+    }
+
+    [Fact]
+    public void CompressScannedImages_SeveralImagesOfAPage()
+    {
+        var (_, scan) = CreateScannedDocument();
+        using var original = scan;
+        using var top = scan.Clone();
+        top.Crop(new Rectangle(0, 0, scan.Width, scan.Height / 2));
+        using var bottom = scan.Clone();
+        bottom.Crop(new Rectangle(0, scan.Height / 2, scan.Width, scan.Height / 2));
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.Letter).CreateContentBuilder()
+            .DrawImage(PdfImage.FromImage(top), 0, 396, 612, 396)
+            .DrawImage(PdfImage.FromImage(bottom), 0, 0, 612, 396);
+        document = PdfDocument.Open(document.ToByteArray());
+        var options = new PdfScanCompressionOptions { MinPageCoverage = 0.4 };
+
+        Assert.Equal(2, document.CompressScannedImages(options));
+
+        document = PdfDocument.Open(document.ToByteArray());
+        Assert.HasCount(4, document.Pages[0].GetImages());
+        Assert.Equal(0, document.CompressScannedImages(options));
+    }
+
+    [Fact]
+    public void CompressScannedImages_AScanOfSeveralPagesIsCompressedOnce()
+    {
+        var (single, scan) = CreateScannedDocument();
+        using var original = scan;
+        var image = PdfImage.FromImage(scan);
+        var document = new PdfDocument();
+        for (var i = 0; i < 10; i++)
+        {
+            // The scan is also painted twice on a page, and by some pages at half its size
+            var builder = document.Pages.Add(i % 2 == 0 ? PdfSize.Letter : new PdfSize(306, 396)).CreateContentBuilder();
+            builder.DrawImage(image, 0, 0, i % 2 == 0 ? 612 : 306, i % 2 == 0 ? 792 : 396);
+            if (i == 0)
+            {
+                builder.DrawImage(image, 0, 0, 612, 792);
+            }
+        }
+
+        document = PdfDocument.Open(document.ToByteArray());
+        Assert.Equal(1, single.CompressScannedImages());
+
+        Assert.Equal(11, document.CompressScannedImages());
+
+        // The images of the two sizes, and the pages
+        var (expected, actual) = (single.ToByteArray().Length, document.ToByteArray().Length);
+        Assert.True(actual < (2 * expected) + 10_000, $"{actual} bytes, {expected} for a page");
+        var references = PdfDocument.Open(document.ToByteArray()).Pages.SelectMany(page => page.GetImages()).Select(item => item.Reference).Distinct();
+        Assert.HasCount(4, references);
+    }
+
+    [Fact]
+    public void CompressScannedImages_AFinePatternTakesATimeInProportionOfItsPixels()
+    {
+        // Dots that cover the page: only a corner has the color of the paper, which the cells of the background take one after
+        // the other. It took minutes when each step looked at all the cells.
+        const int Size = 2000;
+        using var image = new Image<Rgba32>(Size, Size, new Rgba32(255, 255, 255, 255));
+        for (var y = 0; y < Size; y++)
+        {
+            for (var x = 0; x < Size; x++)
+            {
+                if ((x > 100 || y > 100) && x % 4 < 2 && y % 3 == 0)
+                {
+                    image.Frames[0][x, y] = new Rgba32(0, 0, 0, 255);
+                }
+            }
+        }
+
+        var document = new PdfDocument();
+        document.Pages.Add(new PdfSize(1440, 1440)).CreateContentBuilder().DrawImage(PdfImage.FromImage(image), 0, 0, 1440, 1440);
+
+        // The file has the image: whether its layers are smaller does not matter
+        Assert.InRange(document.CompressScannedImages(new PdfScanCompressionOptions { BackgroundResolution = 100 }), 0, 1);
     }
 
     [Fact]

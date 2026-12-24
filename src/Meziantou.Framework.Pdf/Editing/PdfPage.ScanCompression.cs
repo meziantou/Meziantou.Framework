@@ -29,44 +29,33 @@ public sealed partial class PdfPage
     /// <para>
     /// The text of the page (the invisible text that recognition adds) does not change. The image the page painted stays in
     /// the document when other placements paint it; otherwise <see cref="PdfDocument.Save(Stream, PdfSaveOptions?)"/> no
-    /// longer writes it, and an incremental save keeps it in the earlier revision of the file.
+    /// longer writes it, and an incremental save keeps it in the earlier revision of the file. An image that is painted
+    /// several times is compressed once. When it is in an optional content group (<c>/OC</c>), the new images are shown
+    /// and hidden with the group.
     /// </para>
     /// </remarks>
     /// <exception cref="PdfException">The content of the page cannot be read.</exception>
-    public int CompressScannedImages(PdfScanCompressionOptions? options = null)
+    public int CompressScannedImages(PdfScanCompressionOptions? options = null) => CompressScannedImages(new ScanLayerCache(options ?? PdfScanCompressionOptions.Default));
+
+    internal int CompressScannedImages(ScanLayerCache cache)
     {
-        options ??= PdfScanCompressionOptions.Default;
         var crop = CropBox;
-        var count = 0;
+        var replacements = new List<(PdfImageOccurrence Occurrence, PdfImage[] Layers)>();
         foreach (var occurrence in GetImages())
         {
-            if (!IsScan(occurrence, crop, options.MinPageCoverage))
-                continue;
-
-            using var decoded = occurrence.Decode();
-            if (decoded is null)
-                continue;
-
-            // The resolution of the scan, from the size of its pixels on the page
-            var matrix = occurrence.Matrix;
-            var widthPoints = Math.Sqrt((matrix.A * matrix.A) + (matrix.B * matrix.B));
-            var heightPoints = Math.Sqrt((matrix.C * matrix.C) + (matrix.D * matrix.D));
-            if (!(widthPoints > 0) || !(heightPoints > 0))
-                continue;
-
-            var resolution = Math.Max(decoded.Width / widthPoints, decoded.Height / heightPoints) * 72;
-            if (ScanCompressor.Split(decoded, resolution, options) is not { } layers || layers.Size >= occurrence.EncodedData.Length)
-                continue;
-
-            var editor = new ImageEditor(occurrence, [layers.Background, layers.Foreground]);
-            editor.EditPage(this);
-            if (editor.Count > 0)
+            if (IsScan(occurrence, crop, cache.Options.MinPageCoverage) && cache.GetLayers(occurrence) is { } layers)
             {
-                count++;
+                replacements.Add((occurrence, layers));
             }
         }
 
-        return count;
+        if (replacements.Count == 0)
+            return 0;
+
+        // One edit for all the images: it changes the operators, which say where the images are
+        var editor = new ImageEditor(Document, replacements);
+        editor.EditPage(this);
+        return editor.Count;
     }
 
     private static bool IsScan(PdfImageOccurrence occurrence, PdfRectangle crop, double minCoverage)

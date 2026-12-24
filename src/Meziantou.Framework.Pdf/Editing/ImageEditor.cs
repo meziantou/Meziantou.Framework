@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Pdf.Objects;
 
 namespace Meziantou.Framework.Pdf.Editing;
@@ -7,12 +8,21 @@ internal sealed class ImageEditor : ContentEditor
 {
     private const double MatrixTolerance = 1e-6;
 
+    private static readonly PdfName OC = PdfName.Create("OC");
+
     private readonly PdfImageOccurrence? _occurrence;
     private readonly PdfStream? _stream;
     private readonly PdfImage? _replacement;
-    private readonly IReadOnlyList<PdfImage>? _layers;
     private readonly PdfImageFit _fit;
-    private readonly Dictionary<EditRun, PdfName[]> _names = new(ReferenceEqualityComparer.Instance);
+
+    // The layers that replace occurrences, by the operator of the page, the image and the rank of the occurrence
+    private readonly Dictionary<(int Operation, PdfStream Image, int Ordinal), (PdfImageOccurrence Occurrence, PdfImage[] Layers)>? _layers;
+
+    // The names of the images and of the optional content groups in each content
+    private readonly Dictionary<(EditRun Run, object Value), PdfName> _names = [];
+
+    // The placements of each image found in the current operator of the page
+    private readonly Dictionary<PdfStream, int> _placementCounts = new(ReferenceEqualityComparer.Instance);
 
     // The placements of the image of the occurrence found in its operator, to find the occurrence among them
     private int _placementOperation = -1;
@@ -27,13 +37,11 @@ internal sealed class ImageEditor : ContentEditor
         _fit = fit;
     }
 
-    /// <summary>Replaces one occurrence by images painted one over the other in its place, stretched.</summary>
-    public ImageEditor(PdfImageOccurrence occurrence, IReadOnlyList<PdfImage> layers)
-        : base(occurrence.Page.Document)
+    /// <summary>Replaces occurrences of image XObjects of a page, each by images painted one over the other in its place, stretched.</summary>
+    public ImageEditor(PdfDocument document, IEnumerable<(PdfImageOccurrence Occurrence, PdfImage[] Layers)> occurrences)
+        : base(document)
     {
-        _occurrence = occurrence;
-        _replacement = layers[0];
-        _layers = layers;
+        _layers = occurrences.ToDictionary(item => (item.Occurrence.OperationIndex, item.Occurrence.Stream!, item.Occurrence.Ordinal));
         _fit = PdfImageFit.Stretch;
     }
 
@@ -48,23 +56,31 @@ internal sealed class ImageEditor : ContentEditor
 
     protected override bool OnPaintImage(EditRun run, ImagePaint image)
     {
-        if (!IsTarget(image))
-            return false;
+        PdfImage[] images;
+        if (_layers is not null)
+        {
+            if (FindLayers(image) is not { } layers)
+                return false;
+
+            images = layers;
+        }
+        else
+        {
+            if (!IsTarget(image))
+                return false;
+
+            images = _replacement is null ? [] : [_replacement];
+        }
 
         Count++;
-        if (_replacement is null)
+        if (images.Length == 0)
             return true;
 
-        if (!_names.TryGetValue(run, out var names))
+        // The group of the image that is replaced: the new images can be used elsewhere, so the group is in the content
+        var group = image.IsInline ? null : image.Dictionary[OC];
+        if (group is not null)
         {
-            var images = _layers ?? [_replacement];
-            names = new PdfName[images.Count];
-            for (var i = 0; i < images.Count; i++)
-            {
-                names[i] = run.AddResource(PdfNames.XObject, images[i].GetReference(Document));
-            }
-
-            _names.Add(run, names);
+            run.Emit("BDC", OC, GetName(run, PdfNames.Properties, group, group));
         }
 
         run.Emit("q");
@@ -81,13 +97,45 @@ internal sealed class ImageEditor : ContentEditor
             run.Emit("cm", PdfReal.Get(matrix.A), PdfReal.Get(matrix.B), PdfReal.Get(matrix.C), PdfReal.Get(matrix.D), PdfReal.Get(matrix.E), PdfReal.Get(matrix.F));
         }
 
-        foreach (var name in names)
+        foreach (var item in images)
         {
-            run.Emit("Do", name);
+            run.Emit("Do", GetName(run, PdfNames.XObject, item, item.GetReference(Document)));
         }
 
         run.Emit("Q");
+        if (group is not null)
+        {
+            run.Emit("EMC");
+        }
+
         return true;
+    }
+
+    private PdfName GetName(EditRun run, PdfName category, object key, PdfObject value)
+    {
+        if (!_names.TryGetValue((run, key), out var name))
+        {
+            name = run.AddResource(category, value);
+            _names.Add((run, key), name);
+        }
+
+        return name;
+    }
+
+    /// <summary>Gets the images that replace a placement, or <see langword="null"/> when it stays.</summary>
+    private PdfImage[]? FindLayers(ImagePaint image)
+    {
+        if (image.Stream is not { } stream)
+            return null;
+
+        if (_placementOperation != PageOperation)
+        {
+            _placementOperation = PageOperation;
+            _placementCounts.Clear();
+        }
+
+        ref var count = ref CollectionsMarshal.GetValueRefOrAddDefault(_placementCounts, stream, out _);
+        return _layers!.TryGetValue((PageOperation, stream, count++), out var target) && SameMatrix(target.Occurrence.Matrix, image.Ctm) ? target.Layers : null;
     }
 
     private bool IsTarget(ImagePaint image)

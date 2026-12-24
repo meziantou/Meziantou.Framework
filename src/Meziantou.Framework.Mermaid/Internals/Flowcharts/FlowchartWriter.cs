@@ -313,7 +313,7 @@ internal static class FlowchartWriter
 
     private static void ValidateClassName(string name)
     {
-        if (name.Length is 0 || name.Any(c => char.IsWhiteSpace(c) || c is ',' or ';'))
+        if (name.Length is 0 || MermaidCommon.IsComment(name) || name.Any(c => char.IsWhiteSpace(c) || c is ',' or ';'))
             throw new ArgumentException($"The class name '{name}' cannot be written as Mermaid.", nameof(name));
     }
 

@@ -37,6 +37,9 @@ internal sealed class LayoutGraph
 
     internal int MaxRank { get; set; }
 
+    /// <summary>Gets or sets the number of ranks removed before each rank by the compaction of a large graph, or <see langword="null"/>.</summary>
+    internal int[]? RemovedRanks { get; set; }
+
     public LayoutNode AddNode(double width, double height, object? tag = null)
     {
         var node = new LayoutNode(_nextId++) { Width = width, Height = height, Tag = tag };

@@ -18,6 +18,7 @@ public static class ScenePdfFlowExtensions
     /// <returns>The container.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The size of the scene or <paramref name="width"/> is not a positive finite number.</exception>
     /// <exception cref="NotSupportedException">An element has a filter (<see cref="SceneElement.Filter"/>): PDF has no filters.</exception>
+    /// <exception cref="InsufficientExecutionStackException">The groups of the scene are nested too deep for the stack of the thread.</exception>
     public static T Scene<T>(this T container, ISceneSource source, ScenePdfOptions? options = null, double? width = null)
         where T : PdfFlowContainer
     {
@@ -40,6 +41,7 @@ public static class ScenePdfFlowExtensions
     /// <returns>The container.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The size of the scene or <paramref name="width"/> is not a positive finite number.</exception>
     /// <exception cref="NotSupportedException">An element has a filter (<see cref="SceneElement.Filter"/>): PDF has no filters.</exception>
+    /// <exception cref="InsufficientExecutionStackException">The groups of the scene are nested too deep for the stack of the thread.</exception>
     public static T Scene<T>(this T container, Scene scene, ScenePdfOptions? options = null, double? width = null)
         where T : PdfFlowContainer
     {

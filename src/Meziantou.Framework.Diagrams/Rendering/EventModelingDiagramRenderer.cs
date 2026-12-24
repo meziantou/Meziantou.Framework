@@ -17,8 +17,11 @@ internal static class EventModelingDiagramRenderer
     private const double BoxMinWidth = 80;
     private const double BoxMaxWidth = 450;
     private const double BoxMinHeight = 80;
-    private const double BoxMaxHeight = 750;
     private const double ContentStartX = 250;
+    private const double LabelX = 30;
+    private const double LabelBaseline = 30;
+    private const double LabelMaxWidth = 400;
+    private const double LabelMargin = 10;
     private const double TextMaxWidth = 430;
     private const double TextPadding = 10;
 
@@ -32,24 +35,32 @@ internal static class EventModelingDiagramRenderer
         var boxes = new List<Box>();
         var boxOf = new Dictionary<EventModelingFrame, Box>(ReferenceEqualityComparer.Instance);
         var maxRight = 0.0;
+
+        // The boxes start after the names of the swimlanes
+        foreach (var frame in diagram.Frames)
+        {
+            GetLane(lanes, frame, context);
+        }
+
+        var contentStart = lanes.Select(lane => LabelX + lane.Label.Width + LabelMargin).Append(ContentStartX).Max();
         Lane? previousLane = null;
         foreach (var frame in diagram.Frames)
         {
             if (boxOf.ContainsKey(frame))
                 continue;
 
-            var lane = GetLane(lanes, frame);
+            var lane = GetLane(lanes, frame, context);
             var (name, data) = CreateText(context, frame);
             var textWidth = Math.Max(name.Width, data?.Width ?? 0);
             var textHeight = name.Height + (data is null ? 0 : name.LineHeight + data.Height);
             var width = Math.Clamp(textWidth + (2 * TextPadding), BoxMinWidth, BoxMaxWidth) + (2 * BoxPadding);
-            var height = Math.Clamp(textHeight + (2 * TextPadding), BoxMinHeight, BoxMaxHeight) + (2 * BoxPadding);
+            var height = Math.Max(textHeight + (2 * TextPadding), BoxMinHeight) + (2 * BoxPadding);
 
             // The box follows the previous one of its swimlane, or overlaps the previous box of another swimlane
             double x;
             if (previousLane is null)
             {
-                x = ContentStartX;
+                x = contentStart;
             }
             else if (previousLane == lane && lane.Right > 0)
             {
@@ -57,7 +68,7 @@ internal static class EventModelingDiagramRenderer
             }
             else
             {
-                x = boxes[^1].Right - BoxOverlap + BoxPadding;
+                x = Math.Max(contentStart, boxes[^1].Right - BoxOverlap + BoxPadding);
             }
 
             if (lane.Right > 0)
@@ -80,7 +91,7 @@ internal static class EventModelingDiagramRenderer
         foreach (var lane in lanes)
         {
             lane.Y = y;
-            lane.Height = Math.Max(SwimlaneMinHeight, lane.MaxBoxHeight) + (2 * SwimlanePadding);
+            lane.Height = Math.Max(Math.Max(SwimlaneMinHeight, lane.MaxBoxHeight) + (2 * SwimlanePadding), LabelBaseline - lane.Label.Ascent + lane.Label.Height + SwimlanePadding);
             y += lane.Height + SwimlaneGap;
         }
 
@@ -91,10 +102,10 @@ internal static class EventModelingDiagramRenderer
             var laneGroup = lanesGroup.Add(new SceneGroup { CssClass = "em-swimlane" });
             var rectangle = new SceneBounds(0, lane.Y, maxRight + SwimlanePadding, lane.Height);
             laneGroup.Add(new SceneRectangle(rectangle.X, rectangle.Y, rectangle.Width, rectangle.Height) { Fill = LaneBackground, Stroke = LaneStroke, StrokeWidth = 1, CornerRadius = 3 });
-            var label = context.Text(lane.Label, bold: true);
-            label.Draw(laneGroup, 30 + (label.Width / 2), lane.Y + 30 - label.Ascent + (label.Height / 2), TextColor);
+            var label = lane.Label;
+            label.Draw(laneGroup, LabelX + (label.Width / 2), lane.Y + LabelBaseline - label.Ascent + (label.Height / 2), TextColor, label.Lines.Count > 1 ? SceneTextAnchor.Start : SceneTextAnchor.Middle);
             bounds.Add(rectangle);
-            bounds.Add(new SceneBounds(30, lane.Y + 30 - label.Ascent, label.Width, label.Height));
+            bounds.Add(new SceneBounds(LabelX, lane.Y + LabelBaseline - label.Ascent, label.Width, label.Height));
         }
 
         var boxesGroup = group.Add(new SceneGroup { CssClass = "boxes" });
@@ -192,7 +203,7 @@ internal static class EventModelingDiagramRenderer
         return parts.Length == 2 && parts[0].Length > 0 ? parts[0] : null;
     }
 
-    private static Lane GetLane(List<Lane> lanes, EventModelingFrame frame)
+    private static Lane GetLane(List<Lane> lanes, EventModelingFrame frame, DiagramRenderContext context)
     {
         var band = frame.Kind switch
         {
@@ -219,7 +230,7 @@ internal static class EventModelingDiagramRenderer
 
         // The swimlane without namespace comes first in its kind, the others in the order they appear
         var order = (band * 100_000) + (ns is null ? 0 : 1 + lanes.Count(other => other.Band == band && other.Namespace is not null));
-        var result = new Lane(band, ns, label, order);
+        var result = new Lane(band, ns, context.Text(label, bold: true, maxWidth: LabelMaxWidth), order);
         lanes.Add(result);
         return result;
     }
@@ -233,13 +244,13 @@ internal static class EventModelingDiagramRenderer
         _ => ((SceneColor)"#ffb778", (SceneColor)"#c19a0f"),
     };
 
-    private sealed class Lane(int band, string? ns, string label, int order)
+    private sealed class Lane(int band, string? ns, TextBlock label, int order)
     {
         public int Band { get; } = band;
 
         public string? Namespace { get; } = ns;
 
-        public string Label { get; } = label;
+        public TextBlock Label { get; } = label;
 
         public int Order { get; } = order;
 

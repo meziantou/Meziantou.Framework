@@ -22,6 +22,7 @@ public abstract class ClassDiagramElement
     public IList<string> CssClasses { get; } = new List<string>();
 
     /// <summary>Gets or sets the address the element links to in the SVG, or <see langword="null"/> for none.</summary>
+    /// <remarks>Only an http, https, mailto or relative address is written: another one, such as a <c>javascript:</c> address, could run a script.</remarks>
     public string? Link { get; set; }
 
     /// <summary>Gets or sets the text shown when hovering the element in the SVG, or <see langword="null"/> for none.</summary>

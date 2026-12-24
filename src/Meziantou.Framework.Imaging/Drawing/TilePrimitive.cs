@@ -5,8 +5,8 @@ namespace Meziantou.Framework.Imaging.Drawing;
 /// <summary>A primitive that repeats the subregion of its input in every direction: <c>feTile</c> of SVG.</summary>
 /// <remarks>
 /// The tile is the subregion of the input, in pixels of the canvas; it is in place where it is, and its copies are side
-/// by side around it. By default, the subregion of the primitive is the one of its input: give it a
-/// <see cref="FilterPrimitive.Subregion"/> to fill more.
+/// by side around it. By default, they fill the region of the filter: give the primitive a
+/// <see cref="FilterPrimitive.Subregion"/> to fill less.
 /// </remarks>
 public sealed class TilePrimitive : FilterPrimitive
 {

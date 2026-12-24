@@ -13,7 +13,8 @@ public static partial class VectorGraphicsFuzzTargets
     /// with a transform, a hyperlink or an identifier (<see cref="FeatureSceneBuilder"/>) is a well-formed XML document whose root
     /// is <c>svg</c>, and the output is deterministic. Its identifiers are different, and every reference
     /// (<c>href="#id"</c>, <c>url(#id)</c>) is to one of them, and a <c>clipPath</c> has only shapes and texts. A scene where two elements have the same identifier
-    /// throws <see cref="InvalidOperationException"/>. The bounds of the scene are computed without looping.
+    /// throws <see cref="InvalidOperationException"/>. The bounds of the scene are computed without looping. The uses that
+    /// draw themselves are the same found together (<see cref="SceneGraph"/>) and one by one (<see cref="SceneUse.IsCircular"/>).
     /// </summary>
     [FuzzTarget("vectorgraphics-svg-features")]
     [FuzzSeedSource(nameof(GetSvgFeaturesSeeds))]
@@ -21,6 +22,12 @@ public static partial class VectorGraphicsFuzzTargets
     internal static void SvgFeaturesTarget(ReadOnlySpan<byte> data)
     {
         var scene = FeatureSceneBuilder.Create(data, allowFilters: true, out var hasDuplicateIds);
+        var graph = new SceneGraph(followUses: true);
+        foreach (var use in SceneTree.GetDescendants(scene.Root).OfType<SceneUse>())
+        {
+            FuzzAssert.Equal(use.IsCircular(), graph.IsCircular(use), "The graph of the scene and the use disagree on a circular use");
+        }
+
         var options = new SvgRenderOptions { IdPrefix = "p" + (data.Length % 3).ToString(CultureInfo.InvariantCulture) };
         if (hasDuplicateIds)
         {

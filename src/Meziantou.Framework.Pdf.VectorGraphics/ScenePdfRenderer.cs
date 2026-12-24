@@ -27,6 +27,7 @@ public static class ScenePdfRenderer
     /// <returns>The document. Save it with <see cref="PdfDocument.Save(string, PdfSaveOptions?)"/>.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The size of the scene is not a positive finite number.</exception>
     /// <exception cref="NotSupportedException">An element has a filter (<see cref="SceneElement.Filter"/>): PDF has no filters.</exception>
+    /// <exception cref="InsufficientExecutionStackException">The groups of the scene are nested too deep for the stack of the thread.</exception>
     public static PdfDocument ToPdf(this ISceneSource source, ScenePdfOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -44,6 +45,7 @@ public static class ScenePdfRenderer
     /// <returns>The document. Save it with <see cref="PdfDocument.Save(string, PdfSaveOptions?)"/>.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The size of the scene is not a positive finite number.</exception>
     /// <exception cref="NotSupportedException">An element has a filter (<see cref="SceneElement.Filter"/>): PDF has no filters. Nothing is drawn.</exception>
+    /// <exception cref="InsufficientExecutionStackException">The groups of the scene are nested too deep for the stack of the thread.</exception>
     public static PdfDocument ToPdf(this Scene scene, ScenePdfOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(scene);
@@ -83,6 +85,7 @@ public static class ScenePdfRenderer
     /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
     /// <returns>The rectangle the drawing covers.</returns>
     /// <exception cref="NotSupportedException">An element has a filter (<see cref="SceneElement.Filter"/>): PDF has no filters. Nothing is drawn.</exception>
+    /// <exception cref="InsufficientExecutionStackException">The groups of the scene are nested too deep for the stack of the thread.</exception>
     public static PdfRectangle DrawScene(this PdfPage page, ISceneSource source, PdfPoint position, ScenePdfOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -98,6 +101,7 @@ public static class ScenePdfRenderer
     /// <returns>The rectangle the drawing covers.</returns>
     /// <exception cref="ArgumentException">The position is not finite.</exception>
     /// <exception cref="NotSupportedException">An element has a filter (<see cref="SceneElement.Filter"/>): PDF has no filters. Nothing is drawn.</exception>
+    /// <exception cref="InsufficientExecutionStackException">The groups of the scene are nested too deep for the stack of the thread.</exception>
     public static PdfRectangle DrawScene(this PdfPage page, Scene scene, PdfPoint position, ScenePdfOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(page);

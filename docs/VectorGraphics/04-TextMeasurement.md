@@ -7,9 +7,11 @@ A layout measures its texts to place them: the margins of a chart, the size of t
 
 ## Measurers
 
-- [AfmTextMeasurer](cref:Meziantou.Framework.VectorGraphics.AfmTextMeasurer) measures with the metrics of Helvetica, Helvetica-Bold, Helvetica-Oblique and Helvetica-BoldOblique, which `Meziantou.Framework.Fonts` embeds. It needs no font file and gives the same result on every machine. The SVG asks for `Helvetica, Arial, sans-serif`, which have the same widths. A character the font does not have counts as 1 em when it is wide (CJK ideographs, most emoji), as nothing when it is a combining mark, and as the average width of the font otherwise.
+- [AfmTextMeasurer](cref:Meziantou.Framework.VectorGraphics.AfmTextMeasurer) measures with the metrics of Helvetica, Helvetica-Bold, Helvetica-Oblique and Helvetica-BoldOblique, which `Meziantou.Framework.Fonts` embeds. It needs no font file and gives the same result on every machine. The SVG asks for `Helvetica, Arial, sans-serif`, which have the same widths. The no-break space is as wide as the space, and the other spaces of Unicode have their nominal width. A character the font does not have counts as 1 em when it is wide (CJK ideographs, emoji and their sequences, such as the flags), as nothing when it is a combining mark, and as the average width of the font otherwise.
 - [FontFaceTextMeasurer](cref:Meziantou.Framework.VectorGraphics.FontFaceTextMeasurer) shapes the texts with a font of `Meziantou.Framework.Fonts` (TrueType, OpenType, WOFF or WOFF2): ligatures, kerning and every script are taken into account. Use it when the SVG uses another font; the browser must have that font. Created from a [SceneFontCollection](cref:Meziantou.Framework.VectorGraphics.SceneFontCollection), it measures each text with the family it names, and the renderers draw the texts with the same fonts. See [fonts of a scene](05-Fonts.md). The measurer keeps what the shaping computes from each face (the plan of the runs, the lookups of the layout tables) for the next texts, so measure the texts of a chart or a diagram with one measurer rather than with a new one per text.
 - [ImageTextMeasurer](cref:Meziantou.Framework.Imaging.VectorGraphics.ImageTextMeasurer) measures with the fonts that draw an image. See [image rendering](03-ImageRendering.md).
+
+A tab or a line break in a measured text counts as one space, as the renderers draw it.
 
 ## Wrap and truncate texts
 

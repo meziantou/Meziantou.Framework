@@ -16,7 +16,8 @@ public abstract class FilterPrimitive
     /// <summary>
     /// Gets the rectangle of the drawing the primitive computes its result in, or <see langword="null"/> (the default)
     /// for the union of the subregions of its inputs, or the region of the filter when one of its inputs is the drawing
-    /// or its alpha, or when it has no input (<c>x</c>, <c>y</c>, <c>width</c> and <c>height</c> of SVG).
+    /// or its alpha, when it has no input, or for a <see cref="TilePrimitive"/> (<c>x</c>, <c>y</c>, <c>width</c> and
+    /// <c>height</c> of SVG).
     /// </summary>
     /// <exception cref="ArgumentException">A coordinate is not a finite number.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The magnitude of a coordinate exceeds 16777216.</exception>

@@ -20,11 +20,11 @@
 </g>
 </g>
 <g class="commit-labels">
-<g class="commit-label" transform="matrix(0.707107 -0.707107 0.707107 0.707107 -11.998586 11.304614)">
+<g class="commit-label" transform="matrix(0.707106781 -0.707106781 0.707106781 0.707106781 -11.998586 11.304614)">
 <rect x="5.22" y="11.5" width="9.56" height="13.25" fill="#ffffde" opacity="0.5"/>
 <text x="7.22" y="20.68" font-size="10" fill="#000021">a</text>
 </g>
-<g class="commit-label" transform="matrix(0.707107 -0.707107 0.707107 0.707107 2.646075 46.659953)">
+<g class="commit-label" transform="matrix(0.707106781 -0.707106781 0.707106781 0.707106781 2.646075 46.659953)">
 <rect x="55.22" y="11.5" width="9.56" height="13.25" fill="#ffffde" opacity="0.5"/>
 <text x="57.22" y="20.68" font-size="10" fill="#000021">a</text>
 </g>

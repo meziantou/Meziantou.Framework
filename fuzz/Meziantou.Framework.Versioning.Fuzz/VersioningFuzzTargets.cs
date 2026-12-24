@@ -22,7 +22,7 @@ public static partial class VersioningFuzzTargets
     private static readonly string[] Tokens =
     [
         "0", "1", "9", "10", "2147483647", "2147483648", "99999999999", ".", "-", "+", "v", "V", "alpha", "beta", "rc", "0.0.0", "1.0.0", "1.2.3",
-        "-0", "-00", "-a", "--", "+build", "+001", "x", "X", "*", "~", "^", ">", ">=", "<", "<=", "=", " - ", " ", "[", "]", "(", ")", ",", "||", "\t", "\n", "01", "*.*", "1.x", "~*", "^*", ">= ", "\t<", "* - ", " - *", "0.0.0-0", "\uFEFF", "\u0085",
+        "-0", "-00", "-a", "--", "+build", "+001", "x", "X", "*", "~", "~>", "^", ">", ">=", "<", "<=", "=", " - ", " ", "[", "]", "(", ")", ",", "||", "\t", "\n", "01", "*.*", "1.x", "~*", "^*", ">= ", "\t<", "* - ", " - *", "0.0.0-0", "\uFEFF", "\u0085",
         "\u00A0", "\u0660", "\uFF11",
     ];
 
@@ -131,7 +131,8 @@ public static partial class VersioningFuzzTargets
     /// Parses a NuGet or npm range (the first byte selects the syntax) with every overload. A range formats back to an equal
     /// range, writing its bounds as npm comparators gives an equal range, it is satisfied exactly by the versions between its
     /// bounds, and an npm range is satisfied by the versions that satisfy each of its whitespace-separated comparators. An npm range is accepted exactly when
-    /// a reference implementation of node-semver's grammar accepts it, with the same bounds.
+    /// a reference implementation of node-semver's grammar accepts it, with the same bounds. A NuGet range is the same when the
+    /// missing numbers of its versions are written as zeros.
     /// </summary>
     [FuzzTarget("semver-range")]
     [FuzzSeedSource(nameof(GetRangeSeeds))]
@@ -150,6 +151,11 @@ public static partial class VersioningFuzzTargets
 
             var normalized = NpmWhiteSpaceRegex().Replace(text, "\t");
             FuzzAssert.Equal(range, ParseNpmRange(normalized), $"The kind of whitespace changes the meaning of {FuzzAssert.Format(text)}");
+        }
+        else
+        {
+            var completed = NuGetShortVersionRegex().Replace(text, match => match.Value + (match.Value.Contains('.', StringComparison.Ordinal) ? ".0" : ".0.0"));
+            FuzzAssert.Equal(ParseNuGetRange(completed), range, $"Writing the missing numbers of the versions changes the meaning of {FuzzAssert.Format(text)}");
         }
 
         if (range is null)
@@ -255,7 +261,7 @@ public static partial class VersioningFuzzTargets
             int? incrementedIndex = op switch
             {
                 "^" => components.FindIndex(component => component != 0) is var index and >= 0 ? index : components.Count - 1,
-                "~" => Math.Min(components.Count - 1, 1),
+                "~" or "~>" => Math.Min(components.Count - 1, 1),
                 "" or "=" or ">" or "<=" when components.Count < 3 => components.Count - 1,
                 _ => null,
             };
@@ -741,14 +747,18 @@ public static partial class VersioningFuzzTargets
 
     // A comparator ends at whitespace or at the end of the text, which its version cannot contain: each one is matched once
     // (atomic), else a text that does not match tries every way of matching the versions before (fuzz regression: a timeout)
-    [GeneratedRegex(@"^" + NpmWhiteSpace + @"*(?>(?<op>[<>]=?|[=~^]?)" + NpmWhiteSpace + @"*(?<version>" + NpmVersion + @")(?>" + NpmWhiteSpace + @"+|\z))*\z", RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]
+    [GeneratedRegex(@"^" + NpmWhiteSpace + @"*(?>(?<op>[<>]=?|~>?|[=^]?)" + NpmWhiteSpace + @"*(?<version>" + NpmVersion + @")(?>" + NpmWhiteSpace + @"+|\z))*\z", RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex NpmComparatorSetRegex();
 
-    [GeneratedRegex(@"(?:(?:[<>]=?|[=~^])" + NpmWhiteSpace + @"*)?(?:(?!" + NpmWhiteSpace + @").)+", RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]
+    [GeneratedRegex(@"(?:(?:[<>]=?|~>?|[=^])" + NpmWhiteSpace + @"*)?(?:(?!" + NpmWhiteSpace + @").)+", RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex NpmComparatorTokenRegex();
 
     [GeneratedRegex(NpmWhiteSpace + @"-" + NpmWhiteSpace, RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex NpmHyphenRegex();
+
+    // The numbers of a NuGet version that has one or two of them
+    [GeneratedRegex(@"(?<=^|[\[(,\s])[vV]?[0-9]+(?:\.[0-9]+)?(?=[-+\s,\])]|\z)", RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex NuGetShortVersionRegex();
 
     [GeneratedRegex(NpmWhiteSpace + "+", RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex NpmWhiteSpaceRegex();

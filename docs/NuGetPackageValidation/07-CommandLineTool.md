@@ -27,6 +27,7 @@ meziantou.validate-nuget-package artifacts/MyLibrary.1.0.0.nupkg artifacts/MyLib
 - A path given twice is validated once.
 - The tool does not expand wildcards: let your shell do it, for instance `artifacts/*.nupkg`.
 - A `.snupkg` file next to a package is used to check its symbols.
+- A package that cannot be validated has an error, and the results of the other packages are still written.
 
 ## Read the output
 
@@ -87,7 +88,9 @@ The [Symbols](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValida
 meziantou.validate-nuget-package MyLibrary.1.0.0.nupkg --github-token "$GITHUB_TOKEN"
 ```
 
-The token is only sent to `raw.githubusercontent.com` and its subdomains, as a bearer token. Requests to other hosts are sent without it.
+When the option is not set, the tool uses the `GH_TOKEN` environment variable. Prefer it on a shared machine: the arguments of a process are visible to the other users.
+
+The token is only sent to `raw.githubusercontent.com` and its subdomains, over `https`, as a bearer token. The other requests are sent without it. When GitHub refuses the token, the tool requests the file again without it, so an expired token does not prevent the validation of a package whose repository is public.
 
 ## Options
 
@@ -97,7 +100,7 @@ The token is only sent to `raw.githubusercontent.com` and its subdomains, as a b
 | `--rules <rules>` | The rules to apply instead of the default rules |
 | `--excluded-rules <rules>` | The rules to remove |
 | `--excluded-rule-ids <ids>` | The error codes to ignore, separated by `,` or `;` |
-| `--github-token <token>` | The token to send to `raw.githubusercontent.com` |
+| `--github-token <token>` | The token to send to `raw.githubusercontent.com`. Default: the `GH_TOKEN` environment variable |
 | `--only-report-errors` | Only write the packages that have errors |
 | `--max-parallelism <n>` | The maximum number of packages validated at the same time. Must be greater than 0 |
 

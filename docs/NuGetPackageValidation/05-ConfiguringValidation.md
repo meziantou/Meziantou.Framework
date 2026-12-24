@@ -88,9 +88,11 @@ A trailing `/` is added to a server URL that has none, and empty entries are ign
 
 ## Configure the HTTP requests
 
-[ConfigureRequest](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationOptions.ConfigureRequest) is called for every HTTP request that the rules send: the project and repository URLs, the source files of the symbols, the symbol servers, and nuget.org. Use it to authenticate the requests, as in the example above. The callback receives every request, so check `RequestUri` before adding a credential, so that a token is only sent to the host it is for.
+[ConfigureRequest](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationOptions.ConfigureRequest) is called for every HTTP request that the rules send: the project and repository URLs, the source files of the symbols, the symbol servers, and nuget.org. Use it to authenticate the requests, as in the example above. The callback receives every request, so check `RequestUri` before adding a credential, so that a token is only sent to the host it is for, over `https`: the URLs of the source files come from the package.
 
-The command-line tool does this with `--github-token`: it adds the token to the requests to `raw.githubusercontent.com` only. See [Command-line tool](07-CommandLineTool.md#authenticate-the-requests).
+During the validation of a package, the callback is never called by two threads at the same time. When you validate several packages in parallel with the same options, it can be.
+
+The command-line tool authenticates the requests with `--github-token`: it adds the token to the requests to `raw.githubusercontent.com` only, over `https`. See [Command-line tool](07-CommandLineTool.md#authenticate-the-requests).
 
 ## Cancel a validation
 

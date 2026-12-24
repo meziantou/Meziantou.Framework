@@ -70,6 +70,7 @@ on:
           - quic
           - nodejs
           - ntp
+          - nuget-package-validation
           - opentelemetry-collector
           - pdf
           - pooled-memory-stream

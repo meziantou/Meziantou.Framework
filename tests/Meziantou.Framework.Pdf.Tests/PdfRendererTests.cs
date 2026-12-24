@@ -2197,6 +2197,96 @@ public sealed class PdfRendererTests
     }
 
     [Theory]
+    [InlineData(4)]
+    [InlineData(32)]
+    public void ACharacterThatATrueTypeFontDoesNotHaveIsNotTheGlyphOfItsCode(int flags)
+    {
+        // The (3,1) subtable has A only, and the glyphs 32 and 66 are boxes: the codes of the space and of B are not theirs
+        using var cache = new RenderCache(new PdfRenderOptions { UseSystemFonts = false });
+        var font = CreateTrueTypeFont(CreateTrueTypeProgram(hasCmap: true), flags, cache);
+
+        Assert.Equal(1, font.GetGlyphPath('A')!.Bounds.Height, tolerance: 1e-9);
+        Assert.True(font.GetGlyphPath(' ') is null or { IsEmpty: true });
+        Assert.Equal(0.3, font.GetGlyphPath('B')!.Bounds.Height, tolerance: 1e-9);
+    }
+
+    [Fact]
+    public void TheCodesOfATrueTypeFontWithoutACmapAreItsGlyphs()
+    {
+        using var cache = new RenderCache(new PdfRenderOptions { UseSystemFonts = false });
+        var font = CreateTrueTypeFont(CreateTrueTypeProgram(hasCmap: false), flags: 4, cache);
+
+        Assert.Equal(0.5, font.GetGlyphPath(' ')!.Bounds.Height, tolerance: 1e-9);
+        Assert.Equal(0.5, font.GetGlyphPath('B')!.Bounds.Height, tolerance: 1e-9);
+    }
+
+    private static RenderFont CreateTrueTypeFont(byte[] program, int flags, RenderCache cache)
+    {
+        var stream = new PdfStream(new PdfDictionary());
+        stream.SetData(program);
+        return RenderFontFactory.Create(
+            new PdfDictionary
+            {
+                [PdfNames.Type] = PdfNames.Font,
+                [PdfNames.Subtype] = PdfName.Create("TrueType"),
+                [PdfNames.Encoding] = PdfName.Create("WinAnsiEncoding"),
+                [PdfNames.FontDescriptor] = new PdfDictionary { [PdfNames.Flags] = PdfInteger.Get(flags), [PdfNames.FontFile2] = stream },
+            },
+            cache)!;
+    }
+
+    /// <summary>Creates a font of 70 glyphs, squares of 1000 units: the glyph 0 has a side of 300, the glyph 1 (A in the cmap) of 1000, and the others of 500.</summary>
+    private static byte[] CreateTrueTypeProgram(bool hasCmap)
+    {
+        const int GlyphCount = 70;
+        static byte[] Shorts(params int[] values) => [.. values.SelectMany(value => new[] { (byte)(value >> 8), (byte)value })];
+
+        // One contour of four points, whose coordinates are written on two bytes (the flags have the bit of the points on the curve only)
+        static byte[] Square(int side) => [.. Shorts(1, 0, 0, side, side, 3, 0), 1, 1, 1, 1, .. Shorts(0, side, 0, -side, 0, 0, side, 0), 0, 0];
+
+        var glyphs = Enumerable.Range(0, GlyphCount).Select(glyph => Square(glyph switch { 0 => 300, 1 => 1000, _ => 500 })).ToArray();
+        var tables = new List<(string Tag, byte[] Data)>
+        {
+            ("glyf", [.. glyphs.SelectMany(glyph => glyph)]),
+            ("head", [.. new byte[18], .. Shorts(1000), .. new byte[34]]),
+            ("loca", Shorts([.. Enumerable.Range(0, GlyphCount + 1).Select(glyph => glyph * glyphs[0].Length / 2)])),
+            ("maxp", Shorts(0, 1, GlyphCount)),
+        };
+        if (hasCmap)
+        {
+            // A subtable of format 6 for the platform 3 and the encoding 1: one character, A, whose glyph is 1
+            tables.Add(("cmap", Shorts(0, 1, 3, 1, 0, 12, 6, 12, 0, 'A', 1, 1)));
+        }
+
+        var directory = new List<byte>(Shorts(0, 1, tables.Count, 0, 0, 0));
+        var data = new List<byte>();
+        foreach (var (tag, table) in tables)
+        {
+            directory.AddRange(Encoding.Latin1.GetBytes(tag));
+            directory.AddRange(Shorts(0, 0, 0, 12 + (tables.Count * 16) + data.Count, 0, table.Length));
+            data.AddRange(table);
+        }
+
+        return [.. directory, .. data];
+    }
+
+    [Theory]
+    [InlineData("dup 65 /box put\ndup 66 /line put")]
+    [InlineData("dup 65/box put dup 66/line put")]
+    [InlineData("dup 65/box putdup 66/line put")]
+    [InlineData("dup\n65\t/box\rput\ndup 8#102 /line put")]
+    [InlineData("dup x /box put dup 65/box put dup 66 /line put dup 67 /box")]
+    public void TheEncodingOfAType1FontIsReadAsTokens(string entries)
+    {
+        var program = Rendering.Fonts.Type1FontProgram.Read(Encoding.Latin1.GetBytes("%!PS-AdobeFont-1.0: Test\n/Encoding 256 array\n0 1 255 {1 index exch /.notdef put} for\n" + entries + "\nreadonly def\ncurrentfile eexec\n00000000"), length2: 0);
+
+        var encoding = program.BuiltinEncoding!;
+        Assert.Equal("box", encoding[65]);
+        Assert.Equal("line", encoding[66]);
+        Assert.Equal(2, encoding.Count(name => name is not null));
+    }
+
+    [Theory]
     [InlineData(1444, true)]
     [InlineData(361, false)]
     public void ReplacedGlyphsAreFittedToTheWidthsOfTheDocument(int width, bool reachesRight)

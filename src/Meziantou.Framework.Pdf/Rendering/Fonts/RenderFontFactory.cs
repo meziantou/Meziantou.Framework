@@ -21,6 +21,9 @@ internal static class RenderFontFactory
     private const int Italic = 64;
     private const int ForceBold = 1 << 18;
 
+    // The index of a glyph that no font has: it paints nothing
+    private const int NoGlyph = -1;
+
     public static RenderFont? Create(PdfDictionary font, RenderCache cache)
     {
         var decoder = PdfFontDecoder.Create(font);
@@ -116,7 +119,10 @@ internal static class RenderFontFactory
         return CreateSubstitute(decoder, face, code => names(code) is { } name ? AdobeGlyphList.ToUnicode(name, isZapfDingbats) : decoder.GetText(code) ?? (code < 256 ? ((char)code).ToString() : null), cache);
     }
 
-    /// <summary>Selects the glyph of a code of a simple TrueType font (9.6.5.4): through the (3,1) subtable by the character of the glyph name, or through the (3,0) and (1,0) subtables by the code.</summary>
+    /// <summary>
+    /// Selects the glyph of a code of a simple TrueType font (9.6.5.4): through the (3,1) subtable by the character of the
+    /// glyph name, or through the (3,0) and (1,0) subtables by the code; <see cref="NoGlyph"/> when nothing is painted.
+    /// </summary>
     private static int GetTrueTypeGlyph(TrueTypeFontProgram program, uint code, string? name, PdfDictionary font, int flags)
     {
         var hasEncoding = font.GetResolved(PdfNames.Encoding) is not null;
@@ -153,7 +159,16 @@ internal static class RenderFontFactory
         if (macGlyph != 0)
             return macGlyph;
 
-        return program.MapCharacter(3, 1, (int)code) is not 0 and var unicodeGlyph ? unicodeGlyph : (int)code;
+        if (program.MapCharacter(3, 1, (int)code) is not 0 and var unicodeGlyph)
+            return unicodeGlyph;
+
+        // Without a subtable that maps the characters, the code is the best guess of the glyph. With one, the font does not
+        // have the character: its codes and its glyphs are not related, and the glyph of the code can be any letter
+        if (!program.HasCmap(3, 1) && !program.HasCmap(3, 0) && !program.HasCmap(1, 0))
+            return (int)code;
+
+        // The glyph 0 (.notdef) is often a box: it shows that a character is missing, which a space does not need
+        return name is "space" or "nbspace" || (name is null && code == ' ') ? NoGlyph : 0;
     }
 
     /// <summary>Gets the glyph names of the codes: the encoding of the font, or the built-in encoding of the program when the font has no base encoding, with the differences (9.6.5).</summary>

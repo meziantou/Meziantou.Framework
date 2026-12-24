@@ -4,6 +4,9 @@ public static class DiffTools
 {
     private static readonly LaunchArguments StandardArguments = new(StandardLeftArguments, StandardRightArguments);
     private static readonly LaunchArguments RiderArguments = new(RiderLeftArguments, RiderRightArguments);
+    private static readonly LaunchArguments KDiff3Arguments = new(KDiff3LeftArguments, KDiff3RightArguments);
+    private static readonly LaunchArguments SublimeMergeArguments = new(SublimeMergeLeftArguments, SublimeMergeRightArguments);
+    private static readonly LaunchArguments TortoiseImageDiffArguments = new(TortoiseImageDiffLeftArguments, TortoiseImageDiffRightArguments);
     private static readonly LaunchArguments VimArguments = new(VimLeftArguments, VimRightArguments);
     private static readonly LaunchArguments VisualStudioCodeArguments = new(VisualStudioCodeLeftArguments, VisualStudioCodeRightArguments);
     private static readonly LaunchArguments VisualStudioArguments = new(VisualStudioLeftArguments, VisualStudioRightArguments);
@@ -31,48 +34,58 @@ public static class DiffTools
         new(
             DiffTool.BeyondCompare,
             SupportsText: true,
-            BinaryExtensions: [],
+            BinaryExtensions:
+            [
+                ".bin", ".svg", ".pdf", ".rtf", ".xlsx",
+                ".bmp", ".gif", ".ico", ".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp",
+                ".7z", ".bz", ".bz2", ".tbz", ".tbz2", ".chm", ".deb", ".img", ".iso", ".gz", ".tgz", ".cab", ".rar", ".rpm", ".tar", ".wim", ".swm", ".xz", ".zip", ".zipx",
+                ".jar", ".ear", ".war", ".bcpkg", ".nupkg", ".kmz",
+            ],
             LaunchArguments: StandardArguments,
-            Windows: Windows(["BComp.exe", "BCompare.exe"], @"%ProgramFiles%\Beyond Compare *\", @"%ProgramFiles(x86)%\Beyond Compare *\"),
+            Windows: Windows(["BComp.exe", "BCompare.exe"], @"%ProgramFiles%\Beyond Compare *\", @"%ProgramFiles(x86)%\Beyond Compare *\", @"%LocalAppData%\Programs\Beyond Compare *\"),
             Linux: Linux(["bcompare"]),
             Osx: Osx(["bcompare"], "/Applications/Beyond Compare.app/Contents/MacOS/")),
         new(
             DiffTool.P4Merge,
             SupportsText: true,
-            BinaryExtensions: [],
+            BinaryExtensions:
+            [
+                ".svg", ".bmp", ".gif", ".jpg", ".jpeg", ".png", ".pbm", ".pgm", ".ppm", ".tif", ".tiff", ".xbm", ".xpm",
+            ],
             LaunchArguments: StandardArguments,
             Windows: Windows(["p4merge.exe"], @"%ProgramFiles%\Perforce\", @"%ProgramFiles(x86)%\Perforce\"),
             Linux: Linux(["p4merge"]),
-            Osx: Osx(["p4merge"])),
+            Osx: Osx(["p4merge"], "/Applications/p4merge.app/Contents/MacOS/")),
         new(
             DiffTool.Kaleidoscope,
             SupportsText: true,
-            BinaryExtensions: [],
+            BinaryExtensions:
+            [
+                ".bin", ".svg", ".bmp", ".gif", ".ico", ".jpg", ".jpeg", ".png", ".tif", ".tiff",
+            ],
             LaunchArguments: StandardArguments,
             Osx: Osx(["ksdiff"], "/Applications/Kaleidoscope.app/Contents/MacOS/")),
         new(
             DiffTool.DeltaWalker,
             SupportsText: true,
-            BinaryExtensions: [],
+            BinaryExtensions:
+            [
+                ".svg", ".bmp", ".gif", ".ico", ".j2k", ".jp2", ".jpg", ".pbm", ".pct", ".pgm", ".pic", ".pict", ".png", ".pnm", ".ppm", ".psd", ".tif",
+                ".bz2", ".ear", ".gz", ".jar", ".tar", ".tbz2", ".tgz", ".zip",
+                ".doc", ".docx", ".pdf", ".ppt", ".rtf", ".xls", ".xlsx",
+            ],
             LaunchArguments: StandardArguments,
-            Windows: Windows(["DeltaWalker.exe"], @"%ProgramFiles%\DeltaWalker\"),
+            Windows: Windows(["DeltaWalker.exe"], @"%ProgramFiles%\Deltopia\DeltaWalker\", @"%ProgramFiles%\DeltaWalker\"),
             Osx: Osx(["DeltaWalker"], "/Applications/DeltaWalker.app/Contents/MacOS/")),
         new(
             DiffTool.WinMerge,
             SupportsText: true,
             BinaryExtensions:
             [
-                ".bin",
-                ".svg",
-                ".bmp",
-                ".gif",
-                ".ico",
-                ".jpg",
-                ".jpeg",
-                ".png",
-                ".tif",
-                ".tiff",
-                ".webp",
+                ".bin", ".svg",
+                ".bmp", ".bw", ".cut", ".dds", ".exr", ".g3", ".gif", ".hdp", ".hdr", ".ico", ".iff", ".j2c", ".j2k", ".jif", ".jng", ".jp2", ".jpe", ".jpeg", ".jpg", ".jxr", ".koa", ".lbm", ".mng",
+                ".pbm", ".pcd", ".pct", ".pcx", ".pfm", ".pgm", ".pic", ".pict", ".png", ".ppm", ".psd", ".ras", ".rgb", ".rgba", ".sgi", ".targa", ".tga", ".tif", ".tiff",
+                ".wap", ".wbm", ".wbmp", ".wdp", ".webp", ".xbm", ".xpm",
             ],
             LaunchArguments: WinMergeArguments,
             Windows: Windows(["WinMergeU.exe"], @"%ProgramFiles%\WinMerge\", @"%LocalAppData%\Programs\WinMerge\")),
@@ -90,34 +103,43 @@ public static class DiffTools
             Windows: Windows(["TortoiseGitMerge.exe"], @"%ProgramFiles%\TortoiseGit\bin\")),
         new(
             DiffTool.TortoiseGitIDiff,
-            SupportsText: true,
-            BinaryExtensions: [],
-            LaunchArguments: StandardArguments,
+            SupportsText: false,
+            BinaryExtensions:
+            [
+                ".bmp", ".gif", ".ico", ".jpg", ".jpeg", ".png", ".tif", ".tiff",
+            ],
+            LaunchArguments: TortoiseImageDiffArguments,
             Windows: Windows(["TortoiseGitIDiff.exe"], @"%ProgramFiles%\TortoiseGit\bin\")),
         new(
             DiffTool.TortoiseIDiff,
-            SupportsText: true,
-            BinaryExtensions: [],
-            LaunchArguments: StandardArguments,
+            SupportsText: false,
+            BinaryExtensions:
+            [
+                ".bmp", ".gif", ".ico", ".jpg", ".jpeg", ".png", ".tif", ".tiff",
+            ],
+            LaunchArguments: TortoiseImageDiffArguments,
             Windows: Windows(["TortoiseIDiff.exe"], @"%ProgramFiles%\TortoiseSVN\bin\")),
         new(
             DiffTool.KDiff3,
             SupportsText: true,
             BinaryExtensions: [],
-            LaunchArguments: StandardArguments,
-            Windows: Windows(["kdiff3.exe", "KDiff3.exe"], @"%ProgramFiles%\KDiff3\"),
+            LaunchArguments: KDiff3Arguments,
+            Windows: Windows(["kdiff3.exe", "KDiff3.exe"], @"%ProgramFiles%\KDiff3\bin\", @"%ProgramFiles%\KDiff3\"),
             Linux: Linux(["kdiff3"]),
-            Osx: Osx(["kdiff3"])),
+            Osx: Osx(["kdiff3"], "/Applications/kdiff3.app/Contents/MacOS/")),
         new(
             DiffTool.TkDiff,
             SupportsText: true,
             BinaryExtensions: [],
             LaunchArguments: StandardArguments,
-            Osx: Osx(["tkdiff"])),
+            Osx: Osx(["tkdiff"], "/Applications/TkDiff.app/Contents/MacOS/")),
         new(
             DiffTool.Guiffy,
             SupportsText: true,
-            BinaryExtensions: [],
+            BinaryExtensions:
+            [
+                ".svg", ".bmp", ".gif", ".jpeg", ".jpg", ".png", ".wbmp",
+            ],
             LaunchArguments: StandardArguments,
             Windows: Windows(["guiffy.exe"], @"%ProgramFiles%\Guiffy\"),
             Osx: Osx(["guiffy"])),
@@ -126,7 +148,7 @@ public static class DiffTools
             SupportsText: true,
             BinaryExtensions: [],
             LaunchArguments: StandardArguments,
-            Windows: Windows(["ExamDiff.exe"], @"%ProgramFiles%\ExamDiff Pro\")),
+            Windows: Windows(["ExamDiff.exe"], @"%ProgramFiles%\ExamDiff Pro*\")),
         new(
             DiffTool.Diffinity,
             SupportsText: true,
@@ -160,23 +182,28 @@ public static class DiffTools
         new(
             DiffTool.AraxisMerge,
             SupportsText: true,
-            BinaryExtensions: [],
+            BinaryExtensions:
+            [
+                ".svg", ".bmp", ".cr2", ".dds", ".dng", ".gif", ".ico", ".jif", ".jpeg", ".jpg", ".png", ".tif", ".tiff", ".wdp",
+            ],
             LaunchArguments: StandardArguments,
-            Windows: Windows(["Compare.exe"], @"%ProgramFiles%\Araxis\Araxis Merge\"),
-            Osx: Osx(["arxdiff"], "/Applications/Araxis Merge.app/Contents/Utilities/")),
+
+            // "compare" is also the name of a tool of ImageMagick, so it is not searched for in PATH
+            Windows: Windows(["Compare.exe"], @"%ProgramFiles%\Araxis\Araxis Merge\") with { PathExecutableNames = [] },
+            Osx: Osx(["compare", "arxdiff"], "/Applications/Araxis Merge.app/Contents/Utilities/") with { PathExecutableNames = ["arxdiff"] }),
         new(
             DiffTool.Meld,
             SupportsText: true,
             BinaryExtensions: [],
             LaunchArguments: StandardArguments,
-            Windows: Windows(["Meld.exe"], @"%LocalAppData%\Programs\Meld\"),
+            Windows: Windows(["Meld.exe"], @"%LocalAppData%\Programs\Meld\", @"%ProgramFiles%\Meld\"),
             Linux: Linux(["meld"]),
-            Osx: Osx(["meld"])),
+            Osx: Osx(["meld"], "/Applications/meld.app/Contents/MacOS/")),
         new(
             DiffTool.SublimeMerge,
             SupportsText: true,
             BinaryExtensions: [],
-            LaunchArguments: StandardArguments,
+            LaunchArguments: SublimeMergeArguments,
             Windows: Windows(["smerge.exe", "sublime_merge.exe"], @"%ProgramFiles%\Sublime Merge\"),
             Linux: Linux(["smerge"]),
             Osx: Osx(["smerge"], "/Applications/Sublime Merge.app/Contents/SharedSupport/bin/")),
@@ -195,6 +222,7 @@ public static class DiffTools
             LaunchArguments: VisualStudioArguments,
             Windows: Windows(
                 ["devenv.exe"],
+                @"%ProgramFiles%\Microsoft Visual Studio\*\Insiders\Common7\IDE\",
                 @"%ProgramFiles%\Microsoft Visual Studio\*\Preview\Common7\IDE\",
                 @"%ProgramFiles%\Microsoft Visual Studio\*\Community\Common7\IDE\",
                 @"%ProgramFiles%\Microsoft Visual Studio\*\Professional\Common7\IDE\",
@@ -204,7 +232,7 @@ public static class DiffTools
             SupportsText: true,
             BinaryExtensions: [".svg", ".bin"],
             LaunchArguments: VisualStudioCodeArguments,
-            Windows: Windows(["Cursor.exe"], @"%ProgramFiles%\Cursor\"),
+            Windows: Windows(["Cursor.exe"], @"%LocalAppData%\Programs\cursor\", @"%ProgramFiles%\Cursor\"),
             Linux: Linux(["cursor"]),
             Osx: Osx(["cursor"], "/Applications/Cursor.app/Contents/MacOS")),
     ];
@@ -326,7 +354,7 @@ public static class DiffTools
         }
 
         return TryResolveFromDirectories(platformSettings.SearchDirectories, platformSettings.ExecutableNames, out exePath) ||
-               TryResolveFromPath(platformSettings.ExecutableNames, out exePath);
+               TryResolveFromPath(platformSettings.PathExecutableNames, out exePath);
     }
 
     private static bool TryResolveFromPath(IReadOnlyList<string> executableNames, [NotNullWhen(true)] out string? exePath)
@@ -371,7 +399,7 @@ public static class DiffTools
             if (TryResolveWildcard(expandedPath, out exePath))
                 return true;
         }
-        else if (File.Exists(expandedPath))
+        else if (IsExecutableFile(expandedPath))
         {
             exePath = FullPath.FromPath(expandedPath);
             return true;
@@ -379,6 +407,26 @@ public static class DiffTools
 
         exePath = null;
         return false;
+    }
+
+    private static bool IsExecutableFile(string path)
+    {
+        if (!File.Exists(path))
+            return false;
+
+        if (OperatingSystem.IsWindows())
+            return true;
+
+        // As a shell does, skip a file that cannot run, so that the tool is found in the next folder. The mode of a link
+        // is the one of its target.
+        try
+        {
+            return (File.GetUnixFileMode(path) & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)) is not UnixFileMode.None;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private static bool TryResolveWildcard(string path, [NotNullWhen(true)] out string? exePath)
@@ -394,7 +442,7 @@ public static class DiffTools
         foreach (var directory in EnumerateDirectories(directoryPart))
         {
             var candidate = Path.Combine(directory, filePart);
-            if (!candidate.Contains('*', StringComparison.Ordinal) && File.Exists(candidate))
+            if (!candidate.Contains('*', StringComparison.Ordinal) && IsExecutableFile(candidate))
             {
                 exePath = FullPath.FromPath(candidate);
                 return true;
@@ -421,16 +469,14 @@ public static class DiffTools
             yield break;
         }
 
-        var segments = expandedPattern.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar]);
-        if (segments.Length == 0)
-            yield break;
-
+        // The root can have several segments, such as "\\server\share" and "\\?\D:\"
+        var patternRoot = Path.GetPathRoot(expandedPattern) ?? "";
         var currentRoots = new List<string>
         {
-            segments[0] + Path.DirectorySeparatorChar,
+            patternRoot.Length is 0 ? "." : patternRoot,
         };
 
-        foreach (var segment in segments.Skip(1))
+        foreach (var segment in expandedPattern[patternRoot.Length..].Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar]))
         {
             if (segment.Length == 0)
                 continue;
@@ -511,56 +557,44 @@ public static class DiffTools
         return pathExtensions.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 
-    private static string StandardLeftArguments(string temp, string target) => $"{Quote(target)} {Quote(temp)}";
-    private static string StandardRightArguments(string temp, string target) => $"{Quote(temp)} {Quote(target)}";
+    private static LaunchArgument[] StandardLeftArguments(string temp, string target) => [Value(target), Value(temp)];
+    private static LaunchArgument[] StandardRightArguments(string temp, string target) => [Value(temp), Value(target)];
 
-    private static string RiderLeftArguments(string temp, string target) => $"diff {Quote(target)} {Quote(temp)}";
-    private static string RiderRightArguments(string temp, string target) => $"diff {Quote(temp)} {Quote(target)}";
+    private static LaunchArgument[] RiderLeftArguments(string temp, string target) => [Option("diff"), Value(target), Value(temp)];
+    private static LaunchArgument[] RiderRightArguments(string temp, string target) => [Option("diff"), Value(temp), Value(target)];
 
-    private static string VimLeftArguments(string temp, string target) => $"-d {Quote(target)} {Quote(temp)}";
-    private static string VimRightArguments(string temp, string target) => $"-d {Quote(temp)} {Quote(target)}";
+    // Without this option, KDiff3 writes a .orig file next to the file it saves
+    private static LaunchArgument[] KDiff3LeftArguments(string temp, string target) => [Value(target), Value(temp), Option("--cs"), Option("CreateBakFiles=0")];
+    private static LaunchArgument[] KDiff3RightArguments(string temp, string target) => [Value(temp), Value(target), Option("--cs"), Option("CreateBakFiles=0")];
 
-    private static string VisualStudioCodeLeftArguments(string temp, string target) => $"--diff {Quote(target)} {Quote(temp)}";
-    private static string VisualStudioCodeRightArguments(string temp, string target) => $"--diff {Quote(temp)} {Quote(target)}";
+    private static LaunchArgument[] SublimeMergeLeftArguments(string temp, string target) => [Option("mergetool"), Value(target), Value(temp)];
+    private static LaunchArgument[] SublimeMergeRightArguments(string temp, string target) => [Option("mergetool"), Value(temp), Value(target)];
 
-    private static string VisualStudioLeftArguments(string temp, string target)
+    private static LaunchArgument[] TortoiseImageDiffLeftArguments(string temp, string target) => [new("/left:", target), new("/right:", temp)];
+    private static LaunchArgument[] TortoiseImageDiffRightArguments(string temp, string target) => [new("/left:", temp), new("/right:", target)];
+
+    private static LaunchArgument[] VimLeftArguments(string temp, string target) => [Option("-d"), Value(target), Value(temp)];
+    private static LaunchArgument[] VimRightArguments(string temp, string target) => [Option("-d"), Value(temp), Value(target)];
+
+    private static LaunchArgument[] VisualStudioCodeLeftArguments(string temp, string target) => [Option("--diff"), Value(target), Value(temp)];
+    private static LaunchArgument[] VisualStudioCodeRightArguments(string temp, string target) => [Option("--diff"), Value(temp), Value(target)];
+
+    private static LaunchArgument[] VisualStudioLeftArguments(string temp, string target) => [Option("/diff"), Value(target), Value(temp), Title(target), Title(temp)];
+    private static LaunchArgument[] VisualStudioRightArguments(string temp, string target) => [Option("/diff"), Value(temp), Value(target), Title(temp), Title(target)];
+
+    private static LaunchArgument[] WinMergeLeftArguments(string temp, string target)
     {
-        var tempTitle = Path.GetFileName(temp);
-        var targetTitle = Path.GetFileName(target);
-        return $"/diff {Quote(target)} {Quote(temp)} {Quote(targetTitle)} {Quote(tempTitle)}";
+        return [Option("/u"), Option("/wr"), Option("/e"), Value(target), Value(temp), Option("/dl"), Title(target), Option("/dr"), Title(temp), Option("/cfg"), Option("Backup/EnableFile=0")];
     }
 
-    private static string VisualStudioRightArguments(string temp, string target)
+    private static LaunchArgument[] WinMergeRightArguments(string temp, string target)
     {
-        var tempTitle = Path.GetFileName(temp);
-        var targetTitle = Path.GetFileName(target);
-        return $"/diff {Quote(temp)} {Quote(target)} {Quote(tempTitle)} {Quote(targetTitle)}";
+        return [Option("/u"), Option("/wl"), Option("/e"), Value(temp), Value(target), Option("/dl"), Title(temp), Option("/dr"), Title(target), Option("/cfg"), Option("Backup/EnableFile=0")];
     }
 
-    private static string WinMergeLeftArguments(string temp, string target)
-    {
-        var tempTitle = Path.GetFileName(temp);
-        var targetTitle = Path.GetFileName(target);
-        return $"/u /wr /e {Quote(target)} {Quote(temp)} /dl {Quote(targetTitle)} /dr {Quote(tempTitle)} /cfg Backup/EnableFile=0";
-    }
-
-    private static string WinMergeRightArguments(string temp, string target)
-    {
-        var tempTitle = Path.GetFileName(temp);
-        var targetTitle = Path.GetFileName(target);
-        return $"/u /wl /e {Quote(temp)} {Quote(target)} /dl {Quote(tempTitle)} /dr {Quote(targetTitle)} /cfg Backup/EnableFile=0";
-    }
-
-    /// <summary>
-    /// Quotes a path for <see cref="System.Diagnostics.ProcessStartInfo.Arguments"/>. A quote is legal in a file
-    /// name on Linux and macOS, and an unescaped one would end the argument early and turn the rest of the path
-    /// into extra arguments for the diff tool.
-    /// </summary>
-    /// <remarks>
-    /// <see cref="CommandLineBuilder"/> implements the rules <see cref="System.Diagnostics.ProcessStartInfo.Arguments"/>
-    /// is parsed with on every platform, and only adds quotes when the value actually needs them.
-    /// </remarks>
-    private static string Quote(string path) => CommandLineBuilder.WindowsQuotedArgument(path);
+    private static LaunchArgument Option(string option) => LaunchArgument.FromOption(option);
+    private static LaunchArgument Value(string value) => LaunchArgument.FromValue(value);
+    private static LaunchArgument Title(string path) => LaunchArgument.FromValue(Path.GetFileName(path));
 
     private static PlatformSettings Windows(string[] executableNames, params string[] searchDirectories) => new(executableNames, searchDirectories);
     private static PlatformSettings Linux(string[] executableNames, params string[] searchDirectories) => new(executableNames, searchDirectories);
@@ -642,5 +676,9 @@ public static class DiffTools
         }
     }
 
-    private sealed record PlatformSettings(string[] ExecutableNames, string[] SearchDirectories);
+    private sealed record PlatformSettings(string[] ExecutableNames, string[] SearchDirectories)
+    {
+        /// <summary>The names searched for in <c>PATH</c>, where another program can have the name of the tool.</summary>
+        public string[] PathExecutableNames { get; init; } = ExecutableNames;
+    }
 }

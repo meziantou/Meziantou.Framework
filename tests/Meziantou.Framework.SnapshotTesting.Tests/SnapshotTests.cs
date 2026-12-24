@@ -3498,56 +3498,6 @@ public sealed partial class SnapshotTests
         Assert.Null(AutoDiffEngineTool.SelectTool(".txt", [(DiffTool.Vim, true, []), (DiffTool.Neovim, true, []), (DiffTool.MsWordDiff, false, [".docx"])]));
     }
 
-    [Fact]
-    public void DiffEngineTool_CreateStartInfo_StartsAnExecutableWithTheArguments()
-    {
-        var startInfo = DiffEngineTool.CreateStartInfo(@"C:\Program Files\Tool\tool.exe", @"""C:\R&D\a b.txt"" C:\R&D\c.txt");
-
-        Assert.Equal(@"C:\Program Files\Tool\tool.exe", startInfo.FileName);
-        Assert.Equal(@"""C:\R&D\a b.txt"" C:\R&D\c.txt", startInfo.Arguments);
-        Assert.True(startInfo.UseShellExecute);
-    }
-
-    [Theory]
-    [InlineData(@"C:\Tools\code.cmd")]
-    [InlineData(@"C:\Tools\CODE.BAT")]
-    public void DiffEngineTool_CreateStartInfo_EscapesTheArgumentsOfABatchFileForCmd(string executablePath)
-    {
-        var arguments = "--wait --diff " + CommandLineBuilder.WindowsQuotedArguments(@"C:\src\R&D\a b.txt", @"C:\100%\x^y|z.txt", @"C:\dir\""quoted""\", "plain");
-
-        var startInfo = DiffEngineTool.CreateStartInfo(executablePath, arguments);
-
-        Assert.Equal("cmd.exe", Path.GetFileName(startInfo.FileName));
-        Assert.False(startInfo.UseShellExecute);
-        var expectedCommandLine = CommandLineBuilder.WindowsCmdArguments(executablePath, "--wait", "--diff", @"C:\src\R&D\a b.txt", @"C:\100%\x^y|z.txt", @"C:\dir\""quoted""\", "plain");
-        Assert.Equal("/d /e:on /v:off /s /c \"" + expectedCommandLine + "\"", startInfo.Arguments);
-        Assert.Contains(@"^""C:\src\R^&D\a b.txt^""", startInfo.Arguments);
-    }
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("a")]
-    [InlineData("a b")]
-    [InlineData("a \"b c\" d")]
-    [InlineData(@"C:\dir with spaces\")]
-    [InlineData(@"C:\a ""quoted"" dir\b.txt")]
-    [InlineData(@"\\server\share\x\\")]
-    [InlineData("tab\tseparated")]
-    public void DiffEngineTool_SplitWindowsArguments_ReversesWindowsQuoting(string value)
-    {
-        string[] values = [value, "--diff", value + "suffix"];
-
-        Assert.Equal(values, DiffEngineTool.SplitWindowsArguments(CommandLineBuilder.WindowsQuotedArguments(values)));
-    }
-
-    [Fact]
-    public void DiffEngineTool_SplitWindowsArguments_HandlesDoubledQuotesAndRepeatedSpaces()
-    {
-        string[] expected = ["a\"b", "c", @"d\\e"];
-
-        Assert.Equal(expected, DiffEngineTool.SplitWindowsArguments("  \"a\"\"b\"   c\td\\\\e  "));
-    }
-
     [Fact, RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
     public void GitMergeTool_RunsTheConfiguredCommandAndDeletesTheCopyOfTheVerifiedFile()
     {

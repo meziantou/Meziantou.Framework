@@ -23,7 +23,6 @@ static void CompareFiles(string receivedFile, string verifiedFile)
     }
 
     // The received file holds the new content; the verified file is the one to update
-    var arguments = tool.GetArguments(receivedFile, verifiedFile);
-    using var process = Process.Start(tool.ExePath, arguments);
+    using var process = Process.Start(tool.CreateStartInfo(receivedFile, verifiedFile));
     #endregion
 }

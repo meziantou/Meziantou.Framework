@@ -37,6 +37,7 @@ on:
           - csv
           - dependency-scanning
           - diagrams
+          - diff-engine
           - dns
           - email
           - fast-enum-generator

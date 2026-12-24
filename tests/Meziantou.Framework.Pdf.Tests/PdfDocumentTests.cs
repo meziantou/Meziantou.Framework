@@ -6031,6 +6031,38 @@ public sealed class PdfDocumentTests
     }
 
     [Fact]
+    public void OptimizerRemovesTheScriptsOfRenditionsAndOfTheFieldsThatAreOnNoPage()
+    {
+        const string Script = "/S /JavaScript /JS (app.alert\\(1\\))";
+        var document = PdfDocument.Open(new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R 6 0 R 8 0 R] /CO [5 0 R 9 0 R] >> >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [4 0 R 6 0 R] >>")
+            .Add(4, "<< /Type /Annot /Subtype /Screen /Rect [0 0 10 10] /A << /S /Rendition /JS (app.alert\\(1\\)) >> >>")
+            .Add(5, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (merged) /Rect [0 0 10 10] /AA << /C << " + Script + " >> >> >>")
+            .Add(6, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (on a page) /Rect [0 0 10 10] /AA << /C << " + Script + " >> >> >>")
+            .Add(7, "<< /Type /Annot /Subtype /Widget /Rect [0 0 10 10] /Parent 8 0 R /A << " + Script + " >> >>")
+            .Add(8, "<< /FT /Btn /T (parent) /Kids [7 0 R] >>")
+            .Add(9, "<< /FT /Tx /T (calculated) /AA << /C << " + Script + " >> >> >>")
+            .ToArray());
+        var plan = PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { RemoveJavaScript = true });
+
+        Assert.Equal(
+            [
+                "Remove the JavaScript action /C of a Widget annotation of the page 1",
+                "Remove the JavaScript action /C of the field calculated",
+                "Remove the JavaScript action /C of the field merged",
+                "Remove the JavaScript action of a Screen annotation of the page 1",
+                "Remove the JavaScript action of a widget that is on no page",
+            ],
+            plan.Actions.Select(action => action.Description).Order(StringComparer.Ordinal));
+        Assert.HasCount(5, PdfOptimizer.Apply(plan));
+        var saved = Encoding.Latin1.GetString(document.ToByteArray(new PdfSaveOptions { CompressStreams = false }));
+        Assert.DoesNotContain("app.alert", saved, StringComparison.Ordinal);
+        Assert.Contains("(merged)", saved, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void OptimizerKeepsTheResourcesOfType3FontsSelectedByAGraphicsState()
     {
         var document = new PdfDocument();

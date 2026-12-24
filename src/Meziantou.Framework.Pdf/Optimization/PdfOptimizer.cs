@@ -45,6 +45,10 @@ public static class PdfOptimizer
     private static readonly PdfName SMaskInDataName = PdfName.Create("SMaskInData");
     private static readonly PdfName IntentName = PdfName.Create("Intent");
     private static readonly PdfName FieldNameKey = PdfName.Create("T");
+    private static readonly PdfName ScriptName = PdfName.Create("JS");
+
+    /// <summary>The lists of fields of the form: its fields, and those it calculates.</summary>
+    private static readonly PdfName[] FieldListNames = [FieldsName, PdfName.Create("CO")];
 
     /// <summary>The markup annotations (12.5.6.2, table 171) and the pop-ups that show their text.</summary>
     private static readonly HashSet<string> CommentSubtypes = new(StringComparer.Ordinal)
@@ -252,32 +256,49 @@ public static class PdfOptimizer
             actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, "Remove the JavaScript open action of the document", () => catalog.Remove(OpenActionName)));
         }
 
+        var annotations = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
         ForEachPage(document, (page, index) =>
         {
             PlanActions(page.Dictionary, $"the page {index + 1}", index, actions);
             foreach (var annotation in page.Annotations)
             {
-                PlanActions(annotation.Dictionary, $"a {annotation.Subtype} annotation of the page {index + 1}", index, actions);
+                // An annotation can be on several pages
+                if (annotations.Add(annotation.Dictionary))
+                {
+                    PlanActions(annotation.Dictionary, $"a {annotation.Subtype} annotation of the page {index + 1}", index, actions);
+                }
             }
         });
 
-        // The fields that are not merged with their widget
-        if (catalog.GetResolved(AcroFormName) is PdfDictionary form && form.GetResolved(FieldsName) is PdfArray fields)
+        // The fields, except those merged with a widget that is on a page. A field that is on no page still belongs to the
+        // form, which runs its scripts, such as those that calculate its value (/CO, 12.7.3).
+        if (catalog.GetResolved(AcroFormName) is PdfDictionary form)
         {
             var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
-            var pending = new Stack<(PdfArray Fields, int Depth)>();
-            pending.Push((fields, 0));
-            while (pending.TryPop(out var item))
+            var pending = new Stack<PdfArray>();
+            foreach (var key in FieldListNames)
             {
-                for (var i = 0; i < item.Fields.Count; i++)
+                if (form.GetResolved(key) is PdfArray fields)
                 {
-                    if (!item.Fields.TryGetResolved<PdfDictionary>(i, out var field) || !visited.Add(field) || field.IsType(PdfNames.Annot) || field.ContainsKey(PdfNames.Subtype))
+                    pending.Push(fields);
+                }
+            }
+
+            while (pending.TryPop(out var items))
+            {
+                for (var i = 0; i < items.Count; i++)
+                {
+                    if (!items.TryGetResolved<PdfDictionary>(i, out var field) || !visited.Add(field))
                         continue;
 
-                    PlanActions(field, $"the field {field.GetText(FieldNameKey)}", pageIndex: null, actions);
-                    if (item.Depth < MaxActionDepth && field.GetResolved(PdfNames.Kids) is PdfArray kids)
+                    if (!annotations.Contains(field))
                     {
-                        pending.Push((kids, item.Depth + 1));
+                        PlanActions(field, field.GetText(FieldNameKey) is { } name ? $"the field {name}" : "a widget that is on no page", pageIndex: null, actions);
+                    }
+
+                    if (field.GetResolved(PdfNames.Kids) is PdfArray kids)
+                    {
+                        pending.Push(kids);
                     }
                 }
             }
@@ -370,7 +391,7 @@ public static class PdfOptimizer
     /// <summary>Gets an action without the actions that follow it when one of them runs JavaScript, or <see langword="null"/> when the action itself runs JavaScript.</summary>
     private static PdfDictionary? RemoveJavaScriptActions(PdfDictionary? action)
     {
-        if (action is null || action.GetName(PdfNames.S)?.Value == "JavaScript")
+        if (action is null || IsScript(action))
             return null;
 
         var result = action.CloneShallow();
@@ -423,6 +444,9 @@ public static class PdfOptimizer
         }
     }
 
+    /// <summary>Gets a value indicating whether an action itself runs JavaScript: a JavaScript action (12.6.4.17), or an action that has a script, such as a rendition action (12.6.4.14).</summary>
+    private static bool IsScript(PdfDictionary action) => action.GetName(PdfNames.S)?.Value == "JavaScript" || action.ContainsKey(ScriptName);
+
     /// <summary>Gets a value indicating whether an action runs JavaScript, itself or in the actions that follow it (<c>/Next</c>, 12.6.2).</summary>
     /// <remarks>
     /// The actions that follow an action form a graph in a broken file (an array that contains itself, through a
@@ -446,7 +470,7 @@ public static class PdfOptimizer
             switch (item.Value)
             {
                 case PdfDictionary action:
-                    if (action.GetName(PdfNames.S)?.Value == "JavaScript")
+                    if (IsScript(action))
                         return true;
 
                     pending.Enqueue((action.GetResolved(NextName), item.Depth + 1));

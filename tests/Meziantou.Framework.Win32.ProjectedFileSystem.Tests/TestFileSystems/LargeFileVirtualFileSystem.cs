@@ -1,15 +1,19 @@
 namespace Meziantou.Framework.Win32.ProjectedFileSystem;
 
 /// <summary>
-/// Test VFS with a large file (larger than default BufferSize of 4KB).
+/// Test VFS with a large file (read in several chunks).
 /// Used to verify that file data is read correctly at arbitrary offsets.
 /// </summary>
 internal sealed class LargeFileVirtualFileSystem : ProjectedFileSystemBase
 {
-    // File size larger than default BufferSize (4KB) to trigger multi-chunk reads
     private const int FileSize = 10000;
 
-    public LargeFileVirtualFileSystem(string rootFolder) : base(rootFolder) { }
+    public LargeFileVirtualFileSystem(string rootFolder, int bufferSize = 4096)
+        : base(rootFolder)
+    {
+        // Smaller than the file, to trigger multi-chunk reads
+        BufferSize = bufferSize;
+    }
 
     protected override ValueTask<IEnumerable<ProjectedFileSystemEntry>> GetEntriesAsync(string path)
     {

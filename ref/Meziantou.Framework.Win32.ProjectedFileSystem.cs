@@ -95,11 +95,11 @@ namespace Meziantou.Framework.Win32.ProjectedFileSystem
     public sealed class ProjectedFileSystemEntry
     {
         public bool IsDirectory { get => throw null; }
-        public int Length { get => throw null; }
+        public long Length { get => throw null; }
         public string Name { get => throw null; }
         internal ProjectedFileSystemEntry() { }
         public static Meziantou.Framework.Win32.ProjectedFileSystem.ProjectedFileSystemEntry Directory(string name) => throw null;
-        public static Meziantou.Framework.Win32.ProjectedFileSystem.ProjectedFileSystemEntry File(string name, int length) => throw null;
+        public static Meziantou.Framework.Win32.ProjectedFileSystem.ProjectedFileSystemEntry File(string name, long length) => throw null;
     }
 
     public sealed class ProjectedFileSystemStartOptions

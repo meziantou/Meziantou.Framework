@@ -68,6 +68,7 @@
     <Project Path="benchmarks/Meziantou.Framework.WasmEngine.Benchmarks/Meziantou.Framework.WasmEngine.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.WebPlatform.Benchmarks/Meziantou.Framework.WebPlatform.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.WebPlatform.DevTools.Benchmarks/Meziantou.Framework.WebPlatform.DevTools.Benchmarks.csproj" />
+    <Project Path="benchmarks/Meziantou.Framework.Win32.Benchmarks/Meziantou.Framework.Win32.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Yaml.Benchmarks/Meziantou.Framework.Yaml.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/samples/">
@@ -956,6 +957,7 @@
     <Project Path="fuzz/Meziantou.Framework.WebPlatform.JavaScript.Fuzz/Meziantou.Framework.WebPlatform.JavaScript.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.WebPlatform.SystemCodecs.Fuzz/Meziantou.Framework.WebPlatform.SystemCodecs.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.WebTransport.Fuzz/Meziantou.Framework.WebTransport.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.Win32.ChangeJournal.Fuzz/Meziantou.Framework.Win32.ChangeJournal.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Win32.MarkOfTheWeb.Fuzz/Meziantou.Framework.Win32.MarkOfTheWeb.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Yaml.Fuzz/Meziantou.Framework.Yaml.Fuzz.csproj" />
   </Folder>

@@ -12,6 +12,7 @@
   <ItemGroup>
     <!-- The fuzz targets parse the content SetFileZone writes, which needs no file -->
     <InternalsVisibleTo Include="Meziantou.Framework.Win32.MarkOfTheWeb.Fuzz" />
+    <InternalsVisibleTo Include="Meziantou.Framework.Win32.MarkOfTheWeb.Tests" />
   </ItemGroup>
 
   <ItemGroup>
@@ -33,6 +34,7 @@
     <Compile Include="../../common/Win32/Windows.Win32.PInvoke.CoInternetCreateSecurityManager.g.cs" LinkBase="Win32" />
     <Compile Include="../../common/Win32/Windows.Win32.PInvoke.CoUninitialize.g.cs" LinkBase="Win32" />
     <Compile Include="../../common/Win32/Windows.Win32.PInvoke.MUTZ_DONT_UNESCAPE.g.cs" LinkBase="Win32" />
+    <Compile Include="../../common/Win32/Windows.Win32.PInvoke.MUTZ_DONT_USE_CACHE.g.cs" LinkBase="Win32" />
     <Compile Include="../../common/Win32/Windows.Win32.PInvoke.MUTZ_ISFILE.g.cs" LinkBase="Win32" />
     <Compile Include="../../common/Win32/Windows.Win32.PInvoke.MUTZ_NOSAVEDFILECHECK.g.cs" LinkBase="Win32" />
     <Compile Include="../../common/Win32/Windows.Win32.PInvoke.MUTZ_REQUIRESAVEDFILECHECK.g.cs" LinkBase="Win32" />

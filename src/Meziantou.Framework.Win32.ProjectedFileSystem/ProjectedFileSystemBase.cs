@@ -65,9 +65,14 @@ public abstract class ProjectedFileSystemBase : IDisposable
     /// <summary>Gets the root folder path where the virtual file system is mounted.</summary>
     public string RootFolder { get; }
 
-    private int _bufferSize = 4096; // 4kB
+    // Small enough to stay out of the large object heap
+    private int _bufferSize = 64 * 1024;
 
-    /// <summary>Gets or sets the buffer size used for reading file data. Default is 4096 bytes.</summary>
+    /// <summary>Gets or sets the size, in bytes, of the chunks used to read file data. The default is 65,536 bytes (64 KB).</summary>
+    /// <remarks>
+    /// The value is a minimum: it is rounded up to a multiple of the write alignment of the volume. A read that asks for less data than the
+    /// buffer size uses a buffer of the size of the read.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is zero or negative.</exception>
     protected int BufferSize
     {
@@ -606,6 +611,7 @@ public abstract class ProjectedFileSystemBase : IDisposable
             session.Reset();
         }
 
+        var hasEntry = false;
         ProjectedFileSystemEntry? entry;
         while ((entry = session.GetNextEntry()) is not null)
         {
@@ -625,11 +631,25 @@ public abstract class ProjectedFileSystemBase : IDisposable
             if (!result.IsSuccess)
             {
                 session.Reenqueue();
-                return HResult.S_OK;
+                return GetInterruptedEnumerationResult(result, hasEntry);
             }
+
+            hasEntry = true;
         }
 
         return HResult.S_OK;
+    }
+
+    /// <summary>Gets the result of the enumeration callback when an entry could not be added to the buffer.</summary>
+    /// <param name="fillResult">The error of <c>PrjFillDirEntryBuffer</c>.</param>
+    /// <param name="hasEntry">Whether the callback already added an entry to the buffer.</param>
+    internal static HResult GetInterruptedEnumerationResult(HResult fillResult, bool hasEntry)
+    {
+        // The buffer is full: Windows gives the entries it holds to the application, and calls again for the next ones. When it
+        // cannot hold a single entry, Windows must know it, because an empty buffer means that there are no more entries.
+        // Any other error comes from the entry itself, and would happen again: returning it makes the listing fail, instead of
+        // silently ending before the remaining entries.
+        return hasEntry && fillResult == HResult.ERROR_INSUFFICIENT_BUFFER ? HResult.S_OK : fillResult;
     }
 
     private static bool MatchesSearchExpression(string fileName, string searchExpression)
@@ -666,11 +686,27 @@ public abstract class ProjectedFileSystemBase : IDisposable
 #pragma warning disable CA2000 // Dispose objects before losing scope (ownHandle: false)
         var hr = NativeMethods.PrjWritePlaceholderInfo(
                     new ProjFSSafeHandle(namespaceVirtualizationContext, ownHandle: false),
-                    filePathName, // Use the full relative path from the callback, not just the entry name
+                    GetPlaceholderPath(filePathName, entry.Name),
                     in info,
                     PlaceholderInfoSize);
 #pragma warning restore CA2000
         return hr;
+    }
+
+    /// <summary>Gets the relative path of the placeholder of an entry, with the casing that the provider gives to its name.</summary>
+    /// <remarks>
+    /// The path of the callback has the casing the application typed. Windows writes the last segment to the disk, and then shows it
+    /// instead of the name of the entry. The parent directories already have a placeholder, so their casing does not matter.
+    /// </remarks>
+    private static string GetPlaceholderPath(string filePathName, string entryName)
+    {
+        var nameIndex = filePathName.AsSpan().LastIndexOf('\\') + 1;
+
+        // A derived class can return an entry with another name from GetEntryAsync
+        if (!AreFileNamesEqual(filePathName[nameIndex..], entryName))
+            return filePathName;
+
+        return string.Concat(filePathName.AsSpan(0, nameIndex), entryName);
     }
 
     // The size the driver expects is the unmanaged size of the struct that gets pinned and
@@ -724,15 +760,18 @@ public abstract class ProjectedFileSystemBase : IDisposable
         using var safeHandle = new ProjFSSafeHandle(namespaceVirtualizationContext, ownHandle: false);
 
         var maxBufferSize = (uint)BufferSize;
-        uint writeLength;
         uint alignment = 1;
 
+        // The data is written in several chunks when it does not fit in the buffer. The chunks must end at a multiple of the
+        // alignment when the application reads the file without buffering, so the buffer must hold at least that much.
         if (length > maxBufferSize)
         {
             var hr = NativeMethods.PrjGetVirtualizationInstanceInfo(safeHandle, out var instanceInfo);
             if (!hr.IsSuccess)
                 return hr;
-            alignment = instanceInfo.WriteAlignment;
+
+            alignment = Math.Max(1, instanceInfo.WriteAlignment);
+            maxBufferSize = checked((uint)BlockAlignTruncate((ulong)maxBufferSize + alignment - 1, alignment));
         }
 
         // Allocate a buffer that adheres to the needed memory alignment.
@@ -750,16 +789,13 @@ public abstract class ProjectedFileSystemBase : IDisposable
             while (remainingLength > 0)
             {
                 // Calculate how much to write in this iteration
-                writeLength = Math.Min(remainingLength, bufferSize);
+                var writeLength = Math.Min(remainingLength, bufferSize);
 
                 // For alignment, truncate to alignment boundary (except for last chunk)
-                if (remainingLength > writeLength && alignment > 1)
+                if (remainingLength > writeLength)
                 {
-                    var alignedEnd = BlockAlignTruncate(currentOffset + writeLength, alignment);
-                    if (alignedEnd > currentOffset)
-                    {
-                        writeLength = (uint)(alignedEnd - currentOffset);
-                    }
+                    // The buffer holds at least one aligned block, so the aligned end is always after the current offset
+                    writeLength = (uint)(BlockAlignTruncate(currentOffset + writeLength, alignment) - currentOffset);
                 }
 
                 // Stream.Read may return fewer bytes than requested, so fill the whole chunk before writing it

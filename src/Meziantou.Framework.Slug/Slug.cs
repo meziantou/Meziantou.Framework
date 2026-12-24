@@ -37,7 +37,7 @@ public static class Slug
     /// <summary>The longest text decomposed into a pooled buffer, so that a huge text does not leave a huge array in the pool.</summary>
     private const int MaxPooledTextLength = 1024 * 1024;
 
-    private const char CombiningDotAbove = '\u0307';
+    private const char CombiningDotAbove = '\u0307'; // U+0307 COMBINING DOT ABOVE
 
     // A Hangul syllable decomposes into a leading jamo, a vowel jamo and an optional trailing jamo. Those are
     // letters rather than marks, so the mark test alone does not recognize them as part of the same character.
@@ -172,8 +172,9 @@ public static class Slug
                         removedDotIndex = nextIndex + dotOffset;
                     }
 
-                    // The culture only changes the letter without marks: U+00CE and U+00EE are the two cases of the
-                    // same letter. This is the final case, which the transformation below does not change.
+                    // The culture only changes the letter without marks: U+00CE (LATIN CAPITAL LETTER I WITH CIRCUMFLEX) and
+                    // U+00EE (LATIN SMALL LETTER I WITH CIRCUMFLEX) are the two cases of the same letter. This is the
+                    // final case, which the transformation below does not change.
                     if (dotOffset >= 0 || ComposesWithCombiningMarks(text.Slice(index, 1 + marks.Length)))
                     {
                         rune = new Rune(rune.Value is 'I' ? 'i' : 'I');

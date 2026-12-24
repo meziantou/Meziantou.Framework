@@ -163,8 +163,8 @@ public class SlugOptions
 
             return CasingTransformation switch
             {
-                CasingTransformation.ToLowerCase when Transform(new Rune('I')).Value is '\u0131' => new Rune('I'),
-                CasingTransformation.ToUpperCase when Transform(new Rune('i')).Value is '\u0130' => new Rune('i'),
+                CasingTransformation.ToLowerCase when Transform(new Rune('I')).Value is '\u0131' => new Rune('I'), // U+0131 LATIN SMALL LETTER DOTLESS I
+                CasingTransformation.ToUpperCase when Transform(new Rune('i')).Value is '\u0130' => new Rune('i'), // U+0130 LATIN CAPITAL LETTER I WITH DOT ABOVE
                 _ => null,
             };
         }

@@ -657,6 +657,41 @@ public sealed class GlslTests
         Assert.Throws<WorkBudgetExceededException>(() => program.RunVertex([], 0, 0, new TestEnvironment()));
     }
 
+    [Theory]
+    [InlineData("if (x < THRESHOLD) { a = HEAVY; } a = sin(a);")]
+    [InlineData("if (x >= THRESHOLD) { a = sin(a); } else { a = HEAVY; }")]
+    [InlineData("if (x < THRESHOLD) { for (int j = 0; j < 100; j++) { a = sin(a); } }")]
+    [InlineData("a = x < THRESHOLD ? HEAVY : sin(a);")]
+    [InlineData("a = x >= THRESHOLD ? sin(a) : HEAVY;")]
+    [InlineData("a = float(x < THRESHOLD && HEAVY > 0.0) + sin(a);")]
+    [InlineData("a = float(x >= THRESHOLD || HEAVY > 0.0) + sin(a);")]
+    [InlineData("switch (x < THRESHOLD ? 1 : 0) { case 0: a = sin(a); break; case 1: a = HEAVY; break; default: a = HEAVY; }")]
+    [InlineData("switch (x < THRESHOLD ? 1 : 0) { case 1: a = 0.5; default: a = sin(a); if (x >= THRESHOLD) break; a = HEAVY; }")]
+    [InlineData("if (x >= THRESHOLD) { a = sin(a); continue; } a = HEAVY;")]
+    [InlineData("a = early(a, x < THRESHOLD);")]
+    public void Robustness_TheCodeThatDoesNotRunIsNotCharged(string statement)
+    {
+        var heavy = "(" + string.Join(" + ", Enumerable.Repeat("sin(a)", 100)) + ")";
+        var light = GetWork("a = sin(a);");
+        var skipped = GetWork(statement.Replace("THRESHOLD", "-1000.0", StringComparison.Ordinal));
+        var executed = GetWork(statement.Replace("THRESHOLD", "1000.0", StringComparison.Ordinal));
+        Assert.True(skipped < 5 * light, $"{light}, {skipped}, {executed}");
+        Assert.True(executed > 10 * light, $"{light}, {skipped}, {executed}");
+
+        long GetWork(string body)
+        {
+            const long Budget = 10_000_000;
+            var source = "#version 300 es\nprecision highp float; out vec4 o;"
+                + "float early(float a, bool run) { if (!run) return sin(a); return HEAVY; }"
+                + "void main() { float x = gl_FragCoord.x; float a = x; for (int i = 0; i < 1000; i++) { " + body + " } o = vec4(a); }";
+            var program = LinkOk("#version 300 es\nvoid main() { gl_Position = vec4(1); }", source.Replace("HEAVY", heavy, StringComparison.Ordinal), WebGL2);
+            var budget = new WorkBudget(Budget, checkInterrupt: null);
+            program.BeginDraw(budget);
+            Assert.False(program.RunFragment([], default, new TestEnvironment()).Discarded);
+            return Budget - budget.Remaining;
+        }
+    }
+
     [Fact]
     public void Robustness_TheWorkOfAnInvocationDependsOnItsOperations()
     {

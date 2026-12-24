@@ -2196,6 +2196,30 @@ public sealed class PdfDocumentTests
     }
 
     [Fact]
+    public void TheEmbeddedFilesAreReadWithTheLimitsOfTheDocument()
+    {
+        const int Limit = 1024 * 1024;
+        var embedded = new PdfDocument();
+        embedded.Pages.Add(PdfSize.A4);
+        var metadata = new PdfStream();
+        metadata.SetData(new byte[64 * Limit]);
+        embedded.Catalog[PdfNames.Metadata] = embedded.Objects.Add(metadata);
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4);
+        document.EmbeddedFiles.Add("embedded.pdf", embedded.ToByteArray());
+        var file = document.ToByteArray();
+
+        var read = PdfDocument.Open(file, new PdfReadOptions { MaxDecodedStreamLength = Limit });
+        read.PdfAConformance = PdfAConformance.PdfA2B;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var message = Assert.Throws<InvalidOperationException>(() => read.ToByteArray()).Message;
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Contains("The embedded file 'embedded.pdf' is not a PDF/A-1, PDF/A-2 document", message, StringComparison.Ordinal);
+        Assert.True(allocated < 16 * Limit, $"{allocated} bytes allocated");
+    }
+
+    [Fact]
     public void PdfA2EmbedsPdfADocumentsOnly()
     {
         var font = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-sans" / "NotoSans-Regular.subset.ttf");

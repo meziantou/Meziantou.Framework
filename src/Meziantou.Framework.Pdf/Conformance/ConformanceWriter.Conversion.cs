@@ -444,7 +444,7 @@ internal static partial class ConformanceWriter
             var removed = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
             foreach (var file in files)
             {
-                if (embeddableParts is not null && GetPdfAPart(file) is { } embeddedPart && embeddableParts.Contains(embeddedPart))
+                if (embeddableParts is not null && GetPdfAPart(document, file) is { } embeddedPart && embeddableParts.Contains(embeddedPart))
                     continue;
 
                 document.EmbeddedFiles.Remove(file);

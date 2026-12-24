@@ -530,7 +530,7 @@ internal static partial class ConformanceWriter
             if (GetEmbeddableParts(pdfA) is { } parts)
             {
                 // ISO 19005-2, 6.8 and ISO 19005-4, 6.9: the embedded files are PDF/A documents
-                var embeddedPart = GetPdfAPart(file);
+                var embeddedPart = GetPdfAPart(document, file);
                 if (embeddedPart is null || !parts.Contains(embeddedPart.Value))
                 {
                     errors.Add($"The embedded file '{name}' is not a PDF/A-{string.Join(", PDF/A-", parts)} document: {pdfA} embeds PDF/A documents only");
@@ -663,11 +663,13 @@ internal static partial class ConformanceWriter
     }
 
     /// <summary>Gets the part of ISO 19005 an embedded file claims, or <see langword="null"/> when it is not a PDF/A document.</summary>
-    private static int? GetPdfAPart(PdfEmbeddedFile file)
+    private static int? GetPdfAPart(PdfDocument document, PdfEmbeddedFile file)
     {
+        // The embedded file is as untrusted as the document: it is read with the same limits
+        var options = document.Reader?.Options ?? PdfReadOptions.Default;
         try
         {
-            var embedded = PdfDocument.Open(file.GetData());
+            var embedded = PdfDocument.Open(file.GetData(), new PdfReadOptions { MaxDecodedStreamLength = options.MaxDecodedStreamLength, MaxNestingDepth = options.MaxNestingDepth });
             return embedded.GetXmpMetadata() is { } metadata ? XmpIdentification.ReadPdfAPart(metadata) : null;
         }
         catch (PdfException)

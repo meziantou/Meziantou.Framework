@@ -31,7 +31,13 @@ internal static partial class ConformanceWriter
 
     /// <summary>Checks the requirements of the conformance levels the document claims, without changing it.</summary>
     /// <returns>The requirements the document does not meet, without duplicates.</returns>
-    public static List<string> Validate(PdfDocument document)
+    public static List<string> Validate(PdfDocument document) => Validate(document, contentUsage: null);
+
+    /// <summary>Checks the requirements of the conformance levels the document claims, without changing it.</summary>
+    /// <param name="document">The document.</param>
+    /// <param name="contentUsage">What the content streams use, when they were read since they last changed, or <see langword="null"/> to read them.</param>
+    /// <returns>The requirements the document does not meet, without duplicates.</returns>
+    private static List<string> Validate(PdfDocument document, ContentUsage? contentUsage)
     {
         var pdfA = document.PdfAConformance;
         var pdfUA = document.PdfUAConformance;
@@ -57,9 +63,10 @@ internal static partial class ConformanceWriter
             CheckAnnotations(document, part, outputColorSpace, errors);
             CheckInteractiveForm(document, part, errors);
             CheckStreams(document, part, errors);
-            CheckInlineImages(document, part, errors);
+            contentUsage ??= ContentUsage.Read(document);
+            contentUsage.CheckInlineImages(document, part, errors);
             CheckTransferFunctions(document, part, errors);
-            CheckDeviceColorSpaces(document, part, outputColorSpace, errors);
+            contentUsage.CheckDeviceColorSpaces(part, outputColorSpace, errors);
             if (part is 1 or 2 or 3)
             {
                 CheckInformationIsXmlText(document, part, errors);

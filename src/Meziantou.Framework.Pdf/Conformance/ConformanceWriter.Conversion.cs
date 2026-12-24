@@ -75,7 +75,9 @@ internal static partial class ConformanceWriter
             FixPdfA1(document, Change, violations);
         }
 
-        FixColorSpaces(document, part, options, Change, violations);
+        // The content does not change after this point: the checks use what is read here
+        var contentUsage = ContentUsage.Read(document);
+        FixColorSpaces(document, part, options, contentUsage, Change, violations);
         FixInformation(document, Change);
         if (!options.KeepXmpMetadata && document.Catalog.ContainsKey(PdfNames.Metadata))
         {
@@ -100,7 +102,7 @@ internal static partial class ConformanceWriter
         // The checks of the save: what the fixes did not solve
         var previous = document.PdfAConformance;
         document.PdfAConformance = conformance;
-        foreach (var error in Validate(document))
+        foreach (var error in Validate(document, contentUsage))
         {
             if (!violations.Contains(error, StringComparer.Ordinal))
             {
@@ -851,10 +853,12 @@ internal static partial class ConformanceWriter
     }
 
     /// <summary>Gets a value indicating whether a content may have inline images that PDF/A does not allow: the others are not read.</summary>
-    private static bool MayHaveForbiddenInlineImages(ReadOnlySpan<byte> data)
-    {
-        return data.IndexOf("ID"u8) >= 0 && (data.IndexOf("LZW"u8) >= 0 || data.IndexOf("/I"u8) >= 0);
-    }
+    private static bool MayHaveForbiddenInlineImages(ReadOnlySpan<byte> data) => HasInlineImageData(data) && HasForbiddenInlineImageEntry(data);
+
+    private static bool HasInlineImageData(ReadOnlySpan<byte> data) => data.IndexOf("ID"u8) >= 0;
+
+    /// <summary>Gets a value indicating whether a content may have the entry of an inline image that PDF/A does not allow; a name can be written with escapes (7.3.5).</summary>
+    private static bool HasForbiddenInlineImageEntry(ReadOnlySpan<byte> data) => data.IndexOf("LZW"u8) >= 0 || data.IndexOf("/I"u8) >= 0 || data.Contains((byte)'#');
 
     /// <summary>Gets a value indicating whether an inline image is encoded with <c>LZWDecode</c>, and whether it is interpolated.</summary>
     private static (bool Lzw, bool Interpolate) GetForbiddenInlineImageEntries(PdfDictionary inline)
@@ -1071,7 +1075,7 @@ internal static partial class ConformanceWriter
     /// the output intent is not RGB (with the profile of version 2 for PDF/A-1, ISO 19005-1, 6.2.3). <c>DeviceCMYK</c>
     /// needs a CMYK output intent: the library has no CMYK profile.
     /// </summary>
-    private static void FixColorSpaces(PdfDocument document, int part, PdfAConversionOptions options, Action<string> change, List<string> violations)
+    private static void FixColorSpaces(PdfDocument document, int part, PdfAConversionOptions options, ContentUsage contentUsage, Action<string> change, List<string> violations)
     {
         var scratch = new List<string>();
         var hasIntent = FindOutputProfile(document) is not null;
@@ -1111,12 +1115,7 @@ internal static partial class ConformanceWriter
             }
         }
 
-        // The device color spaces the content uses: the errors of the check with the other output intent
-        var rgbErrors = new List<string>();
-        CheckDeviceColorSpaces(document, part, "CMYK", rgbErrors);
-        var cmykErrors = new List<string>();
-        CheckDeviceColorSpaces(document, part, "RGB ", cmykErrors);
-        if (rgbErrors.Count > 0 && intentSpace != "RGB ")
+        if (intentSpace != "RGB " && contentUsage.UsesDeviceColorSpace(DeviceColorSpace.Rgb))
         {
             var srgb = new PdfStream(new PdfDictionary { [PdfNames.N] = PdfInteger.Get(3) });
             srgb.SetData(part == 1 ? SrgbV2Profile.Data : IccProfile.Srgb.Data.Span);
@@ -1134,7 +1133,7 @@ internal static partial class ConformanceWriter
             change("Added an sRGB DefaultRGB color space: the output intent is not RGB");
         }
 
-        if (cmykErrors.Count > 0 && intentSpace != "CMYK")
+        if (intentSpace != "CMYK" && contentUsage.UsesDeviceColorSpace(DeviceColorSpace.Cmyk))
         {
             violations.Add("The document paints with DeviceCMYK: PDF/A needs a CMYK output intent (PdfAConversionOptions.OutputIntentProfile)");
         }

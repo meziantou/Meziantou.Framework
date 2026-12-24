@@ -6655,6 +6655,67 @@ public sealed class PdfDocumentTests
         Assert.Equal(["Configuration 2", "Default", "Default (3)", "Configuration 5"], read.OptionalContent.Configurations.Select(configuration => configuration.Name));
     }
 
+    [Fact]
+    public void TheGlyphsOfAType3FontAreCheckedOnce()
+    {
+        // 200,000 operators that select a font of 20,000 glyphs: 4 billion glyphs when each operator visits them
+        var glyphs = string.Concat(Enumerable.Range(0, 20_000).Select(i => string.Create(CultureInfo.InvariantCulture, $"/g{i} 6 0 R ")));
+        var document = OpenForPdfA(
+            content: "BT " + string.Concat(Enumerable.Repeat("/T 1 Tf ", 200_000)) + "ET",
+            resources: "<< /Font << /T 5 0 R >> >>",
+            objects:
+            [
+                "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /FontMatrix [1 0 0 1 0 0] /FirstChar 0 /LastChar 0 /Widths [1] /Encoding << /Type /Encoding /Differences [0 /g0] >> /Resources << >> /CharProcs << " + glyphs + ">> >>",
+                HandWrittenPdf.Stream("1 0 d0 0 0 0 1 k 0 0 1 1 re f"),
+            ]);
+
+        Assert.Contains("page 1 uses DeviceCMYK", GetPdfAErrors(document, PdfAConformance.PdfA2B), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ConvertToPdfA_DecodesTheContentTwiceAtMost()
+    {
+        var source = new PdfDocument();
+        var page = source.Pages.Add(PdfSize.A4);
+        var content = new PdfStream();
+
+        // A long comment: reading its tokens allocates nothing
+        var data = Encoding.ASCII.GetBytes("%" + new string('a', 6_000_000) + "\n0.1 0.2 0.3 rg 0 0 10 10 re f");
+        content.SetData(data);
+        page.Dictionary[PdfNames.Contents] = source.Objects.Add(content);
+        var document = PdfDocument.Open(source.ToByteArray());
+
+        // The first decoding also allocates the buffers of the pool
+        _ = document.Pages[0].GetContentData();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var result = document.ConvertToPdfA(PdfAConformance.PdfA2B);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(result.Succeeded, string.Join('\n', result.Violations));
+        Assert.True(allocated < 3 * data.Length, $"{allocated} bytes allocated for a content of {data.Length} bytes");
+    }
+
+    [Theory]
+    [InlineData("BI /W 1 /H 1 /CS /G /BPC 8 /I true", "ID 0 EI", "does not allow the interpolation of images")]
+    [InlineData("BI /W 1 /H 1 /CS /G /BPC 8", "/F /L#5AW ID 0 EI", "does not allow the LZWDecode filter (an inline image)")]
+    [InlineData("BI /W 1 /H 1 /CS /G /BPC 8", "ID 0 EI", "")]
+    public void AnInlineImageInTwoStreamsOfAPageIsChecked(string first, string second, string expected)
+    {
+        foreach (var isSplit in new[] { true, false })
+        {
+            var file = new HandWrittenPdf()
+                .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+                .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+                .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> /Contents " + (isSplit ? "[4 0 R 5 0 R]" : "6 0 R") + " >>")
+                .Add(4, HandWrittenPdf.Stream(first))
+                .Add(5, HandWrittenPdf.Stream(second))
+                .Add(6, HandWrittenPdf.Stream(first + "\n" + second));
+            var errors = GetPdfAErrors(PdfDocument.Open(file.ToArray()), PdfAConformance.PdfA2B);
+            Assert.Contains(expected, errors, StringComparison.Ordinal);
+            Assert.Equal(expected.Length == 0, errors.Length == 0);
+        }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

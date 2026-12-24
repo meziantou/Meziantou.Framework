@@ -16,7 +16,8 @@ document.Pages.Insert(document.Pages.Count, document.Pages[0]);
 <!-- endref -->
 
 - A moved page keeps its object: the bookmarks, links and structure elements that go to it stay valid. A page that changes of node in the page tree of the file keeps its attributes: the resources, media box, crop box and rotation it inherited are copied to it first.
-- A copy shares the content streams and the resources of its page. It has its annotations, except the form fields and the pop-up windows, and it is not tagged.
+- A copy has the annotations of its page, except the form fields and the pop-up windows, and it is not tagged. The replies to a comment are replies to the copy of the comment.
+- A copy shares the indirect objects of its page, such as the content streams, the fonts and the images. The other entries of the page and of its annotations (the actions, the borders, etc.) are copied: a change of the copy does not change the original.
 - A new page ([Add](cref:Meziantou.Framework.Pdf.PdfPageCollection.Add)) has the size it is created with: it does not inherit the rotation nor the crop box of the page tree.
 - The first change repairs a damaged page tree: a page whose `/Parent` is not the node that holds it gets that node (it keeps the attributes it inherited), and a tree whose root is a page gets a new root.
 
@@ -56,7 +57,8 @@ public static byte[] Merge(IEnumerable<byte[]> files)
 - The objects are renumbered in the target document. The objects that several pages of a source document use, such as the fonts and the images, are copied once.
 - The source documents must stay open until the result is saved: the objects are read from them. An encrypted source is copied without its encryption: the result has the encryption of its own document.
 - The links go to the copies of their pages, even when the page is imported after the link. A link to a page that is not imported has no destination; a named destination is replaced by the destination it names.
-- The copies are not tagged, and their form fields are left out: the structure tree and the form belong to the source document.
+- The copies are not tagged, and their form fields are left out: the structure tree and the form belong to the source document. A link to a structure element goes to its page.
+- The replies to a comment are replies to the copy of the comment.
 
 ## Page boxes
 

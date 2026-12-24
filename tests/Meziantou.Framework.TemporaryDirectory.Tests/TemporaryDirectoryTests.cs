@@ -1,3 +1,5 @@
+using Meziantou.Xunit;
+
 namespace Meziantou.Framework.Tests;
 
 public class TemporaryDirectoryTests
@@ -189,6 +191,45 @@ public class TemporaryDirectoryTests
         }
 
         Assert.False(Directory.Exists(path));
+    }
+
+    [Theory]
+    [RunIf(TestOperatingSystems.Windows)]
+    [InlineData("NUL", false)]
+    [InlineData("NUL", true)]
+    [InlineData(@"dir.\file.txt", false)]
+    [InlineData(@"dir.\file.txt", true)]
+    public async Task DisposeDeletesTheNamesChangedByWindows(string relativePath, bool useAsync)
+    {
+        var dir = TemporaryDirectory.Create();
+        var extendedPath = dir.FullPath.ToWindowsExtendedPath();
+        try
+        {
+            // Only an extended path can create these files
+            var file = Path.Combine(extendedPath, relativePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            await File.WriteAllTextAsync(file, "content", XunitCancellationToken);
+            File.SetAttributes(file, FileAttributes.ReadOnly);
+
+            if (useAsync)
+            {
+                await dir.DisposeAsync();
+            }
+            else
+            {
+                dir.Dispose();
+            }
+
+            Assert.False(Directory.Exists(extendedPath));
+        }
+        finally
+        {
+            if (Directory.Exists(extendedPath))
+            {
+                File.SetAttributes(Path.Combine(extendedPath, relativePath), FileAttributes.Normal);
+                Directory.Delete(extendedPath, recursive: true);
+            }
+        }
     }
 
     [Fact]

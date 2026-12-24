@@ -23,4 +23,4 @@ An alert is a [MarkdownAlertSyntax](cref:Meziantou.Framework.Markdown.MarkdownAl
 
 Only the block quotes of the document are alerts, not the ones in a list or another block quote, as on GitHub, unless [AllowNestedAlerts](cref:Meziantou.Framework.Markdown.MarkdownParseOptions.AllowNestedAlerts) is set.
 
-With [Bootstrap](31-Bootstrap.md), the alerts get the classes of the alerts of Bootstrap instead.
+With [Bootstrap](31-Bootstrap.md), the alerts also get the classes of the alerts of Bootstrap, after their own: `markdown-alert markdown-alert-note alert alert-primary`.

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace Meziantou.Framework.Markdown.Mathematics;
@@ -7,6 +8,13 @@ internal sealed partial class LatexMathParser
     // Chromium aligns the content of a cell, which is a block, only with the second value
     private const string LeftAlignment = "text-align:left;";
     private const string RightAlignment = "text-align:right;text-align:-webkit-right;";
+
+    // The columns of the environments that align the two sides of a relation
+    private const string AlignedPair = "rl";
+
+    // The columns and the rules of a table, with the repetitions of the columns
+    private const int MaximumColumnsLength = 1000;
+    private const int MaximumColumnRepetitionDepth = 8;
 
     private int _openTables;
 
@@ -118,6 +126,11 @@ internal sealed partial class LatexMathParser
             return ReportError(source.ToString(), begin.Position, "Unsupported environment");
         }
 
+        if (environment.HasPosition)
+        {
+            SkipVerticalPosition();
+        }
+
         var errors = new List<MathMLNode>();
         var columns = environment.Columns;
         List<string>? styles = null;
@@ -129,7 +142,8 @@ internal sealed partial class LatexMathParser
                 styles = ParseColumns(begin, errors, out leftBorder);
                 break;
 
-            case EnvironmentArgument.Alignment when Peek().IsCharacter('['):
+            // In the environments without star, a bracket is the content of the first cell
+            case EnvironmentArgument.Alignment when name is [.., '*'] && Peek().IsCharacter('['):
                 alignment = ParseOptionalAlignment(begin, errors);
                 break;
 
@@ -142,7 +156,7 @@ internal sealed partial class LatexMathParser
                 break;
         }
 
-        var table = ParseTable(begin, name, source.ToString(), errors, i => styles is not null ? (i < styles.Count ? styles[i] : "") + (i == 0 ? leftBorder : "") : alignment + GetStyle(columns, i));
+        var table = ParseTable(begin, name, source.ToString(), errors, hasPairs: columns == AlignedPair, i => styles is not null ? (i < styles.Count ? styles[i] : "") + (i == 0 ? leftBorder : "") : alignment + GetStyle(columns, i));
         if (name.StartsWith("multline", StringComparison.Ordinal) || name == "multlined")
         {
             if (table.Children is [{ Children: [var first, ..] }, _, ..])
@@ -180,6 +194,31 @@ internal sealed partial class LatexMathParser
         return errors.Count == 0 ? node : MathMLNode.Element("mrow", [.. errors, node]);
     }
 
+    // The vertical position of a table that is a part of a formula, such as [t]: a formula has no other line to align it with
+    private void SkipVerticalPosition()
+    {
+        if (!Peek().IsCharacter('['))
+        {
+            return;
+        }
+
+        var open = Read();
+        if (Peek() is { Kind: LatexMathTokenKind.Character, Text: "t" or "c" or "b" })
+        {
+            var position = Read();
+            if (Peek().IsCharacter(']'))
+            {
+                _ = Read();
+                return;
+            }
+
+            _pending.Push(position);
+        }
+
+        // Another bracket is the content of the first cell
+        _pending.Push(open);
+    }
+
     // The columns of an alignment are in pairs, right then left, without space inside of a pair
     private static string GetStyle(string columns, int index)
     {
@@ -198,7 +237,7 @@ internal sealed partial class LatexMathParser
         };
     }
 
-    private MathMLNode ParseTable(LatexMathToken begin, string name, string source, List<MathMLNode> errors, Func<int, string> getStyle)
+    private MathMLNode ParseTable(LatexMathToken begin, string name, string source, List<MathMLNode> errors, bool hasPairs, Func<int, string> getStyle)
     {
         var table = MathMLNode.Element("mtable");
         var alphabet = _alphabet;
@@ -210,6 +249,9 @@ internal sealed partial class LatexMathParser
         while (true)
         {
             var changes = _macroChanges.Count;
+
+            // The second cell of a pair continues the first one, even when it is empty: its first operator is a binary operator
+            _followsOperand = hasPairs && cells.Count % 2 == 1;
             cells.Add(ParseNodes());
             _alphabet = alphabet;
             RestoreMacros(changes);
@@ -281,9 +323,14 @@ internal sealed partial class LatexMathParser
         return border;
     }
 
-    // \\[length], without space before the bracket, which would be the content of the next row
+    // \\[length], without space before the bracket, which would be the content of the next row. \\* forbids a page break.
     private void ParseRowSpace(MathMLNode row, LatexMathToken separator, List<MathMLNode> errors)
     {
+        if (separator.Text == "\\\\" && Peek().IsCharacter('*'))
+        {
+            _ = Read();
+        }
+
         if (!Peek().IsCharacter('['))
         {
             return;
@@ -362,16 +409,42 @@ internal sealed partial class LatexMathParser
             return [];
         }
 
-        var styles = new List<string>();
-        foreach (var c in text)
+        var columns = new StringBuilder();
+        if (!TryExpandColumns(text, columns, depth: 0))
         {
+            errors.Add(ReportError(text, begin.Position, "Unsupported columns"));
+            return [];
+        }
+
+        var styles = new List<string>();
+        var afterColumn = false;
+        var removesNextPadding = false;
+        for (var i = 0; i < columns.Length; i++)
+        {
+            var c = columns[i];
             switch (c)
             {
                 case 'l' or 'c' or 'r':
-                    styles.Add(GetAlignment(c));
+                    styles.Add(GetAlignment(c) + (removesNextPadding ? "padding-left:0;" : ""));
+                    afterColumn = true;
+                    removesNextPadding = false;
+                    break;
+
+                // @{}: no space between the column or the rule before it and the one after it
+                case '@':
+                    // The style is the one of each cell of the column: it is written once, however many separators follow the column
+                    if (afterColumn && !removesNextPadding)
+                    {
+                        styles[^1] += "padding-right:0;";
+                    }
+
+                    removesNextPadding = true;
                     break;
 
                 case '|' or ':':
+                    afterColumn = false;
+                    removesNextPadding = false;
+
                     // A second rule at the same place replaces the first one
                     var style = c == '|' ? "0.06em solid;" : "0.06em dashed;";
                     if (styles.Count == 0)
@@ -385,9 +458,6 @@ internal sealed partial class LatexMathParser
 
                     break;
 
-                case ' ':
-                    break;
-
                 default:
                     errors.Add(ReportError(text, begin.Position, "Unsupported columns"));
                     return styles;
@@ -395,6 +465,87 @@ internal sealed partial class LatexMathParser
         }
 
         return styles;
+    }
+
+    // Repeats the columns of *{n}{...}, and writes @{} as @. Returns false for the columns that are not supported.
+    private static bool TryExpandColumns(ReadOnlySpan<char> text, StringBuilder columns, int depth)
+    {
+        while (!text.IsEmpty)
+        {
+            var c = text[0];
+            text = text[1..];
+            if (c == '@')
+            {
+                if (!TryReadBraces(ref text, out var separator) || !separator.IsWhiteSpace())
+                {
+                    return false;
+                }
+
+                columns.Append('@');
+            }
+            else if (c == '*')
+            {
+                if (depth >= MaximumColumnRepetitionDepth || !TryReadBraces(ref text, out var number) || !int.TryParse(number.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var count) || !TryReadBraces(ref text, out var repeated))
+                {
+                    return false;
+                }
+
+                var start = columns.Length;
+                if (!TryExpandColumns(repeated, columns, depth + 1))
+                {
+                    return false;
+                }
+
+                // The columns are repeated once their length is known, so that a large number is cheap
+                var length = columns.Length - start;
+                if ((long)length * count > MaximumColumnsLength - start)
+                {
+                    return false;
+                }
+
+                var expanded = columns.ToString(start, length);
+                columns.Length = start;
+                if (length > 0)
+                {
+                    columns.Insert(start, expanded, count);
+                }
+            }
+            else if (columns.Length >= MaximumColumnsLength)
+            {
+                return false;
+            }
+            else if (c is not (' ' or '\u00A0'))
+            {
+                columns.Append(c);
+            }
+        }
+
+        return true;
+
+        // The text between the braces, which can have braces
+        static bool TryReadBraces(ref ReadOnlySpan<char> text, out ReadOnlySpan<char> content)
+        {
+            text = text.TrimStart();
+            content = default;
+            if (text is not ['{', ..])
+            {
+                return false;
+            }
+
+            var depth = 0;
+            for (var i = 0; i < text.Length; i++)
+            {
+                depth += text[i] switch { '{' => 1, '}' => -1, _ => 0 };
+                if (depth == 0)
+                {
+                    content = text[1..i];
+                    text = text[(i + 1)..];
+                    return true;
+                }
+            }
+
+            return false;
+        }
     }
 
     // The alignment of every column
@@ -640,17 +791,17 @@ internal sealed partial class LatexMathParser
         "Bsmallmatrix" or "Bsmallmatrix*" => Matrix("{", "}", small: true),
         "vsmallmatrix" or "vsmallmatrix*" => Matrix("|", "|", small: true),
         "Vsmallmatrix" or "Vsmallmatrix*" => Matrix("\u2016", "\u2016", small: true),
-        "array" => new("", "", "", EnvironmentArgument.Columns, DisplayStyle: false),
-        "darray" => new("", "", "", EnvironmentArgument.Columns, DisplayStyle: true),
+        "array" => new("", "", "", EnvironmentArgument.Columns, DisplayStyle: false, HasPosition: true),
+        "darray" => new("", "", "", EnvironmentArgument.Columns, DisplayStyle: true, HasPosition: true),
         "subarray" => new("", "", "", EnvironmentArgument.Columns, DisplayStyle: false, Small: true),
         "cases" => new("{", "", "L", EnvironmentArgument.None, DisplayStyle: false),
         "dcases" => new("{", "", "L", EnvironmentArgument.None, DisplayStyle: true),
         "rcases" => new("", "}", "L", EnvironmentArgument.None, DisplayStyle: false),
         "drcases" => new("", "}", "L", EnvironmentArgument.None, DisplayStyle: true),
-        "align" or "align*" or "aligned" or "split" or "flalign" or "flalign*" => new("", "", "rl", EnvironmentArgument.None, DisplayStyle: true),
-        "alignat" or "alignat*" or "alignedat" or "xalignat" or "xalignat*" or "xxalignat" => new("", "", "rl", EnvironmentArgument.Count, DisplayStyle: true),
+        "align" or "align*" or "aligned" or "split" or "flalign" or "flalign*" => new("", "", AlignedPair, EnvironmentArgument.None, DisplayStyle: true, HasPosition: name == "aligned"),
+        "alignat" or "alignat*" or "alignedat" or "xalignat" or "xalignat*" or "xxalignat" => new("", "", AlignedPair, EnvironmentArgument.Count, DisplayStyle: true, HasPosition: name == "alignedat"),
         "eqnarray" or "eqnarray*" => new("", "", "rcl", EnvironmentArgument.None, DisplayStyle: true),
-        "gather" or "gather*" or "gathered" or "equation" or "equation*" or "multline" or "multline*" or "multlined" or "displaymath" => new("", "", "", EnvironmentArgument.None, DisplayStyle: true),
+        "gather" or "gather*" or "gathered" or "equation" or "equation*" or "multline" or "multline*" or "multlined" or "displaymath" => new("", "", "", EnvironmentArgument.None, DisplayStyle: true, HasPosition: name is "gathered" or "multlined"),
         "math" => new("", "", "", EnvironmentArgument.None, DisplayStyle: false),
         _ => null,
     };
@@ -665,5 +816,5 @@ internal sealed partial class LatexMathParser
         Count,
     }
 
-    private sealed record EnvironmentDefinition(string Open, string Close, string Columns, EnvironmentArgument Argument, bool DisplayStyle, bool Small = false);
+    private sealed record EnvironmentDefinition(string Open, string Close, string Columns, EnvironmentArgument Argument, bool DisplayStyle, bool Small = false, bool HasPosition = false);
 }

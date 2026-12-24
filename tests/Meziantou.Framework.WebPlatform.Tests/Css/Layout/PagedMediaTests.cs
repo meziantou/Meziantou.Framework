@@ -1327,6 +1327,58 @@ public sealed class PagedMediaTests : IDisposable
         Assert.Equal(105, pages.Sum(page => CountWords(page.Content)));
     }
 
+    [Theory]
+    [InlineData("display: grid; grid-template-columns: 1fr 1fr", "")]
+    [InlineData("display: flex; flex-wrap: wrap", "flex: none; width: 100px; box-sizing: border-box")]
+    [InlineData("display: table; width: 100%; table-layout: fixed", "")]
+    [InlineData("display: grid; grid-template-columns: 1fr 1fr", "nested")]
+    public void Pages_RowBrokenInBalancedColumns_HasTheBlockSizeOfItsRestOnTheNextPage(string container, string itemStyle)
+    {
+        // Each column of the first page ends with 10px without a line: the rows (40px and 4 lines of 30px) have more content on the second
+        // page than the strip after 600px. The second page has 2 lines of the fourth row, and the fifth row: columns of 130px (2 lines,
+        // 40px and a line; 3 lines), as in Chromium for the table and the flex container
+        var text = string.Join(' ', Enumerable.Repeat("XXXX", 8));
+        var isTable = container.StartsWith("display: table", StringComparison.Ordinal);
+        var row = itemStyle == "nested"
+            ? $"<div style='display: grid'><div class=item>{text}</div></div><div></div>"
+            : $"<div class=item style='{itemStyle}'>{text}</div><div style='{itemStyle}'></div>";
+        if (isTable)
+        {
+            row = $"<div style='display: table-row'><div class=item style='display: table-cell'>{text}</div><div style='display: table-cell'></div></div>";
+        }
+
+        var document = Parse($$"""
+            <style>@page { size: 400px 300px; margin: 0 } body { orphans: 1; widows: 1 } .item { padding-top: 40px; line-height: 30px }</style>
+            <div style="columns: 2; column-gap: 0"><div style="{{container}}">{{string.Concat(Enumerable.Repeat(row, 5))}}</div></div>
+            <p id=after style="margin: 0">XXXX</p>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(2, pages.Count);
+        Assert.Equal(41, pages.Sum(page => CountWords(page.Content)));
+        Assert.Equal([(1, new PhysicalRect(0, 130, 400, 10))], GetPageRects(pages, document.GetElementById("after")!));
+    }
+
+    [Theory]
+    [InlineData(300, 3, 14, 1)]
+    [InlineData(310, 1, 82, 2)]
+    public void Pages_LastLinesOfAnItemInBalancedColumns_AreKeptTogetherOnTheNextPage(int pageHeight, int rows, int words, int lastPage)
+    {
+        // Two lines of 30px remain for the last page: they are not in two columns (the orphans), and the paragraph follows them. In the
+        // second case, each column has 10 lines and 10px without a line: the lines that remain are after the end of the strip
+        var row = $"<div class=item>{string.Join(' ', Enumerable.Repeat("XXXX", words))}</div><div></div>";
+        var document = Parse($$"""
+            <style>@page { size: 400px {{pageHeight}}px; margin: 0 } .item { line-height: 30px }</style>
+            <div style="columns: 2; column-gap: 0"><div style="display: grid; grid-template-columns: 1fr 1fr">{{string.Concat(Enumerable.Repeat(row, rows))}}</div></div>
+            <p id=after style="margin: 0">XXXX</p>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(lastPage + 1, pages.Count);
+        Assert.Equal((rows * words) + 1, pages.Sum(page => CountWords(page.Content)));
+        Assert.Equal([(lastPage, new PhysicalRect(0, 60, 400, 10))], GetPageRects(pages, document.GetElementById("after")!));
+    }
+
     [Fact]
     public void Pages_NestedGridBrokenInAMultiColumnContainerContinuedOnAPageOfAnotherInlineSize_HasTheBlockSizeOfItsRest()
     {

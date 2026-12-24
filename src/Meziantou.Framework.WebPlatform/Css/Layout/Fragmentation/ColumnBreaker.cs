@@ -122,7 +122,7 @@ internal static partial class ColumnBreaker
                 minimalShortage = Math.Min(minimalShortage, result.Shortage);
             }
 
-            violating |= result.Appeal is BreakAppeal.Avoid or BreakAppeal.OrphansWidows or BreakAppeal.LastResort;
+            violating |= result.Appeal is BreakAppeal.Avoid or BreakAppeal.OrphansWidows or BreakAppeal.LastResort || cursor.BreaksOrphansOfItem;
             if (result.IsFinished)
             {
                 lastExtent = cursor.LastExtent;
@@ -315,7 +315,7 @@ internal static partial class ColumnBreaker
             // The parallel flows that end before the start were placed by the cursor of the previous portion of the flow
             if (flow.Groups is { } groups)
             {
-                while (_groupIndex < groups.Count && groups[_groupIndex].Start < start - Epsilon && groups[_groupIndex].TrackEnds[^1] <= start + Epsilon)
+                while (_groupIndex < groups.Count && groups[_groupIndex].Start < start - Epsilon && groups[_groupIndex].TrackEnds[^1] <= start + Epsilon && !groups[_groupIndex].HasBalanceResume)
                 {
                     _groupIndex++;
                 }
@@ -325,9 +325,21 @@ internal static partial class ColumnBreaker
         /// <summary>The position of the flow where the content of the next fragmentainer starts.</summary>
         public double Position => _position;
 
+        /// <summary>The generation of the parallel flows placed by the cursor (see <see cref="ParallelItem.Generation"/>).</summary>
+        public int Generation => _generation;
+
         /// <summary>Whether parallel flows that started in a previous fragmentainer continue in the next one.</summary>
         public bool HasOpenParallelFlows => _open.Count > 0;
 
+        /// <summary>
+        /// Whether the last fragmentainer broke a parallel flow after too few lines (the orphans are violated, not only the widows):
+        /// the track of the item is not pushed (see <see cref="AdvanceItem"/>), but, as in Blink, the balanced columns are stretched
+        /// to avoid it.
+        /// </summary>
+        public bool BreaksOrphansOfItem { get; private set; }
+
+        /// <summary>Whether the last fragmentainer ends after too few lines of a block container of the flow.</summary>
+        private bool _breaksOrphans;
 
         /// <summary>The space at the start of the next fragmentainer before the content (see <see cref="FragmentainerBreak.DisplayOffset"/>).</summary>
         public double DisplayOffset => _displayOffset;
@@ -589,6 +601,8 @@ internal static partial class ColumnBreaker
             _hasDeferredItems = false;
             _hasShiftedItems = false;
             _isItemPushedFromStart = false;
+            BreaksOrphansOfItem = false;
+            _breaksOrphans = false;
             _advanced.Clear();
             var shortage = double.PositiveInfinity;
 
@@ -1024,6 +1038,7 @@ internal static partial class ColumnBreaker
             else if (avoid is { } avoidBreak)
             {
                 (next, appeal) = (avoidBreak, avoidBreak.Appeal == BreakAppeal.OrphansWidows ? BreakAppeal.OrphansWidows : BreakAppeal.Avoid);
+                _breaksOrphans = appeal == BreakAppeal.OrphansWidows;
             }
             else if (lastResort is { } lastResortBreak)
             {
@@ -1589,8 +1604,8 @@ internal static partial class ColumnBreaker
                     // (its track grew with monolithic content that overflowed that fragmentainer) starts it: its offset is truncated
                     // (also an item that was pushed alone from the start of a previous one, see StartBreakAppeal)
                     var wasPushed = item.PushedGeneration == _generation && item.PushedIndex < _index;
-                    item.PushShift = 0;
-                    if (item.Start < _position - Epsilon && (item.Start > group.TrackStarts[track] + Epsilon || wasPushed))
+                    item.PushShift = item.BalanceResume?.PushShift ?? 0;
+                    if (item.BalanceResume is null && item.Start < _position - Epsilon && (item.Start > group.TrackStarts[track] + Epsilon || wasPushed))
                     {
                         // (the box of the item is displaced from the flow of its container: its block-end edge follows)
                         item.PushShift = origin - item.Start;
@@ -1636,6 +1651,14 @@ internal static partial class ColumnBreaker
                         }
 
                         item.Cursor = nestedCursor;
+                    }
+                    else if (item.BalanceResume is var (resumePosition, resumeDisplayOffset, _))
+                    {
+                        // (an item that continues from the previous fragmentainers of the placement in progress, see BalanceResume)
+                        item.Map.Add(resumePosition, _index, resumePosition - resumeDisplayOffset, isBreak: true);
+                        var cursor = new FlowCursor(item.Flow, item.Map, resumePosition, item.Flow.ContentEnd, _index, item.Flow.NextGeneration(), canBreakBefore: false);
+                        cursor.SetOrigin(resumePosition - resumeDisplayOffset);
+                        item.Cursor = cursor;
                     }
                     else
                     {
@@ -1780,6 +1803,7 @@ internal static partial class ColumnBreaker
 
             var result = cursor.Advance(blockSize, _index);
             shortage = Math.Min(shortage, result.Shortage);
+            BreaksOrphansOfItem |= cursor is FlowCursor { _breaksOrphans: true } or FlowCursor { BreaksOrphansOfItem: true };
             item.IsFlowDone = result.IsFinished;
             // (as in Blink, the orphans and widows of an item do not push its track to the next fragmentainer)
             // (they do in the contents of a box of a block container that are a parallel flow)

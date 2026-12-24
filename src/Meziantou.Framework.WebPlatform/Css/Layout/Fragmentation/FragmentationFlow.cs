@@ -3845,6 +3845,9 @@ internal sealed class ParallelGroup(BoxFragment container, double[] trackStarts,
 
     public List<ParallelItem> Items { get; } = [];
 
+    /// <summary>Whether an item of the group has a <see cref="ParallelItem.BalanceResume"/>: the group is in the portion that is balanced, even when its last track ends at its start.</summary>
+    public bool HasBalanceResume { get; set; }
+
     /// <summary>The parallel flow of each fragment of the items.</summary>
     public Dictionary<Fragment, ParallelItem> ItemsByFragment { get; } = [];
 
@@ -4099,6 +4102,15 @@ internal sealed class ParallelItem(FragmentationFlow flow)
     /// block-end edge follows it. 0 otherwise.
     /// </summary>
     public double PushShift { get; set; }
+
+    /// <summary>
+    /// For an item of a trial flow (see <see cref="NestedColumns.BalanceFlow"/>), while the breaker balances the rows of columns of
+    /// a nested multi-column container from a position inside the item: the position of its flow where its contents continue in
+    /// the placement in progress, the space at the start of the fragmentainer before them, and its <see cref="PushShift"/>, else
+    /// null. The contents of an item do not break where the flow of its container does (e.g. the lines that do not fit are after
+    /// the break): the contents between the two positions are in the columns that are balanced.
+    /// </summary>
+    public (double Position, double DisplayOffset, double PushShift)? BalanceResume { get; set; }
 
     /// <summary>The appeal of the break of the flow in the current fragmentainer.</summary>
     public BreakAppeal Appeal { get; set; }

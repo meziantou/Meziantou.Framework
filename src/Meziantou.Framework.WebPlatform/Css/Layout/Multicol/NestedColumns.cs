@@ -220,8 +220,9 @@ internal sealed class NestedColumnTrials(Func<FragmentationFlow> createFlow)
 /// <param name="RepeatedSections">Whether the tables that started before the portion repeat their header and their footer (see <see cref="FragmentationFlow.GetRepeatedSectionsAt"/>).</param>
 /// <param name="Resumed">The container of the strip that continues from the previous outer fragmentainers (see <see cref="NestedColumns.BalanceResume"/>), or null.</param>
 /// <param name="Resume">The value of <see cref="NestedColumns.BalanceResume"/> of <paramref name="Resumed"/>.</param>
+/// <param name="ItemResumes">The positions where the items of the strip continue from the previous outer fragmentainers (see <see cref="ParallelItem.BalanceResume"/>).</param>
 [StructLayout(LayoutKind.Auto)]
-internal readonly record struct NestedColumnPortion(double Start, double StartOffset, double End, double ExtentEnd, string RepeatedSections, NestedColumns? Resumed, (double Position, (double Content, double Row) Consumed) Resume);
+internal readonly record struct NestedColumnPortion(double Start, double StartOffset, double End, double ExtentEnd, string RepeatedSections, NestedColumns? Resumed, (double Position, (double Content, double Row) Consumed) Resume, string ItemResumes);
 
 /// <summary>
 /// The progress of the balancing of the columns of a portion of a strip. The block sizes that are tried do not depend on the

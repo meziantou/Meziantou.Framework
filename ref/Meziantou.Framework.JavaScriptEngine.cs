@@ -689,6 +689,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         public Meziantou.Framework.JavaScriptEngine.JsObject GlobalObject { get => throw null; }
         public Meziantou.Framework.JavaScriptEngine.JsValue GlobalThis { get => throw null; }
         public Meziantou.Framework.JavaScriptEngine.JsObject ObjectPrototype { get => throw null; }
+        public Meziantou.Framework.JavaScriptEngine.JsFunction PerformPromiseThen { get => throw null; }
         public System.Random? Random { get => throw null; set { } }
         internal JsRealm() { }
         public Meziantou.Framework.JavaScriptEngine.JsArray CreateArray(System.ReadOnlySpan<Meziantou.Framework.JavaScriptEngine.JsValue> items) => throw null;

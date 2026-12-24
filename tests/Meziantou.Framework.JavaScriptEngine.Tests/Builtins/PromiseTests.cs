@@ -716,6 +716,39 @@ public sealed class PromiseTests
     }
 
     [Fact]
+    public void PerformPromiseThen_DoesNotReadTheConstructorOfThePromise()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using var scope = engine.Enter();
+        realm.GlobalObject.SetProperty("performPromiseThen", realm.PerformPromiseThen);
+        realm.Evaluate("""
+            var log = [];
+            var then = Promise.prototype.then, IntrinsicPromise = Promise;
+            var original = Promise.prototype.constructor;
+            Object.defineProperty(Promise.prototype, 'constructor', { get() { log.push('constructor'); return original; }, configurable: true });
+            Promise.prototype.then = () => log.push('then');
+            var result = Reflect.apply(performPromiseThen, IntrinsicPromise.resolve(1), [value => { log.push(value); throw 2; }]);
+            Reflect.apply(performPromiseThen, result, [undefined, reason => log.push(reason)]);
+            log.push(Object.getPrototypeOf(result) === IntrinsicPromise.prototype);
+            """);
+        engine.RunJobs();
+
+        Assert.Equal("true,1,2", realm.Evaluate("log.join()").AsString());
+    }
+
+    [Fact]
+    public void PerformPromiseThen_RequiresAPromise()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using var scope = engine.Enter();
+        Assert.Same(realm.PerformPromiseThen, realm.PerformPromiseThen);
+        realm.GlobalObject.SetProperty("performPromiseThen", realm.PerformPromiseThen);
+        Assert.Equal("TypeError", realm.Evaluate("try { performPromiseThen.call({ then() {} }); } catch (e) { e.name }").AsString());
+    }
+
+    [Fact]
     public void NestedJobQueue_MustBeExitedInOrder()
     {
         using var test = new CollectionsTestEngine();

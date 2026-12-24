@@ -55,6 +55,7 @@ namespace Meziantou.Framework.Http.Caching
 
     public sealed class HttpCachingOptions
     {
+        public bool AllowVaryOnAbsentCredentials { get => throw null; set { } }
         public bool CoalesceRequests { get => throw null; set { } }
         public bool IsSharedCache { get => throw null; set { } }
         public long? MaximumResponseSize { get => throw null; set { } }
@@ -66,6 +67,8 @@ namespace Meziantou.Framework.Http.Caching
     public interface IHttpCacheStore
     {
         System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<Meziantou.Framework.Http.Caching.HttpCachePersistenceEntry>> GetEntriesAsync(string primaryKey, System.Threading.CancellationToken cancellationToken);
+        public System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyCollection<Meziantou.Framework.Http.Caching.HttpCachePersistenceEntry>>?> GetEntriesMetadataAsync(System.Collections.Generic.IReadOnlyList<string> primaryKeys, System.Threading.CancellationToken cancellationToken) => throw null;
+        public System.Threading.Tasks.ValueTask<Meziantou.Framework.Http.Caching.HttpCachePersistenceEntry?> GetEntryAsync(string primaryKey, Meziantou.Framework.Http.Caching.HttpCachePersistenceEntry metadata, System.Threading.CancellationToken cancellationToken) => throw null;
         public System.Threading.Tasks.ValueTask PruneObsoleteEntriesAsync(System.Threading.CancellationToken cancellationToken = default) => throw null;
         System.Threading.Tasks.ValueTask RemoveEntriesAsync(string primaryKey, System.Threading.CancellationToken cancellationToken);
         System.Threading.Tasks.ValueTask SetEntryAsync(string primaryKey, Meziantou.Framework.Http.Caching.HttpCachePersistenceEntry entry, System.Threading.CancellationToken cancellationToken);

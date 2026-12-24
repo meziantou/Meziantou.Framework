@@ -31,6 +31,14 @@ Assert.Null(response2.Headers.Age); // The cache adds the Age header only to the
 - A response with `Vary: *` can never be selected, so it is not stored.
 - When several stored responses match a request, the most recent one, by its `Date` header, is served.
 
+### Credentials the cache does not see
+
+The cache compares the headers of the `HttpRequestMessage`. An inner handler can send others: a `SocketsHttpHandler` adds the cookies of its `CookieContainer` and computes the `Authorization` header from its `Credentials`, and a handler of your own can add a token. For the cache, the requests of two users are then the same.
+
+So when a response has `Vary: Cookie`, `Vary: Authorization` or `Vary: Proxy-Authorization`, and the request message does not have that header, the response is neither stored nor served from the cache. The response is stored as usual when you set the header on the request.
+
+When no inner handler adds these headers, set [AllowVaryOnAbsentCredentials](cref:Meziantou.Framework.Http.Caching.HttpCachingOptions.AllowVaryOnAbsentCredentials) to `true` to store these responses too. See [Options](09-Options.md). For the other headers that an inner handler adds, see [Limitations](10-Limitations.md#only-the-headers-of-the-request-message-are-visible).
+
 ## No-Vary-Search
 
 A server can declare, with the `No-Vary-Search` response header, the query parameters that do not change the response, such as tracking parameters. The cache then serves one stored response for all the URLs that only differ by these parameters:

@@ -125,7 +125,7 @@ public sealed class AdvancedCachingTests
         await context.SnapshotResponse("http://example.com/resource", """
             StatusCode: 200 (OK)
             Headers:
-              Age: 3
+              Age: 0
               Cache-Control: max-age=2, immutable
               ETag: "v1"
             Content:
@@ -467,7 +467,7 @@ public sealed class AdvancedCachingTests
         await context.SnapshotResponse("http://example.com/resource", """
             StatusCode: 200 (OK)
             Headers:
-              Age: 110
+              Age: 0
               Cache-Control: max-age=100
               ETag: "v1"
             Content:
@@ -1229,4 +1229,163 @@ public sealed class AdvancedCachingTests
     }
 
     #endregion
+
+    #region Invalid Cache-Control directives
+
+    [Theory]
+    [InlineData("no-store, max-age=-1")]
+    [InlineData("no-store, max-age=")]
+    [InlineData("no-store, max-age=0.5")]
+    [InlineData("no-store, max-age=\"0\"")]
+    [InlineData("max-age=abc, no-store")]
+    [InlineData("private, no-store, max-age=99999999999")]
+    [InlineData("no-store, private=x-user")]
+    [InlineData("NO-STORE, max-age=60, max-age")]
+    public async Task WhenAnotherDirectiveIsInvalidThenNoStoreApplies(string cacheControl)
+    {
+        await AssertCachedAsync(cacheControl, new HttpCachingOptions(), isCached: false);
+    }
+
+    [Theory]
+    [InlineData("private, max-age=60, stale-if-error=x")]
+    [InlineData("private, max-age=60, s-maxage=")]
+    public async Task WhenAnotherDirectiveIsInvalidThenPrivateAppliesToASharedCache(string cacheControl)
+    {
+        await AssertCachedAsync(cacheControl, new HttpCachingOptions { IsSharedCache = true }, isCached: false);
+        await AssertCachedAsync(cacheControl, new HttpCachingOptions(), isCached: true);
+    }
+
+    [Theory]
+    [InlineData("max-age=2147483648", true)]
+    [InlineData("max-age=99999999999999999999999", true)]
+    [InlineData("max-age=60, stale-while-revalidate=x", true)]
+    [InlineData("max-age=-1", false)]
+    [InlineData("max-age=60, max-age=0", false)]
+    [InlineData("max-age=6.5", false)]
+    public async Task WhenMaxAgeIsNotASmallIntegerThenTheResponseIsFreshOrStaleAccordingly(string cacheControl, bool isCached)
+    {
+        await AssertCachedAsync(cacheControl, new HttpCachingOptions(), isCached);
+    }
+
+    [Fact]
+    public async Task WhenAnotherRequestDirectiveIsInvalidThenNoStoreApplies()
+    {
+        using var origin = new CallbackHandler((_, count) => CallbackHandler.CreateResponse(HttpStatusCode.OK, "content", ("Cache-Control", "max-age=60")));
+        using var handler = new HttpCachingDelegateHandler(origin, new InMemoryHttpCacheStore());
+        using var client = new HttpClient(handler);
+
+        for (var i = 0; i < 2; i++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "http://example.com/resource");
+            request.Headers.TryAddWithoutValidation("Cache-Control", "no-store, max-age=-1");
+            using var response = await client.SendAsync(request, CancellationToken.None);
+        }
+
+        Assert.Equal(2, origin.RequestCount);
+    }
+
+    private static async Task AssertCachedAsync(string cacheControl, HttpCachingOptions options, bool isCached)
+    {
+        using var origin = new CallbackHandler((_, count) => CallbackHandler.CreateResponse(HttpStatusCode.OK, "content", ("Cache-Control", cacheControl), ("ETag", "\"v1\"")));
+        using var handler = new HttpCachingDelegateHandler(origin, new InMemoryHttpCacheStore(), options);
+        using var client = new HttpClient(handler);
+
+        using var response1 = await client.GetAsync("http://example.com/resource", CancellationToken.None);
+        using var response2 = await client.GetAsync("http://example.com/resource", CancellationToken.None);
+        Assert.Equal("content", await response2.Content.ReadAsStringAsync(CancellationToken.None));
+        Assert.Equal(isCached ? 1 : 2, origin.RequestCount);
+    }
+
+    #endregion
+
+    [Fact]
+    public async Task WhenTheClockOfTheServerIsBehindThenExpiresIsComparedWithItsDate()
+    {
+        var now = DateTimeOffset.UtcNow;
+        using var origin = new CallbackHandler((_, count) => CallbackHandler.CreateResponse(
+            HttpStatusCode.Found,
+            "content",
+            ("Date", now.AddHours(-1).ToString("R", CultureInfo.InvariantCulture)),
+            ("Expires", now.AddHours(1).ToString("R", CultureInfo.InvariantCulture))));
+        using var handler = new HttpCachingDelegateHandler(origin, new InMemoryHttpCacheStore());
+        using var client = new HttpClient(handler);
+
+        using var response1 = await client.GetAsync("http://example.com/resource", CancellationToken.None);
+        using var response2 = await client.GetAsync("http://example.com/resource", CancellationToken.None);
+        Assert.Equal(1, origin.RequestCount);
+    }
+
+    [Fact]
+    public async Task WhenTheResponseHasNoDateThenExpiresIsComparedWithTheClockOfTheCache()
+    {
+        // The clock of the cache is far from the one of the computer
+        var timeProvider = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(new DateTimeOffset(2050, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        using var origin = new CallbackHandler((_, count) => CallbackHandler.CreateResponse(
+            HttpStatusCode.Found,
+            "content",
+            ("ETag", "\"v1\""),
+            ("Expires", new DateTimeOffset(2049, 1, 1, 0, 0, 0, TimeSpan.Zero).ToString("R", CultureInfo.InvariantCulture))));
+        var store = new InMemoryHttpCacheStore();
+        using var handler = new HttpCachingDelegateHandler(origin, store, new HttpCachingOptions { TimeProvider = timeProvider });
+        using var client = new HttpClient(handler);
+
+        using var response = await client.GetAsync("http://example.com/resource", CancellationToken.None);
+        Assert.Empty(await store.GetEntriesAsync("GET http://example.com/resource", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task WhenTheRequestHasAContentThenTheCacheIsNotUsed()
+    {
+        using var origin = new CallbackHandler(async (request, _, cancellationToken) =>
+            CallbackHandler.CreateResponse(HttpStatusCode.OK, "result of " + (request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken)), ("Cache-Control", "max-age=60")));
+        using var handler = new HttpCachingDelegateHandler(origin, new InMemoryHttpCacheStore());
+        using var client = new HttpClient(handler);
+
+        Assert.Equal("result of query1", await SendAsync("query1"));
+        Assert.Equal("result of query2", await SendAsync("query2"));
+        Assert.Equal("result of ", await SendAsync(query: null));
+        Assert.Equal("result of query1", await SendAsync("query1"));
+        Assert.Equal(4, origin.RequestCount);
+        Assert.Equal("result of ", await SendAsync(query: null));
+        Assert.Equal(4, origin.RequestCount);
+
+        async Task<string> SendAsync(string? query)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "http://example.com/search") { Content = query is null ? null : new StringContent(query) };
+            using var response = await client.SendAsync(request, CancellationToken.None);
+            return await response.Content.ReadAsStringAsync(CancellationToken.None);
+        }
+    }
+
+    [Fact]
+    public async Task WhenTheRequestHasAContentAndOnlyIfCachedThenTheServerIsNotContacted()
+    {
+        using var origin = new CallbackHandler((_, count) => CallbackHandler.CreateResponse(HttpStatusCode.OK, "content", ("Cache-Control", "max-age=60")));
+        using var handler = new HttpCachingDelegateHandler(origin, new InMemoryHttpCacheStore());
+        using var client = new HttpClient(handler);
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, "http://example.com/search") { Content = new StringContent("query") };
+        request.Headers.TryAddWithoutValidation("Cache-Control", "only-if-cached");
+        using var response = await client.SendAsync(request, CancellationToken.None);
+        Assert.Equal(HttpStatusCode.GatewayTimeout, response.StatusCode);
+        Assert.Equal(0, origin.RequestCount);
+    }
+
+    [Fact]
+    public async Task WhenServedFromCacheThenTheHttpVersionIsTheOneOfTheResponse()
+    {
+        using var origin = new CallbackHandler((_, count) =>
+        {
+            var response = CallbackHandler.CreateResponse(HttpStatusCode.OK, "content", ("Cache-Control", "max-age=60"));
+            response.Version = HttpVersion.Version20;
+            return response;
+        });
+        using var handler = new HttpCachingDelegateHandler(origin, new InMemoryHttpCacheStore());
+        using var client = new HttpClient(handler);
+
+        using var response1 = await client.GetAsync("http://example.com/resource", CancellationToken.None);
+        using var response2 = await client.GetAsync("http://example.com/resource", CancellationToken.None);
+        Assert.Equal(1, origin.RequestCount);
+        Assert.Equal(HttpVersion.Version20, response2.Version);
+    }
 }

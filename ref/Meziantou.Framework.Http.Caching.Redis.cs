@@ -12,6 +12,8 @@ namespace Meziantou.Framework.Http.Caching.Redis
         public RedisHttpCacheStore(StackExchange.Redis.IConnectionMultiplexer connectionMultiplexer, string keyPrefix = "Meziantou:HttpCache") { }
         public RedisHttpCacheStore(StackExchange.Redis.IConnectionMultiplexer connectionMultiplexer, string keyPrefix, Meziantou.Framework.Http.Caching.HttpCacheStoreLimits? limits) { }
         public System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<Meziantou.Framework.Http.Caching.HttpCachePersistenceEntry>> GetEntriesAsync(string primaryKey, System.Threading.CancellationToken cancellationToken) => throw null;
+        public System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyCollection<Meziantou.Framework.Http.Caching.HttpCachePersistenceEntry>>?> GetEntriesMetadataAsync(System.Collections.Generic.IReadOnlyList<string> primaryKeys, System.Threading.CancellationToken cancellationToken) => throw null;
+        public System.Threading.Tasks.ValueTask<Meziantou.Framework.Http.Caching.HttpCachePersistenceEntry?> GetEntryAsync(string primaryKey, Meziantou.Framework.Http.Caching.HttpCachePersistenceEntry metadata, System.Threading.CancellationToken cancellationToken) => throw null;
         public System.Threading.Tasks.ValueTask PruneObsoleteEntriesAsync(System.Threading.CancellationToken cancellationToken = default) => throw null;
         public System.Threading.Tasks.ValueTask PruneObsoleteEntriesAsync(System.DateTimeOffset now, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public System.Threading.Tasks.ValueTask RemoveEntriesAsync(string primaryKey, System.Threading.CancellationToken cancellationToken) => throw null;

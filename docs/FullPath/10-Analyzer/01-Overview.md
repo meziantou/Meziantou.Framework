@@ -45,11 +45,11 @@ All the rules are enabled by default. There is no `MFFP0017`.
 
 The rules recognize a [FullPath](cref:Meziantou.Framework.FullPath) in all the forms that turn it into a string: the implicit conversion, a cast to `string`, `Value`, [RawValue](cref:Meziantou.Framework.FullPath.RawValue) and `ToString()`. `Path.GetFileName(fullPath)`, `Path.GetFileName(fullPath.Value)` and `Path.GetFileName(fullPath.ToString())` are all reported, and all fixed to `fullPath.Name`.
 
-The rules do nothing in a project that does not reference `Meziantou.Framework.FullPath`, and they skip generated code.
+The rules do nothing in a project that does not reference `Meziantou.Framework.FullPath`, and they report nothing in generated code. `MFFP0011` and `MFFP0014` still take into account how the generated code uses your methods.
 
 ## Apply the code fixes
 
-The code fixes are offered by the light bulb of the IDE, like the fixes of the .NET analyzers. Every code fix supports **Fix all**, in a document, a project or a solution. Some fixes are not offered when they could change the behavior of the code; each rule lists these cases.
+The code fixes are offered by the light bulb of the IDE, like the fixes of the .NET analyzers. Every code fix supports **Fix all**, in a document, a project or a solution. A fix is not offered when it could change the behavior of the code: see [When a fix is not offered](02-UsingFullPathMembers.md#when-a-fix-is-not-offered).
 
 A fix often changes the type of an expression from `string` to [FullPath](cref:Meziantou.Framework.FullPath). As [FullPath](cref:Meziantou.Framework.FullPath) converts implicitly to `string`, the code still compiles in most cases; once it does, the rules of [Declaring FullPath instead of string](03-DeclaringFullPath.md) find the declarations to change next.
 

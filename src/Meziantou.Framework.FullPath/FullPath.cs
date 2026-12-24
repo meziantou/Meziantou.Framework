@@ -25,7 +25,8 @@ namespace Meziantou.Framework;
 /// </code>
 /// </example>
 [JsonConverter(typeof(FullPathJsonConverter))]
-public readonly partial struct FullPath : IEquatable<FullPath>, IComparable<FullPath>, IComparable
+[TypeConverter(typeof(FullPathTypeConverter))]
+public readonly partial struct FullPath : IEquatable<FullPath>, IComparable<FullPath>, IComparable, IParsable<FullPath>
 {
     internal readonly string? _value;
 
@@ -35,7 +36,7 @@ public readonly partial struct FullPath : IEquatable<FullPath>, IComparable<Full
         // No need to check if the path is null or absolute here
         Debug.Assert(path is not null);
         Debug.Assert(Path.IsPathFullyQualified(path));
-        Debug.Assert(Path.GetFullPath(path) == path);
+        Debug.Assert(Path.GetFullPath(path) == path || (OperatingSystem.IsWindows() && RequiresExtendedPrefix(path)));
         _value = path;
     }
 
@@ -49,8 +50,9 @@ public readonly partial struct FullPath : IEquatable<FullPath>, IComparable<Full
     /// <summary>Gets the string representation of the path, or an empty string if the path is empty.</summary>
     /// <remarks>
     /// <para>If the path contains a reserved device name (CON, PRN, AUX, NUL, COM0-COM9, COM¹-COM³, LPT0-LPT9, LPT¹-LPT³),
-    /// the extended path format (<c>\\?\</c>) is returned to bypass Win32 namespace restrictions.</para>
-    /// <para>Use <see cref="RawValue"/> if you need the unmodified path without device name protection.</para>
+    /// or a name that Windows would shorten because it ends with a dot or a space, the extended path format (<c>\\?\</c>)
+    /// is returned to bypass Win32 namespace restrictions.</para>
+    /// <para>Use <see cref="RawValue"/> if you need the unmodified path without this protection.</para>
     /// </remarks>
     public string Value
     {
@@ -59,7 +61,7 @@ public readonly partial struct FullPath : IEquatable<FullPath>, IComparable<Full
             if (_value is null)
                 return "";
 
-            if (OperatingSystem.IsWindows() && ContainsReservedDeviceName(_value))
+            if (OperatingSystem.IsWindows() && RequiresExtendedPrefix(_value))
                 return PathInternal.EnsureExtendedPrefix(_value);
 
             return _value;
@@ -69,11 +71,35 @@ public readonly partial struct FullPath : IEquatable<FullPath>, IComparable<Full
     /// <summary>Gets the string representation of the path without any conversion, or an empty string if the path is empty.</summary>
     /// <remarks>
     /// <para>Unlike <see cref="Value"/>, this property returns the path exactly as stored internally, without applying
-    /// any protection for Windows reserved device names.</para>
-    /// <para>Use this property when you need the raw path for operations that handle reserved device names themselves,
-    /// or when you're certain the path doesn't contain reserved device names.</para>
+    /// any protection for the Windows reserved device names and for the names that end with a dot or a space.</para>
+    /// <para>Use this property when you need the raw path to show it, or for operations that handle these names themselves.
+    /// On Windows, the raw path of a file whose name ends with a dot or a space names another file.</para>
     /// </remarks>
     public string RawValue => _value ?? "";
+
+    /// <summary>
+    /// The text to combine with other segments before calling <see cref="FromPath"/>. It keeps the names that end with a
+    /// dot or a space, which <see cref="FromPath"/> only keeps in an extended path.
+    /// </summary>
+    private string CombinableValue
+    {
+        get
+        {
+            if (_value is null)
+                return "";
+
+            if (OperatingSystem.IsWindows() && PathInternal.IsChangedByWindowsNormalization(_value))
+                return PathInternal.EnsureExtendedPrefix(_value);
+
+            return _value;
+        }
+    }
+
+    /// <summary>Indicates whether the Win32 file APIs would open something else than the file that the path names.</summary>
+    private static bool RequiresExtendedPrefix(string path)
+    {
+        return ContainsReservedDeviceName(path) || PathInternal.IsChangedByWindowsNormalization(path);
+    }
 
     private static bool ContainsReservedDeviceName(string path)
     {
@@ -103,8 +129,9 @@ public readonly partial struct FullPath : IEquatable<FullPath>, IComparable<Full
         if (component.IsEmpty)
             return false;
 
-        var dotIndex = component.IndexOf('.');
-        var nameOnly = dotIndex >= 0 ? component[..dotIndex] : component;
+        // "NUL:" and "NUL .txt" name the device too
+        var endIndex = component.IndexOfAny('.', ':');
+        var nameOnly = (endIndex >= 0 ? component[..endIndex] : component).TrimEnd(' ');
 
         if (nameOnly.Length < 3 || nameOnly.Length > 4)
             return false;
@@ -147,7 +174,7 @@ public readonly partial struct FullPath : IEquatable<FullPath>, IComparable<Full
     public static FullPath operator /(FullPath rootPath, string relativePath) => Combine(rootPath, relativePath);
 
     /// <summary>Combines a root path with a path using the + operator, ensuring that string concatenation occurs before FullPath concatenation.</summary>
-    public static FullPath operator +(FullPath rootPath, string suffix) => FromPath(rootPath.Value + suffix);
+    public static FullPath operator +(FullPath rootPath, string suffix) => FromPath(rootPath.CombinableValue + suffix);
 
     /// <summary>Gets the parent directory of this path, or <see cref="Empty"/> if there is no parent.</summary>
     public FullPath Parent
@@ -212,6 +239,16 @@ public readonly partial struct FullPath : IEquatable<FullPath>, IComparable<Full
         if (rootPath.IsEmpty)
             return _value;
 
+        if (OperatingSystem.IsWindows() && (RequiresExtendedPrefix(_value) || RequiresExtendedPrefix(rootPath._value)))
+        {
+            // Path.GetRelativePath normalizes both paths, unless they are extended paths
+            var path = PathInternal.EnsureExtendedPrefix(_value);
+            var relativePath = Path.GetRelativePath(PathInternal.EnsureExtendedPrefix(rootPath._value), path);
+
+            // The path is returned unchanged when it is on another drive
+            return relativePath == path ? _value : relativePath;
+        }
+
         return Path.GetRelativePath(rootPath._value, _value);
     }
 
@@ -250,13 +287,11 @@ public readonly partial struct FullPath : IEquatable<FullPath>, IComparable<Full
     /// <summary>Creates the parent directory of this path if it doesn't exist.</summary>
     public void CreateParentDirectory()
     {
-        if (IsEmpty)
-            return;
-
-        var parent = Path.GetDirectoryName(Value);
-        if (parent is not null)
+        // Parent.Value, and not the parent of Value: the name of the folder can need an extended path
+        var parent = Parent;
+        if (!parent.IsEmpty)
         {
-            Directory.CreateDirectory(parent);
+            Directory.CreateDirectory(parent.Value);
         }
     }
 
@@ -266,12 +301,34 @@ public readonly partial struct FullPath : IEquatable<FullPath>, IComparable<Full
 
     /// <summary>Returns a new path with the specified file extension.</summary>
     /// <param name="extension">The new extension (with or without the leading dot), or <see langword="null"/> to remove the extension.</param>
+    /// <remarks>
+    /// The path is returned unchanged when the new name would be <c>.</c> or <c>..</c>, which name a folder and not a file. On Windows, this
+    /// applies to every name made of dots and spaces. A name that starts with its only dot, such as <c>.gitignore</c>, is an extension without
+    /// a name: removing it returns the parent folder.
+    /// </remarks>
     public FullPath WithExtension(string? extension)
     {
         if (IsEmpty)
             return Empty;
 
-        return FromPath(Path.ChangeExtension(_value, extension));
+        var path = CombinableValue;
+        return WithFileName(Path.ChangeExtension(path, extension), GetFileNameStart(path));
+    }
+
+    private static int GetFileNameStart(string path) => path.Length - Path.GetFileName(path.AsSpan()).Length;
+
+    private FullPath WithFileName(string path, int fileNameStart)
+    {
+        // The name "..." without its last extension is "..", which FromPath would resolve to an ancestor folder
+        var fileName = path.AsSpan(fileNameStart);
+        if (fileName is "." or "..")
+            return this;
+
+        // Windows removes the dots and the spaces at the end of a name, so nothing remains of "...". Only an extended path can name it.
+        if (OperatingSystem.IsWindows() && !fileName.IsEmpty && fileName.TrimEnd(". ").IsEmpty && !PathInternal.IsExtended(path))
+            return this;
+
+        return FromPath(path);
     }
 
     /// <summary>Returns a new path with the specified file extension, optionally replacing all trailing extensions.</summary>
@@ -299,10 +356,11 @@ public readonly partial struct FullPath : IEquatable<FullPath>, IComparable<Full
         if (IsEmpty)
             return Empty;
 
-        var path = _value.AsSpan();
+        var value = CombinableValue;
+        var path = value.AsSpan();
 
         // Only the file name holds extensions, so the search must never reach into the directory
-        var fileNameStart = path.Length - Path.GetFileName(path).Length;
+        var fileNameStart = GetFileNameStart(value);
         var end = path.Length;
         for (var i = 0; i < extensionCount; i++)
         {
@@ -318,12 +376,13 @@ public readonly partial struct FullPath : IEquatable<FullPath>, IComparable<Full
         // A single allocation for the result, instead of one intermediate path per removed extension
         var withoutExtensions = path[..end];
         if (extension is null)
-            return FromPath(withoutExtensions.ToString());
+            return WithFileName(withoutExtensions.ToString(), fileNameStart);
 
         // Like Path.ChangeExtension, an empty extension still gets the separating dot
-        return FromPath(extension.StartsWith('.', StringComparison.Ordinal)
+        var newPath = extension.StartsWith('.', StringComparison.Ordinal)
             ? string.Concat(withoutExtensions, extension)
-            : string.Concat(withoutExtensions, ".", extension));
+            : string.Concat(withoutExtensions, ".", extension);
+        return WithFileName(newPath, fileNameStart);
     }
 
     /// <summary>Returns a new path with the specified name, keeping the same parent directory.</summary>
@@ -335,9 +394,7 @@ public readonly partial struct FullPath : IEquatable<FullPath>, IComparable<Full
         if (IsEmpty)
             return Empty;
 
-        // A null directory name means the path is already a root (such as "/" or @"C:\"), which is its own parent here
-        var parent = Path.GetDirectoryName(_value) ?? _value;
-        return FromPath(Path.Combine(parent, name));
+        return Combine(ParentOrRoot, name);
     }
 
     /// <summary>Returns a new path with the specified name, keeping the same parent directory but without changing the extension.</summary>
@@ -349,12 +406,11 @@ public readonly partial struct FullPath : IEquatable<FullPath>, IComparable<Full
         if (IsEmpty)
             return Empty;
 
-        // A null directory name means the path is already a root (such as "/" or @"C:\"), which is its own parent here
-        var parent = Path.GetDirectoryName(_value) ?? _value;
-        var extension = Path.GetExtension(_value);
-        var newName = nameWithoutExtension + extension;
-        return FromPath(Path.Combine(parent, newName));
+        return Combine(ParentOrRoot, nameWithoutExtension + Path.GetExtension(_value));
     }
+
+    // A root (such as "/" or @"C:\") has no parent, and is its own parent when its name changes
+    private FullPath ParentOrRoot => Parent is { IsEmpty: false } parent ? parent : this;
 
     /// <summary>Gets the path of the system's temporary folder.</summary>
     public static FullPath GetTempPath() => FromPath(Path.GetTempPath());
@@ -471,6 +527,10 @@ public readonly partial struct FullPath : IEquatable<FullPath>, IComparable<Full
 
     /// <summary>Creates a <see cref="FullPath"/> from a string path by converting it to an absolute path.</summary>
     /// <param name="path">The path to convert. Can be relative or absolute. An empty string returns <see cref="Empty"/>.</param>
+    /// <remarks>
+    /// On Windows, an ordinary path is normalized like the file APIs do, which removes the dots and the spaces at the end of a name.
+    /// An extended path (<c>\\?\</c>) keeps them, and <see cref="Value"/> then returns an extended path.
+    /// </remarks>
     public static FullPath FromPath(string path)
     {
         // A path that resolves to nothing already returns Empty below; an empty input is the same case, and
@@ -480,47 +540,41 @@ public readonly partial struct FullPath : IEquatable<FullPath>, IComparable<Full
         // Empty rather than CurrentDirectory: "" means "no path", not "the current directory". Resolving it against
         // the current directory would turn an undefined special folder into a real, writable location. "." is the
         // spelling for the current directory, and Path.GetFullPath("") throws rather than treating the two alike.
-        if (path is { Length: 0 })
+        ArgumentNullException.ThrowIfNull(path);
+        if (path.Length is 0)
             return Empty;
 
         // '\' is a regular file name character on Unix, so a path such as @"\\?\a" is a relative file name there, not a device path
-        // Both the Win32 spelling (@"\\?\") and the NT one (@"\??\") are extended paths, and the reparse point of a
-        // symbolic link stores its absolute target in the NT form, so both of them reach this method.
-        if (OperatingSystem.IsWindows() && PathInternal.IsExtended(path))
-        {
-            // The extended form of a UNC path is @"\\?\UNC\server\share". Dropping the 4-character device prefix would
-            // leave the relative @"UNC\server\share", which Path.GetFullPath would then resolve against the current
-            // directory, so restore the @"\\" prefix instead. This is the inverse of PathInternal.EnsureExtendedPrefix.
-            if (path.StartsWith(PathInternal.UncExtendedPathPrefix, StringComparison.OrdinalIgnoreCase) ||
-                path.StartsWith(PathInternal.UncNTPathPrefix, StringComparison.OrdinalIgnoreCase))
-            {
-                path = string.Concat(PathInternal.UncPathPrefix, path.AsSpan(PathInternal.UncExtendedPathPrefix.Length));
-            }
-            else
-            {
-                var withoutPrefix = path.AsSpan(PathInternal.DevicePrefixLength);
-                if (!PathInternal.IsPartiallyQualified(withoutPrefix))
-                {
-                    // A drive-rooted path such as @"\\?\C:\dir" has an ordinary spelling
-                    path = withoutPrefix.ToString();
-                }
-                else if (path.StartsWith(PathInternal.NTPathPrefix, StringComparison.Ordinal))
-                {
-                    // Anything else names a device namespace, such as @"\\?\Volume{...}\dir", and has no ordinary
-                    // spelling: removing the prefix would leave a relative path. Only the NT form is rewritten, so the
-                    // value stays a path the Win32 file APIs accept.
-                    path = string.Concat(PathInternal.ExtendedDevicePathPrefix, withoutPrefix);
-                }
-            }
-        }
-
-        var fullPath = Path.GetFullPath(path);
+        var fullPath = OperatingSystem.IsWindows() ? PathInternal.GetFullPath(path) : Path.GetFullPath(path);
         var fullPathWithoutTrailingDirectorySeparator = Path.TrimEndingDirectorySeparator(fullPath);
         if (string.IsNullOrEmpty(fullPathWithoutTrailingDirectorySeparator))
             return Empty;
 
         return new FullPath(fullPathWithoutTrailingDirectorySeparator);
     }
+
+    static FullPath IParsable<FullPath>.Parse(string s, IFormatProvider? provider) => FromPath(s);
+
+    static bool IParsable<FullPath>.TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, out FullPath result)
+    {
+        if (s is not null)
+        {
+            try
+            {
+                result = FromPath(s);
+                return true;
+            }
+            catch (Exception ex) when (IsInvalidPathException(ex))
+            {
+            }
+        }
+
+        result = default;
+        return false;
+    }
+
+    /// <summary>Indicates whether the exception is one of those that <see cref="Path.GetFullPath(string)"/> throws for an invalid path.</summary>
+    internal static bool IsInvalidPathException(Exception exception) => exception is ArgumentException or PathTooLongException or NotSupportedException;
 
     /// <summary>Combines two path strings into a full path.</summary>
     public static FullPath Combine(string rootPath, string relativePath) => FromPath(Path.Combine(rootPath, relativePath));
@@ -543,7 +597,7 @@ public readonly partial struct FullPath : IEquatable<FullPath>, IComparable<Full
         if (rootPath.IsEmpty)
             return FromPath(relativePath);
 
-        return FromPath(Path.Combine(rootPath._value, relativePath));
+        return FromPath(Path.Combine(rootPath.CombinableValue, relativePath));
     }
 
     /// <summary>Combines a <see cref="FullPath"/> with two relative paths.</summary>
@@ -552,7 +606,7 @@ public readonly partial struct FullPath : IEquatable<FullPath>, IComparable<Full
         if (rootPath.IsEmpty)
             return FromPath(Path.Combine(path1, path2));
 
-        return FromPath(Path.Combine(rootPath._value, path1, path2));
+        return FromPath(Path.Combine(rootPath.CombinableValue, path1, path2));
     }
 
     /// <summary>Combines a <see cref="FullPath"/> with multiple relative paths.</summary>
@@ -570,10 +624,10 @@ public readonly partial struct FullPath : IEquatable<FullPath>, IComparable<Full
         return paths.Length switch
         {
             0 => rootPath,
-            1 => FromPath(Path.Combine(rootPath._value, paths[0])),
-            2 => FromPath(Path.Combine(rootPath._value, paths[0], paths[1])),
-            3 => FromPath(Path.Combine(rootPath._value, paths[0], paths[1], paths[2])),
-            _ => FromPath(Path.Combine([rootPath._value, .. paths])),
+            1 => FromPath(Path.Combine(rootPath.CombinableValue, paths[0])),
+            2 => FromPath(Path.Combine(rootPath.CombinableValue, paths[0], paths[1])),
+            3 => FromPath(Path.Combine(rootPath.CombinableValue, paths[0], paths[1], paths[2])),
+            _ => FromPath(Path.Combine([rootPath.CombinableValue, .. paths])),
         };
     }
 
@@ -583,16 +637,23 @@ public readonly partial struct FullPath : IEquatable<FullPath>, IComparable<Full
         if (rootPath.IsEmpty)
             return FromPath(Path.Combine(path1, path2, path3));
 
-        return FromPath(Path.Combine(rootPath._value, path1, path2, path3));
+        return FromPath(Path.Combine(rootPath.CombinableValue, path1, path2, path3));
     }
 
     /// <summary>Creates a <see cref="FullPath"/> from a <see cref="FileSystemInfo"/> object.</summary>
+    /// <remarks>On Windows, the exact name of the file is kept, even when it ends with a dot or a space.</remarks>
     public static FullPath FromFileSystemInfo(FileSystemInfo? fsi)
     {
         if (fsi is null)
             return Empty;
 
-        return FromPath(fsi.FullName);
+        return FromExactPath(fsi.FullName);
+    }
+
+    /// <summary>Creates a <see cref="FullPath"/> from an absolute path that names an existing file, so its segments must not be shortened on Windows.</summary>
+    private static FullPath FromExactPath(string path)
+    {
+        return FromPath(OperatingSystem.IsWindows() ? PathInternal.EnsureExtendedPrefix(path) : path);
     }
 
     // Matches the number of levels the operating systems themselves are willing to follow (MAXSYMLINKS on Linux)
@@ -778,7 +839,7 @@ public readonly partial struct FullPath : IEquatable<FullPath>, IComparable<Full
 
                     if (hasSymLink)
                     {
-                        result = FromPath(resultPath!);
+                        result = FromExactPath(resultPath!);
                         return true;
                     }
 

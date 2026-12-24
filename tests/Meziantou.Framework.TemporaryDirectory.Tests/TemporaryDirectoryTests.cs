@@ -1,3 +1,6 @@
+using System.Diagnostics;
+using Meziantou.Xunit;
+
 namespace Meziantou.Framework.Tests;
 
 public class TemporaryDirectoryTests
@@ -345,6 +348,27 @@ public class TemporaryDirectoryTests
 
         Assert.True(File.Exists(path));
         Assert.True(Directory.Exists(dir.GetFullPath("sub/nested")));
+    }
+
+    [Fact]
+    [RunIf(TestOperatingSystems.Windows)]
+    public void GetFullPath_CannotEscapeADirectoryOfAVolumePath()
+    {
+        using var parent = TemporaryDirectory.Create();
+        Assert.True(parent.FullPath.TryGetCanonicalPath(out var canonicalPath));
+
+        using var process = Process.Start(new ProcessStartInfo("mountvol", [Path.GetPathRoot(canonicalPath.Value)!, "/L"]) { RedirectStandardOutput = true, UseShellExecute = false })!;
+        var volume = process.StandardOutput.ReadToEnd().Trim();
+        process.WaitForExit();
+
+        var root = FullPath.FromPath(volume + canonicalPath.Value.RawValue[3..]);
+        using var dir = TemporaryDirectory.Create(root);
+        dir.CreateTextFile("a/b.txt", "content");
+
+        Assert.Equal(root, dir.FullPath.Parent);
+        Assert.Equal("content", File.ReadAllText(dir.FullPath / "a/b.txt"));
+        Assert.Throws<ArgumentException>(() => dir.GetFullPath("../x"));
+        Assert.Throws<ArgumentException>(() => dir.GetFullPath("a/../../x"));
     }
 
     [Fact]

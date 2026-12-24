@@ -1,3 +1,4 @@
+using System.Globalization;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
 using Microsoft.Extensions.Time.Testing;
@@ -374,6 +375,23 @@ public sealed class FloatTests : IDisposable
         Assert.Equal(168, GetRect(document, "d4").X, 1d);
         Assert.Equal(180, GetRect(document, "e").X, 1d);
         Assert.Equal(0, GetRect(document, "f").X, 1d);
+    }
+
+    [Theory]
+    [InlineData(100)]
+    [InlineData(1500)]
+    public void ShapeOutside_PolygonWithManyVertices(int count)
+    {
+        // The vertices are on the edge of a triangle, from (0, 0) to (100px, 100px): the lines start at their bottom
+        var vertices = string.Join(", ", Enumerable.Range(0, count + 1).Select(i => string.Create(CultureInfo.InvariantCulture, $"{100d * i / count:0.####}px {100d * i / count:0.####}px")));
+        var document = Parse($"""
+            <div style='width: 200px'>
+              <div style='float: left; width: 100px; height: 100px; shape-outside: polygon({vertices}, 0px 100px)'></div>
+              <span id=a>XX</span><br><span id=b>XX</span>
+            </div>
+            """);
+        Assert.Equal(10, GetRect(document, "a").X, 0.1);
+        Assert.Equal(20, GetRect(document, "b").X, 0.1);
     }
 
     [Fact]

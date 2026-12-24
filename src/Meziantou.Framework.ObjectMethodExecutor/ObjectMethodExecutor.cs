@@ -74,6 +74,8 @@ public sealed class ObjectMethodExecutor
     private ObjectMethodExecutor(MethodInfo methodInfo, TypeInfo targetTypeInfo, object?[]? parameterDefaultValues)
         : this(methodInfo)
     {
+        ThrowIfSignatureIsNotSupported(methodInfo);
+
         var isAwaitable = CoercedAwaitableInfo.IsTypeAwaitable(MethodReturnType, out var coercedAwaitableInfo);
 
         IsMethodAsync = isAwaitable;
@@ -141,6 +143,7 @@ public sealed class ObjectMethodExecutor
     /// <summary>Creates an executor for the specified method.</summary>
     /// <param name="methodInfo">The method to be invoked.</param>
     /// <returns>An <see cref="ObjectMethodExecutor"/> that can invoke the specified method.</returns>
+    /// <exception cref="ArgumentException">The method has unspecified generic parameters, is an instance method of a ref struct, has a parameter whose type is a pointer or a ref struct, or returns a reference, a pointer or a ref struct.</exception>
     [RequiresUnreferencedCode(RequiresUnreferencedCodeMessage)]
     [RequiresDynamicCode(RequiresDynamicCodeMessage)]
     public static ObjectMethodExecutor Create(MethodInfo methodInfo)
@@ -154,6 +157,7 @@ public sealed class ObjectMethodExecutor
     /// <param name="methodInfo">The method to be invoked.</param>
     /// <param name="parameterDefaultValues">The default values for the method parameters, readable afterwards through <see cref="GetDefaultValueForParameter"/>. Must contain exactly one entry per parameter.</param>
     /// <returns>An <see cref="ObjectMethodExecutor"/> that can invoke the specified method.</returns>
+    /// <exception cref="ArgumentException">The signature of the method is not supported, as described in <see cref="Create(MethodInfo)"/>, or <paramref name="parameterDefaultValues"/> does not contain one entry per method parameter.</exception>
     [RequiresUnreferencedCode(RequiresUnreferencedCodeMessage)]
     [RequiresDynamicCode(RequiresDynamicCodeMessage)]
     public static ObjectMethodExecutor Create(MethodInfo methodInfo, object?[]? parameterDefaultValues)
@@ -168,11 +172,18 @@ public sealed class ObjectMethodExecutor
 
     /// <summary>Creates an executor for the specified method that is compatible with trimming and Native AOT.</summary>
     /// <remarks>
+    /// <para>
     /// Unlike <see cref="Create(MethodInfo)"/>, the executor calls the method through reflection instead of compiling an
     /// expression tree, and <see cref="ExecuteAsync"/> awaits only <see cref="Task"/>, <see cref="Task{TResult}"/>,
     /// <see cref="ValueTask"/> and <see cref="ValueTask{TResult}"/>: a method that returns any other awaitable type, such
     /// as an F# <c>Async&lt;T&gt;</c>, is not asynchronous for this executor, and <see cref="ExecuteAsync"/> completes with the
     /// awaitable itself.
+    /// </para>
+    /// <para>
+    /// The arguments follow the rules of <see cref="MethodBase.Invoke(object, object[])"/>, which are not the ones of
+    /// <see cref="Create(MethodInfo)"/>: for instance, only this executor accepts an <see cref="int"/> for a <see cref="long"/>
+    /// parameter. Pass values of the exact types of the parameters to get the same behavior with the two executors.
+    /// </para>
     /// </remarks>
     /// <param name="methodInfo">The method to be invoked.</param>
     /// <returns>An <see cref="ObjectMethodExecutor"/> that can invoke the specified method.</returns>
@@ -196,7 +207,10 @@ public sealed class ObjectMethodExecutor
     /// compile time what type it would be.
     /// </remarks>
     /// <param name="target">The object whose method is to be executed.</param>
-    /// <param name="parameters">Parameters to pass to the method.</param>
+    /// <param name="parameters">
+    /// Parameters to pass to the method. <see langword="null"/> gives the default value of a parameter of a value type. When
+    /// the method returns, the entries of the by-reference parameters contain the new values.
+    /// </param>
     /// <returns>The method return value.</returns>
     /// <exception cref="ArgumentException"><paramref name="parameters"/> does not contain one entry per method parameter.</exception>
     public object? Execute(object? target, object?[]? parameters)
@@ -224,7 +238,10 @@ public sealed class ObjectMethodExecutor
     ///    code doesn't know what type it's going to be).
     /// </remarks>
     /// <param name="target">The object whose method is to be executed.</param>
-    /// <param name="parameters">Parameters to pass to the method.</param>
+    /// <param name="parameters">
+    /// Parameters to pass to the method. <see langword="null"/> gives the default value of a parameter of a value type. When
+    /// the method returns, the entries of the by-reference parameters contain the new values.
+    /// </param>
     /// <returns>An object that you can "await" to get the method return value.</returns>
     /// <exception cref="ArgumentException"><paramref name="parameters"/> does not contain one entry per method parameter.</exception>
     /// <exception cref="InvalidOperationException">The configured method is an <c>async void</c> method, which cannot be awaited. Use <see cref="Execute"/> instead.</exception>
@@ -265,32 +282,9 @@ public sealed class ObjectMethodExecutor
         var targetParameter = Expression.Parameter(typeof(object), "target");
         var parametersParameter = Expression.Parameter(typeof(object?[]), "parameters");
 
-        // Build parameter list
-        var paramInfos = methodInfo.GetParameters();
-        var parameters = new List<Expression>(paramInfos.Length);
-        for (var i = 0; i < paramInfos.Length; i++)
-        {
-            var paramInfo = paramInfos[i];
-            var valueObj = Expression.ArrayIndex(parametersParameter, Expression.Constant(i));
-            var valueCast = Expression.Convert(valueObj, paramInfo.ParameterType);
-
-            // valueCast is "(Ti) parameters[i]"
-            parameters.Add(valueCast);
-        }
-
-        // Call method
-        MethodCallExpression methodCall;
-        if (!methodInfo.IsStatic)
-        {
-            var instanceCast = GetTargetExpression(targetParameter, targetTypeInfo);
-            methodCall = Expression.Call(instanceCast, methodInfo, parameters);
-        }
-        else
-        {
-            methodCall = Expression.Call(methodInfo, parameters);
-        }
-
         // methodCall is "((Ttarget) target) method((T0) parameters[0], (T1) parameters[1], ...)"
+        var methodCall = GetMethodCallExpression(methodInfo, targetTypeInfo, targetParameter, parametersParameter);
+
         // Create function
         if (methodCall.Type == typeof(void))
         {
@@ -305,6 +299,81 @@ public sealed class ObjectMethodExecutor
             var lambda = Expression.Lambda<MethodExecutor>(castMethodCall, targetParameter, parametersParameter);
             return lambda.Compile();
         }
+    }
+
+    private static Expression GetMethodCallExpression(MethodInfo methodInfo, TypeInfo targetTypeInfo, ParameterExpression targetParameter, ParameterExpression parametersParameter)
+    {
+        var paramInfos = methodInfo.GetParameters();
+        var arguments = new List<Expression>(paramInfos.Length);
+        var variables = new List<ParameterExpression>();
+        var assignments = new List<Expression>();
+        var copyBacks = new List<Expression>();
+        for (var i = 0; i < paramInfos.Length; i++)
+        {
+            var parameterType = paramInfos[i].ParameterType;
+            var index = Expression.Constant(i);
+            if (!parameterType.IsByRef)
+            {
+                arguments.Add(GetArgumentExpression(parametersParameter, index, parameterType));
+                continue;
+            }
+
+            // The method gets a reference to a local variable. The value of the variable is copied to the array once the
+            // method returns, for "in" parameters too. This matches what MethodInfo.Invoke does.
+            var elementType = parameterType.GetElementType()!;
+            var variable = Expression.Variable(elementType);
+            variables.Add(variable);
+            assignments.Add(Expression.Assign(variable, GetArgumentExpression(parametersParameter, index, elementType)));
+            copyBacks.Add(Expression.Assign(Expression.ArrayAccess(parametersParameter, index), Expression.Convert(variable, typeof(object))));
+            arguments.Add(variable);
+        }
+
+        var methodCall = methodInfo.IsStatic
+            ? Expression.Call(methodInfo, arguments)
+            : Expression.Call(GetTargetExpression(targetParameter, targetTypeInfo), methodInfo, arguments);
+
+        if (variables.Count == 0)
+            return methodCall;
+
+        if (methodCall.Type == typeof(void))
+            return Expression.Block(typeof(void), variables, [.. assignments, methodCall, .. copyBacks]);
+
+        var result = Expression.Variable(methodCall.Type);
+        return Expression.Block([.. variables, result], [.. assignments, Expression.Assign(result, methodCall), .. copyBacks, result]);
+    }
+
+    private static Expression GetArgumentExpression(ParameterExpression parametersParameter, ConstantExpression index, Type type)
+    {
+        var value = Expression.ArrayIndex(parametersParameter, index);
+        var convertedValue = Expression.Convert(value, type);
+        if (!type.IsValueType || Nullable.GetUnderlyingType(type) is not null)
+            return convertedValue;
+
+        // Unboxing null throws a NullReferenceException that looks like a bug of the called method. As MethodInfo.Invoke
+        // does, null gives the default value of the type.
+        return Expression.Condition(Expression.ReferenceEqual(value, Expression.Constant(null)), Expression.Default(type), convertedValue);
+    }
+
+    private static void ThrowIfSignatureIsNotSupported(MethodInfo methodInfo)
+    {
+        var methodName = $"{methodInfo.DeclaringType?.FullName}.{methodInfo.Name}";
+        if (methodInfo.ContainsGenericParameters)
+            throw new ArgumentException($"'{methodName}' is not supported because it has generic parameters that are not specified", nameof(methodInfo));
+
+        if (!methodInfo.IsStatic && methodInfo.DeclaringType is { IsByRefLike: true })
+            throw new ArgumentException($"'{methodName}' is not supported because it is an instance method of a ref struct", nameof(methodInfo));
+
+        foreach (var parameter in methodInfo.GetParameters())
+        {
+            var parameterType = parameter.ParameterType;
+            if (!CanBeConvertedToObject(parameterType.IsByRef ? parameterType.GetElementType()! : parameterType))
+                throw new ArgumentException($"'{methodName}' is not supported because the type of the parameter '{parameter.Name}' (position {parameter.Position}), '{parameterType}', is a pointer or a ref struct", nameof(methodInfo));
+        }
+
+        if (methodInfo.ReturnType.IsByRef || !CanBeConvertedToObject(methodInfo.ReturnType))
+            throw new ArgumentException($"'{methodName}' is not supported because its return type, '{methodInfo.ReturnType}', is a reference, a pointer or a ref struct", nameof(methodInfo));
+
+        static bool CanBeConvertedToObject(Type type) => !type.IsPointer && !type.IsFunctionPointer && !type.IsByRefLike;
     }
 
     private static MethodExecutor WrapVoidMethod(VoidMethodExecutor executor)
@@ -340,30 +409,8 @@ public sealed class ObjectMethodExecutor
         var targetParameter = Expression.Parameter(typeof(object), "target");
         var parametersParameter = Expression.Parameter(typeof(object[]), "parameters");
 
-        // Build parameter list
-        var paramInfos = methodInfo.GetParameters();
-        var parameters = new List<Expression>(paramInfos.Length);
-        for (var i = 0; i < paramInfos.Length; i++)
-        {
-            var paramInfo = paramInfos[i];
-            var valueObj = Expression.ArrayIndex(parametersParameter, Expression.Constant(i));
-            var valueCast = Expression.Convert(valueObj, paramInfo.ParameterType);
-
-            // valueCast is "(Ti) parameters[i]"
-            parameters.Add(valueCast);
-        }
-
-        // Call method
-        MethodCallExpression methodCall;
-        if (!methodInfo.IsStatic)
-        {
-            var instanceCast = GetTargetExpression(targetParameter, targetTypeInfo);
-            methodCall = Expression.Call(instanceCast, methodInfo, parameters);
-        }
-        else
-        {
-            methodCall = Expression.Call(methodInfo, parameters);
-        }
+        // methodCall is "((Ttarget) target) method((T0) parameters[0], (T1) parameters[1], ...)"
+        var methodCall = GetMethodCallExpression(methodInfo, targetTypeInfo, targetParameter, parametersParameter);
 
         // Using the method return value, construct an ObjectMethodExecutorAwaitable based on
         // the info we have about its implementation of the awaitable pattern. Note that all
@@ -457,7 +504,7 @@ public sealed class ObjectMethodExecutor
         // awaitable, then do so.
         var coercedMethodCall = coercedAwaitableInfo.RequiresCoercion
             ? Expression.Invoke(coercedAwaitableInfo.CoercerExpression!, methodCall)
-            : (Expression)methodCall;
+            : methodCall;
 
         // return new ObjectMethodExecutorAwaitable(
         //     (object)coercedMethodCall,

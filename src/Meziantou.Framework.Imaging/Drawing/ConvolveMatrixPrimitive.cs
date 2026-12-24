@@ -145,6 +145,12 @@ public sealed class ConvolveMatrixPrimitive : FilterPrimitive
 
     internal override (double X, double Y) GetReach() => (OrderX, OrderY);
 
+    // The matrix has weights for the pixels of the canvas, whatever its transformation
+    internal override int LocalSteps => Math.Max(OrderX, OrderY);
+
+    // The sums of the matrix can enlarge what the running sums of a blur leave
+    internal override FilterLocality GetLocality(ReadOnlySpan<FilterLocality> inputs, bool isAfterReach) => inputs[0] == FilterLocality.Local && !isAfterReach && EdgeMode == FilterEdgeMode.Transparent && Bias <= 0 ? FilterLocality.Local : FilterLocality.Everywhere;
+
     internal override void Evaluate(FilterGraphContext context, FilterSurface result, Rectangle subregion)
     {
         var input = context.GetInput(0);

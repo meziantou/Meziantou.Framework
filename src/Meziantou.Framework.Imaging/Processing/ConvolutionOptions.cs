@@ -53,7 +53,8 @@ public sealed class ConvolutionOptions
     /// <summary>
     /// Gets the number every sum is divided by, before <see cref="Bias"/> is added: each weight of the matrix is divided by
     /// it. Defaults to 1. Set it to the sum of the weights to keep the overall brightness with a matrix of integer weights,
-    /// as the <c>divisor</c> of SVG's <c>feConvolveMatrix</c>. Alpha is divided too.
+    /// as the <c>divisor</c> of SVG's <c>feConvolveMatrix</c>. Alpha is divided too. A divisor so small that a divided weight
+    /// is not a finite number is rejected when the options are used.
     /// </summary>
     /// <exception cref="ArgumentException">The value is not a finite number, or is zero.</exception>
     public double Divisor
@@ -72,7 +73,7 @@ public sealed class ConvolutionOptions
     internal ConvolutionKernel GetEffectiveKernel()
     {
         var anchor = Anchor ?? new Point(Kernel.Width / 2, Kernel.Height / 2);
-        return Kernel.GetCentered(anchor.X, anchor.Y, Divisor);
+        return Kernel.GetCentered(anchor.X, anchor.Y, Divisor, paramName: "options");
     }
 
     /// <summary>Gets the pixels read outside the image. Defaults to <see cref="ConvolutionEdgeMode.Clamp"/>.</summary>

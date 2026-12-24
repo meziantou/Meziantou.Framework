@@ -460,10 +460,10 @@ public sealed class OpenCvProcessingInteropTests
     /// <summary>The Harris response of every pixel, as the library computes it.</summary>
     private static double[] ComputeLibraryResponses(OpenCvGrayImage image, double sigma)
     {
-        // The luma of a gray pixel is its sample
-        double[] luma = [.. image.Samples.Select(sample => sample / 255.0)];
-        var responses = new double[luma.Length];
-        CornerDetector.ComputeStructureTensorResponses(AllocationScope.Create(configuration: null), luma, responses, image.Width, image.Height, new CornerDetectionOptions { Sigma = sigma }, XunitCancellationToken);
+        using var library = ToImage(image);
+        var responses = new double[image.Width * image.Height];
+        using var lease = library.Frames[0].GetStorage().AcquireLease();
+        CornerDetector.ComputeStructureTensorResponses(AllocationScope.Create(configuration: null), library.PixelFormat, lease, responses, new CornerDetectionOptions { Sigma = sigma }, XunitCancellationToken);
         return responses;
     }
 

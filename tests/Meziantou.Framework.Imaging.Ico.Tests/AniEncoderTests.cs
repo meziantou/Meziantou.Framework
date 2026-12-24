@@ -137,6 +137,15 @@ public sealed class AniEncoderTests
     }
 
     [Fact]
+    public void ABlankFrameStaysTransparent()
+    {
+        using var image = Animation([PixelsA, new Rgba32[4]], jiffies: [30, 30]);
+        using var decoded = Image.Load<Rgba32>(Encode(image));
+        Assert.Equal(PixelsA, Pixels(decoded, 0));
+        Assert.Equal(new Rgba32[4], Pixels(decoded, 1));
+    }
+
+    [Fact]
     public void TheSamePixelsWithAnotherHotspotAreAnotherFrame()
     {
         using var image = Animation([PixelsA, PixelsA, PixelsA], jiffies: [1, 1, 1]);

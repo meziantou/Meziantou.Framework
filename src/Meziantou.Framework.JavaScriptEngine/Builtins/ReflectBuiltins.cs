@@ -45,31 +45,31 @@ internal static class ReflectBuiltins
     private static JsValue Apply(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         if (Arg(arguments, 0).Cell is not JsObject { IsCallable: true } target)
-            return ThrowHelper.ThrowTypeError<JsValue>("Reflect.apply target is not a function");
+            return ThrowHelper.ReturnTypeError("Reflect.apply target is not a function");
 
         // The callee copies the arguments it keeps: a short list does not need an array
         var buffer = default(JitFrameBuffers.Buffer8);
         var args = PropertyOperations.CreateListFromArrayLike(Arg(arguments, 2), buffer);
-        return target.Call(Arg(arguments, 1), args);
+        return target.CallCompletion(Arg(arguments, 1), args);
     }
 
     /// <summary>Reflect.construct(target, argumentsList [, newTarget])</summary>
     private static JsValue Construct(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         if (Arg(arguments, 0).Cell is not JsObject { IsConstructor: true } target)
-            return ThrowHelper.ThrowTypeError<JsValue>("Reflect.construct target is not a constructor");
+            return ThrowHelper.ReturnTypeError("Reflect.construct target is not a constructor");
 
         var constructNewTarget = target;
         if (arguments.Length > 2)
         {
             if (arguments[2].Cell is not JsObject { IsConstructor: true } newTargetObject)
-                return ThrowHelper.ThrowTypeError<JsValue>("Reflect.construct newTarget is not a constructor");
+                return ThrowHelper.ReturnTypeError("Reflect.construct newTarget is not a constructor");
 
             constructNewTarget = newTargetObject;
         }
 
         var args = PropertyOperations.CreateListFromArrayLike(Arg(arguments, 1));
-        return target.Construct(args, constructNewTarget);
+        return target.ConstructCompletion(args, constructNewTarget);
     }
 
     /// <summary>Reflect.defineProperty(target, propertyKey, attributes)</summary>
@@ -166,7 +166,7 @@ internal static class ReflectBuiltins
         var target = RequireObject(Arg(arguments, 0), "setPrototypeOf");
         var proto = Arg(arguments, 1);
         if (!proto.IsObject && !proto.IsNull)
-            return ThrowHelper.ThrowTypeError<JsValue>($"Object prototype may only be an Object or null: {JsOperations.DescribeForError(proto)}");
+            return ThrowHelper.ReturnTypeError($"Object prototype may only be an Object or null: {JsOperations.DescribeForError(proto)}");
 
         return target.SetPrototypeOf(proto.TryGetObject());
     }

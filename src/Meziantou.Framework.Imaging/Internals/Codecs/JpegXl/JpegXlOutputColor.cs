@@ -121,7 +121,8 @@ internal sealed class JpegXlOutputColor
         var encoding = header.ColorEncoding;
         var transform = header.TransformData;
 
-        // An image described by an ICC profile is only decoded when the profile is sRGB
+        // An image described by an ICC profile is only decoded when the profile is sRGB. The white point of a grayscale
+        // image changes nothing: its samples are neutral, and the adaptation from white to white keeps their luminance
         for (var i = 0; i < 9; i++)
         {
             matrix[i] = transform.OpsinInverseMatrix[i];
@@ -181,9 +182,6 @@ internal sealed class JpegXlOutputColor
         if (!encoding.WantIcc && encoding.ColorSpace is not (JpegXlColorEncoding.ColorSpaceRgb or JpegXlColorEncoding.ColorSpaceGray))
             throw JpegXlFormat.Unsupported("The JPEG XL image is stored in the XYB color space and described by a color space that is not RGB nor grayscale.", "XYB with an unknown color space");
 
-        if (encoding.IsGray && !encoding.WantIcc && encoding.WhitePoint != JpegXlColorEncoding.WhitePointD65)
-            throw JpegXlFormat.Unsupported("The JPEG XL image is a grayscale image stored in the XYB color space with a white point other than D65.", "XYB grayscale with a white point other than D65");
-
         return new JpegXlOutputColor(header, iccOutput);
     }
 
@@ -207,12 +205,13 @@ internal sealed class JpegXlOutputColor
         if (_transfer == JpegXlColorEncoding.TransferLinear)
             return;
 
-        if (_transfer == JpegXlColorEncoding.TransferHlg && MathF.Abs(_hlgExponent) > 0.01f && !IsGray)
+        if (_transfer == JpegXlColorEncoding.TransferHlg && MathF.Abs(_hlgExponent) > 0.01f)
         {
             for (var i = 0; i < x.Length; i++)
             {
+                // The three rows of a grayscale image are its luminance
                 var luminance = (_luminances[0] * x[i]) + (_luminances[1] * y[i]) + (_luminances[2] * b[i]);
-                var ratio = MathF.Min(MathF.Pow(luminance, _hlgExponent), 1e9f);
+                var ratio = MathF.Min(MathF.Pow(MathF.Abs(luminance), _hlgExponent), 1e9f);
                 x[i] *= ratio;
                 y[i] *= ratio;
                 b[i] *= ratio;

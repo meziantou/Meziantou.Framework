@@ -25,7 +25,7 @@ The chart is drawn with [Meziantou.Framework.Charts](../../Charts/01-Introductio
 
 ## Axes and curves
 
-A [RadarAxis](cref:Meziantou.Framework.Mermaid.RadarAxis) has a [Name](cref:Meziantou.Framework.Mermaid.RadarAxis.Name) and a [Label](cref:Meziantou.Framework.Mermaid.RadarAxis.Label), drawn at its end. The axes are clockwise from the top. A [RadarCurve](cref:Meziantou.Framework.Mermaid.RadarCurve) has a name, a label for the legend, and [Values](cref:Meziantou.Framework.Mermaid.RadarCurve.Values) in the order of the axes. The curves are closed and filled. They take the colors of the palette of the theme, in their order, and the legend lists them in the top right corner.
+A [RadarAxis](cref:Meziantou.Framework.Mermaid.RadarAxis) has a [Name](cref:Meziantou.Framework.Mermaid.RadarAxis.Name) and a [Label](cref:Meziantou.Framework.Mermaid.RadarAxis.Label), drawn at its end. The axes are clockwise from the top. A [RadarCurve](cref:Meziantou.Framework.Mermaid.RadarCurve) has a name, a label for the legend, and [Values](cref:Meziantou.Framework.Mermaid.RadarCurve.Values) in the order of the axes. The curves are closed and filled. They take the colors of the palette of the theme, in their order, and the legend lists them in the top right corner, also when several curves have the same label.
 
 As Mermaid:
 

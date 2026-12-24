@@ -18,8 +18,10 @@ internal static class ClassDiagramWriter
             configuration.Add("diagramPadding: " + MermaidStyle.Number(diagram.Padding));
         }
 
-        // The namespaces are written as nested blocks, so their dotted names must not nest them again
-        if (diagram.EnumerateNamespaces().Any(ns => ns.Id.Contains('.', StringComparison.Ordinal)))
+        // A nested namespace is written with its short name, as Mermaid qualifies it by its parent. The other identifiers are
+        // written as they are: this option keeps the parser from nesting or qualifying them.
+        var qualified = diagram.Namespaces.All(ns => IsQualified(ns, parent: null));
+        if (!qualified)
         {
             configuration.Add("hierarchicalNamespaces: false");
         }
@@ -33,10 +35,10 @@ internal static class ClassDiagramWriter
 
         MermaidWriterHelpers.WriteAccessibility(builder, diagram, 1);
         var written = new HashSet<ClassDiagramElement>(ReferenceEqualityComparer.Instance);
-        var namespaces = new HashSet<ClassDiagramNamespace>(ReferenceEqualityComparer.Instance);
+        var namespaces = new HashSet<string>(StringComparer.Ordinal);
         foreach (var ns in diagram.Namespaces)
         {
-            WriteNamespace(builder, ns, 1, written, namespaces);
+            WriteNamespace(builder, ns, parent: null, qualified, 1, written, namespaces);
         }
 
         foreach (var item in diagram.Classes)
@@ -58,6 +60,34 @@ internal static class ClassDiagramWriter
         foreach (var relation in diagram.Relations)
         {
             WriteRelation(builder, relation);
+
+            // Only the lollipop end of a relation declares an interface
+            WriteInterface(relation.From, relation.FromEnd);
+            WriteInterface(relation.To, relation.ToEnd);
+        }
+
+        if (diagram.Interfaces.FirstOrDefault(item => !written.Contains(item)) is { } missing)
+            throw new ArgumentException($"The interface '{missing.Id}' cannot be written as Mermaid: no relation has it as its lollipop end.", nameof(diagram));
+
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var element in written)
+        {
+            if (!ids.Add(element.Id))
+                throw new ArgumentException($"The identifier '{element.Id}' is used by several classes or interfaces.", nameof(diagram));
+        }
+
+        void WriteInterface(ClassDiagramElement element, ClassRelationEnd end)
+        {
+            if (element is not ClassDiagramInterface)
+                return;
+
+            if (end is not ClassRelationEnd.Lollipop)
+                throw new ArgumentException($"The interface '{element.Id}' cannot be written as Mermaid: it is an end of a relation that is not a lollipop.", nameof(diagram));
+
+            if (element.Label is { } label && !string.Equals(label.Text, element.Id, StringComparison.Ordinal))
+                throw new ArgumentException($"The label of the interface '{element.Id}' cannot be written as Mermaid.", nameof(diagram));
+
+            written.Add(element);
         }
 
         foreach (var note in diagram.Notes)
@@ -87,7 +117,9 @@ internal static class ClassDiagramWriter
         {
             foreach (var className in element.CssClasses)
             {
-                ValidateClassName(className);
+                if (className.Length is 0 || !className.All(c => char.IsLetterOrDigit(c) || c is '_' or '-'))
+                    throw new ArgumentException($"The class name '{className}' of '{element.Id}' cannot be written as Mermaid: use letters, digits, '_' and '-'.", nameof(diagram));
+
                 builder.Append("    cssClass \"").Append(element.Id).Append("\" ").Append(className).Append('\n');
             }
 
@@ -109,21 +141,34 @@ internal static class ClassDiagramWriter
         }
     }
 
-    private static void WriteNamespace(StringBuilder builder, ClassDiagramNamespace ns, int indent, HashSet<ClassDiagramElement> written, HashSet<ClassDiagramNamespace> namespaces)
+    /// <summary>Indicates whether the identifiers of a namespace and of the ones it contains are those that Mermaid gives to nested blocks.</summary>
+    private static bool IsQualified(ClassDiagramNamespace ns, ClassDiagramNamespace? parent, int depth = 0)
     {
-        if (!namespaces.Add(ns) || indent > 64)
+        if (depth > 64)
+            return false;
+
+        var name = parent is null ? ns.Id : ns.Id.StartsWith(parent.Id + ".", StringComparison.Ordinal) ? ns.Id[(parent.Id.Length + 1)..] : string.Empty;
+        return name.Length > 0 && !name.Contains('.', StringComparison.Ordinal) && ns.Namespaces.All(child => IsQualified(child, ns, depth + 1));
+    }
+
+    private static void WriteNamespace(StringBuilder builder, ClassDiagramNamespace ns, ClassDiagramNamespace? parent, bool qualified, int indent, HashSet<ClassDiagramElement> written, HashSet<string> namespaces)
+    {
+        if (!namespaces.Add(ns.Id) || indent > 64)
             throw new ArgumentException($"The namespace '{ns.Id}' is in the diagram twice.", nameof(ns));
 
-        builder.AppendIndent(indent).Append("namespace ").Append(FormatName(ns.Id));
-        if (ns.Label is not null && !string.Equals(ns.Label.Text, ns.Id, StringComparison.Ordinal))
+        // The parser gives the name as it is written as the label of a nested namespace, and no label to the others
+        var name = qualified && parent is not null ? ns.Id[(parent.Id.Length + 1)..] : ns.Id;
+        var label = ns.Label?.Text ?? ns.Id;
+        builder.AppendIndent(indent).Append("namespace ").Append(FormatName(name));
+        if (!string.Equals(label, name, StringComparison.Ordinal))
         {
-            builder.Append("[\"").Append(MermaidText.EncodePlain(ns.Label.Text)).Append("\"]");
+            builder.Append("[\"").Append(MermaidText.EncodePlain(label)).Append("\"]");
         }
 
         builder.Append(" {\n");
         foreach (var child in ns.Namespaces)
         {
-            WriteNamespace(builder, child, indent + 1, written, namespaces);
+            WriteNamespace(builder, child, ns, qualified, indent + 1, written, namespaces);
         }
 
         foreach (var item in ns.Classes)
@@ -142,10 +187,11 @@ internal static class ClassDiagramWriter
         builder.AppendIndent(indent).Append("class ").Append(FormatName(item.Id));
         if (item.GenericType is { Length: > 0 } generic)
         {
-            if (generic.AsSpan().IndexOfAny('\n', '\r') >= 0)
-                throw new ArgumentException($"The generic type of '{item.Id}' cannot be written as Mermaid.", nameof(item));
+            var text = "~" + generic + "~";
+            if (generic.AsSpan().IndexOfAny('\n', '\r') >= 0 || generic.Contains("%%", StringComparison.Ordinal) || ClassDiagramParser.FindGenericEnd(text, 0) != text.Length - 1)
+                throw new ArgumentException($"The generic type '{generic}' of '{item.Id}' cannot be written as Mermaid: it contains a line break or '%%', or its '~' are not balanced.", nameof(item));
 
-            builder.Append('~').Append(generic).Append('~');
+            builder.Append(text);
         }
 
         if (item.Label is not null)

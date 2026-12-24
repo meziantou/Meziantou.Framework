@@ -50,7 +50,7 @@ internal sealed class GainMapEncoderSession : ImageEncoderSession
             throw new UnsupportedImageFeatureException("The gain map image must be a still image.", format, "Animated gain map");
 
         using var stream = new MemoryStream();
-        image.Save(stream, options.Encoder.CloneForGainMapImage(gainMapMetadataHandling));
+        image.Save(stream, options.Encoder.CloneForGainMapImage(gainMapMetadataHandling, options.CanvasSize, image.Size));
         var session = createPrimarySession(options);
         try
         {

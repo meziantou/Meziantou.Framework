@@ -30,7 +30,8 @@ public sealed class ParameterShouldBeFullPathAnalyzer : DiagnosticAnalyzer
 
     public override void Initialize(AnalysisContext context)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
+        // Generated code can call the method with a string. Nothing is reported on the generated code itself.
+        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.Analyze);
         context.EnableConcurrentExecution();
         context.RegisterCompilationStartAction(context =>
         {
@@ -38,13 +39,16 @@ public sealed class ParameterShouldBeFullPathAnalyzer : DiagnosticAnalyzer
             if (!analyzerContext.IsValid)
                 return;
 
+            var internalsVisibleToAttribute = context.Compilation.GetTypeByMetadataName("System.Runtime.CompilerServices.InternalsVisibleToAttribute");
+            var hasFriendAssemblies = context.Compilation.Assembly.HasAttribute(internalsVisibleToAttribute, inherits: false);
+
             var candidateCache = new ConcurrentDictionary<ISymbol, bool>(SymbolEqualityComparer.Default);
             // Operation actions only produce; the compilation end action is the single consumer. A queue avoids the
             // per-item node allocation of a bag and the lock-every-thread-local-list walk its enumeration does.
             var arguments = new ConcurrentQueue<ArgumentUsage>();
             var excludedMethods = new ConcurrentQueue<IMethodSymbol>();
 
-            context.RegisterOperationAction(context => AnalyzeInvocation(context, analyzerContext, candidateCache, arguments), OperationKind.Invocation);
+            context.RegisterOperationAction(context => AnalyzeInvocation(context, analyzerContext, hasFriendAssemblies, candidateCache, arguments), OperationKind.Invocation);
             context.RegisterOperationAction(context => excludedMethods.Enqueue(((IMethodReferenceOperation)context.Operation).Method.OriginalDefinition), OperationKind.MethodReference);
             context.RegisterCompilationEndAction(context => Report(context, arguments, excludedMethods));
         });
@@ -53,12 +57,13 @@ public sealed class ParameterShouldBeFullPathAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeInvocation(
         OperationAnalysisContext context,
         FullPathContext analyzerContext,
+        bool hasFriendAssemblies,
         ConcurrentDictionary<ISymbol, bool> candidateCache,
         ConcurrentQueue<ArgumentUsage> arguments)
     {
         var invocationOperation = (IInvocationOperation)context.Operation;
         var targetMethod = invocationOperation.TargetMethod.OriginalDefinition;
-        if (!candidateCache.GetOrAdd(targetMethod, static (_, method) => IsCandidate(method), targetMethod))
+        if (!candidateCache.GetOrAdd(targetMethod, static (_, arg) => IsCandidate(arg.targetMethod, arg.hasFriendAssemblies), (targetMethod, hasFriendAssemblies)))
             return;
 
         foreach (var argument in invocationOperation.Arguments)
@@ -109,13 +114,17 @@ public sealed class ParameterShouldBeFullPathAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    private static bool IsCandidate(IMethodSymbol methodSymbol)
+    private static bool IsCandidate(IMethodSymbol methodSymbol, bool hasFriendAssemblies)
     {
         if (methodSymbol.MethodKind is not (MethodKind.Ordinary or MethodKind.LocalFunction))
             return false;
 
         // Every call site must be visible in the compilation
         if (methodSymbol.IsVisibleOutsideOfAssembly())
+            return false;
+
+        // The assemblies of the InternalsVisibleTo attributes can call the internal methods
+        if (hasFriendAssemblies && !IsPrivate(methodSymbol))
             return false;
 
         if (!methodSymbol.ExplicitInterfaceImplementations.IsEmpty)
@@ -125,6 +134,20 @@ public sealed class ParameterShouldBeFullPathAnalyzer : DiagnosticAnalyzer
             return false;
 
         return methodSymbol.GetFirstSourceLocation() is not null;
+    }
+
+    private static bool IsPrivate(IMethodSymbol methodSymbol)
+    {
+        if (methodSymbol.MethodKind is MethodKind.LocalFunction)
+            return true;
+
+        for (ISymbol? symbol = methodSymbol; symbol is IMethodSymbol or INamedTypeSymbol; symbol = symbol.ContainingType)
+        {
+            if (symbol.DeclaredAccessibility is Accessibility.Private || symbol is INamedTypeSymbol { IsFileLocal: true })
+                return true;
+        }
+
+        return false;
     }
 
     private static bool IsCandidate(IParameterSymbol parameterSymbol)

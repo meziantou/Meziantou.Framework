@@ -127,6 +127,27 @@ public class SlugTests
         #endregion
     }
 
+    [Fact, RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
+    public void Documentation_Culture()
+    {
+        #region Slug_Culture
+        var options = new SlugOptions
+        {
+            CasingTransformation = CasingTransformation.ToLowerCase,
+            Culture = CultureInfo.GetCultureInfo("tr-TR"),
+        };
+
+        // In Turkish, the lower case of 'İ' is 'i', and the lower case of 'I' is 'ı' (dotless i)
+        Assert.Equal("istanbul", Slug.Create("İstanbul", options));
+        Assert.Equal("ısparta", Slug.Create("ISPARTA", options));
+
+        // The invariant casing rules give 'i' for the two letters
+        options.Culture = null;
+        Assert.Equal("istanbul", Slug.Create("İstanbul", options));
+        Assert.Equal("isparta", Slug.Create("ISPARTA", options));
+        #endregion
+    }
+
     [Fact]
     public void Documentation_CustomOptions()
     {
@@ -454,6 +475,129 @@ public class SlugTests
         };
         var slug = Slug.Create("II", options);
         Assert.Equal("\u0131\u0131", slug);
+    }
+
+    [Theory]
+    [RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
+    [InlineData("\u0130stanbul", "istanbul")]
+    [InlineData("I\u0307stanbul", "istanbul")]
+    [InlineData("\u0130\u0130 \u0130", "ii-i")]
+    [InlineData("D\u0130YARBAKIR", "diyarbak\u0131r")]
+    [InlineData("\u0130\u0301a", "ia")]
+    [InlineData("I\u0323\u0307a", "ia")]
+    [InlineData("I\u0328\u0323\u0307a", "ia")]
+    [InlineData("I\u0331\u0307a", "ia")] // The macron below does not separate the letter from its dot
+    [InlineData("I\u0305\u0307a", "\u0131a")] // The overline does: this is not the letter U+0130
+    [InlineData("I\u0331a", "\u0131a")] // No letter is made of I and a macron below
+    [InlineData("M\u0130LL\u00CE", "milli")]
+    [InlineData("I\u0301\u0307a", "ia")]
+    [InlineData("I\u0323a", "ia")]
+    [InlineData("I\u0307", "i")]
+    [InlineData("I a\u0307", "\u0131-a")]
+    public void Slug_TurkicCulture_LowerCaseOfDottedCapitalI(string text, string expected)
+    {
+        foreach (var cultureName in new[] { "tr-TR", "tr", "az-Latn-AZ" })
+        {
+            var culture = CultureInfo.GetCultureInfo(cultureName);
+            Assert.Equal(expected, Slug.Create(text, new SlugOptions { CasingTransformation = CasingTransformation.ToLowerCase, Culture = culture }));
+            Assert.Equal(expected, Slug.Create(text, new BaseReplaceSlugOptions { CasingTransformation = CasingTransformation.ToLowerCase, Culture = culture }));
+        }
+    }
+
+    [Theory]
+    [RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
+    [InlineData("\u0130a", "ia")]
+    [InlineData("I\u0307\u0307a", "i\u0307a")]
+    [InlineData("\u0130\u0301a", "\u00EDa")]
+    [InlineData("I\u0323\u0307a", "\u1ECBa")]
+    [InlineData("I\u0301\u0307a", "\u00ED\u0307a")]
+    [InlineData("I\u0305\u0307a", "\u0131\u0305\u0307a")]
+    [InlineData("I\u0327\u0328a", "\u0131\u0327\u0328a")] // The cedilla separates the letter from the ogonek
+    [InlineData("M\u0130LL\u00CE", "mill\u00EE")]
+    [InlineData("a\u0307I", "\u0227\u0131")]
+    public void Slug_TurkicCulture_LowerCaseOfDottedCapitalI_KeepsTheOtherMarks(string text, string expected)
+    {
+        var options = new SlugOptions { CasingTransformation = CasingTransformation.ToLowerCase, Culture = CultureInfo.GetCultureInfo("tr-TR") };
+        options.AllowedRanges.Clear();
+
+        Assert.Equal(expected, Slug.Create(text, options));
+    }
+
+    [Theory]
+    [RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
+    [InlineData("tr-TR", CasingTransformation.PreserveCase, "\u0130")]
+    [InlineData("tr-TR", CasingTransformation.ToUpperCase, "\u0130")]
+    [InlineData("en-US", CasingTransformation.ToLowerCase, "i\u0307")]
+    [InlineData(null, CasingTransformation.ToLowerCase, "i\u0307")]
+    public void Slug_DottedCapitalI_KeepsItsDotWithTheOtherOptions(string? cultureName, CasingTransformation casingTransformation, string expected)
+    {
+        var options = new SlugOptions
+        {
+            CasingTransformation = casingTransformation,
+            Culture = cultureName is null ? null : CultureInfo.GetCultureInfo(cultureName),
+        };
+        options.AllowedRanges.Clear();
+
+        Assert.Equal(expected, Slug.Create("\u0130", options));
+    }
+
+    [Theory]
+    [RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
+    [InlineData("istanbul \u0131sparta", "\u0130STANBUL-SPARTA", "\u0130STANBUL ISPARTA")]
+    [InlineData("mill\u00EE", "M\u0130LLI", "M\u0130LL\u00CE")]
+    [InlineData("i\u0331a", "\u0130A", "\u0130\u0331A")]
+    public void Slug_TurkicCulture_UpperCaseOfI(string text, string expected, string expectedWithEveryCharacter)
+    {
+        var options = new SlugOptions { CasingTransformation = CasingTransformation.ToUpperCase, Culture = CultureInfo.GetCultureInfo("tr-TR") };
+        Assert.Equal(expected, Slug.Create(text, options));
+
+        options.AllowedRanges.Clear();
+        Assert.Equal(expectedWithEveryCharacter.Normalize(NormalizationForm.FormC), Slug.Create(text, options));
+    }
+
+    [Theory]
+    [RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
+    [InlineData("tr-TR")]
+    [InlineData("az-Latn-AZ")]
+    public void Slug_TurkicCulture_AccentedIHasTheCaseOfTheComposedLetter(string cultureName)
+    {
+        var culture = CultureInfo.GetCultureInfo(cultureName);
+        var lowerCase = new SlugOptions { CasingTransformation = CasingTransformation.ToLowerCase, Culture = culture };
+        lowerCase.AllowedRanges.Clear();
+        var upperCase = new SlugOptions { CasingTransformation = CasingTransformation.ToUpperCase, Culture = culture };
+        upperCase.AllowedRanges.Clear();
+
+        var count = 0;
+        for (var c = '\u00C0'; c <= '\u1EFF'; c++)
+        {
+            var text = c.ToString();
+            if (text.Normalize(NormalizationForm.FormD)[0] is not ('I' or 'i') || !text.IsNormalized(NormalizationForm.FormC))
+                continue;
+
+            Assert.Equal(text.ToLower(culture), Slug.Create(text, lowerCase));
+            Assert.Equal(text.ToUpper(culture), Slug.Create(text, upperCase));
+            count++;
+        }
+
+        Assert.Equal(31, count);
+    }
+
+    [Fact]
+    [RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
+    public void Slug_TurkicCulture_OverriddenReplace_ReceivesAnAllowedLetter()
+    {
+        var culture = CultureInfo.GetCultureInfo("tr-TR");
+        Assert.Equal("istanbul-milli", Slug.Create("\u0130stanbul M\u0130LL\u00CE", new InvariantLowerCaseSlugOptions { CasingTransformation = CasingTransformation.ToLowerCase, Culture = culture }));
+    }
+
+    private sealed class BaseReplaceSlugOptions : SlugOptions
+    {
+        public override string Replace(Rune rune) => base.Replace(rune);
+    }
+
+    private sealed class InvariantLowerCaseSlugOptions : SlugOptions
+    {
+        public override string Replace(Rune rune) => rune.ToString().ToLowerInvariant();
     }
 
     [Fact]

@@ -22,7 +22,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </description></item>
 /// <item><description>
 /// Malformed codes are <see cref="InvalidImageContentException"/>: a code above the next table code, the next table code
-/// itself (the <c>KwKwK</c> case) when no previous code exists, and a table code as the first code after a clear.
+/// itself (the <c>KwKwK</c> case) when no previous code exists, and a table code as the first code after a clear. A literal
+/// code above 255 (minimum code sizes of 9 to 11) is a color index that no color table has: it is malformed too, whatever the
+/// table, since the indices are returned as bytes.
 /// </description></item>
 /// <item><description>
 /// After the end code, the remaining input (padding bits and any further sub-blocks) is ignored, like the reference decoders.
@@ -197,6 +199,9 @@ internal sealed class GifLzwDecoder : IDisposable
                     if (code > _endCode)
                         throw Invalid(string.Create(CultureInfo.InvariantCulture, $"The GIF LZW code {code} follows a clear code but is not a color index."));
 
+                    if (code > byte.MaxValue)
+                        throw InvalidIndex(code);
+
                     destination[0] = (byte)code;
                     written++;
                     _previousCode = code;
@@ -206,6 +211,9 @@ internal sealed class GifLzwDecoder : IDisposable
 
                 if (code < _clearCode)
                 {
+                    if (code > byte.MaxValue)
+                        throw InvalidIndex(code);
+
                     length = 1;
                     target = destination;
                     first = (byte)code;
@@ -352,6 +360,8 @@ internal sealed class GifLzwDecoder : IDisposable
     }
 
     private Span<byte> GetState() => (_state ?? throw new ObjectDisposedException(nameof(GifLzwDecoder))).RawBuffer.AsSpan(0, StateLength);
+
+    private static InvalidImageContentException InvalidIndex(int index) => Invalid(string.Create(CultureInfo.InvariantCulture, $"The GIF color index {index} is outside the largest color table (256 entries)."));
 
     private static InvalidImageContentException Invalid(string message) => new(message, ImageFormat.Gif);
 }

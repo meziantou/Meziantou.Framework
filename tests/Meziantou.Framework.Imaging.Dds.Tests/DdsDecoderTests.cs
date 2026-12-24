@@ -1,4 +1,5 @@
 using Meziantou.Framework.Imaging.Formats;
+using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.Imaging.Metadata;
 using Meziantou.Framework.Imaging.TestHarness.Dds;
 
@@ -11,6 +12,36 @@ namespace Meziantou.Framework.Imaging.Tests;
 /// </summary>
 public sealed class DdsDecoderTests
 {
+    [Theory]
+    [InlineData(0xFFu, 0xFF00u, 0xFF0000u, 0xFF000000u, "0123")]
+    [InlineData(0xFF0000u, 0xFF00u, 0xFFu, 0xFF000000u, "2103")]
+    [InlineData(0xFFu, 0xFF00u, 0xFF0000u, 0u, "012")]
+    [InlineData(0xFF0000u, 0xFF00u, 0xFFu, 0u, "210")]
+    [InlineData(0xFF000000u, 0xFF0000u, 0xFF00u, 0xFFu, "3210")]
+    [InlineData(0xFF000000u, 0xFF00u, 0xFFu, 0u, "310")]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void RowsOfWholeBytesAreReorderedForEveryWidth(uint red, uint green, uint blue, uint alpha, string order)
+    {
+        var random = new Random(85);
+        var layout = DdsPixelLayout.FromLegacy(DdsFormat.PixelRgb | (alpha == 0 ? 0 : DdsFormat.PixelAlphaPixels), fourCC: 0, 32, red, green, blue, alpha);
+        for (var width = 1; width <= 70; width++)
+        {
+            var stored = new byte[width * 4];
+            random.NextBytes(stored);
+            var expected = new byte[(width * order.Length) + 1];
+            for (var i = 0; i < width * order.Length; i++)
+            {
+                expected[i] = stored[(i / order.Length * 4) + (order[i % order.Length] - '0')];
+            }
+
+            var actual = new byte[expected.Length];
+            var decoder = new DdsRowDecoder(layout, width);
+            Assert.Equal(order.Length * width, decoder.SourceRowLength);
+            decoder.Decode(stored, actual);
+            Assert.Equal(expected, actual);
+        }
+    }
+
     [Fact]
     public void UncompressedSurfaceLoadsAndIdentifies()
     {

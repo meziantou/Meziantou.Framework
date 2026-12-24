@@ -1,0 +1,36 @@
+sequenceDiagram
+    title Sequence title
+    box asqua aslice & John
+        participant as as aslice
+        participant J as John
+    end
+    box Group without color
+        actor " as
+    end
+    autonumber 10 5
+    loop Every minute
+        as->>J: Ping; J-->>as: Pong #9829;
+    end
+    rect rgba(0, 0, 255, 0.5)
+        par_over first
+          " as->>B: one
+        and second
+            J->>B: two
+        end
+    end
+    critical Connect
+        as->>()J: connect
+    option Timeout
+        as()->>()J: retry
+    end
+    create participant C as Carl
+    as->>C: Hi
+    destroy C
+    C-xas: Bye # a comment
+    activate as
+    deactivate as
+    autonumber off
+    link as: Dashboard @ https://example.com
+    break when failing
+        as->>as: wrap:Self
+    end

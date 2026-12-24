@@ -98,8 +98,8 @@ public static partial class ImageProcessingExtensions
     /// </para>
     /// <para>
     /// The responses are computed in double precision without functions of the platform, and equal responses are sorted by
-    /// row then column, so the result does not depend on the platform. The working memory (16 bytes per pixel, 32 more for
-    /// Harris and Shi-Tomasi) is charged to the image.
+    /// row then column, so the result does not depend on the platform. The working memory, a
+    /// few rows and the local maxima of the responses, is charged to the image.
     /// </para>
     /// </remarks>
     /// <example>

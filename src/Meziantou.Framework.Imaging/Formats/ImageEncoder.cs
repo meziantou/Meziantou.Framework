@@ -80,17 +80,22 @@ public abstract class ImageEncoder
     /// metadata policy of its own.
     /// </summary>
     /// <param name="metadataHandling">The metadata policy of the copy.</param>
+    /// <param name="imageSize">The size of the primary image.</param>
+    /// <param name="gainMapSize">The size of the image of the gain map.</param>
     /// <returns>The copy.</returns>
-    internal ImageEncoder CloneForGainMapImage(MetadataHandling metadataHandling)
+    /// <exception cref="UnsupportedImageFeatureException">A setting of the primary image has no equivalent for the image of the gain map.</exception>
+    internal ImageEncoder CloneForGainMapImage(MetadataHandling metadataHandling, Size imageSize, Size gainMapSize)
     {
         var clone = (ImageEncoder)MemberwiseClone();
         clone._metadataHandling = metadataHandling;
-        clone.PrepareGainMapImageSettings();
+        clone.PrepareGainMapImageSettings(imageSize, gainMapSize);
         return clone;
     }
 
     /// <summary>Adapts a copy made by <see cref="CloneForGainMapImage"/>: removes its gain map, and the settings that only apply to the primary image.</summary>
-    private protected virtual void PrepareGainMapImageSettings()
+    /// <param name="imageSize">The size of the primary image.</param>
+    /// <param name="gainMapSize">The size of the image of the gain map.</param>
+    private protected virtual void PrepareGainMapImageSettings(Size imageSize, Size gainMapSize)
     {
     }
 

@@ -7,6 +7,7 @@ public sealed class NuGetPackageValidationContext : IDisposable
 {
     private readonly List<NuGetPackageValidationError> _errors = [];
     private readonly Lock _errorsLock = new();
+    private readonly Lock _configureRequestLock = new();
     private readonly NuGetPackageValidationOptions _options;
 
     internal NuGetPackageValidationContext(FullPath file, NuGetPackageValidationOptions options, CancellationToken cancellationToken)
@@ -22,6 +23,22 @@ public sealed class NuGetPackageValidationContext : IDisposable
             {
                 SymbolPackage = new PackageArchiveReader(symbolPackagePath);
             }
+        }
+        catch
+        {
+            Package.Dispose();
+            throw;
+        }
+    }
+
+    internal NuGetPackageValidationContext(Stream package, Stream? symbolPackage, NuGetPackageValidationOptions options, CancellationToken cancellationToken)
+    {
+        _options = options;
+        CancellationToken = cancellationToken;
+        Package = new PackageArchiveReader(package);
+        try
+        {
+            SymbolPackage = symbolPackage is null ? null : new PackageArchiveReader(symbolPackage);
         }
         catch
         {
@@ -113,7 +130,15 @@ public sealed class NuGetPackageValidationContext : IDisposable
     /// <returns>A task that represents the asynchronous HTTP request. The task result contains the HTTP response message.</returns>
     internal Task<HttpResponseMessage> SendHttpRequestAsync(HttpRequestMessage httpRequestMessage, CancellationToken cancellationToken)
     {
-        _options.ConfigureRequest?.Invoke(httpRequestMessage);
+        if (_options.ConfigureRequest is { } configureRequest)
+        {
+            // A rule can send several requests at the same time, but the callback does not have to be thread-safe
+            lock (_configureRequestLock)
+            {
+                configureRequest(httpRequestMessage);
+            }
+        }
+
         var httpClient = _options.HttpClient ?? SharedHttpClient.InstanceWithAutoRedirect;
         return httpClient.SendAsync(httpRequestMessage, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
     }

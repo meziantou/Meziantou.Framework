@@ -55,24 +55,24 @@ internal static class FunctionBuiltins
     private static JsValue Apply(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         if (thisValue.Cell is not JsObject { IsCallable: true } func)
-            return ThrowHelper.ThrowTypeError<JsValue>("Function.prototype.apply was called on a value that is not a function");
+            return ThrowHelper.ReturnTypeError("Function.prototype.apply was called on a value that is not a function");
 
         var thisArg = Arg(arguments, 0);
         var argArray = Arg(arguments, 1);
         if (argArray.IsNullOrUndefined)
-            return func.Call(thisArg, []);
+            return func.CallCompletion(thisArg, []);
 
         // The callee copies the arguments it keeps: a short list does not need an array
         var buffer = default(JitFrameBuffers.Buffer8);
         var argList = PropertyOperations.CreateListFromArrayLike(argArray, buffer);
-        return func.Call(thisArg, argList);
+        return func.CallCompletion(thisArg, argList);
     }
 
     /// <summary>Function.prototype.bind(thisArg, ...args)</summary>
     private static JsValue Bind(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         if (thisValue.Cell is not JsObject { IsCallable: true } target)
-            return ThrowHelper.ThrowTypeError<JsValue>("Bind must be called on a function");
+            return ThrowHelper.ReturnTypeError("Bind must be called on a function");
 
         var boundArguments = arguments.Length > 1 ? arguments[1..].ToArray() : [];
         var bound = JsBoundFunction.Create(function.Realm.Engine, target, Arg(arguments, 0), boundArguments);
@@ -114,9 +114,9 @@ internal static class FunctionBuiltins
     private static JsValue Call(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         if (thisValue.Cell is not JsObject { IsCallable: true } func)
-            return ThrowHelper.ThrowTypeError<JsValue>("Function.prototype.call was called on a value that is not a function");
+            return ThrowHelper.ReturnTypeError("Function.prototype.call was called on a value that is not a function");
 
-        return func.Call(Arg(arguments, 0), arguments.Length > 1 ? arguments[1..] : []);
+        return func.CallCompletion(Arg(arguments, 0), arguments.Length > 1 ? arguments[1..] : []);
     }
 
     /// <summary>Function.prototype[@@hasInstance](V)</summary>
@@ -140,7 +140,7 @@ internal static class FunctionBuiltins
         if (thisValue.Cell is JsObject { IsCallable: true })
             return GetNativeFunctionSource(name: null);
 
-        return ThrowHelper.ThrowTypeError<JsValue>("Function.prototype.toString requires that 'this' be a Function");
+        return ThrowHelper.ReturnTypeError("Function.prototype.toString requires that 'this' be a Function");
     }
 
     /// <summary>The NativeFunction representation of a function without source text: <c>function name() { [native code] }</c>.</summary>

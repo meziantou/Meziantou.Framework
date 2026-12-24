@@ -1,3 +1,5 @@
+using Meziantou.Framework.Barcodes.Internal;
+
 namespace Meziantou.Framework.Barcodes;
 
 /// <summary>
@@ -7,15 +9,22 @@ public sealed class Barcode2DDecodeResult
 {
     private readonly byte[] _bytes;
 
-    internal Barcode2DDecodeResult(Barcode2DType type, string text, byte[] bytes, int? eciAssignmentNumber, bool isGs1, int correctedErrorCount)
+    internal Barcode2DDecodeResult(Barcode2DType type, DecodedDataBuilder data, bool isGs1, int correctedErrorCount)
     {
         Type = type;
-        Text = text;
-        _bytes = bytes;
-        EciAssignmentNumber = eciAssignmentNumber;
+        Text = data.GetText(isGs1);
+        _bytes = data.GetBytes();
+        EciAssignmentNumber = data.FirstEci;
         IsGs1 = isGs1;
         CorrectedErrorCount = correctedErrorCount;
+        MacroPdf417 = data.MacroPdf417;
+
+        // The text of a sequence is not always the one of its symbols put together: a character set goes on in the next symbols
+        Data = data.MacroPdf417 is null ? null : data;
     }
+
+    /// <summary>Gets the data of a symbol of a Macro PDF417 sequence, or <see langword="null"/>.</summary>
+    internal DecodedDataBuilder? Data { get; }
 
     /// <summary>Gets the type of the symbol.</summary>
     public Barcode2DType Type { get; }
@@ -40,6 +49,13 @@ public sealed class Barcode2DDecodeResult
 
     /// <summary>Gets whether the data is GS1 element strings: the symbol starts with a FNC1 character.</summary>
     public bool IsGs1 { get; }
+
+    /// <summary>
+    /// Gets the place of a PDF417 symbol in a Macro PDF417 sequence, or <see langword="null"/> when the symbol holds all of
+    /// its data. Use <see cref="Barcode2DDecoder.MergeMacroPdf417(IEnumerable{Barcode2DDecodeResult})"/> to put the data of
+    /// the symbols back together.
+    /// </summary>
+    public MacroPdf417Info? MacroPdf417 { get; }
 
     /// <summary>Gets the number of codewords that the error correction fixed.</summary>
     public int CorrectedErrorCount { get; }

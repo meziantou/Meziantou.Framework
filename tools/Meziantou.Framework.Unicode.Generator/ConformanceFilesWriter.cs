@@ -21,6 +21,7 @@ internal static class ConformanceFilesWriter
         "ucd/BidiTest.txt",
         "ucd/BidiCharacterTest.txt",
         "ucd/NormalizationTest.txt",
+        "ucd/extracted/DerivedName.txt",
         "idna/IdnaTestV2.txt",
     ];
 
@@ -54,7 +55,7 @@ internal static class ConformanceFilesWriter
             # Unicode conformance test files
 
             The `*.txt.gz` files of this directory are the conformance test files of the Unicode Character Database
-            and of Unicode IDNA Compatibility Processing {{Ucd.Version}}, the version the tables of
+            and of Unicode IDNA Compatibility Processing {{Ucd.Version}}, and its list of the character names, the version the tables of
             `Meziantou.Framework.Unicode` are generated from. They are compressed with gzip and otherwise unmodified.
 
             | File | Source | Size (bytes) | SHA-256 of the decompressed content |

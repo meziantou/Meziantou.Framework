@@ -1,3 +1,7 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+
 namespace Meziantou.Framework.Tests;
 
 public sealed class IcuDictionaryTests
@@ -148,6 +152,111 @@ public sealed class IcuDictionaryTests
         foreach (var position in breaks.AsSpan(0, count))
         {
             Assert.True(position > 0 && position < text.Length);
+        }
+    }
+
+    [Fact]
+    public void ChineseJapanese_NormalizationBoundaries()
+    {
+        // The compatibility decomposition of a character that has a boundary before it starts with a starter
+        for (var codePoint = 0; codePoint <= 0x10FFFF; codePoint++)
+        {
+            Assert.Equal(HasNfkcBoundaryBefore(codePoint), IcuCjkBreakEngine.HasNfkcBoundaryBefore(codePoint), $"U+{codePoint:X4}");
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void FindBreaks_ChineseJapanese_SameBreaksAsTheNormalizedText()
+    {
+        // The halfwidth katakana and the sound marks, the other characters that the normalization changes, then the usual ones
+        var engine = IcuDictionaryBreakEngine.ChineseJapanese;
+        string[] handled = [.. Enumerable.Range(0, 0x32000).Where(engine.Handles).Select(char.ConvertFromUtf32)];
+        string[][] characters =
+        [
+            [.. Enumerable.Range(0xFF66, 0xFF9F - 0xFF66 + 1).Select(char.ConvertFromUtf32)],
+            ["\uFF9E", "\uFF9F", "\u3099", "\u309A"],
+            [.. handled.Where(character => !UnicodeNormalization.IsNormalized(character, NormalizationForm.FormKC))],
+            [.. Enumerable.Range(0x3041, 0x30FF - 0x3041).Where(engine.Handles).Select(char.ConvertFromUtf32)],
+            handled,
+        ];
+        var random = new Random(42);
+        var breakCount = 0;
+        for (var i = 0; i < 20_000; i++)
+        {
+            var length = random.Next(1, i % 100 == 0 ? 400 : 12);
+            var text = string.Concat(Enumerable.Range(0, length).Select(_ => characters[random.Next(characters.Length)] is var list ? list[random.Next(list.Length)] : ""));
+            var breaks = new int[text.Length];
+            var count = engine.FindBreaks(text, breaks);
+            Assert.Equal(FindBreaksOfNormalizedText(text), breaks[..count], string.Join(' ', text.Select(c => ((int)c).ToString("X4", CultureInfo.InvariantCulture))));
+            breakCount += count;
+        }
+
+        Assert.True(breakCount > 20_000);
+    }
+
+    // The breaks of the text normalized to NFKC, at the start of the characters they come from. As in ICU, the breaks of a text
+    // that is normalized are the ones of its characters.
+    private static int[] FindBreaksOfNormalizedText(string text)
+    {
+        var isNormalized = UnicodeNormalization.IsNormalized(text, NormalizationForm.FormKC);
+        var normalized = new StringBuilder();
+        var map = new List<int>();
+        for (var index = 0; index < text.Length;)
+        {
+            var start = index;
+            do
+            {
+                IcuWordDictionary.DecodeAt(text, index, out var length);
+                index += length;
+            }
+            while (index < text.Length && !isNormalized && !HasNfkcBoundaryBefore(IcuWordDictionary.DecodeAt(text, index, out _)));
+
+            normalized.Append(UnicodeNormalization.Normalize(text[start..index], NormalizationForm.FormKC));
+            map.AddRange(Enumerable.Repeat(start, normalized.Length - map.Count));
+        }
+
+        var breaks = new int[normalized.Length];
+        var count = IcuDictionaryBreakEngine.ChineseJapanese.FindBreaks(normalized.ToString(), breaks);
+        return [.. breaks[..count].Select(position => map[position]).Where(position => position > 0).Distinct()];
+    }
+
+    private static bool HasNfkcBoundaryBefore(int codePoint)
+    {
+        var text = codePoint > 0xFFFF ? char.ConvertFromUtf32(codePoint) : ((char)codePoint).ToString();
+        var decomposition = UnicodeNormalization.Normalize(text, NormalizationForm.FormKD);
+        return UnicodeProperties.GetCanonicalCombiningClass(codePoint) == 0 && UnicodeProperties.GetCanonicalCombiningClass(IcuWordDictionary.DecodeAt(decomposition, 0, out _)) == 0;
+    }
+
+    [Theory]
+    [InlineData("コンピューターデータベース")]
+    [InlineData("ｺﾝﾋﾟｭｰﾀｰﾃﾞｰﾀﾍﾞｰｽを東京に送る")]
+    [InlineData("㌀㌁㌂\u3099")]
+    [InlineData("𠮟る日本語")]
+    public void FindBreaks_ChineseJapanese_DoesNotAllocate(string text)
+    {
+        var engine = IcuDictionaryBreakEngine.ChineseJapanese;
+        string[] texts = [text, string.Concat(Enumerable.Repeat(text, 40))];
+        var breaks = new int[texts[1].Length];
+        foreach (var value in texts)
+        {
+            // The search methods of the runtime box values until the JIT optimizes them, so the first calls allocate. An
+            // allocation of the engine would be in every call.
+            var allocated = long.MaxValue;
+            var stopwatch = Stopwatch.StartNew();
+            while (allocated != 0 && stopwatch.Elapsed < TimeSpan.FromSeconds(30))
+            {
+                for (var i = 0; i < 50; i++)
+                {
+                    var before = GC.GetAllocatedBytesForCurrentThread();
+                    engine.FindBreaks(value, breaks);
+                    allocated = Math.Min(allocated, GC.GetAllocatedBytesForCurrentThread() - before);
+                }
+
+                Thread.Sleep(20);
+            }
+
+            Assert.Equal(0, allocated);
         }
     }
 
@@ -330,6 +439,7 @@ public sealed class IcuDictionaryTests
         }
 
         Assert.Equal(expected, dictionary.WordCount);
+        Assert.Same(dictionary, IcuWordDictionary.CreateLineBreakDictionary());
         Assert.True(dictionary.Contains("ภาษา"));
         Assert.True(dictionary.Contains("ພາສາ"));
 
@@ -337,6 +447,29 @@ public sealed class IcuDictionaryTests
         Span<int> breaks = stackalloc int[text.Length];
         var count = dictionary.FindBreaks(text, breaks);
         Assert.Equal([4, 7, 11, 14], breaks[..count].ToArray());
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void CreateLineBreakDictionary_SameAsTheParsedWords()
+    {
+        // The dictionary is built from the lists, without the text of the words
+        var dictionary = IcuWordDictionary.CreateLineBreakDictionary();
+        string[] words = [.. new[] { IcuWordDictionaryKind.Thai, IcuWordDictionaryKind.Lao, IcuWordDictionaryKind.Khmer, IcuWordDictionaryKind.Burmese }.SelectMany(kind => IcuWordDictionary.Get(kind).EnumerateWords())];
+        var parsed = LineBreakDictionary.Parse(string.Join('\n', words), new LineBreakDictionaryOptions { MaxInputLength = long.MaxValue, MaxWordCount = int.MaxValue, MaxWordLength = 255 });
+        Assert.Equal(parsed.WordCount, dictionary.WordCount);
+        Assert.All(words, word => dictionary.Contains(word));
+
+        var random = new Random(42);
+        for (var i = 0; i < 20_000; i++)
+        {
+            var text = string.Concat(Enumerable.Range(0, random.Next(1, 8)).Select(_ => words[random.Next(words.Length)] is var word && random.Next(4) == 0 ? word[..random.Next(1, word.Length + 1)] : word));
+            var expected = new int[text.Length];
+            var actual = new int[text.Length];
+            Assert.Equal(parsed.FindBreaks(text, expected), dictionary.FindBreaks(text, actual));
+            Assert.Equal(expected, actual);
+            Assert.Equal(parsed.Contains(text), dictionary.Contains(text));
+        }
     }
 
     [Fact]

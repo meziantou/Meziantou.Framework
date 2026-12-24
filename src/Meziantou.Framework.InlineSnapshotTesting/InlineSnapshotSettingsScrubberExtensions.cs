@@ -25,11 +25,7 @@ public static class InlineSnapshotSettingsScrubberExtensions
     }
 
     /// <summary>Adds a scrubber that removes lines matching the specified regular expression.</summary>
-    public static void ScrubLinesMatching(this InlineSnapshotSettings settings, Regex regex)
-    {
-        // A type deriving from Regex may come from Regex.CompileToAssembly, whose runner cannot match a span
-        settings.Scrubbers.Add(regex.GetType() == typeof(Regex) ? new RegexLineScrubber(regex) : new LineFilterScrubber(regex.IsMatch));
-    }
+    public static void ScrubLinesMatching(this InlineSnapshotSettings settings, Regex regex) => settings.Scrubbers.Add(RegexLineScrubber.Create(regex));
 
     /// <summary>Adds a scrubber that removes lines matching the specified regular expression pattern.</summary>
     public static void ScrubLinesMatching(this InlineSnapshotSettings settings, [StringSyntax(StringSyntaxAttribute.Regex)] string pattern)

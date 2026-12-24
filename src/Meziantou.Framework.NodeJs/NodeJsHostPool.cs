@@ -25,9 +25,6 @@ namespace Meziantou.Framework.NodeJs;
 /// </example>
 public sealed class NodeJsHostPool : IAsyncDisposable
 {
-    // The pool whose RunAsync callback is running, so the calls the callback makes on the pool do not wait for the capacity it already holds
-    private static readonly AsyncLocal<NodeJsHostPool?> RunningPool = new();
-
     private readonly NodeJsHostOptions _options;
     private readonly Slot[] _slots;
     private readonly Lock _lock = new();
@@ -35,12 +32,16 @@ public sealed class NodeJsHostPool : IAsyncDisposable
     private readonly CancellationTokenSource _disposeCts = new();
     [SuppressMessage("Reliability", "CA2213:Disposable fields should be disposed", Justification = "AvailableWaitHandle is never used, and disposing it would leave concurrent callers waiting forever")]
     private readonly SemaphoreSlim? _capacity;
+
+    // The token remains usable once its source is disposed
+    private readonly CancellationToken _disposeToken;
     private uint _nextSlot;
-    private bool _disposed;
+    private Task? _disposeTask;
 
     private NodeJsHostPool(NodeJsHostOptions options, NodeJsHost[] hosts)
     {
         _options = options;
+        _disposeToken = _disposeCts.Token;
         _slots = Array.ConvertAll(hosts, host => new Slot(Task.FromResult(host)));
         if (options.MaxConcurrentCalls is { } maxConcurrentCalls)
         {
@@ -76,14 +77,8 @@ public sealed class NodeJsHostPool : IAsyncDisposable
         }
         catch
         {
-            foreach (var task in tasks)
-            {
-                if (task.IsCompletedSuccessfully)
-                {
-                    await task.Result.DisposeAsync().ConfigureAwait(false);
-                }
-            }
-
+            // The original error is more useful than the error of a disposal, which must not prevent the other processes from being stopped
+            await Task.WhenAll(tasks.Select(DisposeHostAsync)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             throw;
         }
 
@@ -93,36 +88,43 @@ public sealed class NodeJsHostPool : IAsyncDisposable
     /// <summary>Runs a function with one host of the pool. Use it to run several calls on the same Node.js process.</summary>
     /// <param name="action">The function to run. The host must not be used after the returned task completes.</param>
     /// <param name="cancellationToken">A token to stop waiting for a host to be available.</param>
-    /// <remarks>Calls made on the pool by the function, instead of on the host, do not wait for <see cref="NodeJsHostOptions.MaxConcurrentCalls"/>: the function already counts as a call, and waiting would never end when all the calls of the pool are such functions. Likewise, calls made on the pool by a <see cref="JSCallback"/> delegate run on the host that called the delegate, without waiting.</remarks>
+    /// <remarks>Calls made on the pool by the function, instead of on the host, do not wait for <see cref="NodeJsHostOptions.MaxConcurrentCalls"/>: the function already counts as a call, and waiting would never end when all the calls of the pool are such functions. Likewise, calls made on the pool by a <see cref="JSCallback"/> delegate run on the host that called the delegate, without waiting. This does not apply to the code that is still running once the function or the delegate completes. Functions that use two pools must always use them in the same order: a function of a first pool that waits for a second one, and a function of the second pool that waits for the first one, can wait for each other forever.</remarks>
     public async Task<T> RunAsync<T>(Func<NodeJsHost, Task<T>> action, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(action);
 
         // A JSCallback delegate of a host of the pool runs while the JavaScript code that calls it holds capacity, so its calls run on that host without waiting
-        if (NodeJsHost.RunningCallbackHost is { } callbackHost && ContainsHost(callbackHost))
+        if (FindRunningCallbackHost() is { } callbackHost)
         {
-            RunningPool.Value = this;
-            return await RunOnHostAsync(callbackHost, action).ConfigureAwait(false);
+            var callbackScope = ConcurrencyScope.Start(this);
+            try
+            {
+                return await RunOnHostAsync(callbackHost, action).ConfigureAwait(false);
+            }
+            finally
+            {
+                callbackScope.Complete();
+            }
         }
 
         // Calls wait here instead of being queued on a host, so they run on the first host that becomes available
-        var capacity = RunningPool.Value == this ? null : _capacity;
+        var capacity = ConcurrencyScope.IsActive(this) ? null : _capacity;
         if (capacity is not null)
         {
-            await capacity.WaitAsync(cancellationToken).ConfigureAwait(false);
+            await WaitForCapacityAsync(capacity, cancellationToken).ConfigureAwait(false);
         }
 
         try
         {
             var (slot, host) = await AcquireAsync(cancellationToken).ConfigureAwait(false);
+            var scope = ConcurrencyScope.Start(this);
             try
             {
-                // The value flows to the function, and is not visible to the caller of this async method
-                RunningPool.Value = this;
                 return await action(host).ConfigureAwait(false);
             }
             finally
             {
+                scope.Complete();
                 Interlocked.Decrement(ref slot.PendingCalls);
             }
         }
@@ -322,21 +324,51 @@ public sealed class NodeJsHostPool : IAsyncDisposable
     }
 
     /// <summary>Stops all the Node.js processes. Pending calls fail with <see cref="ObjectDisposedException"/>.</summary>
-    public async ValueTask DisposeAsync()
+    /// <remarks>When the pool is already being disposed, this waits until the processes are stopped.</remarks>
+    public ValueTask DisposeAsync()
     {
-        Task[] tasks;
         lock (_lock)
         {
-            if (_disposed)
-                return;
-
-            _disposed = true;
-            tasks = [.. _pendingDisposals, .. _slots.Select(slot => DisposeHostAsync(slot.Host))];
+            _disposeTask ??= DisposeCoreAsync([.. _pendingDisposals, .. _slots.Select(slot => DisposeHostAsync(slot.Host))]);
+            return new ValueTask(_disposeTask);
         }
+    }
 
-        await _disposeCts.CancelAsync().ConfigureAwait(false);
-        await Task.WhenAll(tasks).ConfigureAwait(false);
-        _disposeCts.Dispose();
+    private async Task DisposeCoreAsync(Task[] hostDisposals)
+    {
+        try
+        {
+            // Fails the calls waiting for the capacity, and stops the hosts that are starting
+            await _disposeCts.CancelAsync().ConfigureAwait(false);
+            await Task.WhenAll(hostDisposals).ConfigureAwait(false);
+        }
+        finally
+        {
+            _disposeCts.Dispose();
+        }
+    }
+
+    private async Task WaitForCapacityAsync(SemaphoreSlim capacity, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ObjectDisposedException.ThrowIf(_disposeToken.IsCancellationRequested, this);
+
+        // Most calls do not wait
+        if (capacity.Wait(0, CancellationToken.None))
+            return;
+
+        using var waitCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _disposeToken);
+        try
+        {
+            await capacity.WaitAsync(waitCts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // The function that holds the capacity may never complete, so the pool does not wait for it
+            cancellationToken.ThrowIfCancellationRequested();
+            ObjectDisposedException.ThrowIf(_disposeToken.IsCancellationRequested, this);
+            throw;
+        }
     }
 
     private Task<T> RunAsync<T>(NodeJsHost? host, Func<NodeJsHost, Task<T>> action, CancellationToken cancellationToken)
@@ -351,6 +383,18 @@ public sealed class NodeJsHostPool : IAsyncDisposable
             await action(host).ConfigureAwait(false);
             return null;
         }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Gets the host of the pool that called the <see cref="JSCallback"/> delegate that is running, if any.</summary>
+    private NodeJsHost? FindRunningCallbackHost()
+    {
+        foreach (var owner in ConcurrencyScope.GetActiveOwners())
+        {
+            if (owner is NodeJsHost host && ContainsHost(host))
+                return host;
+        }
+
+        return null;
     }
 
     private bool ContainsHost(NodeJsHost host)
@@ -373,7 +417,7 @@ public sealed class NodeJsHostPool : IAsyncDisposable
         Slot? hostSlot = null;
         lock (_lock)
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
+            ObjectDisposedException.ThrowIf(_disposeTask is not null, this);
             foreach (var slot in _slots)
             {
                 if (slot.Host.IsCompletedSuccessfully && slot.Host.Result == host)
@@ -406,7 +450,7 @@ public sealed class NodeJsHostPool : IAsyncDisposable
             Task<NodeJsHost>? startingHost = null;
             lock (_lock)
             {
-                ObjectDisposedException.ThrowIf(_disposed, this);
+                ObjectDisposedException.ThrowIf(_disposeTask is not null, this);
 
                 // Start from a different slot each time, so hosts with the same number of pending calls are used in turn
                 var offset = (int)(_nextSlot++ % (uint)_slots.Length);

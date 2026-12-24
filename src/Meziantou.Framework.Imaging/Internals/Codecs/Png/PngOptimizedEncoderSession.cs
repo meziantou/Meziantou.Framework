@@ -416,7 +416,7 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
             var allowColor = profile is null || ColorProfileCompatibility.IsCompatible(profile, PixelFormat.Rgb24);
             // The frames of an animation are regions of the canvas, whose packed samples some decoders (FFmpeg, for one)
             // misplace: an animation uses 8-bit samples at least
-            _candidates = _analysis!.CreateCandidates(paletteOnly, addTransparency, allImagesKnown: _plannedFrames is not null, allowGray, allowColor, allowPackedSamples: !addTransparency);
+            _candidates = _analysis!.CreateCandidates(paletteOnly, addTransparency, allImagesKnown: _plannedFrames is not null, allowGray, allowColor, allowPackedSamples: !addTransparency, PngColorReduction.GetMaxPaletteColors(_encoder));
             if (_layoutOnly)
             {
                 _candidates = [GetSmallestUnfiltered(_candidates)];

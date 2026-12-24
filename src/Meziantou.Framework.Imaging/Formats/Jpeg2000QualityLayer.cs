@@ -10,7 +10,9 @@ namespace Meziantou.Framework.Imaging.Formats;
 /// A target counts everything a reader needs to decode the layers up to this one: the boxes of a JP2 file, the headers,
 /// and the packets of this layer and of the previous ones. The encoder keeps the coding passes that reduce the error most
 /// for their bytes (the post-compression rate-distortion optimization of T.800, J.14), so that the size is at most the
-/// target, unless the headers and the empty packets alone are larger.
+/// target, unless the headers and the empty packets alone are larger. A layer has a packet for each precinct even when it
+/// holds no coding pass: with small precincts or close targets, a layer may stop before its own target so that the next
+/// ones fit theirs.
 /// </remarks>
 public sealed class Jpeg2000QualityLayer
 {

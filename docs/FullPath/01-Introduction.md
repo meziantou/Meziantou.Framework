@@ -14,8 +14,8 @@ A string can hold a relative path, which silently depends on the current directo
 - **Compare paths** with the case sensitivity of the operating system or the one you choose, check that a path is inside a folder, and compute relative paths. See [Comparing paths](05-ComparingPaths.md).
 - **Find a parent folder**, such as the root of the Git repository. See [Finding ancestors](06-FindingAncestors.md).
 - **Resolve symbolic links** and get the canonical path of a file. See [Symbolic links](07-SymbolicLinks.md).
-- **Serialize paths to JSON**, including with the `System.Text.Json` source generator. See [Serialization](08-Serialization.md).
-- **Use the Windows-specific features**: reserved device names, extended-length paths, known folders. See [Platform-specific features](09-PlatformSpecificFeatures.md).
+- **Serialize paths to JSON**, including with the `System.Text.Json` source generator, and **bind them from a configuration**. See [Serialization](08-Serialization.md).
+- **Use the Windows-specific features**: reserved device names, names that end with a dot or a space, extended-length paths, known folders. See [Platform-specific features](09-PlatformSpecificFeatures.md).
 - **Find the string paths to convert**: the package includes an analyzer and code fixes. See [Analyzer](10-Analyzer/01-Overview.md).
 
 ## Principles
@@ -38,6 +38,7 @@ All the types are in the [Meziantou.Framework](cref:Meziantou.Framework.FullPath
 | [FullPath](cref:Meziantou.Framework.FullPath) | The path, its operators and its methods |
 | [FullPathComparer](cref:Meziantou.Framework.FullPathComparer) | The case-sensitive, case-insensitive and default comparers |
 | [FullPathJsonConverter](cref:Meziantou.Framework.FullPathJsonConverter) | The `System.Text.Json` converter, applied automatically |
+| [FullPathTypeConverter](cref:Meziantou.Framework.FullPathTypeConverter) | The converter from and to a string, used to bind a configuration |
 | [SymbolicLinkResolutionMode](cref:Meziantou.Framework.SymbolicLinkResolutionMode) | How far to follow symbolic links |
 | [KnownFolder](cref:Meziantou.Framework.KnownFolder) | The Windows known folders |
 

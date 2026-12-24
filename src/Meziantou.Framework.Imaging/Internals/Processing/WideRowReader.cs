@@ -29,7 +29,7 @@ internal sealed class WideRowReader : IDisposable
         if (precision is not (SimilarityPrecision.SixteenBit or SimilarityPrecision.FloatingPoint))
             throw new ArgumentOutOfRangeException(nameof(precision), precision, "The precision is not read by this reader.");
 
-        var direct = format == PixelFormat.Rgba64 || (precision == SimilarityPrecision.FloatingPoint && format is PixelFormat.RgbaFloat or PixelFormat.RgbaHalf);
+        var direct = format == PixelFormat.Rgba64 || (precision == SimilarityPrecision.FloatingPoint && PixelFormats.IsFloatingPoint(format));
         var converted = direct ? null : ResampleWeights.Rent<Rgba64>(scope, width);
         try
         {
@@ -80,6 +80,17 @@ internal sealed class WideRowReader : IDisposable
             for (var i = 0; i < values.Length; i++)
             {
                 values[i] = (double)samples[i];
+            }
+
+            return values;
+        }
+
+        if (_precision == SimilarityPrecision.FloatingPoint && PixelFormats.IsFloatingPoint(_format))
+        {
+            // The gray formats: the level in the three colors, opaque without alpha
+            for (var x = 0; x < width; x++)
+            {
+                PixelConverter.ReadFloat(_format, row, x, out values[4 * x], out values[(4 * x) + 1], out values[(4 * x) + 2], out values[(4 * x) + 3]);
             }
 
             return values;

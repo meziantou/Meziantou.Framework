@@ -29,10 +29,10 @@ internal sealed class JpegXlJpegReconstructionData : IDisposable
     /// <summary>The components are one gray component, of identifier 1.</summary>
     public const int ComponentsGray = 0;
 
-    /// <summary>The components are Y, Cb and Cr, of identifiers 1, 2 and 3.</summary>
+    /// <summary>The components have the identifiers 1, 2 and 3: Y, Cb and Cr, unless the file says otherwise.</summary>
     public const int ComponentsYCbCr = 1;
 
-    /// <summary>The components are red, green and blue, of identifiers 'R', 'G' and 'B'.</summary>
+    /// <summary>The components have the identifiers 'R', 'G' and 'B': red, green and blue, unless the file says otherwise.</summary>
     public const int ComponentsRgb = 2;
 
     /// <summary>The components have the identifiers the box lists.</summary>
@@ -53,7 +53,7 @@ internal sealed class JpegXlJpegReconstructionData : IDisposable
     /// <summary>Gets a value indicating whether the file has a single component, coded in the Y channel of the frame.</summary>
     public bool IsGray { get; private set; }
 
-    /// <summary>Gets what the components are.</summary>
+    /// <summary>Gets the identifiers of the components; the frame of the codestream says what the components are.</summary>
     public int ComponentKind { get; private set; }
 
     /// <summary>Reads the payload of a <c>jbrd</c> box.</summary>

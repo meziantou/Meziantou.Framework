@@ -51,6 +51,7 @@ internal sealed class TiffBlockReader : IDisposable
     private readonly Jpeg2000BlockReceiver? _jpeg2000Receiver;
     private readonly Workspace _workspace;
     private PooledBuffer? _jpegRow;
+    private (int Index, int RowCount) _lastBlock;
 
     public TiffBlockReader(RandomAccessSource source, TiffPage page)
     {
@@ -77,6 +78,7 @@ internal sealed class TiffBlockReader : IDisposable
     public ReadOnlySpan<byte> ReadBlock(int index, int rowCount)
     {
         var page = _page;
+        _lastBlock = (index, rowCount);
         if (TryGetStoredRows(index, rowCount, out var rows))
             return rows;
 
@@ -108,6 +110,10 @@ internal sealed class TiffBlockReader : IDisposable
 
         return Finish(block, _workspace);
     }
+
+    /// <summary>Gets the rows of the last block that <see cref="ReadBlock"/> read, again: nothing is read, decoded or charged.</summary>
+    public ReadOnlySpan<byte> GetLastBlock()
+        => TryGetStoredRows(_lastBlock.Index, _lastBlock.RowCount, out var rows, charge: false) ? rows : _workspace.GetBlock(_page).Span[..(_lastBlock.RowCount * _page.BlockRowLength)];
 
     /// <summary>
     /// Gets a value indicating whether the blocks of a page are worth decoding by several workers: the LZW, Deflate and
@@ -358,11 +364,39 @@ internal sealed class TiffBlockReader : IDisposable
         var samplesAcross = (width + horizontal - 1) / horizontal;
         for (var y = 0; y < rowCount; y++)
         {
-            var source = samples.Slice(y / vertical * samplesAcross, samplesAcross);
             var row = destination.Slice(y * width, width);
-            for (var x = 0; x < width; x++)
+            if (y % vertical != 0)
             {
-                row[x] = source[x / horizontal];
+                // The samples of the row above
+                destination.Slice((y - 1) * width, width).CopyTo(row);
+                continue;
+            }
+
+            var source = samples.Slice(y / vertical * samplesAcross, samplesAcross);
+            if (horizontal == 1)
+            {
+                source.CopyTo(row);
+                continue;
+            }
+
+            // Whole groups of pixels, then the pixels of the last sample
+            var x = 0;
+            var groups = width / horizontal;
+            for (; x < groups; x++)
+            {
+                if (horizontal == 2)
+                {
+                    BinaryPrimitives.WriteUInt16LittleEndian(row[(x * 2)..], (ushort)(source[x] * 0x0101));
+                }
+                else
+                {
+                    BinaryPrimitives.WriteUInt32LittleEndian(row[(x * 4)..], source[x] * 0x01010101u);
+                }
+            }
+
+            if (x * horizontal < width)
+            {
+                row[(x * horizontal)..].Fill(source[x]);
             }
         }
     }
@@ -446,7 +480,7 @@ internal sealed class TiffBlockReader : IDisposable
     /// of <see cref="Fetch"/>.
     /// </summary>
     /// <returns><see langword="false"/> when the block is read into the buffer of the reader.</returns>
-    private bool TryGetStoredRows(int index, int rowCount, out ReadOnlySpan<byte> rows)
+    private bool TryGetStoredRows(int index, int rowCount, out ReadOnlySpan<byte> rows, bool charge = true)
     {
         rows = default;
         var page = _page;
@@ -456,7 +490,7 @@ internal sealed class TiffBlockReader : IDisposable
         // A tile is always stored in full, even when it extends past the bottom edge of the page; a strip is not
         var (offset, storedLength) = GetStoredRange(index);
         var length = (long)(page.IsTiled ? page.BlockHeight : rowCount) * page.BlockRowLength;
-        if (storedLength < length || !_source.TryGetSpan(offset, length, out var stored))
+        if (storedLength < length || !_source.TryGetSpan(offset, length, out var stored, charge))
             return false; // Decompress reads it, or reports that it is too short
 
         rows = stored[..(rowCount * page.BlockRowLength)];

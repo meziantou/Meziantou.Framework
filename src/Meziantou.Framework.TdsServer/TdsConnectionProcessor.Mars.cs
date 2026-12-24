@@ -1,5 +1,4 @@
 using System.Net;
-using Meziantou.Framework.Tds.Handler;
 using Meziantou.Framework.Tds.Protocol;
 
 namespace Meziantou.Framework.Tds;
@@ -10,17 +9,17 @@ internal sealed partial class TdsConnectionProcessor
     /// Serves a MARS connection: once logged in, the client multiplexes sessions over the connection with SMP, and each
     /// session runs its requests independently of the others.
     /// </summary>
-    private async Task ProcessMarsSessionsAsync(Stream input, Stream output, int packetSize, EndPoint remoteEndPoint, TdsAuthenticationResult authenticationResult, TdsTransactionManager transactions, CancellationToken cancellationToken)
+    private async Task ProcessMarsSessionsAsync(LoggedInConnection loggedInConnection, EndPoint remoteEndPoint, CancellationToken cancellationToken, CancellationToken inputClosedToken, CancellationToken stopToken)
     {
         using var connection = new TdsSmpConnection(
-            input,
-            output,
+            loggedInConnection.Input,
+            loggedInConnection.Output,
             _logger,
             _options.MaxMarsSessions,
             sessionCancellationToken => _abandonedRequests.WaitUntilFewerThanAsync(MaxAbandonedRequests, sessionCancellationToken),
-            TrackClosedSession,
-            (sessionStream, sessionCancellationToken) => ProcessRequestsAsync(sessionStream, new TdsPacketWriter(sessionStream, packetSize), remoteEndPoint, authenticationResult, transactions, sessionCancellationToken));
+            _abandonedRequests.AddClosedSession,
+            (sessionStream, sessionCancellationToken, closedToken, sessionInputClosedToken) => ProcessRequestsAsync(sessionStream, new TdsPacketWriter(sessionStream, loggedInConnection.PacketSize), remoteEndPoint, loggedInConnection, sessionCancellationToken, closedToken, sessionInputClosedToken, stopToken));
 
-        await connection.RunAsync(cancellationToken).ConfigureAwait(false);
+        await connection.RunAsync(cancellationToken, inputClosedToken, stopToken).ConfigureAwait(false);
     }
 }

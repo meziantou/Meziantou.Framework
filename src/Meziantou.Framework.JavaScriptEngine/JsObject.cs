@@ -124,6 +124,15 @@ public partial class JsObject : JsCell
         return default;
     }
 
+    /// <summary>
+    /// [[Call]] for a caller that handles the error a built-in function returns: the result can be a <see
+    /// cref="ThrowCompletion"/>. The other errors are thrown, as by <see cref="Call"/>.
+    /// </summary>
+    internal virtual JsValue CallCompletion(JsValue thisValue, ReadOnlySpan<JsValue> arguments) => Call(thisValue, arguments);
+
+    /// <summary>[[Construct]], as <see cref="CallCompletion"/>.</summary>
+    internal virtual JsValue ConstructCompletion(ReadOnlySpan<JsValue> arguments, JsObject newTarget) => Construct(arguments, newTarget);
+
     /// <summary>[[Construct]]</summary>
     internal virtual JsValue Construct(ReadOnlySpan<JsValue> arguments, JsObject newTarget)
     {
@@ -1139,9 +1148,12 @@ public partial class JsObject : JsCell
     {
         if (!DefineOwnProperty(key, descriptor))
         {
-            ThrowHelper.ThrowTypeError($"Cannot redefine property: {key}");
+            ThrowHelper.ThrowTypeError(GetCannotRedefineMessage(key));
         }
     }
+
+    /// <summary>The message of the TypeError of DefinePropertyOrThrow.</summary>
+    internal static string GetCannotRedefineMessage(in PropertyKey key) => $"Cannot redefine property: {key}";
 
     /// <summary>DeletePropertyOrThrow(O, P)</summary>
     internal void DeletePropertyOrThrow(in PropertyKey key)

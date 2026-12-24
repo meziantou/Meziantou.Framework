@@ -18,8 +18,12 @@ public static class SlugFuzzTargets
     // The last one is a combining mark, which changes the character before it
     private static readonly string[] Separators = ["-", "", "_.", "é", "́"];
 
+    // null when the cultures are not available, as in invariant globalization mode
+    private static readonly CultureInfo? TurkishCulture = GetTurkishCulture();
+
     private static readonly string[] Tokens =
     [
+        "I", "I\u0307", "\u0307", "i", "\u00CE", "\u00EE", "\u0331", "\u0327", "\u0328",
         "-", "_.", " ", "&", "a", "Z", "0", "é", "é", "́", "̣", "ͅ", "ा", "⃝", "ệ", "ᾂ", "שּׁ", "ﬃ", "İ", "ß",
         "각", "ᄀ", "ᅡ", "ᆨ", "\U0001D160", "\U0001F600", "�", "￾", "﷐", "\uD800", "\uDC00",
     ];
@@ -30,6 +34,8 @@ public static class SlugFuzzTargets
         "Crème brûlée à la française", "Tiếng Việt", "Привет, мир", "한국어 제목", "_bÁᆨ--__a!",
         "á̂̃̄b", "!́b", "́abc", "a\U0001F600b", "a\uD800b", "\uDFFF\uD800", "My great post \uD83C", "a￾b", "a﷐b",
         string.Concat(Enumerable.Repeat("ᾂ", 100)), "e" + new string('́', 50) + "a", string.Concat(Enumerable.Repeat("été ", 100)),
+        "\u0130stanbul ISPARTA", "I\u0323\u0307I\u0301\u0307\u0130\u0301\u0307", "\u0130\u0307 I\u0328\u0307!\u0307", "M\u0130LL\u00CE mill\u00EE",
+        "I\u0331\u0307I\u0305\u0307I\u0327\u0328 i\u0331i\u0307i\u0327\u0328", "I" + new string('\u0323', 50) + "\u0307a",
     ];
 
     /// <summary>The input is a byte of flags, a byte that selects the maximum length and the separator, then the text.</summary>
@@ -60,6 +66,11 @@ public static class SlugFuzzTargets
             options.AllowedRanges.Add(UnicodeRanges.HangulJamo);
         }
 
+        if ((flags & 0b10_0000) != 0)
+        {
+            options.Culture = TurkishCulture;
+        }
+
         var slug = Slug.Create(text, options);
         FuzzAssert.Equal(FuzzText.Escape(ReferenceSlug.Create(text, options)), FuzzText.Escape(slug), "The slug is not the one of the reference implementation");
         FuzzAssert.True(slug.IsNormalized(NormalizationForm.FormC), "The slug is not composed");
@@ -73,14 +84,29 @@ public static class SlugFuzzTargets
 
     private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
-        // Default options, every character with a short limit, marks without limit, and a replacement of several characters
-        (string Name, byte[] Prefix)[] prefixes = [("default", [0, 0]), ("all", [0b1001, 0x25]), ("marks", [0b1_0110, 0x31]), ("replace", [0b1000_1000, 0x01])];
+        // Default options, every character with a short limit, marks without limit, a replacement of several characters, and
+        // the lower and upper cases of a Turkish culture
+        (string Name, byte[] Prefix)[] prefixes = [("default", [0, 0]), ("all", [0b1001, 0x25]), ("marks", [0b1_0110, 0x31]), ("replace", [0b1000_1000, 0x01]),
+            ("turkish", [0b10_0001, 0]), ("turkish-all", [0b10_1001, 0]), ("turkish-replace", [0b1011_0001, 0]), ("turkish-upper", [0b10_0010, 0]),
+            ("turkish-upper-all", [0b10_1010, 0])];
         foreach (var (name, prefix) in prefixes)
         {
             for (var i = 0; i < Examples.Length; i++)
             {
                 yield return FuzzSeed.FromText(name + "-" + i.ToString(CultureInfo.InvariantCulture), prefix, Examples[i]);
             }
+        }
+    }
+
+    private static CultureInfo? GetTurkishCulture()
+    {
+        try
+        {
+            return CultureInfo.GetCultureInfo("tr-TR");
+        }
+        catch (CultureNotFoundException)
+        {
+            return null;
         }
     }
 

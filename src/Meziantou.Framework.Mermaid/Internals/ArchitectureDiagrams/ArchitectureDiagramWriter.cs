@@ -175,18 +175,14 @@ internal static class ArchitectureDiagramWriter
     private static string FormatTitle(DiagramText title)
     {
         var text = title.Text.Trim();
-        if (text.AsSpan().IndexOfAny("\r\n") >= 0)
-            throw new ArgumentException("A title cannot contain a line break in Mermaid.", nameof(title));
-
-        return text.AsSpan().IndexOfAny("[]\"'\\") >= 0 ? "[" + Quote(text) + "]" : "[" + text + "]";
+        var quoted = Quote(text);
+        return text.AsSpan().IndexOfAny("[]\"'\\") >= 0 || quoted.Length != text.Length + 2 ? "[" + quoted + "]" : "[" + text + "]";
     }
 
+    /// <summary>Quotes a text: the quotes and the backslashes are escaped, and what a line of Mermaid cannot have is an entity code.</summary>
     private static string Quote(string text)
     {
-        if (text.AsSpan().IndexOfAny("\r\n") >= 0)
-            throw new ArgumentException("A text cannot contain a line break in Mermaid.", nameof(text));
-
-        return "\"" + text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
+        return "\"" + MermaidText.EncodeEntities(text, MermaidText.LineBreaks).Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
     }
 
     private static char FormatSide(ArchitectureSide side) => side switch

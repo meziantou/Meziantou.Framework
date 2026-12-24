@@ -117,6 +117,58 @@ public sealed class DngDecoderTests
     }
 
     [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    public void TheGpsDirectoryIsInTheExifData(bool isBigEndian, bool hasExif)
+    {
+        var data = new DngFileBuilder
+        {
+            Width = 32,
+            Height = 24,
+            IsBigEndian = isBigEndian,
+            Samples = DngScenes.Mosaic(32, 24, 2, 2, [0, 1, 1, 2], 0, 65535),
+            ColorMatrix1 = DngScenes.CameraMatrixD65,
+            ExifTags = hasExif ? [(36867, "2026:11:15 10:00:00")] : null,
+            GpsTags = [DngTag.Bytes(0, [2, 3, 0, 0]), DngTag.Ascii(1, "N"), DngTag.Rationals(2, [48, 51, 29.5]), DngTag.Ascii(3, "E"), DngTag.Rationals(4, [2, 17, 40.25])],
+        }.Build();
+
+        using var image = Image.Load(data);
+        var exif = image.Metadata.ExifProfile!.Data.ToArray();
+        Assert.True(ExifTiff.IsValid(exif));
+        Assert.Equal(DngExifReference.Build(data)!, exif);
+        var file = new TiffFile(exif);
+        var ifd0 = file.ReadDirectory(file.FirstDirectory);
+        Assert.Equal(hasExif, ifd0.TryNumber(34665) is not null);
+        var gps = file.ReadDirectory((uint)ifd0.Number(34853));
+        Assert.Equal("N", gps.TryString(1));
+        Assert.Equal([48, 51, 29.5], gps.Numbers(2));
+        Assert.Equal([2, 17, 40.25], gps.Numbers(4));
+        Assert.Equal(exif, Image.Identify(data).Metadata.ExifProfile!.Data.ToArray());
+    }
+
+    [Fact]
+    public void ADirectoryOfTheExifDataThatCannotBeReadIsLeftOut()
+    {
+        var builder = new DngFileBuilder
+        {
+            Width = 32,
+            Height = 24,
+            Samples = DngScenes.Mosaic(32, 24, 2, 2, [0, 1, 1, 2], 0, 65535),
+            ColorMatrix1 = DngScenes.CameraMatrixD65,
+            ExifTags = [(36867, "2026:11:15 10:00:00")],
+        };
+        builder.ExtraIfd0Tags.Add(DngTag.Scalar(34853, 0x7FFFFFF0));
+        using var image = Image.Load(builder.Build());
+        var exif = image.Metadata.ExifProfile!.Data.ToArray();
+        Assert.True(ExifTiff.IsValid(exif));
+        Assert.True(exif.AsSpan().IndexOf("2026:11:15"u8) >= 0, "The EXIF IFD is kept.");
+        var file = new TiffFile(exif);
+        Assert.Null(file.ReadDirectory(file.FirstDirectory).TryNumber(34853));
+    }
+
+    [Theory]
     [MemberData(nameof(SceneNames))]
     public void ScenesRenderLikeTheReference(string name)
     {
@@ -509,6 +561,259 @@ public sealed class DngDecoderTests
         Assert.True(Math.Abs(pixel.R - 1) < 1e-5 && Math.Abs(pixel.G - 1) < 1e-5 && Math.Abs(pixel.B - 1) < 1e-5, $"The neutral renders as ({pixel.R}, {pixel.G}, {pixel.B}).");
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void HighlightsBeyondTheNeutralOfTheCameraAreWhite(double exposure)
+    {
+        // The sensor saturates at 1 in every plane, and the neutral is (0.5, 1, 0.7): without a limit, red and blue would be
+        // brighter than white where green is saturated
+        var samples = new double[16 * 16 * 3];
+        Array.Fill(samples, 65535);
+        var builder = new DngFileBuilder { Width = 16, Height = 16, Photometric = 34892, SamplesPerPixel = 3, Samples = samples, ColorMatrix1 = DngScenes.CameraMatrixD65, AsShotNeutral = [0.5, 1, 0.7], BaselineExposure = exposure };
+        using var image = Image.Load<RgbaFloat>(builder.Build());
+        var white = Math.Pow(2, exposure);
+        Assert.All(GetPixels(image), pixel => Assert.True(Math.Abs(pixel.R - white) < 1e-5 && Math.Abs(pixel.G - white) < 1e-5 && Math.Abs(pixel.B - white) < 1e-5, $"A clipped highlight renders as ({pixel.R}, {pixel.G}, {pixel.B})."));
+
+        // A demosaiced image, whose exact values are the ones of the reference
+        var mosaic = new DngFileBuilder { Width = 40, Height = 36, Samples = [.. DngScenes.Mosaic(40, 36, 2, 2, [0, 1, 1, 2], 0, 65535).Select(value => Math.Min(65535, value * 2))], ColorMatrix1 = DngScenes.CameraMatrixD65, AsShotNeutral = [0.5, 1, 0.7], BaselineExposure = exposure };
+        AssertRendersLikeTheReference(mosaic.Build());
+    }
+
+    [Theory]
+    [InlineData("color-matrix")]
+    [InlineData("forward-matrix")]
+    [InlineData("negative-white")]
+    public void ACameraOfFourColorsIsClippedToTheNeutralOfItsWhite(string profile)
+    {
+        // Four values are rarely the neutral of a color: AsShotNeutral selects the white, whose own camera values (0.881, 0.996,
+        // 0.982, 1 for the first two profiles, 0.910, 0.931, 1, -0.033 for the last one) are the limits and the white of the
+        // rendering. Flat patches, which no demosaicing changes: below the limits, then beyond one, two and three of them. The
+        // expected values are the rendering of dng_validate 1.7.1, whose working space clips the colors outside of ProPhoto RGB
+        (double[] Camera, double[] Expected)[] patches = profile switch
+        {
+            "color-matrix" =>
+            [
+                ([0.3525, 0.3982, 0.3926, 0.4], [0.3998, 0.4001, 0.4]),
+                ([0.45, 0.4, 0.5, 0.3], [0.425, 0.425, 0.425]),
+                ([0.4, 0.5, 0.6, 0.45], [0.9336, 0.3506, 0.3565]),
+                ([1, 1, 1, 1], [1, 1, 1]),
+            ],
+            "forward-matrix" =>
+            [
+                ([0.3525, 0.3982, 0.3926, 0.4], [0.4, 0.4, 0.4]),
+                ([0.45, 0.4, 0.5, 0.3], [0.4965, 0.3994, 0.4583]),
+                ([0.4, 0.5, 0.6, 0.45], [0.3846, 0.5585, 0.5571]),
+                ([1, 0.896, 0.8835, 0.9], [1, 0.8705, 0.9084]),
+                ([0.7931, 1, 0.8835, 0.9], [0.8931, 0.9574, 0.9064]),
+                ([1, 1, 0.8835, 0.9], [1, 0.9279, 0.9148]),
+                ([1, 1, 1, 0.9], [0.9895, 0.9772, 0.9788]),
+                ([1, 1, 1, 1], [1, 1, 1]),
+            ],
+            _ =>
+            [
+                ([0.5, 0.45, 0.55, 0], [0.1451, 0.719, 0.5449]),
+                ([0.3, 0.3, 0.3, 1], [0.4079, 0.2957, 0.2839]),
+            ],
+        };
+        var isNegative = profile is "negative-white";
+        var data = new DngFileBuilder
+        {
+            Width = patches.Length,
+            Height = 1,
+            Photometric = 34892,
+            SamplesPerPixel = 4,
+            Samples = [.. patches.SelectMany(patch => patch.Camera).Select(value => Math.Round(value * 65535, MidpointRounding.AwayFromZero))],
+            ColorMatrix1 = isNegative ? [0.3, 0.7, 0.1, 0.6, 0.3, 0.2, 0.1, 0.3, 0.8, 0.1, -0.2, 0.05] : [-0.2, 0.8, 0.4, 0.6, -0.1, 0.5, 0.5, 0.6, -0.15, 0.1, 0.9, 0.05],
+            ForwardMatrix1 = profile is "forward-matrix" ? [0.5, 0.2, 0.1, 0.1642, 0.1, 0.4, 0.3, 0.2, 0.05, 0.1, 0.5, 0.1749] : null,
+            AsShotNeutral = isNegative ? [0.95, 0.9, 1, 0.05] : [0.9, 0.8, 1, 0.6],
+        }.Build();
+        using var image = Image.Load<RgbaFloat>(data);
+        var pixels = GetPixels(image);
+        for (var i = 0; i < patches.Length; i++)
+        {
+            foreach (var (actual, expected) in new[] { (pixels[i].R, patches[i].Expected[0]), (pixels[i].G, patches[i].Expected[1]), (pixels[i].B, patches[i].Expected[2]) })
+            {
+                Assert.True(Math.Abs(Math.Clamp(actual, 0, 1) - expected) < 0.001, string.Create(CultureInfo.InvariantCulture, $"The patch {i} renders as ({pixels[i].R}, {pixels[i].G}, {pixels[i].B}) instead of ({string.Join(", ", patches[i].Expected)})."));
+            }
+        }
+
+        AssertRendersLikeTheReference(data);
+    }
+
+    [Fact]
+    public void TheDefaultWhiteLevelIsTheOneOfTheBitsOfTheSamplesWithALinearizationTable()
+    {
+        // The largest value of the table is not the white level: 2^8 - 1 is
+        var data = new DngFileBuilder
+        {
+            Width = 32,
+            Height = 24,
+            BitsPerSample = 8,
+            Samples = [.. Enumerable.Range(0, 32 * 24).Select(value => (double)(value % 256))],
+            LinearizationTable = [.. Enumerable.Range(0, 256).Select(value => (ushort)(value / 2))],
+            ColorMatrix1 = DngScenes.CameraMatrixD65,
+        }.Build();
+        using var raw = DngRawImage.Load(data);
+        Assert.Equal([255.0], raw.WhiteLevels);
+        var row = new float[32];
+        raw.CopyLinearRow(1, row);
+        Assert.Equal([.. Enumerable.Range(32, 32).Select(value => (float)(value / 2 * (1 / 255.0)))], row);
+        AssertRendersLikeTheReference(data);
+    }
+
+    [Theory]
+    [InlineData(9)]
+    [InlineData(10)]
+    [InlineData(11)]
+    [InlineData(12)]
+    [InlineData(13)]
+    [InlineData(14)]
+    [InlineData(15)]
+    public void PackedSamplesOfEveryWidthAreRead(int bits)
+    {
+        // An odd width: the rows end within a byte, and every position of a sample in its bytes is read
+        var max = (1 << bits) - 1;
+        var builder = new DngFileBuilder { Width = 37, Height = 35, BitsPerSample = bits, Samples = [.. Enumerable.Range(0, 37 * 35).Select(value => (double)(value * 2654435761 % (max + 1)))], ColorMatrix1 = DngScenes.CameraMatrixD65 };
+        builder.Samples[0] = max;
+        builder.Samples[^1] = max;
+        var data = builder.Build();
+        using var raw = DngRawImage.Load(data);
+        var row = new float[37];
+        for (var y = 0; y < 35; y++)
+        {
+            raw.CopyStoredRow(y, row);
+            Assert.Equal(builder.Samples.AsSpan(y * 37, 37).ToArray().Select(value => (float)value), row);
+        }
+
+        AssertRendersLikeTheReference(data);
+    }
+
+    [Theory]
+    [InlineData(2, 0)]
+    [InlineData(2, 7)]
+    [InlineData(2, 100)]
+    [InlineData(3, 0)]
+    [InlineData(3, 40)]
+    public void OpcodesAppliedByBandsRenderLikeTheReference(int list, int rowsPerStrip)
+    {
+        // An image of several bands of rows. The rows of the pitches do not start with the bands, and the warps read rows far
+        // from the ones they write, in both directions
+        const int Width = 61;
+        const int Height = 171;
+        var planes = list == 2 ? 1 : 3;
+        double[][] warps =
+        [
+            [1, 0, 0, 0, 0, 0],
+            [1.2, -0.3, 0.1, 0.02, 0.03, -0.02],
+            [-1, 0, 0, 0, 0, 0],
+            [0.2, 1.5, -2, 0.7, 0.2, 0.1],
+            [5, 0, 0, 0, 0, 0],
+            [1e200, 1e200, 0, 0, 0, 0],
+        ];
+        foreach (var warp in warps)
+        {
+            foreach (var isRepeated in new[] { false, true })
+            {
+                var writer = new DngOpcodeWriter()
+                    .PerLine(12, new DngOpcodeArea(5, 3, Height - 4, Width, RowPitch: 7, ColumnPitch: 3), [.. Enumerable.Range(0, 24).Select(i => 0.8f + (i * 0.02f))])
+                    .FixVignetteRadial([0.2, -0.05, 0.01, 0, 0], 0.4, 0.6)
+                    .WarpRectilinear([warp], 0.45, 0.55)
+                    .MapPolynomial(new DngOpcodeArea(1, 0, Height, Width - 1, RowPitch: 50, ColumnPitch: 2, Planes: planes), [0.01, 1.1, -0.15]);
+                if (isRepeated)
+                {
+                    writer.WarpRectilinear([warps[1]], 0.5, 0.5);
+                }
+
+                AssertRendersLikeTheReference(new DngFileBuilder
+                {
+                    Width = Width,
+                    Height = Height,
+                    RowsPerStrip = rowsPerStrip,
+                    Samples = DngScenes.Mosaic(Width, Height, 2, 2, [0, 1, 1, 2], 0, 65535),
+                    ColorMatrix1 = DngScenes.CameraMatrixD65,
+                    AsShotNeutral = [0.5, 1, 0.7],
+                    DefaultCropOrigin = [3, 41],
+                    DefaultCropSize = [50, 90],
+                    OpcodeList2 = list == 2 ? writer.ToArray() : null,
+                    OpcodeList3 = list == 3 ? writer.ToArray() : null,
+                }.Build());
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ToneMappingUsesThePeakOfTheWholeRendering(bool isCfa)
+    {
+        // The brightest pixels are in the last band of rows. The opcode is applied in both passes, and charged once
+        const int Width = 40;
+        const int Height = 100;
+        var samples = isCfa ? DngScenes.Mosaic(Width, Height, 2, 2, [0, 1, 1, 2], 0, 20000) : DngScenes.Linear(Width, Height, 3, 0, 20000);
+        Array.Fill(samples, 65535, samples.Length - (Width * 5), Width * 5);
+        var writer = new DngOpcodeWriter();
+        for (var i = 0; i < 4; i++)
+        {
+            writer.FixVignetteRadial([0.1, 0, 0, 0, 0], 0.5, 0.5);
+        }
+
+        var data = new DngFileBuilder
+        {
+            Width = Width,
+            Height = Height,
+            Photometric = isCfa ? 32803 : 34892,
+            SamplesPerPixel = isCfa ? 1 : 3,
+            Samples = samples,
+            ColorMatrix1 = DngScenes.CameraMatrixD65,
+            AsShotNeutral = [0.5, 1, 0.7],
+            BaselineExposure = 2,
+            OpcodeList3 = writer.ToArray(),
+        }.Build();
+        var conversion = new PixelConversionOptions { ToneMapping = new HdrToneMappingOptions(), OutOfRangeSamples = OutOfRangeSampleHandling.Clip };
+        using var linear = Image.Load<RgbaFloat>(data);
+        using var expected = linear.CloneAs<Rgba32>(conversion);
+        using var actual = Image.Load<Rgba32>(data, new ImageDecodeOptions { Conversion = conversion });
+        var expectedPixels = new Rgba32[Width * Height];
+        var actualPixels = new Rgba32[Width * Height];
+        expected.Frames[0].CopyPixelDataTo(expectedPixels);
+        actual.Frames[0].CopyPixelDataTo(actualPixels);
+        Assert.Equal(expectedPixels, actualPixels);
+    }
+
+    [Theory]
+    [InlineData(PixelFormat.RgbaFloat, false, 17.5)]
+    [InlineData(PixelFormat.Rgba32, false, 5.2)]
+    [InlineData(PixelFormat.Rgba32, true, 9.2)]
+    public void AnImageIsRenderedWithoutHoldingItsStages(PixelFormat format, bool isToneMapped, double bytesPerPixel)
+    {
+        // The largest images of the default limits: the rendering takes 16 bytes per pixel, and the limit is 512 MiB
+        const int Width = 1500;
+        const int Height = 1000;
+        var data = new DngFileBuilder { Width = Width, Height = Height, Samples = DngScenes.Mosaic(Width, Height, 2, 2, [0, 1, 1, 2], 0, 65535), ColorMatrix1 = DngScenes.CameraMatrixD65, AsShotNeutral = [0.5, 1, 0.7] }.Build();
+        var options = new ImageDecodeOptions
+        {
+            Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = (long)(Width * Height * bytesPerPixel) } },
+            Conversion = new PixelConversionOptions { OutOfRangeSamples = OutOfRangeSampleHandling.Clip, ToneMapping = isToneMapped ? new HdrToneMappingOptions() : null },
+        };
+        using Image image = format is PixelFormat.Rgba32 ? Image.Load<Rgba32>(data, options) : Image.Load<RgbaFloat>(data, options);
+        Assert.Equal(new Size(Width, Height), image.Size);
+        Assert.Equal(format, image.PixelFormat);
+    }
+
+    [Fact]
+    public void TheRowsOutsideTheActiveAreaAreNotHeld()
+    {
+        const int Width = 400;
+        const int Height = 2000;
+        var data = new DngFileBuilder { Width = Width, Height = Height, Samples = DngScenes.Mosaic(Width, Height, 2, 2, [0, 1, 1, 2], 0, 65535), ActiveArea = [950, 0, 1050, Width], ColorMatrix1 = DngScenes.CameraMatrixD65, AsShotNeutral = [0.5, 1, 0.7] }.Build();
+
+        // The rendering takes 640,000 bytes, and the samples outside the active area 3,040,000 bytes
+        using var image = Image.Load<RgbaFloat>(data, new ImageDecodeOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = 1_600_000 } } });
+        Assert.Equal(new Size(Width, 100), image.Size);
+        Assert.Equal(ReferenceDng.Render(data).Rgba, GetPixels(image).SelectMany(pixel => new[] { pixel.R, pixel.G, pixel.B, pixel.A }));
+    }
+
     [Fact]
     public void TheExposureOfTheProfileScalesTheRendering()
     {
@@ -639,6 +944,12 @@ public sealed class DngDecoderTests
         OpcodeList3 = opcodeList3,
         BaselineExposure = baselineExposure,
     };
+
+    private static void AssertRendersLikeTheReference(byte[] data)
+    {
+        using var image = Image.Load<RgbaFloat>(data);
+        Assert.Equal(ReferenceDng.Render(data).Rgba, GetPixels(image).SelectMany(pixel => new[] { pixel.R, pixel.G, pixel.B, pixel.A }));
+    }
 
     private static RgbaFloat[] GetPixels(Image<RgbaFloat> image)
     {

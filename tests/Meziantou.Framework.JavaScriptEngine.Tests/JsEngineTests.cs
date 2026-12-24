@@ -1595,6 +1595,19 @@ public sealed class JsEngineTests
         }
     }
 
+    // BigInteger converts a number of this size to decimal in quadratic time before .NET 11 (about 25 seconds), and cannot be interrupted
+    [Theory]
+    [InlineData("((1n << 4000000n) - 1n).toLocaleString('fr')")]
+    [InlineData("new Intl.NumberFormat('fr').format((1n << 4000000n) - 1n)")]
+    public void ExecutionLimits_TimeoutStopsBigIntLocaleFormatting(string code)
+    {
+        using var engine = new JsEngine(new JsEngineOptions { Timeout = TimeSpan.FromMilliseconds(100) });
+        var stopwatch = Stopwatch.StartNew();
+        var exception = Assert.Throws<JsTerminationException>(() => engine.CreateRealm().Execute(code));
+        Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(15), $"Elapsed: {stopwatch.Elapsed}");
+    }
+
     [Fact]
     public void ExecutionLimits_TimeoutStopsBuiltins()
     {
@@ -1675,7 +1688,9 @@ public sealed class JsEngineTests
     [Fact]
     public void ExecutionLimits_RegExpBacktrackingStackChecksTheMemoryLimit()
     {
-        const long MemoryLimit = 16 * 1024 * 1024;
+        // The successive stacks take 8 MB in total, then 16 MB, minus the stack that the thread keeps from the previous tests:
+        // a limit between the two does not depend on that stack, nor on the size of the exception
+        const long MemoryLimit = 12 * 1024 * 1024;
         var input = new string('a', 1_000_000);
         using (var engine = new JsEngine(new JsEngineOptions { MemoryLimit = MemoryLimit }))
         {

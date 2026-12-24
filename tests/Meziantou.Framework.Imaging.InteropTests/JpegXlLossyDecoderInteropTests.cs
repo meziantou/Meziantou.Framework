@@ -121,6 +121,12 @@ public sealed class JpegXlLossyDecoderInteropTests
             Add("photo-rgb16", "-d 1 -x color_space=RGB_D65_202_Rel_HLG", oxide: Skip);
             Add("photo-gray16", "-d 1 -x color_space=Gra_D65_Rel_Lin");
             Add("photo-gray16", "-d 1 -x color_space=Gra_D65_Rel_709");
+
+            // jxl-oxide 0.12.6 fails on the grayscale images in HLG. For a white point other than D65, djxl returns linear samples
+            Add("photo-gray16", "-d 1 -x color_space=Gra_D65_Rel_HLG", oxide: Skip);
+            Add("photo-gray16", "-d 1 -x color_space=Gra_D65_Rel_HLG --intensity_target=1000", oxide: Skip);
+            Add("photo-gray16", "-d 1 -x color_space=Gra_DCI_Rel_SRG", djxl: Skip);
+            Add("photo-gray8", "-d 1 -x color_space=Gra_0.34;0.35_Rel_709", djxl: Skip);
             Add("photo-rgb16", "-d 1 --intensity_target=1000", oxide: Skip);
 
             // Encodings without code points: a power function, custom primaries, a custom white point. The library describes

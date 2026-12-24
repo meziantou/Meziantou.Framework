@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Meziantou.NET.Sdk;
 
 [assembly: InternalsVisibleTo("Meziantou.Framework.NuGetPackageValidation.Tool.Tests")]
 
@@ -11,6 +12,11 @@ namespace Meziantou.Framework.NuGetPackageValidation.Tool;
 
 internal static partial class Program
 {
+    private const string GitHubTokenEnvironmentVariable = "GH_TOKEN";
+
+    /// <summary>The error code of a package whose validation throws an unexpected exception. The library uses the other codes.</summary>
+    internal const int ValidationFailed = 3;
+
     private static readonly char[] ValueDelimiters = [',', ';'];
 
     public static Task<int> Main(string[] args)
@@ -26,7 +32,7 @@ internal static partial class Program
         var rulesOptions = new Option<NuGetPackageValidationRule[]?>("--rules") { CustomParser = ParseRuleValues, Description = GetRulesDescription() };
         var excludedRulesOptions = new Option<NuGetPackageValidationRule[]?>("--excluded-rules") { CustomParser = ParseRuleValues, Description = GetRulesDescription() };
         var excludedRuleIdsOptions = new Option<int[]?>("--excluded-rule-ids") { Description = "List of rule ids to exclude from analysis", CustomParser = ParseIntValues };
-        var githubTokenOptions = new Option<string?>("--github-token") { Description = "GitHub token to authenticate requests" };
+        var githubTokenOptions = new Option<string?>("--github-token") { Description = $"GitHub token to authenticate requests (default: the value of the {GitHubTokenEnvironmentVariable} environment variable)" };
         var onlyReportErrorsOptions = new Option<bool>("--only-report-errors") { Description = "Only report errors on the output" };
         var maxParallelismOptions = new Option<int?>("--max-parallelism") { Description = "Maximum number of packages to validate concurrently (default: number of processors)" };
         maxParallelismOptions.Validators.Add(result =>
@@ -89,21 +95,9 @@ internal static partial class Program
                 }
             }
 
-            var githubToken = parseResult.GetValue(githubTokenOptions);
-            if (!string.IsNullOrEmpty(githubToken))
-            {
-                options.ConfigureRequest = request =>
-                {
-                    var host = request.RequestUri?.Host;
-                    if (host is null)
-                        return;
-
-                    if (IsGitHubRawHost(host))
-                    {
-                        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", githubToken);
-                    }
-                };
-            }
+            var githubToken = GetGitHubToken(parseResult.GetValue(githubTokenOptions), Environment.GetEnvironmentVariable(GitHubTokenEnvironmentVariable));
+            using var githubHttpClient = githubToken is null ? null : new HttpClient(new GitHubTokenHandler(githubToken, SharedHttpClient.InstanceWithAutoRedirect));
+            options.HttpClient = githubHttpClient;
 
             // FullPath knows whether the file system is case-sensitive, a plain string comparison does not
             var packagePaths = paths.Select(path => FullPath.FromPath(path)).Distinct().ToArray();
@@ -116,7 +110,7 @@ internal static partial class Program
 
             await Parallel.ForEachAsync(Enumerable.Range(0, packagePaths.Length), parallelOptions, async (index, cancellationToken) =>
             {
-                packageResults[index] = await NuGetPackageValidator.ValidateAsync(packagePaths[index], options, cancellationToken).ConfigureAwait(false);
+                packageResults[index] = await ValidatePackageAsync(packagePaths[index], options, cancellationToken).ConfigureAwait(false);
             }).ConfigureAwait(false);
 
             // Report packages in the order they were provided, whatever the order in which their validation completed
@@ -152,6 +146,44 @@ internal static partial class Program
         var invocationConfiguration = new InvocationConfiguration();
         configure?.Invoke(invocationConfiguration);
         return rootCommand.Parse(args).InvokeAsync(invocationConfiguration);
+    }
+
+    /// <summary>Validates a package, and reports an unexpected exception as an error of this package, so that the results of
+    /// the other packages are not lost.</summary>
+    internal static async Task<NuGetPackageValidationResult> ValidatePackageAsync(FullPath packagePath, NuGetPackageValidationOptions options, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await NuGetPackageValidator.ValidateAsync(packagePath, options, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            if (options.ExcludedRuleIds.Contains(ValidationFailed))
+                return new NuGetPackageValidationResult([]);
+
+            return new NuGetPackageValidationResult([new NuGetPackageValidationError(ValidationFailed, $"Cannot validate the package '{packagePath}': {ex.Message}", helpText: null)]);
+        }
+    }
+
+    /// <summary>Gets the token to send to GitHub, or <see langword="null"/> when there is none. The arguments of a process are visible to the
+    /// other users of the machine, not its environment variables, so both can set the token.</summary>
+    internal static string? GetGitHubToken(string? optionValue, string? environmentValue)
+    {
+        if (!string.IsNullOrWhiteSpace(optionValue))
+            return optionValue.Trim();
+
+        return string.IsNullOrWhiteSpace(environmentValue) ? null : environmentValue.Trim();
+    }
+
+    /// <summary>Indicates whether the GitHub token can be sent to the URL: only to GitHub, and only over an encrypted connection.
+    /// The package that is validated chooses the URL.</summary>
+    internal static bool CanSendGitHubToken(Uri uri)
+    {
+        return uri.Scheme == Uri.UriSchemeHttps && IsGitHubRawHost(uri.Host);
     }
 
     /// <summary>Checks the host is raw.githubusercontent.com or one of its subdomains. A plain EndsWith would also

@@ -43,10 +43,11 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </description></item>
 /// </list>
 /// <para>
-/// The first step compares every segment with the ones whose horizontal extents overlap its own: its cost grows with
-/// the square of the number of segments for paths that are stacked on each other. The points where the segments cross
-/// are kept until they are cut there: at most <see cref="MaxCrossings"/> of them, and <see cref="MaxCrossingsPerSegment"/>
-/// for each segment, beyond which the outline is not computed.
+/// The first step compares every segment with the ones whose horizontal extents overlap its own, or with the ones whose
+/// vertical extents do when they are fewer (shapes one under the other): its cost grows with the square of the number of
+/// segments for paths that are stacked on each other. The outline does not depend on the axis. The points where the
+/// segments cross are kept until they are cut there: at most <see cref="MaxCrossings"/> of them, and
+/// <see cref="MaxCrossingsPerSegment"/> for each segment, beyond which the outline is not computed.
 /// </para>
 /// </remarks>
 internal static class PathCombiner
@@ -62,6 +63,9 @@ internal static class PathCombiner
 
     /// <summary>The points where the segments cross that are kept for each segment, beyond <see cref="MaxCrossings"/>.</summary>
     public const int MaxCrossingsPerSegment = 16;
+
+    /// <summary>The number of pairs of segments compared per segment from which the vertical extents are looked at.</summary>
+    private const int MaxPairsPerSegment = 64;
 
     private const string TooManyCrossingsMessage = "The outline cannot be computed: the segments of the paths cross each other too many times.";
 
@@ -269,11 +273,22 @@ internal static class PathCombiner
         }
 
         Array.Sort(order, (a, b) => starts[a] != starts[b] ? starts[a].CompareTo(starts[b]) : a.CompareTo(b));
+        var remaining = MaxPairsPerSegment * (long)order.Length;
         for (var i = 0; i < order.Length; i++)
         {
             if ((i & 63) == 0)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            // Many segments share their horizontal extents: the pairs of those that are left are looked for from the top
+            // when fewer of them share their vertical extents. The pairs of the ones before them were all given.
+            if (remaining < 0)
+            {
+                remaining = long.MaxValue;
+                var left = order.AsSpan(i);
+                if (CountPairs(span, left, reach, isVertical: true) < CountPairs(span, left, reach, isVertical: false))
+                    return SweepFromTop(span, left, reach, ref visitor, budget, cancellationToken);
             }
 
             ref readonly var s = ref span[order[i]];
@@ -293,9 +308,81 @@ internal static class PathCombiner
 
             // Each pair compared is charged: the segments stacked on each other make a number of pairs that grows with the square of theirs.
             budget?.Charge(j - i);
+            remaining -= j - i;
         }
 
         return true;
+    }
+
+    /// <summary>Does what <see cref="Sweep"/> does for some of the segments, from the top instead of from the left.</summary>
+    private static bool SweepFromTop<TVisitor>(ReadOnlySpan<Segment> span, Span<int> order, long reach, ref TVisitor visitor, WorkBudget? budget, CancellationToken cancellationToken)
+        where TVisitor : struct, IPairVisitor
+    {
+        var starts = new long[span.Length];
+        foreach (var index in order)
+        {
+            starts[index] = Math.Min(span[index].Y0, span[index].Y1);
+        }
+
+        order.Sort((a, b) => starts[a] != starts[b] ? starts[a].CompareTo(starts[b]) : a.CompareTo(b));
+        for (var i = 0; i < order.Length; i++)
+        {
+            if ((i & 63) == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            ref readonly var s = ref span[order[i]];
+            var bottom = Math.Max(s.Y0, s.Y1) + reach;
+            var left = Math.Min(s.X0, s.X1) - reach;
+            var right = Math.Max(s.X0, s.X1) + reach;
+            var j = i + 1;
+            for (; j < order.Length && starts[order[j]] <= bottom; j++)
+            {
+                ref readonly var t = ref span[order[j]];
+                if (Math.Min(t.X0, t.X1) > right || Math.Max(t.X0, t.X1) < left)
+                    continue;
+
+                if (!visitor.Visit(order[i], s, order[j], t))
+                    return false;
+            }
+
+            budget?.Charge(j - i);
+        }
+
+        return true;
+    }
+
+    /// <summary>Gets the number of pairs of segments whose extents on an axis, enlarged by a number of units of the grid, overlap.</summary>
+    private static long CountPairs(ReadOnlySpan<Segment> span, ReadOnlySpan<int> indices, long reach, bool isVertical)
+    {
+        var starts = new long[indices.Length];
+        var ends = new long[indices.Length];
+        for (var i = 0; i < indices.Length; i++)
+        {
+            ref readonly var segment = ref span[indices[i]];
+            var (a, b) = isVertical ? (segment.Y0, segment.Y1) : (segment.X0, segment.X1);
+            starts[i] = Math.Min(a, b);
+            ends[i] = Math.Max(a, b);
+        }
+
+        Array.Sort(starts);
+        Array.Sort(ends);
+
+        // The segments that start before each one ends, without it and those that end before it
+        long count = 0;
+        var started = 0;
+        for (var i = 0; i < ends.Length; i++)
+        {
+            while (started < starts.Length && starts[started] <= ends[i] + reach)
+            {
+                started++;
+            }
+
+            count += started - i - 1;
+        }
+
+        return count;
     }
 
     /// <summary>
@@ -732,19 +819,32 @@ internal static class PathCombiner
                 second += edge.Second;
             }
 
-            // Under a horizontal edge: on the right of the last edge that goes down from its left end, or from further left
+            // Under a horizontal edge: on the right of the last edge that goes down from its left end, or from further left.
+            // The active edges are in the order of their positions on this row too: they do not cross under it.
             foreach (var index in horizontal)
             {
                 ref var edge = ref edges[index];
+                var low = 0;
+                var high = active.Count;
+                while (low < high)
+                {
+                    var middle = (low + high) >>> 1;
+                    if (IsAtOrBefore(edges[active[middle]], y, edge.LowX))
+                    {
+                        low = middle + 1;
+                    }
+                    else
+                    {
+                        high = middle;
+                    }
+                }
+
+                budget?.Charge(1);
                 edge.WindingFirst = 0;
                 edge.WindingSecond = 0;
-                budget?.Charge(1 + active.Count);
-                foreach (var other in active)
+                if (low > 0)
                 {
-                    ref readonly var candidate = ref edges[other];
-                    if (!IsAtOrBefore(candidate, y, edge.LowX))
-                        break;
-
+                    ref readonly var candidate = ref edges[active[low - 1]];
                     edge.WindingFirst = candidate.WindingFirst + candidate.First;
                     edge.WindingSecond = candidate.WindingSecond + candidate.Second;
                 }

@@ -223,9 +223,10 @@ internal static partial class UnicodeCharacterInfosWriter
     // Writes the names: the ones that follow from the code point as ranges, the others front-coded by word.
     private static (int NamedCount, int RangeCount) WriteNames(Dictionary<string, byte[]> tables, List<UnicodeDataEntry> entries)
     {
-        // A range is a run of code points whose names are the same, such as "<CJK Ideograph>", or are a prefix followed by the
-        // code point, such as "CJK COMPATIBILITY IDEOGRAPH-F900" (the rule NR2 of UAX #44).
-        var ranges = new List<(int Start, int End, string Text, bool Derived)>();
+        // A range is a run of code points whose names are the same, such as "<control>", are a prefix followed by the code
+        // point, such as "CJK UNIFIED IDEOGRAPH-4E00", or are the names of Hangul syllables, such as "HANGUL SYLLABLE GA" (the
+        // rules NR2 and NR1 of section 4.8 of the Unicode Standard).
+        var ranges = new List<(int Start, int End, string Text, int Flags)>();
         var named = new List<(int CodePoint, string Name)>();
         foreach (var entry in entries)
         {
@@ -234,28 +235,25 @@ internal static partial class UnicodeCharacterInfosWriter
             if (name.Length == 0)
                 continue;
 
-            var derivedPrefix = IsSharedName(name) ? null : GetDerivedNamePrefix(codePoint, name);
-            if (!IsSharedName(name) && derivedPrefix is null)
+            if (!TryGetRangeText(codePoint, name, out var text, out var flags))
             {
                 named.Add((codePoint, name));
                 continue;
             }
 
-            var text = derivedPrefix ?? name;
-            var derived = derivedPrefix is not null;
-            if (ranges.Count > 0 && ranges[^1].End + 1 == codePoint && ranges[^1].Derived == derived && string.Equals(ranges[^1].Text, text, StringComparison.Ordinal))
+            if (ranges.Count > 0 && ranges[^1].End + 1 == codePoint && ranges[^1].Flags == flags && string.Equals(ranges[^1].Text, text, StringComparison.Ordinal))
             {
                 ranges[^1] = ranges[^1] with { End = codePoint };
                 continue;
             }
 
-            ranges.Add((codePoint, codePoint, text, derived));
+            ranges.Add((codePoint, codePoint, text, flags));
         }
 
         var rangeBytes = new List<byte>();
         var rangeText = new List<byte>();
         var rangeTextOffsets = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var (start, end, text, derived) in ranges)
+        foreach (var (start, end, text, flags) in ranges)
         {
             if (!rangeTextOffsets.TryGetValue(text, out var offset))
             {
@@ -266,12 +264,12 @@ internal static partial class UnicodeCharacterInfosWriter
                 rangeText.AddRange(bytes);
             }
 
-            if (offset >= DerivedNameFlag)
-                throw new InvalidOperationException("The text of the name ranges exceeds " + DerivedNameFlag + " bytes");
+            if (offset > NameRangeTextOffsetMask)
+                throw new InvalidOperationException("The text of the name ranges exceeds " + (NameRangeTextOffsetMask + 1) + " bytes");
 
             WriteUInt24(rangeBytes, start);
             WriteUInt24(rangeBytes, end);
-            WriteUInt16(rangeBytes, offset | (derived ? DerivedNameFlag : 0));
+            WriteUInt16(rangeBytes, offset | flags);
         }
 
         // The words that more than one name has are stored once, the most frequent first so that most of them take a single
@@ -358,18 +356,34 @@ internal static partial class UnicodeCharacterInfosWriter
 
         // The reader decodes the names with the same code: check that every name comes back.
         var decoded = ReadNames(tables);
-        if (decoded.Count != named.Count + ranges.Sum(range => range.End - range.Start + 1) || named.Exists(item => !string.Equals(decoded[item.CodePoint], item.Name, StringComparison.Ordinal)))
-            throw new InvalidOperationException("The names do not decode to the names of UnicodeData.txt");
+        if (decoded.Count != named.Count + ranges.Sum(range => range.End - range.Start + 1) || entries.Exists(entry => !string.Equals(decoded.GetValueOrDefault(entry.Rune.Value, ""), entry.Name, StringComparison.Ordinal)))
+            throw new InvalidOperationException("The names do not decode to the names of the characters");
 
         Console.WriteLine($"  {named.Count} names ({words.Count} distinct words, {nameEntries.Count} bytes of entries), {ranges.Count} ranges of names that follow from the code point");
         return (named.Count, ranges.Count);
     }
 
-    // The prefix of a name that is the prefix, a hyphen and the code point in hexadecimal, such as "CJK COMPATIBILITY IDEOGRAPH-F900".
-    private static string? GetDerivedNamePrefix(int codePoint, string name)
+    /// <summary>Gets the text and the flags of the record of <c>NameRanges</c> of a name that a range has: see <see cref="GetRangeName"/>.</summary>
+    /// <returns><see langword="false"/> when the name belongs to a single character.</returns>
+    private static bool TryGetRangeText(int codePoint, string name, out string text, out int flags)
     {
+        // "<control>", "<Private Use>"
+        flags = 0;
+        text = name;
+        if (name[0] == '<')
+            return true;
+
+        flags = DerivedNameFlag;
         var suffix = "-" + codePoint.ToString("X4", CultureInfo.InvariantCulture);
-        return name.Length > suffix.Length && name.EndsWith(suffix, StringComparison.Ordinal) ? name[..^suffix.Length] : null;
+        if (name.Length > suffix.Length && name.EndsWith(suffix, StringComparison.Ordinal))
+        {
+            text = name[..^suffix.Length];
+            return true;
+        }
+
+        flags = HangulNameFlag;
+        text = "HANGUL SYLLABLE";
+        return codePoint is >= FirstHangulSyllable and <= LastHangulSyllable && string.Equals(GetRangeName(text, flags, codePoint), name, StringComparison.Ordinal);
     }
 
     /// <summary>Decodes the names of the tables written by <see cref="WriteNames"/>, by code point.</summary>
@@ -381,11 +395,11 @@ internal static partial class UnicodeCharacterInfosWriter
         for (var offset = 0; offset < nameRanges.Length; offset += NameRangeRecordSize)
         {
             var text = ReadUInt16(nameRanges, offset + 6);
-            var textOffset = text & ~DerivedNameFlag;
+            var textOffset = text & NameRangeTextOffsetMask;
             var prefix = Encoding.ASCII.GetString(nameRangeText, textOffset + 1, nameRangeText[textOffset]);
             for (var codePoint = ReadUInt24(nameRanges, offset); codePoint <= ReadUInt24(nameRanges, offset + 3); codePoint++)
             {
-                names.Add(codePoint, (text & DerivedNameFlag) != 0 ? prefix + "-" + codePoint.ToString("X4", CultureInfo.InvariantCulture) : prefix);
+                names.Add(codePoint, GetRangeName(prefix, text & ~NameRangeTextOffsetMask, codePoint));
             }
         }
 
@@ -415,9 +429,6 @@ internal static partial class UnicodeCharacterInfosWriter
 
         return names;
     }
-
-    // Whether a name belongs to a range rather than to a single character, such as "<CJK Ideograph>".
-    private static bool IsSharedName(string name) => name.Length > 0 && name[0] == '<';
 
     // Writes the decomposition mappings as a tag and code points rather than as hexadecimal text.
     private static void WriteDecompositions(Dictionary<string, byte[]> tables, List<(int CodePoint, (string? Tag, List<int> CodePoints) Mapping)> decompositions, StringPool strings)

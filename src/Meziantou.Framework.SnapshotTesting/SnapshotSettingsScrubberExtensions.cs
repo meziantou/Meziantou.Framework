@@ -18,14 +18,16 @@ public static class SnapshotSettingsScrubberExtensions
         /// <summary>Adds a scrubber that removes lines containing any of the specified text values with the specified comparison.</summary>
         public void ScrubLinesContaining(StringComparison stringComparison, params string[] searchText)
         {
-            foreach (var text in searchText)
-            {
-                settings.Scrubbers.Add(new LineFilterScrubber(line => line.Contains(text, stringComparison)));
-            }
+            if (searchText.Length is 0)
+                return;
+
+            // A single scrubber reads the text once, whatever the number of search texts. The array is copied so that
+            // later changes to the caller's array do not change the scrubber.
+            settings.Scrubbers.Add(new LineContainsScrubber([.. searchText], stringComparison));
         }
 
         /// <summary>Adds a scrubber that removes lines matching the specified regular expression.</summary>
-        public void ScrubLinesMatching(Regex regex) => settings.Scrubbers.Add(new LineFilterScrubber(regex.IsMatch));
+        public void ScrubLinesMatching(Regex regex) => settings.Scrubbers.Add(RegexLineScrubber.Create(regex));
 
         /// <summary>Adds a scrubber that removes lines matching the specified regular expression pattern.</summary>
         public void ScrubLinesMatching([StringSyntax(StringSyntaxAttribute.Regex)] string pattern)
@@ -37,7 +39,7 @@ public static class SnapshotSettingsScrubberExtensions
 
         /// <summary>Adds a scrubber that removes lines matching the specified regular expression pattern with options and timeout.</summary>
         public void ScrubLinesMatching([StringSyntax(StringSyntaxAttribute.Regex)] string pattern, RegexOptions options, TimeSpan matchTimeout)
-            => settings.Scrubbers.Add(new LineFilterScrubber(line => Regex.IsMatch(line, pattern, options, matchTimeout)));
+            => settings.ScrubLinesMatching(new Regex(pattern, options, matchTimeout));
 
         /// <summary>Adds a scrubber that replaces each line using the specified function.</summary>
         public void ScrubLinesWithReplace(Func<string, string?> replaceLine) => settings.Scrubbers.Add(new LineReplaceScrubber(replaceLine));
@@ -61,6 +63,9 @@ public static class SnapshotSettingsScrubberExtensions
         if (string.IsNullOrEmpty(value))
             return;
 
-        settings.Scrubbers.Add(new LineReplaceScrubber(line => ScrubberUtilities.ReplaceWholeWord(line, value, replacement)));
+        // An occurrence spanning two lines is never replaced, as the lines are scrubbed one by one
+        settings.Scrubbers.Add(value.AsSpan().ContainsAny('\r', '\n')
+            ? new LineReplaceScrubber(line => ScrubberUtilities.ReplaceWholeWord(line, value, replacement))
+            : new WholeWordScrubber(value, replacement));
     }
 }

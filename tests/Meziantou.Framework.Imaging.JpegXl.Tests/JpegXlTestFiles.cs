@@ -98,6 +98,53 @@ internal static class JpegXlTestFiles
     public static byte[] PqWithWhitePointE => Convert.FromBase64String("/woQUAEEiB494nAAAAAACAgAAQAcAUsYk46Dg6S4Lny/uT+IidLy9o7jj04JmReIB4DAZ1Z+/coCAo7z4KSA3abtNk1AwHHCSQGRipSAgHPcP48LjNZbufrdaqkD");
 
     /// <summary>
+    /// A bare codestream of cjxl 0.13.0: 16x8, 8-bit grayscale, lossy, tagged with the HLG transfer function for a display of
+    /// 1,000 nits. <c>cjxl gray.pgm hlg.jxl -d 0.5 -x color_space=Gra_D65_Rel_HLG --intensity_target=1000</c>, where the sample
+    /// (x, y) of the PGM file is <c>min(255, x * 16 + y * 3)</c>.
+    /// </summary>
+    public static byte[] GrayHlg => Convert.FromBase64String("/wrBBZCUgUCPAQAAACAAEwgACAF3P8hdwthsLwwSEg4Z48LDbgb9FIQDFYFKEmsQdbG5/espkSQKhPY735rTyDy6ASlO3/3fBy8snfubQUlnTVUBEgU=");
+
+    /// <summary>The samples of <see cref="GrayHlg"/> that djxl 0.13.0 decodes.</summary>
+    public static byte[] GrayHlgSamples => Convert.FromBase64String("ABEgMEFPYG+AkKCwwNDh8AAUIjNDUmNyg5Sjs8PT4/IJFyY2RlVndoWXprXG1ub1CxkpOUlZanmHmqm4ydnp+QwcLDxMW218i52svMzc7PwPHi9AT15wf4+fr8DP3+/+EiIzQ1Jic4KSorPD0uLy/xUkNkZVZHWElaW2xdXm9P8=");
+
+    /// <summary>
+    /// The image of <see cref="GrayHlg"/>, tagged with the white point of DCI-P3 and the sRGB transfer function.
+    /// <c>cjxl gray.pgm dci.jxl -d 0.5 -x color_space=Gra_DCI_Rel_SRG</c>.
+    /// </summary>
+    public static byte[] GrayDciWhitePoint => Convert.FromBase64String("/wrBQZLJjQATCADQAHc/yF3C2GwvDBISDhnjwoNvhsUBAAdqApUkFiDydtsjAoYCqHXznyJ6AiDss9cS6Z4UQAA=");
+
+    /// <summary>The samples of <see cref="GrayDciWhitePoint"/> that djxl 0.13.0 (<c>--color_space=Gra_DCI_Rel_SRG</c>) and jxl-oxide 0.12.6 decode.</summary>
+    public static byte[] GrayDciWhitePointSamples => Convert.FromBase64String("ABAhMEBQYXCBkKGwwM/h8QISIzJDUmNyg5Kjs8LS5PQFFiY2RlZndoaVprbG1ef3CRkpOUlZanmJmKm5ydnq+gwbLDxMXG17jJusvMzc7PwPHi8/T19wfo+er7/Q3+/+EyIyQlNic4KTorPD0+Ly/xUkNUVVZXWElqW1xdbk9P8=");
+
+    /// <summary>
+    /// A bare codestream of cjxl 0.13.0: 1500x900, 8-bit RGB, lossy, every pixel being (120, 130, 90), with the noise of a
+    /// photograph that the decoder synthesizes. <c>cjxl flat.ppm flat.jxl -d 1 --photon_noise_iso=6400</c>.
+    /// </summary>
+    public static byte[] FlatImageWithNoise => Convert.FromBase64String(
+        "/woaHGi7gITiQhAwgSgA4ABObAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHJHDAAQcgkEACtZ8gAIiGQmWmMOZK+am+/3q6q3pDVdWQtDinpiRpakqSJA1Ji3NqSpKmpiRJUo" +
+        "mSlUmQIOGeJYBzZeEDAgWQ9TnFvsFHePzo9PlD8AQEGGLyiWbzogeNI4WPh13DMcDfAs4ToDkSMW2lmXnu9HAqPzAGALKQfeYsJoE1iBuDNgbH7sagjcHTAkoOAIDAgHbwNHxVBWRkgoB/ORmmmmPd" +
+        "t8Tt/eprAKRTHB1ExF3fGhBJIgVRN5qt734FlJUv/tkcOOh0ensBAKDPTp8dgUAgAAAABYAAQ5MgQSKfE6j/cxIDhMENAZAkSZIkSZIkSZMkSZIkSZIkSZMkSZIkSZIkSZMkSZIkSZIkSZMkSZIkSZ" +
+        "IkSZMkSZIkSZIkSZMkSZIkSZIkSZMkSZIkSZIkSZMkSZIkSZIkSZMkSZIkSZIkSZMkSZIkSZIkSZMkSZIkSZIkSZMkSZIkSZIkSZMkSZIkSZIkSSMYDYFA0YL/ud3tB0IAtz44CLmtkyDx/gbgAABQ" +
+        "Aw==");
+
+    /// <summary>
+    /// A bare codestream of cjxl 0.13.0: 1x512, 8-bit RGB, lossless with the squeeze transform, whose first step leaves empty
+    /// chroma channels of 0x512 samples. <c>cjxl column.ppm column.jxl -d 0 -R 1 --num_threads=0</c>, where the pixel <c>y</c>
+    /// is <c>((y * 37 + 11) mod 256, (y * 5) mod 256, (y * y) / 1024)</c>.
+    /// </summary>
+    public static byte[] SqueezedColumn => Convert.FromBase64String(
+        "/wr4DwCAgOJCCAIBAJALAAAAJDwCKQAQCQJMC1HEiyvxTrWB0HZj8JV2ldgWg8mIjUIBIDJ6bVcfwGra9dBaZejUGaF8mYzTQWZfKDZUUWMs2qaKAFsSESLxlKAForUXnIGoDqhhdhnnOj0FYH39Yl" +
+        "JsKA/GOnmsOXfSiAeMSOtcF/R1VH5CQkDLgMLN8vK1QXG55wHEkLzOJxRBBzDIPM3F0CMlCDBWOGFjIARweAZhWWCDA76dBTgAxVo6+Wx4+EwJXUK2eEda6+B9lZYd3rUwf2Tg6K8r9ho+O2seM6Fx" +
+        "VdL/TqIUPLG91DotXziJHBxwhynQYwTpZUGPBaPlQBl7UDUCsgt8QVBzdG3lgfjRDXKAzFoPC9YIIRhFfZBI0gXzzyLsv0Yv3iDNUu5wR0OqY3NbBUvQQrQLTeuSpeKyhhNs0CB0d2kHWoPf37x0pu" +
+        "cq1AmH7uCeZjFrV5U5ujgAq3P6oOBWjyaexkkfuso0w4sLz34dXbNunRA7Jom4JsMddtk0CX85rPJEeZFJIrPY7Kq3pk6zhHlZFC4Ye4YZFIUXL5atX8qgl8ph+AdlrYC2yipRWUvDiSmiY7h6bSW4" +
+        "ZCXU5iJOGeG7zcXySxqSjBjFrJ5EwrnyQSt55cjblMo+lwDh8GH/BKBW8tZWx7eEiKuWQKNV5q7tBKAj6FPKNPnc2r6WWe4jab4m0WxVVTc+WU//QM9+QfPrLRL4fkEcf3mniZeesw8V8v+eg3xJMZ" +
+        "7mfv/pJdlvczw6CuQ5t0/JbnvJc8B97aNPLKQmNm+k5CaJA4AQJVsfwsAsJLFq5VS7VNwJMobAQiyyHC4Eg4y35Np/RuSGYClnRErg1qG3x5s6BtfkuP9kutqVaUbog7sOEkg68IHpTRyCC1saNUwl" +
+        "RVvFUrI7jB21xmRbaemY6DCVbMumqo1Bn6VllzTrGIKWWLtiHlZhck69WWLuazOOmrglTzqFGcytOSBWx9+gYT77yDkSuWHoixYN92sO2pgyHqyqDQYiQYBpIRL4MewYhBgbw2jH4CvhOhK5MZgTRj" +
+        "QALMwBgM+YQWoch4RQLldkpDYDTCK6B8TW9c3Sa7IRPMiT40DdziQNkvHuljdzH6Y7lKNUuGaTLSRbmuTMVQ8uq/mHtCEKzvQIlbmmivbMrtmCLLZ/vxOmIcGYwG0jayFZWc5zoAfjMbLG5vS2ZiD6" +
+        "03ULErAiQYBpIcCHAcYgxNgYRjsGXwlD1wenDMCiCCC9KqRGeiaT0R82bAnRgE1M8hJhIwh+rMQetRApe9jIVxLb5myQ1bD1yLOYrycWm0f0iJQguwyfNCdHMcOaGURaLaDErvh8JtEecDgxmFQGFj" +
+        "tjU2chcdUDv1028X4n41mwl5Opk0Tuh9IaqzbXJLaxRqg5AQ==");
+
+    /// <summary>
     /// A bare codestream written by <c>jxl_from_tree</c>: a 4x4 still image of two coded frames. The first one fills the
     /// image with 100 and is not shown; the second one, of 6x6 samples at (-1, -1), adds 20 to it: <c>djxl</c> gives 120
     /// for every sample.

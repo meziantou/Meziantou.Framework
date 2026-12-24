@@ -5,8 +5,14 @@ namespace Meziantou.Framework.SnapshotTesting.Imaging;
 /// <summary>
 /// Compares image snapshots by their pixels, exactly or by similarity when <see cref="ImageComparisonSettings"/> sets a
 /// threshold. Every format <c>Meziantou.Framework.Imaging</c> decodes is supported. Every frame is compared: the frames of
-/// an animation, the pages of a TIFF file and the representations of an ICO or CUR file.
+/// an animation, the pages of a TIFF file, the images of a PNM file, the representations of an ICO or CUR file and the
+/// surfaces of a DDS or KTX 2.0 texture. The timing of an animation is compared too: the duration of its frames and the number
+/// of times it plays, unless <see cref="ImageComparisonSettings.IgnoreAnimationTiming"/> is set.
 /// </summary>
+/// <remarks>
+/// The metadata is not compared: orientation, color profile, transfer function, resolution, cursor hotspots, EXIF and XMP
+/// profiles, and texts. Two files that store the same pixels with another orientation or another color profile are equal.
+/// </remarks>
 public sealed class ImageComparer(ImageComparisonSettings? settings = null) : ISnapshotComparer
 {
     private const int Ssimulacra2MinimumSize = 8;
@@ -57,31 +63,82 @@ public sealed class ImageComparer(ImageComparisonSettings? settings = null) : IS
             }
         }
 
-        if (settings is null || !settings.HasSimilarityThreshold)
+        mismatchReason = settings is null || !settings.HasSimilarityThreshold
+            ? GetPixelMismatch(expectedImage, actualImage, ImageMismatchReasons.DifferentPixels)
+            : GetSimilarityMismatch(settings, expectedImage, actualImage);
+        if (mismatchReason is null && settings is not { IgnoreAnimationTiming: true })
+        {
+            mismatchReason = GetTimingMismatch(expectedImage, actualImage);
+        }
+
+        return mismatchReason is null;
+    }
+
+    /// <summary>Compares the pixels exactly, and returns the reason of the first mismatch.</summary>
+    private static string? GetPixelMismatch(DecodedSnapshot expected, DecodedSnapshot actual, string reason)
+    {
+        int index;
+        if (expected.HasFloatingPointSamples || actual.HasFloatingPointSamples)
+        {
+            // The samples can be outside [0, 1], which the integer pixels cannot store
+            index = IndexOfDifferentFrame<RgbaFloat>(expected, actual);
+        }
+        else if (expected.HasHighPrecisionSamples || actual.HasHighPrecisionSamples)
         {
             // An 8-bit sample v is the 16-bit sample v × 257, so an 8-bit image equals a 16-bit one only when every 16-bit
             // sample is exactly that
-            var index = expectedImage.HasHighPrecisionSamples || actualImage.HasHighPrecisionSamples
-                ? IndexOfDifferentFrame<Rgba64>(expectedImage, actualImage)
-                : IndexOfDifferentFrame<Rgba32>(expectedImage, actualImage);
-            if (index < 0)
-                return true;
-
-            mismatchReason = ImageMismatchReasons.InFrame(index, frameCount, ImageMismatchReasons.DifferentPixels);
-            return false;
+            index = IndexOfDifferentFrame<Rgba64>(expected, actual);
+        }
+        else
+        {
+            index = IndexOfDifferentFrame<Rgba32>(expected, actual);
         }
 
+        return index < 0 ? null : ImageMismatchReasons.InFrame(index, expected.Frames.Count, reason);
+    }
+
+    /// <summary>Compares the frames with the thresholds of the settings, and returns the reason of the first mismatch.</summary>
+    private static string? GetSimilarityMismatch(ImageComparisonSettings settings, DecodedSnapshot expected, DecodedSnapshot actual)
+    {
+        for (var i = 0; i < expected.Frames.Count; i++)
+        {
+            List<string>? reasons;
+            try
+            {
+                reasons = GetSimilarityMismatches(settings, expected.Frames[i], actual.Frames[i]);
+            }
+            catch (UnsupportedImageFeatureException)
+            {
+                // The measures are defined for samples from 0 to 1, which a high dynamic range image exceeds
+                return GetPixelMismatch(expected, actual, ImageMismatchReasons.DifferentPixelsWithoutSimilarity);
+            }
+
+            if (reasons is not null)
+                return ImageMismatchReasons.InFrame(i, expected.Frames.Count, string.Join(' ', reasons));
+        }
+
+        return null;
+    }
+
+    /// <summary>Compares the durations of the frames and the number of plays of the animations. The images have the same number of frames.</summary>
+    private static string? GetTimingMismatch(DecodedSnapshot expected, DecodedSnapshot actual)
+    {
+        // Only an animation has several frames in one image: the pages and the representations are separate images
+        if (expected.Images is not [{ Frames.Count: > 1 } expectedImage] || actual.Images is not [{ } actualImage])
+            return null;
+
+        var frameCount = expectedImage.Frames.Count;
         for (var i = 0; i < frameCount; i++)
         {
-            var reasons = GetSimilarityMismatches(settings, expectedImage.Frames[i], actualImage.Frames[i]);
-            if (reasons is not null)
-            {
-                mismatchReason = ImageMismatchReasons.InFrame(i, frameCount, string.Join(' ', reasons));
-                return false;
-            }
+            var expectedDuration = expectedImage.Frames[i].Metadata.Duration;
+            var actualDuration = actualImage.Frames[i].Metadata.Duration;
+            if (expectedDuration != actualDuration)
+                return ImageMismatchReasons.InFrame(i, frameCount, ImageMismatchReasons.DifferentDurations(expectedDuration, actualDuration));
         }
 
-        return true;
+        var expectedPlays = expectedImage.Animation?.TotalPlays;
+        var actualPlays = actualImage.Animation?.TotalPlays;
+        return expectedPlays == actualPlays ? null : ImageMismatchReasons.DifferentPlays(expectedPlays, actualPlays);
     }
 
     /// <summary>Evaluates every configured check, so the message reports all the ones that failed.</summary>
@@ -217,6 +274,7 @@ public sealed class ImageComparer(ImageComparisonSettings? settings = null) : IS
         {
             Rgba32 { A: 0 } => default,
             Rgba64 { A: 0 } => default,
+            RgbaFloat { A: 0 } => default,
             _ => pixel,
         };
     }

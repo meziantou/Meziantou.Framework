@@ -45,6 +45,7 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
 {
     private const int GroupBlocks = JpegXlCoefficientContexts.GroupBlocks;
     private const int GroupSize = GroupBlocks * 8;
+    private const int GroupArea = GroupSize * GroupSize;
     private const int ColorTileBlocks = 8;
     private const int BlockContextCount = 15;
 
@@ -152,7 +153,16 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
     // The quantization table of each channel of a recompressed JPEG file, in the layout of the coefficients of the frame
     private ushort[][]? _jpegQuantization;
 
-    private readonly Av1PooledArray<int>?[] _coefficients = new Av1PooledArray<int>?[3];
+    // The coefficients of a recompressed JPEG file, read where they are, and the component of each channel (or -1)
+    private JpegCoefficientStore? _jpegCoefficients;
+    private int[]? _jpegComponents;
+
+    // The quantized coefficients of the frame, unless they are those of a JPEG file
+    private JpegXlQuantizedCoefficients? _coefficients;
+
+    // The quantized coefficients of the three channels of the group that is analyzed, and those of the transform that is coded
+    private Av1PooledArray<int>? _groupCoefficients;
+    private Av1PooledArray<int>? _blockCoefficients;
     private readonly Av1PooledArray<int>?[] _lf = new Av1PooledArray<int>?[3];
     private Av1PooledArray<float>?[] _samples = new Av1PooledArray<float>?[3];
 
@@ -370,7 +380,7 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(sizes);
         var pixels = lease.Storage;
-        AllocateFrame(clear: false);
+        AllocateFrame(isJpeg: false);
         _color = new JpegXlForwardColor(_image, PixelFormats.GetBitsPerComponent(_format), _scope);
         _matrices = JpegXlDequantMatrices.CreateDefault(_scope);
 
@@ -405,9 +415,11 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
         ArgumentNullException.ThrowIfNull(coefficients);
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(sizes);
-        AllocateFrame(clear: true);
+        AllocateFrame(isJpeg: true);
 
         // The tables of the frame are the transposition of the ones of JPEG, like the blocks
+        _jpegCoefficients = coefficients;
+        _jpegComponents = channelComponents.ToArray();
         _jpegQuantization = [new ushort[64], new ushort[64], new ushort[64]];
         for (var c = 0; c < 3; c++)
         {
@@ -421,35 +433,20 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
         var quantField = _quantField!.Span;
         blockInfo.Fill(BlockFirst + JpegXlVarDctTables.TransformDct8);
         quantField.Fill(1);
-        for (var group = 0; group < _groupCount; group++)
+        for (var c = 0; c < 3; c++)
         {
-            _cancellationToken.ThrowIfCancellationRequested();
-            GetGroupRectangle(group, out var groupX, out var groupY, out var groupWidth, out var groupHeight);
-            var groupOffset = _groupOffsets!.Span[group];
-            for (var c = 0; c < 3; c++)
-            {
-                var component = channelComponents[c];
-                if (component < 0)
-                    continue;
+            var component = channelComponents[c];
+            if (component < 0)
+                continue;
 
-                var hs = _horizontalShift[c];
-                var vs = _verticalShift[c];
-                var lf = _lf[c]!.Span;
-                var target = _coefficients[c]!.Span;
-                for (var y = 0; y < groupHeight; y += 1 << vs)
+            var lf = _lf[c]!.Span;
+            var width = _blocksWide >> _horizontalShift[c];
+            var height = _blocksHigh >> _verticalShift[c];
+            for (var y = 0; y < height; y++)
+            {
+                for (var x = 0; x < width; x++)
                 {
-                    for (var x = 0; x < groupWidth; x += 1 << hs)
-                    {
-                        var channelX = (groupX + x) >> hs;
-                        var channelY = (groupY + y) >> vs;
-                        var block = coefficients.GetBlock(component, channelX, channelY);
-                        lf[(channelY * (_blocksWide >> hs)) + channelX] = block[0] + dcOffset[c];
-                        var offset = groupOffset + (((y * groupWidth) + x) * 64);
-                        for (var k = 1; k < 64; k++)
-                        {
-                            target[offset + ((k & 7) * 8) + (k >> 3)] = block[k];
-                        }
-                    }
+                    lf[(y * width) + x] = coefficients.GetBlock(component, x, y)[0] + dcOffset[c];
                 }
             }
         }
@@ -466,12 +463,12 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
 
         for (var c = 0; c < 3; c++)
         {
-            _coefficients[c]?.Dispose();
-            _coefficients[c] = null;
             _lf[c]?.Dispose();
             _lf[c] = null;
         }
 
+        _coefficients?.Dispose();
+        _coefficients = null;
         _blockInfo?.Dispose();
         _blockInfo = null;
         _quantField?.Dispose();
@@ -488,6 +485,8 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
         _blockOffsets = null;
         _nonZeros?.Dispose();
         _nonZeros = null;
+        _blockCoefficients?.Dispose();
+        _blockCoefficients = null;
         _matrices?.Dispose();
         _matrices = null;
         _orders?.Dispose();
@@ -510,6 +509,7 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
             _samples[c] = Av1PooledArray<float>.Rent(_scope, GroupSize * GroupSize, clear: false);
         }
 
+        _groupCoefficients = Av1PooledArray<int>.Rent(_scope, 3L * GroupArea, clear: false);
         _work = Av1PooledArray<float>.Rent(_scope, (long)JpegXlForwardTransform.MaxSize * JpegXlForwardTransform.MaxSize, clear: false);
         _tileCoefficients = Av1PooledArray<float>.Rent(_scope, 3L * ColorTileBlocks * ColorTileBlocks * 64, clear: false);
         _tileLuma = Av1PooledArray<float>.Rent(_scope, (long)ColorTileBlocks * ColorTileBlocks * 64, clear: false);
@@ -530,6 +530,8 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
 
         _fieldScratch?.Dispose();
         _fieldScratch = null;
+        _groupCoefficients?.Dispose();
+        _groupCoefficients = null;
         _work?.Dispose();
         _work = null;
         _tileCoefficients?.Dispose();
@@ -547,6 +549,8 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
             _blockOffsets = null;
             _nonZeros?.Dispose();
             _nonZeros = null;
+            _blockCoefficients?.Dispose();
+            _blockCoefficients = null;
         }
     }
 
@@ -604,6 +608,7 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
         worker._fieldPlanes = new Av1PooledArray<float>?[3];
         worker._fieldScratch = null;
         worker._tileBlocks = new TileBlock[ColorTileBlocks * ColorTileBlocks];
+        worker._groupCoefficients = null;
         worker._work = null;
         worker._tileCoefficients = null;
         worker._tileLuma = null;
@@ -611,10 +616,12 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
         worker._tileQuantized = null;
         worker._blockOffsets = null;
         worker._nonZeros = null;
+        worker._blockCoefficients = null;
         try
         {
             worker._blockOffsets = Av1PooledArray<int>.Rent(_scope, GroupBlocks * GroupBlocks, clear: false);
             worker._nonZeros = Av1PooledArray<byte>.Rent(_scope, 3L * GroupBlocks * GroupBlocks, clear: false);
+            worker._blockCoefficients = RentBlockCoefficients();
             return worker;
         }
         catch
@@ -735,16 +742,21 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
         return JpegXlAdaptiveQuantization.GetQuantFactor(value, 65536f / _globalScale);
     }
 
-    /// <summary>Rents what holds a frame once it is analyzed: the quantized values and what describes each block.</summary>
-    private void AllocateFrame(bool clear)
+    /// <summary>Rents what holds the coefficients of the largest transform.</summary>
+    private Av1PooledArray<int> RentBlockCoefficients() => Av1PooledArray<int>.Rent(_scope, (long)JpegXlForwardTransform.MaxSize * JpegXlForwardTransform.MaxSize, clear: false);
+
+    /// <summary>Rents what holds a frame once it is analyzed: the quantized values, unless they are those of a JPEG file, and what describes each block.</summary>
+    private void AllocateFrame(bool isJpeg)
     {
         var blockCount = (long)_blocksWide * _blocksHigh;
         for (var c = 0; c < 3; c++)
         {
-            _coefficients[c] = Av1PooledArray<int>.Rent(_scope, blockCount * 64, clear);
-            _lf[c] = Av1PooledArray<int>.Rent(_scope, (long)(_blocksWide >> _horizontalShift[c]) * (_blocksHigh >> _verticalShift[c]), clear);
+            // A channel that a grayscale JPEG file does not have is zero
+            _lf[c] = Av1PooledArray<int>.Rent(_scope, (long)(_blocksWide >> _horizontalShift[c]) * (_blocksHigh >> _verticalShift[c]), clear: isJpeg);
         }
 
+        _coefficients = isJpeg ? null : new JpegXlQuantizedCoefficients(blockCount * 64, _groupCount, _scope);
+        _blockCoefficients = RentBlockCoefficients();
         _blockInfo = Av1PooledArray<byte>.Rent(_scope, blockCount, clear: true);
         _quantField = Av1PooledArray<ushort>.Rent(_scope, blockCount, clear: true);
         _xFromY = Av1PooledArray<sbyte>.Rent(_scope, (long)_tilesWide * _tilesHigh, clear: true);
@@ -811,14 +823,45 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
             }
         }
 
-        var groupOffset = _groupOffsets!.Span[group];
         for (var tileY = 0; tileY < groupHeight; tileY += ColorTileBlocks)
         {
             for (var tileX = 0; tileX < groupWidth; tileX += ColorTileBlocks)
             {
-                EncodeTile(groupOffset, groupX, groupY, tileX, tileY, Math.Min(ColorTileBlocks, groupWidth - tileX), Math.Min(ColorTileBlocks, groupHeight - tileY));
+                EncodeTile(groupX, groupY, tileX, tileY, Math.Min(ColorTileBlocks, groupWidth - tileX), Math.Min(ColorTileBlocks, groupHeight - tileY));
             }
         }
+
+        _coefficients!.SetGroup(group, _groupOffsets!.Span[group], _groupCoefficients!.Span, GroupArea, groupWidth * groupHeight * 64);
+    }
+
+    /// <summary>Gets the quantized coefficients of a channel of a transform, or none when all of them are zero; valid until the next call.</summary>
+    /// <param name="channel">The channel.</param>
+    /// <param name="group">The group of the transform.</param>
+    /// <param name="offset">The offset of the transform in the coefficients of its group.</param>
+    /// <param name="size">The number of coefficients.</param>
+    /// <param name="channelX">The column of the first block of the transform in the channel of the frame.</param>
+    /// <param name="channelY">The row of the first block of the transform in the channel of the frame.</param>
+    private ReadOnlySpan<int> GetCoefficients(int channel, int group, int offset, int size, int channelX, int channelY)
+    {
+        var values = _blockCoefficients!.Span[..size];
+        if (_jpegCoefficients is not null)
+        {
+            var component = _jpegComponents![channel];
+            if (component < 0)
+                return default;
+
+            // The blocks of the frame are the transposition of the ones of JPEG, and their DC coefficient is in the LF image
+            var block = _jpegCoefficients.GetBlock(component, channelX, channelY);
+            for (var k = 0; k < 64; k++)
+            {
+                values[((k & 7) * 8) + (k >> 3)] = block[k];
+            }
+
+            values[0] = 0;
+            return values;
+        }
+
+        return _coefficients!.Get(channel, group, _groupOffsets!.Span[group], offset, values);
     }
 
     /// <summary>
@@ -1257,7 +1300,7 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
     /// Transforms and quantizes the blocks of a tile: the three channels of each transform, the LF value of each of its
     /// blocks, then the luma, the factors of the chroma from luma prediction of the tile, and the two other channels.
     /// </summary>
-    private void EncodeTile(int groupOffset, int groupX, int groupY, int tileX, int tileY, int tileWidth, int tileHeight)
+    private void EncodeTile(int groupX, int groupY, int tileX, int tileY, int tileWidth, int tileHeight)
     {
         const int TileArea = ColorTileBlocks * ColorTileBlocks * 64;
         var blockInfo = _blockInfo!.Span;
@@ -1330,7 +1373,7 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
             var matrix = _matrices!.GetMatrix(JpegXlVarDctTables.QuantTable[block.Transform]);
             var scale = inverseGlobalScale / quantField[position];
             var source = tileCoefficients[block.Offset..];
-            var quantizedY = _coefficients[1]!.Span.Slice(groupOffset + offsets[(y * GroupBlocks) + x], size);
+            var quantizedY = _groupCoefficients!.Span.Slice(GroupArea + offsets[(y * GroupBlocks) + x], size);
             var luma = tileLuma.Slice(block.Offset, size);
             QuantizeLuma(source.Slice(TileArea, size), matrix.Slice(size, size), scale, biasY, biasNumerator, quantizedY, luma);
             ApplyZeroThresholds(1, blocksWide, blocksHigh, source.Slice(TileArea, size), luma, 0, matrix.Slice(size, size), scale, quantizedY, luma);
@@ -1386,11 +1429,11 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
             var y = tileY + block.Y;
             var matrix = _matrices!.GetMatrix(JpegXlVarDctTables.QuantTable[block.Transform]);
             var scale = inverseGlobalScale / quantField[((groupY + y) * _blocksWide) + groupX + x];
-            var offset = groupOffset + offsets[(y * GroupBlocks) + x];
+            var offset = offsets[(y * GroupBlocks) + x];
             var source = tileCoefficients[block.Offset..];
             var luma = tileLuma.Slice(block.Offset, size);
-            var quantizedX = _coefficients[0]!.Span.Slice(offset, size);
-            var quantizedB = _coefficients[2]!.Span.Slice(offset, size);
+            var quantizedX = _groupCoefficients!.Span.Slice(offset, size);
+            var quantizedB = _groupCoefficients.Span.Slice((2 * GroupArea) + offset, size);
             QuantizeChroma(source[..size], luma, matrix[..size], kx, scale * _hfScale[0], quantizedX);
             QuantizeChroma(source.Slice(2 * TileArea, size), luma, matrix.Slice(2 * size, size), kb, scale * _hfScale[2], quantizedB);
             ApplyZeroThresholds(0, blocksWide, blocksHigh, source[..size], luma, kx, matrix[..size], scale * _hfScale[0], quantizedX, default);
@@ -2182,7 +2225,6 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
         var blockInfo = _blockInfo!.Span;
         var offsets = _blockOffsets!.Span;
         var nonZeros = _nonZeros!.Span;
-        var groupOffset = _groupOffsets!.Span[group];
         var orders = _orders!;
         var blockContextMap = JpegXlVarDctTables.DefaultBlockContextMap;
 
@@ -2231,10 +2273,14 @@ internal sealed class JpegXlVarDctEncoder : IDisposable
                     var blockContext = blockContextMap[JpegXlCoefficientContexts.GetBlockContextIndex(c, order, 1, 0, 1, 0)];
                     var channelNonZeros = nonZeros.Slice(c * GroupBlocks * GroupBlocks, GroupBlocks * GroupBlocks);
                     var predicted = JpegXlCoefficientContexts.PredictNonZeros(channelNonZeros, channelX, channelY);
-                    var block = _coefficients[c]!.Span.Slice(groupOffset + offsets[(y * GroupBlocks) + x], size);
+                    var block = GetCoefficients(c, group, offsets[(y * GroupBlocks) + x], size, (groupX + x) >> _horizontalShift[c], (groupY + y) >> _verticalShift[c]);
                     var coefficientOrder = orders.GetOrder(0, order, c);
                     var nonZeroCount = 0;
-                    if (_passCount == 1)
+                    if (block.IsEmpty)
+                    {
+                        // No coefficient
+                    }
+                    else if (_passCount == 1)
                     {
                         // Every coefficient is in the pass, and the lowest frequencies, which the order puts first, are zero
                         nonZeroCount = CountNonZeros(block);

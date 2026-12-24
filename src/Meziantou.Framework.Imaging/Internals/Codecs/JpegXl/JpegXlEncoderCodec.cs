@@ -379,16 +379,18 @@ internal sealed class JpegXlEncoderCodec : ImageEncoderCodec
             JpegXlHeaderWriter.WriteFrameHeader(writer, _frameSettings, _isLossy, _hasAlpha, _isAnimated ? frame.Duration : null, isLast, frame.Layout, Options.CanvasSize);
             JpegXlHeaderWriter.WriteToc(writer, CollectionsMarshal.AsSpan(frame.SectionSizes));
             var header = writer.WrittenSpan.ToArray();
-            var sections = frame.Sections.WrittenMemory;
             if (_useContainer)
             {
-                AddCodestreamPart(header, (long)header.Length + sections.Length, isLast);
-                _pieces.Add(sections);
+                AddCodestreamPart(header, header.Length + frame.Sections.Sum(sections => (long)sections.Length), isLast);
             }
             else
             {
                 _pieces.Add(header);
-                _pieces.Add(sections);
+            }
+
+            foreach (var sections in frame.Sections)
+            {
+                _pieces.Add(sections.WrittenMemory);
             }
         }
 
@@ -627,13 +629,20 @@ internal sealed class JpegXlEncoderCodec : ImageEncoderCodec
         /// Compresses a lossless frame that a reader can show before it has all of it: the whole image is one Modular image
         /// that is squeezed, each step halving a direction, and each resolution is coded where the format expects it (the
         /// coarsest channels in <c>LfGlobal</c>, those reduced by 8 or more in the LF groups, the others in the groups of
-        /// the pass of their resolution).
+        /// the pass of their resolution). A large image is squeezed group by group
+        /// (<see cref="CompressProgressiveFrameByGroup"/>), with the same result.
         /// </summary>
         private EncodedFrame CompressProgressiveFrame(ImageFrame frame, Rectangle region, JpegXlFrameLayout layout, uint duration)
         {
             var header = ReadFrameHeader(duration, layout);
             var scope = Options.Scope;
             var colorChannelCount = _isGray ? 1 : 3;
+            using (var squeeze = JpegXlWindowedSqueeze.TryCreate(region.Width, region.Height, colorChannelCount + (_hasAlpha ? 1 : 0), _bitsPerSample, (int)header.GroupDimension, scope))
+            {
+                if (squeeze is not null)
+                    return CompressProgressiveFrameByGroup(squeeze, header, frame, region, layout, duration);
+            }
+
             LsbBitWriter? owned = null;
             try
             {
@@ -641,55 +650,21 @@ internal sealed class JpegXlEncoderCodec : ImageEncoderCodec
                 var sizes = new List<int>();
                 var total = 0;
                 using var image = new JpegXlModularImage(_bitsPerSample);
-                for (var i = 0; i < colorChannelCount + (_hasAlpha ? 1 : 0); i++)
-                {
-                    image.AddChannel(region.Width, region.Height, 0, 0);
-                    image.Channels[i].Allocate(scope);
-                }
-
                 using (var lease = frame.GetStorage().AcquireLease())
                 {
-                    LoadChannels(image, lease.Storage, region.X, region.Y, region.Width, region.Height);
-                }
-
-                if (colorChannelCount == 3)
-                {
-                    JpegXlModularEncoder.ApplyYCgCo(image);
+                    LoadProgressiveChannels(image, lease.Storage, region);
                 }
 
                 CancellationToken.ThrowIfCancellationRequested();
                 JpegXlModularTransform.ApplyDefaultSqueeze(image, scope);
-
-                // LfGlobal: the default LF dequantization, no global tree, then the channels that fit a group, up to the first
-                // one that does not
+                var first = EncodeCoarseSections(writer, image, header, sizes, ref total);
                 var groupDimension = (int)header.GroupDimension;
-                var first = 0;
-                while (first < image.Channels.Count && image.Channels[first].Width <= groupDimension && image.Channels[first].Height <= groupDimension)
-                {
-                    first++;
-                }
-
-                writer.WriteBool(true);
-                writer.WriteBool(false);
-                JpegXlModularEncoder.WriteSqueezeHeader(writer, colorChannelCount == 3);
-                JpegXlModularEncoder.EncodeChannels(writer, image.Channels.GetRange(0, first), _encoder.Effort, scope, CancellationToken);
-                EndSection(writer, sizes, ref total);
-
-                var lfDimension = groupDimension * 8;
-                for (var group = 0; group < (int)header.LfGroupCount; group++)
-                {
-                    EncodeRegion(writer, image, first, (long)(group % header.LfGroupColumns) * lfDimension, (long)(group / header.LfGroupColumns) * lfDimension, lfDimension, minShift: 3, maxShift: int.MaxValue);
-                    EndSection(writer, sizes, ref total);
-                }
-
-                // HfGlobal is empty for a Modular frame
-                sizes.Add(0);
                 for (var pass = 0; pass < header.PassCount; pass++)
                 {
                     var (minShift, maxShift) = header.GetModularShiftBracket(pass);
                     for (var group = 0; group < (int)header.GroupCount; group++)
                     {
-                        EncodeRegion(writer, image, first, (long)(group % header.GroupColumns) * groupDimension, (long)(group / header.GroupColumns) * groupDimension, groupDimension, minShift, maxShift);
+                        EncodeRegion(writer, image, image, default, first, (long)(group % header.GroupColumns) * groupDimension, (long)(group / header.GroupColumns) * groupDimension, groupDimension, minShift, maxShift);
                         EndSection(writer, sizes, ref total);
                     }
                 }
@@ -703,8 +678,139 @@ internal sealed class JpegXlEncoderCodec : ImageEncoderCodec
             }
         }
 
+        /// <summary>
+        /// Compresses the frame of <see cref="CompressProgressiveFrame"/> without squeezing the whole image at once: each
+        /// group is squeezed from its own samples, and its passes are coded before the next group. The sections of a pass are
+        /// in a writer of their own, since they follow each other in the file, after the channels that all the groups give.
+        /// </summary>
+        private EncodedFrame CompressProgressiveFrameByGroup(JpegXlWindowedSqueeze squeeze, JpegXlFrameHeader header, ImageFrame frame, Rectangle region, JpegXlFrameLayout layout, uint duration)
+        {
+            var scope = Options.Scope;
+            var groupDimension = (int)header.GroupDimension;
+            var writers = new LsbBitWriter[1 + header.PassCount];
+            var passSizes = new List<int>[header.PassCount];
+            var passTotals = new int[header.PassCount];
+            for (var i = 0; i < writers.Length; i++)
+            {
+                writers[i] = new LsbBitWriter(scope);
+            }
+
+            for (var pass = 0; pass < passSizes.Length; pass++)
+            {
+                passSizes[pass] = [];
+            }
+
+            var isComplete = false;
+            try
+            {
+                using (var lease = frame.GetStorage().AcquireLease())
+                {
+                    for (var group = 0; group < (int)header.GroupCount; group++)
+                    {
+                        CancellationToken.ThrowIfCancellationRequested();
+                        var x = (int)(group % header.GroupColumns) * groupDimension;
+                        var y = (int)(group / header.GroupColumns) * groupDimension;
+                        var bounds = squeeze.GetWindow(x, y);
+#pragma warning disable CA2000 // The declaration disposes the image
+                        using var window = new JpegXlModularImage(_bitsPerSample);
+#pragma warning restore CA2000
+                        LoadProgressiveChannels(window, lease.Storage, new Rectangle(region.X + bounds.X, region.Y + bounds.Y, bounds.Width, bounds.Height));
+                        squeeze.SqueezeGroup(window, x, y, scope);
+                        for (var pass = 0; pass < header.PassCount; pass++)
+                        {
+                            var (minShift, maxShift) = header.GetModularShiftBracket(pass);
+                            EncodeRegion(writers[1 + pass], squeeze.Image, window, new Point(bounds.X, bounds.Y), squeeze.FirstResidual, x, y, groupDimension, minShift, maxShift);
+                            EndSection(writers[1 + pass], passSizes[pass], ref passTotals[pass]);
+                        }
+                    }
+                }
+
+                squeeze.Complete(scope);
+                var sizes = new List<int>();
+                var total = 0;
+                EncodeCoarseSections(writers[0], squeeze.Image, header, sizes, ref total);
+                foreach (var pass in passSizes)
+                {
+                    sizes.AddRange(pass);
+                }
+
+                isComplete = true;
+                return new EncodedFrame(writers, sizes, duration, layout);
+            }
+            finally
+            {
+                if (!isComplete)
+                {
+                    foreach (var writer in writers)
+                    {
+                        writer.Dispose();
+                    }
+                }
+            }
+        }
+
+        /// <summary>Loads the channels of a rectangle of the frame that are squeezed: the colors after the reversible color transform, then alpha.</summary>
+        private void LoadProgressiveChannels(JpegXlModularImage image, PixelStorage storage, Rectangle rectangle)
+        {
+            var colorChannelCount = _isGray ? 1 : 3;
+            for (var i = 0; i < colorChannelCount + (_hasAlpha ? 1 : 0); i++)
+            {
+                image.AddChannel(rectangle.Width, rectangle.Height, 0, 0);
+                image.Channels[i].Allocate(Options.Scope);
+            }
+
+            LoadChannels(image, storage, rectangle.X, rectangle.Y, rectangle.Width, rectangle.Height);
+            if (colorChannelCount == 3)
+            {
+                JpegXlModularEncoder.ApplyYCgCo(image);
+            }
+        }
+
+        /// <summary>
+        /// Compresses the sections of a squeezed image that come before its groups, and returns the index of the first channel
+        /// that is not in <c>LfGlobal</c>.
+        /// </summary>
+        private int EncodeCoarseSections(LsbBitWriter writer, JpegXlModularImage image, JpegXlFrameHeader header, List<int> sizes, ref int total)
+        {
+            // LfGlobal: the default LF dequantization, no global tree, then the channels that fit a group, up to the first one
+            // that does not: an empty channel longer than a group ends them too, as in libjxl since 0.12
+            var groupDimension = (int)header.GroupDimension;
+            var first = 0;
+            while (first < image.Channels.Count && image.Channels[first].Width <= groupDimension && image.Channels[first].Height <= groupDimension)
+            {
+                first++;
+            }
+
+            writer.WriteBool(true);
+            writer.WriteBool(false);
+            JpegXlModularEncoder.WriteSqueezeHeader(writer, hasColorTransform: !_isGray);
+            JpegXlModularEncoder.EncodeChannels(writer, image.Channels.GetRange(0, first), _encoder.Effort, Options.Scope, CancellationToken);
+            EndSection(writer, sizes, ref total);
+
+            var lfDimension = groupDimension * 8;
+            for (var group = 0; group < (int)header.LfGroupCount; group++)
+            {
+                EncodeRegion(writer, image, image, default, first, (long)(group % header.LfGroupColumns) * lfDimension, (long)(group / header.LfGroupColumns) * lfDimension, lfDimension, minShift: 3, maxShift: int.MaxValue);
+                EndSection(writer, sizes, ref total);
+            }
+
+            // HfGlobal is empty for a Modular frame
+            sizes.Add(0);
+            return first;
+        }
+
         /// <summary>Compresses what a group codes of the channels of a squeezed image: the rectangle of the group in each channel of its resolutions.</summary>
-        private void EncodeRegion(LsbBitWriter writer, JpegXlModularImage full, int first, long x0, long y0, int dimension, int minShift, int maxShift)
+        /// <param name="writer">The writer.</param>
+        /// <param name="full">The channels of the image.</param>
+        /// <param name="samples">The samples of these channels, in the same order: <paramref name="full"/> itself, or the channels of a window of the image.</param>
+        /// <param name="origin">The first sample of the image that is in <paramref name="samples"/>.</param>
+        /// <param name="first">The first channel that the groups code.</param>
+        /// <param name="x0">The first column of the group.</param>
+        /// <param name="y0">The first row of the group.</param>
+        /// <param name="dimension">The side of the group.</param>
+        /// <param name="minShift">The smallest shift of the channels of the group.</param>
+        /// <param name="maxShift">The largest shift of the channels of the group.</param>
+        private void EncodeRegion(LsbBitWriter writer, JpegXlModularImage full, JpegXlModularImage samples, Point origin, int first, long x0, long y0, int dimension, int minShift, int maxShift)
         {
             CancellationToken.ThrowIfCancellationRequested();
             using var region = new JpegXlModularImage(full.BitDepth);
@@ -719,7 +825,7 @@ internal sealed class JpegXlEncoderCodec : ImageEncoderCodec
                 target.Allocate(Options.Scope);
                 for (var row = 0; row < height; row++)
                 {
-                    source.GetRow(y + row).Slice(x, width).CopyTo(target.GetRow(row));
+                    samples.Channels[i].GetRow(y + row - (origin.Y >> source.VerticalShift)).Slice(x - (origin.X >> source.HorizontalShift), width).CopyTo(target.GetRow(row));
                 }
             }
 
@@ -958,6 +1064,11 @@ internal sealed class JpegXlEncoderCodec : ImageEncoderCodec
         private sealed class EncodedFrame : IDisposable
         {
             public EncodedFrame(LsbBitWriter sections, List<int> sectionSizes, uint duration, JpegXlFrameLayout layout)
+                : this([sections], sectionSizes, duration, layout)
+            {
+            }
+
+            public EncodedFrame(LsbBitWriter[] sections, List<int> sectionSizes, uint duration, JpegXlFrameLayout layout)
             {
                 Sections = sections;
                 SectionSizes = sectionSizes;
@@ -965,7 +1076,8 @@ internal sealed class JpegXlEncoderCodec : ImageEncoderCodec
                 Layout = layout;
             }
 
-            public LsbBitWriter Sections { get; }
+            /// <summary>Gets the sections, one after the other, in writers that follow each other.</summary>
+            public LsbBitWriter[] Sections { get; }
 
             public List<int> SectionSizes { get; }
 
@@ -973,7 +1085,13 @@ internal sealed class JpegXlEncoderCodec : ImageEncoderCodec
 
             public JpegXlFrameLayout Layout { get; }
 
-            public void Dispose() => Sections.Dispose();
+            public void Dispose()
+            {
+                foreach (var sections in Sections)
+                {
+                    sections.Dispose();
+                }
+            }
         }
     }
 }

@@ -98,7 +98,7 @@ public sealed class BlockDiagramParserTests
         composite.Items.Add(new BlockDiagramSpace { Span = 3 });
         composite.Items.Add(new BlockDiagramArrow("arrow", "Go", BlockArrowDirections.Left | BlockArrowDirections.Right | BlockArrowDirections.Up));
         diagram.Items.Add(composite);
-        var anonymous = new BlockDiagramComposite("not valid");
+        var anonymous = new BlockDiagramComposite("block-1");
         anonymous.Items.Add(new BlockDiagramBlock("inner", DiagramText.Markdown("*md*")));
         diagram.Items.Add(anonymous);
         var edge = diagram.AddEdge(a, b, "uses");
@@ -121,5 +121,49 @@ public sealed class BlockDiagramParserTests
         Assert.Equal(DiagramText.Markdown("*md*"), result.Find("inner")!.Label);
         Assert.Equal((FlowchartLineStyle.Dotted, FlowchartArrowHead.Arrow, "uses"), (result.Edges[0].LineStyle, result.Edges[0].StartArrowHead, result.Edges[0].Label?.Text));
         Assert.Equal(["hot"], result.Find("b")!.CssClasses);
+    }
+
+    [Theory]
+    [InlineData("a x--x b", FlowchartArrowHead.Cross, FlowchartArrowHead.Cross, null)]
+    [InlineData("a o--o b", FlowchartArrowHead.Circle, FlowchartArrowHead.Circle, null)]
+    [InlineData("a x--o b", FlowchartArrowHead.Cross, FlowchartArrowHead.Circle, null)]
+    [InlineData("a x==x b", FlowchartArrowHead.Cross, FlowchartArrowHead.Cross, null)]
+    [InlineData("a o-.-o b", FlowchartArrowHead.Circle, FlowchartArrowHead.Circle, null)]
+    [InlineData("a x-- \"text\" --x b", FlowchartArrowHead.Cross, FlowchartArrowHead.Cross, "text")]
+    [InlineData("a o-- \"text\" --o b", FlowchartArrowHead.Circle, FlowchartArrowHead.Circle, "text")]
+    [InlineData("a x-- \"text\" --o b", FlowchartArrowHead.Cross, FlowchartArrowHead.Circle, "text")]
+    public void HeadsAtTheStartOfTheEdges(string statement, FlowchartArrowHead start, FlowchartArrowHead end, string? label)
+    {
+        var diagram = (BlockDiagram)MermaidDocument.Parse("block-beta\ncolumns 3\na[\"A\"] b c:2\n" + statement).Content;
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Equal(["a", "b", "c"], diagram.EnumerateBlocks().Select(block => block.Id));
+            var edge = Assert.Single(diagram.Edges);
+            Assert.Equal(("a", "b", start, end, label), (edge.From.Id, edge.To.Id, edge.StartArrowHead, edge.EndArrowHead, edge.Label?.Text));
+            diagram = (BlockDiagram)MermaidDocument.Parse(MermaidWriter.Write(diagram)).Content;
+        }
+    }
+
+    [Fact]
+    public void BlockNamedAsAHead()
+    {
+        var diagram = (BlockDiagram)MermaidDocument.Parse("block-beta\na\nx --> b").Content;
+        Assert.Equal(["a", "x", "b"], diagram.EnumerateBlocks().Select(block => block.Id));
+        Assert.Equal("x", Assert.Single(diagram.Edges).From.Id);
+    }
+
+    [Fact]
+    public void WriteRejectsWhatMermaidCannotExpress()
+    {
+        foreach (var id in new[] { "a b", "end" })
+        {
+            var composite = new BlockDiagram();
+            composite.Items.Add(new BlockDiagramComposite(id));
+            Assert.Throws<ArgumentException>(() => MermaidWriter.Write(composite));
+        }
+
+        var empty = new BlockDiagram();
+        empty.AddBlock("n1", "");
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(empty));
     }
 }

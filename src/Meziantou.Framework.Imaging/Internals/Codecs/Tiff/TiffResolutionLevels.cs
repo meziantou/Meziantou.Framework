@@ -11,8 +11,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// OME-TIFF and libvips write them), and the images that follow it in the chain of directories until the first one that is
 /// not a reduced-resolution image (as GDAL writes the overviews of a Cloud Optimized GeoTIFF file). A level is used when its
 /// size is the size of the page divided by a power of two <c>n</c>, rounded down or up in each direction, and its pixels have
-/// the format and the color model of the page. A level that cannot be read or decoded is ignored, like any other image
-/// that does not fit: the page has the levels it can use.
+/// the format and the color model of the page. A level whose directory cannot be read, or describes an image that is
+/// not supported, is ignored, like any other image that does not fit. The data of a level is only read once the level is
+/// chosen: damaged data is then an error, as the damaged data of the page is.
 /// </para>
 /// <para>
 /// The image is the level, with the metadata of the page (its color profile labels the samples of every level): the metadata

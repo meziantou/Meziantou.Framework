@@ -15,6 +15,9 @@ public abstract partial class Image
     /// </summary>
     internal PixelFormat KernelPixelFormat => ProcessingBridge.GetKernelFormat(PixelFormat);
 
+    /// <summary>Gets a value indicating whether <see cref="KernelPixelFormat"/> has an alpha that the pixel format of the image does not have (<see cref="ProcessingBridge.AddsAlpha"/>).</summary>
+    private bool IgnoresKernelAlpha => ProcessingBridge.AddsAlpha(PixelFormat);
+
     /// <summary>
     /// Replaces every displayed frame and the poster with <paramref name="region"/> of the canvas permuted by
     /// <paramref name="transform"/>, transactionally (see <see cref="ReplaceGeometry{TFiller}"/>).
@@ -37,7 +40,7 @@ public abstract partial class Image
         var resolution = transform.Transpose ? _metadata.Resolution?.Transpose() : _metadata.Resolution;
         ReplaceGeometry(transform.GetOutputSize(region.Size), normalizeOrientation, operation, new TransformFiller(region, transform), cancellationToken);
         _metadata.PixelAspectRatio = pixelAspectRatio;
-        _metadata.Resolution = resolution;
+        _metadata.SetResolution(resolution, _metadata.IsResolutionFromExif);
     }
 
     /// <summary>
@@ -365,7 +368,13 @@ public abstract partial class Image
         _configuration.Limits.EnsureCanvasWithinLimits(newSize.Width, newSize.Height);
 
         var sources = GetAllFrames();
+        var sourceSize = _size;
         var hotspots = MapHotspots(sources, filler, operation);
+
+        // The processor of the caller maps the hotspots while nothing is leased yet: it can change the image
+        if (hotspots is not null && (_size != sourceSize || !GetAllFrames().SequenceEqual(sources)))
+            throw new InvalidOperationException($"Cannot {operation}: the frames of the image changed while the cursor hotspots were mapped to the result. {nameof(IImageProcessor<>.TryMapPoint)} must not modify the image.");
+
         var bytesPerPixel = PixelFormats.GetBytesPerPixel(PixelFormat);
         var replacements = new PixelStorage[sources.Length];
         ExifProfile? exifProfile;
@@ -481,6 +490,12 @@ public abstract partial class Image
         cancellationToken.ThrowIfCancellationRequested();
 
         var steps = ProcessingKernels.GetToleranceSteps(tolerance);
+        if (!PixelFormats.HasAlpha(PixelFormat))
+        {
+            // A format without alpha stores the color of the replacement
+            replacement.A = ushort.MaxValue;
+        }
+
         _metadata.RemoveStaleThumbnail();
         foreach (var frame in frames ?? GetAllFrames())
         {
@@ -741,14 +756,14 @@ public abstract partial class Image
     private ConvolutionPlan CreateConvolutionPlan(ConvolutionOptions options)
     {
         var transfer = options.WorkingSpace == ConvolutionWorkingSpace.LinearSrgb ? GetLinearLightTransfer("convolution", "convolve") : (byte)0;
-        return new ConvolutionPlan(options.GetEffectiveKernel(), options.EdgeMode, options.PreserveAlpha, transfer is not 0, KernelPixelFormat, _size, _configuration.MaxDegreeOfParallelism, transfer, bias: options.Bias);
+        return new ConvolutionPlan(options.GetEffectiveKernel(), options.EdgeMode, options.PreserveAlpha, transfer is not 0, KernelPixelFormat, _size, _configuration.MaxDegreeOfParallelism, transfer, bias: options.Bias, ignoreAlpha: IgnoresKernelAlpha);
     }
 
     /// <summary>The separable plan of a blur: the weights as a column, every row filtered by the same weights first (and an unsharp mask when <paramref name="sharpenAmount"/> is positive).</summary>
     private ConvolutionPlan CreateBlurPlan(double[] weights, ConvolutionEdgeMode edgeMode, ConvolutionWorkingSpace workingSpace, double sharpenAmount, double sharpenThreshold)
     {
         var transfer = workingSpace == ConvolutionWorkingSpace.LinearSrgb ? GetLinearLightTransfer("convolution", "convolve") : (byte)0;
-        return new ConvolutionPlan(new ConvolutionKernel(1, weights.Length, weights), edgeMode, preserveAlpha: false, transfer is not 0, KernelPixelFormat, _size, _configuration.MaxDegreeOfParallelism, transfer, rowWeights: weights)
+        return new ConvolutionPlan(new ConvolutionKernel(1, weights.Length, weights), edgeMode, preserveAlpha: false, transfer is not 0, KernelPixelFormat, _size, _configuration.MaxDegreeOfParallelism, transfer, rowWeights: weights, ignoreAlpha: IgnoresKernelAlpha)
         {
             SharpenAmount = sharpenAmount,
             SharpenThreshold = sharpenThreshold,
@@ -758,7 +773,7 @@ public abstract partial class Image
     private BoxBlurPlan CreateBoxBlurPlan(int radius, ConvolutionEdgeMode edgeMode, ConvolutionWorkingSpace workingSpace)
     {
         var transfer = workingSpace == ConvolutionWorkingSpace.LinearSrgb ? GetLinearLightTransfer("convolution", "convolve") : (byte)0;
-        return new BoxBlurPlan(radius, edgeMode, KernelPixelFormat, _size, _configuration.MaxDegreeOfParallelism, transfer);
+        return new BoxBlurPlan(radius, edgeMode, KernelPixelFormat, _size, _configuration.MaxDegreeOfParallelism, transfer, IgnoresKernelAlpha);
     }
 
     /// <summary>

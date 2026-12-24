@@ -470,7 +470,7 @@ public ref struct UnicodeLineBreakEnumerator
     /// </para>
     /// <list type="bullet">
     /// <item>
-    /// no break between a letter or a digit and an ASCII or Latin character of the classes Alphabetic or Numeric (LB23,
+    /// no break between a letter or a digit and an ASCII, Latin, Greek or Cyrillic character of the classes Alphabetic or Numeric (LB23,
     /// LB25, LB28), an apostrophe between letters or digits (LB19), a comma, a period, a colon or a semicolon before a
     /// letter or a digit (LB15d, LB25, LB29), or a hyphen before a digit (LB21, LB25). What the rules remember after
     /// them only depends on the last two;
@@ -488,20 +488,20 @@ public ref struct UnicodeLineBreakEnumerator
     /// </item>
     /// </list>
     /// <para>
-    /// A unit is a character on its own when a printable ASCII character or a Latin letter follows it: they are not
+    /// A unit is a character on its own when a printable ASCII character or a Latin, Greek or Cyrillic letter follows it: they are not
     /// combining marks (LB9). Otherwise the last letter is read as usual.
     /// </para>
     /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool SkipWord()
     {
-        // The letters of the other scripts are read as usual.
-        return _position < _text.Length && _text[_position] is < '\u0180' or '\u2019' && SkipLatinWord();
+        // The letters of the scripts after Cyrillic are read as usual.
+        return _position < _text.Length && _text[_position] is < '\u0530' or '\u2019' && SkipWordCore();
     }
 
     /// <summary>See <see cref="SkipWord"/>.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private bool SkipLatinWord()
+    private bool SkipWordCore()
     {
         var text = _text;
         var end = _position;
@@ -597,7 +597,7 @@ public ref struct UnicodeLineBreakEnumerator
 
     /// <summary>Gets what <see cref="SkipWord"/> reads of a character: <see cref="WordCharacter"/>, <see cref="Space"/>, a combination of <see cref="ClosingMark"/>, <see cref="OpeningMark"/>, <see cref="InnerMark"/> and <see cref="NumericAffix"/>, or 0.</summary>
     /// <remarks>
-    /// The word characters are of the class Alphabetic, Ambiguous (resolved to Alphabetic) or Numeric, and the rules read
+    /// The word characters are of the class Alphabetic, Ambiguous or Unknown (resolved to Alphabetic) or Numeric, and the rules read
     /// no other property of these characters but the final quotation mark <c>’</c>: <see cref="CreateWordUnit"/> creates their unit.
     /// </remarks>
     internal static int GetShortcutKind(char c)
@@ -607,7 +607,8 @@ public ref struct UnicodeLineBreakEnumerator
 
         return c switch
         {
-            >= '\u00C0' and <= '\u017F' => WordCharacter,
+            // Latin and the phonetic letters; Greek, without the punctuation mark U+0387, and Cyrillic, without the marks from U+0483 to U+0489
+            (>= '\u00C0' and <= '\u02AF') or '\u0386' or (>= '\u0388' and <= '\u0481') or (>= '\u048A' and <= '\u052F') => WordCharacter,
             '\u00A0' or '\u00BB' => ClosingMark,
             '\u2019' => ClosingMark | InnerMark,
             _ => 0,

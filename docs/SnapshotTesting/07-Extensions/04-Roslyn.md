@@ -62,8 +62,8 @@ partial class Customer
 ```
 <!-- endref -->
 
-- There is one `.cs` file per generated source, ordered by hint name. The order in which the driver runs the generators is not a contract, so it is not used to name the files.
-- Each file starts with a `// HintName: <name>` comment, so renaming a generated file shows up as a diff.
+- There is one `.cs` file (`.vb` for Visual Basic) per generated source, ordered by hint name, then by the name of the generator. The order in which the driver runs the generators is not a contract, so it is not used to name the files.
+- Each file starts with a `// HintName: <name>` comment (`' HintName: <name>` in Visual Basic), so renaming a generated file shows up as a diff.
 - A final `.txt` file lists the diagnostics reported by the generators and, if a generator threw, the exception it threw. The file is omitted when there is nothing to report.
 
 A run usually produces several files, so the snapshots are numbered: `MyTests_GenerateCode_0.verified.cs`, `MyTests_GenerateCode_1.verified.cs`, `MyTests_GenerateCode_2.verified.txt`, ... Adding a generated source shifts the files that come after it in hint-name order. A run that generated no source and reported no diagnostic has nothing to compare, and fails with a [SnapshotException](cref:Meziantou.Framework.SnapshotTesting.SnapshotException).
@@ -127,8 +127,8 @@ Sample.cs(3,10): warning MY0001: Do not use this method
 <!-- endref -->
 
 - The message is formatted with the invariant culture, so the snapshot does not depend on the UI culture of the machine.
-- Positions are one-based, like the compiler reports them. A diagnostic without a location is written without a path.
-- The diagnostics are sorted by path, position, ID, then message, so the snapshot does not depend on the order in which the analyzers reported them, which is not deterministic when they run concurrently.
+- Positions are one-based, like the compiler reports them. A diagnostic located in another file than the sources, such as an additional file, has the path of this file. A diagnostic without a location is written without a path.
+- The diagnostics are sorted by path, position, ID, message, then severity, so the snapshot does not depend on the order in which the analyzers reported them, which is not deterministic when they run concurrently.
 - An empty collection produces an empty file: that is what a test that asserts no diagnostic is reported expects.
 - The path comes from the syntax tree. A tree parsed from a string has no path; a tree read from disk carries the path it was read with, which depends on the machine unless it is relative. Use a [scrubber](../03-WritingTests/06-DeterministicSnapshots.md#scrubbers) if that path ends up in the snapshot.
 
@@ -139,7 +139,7 @@ Roslyn values nested inside another object are written by the human-readable ser
 | Type | Written as |
 | --- | --- |
 | `Diagnostic` | `Sample.cs(4,10): warning MY0001: message` |
-| `Location` | `Sample.cs(3,9)-(3,20)`, or its `LocationKind` when it is not in source |
+| `Location` | `Sample.cs(3,9)-(3,20)`, or its `LocationKind` when it is not in a file |
 | `LinePosition` | `3,9` |
 | `LinePositionSpan` | `(3,9)-(3,20)` |
 | `TextSpan` | `[42..53)` |

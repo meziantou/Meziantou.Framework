@@ -21,4 +21,6 @@ public enum LLMContextKind
     RooCode,
     Windsurf,
     GenericAgent,
+    Antigravity,
+    Augment,
 }

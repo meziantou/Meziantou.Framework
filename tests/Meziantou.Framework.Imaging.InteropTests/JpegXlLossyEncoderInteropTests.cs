@@ -253,6 +253,42 @@ public sealed class JpegXlLossyEncoderInteropTests
     }
 
     /// <summary>
+    /// A progressive lossless image of one column, whose first squeeze leaves empty chroma channels longer than a group: they
+    /// end the channels of the global section, as libjxl does since 0.12 (Apple ImageIO follows an older rule, and rejects
+    /// the files of <c>cjxl</c> too).
+    /// </summary>
+    [Theory]
+    [InlineData(1, 256)]
+    [InlineData(1, 257)]
+    [InlineData(1, 300)]
+    [InlineData(1, 512)]
+    [InlineData(1, 513)]
+    [InlineData(1, 514)]
+    [InlineData(300, 1)]
+    public async Task AProgressiveLosslessLineDecodesExactlyInTheReferenceDecoders(int width, int height)
+    {
+        var jxl = await RequiredTools.LibJxlAsync();
+        var oxide = await RequiredTools.JxlOxideAsync();
+        var pixels = new Rgb24[width * height];
+        for (var i = 0; i < pixels.Length; i++)
+        {
+            pixels[i] = new Rgb24((byte)((i * 37) + 11), (byte)(i * 5), (byte)(i * i / 1024));
+        }
+
+        var path = InteropSettings.GetArtifactsDirectory(nameof(AProgressiveLosslessLineDecodesExactlyInTheReferenceDecoders)) / $"{width}x{height}.jxl";
+        using (var source = Image.ImportPixelData<Rgb24>(pixels, width, height))
+        {
+            await source.SaveAsync(path, new JpegXlEncoder { Progressive = true }, XunitCancellationToken);
+        }
+
+        foreach (var frames in new[] { await jxl.DecodeFramesAsync(path, XunitCancellationToken), await oxide.DecodeFramesAsync(path, XunitCancellationToken) })
+        {
+            Assert.Equal((1, height, width, 3), (frames.FrameCount, frames.Height, frames.Width, frames.ChannelCount));
+            Assert.Equal(pixels.SelectMany(pixel => new int[] { pixel.R, pixel.G, pixel.B }), frames.ToIntegerSamples(0, 255, out _));
+        }
+    }
+
+    /// <summary>
     /// Lossy layers (<see cref="JpegXlLayeredImage"/>), one of which is blended at an offset and extends beyond the canvas,
     /// with an exact alpha channel: the reference decoders compose them into the image the library decodes.
     /// </summary>

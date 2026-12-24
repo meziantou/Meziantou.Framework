@@ -1,4 +1,6 @@
+using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
 
 namespace Meziantou.Framework.Tests;
 
@@ -96,6 +98,20 @@ public sealed class ObjectMethodExecutorTests
     }
 
     [Fact]
+    public void Documentation_ByReference()
+    {
+        #region ObjectMethodExecutor_ByReference
+        var methodInfo = typeof(int).GetMethod(nameof(int.TryParse), [typeof(string), typeof(int).MakeByRefType()])!;
+        var executor = ObjectMethodExecutor.Create(methodInfo);
+
+        // The value of the out parameter is copied to the array
+        var parameters = new object?[] { "42", null };
+        Assert.Equal(true, executor.Execute(target: null, parameters));
+        Assert.Equal(42, parameters[1]);
+        #endregion
+    }
+
+    [Fact]
     public void StaticSyncVoidTest()
     {
         var validator = new Validator();
@@ -162,6 +178,12 @@ public sealed class ObjectMethodExecutorTests
         {
             Value++;
             return Task.CompletedTask;
+        }
+
+        public void Add(int value, out int newValue)
+        {
+            Value += value + 1;
+            newValue = Value;
         }
     }
 
@@ -555,6 +577,300 @@ public sealed class ObjectMethodExecutorTests
         Assert.Throws<ArgumentException>(() => executor.Execute(new Test(), []));
     }
 
+    public static TheoryData<string, object?[], object?, object?[]> Arguments() => new()
+    {
+        { nameof(Signatures.Int32), [null], 0, [null] },
+        { nameof(Signatures.Int32), [1], 1, [1] },
+        { nameof(Signatures.Int32), [DayOfWeek.Monday], 1, [DayOfWeek.Monday] },
+        { nameof(Signatures.Enum), [null], DayOfWeek.Sunday, [null] },
+        { nameof(Signatures.Enum), [1], DayOfWeek.Monday, [1] },
+        { nameof(Signatures.Struct), [null], default(Guid), [null] },
+        { nameof(Signatures.NullableInt32), [null], null, [null] },
+        { nameof(Signatures.NullableInt32), [2], 2, [2] },
+        { nameof(Signatures.String), [null], null, [null] },
+        { nameof(Signatures.In), [1], 1, [1] },
+        { nameof(Signatures.In), [null], 0, [0] },
+        { nameof(Signatures.Ref), [1], 1, [2] },
+        { nameof(Signatures.Ref), [null], 0, [1] },
+        { nameof(Signatures.RefNullable), [null], null, [null] },
+        { nameof(Signatures.Out), ["1", null], true, ["1", 1] },
+        { nameof(Signatures.OutVoid), [null, null], null, ["a", null] },
+        { nameof(Signatures.StaticRef), [1, "a"], "a", [2, "a1"] },
+    };
+
+    [Theory]
+    [MemberData(nameof(Arguments))]
+    public async Task Arguments_GiveTheSameResultWithTheTwoExecutors(string methodName, object?[] arguments, object? expectedResult, object?[] expectedArguments)
+    {
+        var methodInfo = typeof(Signatures).GetMethod(methodName)!;
+        foreach (var executor in (ObjectMethodExecutor[])[ObjectMethodExecutor.Create(methodInfo), ObjectMethodExecutor.CreateTrimAotCompatible(methodInfo)])
+        {
+            var parameters = arguments.ToArray();
+            Assert.Equal(expectedResult, executor.Execute(new Signatures(), parameters));
+            Assert.Equal(expectedArguments, parameters);
+
+            parameters = arguments.ToArray();
+            Assert.Equal(expectedResult, await executor.ExecuteAsync(new Signatures(), parameters));
+            Assert.Equal(expectedArguments, parameters);
+        }
+    }
+
+    [Theory]
+    [InlineData(nameof(Signatures.RefTask))]
+    [InlineData(nameof(Signatures.RefValueTask))]
+    public async Task AsyncMethodWithByReferenceParameters(string methodName)
+    {
+        var methodInfo = typeof(Signatures).GetMethod(methodName)!;
+        foreach (var executor in (ObjectMethodExecutor[])[ObjectMethodExecutor.Create(methodInfo), ObjectMethodExecutor.CreateTrimAotCompatible(methodInfo)])
+        {
+            Assert.True(executor.IsMethodAsync);
+            var parameters = new object?[] { null, null };
+            Assert.Equal(0, await executor.ExecuteAsync(new Signatures(), parameters));
+            Assert.Equal([1, "a"], parameters);
+        }
+    }
+
+    [Fact]
+    public void ByReferenceParameters_AreNotCopiedWhenTheMethodThrows()
+    {
+        var methodInfo = typeof(Signatures).GetMethod(nameof(Signatures.RefThrow))!;
+        foreach (var executor in (ObjectMethodExecutor[])[ObjectMethodExecutor.Create(methodInfo), ObjectMethodExecutor.CreateTrimAotCompatible(methodInfo)])
+        {
+            var parameters = new object?[] { 1 };
+            Assert.Throws<InvalidOperationException>(() => executor.Execute(new Signatures(), parameters));
+            Assert.Equal([1], parameters);
+        }
+    }
+
+    [Fact]
+    public void ByReferenceParameters_MutatingStructMethod_AppliesMutationToBoxedInstance()
+    {
+        object target = new MutableCounter();
+        var parameters = new object?[] { null, null };
+        ObjectMethodExecutor.Create(typeof(MutableCounter).GetMethod(nameof(MutableCounter.Add))!).Execute(target, parameters);
+
+        Assert.Equal(1, ((MutableCounter)target).Value);
+        Assert.Equal([null, 1], parameters);
+    }
+
+    // The rows of the table of docs/ObjectMethodExecutor/04-Parameters.md. A null result means that the executor rejects the argument.
+    public static TheoryData<string, object, object?, object?> ArgumentConversions() => new()
+    {
+        { nameof(Signatures.Int64), 1, null, 1L },
+        { nameof(Signatures.NullableInt64), 1, null, null },
+        { nameof(Signatures.RefInt64), 1, null, null },
+        { nameof(Signatures.Enum), 1, DayOfWeek.Monday, DayOfWeek.Monday },
+        { nameof(Signatures.Int32), DayOfWeek.Monday, 1, 1 },
+        { nameof(Signatures.RefEnum), 1, DayOfWeek.Monday, null },
+        { nameof(Signatures.Ref), DayOfWeek.Monday, 1, null },
+        { nameof(Signatures.NullableEnum), 1, null, null },
+        { nameof(Signatures.NullableInt32), DayOfWeek.Monday, null, null },
+        { nameof(Signatures.String), 1, null, null },
+    };
+
+    [Theory]
+    [MemberData(nameof(ArgumentConversions))]
+    public void ArgumentConversions_OfTheTwoExecutors(string methodName, object argument, object? expectedResult, object? expectedTrimAotCompatibleResult)
+    {
+        var methodInfo = typeof(Signatures).GetMethod(methodName)!;
+        var executor = ObjectMethodExecutor.Create(methodInfo);
+        if (expectedResult is null)
+        {
+            Assert.Throws<InvalidCastException>(() => executor.Execute(new Signatures(), [argument]));
+        }
+        else
+        {
+            Assert.Equal(expectedResult, executor.Execute(new Signatures(), [argument]));
+        }
+
+        var trimAotCompatibleExecutor = ObjectMethodExecutor.CreateTrimAotCompatible(methodInfo);
+        if (expectedTrimAotCompatibleResult is null)
+        {
+            Assert.Throws<ArgumentException>(() => trimAotCompatibleExecutor.Execute(new Signatures(), [argument]));
+        }
+        else
+        {
+            Assert.Equal(expectedTrimAotCompatibleResult, trimAotCompatibleExecutor.Execute(new Signatures(), [argument]));
+        }
+    }
+
+    [Fact]
+    public void ArgumentConversions_TypeMissing()
+    {
+        var methodInfo = typeof(Signatures).GetMethod(nameof(Signatures.Optional))!;
+        Assert.Throws<InvalidCastException>(() => ObjectMethodExecutor.Create(methodInfo).Execute(new Signatures(), [Type.Missing]));
+        Assert.Equal(12, ObjectMethodExecutor.CreateTrimAotCompatible(methodInfo).Execute(new Signatures(), [Type.Missing]));
+    }
+
+    [Theory]
+    [InlineData(nameof(Signatures.Span), "'value'")]
+    [InlineData(nameof(Signatures.RefSpan), "'value'")]
+    [InlineData(nameof(Signatures.Pointer), "'value'")]
+    [InlineData(nameof(Signatures.FunctionPointer), "'value'")]
+    [InlineData(nameof(Signatures.ReturnRef), "return type")]
+    [InlineData(nameof(Signatures.ReturnSpan), "return type")]
+    [InlineData(nameof(Signatures.ReturnPointer), "return type")]
+    [InlineData(nameof(Signatures.Generic), "generic parameters")]
+    public void Create_ThrowsWhenTheSignatureIsNotSupported(string methodName, string expectedMessage)
+    {
+        var exception = Assert.Throws<ArgumentException>(() => ObjectMethodExecutor.Create(typeof(Signatures).GetMethod(methodName)!));
+        Assert.Equal("methodInfo", exception.ParamName);
+        Assert.Contains("Signatures." + methodName, exception.Message);
+        Assert.Contains(expectedMessage, exception.Message);
+    }
+
+    [Fact]
+    public void Create_ThrowsForAnInstanceMethodOfARefStruct()
+    {
+        var exception = Assert.Throws<ArgumentException>(() => ObjectMethodExecutor.Create(typeof(RefStruct).GetMethod(nameof(RefStruct.Get))!));
+        Assert.Contains("RefStruct.Get", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(nameof(InterfaceAwaitables.Inherited), 7)]
+    [InlineData(nameof(InterfaceAwaitables.InheritedAwaiter), 8)]
+    [InlineData(nameof(InterfaceAwaitables.Hidden), "9")]
+    public async Task AwaitableInterface_InheritsItsMembers(string methodName, object expected)
+    {
+        var executor = ObjectMethodExecutor.Create(typeof(InterfaceAwaitables).GetMethod(methodName)!);
+        Assert.True(executor.IsMethodAsync);
+        Assert.Equal(expected, await executor.ExecuteAsync(new InterfaceAwaitables(), []));
+    }
+
+    [Fact]
+    public async Task AwaitableInterface_AmbiguousGetAwaiterIsNotAsync()
+    {
+        // "await" does not compile for this type
+        var executor = ObjectMethodExecutor.Create(typeof(InterfaceAwaitables).GetMethod(nameof(InterfaceAwaitables.Ambiguous))!);
+        Assert.False(executor.IsMethodAsync);
+        _ = Assert.IsType<AmbiguousAwaitable>(await executor.ExecuteAsync(new InterfaceAwaitables(), []));
+    }
+
+    [Fact]
+    public async Task FSharpAsync_SeveralCopiesOfFSharpCore()
+    {
+        var contexts = await ExecuteInSeveralContexts();
+
+        // The executor does not prevent the contexts from being unloaded
+        for (var i = 0; i < 100 && Array.Exists(contexts, context => context.IsAlive); i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            await Task.Delay(10);
+        }
+
+        Assert.All(contexts, context => Assert.False(context.IsAlive));
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static async Task<WeakReference[]> ExecuteInSeveralContexts()
+        {
+            return [await ExecuteInNewContext(), await ExecuteInNewContext()];
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static async Task<WeakReference> ExecuteInNewContext()
+        {
+            var context = new FSharpLoadContext();
+            var type = context.LoadFromAssemblyPath(typeof(FSharpTests.Say).Assembly.Location).GetType(typeof(FSharpTests.Say).FullName!)!;
+            Assert.NotEqual(typeof(FSharpTests.Say), type);
+
+            var executor = ObjectMethodExecutor.Create(type.GetMethod("get_int32")!);
+            Assert.True(executor.IsMethodAsync);
+            Assert.Equal(42, await executor.ExecuteAsync(Activator.CreateInstance(type), []));
+
+            foreach (var methodName in (string[])["get_dummyUnit", "get_taskUnit", "get_valueTaskUnit"])
+            {
+                executor = ObjectMethodExecutor.Create(type.GetMethod(methodName)!);
+                Assert.True(executor.IsMethodAsync);
+                Assert.Null(await executor.ExecuteAsync(Activator.CreateInstance(type), []));
+            }
+
+            context.Unload();
+            return new WeakReference(context);
+        }
+    }
+
+    // Loads its own copy of FSharp.Core
+    private sealed class FSharpLoadContext() : AssemblyLoadContext(name: "FSharp", isCollectible: true)
+    {
+        protected override Assembly? Load(AssemblyName assemblyName)
+        {
+            return assemblyName.Name is "FSharp.Core"
+                ? LoadFromAssemblyPath(Path.Combine(AppContext.BaseDirectory, "FSharp.Core.dll"))
+                : null;
+        }
+    }
+
+    private interface IInheritedAwaitableBase
+    {
+        TaskAwaiter<int> GetAwaiter();
+    }
+
+    private interface IInheritedAwaitable : IInheritedAwaitableBase;
+
+    private sealed class InheritedAwaitable : IInheritedAwaitable
+    {
+        public TaskAwaiter<int> GetAwaiter() => Task.FromResult(7).GetAwaiter();
+    }
+
+    private interface IAwaiterBase : INotifyCompletion
+    {
+        bool IsCompleted { get; }
+
+        int GetResult();
+    }
+
+    private interface IAwaiter : IAwaiterBase;
+
+    private interface IAwaitableWithInheritedAwaiter
+    {
+        IAwaiter GetAwaiter();
+    }
+
+    private sealed class AwaitableWithInheritedAwaiter : IAwaitableWithInheritedAwaiter, IAwaiter
+    {
+        public bool IsCompleted => false;
+
+        public IAwaiter GetAwaiter() => this;
+
+        public int GetResult() => 8;
+
+        public void OnCompleted(Action continuation) => ThreadPool.QueueUserWorkItem(_ => continuation());
+    }
+
+    private interface IHidingAwaitableBase : IInheritedAwaitableBase
+    {
+        new TaskAwaiter<string> GetAwaiter();
+    }
+
+    private interface IHidingAwaitable : IInheritedAwaitableBase, IHidingAwaitableBase;
+
+    private sealed class HidingAwaitable : IHidingAwaitable
+    {
+        TaskAwaiter<int> IInheritedAwaitableBase.GetAwaiter() => throw new InvalidOperationException("This member is hidden");
+
+        TaskAwaiter<string> IHidingAwaitableBase.GetAwaiter() => Task.FromResult("9").GetAwaiter();
+    }
+
+    private interface IOtherAwaitableBase
+    {
+        TaskAwaiter<string> GetAwaiter();
+    }
+
+    private interface IAmbiguousAwaitable : IInheritedAwaitableBase, IOtherAwaitableBase;
+
+    private sealed class AmbiguousAwaitable : IAmbiguousAwaitable
+    {
+        TaskAwaiter<int> IInheritedAwaitableBase.GetAwaiter() => throw new InvalidOperationException();
+
+        TaskAwaiter<string> IOtherAwaitableBase.GetAwaiter() => throw new InvalidOperationException();
+    }
+
+    private readonly ref struct RefStruct(int value)
+    {
+        public int Get() => value;
+    }
+
     private sealed class Validator
     {
         public bool HasBeenInvoked { get; private set; }
@@ -661,6 +977,98 @@ public sealed class ObjectMethodExecutorTests
             await Task.Delay(1);
         }
 #pragma warning restore MA0155
+    }
+
+#pragma warning disable CA1859 // Use concrete types - the interfaces are the return types under test
+    private sealed class InterfaceAwaitables
+    {
+        public IInheritedAwaitable Inherited() => new InheritedAwaitable();
+
+        public IAwaitableWithInheritedAwaiter InheritedAwaiter() => new AwaitableWithInheritedAwaiter();
+
+        public IHidingAwaitable Hidden() => new HidingAwaitable();
+
+        public IAmbiguousAwaitable Ambiguous() => new AmbiguousAwaitable();
+    }
+#pragma warning restore CA1859
+
+    private sealed class Signatures
+    {
+        private int _field;
+
+        public int Int32(int value) => value;
+
+        public long Int64(long value) => value;
+
+        public long? NullableInt64(long? value) => value;
+
+        public long RefInt64(ref long value) => value;
+
+        public DayOfWeek Enum(DayOfWeek value) => value;
+
+        public DayOfWeek? NullableEnum(DayOfWeek? value) => value;
+
+        public DayOfWeek RefEnum(ref DayOfWeek value) => value;
+
+        public Guid Struct(Guid value) => value;
+
+        public int? NullableInt32(int? value) => value;
+
+        public string? String(string? value) => value;
+
+        public int Optional(int value = 12) => value;
+
+        public int In(in int value) => value;
+
+        public int Ref(ref int value) => value++;
+
+        public int? RefNullable(ref int? value) => value;
+
+        public bool Out(string text, out int value) => int.TryParse(text, CultureInfo.InvariantCulture, out value);
+
+        public void OutVoid(out string text, out string? other)
+        {
+            text = "a";
+            other = null;
+        }
+
+        public static string StaticRef(ref int value, ref string text)
+        {
+            var result = text;
+            text += value.ToString(CultureInfo.InvariantCulture);
+            value++;
+            return result;
+        }
+
+        public Task<int> RefTask(ref int value, out string text)
+        {
+            text = "a";
+            return Task.FromResult(value++);
+        }
+
+        public ValueTask<int> RefValueTask(ref int value, out string text) => new(RefTask(ref value, out text));
+
+        public void RefThrow(ref int value)
+        {
+            value = 2;
+            throw new InvalidOperationException();
+        }
+
+        public int Span(ReadOnlySpan<char> value) => value.Length;
+
+        public int RefSpan(ref ReadOnlySpan<char> value) => value.Length;
+
+        public bool Pointer(int* value) => value is null;
+
+        public bool FunctionPointer(delegate*<int> value) => value is null;
+
+        public ref int ReturnRef() => ref _field;
+
+        public ReadOnlySpan<char> ReturnSpan() => "a";
+
+        public int* ReturnPointer() => null;
+
+        public T Generic<T>(T value) => value;
     }
 
     private sealed class DerivedTask() : Task<int>(() => 2);

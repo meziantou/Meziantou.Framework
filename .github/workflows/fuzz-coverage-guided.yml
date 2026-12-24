@@ -45,6 +45,7 @@ on:
           - file-conversion
           - fonts
           - framework
+          - full-path
           - geo
           - geo-geoparquet
           - geo-maps
@@ -67,7 +68,9 @@ on:
           - markdown
           - media-tags
           - quic
+          - nodejs
           - ntp
+          - nuget-package-validation
           - opentelemetry-collector
           - pdf
           - pooled-memory-stream
@@ -79,6 +82,7 @@ on:
           - roslyn
           - scheduling
           - simple-query-language
+          - single-instance
           - slug
           - snapshot-testing
           - strongly-typed-id

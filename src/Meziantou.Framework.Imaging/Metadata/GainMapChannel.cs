@@ -8,12 +8,14 @@ namespace Meziantou.Framework.Imaging.Metadata;
 /// For a sample <c>g</c> of the gain map in [0, 1], the gain in stops is
 /// <c>lerp(GainMapMin, GainMapMax, pow(g, 1 / Gamma))</c>, and an alternate color is
 /// <c>(base + BaseOffset) * exp2(gain * weight) - AlternateOffset</c> in linear light, where the weight depends on the
-/// headroom of the display (<see cref="GainMapMetadata.GetWeight(double)"/>).
+/// headroom of the display (<see cref="GainMapMetadata.GetWeight(double)"/>). The gain is the log2 of the ratio of the
+/// rendition of the larger headroom to the other one: the weight is negated when the base image is the one of the larger
+/// headroom (a high dynamic range base image, whose alternate image is the standard one).
 /// </remarks>
 public sealed class GainMapChannel : IEquatable<GainMapChannel>
 {
     /// <summary>Initializes a new instance of the <see cref="GainMapChannel"/> class.</summary>
-    /// <param name="gainMapMin">The gain of a sample of 0, in stops (log2 of the ratio of the alternate color to the base color).</param>
+    /// <param name="gainMapMin">The gain of a sample of 0, in stops (log2 of the ratio of the color of the rendition of the larger headroom to the one of the other rendition).</param>
     /// <param name="gainMapMax">The gain of a sample of 1, in stops; at least <paramref name="gainMapMin"/>.</param>
     /// <param name="gamma">The exponent the samples were encoded with; greater than 0.</param>
     /// <param name="baseOffset">The offset added to the linear base color before the gain applies.</param>
@@ -39,7 +41,7 @@ public sealed class GainMapChannel : IEquatable<GainMapChannel>
         AlternateOffset = alternateOffset;
     }
 
-    /// <summary>Gets the gain of a sample of 0, in stops (log2 of the ratio of the alternate color to the base color).</summary>
+    /// <summary>Gets the gain of a sample of 0, in stops (log2 of the ratio of the color of the rendition of the larger headroom to the one of the other rendition).</summary>
     public double GainMapMin { get; }
 
     /// <summary>Gets the gain of a sample of 1, in stops.</summary>

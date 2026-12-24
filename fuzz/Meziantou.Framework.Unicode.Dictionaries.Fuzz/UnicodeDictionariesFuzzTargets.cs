@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using Meziantou.Framework.Fuzzing;
 
 namespace Meziantou.Framework.UnicodeDictionariesFuzz;
@@ -110,6 +111,75 @@ public static class UnicodeDictionariesFuzzTargets
             FuzzAssert.False(char.IsLowSurrogate(text[position]) && char.IsHighSurrogate(text[position - 1]), $"The break {position} is inside a surrogate pair");
             previous = position;
         }
+    }
+
+    /// <summary>
+    /// The breaks of the Chinese and Japanese engine in a run of the characters it handles are the ones of the run normalized to
+    /// NFKC, at the start of the characters they come from: the engine normalizes most characters without the normalization of a text.
+    /// </summary>
+    [FuzzTarget("unicode-dictionaries-chinese-japanese")]
+    [FuzzSeedSource(nameof(GetChineseJapaneseSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    [FuzzDictionary(nameof(ChineseJapaneseTokens))]
+    internal static void ChineseJapanese(string input)
+    {
+        var engine = IcuDictionaryBreakEngine.ChineseJapanese;
+        var run = new StringBuilder();
+        for (var index = 0; index < input.Length;)
+        {
+            var codePoint = IcuWordDictionary.DecodeAt(input, index, out var length);
+            if (engine.Handles(codePoint) || UnicodeProperties.GetCanonicalCombiningClass(codePoint) != 0)
+            {
+                run.Append(input, index, length);
+            }
+
+            index += length;
+        }
+
+        var text = run.ToString();
+        if (UnicodeNormalization.IsNormalized(text, NormalizationForm.FormKC))
+            return;
+
+        var normalized = new StringBuilder();
+        var map = new List<int>();
+        for (var index = 0; index < text.Length;)
+        {
+            var start = index;
+            do
+            {
+                IcuWordDictionary.DecodeAt(text, index, out var length);
+                index += length;
+            }
+            while (index < text.Length && !StartsWithStarter(IcuWordDictionary.DecodeAt(text, index, out _)));
+
+            normalized.Append(UnicodeNormalization.Normalize(text[start..index], NormalizationForm.FormKC));
+            map.AddRange(Enumerable.Repeat(start, normalized.Length - map.Count));
+        }
+
+        var normalizedBreaks = new int[normalized.Length];
+        var normalizedCount = engine.FindBreaks(normalized.ToString(), normalizedBreaks);
+        var expected = normalizedBreaks.Take(normalizedCount).Select(position => map[position]).Where(position => position > 0).Distinct();
+        var breaks = new int[text.Length];
+        var count = engine.FindBreaks(text, breaks);
+        FuzzAssert.Equal(string.Join(' ', expected), string.Join(' ', breaks.Take(count)), $"The breaks of {FuzzAssert.Format(text)} are not the ones of the normalized text");
+
+        static bool StartsWithStarter(int codePoint)
+        {
+            var decomposition = UnicodeNormalization.Normalize(char.ConvertFromUtf32(codePoint), NormalizationForm.FormKD);
+            return UnicodeProperties.GetCanonicalCombiningClass(codePoint) == 0 && UnicodeProperties.GetCanonicalCombiningClass(IcuWordDictionary.DecodeAt(decomposition, 0, out _)) == 0;
+        }
+    }
+
+    private static readonly string[] ChineseJapaneseTokens = ["ｶ", "ﾊ", "ｦ", "ﾜ", "ｱ", "ｰ", "ﾞ", "ﾟ", "\u3099", "\u309A", "㌀", "㋐", "ヿ", "ゟ", "\uF900", "\u2F00", "\U0002F800", "\u0301"];
+
+    private static IEnumerable<(string Name, byte[] Data)> GetChineseJapaneseSeeds()
+    {
+        string[] texts =
+        [
+            "ﾃﾞｰﾀを東京に送る", "ｺﾝﾋﾟｭｰﾀｰﾃﾞｰﾀﾍﾞｰｽ", "コンピューターデータベース", "ｱﾞｶﾟﾊﾟｦﾞﾜﾞ", "ﾞﾟｶ", "㌀㌁㌂\u3099", "ｶ\u3099ﾞ", "\U0002F800る日本語", "東京都に住んでいます",
+            string.Concat(Enumerable.Repeat("ｶﾞ東㌀", 60)),
+        ];
+        return texts.Select((text, index) => FuzzSeed.FromText("chinese-japanese-run-" + index.ToString(CultureInfo.InvariantCulture), text));
     }
 
     private static bool IsInBlock(ReadOnlySpan<char> word, int codePointBase)

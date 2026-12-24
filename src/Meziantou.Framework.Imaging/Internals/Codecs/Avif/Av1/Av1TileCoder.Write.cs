@@ -27,13 +27,6 @@ internal ref partial struct Av1TileCoder
         Tape,
     }
 
-    // The values of the tape of the workspace: a symbol and its distribution, a literal, a bit coded with a probability
-    // that is not adapted, the 64x64 block whose CDEF index is written, or the start of a superblock (negative: its row and
-    // its column of 4x4 blocks)
-    private const int TapeLiteralFlag = 1 << 30;
-    private const int TapeBoolFlag = 1 << 29;
-    private const int TapeCdefFlag = 1 << 28;
-
     /// <summary>Creates the coder of the tiles of a frame to encode.</summary>
     public Av1TileCoder(Av1FrameBuffer frame, Av1FrameState state, Av1EncoderWorkspace workspace, Av1SymbolEncoder encoder, Av1TileScratch scratch, Av1ReferenceFrames references, Av1InterScratch? interScratch, Span<ushort> cdf, CancellationToken cancellationToken)
         : this(frame, state, symbols: null!, scratch, references, interScratch, cdf, cancellationToken)
@@ -58,7 +51,7 @@ internal ref partial struct Av1TileCoder
                 if (!_header.DisableCdfUpdate)
                     Av1Cdf.Update(_cdf.Slice(offset, size), symbol);
 
-                _workspace!.AppendTape((offset << 10) | (size << 5) | symbol);
+                _workspace!.Tape.AppendSymbol(offset, size, symbol);
                 break;
         }
     }
@@ -74,9 +67,8 @@ internal ref partial struct Av1TileCoder
                 _encoder!.WriteLiteral(value, count);
                 break;
             case SymbolSink.Tape:
-                Debug.Assert(count <= 24);
                 if (count > 0)
-                    _workspace!.AppendTape(TapeLiteralFlag | (count << 24) | value);
+                    _workspace!.Tape.AppendLiteral(value, count);
 
                 break;
         }
@@ -90,11 +82,11 @@ internal ref partial struct Av1TileCoder
     public void SetDeferred(bool value) => _defersSymbols = value;
 
     /// <summary>
-    /// Writes the syntax elements of a tile that the tape holds, with the parameters of the loop restoration units of each
+    /// Writes the syntax elements of a tile, read from the tape that holds them, with the parameters of the loop restoration units of each
     /// superblock before its blocks (<c>read_lr</c> in <c>decode_tile</c>, section 5.11.2). The distributions are the ones
     /// that the tile starts with.
     /// </summary>
-    public void ReplayTape(int tileRow, int tileCol, ReadOnlySpan<int> tape)
+    public void ReplayTape(int tileRow, int tileCol, Av1SymbolTape.Reader tape)
     {
         _miRowStart = _header.MiRowStarts[tileRow];
         _miRowEnd = _header.MiRowStarts[tileRow + 1];
@@ -105,26 +97,27 @@ internal ref partial struct Av1TileCoder
         var encoder = _encoder!;
         var sbSize = _sequence.Use128x128Superblock ? Av1Constants.Block128x128 : Av1Constants.Block64x64;
         Span<ushort> cdf = [0, 1 << 15, 0];
-        foreach (var value in tape)
+        while (tape.TryRead(out var value))
         {
             if (value < 0)
             {
                 _cancellationToken.ThrowIfCancellationRequested();
                 WriteLr((value >> 15) & 0x7FFF, value & 0x7FFF, sbSize);
             }
-            else if ((value & TapeLiteralFlag) is not 0)
+            else if ((value & Av1SymbolTape.LiteralFlag) is not 0)
             {
                 encoder.WriteLiteral(value & 0xFFFFFF, (value >> 24) & 0x1F);
             }
-            else if ((value & TapeBoolFlag) is not 0)
+            else if ((value & Av1SymbolTape.BoolFlag) is not 0)
             {
-                cdf[0] = (ushort)((value >> 1) & 0x7FFF);
+                // 32768 is a value of its own: the distributions of the partitions left no probability to a split
+                cdf[0] = (ushort)((value >> 1) & 0xFFFF);
                 cdf[2] = 0;
                 encoder.WriteSymbol(cdf, value & 1);
             }
-            else if ((value & TapeCdefFlag) is not 0)
+            else if ((value & Av1SymbolTape.CdefFlag) is not 0)
             {
-                encoder.WriteLiteral(_cdefIdx[value & ~TapeCdefFlag], _header.CdefBits);
+                encoder.WriteLiteral(_cdefIdx[value & ~Av1SymbolTape.CdefFlag], _header.CdefBits);
             }
             else
             {
@@ -164,7 +157,7 @@ internal ref partial struct Av1TileCoder
                     _encoder!.WriteSymbol(cdf, isSplit ? 1 : 0);
                     break;
                 case SymbolSink.Tape:
-                    _workspace!.AppendTape(TapeBoolFlag | (first << 1) | (isSplit ? 1 : 0));
+                    _workspace!.Tape.AppendBool(first, isSplit);
                     break;
             }
         }
@@ -488,7 +481,7 @@ internal ref partial struct Av1TileCoder
         Debug.Assert(_header.CdefBits is 0);
         const sbyte Value = 0;
         if (_sink is SymbolSink.Tape)
-            _workspace!.AppendTape(TapeCdefFlag | index);
+            _workspace!.Tape.AppendCdef(index);
 
         if (_sink is not (SymbolSink.Range or SymbolSink.Tape))
             return;

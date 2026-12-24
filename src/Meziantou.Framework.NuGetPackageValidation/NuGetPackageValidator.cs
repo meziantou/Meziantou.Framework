@@ -1,4 +1,6 @@
+using System.Xml;
 using Meziantou.Framework.NuGetPackageValidation.Rules;
+using NuGet.Packaging.Core;
 
 namespace Meziantou.Framework.NuGetPackageValidation;
 
@@ -60,21 +62,49 @@ public static class NuGetPackageValidator
         if (!File.Exists(packagePath))
             return CreateResult(options, ErrorCodes.FileNotFound, $"NuGet package '{packagePath}' not found");
 
+        return await ValidateAsync(() => new NuGetPackageValidationContext(packagePath, options, cancellationToken), packagePath, options).ConfigureAwait(false);
+    }
+
+    /// <summary>Validates a package that is not on the disk. The fuzz targets use it.</summary>
+    internal static Task<NuGetPackageValidationResult> ValidateAsync(Stream package, Stream? symbolPackage, NuGetPackageValidationOptions options, CancellationToken cancellationToken = default)
+    {
+        return ValidateAsync(() => new NuGetPackageValidationContext(package, symbolPackage, options, cancellationToken), "stream", options);
+    }
+
+    private static async Task<NuGetPackageValidationResult> ValidateAsync(Func<NuGetPackageValidationContext> createContext, string packageName, NuGetPackageValidationOptions options)
+    {
         NuGetPackageValidationContext? context = null;
         try
         {
             try
             {
-                context = new NuGetPackageValidationContext(packagePath, options, cancellationToken);
+                context = createContext();
+
+                // The nuspec is read on its first use. Every package has one, with a valid id and version.
+                // NuGet throws an ArgumentException when the id is missing or when the version is not valid.
+                _ = context.Package.NuspecReader.GetIdentity();
             }
-            catch (InvalidDataException ex)
+            catch (Exception ex) when (ex is InvalidDataException or PackagingException or XmlException or ArgumentException)
             {
-                return CreateResult(options, ErrorCodes.InvalidPackage, $"NuGet package '{packagePath}' cannot be read: {ex.Message}");
+                return CreateResult(options, ErrorCodes.InvalidPackage, GetInvalidPackageMessage(packageName, ex));
             }
 
             foreach (var rule in options.Rules)
             {
-                await rule.ExecuteAsync(context).ConfigureAwait(false);
+                try
+                {
+                    await rule.ExecuteAsync(context).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is InvalidDataException or PackagingException)
+                {
+                    // A file or a metadata of the package is corrupted. The rules that do not read it still run,
+                    // and the ones that read it report the same error.
+                    var message = GetInvalidPackageMessage(packageName, ex);
+                    if (!context.Errors.Any(error => error.ErrorCode == ErrorCodes.InvalidPackage && error.Message == message))
+                    {
+                        context.ReportError(ErrorCodes.InvalidPackage, message);
+                    }
+                }
             }
 
             return new NuGetPackageValidationResult(context.Errors);
@@ -83,6 +113,11 @@ public static class NuGetPackageValidator
         {
             context?.Dispose();
         }
+    }
+
+    private static string GetInvalidPackageMessage(string packageName, Exception exception)
+    {
+        return $"NuGet package '{packageName}' cannot be read: {exception.Message}";
     }
 
     private static NuGetPackageValidationResult CreateResult(NuGetPackageValidationOptions options, int errorCode, string message)

@@ -46,6 +46,13 @@ public sealed record SnapshotTestContext(string? TestName = null, IReadOnlyDicti
     internal string? LegacyTestName { get; init; }
 
     /// <summary>
+    /// Test name built from the same arguments formatted with the current culture, as earlier versions of the library did,
+    /// when it differs from <see cref="TestName" />. Like <see cref="LegacyTestName" />, it is only used while snapshot files
+    /// with this name exist.
+    /// </summary>
+    internal string? CurrentCultureTestName { get; init; }
+
+    /// <summary>
     /// Identifier of the running test, set when <see cref="TestName" /> cannot tell the test apart from the
     /// other cases of the same method: an argument does not override <see cref="object.ToString" />, so every
     /// case gets the same name. The identifier lets the engine report the collision instead of letting the
@@ -85,12 +92,15 @@ public sealed record SnapshotTestContext(string? TestName = null, IReadOnlyDicti
             return null;
 
         var hasAmbiguousArguments = names.HasAmbiguousArguments || HasArgumentsOfAnotherType(className, methodName, names.TestName, arguments);
+        var currentCultureTestName = string.Equals(names.TestName, names.CurrentCultureTestName, StringComparison.Ordinal) ? null : names.CurrentCultureTestName;
+        var hasLegacyTestName = !string.Equals(names.TestName, names.LegacyTestName, StringComparison.Ordinal) && !string.Equals(currentCultureTestName, names.LegacyTestName, StringComparison.Ordinal);
         return new SnapshotTestContext(TestName: names.TestName)
         {
             ClassName = className,
             MethodName = methodName,
             IsDetectedFromTestFramework = true,
-            LegacyTestName = string.Equals(names.TestName, names.LegacyTestName, StringComparison.Ordinal) ? null : names.LegacyTestName,
+            CurrentCultureTestName = currentCultureTestName,
+            LegacyTestName = hasLegacyTestName ? names.LegacyTestName : null,
             AmbiguousTestId = hasAmbiguousArguments ? getTestId() : null,
         };
     }
@@ -267,8 +277,7 @@ public sealed record SnapshotTestContext(string? TestName = null, IReadOnlyDicti
         if (arguments is null || arguments.Length == 0)
             return new TestNames(namePart, legacyTestName, contextMethodName, HasAmbiguousArguments: false);
 
-        var formattedArguments = FormatArguments(arguments, out var hasAmbiguousArguments);
-        return new TestNames(namePart + "_" + formattedArguments, legacyTestName, contextMethodName, hasAmbiguousArguments);
+        return CreateTestNames(namePart, FormatArguments(arguments), legacyTestName, contextMethodName);
     }
 
     /// <summary>
@@ -442,8 +451,7 @@ public sealed record SnapshotTestContext(string? TestName = null, IReadOnlyDicti
         if (arguments is null || arguments.Length == 0)
             return new TestNames(testMethodName, legacyTestName, methodName, HasAmbiguousArguments: false);
 
-        var formattedArguments = FormatArguments(arguments, out var hasAmbiguousArguments);
-        return new TestNames(testMethodName + "_" + formattedArguments, legacyTestName, methodName, hasAmbiguousArguments);
+        return CreateTestNames(testMethodName, FormatArguments(arguments), legacyTestName, methodName);
     }
 
     private static Func<SnapshotTestContext?>? TryCreateNUnitGetContext()
@@ -539,8 +547,7 @@ public sealed record SnapshotTestContext(string? TestName = null, IReadOnlyDicti
         if (parameterStartIndex < 0 || (parameterStartIndex > methodName.Length && displayName[methodName.Length] != '<'))
             return new TestNames(displayName, legacyTestName, contextMethodName, HasAmbiguousArguments: false);
 
-        var formattedArguments = FormatArguments(arguments, out var hasAmbiguousArguments);
-        return new TestNames(displayName[..parameterStartIndex] + "_" + formattedArguments, legacyTestName, contextMethodName, hasAmbiguousArguments);
+        return CreateTestNames(displayName[..parameterStartIndex], FormatArguments(arguments), legacyTestName, contextMethodName);
     }
 
     private static string? LegacyGetNUnitTestName(string? displayName, object?[]? arguments)
@@ -615,17 +622,26 @@ public sealed record SnapshotTestContext(string? TestName = null, IReadOnlyDicti
 
         // '_' separates the class arguments from the rest of the name, so a '_' in any string argument makes the name
         // ambiguous, whatever the number of arguments.
-        var formattedClassArguments = FormatArguments(classArguments, splitsArguments: true, out var hasAmbiguousArguments);
-        if (arguments is { Length: > 0 })
+        var formattedClassArguments = FormatArguments(classArguments, splitsArguments: true);
+        var hasAmbiguousArguments = names.HasAmbiguousArguments || formattedClassArguments.IsAmbiguous;
+        if (!hasAmbiguousArguments && arguments is { Length: > 0 })
         {
-            FormatArguments(arguments, splitsArguments: true, out var hasAmbiguousMethodArguments);
-            hasAmbiguousArguments |= hasAmbiguousMethodArguments;
+            hasAmbiguousArguments = FormatArguments(arguments, splitsArguments: true).IsAmbiguous;
         }
 
         return names with
         {
-            TestName = names.TestName + "_" + formattedClassArguments,
-            HasAmbiguousArguments = names.HasAmbiguousArguments || hasAmbiguousArguments,
+            TestName = names.TestName + "_" + formattedClassArguments.Text,
+            CurrentCultureTestName = (names.CurrentCultureTestName ?? names.TestName) + "_" + formattedClassArguments.CurrentCultureText,
+            HasAmbiguousArguments = hasAmbiguousArguments,
+        };
+    }
+
+    private static TestNames CreateTestNames(string name, FormattedArguments arguments, string? legacyTestName, string? methodName)
+    {
+        return new TestNames(name + "_" + arguments.Text, legacyTestName, methodName, arguments.IsAmbiguous)
+        {
+            CurrentCultureTestName = name + "_" + arguments.CurrentCultureText,
         };
     }
 
@@ -731,19 +747,29 @@ public sealed record SnapshotTestContext(string? TestName = null, IReadOnlyDicti
     ///   <item>arrays and lists are formatted element by element instead of as their type name;</item>
     ///   <item><see cref="DateTime" />, <see cref="DateTimeOffset" /> and <see cref="TimeOnly" /> use the round-trip format, which keeps the fraction of a second and the kind.</item>
     /// </list>
+    /// The values that format their own members with the current culture - records, tuples - are formatted with the invariant
+    /// culture, so that the name is the same on every machine. <see cref="FormattedArguments.CurrentCultureText" /> is the
+    /// text earlier versions gave them.
     /// The characters this adds are not valid in a snapshot name, so the name gets a hash of the formatted
     /// arguments and stays distinct. The arguments that still cannot be told apart - a value whose type does not
     /// override <see cref="object.ToString" />, a string containing the '_' separator - set
-    /// <paramref name="hasAmbiguousArguments" />, so a collision is reported rather than renaming every test.
+    /// <see cref="FormattedArguments.IsAmbiguous" />, so a collision is reported rather than renaming every test.
     /// </summary>
-    internal static string FormatArguments(object?[] arguments, out bool hasAmbiguousArguments)
+    internal static FormattedArguments FormatArguments(object?[] arguments)
     {
-        return FormatArguments(arguments, splitsArguments: arguments.Length > 1, out hasAmbiguousArguments);
+        return FormatArguments(arguments, splitsArguments: arguments.Length > 1);
     }
 
-    private static string FormatArguments(object?[] arguments, bool splitsArguments, out bool hasAmbiguousArguments)
+    private static FormattedArguments FormatArguments(object?[] arguments, bool splitsArguments)
     {
         var state = new ArgumentFormattingState();
+        var text = FormatArguments(arguments, splitsArguments, state);
+        var currentCultureText = state.DependsOnCurrentCulture ? FormatArguments(arguments, splitsArguments, new ArgumentFormattingState { UsesCurrentCulture = true }) : text;
+        return new FormattedArguments(text, currentCultureText, state.HasAmbiguousArguments);
+    }
+
+    private static string FormatArguments(object?[] arguments, bool splitsArguments, ArgumentFormattingState state)
+    {
         var result = new StringBuilder();
         for (var i = 0; i < arguments.Length; i++)
         {
@@ -755,7 +781,6 @@ public sealed record SnapshotTestContext(string? TestName = null, IReadOnlyDicti
             FormatArgument(result, arguments[i], splitsArguments, depth: 0, state);
         }
 
-        hasAmbiguousArguments = state.HasAmbiguousArguments;
         return result.ToString();
     }
 
@@ -768,6 +793,12 @@ public sealed record SnapshotTestContext(string? TestName = null, IReadOnlyDicti
                 break;
 
             case string value when depth > 0 || string.Equals(value, "null", StringComparison.Ordinal):
+                // The quotes are not escaped: the lists ["a", "b"] and ["a\", \"b"] have the same text
+                if (value.Contains('"', StringComparison.Ordinal))
+                {
+                    state.HasAmbiguousArguments = true;
+                }
+
                 result.Append('"').Append(value).Append('"');
                 break;
 
@@ -775,7 +806,8 @@ public sealed record SnapshotTestContext(string? TestName = null, IReadOnlyDicti
                 // '_' also separates the arguments, so ("a_b", "c") and ("a", "b_c") get the same name. Quoting
                 // the value would rename the snapshots of every test with such an argument, most of which do not
                 // collide, so the collision is reported instead.
-                if (splitsArguments && value.Contains('_', StringComparison.Ordinal))
+                // So is a value that has the text of the quoted "null".
+                if ((splitsArguments && value.Contains('_', StringComparison.Ordinal)) || value is "\"null\"")
                 {
                     state.HasAmbiguousArguments = true;
                 }
@@ -789,8 +821,8 @@ public sealed record SnapshotTestContext(string? TestName = null, IReadOnlyDicti
                 result.Append(((IFormattable)argument).ToString("O", CultureInfo.InvariantCulture));
                 break;
 
-            case IFormattable value:
-                result.Append(value.ToString(format: null, CultureInfo.InvariantCulture) ?? argument.ToString());
+            case IFormattable:
+                result.Append(FormatWithInvariantCulture(argument, state));
                 break;
 
             case IList list when depth < MaxFormattedArgumentDepth:
@@ -803,7 +835,7 @@ public sealed record SnapshotTestContext(string? TestName = null, IReadOnlyDicti
                 {
                     // A default ImmutableArray, for instance, cannot be enumerated.
                     result.Length = start;
-                    result.Append(argument.ToString());
+                    result.Append(FormatWithInvariantCulture(argument, state));
                     state.HasAmbiguousArguments = true;
                 }
 
@@ -815,8 +847,43 @@ public sealed record SnapshotTestContext(string? TestName = null, IReadOnlyDicti
                     state.HasAmbiguousArguments = true;
                 }
 
-                result.Append(argument.ToString());
+                result.Append(FormatWithInvariantCulture(argument, state));
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Formats a value with the invariant culture. The culture given to <see cref="IFormattable.ToString(string?, IFormatProvider?)" />
+    /// is not enough: a record or a tuple is not formattable, and formats its members with the current culture.
+    /// </summary>
+    private static string? FormatWithInvariantCulture(object argument, ArgumentFormattingState state)
+    {
+        var currentCulture = CultureInfo.CurrentCulture;
+
+        // The formattable types of the runtime (numbers, enums, Guid...) only use the culture they are given
+        if (ReferenceEquals(currentCulture, CultureInfo.InvariantCulture) || argument is Enum || (argument is IFormattable && argument.GetType().Assembly == typeof(object).Assembly))
+            return Format(argument);
+
+        state.DependsOnCurrentCulture = true;
+        if (state.UsesCurrentCulture)
+            return Format(argument);
+
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        try
+        {
+            return Format(argument);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = currentCulture;
+        }
+
+        static string? Format(object argument)
+        {
+            if (argument is IFormattable formattable)
+                return formattable.ToString(format: null, CultureInfo.InvariantCulture) ?? argument.ToString();
+
+            return argument.ToString();
         }
     }
 
@@ -881,10 +948,28 @@ public sealed record SnapshotTestContext(string? TestName = null, IReadOnlyDicti
     /// <param name="LegacyTestName">Name earlier versions derived from the same test.</param>
     /// <param name="MethodName">Name of the test method.</param>
     /// <param name="HasAmbiguousArguments">Indicates whether an argument does not contribute its value to the name.</param>
-    internal readonly record struct TestNames(string? TestName, string? LegacyTestName, string? MethodName, bool HasAmbiguousArguments);
+    internal readonly record struct TestNames(string? TestName, string? LegacyTestName, string? MethodName, bool HasAmbiguousArguments)
+    {
+        /// <summary>Name of the test when its arguments are formatted with the current culture, or <see langword="null" /> when it has no formatted arguments.</summary>
+        public string? CurrentCultureTestName { get; init; }
+    }
+
+    /// <summary>
+    /// Arguments of a test, as written in its name.
+    /// </summary>
+    /// <param name="Text">The arguments formatted with the invariant culture.</param>
+    /// <param name="CurrentCultureText">The arguments formatted with the current culture, as earlier versions did.</param>
+    /// <param name="IsAmbiguous">Indicates whether an argument does not contribute its value to the text.</param>
+    internal readonly record struct FormattedArguments(string Text, string CurrentCultureText, bool IsAmbiguous);
 
     private sealed class ArgumentFormattingState
     {
         public bool HasAmbiguousArguments { get; set; }
+
+        /// <summary>Whether the values are formatted with the current culture rather than with the invariant one.</summary>
+        public bool UsesCurrentCulture { get; init; }
+
+        /// <summary>Set when a value may have another text with the current culture.</summary>
+        public bool DependsOnCurrentCulture { get; set; }
     }
 }

@@ -574,6 +574,47 @@ public sealed class PngDecoderTests
         Assert.True(partials > 5, $"{partials}");
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task AnImageCutAfterItsDataIsShownCompletelyThenReported(bool interlaced, bool asynchronous)
+    {
+        // Every prefix of the file that ends after the image data: before, in, and after the header of the chunks that follow
+        var image = PngTestImage.CreateRandom(9, 10, 6, 8, transparency: false, seed: 5);
+        var data = image.Encode(interlaced, afterImageData: builder => builder.Text("Comment", "after the image data"));
+        var expected = image.GetExpectedPixels();
+        for (var length = data.AsSpan().IndexOf("tEXt"u8) - 4; length < data.Length; length++)
+        {
+            using var reader = Image.OpenReader<Rgba64>(new MemoryStream(data[..length]));
+            using var destination = new Image<Rgba64>(9, 10, new Rgba64(1, 2, 3, 4));
+            FrameRefinement? last = null;
+            while (true)
+            {
+                try
+                {
+                    var refinement = asynchronous
+                        ? await reader.ReadFrameRefinementIntoAsync(destination, XunitCancellationToken)
+                        : reader.ReadFrameRefinementInto(destination);
+                    Assert.NotNull(refinement);
+                    Assert.False(refinement.IsFinal);
+                    last = refinement;
+                }
+                catch (InvalidImageContentException)
+                {
+                    break;
+                }
+            }
+
+            Assert.NotNull(last);
+            Assert.Equal(interlaced ? PngInterlace.PassCount : 0, last.CompletedPasses);
+            var pixels = new Rgba64[9 * 10];
+            destination.Frames[0].CopyPixelDataTo(pixels);
+            Assert.Equal(expected, pixels);
+        }
+    }
+
     [Fact]
     public void ColorDescriptionsAndLightLevelsAreDecoded()
     {
@@ -1076,6 +1117,185 @@ public sealed class PngDecoderTests
         Assert.Throws<InvalidImageContentException>(() => Image.Load(data));
         Assert.Throws<InvalidImageContentException>(() => Image.Load(data, new ImageDecodeOptions { Configuration = lenient }));
         Assert.Throws<InvalidImageContentException>(() => Image.Identify(data, new ImageIdentifyOptions { Configuration = lenient }));
+    }
+
+    private static readonly ImageConfiguration LenientConfiguration = new() { DecodingStrictness = DecodingStrictness.Lenient };
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public static TheoryData<string, byte[]> RepairedFiles
+    {
+        get
+        {
+            // The files have the pixels of PngTestImage.CreateRandom(5, 4, 0, 8, transparency: false, seed: 21)
+            var data = new TheoryData<string, byte[]>();
+            var image = PngTestImage.CreateRandom(5, 4, 0, 8, transparency: false, seed: 21);
+            foreach (var interlaced in new[] { false, true })
+            {
+                var filtered = image.GetFilteredData(interlaced);
+                var zlib = SyntheticImages.Zlib(filtered);
+                foreach (var length in new[] { 0, 8, 10, 12 })
+                {
+                    data.Add($"pHYs of {length} bytes, {interlaced}", Create(interlaced, png => png.Chunk("pHYs", new byte[length]).Chunk("IDAT", zlib).End()));
+                }
+
+                foreach (var type in new[] { "tEXt", "pHYs", "gAMA", "sRGB", "abCd", "tIME" })
+                {
+                    var content = type switch { "tEXt" => "Title\0x"u8.ToArray(), "pHYs" => [0, 0, 0, 1, 0, 0, 0, 1, 1], "gAMA" => [0, 0, 1, 0], "tIME" => new byte[7], _ => new byte[1] };
+                    data.Add($"CRC of {type}, {interlaced}", Create(interlaced, png => png.Chunk(type, content, corruptCrc: true).Chunk("IDAT", zlib).End()));
+                    data.Add($"CRC of {type} after the image data, {interlaced}", Create(interlaced, png => png.Chunk("IDAT", zlib).Chunk(type, content, corruptCrc: true).End()));
+                }
+
+                // Longer than the buffer of the parser: its CRC is computed as it is skipped
+                data.Add($"CRC of a long chunk, {interlaced}", Create(interlaced, png => png.Chunk("abCd", new byte[300_000], corruptCrc: true).Chunk("IDAT", zlib).End()));
+                foreach (var length in new[] { 3, 768 })
+                {
+                    data.Add($"PLTE of {length} bytes, {interlaced}", Create(interlaced, png => png.Chunk("PLTE", new byte[length]).Chunk("IDAT", zlib).End()));
+                }
+
+                foreach (var length in new[] { 1, 5000 })
+                {
+                    data.Add($"IEND of {length} bytes, {interlaced}", Create(interlaced, png => png.Chunk("IDAT", zlib).Chunk("IEND", new byte[length])));
+                    data.Add($"{length} bytes after the datastream, {interlaced}", Create(interlaced, png => png.Chunk("IDAT", [.. zlib, .. new byte[length]]).End()));
+                    data.Add($"IDAT of {length} bytes after the datastream, {interlaced}", Create(interlaced, png => png.Chunk("IDAT", zlib).Chunk("IDAT", new byte[length]).End()));
+                }
+
+                // More data than the windows of the inflater: with and without back-references
+                var random = new byte[300_000];
+                new Random(3).NextBytes(random);
+                foreach (var (name, extra) in new[] { ("1 byte", new byte[1]), ("300,000 zeros", new byte[300_000]), ("300,000 random bytes", random) })
+                {
+                    var longer = SyntheticImages.Zlib([.. filtered, .. extra]);
+                    data.Add($"{name} too many, {interlaced}", Create(interlaced, png => png.Chunk("IDAT", longer).End()));
+                    data.Add($"{name} too many in several chunks, {interlaced}", Create(interlaced, png =>
+                    {
+                        foreach (var part in longer.Chunk((longer.Length / 7) + 1))
+                        {
+                            png.Chunk("IDAT", part);
+                        }
+
+                        png.Chunk("IDAT", new byte[3]).End();
+                    }));
+                }
+            }
+
+            return data;
+
+            static byte[] Create(bool interlaced, Action<SyntheticImages.PngBuilder> chunks)
+            {
+                var png = new SyntheticImages.PngBuilder().Header(5, 4, 8, 0, interlaced ? (byte)1 : (byte)0);
+                chunks(png);
+                return png.ToArray();
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(RepairedFiles))]
+    public async Task LenientDecodingIgnoresWhatTheReferenceDecodersIgnore(string name, byte[] data)
+    {
+        // libpng, FFmpeg, ImageMagick, Apple ImageIO, Chromium and Firefox give the pixels of the file without the defect
+        Assert.NotNull(name);
+        Assert.Throws<InvalidImageContentException>(() => Image.Load(data));
+        var expected = PngTestImage.CreateRandom(5, 4, 0, 8, transparency: false, seed: 21).GetExpectedPixels();
+        foreach (var variant in Enum.GetValues<InputVariant>())
+        {
+            using var image = await InputVariants.LoadAsync(variant, data, ImageFormat.Png, new ImageDecodeOptions { Configuration = LenientConfiguration }, XunitCancellationToken);
+            Assert.Equal(PixelFormat.Gray8, image.PixelFormat);
+            Assert.Null(image.Metadata.Resolution);
+            Assert.Empty(image.Metadata.TextEntries);
+            using var wide = image.CloneAs<Rgba64>();
+            var pixels = new Rgba64[5 * 4];
+            wide.Frames[0].CopyPixelDataTo(pixels);
+            Assert.Equal(expected, pixels);
+        }
+
+        Assert.Equal(new Size(5, 4), Image.Identify(data, new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan, Configuration = LenientConfiguration }).Size);
+        using var reader = Image.OpenReader<Rgba64>(new MemoryStream(data), new ImageReaderOptions { Configuration = LenientConfiguration });
+        using (var frame = reader.ReadFrame())
+        {
+            Assert.NotNull(frame);
+        }
+
+        Assert.Null(reader.ReadFrame());
+    }
+
+    public static TheoryData<string, byte[]> FilesThatLenientDecodingRejects
+    {
+        get
+        {
+            var image = PngTestImage.CreateRandom(5, 4, 0, 8, transparency: false, seed: 21);
+            var filtered = image.GetFilteredData(interlaced: false);
+            var zlib = SyntheticImages.Zlib(filtered);
+            var longer = SyntheticImages.Zlib([.. filtered, .. new byte[1000]]);
+            var badChecksum = longer.ToArray();
+            badChecksum[^1] ^= 1;
+            var data = new TheoryData<string, byte[]>
+            {
+                // libpng reports the end of the file, although FFmpeg, Apple ImageIO and the browsers show the image
+                { "no IEND", Create(png => png.Chunk("IDAT", zlib)) },
+                { "IEND without its CRC", Create(png => png.Chunk("IDAT", zlib).End())[..^4] },
+
+                // The checksums of the data that make the image
+                { "CRC of IDAT", Create(png => png.Chunk("IDAT", zlib, corruptCrc: true).End()) },
+                { "CRC of IEND", Create(png => png.Chunk("IDAT", zlib).Chunk("IEND", [], corruptCrc: true)) },
+                { "CRC of IEND with data", Create(png => png.Chunk("IDAT", zlib).Chunk("IEND", [1], corruptCrc: true)) },
+                { "Adler-32 missing", Create(png => png.Chunk("IDAT", zlib.AsSpan(..^4)).End()) },
+
+                // libpng rejects a longer datastream that is truncated, and FFmpeg a corrupted one
+                { "longer datastream truncated", Create(png => png.Chunk("IDAT", longer.AsSpan(..^5)).End()) },
+                { "longer datastream with a wrong Adler-32", Create(png => png.Chunk("IDAT", badChecksum).End()) },
+
+                // The browsers reject them
+                { "empty PLTE", Create(png => png.Chunk("PLTE", []).Chunk("IDAT", zlib).End()) },
+                { "PLTE too long", Create(png => png.Chunk("PLTE", new byte[771]).Chunk("IDAT", zlib).End()) },
+                { "two PLTE", Create(png => png.Chunk("PLTE", new byte[3]).Chunk("PLTE", new byte[3]).Chunk("IDAT", zlib).End()) },
+            };
+
+            // The decoders do not agree on the image, or on its colors, when they ignore these chunks
+            foreach (var (type, content) in new[] { ("tRNS", new byte[2]), ("eXIf", new byte[8]), ("iCCP", new byte[20]), ("cICP", [1, 13, 0, 1]), ("mDCV", new byte[24]), ("cLLI", new byte[8]), ("acTL", [0, 0, 0, 1, 0, 0, 0, 0]) })
+            {
+                data.Add($"CRC of {type}", Create(png => png.Chunk(type, content, corruptCrc: true).Chunk("IDAT", zlib).End()));
+            }
+
+            return data;
+
+            static byte[] Create(Action<SyntheticImages.PngBuilder> chunks)
+            {
+                var png = new SyntheticImages.PngBuilder().Header(5, 4, 8, 0);
+                chunks(png);
+                return png.ToArray();
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(FilesThatLenientDecodingRejects))]
+    public void LenientDecodingStillRejectsWhatTheReferenceDecodersDoNotAgreeOn(string name, byte[] data)
+    {
+        Assert.NotNull(name);
+        Assert.Throws<InvalidImageContentException>(() => Image.Load(data));
+        Assert.Throws<InvalidImageContentException>(() => Image.Load(data, new ImageDecodeOptions { Configuration = LenientConfiguration }));
+    }
+
+    [Fact]
+    public void ImageDataLongerThanTheImageIsBoundedByTheWorkOfTheInput()
+    {
+        // 512 MiB of zeros in the datastream of a 4x4 image, about 512 KB compressed: more than the work a small image allows
+        var image = PngTestImage.CreateRandom(4, 4, 0, 8, transparency: false, seed: 2);
+        using var compressed = new MemoryStream();
+        using (var zlib = new ZLibStream(compressed, CompressionLevel.SmallestSize, leaveOpen: true))
+        {
+            zlib.Write(image.GetFilteredData(interlaced: false));
+            var zeros = new byte[1024 * 1024];
+            for (var i = 0; i < 512; i++)
+            {
+                zlib.Write(zeros);
+            }
+        }
+
+        var data = image.Encode(interlaced: false, zlib: compressed.ToArray());
+        var exception = Assert.Throws<ImageResourceLimitException>(() => Image.Load(data, new ImageDecodeOptions { Configuration = LenientConfiguration }));
+        Assert.Contains("more processing", exception.Message, StringComparison.Ordinal);
     }
 
     private static byte[] CreateAppleCgbiFile(int width, int height, byte colorType, byte[] imageData)

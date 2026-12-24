@@ -8,7 +8,7 @@ public class SegmentationBenchmarks
 {
     private string _text = "";
 
-    [Params("English", "French", "Mixed")]
+    [Params("English", "French", "Greek", "Russian", "Japanese", "Korean", "Mixed")]
     public string Text { get; set; } = "English";
 
     [GlobalSetup]

@@ -137,9 +137,7 @@ internal static class ArrayBuiltins
 
             var intLength = JsOperations.ToUint32(length);
             if (intLength != length.NumberValue)
-            {
-                ThrowHelper.ThrowRangeError("Invalid array length");
-            }
+                return ThrowHelper.ReturnRangeError("Invalid array length");
 
             return new JsArray(prototype, intLength);
         }
@@ -164,7 +162,7 @@ internal static class ArrayBuiltins
         {
             mapper = mapperArgument.Cell as JsObject;
             if (mapper is not { IsCallable: true })
-                return ThrowHelper.ThrowTypeError<JsValue>($"Array.from: {JsOperations.DescribeForError(mapperArgument)} is not a function");
+                return ThrowHelper.ReturnTypeError($"Array.from: {JsOperations.DescribeForError(mapperArgument)} is not a function");
         }
 
         // Array.from(array) without mapper: a copy of the elements when no code can run (the constructor is %Array%, the
@@ -817,7 +815,7 @@ internal static class ArrayBuiltins
         var length = JsOperations.LengthOfArrayLike(obj);
         var callback = GetCallback(Arg(arguments, 0), methodName);
         if (length == 0 && arguments.Length < 2)
-            return ThrowHelper.ThrowTypeError<JsValue>($"Array.prototype.{methodName} of empty array with no initial value");
+            return ThrowHelper.ReturnTypeError($"Array.prototype.{methodName} of empty array with no initial value");
 
         var k = ascending ? 0 : length - 1;
         var step = ascending ? 1 : -1;
@@ -840,7 +838,7 @@ internal static class ArrayBuiltins
             }
 
             if (!present)
-                return ThrowHelper.ThrowTypeError<JsValue>($"Array.prototype.{methodName} of empty array with no initial value");
+                return ThrowHelper.ReturnTypeError($"Array.prototype.{methodName} of empty array with no initial value");
         }
 
         while (k >= 0 && k < length)
@@ -1256,7 +1254,7 @@ internal static class ArrayBuiltins
         var relativeIndex = JsOperations.ToIntegerOrInfinity(Arg(arguments, 0));
         var actualIndex = relativeIndex >= 0 ? relativeIndex : length + relativeIndex;
         if (actualIndex >= length || actualIndex < 0)
-            return ThrowHelper.ThrowRangeError<JsValue>("Invalid index : " + NumberFormatting.ToString(relativeIndex));
+            return ThrowHelper.ReturnRangeError("Invalid index : " + NumberFormatting.ToString(relativeIndex));
 
         var value = Arg(arguments, 1);
         var array = ArrayOperations.ArrayCreate(length);

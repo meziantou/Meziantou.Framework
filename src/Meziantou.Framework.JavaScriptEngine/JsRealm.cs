@@ -228,6 +228,7 @@ public sealed partial class JsRealm
         try
         {
             var value = JsonParser.Parse(this, json, trackSource: false, out _);
+            ThrowCompletion.ThrowIfError(value);
             return new JsSyntheticModule(this, url, hostDefined, ["default"], module => module.SetExport("default", value));
         }
         finally

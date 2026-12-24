@@ -107,7 +107,7 @@ internal sealed class WasmEngineTelemetry
     {
         if (_compileDuration.Enabled)
         {
-            _compileDuration.Record(duration.TotalSeconds, new KeyValuePair<string, object?>(ErrorTypeTagName, exception?.GetType().FullName));
+            RecordDuration(_compileDuration, duration, exception);
         }
 
         if (exception is null && _moduleSize.Enabled)
@@ -120,7 +120,20 @@ internal sealed class WasmEngineTelemetry
     {
         if (_instantiateDuration.Enabled)
         {
-            _instantiateDuration.Record(duration.TotalSeconds, new KeyValuePair<string, object?>(ErrorTypeTagName, exception?.GetType().FullName));
+            RecordDuration(_instantiateDuration, duration, exception);
+        }
+    }
+
+    /// <summary>Records the duration of an operation: only an operation that failed has the type of its error.</summary>
+    private static void RecordDuration(Histogram<double> histogram, TimeSpan duration, Exception? exception)
+    {
+        if (exception is null)
+        {
+            histogram.Record(duration.TotalSeconds);
+        }
+        else
+        {
+            histogram.Record(duration.TotalSeconds, new KeyValuePair<string, object?>(ErrorTypeTagName, exception.GetType().FullName));
         }
     }
 

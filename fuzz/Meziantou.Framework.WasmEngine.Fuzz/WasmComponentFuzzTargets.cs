@@ -14,6 +14,8 @@ namespace Meziantou.Framework.WasmEngine.Fuzz;
 /// <item>The conversion of the text format of a component returns a component or throws a <see cref="FormatException"/>.</item>
 /// <item>The canonical ABI: a value lifted from a memory is the same after it is lowered to another memory and lifted
 /// again, and after it is lowered to core values and lifted again.</item>
+/// <item>The copies between the ends of a stream: the reader receives the elements that the writer writes, whether the
+/// elements are copied as bytes or as values, and the writer knows when a read waits.</item>
 /// </list>
 /// </summary>
 public static class WasmComponentFuzzTargets
@@ -64,6 +66,11 @@ public static class WasmComponentFuzzTargets
         var deadline = Stopwatch.GetTimestamp() + (Stopwatch.Frequency / 5);
         using var store = Runtime.CreateStore(new WasmStoreOptions
         {
+            // Low enough that the inputs reach them before the deadline
+            MaxComponentInstances = 200,
+            MaxComponentHandles = 1_000,
+            MaxComponentThreads = 32,
+            MaxComponentErrorContextsSize = 100_000,
             CheckInterrupt = () =>
             {
                 if (Stopwatch.GetTimestamp() > Volatile.Read(ref deadline))
@@ -84,6 +91,7 @@ public static class WasmComponentFuzzTargets
         }
         catch (Exception ex) when (ex is WasmException or OperationCanceledException)
         {
+            CheckLockedDown(store);
             return;
         }
 
@@ -116,9 +124,26 @@ public static class WasmComponentFuzzTargets
             catch (Exception ex) when (ex is WasmException or OperationCanceledException)
             {
                 // A trap locks the store down: the other functions cannot be called
+                CheckLockedDown(store);
                 return;
             }
         }
+    }
+
+    private static readonly WasmComponent EmptyComponent = Runtime.CompileComponent(WasmRuntime.WatToWasm("(component)"));
+
+    private static void CheckLockedDown(WasmStore store)
+    {
+        try
+        {
+            store.InstantiateComponent(EmptyComponent);
+        }
+        catch (WasmTrapException)
+        {
+            return;
+        }
+
+        FuzzAssert.True(false, "The store can be used after a component failed");
     }
 
     /// <summary>The default value of a type (zero, empty, the first case), or null for the handles and the streams.</summary>
@@ -257,6 +282,13 @@ public static class WasmComponentFuzzTargets
         yield return ("variant", [16, 2, 255, 10, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xF8, 0x3F]);
         yield return ("option-result", [19, 20, 11, 12, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0x41, 0, 0, 0]);
         yield return ("flags-enum", [15, 2, 18, 5, 17, 3, 0, 5, 0, 0, 0, 1]);
+
+        // With a 64-bit memory (the high bit of the encoding)
+        yield return ("memory64-string-utf16", [12, 0x81, 16, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, (byte)'h', 0, (byte)'i', 0]);
+        yield return ("memory64-string-utf16-overflow", [12, 0x81, 16, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0x80, (byte)'h', 0, (byte)'i', 0, 0, 0]);
+        yield return ("memory64-string-latin1-utf16", [12, 0x82, 16, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0x80, (byte)'h', 0, (byte)'i', 0]);
+        yield return ("memory64-list-option", [13, 19, 6, 0x80, 16, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 42, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        yield return ("enum-of-two-bytes", [13, 17, 255, 2, 8, 0, 0, 0, 2, 0, 0, 0, 1, 0, 254, 0]);
     }
 
     /// <summary>Reads a type: a kind, then its operands (the element types, the number of fields or cases).</summary>
@@ -340,19 +372,62 @@ public static class WasmComponentFuzzTargets
         }
     }
 
+    /// <summary>Checks the properties of the layouts of a type, and of the types that it contains.</summary>
+    private static void CheckLayout(ComponentValueType type, bool is64)
+    {
+        var layout = type.GetLayout(is64);
+        FuzzAssert.True(ulong.IsPow2(layout.Alignment) && layout.Alignment <= 8, "The alignment is not 1, 2, 4 or 8");
+        FuzzAssert.True(layout.Size % layout.Alignment == 0, "The size is not a multiple of the alignment");
+        FuzzAssert.True(layout.FlatTypes.Length == layout.FlatCount || (layout.FlatTypes.Length == 0 && layout.FlatCount > CanonicalAbi.MaxFlatParams), "The number of the flat types is not the number of the types");
+
+        if (type.Despecialized is ComponentRecordType record)
+        {
+            var end = 0UL;
+            for (var i = 0; i < record.Fields.Length; i++)
+            {
+                var field = record.Fields[i].Type.GetLayout(is64);
+                FuzzAssert.True(layout.FieldOffsets[i] >= end && layout.FieldOffsets[i] % field.Alignment == 0, "The fields overlap, or are not aligned");
+                end = layout.FieldOffsets[i] + field.Size;
+                CheckLayout(record.Fields[i].Type, is64);
+            }
+
+            FuzzAssert.True(end <= layout.Size, "The fields are larger than the record");
+        }
+        else if (type.Despecialized is ComponentVariantType variant)
+        {
+            foreach (var variantCase in variant.Cases)
+            {
+                if (variantCase.Type is null)
+                    continue;
+
+                var payload = variantCase.Type.GetLayout(is64);
+                FuzzAssert.True(layout.PayloadOffset % payload.Alignment == 0 && layout.PayloadOffset + payload.Size <= layout.Size, "The payload is not in the variant");
+                CheckLayout(variantCase.Type, is64);
+            }
+        }
+        else if (type is ComponentListType list)
+        {
+            CheckLayout(list.ElementType, is64);
+        }
+    }
+
     /// <summary>A memory and a realloc function that allocates after the previous allocation, and grows the memory.</summary>
-    private static CanonicalOptions CreateOptions(WasmStore store, ComponentStringEncoding encoding, byte[]? content)
+    private static CanonicalOptions CreateOptions(WasmStore store, ComponentStringEncoding encoding, bool is64, byte[]? content)
     {
         const ulong MaxPages = 256;
-        var memory = store.CreateMemory(new WasmMemoryType(1, MaxPages));
+        var memory = store.CreateMemory(new WasmMemoryType(1, MaxPages, is64: is64));
         content?.AsSpan(0, Math.Min(content.Length, (int)WasmMemoryType.PageSize)).CopyTo(memory.GetSpan());
         var next = 1024UL;
-        var realloc = store.CreateFunction(new WasmFunctionType([WasmValueType.I32, WasmValueType.I32, WasmValueType.I32, WasmValueType.I32], [WasmValueType.I32]), (arguments, results) =>
+        var addressType = is64 ? WasmValueType.I64 : WasmValueType.I32;
+        var realloc = store.CreateFunction(new WasmFunctionType([addressType, addressType, addressType, addressType], [addressType]), (arguments, results) =>
         {
-            var oldPointer = (uint)arguments[0].I32;
-            var oldLength = (uint)arguments[1].I32;
-            var alignment = (uint)arguments[2].I32;
-            var newLength = (uint)arguments[3].I32;
+            var oldPointer = GetAddress(arguments[0]);
+            var oldLength = GetAddress(arguments[1]);
+            var alignment = GetAddress(arguments[2]);
+            var newLength = GetAddress(arguments[3]);
+            if (newLength > MaxPages * WasmMemoryType.PageSize)
+                throw new FuzzOutOfMemoryException();
+
             var pointer = (next + alignment - 1) / alignment * alignment;
             next = pointer + newLength;
             var length = (ulong)memory.GetSpan().Length;
@@ -369,7 +444,9 @@ public static class WasmComponentFuzzTargets
 
             var span = memory.GetSpan();
             span.Slice((int)oldPointer, (int)Math.Min(oldLength, newLength)).CopyTo(span[(int)pointer..]);
-            results[0] = WasmValue.FromI32((int)pointer);
+            results[0] = is64 ? WasmValue.FromI64((long)pointer) : WasmValue.FromI32((int)pointer);
+
+            ulong GetAddress(WasmValue value) => is64 ? (ulong)value.I64 : (uint)value.I32;
         });
 
         return new CanonicalOptions { Memory = memory, Realloc = realloc, StringEncoding = encoding };
@@ -380,12 +457,15 @@ public static class WasmComponentFuzzTargets
     internal static void CanonicalAbiTarget(ReadOnlySpan<byte> data)
     {
         var type = ReadType(ref data, depth: 0);
-        var encoding = (ComponentStringEncoding)(FuzzReader.ReadByte(ref data) % 3);
+        var options = FuzzReader.ReadByte(ref data);
+        var encoding = (ComponentStringEncoding)((options & 0x7F) % 3);
+        var is64 = (options & 0x80) != 0;
+        CheckLayout(type, is64);
         using var store = Runtime.CreateStore();
         var componentStore = ((ManagedStore)store).Components;
         var instance = new ComponentInstanceState(componentStore);
 
-        var source = new LiftLowerContext(LiftLowerDirection.Lift, CreateOptions(store, encoding, data.ToArray()), instance);
+        var source = new LiftLowerContext(LiftLowerDirection.Lift, CreateOptions(store, encoding, is64, data.ToArray()), instance);
         ComponentValue value;
         try
         {
@@ -398,7 +478,7 @@ public static class WasmComponentFuzzTargets
         }
 
         // Lowered to another memory, and lifted again
-        var target = new LiftLowerContext(LiftLowerDirection.Lower, CreateOptions(store, encoding, content: null), instance);
+        var target = new LiftLowerContext(LiftLowerDirection.Lower, CreateOptions(store, encoding, is64, content: null), instance);
         ComponentValue copy;
         try
         {
@@ -427,6 +507,152 @@ public static class WasmComponentFuzzTargets
 
         var lifted = CanonicalAbi.LiftFlatValues(target.ReverseDirection(), CanonicalAbi.MaxFlatParams, new CanonicalAbi.CoreValueIterator(flat), function, results: false);
         FuzzAssert.True(value.Equals(lifted[0]), $"The value {FuzzAssert.Format(value.ToString())} is {FuzzAssert.Format(lifted[0].ToString())} after it is lowered and lifted");
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetStreamSeeds()
+    {
+        // The type of the elements, then the operations: a write (0) and a read (1) with their length and their kind of
+        // buffer, the events (2, 3), the cancellations (4, 5)
+        for (var type = (byte)0; type < 4; type++)
+        {
+            yield return ("write-then-read-" + type, [type, 0, 10, 0, 1, 4, 0, 3, 1, 6, 0, 2, 3]);
+            yield return ("read-then-write-" + type, [type, 1, 10, 1, 0, 4, 1, 2, 0, 6, 1, 3, 2]);
+            yield return ("empty-read-" + type, [type, 1, 0, 0, 0, 5, 2, 3, 1, 9, 2, 2, 3]);
+            yield return ("cancel-" + type, [type, 1, 5, 2, 5, 3, 0, 5, 1, 4, 2, 0, 3, 2, 1, 3, 1, 2, 3]);
+        }
+    }
+
+    [FuzzTarget("component-streams")]
+    [FuzzSeedSource(nameof(GetStreamSeeds))]
+    internal static void StreamsTarget(ReadOnlySpan<byte> data)
+    {
+        var type = (FuzzReader.ReadByte(ref data) % 4) switch
+        {
+            0 => ComponentValueType.U8,
+            1 => ComponentValueType.U16,
+            2 => ComponentValueType.S32,
+            _ => ComponentValueType.U64,
+        };
+
+        using var store = Runtime.CreateStore();
+        var instance = new ComponentInstanceState(((ManagedStore)store).Components);
+        var (reader, writer) = ComponentStreams.NewStream(type, owner: null);
+        IReadableBuffer? source = null;
+        IWritableBuffer? destination = null;
+        Func<int, ComponentValue[]>? getReceived = null;
+        var written = 0;
+        var received = 0;
+        var readWaits = 0;
+        writer.OtherWaits = () => readWaits++;
+        while (!data.IsEmpty)
+        {
+            var previousReadWaits = readWaits;
+            switch (FuzzReader.ReadByte(ref data) % 6)
+            {
+                case 0:
+                    var values = GetValues(written, FuzzReader.ReadByte(ref data));
+                    var kind = FuzzReader.ReadByte(ref data) % 3;
+                    if (writer.State is not StreamOrFutureEnd.EndState.Idle)
+                        break;
+
+                    source = kind switch
+                    {
+                        0 => new HostReadableBuffer(type, values),
+                        1 when type.Kind is ComponentValueTypeKind.U8 => new HostReadableByteBuffer(type, Array.ConvertAll(values, value => value.AsU8())),
+                        _ => new ReadableGuestBuffer(type, CreateMemory(values), 8, (ulong)values.Length),
+                    };
+                    writer.Copy(source);
+                    break;
+
+                case 1:
+                    var length = FuzzReader.ReadByte(ref data);
+                    kind = FuzzReader.ReadByte(ref data) % 3;
+                    if (reader.State is not StreamOrFutureEnd.EndState.Idle)
+                        break;
+
+                    if (kind == 0)
+                    {
+                        var buffer = new HostWritableBuffer(type, length);
+                        getReceived = count => [.. buffer.Received];
+                        destination = buffer;
+                    }
+                    else if (kind == 1 && type.Kind is ComponentValueTypeKind.U8)
+                    {
+                        var bytes = new byte[length];
+                        getReceived = count => Array.ConvertAll(bytes[..count], ComponentValue.FromU8);
+                        destination = new HostWritableByteBuffer(type, bytes);
+                    }
+                    else
+                    {
+                        var memory = CreateMemory([]);
+                        getReceived = count => new ReadableGuestBuffer(type, memory, 8, (ulong)count).Read(count);
+                        destination = new WritableGuestBuffer(type, memory, 8, length);
+                    }
+
+                    reader.Copy(destination);
+                    FuzzAssert.Equal(reader.IsWaiting ? 1 : 0, readWaits - previousReadWaits, "The writer does not know that a read waits");
+                    break;
+
+                case 2 when writer.HasPendingEvent():
+                    var progress = GetProgress(writer);
+                    FuzzAssert.Equal(source!.Progress, progress, "The progress of the write is not the number of elements read from its buffer");
+                    written += progress;
+                    source = null;
+                    break;
+
+                case 3 when reader.HasPendingEvent():
+                    progress = GetProgress(reader);
+                    FuzzAssert.Equal(destination!.Progress, progress, "The progress of the read is not the number of elements written to its buffer");
+                    var actual = getReceived!(progress);
+                    FuzzAssert.True(actual.AsSpan().SequenceEqual(GetValues(received, progress)), "The reader does not receive the elements of the writer");
+                    received += progress;
+                    destination = null;
+                    break;
+
+                case 4 when writer.State is StreamOrFutureEnd.EndState.Copying:
+                    writer.Cancel();
+                    break;
+
+                case 5 when reader.State is StreamOrFutureEnd.EndState.Copying:
+                    reader.Cancel();
+                    break;
+            }
+
+            FuzzAssert.Equal(written + (source?.Progress ?? 0), received + (destination?.Progress ?? 0), "The number of elements that are read is not the number of elements that are written");
+            FuzzAssert.True(!writer.IsWaiting || !reader.IsWaiting, "A read and a write wait for each other");
+        }
+
+        LiftLowerContext CreateMemory(ComponentValue[] values)
+        {
+            var context = new LiftLowerContext(LiftLowerDirection.Lift, CreateOptions(store, ComponentStringEncoding.Utf8, is64: false, content: null), instance);
+            new WritableGuestBuffer(type, context, 8, (ulong)values.Length).Write(values);
+            return context;
+        }
+
+        static int GetProgress(StreamOrFutureEnd end)
+        {
+            var (_, _, payload) = end.GetPendingEvent();
+            FuzzAssert.Equal(StreamOrFutureEnd.EndState.Idle, end.State, "The end is not idle after its copy");
+            return (int)(payload >> 4);
+        }
+
+        ComponentValue[] GetValues(int start, int count)
+        {
+            var values = new ComponentValue[count];
+            for (var i = 0; i < values.Length; i++)
+            {
+                var value = (ulong)(start + i) * 0x9E3779B97F4A7C15UL;
+                values[i] = type.Kind switch
+                {
+                    ComponentValueTypeKind.U8 => ComponentValue.FromU8((byte)(value >> 32)),
+                    ComponentValueTypeKind.U16 => ComponentValue.FromU16((ushort)(value >> 32)),
+                    ComponentValueTypeKind.S32 => ComponentValue.FromS32((int)(value >> 32)),
+                    _ => ComponentValue.FromU64(value),
+                };
+            }
+
+            return values;
+        }
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -549,6 +775,112 @@ public static class WasmComponentFuzzTargets
               (import "t2" (type $t2 (sub resource)))
               (component $c (import "a" (type $a (sub resource))) (import "b" (type (eq $a))))
               (instance (instantiate $c (with "a" (type $t1)) (with "b" (type $t2)))))
+            """),
+        ("types-chain", "(component (type $t0 u8)" + string.Concat(Enumerable.Range(0, 100).Select(i => FormattableString.Invariant($"(type $t{i + 1} (tuple $t{i}))"))) + ")"),
+        ("types-doubling-values", "(component (type $t0 u8)" + string.Concat(Enumerable.Range(0, 34).Select(i => FormattableString.Invariant($"(type $t{i + 1} (result $t{i} (error $t{i})))"))) + ")"),
+        ("types-doubling-instances", "(component (type $t0 (instance))" + string.Concat(Enumerable.Range(0, 32).Select(i => FormattableString.Invariant($"(type $t{i + 1} (instance (alias outer 1 $t{i} (type $u)) (export \"a\" (instance (type $u))) (export \"b\" (instance (type $u)))))"))) + ")"),
+        ("types-doubling-resources", "(component (component $c0 (type $r (resource (rep i32))) (export \"r\" (type $r)))" + string.Concat(Enumerable.Range(0, 10).Select(i => FormattableString.Invariant($"(component $c{i + 1} (alias outer 1 $c{i} (component $p)) (instance (instantiate $p)) (instance (instantiate $p)))"))) + ")"),
+        ("types-fixed-length-list", """
+            (component
+              (core module $M
+                (memory (export "memory") 1)
+                (func (export "realloc") (param i32 i32 i32 i32) (result i32) (i32.const 0))
+                (func (export "f") (param i32)))
+              (core instance $m (instantiate $M))
+              (func (export "f") (param "x" (list u8 100000000))
+                (canon lift (core func $m "f") (memory (core memory $m "memory")) (realloc (core func $m "realloc")))))
+            """),
+        ("nested-resource-i64", """
+            (component
+              (type $r (resource (rep i64)))
+              (core func $new (canon resource.new $r))
+              (core module $M
+                (import "" "new" (func $new (param i64) (result i32)))
+                (func (export "create") (result i32) (call $new (i64.const 1)))
+                (func (export "option") (param i32 i64) (result i64) (local.get 1)))
+              (core instance $m (instantiate $M (with "" (instance (export "new" (func $new))))))
+              (export $r-export "r" (type $r))
+              (func (export "create") (result (own $r-export)) (canon lift (core func $m "create")))
+              (func (export "option") (param "r" (option (borrow $r-export))) (result u64) (canon lift (core func $m "option"))))
+            """),
+        ("stream-write", """
+            (component
+              (type $s (stream u32))
+              (core module $Memory (memory (export "memory") 1))
+              (core instance $memory (instantiate $Memory))
+              (core func $new (canon stream.new $s))
+              (core func $write (canon stream.write $s async (memory (core memory $memory "memory"))))
+              (core func $read (canon stream.read $s async (memory (core memory $memory "memory")))))
+            """),
+        ("instances-doubling", "(component (component $c0)" + string.Concat(Enumerable.Range(0, 20).Select(i => FormattableString.Invariant($"(component $c{i + 1} (alias outer 1 {i} (component $p)) (instance (instantiate $p)) (instance (instantiate $p)))"))) + "(instance (instantiate $c20)))"),
+        ("async-yields", """
+            (component
+              (core module $M
+                (func (export "f") (result i32) (i32.const 1))
+                (func (export "callback") (param i32 i32 i32) (result i32) (i32.const 1)))
+              (core instance $m (instantiate $M))
+              (func (export "f") async (canon lift (core func $m "f") async (callback (core func $m "callback")))))
+            """),
+        ("async-stream", """
+            (component
+              (type $s (stream u8))
+              (core module $Memory (memory (export "memory") 1))
+              (core instance $memory (instantiate $Memory))
+              (core func $new (canon stream.new $s))
+              (core func $write (canon stream.write $s async (memory (core memory $memory "memory"))))
+              (core func $read (canon stream.read $s async (memory (core memory $memory "memory"))))
+              (core func $set (canon waitable-set.new))
+              (core func $join (canon waitable.join))
+              (core func $wait (canon waitable-set.wait (memory (core memory $memory "memory"))))
+              (core func $return (canon task.return))
+              (core module $M
+                (import "" "new" (func $new (result i64)))
+                (import "" "write" (func $write (param i32 i32 i32) (result i32)))
+                (import "" "read" (func $read (param i32 i32 i32) (result i32)))
+                (import "" "set" (func $set (result i32)))
+                (import "" "join" (func $join (param i32 i32)))
+                (import "" "wait" (func $wait (param i32 i32) (result i32)))
+                (import "" "return" (func $return))
+                (func (export "f") (local $ends i64) (local $set i32)
+                  (local.set $ends (call $new))
+                  (local.set $set (call $set))
+                  (call $join (i32.wrap_i64 (local.get $ends)) (local.get $set))
+                  (drop (call $read (i32.wrap_i64 (local.get $ends)) (i32.const 100) (i32.const 20)))
+                  (drop (call $write (i32.wrap_i64 (i64.shr_u (local.get $ends) (i64.const 32))) (i32.const 0) (i32.const 10)))
+                  (drop (call $wait (local.get $set) (i32.const 200)))
+                  (call $return)))
+              (core instance $m (instantiate $M (with "" (instance
+                (export "new" (func $new)) (export "write" (func $write)) (export "read" (func $read)) (export "set" (func $set))
+                (export "join" (func $join)) (export "wait" (func $wait)) (export "return" (func $return))))))
+              (func (export "f") async (canon lift (core func $m "f") async)))
+            """),
+        ("threads", """
+            (component
+              (core module $Table (table (export "table") 1 funcref))
+              (core instance $table (instantiate $Table))
+              (core type $start (func (param i32)))
+              (core func $new (canon thread.new-indirect $start (core table $table "table")))
+              (core func $suspend (canon thread.suspend))
+              (core func $yield (canon thread.yield))
+              (core func $resume-later (canon thread.resume-later))
+              (core module $M
+                (import "" "table" (table 1 funcref))
+                (import "" "new" (func $new (param i32 i32) (result i32)))
+                (import "" "suspend" (func $suspend (result i32)))
+                (import "" "yield" (func $yield (result i32)))
+                (import "" "resume-later" (func $resume-later (param i32)))
+                (func $start (param i32) (drop (call $suspend)))
+                (elem (table 0) (offset (i32.const 0)) func $start)
+                (func (export "f") (local $count i32)
+                  (local.set $count (i32.const 40))
+                  (loop $l
+                    (call $resume-later (call $new (i32.const 0) (i32.const 0)))
+                    (drop (call $yield))
+                    (br_if $l (local.tee $count (i32.sub (local.get $count) (i32.const 1)))))))
+              (core instance $m (instantiate $M (with "" (instance
+                (export "table" (table $table "table")) (export "new" (func $new)) (export "suspend" (func $suspend))
+                (export "yield" (func $yield)) (export "resume-later" (func $resume-later))))))
+              (func (export "f") (canon lift (core func $m "f"))))
             """),
         ("validation-visibility", """
             (component

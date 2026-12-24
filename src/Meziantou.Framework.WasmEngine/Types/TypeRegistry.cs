@@ -52,11 +52,12 @@ internal sealed class TypeRegistry
     /// Canonicalizes a recursion group whose first type has the index <paramref name="groupStart"/> in its module.
     /// <paramref name="resolve"/> returns the canonical type of a type index of a previous group.
     /// </summary>
-    public DefinedType[] Canonicalize(RawSubType[] group, int groupStart, Func<int, DefinedType> resolve)
+    public DefinedType[] Canonicalize(RawSubType[] group, int groupStart, Func<int, DefinedType> resolve, CancellationToken cancellationToken = default)
     {
         var key = new StringBuilder();
         foreach (var type in group)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             key.Append(type.Final ? 'F' : 'O');
             if (type.Super >= 0)
             {
@@ -116,9 +117,7 @@ internal sealed class TypeRegistry
             {
                 if (group[i].Super >= 0)
                 {
-                    var super = Resolve(group[i].Super);
-                    result[i].Super = super;
-                    result[i].Depth = super.Depth + 1;
+                    result[i].SetSuper(Resolve(group[i].Super));
                 }
             }
 

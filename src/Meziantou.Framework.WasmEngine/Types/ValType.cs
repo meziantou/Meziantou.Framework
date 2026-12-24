@@ -183,6 +183,8 @@ internal enum CompositeKind : byte
 /// <summary>A canonical defined type of a runtime (a function, struct or array type of a recursion group, with its supertype).</summary>
 internal sealed class DefinedType
 {
+    private GcStructLayout? _layout;
+    private int _elementSize;
     private WasmFunctionType? _publicFunctionType;
     private NumberKinds? _numberKinds;
 
@@ -202,10 +204,13 @@ internal sealed class DefinedType
 
     public bool Final { get; set; } = true;
 
-    public DefinedType? Super { get; set; }
+    public DefinedType? Super => Depth == 0 ? null : Supertypes[^1];
 
     /// <summary>The number of supertypes.</summary>
-    public int Depth { get; set; }
+    public int Depth { get; private set; }
+
+    /// <summary>The supertypes, from the root of the hierarchy to <see cref="Super"/>: a type is at the index of its depth.</summary>
+    public DefinedType[] Supertypes { get; private set; } = [];
 
     public ValType[] Parameters { get; set; } = [];
 
@@ -222,22 +227,35 @@ internal sealed class DefinedType
 
     public FieldType Element => Fields[0];
 
+    /// <summary>The size of an element of an array type in its objects (see <see cref="GcArray"/>), in bytes.</summary>
+    public int ElementSize => _elementSize != 0 ? _elementSize : _elementSize = Element.Type.Code switch
+    {
+        ValueCode.I8 => 1,
+        ValueCode.I16 => 2,
+        ValueCode.I32 or ValueCode.F32 => 4,
+        ValueCode.V128 => 16,
+        _ => 8,
+    };
+
+    /// <summary>The positions of the fields of a struct type in its objects (see <see cref="GcStruct"/>).</summary>
+    public GcStructLayout StructLayout => _layout ??= new GcStructLayout(Fields);
+
     public bool IsSubtypeOf(DefinedType other)
     {
         if (ReferenceEquals(this, other))
             return true;
 
         // The supertypes form a chain: the type is a subtype when the other type is at its depth in the chain
-        if (other.Depth >= Depth)
-            return false;
+        var supertypes = Supertypes;
+        var depth = other.Depth;
+        return (uint)depth < (uint)supertypes.Length && ReferenceEquals(supertypes[depth], other);
+    }
 
-        var type = this;
-        while (type.Depth > other.Depth)
-        {
-            type = type.Super!;
-        }
-
-        return ReferenceEquals(type, other);
+    /// <summary>Sets the supertype of a new type.</summary>
+    public void SetSuper(DefinedType super)
+    {
+        Supertypes = [.. super.Supertypes, super];
+        Depth = super.Depth + 1;
     }
 
     /// <summary>The public function type of a function type (keeps this type as its native type).</summary>
@@ -247,6 +265,52 @@ internal sealed class DefinedType
     public NumberKinds NumberKinds => _numberKinds ??= new NumberKinds(this);
 
     public override string ToString() => Kind + "#" + Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+}
+
+/// <summary>
+/// The positions of the fields of a struct type. A <see cref="FieldSlot"/> has a number and a reference: the numbers use the slots in the
+/// order of the fields, and so do the references, independently. A vector uses the numbers of two consecutive slots. The
+/// position of a field only depends on the previous fields, so the fields of a type are at the same positions in its subtypes.
+/// </summary>
+internal sealed class GcStructLayout
+{
+    public GcStructLayout(FieldType[] fields)
+    {
+        Fields = new GcFieldLayout[fields.Length];
+        var numbers = 0;
+        var references = 0;
+        for (var i = 0; i < fields.Length; i++)
+        {
+            var type = fields[i].Type;
+            if (type.IsRef)
+            {
+                Fields[i] = new GcFieldLayout(references, type.Code);
+                references++;
+            }
+            else
+            {
+                Fields[i] = new GcFieldLayout(numbers, type.Code);
+                numbers += type.Code == ValueCode.V128 ? 2 : 1;
+            }
+        }
+
+        SlotCount = Math.Max(numbers, references);
+    }
+
+    /// <summary>The slots of the fields.</summary>
+    public GcFieldLayout[] Fields { get; }
+
+    /// <summary>The number of slots of an object.</summary>
+    public int SlotCount { get; }
+}
+
+/// <summary>The slot of a field (the first one, for a vector), and its type.</summary>
+[StructLayout(LayoutKind.Auto)]
+internal readonly struct GcFieldLayout(int position, ValueCode code)
+{
+    public int Position { get; } = position;
+
+    public ValueCode Code { get; } = code;
 }
 
 /// <summary>The kinds of the parameters and of the results of a function type (see <see cref="DefinedType.NumberKinds"/>).</summary>

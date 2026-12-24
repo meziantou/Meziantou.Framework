@@ -12,6 +12,8 @@ internal sealed class PathHostFileSystemBackend : HostFileSystemBackend
 
     public override bool IsRelativeToOpenDirectories => false;
 
+    public override bool ReportsLinks => HostFileSystemInterop.IsIdentitySupported;
+
     private static string GetPath(HostDirectory directory, string? name)
     {
         var path = ((PathDirectory)directory).FullPath;
@@ -48,21 +50,17 @@ internal sealed class PathHostFileSystemBackend : HostFileSystemBackend
 
     public override HostDirectory OpenRoot(string fullPath) => new PathDirectory(fullPath);
 
-    public override HostDirectory OpenDirectory(HostDirectory parent, string name)
+    public override HostDirectory? TryOpenDirectory(HostDirectory parent, string name, out WasiErrno errno)
     {
         var fullPath = GetPath(parent, name);
         var info = new DirectoryInfo(fullPath);
         var attributes = info.Attributes;
-        if ((int)attributes == -1)
-            throw new WasiException(WasiErrno.NoEntry);
-
-        if (attributes.HasFlag(FileAttributes.ReparsePoint) && info.LinkTarget is not null)
-            throw new WasiException(WasiErrno.NotCapable);
-
-        if (!attributes.HasFlag(FileAttributes.Directory))
-            throw new WasiException(WasiErrno.NotDirectory);
-
-        return new PathDirectory(fullPath);
+        errno = (int)attributes == -1
+            ? WasiErrno.NoEntry
+            : attributes.HasFlag(FileAttributes.ReparsePoint) && info.LinkTarget is not null
+                ? WasiErrno.NotCapable
+                : attributes.HasFlag(FileAttributes.Directory) ? WasiErrno.Success : WasiErrno.NotDirectory;
+        return errno == WasiErrno.Success ? new PathDirectory(fullPath) : null;
     }
 
     public override WasiFileStat? GetStat(HostDirectory directory, string? name)
@@ -129,6 +127,13 @@ internal sealed class PathHostFileSystemBackend : HostFileSystemBackend
         return entries;
     }
 
+    public override bool IsEmptyDirectory(HostDirectory directory, string name)
+    {
+        var fullPath = GetPath(directory, name);
+        ThrowIfSymbolicLink(fullPath);
+        return !Directory.EnumerateFileSystemEntries(fullPath).Any();
+    }
+
     public override void CreateDirectory(HostDirectory directory, string name)
     {
         var fullPath = GetPath(directory, name);
@@ -182,14 +187,14 @@ internal sealed class PathHostFileSystemBackend : HostFileSystemBackend
             return;
         }
 
-        if (replace)
+        if (replace && info is not DirectoryInfo)
         {
             // One rename of the platform (rename, MoveFileEx with MOVEFILE_REPLACE_EXISTING): the destination is never lost
             File.Move(source, destination, overwrite: true);
             return;
         }
 
-        if (GetInfo(destination) is not null)
+        if (!replace && GetInfo(destination) is not null)
             throw new WasiException(WasiErrno.Exists);
 
         if (info is DirectoryInfo directoryInfo)

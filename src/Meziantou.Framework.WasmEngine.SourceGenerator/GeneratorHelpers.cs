@@ -77,6 +77,14 @@ internal static class WasmDiagnostics
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor ComponentIsNotSupported = new(
+        id: "MFWASM009",
+        title: "No class is generated for a WebAssembly component",
+        messageFormat: "The file '{0}' is a WebAssembly component: the source generator only writes the classes of the core modules. Use WasmRuntime.CompileComponent to compile the component, and remove the file from the AdditionalFiles items or suppress this warning.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
 }
 
 /// <summary>How a .NET value is converted to and from a <c>WasmValue</c>.</summary>

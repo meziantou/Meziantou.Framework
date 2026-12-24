@@ -13,7 +13,8 @@ internal sealed partial class IlCompiler
     /// <summary>The maximum number of values of a struct or an array that the compiled code creates: the machine creates the larger ones.</summary>
     private const int MaxInlineGcValues = 16;
 
-    private static readonly ConstructorInfo StructConstructor = typeof(GcStruct).GetConstructor([typeof(DefinedType), typeof(Slot[])]) ?? throw new InvalidOperationException("The constructor of the structs does not exist");
+    private static readonly FieldInfo FieldSlotA = typeof(FieldSlot).GetField(nameof(FieldSlot.A)) ?? throw new InvalidOperationException("The field of the numbers does not exist");
+    private static readonly FieldInfo FieldSlotR = typeof(FieldSlot).GetField(nameof(FieldSlot.R)) ?? throw new InvalidOperationException("The field of the references does not exist");
 
     // The index in _types of the types of the GC instructions
     private readonly Dictionary<DefinedType, int> _gcTypes = [];
@@ -27,18 +28,19 @@ internal sealed partial class IlCompiler
             {
                 var type = _module.Types[ins.I1];
                 var bottom = h - type.Fields.Length;
-                EmitLoadGcType(type);
-                EmitInt(type.Fields.Length);
-                _il.Emit(OpCodes.Newarr, typeof(Slot));
+                var layout = type.StructLayout;
+                EmitInt(layout.SlotCount);
+                _il.Emit(OpCodes.Newarr, typeof(FieldSlot));
                 for (var i = 0; i < type.Fields.Length; i++)
                 {
-                    _il.Emit(OpCodes.Dup);
-                    EmitInt(i);
-                    _il.Emit(OpCodes.Ldelema, typeof(Slot));
-                    EmitStoreTypedSlot(type.Fields[i].Type, bottom + i);
+                    EmitStoreNewField(layout.Fields[i].Position, FieldValue.First, type.Fields[i].Type, bottom + i);
+                    if (type.Fields[i].Type.Code == ValueCode.V128)
+                    {
+                        EmitStoreNewField(layout.Fields[i].Position + 1, FieldValue.HighBits, type.Fields[i].Type, bottom + i);
+                    }
                 }
 
-                _il.Emit(OpCodes.Newobj, StructConstructor);
+                EmitCreateStruct(ins.I1);
                 _il.Emit(OpCodes.Stloc, StackR(bottom)!);
                 return true;
             }
@@ -46,10 +48,9 @@ internal sealed partial class IlCompiler
             case Op.StructNewDefault:
             {
                 var type = _module.Types[ins.I1];
-                EmitLoadGcType(type);
-                EmitInt(type.Fields.Length);
-                _il.Emit(OpCodes.Newarr, typeof(Slot));
-                _il.Emit(OpCodes.Newobj, StructConstructor);
+                EmitInt(type.StructLayout.SlotCount);
+                _il.Emit(OpCodes.Newarr, typeof(FieldSlot));
+                EmitCreateStruct(ins.I1);
                 _il.Emit(OpCodes.Stloc, StackR(h)!);
                 return true;
             }
@@ -57,10 +58,17 @@ internal sealed partial class IlCompiler
             case Op.StructGet or Op.StructGetS or Op.StructGetU:
             {
                 var type = _module.Types[ins.I1].Fields[ins.I0].Type;
-                _il.Emit(OpCodes.Ldloc, StackR(h - 1)!);
-                EmitInt(ins.I0);
-                _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.StructField)));
-                EmitLoadSlot(StackA(h - 1), type.Code == ValueCode.V128 ? StackB(h - 1) : null, type.IsRef ? StackR(h - 1) : null);
+                var position = _module.Types[ins.I1].StructLayout.Fields[ins.I0].Position;
+                if (type.Code == ValueCode.V128)
+                {
+                    EmitStructField(h - 1, position + 1);
+                    _il.Emit(OpCodes.Ldfld, FieldSlotA);
+                    _il.Emit(OpCodes.Stloc, StackB(h - 1)!);
+                }
+
+                EmitStructField(h - 1, position);
+                _il.Emit(OpCodes.Ldfld, type.IsRef ? FieldSlotR : FieldSlotA);
+                _il.Emit(OpCodes.Stloc, type.IsRef ? StackR(h - 1)! : StackA(h - 1));
                 if (!type.IsRef)
                 {
                     EmitClearReference(h - 1);
@@ -85,27 +93,37 @@ internal sealed partial class IlCompiler
             }
 
             case Op.StructSet:
-                _il.Emit(OpCodes.Ldloc, StackR(h - 2)!);
-                EmitInt(ins.I0);
-                _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.StructField)));
-                EmitStoreTypedSlot(_module.Types[ins.I1].Fields[ins.I0].Type, h - 1);
+            {
+                var type = _module.Types[ins.I1].Fields[ins.I0].Type;
+                var position = _module.Types[ins.I1].StructLayout.Fields[ins.I0].Position;
+                EmitStructField(h - 2, position);
+                EmitStoreField(FieldValue.First, type, h - 1);
+                if (type.Code == ValueCode.V128)
+                {
+                    EmitStructField(h - 2, position + 1);
+                    EmitStoreField(FieldValue.HighBits, type, h - 1);
+                }
+
                 return true;
+            }
 
             case Op.ArrayNewDefault:
-                EmitLoadGcType(_module.Types[ins.I1]);
+                EmitLoadNewObjectArguments(ins.I1);
                 _il.Emit(OpCodes.Ldloc, StackA(h - 1));
                 _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.CreateArray)));
                 _il.Emit(OpCodes.Stloc, StackR(h - 1)!);
+                EmitCheckInterrupt();
                 return true;
 
             case Op.ArrayNew when GetElementAccess(ins.I1) is not null:
             {
                 var element = _module.Types[ins.I1].Element.Type;
-                EmitLoadGcType(_module.Types[ins.I1]);
+                EmitLoadNewObjectArguments(ins.I1);
                 _il.Emit(OpCodes.Ldloc, StackA(h - 1));
                 _il.Emit(OpCodes.Ldloc, element.IsRef ? StackR(h - 2)! : StackA(h - 2));
                 _il.Emit(OpCodes.Call, GetJitOp(element.IsRef ? nameof(JitOps.CreateArrayOfReferences) : nameof(JitOps.CreateArrayOfNumbers)));
                 _il.Emit(OpCodes.Stloc, StackR(h - 2)!);
+                EmitCheckInterrupt();
                 return true;
             }
 
@@ -113,7 +131,7 @@ internal sealed partial class IlCompiler
             {
                 var bottom = h - ins.I0;
                 var isReference = _module.Types[ins.I1].Element.Type.IsRef;
-                EmitLoadGcType(_module.Types[ins.I1]);
+                EmitLoadNewObjectArguments(ins.I1);
                 _il.Emit(OpCodes.Ldc_I8, (long)ins.I0);
                 _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.CreateArray)));
                 for (var i = 0; i < ins.I0; i++)
@@ -164,6 +182,7 @@ internal sealed partial class IlCompiler
                 _il.Emit(OpCodes.Ldloc, StackA(h - 2));
                 _il.Emit(OpCodes.Ldloc, StackA(h - 1));
                 _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.CopyArray)));
+                EmitCheckInterrupt();
                 return true;
 
             case Op.RefTest or Op.RefTestNull:
@@ -185,6 +204,7 @@ internal sealed partial class IlCompiler
             }
 
             case Op.RefI31:
+                _il.Emit(OpCodes.Ldarg_1);
                 _il.Emit(OpCodes.Ldloc, StackA(h - 1));
                 _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.CreateI31)));
                 _il.Emit(OpCodes.Stloc, StackR(h - 1)!);
@@ -233,18 +253,53 @@ internal sealed partial class IlCompiler
         EmitLoadType(slot);
     }
 
-    /// <summary>Stores the operand <paramref name="h"/> into the slot whose address is on the stack: the parts of its type.</summary>
-    private void EmitStoreTypedSlot(ValType type, int h)
+    /// <summary>The part of a value that a <see cref="FieldSlot"/> receives.</summary>
+    private enum FieldValue
     {
-        if (type.IsRef)
-        {
-            _il.Emit(OpCodes.Ldloc, StackR(h)!);
-            _il.Emit(OpCodes.Stfld, SlotR);
-        }
-        else
-        {
-            EmitStoreSlot(StackA(h), type.Code == ValueCode.V128 ? StackB(h) : null, r: null);
-        }
+        /// <summary>The number or the reference, or the low bits of a vector.</summary>
+        First,
+
+        /// <summary>The high bits of a vector.</summary>
+        HighBits,
+    }
+
+    /// <summary>Pushes the address of a slot of the fields of the struct in the operand <paramref name="h"/>.</summary>
+    private void EmitStructField(int h, int position)
+    {
+        _il.Emit(OpCodes.Ldloc, StackR(h)!);
+        EmitInt(position);
+        _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.StructField)));
+    }
+
+    /// <summary>Stores a part of the operand <paramref name="h"/> into the slot whose address is on the stack.</summary>
+    private void EmitStoreField(FieldValue part, ValType type, int h)
+    {
+        _il.Emit(OpCodes.Ldloc, type.IsRef ? StackR(h)! : part == FieldValue.HighBits ? StackB(h)! : StackA(h));
+        _il.Emit(OpCodes.Stfld, type.IsRef ? FieldSlotR : FieldSlotA);
+    }
+
+    /// <summary>Stores a part of the operand <paramref name="h"/> into the array of the fields of a new struct, which is on the stack and stays on it.</summary>
+    private void EmitStoreNewField(int position, FieldValue part, ValType type, int h)
+    {
+        _il.Emit(OpCodes.Dup);
+        EmitInt(position);
+        _il.Emit(OpCodes.Ldelema, typeof(FieldSlot));
+        EmitStoreField(part, type, h);
+    }
+
+    /// <summary>Pushes the machine, the instance, and the index of the type of a new object.</summary>
+    private void EmitLoadNewObjectArguments(int typeIndex)
+    {
+        _il.Emit(OpCodes.Ldarg_1);
+        _il.Emit(OpCodes.Ldarg_2);
+        EmitInt(typeIndex);
+    }
+
+    /// <summary>Replaces the array of the fields on the stack by a struct.</summary>
+    private void EmitCreateStruct(int typeIndex)
+    {
+        EmitLoadNewObjectArguments(typeIndex);
+        _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.CreateStruct)));
     }
 
     /// <summary>Clears the reference of a slot that receives a number, so that it does not keep the object alive.</summary>

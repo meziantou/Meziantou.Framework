@@ -395,6 +395,80 @@ public sealed class ComponentWatParserTests
         Assert.Contains(message, exception.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    // The rest of a type
+    [InlineData("""(component (import "x" (core module (import "a" "b" (func (param i32) nop)))))""")]
+    [InlineData("""(component (import "x" (core module (import "a" "b" (memory 1 2 3)))))""")]
+    [InlineData("""(component (import "x" (core module (import "a" "b" (table 1 funcref 2)))))""")]
+    [InlineData("""(component (import "x" (core module (import "a" "b" (global i32 i32)))))""")]
+    [InlineData("""(component (import "x" (core module (export "b" (tag (param i32) 1)))))""")]
+    [InlineData("""(component (core type (module (type $t (func (param i32))) (import "a" "b" (func (type $t) nop)))))""")]
+    // The inline type is not the one of the type use
+    [InlineData("""(component (core type (module (type $t (func (param i32))) (import "a" "b" (func (type $t) (param i64))))))""")]
+    // A string or an identifier is not a keyword, nor a number
+    [InlineData("""(component (core module $M (memory (export "m") 1) (func (export "f"))) (core instance $m (instantiate $M)) (func (canon lift (core func $m "f") "async")))""")]
+    [InlineData("""(component (core type (module (import "a" "b" (memory "1")))))""")]
+    [InlineData("""(component (value $v bool "true"))""")]
+    [InlineData("""(component (value $v u8 "1"))""")]
+    [InlineData("""(component (value $v f32 "1"))""")]
+    // A core instance has no name to export
+    [InlineData("""(component (core module $M (func (export "f"))) (core instance $m (instantiate $M)) (core func $f (export "g") (alias core export $m "f")))""")]
+    // The names are valid UTF-8
+    [InlineData("""(component (type (record (field "\ff" u8))))""")]
+    public void InvalidField(string text)
+    {
+        Assert.Throws<FormatException>(() => WasmRuntime.WatToWasm(text));
+    }
+
+    [Theory]
+    [InlineData("(component ", "(component ", "", ")", ")", 100, 100)]
+    [InlineData("(component (type ", "(component (type ", "u8", "))", "))", 100, 100)]
+    // The depth of a type includes its innermost type
+    [InlineData("(component (type ", "(list ", "u8", ")", "))", 100, 99)]
+    public void Nesting(string prefix, string open, string content, string close, string suffix, int maximumDepth, int maximumValidDepth)
+    {
+        // 1 MB is the default stack of the threads on Windows
+        byte[]? bytes = null;
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                _ = WasmRuntime.WatToWasm(CreateText(maximumDepth));
+                bytes = WasmRuntime.WatToWasm(CreateText(maximumValidDepth));
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+            }
+        }, 1024 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.Null(error);
+        using var runtime = new WasmRuntime();
+        _ = runtime.CompileComponent(bytes!);
+
+        foreach (var depth in new[] { maximumDepth + 1, 4_000 })
+        {
+            var exception = Assert.Throws<FormatException>(() => WasmRuntime.WatToWasm(CreateText(depth)));
+            Assert.Contains("nesting too deep", exception.Message, StringComparison.Ordinal);
+        }
+
+        string CreateText(int depth) => prefix + string.Concat(Enumerable.Repeat(open, depth)) + content + string.Concat(Enumerable.Repeat(close, depth)) + suffix;
+    }
+
+    [Theory]
+    [InlineData("(core type $t{0} (func (param i32)))")]
+    [InlineData("(core rec (type $t{0} (func (param i32))) (type (func)))")]
+    [InlineData("(type $t{0} (list u8))")]
+    public void LargeText_IsLinear(string item)
+    {
+        // It takes minutes, or gigabytes, when the time is quadratic
+        var text = "(component " + string.Concat(Enumerable.Range(0, 100_000).Select(i => string.Format(System.Globalization.CultureInfo.InvariantCulture, item, i))) + ")";
+
+        Assert.NotEmpty(WasmRuntime.WatToWasm(text));
+    }
+
     [Fact]
     public void ModuleIsStillAModule()
     {

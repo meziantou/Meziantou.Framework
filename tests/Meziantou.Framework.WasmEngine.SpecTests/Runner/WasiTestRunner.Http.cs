@@ -62,7 +62,7 @@ internal static partial class WasiTestRunner
             }
             else
             {
-                var client = new WasiHostHttpClient(new WasiHostHttpClientOptions { RequestCheck = WasiHostHttpClientOptions.AllowAll });
+                var client = new WasiHostHttpClient(new WasiHostHttpClientOptions { RequestCheck = WasiHostHttpClientOptions.AllowAll, AddressCheck = WasiHostNetworkOptions.AllowLoopback });
                 _disposables.Add(client);
                 Client = client;
             }

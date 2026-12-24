@@ -2,56 +2,163 @@ using Meziantou.Framework.WasmEngine.Wasi.Internal;
 
 namespace Meziantou.Framework.WasmEngine.Wasi.Components;
 
-/// <summary>A descriptor of WASI 0.2 and 0.3 (<c>wasi:filesystem/types.descriptor</c>): a file or a directory of a file system.</summary>
-internal sealed class WasiFileDescriptor(WasiFileSystem fileSystem, string path, bool isDirectory, Stream? stream, bool canRead, bool canWrite, bool canMutate)
+/// <summary>The limits of the files of a component, and what counts towards them: the descriptors that the component opened, and the directories that it lists.</summary>
+internal sealed class WasiComponentFileLimits(int maxOpenFiles, int maxTransferSize)
 {
-    public WasiFileSystem FileSystem { get; } = fileSystem;
+    private int _openFiles;
+    private long _listingSize;
 
-    public string Path { get; } = path;
+    /// <summary>The largest number of bytes that a call reads or writes (see <see cref="WasiOptions.MaxTransferSize"/>).</summary>
+    public int MaxTransferSize { get; } = maxTransferSize;
 
-    public bool IsDirectory { get; } = isDirectory;
+    /// <summary>The number of descriptors that the component opened and did not close.</summary>
+    public int OpenFileCount => _openFiles;
 
-    public Stream? Stream { get; } = stream;
+    /// <summary>The approximate number of bytes of the lists of entries that the component reads.</summary>
+    public long ListingSize => _listingSize;
 
-    public bool CanRead { get; } = canRead;
-
-    public bool CanWrite { get; } = canWrite;
-
-    public bool CanMutate { get; } = canMutate;
-
-    /// <summary>The serial number of the file when it was opened, or 0 (a directory, or a file system without serial numbers).</summary>
-    public ulong Inode { get; } = isDirectory ? 0 : fileSystem.GetStat(path)?.Inode ?? 0;
-
-    /// <summary>
-    /// Returns the entry at the path of the descriptor, or null when the component moved or deleted the file: the path
-    /// then designates another file, or none, or goes through a symbolic link that replaced a directory.
-    /// </summary>
-    public WasiFileStat? GetEntry()
+    /// <summary>Counts a descriptor, or fails with <see cref="WasiErrno.TooManyOpenFiles"/>.</summary>
+    public void AddOpenFile()
     {
-        // The path of a directory must still designate a directory, and the parent of a file a directory: the component
-        // can replace them with a symbolic link, which WASI does not follow
-        if (WasiPaths.CheckDirectory(FileSystem, IsDirectory ? Path : WasiPaths.GetParent(Path)) != WasiErrno.Success)
-            return null;
+        if (_openFiles >= maxOpenFiles)
+            throw new WasiException(WasiErrno.TooManyOpenFiles);
 
-        return FileSystem.GetStat(Path) is { } stat && (Inode == 0 || stat.Inode == Inode) ? stat : null;
+        _openFiles++;
     }
+
+    public void RemoveOpenFile() => _openFiles--;
+
+    /// <summary>Counts the entries of a directory. A single list can be larger than the limit: the component needs it to read a large directory.</summary>
+    public void AddListing(long size)
+    {
+        if (_listingSize > 0 && _listingSize + size > WasiDirectorySnapshots.MaxSize)
+            throw new WasiException(WasiErrno.NoMemory);
+
+        _listingSize += size;
+    }
+
+    public void RemoveListing(long size) => _listingSize -= size;
+}
+
+/// <summary>The entries of a directory, read once: the component can add and delete files while it reads them.</summary>
+internal sealed class WasiDirectoryListing : IDisposable
+{
+    private readonly WasiComponentFileLimits _limits;
+    private readonly long _size;
+    private IReadOnlyList<WasiDirectoryEntry> _entries;
+    private int _index;
+
+    public WasiDirectoryListing(WasiComponentFileLimits limits, IReadOnlyList<WasiDirectoryEntry> entries)
+    {
+        _size = WasiDirectorySnapshots.GetSize(entries);
+        limits.AddListing(_size);
+        _limits = limits;
+        _entries = entries;
+    }
+
+    public WasiDirectoryEntry? Next() => _index < _entries.Count ? _entries[_index++] : null;
+
+    public void Dispose()
+    {
+        if (_entries.Count > 0)
+        {
+            _limits.RemoveListing(_size);
+            _entries = [];
+        }
+    }
+}
+
+/// <summary>A descriptor of WASI 0.2 and 0.3 (<c>wasi:filesystem/types.descriptor</c>): a file or a directory of a file system.</summary>
+internal sealed class WasiFileDescriptor
+{
+    private readonly WasiFd _entry;
+    private readonly WasiComponentFileLimits _limits;
+    private readonly CancellationToken _storeDisposed;
+    private readonly CancellationTokenRegistration _storeDisposedRegistration;
+
+    /// <summary>Creates the descriptor of a directory of a file system, given by its canonical path, with the default limits.</summary>
+    public WasiFileDescriptor(WasiFileSystem fileSystem, string path, bool isDirectory, Stream? stream, bool canRead, bool canWrite, bool canMutate)
+        : this(CreateEntry(fileSystem, path, isDirectory, stream), canRead, canWrite, canMutate, new WasiComponentFileLimits(WasiOptions.DefaultMaxOpenFiles, WasiOptions.DefaultMaxTransferSize), store: null, storeDisposed: CancellationToken.None)
+    {
+        _limits.AddOpenFile();
+    }
+
+    private WasiFileDescriptor(WasiFd entry, bool canRead, bool canWrite, bool canMutate, WasiComponentFileLimits limits, WasmStore? store, CancellationToken storeDisposed)
+    {
+        _entry = entry;
+        CanRead = canRead;
+        CanWrite = canWrite;
+        CanMutate = canMutate;
+        _limits = limits;
+        Store = store;
+
+        // The components often keep their descriptors until their end: the store closes those that they did not drop
+        _storeDisposed = storeDisposed;
+        _storeDisposedRegistration = storeDisposed.Register(static descriptor => ((WasiFileDescriptor)descriptor!).Close(), this);
+    }
+
+    private static WasiDirectoryFd CreateEntry(WasiFileSystem fileSystem, string path, bool isDirectory, Stream? stream)
+    {
+        if (!isDirectory || stream is not null)
+            throw new ArgumentException("The descriptor of a file is opened from the descriptor of a directory", nameof(isDirectory));
+
+        return new WasiDirectoryFd(fileSystem, path, preopenName: null, WasiRights.Directory, WasiRights.DirectoryInheriting);
+    }
+
+    /// <summary>Creates the descriptor of the root of a file system, which counts as an open file.</summary>
+    public static WasiFileDescriptor CreatePreopened(WasiFileSystem fileSystem, WasiComponentFileLimits limits, WasmStore? store, CancellationToken storeDisposed = default)
+    {
+        limits.AddOpenFile();
+        var directory = new WasiDirectoryFd(fileSystem, "", preopenName: null, WasiRights.Directory, WasiRights.DirectoryInheriting);
+        return new WasiFileDescriptor(directory, canRead: true, canWrite: false, canMutate: !fileSystem.IsReadOnly, limits, store, storeDisposed);
+    }
+
+    /// <summary>Creates the descriptor of an entry that was opened from the descriptor, and counted by <see cref="WasiComponentFileLimits.AddOpenFile"/>.</summary>
+    public WasiFileDescriptor CreateOpened(WasiFd entry, bool canRead, bool canWrite, bool canMutate) => new(entry, canRead, canWrite, canMutate, _limits, Store, _storeDisposed);
+
+    public WasiFileSystem FileSystem => _entry is WasiDirectoryFd directory ? directory.FileSystem : ((WasiFileFd)_entry).FileSystem;
+
+    public bool IsDirectory => _entry is WasiDirectoryFd;
+
+    public Stream? Stream => (_entry as WasiFileFd)?.Stream;
+
+    /// <summary>The canonical path of the file or of the directory when it was opened, or null when the file system keeps its directories open (<see cref="WasiFileSystem.KeepsOpenDirectories"/>).</summary>
+    public string? Path => FileSystem.KeepsOpenDirectories ? null : _entry is WasiDirectoryFd directory ? directory.Path : ((WasiFileFd)_entry).Path;
+
+    public bool CanRead { get; }
+
+    public bool CanWrite { get; }
+
+    public bool CanMutate { get; }
+
+    /// <summary>The flags of the synchronized writes of the descriptor (<see cref="WasiRights.FdFlagSync"/>, ...).</summary>
+    public ushort SyncFlags => _entry.Flags;
+
+    /// <summary>Whether each write is flushed to the disk before it returns.</summary>
+    public bool IsSynchronized => _entry is WasiFileFd { IsSynchronized: true };
+
+    public WasiComponentFileLimits Limits => _limits;
+
+    /// <summary>The store of the component, whose interruption the long operations check, or null.</summary>
+    public WasmStore? Store { get; }
 
     public bool IsClosed { get; private set; }
 
-    public WasiDirectoryFd AsDirectory()
-    {
-        if (!IsDirectory)
-            throw new WasiException(WasiErrno.NotDirectory);
+    public WasiDirectoryFd AsDirectory() => _entry as WasiDirectoryFd ?? throw new WasiException(WasiErrno.NotDirectory);
 
-        return new WasiDirectoryFd(FileSystem, Path, preopenName: null, WasiRights.Directory, WasiRights.DirectoryInheriting);
-    }
+    public WasiFileFd AsFile() => _entry as WasiFileFd ?? throw new WasiException(WasiErrno.IsDirectory);
 
-    public Stream GetStream() => IsDirectory ? throw new WasiException(WasiErrno.IsDirectory) : Stream ?? throw new WasiException(WasiErrno.BadFileDescriptor);
+    public Stream GetStream() => AsFile().Stream;
 
     public void Close()
     {
+        if (IsClosed)
+            return;
+
         IsClosed = true;
-        Stream?.Dispose();
+        _storeDisposedRegistration.Dispose();
+        _entry.Close();
+        _limits.RemoveOpenFile();
     }
 }
 
@@ -82,7 +189,8 @@ internal static class WasiComponentFiles
         WasiErrno.NoDevice => "no-device",
         WasiErrno.NoEntry => "no-entry",
         WasiErrno.NoLock => "no-lock",
-        WasiErrno.NoMemory => "insufficient-memory",
+        // error-code has no case for the limit of the open files
+        WasiErrno.NoMemory or WasiErrno.TooManyOpenFiles or WasiErrno.TooManyOpenFilesInSystem => "insufficient-memory",
         WasiErrno.NoSpace => "insufficient-space",
         WasiErrno.NotDirectory => "not-directory",
         WasiErrno.NotEmpty => "not-empty",
@@ -104,12 +212,51 @@ internal static class WasiComponentFiles
 
     public static bool IsError(Exception exception) => WasiErrors.TryGetErrno(exception, out _);
 
-    private static (string Path, bool TrailingSlash) Resolve(WasiFileDescriptor directory, string path, bool follow)
+    private static WasiPathEntry Resolve(WasiFileDescriptor directory, string path, bool follow)
     {
         if (path.Contains('\0', StringComparison.Ordinal))
             throw new WasiException(WasiErrno.IllegalByteSequence);
 
-        return WasiImplementation.Resolve(directory.AsDirectory(), path, follow);
+        return WasiPathResolver.Resolve(directory.AsDirectory(), path, follow, directory.Store);
+    }
+
+    /// <summary>Returns the flags of the synchronized writes of <c>descriptor-flags</c>.</summary>
+    public static ushort GetSyncFlags(IEnumerable<string> flags)
+    {
+        ushort result = 0;
+        foreach (var flag in flags)
+        {
+            result |= flag switch
+            {
+                "file-integrity-sync" => WasiRights.FdFlagSync,
+                "data-integrity-sync" => WasiRights.FdFlagDsync,
+                "requested-write-sync" => WasiRights.FdFlagRsync,
+                _ => 0,
+            };
+        }
+
+        return result;
+    }
+
+    /// <summary>Returns the <c>descriptor-flags</c> of a descriptor.</summary>
+    public static List<string> GetFlags(WasiFileDescriptor descriptor)
+    {
+        var flags = new List<string>();
+        AddIf(descriptor.CanRead, "read");
+        AddIf(descriptor.CanWrite, "write");
+        AddIf((descriptor.SyncFlags & WasiRights.FdFlagSync) != 0, "file-integrity-sync");
+        AddIf((descriptor.SyncFlags & WasiRights.FdFlagDsync) != 0, "data-integrity-sync");
+        AddIf((descriptor.SyncFlags & WasiRights.FdFlagRsync) != 0, "requested-write-sync");
+        AddIf(descriptor.CanMutate, "mutate-directory");
+        return flags;
+
+        void AddIf(bool condition, string flag)
+        {
+            if (condition)
+            {
+                flags.Add(flag);
+            }
+        }
     }
 
     private static void RequireMutate(WasiFileDescriptor directory)
@@ -121,7 +268,7 @@ internal static class WasiComponentFiles
             throw new WasiException(WasiErrno.ReadOnlyFileSystem);
     }
 
-    public static WasiFileDescriptor OpenAt(WasiFileDescriptor directory, bool follow, string path, bool create, bool mustBeDirectory, bool exclusive, bool truncate, bool read, bool write, bool mutate)
+    public static WasiFileDescriptor OpenAt(WasiFileDescriptor directory, bool follow, string path, bool create, bool mustBeDirectory, bool exclusive, bool truncate, bool read, bool write, bool mutate, ushort syncFlags = 0)
     {
         // A descriptor opened without read and write is readable, and creating a file implies writing it (as wasmtime does)
         if (!read && !write)
@@ -129,9 +276,9 @@ internal static class WasiComponentFiles
             read = true;
         }
 
-        var (resolved, trailingSlash) = Resolve(directory, path, follow);
+        using var resolved = Resolve(directory, path, follow);
         var fileSystem = directory.FileSystem;
-        var stat = fileSystem.GetStat(resolved);
+        var stat = resolved.Stat;
         if ((create || truncate || write) && !directory.CanMutate && !directory.CanWrite)
             throw new WasiException(WasiErrno.NotPermitted);
 
@@ -143,7 +290,17 @@ internal static class WasiComponentFiles
             if (truncate || write)
                 throw new WasiException(WasiErrno.IsDirectory);
 
-            return new WasiFileDescriptor(fileSystem, resolved, isDirectory: true, stream: null, canRead: true, canWrite: false, canMutate: mutate && directory.CanMutate);
+            directory.Limits.AddOpenFile();
+            try
+            {
+                var opened = WasiDirectoryFd.Open(directory.AsDirectory(), resolved, WasiRights.Directory, WasiRights.DirectoryInheriting);
+                return directory.CreateOpened(opened, canRead: true, canWrite: false, canMutate: mutate && directory.CanMutate);
+            }
+            catch
+            {
+                directory.Limits.RemoveOpenFile();
+                throw;
+            }
         }
 
         if (stat is { Type: WasiFileType.SymbolicLink })
@@ -154,7 +311,7 @@ internal static class WasiComponentFiles
             if (create && exclusive)
                 throw new WasiException(WasiErrno.Exists);
 
-            if (mustBeDirectory || trailingSlash)
+            if (mustBeDirectory || resolved.TrailingSlash)
                 throw new WasiException(WasiErrno.NotDirectory);
         }
         else
@@ -162,7 +319,7 @@ internal static class WasiComponentFiles
             if (!create)
                 throw new WasiException(WasiErrno.NoEntry);
 
-            if (mustBeDirectory || trailingSlash)
+            if (mustBeDirectory || resolved.TrailingSlash)
                 throw new WasiException(mustBeDirectory ? WasiErrno.InvalidArgument : WasiErrno.IsDirectory);
 
             RequireMutate(directory);
@@ -180,27 +337,39 @@ internal static class WasiComponentFiles
         };
 
         var mode = stat is null ? FileMode.CreateNew : truncate ? FileMode.Truncate : FileMode.Open;
-        var stream = fileSystem.OpenFile(resolved, mode, access);
-        return new WasiFileDescriptor(fileSystem, resolved, isDirectory: false, stream, canRead: read, canWrite: write || truncate, canMutate: false);
+        if (resolved.Name is null)
+            throw new WasiException(WasiErrno.NoEntry);
+
+        // The limit is checked before the file is created or truncated
+        directory.Limits.AddOpenFile();
+        try
+        {
+            var stream = resolved.Directory.OpenFile(resolved.Name, mode, access);
+            var opened = WasiFileFd.Create(fileSystem, resolved, stream, WasiRights.RegularFile, rightsInheriting: 0);
+            opened.Flags = syncFlags;
+            return directory.CreateOpened(opened, canRead: read, canWrite: write || truncate, canMutate: false);
+        }
+        catch
+        {
+            directory.Limits.RemoveOpenFile();
+            throw;
+        }
     }
 
     public static WasiFileStat Stat(WasiFileDescriptor descriptor)
     {
-        var stat = descriptor.GetEntry();
-        if (!descriptor.IsDirectory && descriptor.Stream is { } stream)
-        {
-            var size = (ulong)stream.Length;
-            return stat is { Type: WasiFileType.RegularFile } existing ? existing with { Size = size } : new WasiFileStat(WasiFileType.RegularFile, size, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch) { LinkCount = 0, Inode = descriptor.Inode };
-        }
+        if (!descriptor.IsDirectory)
+            return descriptor.AsFile().GetStat(descriptor.Store);
 
-        return stat ?? throw new WasiException(WasiErrno.NoEntry);
+        using var self = WasiPathResolver.ResolveSelf(descriptor.AsDirectory(), descriptor.Store);
+        return self.GetRequiredStat();
     }
 
     public static WasiFileStat StatAt(WasiFileDescriptor directory, bool follow, string path)
     {
-        var (resolved, trailingSlash) = Resolve(directory, path, follow);
-        var stat = directory.FileSystem.GetStat(resolved) ?? throw new WasiException(WasiErrno.NoEntry);
-        if (trailingSlash && stat.Type != WasiFileType.Directory)
+        using var entry = Resolve(directory, path, follow);
+        var stat = entry.GetRequiredStat();
+        if (entry.TrailingSlash && stat.Type != WasiFileType.Directory)
             throw new WasiException(WasiErrno.NotDirectory);
 
         return stat;
@@ -215,18 +384,22 @@ internal static class WasiComponentFiles
         if (!descriptor.CanRead)
             throw new WasiException(WasiErrno.BadFileDescriptor);
 
-        directory.EnsureDirectory();
-        return [.. directory.FileSystem.EnumerateDirectory(directory.Path).OrderBy(entry => entry.Name, StringComparer.Ordinal)];
+        using var self = WasiPathResolver.ResolveSelf(directory, descriptor.Store);
+        _ = self.GetRequiredStat();
+        return [.. self.Directory.EnumerateEntries().OrderBy(entry => entry.Name, StringComparer.Ordinal)];
     }
+
+    /// <summary>Reads the entries of a directory, whose list counts towards the limits of the component until it is disposed.</summary>
+    public static WasiDirectoryListing ListDirectory(WasiFileDescriptor descriptor) => new(descriptor.Limits, ReadDirectory(descriptor));
 
     public static void CreateDirectoryAt(WasiFileDescriptor directory, string path)
     {
-        var (resolved, _) = Resolve(directory, path, follow: false);
-        if (directory.FileSystem.GetStat(resolved) is not null)
+        using var entry = Resolve(directory, path, follow: false);
+        if (entry.Stat is not null || entry.Name is null)
             throw new WasiException(WasiErrno.Exists);
 
         RequireMutate(directory);
-        directory.FileSystem.CreateDirectory(resolved);
+        entry.Directory.CreateDirectory(entry.Name);
     }
 
     public static void RemoveDirectoryAt(WasiFileDescriptor directory, string path)
@@ -236,135 +409,82 @@ internal static class WasiComponentFiles
         if (trimmed is "." || trimmed.EndsWith("/.", StringComparison.Ordinal))
             throw new WasiException(WasiErrno.InvalidArgument);
 
-        var (resolved, _) = Resolve(directory, path, follow: false);
-        var fileSystem = directory.FileSystem;
-        var stat = fileSystem.GetStat(resolved) ?? throw new WasiException(WasiErrno.NoEntry);
-        if (stat.Type != WasiFileType.Directory)
-            throw new WasiException(WasiErrno.NotDirectory);
-
-        if (resolved.Length == 0 || string.Equals(resolved, directory.Path, StringComparison.Ordinal))
-            throw new WasiException(WasiErrno.Busy);
-
-        if (fileSystem.EnumerateDirectory(resolved).Any())
-            throw new WasiException(WasiErrno.NotEmpty);
-
-        RequireMutate(directory);
-        fileSystem.DeleteDirectory(resolved);
+        using var entry = Resolve(directory, path, follow: false);
+        WasiPathOperations.RemoveDirectory(entry, () => RequireMutate(directory));
     }
 
     public static void UnlinkFileAt(WasiFileDescriptor directory, string path)
     {
-        var (resolved, trailingSlash) = Resolve(directory, path, follow: false);
-        var fileSystem = directory.FileSystem;
-        var stat = fileSystem.GetStat(resolved) ?? throw new WasiException(WasiErrno.NoEntry);
-        if (stat.Type == WasiFileType.Directory)
+        using var entry = Resolve(directory, path, follow: false);
+        if (entry.GetRequiredStat().Type == WasiFileType.Directory || entry.Name is null)
             throw new WasiException(WasiErrno.IsDirectory);
 
-        if (trailingSlash)
+        if (entry.TrailingSlash)
             throw new WasiException(WasiErrno.NotDirectory);
 
         RequireMutate(directory);
-        fileSystem.DeleteFile(resolved);
+        entry.Directory.DeleteFile(entry.Name);
     }
 
     public static void RenameAt(WasiFileDescriptor directory, string oldPath, WasiFileDescriptor newDirectory, string newPath)
     {
-        var (source, sourceTrailingSlash) = Resolve(directory, oldPath, follow: false);
-        var (destination, destinationTrailingSlash) = Resolve(newDirectory, newPath, follow: false);
-        var fileSystem = directory.FileSystem;
-        if (newDirectory.FileSystem != fileSystem)
+        using var source = Resolve(directory, oldPath, follow: false);
+        using var destination = Resolve(newDirectory, newPath, follow: false);
+        if (newDirectory.FileSystem != directory.FileSystem)
             throw new WasiException(WasiErrno.CrossDevice);
 
-        var sourceStat = fileSystem.GetStat(source) ?? throw new WasiException(WasiErrno.NoEntry);
-        var isDirectory = sourceStat.Type == WasiFileType.Directory;
-        if (!isDirectory && (sourceTrailingSlash || destinationTrailingSlash))
-            throw new WasiException(WasiErrno.NotDirectory);
-
-        if (source.Length == 0 || destination.Length == 0)
-            throw new WasiException(WasiErrno.Busy);
-
-        if (string.Equals(source, destination, StringComparison.Ordinal))
+        if (!WasiPathOperations.CheckRename(directory.FileSystem, source, destination))
             return;
-
-        if (WasiPaths.IsSameOrInside(destination, source))
-            throw new WasiException(WasiErrno.InvalidArgument);
 
         RequireMutate(directory);
         RequireMutate(newDirectory);
-        if (fileSystem.GetStat(destination) is { } destinationStat)
-        {
-            if (isDirectory)
-            {
-                if (destinationStat.Type != WasiFileType.Directory)
-                    throw new WasiException(WasiErrno.NotDirectory);
-
-                if (fileSystem.EnumerateDirectory(destination).Any())
-                    throw new WasiException(WasiErrno.NotEmpty);
-
-                fileSystem.DeleteDirectory(destination);
-            }
-            else
-            {
-                if (destinationStat.Type == WasiFileType.Directory)
-                    throw new WasiException(WasiErrno.IsDirectory);
-
-                fileSystem.Replace(source, destination);
-                return;
-            }
-        }
-
-        fileSystem.Move(source, destination);
+        WasiPathOperations.Rename(directory.FileSystem, source, destination, directory.Store);
     }
 
     public static void SymlinkAt(WasiFileDescriptor directory, string target, string path)
     {
-        var (resolved, trailingSlash) = Resolve(directory, path, follow: false);
-        if (directory.FileSystem.GetStat(resolved) is not null)
+        using var entry = Resolve(directory, path, follow: false);
+        if (entry.Stat is not null || entry.Name is null)
             throw new WasiException(WasiErrno.Exists);
 
-        if (trailingSlash || target.Length == 0)
+        if (entry.TrailingSlash)
             throw new WasiException(WasiErrno.NoEntry);
 
-        if (target[0] == '/')
-            throw new WasiException(WasiErrno.NotPermitted);
-
+        WasiPathOperations.CheckLinkTarget(target);
         RequireMutate(directory);
-        directory.FileSystem.CreateSymbolicLink(resolved, target);
+        entry.Directory.CreateSymbolicLink(entry.Name, target, directory.Store);
     }
 
     public static string ReadlinkAt(WasiFileDescriptor directory, string path)
     {
-        var (resolved, _) = Resolve(directory, path, follow: false);
-        var stat = directory.FileSystem.GetStat(resolved) ?? throw new WasiException(WasiErrno.NoEntry);
-        if (stat.Type != WasiFileType.SymbolicLink)
+        using var entry = Resolve(directory, path, follow: false);
+        if (entry.GetRequiredStat().Type != WasiFileType.SymbolicLink || entry.Name is null)
             throw new WasiException(WasiErrno.InvalidArgument);
 
-        return directory.FileSystem.ReadSymbolicLink(resolved);
+        return entry.Directory.ReadSymbolicLink(entry.Name);
     }
 
     public static void LinkAt(WasiFileDescriptor directory, bool follow, string oldPath, WasiFileDescriptor newDirectory, string newPath)
     {
-        var (source, sourceTrailingSlash) = Resolve(directory, oldPath, follow);
-        var (destination, destinationTrailingSlash) = Resolve(newDirectory, newPath, follow: false);
-        var fileSystem = directory.FileSystem;
-        var stat = fileSystem.GetStat(source) ?? throw new WasiException(WasiErrno.NoEntry);
-        if (stat.Type == WasiFileType.Directory)
+        using var source = Resolve(directory, oldPath, follow);
+        using var destination = Resolve(newDirectory, newPath, follow: false);
+        if (source.GetRequiredStat().Type == WasiFileType.Directory || source.Name is null)
             throw new WasiException(WasiErrno.NotPermitted);
 
-        if (sourceTrailingSlash)
+        if (source.TrailingSlash)
             throw new WasiException(WasiErrno.NotDirectory);
 
-        if (fileSystem.GetStat(destination) is not null)
+        if (destination.Stat is not null || destination.Name is null)
             throw new WasiException(WasiErrno.Exists);
 
-        if (destinationTrailingSlash)
+        if (destination.TrailingSlash)
             throw new WasiException(WasiErrno.NoEntry);
 
-        if (newDirectory.FileSystem != fileSystem)
+        if (newDirectory.FileSystem != directory.FileSystem)
             throw new WasiException(WasiErrno.CrossDevice);
 
         RequireMutate(newDirectory);
-        fileSystem.CreateHardLink(destination, source);
+        destination.Directory.CreateHardLink(destination.Name, source.Directory, source.Name, directory.Store);
     }
 
     public static void SetTimes(WasiFileDescriptor descriptor, DateTimeOffset? accessTime, DateTimeOffset? writeTime)
@@ -376,23 +496,29 @@ internal static class WasiComponentFiles
         if (descriptor.FileSystem.IsReadOnly)
             throw new WasiException(WasiErrno.ReadOnlyFileSystem);
 
-        // The times are those of the entry of the file: a file that was moved or deleted has no entry to change
-        if (descriptor.GetEntry() is null)
-            throw new WasiException(WasiErrno.NoEntry);
+        if (!descriptor.IsDirectory)
+        {
+            descriptor.AsFile().SetTimes(accessTime, writeTime, descriptor.Store);
+            return;
+        }
 
-        descriptor.FileSystem.SetTimes(descriptor.Path, accessTime, writeTime);
+        using var self = WasiPathResolver.ResolveSelf(descriptor.AsDirectory(), descriptor.Store);
+        _ = self.GetRequiredStat();
+        self.Directory.SetTimes(self.Name, accessTime, writeTime);
     }
 
     public static void SetTimesAt(WasiFileDescriptor directory, bool follow, string path, DateTimeOffset? accessTime, DateTimeOffset? writeTime)
     {
-        var (resolved, trailingSlash) = Resolve(directory, path, follow);
-        var stat = directory.FileSystem.GetStat(resolved) ?? throw new WasiException(WasiErrno.NoEntry);
-        if (trailingSlash && stat.Type != WasiFileType.Directory)
+        using var entry = Resolve(directory, path, follow);
+        if (entry.GetRequiredStat().Type != WasiFileType.Directory && entry.TrailingSlash)
             throw new WasiException(WasiErrno.NotDirectory);
 
         RequireMutate(directory);
-        directory.FileSystem.SetTimes(resolved, accessTime, writeTime);
+        entry.Directory.SetTimes(entry.Name, accessTime, writeTime);
     }
+
+    /// <summary>The largest number of bytes that a call returns, as they are copied to an array.</summary>
+    private const int MaxReadSize = 1024 * 1024;
 
     public static (byte[] Bytes, bool EndOfFile) Read(WasiFileDescriptor descriptor, ulong length, ulong offset)
     {
@@ -407,7 +533,7 @@ internal static class WasiComponentFiles
         if ((long)offset >= size)
             return ([], true);
 
-        var count = (int)Math.Min(Math.Min(length, (ulong)(size - (long)offset)), 1024 * 1024);
+        var count = (int)Math.Min(Math.Min(length, (ulong)(size - (long)offset)), (ulong)Math.Min(MaxReadSize, descriptor.Limits.MaxTransferSize));
         var buffer = new byte[count];
         stream.Position = (long)offset;
         var read = 0;
@@ -432,9 +558,15 @@ internal static class WasiComponentFiles
         if (offset > long.MaxValue)
             throw new WasiException(WasiErrno.InvalidArgument);
 
+        var count = Math.Min(bytes.Length, descriptor.Limits.MaxTransferSize);
         stream.Position = (long)offset;
-        stream.Write(bytes);
-        return (ulong)bytes.Length;
+        stream.Write(bytes, 0, count);
+        if (descriptor.IsSynchronized)
+        {
+            WasiStreams.FlushToDisk(stream);
+        }
+
+        return (ulong)count;
     }
 
     public static void SetSize(WasiFileDescriptor descriptor, ulong size)
@@ -451,31 +583,47 @@ internal static class WasiComponentFiles
 
     public static void Sync(WasiFileDescriptor descriptor)
     {
-        if (descriptor.Stream is FileStream { CanWrite: true } file)
+        if (descriptor.Stream is { } stream)
         {
-            file.Flush(flushToDisk: true);
-        }
-        else
-        {
-            descriptor.Stream?.Flush();
+            WasiStreams.FlushToDisk(stream);
         }
     }
 
     public static bool IsSameObject(WasiFileDescriptor left, WasiFileDescriptor right)
     {
-        if (left.FileSystem != right.FileSystem)
-            return false;
-
-        if (string.Equals(left.Path, right.Path, StringComparison.Ordinal))
+        if (left == right)
             return true;
 
-        // The hard links of a file are the same object: the serial numbers of their entries are the same
-        return left.GetEntry() is { Inode: not 0 and var inode } && right.GetEntry() is { } rightStat && rightStat.Inode == inode;
+        if (left.FileSystem != right.FileSystem || left.IsDirectory != right.IsDirectory)
+            return false;
+
+        // The hard links of a file are the same object: the serial numbers of their entries are the same. The file systems
+        // that do not give serial numbers only have the paths
+        try
+        {
+            var leftInode = Stat(left).Inode;
+            var rightInode = Stat(right).Inode;
+            return leftInode == rightInode && (leftInode != 0 || (left.Path is { } path && path == right.Path));
+        }
+        catch (WasiSleep.InterruptedException ex)
+        {
+            ex.Interruption.Throw();
+            throw;
+        }
+        catch (WasiException)
+        {
+            // A directory that was removed is no other directory
+            return false;
+        }
     }
 }
 
-/// <summary>A stream of the host that reads a file from an offset, without changing the position of the file of the descriptor.</summary>
-internal sealed class WasiFileRangeStream(Stream file, long offset, bool append) : Stream
+/// <summary>A stream of the host that reads or writes a file from an offset, without using the position of the file of the descriptor.</summary>
+/// <param name="file">The file.</param>
+/// <param name="offset">The position of the first byte.</param>
+/// <param name="append">Whether the bytes are written at the end of the file.</param>
+/// <param name="synchronized">Whether each write is flushed to the disk before it returns.</param>
+internal sealed class WasiFileRangeStream(Stream file, long offset, bool append, bool synchronized = false) : Stream
 {
     private long _position = offset;
 
@@ -517,6 +665,10 @@ internal sealed class WasiFileRangeStream(Stream file, long offset, bool append)
         file.Position = _position;
         file.Write(buffer);
         _position += buffer.Length;
+        if (synchronized)
+        {
+            WasiStreams.FlushToDisk(file);
+        }
     }
 
     public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();

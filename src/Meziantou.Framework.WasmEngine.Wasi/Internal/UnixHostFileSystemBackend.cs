@@ -28,6 +28,11 @@ internal sealed partial class UnixHostFileSystemBackend : HostFileSystemBackend
     private const int FileTypeMask = 0xF000;
     private const int DirectoryType = 0x4000;
     private const int SymbolicLinkType = 0xA000;
+    private const int RegularFileType = 0x8000;
+    private const int CharacterDeviceType = 0x2000;
+    private const int BlockDeviceType = 0x6000;
+    private const int SocketType = 0xC000;
+    private const int SetStatusFlags = 4; // F_SETFL
 
     private static readonly bool IsLinux = OperatingSystem.IsLinux();
     private static readonly bool IsDarwinX64 = !IsLinux && RuntimeInformation.ProcessArchitecture == Architecture.X64;
@@ -40,6 +45,7 @@ internal sealed partial class UnixHostFileSystemBackend : HostFileSystemBackend
     private static readonly int Create = IsLinux ? 0x40 : 0x200;
     private static readonly int Exclusive = IsLinux ? 0x80 : 0x800;
     private static readonly int Truncate = IsLinux ? 0x200 : 0x400;
+    private static readonly int NonBlocking = IsLinux ? 0x800 : 0x4;
 
     // O_PATH on Linux: a descriptor that names a directory, without the right to read it
     private static readonly int Search = IsLinux ? 0x200000 : ReadOnly;
@@ -53,6 +59,8 @@ internal sealed partial class UnixHostFileSystemBackend : HostFileSystemBackend
     private static readonly int NoSystemCallErrno = IsLinux ? 38 : 78;
 
     public override bool IsRelativeToOpenDirectories => true;
+
+    public override bool KeepsOpenDirectories => true;
 
     private static int Descriptor(HostDirectory directory) => ((UnixDirectory)directory).Descriptor;
 
@@ -83,42 +91,101 @@ internal sealed partial class UnixHostFileSystemBackend : HostFileSystemBackend
         }
     }
 
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The returned object owns the handle, which is disposed on failure")]
-    private static UnixDirectory Wrap(int descriptor) => new(new SafeFileHandle(descriptor, ownsHandle: true));
+    /// <summary>Sets the status flags of an open file (<c>fcntl</c> with <c>F_SETFL</c>, which does not change the access mode).</summary>
+    private static int SetFlags(int descriptor, int flags)
+    {
+        unsafe
+        {
+            // fcntl is variadic, as openat
+            return IsDarwinArm64
+                ? Interop.FcntlDarwinArm64(descriptor, SetStatusFlags, 0, 0, 0, 0, 0, 0, flags)
+                : Interop.Fcntl(descriptor, SetStatusFlags, flags);
+        }
+    }
 
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The returned object owns the handle, which is disposed on failure")]
+    private static UnixDirectory Wrap(int descriptor, ulong rootInode) => new(new SafeFileHandle(descriptor, ownsHandle: true), rootInode);
+
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The returned object owns the handle, which is disposed on failure")]
     public override HostDirectory OpenRoot(string fullPath)
     {
         var descriptor = Open(CurrentDirectory, Encode(fullPath), Search | Directory | CloseOnExec, 0);
         if (descriptor < 0)
             throw Error();
 
-        return Wrap(descriptor);
+        var handle = new SafeFileHandle(descriptor, ownsHandle: true);
+        try
+        {
+            return new UnixDirectory(handle, FileStat(descriptor).Inode);
+        }
+        catch
+        {
+            handle.Dispose();
+            throw;
+        }
     }
 
-    public override HostDirectory OpenDirectory(HostDirectory parent, string name)
+    public override HostDirectory? TryOpenDirectory(HostDirectory parent, string name, out WasiErrno errno)
     {
         var descriptor = Open(Descriptor(parent), Encode(name), Search | Directory | NoFollow | CloseOnExec, 0);
         if (descriptor < 0)
-            throw ClassifyOpenDirectoryError(parent, name, Marshal.GetLastPInvokeError());
+        {
+            errno = ClassifyOpenDirectoryError(parent, name, Marshal.GetLastPInvokeError());
+            return null;
+        }
 
-        return Wrap(descriptor);
+        errno = WasiErrno.Success;
+        return Wrap(descriptor, ((UnixDirectory)parent).RootInode);
     }
 
-    /// <summary>Converts the error of the opening of a directory without following the links: a link is not capable, a file is not a directory.</summary>
-    private static WasiException ClassifyOpenDirectoryError(HostDirectory parent, string name, int errno)
+    public override HostDirectory OpenAgain(HostDirectory directory) => OpenRelative(directory, name: null);
+
+    public override HostDirectory? OpenParent(HostDirectory directory)
     {
+        var inode = FileStat(Descriptor(directory)).Inode;
+        if (inode == ((UnixDirectory)directory).RootInode)
+            return null;
+
+        // The parent of the root of the disk is itself: a program of the host moved the directory out of the file system
+        var parent = OpenRelative(directory, "..");
+        if (FileStat(Descriptor(parent)).Inode != inode)
+            return parent;
+
+        parent.Dispose();
+        return null;
+    }
+
+    private static UnixDirectory OpenRelative(HostDirectory directory, string? name)
+    {
+        var descriptor = Open(Descriptor(directory), Encode(name), Search | Directory | NoFollow | CloseOnExec, 0);
+        return descriptor < 0 ? throw Error() : Wrap(descriptor, ((UnixDirectory)directory).RootInode);
+    }
+
+    /// <summary>Converts the error of the opening of a directory without following the links: a link is not capable, a file is not a directory. The other errors are thrown.</summary>
+    private static WasiErrno ClassifyOpenDirectoryError(HostDirectory parent, string name, int errno)
+    {
+        if (errno == NoEntryErrno)
+            return WasiErrno.NoEntry;
+
         if (errno != LoopErrno && errno != NotDirectoryErrno)
-            return Error(errno);
+            throw Error(errno);
 
         return Stat(Descriptor(parent), name) switch
         {
-            null => new WasiException(WasiErrno.NoEntry),
-            { Type: WasiFileType.SymbolicLink } => new WasiException(WasiErrno.NotCapable),
-            _ => new WasiException(WasiErrno.NotDirectory),
+            null => WasiErrno.NoEntry,
+            { Type: WasiFileType.SymbolicLink } => WasiErrno.NotCapable,
+            _ => WasiErrno.NotDirectory,
         };
     }
 
     public override WasiFileStat? GetStat(HostDirectory directory, string? name) => Stat(Descriptor(directory), name);
+
+    public override WasiFileStat? GetStat(FileStream stream)
+    {
+        var stat = FileStat((int)stream.SafeFileHandle.DangerousGetHandle());
+        GC.KeepAlive(stream);
+        return stat;
+    }
 
     /// <summary>Returns the status of an entry of a directory, without following a link (<c>statx</c> or <c>fstatat</c>), or of the directory itself for null.</summary>
     private static WasiFileStat? Stat(int directory, string? name)
@@ -209,11 +276,15 @@ internal sealed partial class UnixHostFileSystemBackend : HostFileSystemBackend
         {
             DirectoryType => WasiFileType.Directory,
             SymbolicLinkType => WasiFileType.SymbolicLink,
-            _ => WasiFileType.RegularFile,
+            RegularFileType => WasiFileType.RegularFile,
+            CharacterDeviceType => WasiFileType.CharacterDevice,
+            BlockDeviceType => WasiFileType.BlockDevice,
+            SocketType => WasiFileType.SocketStream,
+            _ => WasiFileType.Unknown, // a FIFO: WASI has no type for it
         };
 
         var write = ToTime(writeSeconds, writeNanoseconds);
-        return new WasiFileStat(type, type == WasiFileType.Directory ? 0 : size, ToTime(accessSeconds, accessNanoseconds), write, write)
+        return new WasiFileStat(type, type is WasiFileType.RegularFile or WasiFileType.SymbolicLink ? size : 0, ToTime(accessSeconds, accessNanoseconds), write, write)
         {
             Inode = GetInode(inode, device),
             LinkCount = links,
@@ -266,7 +337,9 @@ internal sealed partial class UnixHostFileSystemBackend : HostFileSystemBackend
 
         // A file that is only read is opened for writing too when it is created or truncated
         flags |= (write || flags != 0) ? (read || !write ? ReadWrite : WriteOnly) : ReadOnly;
-        var descriptor = Open(Descriptor(directory), Encode(name), flags | NoFollow | CloseOnExec, 0x1B6); // rw-rw-rw-, less the umask
+
+        // Without O_NONBLOCK, the opening of a FIFO waits for a program that opens its other end
+        var descriptor = Open(Descriptor(directory), Encode(name), flags | NoFollow | CloseOnExec | NonBlocking, 0x1B6); // rw-rw-rw-, less the umask
         if (descriptor < 0)
         {
             var errno = Marshal.GetLastPInvokeError();
@@ -277,8 +350,19 @@ internal sealed partial class UnixHostFileSystemBackend : HostFileSystemBackend
         try
         {
             // A directory can be opened for reading
-            if (FileStat(descriptor).Type == WasiFileType.Directory)
-                throw new WasiException(WasiErrno.IsDirectory);
+            switch (FileStat(descriptor).Type)
+            {
+                case WasiFileType.Directory:
+                    throw new WasiException(WasiErrno.IsDirectory);
+
+                case not (WasiFileType.RegularFile or WasiFileType.CharacterDevice or WasiFileType.BlockDevice):
+                    // A FIFO or a socket: its reads and its writes would wait for another program, without interruption
+                    throw new WasiException(WasiErrno.NotSupported);
+            }
+
+            // The operations on the file wait for their end, as those of every FileStream that is not asynchronous
+            if (SetFlags(descriptor, 0) < 0)
+                throw Error();
 
             var stream = new FileStream(handle, access, bufferSize: 0);
             if (mode == FileMode.Append)
@@ -295,7 +379,11 @@ internal sealed partial class UnixHostFileSystemBackend : HostFileSystemBackend
         }
     }
 
-    public override List<WasiDirectoryEntry> EnumerateDirectory(HostDirectory directory, string? name)
+    public override List<WasiDirectoryEntry> EnumerateDirectory(HostDirectory directory, string? name) => EnumerateDirectory(directory, name, onlyFirst: false);
+
+    public override bool IsEmptyDirectory(HostDirectory directory, string name) => EnumerateDirectory(directory, name, onlyFirst: true).Count == 0;
+
+    private static List<WasiDirectoryEntry> EnumerateDirectory(HostDirectory directory, string? name, bool onlyFirst)
     {
         unsafe
         {
@@ -303,7 +391,7 @@ internal sealed partial class UnixHostFileSystemBackend : HostFileSystemBackend
             if (descriptor < 0)
             {
                 var errno = Marshal.GetLastPInvokeError();
-                throw name is null ? Error(errno) : ClassifyOpenDirectoryError(directory, name, errno);
+                throw name is null ? Error(errno) : new WasiException(ClassifyOpenDirectoryError(directory, name, errno));
             }
 
             var stream = IsDarwinX64 ? Interop.FDOpenDirInode64(descriptor) : Interop.FDOpenDir(descriptor);
@@ -340,6 +428,8 @@ internal sealed partial class UnixHostFileSystemBackend : HostFileSystemBackend
                     if (Stat(descriptor, entryName) is { } stat)
                     {
                         entries.Add(new WasiDirectoryEntry(entryName, stat.Type, stat.Inode));
+                        if (onlyFirst)
+                            break;
                     }
                 }
             }
@@ -450,8 +540,37 @@ internal sealed partial class UnixHostFileSystemBackend : HostFileSystemBackend
                 }
 
                 if (Interop.RenameAt(Descriptor(sourceDirectory), sourcePointer, Descriptor(destinationDirectory), destinationPointer) != 0)
-                    throw Error();
+                {
+                    var errno = Marshal.GetLastPInvokeError();
+                    throw errno == NotEmptyErrno ? new WasiException(WasiErrno.NotEmpty) : Error(errno);
+                }
             }
+        }
+    }
+
+    public override void ReplaceDirectory(HostDirectory sourceDirectory, string sourceName, HostDirectory destinationDirectory, string destinationName)
+    {
+        // rename replaces an empty directory in one operation
+        Move(sourceDirectory, sourceName, destinationDirectory, destinationName, replace: true);
+    }
+
+    public override bool TrySetTimes(FileStream stream, DateTimeOffset? lastAccessTime, DateTimeOffset? lastWriteTime)
+    {
+        unsafe
+        {
+            Span<long> times = stackalloc long[4];
+            SetTimes(times, lastAccessTime, lastWriteTime);
+            int result;
+            fixed (long* timesPointer = times)
+            {
+                result = Interop.FUTimens((int)stream.SafeFileHandle.DangerousGetHandle(), timesPointer);
+            }
+
+            GC.KeepAlive(stream);
+            if (result != 0)
+                throw Error();
+
+            return true;
         }
     }
 
@@ -459,10 +578,8 @@ internal sealed partial class UnixHostFileSystemBackend : HostFileSystemBackend
     {
         unsafe
         {
-            // struct timespec[2]: the access time, then the write time (tv_sec and tv_nsec: int64)
             Span<long> times = stackalloc long[4];
-            SetTime(times, lastAccessTime);
-            SetTime(times[2..], lastWriteTime);
+            SetTimes(times, lastAccessTime, lastWriteTime);
             var nameBytes = Encode(name);
             int result;
             fixed (byte* namePointer = nameBytes)
@@ -473,26 +590,33 @@ internal sealed partial class UnixHostFileSystemBackend : HostFileSystemBackend
 
             if (result != 0)
                 throw Error();
+        }
+    }
 
-            static void SetTime(Span<long> timespec, DateTimeOffset? time)
+    /// <summary>Writes the times to a <c>struct timespec[2]</c>: the access time, then the write time (<c>tv_sec</c> and <c>tv_nsec</c>: int64).</summary>
+    private static void SetTimes(Span<long> times, DateTimeOffset? lastAccessTime, DateTimeOffset? lastWriteTime)
+    {
+        SetTime(times, lastAccessTime);
+        SetTime(times[2..], lastWriteTime);
+
+        static void SetTime(Span<long> timespec, DateTimeOffset? time)
+        {
+            if (time is not { } value)
             {
-                if (time is not { } value)
-                {
-                    timespec[0] = 0;
-                    timespec[1] = TimeOmit;
-                    return;
-                }
-
-                var ticks = value.UtcTicks - DateTimeOffset.UnixEpoch.UtcTicks;
-                timespec[0] = Math.DivRem(ticks, TimeSpan.TicksPerSecond, out var remainder);
-                if (remainder < 0)
-                {
-                    timespec[0]--;
-                    remainder += TimeSpan.TicksPerSecond;
-                }
-
-                timespec[1] = remainder * 100;
+                timespec[0] = 0;
+                timespec[1] = TimeOmit;
+                return;
             }
+
+            var ticks = value.UtcTicks - DateTimeOffset.UnixEpoch.UtcTicks;
+            timespec[0] = Math.DivRem(ticks, TimeSpan.TicksPerSecond, out var remainder);
+            if (remainder < 0)
+            {
+                timespec[0]--;
+                remainder += TimeSpan.TicksPerSecond;
+            }
+
+            timespec[1] = remainder * 100;
         }
     }
 
@@ -533,8 +657,12 @@ internal sealed partial class UnixHostFileSystemBackend : HostFileSystemBackend
         }
     }
 
-    private sealed class UnixDirectory(SafeFileHandle handle) : HostDirectory
+    /// <param name="handle">The descriptor of the directory.</param>
+    /// <param name="rootInode">The serial number of the root of the file system: <c>..</c> never goes above it.</param>
+    private sealed class UnixDirectory(SafeFileHandle handle, ulong rootInode) : HostDirectory
     {
+        public ulong RootInode => rootInode;
+
         public int Descriptor => (int)handle.DangerousGetHandle();
 
         public override void Dispose() => handle.Dispose();
@@ -550,6 +678,18 @@ internal sealed partial class UnixHostFileSystemBackend : HostFileSystemBackend
         [LibraryImport("libc", EntryPoint = "openat", SetLastError = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
         internal static unsafe partial int OpenAtDarwinArm64(int directory, byte* path, int flags, nint register3, nint register4, nint register5, nint register6, nint register7, nint mode);
+
+        [LibraryImport("libc", EntryPoint = "fcntl", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static unsafe partial int Fcntl(int descriptor, int command, int argument);
+
+        [LibraryImport("libc", EntryPoint = "fcntl", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static unsafe partial int FcntlDarwinArm64(int descriptor, int command, nint register2, nint register3, nint register4, nint register5, nint register6, nint register7, nint argument);
+
+        [LibraryImport("libc", EntryPoint = "futimens", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static unsafe partial int FUTimens(int descriptor, long* times);
 
         [LibraryImport("libc", EntryPoint = "statx", SetLastError = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
@@ -638,6 +778,18 @@ internal sealed partial class UnixHostFileSystemBackend : HostFileSystemBackend
         [DllImport("libc", EntryPoint = "openat", ExactSpelling = true, SetLastError = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
         internal static unsafe extern int OpenAtDarwinArm64(int directory, byte* path, int flags, nint register3, nint register4, nint register5, nint register6, nint register7, nint mode);
+
+        [DllImport("libc", EntryPoint = "fcntl", ExactSpelling = true, SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static unsafe extern int Fcntl(int descriptor, int command, int argument);
+
+        [DllImport("libc", EntryPoint = "fcntl", ExactSpelling = true, SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static unsafe extern int FcntlDarwinArm64(int descriptor, int command, nint register2, nint register3, nint register4, nint register5, nint register6, nint register7, nint argument);
+
+        [DllImport("libc", EntryPoint = "futimens", ExactSpelling = true, SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static unsafe extern int FUTimens(int descriptor, long* times);
 
         [DllImport("libc", EntryPoint = "statx", ExactSpelling = true, SetLastError = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]

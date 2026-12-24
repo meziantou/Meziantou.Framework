@@ -35,6 +35,14 @@ public abstract class WasmModule
     public abstract bool IsLoadedFromCodeCache { get; }
 
     /// <summary>
+    /// Gets an estimate of the memory that the module keeps, in bytes: its binary, the code of its functions, and the
+    /// description of its other parts. It depends on the module only, and does not change: it does not include what the
+    /// engine creates when the functions run (the operations of the interpreter, the .NET code), nor the instances. Use it
+    /// to limit the size of a cache of modules.
+    /// </summary>
+    public abstract long EstimatedMemorySize { get; }
+
+    /// <summary>
     /// Creates the code cache of the module: the validated and compiled code of its functions. Pass it to
     /// <see cref="WasmRuntime.Compile(byte[], ReadOnlySpan{byte})"/> with the same binary, for instance in a later run of
     /// the application, to skip the validation and the compilation of the code. The cache is only valid for the build
@@ -214,7 +222,9 @@ public abstract class WasmMemory : WasmExtern
     /// </summary>
     /// <remarks>
     /// The memory of an instance becomes a .NET array the first time the host asks for its bytes, with this property or with
-    /// <see cref="GetSpan"/>: this first use copies the memory. Read the bytes before the store is disposed.
+    /// <see cref="GetSpan"/>: this first use copies the memory. Read the bytes before the store is disposed. Once this property is
+    /// read, the memory is also copied each time it grows, because the length of the array is the size of the memory: prefer
+    /// <see cref="GetSpan"/> for a memory that grows often.
     /// </remarks>
     /// <exception cref="NotSupportedException">The memory is shared.</exception>
     /// <exception cref="ObjectDisposedException">The store is disposed, and the host did not ask for the bytes before.</exception>
@@ -225,10 +235,34 @@ public abstract class WasmMemory : WasmExtern
     /// <summary>Gets the bytes of a shared memory, or null for a memory that is not shared.</summary>
     public virtual WasmSharedMemoryBlock? SharedBlock => null;
 
-    /// <summary>Returns the bytes of the memory. The span is invalid after the memory grows, unless the memory is shared.</summary>
-    /// <remarks>The first use copies the memory of an instance (see <see cref="Data"/>).</remarks>
+    /// <summary>
+    /// Returns the bytes of the memory. Unless the memory is shared, the span is outdated after the memory grows, and after the first
+    /// read of <see cref="Data"/>: its bytes can still be read and written safely, but they may not be the bytes of the memory anymore.
+    /// </summary>
+    /// <remarks>
+    /// The first use copies the memory of an instance (see <see cref="Data"/>). The memory then keeps spare bytes when it grows, so
+    /// that most growths do not copy it, unless <see cref="Data"/> was read.
+    /// </remarks>
     /// <exception cref="ObjectDisposedException">The store is disposed, and the host did not ask for the bytes before.</exception>
     public virtual Span<byte> GetSpan() => Data;
+
+    /// <summary>
+    /// Returns the bytes of the memory without copying them to an array: they can be native memory, which is released when the
+    /// memory grows, is read by the host, or is collected, and when the store is disposed. The caller uses the span before it calls any other code
+    /// (the code of the module, the interruption action), and keeps the memory alive meanwhile; otherwise, it uses <see cref="Lease"/>.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The bytes of the memory are released.</exception>
+    internal abstract Span<byte> GetEngineSpan();
+
+    /// <summary>
+    /// Returns the bytes of the memory as <see cref="GetEngineSpan"/>, for a caller that calls other code while it uses them: the
+    /// native memory is not released until the lease is disposed. The bytes are outdated after the memory grows, as the ones of <see cref="GetSpan"/>.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The bytes of the memory are released.</exception>
+    internal abstract WasmMemoryLease Lease();
+
+    /// <summary>Ends a lease (<see cref="WasmMemoryLease.Dispose"/>).</summary>
+    internal abstract void EndLease();
 
     /// <summary>
     /// Notifies the waiters of an address of a shared memory (<c>memory.atomic.notify</c>), from any thread, and returns the
@@ -287,6 +321,14 @@ public abstract class WasmMemory : WasmExtern
     public event EventHandler? DataChanged;
 
     private protected void OnDataChanged() => DataChanged?.Invoke(this, EventArgs.Empty);
+}
+
+/// <summary>The bytes of a memory, which stay allocated until the lease is disposed (see <see cref="WasmMemory.Lease"/>).</summary>
+internal readonly ref struct WasmMemoryLease(WasmMemory memory, Span<byte> bytes) : IDisposable
+{
+    public Span<byte> Bytes { get; } = bytes;
+
+    public void Dispose() => memory.EndLease();
 }
 
 /// <summary>The result of <see cref="WasmMemory.AtomicWait"/>: the values of <c>memory.atomic.wait32</c>.</summary>
@@ -631,7 +673,9 @@ public sealed class WasmImports
 /// <summary>
 /// A store (https://webassembly.github.io/spec/core/exec/runtime.html#store): the instances, functions, memories, tables,
 /// globals, tags and exceptions created in it. A store is not thread-safe: use it from one thread at a time. Dispose it to
-/// release its native resources; a store that is not disposed is released when it is collected.
+/// release its native resources; a store that is not disposed is released when it is collected,
+/// except when a component of the store is suspended in the middle of a call. The resources of the host that the components
+/// own are released only when the store is disposed.
 /// </summary>
 public abstract class WasmStore : IDisposable
 {

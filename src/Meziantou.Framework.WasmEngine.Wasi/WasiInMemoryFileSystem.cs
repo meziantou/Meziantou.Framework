@@ -102,6 +102,9 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
             throw new WasiException(WasiErrno.NoSpace);
     }
 
+    /// <summary>The number of bytes that the module can add (see <see cref="MaxSize"/>): the host can add more bytes than the limit.</summary>
+    private long FreeSpace => Math.Max(0, MaxSize - _size);
+
     /// <summary>Whether the module can add <paramref name="bytes"/> bytes (see <see cref="MaxSize"/>).</summary>
     private bool HasSpace(long bytes) => bytes <= 0 || bytes <= MaxSize - _size;
 
@@ -114,6 +117,10 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
         if (name.Length > MaxNameLength)
             throw new WasiException(WasiErrno.NameTooLong);
 
+        // A deleted directory that a descriptor still holds
+        if (parent.IsDeleted)
+            throw new WasiException(WasiErrno.NoEntry);
+
         if (parent.Children.ContainsKey(name))
             throw new WasiException(WasiErrno.Exists);
 
@@ -122,16 +129,24 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
 
         var bytes = isNewNode && node is SymbolicLinkNode link ? link.Size : 0;
         ThrowIfNoSpace(bytes);
+        AddChild(parent, name, node);
+        _size += bytes;
+    }
+
+    private void AddChild(DirectoryNode parent, string name, Node node)
+    {
         parent.Children.Add(name, node);
         _entryCount++;
-        _size += bytes;
+        if (node is DirectoryNode directory)
+        {
+            directory.Parent = parent;
+        }
     }
 
     /// <summary>Adds an entry that the host creates: the limits are not applied, but the entry counts.</summary>
     private void AddHostEntry(DirectoryNode parent, string name, Node node)
     {
-        parent.Children.Add(name, node);
-        _entryCount++;
+        AddChild(parent, name, node);
         if (node is SymbolicLinkNode link)
         {
             _size += link.Size;
@@ -143,10 +158,10 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
     {
         parent.Children.Remove(name);
         _entryCount--;
+        node.LinkCount--;
         if (node is DirectoryNode)
             return;
 
-        node.LinkCount--;
         ReleaseIfUnused(node);
     }
 
@@ -289,31 +304,44 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
             throw new WasiException(WasiErrno.ReadOnlyFileSystem);
     }
 
+    internal override bool KeepsOpenDirectories => true;
+
+    internal override WasiOpenDirectory OpenRootDirectory() => _root.GetOpenDirectory(this);
+
+    internal override WasiFileStat? GetOpenFileStat(Stream stream) => ((InMemoryFileStream)stream).File.GetStat();
+
+    internal override bool TrySetOpenFileTimes(Stream stream, DateTimeOffset? lastAccessTime, DateTimeOffset? lastWriteTime)
+    {
+        SetTimes(((InMemoryFileStream)stream).File, lastAccessTime, lastWriteTime);
+        return true;
+    }
+
     /// <inheritdoc/>
     public override WasiFileStat? GetStat(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
-        return Find(path) switch
-        {
-            FileNode file => file.GetStat(WasiFileType.RegularFile, (ulong)file.Data.Length),
-            DirectoryNode directory => directory.GetStat(WasiFileType.Directory, 0),
-            SymbolicLinkNode link => link.GetStat(WasiFileType.SymbolicLink, (ulong)System.Text.Encoding.UTF8.GetByteCount(link.Target)),
-            _ => null,
-        };
+        return Find(path)?.GetStat();
     }
 
     /// <inheritdoc/>
     public override string ReadSymbolicLink(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
-        return Get(path) is SymbolicLinkNode link ? link.Target : throw new WasiException(WasiErrno.InvalidArgument);
+        return ReadSymbolicLink(Get(path));
     }
+
+    private static string ReadSymbolicLink(Node node) => node is SymbolicLinkNode link ? link.Target : throw new WasiException(WasiErrno.InvalidArgument);
 
     /// <inheritdoc/>
     public override Stream OpenFile(string path, FileMode mode, FileAccess access)
     {
         ArgumentNullException.ThrowIfNull(path);
         var (parent, name) = GetParent(path);
+        return OpenFile(parent, name, mode, access);
+    }
+
+    private InMemoryFileStream OpenFile(DirectoryNode parent, string name, FileMode mode, FileAccess access)
+    {
         var writes = access.HasFlag(FileAccess.Write) || mode is FileMode.Create or FileMode.CreateNew or FileMode.Truncate or FileMode.Append;
         if (writes)
         {
@@ -367,7 +395,11 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
     public override IEnumerable<WasiDirectoryEntry> EnumerateDirectory(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
-        var directory = GetDirectory(path);
+        return EnumerateDirectory(GetDirectory(path));
+    }
+
+    private static List<WasiDirectoryEntry> EnumerateDirectory(DirectoryNode directory)
+    {
         var entries = new List<WasiDirectoryEntry>(directory.Children.Count);
         foreach (var (name, node) in directory.Children)
         {
@@ -383,6 +415,12 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
         ArgumentNullException.ThrowIfNull(path);
         ThrowIfReadOnly();
         var (parent, name) = GetParent(path);
+        CreateDirectory(parent, name);
+    }
+
+    private void CreateDirectory(DirectoryNode parent, string name)
+    {
+        ThrowIfReadOnly();
         AddEntry(parent, name, new DirectoryNode(NextInode(), Now));
         parent.SetWriteTime(Now);
     }
@@ -393,12 +431,13 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
         ArgumentNullException.ThrowIfNull(path);
         ThrowIfReadOnly();
         var (parent, name) = GetParent(path);
-        if (!parent.Children.TryGetValue(name, out var node))
-            throw new WasiException(WasiErrno.NoEntry);
+        DeleteDirectory(parent, name);
+    }
 
-        if (node is not DirectoryNode directory)
-            throw new WasiException(WasiErrno.NotDirectory);
-
+    private void DeleteDirectory(DirectoryNode parent, string name)
+    {
+        ThrowIfReadOnly();
+        var directory = GetChildDirectory(parent, name);
         if (directory.Children.Count > 0)
             throw new WasiException(WasiErrno.NotEmpty);
 
@@ -406,15 +445,23 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
         parent.SetWriteTime(Now);
     }
 
+    private static Node GetChild(DirectoryNode parent, string name) => parent.Children.TryGetValue(name, out var node) ? node : throw new WasiException(WasiErrno.NoEntry);
+
+    private static DirectoryNode GetChildDirectory(DirectoryNode parent, string name) => GetChild(parent, name) as DirectoryNode ?? throw new WasiException(WasiErrno.NotDirectory);
+
     /// <inheritdoc/>
     public override void DeleteFile(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
         ThrowIfReadOnly();
         var (parent, name) = GetParent(path);
-        if (!parent.Children.TryGetValue(name, out var node))
-            throw new WasiException(WasiErrno.NoEntry);
+        DeleteFile(parent, name);
+    }
 
+    private void DeleteFile(DirectoryNode parent, string name)
+    {
+        ThrowIfReadOnly();
+        var node = GetChild(parent, name);
         if (node is DirectoryNode)
             throw new WasiException(WasiErrno.IsDirectory);
 
@@ -424,28 +471,72 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
     }
 
     /// <inheritdoc/>
-    public override void Move(string sourcePath, string destinationPath)
+    public override void Move(string sourcePath, string destinationPath) => Move(sourcePath, destinationPath, replace: false);
+
+    /// <inheritdoc/>
+    public override void Replace(string sourcePath, string destinationPath) => Move(sourcePath, destinationPath, replace: true);
+
+    private void Move(string sourcePath, string destinationPath, bool replace)
     {
         ArgumentNullException.ThrowIfNull(sourcePath);
         ArgumentNullException.ThrowIfNull(destinationPath);
         ThrowIfReadOnly();
         var (sourceParent, sourceName) = GetParent(sourcePath);
         var (destinationParent, destinationName) = GetParent(destinationPath);
-        if (!sourceParent.Children.TryGetValue(sourceName, out var node))
-            throw new WasiException(WasiErrno.NoEntry);
+        Move(sourceParent, sourceName, destinationParent, destinationName, replace);
+    }
 
-        if (WasiPaths.IsSameOrInside(destinationPath, sourcePath))
-            throw new WasiException(WasiErrno.InvalidArgument);
-
+    private void Move(DirectoryNode sourceParent, string sourceName, DirectoryNode destinationParent, string destinationName, bool replace)
+    {
+        ThrowIfReadOnly();
+        var node = GetChild(sourceParent, sourceName);
         if (destinationName.Length > MaxNameLength)
             throw new WasiException(WasiErrno.NameTooLong);
 
-        // The entry moves: the number of entries does not change
-        if (!destinationParent.Children.TryAdd(destinationName, node))
-            throw new WasiException(WasiErrno.Exists);
+        if (destinationParent.IsDeleted)
+            throw new WasiException(WasiErrno.NoEntry);
 
-        sourceParent.Children.Remove(sourceName);
+        // A directory cannot be moved inside itself
+        for (var ancestor = node is DirectoryNode ? destinationParent : null; ancestor is not null; ancestor = ancestor.Parent)
+        {
+            if (ancestor == node)
+                throw new WasiException(WasiErrno.InvalidArgument);
+        }
+
         var now = Now;
+        if (destinationParent.Children.TryGetValue(destinationName, out var existing))
+        {
+            if (!replace)
+                throw new WasiException(WasiErrno.Exists);
+
+            // Two names of the same file: a rename does nothing
+            if (existing == node)
+                return;
+
+            switch (node, existing)
+            {
+                case (DirectoryNode, DirectoryNode { Children.Count: > 0 }):
+                    throw new WasiException(WasiErrno.NotEmpty);
+
+                case (DirectoryNode, not DirectoryNode):
+                    throw new WasiException(WasiErrno.NotDirectory);
+
+                case (not DirectoryNode, DirectoryNode):
+                    throw new WasiException(WasiErrno.IsDirectory);
+            }
+
+            RemoveEntry(destinationParent, destinationName, existing);
+            existing.ChangeTime = now;
+        }
+
+        // The entry moves: the number of entries does not change
+        destinationParent.Children.Add(destinationName, node);
+        sourceParent.Children.Remove(sourceName);
+        if (node is DirectoryNode directory)
+        {
+            directory.Parent = destinationParent;
+        }
+
         node.ChangeTime = now;
         sourceParent.SetWriteTime(now);
         destinationParent.SetWriteTime(now);
@@ -455,8 +546,12 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
     public override void SetTimes(string path, DateTimeOffset? lastAccessTime, DateTimeOffset? lastWriteTime)
     {
         ArgumentNullException.ThrowIfNull(path);
+        SetTimes(Get(path), lastAccessTime, lastWriteTime);
+    }
+
+    private void SetTimes(Node node, DateTimeOffset? lastAccessTime, DateTimeOffset? lastWriteTime)
+    {
         ThrowIfReadOnly();
-        var node = Get(path);
         if (lastAccessTime is { } access)
         {
             node.LastAccessTime = access;
@@ -477,6 +572,12 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
         ArgumentNullException.ThrowIfNull(target);
         ThrowIfReadOnly();
         var (parent, name) = GetParent(path);
+        CreateSymbolicLink(parent, name, target);
+    }
+
+    private void CreateSymbolicLink(DirectoryNode parent, string name, string target)
+    {
+        ThrowIfReadOnly();
         AddEntry(parent, name, new SymbolicLinkNode(NextInode(), Now, target));
         parent.SetWriteTime(Now);
     }
@@ -488,14 +589,78 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
         ArgumentNullException.ThrowIfNull(existingPath);
         ThrowIfReadOnly();
         var node = Get(existingPath);
+        var (parent, name) = GetParent(path);
+        CreateHardLink(parent, name, node);
+    }
+
+    private void CreateHardLink(DirectoryNode parent, string name, Node node)
+    {
+        ThrowIfReadOnly();
         if (node is DirectoryNode)
             throw new WasiException(WasiErrno.NotPermitted);
 
-        var (parent, name) = GetParent(path);
         AddEntry(parent, name, node, isNewNode: false);
         node.LinkCount++;
         node.ChangeTime = Now;
         parent.SetWriteTime(Now);
+    }
+
+    /// <summary>A directory of the file system: it designates the same directory after it is moved, and has no entry after it is deleted.</summary>
+    private sealed class OpenDirectory(WasiInMemoryFileSystem fileSystem, DirectoryNode node) : WasiOpenDirectory
+    {
+        private static DirectoryNode GetNode(WasiOpenDirectory directory) => ((OpenDirectory)directory).Node;
+
+        private DirectoryNode Node { get; } = node;
+
+        public override WasiFileStat? GetStat(string? name) => name is null ? Node.GetStat() : Node.Children.GetValueOrDefault(name)?.GetStat();
+
+        public override WasiErrno TryOpenDirectory(string name, out WasiOpenDirectory? directory)
+        {
+            directory = null;
+            switch (Node.Children.GetValueOrDefault(name))
+            {
+                case null:
+                    return WasiErrno.NoEntry;
+
+                case DirectoryNode child:
+                    directory = child.GetOpenDirectory(fileSystem);
+                    return WasiErrno.Success;
+
+                case SymbolicLinkNode:
+                    return WasiErrno.NotCapable;
+
+                default:
+                    return WasiErrno.NotDirectory;
+            }
+        }
+
+        public override WasiOpenDirectory OpenAgain() => this;
+
+        public override WasiOpenDirectory? OpenParent() => Node.Parent?.GetOpenDirectory(fileSystem);
+
+        public override ulong GetParentInode() => (Node.Parent ?? Node).Inode;
+
+        public override string ReadSymbolicLink(string name) => WasiInMemoryFileSystem.ReadSymbolicLink(GetChild(Node, name));
+
+        public override Stream OpenFile(string name, FileMode mode, FileAccess access) => fileSystem.OpenFile(Node, name, mode, access);
+
+        public override IEnumerable<WasiDirectoryEntry> EnumerateEntries() => EnumerateDirectory(Node);
+
+        public override bool IsEmptyDirectory(string name) => GetChildDirectory(Node, name).Children.Count == 0;
+
+        public override void CreateDirectory(string name) => fileSystem.CreateDirectory(Node, name);
+
+        public override void DeleteDirectory(string name) => fileSystem.DeleteDirectory(Node, name);
+
+        public override void DeleteFile(string name) => fileSystem.DeleteFile(Node, name);
+
+        public override void Move(string name, WasiOpenDirectory destination, string destinationName, bool replace, WasmStore? store) => fileSystem.Move(Node, name, GetNode(destination), destinationName, replace);
+
+        public override void SetTimes(string? name, DateTimeOffset? lastAccessTime, DateTimeOffset? lastWriteTime) => fileSystem.SetTimes(name is null ? Node : GetChild(Node, name), lastAccessTime, lastWriteTime);
+
+        public override void CreateSymbolicLink(string name, string target, WasmStore? store) => fileSystem.CreateSymbolicLink(Node, name, target);
+
+        public override void CreateHardLink(string name, WasiOpenDirectory existingDirectory, string existingName, WasmStore? store) => fileSystem.CreateHardLink(Node, name, GetChild(GetNode(existingDirectory), existingName));
     }
 
     private abstract class Node(ulong inode, DateTimeOffset now)
@@ -518,12 +683,25 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
             ChangeTime = now;
         }
 
-        public WasiFileStat GetStat(WasiFileType type, ulong size) => new(type, size, LastAccessTime, LastWriteTime, ChangeTime) { Inode = Inode, LinkCount = LinkCount };
+        /// <summary>The size of the file in its status.</summary>
+        protected virtual ulong StatSize => 0;
+
+        public WasiFileStat GetStat() => new(Type, StatSize, LastAccessTime, LastWriteTime, ChangeTime) { Inode = Inode, LinkCount = LinkCount };
     }
 
     private sealed class DirectoryNode(ulong inode, DateTimeOffset now) : Node(inode, now)
     {
+        private OpenDirectory? _openDirectory;
+
         public Dictionary<string, Node> Children { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>The directory that holds the directory, or null for the root.</summary>
+        public DirectoryNode? Parent { get; set; }
+
+        /// <summary>Whether the directory has no entry: a descriptor can still hold it.</summary>
+        public bool IsDeleted => LinkCount == 0;
+
+        public OpenDirectory GetOpenDirectory(WasiInMemoryFileSystem fileSystem) => _openDirectory ??= new OpenDirectory(fileSystem, this);
 
         public override WasiFileType Type => WasiFileType.Directory;
     }
@@ -535,6 +713,8 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
         /// <summary>The number of streams of the file that are not disposed: the bytes of a deleted file are released once they are closed.</summary>
         public int OpenStreamCount { get; set; }
 
+        protected override ulong StatSize => (ulong)Data.Length;
+
         public override WasiFileType Type => WasiFileType.RegularFile;
     }
 
@@ -544,6 +724,8 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
 
         /// <summary>The number of bytes of the target, which count towards <see cref="MaxSize"/>.</summary>
         public long Size { get; } = System.Text.Encoding.UTF8.GetByteCount(target);
+
+        protected override ulong StatSize => (ulong)Size;
 
         public override WasiFileType Type => WasiFileType.SymbolicLink;
     }
@@ -616,15 +798,17 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
             if (length <= _bytes.Length)
                 return;
 
-            // The array doubles, so that the writes at the end of the file do not copy its bytes each time, unless the
-            // file system has no space for the extra bytes
-            var capacity = Math.Max(length, Math.Min((long)_bytes.Length * 2, Array.MaxLength));
-            if (!fileSystem.HasSpace(capacity - _bytes.Length))
+            // The array doubles, so that the writes at the end of the file do not copy its bytes each time. When the file
+            // system has no space for that, it takes half of the space left: the number of copies stays small until the file
+            // system is full, and the other files keep some space
+            fileSystem.ThrowIfNoSpace(length - _bytes.Length);
+            var doubled = Math.Min((long)_bytes.Length * 2, Array.MaxLength);
+            var capacity = Math.Max(length, Math.Min(doubled, _bytes.Length + (fileSystem.FreeSpace / 2)));
+            if (fileSystem.HasSpace(doubled - _bytes.Length))
             {
-                capacity = length;
+                capacity = Math.Max(length, doubled);
             }
 
-            fileSystem.ThrowIfNoSpace(capacity - _bytes.Length);
             var previous = _bytes.Length;
             Array.Resize(ref _bytes, (int)capacity);
             fileSystem._size += capacity - previous;
@@ -648,6 +832,8 @@ public sealed class WasiInMemoryFileSystem : WasiFileSystem
             _canWrite = canWrite;
             file.OpenStreamCount++;
         }
+
+        public FileNode File => _file;
 
         public override bool CanRead => !_disposed && _canRead;
 

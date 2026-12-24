@@ -409,6 +409,41 @@ public sealed class DecodeInteropTests
     }
 
     [Fact]
+    public async Task MacroPdf417_AreDecoded()
+    {
+        var options = new Pdf417Options { Columns = 5, MaximumRows = 25 };
+        var macroOptions = new MacroPdf417Options { FileId = "123045678", FileName = "report.txt", Timestamp = DateTimeOffset.UnixEpoch.AddDays(20000), Sender = "Jane", Addressee = "John" };
+        var lorem = string.Join(' ', Enumerable.Repeat("Lorem ipsum dolor sit amet 0123456789", 10));
+        var multilingual = string.Join(' ', Enumerable.Repeat("漢字のテスト 12345678901234567890 Café 😀", 10));
+        (IReadOnlyList<Barcode2D> Symbols, string Data)[] values =
+        [
+            (Barcode2D.CreateMacroPdf417("HELLO"), "HELLO"),
+            (Barcode2D.CreateMacroPdf417(lorem, options, macroOptions), lorem),
+            (Barcode2D.CreateMacroPdf417(multilingual, options), multilingual),
+            (Barcode2D.CreateMacroPdf417(lorem, new Pdf417Options { MaximumRows = 10, SecurityLevel = 5 }, macroOptions), lorem),
+        ];
+
+        var tools = await BarcodeTools.GetAsync();
+        await using var directory = TemporaryDirectory.Create();
+        foreach (var (symbols, data) in values)
+        {
+            // ZXingReader reads each symbol, then puts the sequence back together when it reads all of them
+            var paths = new List<string>();
+            foreach (var symbol in symbols)
+            {
+                var path = directory.FullPath / $"sequence-{paths.Count.ToString(CultureInfo.InvariantCulture)}.png";
+                await File.WriteAllBytesAsync(path, symbol.ToPngBytes(new Barcode2DRenderOptions { ModuleSize = 3 }), XunitCancellationToken);
+                paths.Add(path);
+            }
+
+            var results = await tools.ReadWithZXingAsync(paths);
+            var parts = paths.Select(path => results.First(result => result.FilePath == path).Text);
+            Assert.Equal(data, string.Concat(parts), message: Escape(data));
+            Assert.Contains(data, results.Select(result => result.Text));
+        }
+    }
+
+    [Fact]
     public async Task SizeConstrainedQRCodes_AreDecoded()
     {
         var tools = await BarcodeTools.GetAsync();
@@ -710,6 +745,33 @@ public sealed class DecodeInteropTests
         }
     }
 
+    // A reader reports a GS1 QR code with the symbology identifier ]Q3, and its FNC1 separators as GS (U+001D)
+    [Fact]
+    public async Task Gs1QRCode_IsReadAsGs1()
+    {
+        var tools = await BarcodeTools.GetAsync();
+        await using var directory = TemporaryDirectory.Create();
+        (QRCode QRCode, string Data, string HumanReadableText)[] samples =
+        [
+            (QRCode.CreateGs1(new Gs1Element("01", "09521234543213"), new Gs1Element("17", "250101"), new Gs1Element("10", "ABC123")), "01095212345432131725010110ABC123", "(01)09521234543213(17)250101(10)ABC123"),
+            (QRCode.CreateGs1(new Gs1Element("10", "ABCDEF"), new Gs1Element("21", "GHIJKL")), "10ABCDEF\u001D21GHIJKL", "(10)ABCDEF(21)GHIJKL"),
+            (QRCode.CreateGs1([new Gs1Element("10", "1234"), new Gs1Element("21", "abc-def"), new Gs1Element("3103", "000123")], ErrorCorrectionLevel.H), "101234\u001D21abc-def\u001D3103000123", "(10)1234(21)abc-def(3103)000123"),
+            (QRCode.CreateGs1(new Gs1Element("10", "ABCDEF%GHIJKL"), new Gs1Element("21", "50%")), "10ABCDEF%GHIJKL\u001D2150%", "(10)ABCDEF%GHIJKL(21)50%"),
+        ];
+
+        foreach (var (qrCode, data, humanReadableText) in samples)
+        {
+            var path = directory.FullPath / "gs1-qrcode.png";
+            await File.WriteAllBytesAsync(path, qrCode.ToPngBytes(new QRCodeRenderOptions { ModuleSize = 4 }), XunitCancellationToken);
+
+            var result = Assert.Single(await tools.ReadWithZXingAsync([path]));
+            Assert.Equal("]Q3", result.SymbologyIdentifier);
+            Assert.Equal("GS1", result.ContentType);
+            Assert.Equal(data, result.Text);
+            Assert.Equal(humanReadableText, result.HumanReadableText);
+        }
+    }
+
     [Fact]
     public async Task DataMatrix_IsNotReadAsGs1()
     {
@@ -747,6 +809,9 @@ public sealed class DecodeInteropTests
 
         yield return (Barcode2D.CreateDataMatrix("RECTANGLE 12345", new DataMatrixOptions { Shape = DataMatrixShape.Rectangle }), "RECTANGLE 12345");
         yield return (Barcode2D.CreateDataMatrix("16x48", new DataMatrixOptions { Height = 16, Width = 48 }), "16x48");
+        yield return (Barcode2D.CreateDataMatrix("Rectangular extension: a long text in a narrow space", new DataMatrixOptions { Shape = DataMatrixShape.Rectangle, AllowRectangularExtension = true }), "Rectangular extension: a long text in a narrow space");
+        yield return (Barcode2D.CreateDataMatrix("8x144", new DataMatrixOptions { Height = 8, Width = 144 }), "8x144");
+        yield return (Barcode2D.CreateDataMatrix("26x48", new DataMatrixOptions { Height = 26, Width = 48 }), "26x48");
         yield return (Barcode2D.CreateDataMatrix("Padded", new DataMatrixOptions { Height = 52, Width = 52 }), "Padded");
         yield return (Barcode2D.CreateDataMatrix(string.Concat(Enumerable.Repeat("Data Matrix, 144 x 144 modules. ", 30))), string.Concat(Enumerable.Repeat("Data Matrix, 144 x 144 modules. ", 30)));
     }

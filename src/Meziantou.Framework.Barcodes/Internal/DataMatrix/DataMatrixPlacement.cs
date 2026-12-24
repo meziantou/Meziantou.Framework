@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Barcodes.Internal.DataMatrix;
 
-// ISO/IEC 16022:2006, Annex F: the placement of the codewords in the mapping matrix (the data regions without their
+// ISO/IEC 16022:2006, Annex F, and ISO/IEC 21471:2020 for the rectangular extension: the placement of the codewords in the mapping matrix (the data regions without their
 // finder patterns), in diagonal "utah" shapes of 8 modules, with special shapes in the corners. The matrices are in row
 // major order.
 internal readonly ref struct DataMatrixPlacement
@@ -125,6 +125,12 @@ internal readonly ref struct DataMatrixPlacement
         {
             column += _columns;
             row += 4 - ((_columns + 4) % 8);
+        }
+
+        // A shape can go below the last row of the 26 × 40 and 26 × 48 symbols of the rectangular extension
+        if (row >= _rows)
+        {
+            row -= _rows;
         }
 
         // Bit 1 is the most significant bit of the codeword

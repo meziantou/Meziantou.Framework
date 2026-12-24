@@ -7,6 +7,7 @@ QR and barcode generation library that renders every symbol as a vector scene, d
 | Type | Method | Sizes | Description |
 |------|--------|-------|-------------|
 | Standard QR | `QRCode.Create(...)` | 21x21 to 177x177 | ISO/IEC 18004, versions 1-40 |
+| GS1 QR Code | `QRCode.CreateGs1(...)` | Same as standard QR | GS1 element strings, with the FNC1 mode indicator and the FNC1 separators |
 | Micro QR | `QRCode.CreateMicroQR(...)` | 11x11 to 17x17 | ISO/IEC 18004, versions M1-M4 |
 | rMQR | `QRCode.CreateRMQR(...)` | Rectangular (width > height) | ISO/IEC 23941 |
 
@@ -14,9 +15,10 @@ QR and barcode generation library that renders every symbol as a vector scene, d
 
 | Type | Method | Sizes | Description |
 |------|--------|-------|-------------|
-| Data Matrix | `Barcode2D.CreateDataMatrix(...)` | 10x10 to 144x144, rectangular 8x18 to 16x48 | ISO/IEC 16022 ECC 200, with automatic switching between the encodation schemes |
+| Data Matrix | `Barcode2D.CreateDataMatrix(...)` | 10x10 to 144x144, rectangular 8x18 to 16x48, or to 26x64 with the rectangular extension (DMRE) | ISO/IEC 16022 ECC 200 and ISO/IEC 21471, with automatic switching between the encodation schemes |
 | GS1 Data Matrix | `Barcode2D.CreateGs1DataMatrix(...)` | Same as Data Matrix | GS1 element strings, with the leading FNC1 and the FNC1 separators |
 | PDF417 | `Barcode2D.CreatePdf417(...)` | 3 to 90 rows, 1 to 30 columns | ISO/IEC 15438, error correction levels 0 to 8 |
+| Macro PDF417 | `Barcode2D.CreateMacroPdf417(...)` | Same as PDF417, in several symbols | Data split across linked symbols, put back together by `Barcode2DDecoder.MergeMacroPdf417` |
 | Aztec | `Barcode2D.CreateAztec(...)` | 15x15 to 151x151 | ISO/IEC 24778, compact and full-range symbols |
 
 ## Supported Barcode Types
@@ -109,6 +111,10 @@ Assert.Equal((Barcode2DType.DataMatrix, 22, 22), (dataMatrix.Type, dataMatrix.Wi
 // A rectangular symbol, for a narrow space
 var rectangle = Barcode2D.CreateDataMatrix("ABC-12345", new DataMatrixOptions { Shape = DataMatrixShape.Rectangle });
 Assert.Equal((32, 8), (rectangle.Width, rectangle.Height));
+
+// A longer text in a narrow space, with the sizes of the rectangular extension (DMRE), which not every reader supports
+var extended = Barcode2D.CreateDataMatrix("https://www.meziantou.net", new DataMatrixOptions { Shape = DataMatrixShape.Rectangle, AllowRectangularExtension = true });
+Assert.Equal((64, 8), (extended.Width, extended.Height));
 
 // A symbol of an exact size: the data is padded
 var fixedSize = Barcode2D.CreateDataMatrix("42", new DataMatrixOptions { Height = 24, Width = 24 });
@@ -284,7 +290,7 @@ Assert.StartsWith("BCD\n002\n1\nSCT\n", sepa);
 
 ### Read barcodes
 
-`QRCodeDecoder` reads the data of standard QR codes, Micro QR codes and rMQR codes from their modules, with error correction, ECI designators and structured append. To read QR codes from images, use `Meziantou.Framework.Imaging.Barcodes`.
+`QRCodeDecoder` reads the data of standard QR codes, Micro QR codes and rMQR codes from their modules, with error correction, ECI designators, structured append and GS1 data. To read QR codes from images, use `Meziantou.Framework.Imaging.Barcodes`.
 
 <!-- ref:../../tests/Meziantou.Framework.Barcodes.Tests/QRCodeTests.cs;region=QRCodeDecoder_Decode;format=md-fenced-code-block;dedent=true -->
 ```csharp

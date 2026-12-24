@@ -269,6 +269,9 @@ public sealed class ZintMatrixTests
         { Barcode2DType.DataMatrix, "--square", string.Concat(Enumerable.Repeat("Large Data Matrix symbol 0123456789 ", 30)), string.Concat(Enumerable.Repeat("Large Data Matrix symbol 0123456789 ", 30)) },
         { Barcode2DType.DataMatrix, "--gs1 --gs1nocheck", "[01]09521234543213[17]250101[10]ABC123[21]XYZ", "(01)09521234543213(17)250101(10)ABC123(21)XYZ" },
         { Barcode2DType.DataMatrix, "--vers=24", "HELLO", "HELLO" },
+        { Barcode2DType.DataMatrix, "--vers=36", "Rectangular extension, 8 x 144 modules", "Rectangular extension, 8 x 144 modules" },
+        { Barcode2DType.DataMatrix, "--vers=47", "Rectangular extension, 26 x 48 modules", "Rectangular extension, 26 x 48 modules" },
+        { Barcode2DType.DataMatrix, "--vers=41 --gs1 --gs1nocheck", "[01]09521234543213[10]ABC123[21]XYZ", "(01)09521234543213(10)ABC123(21)XYZ" },
         { Barcode2DType.DataMatrix, "--vers=24 --dmiso144", "HELLO", "HELLO" },
         { Barcode2DType.DataMatrix, "--vers=24", string.Concat(Enumerable.Repeat("Large Data Matrix symbol 0123456789 ", 50)), string.Concat(Enumerable.Repeat("Large Data Matrix symbol 0123456789 ", 50)) },
         { Barcode2DType.Pdf417, "", "Hello, World!", "Hello, World!" },
@@ -359,12 +362,16 @@ public sealed class ZintMatrixTests
         AssertSameModules(expected, qr.Width, qr.Height, (row, column) => qr[row, column]);
     }
 
-    // The Data Matrix sizes in the order of zint's --vers: the squares, then the rectangles
+    // The Data Matrix sizes in the order of zint's --vers: the squares, the rectangles, then the rectangular extension
     private static readonly (int Height, int Width)[] DataMatrixSizes =
     [
         (10, 10), (12, 12), (14, 14), (16, 16), (18, 18), (20, 20), (22, 22), (24, 24), (26, 26), (32, 32), (36, 36), (40, 40),
         (44, 44), (48, 48), (52, 52), (64, 64), (72, 72), (80, 80), (88, 88), (96, 96), (104, 104), (120, 120), (132, 132), (144, 144),
         (8, 18), (8, 32), (12, 26), (12, 36), (16, 36), (16, 48),
+
+        // The rectangular extension (DMRE)
+        (8, 48), (8, 64), (8, 80), (8, 96), (8, 120), (8, 144), (12, 64), (12, 88), (16, 64), (20, 36), (20, 44), (20, 64),
+        (22, 48), (24, 48), (24, 64), (26, 40), (26, 48), (26, 64),
     ];
 
     // zint chooses the encodation schemes with its own algorithm, which can differ from the look-ahead of ISO/IEC 16022
@@ -387,6 +394,23 @@ public sealed class ZintMatrixTests
         AssertSameModules(expected, code.Width, code.Height, (row, column) => code[row, column]);
     }
 
+    // Both the data that fills the symbol and the padding
+    [Fact]
+    public async Task DataMatrixRectangularExtension_MatchesZint()
+    {
+        var tools = await BarcodeTools.GetAsync();
+        for (var i = Array.IndexOf(DataMatrixSizes, (8, 48)); i < DataMatrixSizes.Length; i++)
+        {
+            var (height, width) = DataMatrixSizes[i];
+            foreach (var data in new[] { "123456", "012345678901234567890123456789012345" })
+            {
+                var code = Barcode2D.CreateDataMatrix(data, new DataMatrixOptions { Height = height, Width = width });
+                var expected = await tools.GetZintMatrixAsync(["-b", "71", "--vers=" + (i + 1).ToString(CultureInfo.InvariantCulture)], data, width);
+                AssertSameModules(expected, width, height, (row, column) => code[row, column]);
+            }
+        }
+    }
+
     [Theory]
     [InlineData("[01]09521234543213[17]250101[10]ABC123")]
     [InlineData("[01]09521234543213[10]12345678[21]1234")]
@@ -398,6 +422,40 @@ public sealed class ZintMatrixTests
         var version = Array.IndexOf(DataMatrixSizes, (code.Height, code.Width)) + 1;
         var expected = await tools.GetZintMatrixAsync(["-b", "71", "--gs1", "--gs1nocheck", "--vers=" + version.ToString(CultureInfo.InvariantCulture)], data, code.Width);
         AssertSameModules(expected, code.Width, code.Height, (row, column) => code[row, column]);
+    }
+
+    // The separators are % in an alphanumeric segment and GS bytes in a byte segment
+    [Theory]
+    [InlineData("[01]09521234543213[17]250101[10]ABC123")]
+    [InlineData("[10]ABCDEFGHIJ[21]KLMNOPQRST")]
+    [InlineData("[10]abcdefghij[21]klmnopqrst")]
+    [InlineData("[21]12345678901234567890")]
+    public async Task Gs1QRCode_MatchesZint(string data)
+    {
+        var tools = await BarcodeTools.GetAsync();
+        var qr = QRCode.CreateGs1([.. ParseGs1(data)]);
+        var mask = QRCodeDecoder.Decode(qr).MaskPattern!.Value;
+        var expected = await tools.GetZintMatrixAsync(["-b", "58", "--gs1", "--gs1nocheck", "--secure=2", "--vers=" + qr.Version.ToString(CultureInfo.InvariantCulture), "--mask=" + mask.ToString(CultureInfo.InvariantCulture)], data, qr.Width);
+        AssertSameModules(expected, qr.Width, qr.Height, (row, column) => qr[row, column]);
+    }
+
+    [Theory]
+    [InlineData("[01]09521234543213[17]250101[10]ABC123", "(01)09521234543213(17)250101(10)ABC123")]
+    [InlineData("[10]ABC123[21]XYZ[3103]000123", "(10)ABC123(21)XYZ(3103)000123")]
+    [InlineData("[10]abc[21]def", "(10)abc(21)def")]
+    [InlineData("[10]ABCDEF%GHIJKL[21]50%", "(10)ABCDEF%GHIJKL(21)50%")]
+    public async Task ZintGs1QRCode_IsDecoded(string data, string expected)
+    {
+        var tools = await BarcodeTools.GetAsync();
+
+        // QR Code and rMQR
+        foreach (var symbology in new[] { "58", "145" })
+        {
+            var result = QRCodeDecoder.Decode(await GetZintQRCodeAsync(tools, ["-b", symbology, "--gs1", "--gs1nocheck"], data));
+
+            Assert.True(result.IsGs1);
+            Assert.Equal(expected, result.Text);
+        }
     }
 
     [Theory]
@@ -593,6 +651,48 @@ public sealed class ZintMatrixTests
         // Each row of the symbol is RowHeight rows of the matrix, and one row of zint
         Assert.Equal(barcode.Height, expected.GetLength(0) * options.RowHeight);
         AssertSameModules(expected, barcode.Width, expected.GetLength(0), (row, column) => barcode[row * options.RowHeight, column]);
+    }
+
+    [Theory]
+    [InlineData(3, 2, "HELLO WORLD ")]
+    [InlineData(5, 4, "0123456789")]
+    [InlineData(8, 3, "macro pdf")]
+    public async Task MacroPdf417_MatchesZint(int columns, int level, string pattern)
+    {
+        var tools = await BarcodeTools.GetAsync();
+        var options = new Pdf417Options { Columns = columns, MaximumRows = 20, SecurityLevel = level, RowHeight = 1 };
+        var symbols = Barcode2D.CreateMacroPdf417(string.Concat(Enumerable.Repeat(pattern, 60)), options, new MacroPdf417Options { FileId = "017053899" });
+        Assert.InRange(symbols.Count, 2, 99);
+
+        // The last symbol has the size of the other ones: zint does not take the number of rows of a symbol
+        for (var index = 0; index < symbols.Count - 1; index++)
+        {
+            var text = Barcode2DDecoder.Decode(symbols[index]).Text;
+            List<string> arguments = ["-b", "55", string.Create(CultureInfo.InvariantCulture, $"--cols={columns}"), string.Create(CultureInfo.InvariantCulture, $"--secure={level}"), string.Create(CultureInfo.InvariantCulture, $"--structapp={index + 1},{symbols.Count},017053899")];
+            var expected = await tools.GetZintMatrixAsync(arguments, text, symbols[index].Width);
+
+            Assert.Equal(symbols[index].Height, expected.GetLength(0));
+            AssertSameModules(expected, symbols[index].Width, symbols[index].Height, (row, column) => symbols[index][row, column]);
+        }
+    }
+
+    [Fact]
+    public async Task ZintMacroPdf417_IsDecoded()
+    {
+        var tools = await BarcodeTools.GetAsync();
+        string[] parts = ["Macro PDF417: ", "héllo wörld ", "漢字 1234567890123456789 ", "the end"];
+        var results = new List<Barcode2DDecodeResult>();
+        for (var index = 0; index < parts.Length; index++)
+        {
+            List<string> arguments = ["-b", "55", "--cols=4", "--eci=26", string.Create(CultureInfo.InvariantCulture, $"--structapp={index + 1},{parts.Length},123004")];
+            var result = Barcode2DDecoder.Decode(await tools.GetZintMatrixAsync(arguments, parts[index], width: (17 * 8) + 1), Barcode2DType.Pdf417);
+
+            Assert.Equal(parts[index], result.Text);
+            Assert.Equal((index, parts.Length, "123004", index == parts.Length - 1), (result.MacroPdf417!.SegmentIndex, result.MacroPdf417.SegmentCount, result.MacroPdf417.FileId, result.MacroPdf417.IsLastSegment));
+            results.Add(result);
+        }
+
+        Assert.Equal(string.Concat(parts), Barcode2DDecoder.MergeMacroPdf417(results).Text);
     }
 
     // Every byte that is not a printable ASCII character as an escape sequence (--esc)

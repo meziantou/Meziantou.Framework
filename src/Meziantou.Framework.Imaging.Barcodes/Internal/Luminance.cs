@@ -42,15 +42,52 @@ internal sealed class Luminance : IDisposable
 
         try
         {
-            var pixels = new byte[luminance.Width * luminance.Height];
-            luminance.Frames[0].CopyPixelBytesTo(pixels);
-            return new Luminance(luminance, pixels);
+            return Create(luminance);
         }
         catch
         {
             luminance.Dispose();
             throw;
         }
+    }
+
+    // The enlarged images of the photographs of a phone would be too large
+    private const long MaximumEnlargedPixels = 16_000_000;
+
+    /// <summary>
+    /// Creates a larger image, for the symbols whose modules are 1 or 2 pixels wide: the threshold of a pixel comes from
+    /// the pixels around it, and the interpolation separates the modules that a whole pixel cannot.
+    /// </summary>
+    /// <returns>The enlarged image, or <see langword="null"/> when it would be too large, for the reader or for the resource limits of the image.</returns>
+    public Luminance? Enlarge(int factor, ResamplingFilter filter, CancellationToken cancellationToken)
+    {
+        if ((long)Width * factor * Height * factor > MaximumEnlargedPixels)
+            return null;
+
+        var enlarged = Image.CloneAs<Gray8>();
+        try
+        {
+            enlarged.Resize(new ResizeOptions(Width * factor, Height * factor) { Filter = filter }, cancellationToken);
+            return Create(enlarged);
+        }
+        catch (ImageResourceLimitException)
+        {
+            // The image is within its limits (the largest side is 32,768 pixels by default), but not the enlarged one
+            enlarged.Dispose();
+            return null;
+        }
+        catch
+        {
+            enlarged.Dispose();
+            throw;
+        }
+    }
+
+    private static Luminance Create(Image<Gray8> luminance)
+    {
+        var pixels = new byte[luminance.Width * luminance.Height];
+        luminance.Frames[0].CopyPixelBytesTo(pixels);
+        return new Luminance(luminance, pixels);
     }
 
     public void Dispose() => Image.Dispose();

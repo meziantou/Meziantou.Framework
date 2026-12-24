@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Barcodes;
 using Meziantou.Framework.Imaging.Barcodes.Internal;
 
@@ -9,6 +10,8 @@ namespace Meziantou.Framework.Imaging.Barcodes;
 /// </summary>
 public static class BarcodeImageReader
 {
+    private const int Enlargement = 2;
+
     /// <summary>Reads the linear barcodes of an image.</summary>
     /// <param name="image">The image. For an animated image, its first frame is read.</param>
     /// <param name="options">The reading options, or <see langword="null"/> for the defaults.</param>
@@ -25,9 +28,11 @@ public static class BarcodeImageReader
     /// outside of the image read as white: a barcode cropped at its first and last bars has its quiet zones.
     /// </para>
     /// <para>
-    /// A barcode needs narrow bars of about 2 pixels or more, and two scan lines that agree. Code 39, Codabar and ITF, whose
-    /// check is weak or missing, must be read over a height of at least 4% of their length; a Codabar symbol needs 4
-    /// characters or more (start and stop characters included), an ITF symbol 6 digits or more.
+    /// A barcode needs narrow bars of about 1 pixel or more (2 pixels in a blurred photograph), and two scan lines that agree.
+    /// An image of up to 4 million pixels where no barcode is read, but whose scan lines cross narrow bars, is enlarged twice
+    /// and read again, but not for the GS1 DataBar symbols. Code 39, Codabar and ITF, whose check is weak or missing, must be
+    /// read over a height of at least 4% of their length; a Codabar symbol needs 4 characters or more (start and stop
+    /// characters included), an ITF symbol 6 digits or more.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="image"/> is <see langword="null"/>.</exception>
@@ -50,25 +55,41 @@ public static class BarcodeImageReader
         bool IsIncluded(BarcodeType type) => types is null || types.Contains(type);
 
         var results = new List<BarcodeImageResult>();
-        bool Locate(GrayScaleScanLineSource source)
-        {
-            LinearLocator.Locate(source, LinearLocator.Angles, IsIncluded, results, options.MaximumResults, cancellationToken);
-            return results.Count > 0;
-        }
-
         // The edges of the bars in the grayscale image first, at every angle: they keep the widths of the narrow bars of a
         // blurred photograph. Then the binary images of the local and global thresholds (and their inverse for the barcodes
         // printed light on dark), at every angle too, for the bars that the grayscale lines cannot separate.
         using var luminance = Luminance.Create(image);
-        if (Locate(GrayScaleScanLineSource.Create(luminance)))
+        var narrowBarsAngles = LinearLocator.Locate(GrayScaleScanLineSource.Create(luminance), LinearLocator.Angles, IsIncluded, results, options.MaximumResults, cancellationToken);
+        if (results.Count > 0)
             return results;
 
-        BinarizationPasses.Run(luminance, options.TryInverted, binary =>
+        BinarizationPasses.Run(luminance, [BinarizationMethod.LocalBlocks, BinarizationMethod.Otsu], options.TryInverted, binary =>
         {
             LinearLocator.Locate(new BinaryScanLineSource(binary), LinearLocator.Angles, IsIncluded, results, options.MaximumResults, cancellationToken);
-            return results.Count > 0;
-        }, cancellationToken, includeSauvola: false);
+            return results.Count > 0 ? LocateOutcome.Complete : LocateOutcome.None;
+        }, cancellationToken);
 
-        return results;
+        // The bars of 1 or 2 pixels: the interpolation separates them in the enlarged image. Only the angles whose lines cross
+        // narrow bars are read, and not as GS1 DataBar: the blurred bars of another symbology can pass its checks.
+        if (results.Count > 0 || narrowBarsAngles.Count is 0)
+            return results;
+
+        using var enlarged = luminance.Enlarge(Enlargement, ResamplingFilter.Lanczos3, cancellationToken);
+        if (enlarged is null)
+            return results;
+
+        BinarizationPasses.Run(enlarged, [BinarizationMethod.LocalBlocks], options.TryInverted, binary =>
+        {
+            LinearLocator.Locate(new BinaryScanLineSource(binary), CollectionsMarshal.AsSpan(narrowBarsAngles), type => !LinearLocator.IsGs1DataBar(type) && IsIncluded(type), results, options.MaximumResults, cancellationToken, Enlargement);
+            return results.Count > 0 ? LocateOutcome.Complete : LocateOutcome.None;
+        }, cancellationToken);
+
+        // The narrowest bars, whose widths are the least exact: a symbology whose check is weak would read them wrongly
+        if (results.Count is 0)
+        {
+            LinearLocator.Locate(GrayScaleScanLineSource.Create(enlarged), CollectionsMarshal.AsSpan(narrowBarsAngles), type => !LinearLocator.IsGs1DataBar(type) && !LinearLocator.HasWeakCheck(type) && IsIncluded(type), results, options.MaximumResults, cancellationToken, Enlargement);
+        }
+
+        return results.ConvertAll(result => result.Scale(1.0 / Enlargement));
     }
 }

@@ -1,7 +1,7 @@
 namespace Meziantou.Framework.Barcodes;
 
 /// <summary>
-/// Options for the creation of standard QR codes by <see cref="QRCode.Create(string, ErrorCorrectionLevel, QRCodeOptions)"/> and its overloads, and of structured append sequences by <see cref="QRCode.CreateStructuredAppend(string, ErrorCorrectionLevel, QRCodeOptions)"/>.
+/// Options for the creation of standard QR codes by <see cref="QRCode.Create(string, ErrorCorrectionLevel, QRCodeOptions)"/> and its overloads, of GS1 QR codes by <see cref="QRCode.CreateGs1(ReadOnlySpan{Gs1Element}, ErrorCorrectionLevel, QRCodeOptions)"/>, and of structured append sequences by <see cref="QRCode.CreateStructuredAppend(string, ErrorCorrectionLevel, QRCodeOptions)"/>.
 /// </summary>
 /// <remarks>
 /// The version sets the number of modules of the symbol (17 + 4 × version per side), not the size of the image: the

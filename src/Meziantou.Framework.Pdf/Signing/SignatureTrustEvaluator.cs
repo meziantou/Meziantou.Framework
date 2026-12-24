@@ -12,6 +12,7 @@ namespace Meziantou.Framework.Pdf.Signing;
 internal sealed class SignatureTrustEvaluator : IDisposable
 {
     private const string OcspSigningOid = "1.3.6.1.5.5.7.3.9";
+    private const string TimestampAuthorityServiceType = "http://uri.etsi.org/TrstSvc/Svctype/TSA";
 
     private readonly PdfSignatureVerificationOptions _options;
     private readonly List<X509Certificate2> _certificates = [];
@@ -55,7 +56,7 @@ internal sealed class SignatureTrustEvaluator : IDisposable
         var evidence = new Evidence(certificates, crls, ocsps);
         if (info.TimestampCertificate is { } timestampCertificate && info.TimestampTime is { } timestampTime && !info.IsDocumentTimestamp)
         {
-            var (_, isTrusted, _, _) = Check(timestampCertificate, timestampTime, evidence);
+            var (_, isTrusted, _, _) = Check(timestampCertificate, timestampTime, evidence, isTimestampAuthority: true);
             info.IsTimestampTrusted = isTrusted;
         }
 
@@ -71,7 +72,7 @@ internal sealed class SignatureTrustEvaluator : IDisposable
             return;
         }
 
-        var (status, trusted, revocation, trustService) = Check(signer, validationTime, evidence);
+        var (status, trusted, revocation, trustService) = Check(signer, validationTime, evidence, isTimestampAuthority: info.IsDocumentTimestamp);
         info.TrustService = trustService;
         info.ChainStatus = status;
         info.RevocationStatus = revocation;
@@ -79,9 +80,9 @@ internal sealed class SignatureTrustEvaluator : IDisposable
     }
 
     /// <summary>The status of the chain of a certificate, whether it is trusted, the revocation status of its certificates, and the trust service that issued it.</summary>
-    private (X509ChainStatusFlags Status, bool IsTrusted, PdfRevocationStatus Revocation, PdfTrustServiceStatus? TrustService) Check(X509Certificate2 certificate, DateTimeOffset time, Evidence evidence)
+    private (X509ChainStatusFlags Status, bool IsTrusted, PdfRevocationStatus Revocation, PdfTrustServiceStatus? TrustService) Check(X509Certificate2 certificate, DateTimeOffset time, Evidence evidence, bool isTimestampAuthority)
     {
-        var trustService = GetTrustService(certificate, time, evidence);
+        var trustService = GetTrustService(certificate, time, evidence, isTimestampAuthority);
         var anchors = trustService is { IsGranted: true } ? trustService.TrustAnchors : [];
         using var chain = CreateChain(time, evidence.Certificates, anchors, X509RevocationMode.NoCheck);
         if (!TryBuild(chain, certificate, out var built))
@@ -165,18 +166,23 @@ internal sealed class SignatureTrustEvaluator : IDisposable
     /// <summary>
     /// The trust service of a certificate: the one the first provider of the options that knows it gives, when a valid
     /// certification path (signatures, validity at the time, basic constraints of the authorities) leads from the
-    /// certificate to an anchor of the service. A provider finds the service by names and signatures only.
+    /// certificate to an anchor of the service. A provider finds the service by names and signatures only, and does not
+    /// know what the certificate signed: a time stamp authority is not a trust service for the signature of a person
+    /// (ETSI TS 119 612, 5.5.1.1).
     /// </summary>
-    private PdfTrustServiceStatus? GetTrustService(X509Certificate2 certificate, DateTimeOffset time, Evidence evidence)
+    private PdfTrustServiceStatus? GetTrustService(X509Certificate2 certificate, DateTimeOffset time, Evidence evidence, bool isTimestampAuthority)
     {
         foreach (var provider in _options.TrustServiceProviders)
         {
-            if (provider.GetTrustService(certificate, evidence.Certificates, time) is { } status && IsIssuedThrough(certificate, time, evidence, status.TrustAnchors))
+            if (provider.GetTrustService(certificate, evidence.Certificates, time) is { } status && (isTimestampAuthority || !IsTimestampAuthorityService(status.ServiceType)) && IsIssuedThrough(certificate, time, evidence, status.TrustAnchors))
                 return status;
         }
 
         return null;
     }
+
+    private static bool IsTimestampAuthorityService(string type)
+        => type == TimestampAuthorityServiceType || type.StartsWith(TimestampAuthorityServiceType + "/", StringComparison.Ordinal);
 
     /// <summary>Whether the chain of a certificate is built to one of the anchors, without error at the time.</summary>
     private static bool IsIssuedThrough(X509Certificate2 certificate, DateTimeOffset time, Evidence evidence, IReadOnlyList<X509Certificate2> anchors)
@@ -201,7 +207,7 @@ internal sealed class SignatureTrustEvaluator : IDisposable
         policy.DisableCertificateDownloads = true;
         policy.VerificationTime = time.UtcDateTime;
         policy.VerificationTimeIgnored = false;
-        if (!chain.Build(certificate))
+        if (!TryBuild(chain, certificate, out var isValid) || !isValid)
             return false;
 
         var last = chain.ChainElements[^1].Certificate;

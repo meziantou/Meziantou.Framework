@@ -128,6 +128,8 @@ public sealed class ComputedStyleTests : IDisposable
     [InlineData("stroke-dashoffset: calc(2 + 3)", "stroke-dashoffset", "5px")]
     [InlineData("stroke-dasharray: calc(-5%)", "stroke-dasharray", "0%")]
     [InlineData("grid-auto-rows: calc(-5%) calc(-5px) 10%", "grid-auto-rows", "0% 0px 10%")]
+    [InlineData("margin-left: -webkit-calc(2em + 1px)", "margin-left", "33px")]
+    [InlineData("margin: 0 -WEBKIT-CALC(2em)", "margin-left", "32px")]
     [InlineData("image-resolution: calc(100dpi - 20dpi * sign(1px))", "image-resolution", "0.833333dppx")]
     [InlineData("margin: 0 calc(1px * sin(6000deg * (1em / 1px / (731deg * (1em / 1px / 74)))))", "margin-left", "-0.872238px")]
     [InlineData("margin-left: calc(1px * sin(6000deg * (1em / 1px / (731deg * (1em / 1px / 74)))))", "margin-left", "-0.872238px")]

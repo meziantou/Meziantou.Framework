@@ -36,7 +36,7 @@ internal static class ValueMatcher
     public static readonly FrozenSet<string> CssWideKeywords = FrozenSet.Create(StringComparer.Ordinal, "initial", "inherit", "unset", "revert", "revert-layer", "revert-rule");
 
     private static readonly FrozenSet<string> MathFunctions = FrozenSet.Create(StringComparer.Ordinal,
-        "calc", "min", "max", "clamp", "round", "mod", "rem", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "pow", "sqrt", "hypot", "log", "exp", "abs", "sign", "progress", "random", "calc-mix");
+        "calc", "-webkit-calc", "min", "max", "clamp", "round", "mod", "rem", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "pow", "sqrt", "hypot", "log", "exp", "abs", "sign", "progress", "random", "calc-mix");
 
     private static readonly FrozenSet<string> LengthUnits = FrozenSet.Create(StringComparer.Ordinal,
         "em", "rem", "ex", "rex", "cap", "rcap", "ch", "rch", "ic", "ric", "lh", "rlh",

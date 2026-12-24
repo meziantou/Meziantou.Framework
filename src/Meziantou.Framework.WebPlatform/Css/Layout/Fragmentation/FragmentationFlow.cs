@@ -267,6 +267,59 @@ internal sealed class FragmentationFlow
     /// <summary>The repeated header and footer of the tables of the strip and of its parallel flows, by table grid box fragment (see <see cref="GetRepeatedSections"/>), or null.</summary>
     public Dictionary<BoxFragment, RepeatedSections>? AllRepeatedSections => _root._repeatedSections;
 
+    private Dictionary<ContainerBox, RepeatedSections>? _repeatedSectionsByBox;
+
+    /// <summary>
+    /// Returns whether the tables that a position of the strip crosses repeat their header and their footer, as a value to compare with the one of
+    /// other layouts of the strip ("" when no table does): the breaker decided it in the fragmentainers where they start, and the content
+    /// after the position is broken with it. The same decisions are given to <paramref name="trial"/>, another layout of the
+    /// strip whose content is broken from the position.
+    /// </summary>
+    public string GetRepeatedSectionsAt(double position, FragmentationFlow trial)
+    {
+        if (_root._repeatedSections is not { } repeatedSections)
+            return "";
+
+        StringBuilder? result = null;
+        foreach (var (tableGrid, sections) in repeatedSections)
+        {
+            if (sections.Extent.Start >= position - Epsilon || sections.Extent.End <= position - Epsilon)
+                continue;
+
+            (result ??= new()).Append((sections.IsHeaderDisabled, sections.IsFooterDisabled) switch
+            {
+                (false, false) => '0',
+                (true, false) => '1',
+                (false, true) => '2',
+                _ => '3',
+            });
+            if (!ReferenceEquals(trial._root, _root) && trial._root.GetRepeatedSectionsOfBox(tableGrid.Box) is { } trialSections)
+            {
+                trialSections.IsHeaderDisabled = sections.IsHeaderDisabled;
+                trialSections.IsFooterDisabled = sections.IsFooterDisabled;
+            }
+        }
+
+        return result is null ? "" : result.ToString();
+    }
+
+    private RepeatedSections? GetRepeatedSectionsOfBox(ContainerBox box)
+    {
+        if (_repeatedSectionsByBox is null)
+        {
+            _repeatedSectionsByBox = [];
+            if (_repeatedSections is not null)
+            {
+                foreach (var (tableGrid, sections) in _repeatedSections)
+                {
+                    _repeatedSectionsByBox[tableGrid.Box] = sections;
+                }
+            }
+        }
+
+        return _repeatedSectionsByBox.GetValueOrDefault(box);
+    }
+
     /// <summary>The table grid boxes of this flow whose header or footer may be repeated, and their block-start edges in the strip.</summary>
     public List<(double Start, double End, RepeatedSections Sections)>? RepeatedTables => _repeatedTables;
 
@@ -2240,6 +2293,7 @@ internal sealed class FragmentationFlow
             repeated = sections;
             (_root._repeatedSections ??= [])[box] = sections;
             (_repeatedTables ??= []).Add((top, bottom, sections));
+            sections.Extent = (top, bottom);
         }
 
         var (trimsLineStart, trimsLineEnd) = GetFragmentainerTrim(box, isInFlow, context);
@@ -3373,6 +3427,9 @@ internal sealed record RepeatedSections(BoxFragment? Header, double HeaderSize, 
 
     /// <summary>The block size of the footer.</summary>
     public double FooterBlockSize { get; init; }
+
+    /// <summary>The block-start and block-end edges of the table grid box in the strip.</summary>
+    public (double Start, double End) Extent { get; set; }
 
     /// <summary>
     /// Whether the header is not repeated: it is taller than a quarter of the fragmentainer where the table starts (set by the

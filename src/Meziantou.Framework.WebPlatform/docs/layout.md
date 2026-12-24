@@ -3277,7 +3277,10 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
   - The inner strip that the balancing breaks and what the balancing of a part of it found are kept for the other trials of the
     outer balancing and for the other strips that lay out the container in the same space (`NestedColumnTrials`,
     `LayoutContext.GetNestedColumnTrials`): the balancing of a part of the inner container continues from the block sizes that it
-    already tried when a taller maximum is possible (`BalanceProgress`), instead of trying them again.
+    already tried when a taller maximum is possible (`BalanceProgress`), instead of trying them again. A part that starts at a
+    break starts with the space that the break adds before the content (the header that a table repeats, the block-start edges of a box with
+    `box-decoration-break: clone`): it is balanced with this space (the `startOffset` of `ColumnBreaker.Balance`), and what is kept for a
+    part also depends on it and on the sections that the table repeats (`NestedColumnPortion`).
   - The slicer creates one fragment of the inner container per outer fragmentainer (`FragmentSlicer.SliceNestedColumns`), with
     the columns of its rows (the inner strip is sliced by a slicer of its own), the parts of its spanners and its gap
     decorations (the row gaps before a fragment, also the ones that disappear at the outer breaks, consume the values of the row

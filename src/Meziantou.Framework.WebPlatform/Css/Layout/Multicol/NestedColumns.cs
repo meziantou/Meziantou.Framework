@@ -214,12 +214,14 @@ internal sealed class NestedColumnTrials(Func<FragmentationFlow> createFlow)
 
 /// <summary>A portion of the strip of a nested multi-column container (see <see cref="NestedColumnTrials"/>).</summary>
 /// <param name="Start">The start of the portion.</param>
+/// <param name="StartOffset">The space at the start of its first column when the portion continues after a break (see <see cref="FragmentainerBreak.DisplayOffset"/>), e.g. a repeated table header.</param>
 /// <param name="End">The end of the portion.</param>
 /// <param name="ExtentEnd">The end of the content of the portion and of its parallel flows.</param>
+/// <param name="RepeatedSections">Whether the tables that started before the portion repeat their header and their footer (see <see cref="FragmentationFlow.GetRepeatedSectionsAt"/>).</param>
 /// <param name="Resumed">The container of the strip that continues from the previous outer fragmentainers (see <see cref="NestedColumns.BalanceResume"/>), or null.</param>
 /// <param name="Resume">The value of <see cref="NestedColumns.BalanceResume"/> of <paramref name="Resumed"/>.</param>
 [StructLayout(LayoutKind.Auto)]
-internal readonly record struct NestedColumnPortion(double Start, double End, double ExtentEnd, NestedColumns? Resumed, (double Position, (double Content, double Row) Consumed) Resume);
+internal readonly record struct NestedColumnPortion(double Start, double StartOffset, double End, double ExtentEnd, string RepeatedSections, NestedColumns? Resumed, (double Position, (double Content, double Row) Consumed) Resume);
 
 /// <summary>
 /// The progress of the balancing of the columns of a portion of a strip. The block sizes that are tried do not depend on the

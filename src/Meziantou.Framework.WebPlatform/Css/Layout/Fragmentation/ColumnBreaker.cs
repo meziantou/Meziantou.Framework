@@ -71,7 +71,8 @@ internal static partial class ColumnBreaker
     /// or 0: a box without block size at its position, before it in the content, is in the fragmentainers before the portion.
     /// </param>
     /// <param name="maxBreaks">The maximum number of breaks: the content after the last one is in the last fragmentainer.</param>
-    public static bool FindBreaks(FragmentationFlow flow, double start, double end, in FragmentainerSizes sizes, List<FragmentainerBreak> breaks, out double minimalShortage, out double lastExtent, FlowMap? map = null, int baseIndex = 0, int startSequence = 0, int maxBreaks = MaxFragmentainers)
+    /// <param name="startOffset">The space at the start of the first fragmentainer when the portion continues after a break (see <see cref="FragmentainerBreak.DisplayOffset"/>), e.g. a repeated table header.</param>
+    public static bool FindBreaks(FragmentationFlow flow, double start, double end, in FragmentainerSizes sizes, List<FragmentainerBreak> breaks, out double minimalShortage, out double lastExtent, FlowMap? map = null, int baseIndex = 0, int startSequence = 0, int maxBreaks = MaxFragmentainers, double startOffset = 0)
     {
         breaks.Clear();
         flow.ClearMonolithicSlices();
@@ -85,7 +86,7 @@ internal static partial class ColumnBreaker
         // (also from the start of the strip, after content kept at the start of the first page: the anchor of the page, e.g. the
         // rest of a paragraph after a sliced line box, is at the start of the strip of the new inline size)
         var resumes = flow.IsPaged && ((baseIndex > 0 && start > Epsilon) || flow.ResumeLeadingBlockSize > Epsilon);
-        var startDisplayOffset = resumes ? GetDisplayOffsetAt(flow, start) - flow.ResumeShift + flow.ResumeLeadingBlockSize : 0;
+        var startDisplayOffset = resumes ? GetDisplayOffsetAt(flow, start) - flow.ResumeShift + flow.ResumeLeadingBlockSize : startOffset;
         map.Add(map.Count == 0 ? double.NegativeInfinity : start, baseIndex, start - startDisplayOffset, isBreak: true, startSequence);
         if (flow.IsPaged && baseIndex > 0)
         {
@@ -100,6 +101,10 @@ internal static partial class ColumnBreaker
         if (cursorStart < start)
         {
             cursor.SetOrigin(start);
+        }
+        else if (startOffset != 0)
+        {
+            cursor.SetOrigin(start - startOffset);
         }
 
         // (the parallel flows that start before the break are in the previous pages, or continue from it)
@@ -563,12 +568,14 @@ internal static partial class ColumnBreaker
             {
                 // https://drafts.csswg.org/css-tables-3/#repeated-headers: as in Blink, the header and the footer of a table are
                 // repeated when they are not taller than a quarter of the fragmentainer where the table starts
+                // (the tables after the fragmentainer do not keep what another run of the breaker decided)
                 foreach (var (tableStart, _, sections) in tables)
                 {
-                    if (tableStart >= _position - Epsilon && GetOffset(tableStart) < blockSize - Epsilon)
+                    if (tableStart >= _position - Epsilon)
                     {
-                        sections.IsHeaderDisabled = sections.HeaderBlockSize * 4 > blockSize + Epsilon;
-                        sections.IsFooterDisabled = sections.FooterBlockSize * 4 > blockSize + Epsilon;
+                        var startsInFragmentainer = GetOffset(tableStart) < blockSize - Epsilon;
+                        sections.IsHeaderDisabled = startsInFragmentainer && sections.HeaderBlockSize * 4 > blockSize + Epsilon;
+                        sections.IsFooterDisabled = startsInFragmentainer && sections.FooterBlockSize * 4 > blockSize + Epsilon;
                     }
                 }
             }
@@ -2066,28 +2073,29 @@ internal static partial class ColumnBreaker
     /// <param name="extentEnd">The end of the content of the portion and of its parallel flows.</param>
     /// <param name="includesEnd">Whether the portion is the last one of the strip.</param>
     /// <param name="outOfFlow">The fragmentainers before the portion, when the columns are the last ones of the strip: they are stretched until the absolutely positioned boxes fit in them (see <see cref="PlaceOutOfFlow"/>).</param>
-    public static double Balance(FragmentationFlow flow, double start, double end, int columnCount, double maxBlockSize, List<FragmentainerBreak> breaks, double extentEnd = double.NaN, bool includesEnd = false, OutOfFlowFragmentainers? outOfFlow = null)
+    /// <param name="startOffset">The space at the start of the first column when the portion continues after a break (see <see cref="FragmentainerBreak.DisplayOffset"/>), e.g. a repeated table header.</param>
+    public static double Balance(FragmentationFlow flow, double start, double end, int columnCount, double maxBlockSize, List<FragmentainerBreak> breaks, double extentEnd = double.NaN, bool includesEnd = false, OutOfFlowFragmentainers? outOfFlow = null, double startOffset = 0)
     {
         BalanceProgress? progress = null;
-        return Balance(flow, start, end, columnCount, maxBlockSize, breaks, extentEnd, includesEnd, outOfFlow, ref progress);
+        return Balance(flow, start, end, columnCount, maxBlockSize, breaks, extentEnd, includesEnd, outOfFlow, startOffset, ref progress);
     }
 
-    /// <summary>Returns the block size of balanced columns (see <see cref="Balance(FragmentationFlow, double, double, int, double, List{FragmentainerBreak}, double, bool, OutOfFlowFragmentainers?)"/>).</summary>
+    /// <summary>Returns the block size of balanced columns (see <see cref="Balance(FragmentationFlow, double, double, int, double, List{FragmentainerBreak}, double, bool, OutOfFlowFragmentainers?, double)"/>).</summary>
     /// <param name="progress">The progress of the previous call for the same columns with another maximum block size (see <see cref="BalanceProgress"/>), which this call continues.</param>
-    private static double Balance(FragmentationFlow flow, double start, double end, int columnCount, double maxBlockSize, List<FragmentainerBreak> breaks, double extentEnd, bool includesEnd, OutOfFlowFragmentainers? outOfFlow, ref BalanceProgress? progress)
+    private static double Balance(FragmentationFlow flow, double start, double end, int columnCount, double maxBlockSize, List<FragmentainerBreak> breaks, double extentEnd, bool includesEnd, OutOfFlowFragmentainers? outOfFlow, double startOffset, ref BalanceProgress? progress)
     {
         if (progress is { } previous && (previous.IsFinished || previous.BlockSize >= maxBlockSize))
             return Math.Min(previous.BlockSize, maxBlockSize);
 
         if (flow.Floats is null)
-            return BalanceCore(flow, start, end, columnCount, maxBlockSize, breaks, extentEnd, includesEnd, outOfFlow, ref progress);
+            return BalanceCore(flow, start, end, columnCount, maxBlockSize, breaks, extentEnd, includesEnd, outOfFlow, startOffset, ref progress);
 
         // The floats that do not fit in a column are pushed to the next one: the columns are balanced as if the flow could
         // break before them (the content is laid out again once the floats are pushed, see FloatPush)
         flow.BreaksBeforeFloats = true;
         try
         {
-            return BalanceCore(flow, start, end, columnCount, maxBlockSize, breaks, extentEnd, includesEnd, outOfFlow, ref progress);
+            return BalanceCore(flow, start, end, columnCount, maxBlockSize, breaks, extentEnd, includesEnd, outOfFlow, startOffset, ref progress);
         }
         finally
         {
@@ -2095,7 +2103,7 @@ internal static partial class ColumnBreaker
         }
     }
 
-    private static double BalanceCore(FragmentationFlow flow, double start, double end, int columnCount, double maxBlockSize, List<FragmentainerBreak> breaks, double extentEnd, bool includesEnd, OutOfFlowFragmentainers? outOfFlow, ref BalanceProgress? progress)
+    private static double BalanceCore(FragmentationFlow flow, double start, double end, int columnCount, double maxBlockSize, List<FragmentainerBreak> breaks, double extentEnd, bool includesEnd, OutOfFlowFragmentainers? outOfFlow, double startOffset, ref BalanceProgress? progress)
     {
         // (as in Blink, the absolutely positioned boxes are content of the columns for their balancing)
         extentEnd = double.IsNaN(extentEnd) ? end : Math.Max(end, extentEnd);
@@ -2120,6 +2128,7 @@ internal static partial class ColumnBreaker
         }
 
         runs.Add((Math.Max(0, extentEnd - runStart), 0));
+        runs[0] = (runs[0].Length + startOffset, 0);
         var forcedBreakCount = runs.Count - 1;
         for (var found = runs.Count; found < columnCount; found++)
         {
@@ -2166,7 +2175,7 @@ internal static partial class ColumnBreaker
                 // (only the breaks of the columns matter: whether the content fits in them and the shortage that changes one of
                 // them; the content that does not fit is in a single fragmentainer after them, so that a trial does not grow
                 // with it, e.g. columns of 1px for a tall content)
-                violating = FindBreaks(flow, start, end, new FragmentainerSizes([blockSize], int.MaxValue), breaks, out shortage, out _, maxBreaks: columnCount);
+                violating = FindBreaks(flow, start, end, new FragmentainerSizes([blockSize], int.MaxValue), breaks, out shortage, out _, maxBreaks: columnCount, startOffset: startOffset);
             }
             else
             {
@@ -2174,7 +2183,7 @@ internal static partial class ColumnBreaker
                 // too small by the block size of what is in the new columns, shared between the columns, at least
                 var baseIndex = outOfFlow.BlockSizes.Count;
                 var map = outOfFlow.Map.Clone();
-                violating = FindBreaks(flow, start, end, blockSize, breaks, out shortage, map, baseIndex);
+                violating = FindBreaks(flow, start, end, new FragmentainerSizes([blockSize], int.MaxValue), breaks, out shortage, out _, map, baseIndex, startOffset: startOffset);
                 var placed = PlaceOutOfFlow(flow, map, outOfFlow.BlockSizes, blockSize, outOfFlow.PortionStarts, baseIndex + columnCount);
                 violating |= placed.IsViolating;
                 count = placed.Count - baseIndex;

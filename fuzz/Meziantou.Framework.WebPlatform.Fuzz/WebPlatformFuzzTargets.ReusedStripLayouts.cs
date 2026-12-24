@@ -26,7 +26,7 @@ public static partial class WebPlatformFuzzTargets
         "<div style='display: flex; {0}'>|</div>",
         "<div style='display: flex; flex-direction: column; {0}'>|</div>",
         "<div style='display: flex; flex-wrap: wrap; {0}'>|</div>",
-        "<table style='{0}'><tr><td>x<td>|</table>",
+        "<table style='{0}'><thead><tr><td>h<td>h</thead><tr><td>x<td>|<tr><td>y<td>z</table>",
         "<table style='border-collapse: collapse; {0}'><tr><td>|<tr><td>y</table>",
         "<div style='float: left; {0}'>|</div>",
         "<div style='display: flow-root; {0}'>|</div>",
@@ -67,9 +67,17 @@ public static partial class WebPlatformFuzzTargets
         // Each box is two bytes: its kind (4 bits), whether it has text before its children (1 bit), the number of its ancestors closed
         // before it (3 bits), and two styles (4 bits each)
         var pageHeight = 60 + (data[0] % 128);
-        var html = new StringBuilder("<!DOCTYPE html><style>body { margin: 0; font: 10px/15px Arial }</style>");
+        var html = new StringBuilder("<!DOCTYPE html><style>body { margin: 0; font: 10px/15px Arial } thead { break-inside: avoid }</style>");
         var isPrinted = data[0] < 128;
-        if (!isPrinted)
+        if (isPrinted)
+        {
+            // (the pages of another inline size: the content after the first page is laid out again, from the break)
+            if (data[0] % 2 != 0)
+            {
+                html.Append(CultureInfo.InvariantCulture, $"<style>@page {{ size: 300px {pageHeight}px }} @page :first {{ size: 200px {pageHeight}px }}</style>");
+            }
+        }
+        else
         {
             html.Append(CultureInfo.InvariantCulture, $"<div style='columns: 2; column-fill: auto; height: {pageHeight}px'>");
         }
@@ -155,15 +163,18 @@ public static partial class WebPlatformFuzzTargets
 
     private static IEnumerable<(string Name, byte[] Data)> GetReusedStripLayoutsSeeds()
     {
-        foreach (var isPrinted in new[] { true, false })
+        foreach (var (height, suffix) in new (byte, string)[] { (20, "print-"), (21, "print-widths-"), (148, "columns-") })
         {
-            var height = (byte)(isPrinted ? 20 : 148);
-            var suffix = isPrinted ? "print-" : "columns-";
-
             // Each kind of box nested in itself, with contents taller than a page
             for (var i = 0; i < ReusedStripLayoutsKinds.Length; i++)
             {
                 yield return ("reused-strip-layouts-" + suffix + i.ToString(CultureInfo.InvariantCulture), [height, (byte)(i | 16), 0, (byte)(i | 16), 1, (byte)(i | 16), 0, (byte)(16 | 32), 3, 16 | 32, 2, 16, 3]);
+            }
+
+            // Each kind of box in a multi-column container nested in the columns or in the pages, after a table
+            for (var i = 0; i < ReusedStripLayoutsKinds.Length; i++)
+            {
+                yield return ("reused-strip-layouts-" + suffix + "nested-columns-" + i.ToString(CultureInfo.InvariantCulture), [height, 12, 0, 7 | 16, 3, 7 | 16, 0, (byte)(i | 16 | 64), 1, 16, 3, 16 | 32, 10]);
             }
 
             // Floats and flow roots beside them in the items of a grid, in a flex item

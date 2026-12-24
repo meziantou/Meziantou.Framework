@@ -623,7 +623,7 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
                             var rowContentEnd = isLastRow ? end : rowBreaks[((row + 1) * columnCount) - 1].Position;
                             var maxBlockSize = row == 0 ? firstAvailable : fixedBlockSize;
                             rowSizes[row] = isLastRow || balancesRows
-                                ? ColumnBreaker.Balance(flow, rowContentStart, rowContentEnd, columnCount, maxBlockSize, breaks, isLastRow ? extentEnd : rowContentEnd)
+                                ? ColumnBreaker.Balance(flow, rowContentStart, rowContentEnd, columnCount, maxBlockSize, breaks, isLastRow ? extentEnd : rowContentEnd, startOffset: row == 0 ? 0 : rowBreaks[(row * columnCount) - 1].DisplayOffset)
                                 : maxBlockSize;
                             if (fixedBlockSize < MinColumnBlockSize)
                             {

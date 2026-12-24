@@ -815,6 +815,57 @@ public sealed class MultiColumnLayoutTests : IDisposable
     }
 
     [Fact]
+    public void NestedMulticol_BalancedColumnsAfterABreakInATable_HaveTheHeaderThatTheTableRepeats()
+    {
+        // The header is not taller than a quarter of the columns where the table starts: it is repeated. The columns of the second outer
+        // column are balanced with it at their start, although the balancing tried shorter columns that do not repeat it
+        var document = Parse("""
+            <style>table { border-spacing: 0 } thead, tr, #d { break-inside: avoid } td { padding: 0 }</style>
+            <div style="columns: 2; column-gap: 0; height: 240px; column-fill: balance">
+            <div id=n style="columns: 2; column-gap: 0"><table><thead><tr><td style="height: 50px"></thead>
+             <tbody><tr id=r0><td style="height: 95px"><tr id=r1><td style="height: 120px"><tr id=r2><td style="height: 80px"></table></div>
+            <div id=d style="height: 148px"></div></div>
+            """);
+        Assert.Equal([Rect(0, 0, 400, 240), Rect(400, 0, 400, 130)], GetClientRects(document, "n"));
+        Assert.Equal([Rect(0, 50, 0, 95)], GetClientRects(document, "r0"));
+        Assert.Equal([Rect(200, 50, 0, 120)], GetClientRects(document, "r1"));
+        Assert.Equal([Rect(400, 50, 0, 80)], GetClientRects(document, "r2"));
+        Assert.Equal([Rect(800, 0, 400, 148)], GetClientRects(document, "d"));
+    }
+
+    [Fact]
+    public void NestedMulticol_BalancedColumnsAfterABreakInATable_DoNotHaveTheHeaderThatTheTableDoesNotRepeat()
+    {
+        // The header is taller than a quarter of the columns where the table starts: it is not repeated. The balancing also tries taller
+        // columns, where it is
+        var document = Parse("""
+            <style>table { border-spacing: 0 } thead, tr, #d { break-inside: avoid } td { padding: 0; width: 20px }</style>
+            <div style="columns: 2; column-gap: 0; height: 165px; column-fill: auto">
+            <div id=n style="columns: 3; column-gap: 0"><table><thead><tr><td style="height: 65px"></thead>
+             <tbody><tr id=r0><td style="height: 10px"><tr id=r1><td style="height: 125px"><tr id=r2><td style="height: 95px"><tr id=r3><td style="height: 120px"><tr id=r4><td style="height: 90px"></table></div>
+            <div id=d style="height: 80px"></div></div>
+            """);
+        Assert.Equal([Rect(0, 0, 400, 165), Rect(400, 0, 400, 120)], GetClientRects(document, "n"));
+        Assert.Equal([0, 0, 0, 0], new[] { "r1", "r2", "r3", "r4" }.Select(id => GetClientRects(document, id).Single().Y));
+        Assert.Equal([Rect(800, 0, 400, 80)], GetClientRects(document, "d"));
+    }
+
+    [Fact]
+    public void NestedMulticol_BalancedColumnsAfterABreakInABoxWithClonedEdges_HaveTheEdgesAtTheirStart()
+    {
+        // The box starts again with its padding in each column: the columns after a break are balanced with it
+        var document = Parse("""
+            <style>#c > div, #d { break-inside: avoid }</style>
+            <div style="columns: 2; column-gap: 0; width: 600px; height: 245px"><div id=n style="columns: 2; column-gap: 0"><div id=c style="box-decoration-break: clone; padding: 20px 0">
+            <div style="height: 100px"></div><div style="height: 125px"></div><div id=b2 style="height: 145px"></div><div id=b3 style="height: 60px"></div></div></div><div id=d style="height: 10px"></div></div>
+            """);
+        Assert.Equal([Rect(0, 0, 300, 195), Rect(300, 0, 300, 185)], GetClientRects(document, "n"));
+        Assert.Equal([Rect(300, 20, 150, 145)], GetClientRects(document, "b2"));
+        Assert.Equal([Rect(450, 20, 150, 60)], GetClientRects(document, "b3"));
+        Assert.Equal([Rect(300, 185, 300, 10)], GetClientRects(document, "d"));
+    }
+
+    [Fact]
     public void NestedMulticol_TheTrialsOfTheBalancingShareTheLayoutsAndTheProgressOfTheInnerContainers()
     {
         // The strip that the balancing breaks is laid out once for the layouts of the outer strips in the same space, and the

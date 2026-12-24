@@ -1,6 +1,6 @@
 <Project Sdk="Meziantou.NET.Sdk">
   <PropertyGroup>
-    <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
+    <TargetFrameworks>$(LatestTargetFramework);netstandard2.0</TargetFrameworks>
     <IsTrimmable>false</IsTrimmable>
     <Version>1.0.6</Version>
     <Description>MSBuild task for embedding text and binary files as C# constants</Description>
@@ -12,13 +12,20 @@
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <NoPackageAnalysis>true</NoPackageAnalysis>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+
+    <!-- The package only has the assembly of the task: the other polyfills would make it depend on System.Memory and System.Collections.Immutable -->
+    <MeziantouPolyfill_IncludedPolyfills>T:System.Diagnostics.CodeAnalysis.|M:System.OperatingSystem.IsWindows|M:System.OperatingSystem.IsMacOS</MeziantouPolyfill_IncludedPolyfills>
   </PropertyGroup>
 
   <ItemGroup>
     <None Include="build/**/*.targets" Pack="true" PackagePath="build" />
     <None Include="buildMultiTargeting/**/*.targets" Pack="true" PackagePath="buildMultiTargeting" />
-    <None Include="$(OutputPath)/../$(Configuration.ToLowerInvariant())_$(MinimumTargetFramework)/$(AssemblyName).dll" Pack="true" PackagePath="tasks/" Visible="false" />
-    <None Include="$(OutputPath)/../$(Configuration.ToLowerInvariant())_$(MinimumTargetFramework)/$(AssemblyName).deps.json" Pack="true" PackagePath="tasks/" Visible="false" Condition="Exists('$(OutputPath)/../$(Configuration.ToLowerInvariant())_$(MinimumTargetFramework)/$(AssemblyName).deps.json')" />
+    <!-- MSBuild.exe and Visual Studio run the task on .NET Framework, and dotnet build on .NET -->
+    <None Include="$(OutputPath)/../$(Configuration.ToLowerInvariant())_netstandard2.0/$(AssemblyName).dll" Pack="true" PackagePath="tasks/" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Meziantou.Framework.EmbeddedConstantsGenerator.Fuzz" />
   </ItemGroup>
 
   <ItemGroup>

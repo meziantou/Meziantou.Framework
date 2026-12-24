@@ -50,6 +50,10 @@ public sealed class MarkdownListSyntax : MarkdownBlockSyntax
     /// Gets a value indicating whether the list is tight: no blank line separates two of its items, or two blocks of one
     /// of its items. The paragraphs of a tight list are rendered without <c>&lt;p&gt;</c>.
     /// </summary>
+    /// <remarks>
+    /// As on GitHub, a table of <see cref="MarkdownExtensions.Tables"/> that has only a header counts as followed by a blank line,
+    /// also when it ends a nested list.
+    /// </remarks>
     public bool IsTight
     {
         get
@@ -88,9 +92,37 @@ public sealed class MarkdownListSyntax : MarkdownBlockSyntax
             {
                 return false;
             }
+
+            // Nothing follows the last block of the last item
+            var blocks = item.Blocks;
+            var count = i == items.Length - 1 ? blocks.Length - 1 : blocks.Length;
+            for (var j = 0; j < count; j++)
+            {
+                if (EndsWithHeaderOnlyTable(blocks[j]))
+                {
+                    return false;
+                }
+            }
         }
 
         return true;
+    }
+
+    // GitHub reads the delimiter row that ends a table as a blank line. As a blank line, it counts for the lists that the block ends
+    // too, but not through the other containers, such as a block quote.
+    private static bool EndsWithHeaderOnlyTable(MarkdownBlockSyntax block)
+    {
+        while (block is MarkdownListSyntax list)
+        {
+            if (list.Items is not [.., { Blocks: [.., var lastBlock] }])
+            {
+                return false;
+            }
+
+            block = lastBlock;
+        }
+
+        return block is MarkdownTableSyntax { HasOnlyHeader: true };
     }
 
     // As in Markdig, a blank line in a custom container of an item, between its fences and its blocks, makes the list loose. Markdig

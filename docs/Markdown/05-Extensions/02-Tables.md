@@ -28,6 +28,7 @@ A [MarkdownTableSyntax](cref:Meziantou.Framework.Markdown.MarkdownTableSyntax) h
 
 - In a cell, `\|` is a pipe, even in a code span, as GFM says.
 - A row with fewer cells than the header is completed with empty cells, and the cells after the last column are ignored.
+- A table that has only a header, in a list item, makes its list loose, as on GitHub: the paragraphs of the items are rendered with `<p>`. A row after the delimiter row, or nothing after the table in the list, keeps the list tight.
 - Once a table has added more than 524,288 empty cells, its next line is not a row but a paragraph, so that a short text cannot render as a huge table. The renderer also counts the ones of all the tables of the document, including those in the cells of a [grid table](08-GridTables.md): once they are as many, the short rows of the next tables are not completed.
 
 [Pipe tables](07-PipeTables.md) are a more permissive syntax, which replaces this one when both are enabled.

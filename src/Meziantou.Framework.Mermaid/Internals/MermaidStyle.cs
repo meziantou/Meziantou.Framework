@@ -6,6 +6,8 @@ namespace Meziantou.Framework.Mermaid.Internals;
 /// <summary>Reads and writes the CSS declarations of the <c>style</c>, <c>classDef</c> and <c>linkStyle</c> statements.</summary>
 internal static class MermaidStyle
 {
+    private const int MaxDashes = 16;
+
     /// <summary>Parses <c>fill:#f9f,stroke:#333,stroke-width:4px</c>.</summary>
     public static DiagramStyle Parse(string text, ParseContext context, int offset)
     {
@@ -30,31 +32,36 @@ internal static class MermaidStyle
                 value = value[..^"!important".Length].Trim();
             }
 
+            var isValid = true;
             switch (name)
             {
                 case "fill" or "background" or "background-color":
-                    if (TryParseColor(value, out var fill))
+                    isValid = TryParsePaint(value, out var fill);
+                    if (isValid)
                     {
                         style = style with { Fill = fill };
                     }
 
                     break;
                 case "stroke":
-                    if (TryParseColor(value, out var stroke))
+                    isValid = TryParsePaint(value, out var stroke);
+                    if (isValid)
                     {
                         style = style with { Stroke = stroke };
                     }
 
                     break;
                 case "color":
-                    if (TryParseColor(value, out var color))
+                    isValid = SceneColor.TryParse(value, out var color);
+                    if (isValid)
                     {
                         style = style with { TextColor = color };
                     }
 
                     break;
                 case "stroke-width":
-                    if (ParseLength(value) is >= 0 and <= 1000 and var width)
+                    isValid = TryParseLength(value, IsValidStrokeWidth, out var width);
+                    if (isValid)
                     {
                         style = style with { StrokeWidth = width };
                     }
@@ -62,34 +69,62 @@ internal static class MermaidStyle
                     break;
                 case "stroke-dasharray":
                     var dashes = ParseDashes(value);
-                    if (dashes is not null)
+                    isValid = dashes is not null;
+                    if (isValid)
                     {
                         style = style with { StrokeDashArray = dashes };
                     }
 
                     break;
                 case "font-weight":
-                    style = style with { Bold = value is "bold" or "bolder" || (int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var weight) && weight >= 600) };
+                    bool? isBold = value.ToLowerInvariant() switch
+                    {
+                        "bold" or "bolder" => true,
+                        "normal" or "lighter" => false,
+                        _ => int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var weight) ? weight >= 600 : null,
+                    };
+                    isValid = isBold is not null;
+                    if (isValid)
+                    {
+                        style = style with { Bold = isBold };
+                    }
+
                     break;
                 case "font-style":
-                    style = style with { Italic = value is "italic" or "oblique" };
+                    bool? isItalic = value.ToLowerInvariant() switch
+                    {
+                        "italic" or "oblique" => true,
+                        "normal" => false,
+                        _ => null,
+                    };
+                    isValid = isItalic is not null;
+                    if (isValid)
+                    {
+                        style = style with { Italic = isItalic };
+                    }
+
                     break;
                 case "font-size":
-                    if (ParseLength(value) is > 0 and <= 200 and var size)
+                    isValid = TryParseLength(value, IsValidFontSize, out var size);
+                    if (isValid)
                     {
                         style = style with { FontSize = size };
                     }
 
                     break;
                 case "opacity":
-                    if (ParseLength(value) is >= 0 and <= 1 and var opacity)
+                    isValid = TryParseLength(value, IsValidOpacity, out var opacity);
+                    if (isValid)
                     {
                         style = style with { Opacity = opacity };
                     }
 
                     break;
                 case "fill-opacity":
-                    if (ParseLength(value) is >= 0 and <= 1 and var fillOpacity)
+                    isValid = TryParseLength(value, IsValidOpacity, out var fillOpacity);
+
+                    // An opacity does not draw a fill that is not drawn
+                    if (isValid && style.Fill is not { A: 0 })
                     {
                         style = style with { Fill = (style.Fill ?? SceneColor.White).WithOpacity(fillOpacity) };
                     }
@@ -99,12 +134,40 @@ internal static class MermaidStyle
                     context.Warn(offset, $"The style property '{name}' is not supported.");
                     break;
             }
+
+            if (!isValid)
+            {
+                context.Warn(offset, $"The value '{value}' of the style property '{name}' is not supported and is ignored.");
+            }
         }
 
         return style;
     }
 
-    private static bool TryParseColor(string value, out SceneColor color) => SceneColor.TryParse(value, out color);
+    /// <summary>Parses the color of a fill or of a stroke, where <c>none</c> draws nothing.</summary>
+    private static bool TryParsePaint(string value, out SceneColor color)
+    {
+        if (string.Equals(value, "none", StringComparison.OrdinalIgnoreCase))
+        {
+            color = SceneColor.Transparent;
+            return true;
+        }
+
+        return SceneColor.TryParse(value, out color);
+    }
+
+    // The same limits apply to the values that are read and to the values that are written
+    private static bool IsValidStrokeWidth(double value) => value is >= 0 and <= 1000;
+
+    private static bool IsValidFontSize(double value) => value is > 0 and <= 200;
+
+    private static bool IsValidOpacity(double value) => value is >= 0 and <= 1;
+
+    private static bool TryParseLength(string value, Func<double, bool> isValid, out double result)
+    {
+        result = ParseLength(value) ?? double.NaN;
+        return isValid(result);
+    }
 
     private static double? ParseLength(string value)
     {
@@ -123,7 +186,7 @@ internal static class MermaidStyle
             return [];
 
         var parts = value.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length is 0 or > 16)
+        if (parts.Length is 0 or > MaxDashes)
             return null;
 
         var result = new double[parts.Length];
@@ -142,12 +205,17 @@ internal static class MermaidStyle
         return result;
     }
 
-    /// <summary>Splits on the commas that are not between parentheses; a part without a colon belongs to the previous declaration, as <c>5,5</c> in <c>stroke-dasharray: 5,5</c>.</summary>
+    /// <summary>
+    /// Splits on the commas that are not between parentheses; a part without a colon belongs to the previous declaration, as
+    /// <c>5,5</c> in <c>stroke-dasharray: 5,5</c>. As in Mermaid, <c>\,</c> is a comma of a value: <c>stroke-dasharray: 5\,5</c>.
+    /// </summary>
     private static List<string> SplitDeclarations(string text)
     {
-        var parts = new List<string>();
+        var declarations = new List<string>();
         var depth = 0;
-        var start = 0;
+        var declarationStart = 0;
+        var declarationEnd = -1;
+        var partStart = 0;
         for (var i = 0; i <= text.Length; i++)
         {
             if (i < text.Length)
@@ -162,27 +230,29 @@ internal static class MermaidStyle
                     depth = Math.Max(0, depth - 1);
                 }
 
-                if (c != ',' || depth > 0)
+                if (c != ',' || depth > 0 || (i > 0 && text[i - 1] == '\\'))
                     continue;
             }
 
-            var part = text[start..i];
-            if (parts.Count > 0 && !part.Contains(':', StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(part))
+            var part = text.AsSpan(partStart, i - partStart);
+            if (declarationEnd >= 0 && (part.Contains(':') || part.IsWhiteSpace()))
             {
-                parts[^1] += "," + part;
-            }
-            else
-            {
-                parts.Add(part);
+                declarations.Add(Unescape(text[declarationStart..declarationEnd]));
+                declarationStart = partStart;
             }
 
-            start = i + 1;
+            declarationEnd = i;
+            partStart = i + 1;
         }
 
-        return parts;
+        declarations.Add(Unescape(text[declarationStart..declarationEnd]));
+        return declarations;
+
+        static string Unescape(string declaration) => declaration.Replace("\\,", ",", StringComparison.Ordinal);
     }
 
     /// <summary>Writes a style as CSS declarations, or returns an empty text when it has none.</summary>
+    /// <exception cref="ArgumentException">The style has a number that <see cref="Parse"/> does not read.</exception>
     public static string Format(DiagramStyle style)
     {
         var parts = new List<string>();
@@ -198,12 +268,12 @@ internal static class MermaidStyle
 
         if (style.StrokeWidth is { } width)
         {
-            parts.Add("stroke-width:" + Number(width) + "px");
+            parts.Add("stroke-width:" + Number(width, IsValidStrokeWidth, nameof(style.StrokeWidth)) + "px");
         }
 
         if (style.StrokeDashArray is { } dashes)
         {
-            parts.Add("stroke-dasharray:" + (dashes.Count is 0 ? "none" : string.Join(' ', dashes.Select(Number))));
+            parts.Add("stroke-dasharray:" + FormatDashes(dashes));
         }
 
         if (style.TextColor is { } color)
@@ -223,15 +293,34 @@ internal static class MermaidStyle
 
         if (style.FontSize is { } size)
         {
-            parts.Add("font-size:" + Number(size) + "px");
+            parts.Add("font-size:" + Number(size, IsValidFontSize, nameof(style.FontSize)) + "px");
         }
 
         if (style.Opacity is { } opacity)
         {
-            parts.Add("opacity:" + Number(opacity));
+            parts.Add("opacity:" + Number(opacity, IsValidOpacity, nameof(style.Opacity)));
         }
 
         return string.Join(',', parts);
+    }
+
+    private static string FormatDashes(IReadOnlyList<double> dashes)
+    {
+        if (dashes.All(length => length is 0))
+            return "none";
+
+        if (dashes.Count > MaxDashes)
+            throw new ArgumentException($"A dash array has more than {MaxDashes} lengths: it cannot be written as Mermaid.", nameof(dashes));
+
+        return string.Join(' ', dashes.Select(length => Number(length, IsValidStrokeWidth, nameof(DiagramStyle.StrokeDashArray))));
+    }
+
+    private static string Number(double value, Func<double, bool> isValid, string name)
+    {
+        if (!isValid(value))
+            throw new ArgumentException($"The {name} {Number(value)} of a style cannot be written as Mermaid: it is out of range.", name);
+
+        return Number(value);
     }
 
     public static string Number(double value) => value.ToString("R", CultureInfo.InvariantCulture);

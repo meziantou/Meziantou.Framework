@@ -54,11 +54,21 @@ internal static class FlowchartWriter
             // An edge to a node of no list declares it
             foreach (var end in new[] { edge.Source, edge.Target })
             {
-                if (end is FlowchartNode node && !written.Contains(node))
-                {
-                    WriteNode(builder, node, 1, written);
-                }
+                if (written.Contains(end))
+                    continue;
+
+                if (end is not FlowchartNode node)
+                    throw new ArgumentException($"The subgraph '{end.Id}' is the end of an edge and is not in the flowchart.", nameof(diagram));
+
+                WriteNode(builder, node, 1, written);
             }
+        }
+
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var element in written)
+        {
+            if (!ids.Add(element.Id))
+                throw new ArgumentException($"The identifier '{element.Id}' is used by several nodes or subgraphs.", nameof(diagram));
         }
 
         // A class statement whose identifier is the one of an edge gives the class to the edge, unless it precedes the edge
@@ -121,6 +131,9 @@ internal static class FlowchartWriter
                     throw new ArgumentException($"The edge {i} has classes but no identifier: Mermaid cannot write the classes of an edge without an identifier.", nameof(diagram));
 
                 ValidateClassName(className);
+                if (edge.Id.Contains(',', StringComparison.Ordinal))
+                    throw new ArgumentException($"The classes of the edge '{edge.Id}' cannot be written as Mermaid: its identifier contains a comma.", nameof(diagram));
+
                 builder.Append("    class ").Append(edge.Id).Append(' ').Append(className).Append('\n');
             }
 
@@ -307,6 +320,17 @@ internal static class FlowchartWriter
         foreach (var className in element.CssClasses)
         {
             ValidateClassName(className);
+
+            // The class statement separates the identifiers by commas
+            if (element.Id.Contains(',', StringComparison.Ordinal))
+            {
+                if (element is FlowchartSubgraph || !className.All(c => char.IsLetterOrDigit(c) || c is '_' or '-'))
+                    throw new ArgumentException($"The class '{className}' of '{element.Id}' cannot be written as Mermaid: the identifier contains a comma.", nameof(element));
+
+                builder.Append("    ").Append(element.Id).Append(":::").Append(className).Append('\n');
+                continue;
+            }
+
             builder.Append("    class ").Append(element.Id).Append(' ').Append(className).Append('\n');
         }
     }
@@ -326,7 +350,7 @@ internal static class FlowchartWriter
         for (var i = 0; i < id.Length; i++)
         {
             var c = id[i];
-            if (char.IsWhiteSpace(c) || c is '[' or ']' or '(' or ')' or '{' or '}' or '<' or '>' or '|' or ';' or ',' or '&' or '"' or '\'' or '@' or '`')
+            if (char.IsWhiteSpace(c) || c is '[' or ']' or '(' or ')' or '{' or '}' or '<' or '>' or '|' or ';' or '&' or '"' or '@')
                 return false;
 
             if (c == ':' && i + 2 < id.Length && id[i + 1] == ':' && id[i + 2] == ':')

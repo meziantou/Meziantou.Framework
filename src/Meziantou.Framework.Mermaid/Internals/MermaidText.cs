@@ -6,6 +6,9 @@ namespace Meziantou.Framework.Mermaid.Internals;
 /// <summary>Decodes and encodes the texts of the labels of Mermaid.</summary>
 internal static class MermaidText
 {
+    /// <summary>The characters that end a line in a text.</summary>
+    public const string LineBreaks = "\n\r\u0085\u2028\u2029";
+
     /// <summary>
     /// Decodes a label: the entity codes of Mermaid (<c>#quot;</c>, <c>#9829;</c>), the HTML entities, the <c>&lt;br&gt;</c>
     /// line breaks, and the HTML emphasis (<c>&lt;b&gt;</c>, <c>&lt;i&gt;</c>...), which becomes markdown. The other HTML tags are removed.
@@ -127,6 +130,85 @@ internal static class MermaidText
         return builder.Append('"').ToString();
     }
 
+    /// <summary>
+    /// Encodes a text that <see cref="DecodeEntities"/> reads back, as is when it can be: only the <c>#</c> and the
+    /// <c>&amp;</c> that start an entity code, and the <c>%%</c>, which start a comment or a directive, change.
+    /// </summary>
+    /// <param name="value">The text to encode.</param>
+    /// <param name="reserved">The other characters to write as entity codes, because the parser gives them a meaning.</param>
+    /// <returns>The encoded text.</returns>
+    public static string EncodeEntities(string value, string reserved = "")
+    {
+        if (value.AsSpan().IndexOfAny('%', '#', '&') < 0 && value.AsSpan().IndexOfAny(reserved) < 0)
+            return value;
+
+        var builder = new StringBuilder(value.Length + 8);
+        for (var i = 0; i < value.Length; i++)
+        {
+            var c = value[i];
+            if (c == '%' && i + 1 < value.Length && value[i + 1] == '%')
+            {
+                builder.Append("#37;");
+            }
+            else if (c is '#' or '&' && IsEntityStart(value, i, reserved))
+            {
+                builder.Append(c == '#' ? "#35;" : "#amp;");
+            }
+            else if (reserved.Contains(c, StringComparison.Ordinal))
+            {
+                builder.Append('#').Append(((int)c).ToString(System.Globalization.CultureInfo.InvariantCulture)).Append(';');
+            }
+            else
+            {
+                builder.Append(c);
+            }
+        }
+
+        return builder.ToString();
+    }
+
+    private static bool IsEntityStart(string value, int index, string reserved)
+    {
+        var end = index + 1;
+        if (value[index] == '&' && end < value.Length)
+        {
+            // The # of the entity code that replaces the next character would complete an HTML entity
+            if (value[end] == '%' || reserved.Contains(value[end], StringComparison.Ordinal))
+                return true;
+
+            if (value[end] == '#')
+            {
+                end++;
+            }
+        }
+
+        var start = end;
+        while (end < value.Length && char.IsAsciiLetterOrDigit(value[end]))
+        {
+            end++;
+        }
+
+        return end > start && end < value.Length && value[end] == ';';
+    }
+
+    /// <summary>
+    /// Returns the length of the entity code that starts at a position, such as <c>#35;</c>, or 0 when there is none. Mermaid
+    /// replaces them before its parsers run, so their <c>#</c> and their <c>;</c> have no other meaning.
+    /// </summary>
+    public static int GetEntityCodeLength(string text, int index)
+    {
+        if (index >= text.Length || text[index] != '#')
+            return 0;
+
+        var end = index + 1;
+        while (end < text.Length && (char.IsAsciiLetterOrDigit(text[end]) || text[end] == '_'))
+        {
+            end++;
+        }
+
+        return end > index + 1 && end < text.Length && text[end] == ';' ? end + 1 - index : 0;
+    }
+
     /// <summary>Encodes a text that <see cref="DecodePlain"/> reads back: the characters it changes become entity codes, and the line feeds <c>&lt;br&gt;</c>.</summary>
     public static string EncodePlain(string text)
     {
@@ -236,7 +318,8 @@ internal static class MermaidText
         return text.Format is DiagramTextFormat.Markdown ? "\"`" + builder + "`\"" : "\"" + builder + "\"";
     }
 
-    private static string EscapeMarkdown(string text)
+    /// <summary>Escapes a plain text, so that it reads the same as markdown.</summary>
+    internal static string EscapeMarkdown(string text)
     {
         if (text.AsSpan().IndexOfAny('\\', '*', '_') < 0)
             return text;

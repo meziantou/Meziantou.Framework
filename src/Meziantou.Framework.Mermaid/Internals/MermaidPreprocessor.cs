@@ -1,6 +1,4 @@
 using System.Text;
-using Meziantou.Framework.Yaml;
-using Meziantou.Framework.Yaml.Nodes;
 
 namespace Meziantou.Framework.Mermaid.Internals;
 
@@ -14,6 +12,12 @@ internal static class MermaidPreprocessor
     {
         if (text.Length > options.MaxTextSize)
             throw new MermaidParseException(new MermaidParseError($"The text is longer than {options.MaxTextSize} characters.", 1, 1));
+
+        // A byte order mark is not part of the text
+        if (text.StartsWith('\uFEFF', StringComparison.Ordinal))
+        {
+            text = text[1..];
+        }
 
         var normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
         var context = new ParseContext(normalized, options);
@@ -37,13 +41,16 @@ internal static class MermaidPreprocessor
         if (!IsFenceAt(text, position, out var afterOpening))
             return;
 
+        // As in Mermaid, the front matter can be indented: its fences have the same indent, which its lines lose
+        var indent = text[(text.AsSpan(0, position).LastIndexOf('\n') + 1)..position];
+
         // The closing fence: a line of three dashes
         var lineStart = afterOpening;
         while (lineStart < text.Length)
         {
-            if (IsFenceAt(text, lineStart, out var afterClosing))
+            if (string.CompareOrdinal(text, lineStart, indent, 0, indent.Length) == 0 && IsFenceAt(text, lineStart + indent.Length, out var afterClosing))
             {
-                var yaml = text[afterOpening..lineStart];
+                var yaml = RemoveIndent(text[afterOpening..lineStart], indent);
                 Blank(buffer, 0, afterClosing);
                 ApplyFrontMatter(context, yaml, afterOpening);
                 return;
@@ -57,6 +64,14 @@ internal static class MermaidPreprocessor
         }
 
         throw context.Error(position, "The front matter is not closed by a line '---'.");
+    }
+
+    private static string RemoveIndent(string yaml, string indent)
+    {
+        if (indent.Length is 0)
+            return yaml;
+
+        return string.Join('\n', yaml.Split('\n').Select(line => line.StartsWith(indent, StringComparison.Ordinal) ? line[indent.Length..] : line));
     }
 
     /// <summary>Indicates whether a line of three dashes, and nothing but spaces, starts at a position.</summary>
@@ -87,8 +102,11 @@ internal static class MermaidPreprocessor
         var root = LoadYaml(context, yaml, offset);
         if (root is not Dictionary<string, object?> map)
         {
+            // As Mermaid, a front matter that is not a mapping is ignored
             if (root is not null)
-                throw context.Error(offset, "The front matter must be a YAML mapping.");
+            {
+                context.Warn(offset, "The front matter is not a YAML mapping: it is ignored.");
+            }
 
             return;
         }
@@ -111,15 +129,10 @@ internal static class MermaidPreprocessor
 
     private static object? LoadYaml(ParseContext context, string yaml, int offset)
     {
-        try
-        {
-            var stream = YamlStream.Load(new StringReader(yaml));
-            return stream.Count is 0 ? null : MermaidConfiguration.FromYaml(stream[0].Contents);
-        }
-        catch (Exception exception) when (exception is YamlException or InvalidOperationException or ArgumentException or FormatException or OverflowException or InvalidCastException or NotSupportedException or KeyNotFoundException)
-        {
-            throw context.Error(offset, "The YAML is not valid: " + exception.Message);
-        }
+        if (!context.TryReadYaml(yaml, out var value, out var error))
+            throw context.Error(offset, "The YAML is not valid: " + error);
+
+        return value;
     }
 
     /// <summary>Reads the directives <c>%%{type: arguments}%%</c>: <c>init</c>, <c>initialize</c> and <c>config</c> set the configuration, <c>wrap</c> wraps the texts.</summary>

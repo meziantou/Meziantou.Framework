@@ -99,7 +99,10 @@ internal static class BlockDiagramWriter
                 }
                 else
                 {
-                    // A composite block without a valid identifier is anonymous: nothing can name it
+                    // The parser gives the identifiers block-1, block-2... to the anonymous composite blocks
+                    if (!composite.Id.StartsWith("block-", StringComparison.Ordinal) || !composite.Id.Skip("block-".Length).All(char.IsAsciiDigit))
+                        throw new ArgumentException($"The identifier '{composite.Id}' of the composite block cannot be written as Mermaid.", nameof(item));
+
                     if (composite.Label is { IsEmpty: false } || composite.Span != 1 || composite.CssClasses.Count > 0 || !MermaidStyle.IsEmpty(composite.Style))
                         throw new ArgumentException($"The composite block '{composite.Id}' needs a valid identifier to have a title, a span or a style in Mermaid.", nameof(item));
 
@@ -134,7 +137,7 @@ internal static class BlockDiagramWriter
                     if (open is null)
                         throw new ArgumentException($"The shape '{block.Shape}' of the block '{block.Id}' cannot be written as Mermaid.", nameof(item));
 
-                    builder.Append(open).Append(FormatLabel(block.Label is { IsEmpty: false } text ? text : new DiagramText(block.Id))).Append(close);
+                    builder.Append(open).Append(FormatLabel(block.Label ?? new DiagramText(block.Id))).Append(close);
                 }
 
                 AppendSpan(builder, block.Span);
@@ -201,10 +204,13 @@ internal static class BlockDiagramWriter
 
     private static string FormatLink(BlockDiagramEdge edge)
     {
-        if (edge.StartArrowHead is not (FlowchartArrowHead.None or FlowchartArrowHead.Arrow))
-            throw new ArgumentException("An edge of a block diagram can start with an arrowhead only in Mermaid.", nameof(edge));
-
-        var start = edge.StartArrowHead is FlowchartArrowHead.Arrow ? "<" : string.Empty;
+        var start = edge.StartArrowHead switch
+        {
+            FlowchartArrowHead.Arrow => "<",
+            FlowchartArrowHead.Cross => "x",
+            FlowchartArrowHead.Circle => "o",
+            _ => string.Empty,
+        };
         var end = edge.EndArrowHead switch
         {
             FlowchartArrowHead.Arrow => ">",

@@ -152,10 +152,10 @@ internal static class ErDiagramWriter
         builder.AppendIndent(indent).Append("subgraph ").Append(FormatName(subgraph.Id));
         if (subgraph.Label is { } label && !string.Equals(label.Text, subgraph.Id, StringComparison.Ordinal))
         {
-            if (!ErDiagramParser.IsValidQuotedName(label.Text))
-                throw new ArgumentException($"The title of the subgraph '{subgraph.Id}' cannot be written as Mermaid.", nameof(subgraph));
+            if (label.Text.Length is 0)
+                throw new ArgumentException($"The title of the subgraph '{subgraph.Id}' cannot be empty in Mermaid.", nameof(subgraph));
 
-            builder.Append(" [\"").Append(label.Text).Append("\"]");
+            builder.Append(" [").Append(QuoteName(label.Text)).Append(']');
         }
 
         builder.Append('\n');
@@ -191,10 +191,10 @@ internal static class ErDiagramWriter
         builder.AppendIndent(indent).Append(FormatName(entity.Id));
         if (entity.Label is { } label && !string.Equals(label.Text, entity.Id, StringComparison.Ordinal))
         {
-            if (!ErDiagramParser.IsValidQuotedName(label.Text))
-                throw new ArgumentException($"The label of the entity '{entity.Id}' cannot be written as Mermaid.", nameof(entity));
+            if (label.Text.Length is 0)
+                throw new ArgumentException($"The label of the entity '{entity.Id}' cannot be empty in Mermaid.", nameof(entity));
 
-            builder.Append("[\"").Append(label.Text).Append("\"]");
+            builder.Append('[').Append(QuoteName(label.Text)).Append(']');
         }
 
         if (entity.CssClasses.Count > 0)
@@ -220,10 +220,7 @@ internal static class ErDiagramWriter
 
                 if (!string.IsNullOrEmpty(attribute.Comment))
                 {
-                    if (attribute.Comment.AsSpan().IndexOfAny('"', '\n', '\r') >= 0)
-                        throw new ArgumentException($"The comment of the attribute '{attribute.Name}' cannot contain a quote or a line break in Mermaid.", nameof(entity));
-
-                    builder.Append(" \"").Append(attribute.Comment).Append('"');
+                    builder.Append(" \"").Append(MermaidText.EncodeEntities(attribute.Comment, "\"" + MermaidText.LineBreaks)).Append('"');
                 }
 
                 builder.Append('\n');
@@ -241,11 +238,11 @@ internal static class ErDiagramWriter
         if (IsSimpleName(name) && !IsReserved(name) && !(name.Length > 1 && name[0] is 'u' or 'U' && name[1] is '-'))
             return name;
 
-        if (!ErDiagramParser.IsValidQuotedName(name))
-            throw new ArgumentException($"The name '{name}' cannot be written as Mermaid.", nameof(name));
-
-        return "\"" + name + "\"";
+        return QuoteName(name);
     }
+
+    /// <summary>Quotes a name: the characters that a quoted name cannot have are entity codes.</summary>
+    private static string QuoteName(string name) => "\"" + MermaidText.EncodeEntities(name, "%\\\"\v\b" + MermaidText.LineBreaks) + "\"";
 
     /// <summary>Writes the name of an element in a <c>class</c> or <c>style</c> statement, which cannot be quoted.</summary>
     private static string FormatReference(string name)
@@ -273,10 +270,7 @@ internal static class ErDiagramWriter
         if (IsAttributeWord(word) && !StartsWithKey(word))
             return word;
 
-        if (word.AsSpan().IndexOfAny('`', '\n', '\r') >= 0)
-            throw new ArgumentException($"The attribute word '{word}' cannot contain a backtick or a line break in Mermaid.", nameof(word));
-
-        return "`" + word + "`";
+        return "`" + MermaidText.EncodeEntities(word, "`" + MermaidText.LineBreaks) + "`";
     }
 
     /// <summary>Indicates whether Mermaid reads the start of a word as a key, even after a line break: <c>\b(PK|FK|UK)\b</c>.</summary>

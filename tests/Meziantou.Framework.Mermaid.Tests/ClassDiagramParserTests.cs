@@ -178,4 +178,95 @@ public sealed class ClassDiagramParserTests
         Assert.Equal("App.Core", Assert.Single(result.Namespaces).Id);
         Assert.Equal(["hot"], result.Find("Other Class")!.CssClasses);
     }
+
+    [Fact]
+    public void NestedNamespacesWithTheSameNameAreApart()
+    {
+        var diagram = Parse("""
+            classDiagram
+            namespace Company.Sales {
+             namespace Core {
+              class Order
+             }
+            }
+            namespace Company.Support {
+             namespace Core {
+              class Ticket
+             }
+            }
+            """);
+        CheckNamespaces(diagram);
+        CheckNamespaces(Parse(MermaidWriter.Write(diagram)));
+
+        static void CheckNamespaces(ClassDiagram diagram)
+        {
+            Assert.Equal(["Company", "Company.Sales", "Company.Sales.Core", "Company.Support", "Company.Support.Core"], diagram.EnumerateNamespaces().Select(item => item.Id).Order(StringComparer.Ordinal));
+            var sales = diagram.EnumerateNamespaces().Single(item => item.Id is "Company.Sales.Core");
+            Assert.Equal(("Core", "Order"), (sales.Label?.Text, Assert.Single(sales.Classes).Id));
+            Assert.Equal("Ticket", Assert.Single(diagram.EnumerateNamespaces().Single(item => item.Id is "Company.Support.Core").Classes).Id);
+        }
+    }
+
+    [Theory]
+    [InlineData("namespace A {\nnamespace A {\nclass X\n}\n}", "A, A.A")]
+    [InlineData("namespace A {\nnamespace B {\nnamespace A {\nclass X\n}\n}\n}\nclass Z\nZ --> X", "A, A.B, A.B.A")]
+    [InlineData("namespace A { namespace B { class X } }", "A, A.B")]
+    [InlineData("namespace A { class X }", "A")]
+    public void NamespaceKeepsItsClasses(string statements, string expected)
+    {
+        var diagram = Parse("classDiagram\n" + statements);
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Equal(expected, string.Join(", ", diagram.EnumerateNamespaces().Select(item => item.Id).Order(StringComparer.Ordinal)));
+            Assert.Equal("X", Assert.Single(diagram.EnumerateNamespaces().OrderBy(item => item.Id.Length).Last().Classes).Id);
+            Assert.Contains(">X<", diagram.ToSvg(), StringComparison.Ordinal);
+            diagram = Parse(MermaidWriter.Write(diagram));
+        }
+    }
+
+    [Fact]
+    public void QualifiedNamespacesCountInTheDepth()
+    {
+        static string Create(int count) => "classDiagram\nnamespace " + string.Join('.', Enumerable.Repeat("a", count)) + " {\nclass X\n}";
+        Assert.Throws<MermaidParseException>(() => Parse(Create(33)));
+        Assert.Contains(">X<", Parse(Create(32)).ToSvg(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PercentSignsInTexts()
+    {
+        var diagram = Parse("classDiagram\n%% comment\nA \"1\" o-- \"0..*\" B : has %% many\nA : foo %% bar\nA --> B %% comment");
+        Assert.Equal(["has %% many", null], diagram.Relations.Select(relation => relation.Label?.Text));
+        Assert.Equal("foo %% bar", Assert.Single(((ClassDiagramClass)diagram.Find("A")!).Members).Text);
+        var written = MermaidWriter.Write(diagram);
+        Assert.Equal(written, MermaidWriter.Write(Parse(written)));
+    }
+
+    [Fact]
+    public void WriteRejectsWhatMermaidCannotExpress()
+    {
+        foreach (var className in new[] { "a.b", "a:b", "a]b", "a\"b", "" })
+        {
+            var diagram = new ClassDiagram();
+            diagram.AddClass("n1").CssClasses.Add(className);
+            Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
+        }
+
+        foreach (var genericType in new[] { "~", "a~b" })
+        {
+            var diagram = new ClassDiagram();
+            diagram.AddClass("n1").GenericType = genericType;
+            Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
+        }
+
+        var interfaces = new ClassDiagram();
+        var service = interfaces.AddClass("n1");
+        var item = new ClassDiagramInterface("ok");
+        interfaces.Interfaces.Add(item);
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(interfaces));
+        var relation = interfaces.AddRelation(item, service);
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(interfaces));
+        relation.FromEnd = ClassRelationEnd.Lollipop;
+        Assert.IsType<ClassDiagramInterface>(Assert.Single(Parse(MermaidWriter.Write(interfaces)).Relations).From);
+    }
 }

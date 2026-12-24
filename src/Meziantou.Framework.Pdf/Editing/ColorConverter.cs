@@ -128,6 +128,8 @@ internal sealed class ColorConverter : ContentEditor, IDisposable
     {
         foreach (var page in Document.Pages)
         {
+            // The limit of the work is the one of a page, not of the document
+            _cache.BeginPage();
             if (EditPage(page))
             {
                 ContentStreamCount++;
@@ -150,6 +152,7 @@ internal sealed class ColorConverter : ContentEditor, IDisposable
         // The content streams the pages do not paint directly: the patterns and the appearances
         foreach (var stream in ConformanceWriter.GetContentStreams(Document, includeSoftMasks: false))
         {
+            _cache.BeginPage();
             if (EditStream(stream, stream.Dictionary.GetResolved(PdfNames.Resources) as PdfDictionary, PdfMatrix.Identity))
             {
                 ContentStreamCount++;
@@ -644,6 +647,8 @@ internal sealed class ColorConverter : ContentEditor, IDisposable
 
     private void ConvertResources(PdfDictionary resources)
     {
+        _cache.BeginPage();
+
         // The colors of the target the conversion writes are not replaced by a default color space
         if (resources.GetResolved(PdfNames.ColorSpace) is PdfDictionary colorSpaces)
         {

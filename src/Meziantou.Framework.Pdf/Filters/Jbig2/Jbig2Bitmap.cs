@@ -5,6 +5,10 @@ namespace Meziantou.Framework.Pdf.Filters.Jbig2;
 /// <summary>A bitmap of JBIG2 (ITU-T T.88): one bit per pixel, most significant bit first, each row on whole bytes; 1 is black.</summary>
 internal sealed class Jbig2Bitmap
 {
+    // The bytes of a bitmap in addition to its pixels: this object, its array and its place in a list, roughly. A
+    // dictionary can have a million symbols without pixels
+    private const int ObjectSize = 80;
+
     public Jbig2Bitmap(int width, int height, Jbig2Budget budget)
     {
         if (width < 0 || height < 0)
@@ -13,14 +17,14 @@ internal sealed class Jbig2Bitmap
         // In 64 bits: the size of a bitmap of int.MaxValue pixels per row does not fit in an int
         var stride = ((long)width + 7) / 8;
         var size = stride * height;
-        budget.ChargeMemory(size);
+        budget.ChargeMemory(ObjectSize + size);
         if (size > Array.MaxLength)
             throw new PdfResourceLimitException("A JBIG2 bitmap is larger than the maximum size of an array");
 
         Width = width;
         Height = height;
         Stride = (int)stride;
-        Data = new byte[size];
+        Data = size == 0 ? [] : new byte[size];
     }
 
     public int Width { get; }

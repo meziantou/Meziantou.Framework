@@ -25,6 +25,15 @@ internal abstract class RenderColorSpace
     /// <summary>Gets whether <see cref="ToRgb(ReadOnlySpan{double}, Span{byte})"/> converts many colors faster than one color at a time (an ICC profile).</summary>
     public virtual bool ConvertsInBatches => false;
 
+    /// <summary>
+    /// Gets the transform that converts the components to sRGB as 8-bit samples, 0 and 255 being the ends of the range 0 to 1,
+    /// or <see langword="null"/> when the color space needs the components as numbers.
+    /// </summary>
+    public virtual IccColorTransform? SampleTransform => null;
+
+    /// <summary>Gets whether the components are gray or RGB samples that are drawn as they are: DeviceGray, DeviceRGB, and the ICC profiles that change their colors by a rounding only.</summary>
+    public virtual bool KeepsSamples => false;
+
     /// <summary>Gets the initial color of the color space (8.6.4, 8.6.5, 8.6.6).</summary>
     public virtual double[] GetInitialColor() => new double[ComponentCount];
 
@@ -327,6 +336,8 @@ internal abstract class RenderColorSpace
     {
         public override int ComponentCount => 1;
 
+        public override bool KeepsSamples => true;
+
         public override bool TryGetTint(ReadOnlySpan<double> components, string colorant, bool zeroIsUnchanged, out double tint)
         {
             // Gray is black ink (10.4.2.1): the other process colorants are knocked out
@@ -345,6 +356,8 @@ internal abstract class RenderColorSpace
     {
         public override int ComponentCount => 3;
 
+        public override bool KeepsSamples => true;
+
         public override RgbColor ToRgb(ReadOnlySpan<double> components) => components.Length >= 3 ? new RgbColor(components[0], components[1], components[2]) : default;
     }
 
@@ -357,6 +370,8 @@ internal abstract class RenderColorSpace
         public override int ComponentCount => 4;
 
         public override bool ConvertsInBatches => true;
+
+        public override IccColorTransform? SampleTransform => Transform.Value;
 
         public override double[] GetInitialColor() => [0, 0, 0, 1];
 
@@ -382,10 +397,15 @@ internal abstract class RenderColorSpace
     {
         private readonly IccColorCache _colors = new(transform);
         private readonly bool _isDefaultRange = range.Select((value, index) => value == index % 2).All(value => value);
+        private readonly Lazy<bool> _keepsSamples = new(() => ComputeKeepsSamples(transform));
 
         public override int ComponentCount => transform.SourceChannelCount;
 
         public override bool ConvertsInBatches => true;
+
+        public override IccColorTransform? SampleTransform => _isDefaultRange ? transform : null;
+
+        public override bool KeepsSamples => _isDefaultRange && _keepsSamples.Value;
 
         /// <summary>A CMYK profile paints the process colorants with its components, as DeviceCMYK does (the overprint mode applies to it, 8.6.7).</summary>
         public override bool TryGetTint(ReadOnlySpan<double> components, string colorant, bool zeroIsUnchanged, out double tint)
@@ -444,6 +464,36 @@ internal abstract class RenderColorSpace
             {
                 ArrayPool<double>.Shared.Return(normalized);
             }
+        }
+
+        /// <summary>Converts a grid of samples: many files describe their sRGB images with a copy of the sRGB profile.</summary>
+        private static bool ComputeKeepsSamples(IccColorTransform transform)
+        {
+            const int Steps = 9;
+            const int MaxDifference = 1;
+            var channels = transform.SourceChannelCount;
+            if (channels is not (1 or 3))
+                return false;
+
+            var count = channels == 1 ? Steps : Steps * Steps * Steps;
+            var source = new byte[count * channels];
+            for (var i = 0; i < count; i++)
+            {
+                for (int channel = 0, position = i; channel < channels; channel++, position /= Steps)
+                {
+                    source[(i * channels) + channel] = (byte)(position % Steps * 255 / (Steps - 1));
+                }
+            }
+
+            var rgb = new byte[count * 3];
+            transform.Convert(source, rgb);
+            for (var i = 0; i < rgb.Length; i++)
+            {
+                if (Math.Abs(rgb[i] - source[channels == 1 ? i / 3 : i]) > MaxDifference)
+                    return false;
+            }
+
+            return true;
         }
 
         private void Normalize(ReadOnlySpan<double> components, Span<double> normalized)

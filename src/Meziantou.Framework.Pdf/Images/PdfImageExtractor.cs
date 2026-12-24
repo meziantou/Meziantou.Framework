@@ -1,3 +1,6 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Pdf.Content;
 using Meziantou.Framework.Pdf.Objects;
 
@@ -14,15 +17,15 @@ internal static class PdfImageExtractor
 
     public static List<PdfImageOccurrence> Extract(PdfPage page)
     {
-        var result = new List<PdfImageOccurrence>();
+        var result = new ImageList();
         var forms = new HashSet<PdfStream>(ReferenceEqualityComparer.Instance);
         var operation = -1;
         var work = 0L;
         Run(page, page.GetContentData(), page.Resources, PdfMatrix.Identity, forms, depth: 0, result, ref operation, ref work);
-        return result;
+        return result.Occurrences;
     }
 
-    private static void Run(PdfPage page, ReadOnlyMemory<byte> content, PdfDictionary? resources, PdfMatrix initial, HashSet<PdfStream> forms, int depth, List<PdfImageOccurrence> result, ref int operation, ref long work)
+    private static void Run(PdfPage page, ReadOnlyMemory<byte> content, PdfDictionary? resources, PdfMatrix initial, HashSet<PdfStream> forms, int depth, ImageList result, ref int operation, ref long work)
     {
         Charge(ref work, (content.Length / 4) + 1);
         var reader = new ContentStreamReader(content);
@@ -53,7 +56,7 @@ internal static class PdfImageExtractor
                     ctm = new PdfMatrix(Number(values[0]), Number(values[1]), Number(values[2]), Number(values[3]), Number(values[4]), Number(values[5])) * ctm;
                     break;
                 case "BI" when operands.Length == 2 && operands[0].Object is PdfDictionary inline && operands[1].Object is PdfString data:
-                    Add(result, PdfImageOccurrence.FromInline(page, ctm, inline, data.Bytes, resources).WithOperation(operation));
+                    result.Add(PdfImageOccurrence.FromInline(page, ctm, inline, data.Bytes, resources).WithOperation(operation));
                     break;
                 case "Do" when operands.Length >= 1 && reader.TryGetName(operands[^1], out var xobjectName):
                     var value = resources?.Get<PdfDictionary>(PdfNames.XObject)?[xobjectName];
@@ -63,7 +66,7 @@ internal static class PdfImageExtractor
                     var subtype = stream.Dictionary.GetName(PdfNames.Subtype);
                     if (subtype == PdfNames.Image)
                     {
-                        Add(result, PdfImageOccurrence.FromXObject(page, ctm, stream, xobjectName.Value, value as PdfReference, resources).WithOperation(operation));
+                        result.Add(PdfImageOccurrence.FromXObject(page, ctm, stream, xobjectName.Value, value as PdfReference, resources).WithOperation(operation));
                     }
                     else if (subtype == PdfNames.Form && forms.Add(stream))
                     {
@@ -85,27 +88,63 @@ internal static class PdfImageExtractor
 
     private static double Number(in ContentOperand operand) => operand.TryGetNumber(out var value) ? value : 0;
 
-    private static void Add(List<PdfImageOccurrence> result, PdfImageOccurrence occurrence)
-    {
-        if (result.Count >= MaxOccurrences)
-            throw new PdfResourceLimitException($"The page paints more than {MaxOccurrences} images");
-
-        // The placements of an operator are consecutive
-        for (var i = result.Count - 1; i >= 0 && result[i].OperationIndex == occurrence.OperationIndex; i--)
-        {
-            if (result[i].IsSameImage(occurrence.Stream, occurrence.Stream is null ? occurrence.EncodedData.Span : default))
-            {
-                occurrence.Ordinal++;
-            }
-        }
-
-        result.Add(occurrence);
-    }
-
     private static void Charge(ref long work, long count)
     {
         work += count;
         if (work > MaxOperations)
             throw new PdfResourceLimitException($"Finding the images of the page runs more than {MaxOperations} operators");
+    }
+
+    /// <summary>The images found, and how many times each operator of the page paints each of them.</summary>
+    private sealed class ImageList
+    {
+        private readonly Dictionary<ImageKey, int> _counts = [];
+
+        public List<PdfImageOccurrence> Occurrences { get; } = [];
+
+        public void Add(PdfImageOccurrence occurrence)
+        {
+            if (Occurrences.Count >= MaxOccurrences)
+                throw new PdfResourceLimitException($"The page paints more than {MaxOccurrences} images");
+
+            ref var count = ref CollectionsMarshal.GetValueRefOrAddDefault(_counts, new ImageKey(occurrence), out _);
+            occurrence.Ordinal = count;
+            count++;
+            Occurrences.Add(occurrence);
+        }
+    }
+
+    /// <summary>An image painted by an operator: the stream of an XObject, or the data of an inline image.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly struct ImageKey : IEquatable<ImageKey>
+    {
+        private readonly PdfImageOccurrence _occurrence;
+        private readonly int _hashCode;
+
+        public ImageKey(PdfImageOccurrence occurrence)
+        {
+            _occurrence = occurrence;
+            var hash = new HashCode();
+            hash.Add(occurrence.OperationIndex);
+            if (occurrence.Stream is { } stream)
+            {
+                hash.Add(RuntimeHelpers.GetHashCode(stream));
+            }
+            else
+            {
+                hash.AddBytes(occurrence.EncodedData.Span);
+            }
+
+            _hashCode = hash.ToHashCode();
+        }
+
+        public bool Equals(ImageKey other)
+            => _hashCode == other._hashCode
+            && _occurrence.OperationIndex == other._occurrence.OperationIndex
+            && _occurrence.IsSameImage(other._occurrence.Stream, other._occurrence.Stream is null ? other._occurrence.EncodedData.Span : default);
+
+        public override bool Equals([NotNullWhen(true)] object? obj) => obj is ImageKey other && Equals(other);
+
+        public override int GetHashCode() => _hashCode;
     }
 }

@@ -113,16 +113,16 @@ foreach (var page in document.Pages)
 - **Graphics**: paths, line styles, dashes, clipping by paths and text, the optional content (layers) of a configuration, and the appearances of the annotations, generated for the annotations that have none.
 - **Text**: embedded TrueType, CFF, OpenType and Type 1 fonts, Type 3 fonts, the text rendering modes, and the fonts that are not embedded, replaced by other fonts.
 - **Colors**: the device color spaces, ICC profiles, `CalRGB`, `CalGray`, `Lab`, `Indexed`, `Separation` and `DeviceN`; CMYK colors are converted with a CMYK profile.
-- **Images**: every filter (JPEG, CMYK JPEG included, JPEG 2000, CCITT fax, JBIG2), 1 to 16 bits per component, the masks and soft masks, and the inline images.
+- **Images**: every filter (JPEG, CMYK JPEG included, JPEG 2000, CCITT fax, JBIG2), 1 to 16 bits per component, the masks and soft masks, and the inline images. The color space, the decode array and the color key mask of an image apply to the samples of a JPEG file as they apply to samples that are not compressed: a CMYK JPEG file whose inks are stored inverted needs `/Decode [1 0 1 0 1 0 1 0]`, which [PdfImage.FromJpeg](cref:Meziantou.Framework.Pdf.PdfImage.FromJpeg) writes for the files of Adobe applications.
 - **Shadings and patterns**: the functions, the seven types of shadings, and the colored and uncolored tiling patterns.
 - **Transparency**: opacity, the blend modes, the transparency groups (isolated and knockout), the soft masks, the transfer functions, the alpha that is shape in knockout groups, and the text knockout. Overprint is not simulated: the page is composited in sRGB, for a screen.
 - **Halftones**: ignored by default, as viewers do; applied on request (see [Halftones](05-Halftones.md)).
 
 ## Damaged and hostile pages
 
-A damaged content is drawn as viewers draw it: an operator whose operands or resources are invalid is skipped, and a font, an image or a shading that cannot be read is not drawn. The rest of the page is drawn.
+A damaged content is drawn as viewers draw it: an operator whose operands or resources are invalid is skipped, and a font, an image (or its mask) or a shading that cannot be read is not drawn. The rest of the page is drawn.
 
-The work of a page is bounded: [MaxOperations](cref:Meziantou.Framework.Pdf.Rendering.PdfRenderOptions.MaxOperations) limits the operators, glyphs and pixels it processes (a content can paint forms and patterns many times) and the work of combining deeply nested clipping paths. The images, the shadings, the nesting of forms and the clips have limits of their own. A page beyond a limit, or too large at the resolution, throws [PdfResourceLimitException](cref:Meziantou.Framework.Pdf.PdfResourceLimitException). For the files of untrusted users, also bound the read: see [Errors and limits](../05-ReadingAndModifying/06-ErrorsAndLimits.md).
+The work of a page is bounded: [MaxOperations](cref:Meziantou.Framework.Pdf.Rendering.PdfRenderOptions.MaxOperations) limits the operators, glyphs and pixels it processes (a content can paint forms and patterns many times), the steps of the functions that compute colors, and the work of combining deeply nested clipping paths. The images, the shadings, the nesting of forms and the clips have limits of their own. A page beyond a limit, or too large at the resolution, throws [PdfResourceLimitException](cref:Meziantou.Framework.Pdf.PdfResourceLimitException). For the files of untrusted users, also bound the read: see [Errors and limits](../05-ReadingAndModifying/06-ErrorsAndLimits.md).
 
 ## In this section
 

@@ -1112,12 +1112,16 @@ public sealed partial class BrowsingContext : IDisposable
     /// Navigates the browsing context to <paramref name="url"/> (resolved against the URL of the active document). The
     /// document is created by a task of the <see cref="DomEventLoop"/>, from the resource returned by
     /// <see cref="BrowsingContextOptions.DocumentLoader"/>. A navigation to a fragment of the active document is synchronous.
+    /// The other ones replace the ongoing navigation, also when it is a reload or a traversal of the session history.
     /// </summary>
-    public void Navigate(string url)
+    public void Navigate(string url) => NavigateFromBrowserUI(url);
+
+    /// <summary>The steps of <see cref="Navigate(string)"/>, which return the identifier of the navigation that started (see <see cref="OngoingNavigationId"/>), or 0 when none started (e.g. a navigation to a fragment).</summary>
+    internal int NavigateFromBrowserUI(string url)
     {
         ArgumentNullException.ThrowIfNull(url);
         var urlRecord = UrlParser.Parse(url, Document.DocumentBaseUrl, Document.Encoding) ?? throw new ArgumentException($"'{url}' is not a valid URL", nameof(url));
-        Navigate(urlRecord, sourceDocument: null, NavigationHistoryBehavior.Auto, userInvolvement: UserNavigationInvolvement.BrowserUI);
+        return Navigate(urlRecord, sourceDocument: null, NavigationHistoryBehavior.Auto, userInvolvement: UserNavigationInvolvement.BrowserUI);
     }
 
     /// <summary>
@@ -1536,10 +1540,14 @@ public sealed partial class BrowsingContext : IDisposable
     /// <param name="response">The response of the navigation, already fetched by the container (the <c>embed</c> and <c>object</c> elements), or null to fetch it.</param>
     /// <param name="reloadKeepsReferrer">Whether a reload sends the referrer of the document state of the entry (true), or the one of the source document (false, the declarative refresh).</param>
     /// <param name="isContainerNavigation">Whether the container of the navigable navigates it to the URL of its attributes (see <see cref="DocumentState.IsContainerNavigation"/>).</param>
-    internal void Navigate(UrlRecord url, Document? sourceDocument, NavigationHistoryBehavior historyHandling, string? srcdoc = null, bool initialInsertion = false, string referrerPolicy = "", PostResource? postResource = null, SessionHistoryEntry? traversalEntry = null, bool exceptionsEnabled = false, bool? hasTransientActivation = null, NavigationApiStateValue? navigationApiState = null, NavigationApiMethodTracker? apiMethodTracker = null, UserNavigationInvolvement userInvolvement = UserNavigationInvolvement.None, Element? sourceElement = null, FormData? formData = null, DocumentResource? response = null, bool checkNavigationRateLimit = false, bool reloadKeepsReferrer = true, bool isContainerNavigation = false)
+    /// <returns>
+    /// The identifier of the navigation that started (see <see cref="OngoingNavigationId"/>), even when it ended or was replaced
+    /// since (e.g. by a beforeunload event handler), or 0 when none started: a navigation to a fragment, or an ignored navigation.
+    /// </returns>
+    internal int Navigate(UrlRecord url, Document? sourceDocument, NavigationHistoryBehavior historyHandling, string? srcdoc = null, bool initialInsertion = false, string referrerPolicy = "", PostResource? postResource = null, SessionHistoryEntry? traversalEntry = null, bool exceptionsEnabled = false, bool? hasTransientActivation = null, NavigationApiStateValue? navigationApiState = null, NavigationApiMethodTracker? apiMethodTracker = null, UserNavigationInvolvement userInvolvement = UserNavigationInvolvement.None, Element? sourceElement = null, FormData? formData = null, DocumentResource? response = null, bool checkNavigationRateLimit = false, bool reloadKeepsReferrer = true, bool isContainerNavigation = false)
     {
         if (IsDestroyed)
-            return;
+            return 0;
 
         // https://html.spec.whatwg.org/multipage/system-state.html#protocol-handler-invocation: a registered handler of the
         // scheme handles the URL, so the navigation is a navigation to the URL of the handler. As in the browsers, the URL is
@@ -1553,10 +1561,10 @@ public sealed partial class BrowsingContext : IDisposable
         // As in the browsers, the navigables nested too deeply do not navigate (e.g. a document that loads itself in an
         // iframe with a relative URL would nest documents endlessly)
         if (GetNestingDepth() >= MaxNestingDepth && traversalEntry is null)
-            return;
+            return 0;
 
         if (traversalEntry is null && IsSelfReferentialNavigation(url, sourceDocument, postResource))
-            return;
+            return 0;
 
         // https://html.spec.whatwg.org/multipage/browsing-the-web.html#snapshotting-source-snapshot-params
         var sourceHasTransientActivation = hasTransientActivation ?? sourceDocument?.RelevantWindow?.HasTransientActivation ?? false;
@@ -1568,7 +1576,7 @@ public sealed partial class BrowsingContext : IDisposable
             if (exceptionsEnabled)
                 throw new DomException("The document is not allowed to navigate this browsing context", "SecurityError");
 
-            return;
+            return 0;
         }
 
         if (traversalEntry is null && sourceDocument?.BrowsingContext is { } initiatorNavigable && !IsAllowedToBeNavigatedBy(initiatorNavigable, sourceDocument, sourceHasTransientActivation, url))
@@ -1576,7 +1584,7 @@ public sealed partial class BrowsingContext : IDisposable
             if (exceptionsEnabled)
                 throw new DomException("The document is not allowed to navigate this browsing context", "SecurityError");
 
-            return;
+            return 0;
         }
 
         // As in the browsers, only a local file can navigate to a local file: the navigation from another document (of the web,
@@ -1587,7 +1595,7 @@ public sealed partial class BrowsingContext : IDisposable
         {
             // The navigation ends without document (e.g. the promise of WindowClient.navigate() is rejected)
             NavigationEndedWithoutDocument?.Invoke();
-            return;
+            return 0;
         }
 
         // https://wicg.github.io/scroll-to-text-fragment/#fragment-directive: the fragment directive (the part of the fragment
@@ -1611,7 +1619,7 @@ public sealed partial class BrowsingContext : IDisposable
         // https://html.spec.whatwg.org/multipage/browsing-the-web.html#navigate, step 14: the navigation is ignored when the
         // navigable is not allowed to perform a navigation (the rate limit), after the lazy loading of the container is canceled
         if (checkNavigationRateLimit && traversalEntry is null && !IsAllowedToPerformNavigationOrHistoryUpdate())
-            return;
+            return 0;
 
         // https://html.spec.whatwg.org/multipage/browsing-the-web.html#navigate-to-a-javascript:-url (ignored without a script engine)
         if (url.Scheme == "javascript")
@@ -1668,9 +1676,10 @@ public sealed partial class BrowsingContext : IDisposable
 
                     NavigateToJavaScriptUrl(engine, url, sourceDocument, initiatorOrigin, initialInsertion, sourceElement, scriptLocation, isFormSubmission, isOngoingNavigation: javaScriptNavigationId != 0 && !supersededByJavaScriptUrl, supersededByJavaScriptUrl);
                 });
+                return javaScriptNavigationId;
             }
 
-            return;
+            return 0;
         }
 
         if (historyHandling == NavigationHistoryBehavior.Auto)
@@ -1692,17 +1701,23 @@ public sealed partial class BrowsingContext : IDisposable
         if (srcdoc is null && postResource is null && traversalEntry is null && UrlEquals(url, ActiveEntry.Url, excludeFragments: true) && url.Fragment is not null)
         {
             NavigateToFragment(url, historyHandling, userInvolvement, sourceElement, navigationApiState, apiMethodTracker, fragmentDirective, sourceDocument?.Origin);
-            return;
+            return 0;
         }
 
-        // https://html.spec.whatwg.org/multipage/browsing-the-web.html#navigate, step 21: a navigation is ignored while a traversal is ongoing
-        if (_isTraversalOngoing && traversalEntry is null)
-            return;
+        // https://html.spec.whatwg.org/multipage/browsing-the-web.html#navigate, step 21: a navigation is ignored while a traversal
+        // (or a reload) is ongoing. As in the browsers, a navigation of the user (e.g. with the address bar) replaces it.
+        if (_isTraversalOngoing && traversalEntry is null && userInvolvement != UserNavigationInvolvement.BrowserUI)
+            return 0;
 
         // https://html.spec.whatwg.org/multipage/browsing-the-web.html#navigate, step 14: a navigation started by the
         // beforeunload, pagehide or unload event handlers of the document is ignored
         if (activeDocument.UnloadCounter > 0)
-            return;
+            return 0;
+
+        if (traversalEntry is null)
+        {
+            AbandonOngoingTraversal();
+        }
 
         // The new navigation aborts the ongoing one (and the ongoing navigate event). The ongoing navigation of a traversal or
         // a reload is "traversal", set without informing the navigation API (the navigate event was fired by the traversal).
@@ -1724,10 +1739,10 @@ public sealed partial class BrowsingContext : IDisposable
         {
             var navigationType = historyHandling == NavigationHistoryBehavior.Push ? NavigationType.Push : NavigationType.Replace;
             if (!activeWindow.Navigation.FirePushReplaceReloadNavigateEvent(navigationType, url, isSameDocument: false, userInvolvement, sourceElement, postResource is null ? null : formData, navigationApiState?.Value, apiMethodTracker: apiMethodTracker))
-                return;
+                return navigationId;
 
             if (IsDestroyed || _ongoingNavigation != navigationId)
-                return;
+                return navigationId;
         }
 
         // https://html.spec.whatwg.org/multipage/browsing-the-web.html#checking-if-unloading-is-canceled: the beforeunload
@@ -1740,11 +1755,11 @@ public sealed partial class BrowsingContext : IDisposable
                 EndNavigationWithoutDocument();
             }
 
-            return;
+            return navigationId;
         }
 
         if (IsDestroyed || _ongoingNavigation != navigationId)
-            return;
+            return navigationId;
 
         // https://html.spec.whatwg.org/multipage/browsing-the-web.html#navigate, step 22: a navigation of a child navigable
         // delays the load event of its parent; a reload or a traversal does not, except the restoration of the entry of a
@@ -1763,7 +1778,7 @@ public sealed partial class BrowsingContext : IDisposable
                 EndNavigationWithoutDocument();
             }
 
-            return;
+            return navigationId;
         }
 
         // https://html.spec.whatwg.org/multipage/browsing-the-web.html#navigate, step 23.3: the active document stops loading
@@ -1822,6 +1837,7 @@ public sealed partial class BrowsingContext : IDisposable
             using var activityScope = WebPlatformTelemetry.EnterActivity(navigationActivity);
             StartLoadingDocument(navigationId, url, sourceDocument, sourceHasTransientActivation, historyHandling, srcdoc, referrerPolicy, iframeElementReferrerPolicy, targetSandboxingFlags, requiredPolicy, blobUrlEntry, postResource, traversalEntry, response, isFormSubmission: formData is not null, fragmentDirective, userInvolvement, reloadKeepsReferrer, isContainerNavigation);
         });
+        return navigationId;
     }
 
     /// <summary>
@@ -1940,6 +1956,16 @@ public sealed partial class BrowsingContext : IDisposable
         if (!IsCrossDocumentNavigationOngoing || !ReferenceEquals(_ongoingNavigationSourceDocument, document) || _isTraversalOngoing)
             return;
 
+        StopOngoingNavigation();
+    }
+
+    /// <summary>
+    /// Cancels the ongoing navigation, that no other navigation replaces: the active document stays, and the navigation no longer
+    /// delays the load event of the parent document.
+    /// </summary>
+    internal void StopOngoingNavigation()
+    {
+        AbandonOngoingTraversal();
         CancelOngoingNavigation();
         EndNavigationWithoutDocument();
     }
@@ -1988,8 +2014,7 @@ public sealed partial class BrowsingContext : IDisposable
         // (e.g. when the javascript: URL is blocked, or evaluates to a value that is not a string).
         if (isOngoingNavigation)
         {
-            CancelOngoingNavigation();
-            EndNavigationWithoutDocument();
+            StopOngoingNavigation();
         }
 
         // The navigation of a cross origin-domain document is not the ongoing navigation: it is canceled after the origin
@@ -2007,8 +2032,7 @@ public sealed partial class BrowsingContext : IDisposable
         // A navigation superseded by a later javascript: URL navigation leaves the ongoing navigation to it
         if (!isOngoingNavigation && !supersededByJavaScriptUrl)
         {
-            CancelOngoingNavigation();
-            EndNavigationWithoutDocument();
+            StopOngoingNavigation();
         }
 
         // https://w3c.github.io/webappsec-csp/#should-block-navigation-request: the pre-navigation checks (the Trusted Types
@@ -4487,6 +4511,7 @@ public sealed partial class BrowsingContext : IDisposable
     internal void StopLoading()
     {
         StopCount++;
+        AbandonOngoingTraversal();
         CancelOngoingNavigation();
         Document.EndNavigationTelemetry(WebPlatformTelemetry.NavigationOutcomeAborted);
         Document.AbortDocumentAndDescendants();
@@ -4515,10 +4540,11 @@ public sealed partial class BrowsingContext : IDisposable
     /// as the reload of the specification, or the URL of the document, as the browsers do for a declarative refresh to the
     /// URL of the document (WPT html/semantics/document-metadata/the-meta-element/pragma-directives/attr-meta-http-equiv-refresh).
     /// </param>
-    internal void ReloadNavigable(NavigationApiStateValue? navigationApiState = null, NavigationApiMethodTracker? apiMethodTracker = null, UserNavigationInvolvement userInvolvement = UserNavigationInvolvement.None, bool keepReferrer = true)
+    /// <returns>The identifier of the navigation that started, or 0 when none started (see <see cref="OngoingNavigationId"/>).</returns>
+    internal int ReloadNavigable(NavigationApiStateValue? navigationApiState = null, NavigationApiMethodTracker? apiMethodTracker = null, UserNavigationInvolvement userInvolvement = UserNavigationInvolvement.None, bool keepReferrer = true)
     {
         if (Document.UnloadCounter > 0)
-            return;
+            return 0;
 
         // The navigate event of the reload, which can cancel or intercept it
         var entry = ActiveEntry;
@@ -4526,10 +4552,10 @@ public sealed partial class BrowsingContext : IDisposable
         {
             var destinationNavigationApiState = navigationApiState is null ? entry.NavigationApiState : navigationApiState.Value;
             if (!window.Navigation.FirePushReplaceReloadNavigateEvent(NavigationType.Reload, entry.Url, isSameDocument: false, userInvolvement, navigationApiState: destinationNavigationApiState, apiMethodTracker: apiMethodTracker))
-                return;
+                return 0;
 
             if (IsDestroyed || !ReferenceEquals(entry, ActiveEntry))
-                return;
+                return 0;
         }
 
         if (navigationApiState is not null)
@@ -4538,7 +4564,7 @@ public sealed partial class BrowsingContext : IDisposable
         }
 
         // The active entry is populated again (its document state is reload pending)
-        Navigate(entry.Url, Document, NavigationHistoryBehavior.Replace, entry.DocumentState.SrcdocResource, postResource: entry.DocumentState.PostResource, traversalEntry: entry, reloadKeepsReferrer: keepReferrer);
+        return Navigate(entry.Url, Document, NavigationHistoryBehavior.Replace, entry.DocumentState.SrcdocResource, postResource: entry.DocumentState.PostResource, traversalEntry: entry, reloadKeepsReferrer: keepReferrer);
     }
 
     /// <summary>https://html.spec.whatwg.org/multipage/browsing-the-web.html#navigate-to-a-fragment</summary>

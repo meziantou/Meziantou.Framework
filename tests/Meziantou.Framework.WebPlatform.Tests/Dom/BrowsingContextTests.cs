@@ -2685,6 +2685,106 @@ public sealed class BrowsingContextTests
         Assert.Equal("https://example.com/", context.Document.Url);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Navigate_ReplacesTheOngoingReloadOrTraversal(bool isTraversal)
+    {
+        var hangs = false;
+        var canceled = 0;
+        var loader = new DelegateDocumentLoader(async (url, cancellationToken) =>
+        {
+            if (hangs && !url.EndsWith("/c", StringComparison.Ordinal))
+            {
+                using var registration = cancellationToken.Register(() => canceled++);
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            }
+
+            return new DocumentResource("<title>" + url + "</title>");
+        });
+        using var context = new BrowsingContext(new BrowsingContextOptions { DocumentLoader = loader, BackForwardCacheSize = 0 });
+        context.Navigate("https://example.com/a");
+        context.EventLoop.RunUntilIdle();
+        context.Navigate("https://example.com/b");
+        context.EventLoop.RunUntilIdle();
+        hangs = true;
+        if (isTraversal)
+        {
+            context.Window.History.Back();
+        }
+        else
+        {
+            context.Reload();
+        }
+
+        context.EventLoop.RunUntilIdle();
+        Assert.True(context.IsNavigating);
+
+        // The navigations of the page are ignored until the reload or the traversal ends
+        context.Window.Location.Assign("https://example.com/c");
+        context.EventLoop.RunUntilIdle();
+        Assert.Equal(0, canceled);
+
+        context.Navigate("https://example.com/c");
+        context.EventLoop.RunUntilIdle();
+
+        Assert.Equal(1, canceled);
+        Assert.False(context.IsNavigating);
+        Assert.Equal("https://example.com/c", context.Document.Url);
+        Assert.Equal(3u, context.Window.History.Length);
+
+        hangs = false;
+        context.Window.History.Back();
+        context.EventLoop.RunUntilIdle();
+        Assert.Equal("https://example.com/b", context.Document.Url);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Stop_OngoingTraversal_KeepsTheEntryOfTheActiveDocument(bool isStoppedByThePage)
+    {
+        var hangs = false;
+        var loader = new DelegateDocumentLoader(async (url, cancellationToken) =>
+        {
+            if (hangs)
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            }
+
+            return new DocumentResource("<title>" + url + "</title>");
+        });
+        using var context = new BrowsingContext(new BrowsingContextOptions { DocumentLoader = loader, BackForwardCacheSize = 0 });
+        foreach (var name in new[] { "a", "b", "c" })
+        {
+            context.Navigate("https://example.com/" + name);
+            context.EventLoop.RunUntilIdle();
+        }
+
+        hangs = true;
+        context.Window.History.Go(-2);
+        context.EventLoop.RunUntilIdle();
+        Assert.True(context.IsNavigating);
+        if (isStoppedByThePage)
+        {
+            context.Window.Stop();
+        }
+        else
+        {
+            context.StopOngoingNavigation();
+        }
+
+        context.EventLoop.RunUntilIdle();
+        Assert.False(context.IsNavigating);
+        Assert.Equal("https://example.com/c", context.Document.Url);
+
+        hangs = false;
+        context.Window.History.Back();
+        context.EventLoop.RunUntilIdle();
+        Assert.Equal("https://example.com/b", context.Document.Url);
+        Assert.Equal(3u, context.Window.History.Length);
+    }
+
     [Fact]
     public void Reload_KeepsTheReferrerOfTheDocument()
     {

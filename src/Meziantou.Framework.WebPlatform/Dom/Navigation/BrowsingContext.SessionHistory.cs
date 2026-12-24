@@ -218,6 +218,12 @@ public sealed partial class BrowsingContext
     /// </summary>
     private bool _isTraversalOngoing;
 
+    /// <summary>
+    /// The last traversal (of the traversable) that changes a single navigable, with the steps before and after it: the step
+    /// before it is restored when the traversal is abandoned (see <see cref="AbandonOngoingTraversal"/>).
+    /// </summary>
+    private (BrowsingContext Navigable, int PreviousStep, int Step)? _lastTraversal;
+
     /// <summary>The maximum number of navigations and history updates of a navigable in <see cref="NavigationRateLimitInterval"/> (as in Chromium and Firefox).</summary>
     private const int NavigationRateLimit = 200;
 
@@ -868,6 +874,25 @@ public sealed partial class BrowsingContext
     }
 
     /// <summary>
+    /// The ongoing traversal does not load the document of its entry, because the user stops it or navigates: as in the
+    /// browsers, the session history stays at the entry of the active document. Nothing changes for a reload.
+    /// </summary>
+    private void AbandonOngoingTraversal()
+    {
+        if (!_isTraversalOngoing || ReferenceEquals(CurrentEntry, ActiveEntry))
+            return;
+
+        CurrentEntry = ActiveEntry;
+        var traversable = Traversable;
+        if (traversable._lastTraversal is { } traversal && ReferenceEquals(traversal.Navigable, this) && traversal.Step == traversable.CurrentStep)
+        {
+            traversable.CurrentStep = traversal.PreviousStep;
+        }
+
+        traversable._lastTraversal = null;
+    }
+
+    /// <summary>
     /// https://html.spec.whatwg.org/multipage/browsing-the-web.html#resume-applying-the-traverse-history-step: the traversal
     /// of a navigate event that intercepted it is applied without firing the navigate event again.
     /// </summary>
@@ -971,6 +996,7 @@ public sealed partial class BrowsingContext
                 return HistoryStepResult.CanceledByNavigate;
         }
 
+        _lastTraversal = changingNavigables.Count == 1 ? (changingNavigables[0].Navigable, CurrentStep, targetStep) : null;
         CurrentStep = targetStep;
         foreach (var (navigable, targetEntry) in changingNavigables)
         {

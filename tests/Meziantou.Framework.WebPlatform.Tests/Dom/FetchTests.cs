@@ -989,6 +989,70 @@ public sealed class FetchTests : IDisposable
         Assert.Contains(_loader.Requests, request => request.Url == "https://api.example.com/secret" && request.GetCookieHeader() is not null);
     }
 
+    [Theory]
+    [InlineData("cancel")]
+    [InlineData("complete")]
+    [InlineData("fail")]
+    public async Task FetchBodyChannel_EndsOnce(string end)
+    {
+        var (canceled, resumed, ended) = (0, 0, 0);
+        var channel = new FetchBodyChannel(() => canceled++, () => resumed++, () => ended++);
+        Assert.True(channel.Write(new byte[1]));
+        Assert.Equal(0, ended);
+        switch (end)
+        {
+            case "cancel":
+                channel.Cancel();
+                break;
+            case "complete":
+                channel.Complete();
+                break;
+            case "fail":
+                channel.Fail(new IOException("failed"));
+                break;
+        }
+
+        Assert.Equal(1, ended);
+        Assert.False(channel.Write(new byte[FetchBodyChannel.MaxQueuedBytes]));
+        channel.Fail(new IOException("too late"));
+        channel.Complete();
+
+        var received = 0;
+        var error = "";
+        try
+        {
+            await foreach (var chunk in channel)
+            {
+                received += chunk.Length;
+            }
+        }
+        catch (IOException ex)
+        {
+            error = ex.Message;
+        }
+
+        channel.Cancel();
+        Assert.Equal((1, end == "fail" ? "failed" : ""), (received, error));
+        Assert.Equal((1, 0, 1), (canceled, resumed, ended));
+    }
+
+    [Fact]
+    public async Task FetchBodyChannel_EmptyChunksPauseTheWriter()
+    {
+        var resumed = 0;
+        var channel = new FetchBodyChannel(() => { }, () => resumed++);
+        var count = 1;
+        while (channel.Write(ReadOnlyMemory<byte>.Empty))
+        {
+            count++;
+            Assert.True(count <= FetchBodyChannel.MaxQueuedBytes);
+        }
+
+        await using var enumerator = channel.GetAsyncEnumerator();
+        Assert.True(await enumerator.MoveNextAsync());
+        Assert.Equal(1, resumed);
+    }
+
     [Fact]
     public async Task Fetch_ReplacedIntrinsics_DoNotExposeTheRecordsOfTheRequests()
     {

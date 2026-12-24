@@ -748,6 +748,90 @@ public sealed class ServiceWorkerTests : IDisposable
         Assert.Equal("paused,4194304,true,64:0,canceled", await WaitForTitleAsync(document));
     }
 
+    // The event ends when the response is given: a service worker replaced before the end of the body is terminated, and the client
+    // that did not read the body yet gets an error rather than waiting for chunks that no one produces
+    [Fact]
+    public async Task FetchEvent_StreamedBody_FailsWhenTheServiceWorkerIsTerminated()
+    {
+        AddScript("https://example.com/dir/sw.js", """
+            self.addEventListener('activate', e => e.waitUntil(clients.claim()));
+            self.addEventListener('fetch', e => {
+              const url = new URL(e.request.url);
+              const respond = size => {
+                let remaining = size;
+                e.respondWith(new Response(new ReadableStream({
+                  pull(controller) {
+                    controller.enqueue(new Uint8Array(65536));
+                    remaining -= 65536;
+                    if (remaining === 0) controller.close();
+                  },
+                })));
+              };
+              if (url.pathname.endsWith('/long')) respond(1048576);
+              else if (url.pathname.endsWith('/short')) respond(65536);
+              else if (url.pathname.endsWith('/state')) e.respondWith(new Response('v1'));
+            });
+            """);
+        AddScript("https://example.com/dir/sw2.js", """
+            self.addEventListener('install', () => self.skipWaiting());
+            self.addEventListener('fetch', e => { if (e.request.url.endsWith('/state')) e.respondWith(new Response('v2')); });
+            """);
+        var document = Load("""
+            <script>
+              const state = () => fetch('state').then(r => r.text());
+              navigator.serviceWorker.addEventListener('controllerchange', async () => {
+                const [long, short] = await Promise.all([fetch('long'), fetch('short')]);
+                for (let i = 0; i < 5; i++) await state();
+                navigator.serviceWorker.register('sw2.js');
+                await new Promise(resolve => navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true }));
+                const results = [await state()];
+                for (const response of [long, short]) results.push(await response.arrayBuffer().then(buffer => buffer.byteLength, e => e.name));
+                document.title = results.join();
+              }, { once: true });
+              navigator.serviceWorker.register('sw.js');
+            </script>
+            """);
+
+        Assert.Equal("v2,TypeError,65536", await WaitForTitleAsync(document));
+    }
+
+    // A client that stops reading an endless body stops the service worker that produces it, which still handles its events
+    [Fact]
+    public async Task FetchEvent_StreamedBody_EndlessBodyIsStoppedByTheAbortedFetch()
+    {
+        AddScript("https://example.com/dir/sw.js", """
+            let canceled = 0;
+            self.addEventListener('activate', e => e.waitUntil(clients.claim()));
+            self.addEventListener('fetch', e => {
+              const url = new URL(e.request.url);
+              if (url.pathname.endsWith('/state')) e.respondWith(new Response(String(canceled)));
+              else if (url.pathname.endsWith('/endless')) e.respondWith(new Response(new ReadableStream({ pull(c) { c.enqueue(new Uint8Array(1024)); }, cancel() { canceled++; } })));
+              else if (url.pathname.endsWith('/empty')) e.respondWith(new Response(new ReadableStream({ pull(c) { c.enqueue(new Uint8Array(0)); }, cancel() { canceled++; } })));
+            });
+            """);
+        var document = Load("""
+            <script>
+              const waitForCancel = async expected => { while (await (await fetch('state')).text() !== expected) await new Promise(resolve => setTimeout(resolve, 1)); };
+              navigator.serviceWorker.oncontrollerchange = async () => {
+                const controller = new AbortController();
+                const response = await fetch('endless', { signal: controller.signal });
+                const { value } = await response.body.getReader().read();
+                controller.abort();
+                await waitForCancel('1');
+
+                // The empty chunks are not given to the client: they still pause the service worker
+                const empty = await fetch('empty');
+                await empty.body.cancel();
+                await waitForCancel('2');
+                document.title = 'read ' + value.length;
+              };
+              navigator.serviceWorker.register('sw.js');
+            </script>
+            """);
+
+        Assert.Equal("read 1024", await WaitForTitleAsync(document));
+    }
+
     [Fact]
     public async Task FetchEvent_StreamedBody_ManyQueuedChunksAndErrors()
     {

@@ -104,21 +104,46 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IServiceWorkerFetchO
 
         // The body is read on the thread of the service worker, and its chunks are given to the client as they are read. The
         // client that stops reading the body (e.g. an aborted fetch) cancels the stream of the body, and the client that reads
-        // it more slowly than the service worker produces it pauses the reading.
+        // it more slowly than the service worker produces it pauses the reading. The service worker can be terminated before the
+        // end of the body, as its event ends when the response is given: the body then fails.
         var global = GlobalScope;
         TValue? reading = null;
+        FetchBodyChannel body = null!;
         void CallReading(string name) => global.QueueGlobalTask(() =>
         {
-            if (reading is not null)
+            if (reading is null)
+                return;
+
+            // The rest of the body is not read when the script is stopped (e.g. it exceeded a limit in a pull algorithm of the page)
+            var called = false;
+            try
             {
                 Adapter.RunInRealm(EngineRealm, () => Adapter.Call(Adapter.Get(reading, Key(name)), Adapter.Undefined, []));
+                called = true;
+            }
+            finally
+            {
+                if (!called)
+                {
+                    body.Fail(new IOException("The body of the response of the service worker cannot be read"));
+                }
             }
         });
-        var body = new FetchBodyChannel(cancel: () => CallReading("cancel"), resume: () => CallReading("resume"));
+
+        var worker = (global as ServiceWorkerGlobalScope)?.ServiceWorkerRecord;
+        Action onTerminated = () => body.Fail(new IOException("The service worker was terminated"));
+        body = new FetchBodyChannel(cancel: () => CallReading("cancel"), resume: () => CallReading("resume"), ended: () => worker?.Registration.Registry.RemoveTerminationCallback(worker, onTerminated));
+        worker?.Registration.Registry.AddTerminationCallback(worker, onTerminated);
         var onStreamedResponse = adapter.CreateFunction("", 1, (_, arguments) =>
         {
             var serialized = arguments.Length > 0 ? arguments[0] : adapter.Undefined;
-            callback(adapter.IsObject(serialized) ? ToFetchResponse(serialized, adapter.ToBoolean(Adapter.Get(serialized, Key("streamed"))) ? body : null) : null);
+            var isStreamed = adapter.IsObject(serialized) && adapter.ToBoolean(Adapter.Get(serialized, Key("streamed")));
+            if (!isStreamed)
+            {
+                body.Complete();
+            }
+
+            callback(adapter.IsObject(serialized) ? ToFetchResponse(serialized, isStreamed ? body : null) : null);
             return adapter.Undefined;
         });
         var onChunk = adapter.CreateFunction("", 1, (_, arguments) =>

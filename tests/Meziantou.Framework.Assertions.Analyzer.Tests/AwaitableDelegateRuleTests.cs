@@ -297,4 +297,153 @@ public sealed class AwaitableDelegateRuleTests : AssertionsAnalyzerTestBase
 
         await CreateAnalyzerTest<AwaitableDelegateAnalyzerType>(source).RunAsync(XunitCancellationToken);
     }
+
+    [Fact]
+    public async Task Analyzer_ReportDiagnostic_WithoutCodeFix_ForInspectorsWithoutAsyncOverload()
+    {
+        var source = """
+            using System;
+            using System.Collections;
+            using System.Collections.Generic;
+            using System.Threading.Tasks;
+            using Meziantou.Framework.Assertions;
+
+            public static class TestClass
+            {
+                public static void M(List<int> list, IEnumerable items)
+                {
+                    Assert.All(list, {|MFAS0057:async x => { await Task.Delay(10); Assert.Equal(1, x); }|});
+                    Assert.All(list, {|MFAS0057:async (x, index) => { await Task.Delay(10); Assert.Equal(1, x); }|});
+                    Assert.All(list, {|MFAS0057:x => CheckAsync(x)|});
+                    Assert.All(items, {|MFAS0057:x => CheckAsync((int)x)|});
+                    Assert.Collection(list, {|MFAS0057:async x => { await Task.Delay(10); Assert.Equal(1, x); }|});
+                    Assert.Collection(list, x => Assert.Equal(1, x), {|MFAS0057:x => CheckAsync(x)|});
+                    Assert.Collection(list, [{|MFAS0057:x => CheckAsync(x)|}, x => Assert.Equal(1, x)]);
+                    Assert.Collection(list, new Action<int>[] { {|MFAS0057:async x => await CheckAsync(x)|} });
+                }
+
+                private static Task CheckAsync(int value) => Task.CompletedTask;
+            }
+            """;
+
+        await CreateCodeFixTest<AwaitableDelegateAnalyzerType, AwaitableDelegateCodeFixProviderType>(source, source).RunAsync(XunitCancellationToken);
+    }
+
+    [Fact]
+    public async Task Analyzer_ReportDiagnostic_AndCodeFix_ForAsyncSequence()
+    {
+        var source = """
+            using System.Collections.Generic;
+            using System.Threading.Tasks;
+            using Meziantou.Framework.Assertions;
+
+            public static class TestClass
+            {
+                public static async Task M(IAsyncEnumerable<int> sequence)
+                {
+                    await Assert.All(sequence, async x => { await Task.Delay(10); Assert.Equal(1, x); });
+                    await Assert.All(sequence, x => CheckAsync(x));
+                    await Assert.All(sequence, {|MFAS0057:x => CheckValueTaskAsync(x)|});
+                    await Assert.All(sequence, {|MFAS0057:(x, index) => CheckValueTaskAsync(x)|});
+                }
+
+                private static Task CheckAsync(int value) => Task.CompletedTask;
+                private static ValueTask CheckValueTaskAsync(int value) => default;
+            }
+            """;
+
+        var fixedSource = """
+            using System.Collections.Generic;
+            using System.Threading.Tasks;
+            using Meziantou.Framework.Assertions;
+
+            public static class TestClass
+            {
+                public static async Task M(IAsyncEnumerable<int> sequence)
+                {
+                    await Assert.All(sequence, async x => { await Task.Delay(10); Assert.Equal(1, x); });
+                    await Assert.All(sequence, x => CheckAsync(x));
+                    await Assert.All(sequence, async x => await CheckValueTaskAsync(x));
+                    await Assert.All(sequence, async (x, index) => await CheckValueTaskAsync(x));
+                }
+
+                private static Task CheckAsync(int value) => Task.CompletedTask;
+                private static ValueTask CheckValueTaskAsync(int value) => default;
+            }
+            """;
+
+        await CreateCodeFixTest<AwaitableDelegateAnalyzerType, AwaitableDelegateCodeFixProviderType>(source, fixedSource).RunAsync(XunitCancellationToken);
+    }
+
+    [Fact]
+    public async Task CodeFix_FixesAllTheAssertionsOfAMethodAtOnce()
+    {
+        var source = """
+            using System;
+            using System.Threading.Tasks;
+            using Meziantou.Framework.Assertions;
+
+            public class TestClass
+            {
+                public void M()
+                {
+                    Assert.DoesNotThrow({|MFAS0057:() => GetValueAsync()|});
+                    Assert.DoesNotThrow({|MFAS0057:() => GetValueAsync()|});
+                }
+
+                private static ValueTask<int> GetValueAsync() => default;
+            }
+            """;
+
+        var fixedSource = """
+            using System;
+            using System.Threading.Tasks;
+            using Meziantou.Framework.Assertions;
+
+            public class TestClass
+            {
+                public async Task M()
+                {
+                    await Assert.DoesNotThrow(async () => await GetValueAsync());
+                    await Assert.DoesNotThrow(async () => await GetValueAsync());
+                }
+
+                private static ValueTask<int> GetValueAsync() => default;
+            }
+            """;
+
+        var test = CreateCodeFixTest<AwaitableDelegateAnalyzerType, AwaitableDelegateCodeFixProviderType>(source, fixedSource);
+        test.NumberOfIncrementalIterations = 2;
+        test.NumberOfFixAllIterations = 1;
+        test.NumberOfFixAllInDocumentIterations = 1;
+        test.NumberOfFixAllInProjectIterations = 1;
+        await test.RunAsync(XunitCancellationToken);
+    }
+
+    [Fact]
+    public async Task CodeFix_IsNotOffered_WhenTheSignatureCannotChange()
+    {
+        var source = """
+            using System;
+            using System.Threading.Tasks;
+            using Meziantou.Framework.Assertions;
+
+            public interface IRunner { void Run(); }
+            public abstract class Base { public abstract void Run(); }
+
+            public class Derived : Base
+            {
+                public override void Run() { Assert.DoesNotThrow({|MFAS0057:() => GetValueAsync()|}); }
+                private static ValueTask<int> GetValueAsync() => default;
+            }
+
+            public class Runner : IRunner
+            {
+                public void Run() { Assert.DoesNotThrow({|MFAS0057:() => GetValueAsync()|}); }
+                private static ValueTask<int> GetValueAsync() => default;
+            }
+            """;
+
+        await CreateCodeFixTest<AwaitableDelegateAnalyzerType, AwaitableDelegateCodeFixProviderType>(source, source).RunAsync(XunitCancellationToken);
+    }
 }

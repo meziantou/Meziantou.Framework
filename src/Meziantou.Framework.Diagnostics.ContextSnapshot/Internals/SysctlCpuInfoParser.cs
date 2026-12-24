@@ -5,7 +5,7 @@ internal static class SysctlCpuInfoParser
     internal static CpuInfo ParseOutput(string? content)
     {
         var sysctl = SectionsHelper.ParseSection(content, ':');
-        var processorName = sysctl.GetValueOrDefault("machdep.cpu.brand_string");
+        var processorName = sysctl.GetValueOrDefault("machdep.cpu.brand_string") is { Length: > 0 } brand ? brand : null;
         var physicalProcessorCount = GetPositiveIntValue(sysctl, "hw.packages");
         var physicalCoreCount = GetPositiveIntValue(sysctl, "hw.physicalcpu");
         var logicalCoreCount = GetPositiveIntValue(sysctl, "hw.logicalcpu");

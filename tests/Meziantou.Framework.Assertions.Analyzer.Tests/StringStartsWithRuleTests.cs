@@ -31,7 +31,7 @@ public sealed class StringStartsWithRuleTests : AssertionsAnalyzerTestBase
             {
                 public static void M(string value)
                 {
-                    Assert.StartsWith("abc", value);
+                    Assert.StartsWith("abc", value, System.StringComparison.CurrentCulture);
                 }
             }
             """;
@@ -65,7 +65,7 @@ public sealed class StringStartsWithRuleTests : AssertionsAnalyzerTestBase
             {
                 public static void M(string value)
                 {
-                    Assert.DoesNotStartWith("abc", value);
+                    Assert.DoesNotStartWith("abc", value, System.StringComparison.CurrentCulture);
                 }
             }
             """;
@@ -135,11 +135,36 @@ public sealed class StringStartsWithRuleTests : AssertionsAnalyzerTestBase
             {
                 public static void M(string value)
                 {
-                    Assert.StartsWith("abc", value, true);
+                    Assert.StartsWith("abc", value, System.StringComparison.CurrentCultureIgnoreCase);
                 }
             }
             """;
 
         await CreateCodeFixTest<StringStartsWithAnalyzerType, StringStartsWithCodeFixProviderType>(source, fixedSource).RunAsync(XunitCancellationToken);
+    }
+
+    [Theory]
+    [InlineData("""Assert.True({|MFAS0018:value.StartsWith("abc")|}, "message")""", """Assert.StartsWith("abc", value, StringComparison.CurrentCulture, message: "message")""")]
+    [InlineData("""Assert.False({|MFAS0019:value.StartsWith("abc", true, null)|})""", """Assert.DoesNotStartWith("abc", value, StringComparison.CurrentCultureIgnoreCase)""")]
+    [InlineData("""Assert.True({|MFAS0018:value.StartsWith("abc", false, null)|})""", """Assert.StartsWith("abc", value, StringComparison.CurrentCulture)""")]
+    [InlineData("""Assert.True({|MFAS0018:value.StartsWith("abc", StringComparison.Ordinal)|})""", """Assert.StartsWith("abc", value)""")]
+    public async Task Analyzer_ReportDiagnostic_AndCodeFix_KeepsTheComparison(string assertion, string fixedAssertion)
+    {
+        static string CreateSource(string assertion) => $$"""
+            using System;
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public static class TestClass
+            {
+                public static void M(string value)
+                {
+                    {{assertion}};
+                }
+            }
+            """;
+
+        await CreateCodeFixTest<StringStartsWithAnalyzerType, StringStartsWithCodeFixProviderType>(CreateSource(assertion), CreateSource(fixedAssertion)).RunAsync(XunitCancellationToken);
     }
 }

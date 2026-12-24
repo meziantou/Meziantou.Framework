@@ -171,7 +171,7 @@ internal static class QRSegmentOptimizer
             index += length;
         }
 
-        return (int)((cost + 5) / 6);
+        return (int)Math.Min(int.MaxValue, (cost + 5) / 6);
     }
 
     // The number of bytes of a code point in UTF-8: a lone surrogate is encoded as U+FFFD, in 3 bytes

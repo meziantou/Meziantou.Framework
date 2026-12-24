@@ -1068,9 +1068,9 @@ public sealed class DockerRuntimeAdapterTests
 
         Assert.Equal(50809, container.Ports[8080]);
         Assert.Equal(50810, container.Ports[5432]);
-        Assert.False(container.Ports.ContainsKey(9090));
+        Assert.DoesNotContain(9090, container.Ports);
         Assert.Equal("0.0.0.0", container.PortHostIps[8080]);
-        Assert.False(container.PortHostIps.ContainsKey(5432));
+        Assert.DoesNotContain(5432, container.PortHostIps);
         Assert.Equal("a=b", container.Environment["PASSWORD"]);
     }
 

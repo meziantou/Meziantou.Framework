@@ -284,4 +284,31 @@ public sealed class MermaidDocumentTests
         Assert.DoesNotContain("%%", text, StringComparison.Ordinal);
         Assert.Equal(title, ((Diagram)MermaidDocument.Parse(text).Content).Title);
     }
+
+    [Theory]
+    [InlineData("classDiagram\n class A\n classDef a,%%b fill:red\n")]
+    [InlineData("flowchart TB\n A\n classDef a,%%b fill:red\n class A a,%%b\n")]
+    [InlineData("stateDiagram-v2\n A\n classDef a,%%b fill:red\n class A a,%%b\n")]
+    public void ClassNameThatStartsWithPercentSignsIsAComment(string text)
+    {
+        var written = MermaidWriter.Write(MermaidDocument.Parse(text).Content);
+        Assert.DoesNotContain("%%b", written, StringComparison.Ordinal);
+        Assert.Equal(written, MermaidWriter.Write(MermaidDocument.Parse(written).Content));
+    }
+
+    [Fact]
+    public void ClassNameThatStartsWithPercentSignsIsNotWritten()
+    {
+        var style = new DiagramStyle { Fill = SceneColor.White };
+        var classes = new ClassDiagram();
+        classes.ClassDefinitions["%%a"] = style;
+        var flowchart = new FlowchartDiagram();
+        flowchart.ClassDefinitions["%%a"] = style;
+        var states = new StateDiagram();
+        states.ClassDefinitions["%%a"] = style;
+
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(classes));
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(flowchart));
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(states));
+    }
 }

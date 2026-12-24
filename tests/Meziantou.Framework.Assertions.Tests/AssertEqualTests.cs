@@ -1,5 +1,8 @@
 using System.Collections.Immutable;
+using System.Collections.Specialized;
+using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Xml;
 using AssertionsAssert = Meziantou.Framework.Assertions.Assert;
 
 namespace Meziantou.Framework.Assertions.Tests;
@@ -2172,5 +2175,249 @@ public sealed class AssertEqualTests
         Assert.Equal(expected, actual);              // compared with IEquatable<Temperature>.Equals
         Assert.NotEqual(new Temperature(25), actual);
         #endregion
+    }
+
+    [Fact]
+    public void SequencesWhoseItemsAreOnlyAPartOfTheContent()
+    {
+        ValidateDifferent(CreateXml("<a>1</a>"), CreateXml("<b>2</b>"));
+        ValidateDifferent(CreateXml("<a x='1' />"), CreateXml("<a x='2' />"));
+        ValidateDifferent(new NameValueCollection { ["a"] = "1" }, new NameValueCollection { ["a"] = "2" });
+        ValidateDifferent(new[] { 1, 2 }.GroupBy(_ => "a").Single(), new[] { 1, 2 }.GroupBy(_ => "b").Single());
+        ValidateDifferent(new[] { 1, 2 }.ToLookup(_ => "a"), new[] { 1, 2 }.ToLookup(_ => "b"));
+
+        ValidateEqual(CreateXml("<a x='1'><b /></a>"), CreateXml("<a x='1'><b /></a>"));
+        ValidateEqual(new NameValueCollection { ["a"] = "1" }, new NameValueCollection { ["a"] = "1" });
+        ValidateEqual(new[] { 1, 2 }.GroupBy(_ => "a").Single(), new[] { 1, 2 }.GroupBy(_ => "a").Single());
+        ValidateEqual(new[] { 1, 2 }.ToLookup(_ => "a"), new[] { 1, 2 }.ToLookup(_ => "a"));
+
+        static XmlElement CreateXml(string xml)
+        {
+            var document = new XmlDocument();
+            document.LoadXml(xml);
+            return document.DocumentElement!;
+        }
+
+        static void ValidateDifferent<T>(T expected, T actual)
+        {
+            AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Equal(expected, actual));
+            AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Equal(new[] { expected }, new[] { actual }));
+            AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Equivalent(expected, actual));
+            AssertionsAssert.NotEqual(expected, actual);
+            AssertionsAssert.NotEqual(new[] { expected }, new[] { actual });
+            AssertionsAssert.NotEquivalent(expected, actual);
+        }
+
+        static void ValidateEqual<T>(T expected, T actual)
+        {
+            AssertionsAssert.Equal(expected, actual);
+            AssertionsAssert.Equal(new[] { expected }, new[] { actual });
+            AssertionsAssert.Equivalent(expected, actual);
+            AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.NotEqual(expected, actual));
+            AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.NotEquivalent(expected, actual));
+        }
+    }
+
+    [Fact]
+    public void SequencesWhoseItemsAreOnlyAPartOfTheContent_StaticTypes()
+    {
+        var expectedGrouping = new[] { 1, 2 }.GroupBy(_ => "a").Single();
+        var actualGrouping = new[] { 1, 2 }.GroupBy(_ => "b").Single();
+        AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Equal(expectedGrouping, actualGrouping));
+        AssertionsAssert.NotEqual(expectedGrouping, actualGrouping);
+#pragma warning disable MFAS0001 // The test needs the arguments in this order
+        AssertionsAssert.Equal(expectedGrouping, [1, 2]);
+#pragma warning restore MFAS0001
+
+        var expected = new NameValueCollection { ["a"] = "1" };
+        var actual = new NameValueCollection { ["a"] = "2" };
+        AssertionTestHelpers.Validate(() => AssertionsAssert.Equal(expected, actual), """
+            Assert.Equal() assertion failed.
+            Expected expression: expected
+            Actual expression:   actual
+            Expected: ["a": ["1"]]
+            Actual:   ["a": ["2"]]
+            """);
+        AssertionsAssert.NotEqual(expected, actual);
+    }
+
+    [Fact]
+    public void LargeIntegersAndFloatingPointNumbers()
+    {
+        var value = (1L << 53) + 1;
+        AssertionsAssert.NotEqual<object>(value, (double)value);
+        AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Equal<object>(value, (double)value));
+        AssertionsAssert.NotEqual<object>(long.MaxValue, (double)long.MaxValue);
+        AssertionsAssert.NotEqual<object>(UInt128.MaxValue, (double)UInt128.MaxValue);
+        AssertionsAssert.NotEqual<object>(16_777_217, 16_777_216f);
+        AssertionsAssert.Equal<object>(1L << 53, (double)(1L << 53));
+#pragma warning disable MFAS0001 // The test needs the arguments in this order
+        AssertionsAssert.Equal<object>(BigInteger.One, 1d);
+#pragma warning restore MFAS0001
+        AssertionsAssert.Equal<object>(0.1m, 0.1d);
+        AssertionsAssert.NotEqual<object>(1, double.NaN);
+        AssertionsAssert.NotEqual<object>(1, double.PositiveInfinity);
+    }
+
+    [Fact]
+    public void ImplicitConversionThatThrows_IsNotEqual()
+    {
+#pragma warning disable MFAS0001 // The test needs the arguments in this order
+        AssertionsAssert.NotEqual<object>(new ThrowingConversion(), "a");
+        AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Equal<object>(new ThrowingConversion(), "a"));
+#pragma warning restore MFAS0001
+    }
+
+    private sealed class ThrowingConversion
+    {
+        public static implicit operator string(ThrowingConversion value) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public void MemoryItems_AreComparedByContent()
+    {
+        AssertionsAssert.Equal(new[] { new Memory<int>([1, 2]) }, new[] { new Memory<int>([1, 2]) });
+        AssertionsAssert.Equal(new[] { new ReadOnlyMemory<char>("ab".ToCharArray()) }, new[] { "ab".AsMemory() });
+        AssertionsAssert.Equal(new Memory<int>?[] { new Memory<int>([1]), null }, new Memory<int>?[] { new Memory<int>([1]), null });
+        AssertionsAssert.EqualUnordered(new[] { new Memory<int>([1]), new Memory<int>([2]) }, new[] { new Memory<int>([2]), new Memory<int>([1]) });
+        AssertionsAssert.NotEqual(new[] { new Memory<int>([1, 2]) }, new[] { new Memory<int>([1, 3]) });
+        AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.NotEqual(new[] { new Memory<int>([1]) }, new[] { new Memory<int>([1]) }));
+    }
+
+    [Fact]
+    public void DeeplyNestedValues_DoNotOverflowTheStack()
+    {
+        AssertionsAssert.Equal(Create(1), Create(1));
+        AssertionsAssert.NotEqual(Create(1), Create(2));
+        AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Equal(Create(1), Create(2)));
+
+        static List<object> Create(int value)
+        {
+            List<object> result = [value];
+            for (var i = 0; i < 100_000; i++)
+            {
+                result = [result];
+            }
+
+            return result;
+        }
+    }
+
+    [Fact]
+    public void SharedReferences_AreComparedOnce()
+    {
+        AssertionsAssert.Equal(Create(60, 2), Create(60, 2));
+        AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.NotEqual(Create(60, 2), Create(60, 2)));
+
+        static object Create(int depth, int width)
+        {
+            object value = 1;
+            for (var i = 0; i < depth; i++)
+            {
+                value = Enumerable.Repeat(value, width).ToArray();
+            }
+
+            return value;
+        }
+    }
+
+    [Fact]
+    public async Task NotEqual_EnumerableAndAsyncEnumerable()
+    {
+        IEnumerable<int> values = [1, 2, 3];
+
+        await AssertionsAssert.ThrowsAsync<AssertionException>(() => AssertionsAssert.NotEqual(values, ToAsync(1, 2, 3)));
+        await AssertionsAssert.ThrowsAsync<AssertionException>(() => AssertionsAssert.NotEqual(ToAsync(1, 2, 3), values));
+        await AssertionsAssert.NotEqual(values, ToAsync(1, 2));
+        await AssertionsAssert.NotEqual(ToAsync(1, 2, 4), values);
+        await AssertionsAssert.NotEqual(values, Infinite());
+
+        List<int> list = [1];
+#pragma warning disable MFAS0001 // The test needs the arguments in this order
+        AssertionsAssert.NotEqual(list, null);
+#pragma warning restore MFAS0001
+        AssertionsAssert.NotEqual(null, list);
+
+        static async IAsyncEnumerable<int> ToAsync(params int[] values)
+        {
+            foreach (var value in values)
+            {
+                await Task.Yield();
+                yield return value;
+            }
+        }
+    }
+
+    [Fact]
+    public async Task EnumerableAndInfiniteAsyncEnumerable_StopsAtTheFirstDifference()
+    {
+        IEnumerable<int> values = [1, 2];
+
+        await AssertionsAssert.ThrowsAsync<AssertionException>(() => AssertionsAssert.Equal(values, Infinite()));
+        await AssertionsAssert.ThrowsAsync<AssertionException>(() => AssertionsAssert.Equal(Infinite(), values));
+        await AssertionsAssert.ThrowsAsync<AssertionException>(() => AssertionsAssert.Equal((IEnumerable<int>?)null, Infinite()));
+#pragma warning disable MFAS0001 // The test needs the arguments in this order
+        await AssertionsAssert.ThrowsAsync<AssertionException>(() => AssertionsAssert.Equal(Infinite(), (IEnumerable<int>?)null));
+#pragma warning restore MFAS0001
+        await AssertionsAssert.ThrowsAsync<AssertionException>(() => AssertionsAssert.Equal((IAsyncEnumerable<int>?)null, Infinite()));
+#pragma warning disable MFAS0001 // The test needs the arguments in this order
+        await AssertionsAssert.ThrowsAsync<AssertionException>(() => AssertionsAssert.Equal(Infinite(), (IAsyncEnumerable<int>?)null));
+#pragma warning restore MFAS0001
+        await AssertionsAssert.ThrowsAsync<AssertionException>(() => AssertionsAssert.EqualUnordered(Infinite(), (IAsyncEnumerable<int>?)null));
+    }
+
+    private static async IAsyncEnumerable<int> Infinite()
+    {
+        for (var i = 0; ; i++)
+        {
+            AssertionsAssert.True(i < 1000, "The sequence must not be read past what the message shows");
+            await Task.Yield();
+            yield return 7;
+        }
+    }
+
+    [Fact]
+    public void InvalidToleranceOrPrecision_Throws()
+    {
+        Validate("tolerance", () => AssertionsAssert.Equal(1d, 1d, -0.1));
+        Validate("tolerance", () => AssertionsAssert.NotEqual(1d, 1d, -0.1));
+        Validate("tolerance", () => AssertionsAssert.NotEqual(1d, 1d, double.NaN));
+        Validate("tolerance", () => AssertionsAssert.NotEqual(1f, 1f, float.NaN));
+        Validate("tolerance", () => AssertionsAssert.NotEqual(1m, 1m, -1m));
+        Validate("precision", () => AssertionsAssert.Equal(1d, 1d, precision: -1));
+        Validate("precision", () => AssertionsAssert.NotEqual(1d, 1d, precision: -1));
+        Validate("precision", () => AssertionsAssert.Equal(DateTime.UnixEpoch, DateTime.UnixEpoch, TimeSpan.FromSeconds(-1)));
+        Validate("precision", () => AssertionsAssert.NotEqual(DateTime.UnixEpoch, DateTime.UnixEpoch, TimeSpan.FromSeconds(-1)));
+
+        static void Validate(string parameterName, Action action)
+        {
+            AssertionsAssert.Equal(parameterName, AssertionsAssert.Throws<ArgumentOutOfRangeException>(action).ParamName);
+        }
+    }
+
+    [Fact]
+    public void IgnoreCase_ComparesSurrogatePairsAsAUnit()
+    {
+        var exception = AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Equal("\U00010400x", "\U00010428y", ignoreCase: true));
+        AssertionsAssert.Contains("Index of first difference: 2", exception.Message);
+    }
+
+    [Fact]
+    public void NestedDifferencePastTheDisplayedItems_IsLocated()
+    {
+        using var scope = AssertionsAssert.UseFormatterOptions(new FormatterOptions());
+        int[][] expected = [Enumerable.Range(0, 50).ToArray()];
+        int[][] actual = [Enumerable.Range(0, 50).Select(i => i == 40 ? -1 : i).ToArray()];
+
+        var message = AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Equal(expected, actual)).Message;
+        AssertionsAssert.EndsWith("""
+            Path of the nested difference: [0][40]
+            Expected nested value: [0, 1, 2, 3, 4, 5, ..., 36, 37, 38, 39, 4̲0̲, 41, 42, 43, 44, ...]
+            Actual nested value:   [0, 1, 2, 3, 4, 5, ..., 36, 37, 38, 39, -̲1̲, 41, 42, 43, 44, ...]
+            """.ReplaceLineEndings("\n"), message.ReplaceLineEndings("\n"));
+        AssertionsAssert.DoesNotContain("formatted identically", message);
+
+        var pair = AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.Equal(KeyValuePair.Create("a", expected), KeyValuePair.Create("a", actual))).Message;
+        AssertionsAssert.Contains("Path of the nested difference: .Value[0][40]", pair);
     }
 }

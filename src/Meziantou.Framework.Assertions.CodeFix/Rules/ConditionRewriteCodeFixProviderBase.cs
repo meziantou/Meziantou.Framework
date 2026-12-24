@@ -53,7 +53,7 @@ public abstract class ConditionRewriteCodeFixProviderBase : CodeFixProvider
             context.RegisterCodeFix(
                 CodeAction.Create(
                     title: "Use Assert." + match.AssertionMethodName,
-                    createChangedDocument: _ => Task.FromResult(AssertionCodeFixHelpers.ReplaceNode(context.Document, root, assertInvocation, fixedInvocation)),
+                    createChangedDocument: _ => Task.FromResult(AssertionCodeFixHelpers.ReplaceInvocation(context.Document, root, assertInvocation, fixedInvocation)),
                     equivalenceKey: GetType().FullName),
                 diagnostic);
         }

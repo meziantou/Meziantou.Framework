@@ -3,6 +3,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Formatting;
 using Microsoft.CodeAnalysis.Operations;
+using Microsoft.CodeAnalysis.Text;
 using Meziantou.Framework.Roslyn;
 
 namespace Meziantou.Framework.Analyzers.Assertions;
@@ -12,6 +13,14 @@ internal static class AssertionCodeFixHelpers
     internal static bool TryGetExpressionSyntax(IOperation operation, out ExpressionSyntax expression)
     {
         operation = operation.UnwrapImplicitConversions();
+
+        // The syntax of the implicit instance is the member itself: Count instead of this in this.Count
+        if (operation is IInstanceReferenceOperation { IsImplicit: true })
+        {
+            expression = SyntaxFactory.ThisExpression();
+            return true;
+        }
+
         if (operation.Syntax is ExpressionSyntax expressionSyntax)
         {
             expression = expressionSyntax;
@@ -101,12 +110,23 @@ internal static class AssertionCodeFixHelpers
             additionalArguments.Add(SyntaxFactory.Argument(ignoreCaseExpression));
         }
 
+        if (match.StringComparisonName is not null)
+        {
+            if (semanticModel.Compilation.GetTypeByMetadataName("System.StringComparison") is not { } stringComparisonType)
+            {
+                fixedInvocation = null!;
+                return false;
+            }
+
+            additionalArguments.Add(SyntaxFactory.Argument(SyntaxFactory.MemberAccessExpression(
+                SyntaxKind.SimpleMemberAccessExpression,
+                SyntaxFactory.ParseExpression(stringComparisonType.ToMinimalDisplayString(semanticModel, outerInvocation.SpanStart)),
+                SyntaxFactory.IdentifierName(match.StringComparisonName))));
+        }
+
         if (TryGetMessageArgument(outerInvocation, out var messageArgument))
         {
-            additionalArguments.Add(SyntaxFactory.Argument(
-                SyntaxFactory.NameColon(SyntaxFactory.IdentifierName("message")),
-                refKindKeyword: default,
-                messageArgument.Expression.WithoutTrivia()));
+            additionalArguments.Add(CreateMessageArgument(messageArgument.Expression));
         }
 
         return TryCreateInvocation(
@@ -116,14 +136,174 @@ internal static class AssertionCodeFixHelpers
             match.Arguments,
             additionalArguments,
             cancellationToken,
-            out fixedInvocation);
+            out fixedInvocation,
+            match.IsSupportedOverload);
     }
 
     /// <summary>
-    /// Replaces <paramref name="oldNode"/> with <paramref name="newNode"/>, formatted.
+    /// Gets the arguments of <paramref name="invocation"/> that come after its operands: none, or a message.
     /// </summary>
-    internal static Document ReplaceNode(Document document, SyntaxNode root, SyntaxNode oldNode, SyntaxNode newNode)
-        => document.WithSyntaxRoot(root.ReplaceNode(oldNode, newNode.WithAdditionalAnnotations(Formatter.Annotation)));
+    /// <param name="operandCount">The number of required arguments of the assertion.</param>
+    /// <returns><see langword="false"/> when the invocation has other arguments, which the fixes do not support.</returns>
+    internal static bool TryGetMessageArguments(IInvocationOperation invocation, InvocationExpressionSyntax syntax, int operandCount, out ArgumentSyntax[] messageArguments)
+    {
+        messageArguments = invocation.Arguments.FirstOrDefault(argument => argument.Parameter?.Name is "message")?.Syntax is ArgumentSyntax messageArgument
+            ? [CreateMessageArgument(messageArgument.Expression)]
+            : [];
+
+        return syntax.ArgumentList.Arguments.Count == operandCount + messageArguments.Length;
+    }
+
+    internal static ArgumentSyntax CreateMessageArgument(ExpressionSyntax message)
+        => SyntaxFactory.Argument(SyntaxFactory.NameColon(SyntaxFactory.IdentifierName("message")), refKindKeyword: default, message.WithoutTrivia());
+
+    /// <summary>
+    /// Replaces the assertion <paramref name="oldInvocation"/> with <paramref name="newInvocation"/>, formatted. The
+    /// comments of the arguments of <paramref name="oldInvocation"/> are kept.
+    /// </summary>
+    internal static Document ReplaceInvocation(Document document, SyntaxNode root, InvocationExpressionSyntax oldInvocation, InvocationExpressionSyntax newInvocation)
+        => document.WithSyntaxRoot(root.ReplaceNode(oldInvocation, KeepComments(oldInvocation, newInvocation).WithAdditionalAnnotations(Formatter.Annotation)));
+
+    /// <summary>
+    /// Adds the comments of the arguments of <paramref name="oldInvocation"/> that <paramref name="newInvocation"/> lost.
+    /// </summary>
+    /// <remarks>
+    /// The arguments of the new assertion are expressions of the original one, so a comment goes next to the expression it
+    /// was next to. A single-line comment, or a comment whose argument does not exist anymore, goes before the assertion.
+    /// </remarks>
+    private static InvocationExpressionSyntax KeepComments(InvocationExpressionSyntax oldInvocation, InvocationExpressionSyntax newInvocation)
+    {
+        var comments = GetComments(oldInvocation.ArgumentList).ToList();
+        foreach (var comment in GetComments(newInvocation.ArgumentList))
+        {
+            var index = comments.FindIndex(oldComment => oldComment.ToFullString() == comment.ToFullString());
+            if (index >= 0)
+            {
+                comments.RemoveAt(index);
+            }
+        }
+
+        if (comments.Count == 0)
+            return newInvocation;
+
+        var oldArguments = oldInvocation.ArgumentList.Arguments;
+        var newArguments = newInvocation.ArgumentList.Arguments;
+        var sources = GetSourceSpans(oldInvocation.ArgumentList, newArguments);
+        var leadingComments = new SyntaxTriviaList[newArguments.Count];
+        var trailingComments = new SyntaxTriviaList[newArguments.Count];
+        var commentsBeforeInvocation = SyntaxFactory.TriviaList();
+        var endOfLine = GetEndOfLine(oldInvocation);
+        var indentation = oldInvocation.GetLeadingTrivia() is [.., var lastTrivia] && lastTrivia.IsKind(SyntaxKind.WhitespaceTrivia) ? SyntaxFactory.TriviaList(lastTrivia) : default;
+        var isStartOfStatement = oldInvocation.GetFirstToken() == oldInvocation.FirstAncestorOrSelf<StatementSyntax>()?.GetFirstToken();
+        foreach (var comment in comments)
+        {
+            // The rest of the line of a single-line comment is part of the comment
+            if (comment.IsKind(SyntaxKind.SingleLineCommentTrivia))
+            {
+                commentsBeforeInvocation = commentsBeforeInvocation.AddRange([comment, endOfLine, .. indentation]);
+                continue;
+            }
+
+            var argument = oldArguments[GetArgumentIndex(comment)];
+
+
+            // The expressions of the argument, in the order of the original code
+            var candidates = Enumerable.Range(0, sources.Length)
+                .Where(i => sources[i] is { } span && argument.Span.Contains(span))
+                .OrderBy(i => sources[i]!.Value.Start)
+                .ToArray();
+            if (candidates.Where(i => sources[i]!.Value.End <= comment.SpanStart).ToArray() is [.., var precedingIndex])
+            {
+                trailingComments[precedingIndex] = trailingComments[precedingIndex].AddRange([SyntaxFactory.Space, comment]);
+            }
+            else if (candidates is [var firstIndex, ..])
+            {
+                leadingComments[firstIndex] = leadingComments[firstIndex].AddRange([comment, SyntaxFactory.Space]);
+            }
+            else
+            {
+                commentsBeforeInvocation = commentsBeforeInvocation.AddRange(isStartOfStatement ? [comment, endOfLine, .. indentation] : [comment, SyntaxFactory.Space]);
+            }
+        }
+
+        // As in parsed code, the comments before an argument belong to the previous token. The formatter would add a line
+        // break before them otherwise.
+        newInvocation = newInvocation.WithArgumentList(SyntaxFactory.ArgumentList(
+            SyntaxFactory.Token(leading: default, SyntaxKind.OpenParenToken, trailing: leadingComments.FirstOrDefault()),
+            SyntaxFactory.SeparatedList(
+                newArguments.Select((argument, i) => argument.WithTrailingTrivia(argument.GetTrailingTrivia().AddRange(trailingComments[i]))),
+                leadingComments.Skip(1).Select(comments => SyntaxFactory.Token(leading: default, SyntaxKind.CommaToken, trailing: SyntaxFactory.TriviaList([SyntaxFactory.Space, .. comments])))),
+            newInvocation.ArgumentList.CloseParenToken));
+
+        return newInvocation.WithLeadingTrivia(newInvocation.GetLeadingTrivia().AddRange(commentsBeforeInvocation));
+
+        static IEnumerable<SyntaxTrivia> GetComments(ArgumentListSyntax argumentList)
+        {
+            // What follows the assertion is not part of its arguments
+            return argumentList.DescendantTrivia()
+                .Where(trivia => trivia.IsKind(SyntaxKind.SingleLineCommentTrivia) || trivia.IsKind(SyntaxKind.MultiLineCommentTrivia))
+                .Where(trivia => argumentList.Span.Contains(trivia.Span));
+        }
+
+        // A comment that ends the line of a comma is about the argument before the comma
+        int GetArgumentIndex(SyntaxTrivia comment)
+        {
+            for (var i = 0; i < oldArguments.Count; i++)
+            {
+                if (i < oldArguments.Count - 1)
+                {
+                    var separator = oldArguments.GetSeparator(i);
+                    if (comment.SpanStart < separator.Span.End)
+                        return i;
+
+                    if (comment.Token == separator && separator.TrailingTrivia.Any(SyntaxKind.EndOfLineTrivia))
+                        return i;
+                }
+            }
+
+            return oldArguments.Count - 1;
+        }
+
+        // Use the line endings of the document
+        static SyntaxTrivia GetEndOfLine(SyntaxNode node)
+        {
+            var trivia = node.SyntaxTree.GetRoot().DescendantTrivia().FirstOrDefault(trivia => trivia.IsKind(SyntaxKind.EndOfLineTrivia));
+            return trivia.IsKind(SyntaxKind.EndOfLineTrivia) ? trivia : SyntaxFactory.LineFeed;
+        }
+    }
+
+    /// <summary>
+    /// Finds the expression of the original arguments each new argument was created from, if any.
+    /// </summary>
+    private static TextSpan?[] GetSourceSpans(ArgumentListSyntax oldArguments, SeparatedSyntaxList<ArgumentSyntax> newArguments)
+    {
+        var expressions = oldArguments.DescendantNodes().OfType<ExpressionSyntax>().ToList();
+        var result = new TextSpan?[newArguments.Count];
+        for (var i = 0; i < result.Length; i++)
+        {
+            var newExpression = newArguments[i].Expression;
+            while (newExpression is not null)
+            {
+                var index = expressions.FindIndex(expression => SyntaxFactory.AreEquivalent(expression, newExpression));
+                if (index >= 0)
+                {
+                    result[i] = expressions[index].Span;
+                    expressions.RemoveAt(index);
+                    break;
+                }
+
+                // The fix can have added a cast
+                newExpression = newExpression switch
+                {
+                    CastExpressionSyntax cast => cast.Expression,
+                    ParenthesizedExpressionSyntax parenthesized => parenthesized.Expression,
+                    _ => null,
+                };
+            }
+        }
+
+        return result;
+    }
 
     /// <summary>
     /// Creates the invocation of <paramref name="expression"/> that replaces <paramref name="originalInvocation"/>. Its
@@ -138,6 +318,7 @@ internal static class AssertionCodeFixHelpers
     /// receives the same value without the cast. When casts cannot restore the meaning of the original code, there is
     /// no invocation.
     /// </remarks>
+    /// <param name="isSupportedOverload">Whether an overload of the assertion does the comparison of the original code. All of them do by default.</param>
     internal static bool TryCreateInvocation(
         SemanticModel semanticModel,
         InvocationExpressionSyntax originalInvocation,
@@ -145,7 +326,8 @@ internal static class AssertionCodeFixHelpers
         IReadOnlyList<IOperation> operands,
         IReadOnlyList<ArgumentSyntax> additionalArguments,
         CancellationToken cancellationToken,
-        out InvocationExpressionSyntax invocation)
+        out InvocationExpressionSyntax invocation,
+        Func<IMethodSymbol, bool>? isSupportedOverload = null)
     {
         var position = originalInvocation.SpanStart;
         var operandInfos = new OperandInfo[operands.Count];
@@ -161,7 +343,7 @@ internal static class AssertionCodeFixHelpers
         // Each pass casts one more operand at least, so the loop ends once every operand that can be cast is
         var casts = new bool[operands.Count];
         var mismatches = new bool[operands.Count];
-        while (!ReceivesSameValues(semanticModel, originalInvocation, expression, operandInfos, casts, additionalArguments, mismatches))
+        while (!ReceivesSameValues(semanticModel, originalInvocation, expression, operandInfos, casts, additionalArguments, mismatches, isSupportedOverload))
         {
             var castAdded = false;
             for (var i = 0; i < operandInfos.Length; i++)
@@ -189,7 +371,7 @@ internal static class AssertionCodeFixHelpers
                 continue;
 
             casts[i] = false;
-            if (!ReceivesSameValues(semanticModel, originalInvocation, expression, operandInfos, casts, additionalArguments, mismatches))
+            if (!ReceivesSameValues(semanticModel, originalInvocation, expression, operandInfos, casts, additionalArguments, mismatches, isSupportedOverload))
             {
                 casts[i] = true;
             }
@@ -210,11 +392,12 @@ internal static class AssertionCodeFixHelpers
         OperandInfo[] operandInfos,
         bool[] casts,
         IReadOnlyList<ArgumentSyntax> additionalArguments,
-        bool[] mismatches)
+        bool[] mismatches,
+        Func<IMethodSymbol, bool>? isSupportedOverload)
     {
         var invocation = CreateInvocation(semanticModel, originalInvocation, expression, operandInfos, casts, additionalArguments);
         var symbol = semanticModel.GetSpeculativeSymbolInfo(originalInvocation.SpanStart, invocation, SpeculativeBindingOption.BindAsExpression).Symbol;
-        if (symbol is not IMethodSymbol method || method.Parameters.Length < operandInfos.Length)
+        if (symbol is not IMethodSymbol method || method.Parameters.Length < operandInfos.Length || isSupportedOverload?.Invoke(method) is false)
         {
             for (var i = 0; i < mismatches.Length; i++)
             {
@@ -280,6 +463,10 @@ internal static class AssertionCodeFixHelpers
         var convertedOperation = operand;
         while (convertedOperation.Parent is IConversionOperation { IsImplicit: true } conversionOperation && conversionOperation.Operand == convertedOperation)
         {
+            // The assertions accept arrays, whose items they compare like the ones of a span
+            if (AssertionsAnalyzerHelpers.IsArrayToSpanConversion(conversionOperation))
+                break;
+
             convertedOperation = conversionOperation;
         }
 
@@ -287,6 +474,14 @@ internal static class AssertionCodeFixHelpers
         {
             operandInfo = default;
             return false;
+        }
+
+        // The implicit instance has no expression in the original code
+        if (operand is IInstanceReferenceOperation { IsImplicit: true, Type: { } instanceType })
+        {
+            var instanceConversion = semanticModel.Compilation.ClassifyConversion(instanceType, convertedType);
+            operandInfo = new OperandInfo(expression, instanceType, convertedType, instanceConversion, IsTargetTyped: false, CanCast: !instanceConversion.IsIdentity && CanBeNamed(semanticModel, convertedType, position, cancellationToken));
+            return true;
         }
 
         // A target-typed operand, such as the tuple literal (1, 2) where a (byte, byte) is expected, already has the type
@@ -324,7 +519,9 @@ internal static class AssertionCodeFixHelpers
         // Without the cast, the operand is converted from its own type to the parameter type. Both conversions must
         // keep the value, or both must keep the numeric value: the assertion then compares the same values the
         // original code did, even when the types differ (comparing two bytes as bytes or as ints gives the same result)
-        var conversionToParameter = semanticModel.ClassifyConversion(operand.Expression, parameterType);
+        var conversionToParameter = operand is { Expression: ThisExpressionSyntax, Type: not null }
+            ? semanticModel.Compilation.ClassifyConversion(operand.Type, parameterType)
+            : semanticModel.ClassifyConversion(operand.Expression, parameterType);
         return (KeepsValue(operand.Conversion, operand.Type, operand.ConvertedType) && KeepsValue(conversionToParameter, operand.Type, parameterType)) ||
                (numbersHaveOneType &&
                 KeepsNumericValue(operand.Conversion, operand.Type, operand.ConvertedType) &&
@@ -468,10 +665,7 @@ internal static class AssertionCodeFixHelpers
 
         if (TryGetMessageArgument(assertInvocation, out var messageArgument))
         {
-            additionalArguments.Add(SyntaxFactory.Argument(
-                SyntaxFactory.NameColon(SyntaxFactory.IdentifierName("message")),
-                refKindKeyword: default,
-                messageArgument.Expression.WithoutTrivia()));
+            additionalArguments.Add(CreateMessageArgument(messageArgument.Expression));
         }
 
         var expression = match.TypeArgument is null
@@ -487,97 +681,107 @@ internal static class AssertionCodeFixHelpers
     /// <summary>
     /// Whether awaiting <paramref name="expression"/> is possible without changing a signature the caller relies on.
     /// </summary>
-    internal static bool CanCreateAwaitFix(ExpressionSyntax expression)
+    internal static bool CanCreateAwaitFix(SemanticModel semanticModel, ExpressionSyntax expression, CancellationToken cancellationToken)
     {
-        var container = GetEnclosingFunction(expression);
-        return container switch
+        // Await belongs to the closest enclosing function, which is not necessarily the method
+        var function = GetEnclosingFunction(expression);
+        if (function is null || expression.Ancestors().TakeWhile(node => node != function).Any(node => node is LockStatementSyntax))
+            return false;
+
+        // Turning a lambda or a local function into an async one would change the delegate or the signature it is bound
+        // to, so only an already-async one can be fixed
+        return function switch
         {
             AnonymousFunctionExpressionSyntax anonymousFunction => anonymousFunction.AsyncKeyword.IsKind(SyntaxKind.AsyncKeyword),
             LocalFunctionStatementSyntax localFunction => localFunction.Modifiers.Any(SyntaxKind.AsyncKeyword),
-            MethodDeclarationSyntax method => method.Modifiers.Any(SyntaxKind.AsyncKeyword) ||
-                                              method.ReturnType is PredefinedTypeSyntax { Keyword.RawKind: (int)SyntaxKind.VoidKeyword },
+            MethodDeclarationSyntax method => method.Modifiers.Any(SyntaxKind.AsyncKeyword) || CanBeAsyncTask(semanticModel, method, cancellationToken),
             _ => false,
         };
+    }
+
+    /// <summary>
+    /// Whether <paramref name="expression"/> is in a <c>void</c> method that cannot be turned into an <c>async Task</c> method.
+    /// </summary>
+    internal static bool IsInVoidMethodWithFixedSignature(SemanticModel semanticModel, ExpressionSyntax expression, CancellationToken cancellationToken)
+        => GetEnclosingFunction(expression) is MethodDeclarationSyntax { ReturnType: PredefinedTypeSyntax { Keyword.RawKind: (int)SyntaxKind.VoidKeyword } } method &&
+           !method.Modifiers.Any(SyntaxKind.AsyncKeyword) &&
+           !CanBeAsyncTask(semanticModel, method, cancellationToken);
+
+    private static bool CanBeAsyncTask(SemanticModel semanticModel, MethodDeclarationSyntax method, CancellationToken cancellationToken)
+    {
+        // Only a void-returning method can be turned into an async method without changing the value it returns
+        if (method.ReturnType is not PredefinedTypeSyntax { Keyword.RawKind: (int)SyntaxKind.VoidKeyword } ||
+            semanticModel.Compilation.GetTypeByMetadataName("System.Threading.Tasks.Task") is null ||
+            semanticModel.GetDeclaredSymbol(method, cancellationToken) is not { } symbol)
+        {
+            return false;
+        }
+
+        // Another declaration gives the signature of the method, or repeats it
+        if (symbol.IsOverride || symbol.IsVirtual || method.Modifiers.Any(SyntaxKind.PartialKeyword) || ImplementsInterfaceMember(symbol))
+            return false;
+
+        // An async method cannot have such parameters
+        return !symbol.Parameters.Any(parameter => parameter.RefKind is not RefKind.None || parameter.Type is { IsRefLikeType: true } or IPointerTypeSymbol or IFunctionPointerTypeSymbol);
+
+        static bool ImplementsInterfaceMember(IMethodSymbol method)
+        {
+            if (!method.ExplicitInterfaceImplementations.IsEmpty)
+                return true;
+
+            foreach (var interfaceType in method.ContainingType.AllInterfaces)
+            {
+                foreach (var member in interfaceType.GetMembers(method.Name))
+                {
+                    if (SymbolEqualityComparer.Default.Equals(method.ContainingType.FindImplementationForInterfaceMember(member), method))
+                        return true;
+                }
+            }
+
+            return false;
+        }
     }
 
     private static SyntaxNode? GetEnclosingFunction(ExpressionSyntax expression)
         => expression.Ancestors().FirstOrDefault(node => node is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax or MemberDeclarationSyntax);
 
     /// <summary>
-    /// Awaits <paramref name="expression"/>, turning the enclosing method into <c>async Task</c> when needed.
+    /// Awaits the expressions, turning the enclosing methods into <c>async Task</c> when needed.
+    /// <see cref="CanCreateAwaitFix"/> must accept each expression.
     /// </summary>
-    internal static bool TryCreateAwaitFix(SyntaxNode root, SemanticModel semanticModel, ExpressionSyntax expression, out SyntaxNode newRoot)
+    /// <param name="semanticModel">The semantic model of the document, before any change.</param>
+    internal static SyntaxNode CreateAwaitFix(SyntaxNode root, SemanticModel semanticModel, IReadOnlyCollection<ExpressionSyntax> expressions)
     {
-        var awaitExpression = SyntaxFactory
-            .AwaitExpression(expression.WithoutLeadingTrivia())
-            .WithLeadingTrivia(expression.GetLeadingTrivia());
+        var methods = expressions
+            .Select(GetEnclosingFunction)
+            .OfType<MethodDeclarationSyntax>()
+            .Where(method => !method.Modifiers.Any(SyntaxKind.AsyncKeyword))
+            .Distinct()
+            .ToArray();
 
-        // Await belongs to the closest enclosing function, which is not necessarily the method
-        var container = GetEnclosingFunction(expression);
-
-        // Turning a lambda or a local function into an async one would change the delegate or the signature
-        // it is bound to, so only an already-async one can be fixed
-        if (container is AnonymousFunctionExpressionSyntax anonymousFunction)
+        // An expression can be in another one, so the changes are applied to the rewritten nodes
+        return root.ReplaceNodes(expressions.Cast<SyntaxNode>().Concat(methods), (original, rewritten) => rewritten switch
         {
-            if (!anonymousFunction.AsyncKeyword.IsKind(SyntaxKind.AsyncKeyword))
+            MethodDeclarationSyntax method => CreateAsyncTaskMethod(method, original.SpanStart),
+            ExpressionSyntax expression => SyntaxFactory.AwaitExpression(expression.WithoutLeadingTrivia()).WithLeadingTrivia(expression.GetLeadingTrivia()).WithAdditionalAnnotations(Formatter.Annotation),
+            _ => rewritten,
+        });
+
+        MethodDeclarationSyntax CreateAsyncTaskMethod(MethodDeclarationSyntax method, int position)
+        {
+            var taskType = semanticModel.Compilation.GetTypeByMetadataName("System.Threading.Tasks.Task")!;
+            var taskTypeSyntax = SyntaxFactory.ParseTypeName(taskType.ToMinimalDisplayString(semanticModel, position)).WithTriviaFrom(method.ReturnType);
+
+            // Without modifiers, the return type is the first token of the method
+            var asyncKeyword = SyntaxFactory.Token(SyntaxKind.AsyncKeyword).WithTrailingTrivia(SyntaxFactory.Space);
+            if (method.Modifiers.Count == 0)
             {
-                newRoot = null!;
-                return false;
+                asyncKeyword = asyncKeyword.WithLeadingTrivia(method.ReturnType.GetLeadingTrivia());
+                taskTypeSyntax = taskTypeSyntax.WithoutLeadingTrivia();
             }
 
-            newRoot = root.ReplaceNode(expression, awaitExpression);
-            return true;
+            return method.WithReturnType(taskTypeSyntax).AddModifiers(asyncKeyword).WithAdditionalAnnotations(Formatter.Annotation);
         }
-
-        if (container is LocalFunctionStatementSyntax localFunction)
-        {
-            if (!localFunction.Modifiers.Any(SyntaxKind.AsyncKeyword))
-            {
-                newRoot = null!;
-                return false;
-            }
-
-            newRoot = root.ReplaceNode(expression, awaitExpression);
-            return true;
-        }
-
-        if (container is not MethodDeclarationSyntax enclosingMethod)
-        {
-            newRoot = null!;
-            return false;
-        }
-
-        if (enclosingMethod.Modifiers.Any(SyntaxKind.AsyncKeyword))
-        {
-            newRoot = root.ReplaceNode(expression, awaitExpression);
-            return true;
-        }
-
-        // Only a void-returning method can be turned into an async method without changing its contract
-        if (enclosingMethod.ReturnType is not PredefinedTypeSyntax { Keyword.RawKind: (int)SyntaxKind.VoidKeyword })
-        {
-            newRoot = null!;
-            return false;
-        }
-
-        var taskType = semanticModel.Compilation.GetTypeByMetadataName("System.Threading.Tasks.Task");
-        if (taskType is null)
-        {
-            newRoot = null!;
-            return false;
-        }
-
-        var taskTypeSyntax = SyntaxFactory
-            .ParseTypeName(taskType.ToMinimalDisplayString(semanticModel, enclosingMethod.ReturnType.SpanStart))
-            .WithTriviaFrom(enclosingMethod.ReturnType);
-
-        var newMethod = enclosingMethod
-            .ReplaceNode(expression, awaitExpression)
-            .WithReturnType(taskTypeSyntax)
-            .AddModifiers(SyntaxFactory.Token(SyntaxKind.AsyncKeyword).WithTrailingTrivia(SyntaxFactory.Space));
-
-        newRoot = root.ReplaceNode(enclosingMethod, newMethod);
-        return true;
     }
 
     private static bool TryGetMessageArgument(InvocationExpressionSyntax invocation, out ArgumentSyntax messageArgument)

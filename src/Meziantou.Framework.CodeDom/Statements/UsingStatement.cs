@@ -9,5 +9,9 @@ public class UsingStatement : Statement
         set => SetParent(ref field, value);
     }
 
-    public StatementCollection? Body { get; set; }
+    public StatementCollection? Body
+    {
+        get;
+        set => SetParent(ref field, value);
+    }
 }

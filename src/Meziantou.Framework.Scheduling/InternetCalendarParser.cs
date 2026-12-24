@@ -242,7 +242,10 @@ internal static class InternetCalendarParser
                 {
                     // An identifier that cannot be resolved leaves the start and the end floating, which keeps their
                     // wall-clock reading rather than rejecting the whole calendar.
-                    result.TimeZone = timeZones.Resolve(timeZoneId);
+                    if (!timeZones.TryResolve(timeZoneId, out var timeZone, out error))
+                        return false;
+
+                    result.TimeZone = timeZone;
                 }
 
                 if (duration is not null && !TryApplyDuration(result, duration, dtEnd, ref unknownProperties, out error))
@@ -567,7 +570,11 @@ internal static class InternetCalendarParser
         if (value.Kind is DateTimeKind.Utc)
             return true;
 
-        if (id is not null && timeZones.Resolve(id) is { } timeZone)
+        TimeZoneInfo? timeZone = null;
+        if (id is not null && !timeZones.TryResolve(id, out timeZone, out error))
+            return false;
+
+        if (timeZone is not null)
         {
             if (Utilities.TryToDateTimeOffset(value, timeZone, out var instant) is not InstantConversion.Success)
             {
@@ -646,6 +653,10 @@ internal static class InternetCalendarParser
     /// </remarks>
     internal sealed class TimeZoneResolver
     {
+        /// <summary>The number of segments of the longest IANA identifiers, such as America/Argentina/Buenos_Aires.</summary>
+        private const int MaxTimeZoneIdSegments = 3;
+
+        private readonly VTimeZoneReader.ExpansionBudget _expansionBudget = new();
         private readonly Dictionary<string, TimeZoneInfo?> _cache = new(StringComparer.Ordinal);
         private readonly Dictionary<string, List<ContentLine>> _definitions = new(StringComparer.Ordinal);
 
@@ -705,15 +716,25 @@ internal static class InternetCalendarParser
         /// <summary>Gets the content lines of the VTIMEZONE components of the calendar, delimiters excluded, by TZID.</summary>
         public Dictionary<string, List<ContentLine>>? Definitions => _definitions.Count is 0 ? null : _definitions;
 
-        public TimeZoneInfo? Resolve(string id)
+        /// <summary>Resolves an identifier, <paramref name="timeZone"/> being <see langword="null"/> when nothing describes it.</summary>
+        /// <returns><see langword="false"/> when reading the VTIMEZONE components of the calendar takes too much work, which rejects the calendar.</returns>
+        public bool TryResolve(string id, out TimeZoneInfo? timeZone, out string? error)
         {
-            if (!_cache.TryGetValue(id, out var timeZone))
+            if (!_cache.TryGetValue(id, out timeZone))
             {
                 timeZone = ResolveCore(id);
+                if (_expansionBudget.IsExceeded)
+                {
+                    timeZone = null;
+                    error = "The VTIMEZONE components of the calendar describe too many changes of the UTC offset";
+                    return false;
+                }
+
                 _cache.Add(id, timeZone);
             }
 
-            return timeZone;
+            error = null;
+            return true;
         }
 
         private TimeZoneInfo? ResolveCore(string id)
@@ -725,7 +746,7 @@ internal static class InternetCalendarParser
             if (TimeZones.TryFindWithoutThrowing(id, out var timeZone))
                 return timeZone;
 
-            if (_definitions.TryGetValue(id, out var definition) && VTimeZoneReader.Create(id, definition) is { } custom)
+            if (_definitions.TryGetValue(id, out var definition) && VTimeZoneReader.Create(id, definition, _expansionBudget) is { } custom)
                 return custom;
 
             return ResolvePrefixedIdentifier(id);
@@ -747,14 +768,27 @@ internal static class InternetCalendarParser
         {
             // A prefixed identifier, as Mozilla and other producers write, usually ends with an IANA identifier. The
             // longest suffix starting with a letter wins, so America/Argentina/Buenos_Aires is preferred to Buenos_Aires.
-            var segments = id.Split(['/'], StringSplitOptions.RemoveEmptyEntries);
-            for (var count = segments.Length - 1; count >= 1; count--)
+            // Only the last segments are read, as looking up every suffix takes a time quadratic in the length of the identifier.
+            var segments = new List<string>(MaxTimeZoneIdSegments + 1);
+            var end = id.Length;
+            while (end > 0 && segments.Count <= MaxTimeZoneIdSegments)
             {
-                var first = segments.Length - count;
+                var separator = id.AsSpan(0, end).LastIndexOf('/');
+                if (separator + 1 < end)
+                {
+                    segments.Insert(0, id[(separator + 1)..end]);
+                }
+
+                end = separator;
+            }
+
+            // The first segment read is the prefix, or a part of it
+            for (var first = 1; first < segments.Count; first++)
+            {
                 if (!char.IsAsciiLetter(segments[first][0]))
                     continue;
 
-                var candidate = string.Join("/", segments, first, count);
+                var candidate = string.Join("/", segments.GetRange(first, segments.Count - first));
                 if (TimeZones.TryFindWithoutThrowing(candidate, out var timeZone))
                     return timeZone;
             }

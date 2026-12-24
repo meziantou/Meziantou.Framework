@@ -60,7 +60,8 @@ internal static class Code128Encoder
     {
         var codewords = new List<int>(data.Length + 4);
         var index = 0;
-        var currentCodeSet = SelectInitialCodeSet(data);
+        var exclusiveCodeSets = new ExclusiveCodeSetFinder(data);
+        var currentCodeSet = SelectInitialCodeSet(data, ref exclusiveCodeSets);
         codewords.Add(currentCodeSet switch
         {
             CodeSet.A => StartCodeA,
@@ -87,7 +88,7 @@ internal static class Code128Encoder
                     continue;
                 }
 
-                currentCodeSet = SelectAlphanumericCodeSet(data, index);
+                currentCodeSet = exclusiveCodeSets.SelectAlphanumericCodeSet(index);
                 codewords.Add(currentCodeSet == CodeSet.A ? CodeSetA : CodeSetB);
                 continue;
             }
@@ -112,7 +113,7 @@ internal static class Code128Encoder
                 // A single character of the other set is shifted when the next character that only one set holds
                 // belongs to the current set: it saves the switch back
                 var otherCodeSet = currentCodeSet == CodeSet.A ? CodeSet.B : CodeSet.A;
-                if (FindExclusiveCodeSet(data, index + 1) == currentCodeSet)
+                if (exclusiveCodeSets.Find(index + 1) == currentCodeSet)
                 {
                     codewords.Add(Shift);
                     codewords.Add(GetValue(character, otherCodeSet));
@@ -152,7 +153,7 @@ internal static class Code128Encoder
         return modules;
     }
 
-    private static int SelectInitialCodeSet(string data)
+    private static int SelectInitialCodeSet(string data, ref ExclusiveCodeSetFinder exclusiveCodeSets)
     {
         // The digits after a leading FNC1 (GS1-128) choose the start character as the digits of ordinary data do
         var start = data.Length > 0 && data[0] == Fnc1 ? 1 : 0;
@@ -165,32 +166,7 @@ internal static class Code128Encoder
             return CodeSet.C;
         }
 
-        return SelectAlphanumericCodeSet(data, 0);
-    }
-
-    // Code set A when a control character comes before any lowercase letter, otherwise code set B
-    private static int SelectAlphanumericCodeSet(string data, int startIndex)
-    {
-        return FindExclusiveCodeSet(data, startIndex) == CodeSet.A ? CodeSet.A : CodeSet.B;
-    }
-
-    // Returns the code set of the first character from startIndex that only one of code sets A and B holds, or -1
-    private static int FindExclusiveCodeSet(string data, int startIndex)
-    {
-        for (var i = startIndex; i < data.Length; i++)
-        {
-            var character = data[i];
-            if (character == Fnc1)
-                continue;
-
-            if (character < ' ')
-                return CodeSet.A;
-
-            if (character >= '`')
-                return CodeSet.B;
-        }
-
-        return -1;
+        return exclusiveCodeSets.SelectAlphanumericCodeSet(0);
     }
 
     private static bool IsInCodeSet(char character, int codeSet)
@@ -273,6 +249,44 @@ internal static class Code128Encoder
     /// <param name="Length">The characters of the run, FNC1 included.</param>
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct NumericRun(int LeadingDigits, int Digits, int Length);
+
+    /// <summary>Finds the next character that only one of the code sets A and B holds.</summary>
+    /// <remarks>
+    /// The positions asked for never go back, so the last character found is kept: each character of the data is read once,
+    /// where a search from each position would read the data to its end each time when there is no such character.
+    /// </remarks>
+    [StructLayout(LayoutKind.Auto)]
+    private struct ExclusiveCodeSetFinder(string data)
+    {
+        private int _position = -1;
+        private int _codeSet = -1;
+
+        /// <summary>Gets code set A when a control character comes before any lowercase letter, otherwise code set B.</summary>
+        public int SelectAlphanumericCodeSet(int startIndex) => Find(startIndex) == CodeSet.A ? CodeSet.A : CodeSet.B;
+
+        /// <summary>Gets the code set of the first character from <paramref name="startIndex"/> that only one of the code sets A and B holds, or -1.</summary>
+        /// <param name="startIndex">The position to start from, not before the one of the previous call.</param>
+        public int Find(int startIndex)
+        {
+            if (startIndex <= _position)
+                return _codeSet;
+
+            for (_position = startIndex; _position < data.Length; _position++)
+            {
+                var character = data[_position];
+                if (character == Fnc1)
+                    continue;
+
+                if (character < ' ')
+                    return _codeSet = CodeSet.A;
+
+                if (character >= '`')
+                    return _codeSet = CodeSet.B;
+            }
+
+            return _codeSet = -1;
+        }
+    }
 
     private static class CodeSet
     {

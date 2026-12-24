@@ -1,4 +1,5 @@
 using System.Text;
+using Meziantou.Framework.Barcodes.Internal.Aztec;
 using Meziantou.Framework.InlineSnapshotTesting;
 
 namespace Meziantou.Framework.Barcodes.Tests;
@@ -407,6 +408,50 @@ public class AztecTests
             {
                 var text = Barcode2DDecoder.Decode(Internal.MatrixTransforms.Apply(modules, transform), Barcode2DType.Aztec).Text;
                 Assert.EndsWith("orientation", text);
+            }
+        }
+    }
+
+    // FNC1 at the start of the data declares GS1 element strings (ISO/IEC 24778, 7.2)
+    [Fact]
+    public void Decode_Fnc1AtTheStart_IsGs1()
+    {
+        var bits = new AztecBitList();
+        AppendFnc1(5);
+        AppendDigits("010952123454321310");
+        AppendDigits("42");
+        AppendFnc1(4);
+        AppendDigits("37");
+
+        // Back to the Upper mode for a letter
+        bits.Append(14, 4);
+        bits.Append('A' - 'A' + 2, 5);
+        var modules = AztecEncoder.CreateMatrix(compact: true, layers: 4, AztecEncoder.StuffBits(bits, 8), 8);
+
+        var result = Barcode2DDecoder.Decode(modules, Barcode2DType.Aztec);
+
+        Assert.True(result.IsGs1);
+        Assert.Equal("(01)09521234543213(10)42(37)A", result.Text);
+        Assert.False(Barcode2DDecoder.Decode(Barcode2D.CreateAztec("0109521234543213")).IsGs1);
+
+        void AppendFnc1(int modeBits)
+        {
+            // Shift to the Punct mode, FLG(0)
+            bits.Append(0, modeBits);
+            bits.Append(0, 5);
+            bits.Append(0, 3);
+            if (modeBits is 5)
+            {
+                // Latch from the Upper mode to the Digit mode
+                bits.Append(30, 5);
+            }
+        }
+
+        void AppendDigits(string digits)
+        {
+            foreach (var digit in digits)
+            {
+                bits.Append(digit - '0' + 2, 4);
             }
         }
     }

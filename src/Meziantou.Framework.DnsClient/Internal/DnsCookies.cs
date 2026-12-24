@@ -11,6 +11,12 @@ internal static class DnsCookies
     public const int MinServerCookieLength = 8;
     public const int MaxServerCookieLength = 32;
 
+    /// <summary>Returns whether a response has a COOKIE option, valid or not.</summary>
+    public static bool HasCookie(DnsResponseMessage response)
+    {
+        return response.AdditionalRecords.OfType<DnsOptRecord>().Any(opt => opt.Options.Any(option => option.Code is OptionCode));
+    }
+
     /// <summary>
     /// Reads the server cookie of a response. Returns <see langword="null"/> when the response has no COOKIE option, or
     /// only the client cookie.

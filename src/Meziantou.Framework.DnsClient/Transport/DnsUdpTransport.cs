@@ -12,7 +12,17 @@ internal sealed class DnsUdpTransport : IDnsTransport
         _endpoint = endpoint;
     }
 
-    public async Task<DnsTransportResponse> SendAsync(byte[] query, CancellationToken cancellationToken)
+    public Task<DnsTransportResponse> SendAsync(byte[] query, CancellationToken cancellationToken)
+    {
+        return SendAsync(query, static _ => true, cancellationToken);
+    }
+
+    /// <summary>
+    /// Sends a query, and returns the first datagram <paramref name="isResponse"/> accepts. The other ones are ignored:
+    /// anyone can send a datagram with the address of the server as its source, so an unexpected one must not end the
+    /// query (RFC 5452 section 9.1). The caller's timeout bounds the wait.
+    /// </summary>
+    public async Task<DnsTransportResponse> SendAsync(byte[] query, Func<byte[], bool> isResponse, CancellationToken cancellationToken)
     {
         using var client = new UdpClient(_endpoint.AddressFamily);
 
@@ -26,11 +36,8 @@ internal sealed class DnsUdpTransport : IDnsTransport
         while (true)
         {
             var result = await client.ReceiveAsync(cancellationToken).ConfigureAwait(false);
-            if (result.RemoteEndPoint.Equals(_endpoint))
+            if (result.RemoteEndPoint.Equals(_endpoint) && isResponse(result.Buffer))
                 return new DnsTransportResponse(result.Buffer);
-
-            // A datagram from an unexpected source: ignore it and keep waiting rather than failing the query, so a
-            // single stray packet cannot deny service. The caller's timeout bounds this loop.
         }
     }
 

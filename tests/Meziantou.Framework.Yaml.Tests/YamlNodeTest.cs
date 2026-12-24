@@ -1097,8 +1097,8 @@ public class YamlNodeTest
         mapping.Add(key, value);
         var collection = (ICollection<KeyValuePair<YamlNode, YamlNode?>>)mapping;
 
-        Assert.True(collection.Contains(new KeyValuePair<YamlNode, YamlNode?>(key, value)));
-        Assert.False(collection.Contains(new KeyValuePair<YamlNode, YamlNode?>(key, new YamlValue("1"))));
+        Assert.Contains(new KeyValuePair<YamlNode, YamlNode?>(key, value), collection);
+        Assert.DoesNotContain(new KeyValuePair<YamlNode, YamlNode?>(key, new YamlValue("1")), collection);
     }
 
     [Fact]

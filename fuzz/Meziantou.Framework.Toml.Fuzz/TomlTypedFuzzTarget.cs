@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.Toml.Serialization;
 
@@ -16,7 +17,7 @@ internal static class TomlTypedFuzzTarget
     [
         "Name", "U8", "I8", "I16", "U16", "I32", "U32", "I64", "U64", "I128", "NativeInt", "Date", "Time", "Timestamp", "OffsetTimestamp", "Duration", "Moment",
         "Id", "Link", "Version", "Letter", "Color", "ColorName", "Level", "OptionalDate", "Optional", "Child", "Children", "Tags", "Counts", "Matrix", "Shape", "Shapes", "Node", "Nodes",
-        "Aliases", "Point", "Owner", "Sku", "Quantity", "Label", "Radius", "Side", "Path", "Size", "X", "Y", "Age", "kind", "$type", "\"$type\"", "circle", "\"circle\"", "\"2\"", "\"file\"",
+        "Tree", "Folders", "Generic", "Struct", "Value", "Items", "Map", "Single", "Settable", "Initial", "InitMap", "Aliases", "Point", "Owner", "Sku", "Quantity", "Label", "Radius", "Side", "Path", "Size", "X", "Y", "Age", "kind", "$type", "\"$type\"", "circle", "\"circle\"", "\"2\"", "\"file\"",
         "Red", "Green", "Blue", "\"Blue\"", "warn", "\"warn\"", "Info", "Warning", "Error", "\"Info, Error\"", "native_int", "offset_timestamp", "color_name", "optional_date",
         "255", "256", "-129", "65536", "4294967296", "-1", "9223372036854775807", "-9223372036854775808", "0x7FFF_FFFF", "01:02:03", "\"1.2.3.4\"", "\"https://example.com/\"",
         "\"6f9619ff-8b86-d011-b42d-00c04fc964ff\"", "\"x\"", "\"ab\"", "\"\"", "1979-05-27", "07:32:00", "07:32", "1979-05-27T07:32:00", "1979-05-27T07:32:00Z", "1979-05-27T00:32:00.999999-07:00",
@@ -29,6 +30,7 @@ internal static class TomlTypedFuzzTarget
         Create(TypedFuzzContext.Default),
         Create(TypedFuzzCaseInsensitiveContext.Default),
         Create(TypedFuzzSnakeCaseContext.Default),
+        Create(TypedFuzzPopulateContext.Default),
     ];
 
     private static (TomlSerializerContext Context, TomlSerializerOptions Options) Create(TomlSerializerContext context) => (context, context.Options with { TypeInfoResolver = null });
@@ -200,6 +202,16 @@ internal static class TomlTypedFuzzTarget
             "[Owner]\nName = \"o\"\nAge = 3\n",
             "[Owner]\nAge = 3\n",
             "[Owner]\nName = \"o\"\n",
+            "Tree = [[], [[], []], [[[]]]]\n",
+            "Tree = [1]\n",
+            "[Folders.a.b]\n[Folders.c]\n",
+            "[Folders]\na = 1\n",
+            "[Generic]\nValue = [1, 2]\nItems = [[3], []]\nSingle = 4\nSettable = [5]\nInitial = [6, 7]\nMap = { a = [8] }\n[Generic.InitMap]\nb = 9\n[Generic.Child]\nSku = \"s\"\nQuantity = 2\n",
+            "[Generic]\nSingle = [4, 5]\n[Generic.Child]\nQuantity = \"x\"\n",
+            "[Generic]\nItems = [[1]]\nItems = [[2]]\nSettable = [1]\nSettable = [2]\nChild = { Sku = \"a\" }\nChild = { Quantity = 1 }\n",
+            "[Struct]\nValue = 1\nItems = [2]\nSingle = 3\nSettable = [4]\nInitial = [5]\nMap = { a = 6 }\n[Struct.InitMap]\nb = 7\n[Struct.Child]\nSku = \"s\"\n",
+            "[Struct]\nSingle = [1, 2]\nInitial = 1\n",
+            "[Point]\nX = 1\nItems = [1]\nInitial = [2]\nSettable = [3]\n[Point.Child]\nSku = \"s\"\n",
             "Unknown = 1\nnested.key = \"v\"\n[table]\na = [1, 2]\n[[items]]\nb = 1979-05-27\n",
             "extra = { inline = true, list = [1.5, \"s\", 07:32:00] }\n",
             "Name = \"a\"\nName = \"b\"\n",
@@ -308,6 +320,14 @@ internal static class TomlTypedFuzzTarget
 
         public TypedOwner? Owner { get; set; }
 
+        public TypedTree? Tree { get; set; }
+
+        public TypedFolders? Folders { get; set; }
+
+        public TypedGeneric<List<int>>? Generic { get; set; }
+
+        public TypedStruct Struct { get; set; } = new();
+
         [TomlExtensionData]
         public Dictionary<string, object?>? Extra { get; set; }
     }
@@ -382,6 +402,65 @@ internal static class TomlTypedFuzzTarget
         public int X { get; }
 
         public long Y { get; }
+
+        public List<int> Items { get; } = [];
+
+        public List<int> Settable { get; set; } = [];
+
+        public List<int> Initial { get; init; } = [];
+
+        public TypedChild Child { get; } = new();
+    }
+
+    // A collection and a dictionary that contain themselves
+    internal sealed class TypedTree : List<TypedTree>;
+
+    internal sealed class TypedFolders : Dictionary<string, TypedFolders>;
+
+    // The members that the Populate context fills are empty, so that the values that are written read back to the same values
+    internal sealed class TypedGeneric<T>
+    {
+        public T? Value { get; init; }
+
+        public List<T> Items { get; } = [];
+
+        [TomlSingleOrArray]
+        public List<int> Single { get; } = [];
+
+        public List<int> Settable { get; set; } = [];
+
+        public List<int> Initial { get; init; } = [];
+
+        public Dictionary<string, T> Map { get; } = [];
+
+        public Dictionary<string, int> InitMap { get; init; } = [];
+
+        public TypedChild Child { get; } = new();
+    }
+
+    [StructLayout(LayoutKind.Auto)]
+    internal struct TypedStruct
+    {
+        public TypedStruct()
+        {
+        }
+
+        public int Value { get; init; }
+
+        public List<int> Items { get; } = [];
+
+        [TomlSingleOrArray]
+        public List<int> Single { get; } = [];
+
+        public List<int> Settable { get; set; } = [];
+
+        public List<int> Initial { get; init; } = [];
+
+        public Dictionary<string, int> Map { get; } = [];
+
+        public Dictionary<string, int> InitMap { get; init; } = [];
+
+        public TypedChild Child { get; } = new();
     }
 
     internal sealed class TypedOwner

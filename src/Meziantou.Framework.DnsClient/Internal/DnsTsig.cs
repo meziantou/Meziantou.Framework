@@ -86,6 +86,19 @@ internal static class DnsTsig
         return writer.ToArray();
     }
 
+    /// <summary>Gets the number of bytes <see cref="Sign"/> adds to a message without an error.</summary>
+    public static int GetRecordLength(DnsTsigKey key)
+    {
+        using var hmac = CreateHmac(key);
+        using var writer = new DnsWireWriter(128);
+        writer.WriteDomainName(key.CanonicalName);
+        writer.WriteDomainName(GetAlgorithmName(key.Algorithm));
+
+        // TYPE, CLASS, TTL and RDLENGTH, then the time, the fudge, the MAC size, the original ID, the error and the other length
+        const int FixedFieldsLength = 2 + 2 + 4 + 2 + 6 + 2 + 2 + 2 + 2 + 2;
+        return writer.Position + FixedFieldsLength + hmac.HashLengthInBytes;
+    }
+
     /// <summary>Appends a MAC with its 2-byte length, as the request MAC and the prior MAC are digested.</summary>
     public static void AppendMac(IncrementalHash hmac, ReadOnlySpan<byte> mac)
     {

@@ -20,13 +20,25 @@ internal static class Win32DeviceControl
     /// </summary>
     private const int MaximumOutputBufferLength = 1024 * 1024;
 
+    /// <summary>Sends a control code that returns no data.</summary>
     [SupportedOSPlatform("windows5.1.2600")]
-    internal static Span<byte> ControlWithInput<TStructure>(SafeFileHandle handle, Win32ControlCode code, ref TStructure structure, int initialBufferLength) where TStructure : unmanaged
+    internal static void ControlWithInput<TStructure>(SafeFileHandle handle, Win32ControlCode code, ref TStructure structure) where TStructure : unmanaged
+    {
+        byte[] buffer = [];
+        ControlWithInput(handle, code, ref structure, ref buffer);
+    }
+
+    /// <summary>Sends a control code and returns the part of <paramref name="buffer"/> that holds the data it returned.</summary>
+    /// <param name="handle">The handle of the volume.</param>
+    /// <param name="code">The control code.</param>
+    /// <param name="structure">The input of the control code.</param>
+    /// <param name="buffer">The buffer that receives the data. It is replaced by a larger one when it is too small.</param>
+    [SupportedOSPlatform("windows5.1.2600")]
+    internal static Span<byte> ControlWithInput<TStructure>(SafeFileHandle handle, Win32ControlCode code, ref TStructure structure, ref byte[] buffer) where TStructure : unmanaged
     {
         unsafe
         {
             var structureLength = (uint)sizeof(TStructure);
-            byte[] buffer = initialBufferLength is 0 ? [] : new byte[initialBufferLength];
 
             fixed (void* structurePointer = &structure)
             {
@@ -55,8 +67,10 @@ internal static class Win32DeviceControl
         }
     }
 
+    /// <summary>Sends a control code and returns the number of bytes of <paramref name="structure"/> that the driver filled in.</summary>
+    /// <remarks>A driver that only knows an older version of the structure fills in its first members, so the caller must check the length.</remarks>
     [SupportedOSPlatform("windows5.1.2600")]
-    internal static void ControlWithOutput<TStructure>(SafeFileHandle handle, Win32ControlCode code, ref TStructure structure) where TStructure : unmanaged
+    internal static int ControlWithOutput<TStructure>(SafeFileHandle handle, Win32ControlCode code, ref TStructure structure) where TStructure : unmanaged
     {
         unsafe
         {
@@ -69,11 +83,7 @@ internal static class Win32DeviceControl
                 if (!controlResult)
                     throw new Win32Exception(Marshal.GetLastWin32Error());
 
-                // A driver that does not know the whole structure fills in only the prefix it does know and reports how much it
-                // wrote. Ignoring that would hand back a structure whose newer fields are zero, which is indistinguishable from a
-                // driver that really did report zero for them.
-                if (returnedSize < structureLength)
-                    throw new InvalidDataException($"The device returned {returnedSize.ToString(CultureInfo.InvariantCulture)} bytes for a {structureLength.ToString(CultureInfo.InvariantCulture)}-byte structure");
+                return (int)returnedSize;
             }
         }
     }

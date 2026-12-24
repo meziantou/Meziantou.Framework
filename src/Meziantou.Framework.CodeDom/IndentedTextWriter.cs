@@ -29,6 +29,15 @@ public class IndentedTextWriter : TextWriter
         }
     }
 
+    /// <summary>Gets or sets the nullable context set by the last <c>#nullable</c> directive that the generator wrote.</summary>
+    internal NullableContext NullableContext { get; set; }
+
+    /// <summary>Gets the nullable contexts to go back to after the code objects that are being written and that set their own context.</summary>
+    internal Stack<NullableContext> OuterNullableContexts { get; } = new();
+
+    /// <summary>Gets or sets the expression that the generator is writing in another form than the usual one, because of its place in the code.</summary>
+    internal Expression? AlternateFormExpression { get; set; }
+
     public bool CloseWriter { get; }
     public TextWriter InnerWriter { get; }
     public string TabString { get; }
@@ -194,6 +203,33 @@ public class IndentedTextWriter : TextWriter
     {
         //OutputTabs(); // do not create a line with only empty spaces
         InnerWriter.WriteLine();
+        _tabsPending = true;
+    }
+
+    // The base implementation writes the line terminator as regular text, so the next line would not be indented
+    public override async Task WriteLineAsync()
+    {
+        await InnerWriter.WriteLineAsync().ConfigureAwait(false);
+        _tabsPending = true;
+    }
+
+    // TextWriter.WriteLineAsync(CancellationToken), which is not virtual, calls this method with the line terminator of the base class
+    public override async Task WriteAsync(ReadOnlyMemory<char> buffer, CancellationToken cancellationToken = default)
+    {
+        if (!buffer.IsEmpty && buffer.Span.SequenceEqual(CoreNewLine))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await WriteLineAsync().ConfigureAwait(false);
+            return;
+        }
+
+        await base.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
+    }
+
+    public override async Task WriteLineAsync(StringBuilder? value, CancellationToken cancellationToken = default)
+    {
+        OutputTabs();
+        await InnerWriter.WriteLineAsync(value, cancellationToken).ConfigureAwait(false);
         _tabsPending = true;
     }
 

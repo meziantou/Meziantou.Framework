@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
@@ -26,9 +27,7 @@ namespace Meziantou.Framework.ChromiumTracing;
 public sealed partial class ChromiumTracingWriter : IAsyncDisposable
 {
     private static readonly byte[] ArrayEmpty = "[]"u8.ToArray();
-    private static readonly byte[] ArrayStart = "[\n"u8.ToArray();
     private static readonly byte[] ArrayEnd = "\n]"u8.ToArray();
-    private static readonly byte[] ArrayItemSeparator = ",\n"u8.ToArray();
 
     // A serializer state whose buffer grew beyond this size is not kept, so that one large event
     // does not keep its buffer alive for the lifetime of the writer.
@@ -200,7 +199,7 @@ public sealed partial class ChromiumTracingWriter : IAsyncDisposable
 
     /// <summary>Writes a trace event to the stream.</summary>
     /// <param name="tracingEvent">The trace event to write.</param>
-    /// <param name="cancellationToken">A cancellation token to observe while waiting for the task to complete.</param>
+    /// <param name="cancellationToken">A cancellation token to observe while waiting for the other writes to complete. It is not observed once the event is being written to the stream, so an event is written whole or not at all.</param>
     /// <returns>A task that represents the asynchronous write operation.</returns>
     [UnconditionalSuppressMessage("Trimming", "IL2026:Members annotated with 'RequiresUnreferencedCodeAttribute' require dynamic access otherwise can break functionality when trimming application code", Justification = "The json options are guarantee to contains the TypeResolver for events")]
     [UnconditionalSuppressMessage("AOT", "IL3050:Calling members annotated with 'RequiresDynamicCodeAttribute' may break functionality when AOT compiling", Justification = "The options only use source-generated resolvers, so a type that is not registered fails with NotSupportedException instead of falling back to reflection")]
@@ -209,9 +208,8 @@ public sealed partial class ChromiumTracingWriter : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(tracingEvent);
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        // Serialize the event before writing anything to the stream. Writing the item separator first would
-        // leave it dangling when the serialization fails, which makes the whole document unparsable.
-        // Serializing outside the lock also keeps the critical section down to the stream writes.
+        // Serialize the event before writing anything to the stream, so a failure of the serialization leaves the
+        // document valid. Serializing outside the lock also keeps the critical section down to the stream write.
         // The buffer and the JSON writer are reused across calls. Interlocked.Exchange gives the cached state to
         // one call at a time; a concurrent call creates its own. The state is put back only once the stream no
         // longer reads the buffer. [ThreadStatic] would not work: WriteAsync can yield and let another call
@@ -224,6 +222,10 @@ public sealed partial class ChromiumTracingWriter : IAsyncDisposable
 
             // Also clears the state left by a previous call that failed in the middle of the serialization
             buffer.ResetWrittenCount();
+
+            // The separator is in the same buffer as the event, so that they are written by a single call: a separator
+            // written without its event makes the whole document unparsable. Its first byte is set below.
+            buffer.Write(",\n"u8);
             jsonWriter.Reset(buffer);
             JsonSerializer.Serialize(jsonWriter, tracingEvent, tracingEvent.GetType(), _jsonSerializerOptions);
             jsonWriter.Flush();
@@ -231,8 +233,14 @@ public sealed partial class ChromiumTracingWriter : IAsyncDisposable
             await _semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                await _stream.WriteAsync(_hasItems ? ArrayItemSeparator : ArrayStart, cancellationToken).ConfigureAwait(false);
-                await _stream.WriteAsync(buffer.WrittenMemory, cancellationToken).ConfigureAwait(false);
+                // The token is not given to the stream, which could write a part of the buffer before it observes the cancellation
+                cancellationToken.ThrowIfCancellationRequested();
+
+                // Whether the event is the first one is only known once the writer has the lock. Changing the written
+                // memory is safe: it is the array of the buffer, which nothing else reads before the write below.
+                var writtenMemory = unsafe(MemoryMarshal.AsMemory(buffer.WrittenMemory));
+                writtenMemory.Span[0] = _hasItems ? (byte)',' : (byte)'[';
+                await _stream.WriteAsync(writtenMemory, CancellationToken.None).ConfigureAwait(false);
                 _hasItems = true;
             }
             finally
@@ -277,6 +285,7 @@ public sealed partial class ChromiumTracingWriter : IAsyncDisposable
         WriteIndented = false,
         IgnoreReadOnlyProperties = false,
         GenerationMode = JsonSourceGenerationMode.Default,
+        NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals, // As Chromium does: "NaN", "Infinity" and "-Infinity"
         RespectNullableAnnotations = true,
         RespectRequiredConstructorParameters = true)]
     [JsonSerializable(typeof(ChromiumTracingAsyncBeginEvent))]

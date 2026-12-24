@@ -54,14 +54,10 @@
 11.png	90	symbol 0	read
 11.png	180	symbol 0	read
 11.png	270	symbol 0	read
-mixed-ecis.png	0	symbol 0	missing
-mixed-ecis.png	0	unexpected	Pdf417	ABIG_FQDQ RNZRlK]ohpeyŹ
-mixed-ecis.png	90	symbol 0	missing
-mixed-ecis.png	90	unexpected	Pdf417	ABIG_FQDQ RNZRlK]ohpeyŹ
-mixed-ecis.png	180	symbol 0	missing
-mixed-ecis.png	180	unexpected	Pdf417	ABIG_FQDQ RNZRlK]ohpeyŹ
-mixed-ecis.png	270	symbol 0	missing
-mixed-ecis.png	270	unexpected	Pdf417	ABIG_FQDQ RNZRlK]ohpeyŹ
+mixed-ecis.png	0	symbol 0	read
+mixed-ecis.png	90	symbol 0	read
+mixed-ecis.png	180	symbol 0	read
+mixed-ecis.png	270	symbol 0	read
 reader-init.png	0	symbol 0	read
 reader-init.png	90	symbol 0	read
 reader-init.png	180	symbol 0	read

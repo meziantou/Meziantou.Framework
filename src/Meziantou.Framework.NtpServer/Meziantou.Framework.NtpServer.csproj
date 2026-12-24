@@ -32,4 +32,8 @@
     <Compile Include="../Meziantou.Framework.NtpClient/NtpAesCmac.cs" Link="NtpAesCmac.cs" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="../../common/DatagramSender.cs" Link="DatagramSender.cs" />
+  </ItemGroup>
+
 </Project>

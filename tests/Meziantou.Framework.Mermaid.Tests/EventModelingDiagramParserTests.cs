@@ -128,4 +128,21 @@ public sealed class EventModelingDiagramParserTests
         diagram.DataBlocks.Add(new EventModelingDataBlock("D", new EventModelingData("}\nend")));
         Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
     }
+
+    [Theory]
+    [InlineData("\u0085 %% text")]
+    [InlineData("\u00A0%%")]
+    [InlineData("\u2003%% text")]
+    public void DataLineThatIsNotACommentIsWritten(string line)
+    {
+        // A comment starts after spaces and tabs only
+        var diagram = new EventModelingDiagram();
+        diagram.DataBlocks.Add(new EventModelingDataBlock("D", new EventModelingData("a\n" + line)));
+
+        var result = (EventModelingDiagram)MermaidDocument.Parse(MermaidWriter.Write(diagram)).Content;
+        Assert.Contains(line.Trim(), Assert.Single(result.DataBlocks).Data.Content, StringComparison.Ordinal);
+
+        diagram.DataBlocks[0] = new EventModelingDataBlock("D", new EventModelingData("a\n \t%% comment"));
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
+    }
 }

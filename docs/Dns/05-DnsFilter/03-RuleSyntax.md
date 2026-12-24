@@ -42,12 +42,35 @@ Assert.False(engine.Evaluate("tracker.example.org").IsMatched);
 | `||example.com^` | `example.com` and all its subdomains, not `badexample.com` |
 | `|example.com^`, `example.com` | `example.com` only |
 | `||ads-*.example.com^` | `*` stands for any characters: `ads-eu.example.com`, `x.ads-1.example.com` |
+| `||ads.` | Names with a label `ads` followed by another one: `ads.example.com`, `x.ads.example.net`, not `ads` |
 | `/^ads[0-9]+\.example\.com$/` | Names that match the regular expression |
 | `@@` + any pattern | An exception: the matching names are allowed. See [Priorities](#priorities). |
 
-- The final `^` and `|` are optional: they mark the end of the name.
+- The final `^` and `|` are optional: they mark the end of the name. A pattern that starts with `||` or `|` and ends with a dot, such as `||ads.`, is the only one that needs more labels after it.
+- Internationalized names are converted to punycode, also in a pattern with a `*`. The label that contains the `*` must be ASCII.
 - Rules anchored on a domain are looked up in a hash table, whatever the size of the list. Wildcard rules that end with a domain (`||ads-*.example.com^`) use the same index; only regular expressions and wildcards without a fixed suffix are tried on every query, after a quick check of the literal text they need.
-- Regular expressions are .NET regular expressions, case-insensitive, run with the non-backtracking engine when they allow it, so a hostile pattern cannot stall the engine. They match anywhere in the name: anchor them with `^` and `$`. Prefer domain rules when you can: they are faster and cannot match more than you mean.
+- Regular expressions are .NET regular expressions, case-insensitive. They match anywhere in the name: anchor them with `^` and `$`. Prefer domain rules when you can: they are faster and cannot match more than you mean.
+- A regular expression sees the normalized name, with one character for each byte: `\.` in a queried name, and the bytes that are not printable ASCII, are characters that `[^.]` matches.
+
+### Slow regular expressions
+
+A list is written by someone else, and the clients choose the names, so an expression such as `/^(a+)+$/` could stop the resolver. The evaluation of an expression is stopped after about 20 ms. It is tried once more, in case the machine was busy, then the rule is disabled: it matches nothing until the next [Reload](cref:Meziantou.Framework.DnsFilter.DnsFilterEngine.Reload). So one rule adds about 40 ms to a call to [Evaluate](cref:Meziantou.Framework.DnsFilter.DnsFilterEngine.Evaluate), and the next calls do not pay for it again. Ordinary expressions take less than a microsecond, and the wildcard patterns, which do not use regular expressions, are always fast.
+
+[DisabledRules](cref:Meziantou.Framework.DnsFilter.DnsFilterEngine.DisabledRules) returns the rules that were disabled. Read it before you reload the lists, to log them:
+
+<!-- ref:../../../tests/Meziantou.Framework.DnsFilter.Tests/DnsFilterEngineTests.cs;region=DnsFilter_DisabledRules;format=md-fenced-code-block;dedent=true -->
+```csharp
+var ruleSet = new DnsFilterRuleSet();
+ruleSet.AddFromList("/^(a+)+$/", DnsFilterListFormat.AdBlock);
+var engine = new DnsFilterEngine(ruleSet);
+
+// The time of this expression doubles with each "a": the evaluation is stopped, and the rule disabled
+Assert.False(engine.Evaluate(new string('a', 60) + ".example.com").IsMatched);
+
+var disabledRule = Assert.Single(engine.DisabledRules);
+Assert.Equal("/^(a+)+$/", disabledRule.OriginalText);
+```
+<!-- endref -->
 
 ## Priorities
 
@@ -103,7 +126,7 @@ Assert.False(engine.Evaluate("cdn.example.com").IsMatched);
 ```
 <!-- endref -->
 
-The texts must match, modifiers included: `||cdn.example.com^$badfilter` disables `||cdn.example.com^`, not `||cdn.example.com^$important`. An exception is the other way to unblock a domain: it keeps the rule, and can be overridden by `$important`.
+The texts must match, modifiers included, except for the case and the order of the modifiers and of their values: `||cdn.example.com^$badfilter` disables `||cdn.example.com^`, not `||cdn.example.com^$important`. An exception is the other way to unblock a domain: it keeps the rule, and can be overridden by `$important`.
 
 ## Block a domain except some subdomains
 

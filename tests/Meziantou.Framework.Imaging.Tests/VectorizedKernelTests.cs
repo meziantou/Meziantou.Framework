@@ -7278,7 +7278,7 @@ public sealed class VectorizedKernelTests
             }
 
             Draw(actual, brush);
-            Assert.True(DrawingTestSupport.ReadSamples(expected.Frames[0]).SequenceEqual(DrawingTestSupport.ReadSamples(actual.Frames[0])), name);
+            Assert.Equal(DrawingTestSupport.ReadSamples(expected.Frames[0]), DrawingTestSupport.ReadSamples(actual.Frames[0]), message: name);
         }
 
         static void Draw(Image image, GradientBrush brush)
@@ -7467,7 +7467,7 @@ public sealed class VectorizedKernelTests
             }
 
             Draw(actual, graph);
-            Assert.True(DrawingTestSupport.ReadSamples(expected.Frames[0]).SequenceEqual(DrawingTestSupport.ReadSamples(actual.Frames[0])), name);
+            Assert.Equal(DrawingTestSupport.ReadSamples(expected.Frames[0]), DrawingTestSupport.ReadSamples(actual.Frames[0]), message: name);
         }
 
         static void Draw(Image image, FilterGraph graph) => image.Draw(canvas => canvas.Filter(graph, _ => { }), TestContext.Current.CancellationToken);
@@ -13598,7 +13598,7 @@ public sealed class VectorizedKernelTests
                 return 0;
             });
             apply(actual);
-            Assert.True(DrawingTestSupport.ReadSamples(expected.Frames[0]).SequenceEqual(DrawingTestSupport.ReadSamples(actual.Frames[0])), name);
+            Assert.Equal(DrawingTestSupport.ReadSamples(expected.Frames[0]), DrawingTestSupport.ReadSamples(actual.Frames[0]), message: name);
         }
 
         static T RunScalar<T>(Func<T> action)

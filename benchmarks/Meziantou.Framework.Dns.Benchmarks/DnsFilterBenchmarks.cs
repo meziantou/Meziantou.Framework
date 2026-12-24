@@ -13,6 +13,8 @@ public class DnsFilterBenchmarks
     private string _adBlockList = null!;
     private string _adBlockListWithBadFilter = null!;
     private string _hostsList = null!;
+    private DnsFilterEngine _hostsEngine = null!;
+    private string _blockedDomain = null!;
 
     [GlobalSetup]
     public void Setup()
@@ -21,6 +23,8 @@ public class DnsFilterBenchmarks
         _adBlockList = string.Join('\n', domains.Select(domain => "||" + domain + "^"));
         _adBlockListWithBadFilter = _adBlockList + "\n||" + domains[RuleCount / 2] + "^$badfilter";
         _hostsList = string.Join('\n', domains.Select(domain => "0.0.0.0 " + domain));
+        _hostsEngine = Load(_hostsList, DnsFilterListFormat.Hosts);
+        _blockedDomain = domains[RuleCount / 2];
     }
 
     [Benchmark]
@@ -31,6 +35,12 @@ public class DnsFilterBenchmarks
 
     [Benchmark]
     public DnsFilterEngine LoadHosts() => Load(_hostsList, DnsFilterListFormat.Hosts);
+
+    [Benchmark]
+    public DnsFilterResult EvaluateNotMatched() => _hostsEngine.Evaluate("www.some-website.example.org");
+
+    [Benchmark]
+    public DnsFilterResult EvaluateBlocked() => _hostsEngine.Evaluate(_blockedDomain);
 
     private static DnsFilterEngine Load(string list, DnsFilterListFormat format)
     {

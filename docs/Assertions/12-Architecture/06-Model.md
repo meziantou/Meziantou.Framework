@@ -35,12 +35,12 @@ Assert.Equal(expected, usedTypes);
 
 [Dependencies](cref:Meziantou.Framework.Assertions.Architecture.TypeElement.Dependencies) lists the types a type uses. Each [Dependency](cref:Meziantou.Framework.Assertions.Architecture.Dependency) has the member that uses the type, the [DependencyKind](cref:Meziantou.Framework.Assertions.Architecture.DependencyKind), the method or field used, and the source location. A type depends on the types it uses in:
 
-- its declaration: base type, interfaces, attributes and their `typeof` arguments, generic constraints;
-- the declarations of its members: the types of the fields, properties and events, the parameters and return types;
+- its declaration: base type, interfaces, attributes and their `typeof` arguments, generic parameters with their constraints and attributes;
+- the declarations of its members: the types of the fields, properties and events, the parameters and return types, and the attributes. The attributes of the backing field of a property, such as `[field: ThreadStatic]`, belong to the property;
 - the code of its methods: the methods it calls, the objects it creates, the fields it accesses, the types of its local variables, the types it casts to, tests with `is`, or uses with `typeof`, and the exceptions it catches.
 
 A generic type gives a dependency on each of its parts: `List<Order>` gives a dependency on `List<T>` and one on `Order`.
 
-The code the compiler generates belongs to the member that was written: the code of a lambda, a local function, an iterator or an async method is a dependency of the method that declares it, and the variables they capture are [LocalVariable](cref:Meziantou.Framework.Assertions.Architecture.DependencyKind.LocalVariable) dependencies. The types the compiler generates (closures, state machines, anonymous types) are not part of [Types](cref:Meziantou.Framework.Assertions.Architecture.ArchitectureModel.Types).
+The code the compiler generates belongs to the member that was written: the code of a lambda, a local function, an iterator or an async method is a dependency of the method that declares it, including when the method has overloads, and the variables they capture are [LocalVariable](cref:Meziantou.Framework.Assertions.Architecture.DependencyKind.LocalVariable) dependencies. The lambda of a field initializer is a dependency of each constructor that runs it. The types the compiler generates (closures, state machines, anonymous types) are not part of [Types](cref:Meziantou.Framework.Assertions.Architecture.ArchitectureModel.Types).
 
 A type does not depend on itself, on `System.Void`, or on the attributes the compiler adds on its own, such as `NullableAttribute` or `CompilerGeneratedAttribute`. The dependencies reflect the compiled code, so they include the types the compiler uses to implement a feature, such as `AsyncTaskMethodBuilder` for an async method.

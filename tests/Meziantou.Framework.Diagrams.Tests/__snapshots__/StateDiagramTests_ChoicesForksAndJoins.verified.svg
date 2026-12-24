@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="411.52" height="144.4" viewBox="0 0 411.52 144.4" role="img" font-family="Helvetica, Arial, sans-serif">
-<rect width="411.52" height="144.4" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="401.52" height="144.4" viewBox="0 0 401.52 144.4" role="img" font-family="Helvetica, Arial, sans-serif">
+<rect width="401.52" height="144.4" fill="#ffffff"/>
 <g class="diagram" transform="translate(8 8)">
 <g class="clusters">
 </g>
@@ -17,12 +17,12 @@
 <path d="M170.58,108.8 L162.58,104.8 L162.58,112.8 Z" fill="#333333" class="marker"/>
 </g>
 <g class="edge transition">
-<path d="M230.58,19.6 L234.74,19.6 C238.91,19.6 247.24,19.6 271.8,26.34 C296.36,33.08 337.14,46.56 357.53,53.3 L377.92,60.04" fill="none" stroke="#333333" class="edge-path"/>
-<path d="M385.52,62.55 L379.18,56.24 L376.67,63.83 Z" fill="#333333" class="marker"/>
+<path d="M230.58,19.6 L234.74,19.6 C238.91,19.6 247.24,19.6 255.58,31.3 C263.91,43 272.24,66.4 277.41,78.1 C282.58,89.8 284.58,89.8 291.15,89.8 C297.73,89.8 308.89,89.8 314.47,89.8 L320.05,89.8" fill="none" stroke="#333333" class="edge-path"/>
+<path d="M328.05,89.8 L320.05,85.8 L320.05,93.8 Z" fill="#333333" class="marker"/>
 </g>
 <g class="edge transition">
-<path d="M230.58,108.8 L234.74,108.8 C238.91,108.8 247.24,108.8 271.8,102.06 C296.36,95.32 337.14,81.84 357.53,75.1 L377.92,68.36" fill="none" stroke="#333333" class="edge-path"/>
-<path d="M385.52,65.85 L376.67,64.57 L379.18,72.16 Z" fill="#333333" class="marker"/>
+<path d="M230.58,108.8 L234.74,108.8 C238.91,108.8 247.24,108.8 255.58,105.63 C263.91,102.47 272.24,96.13 277.41,92.97 C282.58,89.8 284.58,89.8 291.15,89.8 C297.73,89.8 308.89,89.8 314.47,89.8 L320.05,89.8" fill="none" stroke="#333333" class="edge-path"/>
+<path d="M328.05,89.8 L320.05,85.8 L320.05,93.8 Z" fill="#333333" class="marker"/>
 </g>
 </g>
 <g class="edge-labels">
@@ -43,14 +43,14 @@
 </g>
 </g>
 <g class="state" data-id="join">
-<g transform="translate(390.52 64.2)">
+<g transform="translate(333.05 89.8)">
 <path d="M-5,-35 L5,-35 L5,35 L-5,35 Z" fill="#333333" stroke="#333333"/>
 </g>
-<line x1="385.52" y1="64.2" x2="369.52" y2="64.2" stroke="#333333" stroke-dasharray="3 3"/>
 <g class="note">
-<rect x="280.58" y="46.6" width="88.94" height="35.2" fill="#fff5ad" stroke="#aaaa33"/>
-<text x="325.05" y="68.29" text-anchor="middle" font-size="16" fill="#000000">Both done</text>
+<rect x="288.58" y="3.6" width="88.94" height="35.2" fill="#fff5ad" stroke="#aaaa33"/>
+<text x="333.05" y="25.29" text-anchor="middle" font-size="16" fill="#000000">Both done</text>
 </g>
+<line x1="333.05" y1="38.8" x2="333.05" y2="54.8" stroke="#333333" stroke-dasharray="3 3"/>
 </g>
 <g class="state" data-id="A">
 <g transform="translate(200.58 19.6)">

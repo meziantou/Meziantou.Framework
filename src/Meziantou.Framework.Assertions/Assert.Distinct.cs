@@ -72,6 +72,7 @@ public partial class Assert
     /// <param name="actualExpression">The expression that produced the actual value.</param>
     public static void Distinct<T>([NotNull] IEnumerable<T>? actual, IEqualityComparer<T>? comparer = null, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             ThrowNullCollection(nameof(Distinct), actualExpression, message);
@@ -108,6 +109,7 @@ public partial class Assert
     /// <param name="actualExpression">The expression that produced the actual value.</param>
     public static void Distinct([NotNull] System.Collections.IEnumerable? actual, System.Collections.IEqualityComparer? comparer = null, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             ThrowNullCollection(nameof(Distinct), actualExpression, message);

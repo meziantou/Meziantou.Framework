@@ -38,7 +38,7 @@ public sealed class GeoPackageTests
 
         Assert.Equal("Zürich – 日本", cities[1].Properties["name"]);
         Assert.Equal(false, cities[1].Properties["capital"]);
-        Assert.False(cities[1].Properties.ContainsKey("founded"));
+        Assert.DoesNotContain("founded", cities[1].Properties);
 
         // A feature without geometry, and without the NULL values
         Assert.Null(cities[2].Geometry);

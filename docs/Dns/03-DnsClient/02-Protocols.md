@@ -1,6 +1,6 @@
 ---
 title: Protocols
-description: Choose the transport, write the server address, configure DNS over HTTPS, and handle truncated UDP answers.
+description: Choose the transport, write the server address, share the connections, configure DNS over HTTPS, and handle truncated UDP answers.
 ---
 
 The second argument of the constructor is the transport, and the first one the server, in the format of that transport. In this example, `dns.example.net` stands for the resolver you use:
@@ -40,6 +40,7 @@ For [Udp](cref:Meziantou.Framework.DnsClient.DnsClientProtocol.Udp), [Tcp](cref:
 | --- | --- |
 | `192.0.2.53`, `2001:db8::53`, `dns.example.net` | The default port: 53 for UDP and TCP, 853 for TLS and QUIC |
 | `192.0.2.53:5353`, `dns.example.net:5353` | 5353 |
+| `[2001:db8::53]` | The default port: the brackets are optional without a port |
 | `[2001:db8::53]:5353` | 5353: an IPv6 address with a port goes in brackets |
 
 - A host name is resolved once, when the client is created, and the client keeps the first address. Create a new client to pick up a change of address.
@@ -57,6 +58,24 @@ var client = new DnsClient("dns.example.net", DnsClientProtocol.Tls, new DnsClie
 });
 ```
 <!-- endref -->
+
+## Connections
+
+Opening a connection costs one round trip for TCP, and more for TLS and QUIC. With [Tcp](cref:Meziantou.Framework.DnsClient.DnsClientProtocol.Tcp), [Tls](cref:Meziantou.Framework.DnsClient.DnsClientProtocol.Tls) and [Quic](cref:Meziantou.Framework.DnsClient.DnsClientProtocol.Quic), the queries of a client share one connection, so create one client and keep it, rather than one per query:
+
+- The first query opens the connection. The queries that run at the same time are sent on it without waiting for each other, and the server can answer them in any order.
+- The connection closes after [ConnectionIdleTimeout](cref:Meziantou.Framework.DnsClient.DnsClientOptions.ConnectionIdleTimeout) (10 seconds by default) without a query in progress, and when the client is disposed. `Timeout.InfiniteTimeSpan` keeps it until the server closes it.
+- When the server closes the connection, the next query opens another one. A query in progress is sent again on a new connection, unless it is the only one the connection carried: it then fails.
+- Canceling a query, or its timeout, does not affect the other queries of the connection.
+- A [zone transfer](06-ZoneTransfers.md) has its own connection.
+
+Set [ReuseConnections](cref:Meziantou.Framework.DnsClient.DnsClientOptions.ReuseConnections) to `false` to open a connection for each query, for instance with a server that does not support several queries per connection. These options also apply to the queries that a [Udp](cref:Meziantou.Framework.DnsClient.DnsClientProtocol.Udp) client sends again over TCP. They do not apply to [Https](cref:Meziantou.Framework.DnsClient.DnsClientProtocol.Https), whose connections are managed by its HTTP handler.
+
+## Padding
+
+Encryption hides the content of a query, but not its size, which often is enough to guess the name. With [Tls](cref:Meziantou.Framework.DnsClient.DnsClientProtocol.Tls), [Https](cref:Meziantou.Framework.DnsClient.DnsClientProtocol.Https) and [Quic](cref:Meziantou.Framework.DnsClient.DnsClientProtocol.Quic), the client adds the EDNS padding option to the queries, so that their size is a multiple of 128 bytes, as RFC 8467 recommends. A server that supports padding then pads its responses too.
+
+Set [EnablePadding](cref:Meziantou.Framework.DnsClient.DnsClientOptions.EnablePadding) to `false` to send the queries without padding. A query without EDNS ([EnableEdns](cref:Meziantou.Framework.DnsClient.DnsClientOptions.EnableEdns) set to `false`) has no padding.
 
 ## DNS over HTTPS
 
@@ -83,7 +102,7 @@ var response = await client.QueryAsync("example.com", DnsQueryType.A);
 ```
 <!-- endref -->
 
-- [HttpHandler](cref:Meziantou.Framework.DnsClient.DnsClientOptions.HttpHandler): the handler of the `HttpClient`, for a proxy, client certificates or connection settings. The client does not dispose it. Without one, the client creates a `SocketsHttpHandler` that renews its connections every two minutes.
+- [HttpHandler](cref:Meziantou.Framework.DnsClient.DnsClientOptions.HttpHandler): the handler of the `HttpClient`, for a proxy, client certificates or connection settings. The client does not dispose it. Without one, the client creates a `SocketsHttpHandler` that renews its connections every two minutes and ignores the cookies of the server. With your own `SocketsHttpHandler`, set `UseCookies` to `false`, unless the server needs them: they let it follow the client across its queries.
 - [HttpVersion](cref:Meziantou.Framework.DnsClient.DnsClientOptions.HttpVersion): HTTP/2 by default, which every DNS over HTTPS server supports. Requesting HTTP/3 costs a failed QUIC attempt per connection on machines or servers without it.
 - [HttpVersionPolicy](cref:Meziantou.Framework.DnsClient.DnsClientOptions.HttpVersionPolicy): `RequestVersionOrLower` by default, so the client falls back to an older version.
 
@@ -131,5 +150,7 @@ var truncatedResponse = await udpOnlyClient.QueryAsync("big.example.com", DnsQue
 Assert.True(truncatedResponse.Header.IsTruncated);
 ```
 <!-- endref -->
+
+A server can cut a truncated response in the middle of a record. Without the retry, [Answers](cref:Meziantou.Framework.DnsClient.Response.DnsResponseMessage.Answers), [Authorities](cref:Meziantou.Framework.DnsClient.Response.DnsResponseMessage.Authorities) and [AdditionalRecords](cref:Meziantou.Framework.DnsClient.Response.DnsResponseMessage.AdditionalRecords) then contain the records before the cut, and the counts of the header can be greater.
 
 The retry only applies to [Udp](cref:Meziantou.Framework.DnsClient.DnsClientProtocol.Udp). [EdnsUdpPayloadSize](cref:Meziantou.Framework.DnsClient.DnsClientOptions.EdnsUdpPayloadSize) (1232 bytes by default, as RFC 9715 recommends) is the size the client advertises to the server; a larger value lets more answers fit in UDP, but large datagrams are often dropped by the network.

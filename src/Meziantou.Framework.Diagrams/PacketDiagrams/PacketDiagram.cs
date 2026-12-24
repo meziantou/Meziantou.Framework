@@ -6,6 +6,11 @@ namespace Meziantou.Framework.Diagrams;
 /// A packet diagram: the fields of a network packet or of a register, drawn over their bits, in rows of
 /// <see cref="BitsPerRow"/> bits (Mermaid <c>packet</c>).
 /// </summary>
+/// <remarks>
+/// A field is drawn on each of its rows, with its label. A diagram whose last bit is after the 10,000th row, or whose fields
+/// have more than 20,000 rows in total, cannot be drawn: <see cref="Diagram.CreateScene"/> throws an
+/// <see cref="InvalidOperationException"/>.
+/// </remarks>
 public sealed class PacketDiagram : Diagram
 {
     private int _bitsPerRow = 32;
@@ -64,11 +69,16 @@ public sealed class PacketDiagram : Diagram
     /// <param name="bits">The number of bits.</param>
     /// <param name="label">The name of the field.</param>
     /// <returns>The field.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="bits"/> is less than 1, or the last bit of the field is greater than <see cref="int.MaxValue"/>.</exception>
     public PacketField AddField(int bits, DiagramText label)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(bits, 1);
-        var start = Fields.Count is 0 ? 0 : Fields[^1].End + 1;
-        var field = new PacketField(start, start + bits - 1, label);
+        var start = Fields.Count is 0 ? 0 : Fields[^1].End + 1L;
+        var end = start + bits - 1;
+        if (end > int.MaxValue)
+            throw new ArgumentOutOfRangeException(nameof(bits), bits, $"The last bit of the field, {end}, is greater than the last possible bit, {int.MaxValue}.");
+
+        var field = new PacketField((int)start, (int)end, label);
         Fields.Add(field);
         return field;
     }

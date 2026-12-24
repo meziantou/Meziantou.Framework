@@ -32,6 +32,10 @@ Assert.False(engine.Evaluate("example.com", DnsFilterQueryType.A, otherClient).I
 ```
 <!-- endref -->
 
+A server that listens on an IPv6 address can report an IPv4 client as `::ffff:192.168.1.50`. The engine converts this form to `192.168.1.50`, in [DnsClientInfo.Address](cref:Meziantou.Framework.DnsFilter.DnsClientInfo.Address) and in the rules, so both forms give the same result.
+
+An IPv4 address must have its four numbers: a rule with `$client=192.168.1` is skipped and reported.
+
 ## By name
 
 `$client` also takes names. The engine compares them with [DnsClientInfo.Name](cref:Meziantou.Framework.DnsFilter.DnsClientInfo.Name); it does not resolve them. Quote a name that contains spaces or separators, and separate the values with `|`:

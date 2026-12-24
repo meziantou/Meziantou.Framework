@@ -275,4 +275,13 @@ public sealed class GanttDiagramParserTests
         diagram.Excludes.Add("two words");
         Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
     }
+
+    [Theory]
+    [InlineData("X", "-99999999999999")]
+    [InlineData("x", "-62135596800001")]
+    [InlineData("x", "99999999999999999")]
+    public void TimestampThatIsNotADateIsAnError(string format, string timestamp)
+    {
+        Assert.Throws<MermaidParseException>(() => MermaidDocument.Parse($"gantt\n dateFormat {format}\n Task :a, {timestamp}, 3d\n"));
+    }
 }

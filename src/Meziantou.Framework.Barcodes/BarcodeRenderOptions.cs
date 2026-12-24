@@ -8,6 +8,10 @@ namespace Meziantou.Framework.Barcodes;
 /// <remarks>The sizes are in the units of the scene: pixels in an image at the default scale, CSS pixels in SVG.</remarks>
 public sealed class BarcodeRenderOptions
 {
+    private const int DefaultQuietZoneModules = 10;
+
+    private int? _quietZoneModules;
+
     /// <summary>Gets or sets the width of each module. Default is 2.</summary>
     public double ModuleWidth { get; set; } = 2;
 
@@ -15,8 +19,24 @@ public sealed class BarcodeRenderOptions
     /// <remarks>The rows of a stacked barcode (<see cref="Barcode.IsStacked"/>) are <see cref="ModuleWidth"/> high instead.</remarks>
     public double ModuleHeight { get; set; } = 80;
 
-    /// <summary>Gets or sets the number of quiet zone modules on the left and right sides of the barcode. Default is 10.</summary>
-    public int QuietZoneModules { get; set; } = 10;
+    /// <summary>
+    /// Gets or sets the number of quiet zone modules on the left and right sides of the barcode. Default is 10, except for
+    /// EAN-13 barcodes: until the property is set, they have 11 modules, the minimum of their left quiet zone.
+    /// </summary>
+    public int QuietZoneModules
+    {
+        get => _quietZoneModules ?? DefaultQuietZoneModules;
+        set => _quietZoneModules = value;
+    }
+
+    /// <summary>Gets the number of quiet zone modules of a barcode when no option sets it.</summary>
+    /// <remarks>
+    /// The GS1 General Specifications (section 5.2) require 11 modules on the left of an EAN-13 symbol. 10 is enough for the other
+    /// symbologies: Code 128, GS1-128, Code 39, Codabar and ITF require 10, and the other EAN and UPC symbols 9 at most.
+    /// </remarks>
+    internal static int GetDefaultQuietZoneModules(BarcodeType type) => type is BarcodeType.Ean13 ? 11 : DefaultQuietZoneModules;
+
+    internal int GetQuietZoneModules(BarcodeType type) => _quietZoneModules ?? GetDefaultQuietZoneModules(type);
 
     /// <summary>Gets or sets the paint of the bars. Default is black.</summary>
     /// <remarks>A gradient is in the coordinates of the scene: (0, 0) is the top-left corner of the quiet zone.</remarks>

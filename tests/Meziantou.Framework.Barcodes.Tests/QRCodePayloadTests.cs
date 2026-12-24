@@ -1,4 +1,5 @@
 using Meziantou.Framework.Imaging.Barcodes;
+using Meziantou.Xunit;
 
 namespace Meziantou.Framework.Barcodes.Tests;
 
@@ -125,6 +126,35 @@ public class QRCodePayloadTests
     public void Wifi_ThrowsWhenSsidIsNull()
     {
         Assert.Throws<ArgumentNullException>(() => QRCodePayload.Wifi(null!));
+    }
+
+    [Fact]
+    public void Wifi_HexadecimalTextIsNotQuotedByDefault()
+    {
+        Assert.Equal("WIFI:T:WPA;S:CAFE;P:deadbeef12;;", QRCodePayload.Wifi("CAFE", "deadbeef12"));
+    }
+
+    [Fact]
+    public void Wifi_QuotesHexadecimalText()
+    {
+        #region QRCodePayload_WifiHexadecimal
+        // "CAFE" is also the hexadecimal form of two bytes: the quotes tell the readers that it is a text
+        var payload = QRCodePayload.Wifi("CAFE", "correct horse", WifiAuthentication.WPA, hidden: false, quoteHexadecimalText: true);
+        Assert.Equal("""WIFI:T:WPA;S:"CAFE";P:correct horse;;""", payload);
+        #endregion
+    }
+
+    [Theory]
+    [InlineData("12345678", "deadbeef12", WifiAuthentication.WPA, """WIFI:T:WPA;S:"12345678";P:"deadbeef12";;""")]
+    [InlineData("CAFES", "", WifiAuthentication.WPA, "WIFI:T:WPA;S:CAFES;P:;;")]
+    [InlineData("CA\"FE", "pass", WifiAuthentication.WPA, """WIFI:T:WPA;S:CA\"FE;P:pass;;""")]
+    [InlineData("Net", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", WifiAuthentication.WPA, "WIFI:T:WPA;S:Net;P:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef;;")]
+    [InlineData("DEAD", "1234567890", WifiAuthentication.WEP, """WIFI:T:WEP;S:"DEAD";P:1234567890;;""")]
+    [InlineData("DEAD", "12345", WifiAuthentication.WEP, """WIFI:T:WEP;S:"DEAD";P:"12345";;""")]
+    [InlineData("DEAD", null, WifiAuthentication.None, """WIFI:T:nopass;S:"DEAD";;""")]
+    public void Wifi_QuotesOnlyTheTextThatLooksHexadecimal(string ssid, string? password, WifiAuthentication authentication, string expected)
+    {
+        Assert.Equal(expected, QRCodePayload.Wifi(ssid, password, authentication, hidden: false, quoteHexadecimalText: true));
     }
 
     [Fact]
@@ -278,6 +308,16 @@ public class QRCodePayloadTests
         Assert.Equal("mailto:test@example.com?body=Body%20text", payload);
     }
 
+    [Theory]
+    [InlineData("line1\nline2", "line1%0D%0Aline2")]
+    [InlineData("line1\rline2", "line1%0D%0Aline2")]
+    [InlineData("line1\r\nline2", "line1%0D%0Aline2")]
+    [InlineData("\n\r\r\n", "%0D%0A%0D%0A%0D%0A")]
+    public void Email_EveryLineEndingOfTheBodyIsCarriageReturnLineFeed(string body, string expected)
+    {
+        Assert.Equal("mailto:a@b.com?subject=s&body=" + expected, QRCodePayload.Email("a@b.com", "s", body));
+    }
+
     [Fact]
     public void Email_ThrowsWhenAddressIsNull()
     {
@@ -341,6 +381,7 @@ public class QRCodePayloadTests
     [InlineData("+1-555-0100", "tel:+1-555-0100")]
     [InlineData("+1+555", "tel:+1%2B555")]
     [InlineData("1+555", "tel:1%2B555")]
+    [InlineData(" +1555", "tel:+1555")]
     public void Phone_KeepsOnlyTheLeadingPlusReadable(string number, string expected)
     {
         // RFC 3966 allows '+' only as the international prefix, so a later one is not structural.
@@ -383,6 +424,19 @@ public class QRCodePayloadTests
     {
         Assert.Equal("tel:+1234567890", QRCodePayload.Phone("+1234567890"));
         Assert.Equal("tel:+1555%3Fx%3D1", QRCodePayload.Phone("+1555?x=1"));
+    }
+
+    [Theory]
+    [InlineData("+1 (555) 123-4567", "tel:+1(555)123-4567", "smsto:+15551234567")]
+    [InlineData("+33\u00A01.23.45\u202F67 89", "tel:+331.23.456789", "smsto:+33123456789")]
+    [InlineData("*100#", "tel:*100%23", "smsto:*100#")]
+    [InlineData("1-800-FLOWERS", "tel:1-800-FLOWERS", "smsto:1800FLOWERS")]
+    [InlineData("555%28;ext=1", "tel:555%2528%3Bext%3D1", "smsto:555%2528%3Bext%3D1")]
+    public void PhoneAndSms_NormalizeThePrintedFormOfANumber(string number, string expectedPhone, string expectedSms)
+    {
+        Assert.Equal(expectedPhone, QRCodePayload.Phone(number));
+        Assert.Equal(expectedSms, QRCodePayload.Sms(number));
+        Assert.Equal(expectedSms + ":hi (you) #1", QRCodePayload.Sms(number, "hi (you) #1"));
     }
 
     [Fact]
@@ -472,6 +526,68 @@ public class QRCodePayloadTests
             new DateTime(2025, 1, 1, 10, 0, 0, DateTimeKind.Utc));
 
         Assert.Equal("BEGIN:VEVENT\r\nSUMMARY:Meeting\r\nDTSTART:20250101T090000Z\r\nDTEND:20250101T100000Z\r\nEND:VEVENT", payload);
+    }
+
+    [Fact]
+    public void CalendarEvent_UnspecifiedKindIsUtc()
+    {
+        CheckUnspecifiedKindIsUtc();
+    }
+
+    // Sets the system time zone, so it must not run beside any other test. TZ is only read on Unix.
+    [Theory(DisableParallelization = true), RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
+    [InlineData("America/New_York")]
+    [InlineData("Asia/Tokyo")]
+    public void CalendarEvent_UnspecifiedKindIsUtcInEveryTimeZone(string timeZoneId)
+    {
+        var previous = Environment.GetEnvironmentVariable("TZ");
+        try
+        {
+            Environment.SetEnvironmentVariable("TZ", timeZoneId);
+            TimeZoneInfo.ClearCachedData();
+            Assert.NotEqual(TimeSpan.Zero, TimeZoneInfo.Local.BaseUtcOffset);
+            CheckUnspecifiedKindIsUtc();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("TZ", previous);
+            TimeZoneInfo.ClearCachedData();
+        }
+    }
+
+    private static void CheckUnspecifiedKindIsUtc()
+    {
+        var start = new DateTime(2025, 6, 15, 14, 0, 0, DateTimeKind.Unspecified);
+        const string Expected = "BEGIN:VEVENT\r\nSUMMARY:M\r\nDTSTART:20250615T140000Z\r\nDTEND:20250615T150000Z\r\nEND:VEVENT";
+
+        Assert.Equal(Expected, QRCodePayload.CalendarEvent("M", start, start.AddHours(1)));
+
+        // A local time is still converted, also beside a time of another kind
+        var utcStart = DateTime.SpecifyKind(start, DateTimeKind.Utc);
+        Assert.Equal(Expected, QRCodePayload.CalendarEvent("M", utcStart.ToLocalTime(), start.AddHours(1)));
+    }
+
+    [Fact]
+    public void CalendarEvent_ThrowsWhenTheEndIsBeforeTheStart()
+    {
+        var start = new DateTime(2025, 6, 15, 14, 0, 0, DateTimeKind.Utc);
+
+        var exception = Assert.Throws<ArgumentException>(() => QRCodePayload.CalendarEvent("M", start, start.AddDays(-1)));
+
+        Assert.Equal("end", exception.ParamName);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(999)]
+    public void CalendarEvent_WithoutDurationHasNoEnd(int durationInMilliseconds)
+    {
+        // DTEND must be later than DTSTART
+        var start = new DateTime(2025, 6, 15, 14, 0, 0, DateTimeKind.Utc);
+
+        var payload = QRCodePayload.CalendarEvent("M", start, start.AddMilliseconds(durationInMilliseconds));
+
+        Assert.Equal("BEGIN:VEVENT\r\nSUMMARY:M\r\nDTSTART:20250615T140000Z\r\nEND:VEVENT", payload);
     }
 
     [Fact]
@@ -641,6 +757,41 @@ public class QRCodePayloadTests
         Assert.Equal(expected, payload);
     }
 
+    [Theory]
+    [InlineData("MZXW6YQ=", "MZXW6YQ")]
+    [InlineData("jbsw y3dp ehpk 3pxp", "jbswy3dpehpk3pxp")]
+    [InlineData("JBSW Y3DP == ", "JBSWY3DP")]
+    public void OneTimePassword_RemovesTheSpacesAndThePaddingOfTheSecret(string secret, string expected)
+    {
+        Assert.Equal("otpauth://totp/bob?secret=" + expected, QRCodePayload.OneTimePassword(OneTimePasswordType.Totp, secret, "bob"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("====")]
+    [InlineData("not base32! 0189")]
+    [InlineData("JBSWY3D0")]
+    [InlineData("JBSW=Y3D")]
+    [InlineData("JBSW-Y3DP")]
+    [InlineData("JBSWY3D\u00C9")]
+    public void OneTimePassword_ThrowsWhenSecretIsNotBase32(string secret)
+    {
+        var exception = Assert.Throws<ArgumentException>(() => QRCodePayload.OneTimePassword(OneTimePasswordType.Totp, secret, "bob"));
+
+        Assert.Equal("secret", exception.ParamName);
+    }
+
+    [Theory]
+    [InlineData("urn:bob", null, "accountName")]
+    [InlineData("bob", "My:App", "issuer")]
+    public void OneTimePassword_ThrowsWhenANameContainsAColon(string accountName, string? issuer, string parameterName)
+    {
+        var exception = Assert.Throws<ArgumentException>(() => QRCodePayload.OneTimePassword(OneTimePasswordType.Totp, "JBSWY3DPEHPK3PXP", accountName, issuer));
+
+        Assert.Equal(parameterName, exception.ParamName);
+    }
+
     [Fact]
     public void OneTimePassword_ThrowsWhenSecretIsNull()
     {
@@ -678,6 +829,35 @@ public class QRCodePayloadTests
             amount: 1.5m, label: "Donation", message: "Thanks!");
 
         Assert.Equal("bitcoin:1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa?amount=1.5&label=Donation&message=Thanks%21", payload);
+    }
+
+    public static TheoryData<decimal, string> BitcoinAmounts() => new()
+    {
+        { 0m, "0" },
+        { -0.0m, "0" },
+        { 0.00000001m, "0.00000001" },
+        { 1.50m, "1.5" },
+        { 1.0000000000m, "1" },
+        { 21000000m, "21000000" },
+        { 20999999.97690000m, "20999999.9769" },
+    };
+
+    [Theory]
+    [MemberData(nameof(BitcoinAmounts))]
+    public void Bitcoin_WritesTheAmountWithAtMostEightDecimals(decimal amount, string expected)
+    {
+        Assert.Equal("bitcoin:1A1z?amount=" + expected, QRCodePayload.Bitcoin("1A1z", amount));
+    }
+
+    public static TheoryData<decimal> InvalidBitcoinAmounts() => [-5m, -0.00000001m, 0.000000001m, 1.000000015m];
+
+    [Theory]
+    [MemberData(nameof(InvalidBitcoinAmounts))]
+    public void Bitcoin_ThrowsWhenAmountIsNegativeOrHasAFractionOfASatoshi(decimal amount)
+    {
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() => QRCodePayload.Bitcoin("1A1z", amount));
+
+        Assert.Equal("amount", exception.ParamName);
     }
 
     [Fact]
@@ -757,6 +937,58 @@ public class QRCodePayloadTests
     public void SepaPayment_ThrowsWhenIbanContainsANewLine()
     {
         Assert.Throws<ArgumentException>(() => QRCodePayload.SepaPayment("Name", "DE89370400440532013000\nEUR999.00", 10m));
+    }
+
+    [Theory]
+    [InlineData("DE89 3704 0044 0532 0130 00", null, "\nExample\nDE89370400440532013000")]
+    [InlineData("MT84 MALT 0110 0001 2345 MTLC AST0 01S", null, "\nExample\nMT84MALT011000012345MTLCAST001S")]
+    [InlineData("de89\u00A03704 0044 0532 0130 00 ", "coba de ff xxx", "COBADEFFXXX\nExample\nDE89370400440532013000")]
+    [InlineData("DE89370400440532013000", "", "\nExample\nDE89370400440532013000")]
+    public void SepaPayment_WritesTheElectronicFormatOfTheIdentifiers(string iban, string? bic, string expected)
+    {
+        Assert.Equal("BCD\n002\n1\nSCT\n" + expected + "\nEUR1.00", QRCodePayload.SepaPayment("Example", iban, 1m, bic));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    [InlineData("hello")]
+    [InlineData("DE89")]
+    [InlineData("8989370400440532013000")]
+    [InlineData("DEXX370400440532013000")]
+    [InlineData("DE89-3704-0044-0532-0130-00")]
+    [InlineData("DE8937040044053201300\u00C9")]
+    [InlineData("DE893704004405320130003704004405320")]
+    [InlineData("\u017FE3550000000054910000003")] // The upper case of U+017F is an ASCII 'S'
+    [InlineData("MT84MALT011000012345MTLCA\u017FT001S")]
+    public void SepaPayment_ThrowsWhenIbanDoesNotHaveTheShapeOfAnIban(string iban)
+    {
+        var exception = Assert.Throws<ArgumentException>(() => QRCodePayload.SepaPayment("Name", iban, 1m));
+
+        Assert.Equal("iban", exception.ParamName);
+    }
+
+    [Theory]
+    [InlineData("?")]
+    [InlineData("COBADEF")]
+    [InlineData("COBADEFFXX")]
+    [InlineData("COBADEF?")]
+    [InlineData("E\u017F\u017FESESS")]
+    public void SepaPayment_ThrowsWhenBicDoesNotHaveTheShapeOfABic(string bic)
+    {
+        var exception = Assert.Throws<ArgumentException>(() => QRCodePayload.SepaPayment("Name", "DE89370400440532013000", 1m, bic));
+
+        Assert.Equal("bic", exception.ParamName);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    public void SepaPayment_ThrowsWhenBeneficiaryNameIsEmpty(string beneficiaryName)
+    {
+        var exception = Assert.Throws<ArgumentException>(() => QRCodePayload.SepaPayment(beneficiaryName, "DE89370400440532013000", 1m));
+
+        Assert.Equal("beneficiaryName", exception.ParamName);
     }
 
     [Fact]

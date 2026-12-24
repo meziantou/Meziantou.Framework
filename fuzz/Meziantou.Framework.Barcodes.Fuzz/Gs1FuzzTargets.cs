@@ -1,3 +1,4 @@
+using System.Buffers.Text;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Meziantou.Framework.Barcodes.Internal.Gs1;
@@ -60,6 +61,11 @@ public static partial class Gs1FuzzTargets
 
             case "iso3166" when result.IsValid:
                 FuzzAssert.True(Gs1Linters.Lint("iso3166999", text).IsValid, "A country code is a country code or 999");
+                break;
+
+            case "cset64" when result.IsValid:
+                var characters = text.AsSpan().TrimEnd('=');
+                FuzzAssert.Equal(characters.ToString(), Base64Url.EncodeToString(Base64Url.DecodeFromChars(characters)), "Valid data is a canonical encoding");
                 break;
 
             case "hhmi" when text.Length == 4:

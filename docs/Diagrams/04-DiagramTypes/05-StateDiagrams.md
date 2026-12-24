@@ -56,6 +56,10 @@ diagram.AddTransition(capsLockOn, capsLockOff, "press");
 
 A composite state can have its own [Direction](cref:Meziantou.Framework.Diagrams.StateDiagramState.Direction), which applies when no transition crosses its border, as for the subgraphs of a flowchart.
 
+## Notes
+
+[AddNote](cref:Meziantou.Framework.Diagrams.StateDiagram.AddNote) attaches a note to a state, on its left or on its right. The transitions go around the notes: when the states follow each other from left to right, or from right to left, the notes of the left side are above the state, and the ones of the right side below it.
+
 ## Mermaid syntax
 
 <!-- ref:../../../tests/Meziantou.Framework.Mermaid.Tests/StateDiagramParserTests.cs;region=Mermaid_StateDiagram;format=md-fenced-code-block;dedent=true -->

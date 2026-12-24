@@ -64,7 +64,48 @@ Assert.Equal("10 mx.example.com", Rewrite("mail.example.com")?.Value);
 | A response code, `$dnsrewrite=REFUSED` | [Refused](cref:Meziantou.Framework.DnsFilter.DnsFilterRewriteResponseCode.Refused) | `null` | `null` |
 | `code;type;value`, `$dnsrewrite=NOERROR;MX;10 mx.example.com` | The code | The type | The value, as text |
 
-The response codes are `NOERROR`, `NXDOMAIN`, `REFUSED` and `SERVFAIL`. In the full form, the type and the value can be empty, for instance `NXDOMAIN;;`. The value of an [A](cref:Meziantou.Framework.DnsFilter.DnsFilterQueryType.A), [AAAA](cref:Meziantou.Framework.DnsFilter.DnsFilterQueryType.AAAA), [CNAME](cref:Meziantou.Framework.DnsFilter.DnsFilterQueryType.CNAME), [PTR](cref:Meziantou.Framework.DnsFilter.DnsFilterQueryType.PTR), [NS](cref:Meziantou.Framework.DnsFilter.DnsFilterQueryType.NS) or [DNAME](cref:Meziantou.Framework.DnsFilter.DnsFilterQueryType.DNAME) rewrite is checked when the list is parsed, and a rule with an invalid value is skipped; the value of the other types is kept as text.
+The response codes are `NOERROR`, `NXDOMAIN`, `REFUSED` and `SERVFAIL`. In the full form, the type and the value can be empty, for instance `NXDOMAIN;;`. The value of an [A](cref:Meziantou.Framework.DnsFilter.DnsFilterQueryType.A), [AAAA](cref:Meziantou.Framework.DnsFilter.DnsFilterQueryType.AAAA), [CNAME](cref:Meziantou.Framework.DnsFilter.DnsFilterQueryType.CNAME), [PTR](cref:Meziantou.Framework.DnsFilter.DnsFilterQueryType.PTR), [NS](cref:Meziantou.Framework.DnsFilter.DnsFilterQueryType.NS) or [DNAME](cref:Meziantou.Framework.DnsFilter.DnsFilterQueryType.DNAME) rewrite is checked when the list is parsed, and a rule with an invalid value is skipped; the value of the other types is kept as text. An IPv4 address must have its four numbers, without leading zeros: `1.2` is an error, not `1.0.0.2`.
+
+A comma separates two modifiers, so write `\,` for a comma in the value: `$dnsrewrite=NOERROR;TXT;hello\, world` answers `hello, world`.
+
+## Cancel a rewrite
+
+An exception (`@@`) with `$dnsrewrite` cancels rewrites, for instance the ones of a list you do not control:
+
+<!-- ref:../../../tests/Meziantou.Framework.DnsFilter.Tests/DnsFilterEngineTests.cs;region=DnsFilter_RewriteException;format=md-fenced-code-block;dedent=true -->
+```csharp
+var ruleSet = new DnsFilterRuleSet();
+ruleSet.AddFromList("""
+    ||nas.example.com^$dnsrewrite=192.168.1.5
+    ||www.example.com^$dnsrewrite=192.168.1.6
+
+    ! Cancels the rewrites with this value
+    @@||nas.example.com^$dnsrewrite=192.168.1.5
+    @@||www.example.com^$dnsrewrite=192.168.1.99
+
+    ! Cancels all the rewrites
+    ||example.org^
+    ||example.org^$dnsrewrite=192.168.1.7
+    @@||example.org^$dnsrewrite
+    """, DnsFilterListFormat.AdBlock);
+var engine = new DnsFilterEngine(ruleSet);
+
+Assert.False(engine.Evaluate("nas.example.com").IsMatched);
+Assert.Equal(DnsFilterAction.Rewrite, engine.Evaluate("www.example.com").Action);
+
+// The exception does not allow the domain: the other rules apply
+Assert.Equal(DnsFilterAction.Block, engine.Evaluate("example.org").Action);
+```
+<!-- endref -->
+
+| Exception | Cancels |
+| --- | --- |
+| `@@||example.com^$dnsrewrite=192.168.1.5` | The rewrites with this answer, however it is written: `192.168.1.5` and `NOERROR;A;192.168.1.5` are the same |
+| `@@||example.com^$dnsrewrite` | All the rewrites |
+
+- The exception applies to the names its pattern matches, whatever the pattern of the rewrite, and its other modifiers limit it as usual: `@@||example.com^$dnsrewrite,dnstype=AAAA`.
+- It never allows a domain: a rule that blocks `example.com` still applies. To allow the domain, use an exception without `$dnsrewrite`, which has priority over the rewrites and the blocks.
+- To cancel an `$important` rewrite, the exception must be `$important` too.
 
 ## Answer the query
 

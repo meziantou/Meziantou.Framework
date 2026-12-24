@@ -6,14 +6,22 @@ internal static partial class LayeredLayout
     {
         var layering = BuildLayerMatrix(graph);
         PositionY(graph, layering);
+        FitTitlesAlongRanks(graph, layering);
         PositionX(graph, layering);
+        FitTitles(graph, layering);
     }
 
     private static void PositionY(LayoutGraph graph, List<List<LayoutNode>> layering)
     {
         var y = 0.0;
-        foreach (var layer in layering)
+        for (var rank = 0; rank < layering.Count; rank++)
         {
+            var layer = layering[rank];
+            if (graph.RemovedRanks is { } removedRanks && rank < removedRanks.Length)
+            {
+                y += removedRanks[rank] * graph.RankSeparation;
+            }
+
             var maxHeight = layer.Count is 0 ? 0 : layer.Max(node => node.Height);
             foreach (var node in layer)
             {

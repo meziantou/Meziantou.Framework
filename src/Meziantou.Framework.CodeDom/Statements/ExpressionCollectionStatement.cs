@@ -32,6 +32,7 @@ public class ExpressionCollectionStatement : Statement, IEnumerable<Expression>
     public void Add(Expression item)
     {
         ArgumentNullException.ThrowIfNull(item);
+        ThrowIfHasParent(item);
 
         _expressions.Add(item);
         SetParent(item);
@@ -80,6 +81,7 @@ public class ExpressionCollectionStatement : Statement, IEnumerable<Expression>
     public void Insert(int index, Expression item)
     {
         ArgumentNullException.ThrowIfNull(item);
+        ThrowIfHasParent(item);
 
         _expressions.Insert(index, item);
         SetParent(item);
@@ -88,9 +90,6 @@ public class ExpressionCollectionStatement : Statement, IEnumerable<Expression>
     public void RemoveAt(int index)
     {
         var item = _expressions[index];
-        if (item is null)
-            return;
-
         _expressions.RemoveAt(index);
         item.Parent = null;
     }
@@ -104,6 +103,10 @@ public class ExpressionCollectionStatement : Statement, IEnumerable<Expression>
             ArgumentNullException.ThrowIfNull(value);
 
             var item = _expressions[index];
+            if (ReferenceEquals(item, value))
+                return;
+
+            ThrowIfHasParent(value);
             item.Parent = null;
             _expressions[index] = value;
             SetParent(value);

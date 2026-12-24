@@ -251,8 +251,10 @@ public sealed class InternetCalendar
 
     /// <summary>Collects the VTIMEZONE components the calendar needs (RFC 5545 section 3.2.19): one for the time zone of each event, and one for each TZID parameter of a written property that resolves.</summary>
     /// <remarks>
-    /// A TZID that names a VTIMEZONE of the calendar the model was parsed from keeps that component as written. Any other one is
-    /// looked up as the parser resolves it, as a time zone of the platform or as the one ending a prefixed identifier.
+    /// The time zone of an event that was read from a VTIMEZONE keeps the sub-components of that component, without its unknown
+    /// content, as the event may come from the calendar of another author. A TZID that names a VTIMEZONE of the calendar the
+    /// model was parsed from keeps that component as written. Any other TZID is looked up as the parser resolves it, as a time
+    /// zone of the platform or as the one ending a prefixed identifier.
     /// </remarks>
     private List<TimeZoneComponent> GetTimeZones()
     {
@@ -281,16 +283,16 @@ public sealed class InternetCalendar
                 var referenceDate = Utilities.ToWallClock(@event.Start, timeZone);
                 if (indexes.TryGetValue(timeZone.Id, out var index))
                 {
-                    // The time zone of an event is described by the component the writer builds for it.
+                    // The time zone of an event replaces the one a property references with the same identifier.
                     var existing = result[index];
                     existing.ReferenceDate = Min(existing.ReferenceDate, referenceDate);
                     existing.TimeZone = timeZone;
-                    existing.Definition = null;
+                    existing.Definition = VTimeZoneReader.GetDefinition(timeZone);
                 }
                 else
                 {
                     indexes.Add(timeZone.Id, result.Count);
-                    result.Add(new TimeZoneComponent(timeZone.Id) { TimeZone = timeZone, ReferenceDate = referenceDate });
+                    result.Add(new TimeZoneComponent(timeZone.Id) { TimeZone = timeZone, Definition = VTimeZoneReader.GetDefinition(timeZone), ReferenceDate = referenceDate });
                 }
             }
 

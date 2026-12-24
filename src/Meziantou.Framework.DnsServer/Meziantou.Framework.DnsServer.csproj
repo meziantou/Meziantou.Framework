@@ -5,9 +5,14 @@
     <IsBrowserCompatible>false</IsBrowserCompatible>
     <Version>2.1.8</Version>
     <IsTrimmable>false</IsTrimmable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Description>A DNS server library supporting UDP, TCP, DNS over TLS, DNS over HTTPS, and DNS over QUIC with ASP.NET Core hosting integration</Description>
     <PackageTags>dns, dns-server, doh, dot, doq, aspnetcore, networking</PackageTags>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../common/DatagramSender.cs" Link="DatagramSender.cs" />
+  </ItemGroup>
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />

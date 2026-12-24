@@ -45,6 +45,9 @@ public partial class Assert
     private static bool IsInRangeComparable<T>(scoped in T actual, scoped in T low, scoped in T high)
         where T : IComparable<T>, allows ref struct
     {
+        if (low.CompareTo(high) > 0)
+            throw new ArgumentOutOfRangeException(nameof(low), "The lower bound must be less than or equal to the upper bound.");
+
         return actual.CompareTo(low) >= 0 && actual.CompareTo(high) <= 0;
     }
 
@@ -65,6 +68,10 @@ public partial class Assert
 
             comparer = Comparer<T>.Default;
         }
+
+        // No value is in such a range, so NotInRange would pass whatever the value is.
+        if (comparer.Compare(low, high) > 0)
+            throw new ArgumentOutOfRangeException(nameof(low), low, "The lower bound must be less than or equal to the upper bound.");
 
         return comparer.Compare(actual, low) >= 0 && comparer.Compare(actual, high) <= 0;
     }

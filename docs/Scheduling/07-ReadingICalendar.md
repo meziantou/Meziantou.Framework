@@ -71,9 +71,11 @@ The identifier of a `TZID` parameter is resolved, in order:
 
 1. as a time zone of the platform;
 2. from the `VTIMEZONE` component of the calendar that has this identifier, which gives a `TimeZoneInfo` whose [Id](cref:Meziantou.Framework.Scheduling.Event.Id) is the identifier, so the event is written back with it;
-3. as the IANA identifier at the end of a prefixed identifier, such as `/mozilla.org/20050126_1/America/New_York`.
+3. as the IANA identifier, of at most three segments, at the end of a prefixed identifier, such as `/mozilla.org/20050126_1/America/New_York`.
 
 A `VTIMEZONE` component that a `TimeZoneInfo` cannot represent does not resolve the identifier, for example one whose offsets go beyond 14 hours from UTC.
+
+A `VTIMEZONE` component of a few lines can describe thousands of changes of the UTC offset, until year 9998. To protect applications that read calendars from their users, a calendar whose events use components that describe too many changes in total is rejected. The limit is about 30 time zones whose rules a `TimeZoneInfo` cannot express, such as `BYDAY=SU;BYMONTHDAY=2,3,4,5,6,7,8`. Time zones with ordinary rules, such as the last Sunday of October, do not count. The limit also applies to a file that you write by merging the events of many calendars.
 
 An identifier that cannot be resolved does not reject the calendar: `DTSTART` and `DTEND` are read as floating values, and [TimeZone](cref:Meziantou.Framework.Scheduling.Event.TimeZone) is `null`. An event whose `DTSTART` and `DTEND` have different `TZID` values is rejected, because an [Event](cref:Meziantou.Framework.Scheduling.Event) has a single time zone.
 

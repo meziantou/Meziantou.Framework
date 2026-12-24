@@ -10,6 +10,23 @@ namespace Meziantou.Framework.DnsClient.Protocol;
 
 internal static class DnsMessageEncoder
 {
+    /// <summary>The code of the Padding option (RFC 7830).</summary>
+    public const ushort PaddingOptionCode = 12;
+
+    /// <summary>The block length RFC 8467 section 4.1 recommends for the padding of the queries.</summary>
+    public const int QueryPaddingBlockLength = 128;
+
+    private const int HeaderLength = 12;
+
+    /// <summary>The length of a question whose name is the root.</summary>
+    private const int MinQuestionLength = 5;
+
+    /// <summary>The length of a record whose name is the root, without data.</summary>
+    private const int MinRecordLength = 11;
+
+    private const int MaxMessageLength = ushort.MaxValue;
+    private const int EdnsOptionHeaderLength = 4;
+
     public static byte[] EncodeQuery(DnsQueryMessage query, out ushort id)
     {
         return EncodeQuery(query, out id, cookie: default, incrementalTransferSerial: null);
@@ -22,7 +39,12 @@ internal static class DnsMessageEncoder
     /// For an IXFR query, the serial of the version of the zone the client has: RFC 1995 section 3 sends it as an SOA
     /// record in the authority section.
     /// </param>
-    public static byte[] EncodeQuery(DnsQueryMessage query, out ushort id, ReadOnlySpan<byte> cookie, uint? incrementalTransferSerial)
+    /// <param name="paddedSuffixLength">
+    /// When it is not <see langword="null"/>, a Padding option (RFC 7830) in the OPT record brings the length of the message
+    /// to a multiple of <see cref="QueryPaddingBlockLength"/>. The value is the number of bytes that are added to the message
+    /// after it is encoded (its TSIG record), or 0.
+    /// </param>
+    public static byte[] EncodeQuery(DnsQueryMessage query, out ushort id, ReadOnlySpan<byte> cookie, uint? incrementalTransferSerial, int? paddedSuffixLength = null)
     {
         using var writer = new DnsWireWriter(512);
 
@@ -89,17 +111,30 @@ internal static class DnsMessageEncoder
             if (edns.DnssecOk)
                 ednsFlags |= 0x8000; // DO flag
             writer.WriteUInt16(ednsFlags); // EDNS flags
-            if (cookie.IsEmpty)
+            var rdLengthPosition = writer.Position;
+            writer.WriteUInt16(0); // RDLENGTH
+            var rdataStart = writer.Position;
+            if (!cookie.IsEmpty)
             {
-                writer.WriteUInt16(0); // RDLENGTH: no options data
-            }
-            else
-            {
-                writer.WriteUInt16((ushort)(cookie.Length + 4)); // RDLENGTH
                 writer.WriteUInt16(DnsCookies.OptionCode);
                 writer.WriteUInt16((ushort)cookie.Length);
                 writer.WriteBytes(cookie);
             }
+
+            if (paddedSuffixLength is { } suffixLength)
+            {
+                // The length of the message is known here: the OPT record is the last one, and the padding its last option
+                var length = writer.Position + EdnsOptionHeaderLength + suffixLength;
+                var paddingLength = (QueryPaddingBlockLength - (length % QueryPaddingBlockLength)) % QueryPaddingBlockLength;
+                if (length + paddingLength <= MaxMessageLength)
+                {
+                    writer.WriteUInt16(PaddingOptionCode);
+                    writer.WriteUInt16((ushort)paddingLength);
+                    writer.WriteZeros(paddingLength);
+                }
+            }
+
+            writer.WriteUInt16At((ushort)(writer.Position - rdataStart), rdLengthPosition);
         }
 
         return writer.ToArray();
@@ -109,19 +144,41 @@ internal static class DnsMessageEncoder
     /// How long the message has already been cached before reaching us. Record TTLs are reduced by this amount so a
     /// response replayed from an HTTP cache does not look freshly resolved.
     /// </param>
-    public static DnsResponseMessage DecodeResponse(ReadOnlySpan<byte> data, bool preserveRawRecordData = false, uint ageInSeconds = 0)
+    /// <param name="allowIncompleteRecords">
+    /// Whether to return the records before the first one that cannot be read when the message is truncated (TC): a server
+    /// can cut a UDP response in the middle of a record. The counts of the header are then greater than the number of records.
+    /// </param>
+    public static DnsResponseMessage DecodeResponse(ReadOnlySpan<byte> data, bool preserveRawRecordData = false, uint ageInSeconds = 0, bool allowIncompleteRecords = false)
     {
-        if (data.Length < 12)
-            throw new DnsProtocolException("DNS message is too short (minimum 12 bytes for header).");
-
+        EnsureHasHeader(data);
         var nameCache = default(DnsNameCache);
-        return DecodeResponse(new DnsWireReader(data, ref nameCache), preserveRawRecordData, ageInSeconds);
+        return DecodeResponse(new DnsWireReader(data, ref nameCache), preserveRawRecordData, ageInSeconds, allowIncompleteRecords);
     }
 
     /// <summary>Decodes the response <paramref name="reader"/> is at the start of.</summary>
-    internal static DnsResponseMessage DecodeResponse(DnsWireReader reader, bool preserveRawRecordData, uint ageInSeconds)
+    internal static DnsResponseMessage DecodeResponse(DnsWireReader reader, bool preserveRawRecordData, uint ageInSeconds, bool allowIncompleteRecords = false)
     {
-        // Header
+        var response = ReadHeaderAndQuestions(ref reader);
+        ReadSections(ref reader, response, preserveRawRecordData, ageInSeconds, allowIncompleteRecords && response.Header.IsTruncated);
+        return response;
+    }
+
+    /// <summary>Decodes the header and the questions of a response, and ignores its records.</summary>
+    public static DnsResponseMessage DecodeHeaderAndQuestions(ReadOnlySpan<byte> data)
+    {
+        EnsureHasHeader(data);
+        var reader = new DnsWireReader(data);
+        return ReadHeaderAndQuestions(ref reader);
+    }
+
+    private static void EnsureHasHeader(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < HeaderLength)
+            throw new DnsProtocolException("DNS message is too short (minimum 12 bytes for header).");
+    }
+
+    private static DnsResponseMessage ReadHeaderAndQuestions(ref DnsWireReader reader)
+    {
         var header = new DnsResponseHeader
         {
             Id = reader.ReadUInt16(),
@@ -146,7 +203,7 @@ internal static class DnsMessageEncoder
         var response = new DnsResponseMessage(header);
 
         // Questions
-        var questions = new List<DnsQuestion>(header.QuestionCount);
+        var questions = new List<DnsQuestion>(GetInitialCapacity(header.QuestionCount, reader.Remaining, MinQuestionLength));
         for (var i = 0; i < header.QuestionCount; i++)
         {
             var name = reader.ReadDomainName();
@@ -156,11 +213,18 @@ internal static class DnsMessageEncoder
         }
 
         response.Questions = questions;
+        return response;
+    }
 
-        // Answer, Authority, Additional sections
-        response.Answers = ReadRecords(ref reader, header.AnswerCount, preserveRawRecordData, ageInSeconds);
-        response.Authorities = ReadRecords(ref reader, header.AuthorityCount, preserveRawRecordData, ageInSeconds);
-        var additionalRecords = ReadRecords(ref reader, header.AdditionalCount, preserveRawRecordData, ageInSeconds);
+    /// <summary>Decodes the answer, authority and additional sections.</summary>
+    private static void ReadSections(ref DnsWireReader reader, DnsResponseMessage response, bool preserveRawRecordData, uint ageInSeconds, bool allowIncompleteRecords)
+    {
+        // A record that was cut hides the next ones: their position is unknown
+        var isComplete = true;
+        var header = response.Header;
+        response.Answers = ReadRecords(ref reader, header.AnswerCount, preserveRawRecordData, ageInSeconds, allowIncompleteRecords, ref isComplete);
+        response.Authorities = ReadRecords(ref reader, header.AuthorityCount, preserveRawRecordData, ageInSeconds, allowIncompleteRecords, ref isComplete);
+        var additionalRecords = ReadRecords(ref reader, header.AdditionalCount, preserveRawRecordData, ageInSeconds, allowIncompleteRecords, ref isComplete);
         response.AdditionalRecords = additionalRecords;
 
         // RFC 6891 6.1.3: the full RCODE is the OPT record's extended bits followed by the header's four bits.
@@ -172,63 +236,85 @@ internal static class DnsMessageEncoder
             {
                 if (opt.ExtendedRCode is not 0)
                 {
-                    header.ResponseCode = (DnsResponseCode)((opt.ExtendedRCode << 4) | (flags & 0x000F));
+                    header.ResponseCode = (DnsResponseCode)((opt.ExtendedRCode << 4) | ((int)header.ResponseCode & 0x000F));
                 }
 
                 break;
             }
         }
-
-        return response;
     }
 
-    private static List<DnsRecord> ReadRecords(ref DnsWireReader reader, ushort count, bool preserveRawRecordData, uint ageInSeconds)
+    /// <summary>Limits the capacity of a list to what the rest of the message can hold: the counts of the header are not trusted.</summary>
+    private static int GetInitialCapacity(ushort count, int remainingLength, int minItemLength)
     {
-        var records = new List<DnsRecord>(count);
+        return Math.Min(count, remainingLength / minItemLength);
+    }
+
+    /// <param name="allowIncompleteRecords">Stops at the first record that cannot be read, instead of throwing.</param>
+    /// <param name="isComplete">Whether every record could be read so far. Nothing is read when it is <see langword="false"/>.</param>
+    private static List<DnsRecord> ReadRecords(ref DnsWireReader reader, ushort count, bool preserveRawRecordData, uint ageInSeconds, bool allowIncompleteRecords, ref bool isComplete)
+    {
+        if (!isComplete)
+            return [];
+
+        var records = new List<DnsRecord>(GetInitialCapacity(count, reader.Remaining, MinRecordLength));
         for (var i = 0; i < count; i++)
         {
-            var recordStart = reader.Position;
-            var name = reader.ReadDomainName();
-            var type = (DnsQueryType)reader.ReadUInt16();
-            var recordClass = (DnsQueryClass)reader.ReadUInt16();
-            var ttl = reader.ReadUInt32();
-            var rdLength = reader.ReadUInt16();
-
-            var rdataStart = reader.Position;
-
-            // Parse RDATA through a reader bounded to exactly rdLength bytes, so a length field inside the record
-            // cannot reach into the following record and silently desynchronize the rest of the message.
-            var rdataReader = reader.ReadWindow(rdLength);
-            var record = ParseRecord(ref rdataReader, type, rdLength);
-
-            record.Name = name;
-            record.RecordType = type;
-            record.RecordClass = recordClass;
-            // RFC 6891 6.1.3: an OPT record's TTL field is not a lifetime but the extended RCODE, the EDNS version and
-            // the EDNS flags, so it must be kept exactly as it came off the wire.
-            record.TimeToLive = type is DnsQueryType.OPT ? ttl : ttl - Math.Min(ttl, ageInSeconds);
-            record.DataLength = rdLength;
-            if (preserveRawRecordData)
+            try
             {
-                record.RawData = reader.GetBytes(rdataStart, rdLength).ToArray();
+                records.Add(ReadRecord(ref reader, preserveRawRecordData, ageInSeconds));
             }
-
-            if (record is DnsOptRecord optRecord)
+            catch (DnsProtocolException) when (allowIncompleteRecords)
             {
-                optRecord.UdpPayloadSize = (ushort)recordClass;
-                optRecord.ExtendedRCode = (byte)(ttl >> 24);
-                optRecord.EdnsVersion = (byte)(ttl >> 16);
-                optRecord.DnssecOk = ((ushort)ttl & 0x8000) != 0;
+                isComplete = false;
+                break;
             }
-            else if (record is DnsTsigRecord tsigRecord)
-            {
-                tsigRecord.MessageOffset = recordStart;
-            }
-
-            records.Add(record);
         }
 
         return records;
+    }
+
+    private static DnsRecord ReadRecord(ref DnsWireReader reader, bool preserveRawRecordData, uint ageInSeconds)
+    {
+        var recordStart = reader.Position;
+        var name = reader.ReadDomainName();
+        var type = (DnsQueryType)reader.ReadUInt16();
+        var recordClass = (DnsQueryClass)reader.ReadUInt16();
+        var ttl = reader.ReadUInt32();
+        var rdLength = reader.ReadUInt16();
+
+        var rdataStart = reader.Position;
+
+        // Parse RDATA through a reader bounded to exactly rdLength bytes, so a length field inside the record
+        // cannot reach into the following record and silently desynchronize the rest of the message.
+        var rdataReader = reader.ReadWindow(rdLength);
+        var record = ParseRecord(ref rdataReader, type, rdLength);
+
+        record.Name = name;
+        record.RecordType = type;
+        record.RecordClass = recordClass;
+        // RFC 6891 6.1.3: an OPT record's TTL field is not a lifetime but the extended RCODE, the EDNS version and
+        // the EDNS flags, so it must be kept exactly as it came off the wire.
+        record.TimeToLive = type is DnsQueryType.OPT ? ttl : ttl - Math.Min(ttl, ageInSeconds);
+        record.DataLength = rdLength;
+        if (preserveRawRecordData)
+        {
+            record.RawData = reader.GetBytes(rdataStart, rdLength).ToArray();
+        }
+
+        if (record is DnsOptRecord optRecord)
+        {
+            optRecord.UdpPayloadSize = (ushort)recordClass;
+            optRecord.ExtendedRCode = (byte)(ttl >> 24);
+            optRecord.EdnsVersion = (byte)(ttl >> 16);
+            optRecord.DnssecOk = ((ushort)ttl & 0x8000) != 0;
+        }
+        else if (record is DnsTsigRecord tsigRecord)
+        {
+            tsigRecord.MessageOffset = recordStart;
+        }
+
+        return record;
     }
 
     private static DnsRecord ParseRecord(ref DnsWireReader reader, DnsQueryType type, ushort rdLength)
@@ -330,27 +416,26 @@ internal static class DnsMessageEncoder
 
     private static DnsTxtRecord ParseTxtRecord(ref DnsWireReader reader, ushort rdLength)
     {
-        var texts = new List<string>();
+        var texts = new List<ReadOnlyMemory<byte>>();
         var endPosition = reader.Position + rdLength;
         while (reader.Position < endPosition)
         {
             var length = reader.ReadByte();
-            var text = Encoding.UTF8.GetString(reader.ReadBytes(length));
-            texts.Add(text);
+            texts.Add(reader.ReadBytes(length).ToArray());
         }
 
-        return new DnsTxtRecord { Text = texts };
+        return new DnsTxtRecord { TextBytes = texts };
     }
 
     private static DnsCaaRecord ParseCaaRecord(ref DnsWireReader reader, ushort rdLength)
     {
         var flags = reader.ReadByte();
         var tagLength = reader.ReadByte();
-        var tag = Encoding.ASCII.GetString(reader.ReadBytes(tagLength));
+        var tag = reader.ReadBytes(tagLength).ToArray();
         var valueLength = rdLength - 2 - tagLength;
-        var value = Encoding.ASCII.GetString(reader.ReadBytes(valueLength));
+        var value = reader.ReadBytes(valueLength).ToArray();
 
-        return new DnsCaaRecord { Flags = flags, Tag = tag, Value = value };
+        return new DnsCaaRecord { Flags = flags, TagBytes = tag, ValueBytes = value };
     }
 
     private static DnsNaptrRecord ParseNaptrRecord(ref DnsWireReader reader)
@@ -358,20 +443,20 @@ internal static class DnsMessageEncoder
         var order = reader.ReadUInt16();
         var preference = reader.ReadUInt16();
         var flagsLength = reader.ReadByte();
-        var flags = Encoding.ASCII.GetString(reader.ReadBytes(flagsLength));
+        var flags = reader.ReadBytes(flagsLength).ToArray();
         var servicesLength = reader.ReadByte();
-        var services = Encoding.ASCII.GetString(reader.ReadBytes(servicesLength));
+        var services = reader.ReadBytes(servicesLength).ToArray();
         var regexpLength = reader.ReadByte();
-        var regexp = Encoding.UTF8.GetString(reader.ReadBytes(regexpLength));
+        var regexp = reader.ReadBytes(regexpLength).ToArray();
         var replacement = reader.ReadDomainName();
 
         return new DnsNaptrRecord
         {
             Order = order,
             Preference = preference,
-            Flags = flags,
-            Services = services,
-            Regexp = regexp,
+            FlagsBytes = flags,
+            ServicesBytes = services,
+            RegexpBytes = regexp,
             Replacement = replacement,
         };
     }
@@ -554,11 +639,11 @@ internal static class DnsMessageEncoder
     private static DnsHinfoRecord ParseHinfoRecord(ref DnsWireReader reader)
     {
         var cpuLength = reader.ReadByte();
-        var cpu = Encoding.ASCII.GetString(reader.ReadBytes(cpuLength));
+        var cpu = reader.ReadBytes(cpuLength).ToArray();
         var osLength = reader.ReadByte();
-        var os = Encoding.ASCII.GetString(reader.ReadBytes(osLength));
+        var os = reader.ReadBytes(osLength).ToArray();
 
-        return new DnsHinfoRecord { Cpu = cpu, Os = os };
+        return new DnsHinfoRecord { CpuBytes = cpu, OsBytes = os };
     }
 
     private static DnsRpRecord ParseRpRecord(ref DnsWireReader reader)
@@ -594,9 +679,9 @@ internal static class DnsMessageEncoder
     {
         var priority = reader.ReadUInt16();
         var weight = reader.ReadUInt16();
-        var target = Encoding.UTF8.GetString(reader.ReadBytes(rdLength - 4));
+        var target = reader.ReadBytes(rdLength - 4).ToArray();
 
-        return new DnsUriRecord { Priority = priority, Weight = weight, Target = target };
+        return new DnsUriRecord { Priority = priority, Weight = weight, TargetBytes = target };
     }
 
     private static DnsTsigRecord ParseTsigRecord(ref DnsWireReader reader)

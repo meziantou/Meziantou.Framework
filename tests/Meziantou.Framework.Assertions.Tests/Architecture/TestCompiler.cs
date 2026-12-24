@@ -16,14 +16,16 @@ internal static class TestCompiler
 
     public static string GetSourcePath(string assemblyName) => "/src/" + assemblyName + ".cs";
 
-    public static byte[] Compile(string assemblyName, string source, params IEnumerable<byte[]> references)
+    public static byte[] Compile(string assemblyName, string source, params IEnumerable<byte[]> references) => Compile(assemblyName, source, OptimizationLevel.Debug, references);
+
+    public static byte[] Compile(string assemblyName, string source, OptimizationLevel optimizationLevel, params IEnumerable<byte[]> references)
     {
         var tree = CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Preview), path: GetSourcePath(assemblyName), encoding: Encoding.UTF8);
         var compilation = CSharpCompilation.Create(
             assemblyName,
             [tree],
             [.. FrameworkReferences.Value, .. references.Select(reference => MetadataReference.CreateFromImage(reference))],
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable, allowUnsafe: true));
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable, allowUnsafe: true, optimizationLevel: optimizationLevel));
 
         using var stream = new MemoryStream();
         var result = compilation.Emit(stream, options: new EmitOptions(debugInformationFormat: DebugInformationFormat.Embedded));
@@ -33,5 +35,5 @@ internal static class TestCompiler
         return stream.ToArray();
     }
 
-    public static ArchitectureModel Load(string source) => ArchitectureModel.FromBytes(Compile("Sample", source));
+    public static ArchitectureModel Load(string source, OptimizationLevel optimizationLevel = OptimizationLevel.Debug) => ArchitectureModel.FromBytes(Compile("Sample", source, optimizationLevel));
 }

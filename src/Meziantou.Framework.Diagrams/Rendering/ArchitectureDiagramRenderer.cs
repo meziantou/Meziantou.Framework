@@ -15,11 +15,12 @@ internal static class ArchitectureDiagramRenderer
         var iconSize = diagram.IconSize;
         var padding = diagram.GroupPadding;
         var nodes = diagram.EnumerateNodes().ToList();
+        var knownNodes = nodes.ToHashSet<ArchitectureNode>(ReferenceEqualityComparer.Instance);
         foreach (var edge in diagram.Edges)
         {
             foreach (var node in new[] { edge.From, edge.To })
             {
-                if (!nodes.Contains(node))
+                if (knownNodes.Add(node))
                 {
                     nodes.Add(node);
                 }
@@ -51,48 +52,30 @@ internal static class ArchitectureDiagramRenderer
         }
 
         var bounds = new BoundsBuilder();
-
-        // The frames of the groups: their members, and their nested groups, with the padding and the title
-        var groupBounds = new Dictionary<ArchitectureGroup, SceneBounds>(ReferenceEqualityComparer.Instance);
+        var groups = diagram.EnumerateGroups().Reverse().ToList();
         var nodeGroup = new Dictionary<ArchitectureNode, ArchitectureGroup>(ReferenceEqualityComparer.Instance);
         var groupTitles = new Dictionary<ArchitectureGroup, TextBlock>(ReferenceEqualityComparer.Instance);
-        var groupsLayer = group.Add(new SceneGroup { CssClass = "groups" });
-        foreach (var architectureGroup in diagram.EnumerateGroups().Reverse())
+        foreach (var architectureGroup in groups)
         {
-            var builder = new BoundsBuilder();
-            var hasContent = false;
+            if (architectureGroup.Title is { IsEmpty: false } groupTitle)
+            {
+                groupTitles[architectureGroup] = context.Text(groupTitle, bold: true);
+            }
+
             foreach (var node in architectureGroup.Nodes)
             {
                 nodeGroup.TryAdd(node, architectureGroup);
-                if (centers.TryGetValue(node, out var center))
-                {
-                    builder.Add(NodeBounds(node, center));
-                    hasContent = true;
-                }
-            }
-
-            foreach (var child in architectureGroup.Groups)
-            {
-                if (groupBounds.TryGetValue(child, out var childBounds))
-                {
-                    builder.Add(childBounds);
-                    hasContent = true;
-                }
-            }
-
-            if (!hasContent)
-                continue;
-
-            var content = builder.ToBounds();
-            var title = architectureGroup.Title is { IsEmpty: false } groupTitle ? context.Text(groupTitle, bold: true) : null;
-            var titleHeight = Math.Max(title?.Height ?? 0, architectureGroup.Icon is null ? 0 : padding * 0.75);
-            var frame = new SceneBounds(content.X - padding, content.Y - padding - titleHeight, content.Width + (2 * padding), content.Height + (2 * padding) + titleHeight);
-            groupBounds[architectureGroup] = frame;
-            if (title is not null)
-            {
-                groupTitles[architectureGroup] = title;
             }
         }
+
+        // The frames that a title makes wider move away what is beside them
+        var groupBounds = CreateFrames(fitTitles: true);
+        if (WidenColumns(groupBounds, CreateFrames(fitTitles: false)))
+        {
+            groupBounds = CreateFrames(fitTitles: true);
+        }
+
+        var groupsLayer = group.Add(new SceneGroup { CssClass = "groups" });
 
         foreach (var architectureGroup in diagram.EnumerateGroups())
         {
@@ -147,6 +130,8 @@ internal static class ArchitectureDiagramRenderer
         }
 
         var edgesLayer = group.Add(new SceneGroup { CssClass = "edges" });
+        var columnsOfRow = GetOccupied(isRow: true);
+        var rowsOfColumn = GetOccupied(isRow: false);
         foreach (var edge in diagram.Edges)
         {
             if (!centers.TryGetValue(edge.From, out var fromCenter) || !centers.TryGetValue(edge.To, out var toCenter))
@@ -154,7 +139,7 @@ internal static class ArchitectureDiagramRenderer
 
             var start = Port(edge.From, fromCenter, edge.FromSide, edge.FromGroup);
             var end = Port(edge.To, toCenter, edge.ToSide, edge.ToGroup);
-            var points = Route(start, edge.FromSide, end, edge.ToSide);
+            var points = edge.FromSide == edge.ToSide ? RouteAround(edge, start, end) : Route(start, edge.FromSide, end, edge.ToSide);
             var edgeGroup = edgesLayer.Add(new SceneGroup { CssClass = "edge" });
             var builder = new PathBuilder().MoveTo(points[0].X, points[0].Y);
             var arrowLength = iconSize / 8;
@@ -196,6 +181,157 @@ internal static class ArchitectureDiagramRenderer
         }
 
         return bounds.ToBounds();
+
+        // The frames of the groups: their members, and their nested groups, with the padding and the title
+        Dictionary<ArchitectureGroup, SceneBounds> CreateFrames(bool fitTitles)
+        {
+            var result = new Dictionary<ArchitectureGroup, SceneBounds>(ReferenceEqualityComparer.Instance);
+            foreach (var architectureGroup in groups)
+            {
+                var builder = new BoundsBuilder();
+                var hasContent = false;
+                foreach (var node in architectureGroup.Nodes)
+                {
+                    if (centers.TryGetValue(node, out var center))
+                    {
+                        builder.Add(NodeBounds(node, center));
+                        hasContent = true;
+                    }
+                }
+
+                foreach (var child in architectureGroup.Groups)
+                {
+                    if (result.TryGetValue(child, out var childBounds))
+                    {
+                        builder.Add(childBounds);
+                        hasContent = true;
+                    }
+                }
+
+                if (!hasContent)
+                    continue;
+
+                var content = builder.ToBounds();
+                var title = groupTitles.GetValueOrDefault(architectureGroup);
+                var titleHeight = Math.Max(title?.Height ?? 0, architectureGroup.Icon is null ? 0 : padding * 0.75);
+                var width = content.Width + (2 * padding);
+                if (fitTitles && title is not null)
+                {
+                    width = Math.Max(width, title.Width + 8 + (architectureGroup.Icon is null ? 0 : (padding * 0.75) + 4));
+                }
+
+                result[architectureGroup] = new SceneBounds(content.CenterX - (width / 2), content.Y - padding - titleHeight, width, content.Height + (2 * padding) + titleHeight);
+            }
+
+            return result;
+        }
+
+        // Moves the columns of the grid away from the frames that are wider than without their title
+        bool WidenColumns(Dictionary<ArchitectureGroup, SceneBounds> frames, Dictionary<ArchitectureGroup, SceneBounds> framesWithoutTitles)
+        {
+            var columnsOfGroup = new Dictionary<ArchitectureGroup, (int First, int Last)>(ReferenceEqualityComparer.Instance);
+            var before = new Dictionary<int, double>();
+            var after = new Dictionary<int, double>();
+            foreach (var architectureGroup in groups)
+            {
+                if (!frames.TryGetValue(architectureGroup, out var frame))
+                    continue;
+
+                var members = architectureGroup.Nodes.Where(cells.ContainsKey).Select(node => (First: cells[node].X, Last: cells[node].X))
+                    .Concat(architectureGroup.Groups.Where(columnsOfGroup.ContainsKey).Select(child => columnsOfGroup[child]))
+                    .ToList();
+                var first = members.Min(member => member.First);
+                var last = members.Max(member => member.Last);
+                columnsOfGroup[architectureGroup] = (first, last);
+                var withoutTitle = framesWithoutTitles[architectureGroup];
+                before[first] = Math.Max(before.GetValueOrDefault(first), withoutTitle.X - frame.X);
+                after[last] = Math.Max(after.GetValueOrDefault(last), frame.Right - withoutTitle.Right);
+            }
+
+            if (before.Values.Concat(after.Values).All(value => value < 1e-6))
+                return false;
+
+            var shifts = new Dictionary<int, double>();
+            var shift = 0.0;
+            foreach (var column in cells.Values.Select(cell => cell.X).Distinct().Order())
+            {
+                shift += before.GetValueOrDefault(column);
+                shifts[column] = shift;
+                shift += after.GetValueOrDefault(column);
+            }
+
+            foreach (var (node, (x, y)) in cells)
+            {
+                centers[node] = new LayoutPoint((x * cellWidth) + shifts[x], -y * cellHeight);
+            }
+
+            return true;
+        }
+
+        // The sorted columns that have a node in each row, or the rows that have one in each column
+        Dictionary<int, int[]> GetOccupied(bool isRow) => cells.Values
+            .GroupBy(cell => isRow ? cell.Y : cell.X)
+            .ToDictionary(line => line.Key, line => line.Select(cell => isRow ? cell.X : cell.Y).Order().ToArray());
+
+        // An edge between the same side of two nodes leaves by the side, turns beyond the farthest node and comes back. When a
+        // node is in its way, it first goes between the rows or the columns of the grid.
+        List<LayoutPoint> RouteAround(ArchitectureEdge edge, LayoutPoint start, LayoutPoint end)
+        {
+            var side = edge.FromSide;
+            var horizontal = side is ArchitectureSide.Left or ArchitectureSide.Right;
+
+            // The sign of the direction of the side, on the grid whose y goes upwards, and on the drawing whose y goes downwards
+            var gridSign = side is ArchitectureSide.Right or ArchitectureSide.Top ? 1 : -1;
+            var sign = side is ArchitectureSide.Right or ArchitectureSide.Bottom ? 1 : -1;
+            var margin = gap / 4;
+            var (fromCell, toCell) = (cells[edge.From], cells[edge.To]);
+            var isFromNear = horizontal ? fromCell.X * gridSign < toCell.X * gridSign : fromCell.Y * gridSign < toCell.Y * gridSign;
+            var turn = (sign * Math.Max(sign * Along(start), sign * Along(end))) + (sign * margin);
+            var near = isFromNear ? start : end;
+            var far = isFromNear ? end : start;
+            var nearCell = isFromNear ? fromCell : toCell;
+            var farCell = isFromNear ? toCell : fromCell;
+            var points = new List<LayoutPoint> { near };
+            if (IsBlocked(nearCell, farCell))
+            {
+                var exit = Along(near) + (sign * margin);
+
+                // The space after the rows is below the titles; the one after the columns is on the right
+                var nearCenter = centers[isFromNear ? edge.From : edge.To];
+                var channel = horizontal
+                    ? nearCenter.Y + (iconSize / 2) + labelHeight + margin
+                    : nearCenter.X + (Math.Max(iconSize, labelWidth) / 2) + margin;
+                points.Add(P(exit, Across(near)));
+                points.Add(P(exit, channel));
+                points.Add(P(turn, channel));
+            }
+            else
+            {
+                points.Add(P(turn, Across(near)));
+            }
+
+            points.Add(P(turn, Across(far)));
+            points.Add(far);
+            if (!isFromNear)
+            {
+                points.Reverse();
+            }
+
+            return points;
+
+            bool IsBlocked((int X, int Y) nearPosition, (int X, int Y) farPosition)
+            {
+                var line = horizontal ? columnsOfRow[nearPosition.Y] : rowsOfColumn[nearPosition.X];
+                var position = horizontal ? nearPosition.X : nearPosition.Y;
+                var limit = horizontal ? farPosition.X : farPosition.Y;
+                var next = Array.BinarySearch(line, position) + gridSign;
+                return next >= 0 && next < line.Length && line[next] * gridSign <= limit * gridSign;
+            }
+
+            LayoutPoint P(double along, double across) => horizontal ? new(along, across) : new(across, along);
+            double Along(LayoutPoint point) => horizontal ? point.X : point.Y;
+            double Across(LayoutPoint point) => horizontal ? point.Y : point.X;
+        }
 
         SceneBounds NodeBounds(ArchitectureNode node, LayoutPoint center)
         {
@@ -284,42 +420,14 @@ internal static class ArchitectureDiagramRenderer
             adjacency[node] = [];
         }
 
-        foreach (var node in nodes)
+        foreach (var edge in diagram.Edges)
         {
-            var list = adjacency[node];
-            foreach (var edge in diagram.Edges)
-            {
-                (ArchitectureSide, ArchitectureSide) pair;
-                ArchitectureNode neighbor;
-                if (edge.From == node)
-                {
-                    pair = (edge.FromSide, edge.ToSide);
-                    neighbor = edge.To;
-                }
-                else if (edge.To == node)
-                {
-                    pair = (edge.ToSide, edge.FromSide);
-                    neighbor = edge.From;
-                }
-                else
-                {
-                    continue;
-                }
+            // A pair of the same sides places nothing; a later edge with the same pair replaces the neighbor
+            if (edge.FromSide == edge.ToSide || edge.From == edge.To)
+                continue;
 
-                // A pair of the same sides places nothing; a later edge with the same pair replaces the neighbor
-                if (pair.Item1 == pair.Item2 || neighbor == node)
-                    continue;
-
-                var index = list.FindIndex(item => item.Pair == pair);
-                if (index >= 0)
-                {
-                    list[index] = (pair, neighbor);
-                }
-                else
-                {
-                    list.Add((pair, neighbor));
-                }
-            }
+            AddNeighbor(edge.From, (edge.FromSide, edge.ToSide), edge.To);
+            AddNeighbor(edge.To, (edge.ToSide, edge.FromSide), edge.From);
         }
 
         var result = new Dictionary<ArchitectureNode, (int X, int Y)>(ReferenceEqualityComparer.Instance);
@@ -400,6 +508,20 @@ internal static class ArchitectureDiagramRenderer
         }
 
         return result;
+
+        void AddNeighbor(ArchitectureNode node, (ArchitectureSide, ArchitectureSide) pair, ArchitectureNode neighbor)
+        {
+            var list = adjacency[node];
+            var index = list.FindIndex(item => item.Pair == pair);
+            if (index >= 0)
+            {
+                list[index] = (pair, neighbor);
+            }
+            else
+            {
+                list.Add((pair, neighbor));
+            }
+        }
     }
 
     /// <summary>Returns where a neighbor goes, from the side of the node and the side of the neighbor its edge links, y upwards.</summary>

@@ -134,7 +134,8 @@ public static class QRCodeDecoder
 
     private static bool TryDecode(bool[,] modules, [NotNullWhen(true)] out QRCodeDecodeResult? result, out string error)
     {
-        var failure = TryDecodeOriented(modules, isMirrored: false, out result);
+        var isIntact = false;
+        var failure = TryDecodeOriented(modules, isMirrored: false, ref isIntact, out result);
         if (result is not null)
         {
             error = "";
@@ -142,6 +143,12 @@ public static class QRCodeDecoder
         }
 
         error = failure ?? "";
+
+        // The codewords have no error, so the symbol is in this orientation: its data is not supported. Read mirrored, the
+        // error correction could turn the modules of a nearly empty symbol into another text.
+        if (isIntact)
+            return false;
+
         var height = modules.GetLength(0);
         var width = modules.GetLength(1);
         if (height != width || !IsSquareQRCodeSize(height))
@@ -157,7 +164,7 @@ public static class QRCodeDecoder
             }
         }
 
-        TryDecodeOriented(transposed, isMirrored: true, out result);
+        TryDecodeOriented(transposed, isMirrored: true, ref isIntact, out result);
         return result is not null;
     }
 
@@ -165,21 +172,21 @@ public static class QRCodeDecoder
     private static bool IsSquareQRCodeSize(int size) => size is 11 or 13 or 15 or 17 || (size is >= 21 and <= 177 && (size - 17) % 4 is 0);
 
     // Returns null on success, or the reason of the failure
-    private static string? TryDecodeOriented(bool[,] modules, bool isMirrored, out QRCodeDecodeResult? result)
+    private static string? TryDecodeOriented(bool[,] modules, bool isMirrored, ref bool isIntact, out QRCodeDecodeResult? result)
     {
         result = null;
         var height = modules.GetLength(0);
         var width = modules.GetLength(1);
         if (height != width)
-            return TryDecodeRMQR(modules, isMirrored, out result);
+            return TryDecodeRMQR(modules, isMirrored, ref isIntact, out result);
 
         if (IsSquareQRCodeSize(height))
-            return height < 21 ? TryDecodeMicroQR(modules, isMirrored, out result) : TryDecodeStandard(modules, isMirrored, out result);
+            return height < 21 ? TryDecodeMicroQR(modules, isMirrored, ref isIntact, out result) : TryDecodeStandard(modules, isMirrored, ref isIntact, out result);
 
         return $"A matrix of {height}x{width} modules is not the size of a QR code.";
     }
 
-    private static string? TryDecodeStandard(bool[,] modules, bool isMirrored, out QRCodeDecodeResult? result)
+    private static string? TryDecodeStandard(bool[,] modules, bool isMirrored, ref bool isIntact, out QRCodeDecodeResult? result)
     {
         result = null;
         var size = modules.GetLength(0);
@@ -224,10 +231,10 @@ public static class QRCodeDecoder
         if (correctedErrorCount < 0)
             return "The QR code has more errors than the error correction can fix.";
 
-        return CreateResult(QRCodeType.Standard, version, ecLevel, maskPattern, data, data.Length * 8, correctedErrorCount, isMirrored, out result);
+        return CreateResult(QRCodeType.Standard, version, ecLevel, maskPattern, data, data.Length * 8, correctedErrorCount, isMirrored, ref isIntact, out result);
     }
 
-    private static string? TryDecodeMicroQR(bool[,] modules, bool isMirrored, out QRCodeDecodeResult? result)
+    private static string? TryDecodeMicroQR(bool[,] modules, bool isMirrored, ref bool isIntact, out QRCodeDecodeResult? result)
     {
         result = null;
         var size = modules.GetLength(0);
@@ -261,10 +268,10 @@ public static class QRCodeDecoder
         if (correctedErrorCount < 0 || (version is 1 && correctedErrorCount > 0))
             return "The Micro QR code has more errors than the error correction can fix.";
 
-        return CreateResult(QRCodeType.MicroQR, version, ecLevel, maskPattern, data, MicroQRVersion.GetDataBitCapacity(version, ecLevel), correctedErrorCount, isMirrored, out result);
+        return CreateResult(QRCodeType.MicroQR, version, ecLevel, maskPattern, data, MicroQRVersion.GetDataBitCapacity(version, ecLevel), correctedErrorCount, isMirrored, ref isIntact, out result);
     }
 
-    private static string? TryDecodeRMQR(bool[,] modules, bool isMirrored, out QRCodeDecodeResult? result)
+    private static string? TryDecodeRMQR(bool[,] modules, bool isMirrored, ref bool isIntact, out QRCodeDecodeResult? result)
     {
         result = null;
         var height = modules.GetLength(0);
@@ -304,12 +311,13 @@ public static class QRCodeDecoder
         if (correctedErrorCount < 0)
             return "The rMQR code has more errors than the error correction can fix.";
 
-        return CreateResult(QRCodeType.RMQR, version, ecLevel, maskPattern: null, data, data.Length * 8, correctedErrorCount, isMirrored, out result);
+        return CreateResult(QRCodeType.RMQR, version, ecLevel, maskPattern: null, data, data.Length * 8, correctedErrorCount, isMirrored, ref isIntact, out result);
     }
 
-    private static string? CreateResult(QRCodeType type, int version, ErrorCorrectionLevel ecLevel, int? maskPattern, byte[] data, int dataBitCount, int correctedErrorCount, bool isMirrored, out QRCodeDecodeResult? result)
+    private static string? CreateResult(QRCodeType type, int version, ErrorCorrectionLevel ecLevel, int? maskPattern, byte[] data, int dataBitCount, int correctedErrorCount, bool isMirrored, ref bool isIntact, out QRCodeDecodeResult? result)
     {
         result = null;
+        isIntact = correctedErrorCount is 0;
         var segments = new List<QRCodeSegment>();
         var error = QRBitstreamReader.TryRead(data, dataBitCount, type, version, segments, out var structuredAppend);
         if (error is not null)

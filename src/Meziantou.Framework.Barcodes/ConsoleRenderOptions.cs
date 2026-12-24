@@ -10,7 +10,7 @@ public sealed class ConsoleRenderOptions
 
     /// <summary>
     /// Gets or sets the number of quiet zone modules. Default is <see langword="null"/>: 2 around QR codes and
-    /// two-dimensional barcodes, 10 on the left and right sides of linear barcodes.
+    /// two-dimensional barcodes, 10 on the left and right sides of linear barcodes, and 11 for EAN-13 barcodes.
     /// </summary>
     public int? QuietZoneModules { get; set; }
 

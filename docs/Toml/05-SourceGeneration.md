@@ -67,7 +67,8 @@ The generated code applies these options when it is built: the member names, the
 
 The generated code honors the same attributes as reflection. Some points are specific to it:
 
-- `init` and `required` members are supported. A class is created with its parameterless constructor, so its members keep their initial values and can be populated. A struct, a generic type, or a type created with a constructor that has parameters is created with an object initializer instead: its `required` members are replaced, and set to `default` when the document does not contain them.
+- `init` and `required` members are supported. A type is created with its parameterless constructor, so its members keep their initial values and can be populated. A type created with a constructor that has parameters is created with an object initializer instead: its `required` members are replaced, and set to `default` when the document does not contain them.
+- A type can reference itself, including a collection of itself such as `class Tree : List<Tree>`. A generic type cannot reference a larger instantiation of itself, such as a `Node<List<T>>` property in `Node<T>`: it references an infinite number of types (`MFTOML020`).
 - [\[TomlConverter\]](cref:Meziantou.Framework.Toml.Serialization.TomlConverterAttribute) on a type or a member is supported, including converter factories. The converter type must be accessible from the context: public, or internal to the same assembly. A member with a converter is always replaced, never populated.
 - The converters listed in `[TomlSourceGenerationOptions(Converters = [...])]` are chosen when building, so a converter factory listed there is not used (`MFTOML012`). Apply [\[TomlConverter\]](cref:Meziantou.Framework.Toml.Serialization.TomlConverterAttribute) to the type or the member instead. See [Custom converters](04-Serialization/05-Converters.md#register-a-converter).
 - Derived types that the base type cannot reference are registered with [\[TomlDerivedTypeMapping\]](cref:Meziantou.Framework.Toml.Serialization.TomlDerivedTypeMappingAttribute) on the context. See [Polymorphism](04-Serialization/06-Polymorphism.md#register-derived-types-from-another-project).
@@ -95,5 +96,7 @@ The generator reports the problems it finds as compiler diagnostics:
 | `MFTOML016` | Error | A member is a `ref struct`, a delegate or a pointer. |
 | `MFTOML017` | Error | A root type cannot be serialized: an abstract class or an interface without polymorphism configuration, an open generic type, a multi-dimensional array, a delegate, a `ref struct` or a pointer. |
 | `MFTOML018` | Error | A TOML attribute has an undefined enum value, such as `[TomlIgnore(Condition = (TomlIgnoreCondition)42)]`. |
+| `MFTOML019` | Error | The context is abstract, has a primary constructor, or declares a member that the generator adds, such as `Default`. |
+| `MFTOML020` | Error | The type arguments of a type are nested more than 32 levels deep, usually because a generic type references a larger instantiation of itself. Write a converter, or ignore the member with [\[TomlIgnore\]](cref:Meziantou.Framework.Toml.Serialization.TomlIgnoreAttribute). |
 
 The context has a public property for each type, so every type it uses must be accessible wherever the context is: an `internal` type cannot be used by a `protected` nested context, which derived types in other assemblies can access (`MFTOML015`).

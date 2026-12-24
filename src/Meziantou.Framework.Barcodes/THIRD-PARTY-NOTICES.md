@@ -9,10 +9,10 @@ licenses under which the respective authors made them available are reproduced b
 
 - Project: GS1 Barcode Syntax Dictionary and its reference linters, GS1 AISBL
 - Source: <https://github.com/gs1/gs1-syntax-dictionary>
-- License: <https://github.com/gs1/gs1-syntax-dictionary/blob/c63d8a12210dd0cfaceac4aae45ccf57b48eb15b/LICENSE> (Apache License, Version 2.0)
-- Version: commit c63d8a12210dd0cfaceac4aae45ccf57b48eb15b (2026-08-29)
+- License: <https://github.com/gs1/gs1-syntax-dictionary/blob/d8d212a56f1c11d50fdd1a43ed6bb5176f64554e/LICENSE> (Apache License, Version 2.0)
+- Version: commit d8d212a56f1c11d50fdd1a43ed6bb5176f64554e (2026-12-16)
 - Files: `Internal/Gs1/gs1-syntax-dictionary.txt`, unmodified, embedded in the assembly
-  (SHA-256 1ea02f4e3b81d3092e095987600e01c7fd55310f4da5181f5a070262ff6ffc94)
+  (SHA-256 a81651601962d3a7f919ee35ada76dc1d064c24a5f7279468495c712df730aea)
 - Used for: `Gs1ValidationMode.Dictionary` and `Gs1Element.ValidateAssociations`, the formats of the application
   identifiers and their associations. `Internal/Gs1/Gs1Linters.cs` is a C# port of the reference linters
   (`src/lint_*.c`): the checks, their error codes, positions and messages, and the tables of ISO 3166, ISO 4217, AIDC
@@ -22,7 +22,7 @@ licenses under which the respective authors made them available are reproduced b
 ```
 Copyright (c) 2020-2021 BWIPP project. https://bwipp.terryburton.co.uk/
 Copyright (c) 2020-2021 Zint Project. https://zint.org.uk/
-Copyright (c) 2021-2025 GS1 AISBL
+Copyright (c) 2021-2026 GS1 AISBL
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.

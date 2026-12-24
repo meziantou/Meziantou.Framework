@@ -2,9 +2,12 @@ namespace Meziantou.Framework.Barcodes.Internal.RMQR;
 
 internal static class RMQREncoder
 {
-    public static QRCode Encode(string data, ErrorCorrectionLevel ecLevel, RMQRSizeConstraints constraints)
+    public static QRCode Encode(string data, ErrorCorrectionLevel ecLevel, RMQRSizeConstraints constraints, int? eciAssignmentNumber)
     {
-        var allowSegments = DataAnalyzer.CanSegmentWithoutEci(data);
+        // As in a standard QR code: with an ECI designator, the encoding of the bytes is explicit, and Kanji mode is not used
+        var allowSegments = eciAssignmentNumber is not null || DataAnalyzer.CanSegmentWithoutEci(data);
+        var allowKanji = eciAssignmentNumber is null;
+        var headerBitCount = eciAssignmentNumber is { } number ? DataEncoder.GetEciBitCount(number, RMQRVersion.GetModeIndicatorBits()) : 0;
         QRSegment[]? bestSegments = null;
         var bestVersion = -1;
         var bestArea = int.MaxValue;
@@ -16,7 +19,7 @@ internal static class RMQREncoder
         for (var version = 1; version <= 32; version++)
         {
             var area = RMQRVersion.GetHeight(version) * RMQRVersion.GetWidth(version);
-            if (area >= bestArea || !constraints.Allows(RMQRVersion.GetHeight(version), RMQRVersion.GetWidth(version)) || QRSegmentOptimizer.IsLongerThan(data, RMQRVersion.GetDataCodewords(version, ecLevel) * 8, ref minimumBitCount))
+            if (area >= bestArea || !constraints.Allows(RMQRVersion.GetHeight(version), RMQRVersion.GetWidth(version)) || QRSegmentOptimizer.IsLongerThan(data, (RMQRVersion.GetDataCodewords(version, ecLevel) * 8) - headerBitCount, ref minimumBitCount))
                 continue;
 
             var countBits = RMQRVersion.GetCharacterCountBits(version, EncodingMode.Numeric)
@@ -26,12 +29,12 @@ internal static class RMQREncoder
             var choice = choices.Find(item => item.CountBits == countBits);
             if (choice.CountBits != countBits)
             {
-                choice = (countBits, QRSegmentOptimizer.ChooseSegments(data, QRCodeType.RMQR, version, allowSegments, allowKanji: true, out var count), count);
+                choice = (countBits, QRSegmentOptimizer.ChooseSegments(data, QRCodeType.RMQR, version, allowSegments, allowKanji, out var count), count);
                 choices.Add(choice);
             }
 
             var (_, segments, bitCount) = choice;
-            if (segments is not null && bitCount >= 0 && bitCount <= RMQRVersion.GetDataCodewords(version, ecLevel) * 8)
+            if (segments is not null && bitCount >= 0 && headerBitCount + bitCount <= RMQRVersion.GetDataCodewords(version, ecLevel) * 8)
             {
                 bestSegments = segments;
                 bestVersion = version;
@@ -42,7 +45,8 @@ internal static class RMQREncoder
         if (bestSegments is null)
             throw CreateDataTooLongException(constraints);
 
-        return Build(QRSegmentOptimizer.ToSegments(data, bestSegments), bestVersion, ecLevel);
+        var dataSegments = QRSegmentOptimizer.ToSegments(data, bestSegments);
+        return Build(eciAssignmentNumber is null ? dataSegments : [QRCodeSegment.CreateEci(eciAssignmentNumber.Value), .. dataSegments], bestVersion, ecLevel);
     }
 
     public static QRCode Encode(IReadOnlyList<QRCodeSegment> segments, ErrorCorrectionLevel ecLevel, RMQRSizeConstraints constraints)
@@ -87,7 +91,7 @@ internal static class RMQREncoder
         return new QRCode(builder.Modules, version, QRCodeType.RMQR, ecLevel);
     }
 
-    private static byte[] AddErrorCorrection(byte[] dataCodewords, int version, ErrorCorrectionLevel ecLevel)
+    internal static byte[] AddErrorCorrection(byte[] dataCodewords, int version, ErrorCorrectionLevel ecLevel)
     {
         var (group1BlockCount, group1DataCodewords, group2BlockCount, group2DataCodewords, ecCodewordsPerBlock) =
             RMQRVersion.GetErrorCorrectionBlocks(version, ecLevel);

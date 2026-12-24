@@ -23,21 +23,23 @@ internal static class DataEncoder
         return buffer.ToByteArray();
     }
 
-    /// <summary>Gets the number of bits of an ECI header: the mode indicator and the designator of 1 to 3 bytes.</summary>
-    public static int GetEciBitCount(int assignmentNumber)
+    /// <summary>Gets the number of bits of an ECI header: the mode indicator, whose size depends on the type of symbol, and the designator of 1 to 3 bytes.</summary>
+    public static int GetEciBitCount(int assignmentNumber, int modeIndicatorBits)
     {
-        return assignmentNumber switch
+        return modeIndicatorBits + assignmentNumber switch
         {
-            < 128 => 4 + 8,
-            < 16384 => 4 + 16,
-            _ => 4 + 24,
+            < 128 => 8,
+            < 16384 => 16,
+            _ => 24,
         };
     }
 
+    /// <summary>Gets the number of bits of an ECI header in a standard QR code.</summary>
+    public static int GetEciBitCount(int assignmentNumber) => GetEciBitCount(assignmentNumber, modeIndicatorBits: 4);
+
     // ISO/IEC 18004, 7.4.3.2: 0bbbbbbb, 10bbbbbb bbbbbbbb, or 110bbbbb bbbbbbbb bbbbbbbb
-    public static void AppendEci(BitBuffer buffer, int assignmentNumber)
+    public static void AppendEciDesignator(BitBuffer buffer, int assignmentNumber)
     {
-        buffer.Append((int)EncodingMode.Eci, 4);
         switch (assignmentNumber)
         {
             case < 128:

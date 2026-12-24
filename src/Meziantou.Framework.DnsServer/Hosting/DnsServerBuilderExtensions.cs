@@ -54,6 +54,7 @@ public static class DnsServerBuilderExtensions
                         listenOptions.UseHttps(httpsOptions =>
                         {
                             httpsOptions.ServerCertificate = tlsListener.Certificate;
+                            httpsOptions.ServerCertificateChain = tlsListener.AdditionalCertificates;
 
                             // This is a DNS endpoint, not an HTTP one: advertise the ALPN protocol from
                             // RFC 7858 3.1 instead of the HTTP protocols Kestrel would offer by default.

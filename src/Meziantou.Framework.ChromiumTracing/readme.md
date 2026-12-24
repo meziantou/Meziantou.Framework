@@ -182,28 +182,34 @@ Visualize flow between events:
 // Start flow
 await writer.WriteEventAsync(new ChromiumTracingFlowBeginEvent
 {
+    Id = 1, // Unique ID for this flow
     Name = "Request Flow",
     Category = "network",
     Timestamp = DateTimeOffset.UtcNow,
     ProcessId = Environment.ProcessId,
+    ThreadId = Environment.CurrentManagedThreadId,
 });
 
 // Flow step
 await writer.WriteEventAsync(new ChromiumTracingFlowStepEvent
 {
+    Id = 1, // Same ID as begin event
     Name = "Request Flow",
     Category = "network",
     Timestamp = DateTimeOffset.UtcNow,
     ProcessId = Environment.ProcessId,
+    ThreadId = Environment.CurrentManagedThreadId,
 });
 
 // End flow
 await writer.WriteEventAsync(new ChromiumTracingFlowEndEvent
 {
+    Id = 1,
     Name = "Request Flow",
     Category = "network",
     Timestamp = DateTimeOffset.UtcNow,
     ProcessId = Environment.ProcessId,
+    ThreadId = Environment.CurrentManagedThreadId,
 });
 ```
 <!-- endref -->
@@ -232,7 +238,7 @@ await writer.WriteEventAsync(new ChromiumTracingObjectSnapshotEvent
     Timestamp = DateTimeOffset.UtcNow,
     Id = "obj-1",
     ProcessId = Environment.ProcessId,
-    Arguments = new Dictionary<string, object?>
+    Snapshot = new Dictionary<string, object?>
     {
         ["state"] = "active",
     },
@@ -294,6 +300,7 @@ Track memory allocations:
 // Process memory dump
 await writer.WriteEventAsync(new ChromiumTracingMemoryDumpProcessEvent
 {
+    Id = "dump-1", // Unique ID for this memory dump
     Timestamp = DateTimeOffset.UtcNow,
     ProcessId = Environment.ProcessId,
 });
@@ -301,6 +308,7 @@ await writer.WriteEventAsync(new ChromiumTracingMemoryDumpProcessEvent
 // Global memory dump
 await writer.WriteEventAsync(new ChromiumTracingMemoryDumpGlobalEvent
 {
+    Id = "dump-1",
     Timestamp = DateTimeOffset.UtcNow,
 });
 ```
@@ -329,6 +337,7 @@ await writer.WriteEventAsync(new ChromiumTracingClockSyncEvent
 // Context events (for tracking nested scopes)
 await writer.WriteEventAsync(new ChromiumTracingContextBeginEvent
 {
+    Id = "context-1",
     Name = "Context",
     Category = "context",
     Timestamp = DateTimeOffset.UtcNow,
@@ -337,6 +346,7 @@ await writer.WriteEventAsync(new ChromiumTracingContextBeginEvent
 
 await writer.WriteEventAsync(new ChromiumTracingContextEndEvent
 {
+    Id = "context-1", // Same ID as begin event
     Name = "Context",
     Category = "context",
     Timestamp = DateTimeOffset.UtcNow,

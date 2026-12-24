@@ -4,7 +4,6 @@ using Microsoft.CodeAnalysis.CodeActions;
 using Microsoft.CodeAnalysis.CodeFixes;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Formatting;
 
 namespace Meziantou.Framework.Analyzers.Assertions;
 
@@ -75,10 +74,8 @@ public sealed class EmptinessAssertionCodeFixProvider : CodeFixProvider
 
         var newInvocationExpression = invocationExpression
             .WithExpression(AssertionCodeFixHelpers.ReplaceMethodName(invocationExpression.Expression, match.AssertionMethodName))
-            .WithArgumentList(SyntaxFactory.ArgumentList(SyntaxFactory.SeparatedList(remainingArguments)))
-            .WithAdditionalAnnotations(Formatter.Annotation);
+            .WithArgumentList(SyntaxFactory.ArgumentList(SyntaxFactory.SeparatedList(remainingArguments)));
 
-        var newRoot = root.ReplaceNode(invocationExpression, newInvocationExpression);
-        return document.WithSyntaxRoot(newRoot);
+        return AssertionCodeFixHelpers.ReplaceInvocation(document, root, invocationExpression, newInvocationExpression);
     }
 }

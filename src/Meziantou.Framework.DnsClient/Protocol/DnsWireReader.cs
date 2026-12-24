@@ -38,6 +38,9 @@ internal ref struct DnsWireReader
 
     public readonly int Position => _position;
 
+    /// <summary>Gets the number of bytes after <see cref="Position"/>.</summary>
+    public readonly int Remaining => _message.Length - _position;
+
     public ushort ReadUInt16()
     {
         EnsureAvailable(2, "UInt16");

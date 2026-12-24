@@ -18,6 +18,8 @@ namespace Meziantou.Framework.Scheduling;
 /// until the last supported year, so the cost does not depend on DTSTART, which Outlook writes in 1601. A recurrence producing
 /// too many onsets for its repetition to be expanded is only expanded for <see cref="YearsToExpandOpenEndedRecurrence"/> years,
 /// after which the offset stays the one of the last change.</para>
+/// <para>A component of a few lines can therefore describe thousands of changes, so the work the components of a calendar cause is
+/// bounded by an <see cref="ExpansionBudget"/>.</para>
 /// <para>Before the first change, the offset is the TZOFFSETFROM of that change.</para>
 /// <para>A change at midnight on January 1 may happen one millisecond early, when the runtime reproduces no rule placing it exactly.</para>
 /// <para>.NET Standard 2.0 cannot change the standard offset in an adjustment rule, so there the years whose standard offset
@@ -30,6 +32,18 @@ internal static class VTimeZoneReader
 
     /// <summary>Bounds the work a component made of many sub-components can cause.</summary>
     private const int MaxOnsets = 20000;
+
+    /// <summary>Bounds the work the components of one calendar can cause, in onsets: about 30 time zones whose changes are repeated until the last supported year.</summary>
+    private const int MaxWorkPerCalendar = 1_000_000;
+
+    /// <summary>The work of each component that does not count, so a calendar can have any number of ordinary time zones.</summary>
+    private const int FreeWorkPerTimeZone = 2000;
+
+    /// <summary>The work, in onsets, of evaluating a recurrence for a year, whether or not it has an onset, and of choosing the adjustment rule of a year.</summary>
+    private const int WorkPerYear = 5;
+
+    /// <summary>The number of periods of a year that are compared with the work of one onset.</summary>
+    private const int PeriodsPerWork = 128;
 
     /// <summary>The number of years inspected to recognize the transition an open-ended recurrence describes.</summary>
     private const int YearsToRecognizeTransition = 28;
@@ -55,6 +69,9 @@ internal static class VTimeZoneReader
 
     /// <summary>The number of years verified with the same time zone, made of their rules and of the rules of their neighbors.</summary>
     private const int VerifiedSectionYears = 64;
+
+    /// <summary>The work, in onsets, of creating and verifying a candidate time zone, for each year it covers.</summary>
+    private const int WorkPerCandidateYear = 2;
 #endif
 
     private const int LastSupportedYear = 9998;
@@ -68,24 +85,35 @@ internal static class VTimeZoneReader
     /// <summary>The last millisecond of the year, which the runtime reads as an ordinary transition.</summary>
     private static readonly TimeZoneInfo.TransitionTime LastMillisecondOfYearTransition = TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 23, 59, 59, 999), 12, 31);
 
-    private static readonly ConditionalWeakTable<TimeZoneInfo, object> CreatedTimeZones = new();
+    private static readonly ConditionalWeakTable<TimeZoneInfo, List<ContentLine>> Definitions = new();
 
-    /// <summary>
-    /// Gets a value indicating whether the time zone was created by <see cref="Create"/>: each of its adjustment rules covers
-    /// whole years, so its offset only changes around the start of a year and around the transitions of its rules.
-    /// </summary>
-    public static bool IsCreatedTimeZone(TimeZoneInfo timeZone) => CreatedTimeZones.TryGetValue(timeZone, out _);
+    /// <summary>The properties of a sub-component that describe its changes of offset, which are the ones the reader uses.</summary>
+    private static readonly HashSet<string> ObservancePropertyNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "DTSTART", "TZOFFSETFROM", "TZOFFSETTO", "TZNAME", "RRULE", "RDATE",
+    };
+
+    /// <summary>Gets the content lines of the VTIMEZONE component a time zone was created from, delimiters excluded, or <see langword="null"/> when it was not created by <see cref="Create"/>.</summary>
+    /// <remarks>
+    /// Only the lines describing the time zone are kept: it may be used in the calendar of another author, which must not get
+    /// the other properties and components the VTIMEZONE holds.
+    /// </remarks>
+    public static List<ContentLine>? GetDefinition(TimeZoneInfo timeZone) => Definitions.TryGetValue(timeZone, out var definition) ? definition : null;
 
     /// <summary>Creates the time zone described by the content lines of a VTIMEZONE component, its delimiters excluded.</summary>
+    /// <param name="id">The identifier of the time zone, which is the TZID of the component.</param>
+    /// <param name="lines">The content lines of the component.</param>
+    /// <param name="budget">The work the components of the calendar may still cause. The time zone is not created when it is exceeded.</param>
     /// <returns>The time zone, whose identifier is <paramref name="id"/>, or <see langword="null"/> when the component cannot be represented.</returns>
-    public static TimeZoneInfo? Create(string id, List<ContentLine> lines)
+    public static TimeZoneInfo? Create(string id, List<ContentLine> lines, ExpansionBudget budget)
     {
+        budget.StartTimeZone();
         try
         {
-            if (!TryReadObservances(lines, out var observances))
+            if (!TryReadObservances(id, lines, budget, out var observances, out var definition))
                 return null;
 
-            var timeZone = CreateWithOngoingRule(id, observances) ?? CreateFromTransitions(id, observances);
+            var timeZone = CreateWithOngoingRule(id, observances, budget) ?? CreateFromTransitions(id, observances, budget);
 
             // TimeZoneInfo checks that the base offset, and the daylight saving offset of each rule (with its BaseUtcOffsetDelta
             // and its DaylightDelta), are within 14 hours (MaxOffset,
@@ -95,7 +123,7 @@ internal static class VTimeZoneReader
             if (!HasValidOffsets(timeZone))
                 return null;
 
-            CreatedTimeZones.Add(timeZone, timeZone.Id);
+            Definitions.Add(timeZone, definition);
             return timeZone;
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidTimeZoneException or FormatException or OverflowException)
@@ -128,7 +156,7 @@ internal static class VTimeZoneReader
     }
 
     /// <summary>Creates the time zone with an open-ended rule for the ongoing pattern, when there is one the runtime reproduces.</summary>
-    private static TimeZoneInfo? CreateWithOngoingRule(string id, List<Observance> observances)
+    private static TimeZoneInfo? CreateWithOngoingRule(string id, List<Observance> observances, ExpansionBudget budget)
     {
         FindOngoingObservances(observances, out var standard, out var daylight);
         if (standard is null || daylight is null || standard.OffsetTo != daylight.OffsetFrom || daylight.OffsetTo != standard.OffsetFrom)
@@ -175,9 +203,9 @@ internal static class VTimeZoneReader
         var lastExpandedYear = ongoingFromYear;
 #endif
         var transitions = Normalize(ExpandAll(observances, lastExpandedYear));
-        var years = CreateYearRules(transitions.FindAll(transition => transition.Local.Year < ongoingFromYear), baseUtcOffset, ongoingFromYear - 1);
+        var years = CreateYearRules(transitions.FindAll(transition => transition.Local.Year < ongoingFromYear), baseUtcOffset, ongoingFromYear - 1, budget);
         years.Add([new RuleSpecification(new DateTime(ongoingFromYear, 1, 1), DateTime.MaxValue.Date, daylight.OffsetTo - standard.OffsetTo, daylightStart, daylightEnd, TimeSpan.Zero)]);
-        var timeZone = CreateTimeZone(id, standard.Name ?? id, daylight.Name ?? id, baseUtcOffset, new YearRules(years), transitions);
+        var timeZone = CreateTimeZone(id, standard.Name ?? id, daylight.Name ?? id, baseUtcOffset, new YearRules(years), transitions, budget);
 
 #if NET6_0_OR_GREATER
         // A transition the runtime computes differently, such as one close to the end of a year, is not worth an approximation:
@@ -190,7 +218,7 @@ internal static class VTimeZoneReader
     }
 
     /// <summary>Creates the time zone from the changes of offset the observances describe.</summary>
-    private static TimeZoneInfo CreateFromTransitions(string id, List<Observance> observances)
+    private static TimeZoneInfo CreateFromTransitions(string id, List<Observance> observances, ExpansionBudget budget)
     {
         var standardName = FindName(observances, isDaylight: false) ?? id;
         var daylightName = FindName(observances, isDaylight: true) ?? id;
@@ -198,7 +226,7 @@ internal static class VTimeZoneReader
         if (TryFindRepetition(observances, out var repeatedFromYear, out var repetitionYears))
         {
             if (repeatedFromYear + repetitionYears + RepetitionMarginYears <= LastSupportedYear)
-                return CreateRepeatingTimeZone(id, standardName, daylightName, observances, repeatedFromYear, repetitionYears);
+                return CreateRepeatingTimeZone(id, standardName, daylightName, observances, repeatedFromYear, repetitionYears, budget);
         }
         else
         {
@@ -214,8 +242,8 @@ internal static class VTimeZoneReader
 
         var transitions = Normalize(ExpandAll(observances, lastYear));
         var baseUtcOffset = transitions.Count > 0 ? transitions[^1].To : observances[^1].OffsetTo;
-        var years = CreateYearRules(transitions, baseUtcOffset, transitions.Count > 0 ? transitions[^1].Local.Year : 0);
-        return CreateTimeZone(id, standardName, daylightName, baseUtcOffset, new YearRules(years), transitions);
+        var years = CreateYearRules(transitions, baseUtcOffset, transitions.Count > 0 ? transitions[^1].Local.Year : 0, budget);
+        return CreateTimeZone(id, standardName, daylightName, baseUtcOffset, new YearRules(years), transitions, budget);
     }
 
     /// <summary>Creates the time zone whose changes of offset from <paramref name="repeatedFromYear"/> on repeat every <paramref name="repetitionYears"/> years.</summary>
@@ -224,7 +252,7 @@ internal static class VTimeZoneReader
     /// on the year of DTSTART, which Outlook writes as 1601. The rules of the repeated years are not listed either: they are
     /// those of the listed years shifted by whole repetitions.
     /// </remarks>
-    private static TimeZoneInfo CreateRepeatingTimeZone(string id, string standardName, string daylightName, List<Observance> observances, int repeatedFromYear, int repetitionYears)
+    private static TimeZoneInfo CreateRepeatingTimeZone(string id, string standardName, string daylightName, List<Observance> observances, int repeatedFromYear, int repetitionYears, ExpansionBudget budget)
     {
         var lastListedYear = repeatedFromYear + repetitionYears - 1;
         var transitions = Normalize(ExpandAll(observances, lastListedYear + 1));
@@ -243,6 +271,9 @@ internal static class VTimeZoneReader
         {
             // A repetition shifts every date by a whole number of days, keeping its month and its day.
             var shift = GetRepetitionShift(repetitionYears);
+            var maxRepeatedCount = (end - start) * ((LastSupportedYear - repeatedFromYear) / repetitionYears);
+            budget.Consume(maxRepeatedCount);
+            transitions.Capacity = Math.Max(transitions.Capacity, end + maxRepeatedCount);
             for (var repetition = 1; transitions[start].Local.Year + (repetition * repetitionYears) <= LastSupportedYear; repetition++)
             {
                 for (var i = start; i < end && transitions[i].Local.Year + (repetition * repetitionYears) <= LastSupportedYear; i++)
@@ -260,17 +291,18 @@ internal static class VTimeZoneReader
         }
 
         var baseUtcOffset = transitions.Count > 0 ? transitions[^1].To : observances[^1].OffsetTo;
-        var listedYears = CreateYearRules(transitions, baseUtcOffset, lastListedYear);
+        var listedYears = CreateYearRules(transitions, baseUtcOffset, lastListedYear, budget);
         if (repetitionYears is 0)
-            return CreateTimeZone(id, standardName, daylightName, baseUtcOffset, new YearRules(listedYears), transitions);
+            return CreateTimeZone(id, standardName, daylightName, baseUtcOffset, new YearRules(listedYears), transitions, budget);
 
         // The listed years end with a whole repetition, unless the changes start after its first year.
         var repeatedFromIndex = listedYears.Count - repetitionYears;
         if (repeatedFromIndex <= 0 || listedYears[repeatedFromIndex][0].Start != new DateTime(repeatedFromYear, 1, 1))
-            return CreateTimeZone(id, standardName, daylightName, baseUtcOffset, new YearRules(CreateYearRules(transitions, baseUtcOffset, transitions[^1].Local.Year)), transitions);
+            return CreateTimeZone(id, standardName, daylightName, baseUtcOffset, new YearRules(CreateYearRules(transitions, baseUtcOffset, transitions[^1].Local.Year, budget)), transitions, budget);
 
         var count = listedYears.Count + (transitions[^1].Local.Year - lastListedYear);
-        return CreateTimeZone(id, standardName, daylightName, baseUtcOffset, new YearRules(listedYears, repeatedFromIndex, repetitionYears, count), transitions);
+        budget.Consume(Math.Max(0, count - listedYears.Count));
+        return CreateTimeZone(id, standardName, daylightName, baseUtcOffset, new YearRules(listedYears, repeatedFromIndex, repetitionYears, count), transitions, budget);
     }
 
     /// <summary>
@@ -446,7 +478,7 @@ internal static class VTimeZoneReader
     }
 
     /// <summary>Describes each year from the first change to <paramref name="lastYear"/> by the rules that can express it, the preferred one first.</summary>
-    private static List<List<RuleSpecification>> CreateYearRules(List<Transition> transitions, TimeSpan baseUtcOffset, int lastYear)
+    private static List<List<RuleSpecification>> CreateYearRules(List<Transition> transitions, TimeSpan baseUtcOffset, int lastYear, ExpansionBudget budget)
     {
         var rules = new List<List<RuleSpecification>>();
         if (transitions.Count is 0)
@@ -466,6 +498,7 @@ internal static class VTimeZoneReader
             rules.Add([RuleSpecification.CreateConstant(DateTime.MinValue, new DateTime(firstYear - 1, 12, 31), offset - baseUtcOffset)]);
         }
 
+        budget.Consume(Math.Max(0, lastYear - firstYear + 1) * WorkPerYear);
         var index = 0;
         for (var year = firstYear; year <= lastYear; year++)
         {
@@ -477,7 +510,7 @@ internal static class VTimeZoneReader
             }
 
             Transition? nextYearStartChange = year < DateTime.MaxValue.Year && index < transitions.Count && transitions[index].Local == new DateTime(year + 1, 1, 1) ? transitions[index] : null;
-            rules.Add(CreateYearRule(year, offset, yearTransitions, nextYearStartChange, baseUtcOffset));
+            rules.Add(CreateYearRule(year, offset, yearTransitions, nextYearStartChange, baseUtcOffset, budget));
             if (yearTransitions.Count > 0)
             {
                 offset = yearTransitions[^1].To;
@@ -487,7 +520,7 @@ internal static class VTimeZoneReader
         return rules;
     }
 
-    private static List<RuleSpecification> CreateYearRule(int year, TimeSpan startOffset, List<Transition> transitions, Transition? nextYearStartChange, TimeSpan baseUtcOffset)
+    private static List<RuleSpecification> CreateYearRule(int year, TimeSpan startOffset, List<Transition> transitions, Transition? nextYearStartChange, TimeSpan baseUtcOffset, ExpansionBudget budget)
     {
         var yearStart = new DateTime(year, 1, 1);
         var yearEnd = new DateTime(year, 12, 31);
@@ -540,6 +573,8 @@ internal static class VTimeZoneReader
             if (candidates.Count > 0)
                 return candidates;
 
+            // Each removal reads all the periods of the year
+            budget.Consume(1 + (offsets.Count / PeriodsPerWork));
             RemoveShortestPeriod(yearStart, offsets, instants);
         }
     }
@@ -631,7 +666,7 @@ internal static class VTimeZoneReader
     }
 
     /// <summary>Creates the time zone from the rules of each year, choosing for each year a rule the runtime reproduces.</summary>
-    private static TimeZoneInfo CreateTimeZone(string id, string standardName, string daylightName, TimeSpan baseUtcOffset, YearRules years, List<Transition> transitions)
+    private static TimeZoneInfo CreateTimeZone(string id, string standardName, string daylightName, TimeSpan baseUtcOffset, YearRules years, List<Transition> transitions, ExpansionBudget budget)
     {
         var choices = new int[years.Count];
 #if NET6_0_OR_GREATER
@@ -669,15 +704,13 @@ internal static class VTimeZoneReader
             }
         }
 
-        var timeZone = CreateTimeZone(id, standardName, daylightName, baseUtcOffset, years, choices, 0, years.Count);
-
         // The runtime reads the last supported years in its own way, so their repeated choices are verified as well.
         for (var i = Math.Max(verifiedYearCount, years.Count - 3); i < years.Count; i++)
         {
-            timeZone = Choose(i, 0, years.Count, timeZone);
+            _ = Choose(i, Math.Max(0, i - 2), years.Count, current: null);
         }
 
-        return timeZone;
+        return CreateTimeZone(id, standardName, daylightName, baseUtcOffset, years, choices, 0, years.Count);
 
         bool IsRepeatingChoice(int index) => choices[index] == choices[index - years.RepetitionYears];
 
@@ -717,6 +750,7 @@ internal static class VTimeZoneReader
                             choices[index + 1] = nextChoice;
                         }
 
+                        budget.Consume((end - start) * WorkPerCandidateYear);
                         var candidate = CreateTimeZone(id, standardName, daylightName, baseUtcOffset, years, choices, start, end);
                         var isCandidateThrowing = false;
                         if (IsVerified(candidate, isMillisecondEarlyAllowed, ref isCandidateThrowing))
@@ -755,6 +789,7 @@ internal static class VTimeZoneReader
         }
 #else
         _ = transitions;
+        _ = budget;
         return CreateTimeZone(id, standardName, daylightName, baseUtcOffset, years, choices, 0, years.Count);
 #endif
     }
@@ -927,8 +962,17 @@ internal static class VTimeZoneReader
         return TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1) + local.TimeOfDay, local.Month, local.Day);
     }
 
-    /// <summary>Lists the onsets of an observance in the years before <paramref name="maxYearExclusive"/>.</summary>
+    /// <summary>Lists the onsets of an observance in the years before <paramref name="maxYearExclusive"/>, each consuming the budget of the calendar.</summary>
     private static IEnumerable<Onset> Expand(Observance observance, int maxYearExclusive)
+    {
+        foreach (var onset in ExpandCore(observance, maxYearExclusive))
+        {
+            observance.Budget.Consume(1);
+            yield return onset;
+        }
+    }
+
+    private static IEnumerable<Onset> ExpandCore(Observance observance, int maxYearExclusive)
     {
         var count = 0;
         if (observance.RecurrenceRule is null)
@@ -984,9 +1028,11 @@ internal static class VTimeZoneReader
         }
     }
 
-    private static bool TryReadObservances(List<ContentLine> lines, out List<Observance> observances)
+    /// <param name="definition">The content lines describing the time zone, delimiters excluded: its identifier, and its sub-components with the properties the reader uses.</param>
+    private static bool TryReadObservances(string id, List<ContentLine> lines, ExpansionBudget budget, out List<Observance> observances, out List<ContentLine> definition)
     {
         observances = [];
+        definition = [ContentLine.Create("TZID", Utilities.EscapeText(id))];
         Observance? current = null;
         var depth = 0;
         foreach (var line in lines)
@@ -997,7 +1043,11 @@ internal static class VTimeZoneReader
                 if (depth is 1)
                 {
                     var name = line.Value.ToUpperInvariant();
-                    current = name is "STANDARD" or "DAYLIGHT" ? new Observance(isDaylight: name is "DAYLIGHT") : null;
+                    current = name is "STANDARD" or "DAYLIGHT" ? new Observance(isDaylight: name is "DAYLIGHT", budget) : null;
+                    if (current is not null)
+                    {
+                        definition.Add(ContentLine.Create("BEGIN", name));
+                    }
                 }
 
                 continue;
@@ -1012,17 +1062,21 @@ internal static class VTimeZoneReader
                         return false;
 
                     observances.Add(current);
+                    definition.Add(ContentLine.Create("END", current.IsDaylight ? "DAYLIGHT" : "STANDARD"));
                     current = null;
                 }
 
                 continue;
             }
 
-            if (depth is not 1 || current is null)
+            if (depth is not 1 || current is null || !ObservancePropertyNames.Contains(line.Name))
                 continue;
 
             if (!current.TryReadProperty(line))
                 return false;
+
+            // The value type of RDATE is the only parameter that changes how a line is read
+            definition.Add(line.KeepParameter("VALUE"));
         }
 
         return observances.Count > 0;
@@ -1053,7 +1107,32 @@ internal static class VTimeZoneReader
         return true;
     }
 
-    private sealed class Observance(bool isDaylight)
+    /// <summary>The work that creating the time zones of a calendar may still cause, in onsets.</summary>
+    internal sealed class ExpansionBudget
+    {
+        private int _remaining = MaxWorkPerCalendar;
+        private int _free;
+
+        /// <summary>Gets a value indicating whether the components of the calendar cause too much work, so no other time zone can be created.</summary>
+        public bool IsExceeded { get; private set; }
+
+        public void StartTimeZone() => _free = FreeWorkPerTimeZone;
+
+        /// <exception cref="FormatException">The budget is exceeded.</exception>
+        public void Consume(int count)
+        {
+            var free = Math.Min(count, _free);
+            _free -= free;
+            _remaining -= count - free;
+            if (_remaining < 0)
+            {
+                IsExceeded = true;
+                throw new FormatException("The VTIMEZONE components of the calendar describe too many onsets");
+            }
+        }
+    }
+
+    private sealed class Observance(bool isDaylight, ExpansionBudget budget)
     {
         private DateTime? _start;
         private bool _isStartUtc;
@@ -1063,6 +1142,7 @@ internal static class VTimeZoneReader
         private List<DateTime>? _repeatedOccurrences;
         private bool _hasRepeatedOccurrences;
 
+        public ExpansionBudget Budget { get; } = budget;
 
         public bool IsDaylight { get; } = isDaylight;
 
@@ -1096,6 +1176,7 @@ internal static class VTimeZoneReader
                     var occurrences = new List<DateTime>();
                     var endYear = Start.Year + 1 + RepetitionYears;
                     _repeatedOccurrences = occurrences;
+                    Budget.Consume(RepetitionYears / RecurrenceRule.Interval * WorkPerYear);
                     foreach (var occurrence in RecurrenceRule.GetNextOccurrences(Start))
                     {
                         if (occurrence.Year >= endYear)
@@ -1107,6 +1188,7 @@ internal static class VTimeZoneReader
                             break;
                         }
 
+                        Budget.Consume(1);
                         occurrences.Add(occurrence);
                     }
                 }

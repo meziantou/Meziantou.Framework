@@ -5,8 +5,8 @@ using Microsoft.CodeAnalysis.Operations;
 namespace Meziantou.Framework.Analyzers.Assertions;
 
 /// <summary>
-/// Detects a delegate passed to an assertion overload that runs it synchronously (<see cref="System.Action"/> or
-/// <c>Func&lt;object?&gt;</c>) while the delegate produces an awaitable, such as
+/// Detects a delegate passed to an assertion overload that runs it synchronously (<see cref="System.Action"/>, with or
+/// without parameters, or <c>Func&lt;object?&gt;</c>) while the delegate produces an awaitable, such as
 /// <c>Assert.DoesNotThrow(() =&gt; GetValueTaskOfInt())</c>. The assertion never awaits the result, so it does not
 /// observe the exceptions or the events that happen after the first await and silently passes.
 /// </summary>
@@ -28,19 +28,45 @@ internal static class AwaitableDelegateAnalyzerCommon
         return true;
     }
 
-    internal static bool TryGetMatch(IArgumentOperation argumentOperation, INamedTypeSymbol assertType, Symbols symbols, out AwaitableDelegateMatch match)
+    internal static IEnumerable<AwaitableDelegateMatch> GetMatches(IArgumentOperation argumentOperation, INamedTypeSymbol assertType, Symbols symbols)
     {
-        match = default;
         if (argumentOperation.Parent is not IInvocationOperation { TargetMethod: { IsStatic: true } targetMethod } ||
             !SymbolEqualityComparer.Default.Equals(targetMethod.ContainingType, assertType))
         {
-            return false;
+            yield break;
         }
 
-        if (argumentOperation.Parameter is null || !IsNonAwaitingDelegateType(argumentOperation.Parameter.Type, symbols))
-            return false;
+        // The inspectors of Assert.Collection can be in an array
+        var delegateType = argumentOperation.Parameter?.Type is IArrayTypeSymbol arrayType ? arrayType.ElementType : argumentOperation.Parameter?.Type;
+        if (!IsNonAwaitingDelegateType(delegateType, symbols))
+            yield break;
 
-        if (argumentOperation.Value is not IDelegateCreationOperation delegateCreation || delegateCreation.SemanticModel is null)
+        foreach (var delegateCreation in GetDelegateCreations(argumentOperation.Value))
+        {
+            if (TryGetMatch(delegateCreation, out var match))
+                yield return match;
+        }
+    }
+
+    /// <summary>
+    /// Gets the lambdas and the method groups written in the argument: the argument itself, or the items of an array.
+    /// </summary>
+    internal static IEnumerable<IDelegateCreationOperation> GetDelegateCreations(IOperation argumentValue)
+    {
+        IEnumerable<IOperation> values = argumentValue.UnwrapImplicitConversions() switch
+        {
+            IArrayCreationOperation { Initializer.ElementValues: var elementValues } => elementValues,
+            ICollectionExpressionOperation { Elements: var elements } => elements,
+            var value => [value],
+        };
+
+        return values.Select(value => value.UnwrapImplicitConversions()).OfType<IDelegateCreationOperation>();
+    }
+
+    private static bool TryGetMatch(IDelegateCreationOperation delegateCreation, out AwaitableDelegateMatch match)
+    {
+        match = default;
+        if (delegateCreation.SemanticModel is null)
             return false;
 
         var semanticModel = delegateCreation.SemanticModel;
@@ -84,7 +110,8 @@ internal static class AwaitableDelegateAnalyzerCommon
 
     internal static bool IsNonAwaitingDelegateType(ITypeSymbol? type, Symbols symbols)
     {
-        if (SymbolEqualityComparer.Default.Equals(type, symbols.ActionType))
+        // Action, Action<T>, Action<T1, T2>, etc.
+        if (type is INamedTypeSymbol { TypeKind: TypeKind.Delegate, Name: "Action" } && SymbolEqualityComparer.Default.Equals(type.ContainingNamespace, symbols.ActionType.ContainingNamespace))
             return true;
 
         return type is INamedTypeSymbol { TypeArguments: [{ SpecialType: SpecialType.System_Object }] } namedType &&
@@ -93,7 +120,7 @@ internal static class AwaitableDelegateAnalyzerCommon
 
     // The values the delegate produces: the body of an expression-bodied lambda, or the returned values of a block body.
     // A statement of a block body discards its value explicitly, so it is not a result.
-    private static IEnumerable<IOperation> GetResultOperations(IAnonymousFunctionOperation anonymousFunction)
+    internal static IEnumerable<IOperation> GetResultOperations(IAnonymousFunctionOperation anonymousFunction)
     {
         var operations = new Stack<IOperation>();
         operations.Push(anonymousFunction.Body);

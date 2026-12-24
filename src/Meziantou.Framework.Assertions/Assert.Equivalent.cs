@@ -13,6 +13,8 @@ namespace Meziantou.Framework.Assertions;
 public partial class Assert
 {
     private const string StructuralValuesDifferReason = "Values differ.";
+    private const string OpaqueStreamReason = "Assert.Equivalent does not read streams. Read the two streams and compare their content explicitly.";
+    private const string OpaqueHttpContentReason = "Assert.Equivalent does not read HTTP contents. Read the two contents and compare them explicitly.";
     private const string StructuralMemberThrewReason = "Member getter threw an exception.";
 
     private static readonly ConcurrentDictionary<Type, StructuralTypeInfo> StructuralTypeInfos = new();
@@ -69,7 +71,7 @@ public partial class Assert
 
         if (expected is null || actual is null)
         {
-            areEquivalent = false;
+            areEquivalent = IsJsonNull(expected ?? actual!);
             return true;
         }
 
@@ -91,6 +93,15 @@ public partial class Assert
         return ValuesEqual(expected, actual);
     }
 
+    /// <summary>Reports whether the value is a <see cref="JsonElement"/> that holds a JSON null. A <see cref="JsonNode"/> represents it as <see langword="null"/>.</summary>
+    private static bool IsJsonNull(object value)
+    {
+        return GetStructuralTypeInfo(value.GetType()).Kind is StructuralTypeKind.Json && IsJsonNullElement(value);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static bool IsJsonNullElement(object value) => value is JsonElement { ValueKind: JsonValueKind.Null };
+    }
+
     private static StructuralTypeInfo GetStructuralTypeInfo(Type type)
     {
         return StructuralTypeInfos.GetOrAdd(type, CreateStructuralTypeInfo);
@@ -110,6 +121,12 @@ public partial class Assert
 
         if (IsDefinedInNamespace(type, "System.Xml.Linq") && IsXmlType(type))
             return new StructuralTypeInfo(type, StructuralTypeKind.Xml);
+
+        if (IsClassOrDerivedFrom(type, "System.Xml", nameof(System.Xml.XmlNode)))
+            return new StructuralTypeInfo(type, StructuralTypeKind.Xml);
+
+        if (typeof(Stream).IsAssignableFrom(type) || IsClassOrDerivedFrom(type, "System.Net.Http", "HttpContent"))
+            return new StructuralTypeInfo(type, StructuralTypeKind.Opaque);
 
         if (type == typeof(StringBuilder))
             return new StructuralTypeInfo(type, StructuralTypeKind.StringBuilder);
@@ -138,7 +155,7 @@ public partial class Assert
             return new StructuralTypeInfo(type, StructuralTypeKind.MultiDimensionalArray);
 
         if (typeof(System.Collections.IEnumerable).IsAssignableFrom(type))
-            return new StructuralTypeInfo(type, StructuralTypeKind.Enumerable) { CollectionKind = GetStructuralCollectionKind(type), LeafSequenceKind = GetLeafSequenceKind(type) };
+            return new StructuralTypeInfo(type, StructuralTypeKind.Enumerable) { CollectionKind = GetStructuralCollectionKind(type), LeafSequenceKind = GetLeafSequenceKind(type), GroupingKeyAccessor = GetSequenceTypeInfo(type).GroupingKeyAccessor };
 
         return new StructuralTypeInfo(type, StructuralTypeKind.Object)
         {
@@ -249,6 +266,10 @@ public partial class Assert
 
     private static StructuralCollectionKind GetStructuralCollectionKind(Type type)
     {
+        // Its enumerator only returns the names.
+        if (GetSequenceTypeInfo(type).Kind is SequenceContentKind.NameValueCollection)
+            return StructuralCollectionKind.Dictionary;
+
         var result = StructuralCollectionKind.Sequence;
         foreach (var @interface in type.GetInterfaces())
         {
@@ -350,6 +371,12 @@ public partial class Assert
 
     private static bool TryGetStructuralDictionaryEntries(System.Collections.IEnumerable dictionary, [NotNullWhen(true)] out List<KeyValuePair<object?, object?>>? entries)
     {
+        if (GetSequenceContentKind(dictionary) is SequenceContentKind.NameValueCollection)
+        {
+            entries = GetNameValueCollectionEntries(dictionary);
+            return true;
+        }
+
         entries = [];
         if (dictionary is System.Collections.IDictionary nonGenericDictionary)
         {
@@ -416,7 +443,7 @@ public partial class Assert
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static List<KeyValuePair<object?, object?>> GetJsonObjectEntries(object value)
+    private static List<KeyValuePair<object?, object?>>? TryGetJsonObjectEntries(object value)
     {
         var entries = new List<KeyValuePair<object?, object?>>();
         if (value is JsonElement element)
@@ -424,14 +451,25 @@ public partial class Assert
             foreach (var property in element.EnumerateObject())
             {
                 // A JSON null is null, the way JsonNode represents it.
-                entries.Add(new KeyValuePair<object?, object?>(property.Name, property.Value.ValueKind is JsonValueKind.Null ? null : property.Value));
+                if (TryGetJsonPropertyName(property) is not { } name)
+                    return null;
+
+                entries.Add(new KeyValuePair<object?, object?>(name, property.Value.ValueKind is JsonValueKind.Null ? null : property.Value));
             }
         }
         else
         {
-            foreach (var property in (JsonObject)value)
+            try
             {
-                entries.Add(new KeyValuePair<object?, object?>(property.Key, property.Value));
+                foreach (var property in (JsonObject)value)
+                {
+                    entries.Add(new KeyValuePair<object?, object?>(property.Key, property.Value));
+                }
+            }
+            catch (InvalidOperationException)
+            {
+                // The object has a name with a lone surrogate, and gives no access to the text of its document.
+                return null;
             }
         }
 
@@ -461,9 +499,87 @@ public partial class Assert
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static string GetJsonString(object value)
+    private static string? TryGetJsonString(object value)
     {
-        return value is JsonElement element ? element.GetString()! : ((JsonValue)value).GetValue<string>();
+        try
+        {
+            return value is JsonElement element ? element.GetString() : ((JsonValue)value).GetValue<string>();
+        }
+        catch (InvalidOperationException)
+        {
+            return value is JsonElement element ? TryDecodeJsonText(JsonMarshal.GetRawUtf8Value(element)[1..^1]) : null;
+        }
+    }
+
+    private static string? TryGetJsonPropertyName(JsonProperty property)
+    {
+        try
+        {
+            return property.Name;
+        }
+        catch (InvalidOperationException)
+        {
+            return TryDecodeJsonText(JsonMarshal.GetRawUtf8PropertyName(property));
+        }
+    }
+
+    /// <summary>
+    /// Decodes the content of a JSON string that escapes a lone surrogate, such as <c>"\ud800"</c>. The document is valid,
+    /// but <c>System.Text.Json</c> refuses to read the string, as it is not a valid text.
+    /// </summary>
+    /// <returns>The string, or <see langword="null"/> when the document is not encoded in UTF-8.</returns>
+    private static string? TryDecodeJsonText(ReadOnlySpan<byte> utf8)
+    {
+        if (!System.Text.Unicode.Utf8.IsValid(utf8))
+            return null;
+
+        var text = Encoding.UTF8.GetString(utf8);
+        var builder = new StringBuilder(text.Length);
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] is not '\\')
+            {
+                builder.Append(text[i]);
+                continue;
+            }
+
+            i++;
+            switch (text[i])
+            {
+                case 'b':
+                    builder.Append('\b');
+                    break;
+                case 'f':
+                    builder.Append('\f');
+                    break;
+                case 'n':
+                    builder.Append('\n');
+                    break;
+                case 'r':
+                    builder.Append('\r');
+                    break;
+                case 't':
+                    builder.Append('\t');
+                    break;
+                case 'u':
+                    builder.Append((char)ushort.Parse(text.AsSpan(i + 1, 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture));
+                    i += 4;
+                    break;
+                default:
+                    builder.Append(text[i]);
+                    break;
+            }
+        }
+
+        return builder.ToString();
+    }
+
+    /// <summary>Compares two JSON strings that may not be valid texts, as they are written in their document.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool RawJsonStringsEqual(object expected, object actual)
+    {
+        return expected is JsonElement expectedElement && actual is JsonElement actualElement
+            && JsonMarshal.GetRawUtf8Value(expectedElement).SequenceEqual(JsonMarshal.GetRawUtf8Value(actualElement));
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -491,6 +607,7 @@ public partial class Assert
         return (expected, actual) switch
         {
             (XNode expectedNode, XNode actualNode) => XNode.DeepEquals(expectedNode, actualNode),
+            (System.Xml.XmlNode, System.Xml.XmlNode) => XmlNodesEqual(expected, actual),
             (XAttribute expectedAttribute, XAttribute actualAttribute) => expectedAttribute.Name == actualAttribute.Name && string.Equals(expectedAttribute.Value, actualAttribute.Value, StringComparison.Ordinal),
             _ => false,
         };
@@ -521,12 +638,19 @@ public partial class Assert
         /// <summary>Number of visited pairs searched linearly before they are indexed in <see cref="_visited"/>.</summary>
         private const int MaxLinearlySearchedVisitedPairs = 8;
 
+        /// <summary>Number of items of a collection that contribute to a signature when their order matters.</summary>
+        private const int MaxOrderedSignatureItems = 8;
+
+        /// <summary>Number of items up to which the items of a collection contribute to a signature when their order does not matter.</summary>
+        private const int MaxUnorderedSignatureItems = 64;
+
         // _visitedAdditions holds the visited pairs in the order they were visited, which is what a candidate comparison
         // rolls back. Most comparisons visit a few objects, so the pairs are only indexed once there are enough of them.
         private readonly List<StructuralReferencePair> _visitedAdditions = [];
         private HashSet<StructuralReferencePair>? _visited;
         private readonly StructuralPath _path = new();
         private int _suppressedReportingCount = reportDifference ? 0 : 1;
+        private int _threadCount;
 
         public StructuralDifference? Difference { get; private set; }
 
@@ -538,7 +662,7 @@ public partial class Assert
                 return true;
 
             if (expected is null || actual is null)
-                return Fail(expected, actual, (expected ?? actual) is StructuralThrownValue ? StructuralMemberThrewReason : StructuralValuesDifferReason);
+                return IsJsonNull(expected ?? actual!) || Fail(expected, actual, (expected ?? actual) is StructuralThrownValue ? StructuralMemberThrewReason : StructuralValuesDifferReason);
 
             // Strings are the most common leaves. Comparing them as the leaf comparison below does skips looking up the
             // information of their type.
@@ -554,13 +678,21 @@ public partial class Assert
                 return StructuralValuesEqual(expected, actual, options) || Fail(expected, actual, StructuralValuesDifferReason);
 
             if (expectedInfo.Kind is StructuralTypeKind.Json || actualInfo.Kind is StructuralTypeKind.Json)
+            {
+                if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+                    return CompareOnNewThread(() => CompareJson(expected, actual), ref _threadCount);
+
                 return CompareJson(expected, actual);
+            }
 
             if (IsSpecialLeaf(expectedInfo.Kind) || IsSpecialLeaf(actualInfo.Kind))
                 return CompareSpecialLeaves(expected, expectedInfo, actual, actualInfo);
 
             if (expectedInfo.UsesEquality && expectedInfo == actualInfo)
                 return ValuesEqual(expected, actual) || Fail(expected, actual, StructuralValuesDifferReason);
+
+            if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+                return CompareOnNewThread(() => AreEquivalent(expected, actual), ref _threadCount);
 
             if (!expectedInfo.Type.IsValueType && !actualInfo.Type.IsValueType)
             {
@@ -591,7 +723,7 @@ public partial class Assert
 
         private static bool IsSpecialLeaf(StructuralTypeKind kind)
         {
-            return kind is StructuralTypeKind.StringBuilder or StructuralTypeKind.FileSystemInfo or StructuralTypeKind.Regex or StructuralTypeKind.Xml;
+            return kind is StructuralTypeKind.StringBuilder or StructuralTypeKind.FileSystemInfo or StructuralTypeKind.Regex or StructuralTypeKind.Xml or StructuralTypeKind.Opaque;
         }
 
         private bool Fail(object? expected, object? actual, string reason)
@@ -713,6 +845,13 @@ public partial class Assert
                             && expectedRegex.MatchTimeout == actualRegex.MatchTimeout)
                         || Fail(expected, actual, StructuralValuesDifferReason);
 
+                case StructuralTypeKind.Opaque:
+                    if (expected is MemoryStream expectedStream && actual is MemoryStream actualStream)
+                        return expectedStream.ToArray().AsSpan().SequenceEqual(actualStream.ToArray()) || Fail(expected, actual, "The bytes of the streams differ.");
+
+                    // Their public members say nothing of the data they hold, and reading it would consume it.
+                    return Fail(expected, actual, expected is Stream ? OpaqueStreamReason : OpaqueHttpContentReason);
+
                 default:
                     return XmlValuesEqual(expected, actual) || Fail(expected, actual, StructuralValuesDifferReason);
             }
@@ -734,7 +873,12 @@ public partial class Assert
                 return ValuesEqual(expected, actual) || Fail(expected, actual, StructuralValuesDifferReason);
 
             if (expectedShape is StructuralJsonShape.Object && actualShape is StructuralJsonShape.Object)
-                return CompareDictionaryEntries(GetJsonObjectEntries(expected), GetJsonObjectEntries(actual));
+            {
+                if (TryGetJsonObjectEntries(expected) is not { } expectedEntries || TryGetJsonObjectEntries(actual) is not { } actualEntries)
+                    return Fail(expected, actual, "The names of the properties of a JSON object cannot be read, as one of them is not a valid text.");
+
+                return CompareDictionaryEntries(expectedEntries, actualEntries);
+            }
 
             if (expectedShape is StructuralJsonShape.Array && actualShape is StructuralJsonShape.Array)
             {
@@ -745,8 +889,11 @@ public partial class Assert
 
             if (expectedShape is StructuralJsonShape.String && actualShape is StructuralJsonShape.String)
             {
-                var expectedString = GetJsonString(expected);
-                var actualString = GetJsonString(actual);
+                var expectedString = TryGetJsonString(expected);
+                var actualString = TryGetJsonString(actual);
+                if (expectedString is null || actualString is null)
+                    return RawJsonStringsEqual(expected, actual) || Fail(expected, actual, StructuralValuesDifferReason);
+
                 return string.Equals(expectedString, actualString, options.StringComparison) || Fail(expectedString, actualString, StructuralValuesDifferReason);
             }
 
@@ -775,6 +922,21 @@ public partial class Assert
 
         private bool CompareEnumerables(System.Collections.IEnumerable expected, StructuralTypeInfo expectedInfo, System.Collections.IEnumerable actual, StructuralTypeInfo actualInfo)
         {
+            // A default ImmutableArray<T> throws on enumeration. It only equals another one, like a null collection.
+            var expectedIsDefault = IsDefaultImmutableArray(expected);
+            var actualIsDefault = IsDefaultImmutableArray(actual);
+            if (expectedIsDefault || actualIsDefault)
+                return (expectedIsDefault && actualIsDefault) || Fail(expected, actual, StructuralValuesDifferReason);
+
+            if (expectedInfo.GroupingKeyAccessor is not null && actualInfo.GroupingKeyAccessor is not null)
+            {
+                PushMember(nameof(IGrouping<,>.Key));
+                if (!AreEquivalent(expectedInfo.GroupingKeyAccessor.GetKey(expected), actualInfo.GroupingKeyAccessor.GetKey(actual)))
+                    return false;
+
+                Pop();
+            }
+
             // The position of an entry in a dictionary is not part of its value, so entries are matched by key.
             if (expectedInfo.CollectionKind is StructuralCollectionKind.Dictionary && actualInfo.CollectionKind is StructuralCollectionKind.Dictionary
                 && TryGetStructuralDictionaryEntries(expected, out var expectedEntries)
@@ -800,6 +962,7 @@ public partial class Assert
             var index = 0;
             var expectedEnumerator = expected.GetEnumerator();
             var actualEnumerator = actual.GetEnumerator();
+            var areEquivalent = false;
 
             try
             {
@@ -809,7 +972,10 @@ public partial class Assert
                     var actualHasNext = actualEnumerator.MoveNext();
 
                     if (!expectedHasNext && !actualHasNext)
+                    {
+                        areEquivalent = true;
                         return true;
+                    }
 
                     PushIndex(index, lengths);
 
@@ -828,8 +994,8 @@ public partial class Assert
             }
             finally
             {
-                (expectedEnumerator as IDisposable)?.Dispose();
-                (actualEnumerator as IDisposable)?.Dispose();
+                DisposeEnumerator(expectedEnumerator, ignoreErrors: !areEquivalent);
+                DisposeEnumerator(actualEnumerator, ignoreErrors: !areEquivalent);
             }
         }
 
@@ -902,53 +1068,16 @@ public partial class Assert
                 }
             }
 
-            StructuralSignature?[]? actualSignatures = null;
+            var candidates = new StructuralCandidateIndex(this, actualItems, matchedActualIndexes);
             for (var expectedIndex = 0; expectedIndex < expectedItems.Count; expectedIndex++)
             {
                 if (matches[expectedIndex] >= 0)
                     continue;
 
                 var expectedItem = expectedItems[expectedIndex];
-                var expectedInfo = expectedItem is null ? null : GetStructuralTypeInfo(expectedItem.GetType());
-                Type? pairedActualType = null;
-                StructuralMemberPairing? signaturePairing = null;
-                var expectedSignature = 0;
-                for (var actualIndex = 0; actualIndex < actualItems.Count; actualIndex++)
+                foreach (var actualIndex in candidates.GetCandidates(expectedItem))
                 {
-                    if (matchedActualIndexes[actualIndex])
-                        continue;
-
-                    var actualItem = actualItems[actualIndex];
-                    if (expectedInfo is not null && actualItem is not null)
-                    {
-                        // Cheap rejections. The hash lookup above already paired every equal leaf, and two objects whose
-                        // signatures differ have a member whose values differ.
-                        var actualType = actualItem.GetType();
-                        if (expectedInfo.IsHashSafeLeaf && actualType == expectedInfo.Type)
-                            continue;
-
-                        if (actualType != pairedActualType)
-                        {
-                            pairedActualType = actualType;
-                            signaturePairing = GetSignaturePairing(expectedInfo, GetStructuralTypeInfo(actualType));
-                            expectedSignature = signaturePairing is null ? 0 : ComputeSignature(expectedItem!, signaturePairing, expectedSide: true);
-                        }
-
-                        if (signaturePairing is not null)
-                        {
-                            actualSignatures ??= new StructuralSignature?[actualItems.Count];
-                            if (actualSignatures[actualIndex] is not { } actualSignature || actualSignature.ExpectedType != expectedInfo.Type)
-                            {
-                                actualSignature = new StructuralSignature(expectedInfo.Type, ComputeSignature(actualItem, signaturePairing, expectedSide: false));
-                                actualSignatures[actualIndex] = actualSignature;
-                            }
-
-                            if (actualSignature.Value != expectedSignature)
-                                continue;
-                        }
-                    }
-
-                    if (IsEquivalentCandidate(expectedItem, actualItem))
+                    if (IsEquivalentCandidate(expectedItem, actualItems[actualIndex]))
                     {
                         matches[expectedIndex] = actualIndex;
                         matchedActualIndexes[actualIndex] = true;
@@ -962,6 +1091,177 @@ public partial class Assert
             }
 
             return matches;
+        }
+
+        /// <summary>
+        /// Finds the items of a collection that can be equivalent to an item of the other one. The items are grouped by type,
+        /// then by signature, so the ones that cannot be equivalent are not even enumerated: rejecting them one by one would
+        /// take a time quadratic in the number of items.
+        /// </summary>
+        private sealed class StructuralCandidateIndex(StructuralComparer comparer, List<object?> actualItems, bool[] matchedActualIndexes)
+        {
+            private List<ActualGroup>? _groups;
+            private readonly Dictionary<Type, List<SignatureGroup>> _signatureGroups = [];
+
+            public IEnumerable<int> GetCandidates(object? expectedItem)
+            {
+                _groups ??= CreateGroups();
+                if (expectedItem is null)
+                {
+                    foreach (var group in _groups)
+                    {
+                        foreach (var actualIndex in group.Items.GetRemaining(matchedActualIndexes))
+                        {
+                            yield return actualIndex;
+                        }
+                    }
+
+                    yield break;
+                }
+
+                var expectedInfo = GetStructuralTypeInfo(expectedItem.GetType());
+                if (!_signatureGroups.TryGetValue(expectedInfo.Type, out var signatureGroups))
+                {
+                    signatureGroups = CreateSignatureGroups(expectedInfo);
+                    _signatureGroups.Add(expectedInfo.Type, signatureGroups);
+                }
+
+                foreach (var group in signatureGroups)
+                {
+                    // Two objects whose signatures differ have a member whose values differ
+                    if (group.Pairing is not null && comparer.ComputeSignature(expectedItem, group.Pairing, expectedSide: true) is { } signature)
+                    {
+                        if (group.ItemsBySignature.TryGetValue(signature, out var items))
+                        {
+                            foreach (var actualIndex in items.GetRemaining(matchedActualIndexes))
+                            {
+                                yield return actualIndex;
+                            }
+                        }
+
+                        foreach (var actualIndex in group.ItemsWithoutSignature.GetRemaining(matchedActualIndexes))
+                        {
+                            yield return actualIndex;
+                        }
+                    }
+                    else
+                    {
+                        foreach (var actualIndex in group.Items.GetRemaining(matchedActualIndexes))
+                        {
+                            yield return actualIndex;
+                        }
+                    }
+                }
+            }
+
+            private List<ActualGroup> CreateGroups()
+            {
+                var groups = new List<ActualGroup>();
+                Dictionary<Type, ActualGroup>? groupsByType = null;
+                ActualGroup? nullGroup = null;
+                for (var actualIndex = 0; actualIndex < actualItems.Count; actualIndex++)
+                {
+                    if (matchedActualIndexes[actualIndex])
+                        continue;
+
+                    ActualGroup? group;
+                    if (actualItems[actualIndex] is { } actualItem)
+                    {
+                        var type = actualItem.GetType();
+                        groupsByType ??= [];
+                        if (!groupsByType.TryGetValue(type, out group))
+                        {
+                            group = new ActualGroup(GetStructuralTypeInfo(type));
+                            groupsByType.Add(type, group);
+                            groups.Add(group);
+                        }
+                    }
+                    else
+                    {
+                        if (nullGroup is null)
+                        {
+                            nullGroup = new ActualGroup(Info: null);
+                            groups.Add(nullGroup);
+                        }
+
+                        group = nullGroup;
+                    }
+
+                    group.Items.Add(actualIndex);
+                }
+
+                return groups;
+            }
+
+            private List<SignatureGroup> CreateSignatureGroups(StructuralTypeInfo expectedInfo)
+            {
+                var result = new List<SignatureGroup>(_groups!.Count);
+                foreach (var group in _groups)
+                {
+                    // The hash lookup of the leaves already paired the equal ones
+                    if (group.Info is not null && expectedInfo.IsFoundByHash(group.Info))
+                        continue;
+
+                    var signatureGroup = new SignatureGroup(group.Items, group.Info is null ? null : comparer.GetSignaturePairing(expectedInfo, group.Info));
+                    result.Add(signatureGroup);
+                    if (signatureGroup.Pairing is null)
+                        continue;
+
+                    foreach (var actualIndex in group.Items.GetRemaining(matchedActualIndexes))
+                    {
+                        if (comparer.ComputeSignature(actualItems[actualIndex]!, signatureGroup.Pairing, expectedSide: false) is not { } signature)
+                        {
+                            signatureGroup.ItemsWithoutSignature.Add(actualIndex);
+                            continue;
+                        }
+
+                        if (!signatureGroup.ItemsBySignature.TryGetValue(signature, out var items))
+                        {
+                            items = new CandidateList();
+                            signatureGroup.ItemsBySignature.Add(signature, items);
+                        }
+
+                        items.Add(actualIndex);
+                    }
+                }
+
+                return result;
+            }
+
+            private sealed record ActualGroup(StructuralTypeInfo? Info)
+            {
+                public CandidateList Items { get; } = new();
+            }
+
+            private sealed record SignatureGroup(CandidateList Items, StructuralMemberPairing? Pairing)
+            {
+                public Dictionary<int, CandidateList> ItemsBySignature { get; } = [];
+
+                public CandidateList ItemsWithoutSignature { get; } = new();
+            }
+
+            /// <summary>Indexes in ascending order, that skips the ones at the start that are already matched.</summary>
+            private sealed class CandidateList
+            {
+                private readonly List<int> _indexes = [];
+                private int _start;
+
+                public void Add(int index) => _indexes.Add(index);
+
+                public IEnumerable<int> GetRemaining(bool[] matchedActualIndexes)
+                {
+                    while (_start < _indexes.Count && matchedActualIndexes[_indexes[_start]])
+                    {
+                        _start++;
+                    }
+
+                    for (var i = _start; i < _indexes.Count; i++)
+                    {
+                        if (!matchedActualIndexes[_indexes[i]])
+                            yield return _indexes[i];
+                    }
+                }
+            }
         }
 
         /// <summary>
@@ -982,26 +1282,75 @@ public partial class Assert
         }
 
         /// <summary>
-        /// Hashes the paired members that are declared with the same leaf type on both sides, so two values whose
-        /// signatures differ cannot be equivalent. Other members do not contribute, as values of different runtime types
-        /// can still be equivalent.
+        /// Hashes the paired members that are declared with the same leaf type on both sides, or that are collections of
+        /// such values, so two values whose signatures differ cannot be equivalent. Other members do not contribute, as
+        /// values of different runtime types can still be equivalent.
         /// </summary>
-        private int ComputeSignature(object value, StructuralMemberPairing pairing, bool expectedSide)
+        /// <returns>The signature, or <see langword="null"/> when a member holds a collection whose items cannot be hashed.</returns>
+        private int? ComputeSignature(object value, StructuralMemberPairing pairing, bool expectedSide)
         {
             var hash = new HashCode();
             foreach (var pair in pairing.SignaturePairs)
             {
                 var member = expectedSide ? pair.Expected! : pair.Actual!;
-                hash.Add(member.GetValue(value) switch
+                switch (member.GetValue(value))
                 {
-                    null => 0,
-                    string text => options.StringComparer.GetHashCode(text),
-                    StructuralThrownValue thrown => thrown.ExceptionType.GetHashCode(),
-                    var memberValue => memberValue.GetHashCode(),
-                });
+                    case null:
+                        hash.Add(0);
+                        break;
+
+                    case StructuralThrownValue thrown:
+                        hash.Add(thrown.ExceptionType);
+                        break;
+
+                    case System.Collections.IEnumerable items and not string:
+                        if (ComputeItemsSignature(items) is not { } itemsSignature)
+                            return null;
+
+                        hash.Add(itemsSignature);
+                        break;
+
+                    case var memberValue:
+                        hash.Add(options.LeafComparer.GetHashCode(memberValue));
+                        break;
+                }
             }
 
             return hash.ToHashCode();
+        }
+
+        /// <summary>Hashes the first items of an array or a list of leaf values, or all of them when their order does not matter.</summary>
+        private int? ComputeItemsSignature(System.Collections.IEnumerable items)
+        {
+            // The items of any other type can be compared in another way, such as the ones of a set.
+            var type = items.GetType();
+            if (!type.IsSZArray && !(type.IsConstructedGenericType && type.GetGenericTypeDefinition() == typeof(List<>)))
+                return null;
+
+            var list = (System.Collections.IList)items;
+            var hash = list.Count;
+            if (options.IgnoreCollectionOrder)
+            {
+                // The hash is bounded, so it only contains the number of items of a large collection.
+                if (list.Count > MaxUnorderedSignatureItems)
+                    return hash;
+
+                for (var index = 0; index < list.Count; index++)
+                {
+                    hash = unchecked(hash + GetItemHashCode(list[index]));
+                }
+
+                return hash;
+            }
+
+            for (var index = 0; index < list.Count && index < MaxOrderedSignatureItems; index++)
+            {
+                hash = HashCode.Combine(hash, GetItemHashCode(list[index]));
+            }
+
+            return hash;
+
+            int GetItemHashCode(object? item) => item is null ? 0 : options.LeafComparer.GetHashCode(item);
         }
 
         /// <summary>
@@ -1013,43 +1362,43 @@ public partial class Assert
         {
             var matches = new int[expectedEntries.Count];
             matches.AsSpan().Fill(-1);
-            var matchedValueIsEquivalent = new bool[expectedEntries.Count];
+            var valueResults = new StructuralValueResult[expectedEntries.Count];
             var matchedActualIndexes = new bool[actualEntries.Count];
             var exactKeys = StructuralLeafIndex.Create(actualEntries, StructuralLeafEqualityComparer.Ordinal);
             var equivalentKeys = options.StringComparison is StringComparison.Ordinal ? default : StructuralLeafIndex.Create(actualEntries, StructuralLeafEqualityComparer.OrdinalIgnoreCase);
+            var candidates = new List<int>();
 
             for (var expectedIndex = 0; expectedIndex < expectedEntries.Count; expectedIndex++)
             {
-                var expectedEntry = expectedEntries[expectedIndex];
-                var keyInfo = expectedEntry.Key is null ? null : GetStructuralTypeInfo(expectedEntry.Key.GetType());
-                var hasLeafCandidate = false;
-                if (keyInfo is { Kind: StructuralTypeKind.Leaf })
+                FindKeyCandidates(expectedEntries[expectedIndex].Key);
+                if (candidates.Count is 0)
                 {
-                    foreach (var actualIndex in CandidateIndexes(expectedEntry.Key!, exactKeys, equivalentKeys, actualEntries))
-                    {
-                        if (matchedActualIndexes[actualIndex])
-                            continue;
+                    if (!IsReporting)
+                        return false;
 
-                        hasLeafCandidate = true;
-                        if (IsEquivalentCandidate(expectedEntry.Value, actualEntries[actualIndex].Value))
-                        {
-                            Match(expectedIndex, actualIndex, valueIsEquivalent: true);
-                            break;
-                        }
-                    }
+                    continue;
                 }
 
-                if (matches[expectedIndex] >= 0 || hasLeafCandidate)
-                    continue;
-
-                for (var actualIndex = 0; actualIndex < actualEntries.Count; actualIndex++)
+                // Usually, a single key is equivalent. The two entries must be paired for the dictionaries to be equivalent, so
+                // their values are compared only once, below, where a difference is reported. Comparing them here too would
+                // double the work at each level of nesting.
+                if (candidates.Count is 1)
                 {
-                    if (!matchedActualIndexes[actualIndex] && IsKeyCandidate(expectedEntry.Key, keyInfo, actualEntries[actualIndex].Key) && IsEquivalentCandidate(expectedEntry.Value, actualEntries[actualIndex].Value))
+                    Match(expectedIndex, candidates[0], StructuralValueResult.NotCompared);
+                    continue;
+                }
+
+                foreach (var actualIndex in candidates)
+                {
+                    if (IsEquivalentCandidate(expectedEntries[expectedIndex].Value, actualEntries[actualIndex].Value))
                     {
-                        Match(expectedIndex, actualIndex, valueIsEquivalent: true);
+                        Match(expectedIndex, actualIndex, StructuralValueResult.Equivalent);
                         break;
                     }
                 }
+
+                if (matches[expectedIndex] < 0 && !IsReporting)
+                    return false;
             }
 
             // The remaining entries have no key with an equivalent value. Pairing them with an equivalent key reports the
@@ -1059,26 +1408,10 @@ public partial class Assert
                 if (matches[expectedIndex] >= 0)
                     continue;
 
-                var expectedEntry = expectedEntries[expectedIndex];
-                var keyInfo = expectedEntry.Key is null ? null : GetStructuralTypeInfo(expectedEntry.Key.GetType());
-                if (keyInfo is { Kind: StructuralTypeKind.Leaf })
+                FindKeyCandidates(expectedEntries[expectedIndex].Key);
+                if (candidates.Count > 0)
                 {
-                    foreach (var actualIndex in CandidateIndexes(expectedEntry.Key!, exactKeys, equivalentKeys, actualEntries))
-                    {
-                        if (!matchedActualIndexes[actualIndex])
-                        {
-                            Match(expectedIndex, actualIndex, valueIsEquivalent: false);
-                            break;
-                        }
-                    }
-                }
-
-                for (var actualIndex = 0; matches[expectedIndex] < 0 && actualIndex < actualEntries.Count; actualIndex++)
-                {
-                    if (!matchedActualIndexes[actualIndex] && IsKeyCandidate(expectedEntry.Key, keyInfo, actualEntries[actualIndex].Key))
-                    {
-                        Match(expectedIndex, actualIndex, valueIsEquivalent: false);
-                    }
+                    Match(expectedIndex, candidates[0], StructuralValueResult.NotCompared);
                 }
             }
 
@@ -1090,7 +1423,7 @@ public partial class Assert
                 if (actualIndex < 0)
                     return Fail(expectedEntry.Value, StructuralMissingValue.Instance, "Actual dictionary is missing a key.");
 
-                if (!matchedValueIsEquivalent[expectedIndex] && !AreEquivalent(expectedEntry.Value, actualEntries[actualIndex].Value))
+                if (valueResults[expectedIndex] is StructuralValueResult.NotCompared && !AreEquivalent(expectedEntry.Value, actualEntries[actualIndex].Value))
                     return false;
 
                 Pop();
@@ -1108,11 +1441,39 @@ public partial class Assert
 
             return true;
 
-            void Match(int expectedIndex, int actualIndex, bool valueIsEquivalent)
+            void Match(int expectedIndex, int actualIndex, StructuralValueResult valueResult)
             {
                 matches[expectedIndex] = actualIndex;
-                matchedValueIsEquivalent[expectedIndex] = valueIsEquivalent;
+                valueResults[expectedIndex] = valueResult;
                 matchedActualIndexes[actualIndex] = true;
+            }
+
+            // Finds the entries that are not paired yet and whose key is equivalent, the ones with an equal key first.
+            void FindKeyCandidates(object? key)
+            {
+                candidates.Clear();
+                var keyInfo = key is null ? null : GetStructuralTypeInfo(key.GetType());
+                if (keyInfo is { Kind: StructuralTypeKind.Leaf })
+                {
+                    foreach (var actualIndex in CandidateIndexes(key!, exactKeys, equivalentKeys, actualEntries))
+                    {
+                        if (!matchedActualIndexes[actualIndex])
+                        {
+                            candidates.Add(actualIndex);
+                        }
+                    }
+
+                    if (candidates.Count > 0)
+                        return;
+                }
+
+                for (var actualIndex = 0; actualIndex < actualEntries.Count; actualIndex++)
+                {
+                    if (!matchedActualIndexes[actualIndex] && IsKeyCandidate(key, keyInfo, actualEntries[actualIndex].Key))
+                    {
+                        candidates.Add(actualIndex);
+                    }
+                }
             }
         }
 
@@ -1134,7 +1495,7 @@ public partial class Assert
         private bool IsKeyCandidate(object? expectedKey, StructuralTypeInfo? expectedKeyInfo, object? actualKey)
         {
             // Every key equal to a leaf of such a type was found through the hash lookup.
-            if (expectedKeyInfo is { IsHashSafeLeaf: true } && actualKey is not null && actualKey.GetType() == expectedKeyInfo.Type)
+            if (expectedKeyInfo is not null && actualKey is not null && expectedKeyInfo.IsFoundByHash(GetStructuralTypeInfo(actualKey.GetType())))
                 return false;
 
             return IsEquivalentCandidate(expectedKey, actualKey);
@@ -1177,6 +1538,8 @@ public partial class Assert
     {
         public const string Root = "$";
 
+        private const int MaxFormattedSegments = 200;
+
         private readonly List<StructuralPathSegment> _segments = [];
 
         public void Push(StructuralPathSegment segment) => _segments.Add(segment);
@@ -1186,11 +1549,20 @@ public partial class Assert
         public override string ToString()
         {
             var builder = new StringBuilder(Root);
-            foreach (var segment in _segments)
+            for (var i = 0; i < _segments.Count; i++)
             {
+                // The path of a value nested in thousands of objects, such as a node of a linked list, is not readable.
+                if (_segments.Count > MaxFormattedSegments && i == MaxFormattedSegments / 2)
+                {
+                    var omittedCount = _segments.Count - MaxFormattedSegments;
+                    builder.Append("...(").Append(omittedCount.ToString(CultureInfo.InvariantCulture)).Append(" omitted)...");
+                    i += omittedCount;
+                }
+
+                var segment = _segments[i];
                 if (segment.IsKey)
                 {
-                    builder.Append('[').Append(FormatKey(segment.Key)).Append(']');
+                    builder.Append('[').Append(AssertionFormatter.FormatPathKey(segment.Key)).Append(']');
                 }
                 else if (segment.MemberName is not null)
                 {
@@ -1233,16 +1605,6 @@ public partial class Assert
             builder.Append(']');
         }
 
-        private static string FormatKey(object? key)
-        {
-            return key switch
-            {
-                null => "<null>",
-                string value => AssertionFormatter.FormatStringValue(value, highlightedIndex: null),
-                IFormattable value => value.ToString(format: null, CultureInfo.InvariantCulture),
-                _ => key.ToString() ?? string.Empty,
-            };
-        }
     }
 
     private readonly struct StructuralPathSegment
@@ -1283,6 +1645,16 @@ public partial class Assert
         StringBuilder,
         FileSystemInfo,
         Regex,
+
+        /// <summary>A type that gives no access to its content without consuming it, such as <see cref="Stream"/>.</summary>
+        Opaque,
+    }
+
+    /// <summary>What is known of the values of two paired entries.</summary>
+    private enum StructuralValueResult
+    {
+        NotCompared,
+        Equivalent,
     }
 
     private enum StructuralCollectionKind
@@ -1316,6 +1688,15 @@ public partial class Assert
 
         /// <summary>Gets whether the type is an array or a list of leaf values that can be compared without boxing them.</summary>
         public LeafSequenceKind LeafSequenceKind { get; init; } = LeafSequenceKind.None;
+
+        /// <summary>Gets how to read the key of an <see cref="IGrouping{TKey, TElement}"/>, which its items do not include.</summary>
+        public GroupingKeyAccessor? GroupingKeyAccessor { get; init; }
+
+        /// <summary>Gets whether the values of the type are compared by value with any other number.</summary>
+        public bool IsNumber { get; } = Number.IsSupportedType(type);
+
+        /// <summary>Reports whether two equal values of these types are always found through their hash code.</summary>
+        public bool IsFoundByHash(StructuralTypeInfo other) => (IsHashSafeLeaf && Type == other.Type) || (IsNumber && other.IsNumber);
 
         /// <summary>Gets the members, created on first use as only walked types need them. A race creates identical sets.</summary>
         public StructuralMemberSet MemberSet => _memberSet ??= new StructuralMemberSet(Type);
@@ -1396,11 +1777,30 @@ public partial class Assert
             type = Nullable.GetUnderlyingType(type) ?? type;
 
             // The declared type must be the runtime type of every value, which only holds for value types and sealed types.
-            return (type.IsValueType || type == typeof(string)) && IsHashSafeLeafType(type) ? type : null;
+            if (IsSignatureLeafType(type))
+                return type;
+
+            // The type of the items stands for the collections, whose runtime type is checked when they are hashed.
+            return GetItemType(type) is { } itemType && IsSignatureLeafType(itemType) ? typeof(IEnumerable<>).MakeGenericType(itemType) : null;
+
+            static bool IsSignatureLeafType(Type type) => (type.IsValueType || type == typeof(string)) && IsHashSafeLeafType(type);
+
+            static Type? GetItemType(Type type)
+            {
+                if (type.IsSZArray)
+                    return type.GetElementType();
+
+                if (!type.IsConstructedGenericType || type.GenericTypeArguments.Length is not 1)
+                    return null;
+
+                var definition = type.GetGenericTypeDefinition();
+                return definition == typeof(List<>) || definition == typeof(IEnumerable<>) || definition == typeof(ICollection<>) || definition == typeof(IList<>)
+                    || definition == typeof(IReadOnlyCollection<>) || definition == typeof(IReadOnlyList<>)
+                    ? type.GenericTypeArguments[0]
+                    : null;
+            }
         }
     }
-
-    private readonly record struct StructuralSignature(Type ExpectedType, int Value);
 
     private sealed class StructuralMember(string name, MemberInfo member, Type valueType)
     {
@@ -1480,7 +1880,8 @@ public partial class Assert
             if (x is string xString && y is string yString)
                 return stringComparer.Equals(xString, yString);
 
-            return object.Equals(x, y);
+            // An integer and a floating-point number with the same value are equivalent.
+            return TryCompareNumericValues(x, y, out var areEqual) ? areEqual : object.Equals(x, y);
         }
 
         public int GetHashCode(object obj)
@@ -1488,7 +1889,7 @@ public partial class Assert
             if (obj is string value)
                 return stringComparer.GetHashCode(value);
 
-            return obj.GetHashCode();
+            return Number.TryCreate(obj, out var number) ? number.GetHashCode() : obj.GetHashCode();
         }
     }
 

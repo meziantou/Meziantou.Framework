@@ -69,8 +69,8 @@ public sealed class NewApiCollectionTypeParityTests
         Assert.NotNull(result);
         Assert.IsAssignableTo<HashSet<string>>(result);
         Assert.HasCount(2, result);
-        Assert.True(result.Contains("a"));
-        Assert.True(result.Contains("b"));
+        Assert.Contains("a", result);
+        Assert.Contains("b", result);
     }
 
     [Fact]

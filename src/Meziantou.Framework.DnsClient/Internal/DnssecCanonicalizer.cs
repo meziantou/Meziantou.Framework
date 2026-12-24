@@ -9,7 +9,11 @@ namespace Meziantou.Framework.DnsClient.Internal;
 
 internal static class DnssecCanonicalizer
 {
-    public const ushort MaxNsec3Iterations = 100;
+    /// <summary>
+    /// The most NSEC3 iterations the validator computes. RFC 9276 recommends 0 for the zones, and lets the validators treat
+    /// the zones that use more than their limit as unsigned.
+    /// </summary>
+    public const ushort MaxNsec3Iterations = 50;
 
     public static string NormalizeName(string name)
     {
@@ -466,16 +470,16 @@ internal static class DnssecCanonicalizer
 
             case DnsCaaRecord caaRecord:
                 writer.WriteByte(caaRecord.Flags);
-                WriteCharacterString(ref writer, caaRecord.Tag, Encoding.ASCII);
-                writer.WriteBytes(Encoding.ASCII.GetBytes(caaRecord.Value));
+                WriteCharacterString(ref writer, caaRecord.TagBytes.Span);
+                writer.WriteBytes(caaRecord.ValueBytes.Span);
                 break;
 
             case DnsNaptrRecord naptrRecord:
                 writer.WriteUInt16(naptrRecord.Order);
                 writer.WriteUInt16(naptrRecord.Preference);
-                WriteCharacterString(ref writer, naptrRecord.Flags, Encoding.ASCII);
-                WriteCharacterString(ref writer, naptrRecord.Services, Encoding.ASCII);
-                WriteCharacterString(ref writer, naptrRecord.Regexp, Encoding.UTF8);
+                WriteCharacterString(ref writer, naptrRecord.FlagsBytes.Span);
+                WriteCharacterString(ref writer, naptrRecord.ServicesBytes.Span);
+                WriteCharacterString(ref writer, naptrRecord.RegexpBytes.Span);
                 WriteCanonicalDomainName(ref writer, naptrRecord.Replacement);
                 break;
 
@@ -539,8 +543,8 @@ internal static class DnssecCanonicalizer
                 break;
 
             case DnsHinfoRecord hinfoRecord:
-                WriteCharacterString(ref writer, hinfoRecord.Cpu, Encoding.ASCII);
-                WriteCharacterString(ref writer, hinfoRecord.Os, Encoding.ASCII);
+                WriteCharacterString(ref writer, hinfoRecord.CpuBytes.Span);
+                WriteCharacterString(ref writer, hinfoRecord.OsBytes.Span);
                 break;
 
             case DnsRpRecord rpRecord:
@@ -551,7 +555,7 @@ internal static class DnssecCanonicalizer
             case DnsUriRecord uriRecord:
                 writer.WriteUInt16(uriRecord.Priority);
                 writer.WriteUInt16(uriRecord.Weight);
-                writer.WriteBytes(Encoding.UTF8.GetBytes(uriRecord.Target));
+                writer.WriteBytes(uriRecord.TargetBytes.Span);
                 break;
 
             case DnsUnknownRecord unknownRecord:
@@ -572,9 +576,9 @@ internal static class DnssecCanonicalizer
             return;
         }
 
-        foreach (var text in record.Text)
+        foreach (var text in record.TextBytes)
         {
-            WriteCharacterString(ref writer, text, Encoding.UTF8);
+            WriteCharacterString(ref writer, text.Span);
         }
     }
 
@@ -598,9 +602,8 @@ internal static class DnssecCanonicalizer
         }
     }
 
-    private static void WriteCharacterString(ref DnsWireWriter writer, string value, Encoding encoding)
+    private static void WriteCharacterString(ref DnsWireWriter writer, ReadOnlySpan<byte> bytes)
     {
-        var bytes = encoding.GetBytes(value);
         if (bytes.Length > 255)
             throw new DnsProtocolException("DNS character-string values cannot exceed 255 bytes.");
 

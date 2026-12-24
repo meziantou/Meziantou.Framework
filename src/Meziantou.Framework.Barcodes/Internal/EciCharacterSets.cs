@@ -114,7 +114,7 @@ internal static class EciCharacterSets
         }
     }
 
-    // ISO/IEC 15424 and AIM ECI specification: the character sets of the assignment numbers 0 to 30 and 170
+    // ISO/IEC 15424 and AIM ECI specification: the character sets of the assignment numbers 0 to 35 and 170
     private static Encoding? GetEncoding(int assignmentNumber)
     {
         var codePage = assignmentNumber switch
@@ -136,6 +136,11 @@ internal static class EciCharacterSets
             28 => 950,
             29 => 54936,
             30 => 51949,
+            31 => 936, // GBK
+            32 => 54936, // GB 18030
+            33 => 1200, // UTF-16 little endian
+            34 => 12001, // UTF-32 big endian
+            35 => 12000, // UTF-32 little endian
             _ => 0,
         };
 

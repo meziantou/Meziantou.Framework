@@ -27,11 +27,11 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-The generator writes `\n` line endings and indents with four spaces. To use other settings, create an [IndentedTextWriter](cref:Meziantou.Framework.CodeDom.IndentedTextWriter) with the indentation and line ending you want, and pass it to [Write](cref:Meziantou.Framework.CodeDom.CSharpCodeGenerator.Write).
+The generator writes `\n` line endings and indents with four spaces. To use other settings, create an [IndentedTextWriter](cref:Meziantou.Framework.CodeDom.IndentedTextWriter) with the indentation and line ending you want, and pass it to [Write](cref:Meziantou.Framework.CodeDom.CSharpCodeGenerator.Write). The `NewLine` of a `TextWriter` that you pass is not changed.
 
 ## Walk the tree
 
-Every code object has a [Parent](cref:Meziantou.Framework.CodeDom.CodeObject.Parent), set when the object is added to a collection or assigned to a property. An object has only one parent: assigning an object that already belongs to another parent throws an `ArgumentException`, so create a new object for each place.
+Every code object has a [Parent](cref:Meziantou.Framework.CodeDom.CodeObject.Parent), set when the object is added to a collection or assigned to a property. The parent of the statements and the expressions of a method is set too, whatever the order in which you create them. An object has only one place in a tree: assigning an object that already belongs to another parent, or adding it to a second collection, throws an `ArgumentException` and changes nothing. Create a new object for each place, or remove the object from its collection before you move it.
 
 <!-- ref:../../tests/Meziantou.Framework.CodeDom.Tests/CSharpCodeGeneratorTests.cs;region=CodeObject_Example;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -77,13 +77,13 @@ var collector = new MethodNameCollector();
 collector.Visit(type);
 Assert.Equal(["Write", "Read"], collector.Names);
 
-// Sort the members: fields, properties, methods... then by name
+// Sort the members: fields, properties, methods... then by accessibility and name
 DefaultFormatterVisitor.Instance.Visit(type);
 Assert.Equal(["Name", "Read", "Write"], type.Members.Select(member => member.Name));
 ```
 <!-- endref -->
 
-[DefaultFormatterVisitor.Instance](cref:Meziantou.Framework.CodeDom.DefaultFormatterVisitor.Instance) is a visitor that sorts the members of classes, structs and interfaces by kind, then by name. Run it before writing the code to get a stable order, whatever the order in which the members were added.
+[DefaultFormatterVisitor.Instance](cref:Meziantou.Framework.CodeDom.DefaultFormatterVisitor.Instance) is a visitor that sorts the members of classes, structs, records and interfaces by kind (constants, fields, events, constructors, properties, methods, operators), then by accessibility, name and signature. Run it before writing the code to get a stable order, whatever the order in which the members were added. The fields that are not constants keep the order in which they were added, because C# runs their initializers in this order. The `ToString` method that C# generates for a record prints the properties in the order of their declaration, so sorting the members of a record changes its output.
 
 ## Attach data
 

@@ -8,30 +8,30 @@ internal sealed class DnsTlsTransport : IDnsTransport, IDnsStreamTransport
 {
     private readonly string _host;
     private readonly IPEndPoint _endpoint;
+    private readonly DnsConnectionPool _connections;
 
-    public DnsTlsTransport(string host, IPEndPoint endpoint)
+    public DnsTlsTransport(string host, IPEndPoint endpoint, DnsConnectionOptions connectionOptions)
     {
         _host = host;
         _endpoint = endpoint;
+        _connections = new DnsConnectionPool(connectionOptions.Reuse, () => new DnsSharedStreamConnection(ConnectAsync, connectionOptions.IdleTimeout));
     }
 
-    public async Task<DnsTransportResponse> SendAsync(byte[] query, CancellationToken cancellationToken)
-    {
-        var connection = await ConnectAsync(cancellationToken).ConfigureAwait(false);
-        await using (connection.ConfigureAwait(false))
-        {
-            await connection.WriteMessageAsync(query, cancellationToken).ConfigureAwait(false);
-            var response = await connection.ReadMessageAsync(cancellationToken).ConfigureAwait(false)
-                ?? throw new EndOfStreamException("The server closed the connection without answering.");
+    /// <summary>
+    /// Gets the callback that validates the certificate of the server, or <see langword="null"/> for the default
+    /// validation. The tests use it to trust the self-signed certificate of a server on the loopback interface.
+    /// </summary>
+    public RemoteCertificateValidationCallback? RemoteCertificateValidationCallback { get; init; }
 
-            return new DnsTransportResponse(response);
-        }
+    public Task<DnsTransportResponse> SendAsync(byte[] query, CancellationToken cancellationToken)
+    {
+        return _connections.SendAsync(query, cancellationToken);
     }
 
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The connection owns the stream and the client")]
     public async Task<DnsStreamConnection> ConnectAsync(CancellationToken cancellationToken)
     {
-        var client = new TcpClient();
+        var client = new TcpClient { NoDelay = true };
         try
         {
             await client.ConnectAsync(_endpoint.Address, _endpoint.Port, cancellationToken).ConfigureAwait(false);
@@ -43,6 +43,7 @@ internal sealed class DnsTlsTransport : IDnsTransport, IDnsStreamTransport
                 var sslOptions = new SslClientAuthenticationOptions
                 {
                     TargetHost = _host,
+                    RemoteCertificateValidationCallback = RemoteCertificateValidationCallback,
                 };
                 await sslStream.AuthenticateAsClientAsync(sslOptions, cancellationToken).ConfigureAwait(false);
                 return new DnsStreamConnection(sslStream, client);
@@ -62,5 +63,6 @@ internal sealed class DnsTlsTransport : IDnsTransport, IDnsStreamTransport
 
     public void Dispose()
     {
+        _connections.Dispose();
     }
 }

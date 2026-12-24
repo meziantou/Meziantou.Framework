@@ -50,7 +50,7 @@ Assert.IsNotAssignableTo<string>(value);
 - A boxed `int` is considered to be exactly of type `int?`, as boxing an `int?` produces a boxed `int`.
 - [IsAssignableTo](cref:Meziantou.Framework.Assertions.Assert.IsAssignableTo) matches what `value is T` matches, including COM objects and `IDynamicInterfaceCastable` implementations.
 - Each assertion has an overload that takes a `Type` instead of a type parameter: `Assert.IsType(typeof(List<int>), value)`.
-- No value is exactly of an abstract or static type: the analyzer reports [IsType](cref:Meziantou.Framework.Assertions.Assert.IsType) with one as an error (`MFAS0003`).
+- No value is exactly of an abstract or static type: the analyzer reports [IsType](cref:Meziantou.Framework.Assertions.Assert.IsType) and [IsNotType](cref:Meziantou.Framework.Assertions.Assert.IsNotType) with one as an error (`MFAS0003`).
 
 ## Ranges
 
@@ -70,6 +70,7 @@ Assert.NotInRange(double.NaN, double.MinValue, double.MaxValue);
 - The values are compared with `Comparer<T>.Default`, or with the `IComparer<T>` you pass.
 - Without a comparer, `NaN` and a `null` `Nullable<T>`, as the value or as a bound, are never in range, like `low <= value && value <= high`.
 - [NotInRange](cref:Meziantou.Framework.Assertions.Assert.NotInRange) passes when the value is outside the range.
+- A lower bound greater than the upper bound throws an `ArgumentOutOfRangeException`: no value is in such a range, so the test is wrong.
 
 [InRange](cref:Meziantou.Framework.Assertions.Assert.InRange) and [NotInRange](cref:Meziantou.Framework.Assertions.Assert.NotInRange) also accept a `ref struct` type that implements `IComparable<T>`:
 

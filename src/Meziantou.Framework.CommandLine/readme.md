@@ -60,19 +60,24 @@ Assert.Equal(@"""path with spaces\file.txt""", arg);
 var args = CommandLineBuilder.WindowsQuotedArguments("arg1", "path with spaces", "normal");
 Assert.Equal(@"arg1 ""path with spaces"" normal", args);
 
-// Quote for cmd.exe (handles special characters like &, |, ^, etc.)
+// Quote for the command line of cmd.exe /c (handles special characters like &, |, ^, etc.)
 var cmdArg = CommandLineBuilder.WindowsCmdArgument(@"malicious argument"" & whoami");
 Assert.Equal(@"^""malicious argument\^"" ^& whoami^""", cmdArg);
 
 var cmdArgs = CommandLineBuilder.WindowsCmdArguments("echo", "Hello & Goodbye");
 Assert.Equal(@"echo ^""Hello ^& Goodbye^""", cmdArgs);
+
+// Quote for a command written in a batch file, where % is escaped differently
+var batchArgs = CommandLineBuilder.WindowsBatchFileArguments("echo", "100%");
+Assert.Equal(@"echo ^""100%%^""", batchArgs);
 ```
 <!-- endref -->
 
 **Why use CommandLineBuilder?**
 - Handles spaces, quotes, and backslashes correctly
-- Prevents command injection attacks
-- `WindowsCmdArgument` handles cmd.exe special characters: `(`, `)`, `%`, `!`, `^`, `"`, `<`, `>`, `&`, `|`
+- Prevents an argument from running another command
+- `WindowsCmdArgument` (for `cmd.exe /c`) and `WindowsBatchFileArgument` (for a command written in a batch file) handle cmd.exe special characters: `(`, `)`, `%`, `!`, `^`, `"`, `<`, `>`, `&`, `|`. They throw an `ArgumentException` for the characters that cmd.exe cannot escape, such as line breaks
+- Not supported: delayed expansion (`cmd.exe /v:on`), and the arguments of a `.bat` or `.cmd` file, which cmd.exe reads a second time
 - Based on Microsoft's article: [Everyone quotes command line arguments the wrong way](https://blogs.msdn.microsoft.com/twistylittlepassagesallalike/2011/04/23/everyone-quotes-command-line-arguments-the-wrong-way/)
 
 ### Prompt
@@ -93,7 +98,7 @@ var confirm = Prompt.YesNo("Are you sure?", defaultValue: null);
 
 // Custom yes/no labels
 var delete = Prompt.YesNo("Delete file?", "Yes", "No", defaultValue: false);
-// Displays: Delete file? [y/N]
+// Displays: Delete file? [Yes/No]
 
 // Prompts are case-insensitive and loop until valid input
 var result = Prompt.YesNo("Enable feature?", defaultValue: true);

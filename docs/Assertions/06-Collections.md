@@ -26,6 +26,7 @@ Assert.DoesNotContain(numbers, n => n > 10);
 - When the expected value is a sequence of the item type, such as an `int[]` in a `List<int>`, it is a **subsequence**: the collection must contain these items, consecutive and in order. [StartsWith](cref:Meziantou.Framework.Assertions.Assert.StartsWith) and [EndsWith](cref:Meziantou.Framework.Assertions.Assert.EndsWith) check a prefix or a suffix the same way, and also accept a single item.
 - `Contains(collection, predicate)` looks for an item that matches a predicate. The collection comes first, as there is no expected value.
 - When [DoesNotContain](cref:Meziantou.Framework.Assertions.Assert.DoesNotContain) fails, the message shows the index where the item was found.
+- A `default(ImmutableArray<T>)` is not a collection: it fails the assertions, as `null` does.
 
 ## Dictionaries
 
@@ -71,6 +72,8 @@ Assert.HasCountLessThanOrEqual(4, numbers);
 | `HasCountLessThanOrEqual(n, collection)` | `n` or less |
 | `Empty(collection)` | 0 |
 | `NotEmpty(collection)` | 1 or more |
+
+A negative count throws an `ArgumentOutOfRangeException`, as no collection can have it.
 
 Prefer these assertions to `Assert.Equal(3, list.Count)`: their failure message shows the items of the collection, not only two numbers. The analyzer suggests them (`MFAS0004`, `MFAS0005`, `MFAS0030`).
 
@@ -123,7 +126,7 @@ Assert.DoesNotAll(numbers, n => n > 5);                       // at least one it
 ```
 <!-- endref -->
 
-- `All(collection, predicate)` checks that every item matches a predicate.
+- `All(collection, predicate)` checks that every item matches a predicate, optionally with the index of the item. The failure message shows the index of the first item that does not match.
 - `All(collection, assertion)` runs an assertion on every item, optionally with the index of the item. The failure message shows the index of the first item that failed, and the failure of its assertion.
 - `DoesNotAll(collection, predicate)` checks that at least one item does not match, like `!collection.All(predicate)`: an empty collection fails it.
 

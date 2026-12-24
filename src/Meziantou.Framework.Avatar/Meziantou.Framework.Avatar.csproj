@@ -15,7 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- AvatarGenerator.CreateScene -->
+    <!-- AvatarGenerator.CreateScene; brings Meziantou.Framework.Unicode -->
     <ProjectReference Include="../Meziantou.Framework.VectorGraphics/Meziantou.Framework.VectorGraphics.csproj" />
   </ItemGroup>
 

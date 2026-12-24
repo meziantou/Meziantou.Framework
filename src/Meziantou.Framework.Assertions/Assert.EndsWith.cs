@@ -66,6 +66,7 @@ public partial class Assert
     [OverloadResolutionPriority(1)]
     public static void EndsWith<T>(T expected, [NotNull] IEnumerable<T>? actual, IEqualityComparer<T>? comparer = null, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             throw new AssertionException(ErrorFormatter.Format(new NullActualAssertionError<T>(nameof(EndsWith), "Expected expression", "Expected suffix", expected, actualExpression, expectedExpression, message)));
@@ -89,6 +90,7 @@ public partial class Assert
     [OverloadResolutionPriority(-1)]
     public static void EndsWith(object? expected, [NotNull] System.Collections.IEnumerable? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             throw new AssertionException(ErrorFormatter.Format(new NullActualAssertionError<object?>(nameof(EndsWith), "Expected expression", "Expected suffix", expected, actualExpression, expectedExpression, message)));
@@ -145,10 +147,13 @@ public partial class Assert
     [OverloadResolutionPriority(2)]
     public static void EndsWith<T>(IEnumerable<T> expected, [NotNull] IEnumerable<T>? actual, IEqualityComparer<T>? comparer = null, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             throw new AssertionException(ErrorFormatter.Format(new NullActualAssertionError<IEnumerable<T>>(nameof(EndsWith), "Expected expression", "Expected suffix", expected, actualExpression, expectedExpression, message)));
         }
+
+        ThrowIfDefaultImmutableArray(expected, nameof(EndsWith), actual, message, actualExpression, expectedExpression);
 
         comparer ??= EqualityComparer<T>.Default;
         using var expectedSnapshot = CollectionSnapshot.Create<T>(expected);
@@ -234,6 +239,8 @@ public partial class Assert
             throw new AssertionException(ErrorFormatter.Format(new NullActualAssertionError<IEnumerable<T>>(nameof(EndsWith), "Expected expression", "Expected suffix", expected, actualExpression, expectedExpression, message)));
         }
 
+        ThrowIfDefaultImmutableArray(expected, nameof(EndsWith), actual, message, actualExpression, expectedExpression);
+
         comparer ??= EqualityComparer<T>.Default;
 
         await using var actualSnapshot = CollectionSnapshot.Create<T>(actual);
@@ -256,10 +263,13 @@ public partial class Assert
     /// <param name="expectedExpression">The expression that produced the expected value.</param>
     public static void EndsWith(System.Collections.IEnumerable expected, [NotNull] System.Collections.IEnumerable? actual, System.Collections.IEqualityComparer? comparer = null, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             throw new AssertionException(ErrorFormatter.Format(new NullActualAssertionError<System.Collections.IEnumerable>(nameof(EndsWith), "Expected expression", "Expected suffix", expected, actualExpression, expectedExpression, message)));
         }
+
+        ThrowIfDefaultImmutableArray(expected, nameof(EndsWith), actual, message, actualExpression, expectedExpression);
 
         // A string is itself an IEnumerable, so without this guard it binds here rather than to the object overload
         // and is compared as a char suffix of a collection whose elements are not chars. That comparison can only
@@ -284,8 +294,9 @@ public partial class Assert
 
     private static int? GetFirstSuffixDifferenceIndex<T>(ReadOnlySpan<T> expected, ReadOnlySpan<T> actual, IEqualityComparer<T> comparer)
     {
+        // The first item of a suffix longer than the value has no counterpart, whatever the last ones are.
         if (expected.Length > actual.Length)
-            return actual.Length;
+            return 0;
 
         var actualOffset = actual.Length - expected.Length;
         for (var i = 0; i < expected.Length; i++)
@@ -300,16 +311,11 @@ public partial class Assert
     private static int GetFirstSuffixDifferenceIndex(ReadOnlySpan<char> expected, ReadOnlySpan<char> actual, StringComparison comparison)
     {
         if (expected.Length > actual.Length)
-            return actual.Length;
+            return 0;
 
-        var actualOffset = actual.Length - expected.Length;
-        for (var i = 0; i < expected.Length; i++)
-        {
-            if (!actual.Slice(actualOffset + i, 1).Equals(expected.Slice(i, 1), comparison))
-                return i;
-        }
+        var differenceIndex = GetFirstCharacterDifferenceIndex(expected, actual[^expected.Length..], comparison);
 
-        return expected.Length;
+        return differenceIndex >= 0 ? differenceIndex : expected.Length;
     }
 
     /// <summary>
@@ -329,7 +335,7 @@ public partial class Assert
     private static int? GetFirstSuffixDifferenceIndex<T>(IReadOnlyList<T> expected, IReadOnlyList<T> actual, IEqualityComparer<T> comparer)
     {
         if (expected.Count > actual.Count)
-            return actual.Count;
+            return 0;
 
         var actualOffset = actual.Count - expected.Count;
         for (var i = 0; i < expected.Count; i++)
@@ -351,7 +357,7 @@ public partial class Assert
         int? firstDifferenceIndex = null;
         if (expectedItems.Count > actual.Count)
         {
-            firstDifferenceIndex = actual.Count;
+            firstDifferenceIndex = 0;
         }
         else
         {

@@ -63,6 +63,12 @@ using (File.Open(path2, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
 
 Windows saves the registrations of a session in the registry, so a session can only hold a limited number of paths. A very large set fails with a `Win32Exception` for `ERROR_WRITE_FAULT` (29): split it into several calls.
 
+Pass the paths of files that exist:
+
+- A file that does not exist is reported as not locked, so check that the file exists when a mistyped path matters.
+- A directory makes the check fail with a `Win32Exception` for `ERROR_ACCESS_DENIED` (5), and hides the answer for the other files of the same call: pass the files of the directory instead.
+- An empty path, or a path that contains a null character, throws an `ArgumentException`.
+
 ## Use a session
 
 The static methods create a session for each call. Create the session yourself to register files, query them several times, or shut the applications down:

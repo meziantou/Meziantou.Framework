@@ -40,8 +40,10 @@ public class MethodArgumentCollection : CodeObject, IList<MethodArgumentDeclarat
     public MethodArgumentDeclaration Add(MethodArgumentDeclaration item)
     {
         ArgumentNullException.ThrowIfNull(item);
+        ThrowIfHasParent(item);
+
         _list.Add(item);
-        item.Parent = Parent;
+        Attach(item);
         return item;
     }
 
@@ -59,7 +61,7 @@ public class MethodArgumentCollection : CodeObject, IList<MethodArgumentDeclarat
     {
         foreach (var item in _list)
         {
-            item.Parent = null;
+            Detach(item);
         }
 
         _list.Clear();
@@ -80,7 +82,7 @@ public class MethodArgumentCollection : CodeObject, IList<MethodArgumentDeclarat
         var remove = _list.Remove(item);
         if (remove)
         {
-            item.Parent = null;
+            Detach(item);
         }
 
         return remove;
@@ -97,18 +99,18 @@ public class MethodArgumentCollection : CodeObject, IList<MethodArgumentDeclarat
 
     public void Insert(int index, MethodArgumentDeclaration item)
     {
+        ArgumentNullException.ThrowIfNull(item);
+        ThrowIfHasParent(item);
+
         _list.Insert(index, item);
-        item.Parent = Parent;
+        Attach(item);
     }
 
     public void RemoveAt(int index)
     {
         var item = this[index];
-        if (item is null)
-            return;
-
         _list.RemoveAt(index);
-        item.Parent = null;
+        Detach(item);
     }
 
     [SuppressMessage("Style", "IDE0016:Use 'throw' expression", Justification = "It would change the behavior")]
@@ -120,14 +122,42 @@ public class MethodArgumentCollection : CodeObject, IList<MethodArgumentDeclarat
             ArgumentNullException.ThrowIfNull(value);
 
             var item = this[index];
+            if (ReferenceEquals(item, value))
+                return;
+
+            ThrowIfHasParent(value);
             _list[index] = value;
-            item?.Parent = null;
-            value.Parent = Parent;
+            Detach(item);
+            Attach(value);
         }
     }
 
     public void Sort(IComparer<MethodArgumentDeclaration> comparer)
     {
-        _list.Sort(comparer);
+        // List<T>.Sort is not stable
+        var items = _list.OrderBy(item => item, comparer).ToArray();
+        _list.Clear();
+        _list.AddRange(items);
+    }
+
+    // The parent of the items is the parent of the collection, so it changes when the collection is attached or detached
+    private protected override void OnParentChanged()
+    {
+        foreach (var item in _list)
+        {
+            item.Parent = Parent;
+        }
+    }
+
+    private void Attach(MethodArgumentDeclaration item)
+    {
+        item.ContainingCollection = this;
+        item.Parent = Parent;
+    }
+
+    private static void Detach(MethodArgumentDeclaration item)
+    {
+        item.ContainingCollection = null;
+        item.Parent = null;
     }
 }

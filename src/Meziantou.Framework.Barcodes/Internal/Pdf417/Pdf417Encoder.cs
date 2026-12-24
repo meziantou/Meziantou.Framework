@@ -22,6 +22,14 @@ internal static class Pdf417Encoder
         var codewords = new List<int>(data.Length + 8) { 0 };
         Pdf417HighLevelEncoder.Encode(data, eci, codewords);
 
+        return EncodeCodewords(codewords, options);
+    }
+
+    /// <summary>Returns the module matrix of data codewords, padded and followed by their error correction.</summary>
+    /// <param name="codewords">The symbol length descriptor, whose value is set, followed by the data codewords.</param>
+    /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
+    internal static bool[,] EncodeCodewords(List<int> codewords, Pdf417Options? options)
+    {
         var level = GetErrorCorrectionLevel(codewords.Count, options?.SecurityLevel);
         var errorCorrectionCount = Pdf417ErrorCorrection.GetCodewordCount(level);
         var (rows, columns) = GetDimensions(codewords.Count + errorCorrectionCount, options?.Columns);

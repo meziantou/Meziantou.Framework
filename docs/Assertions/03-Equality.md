@@ -81,8 +81,10 @@ Assert.EqualUnordered(new[] { 3, 2, 1 }, numbers);
 
 - Collections are compared item by item, in order, whatever their types: an array equals a `List<T>` with the same items. Collections nested in items, key/value pairs and tuples are compared by content too.
 - Two `null` collections are equal. Multidimensional arrays must also have the same dimensions.
+- Some types hold content that is not an item: an `IGrouping<TKey, TElement>` is also compared by its key, a `NameValueCollection` by its keys and their values, and an `XmlNode` by its XML.
+- A `default(ImmutableArray<T>)` only equals another one.
 - A comparer passed to [Equal](cref:Meziantou.Framework.Assertions.Assert.Equal) compares the items.
-- The failure message gives the index of the first difference. See [Failure messages](10-FailureMessages.md#collections).
+- The failure message gives the index of the first difference. See [Failure messages](10-FailureMessages.md#collections). When the items that differ are collections themselves, it also gives the path of the nested difference.
 
 [EqualUnordered](cref:Meziantou.Framework.Assertions.Assert.EqualUnordered) compares two sequences regardless of the order of their items. Without a comparer, items are compared like [Equal](cref:Meziantou.Framework.Assertions.Assert.Equal) compares two values, so nested collections are compared by content and `1` equals `1L`. Two `null` sequences are equal. [NotEqualUnordered](cref:Meziantou.Framework.Assertions.Assert.NotEqualUnordered) is its exact complement: it fails when both sequences are `null`.
 
@@ -111,6 +113,8 @@ Assert.Equal(expected, actual, TimeSpan.FromSeconds(1));
 | `Equal(expected, actual, precision)` | Both values are equal once rounded to `precision` decimal places. For `double`, `float`, `decimal`, and on .NET 11 `Decimal32`, `Decimal64` and `Decimal128` |
 | `Equal(expected, actual, precision, rounding)` | The same, with a `MidpointRounding` mode |
 | `Equal(expected, actual, TimeSpan precision)` | The two `DateTime` or `DateTimeOffset` values are at most `precision` apart |
+
+A negative or `NaN` tolerance, a negative precision, and a number of decimal places the type cannot round to throw an `ArgumentOutOfRangeException`: the test is wrong, whatever the values are.
 
 Without a `MidpointRounding`, values are rounded like `Math.Round`: to the nearest even digit, so `2.5` rounds to `2`. [NotEqual](cref:Meziantou.Framework.Assertions.Assert.NotEqual) has the same overloads.
 

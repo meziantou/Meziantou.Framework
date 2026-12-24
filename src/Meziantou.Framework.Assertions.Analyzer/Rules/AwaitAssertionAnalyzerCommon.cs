@@ -69,7 +69,7 @@ internal static class AwaitAssertionAnalyzerCommon
         => method is { IsStatic: false, Name: "ConfigureAwait" } &&
            IsTaskLike(method.ContainingType, symbols);
 
-    private static bool IsTaskLike(ITypeSymbol? type, Symbols symbols)
+    internal static bool IsTaskLike(ITypeSymbol? type, Symbols symbols)
     {
         if (type is null)
             return false;

@@ -39,6 +39,7 @@ public partial class Assert
 
     public static void NotEmpty<T>([NotNull] IEnumerable<T>? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             ThrowNullCollection(nameof(NotEmpty), actualExpression, message, "Not expected", "empty");
@@ -52,11 +53,12 @@ public partial class Assert
         if (actualSnapshot.TryGetItem(0, out _))
             return;
 
-        throw new AssertionException(ErrorFormatter.Format(new NegativeActualValueAssertionError<IEnumerable<T>>(nameof(NotEmpty), "empty", actualSnapshot.Items, actualExpression, message)));
+        throw new AssertionException(ErrorFormatter.Format(new NegativeActualValueAssertionError<IEnumerable<T>>(nameof(NotEmpty), "empty", actualSnapshot.GetReportedItems(), actualExpression, message)));
     }
 
     public static void NotEmpty([NotNull] System.Collections.IEnumerable? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             ThrowNullCollection(nameof(NotEmpty), actualExpression, message, "Not expected", "empty");
@@ -70,7 +72,7 @@ public partial class Assert
         if (actualSnapshot.TryGetItem(0, out _))
             return;
 
-        throw new AssertionException(ErrorFormatter.Format(new NegativeActualValueAssertionError<IReadOnlyList<object?>>(nameof(NotEmpty), "empty", actualSnapshot.Items, actualExpression, message)));
+        throw new AssertionException(ErrorFormatter.Format(new NegativeActualValueAssertionError<IReadOnlyList<object?>>(nameof(NotEmpty), "empty", actualSnapshot.GetReportedItems(), actualExpression, message)));
     }
 
     public static async Task NotEmpty<T>([NotNull] IAsyncEnumerable<T>? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
@@ -85,6 +87,6 @@ public partial class Assert
         if (await actualSnapshot.TryGetItem(0).ConfigureAwait(false) is (true, _))
             return;
 
-        throw new AssertionException(ErrorFormatter.Format(new NegativeActualValueAssertionError<IReadOnlyList<T>>(nameof(NotEmpty), "empty", actualSnapshot.Items, actualExpression, message)));
+        throw new AssertionException(ErrorFormatter.Format(new NegativeActualValueAssertionError<IReadOnlyList<T>>(nameof(NotEmpty), "empty", actualSnapshot.GetReportedItems(), actualExpression, message)));
     }
 }

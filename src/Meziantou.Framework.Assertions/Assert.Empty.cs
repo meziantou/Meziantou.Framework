@@ -51,6 +51,7 @@ public partial class Assert
     /// <param name="actualExpression">The expression that produced the actual value.</param>
     public static void Empty<T>([NotNull] IEnumerable<T>? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             ThrowNullCollection(nameof(Empty), actualExpression, message);
@@ -72,6 +73,7 @@ public partial class Assert
     /// <param name="actualExpression">The expression that produced the actual value.</param>
     public static void Empty([NotNull] System.Collections.IEnumerable? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             ThrowNullCollection(nameof(Empty), actualExpression, message);

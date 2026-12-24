@@ -40,17 +40,22 @@ namespace Meziantou.Framework.DnsServer.Hosting
     public sealed class DnsServerOptions
     {
         public int MaxConcurrentQueriesPerConnection { get => throw null; set { } }
+        public int MaxConcurrentQuicConnections { get => throw null; set { } }
+        public int MaxConcurrentUdpQueries { get => throw null; set { } }
         public int MaxUdpResponseSize { get => throw null; set { } }
         public System.TimeSpan QuicIdleTimeout { get => throw null; set { } }
         public System.TimeSpan TcpIdleTimeout { get => throw null; set { } }
         public Meziantou.Framework.DnsServer.Hosting.DnsServerOptions AddQuicListener(int port, System.Security.Cryptography.X509Certificates.X509Certificate2 certificate, System.Net.IPAddress? bindAddress = null) => throw null;
+        public Meziantou.Framework.DnsServer.Hosting.DnsServerOptions AddQuicListener(int port, System.Security.Cryptography.X509Certificates.X509Certificate2 certificate, System.Security.Cryptography.X509Certificates.X509Certificate2Collection additionalCertificates, System.Net.IPAddress? bindAddress = null) => throw null;
         public Meziantou.Framework.DnsServer.Hosting.DnsServerOptions AddTcpListener(int port = 53, System.Net.IPAddress? bindAddress = null) => throw null;
         public Meziantou.Framework.DnsServer.Hosting.DnsServerOptions AddTlsListener(int port, System.Security.Cryptography.X509Certificates.X509Certificate2 certificate, System.Net.IPAddress? bindAddress = null) => throw null;
+        public Meziantou.Framework.DnsServer.Hosting.DnsServerOptions AddTlsListener(int port, System.Security.Cryptography.X509Certificates.X509Certificate2 certificate, System.Security.Cryptography.X509Certificates.X509Certificate2Collection additionalCertificates, System.Net.IPAddress? bindAddress = null) => throw null;
         public Meziantou.Framework.DnsServer.Hosting.DnsServerOptions AddUdpListener(int port = 53, System.Net.IPAddress? bindAddress = null) => throw null;
     }
 
     public sealed class QuicListenerOptions
     {
+        public System.Security.Cryptography.X509Certificates.X509Certificate2Collection? AdditionalCertificates { get => throw null; set { } }
         public System.Net.IPAddress BindAddress { get => throw null; set { } }
         public System.Security.Cryptography.X509Certificates.X509Certificate2 Certificate { get => throw null; set { } }
         public int Port { get => throw null; set { } }
@@ -64,6 +69,7 @@ namespace Meziantou.Framework.DnsServer.Hosting
 
     public sealed class TlsListenerOptions
     {
+        public System.Security.Cryptography.X509Certificates.X509Certificate2Collection? AdditionalCertificates { get => throw null; set { } }
         public System.Net.IPAddress BindAddress { get => throw null; set { } }
         public System.Security.Cryptography.X509Certificates.X509Certificate2 Certificate { get => throw null; set { } }
         public int Port { get => throw null; set { } }
@@ -260,7 +266,9 @@ namespace Meziantou.Framework.DnsServer.Protocol.Records
     {
         public byte Flags { get => throw null; set { } }
         public string Tag { get => throw null; set { } }
+        public System.ReadOnlyMemory<byte> TagBytes { get => throw null; set { } }
         public string Value { get => throw null; set { } }
+        public System.ReadOnlyMemory<byte> ValueBytes { get => throw null; set { } }
     }
 
     public sealed class DnsCnameRecordData : Meziantou.Framework.DnsServer.Protocol.DnsResourceRecordData
@@ -298,7 +306,9 @@ namespace Meziantou.Framework.DnsServer.Protocol.Records
     public sealed class DnsHinfoRecordData : Meziantou.Framework.DnsServer.Protocol.DnsResourceRecordData
     {
         public string Cpu { get => throw null; set { } }
+        public System.ReadOnlyMemory<byte> CpuBytes { get => throw null; set { } }
         public string Os { get => throw null; set { } }
+        public System.ReadOnlyMemory<byte> OsBytes { get => throw null; set { } }
     }
 
     public sealed class DnsLocRecordData : Meziantou.Framework.DnsServer.Protocol.DnsResourceRecordData
@@ -321,11 +331,14 @@ namespace Meziantou.Framework.DnsServer.Protocol.Records
     public sealed class DnsNaptrRecordData : Meziantou.Framework.DnsServer.Protocol.DnsResourceRecordData
     {
         public string Flags { get => throw null; set { } }
+        public System.ReadOnlyMemory<byte> FlagsBytes { get => throw null; set { } }
         public ushort Order { get => throw null; set { } }
         public ushort Preference { get => throw null; set { } }
         public string Regexp { get => throw null; set { } }
+        public System.ReadOnlyMemory<byte> RegexpBytes { get => throw null; set { } }
         public string Replacement { get => throw null; set { } }
         public string Services { get => throw null; set { } }
+        public System.ReadOnlyMemory<byte> ServicesBytes { get => throw null; set { } }
     }
 
     public sealed class DnsNsRecordData : Meziantou.Framework.DnsServer.Protocol.DnsResourceRecordData
@@ -436,6 +449,7 @@ namespace Meziantou.Framework.DnsServer.Protocol.Records
     public sealed class DnsTxtRecordData : Meziantou.Framework.DnsServer.Protocol.DnsResourceRecordData
     {
         public System.Collections.Generic.IReadOnlyList<string> Text { get => throw null; set { } }
+        public System.Collections.Generic.IReadOnlyList<System.ReadOnlyMemory<byte>> TextBytes { get => throw null; set { } }
     }
 
     public sealed class DnsUnknownRecordData : Meziantou.Framework.DnsServer.Protocol.DnsResourceRecordData
@@ -447,6 +461,7 @@ namespace Meziantou.Framework.DnsServer.Protocol.Records
     {
         public ushort Priority { get => throw null; set { } }
         public string Target { get => throw null; set { } }
+        public System.ReadOnlyMemory<byte> TargetBytes { get => throw null; set { } }
         public ushort Weight { get => throw null; set { } }
     }
 }

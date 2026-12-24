@@ -48,7 +48,11 @@ internal static class DiagnosticsPageRenderer
         stringBuilder.Append("<li><span class='mono'>NegativeCacheDuration</span>: ").Append(HtmlEncode(options.NegativeCacheDuration.ToString())).Append("</li>");
         stringBuilder.Append("<li><span class='mono'>MaximumCacheDuration</span>: ").Append(HtmlEncode(options.MaximumCacheDuration.ToString())).Append("</li>");
         stringBuilder.Append("<li><span class='mono'>MaxCacheEntries</span>: ").Append(HtmlEncode(options.MaxCacheEntries.ToString(System.Globalization.CultureInfo.InvariantCulture))).Append("</li>");
+        stringBuilder.Append("<li><span class='mono'>MaxCacheSizeInBytes</span>: ").Append(HtmlEncode(options.MaxCacheSizeInBytes.ToString(System.Globalization.CultureInfo.InvariantCulture))).Append("</li>");
         stringBuilder.Append("<li><span class='mono'>MaxDnsQueriesPerClientPerMinute</span>: ").Append(HtmlEncode(options.MaxDnsQueriesPerClientPerMinute.ToString(System.Globalization.CultureInfo.InvariantCulture))).Append("</li>");
+        stringBuilder.Append("<li><span class='mono'>RateLimitIPv6PrefixLength</span>: ").Append(HtmlEncode(options.RateLimitIPv6PrefixLength.ToString(System.Globalization.CultureInfo.InvariantCulture))).Append("</li>");
+        stringBuilder.Append("<li><span class='mono'>MaxConcurrentUdpQueries</span>: ").Append(HtmlEncode(options.MaxConcurrentUdpQueries.ToString(System.Globalization.CultureInfo.InvariantCulture))).Append("</li>");
+        stringBuilder.Append("<li><span class='mono'>FilterAliases</span>: ").Append(HtmlEncode(options.FilterAliases.ToString())).Append("</li>");
         stringBuilder.Append("<li><span class='mono'>DnssecValidationMode</span>: ").Append(HtmlEncode(options.DnssecValidationMode.ToString())).Append("</li>");
         stringBuilder.Append("<li><span class='mono'>DiagnosticsHistoryCapacity</span>: ").Append(HtmlEncode(options.DiagnosticsHistoryCapacity.ToString(System.Globalization.CultureInfo.InvariantCulture))).Append("</li>");
         stringBuilder.Append("<li><span class='mono'>Upstreams</span>: ").Append(HtmlEncode(string.Join(", ", upstreams.Select(u => u.DisplayName)))).Append("</li>");
@@ -105,7 +109,13 @@ internal static class DiagnosticsPageRenderer
             stringBuilder.Append("<td class='mono'>").Append(HtmlEncode(historyEntry.Client)).Append("</td>");
             stringBuilder.Append("<td>").Append(HtmlEncode(historyEntry.Protocol)).Append("</td>");
             stringBuilder.Append("<td class='mono'>").Append(HtmlEncode($"{historyEntry.QuestionName} {historyEntry.QuestionType}")).Append("</td>");
-            stringBuilder.Append("<td>").Append(HtmlEncode(historyEntry.Result)).Append("</td>");
+            stringBuilder.Append("<td>").Append(HtmlEncode(historyEntry.Result));
+            if (historyEntry.Reason is not null)
+            {
+                stringBuilder.Append("<br><span class='small mono'>").Append(HtmlEncode(historyEntry.Reason)).Append("</span>");
+            }
+
+            stringBuilder.Append("</td>");
             stringBuilder.Append("<td class='mono'>").Append(HtmlEncode(historyEntry.Upstream)).Append("</td>");
             stringBuilder.Append("<td>").Append(HtmlEncode(historyEntry.LatencyMs.HasValue ? historyEntry.LatencyMs.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) + " ms" : "-")).Append("</td>");
             stringBuilder.Append("<td>").Append(HtmlEncode(historyEntry.ResponseCode)).Append("</td>");

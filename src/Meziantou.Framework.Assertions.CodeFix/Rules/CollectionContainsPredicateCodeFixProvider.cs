@@ -2,7 +2,6 @@ using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CodeActions;
 using Microsoft.CodeAnalysis.CodeFixes;
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Meziantou.Framework.Analyzers.Assertions;
@@ -48,7 +47,7 @@ public sealed class CollectionContainsPredicateCodeFixProvider : CodeFixProvider
             context.RegisterCodeFix(
                 CodeAction.Create(
                     title: "Use Assert." + match.AssertionMethodName + " with the expected value",
-                    createChangedDocument: _ => Task.FromResult(AssertionCodeFixHelpers.ReplaceNode(context.Document, root, invocationExpression, fixedInvocation)),
+                    createChangedDocument: _ => Task.FromResult(AssertionCodeFixHelpers.ReplaceInvocation(context.Document, root, invocationExpression, fixedInvocation)),
                     equivalenceKey: GetType().FullName),
                 diagnostic);
         }
@@ -71,10 +70,7 @@ public sealed class CollectionContainsPredicateCodeFixProvider : CodeFixProvider
                 return false;
             }
 
-            additionalArguments.Add(SyntaxFactory.Argument(
-                SyntaxFactory.NameColon(SyntaxFactory.IdentifierName("message")),
-                refKindKeyword: default,
-                messageExpression.WithoutTrivia()));
+            additionalArguments.Add(AssertionCodeFixHelpers.CreateMessageArgument(messageExpression));
         }
 
         return AssertionCodeFixHelpers.TryCreateInvocation(

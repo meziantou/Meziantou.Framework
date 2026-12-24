@@ -102,6 +102,8 @@ flowchart.AddEdge(alert, done);
 
 The classes are also CSS classes of the SVG, and every node has a `data-id` attribute with its identifier, for the styles and the scripts of a web page. A node or a subgraph links to an address with [Link](cref:Meziantou.Framework.Diagrams.FlowchartElement.Link), and shows a [Tooltip](cref:Meziantou.Framework.Diagrams.FlowchartElement.Tooltip) when hovered.
 
+The link is written only when it is an `http`, `https`, `mailto` or relative address: another one, such as a `javascript:` address, could run a script in the page that shows the SVG. This applies to the links of all the diagrams.
+
 ## Mermaid syntax
 
 The parser reads the whole syntax of the flowcharts of Mermaid: the shapes (`A[text]`, `A{text}`, `A@{ shape: cyl }`...), the edges (`-->`, `---`, `-.->`, `==>`, `~~~`, `<-->`, `--o`, `--x`, with more dashes for longer edges, and a text `-- text -->` or `-->|text|`), chains (`A & B --> C`), subgraphs and their `direction`, `classDef`, `class`, `:::class`, `style`, `linkStyle` (with `interpolate`), `click` with `href`, and the identifiers and the data of the edges (`e1@-->`, `e1@{ curve: linear }`). The labels decode the entity codes (`#quot;`), `<br>` and the markdown strings.

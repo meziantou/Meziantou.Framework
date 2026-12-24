@@ -74,6 +74,7 @@ internal static class QRDecodeFuzzTargets
         yield return CreateSeed("decode-micro-3", 1, QRCode.CreateMicroQR("hello", ErrorCorrectionLevel.M));
         yield return CreateSeed("decode-micro-4", 1, QRCode.CreateMicroQR("日本", ErrorCorrectionLevel.Q));
         yield return CreateSeed("decode-structured-append", 0, QRCode.CreateStructuredAppend(new string('7', 100), ErrorCorrectionLevel.M, new QRCodeOptions { MaximumVersion = 2 })[1]);
+        yield return CreateSeed("decode-rmqr-eci", 2, QRCode.CreateRMQR("Café", ErrorCorrectionLevel.M, new RMQRCodeOptions { EciAssignmentNumber = QRCodeOptions.Utf8EciAssignmentNumber }));
         yield return CreateSeed("decode-eci", 0, QRCode.Create("Café", ErrorCorrectionLevel.M, new QRCodeOptions { EciAssignmentNumber = QRCodeOptions.Utf8EciAssignmentNumber }));
     }
 
@@ -189,7 +190,11 @@ internal static class QRDecodeFuzzTargets
     [FuzzDictionary(nameof(ModuleTokens))]
     internal static void DecodeTarget(ReadOnlySpan<byte> data)
     {
-        var modules = ReadQRCodeModules(data);
+        CheckDecoding(ReadQRCodeModules(data));
+    }
+
+    internal static void CheckDecoding(bool[,] modules)
+    {
         var height = modules.GetLength(0);
         var width = modules.GetLength(1);
 
@@ -297,7 +302,11 @@ internal static class QRDecodeFuzzTargets
     internal static void Decode2DTarget(ReadOnlySpan<byte> data)
     {
         var (type, modules) = Read2DModules(data);
+        CheckDecoding(modules, type);
+    }
 
+    internal static void CheckDecoding(bool[,] modules, Barcode2DType type)
+    {
         Barcode2DDecodeResult result;
         try
         {
@@ -312,7 +321,7 @@ internal static class QRDecodeFuzzTargets
         FuzzAssert.Equal(type, result.Type, "The type of the symbol");
         FuzzAssert.True(result.CorrectedErrorCount >= 0, "The number of corrected errors");
         FuzzAssert.True(result.EciAssignmentNumber is null or (>= 0 and <= 999999 + 810900), $"ECI {result.EciAssignmentNumber}");
-        FuzzAssert.True(!result.IsGs1 || type is Barcode2DType.DataMatrix, "Only Data Matrix symbols are read as GS1 data");
+        FuzzAssert.True(!result.IsGs1 || type is Barcode2DType.DataMatrix or Barcode2DType.Aztec, "A PDF417 symbol is read as GS1 data");
         FuzzAssert.True(Barcode2DDecoder.TryDecode(modules, type, out var other) && other.Text == result.Text && other.Bytes.Span.SequenceEqual(result.Bytes.Span), "Decoding twice gives different results");
     }
 

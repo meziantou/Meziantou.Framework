@@ -66,4 +66,26 @@ public sealed class UseFailAssertionRuleTests : AssertionsAnalyzerTestBase
 
         await CreateAnalyzerTest<UseFailAssertionAnalyzerType>(source).RunAsync(XunitCancellationToken);
     }
+
+    [Fact]
+    public async Task CodeFix_KeepsTheComments()
+    {
+        var source = """
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public static class TestClass
+            {
+                public static void M()
+                {
+                    {|MFAS0050:Assert.True(false /* a */, /* b */ "message")|};
+                }
+            }
+            """;
+
+        var fixedSource = source.Replace("{|MFAS0050:Assert.True(false /* a */, /* b */ \"message\")|}", "/* a */\n        Assert.Fail(/* b */ \"message\")", StringComparison.Ordinal);
+
+        await CreateCodeFixTest<UseFailAssertionAnalyzerType, UseFailAssertionCodeFixProviderType>(source, fixedSource).RunAsync(XunitCancellationToken);
+    }
 }

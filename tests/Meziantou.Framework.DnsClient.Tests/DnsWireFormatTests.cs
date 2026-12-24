@@ -1133,6 +1133,68 @@ public sealed class DnsWireFormatTests
         Assert.Equal("ca.x", record.Value);
     }
 
+    [Fact]
+    public void ParseTextRecords_OctetsThatAreNotText_AreKept()
+    {
+        var txt = ParseSingleAnswer<DnsTxtRecord>(DnsQueryType.TXT, [4, 0xFF, 0xFE, 0x80, 0x41, 0, 2, 0xC3, 0xA9]);
+        Assert.Equal(["FFFE8041", "", "C3A9"], txt.TextBytes.Select(bytes => Convert.ToHexString(bytes.Span)));
+        Assert.Equal(["\uFFFD\uFFFD\uFFFDA", "", "é"], txt.Text);
+
+        var caa = ParseSingleAnswer<DnsCaaRecord>(DnsQueryType.CAA, [0, 1, 0x80, 0xE9, 0xFF]);
+        Assert.Equal([0x80], caa.TagBytes.ToArray());
+        Assert.Equal([0xE9, 0xFF], caa.ValueBytes.ToArray());
+        Assert.Equal("\uFFFD\uFFFD", caa.Value);
+
+        var hinfo = ParseSingleAnswer<DnsHinfoRecord>(DnsQueryType.HINFO, [1, 0xFE, 2, 0xC3, 0xA9]);
+        Assert.Equal([0xFE], hinfo.CpuBytes.ToArray());
+        Assert.Equal([0xC3, 0xA9], hinfo.OsBytes.ToArray());
+        Assert.Equal("é", hinfo.Os);
+
+        var naptr = ParseSingleAnswer<DnsNaptrRecord>(DnsQueryType.NAPTR, [0, 1, 0, 2, 1, 0xFD, 1, 0xFC, 2, 0x41, 0xFB, 0]);
+        Assert.Equal([0xFD], naptr.FlagsBytes.ToArray());
+        Assert.Equal([0xFC], naptr.ServicesBytes.ToArray());
+        Assert.Equal([0x41, 0xFB], naptr.RegexpBytes.ToArray());
+        Assert.Equal("A\uFFFD", naptr.Regexp);
+
+        var uri = ParseSingleAnswer<DnsUriRecord>(DnsQueryType.URI, [0, 1, 0, 2, 0x41, 0xFF]);
+        Assert.Equal([0x41, 0xFF], uri.TargetBytes.ToArray());
+        Assert.Equal("A\uFFFD", uri.Target);
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(6)]
+    [InlineData(8)]
+    [InlineData(10)]
+    public void DecodeResponse_CountLargerThanTheMessage_DoesNotAllocateForTheAnnouncedItems(int countOffset)
+    {
+        var message = new byte[12];
+        message[countOffset] = 0xFF;
+        message[countOffset + 1] = 0xFF;
+        Assert.Throws<DnsProtocolException>(() => DnsMessageEncoder.DecodeResponse(message));
+
+        var allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Throws<DnsProtocolException>(() => DnsMessageEncoder.DecodeResponse(message));
+        allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBytes;
+
+        Assert.True(allocatedBytes < 100_000, $"{allocatedBytes} bytes were allocated");
+    }
+
+    [Fact]
+    public void DecodeResponse_AllowIncompleteRecords_OnlyAppliesToTruncatedMessages()
+    {
+        var message = BuildSingleAnswerMessage(DnsQueryType.A, rdLength: 4, [1, 2, 3, 4], trailing: []);
+        message[7] = 2; // ANCOUNT: the second record is missing
+
+        Assert.Throws<DnsProtocolException>(() => DnsMessageEncoder.DecodeResponse(message, allowIncompleteRecords: true));
+
+        message[2] |= 0x02; // TC
+        Assert.Throws<DnsProtocolException>(() => DnsMessageEncoder.DecodeResponse(message));
+        var response = DnsMessageEncoder.DecodeResponse(message, allowIncompleteRecords: true);
+        Assert.IsType<DnsARecord>(Assert.Single(response.Answers));
+        Assert.Equal((ushort)2, response.Header.AnswerCount);
+    }
+
     private static T ParseSingleAnswer<T>(DnsQueryType type, byte[] rdata)
         where T : DnsRecord
     {
@@ -1292,6 +1354,27 @@ public sealed class DnsWireFormatTests
         var option = Assert.Single(opt.Options);
         Assert.Equal((ushort)10, option.Code);
         Assert.Equal(cookie, option.Data);
+    }
+
+    [Fact]
+    public void EncodeQuery_Padding_BringsTheMessageToAMultipleOf128Bytes()
+    {
+        for (var labelLength = 1; labelLength <= 63; labelLength++)
+        {
+            foreach (var suffixLength in new[] { 0, 1, 90, 300 })
+            {
+                var query = new DnsQueryMessage { Id = 1, EdnsOptions = new DnsEdnsOptions() };
+                query.Questions.Add(new DnsQuestion(new string('a', labelLength) + "." + new string('b', labelLength), DnsQueryType.A));
+
+                var message = DnsMessageEncoder.EncodeQuery(query, out _, cookie: [1, 2, 3, 4, 5, 6, 7, 8], incrementalTransferSerial: null, suffixLength);
+
+                Assert.Equal(0, (message.Length + suffixLength) % 128);
+                var opt = Assert.IsType<DnsOptRecord>(Assert.Single(DnsMessageEncoder.DecodeResponse(message).AdditionalRecords));
+                Assert.Equal([10, 12], opt.Options.Select(option => (int)option.Code));
+                Assert.HasCountLessThan(128, opt.Options[1].Data);
+                Assert.All(opt.Options[1].Data, value => Assert.Equal((byte)0, value));
+            }
+        }
     }
 
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider

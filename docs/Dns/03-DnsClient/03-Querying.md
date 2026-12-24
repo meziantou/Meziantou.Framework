@@ -43,6 +43,16 @@ The records are in the [Meziantou.Framework.DnsClient.Response.Records](cref:Mez
 | OPT (in [AdditionalRecords](cref:Meziantou.Framework.DnsClient.Response.DnsResponseMessage.AdditionalRecords)) | [DnsOptRecord](cref:Meziantou.Framework.DnsClient.Response.Records.DnsOptRecord) |
 | Any other type | [DnsUnknownRecord](cref:Meziantou.Framework.DnsClient.Response.Records.DnsUnknownRecord) ([Data](cref:Meziantou.Framework.DnsClient.Response.Records.DnsUnknownRecord.Data): the raw RDATA) |
 
+The character strings of a record are octets, usually text. The `string` properties decode them as UTF-8, and replace the sequences that are not valid. To get the octets the server sent, for instance when a TXT record contains binary data, use the properties with the `Bytes` suffix:
+
+| Record type | Octets |
+| --- | --- |
+| TXT | [TextBytes](cref:Meziantou.Framework.DnsClient.Response.Records.DnsTxtRecord.TextBytes) |
+| CAA | [TagBytes](cref:Meziantou.Framework.DnsClient.Response.Records.DnsCaaRecord.TagBytes), [ValueBytes](cref:Meziantou.Framework.DnsClient.Response.Records.DnsCaaRecord.ValueBytes) |
+| HINFO | [CpuBytes](cref:Meziantou.Framework.DnsClient.Response.Records.DnsHinfoRecord.CpuBytes), [OsBytes](cref:Meziantou.Framework.DnsClient.Response.Records.DnsHinfoRecord.OsBytes) |
+| NAPTR | [FlagsBytes](cref:Meziantou.Framework.DnsClient.Response.Records.DnsNaptrRecord.FlagsBytes), [ServicesBytes](cref:Meziantou.Framework.DnsClient.Response.Records.DnsNaptrRecord.ServicesBytes), [RegexpBytes](cref:Meziantou.Framework.DnsClient.Response.Records.DnsNaptrRecord.RegexpBytes) |
+| URI | [TargetBytes](cref:Meziantou.Framework.DnsClient.Response.Records.DnsUriRecord.TargetBytes) |
+
 A `switch` on the record handles several types at once:
 
 <!-- ref:../../../tests/Meziantou.Framework.DnsClient.Tests/DnsClientIntegrationTests.cs;region=DnsClient_SwitchOnRecords;format=md-fenced-code-block;dedent=true -->

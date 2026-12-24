@@ -39,7 +39,7 @@ public sealed class SameWithValueTypeCodeFixProvider : CodeFixProvider
             if (!AssertionCodeFixHelpers.TryGetInvocationOperation(semanticModel, invocationExpression, context.CancellationToken, out var invocationOperation))
                 continue;
 
-            if (!AssertionMethodSelectionAnalyzerCommon.TryGetSameNotSameValueTypeMatch(invocationOperation, assertType, out var match) || invocationExpression.ArgumentList.Arguments.Count != 2)
+            if (!AssertionMethodSelectionAnalyzerCommon.TryGetSameNotSameValueTypeMatch(invocationOperation, assertType, out var match) || !AssertionCodeFixHelpers.TryGetMessageArguments(invocationOperation, invocationExpression, operandCount: 2, out _))
                 continue;
 
             context.RegisterCodeFix(CodeAction.Create(title: "Use Assert." + match.AssertionMethodName, createChangedDocument: ct => ApplyFixAsync(context.Document, invocationExpression, assertType, ct), equivalenceKey: GetType().FullName), diagnostic);
@@ -59,10 +59,19 @@ public sealed class SameWithValueTypeCodeFixProvider : CodeFixProvider
         if (!AssertionCodeFixHelpers.TryGetInvocationOperation(semanticModel, invocationExpression, cancellationToken, out var invocationOperation))
             return document;
 
-        if (!AssertionMethodSelectionAnalyzerCommon.TryGetSameNotSameValueTypeMatch(invocationOperation, assertType, out var match) || invocationExpression.ArgumentList.Arguments.Count != 2)
+        if (!AssertionMethodSelectionAnalyzerCommon.TryGetSameNotSameValueTypeMatch(invocationOperation, assertType, out var match) || !AssertionCodeFixHelpers.TryGetMessageArguments(invocationOperation, invocationExpression, operandCount: 2, out _))
             return document;
 
         var fixedInvocation = invocationExpression.WithExpression(AssertionCodeFixHelpers.ReplaceMethodName(invocationExpression.Expression, match.AssertionMethodName));
+
+        // Assert.Equal has overloads whose third parameter is not the message, such as a tolerance or a comparer
+        if (fixedInvocation.ArgumentList.Arguments is [_, _, { NameColon: null } messageArgument])
+        {
+            fixedInvocation = fixedInvocation.WithArgumentList(fixedInvocation.ArgumentList.ReplaceNode(
+                messageArgument,
+                AssertionCodeFixHelpers.CreateMessageArgument(messageArgument.Expression).WithTriviaFrom(messageArgument)));
+        }
+
         var newRoot = root.ReplaceNode(invocationExpression, fixedInvocation.WithAdditionalAnnotations(Formatter.Annotation));
         return document.WithSyntaxRoot(newRoot);
     }

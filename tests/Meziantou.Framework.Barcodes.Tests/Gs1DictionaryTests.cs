@@ -167,6 +167,16 @@ public class Gs1DictionaryTests
     }
 
     [Fact]
+    public void ValidateAssociations_ConsumerProductVariantOfATradeItemPiece()
+    {
+        Gs1Element.ValidateAssociations(new("8006", "095212345432130102"), new("22", "A"));
+        Gs1Element.ValidateAssociations(new("01", "09521234543213"), new("22", "A"));
+
+        var exception = Assert.Throws<ArgumentException>(() => Gs1Element.ValidateAssociations(new Gs1Element("22", "A")));
+        Assert.Contains("(22) requires (01), or (8006).", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ValidateAssociations_Exclusions()
     {
         var gtin = new Gs1Element("01", "09521234543213");

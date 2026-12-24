@@ -7,19 +7,23 @@ internal static class DataMatrixEncoder
 {
     public static bool[,] Encode(ReadOnlySpan<byte> data, bool gs1, int? eci, DataMatrixOptions? options)
     {
-        var message = new int[data.Length];
-        for (var i = 0; i < data.Length; i++)
-        {
-            // GS1 element strings separate their elements with GS, which stands for FNC1
-            message[i] = gs1 && data[i] == 0x1D ? DataMatrixHighLevelEncoder.Fnc1 : data[i];
-        }
-
         var shape = options?.Shape ?? DataMatrixShape.Square;
         var height = options?.Height;
         var width = options?.Width;
         var sizes = height is null && width is null && (uint)shape < (uint)SizesByShape.Length ? SizesByShape[(int)shape] : GetSizes(shape, height, width);
         if (sizes.Length == 0)
             throw new ArgumentException($"No Data Matrix size is {height?.ToString(CultureInfo.InvariantCulture) ?? "any height"} × {width?.ToString(CultureInfo.InvariantCulture) ?? "any width"} modules.", nameof(options));
+
+        // A codeword holds two characters at most (two digits): data that no size can hold is rejected before it is encoded
+        if (data.Length > 2 * sizes.Max(size => size.DataCodewords))
+            throw CreateDataTooLongException(sizes);
+
+        var message = new int[data.Length];
+        for (var i = 0; i < data.Length; i++)
+        {
+            // GS1 element strings separate their elements with GS, which stands for FNC1
+            message[i] = gs1 && data[i] == 0x1D ? DataMatrixHighLevelEncoder.Fnc1 : data[i];
+        }
 
         // The end of the data is encoded according to the space the symbol has left, so the data is encoded for each size
         // until one holds it. Without a size limit, the data needs at least about the codewords of an unbounded encoding.
@@ -31,10 +35,15 @@ internal static class DataMatrixEncoder
 
             var codewords = DataMatrixHighLevelEncoder.Encode(message, gs1, eci, size.DataCodewords);
             if (codewords is not null)
-                return BuildMatrix(size, codewords);
+                return BuildMatrix(size, AddErrorCorrection(size, codewords));
         }
 
-        throw new InvalidOperationException($"The data does not fit in a Data Matrix symbol of the allowed sizes (the largest one holds {sizes[^1].DataCodewords.ToString(CultureInfo.InvariantCulture)} codewords).");
+        throw CreateDataTooLongException(sizes);
+    }
+
+    private static InvalidOperationException CreateDataTooLongException(DataMatrixSymbolSize[] sizes)
+    {
+        return new InvalidOperationException($"The data does not fit in a Data Matrix symbol of the allowed sizes (the largest one holds {sizes[^1].DataCodewords.ToString(CultureInfo.InvariantCulture)} codewords).");
     }
 
     // The sizes of each shape, without a height or a width, which most symbols use
@@ -49,10 +58,9 @@ internal static class DataMatrixEncoder
             .ThenBy(size => size.IsSquare ? 0 : 1)];
     }
 
-    private static bool[,] BuildMatrix(DataMatrixSymbolSize size, List<int> dataCodewords)
+    // The modules of all the codewords of a symbol: those of the data, then those of the error correction
+    internal static bool[,] BuildMatrix(DataMatrixSymbolSize size, int[] codewords)
     {
-        var codewords = AddErrorCorrection(size, dataCodewords);
-
         var verticalRegions = size.VerticalRegions;
         var horizontalRegions = size.HorizontalRegions;
         var mappingRows = size.RegionRows * verticalRegions;
@@ -99,7 +107,7 @@ internal static class DataMatrixEncoder
 
     // The codewords are split into blocks by interleaving (codeword i is in block i modulo the number of blocks), and the
     // error correction codewords of each block are interleaved the same way after the data codewords
-    private static int[] AddErrorCorrection(DataMatrixSymbolSize size, List<int> dataCodewords)
+    internal static int[] AddErrorCorrection(DataMatrixSymbolSize size, List<int> dataCodewords)
     {
         var blocks = size.Blocks;
         var errorCorrectionPerBlock = size.ErrorCorrectionCodewords / blocks;

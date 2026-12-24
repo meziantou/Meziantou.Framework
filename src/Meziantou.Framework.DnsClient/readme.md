@@ -10,6 +10,8 @@ A DNS client library supporting multiple transport protocols, the common DNS rec
 - **Zone transfers**: AXFR and IXFR over TCP or TLS, streamed message by message
 - **TSIG**: sign the queries and authenticate the responses with a shared key (HMAC-SHA256/384/512, HMAC-SHA1, HMAC-MD5), including multi-message transfers
 - **DNS cookies**: RFC 7873 client and server cookies
+- **Connection reuse**: the queries over TCP, TLS and QUIC share a connection, with several queries in progress
+- **Padding**: the encrypted queries are padded to hide their size (RFC 8467)
 - **EDNS(0)**: configurable UDP payload size (default 1232, per RFC 9715), DNSSEC OK flag, extended RCODE
 - **IDN/Punycode**: Automatic Unicode to punycode conversion for internationalized domain names
 - **Reverse DNS**: Helper for PTR lookups on IPv4 and IPv6 addresses

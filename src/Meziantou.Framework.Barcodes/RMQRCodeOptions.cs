@@ -17,6 +17,29 @@ namespace Meziantou.Framework.Barcodes;
 public sealed class RMQRCodeOptions
 {
     /// <summary>
+    /// Gets or sets the ECI (Extended Channel Interpretation) assignment number declared at the start of the data, so
+    /// that readers know the character encoding of its bytes instead of guessing it. The default is <see langword="null"/>:
+    /// no ECI designator.
+    /// </summary>
+    /// <remarks>
+    /// A text only accepts <see cref="QRCodeOptions.Utf8EciAssignmentNumber"/>, and is then never encoded in Kanji mode.
+    /// Segments accept any assignment number from 0 to 999999. The designator takes 11 to 27 bits, which can give a larger
+    /// symbol.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative or greater than 999999.</exception>
+    public int? EciAssignmentNumber
+    {
+        get;
+        set
+        {
+            if (value is < 0 or > 999999)
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The ECI assignment number must be between 0 and 999999.");
+
+            field = value;
+        }
+    }
+
+    /// <summary>
     /// Gets or sets the exact height of the symbol in modules (7, 9, 11, 13, 15 or 17), or <see langword="null"/> for any height.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a height of rMQR symbols.</exception>

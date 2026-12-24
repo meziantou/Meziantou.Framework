@@ -9,8 +9,8 @@ Each `Add…Listener` call of [DnsServerOptions](cref:Meziantou.Framework.DnsSer
 | --- | --- | --- |
 | `AddUdpListener(port, bindAddress)` | UDP | 53 (the default of `port`) |
 | `AddTcpListener(port, bindAddress)` | TCP | 53 (the default of `port`) |
-| `AddTlsListener(port, certificate, bindAddress)` | DNS over TLS | 853 |
-| `AddQuicListener(port, certificate, bindAddress)` | DNS over QUIC | 853 |
+| `AddTlsListener(port, certificate, bindAddress)`, `AddTlsListener(port, certificate, additionalCertificates, bindAddress)` | DNS over TLS | 853 |
+| `AddQuicListener(port, certificate, bindAddress)`, `AddQuicListener(port, certificate, additionalCertificates, bindAddress)` | DNS over QUIC | 853 |
 | `MapDnsOverHttps(pattern)` (on the application) | DNS over HTTPS | 443, an HTTPS endpoint of Kestrel |
 
 Most clients send their queries over UDP and fall back to TCP when an answer is truncated, so a server that answers over UDP should also listen over TCP on the same port, as in [Getting started](../02-GettingStarted.md#answer-dns-queries).
@@ -18,6 +18,8 @@ Most clients send their queries over UDP and fall back to TCP when an answer is 
 ## Addresses
 
 `bindAddress` defaults to `IPAddress.Any`: every IPv4 interface of the machine. Pass `IPAddress.Loopback` to only accept queries from the local machine, and add a listener on `IPAddress.IPv6Any` or `IPAddress.IPv6Loopback` to accept IPv6 clients.
+
+On a machine with several addresses, a UDP listener on `IPAddress.Any` or `IPAddress.IPv6Any` answers each query from the address the query was sent to, as the clients expect, on Windows, Linux and macOS. On another system, the operating system chooses the address of the responses: add a listener for each address instead.
 
 A server that answers every client of the internet can be used to amplify attacks or to query your data: bind it to the addresses you need, and restrict the clients in the handler, by `context.RemoteEndPoint`, when it is not meant to be public.
 
@@ -38,6 +40,28 @@ builder.AddDnsServer(options =>
 <!-- endref -->
 
 The listener advertises the `dot` ALPN protocol (RFC 7858). `context.Protocol` is [Tls](cref:Meziantou.Framework.DnsServer.Handler.DnsServerProtocol.Tls) for these queries, and [Tcp](cref:Meziantou.Framework.DnsServer.Handler.DnsServerProtocol.Tcp) for plain TCP, so the handler can require encryption for some names.
+
+### Intermediate certificates
+
+Most certificates are issued by an intermediate authority, whose certificate the server must send too: a client that only knows the root authority rejects the connection otherwise. Pass the certificates of the chain to [AddTlsListener](cref:Meziantou.Framework.DnsServer.Hosting.DnsServerOptions.AddTlsListener) and [AddQuicListener](cref:Meziantou.Framework.DnsServer.Hosting.DnsServerOptions.AddQuicListener):
+
+<!-- ref:../../../samples/Meziantou.Framework.DnsServer.Samples/ReadmeExamples.cs;region=DnsServer_CertificateChain;format=md-fenced-code-block;dedent=true -->
+```csharp
+var certificate = X509Certificate2.CreateFromPemFile("cert.pem", "key.pem");
+var chain = new X509Certificate2Collection();
+chain.ImportFromPemFile("fullchain.pem");
+
+builder.AddDnsServer(options =>
+{
+    options.AddTlsListener(port: 8853, certificate, chain);
+    options.AddQuicListener(port: 8853, certificate, chain);
+});
+```
+<!-- endref -->
+
+The server only uses the certificates that are part of the chain of its certificate, so the collection can be the whole content of a PFX file or of a `fullchain.pem` file, with the certificate of the server itself.
+
+On Windows, the TLS stack of the system only sends the intermediate certificates it finds in the certificate stores of the machine. When they are missing, .NET adds the ones you pass to the "Intermediate Certification Authorities" store of the machine, where they stay, which needs administrator privileges. When the server runs without them, install the intermediate certificates in this store beforehand: .NET adds them to the store of the user instead, and the clients do not receive them.
 
 ## DNS over HTTPS
 
@@ -104,4 +128,4 @@ The response has the message ID of the query, so a client that follows RFC 9250 
 
 ## Startup errors
 
-A listener that cannot bind its port (port in use, missing privileges) fails the start of the application: `app.Run()` or `await app.StartAsync()` throws.
+A listener that cannot bind its port (port in use, missing privileges) fails the start of the application: `app.Run()` or `await app.StartAsync()` throws. The message of the exception has the address and the port. For a UDP listener, it is a `SocketException`, such as `Failed to bind the DNS UDP listener to 0.0.0.0:53: ...`, whose `SocketErrorCode` tells the reason.

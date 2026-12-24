@@ -1629,7 +1629,7 @@ public sealed class MarkdownSyntaxTreeTests
         Assert.Equal("→", MarkdownEmojiMapping.Default.Shortcodes[":custom_arrow_right:"]);
         Assert.Equal("\U0001F603", MarkdownEmojiMapping.Default.Shortcodes[MarkdownEmojiMapping.Default.Smileys[":)"]]);
         Assert.Equal(":custom_arrow_right:", MarkdownEmojiMapping.Default.Smileys["->"]);
-        Assert.False(MarkdownEmojiMapping.Default.Shortcodes.ContainsKey(":)"));
+        Assert.DoesNotContain(":)", MarkdownEmojiMapping.Default.Shortcodes);
         Assert.Empty(MarkdownEmojiMapping.DefaultWithoutSmileys.Smileys);
         Assert.HasCount(MarkdownEmojiMapping.Default.Shortcodes.Count, MarkdownEmojiMapping.DefaultWithoutSmileys.Shortcodes);
 

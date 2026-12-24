@@ -25,11 +25,22 @@ internal static class AztecEncoder
         if (compactOption is true && layersOption > MaxCompactLayers)
             throw new ArgumentException($"A compact Aztec symbol has 1 to {MaxCompactLayers} layers.", nameof(options));
 
+        // The encoding of data that no symbol can hold is avoided, as it takes much more memory than the data
+        var candidates = GetCandidates(compactOption, layersOption);
+        var maximumBitCount = 0;
+        foreach (var (compact, layers) in candidates)
+        {
+            maximumBitCount = Math.Max(maximumBitCount, GetMaximumDataWords(compact, layers, errorCorrectionPercent) * GetWordSize(layers));
+        }
+
+        if (AztecHighLevelEncoder.IsLongerThan(data, maximumBitCount))
+            throw CreateDataTooLongException(layersOption);
+
         var bits = AztecHighLevelEncoder.Encode(data, eci);
 
         int[]? dataWords = null;
         var dataWordSize = 0;
-        foreach (var (compact, layers) in GetCandidates(compactOption, layersOption))
+        foreach (var (compact, layers) in candidates)
         {
             var wordSize = GetWordSize(layers);
             if (dataWords is null || dataWordSize != wordSize)
@@ -38,19 +49,28 @@ internal static class AztecEncoder
                 dataWordSize = wordSize;
             }
 
-            var totalWords = GetTotalBits(compact, layers) / wordSize;
-            if (dataWords.Length > (compact ? MaxCompactDataCodewords : MaxDataCodewords))
-                continue;
-
-            // ISO/IEC 24778 expresses the error correction as a percentage of the symbol capacity, plus 3 codewords
-            var minimumErrorCorrectionWords = (((totalWords * errorCorrectionPercent) + 99) / 100) + 3;
-            if (dataWords.Length + minimumErrorCorrectionWords > totalWords)
+            if (dataWords.Length > GetMaximumDataWords(compact, layers, errorCorrectionPercent))
                 continue;
 
             return CreateMatrix(compact, layers, dataWords, wordSize);
         }
 
-        throw new InvalidOperationException(layersOption is null
+        throw CreateDataTooLongException(layersOption);
+    }
+
+    // The data codewords that a symbol holds with its minimum error correction. The result is negative when the error
+    // correction does not leave space for data.
+    private static int GetMaximumDataWords(bool compact, int layers, int errorCorrectionPercent)
+    {
+        // ISO/IEC 24778 expresses the error correction as a percentage of the symbol capacity, plus 3 codewords
+        var totalWords = GetTotalBits(compact, layers) / GetWordSize(layers);
+        var minimumErrorCorrectionWords = (((totalWords * errorCorrectionPercent) + 99) / 100) + 3;
+        return Math.Min(totalWords - minimumErrorCorrectionWords, compact ? MaxCompactDataCodewords : MaxDataCodewords);
+    }
+
+    private static InvalidOperationException CreateDataTooLongException(int? layersOption)
+    {
+        return new InvalidOperationException(layersOption is null
             ? "The data is too long for an Aztec symbol with the requested error correction."
             : "The data is too long for an Aztec symbol of the requested number of layers with the requested error correction.");
     }
@@ -184,7 +204,7 @@ internal static class AztecEncoder
         return [.. words];
     }
 
-    private static bool[,] CreateMatrix(bool compact, int layers, int[] dataWords, int wordSize)
+    internal static bool[,] CreateMatrix(bool compact, int layers, int[] dataWords, int wordSize)
     {
         var totalBits = GetTotalBits(compact, layers);
         var totalWords = totalBits / wordSize;

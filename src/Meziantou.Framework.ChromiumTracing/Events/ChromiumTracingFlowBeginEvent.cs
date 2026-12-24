@@ -8,10 +8,12 @@ namespace Meziantou.Framework.ChromiumTracing;
 /// await using var writer = ChromiumTracingWriter.Create("trace.json");
 /// await writer.WriteEventAsync(new ChromiumTracingFlowBeginEvent
 /// {
+///     Id = 1, // The step and end events of the flow have the same Id, name and category
 ///     Name = "Request Flow",
 ///     Category = "network",
 ///     Timestamp = DateTimeOffset.UtcNow,
 ///     ProcessId = Environment.ProcessId,
+///     ThreadId = Environment.CurrentManagedThreadId,
 /// });
 /// </code>
 /// </example>

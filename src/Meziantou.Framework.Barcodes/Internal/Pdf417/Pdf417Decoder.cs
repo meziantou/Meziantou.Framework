@@ -270,6 +270,7 @@ internal static class Pdf417Decoder
         while (i < codewords.Length)
         {
             var codeword = codewords[i];
+            string? error;
             switch (codeword)
             {
                 case < TextLatch:
@@ -283,13 +284,16 @@ internal static class Pdf417Decoder
 
                 case ByteLatch or ByteLatchMultipleOf6:
                     i++;
-                    DecodeBytes(codewords, ref i, codeword is ByteLatchMultipleOf6, data);
+                    error = DecodeBytes(codewords, ref i, codeword is ByteLatchMultipleOf6, data);
+                    if (error is not null)
+                        return error;
+
                     subMode = TextSubMode.Alpha;
                     break;
 
                 case NumericLatch:
                     i++;
-                    var error = DecodeNumeric(codewords, ref i, data);
+                    error = DecodeNumeric(codewords, ref i, data);
                     if (error is not null)
                         return error;
 
@@ -304,20 +308,12 @@ internal static class Pdf417Decoder
                     i += 2;
                     break;
 
-                case EciCharacterSet or EciGeneralPurpose:
-                    if (i + 1 >= codewords.Length)
-                        return "The ECI designator of the PDF417 symbol is not complete.";
+                case EciCharacterSet or EciGeneralPurpose or EciUserDefined:
+                    // The Text compaction goes on in the same sub-mode after the designator
+                    error = ReadEci(codewords, ref i, data);
+                    if (error is not null)
+                        return error;
 
-                    data.SetEci(codeword is EciCharacterSet ? codewords[i + 1] : 810900 + codewords[i + 1]);
-                    i += 2;
-                    break;
-
-                case EciUserDefined:
-                    if (i + 2 >= codewords.Length)
-                        return "The ECI designator of the PDF417 symbol is not complete.";
-
-                    data.SetEci(((codewords[i + 1] + 1) * 900) + codewords[i + 2]);
-                    i += 3;
                     break;
 
                 case ReaderInitialisation:
@@ -329,6 +325,28 @@ internal static class Pdf417Decoder
             }
         }
 
+        return null;
+    }
+
+    // An ECI designator changes the character set, not the compaction mode: each mode reads the ones in its data
+    private static bool IsEci(int codeword) => codeword is EciCharacterSet or EciGeneralPurpose or EciUserDefined;
+
+    private static int GetEciLength(int codeword) => codeword is EciUserDefined ? 3 : 2;
+
+    private static string? ReadEci(ReadOnlySpan<int> codewords, ref int i, DecodedDataBuilder data)
+    {
+        var codeword = codewords[i];
+        var end = i + GetEciLength(codeword);
+        if (end > codewords.Length)
+            return "The ECI designator of the PDF417 symbol is not complete.";
+
+        data.SetEci(codeword switch
+        {
+            EciCharacterSet => codewords[i + 1],
+            EciGeneralPurpose => 810900 + codewords[i + 1],
+            _ => ((codewords[i + 1] + 1) * 900) + codewords[i + 2],
+        });
+        i = end;
         return null;
     }
 
@@ -449,27 +467,59 @@ internal static class Pdf417Decoder
         return subMode;
     }
 
-    private static void DecodeBytes(ReadOnlySpan<int> codewords, ref int i, bool isMultipleOf6, DecodedDataBuilder data)
+    private static string? DecodeBytes(ReadOnlySpan<int> codewords, ref int i, bool isMultipleOf6, DecodedDataBuilder data)
     {
-        var start = i;
-        while (i < codewords.Length && codewords[i] < TextLatch)
+        // The codewords of the bytes, up to the end of the Byte compaction: the ECI designators between them do not end it
+        var count = 0;
+        for (var position = i; position < codewords.Length;)
         {
-            i++;
+            if (codewords[position] < TextLatch)
+            {
+                count++;
+                position++;
+            }
+            else if (IsEci(codewords[position]))
+            {
+                position += GetEciLength(codewords[position]);
+            }
+            else
+            {
+                break;
+            }
         }
 
         // Groups of 5 codewords hold 6 bytes in base 900. After 901, the last bytes are one codeword each: a last group of
         // 5 codewords is 5 bytes, since 6 bytes would have been a group after 924.
-        var count = i - start;
-        var groups = isMultipleOf6 ? count / 5 : Math.Max(0, (count - 1) / 5);
-        var position = start;
+        var groupedCount = 5 * (isMultipleOf6 ? count / 5 : Math.Max(0, (count - 1) / 5));
+        var read = 0;
+        var value = 0UL;
         Span<byte> bytes = stackalloc byte[6];
-        for (var group = 0; group < groups; group++)
+        while (i < codewords.Length)
         {
-            var value = 0UL;
-            for (var k = 0; k < 5; k++)
+            var codeword = codewords[i];
+            if (IsEci(codeword))
             {
-                value = (value * 900) + (ulong)codewords[position++];
+                var error = ReadEci(codewords, ref i, data);
+                if (error is not null)
+                    return error;
+
+                continue;
             }
+
+            if (codeword >= TextLatch)
+                break;
+
+            i++;
+            read++;
+            if (read > groupedCount)
+            {
+                data.AppendByte(codeword & 0xFF);
+                continue;
+            }
+
+            value = (value * 900) + (ulong)codeword;
+            if (read % 5 is not 0)
+                continue;
 
             for (var k = 5; k >= 0; k--)
             {
@@ -481,19 +531,28 @@ internal static class Pdf417Decoder
             {
                 data.AppendByte(b);
             }
+
+            value = 0;
         }
 
-        while (position < i)
-        {
-            data.AppendByte(codewords[position++] & 0xFF);
-        }
+        return null;
     }
 
     private static string? DecodeNumeric(ReadOnlySpan<int> codewords, ref int i, DecodedDataBuilder data)
     {
-        // Groups of up to 15 codewords are a number in base 900, whose decimal digits follow a leading 1
-        while (i < codewords.Length && codewords[i] < TextLatch)
+        // Groups of up to 15 codewords are a number in base 900, whose decimal digits follow a leading 1. An ECI designator
+        // ends a group, not the Numeric compaction.
+        while (i < codewords.Length && (codewords[i] < TextLatch || IsEci(codewords[i])))
         {
+            if (IsEci(codewords[i]))
+            {
+                var error = ReadEci(codewords, ref i, data);
+                if (error is not null)
+                    return error;
+
+                continue;
+            }
+
             var value = BigInteger.Zero;
             var count = 0;
             while (count < 15 && i < codewords.Length && codewords[i] < TextLatch)

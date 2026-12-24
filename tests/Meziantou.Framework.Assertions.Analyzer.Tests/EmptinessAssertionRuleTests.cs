@@ -147,4 +147,27 @@ public sealed class EmptinessAssertionRuleTests : AssertionsAnalyzerTestBase
 
         await CreateCodeFixTest<EmptinessAssertionAnalyzerType, EmptinessAssertionCodeFixProviderType>(source, fixedSource).RunAsync(XunitCancellationToken);
     }
+
+    [Fact]
+    public async Task CodeFix_KeepsTheComments()
+    {
+        var source = """
+            using System.Collections.Generic;
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public static class TestClass
+            {
+                public static void M(List<int> list)
+                {
+                    {|MFAS0030:Assert.HasCount(0 /* a */, /* b */ list)|};
+                }
+            }
+            """;
+
+        var fixedSource = source.Replace("{|MFAS0030:Assert.HasCount(0 /* a */, /* b */ list)|}", "/* a */\n        Assert.Empty(/* b */ list)", StringComparison.Ordinal);
+
+        await CreateCodeFixTest<EmptinessAssertionAnalyzerType, EmptinessAssertionCodeFixProviderType>(source, fixedSource).RunAsync(XunitCancellationToken);
+    }
 }

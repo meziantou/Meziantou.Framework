@@ -1,8 +1,6 @@
 using System.Collections.Immutable;
 using Meziantou.Framework.Roslyn;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
 
@@ -13,7 +11,7 @@ public sealed class IsTypeAnalyzer : DiagnosticAnalyzer
 {
     public static readonly DiagnosticDescriptor Descriptor = new(
         id: RuleIdentifiers.IsTypeInvalidTypeDiagnosticId,
-        title: "Do not use Assert.IsType with static or abstract types",
+        title: "Do not use Assert.IsType or Assert.IsNotType with static or abstract types",
         messageFormat: "{0}",
         category: "Assertions",
         defaultSeverity: DiagnosticSeverity.Error,
@@ -38,63 +36,13 @@ public sealed class IsTypeAnalyzer : DiagnosticAnalyzer
     private static void Analyze(OperationAnalysisContext context, INamedTypeSymbol assertType)
     {
         var invocationOperation = (IInvocationOperation)context.Operation;
-        if (!AssertionsAnalyzerHelpers.IsAssertIsTypeInvocation(invocationOperation, assertType))
+        if (!IsTypeAnalyzerCommon.TryGetMatch(invocationOperation, assertType, out var match))
             return;
 
-        if (!TryGetExpectedType(invocationOperation, out var expectedType))
-            return;
-
-        if (IsStaticClass(expectedType))
-        {
-            context.ReportDiagnostic(Descriptor, invocationOperation, $"Type '{expectedType.ToDisplayString()}' is static and cannot be used with Assert.IsType");
-            return;
-        }
-
-        if (expectedType.IsAbstract)
-        {
-            context.ReportDiagnostic(Descriptor, invocationOperation, $"Type '{expectedType.ToDisplayString()}' is abstract and cannot be used with Assert.IsType. Use Assert.IsAssignableTo instead");
-        }
-    }
-
-    private static bool TryGetExpectedType(IInvocationOperation invocationOperation, out INamedTypeSymbol expectedType)
-    {
-        if (invocationOperation.TargetMethod.TypeArguments is [INamedTypeSymbol typeArgument])
-        {
-            expectedType = typeArgument;
-            return true;
-        }
-
-        foreach (var argument in invocationOperation.Arguments)
-        {
-            if (argument.Parameter?.Ordinal is not 0)
-                continue;
-
-            var operation = argument.Value.UnwrapImplicitConversions();
-            if (operation is ITypeOfOperation { TypeOperand: INamedTypeSymbol typeOfSymbol })
-            {
-                expectedType = typeOfSymbol;
-                return true;
-            }
-        }
-
-        expectedType = null!;
-        return false;
-    }
-
-    private static bool IsStaticClass(INamedTypeSymbol type)
-    {
-        if (type.IsStatic || type is { TypeKind: TypeKind.Class, IsAbstract: true, IsSealed: true })
-            return true;
-
-        foreach (var syntaxReference in type.DeclaringSyntaxReferences)
-        {
-            if (syntaxReference.GetSyntax() is ClassDeclarationSyntax declaration &&
-                declaration.Modifiers.Any(SyntaxKind.StaticKeyword))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        var methodName = invocationOperation.TargetMethod.Name;
+        var message = match.IsStatic
+            ? $"Type '{match.ExpectedType.ToDisplayString()}' is static and cannot be used with Assert.{methodName}"
+            : $"Type '{match.ExpectedType.ToDisplayString()}' is abstract and cannot be used with Assert.{methodName}. Use Assert.{match.AssertionMethodName} instead";
+        context.ReportDiagnostic(Descriptor, invocationOperation, message);
     }
 }

@@ -34,12 +34,29 @@ internal sealed class DnsHttpsTransport : IDnsTransport
         }
 
         _httpClient.MaxResponseContentBufferSize = MaxResponseLength;
+
+        // DnsClient cancels the requests after its own timeout, which can be longer than the one of HttpClient (100 seconds)
+        _httpClient.Timeout = Timeout.InfiniteTimeSpan;
     }
+
+    /// <summary>Gets the timeout of the HTTP client, which must not be shorter than the one of <see cref="DnsClient"/>.</summary>
+    internal TimeSpan HttpClientTimeout => _httpClient.Timeout;
 
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Ownership of the handler transfers to the HttpClient, which is disposed by this transport.")]
     private static HttpClient CreateDefaultHttpClient()
     {
-        return new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(2) }, disposeHandler: true);
+        return new HttpClient(CreateDefaultHandler(), disposeHandler: true);
+    }
+
+    internal static SocketsHttpHandler CreateDefaultHandler()
+    {
+        return new SocketsHttpHandler
+        {
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+
+            // RFC 8484 section 8.2: a server could use the cookies to follow a client across its queries and its networks
+            UseCookies = false,
+        };
     }
 
     public async Task<DnsTransportResponse> SendAsync(byte[] query, CancellationToken cancellationToken)

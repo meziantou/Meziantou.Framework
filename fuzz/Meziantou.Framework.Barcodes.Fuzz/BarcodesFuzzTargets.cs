@@ -490,12 +490,36 @@ public static class BarcodesFuzzTargets
 
         FuzzAssert.True(byteSegment is null || qr.Width * qr.Height <= byteSegment.Width * byteSegment.Height, $"The symbol of the text ({qr.Width}x{qr.Height}) is larger than the one of a single byte segment ({byteSegment?.Width}x{byteSegment?.Height})");
 
+        if (type is QRCodeType.RMQR)
+        {
+            CheckRMQRCodeWithEci(text, level, expectedText);
+        }
+
         // The renderers agree with the module matrix
         using var image = qr.ToImage(new QRCodeRenderOptions { ModuleSize = 1, QuietZoneModules = 0 });
         CheckPixels(image, qr.Width, qr.Height, (row, column) => qr[row, column], "ToImage");
         FuzzAssert.True(qr.ToSvg().Length > 0, "ToSvg is empty");
         var console = qr.ToConsoleString(new ConsoleRenderOptions { QuietZoneModules = 0 });
         FuzzAssert.Equal((qr.Height + 1) / 2, console.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length, "ToConsoleString line count");
+    }
+
+    private static void CheckRMQRCodeWithEci(string text, ErrorCorrectionLevel level, string expectedText)
+    {
+        QRCode qr;
+        try
+        {
+            qr = QRCode.CreateRMQR(text, level, new RMQRCodeOptions { EciAssignmentNumber = QRCodeOptions.Utf8EciAssignmentNumber });
+        }
+        catch (InvalidOperationException)
+        {
+            // The ECI designator does not fit
+            return;
+        }
+
+        var decoded = QRCodeDecoder.Decode(qr);
+        FuzzAssert.Equal(expectedText, decoded.Text, "The text of the rMQR code with an ECI designator");
+        FuzzAssert.Equal(QRCodeOptions.Utf8EciAssignmentNumber, decoded.Segments[0].EciAssignmentNumber, "The ECI assignment number of the rMQR code");
+        FuzzAssert.True(decoded.Segments.All(segment => segment.Mode is not QRCodeSegmentMode.Kanji), "The Kanji mode is used after a UTF-8 designator");
     }
 
     [FuzzTarget("barcodes-linear")]
@@ -723,11 +747,7 @@ public static class BarcodesFuzzTargets
             return;
         }
 
-        var fields = new List<string>();
-        while (!data.IsEmpty && fields.Count < 8)
-        {
-            fields.Add(FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0)));
-        }
+        var fields = ReadFields(data);
 
         string Field(int index) => index < fields.Count ? fields[index] : "";
         string? OptionalField(int index) => index < fields.Count && (options & (1 << index)) == 0 ? fields[index] : null;
@@ -740,8 +760,10 @@ public static class BarcodesFuzzTargets
                 case 0:
                     var ssid = Field(0);
                     var password = OptionalField(1);
-                    payload = QRCodePayload.Wifi(ssid, password, (WifiAuthentication)(options % 3), hidden: (options & 0x80) != 0);
-                    CheckWifi(payload, ssid, password);
+                    var authentication = (WifiAuthentication)(options % 3);
+                    var quote = (options & 0x40) != 0;
+                    payload = QRCodePayload.Wifi(ssid, password, authentication, hidden: (options & 0x80) != 0, quoteHexadecimalText: quote);
+                    CheckWifi(payload, ssid, password, authentication, quote);
                     break;
 
                 case 1:
@@ -758,12 +780,13 @@ public static class BarcodesFuzzTargets
                     payload = QRCodePayload.Sms(number, message);
                     FuzzAssert.True(payload.StartsWith("smsto:", StringComparison.Ordinal), "An SMS payload starts with smsto:");
                     var separator = payload.IndexOf(":", "smsto:".Length, StringComparison.Ordinal);
-                    FuzzAssert.Equal(ReplaceLoneSurrogates(number), Uri.UnescapeDataString(separator < 0 ? payload["smsto:".Length..] : payload["smsto:".Length..separator]), "The SMS number");
+                    FuzzAssert.Equal(RemoveSeparators(number, "-.()"), Uri.UnescapeDataString(separator < 0 ? payload["smsto:".Length..] : payload["smsto:".Length..separator]), "The SMS number");
                     FuzzAssert.Equal(message, separator < 0 ? null : payload[(separator + 1)..], "The SMS message");
                     break;
 
                 case 3:
                     payload = QRCodePayload.MeCard(Field(0), OptionalField(1), OptionalField(2), OptionalField(3), OptionalField(4), OptionalField(5), OptionalField(6), OptionalField(7));
+                    CheckMeCard(payload, Field(0), OptionalField(1), OptionalField(2), OptionalField(3), OptionalField(4), OptionalField(5), OptionalField(6), OptionalField(7));
                     break;
 
                 case 4:
@@ -774,18 +797,25 @@ public static class BarcodesFuzzTargets
                 case 5:
                     payload = QRCodePayload.Phone(Field(0));
                     FuzzAssert.True(payload.StartsWith("tel:", StringComparison.Ordinal), "A phone payload starts with tel:");
-                    FuzzAssert.Equal(ReplaceLoneSurrogates(Field(0)), Uri.UnescapeDataString(payload["tel:".Length..]), "The phone number");
+                    FuzzAssert.Equal(RemoveSeparators(Field(0), ""), Uri.UnescapeDataString(payload["tel:".Length..]), "The phone number");
                     break;
 
                 default:
+                    // A time of an unspecified kind is in UTC, and an event without duration has no end
                     var start = new DateTime(2025, 1, 1, 9, 0, 0, DateTimeKind.Utc);
-                    payload = QRCodePayload.CalendarEvent(Field(0), start, start.AddHours(1), OptionalField(1), OptionalField(2));
+                    var end = start.AddHours((options & 8) is 0 ? 1 : 0);
+                    payload = ((options >> 4) % 3) switch
+                    {
+                        0 => QRCodePayload.CalendarEvent(Field(0), start, end, OptionalField(1), OptionalField(2)),
+                        1 => QRCodePayload.CalendarEvent(Field(0), start.ToLocalTime(), end.ToLocalTime(), OptionalField(1), OptionalField(2)),
+                        _ => QRCodePayload.CalendarEvent(Field(0), DateTime.SpecifyKind(start, DateTimeKind.Unspecified), end, OptionalField(1), OptionalField(2)),
+                    };
                     CheckContentLines(payload,
                     [
                         ("BEGIN:", ["VEVENT"]),
                         ("SUMMARY:", [Field(0)]),
                         ("DTSTART:", ["20250101T090000Z"]),
-                        ("DTEND:", ["20250101T100000Z"]),
+                        ("DTEND:", (options & 8) is 0 ? ["20250101T100000Z"] : null),
                         ("LOCATION:", OptionalField(1) is { } location ? [location] : null),
                         ("DESCRIPTION:", OptionalField(2) is { } description ? [description] : null),
                         ("END:", ["VEVENT"]),
@@ -800,6 +830,169 @@ public static class BarcodesFuzzTargets
 
         // A payload is encoded, or is too long
         TryCreateQRCode(QRCodeType.Standard, payload, ErrorCorrectionLevel.L, out _);
+    }
+
+    // The fields are separated by NUL
+    private static List<string> ReadFields(ReadOnlySpan<byte> data)
+    {
+        var fields = new List<string>();
+        while (!data.IsEmpty && fields.Count < 8)
+        {
+            fields.Add(FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0)));
+        }
+
+        return fields;
+    }
+
+    // The payloads for secrets and payments: a wrong value gives wrong codes, or moves money
+    [FuzzTarget("barcodes-payment-payload")]
+    [FuzzSeedSource(nameof(GetPaymentPayloadSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    [FuzzDictionary(nameof(PaymentPayloadTokens))]
+    internal static void PaymentPayloadTarget(byte kind, byte options, byte scale, long number, ReadOnlySpan<byte> data)
+    {
+        var fields = ReadFields(data);
+        string Field(int index) => index < fields.Count ? fields[index] : "";
+        string? OptionalField(int index) => index < fields.Count && (options & (1 << index)) == 0 ? fields[index] : null;
+
+        // The magnitude of the number is the unscaled value of the amount
+        var magnitude = number < 0 ? (ulong)-(number + 1) + 1 : (ulong)number;
+        var amount = new decimal((int)magnitude, (int)(magnitude >> 32), 0, isNegative: number < 0, (byte)(scale % 29));
+        var payload = (kind % 3) switch
+        {
+            0 => CheckOneTimePassword(Field(0), Field(1), OptionalField(2), options, 5 + (scale % 5), number),
+            1 => CheckBitcoin(Field(0), (options & 0x80) is 0 ? amount : null, OptionalField(1), OptionalField(2)),
+            _ => CheckSepaPayment(Field(0), Field(1), amount, OptionalField(2), OptionalField(3), OptionalField(4), OptionalField(5)),
+        };
+
+        if (payload is not null)
+        {
+            TryCreateQRCode(QRCodeType.Standard, payload, ErrorCorrectionLevel.L, out _);
+        }
+    }
+
+    private static string? CheckOneTimePassword(string secret, string accountName, string? issuer, byte options, int digits, long number)
+    {
+        var type = (options & 0x80) is 0 ? OneTimePasswordType.Totp : OneTimePasswordType.Hotp;
+        var algorithm = (OneTimePasswordAlgorithm)((options >> 3) % 4);
+        var period = (int)number;
+        long? counter = (options & 0x40) is 0 ? number : null;
+
+        var expectedSecret = string.Concat(secret.Where(c => !char.IsWhiteSpace(c))).TrimEnd('=');
+        var isValid = expectedSecret.Length > 0 && expectedSecret.All(c => char.IsAsciiLetter(c) || c is >= '2' and <= '7')
+            && !accountName.Contains(':', StringComparison.Ordinal)
+            && issuer?.Contains(':', StringComparison.Ordinal) is not true
+            && digits is >= 6 and <= 8
+            && Enum.IsDefined(algorithm)
+            && (type is OneTimePasswordType.Totp ? period > 0 : counter >= 0);
+
+        string payload;
+        try
+        {
+            payload = QRCodePayload.OneTimePassword(type, secret, accountName, issuer, algorithm, digits, period, counter);
+        }
+        catch (ArgumentException)
+        {
+            FuzzAssert.False(isValid, "A one-time password with valid values is rejected");
+            return null;
+        }
+
+        FuzzAssert.True(isValid, "A one-time password with invalid values is accepted");
+        var prefix = type is OneTimePasswordType.Totp ? "otpauth://totp/" : "otpauth://hotp/";
+        var (label, parameters) = ParseUri(payload, prefix);
+
+        // The only colon of the label separates the issuer from the account name
+        var expectedLabel = issuer is null ? ReplaceLoneSurrogates(accountName) : ReplaceLoneSurrogates(issuer) + ":" + ReplaceLoneSurrogates(accountName);
+        FuzzAssert.Equal(expectedLabel, Uri.UnescapeDataString(label), "The label");
+        FuzzAssert.Equal(expectedSecret, parameters.GetValueOrDefault("secret"), "The secret");
+        FuzzAssert.Equal(issuer is null ? null : ReplaceLoneSurrogates(issuer), parameters.GetValueOrDefault("issuer"), "The issuer");
+        FuzzAssert.Equal(algorithm.ToString(), parameters.GetValueOrDefault("algorithm", "SHA1"), "The algorithm");
+        FuzzAssert.Equal(digits.ToString(CultureInfo.InvariantCulture), parameters.GetValueOrDefault("digits", "6"), "The number of digits");
+        FuzzAssert.Equal(type is OneTimePasswordType.Totp ? period.ToString(CultureInfo.InvariantCulture) : "30", parameters.GetValueOrDefault("period", "30"), "The period");
+        FuzzAssert.Equal(type is OneTimePasswordType.Hotp ? counter!.Value.ToString(CultureInfo.InvariantCulture) : null, parameters.GetValueOrDefault("counter"), "The counter");
+        return payload;
+    }
+
+    private static string? CheckBitcoin(string address, decimal? amount, string? label, string? message)
+    {
+        // A satoshi is the smallest amount
+        var isValid = amount is null || (amount >= 0 && decimal.IsInteger(amount.Value * 100_000_000));
+        string payload;
+        try
+        {
+            payload = QRCodePayload.Bitcoin(address, amount, label, message);
+        }
+        catch (ArgumentException)
+        {
+            FuzzAssert.False(isValid, "A Bitcoin payment with valid values is rejected");
+            return null;
+        }
+
+        FuzzAssert.True(isValid, "A Bitcoin payment with an invalid amount is accepted");
+        var (path, parameters) = ParseUri(payload, "bitcoin:");
+        FuzzAssert.Equal(ReplaceLoneSurrogates(address), Uri.UnescapeDataString(path), "The address");
+        FuzzAssert.Equal(amount, parameters.TryGetValue("amount", out var value) ? decimal.Parse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture) : null, "The amount");
+        FuzzAssert.Equal(label is null ? null : ReplaceLoneSurrogates(label), parameters.GetValueOrDefault("label"), "The label");
+        FuzzAssert.Equal(message is null ? null : ReplaceLoneSurrogates(message), parameters.GetValueOrDefault("message"), "The message");
+        return payload;
+    }
+
+    private static string? CheckSepaPayment(string name, string iban, decimal amount, string? bic, string? reference, string? text, string? information)
+    {
+        string payload;
+        try
+        {
+            payload = QRCodePayload.SepaPayment(name, iban, amount, bic, reference, text, information);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+
+        FuzzAssert.True(Encoding.UTF8.GetByteCount(payload) <= 331, "The payload has more than 331 bytes");
+        FuzzAssert.True(reference is null || text is null, "The payload has a reference and a text");
+        var lines = payload.Split('\n');
+        FuzzAssert.True(lines.Length is >= 8 and <= 12 && lines[^1].Length > 0, $"The payload has {lines.Length} lines, or ends with an empty one");
+        var amountText = lines[7];
+        FuzzAssert.True(amountText.StartsWith("EUR", StringComparison.Ordinal), "The amount is not in euros");
+        FuzzAssert.Equal(amount, decimal.Parse(amountText["EUR".Length..], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture), "The amount");
+
+        string[] expected = ["BCD", "002", "1", "SCT", NormalizeIdentifier(bic), name, NormalizeIdentifier(iban), amountText, "", reference ?? "", text ?? "", information ?? ""];
+        for (var i = 0; i < expected.Length; i++)
+        {
+            FuzzAssert.Equal(expected[i], i < lines.Length ? lines[i] : "", $"The line {i}");
+        }
+
+        return payload;
+
+        // Only the ASCII letters have an upper case: the one of U+017F (long s) is an ASCII 'S'
+        static string NormalizeIdentifier(string? value) => string.Concat((value ?? "").Where(c => !char.IsWhiteSpace(c)).Select(c => char.IsAsciiLetterLower(c) ? char.ToUpperInvariant(c) : c));
+    }
+
+    // The part of a URI between its prefix and its query, and the decoded parameters of the query
+    private static (string Path, Dictionary<string, string> Parameters) ParseUri(string payload, string prefix)
+    {
+        FuzzAssert.True(payload.StartsWith(prefix, StringComparison.Ordinal), $"The payload does not start with {prefix}");
+        FuzzAssert.False(payload.AsSpan().ContainsAny(" #\r\n"), "The URI contains a character to encode");
+        var query = payload.IndexOf('?', StringComparison.Ordinal);
+        var parameters = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (query < 0)
+            return (payload[prefix.Length..], parameters);
+
+        foreach (var parameter in payload[(query + 1)..].Split('&'))
+        {
+            var equal = parameter.IndexOf('=', StringComparison.Ordinal);
+            FuzzAssert.True(equal > 0, $"The parameter {parameter} has no name");
+            FuzzAssert.True(parameters.TryAdd(parameter[..equal], Uri.UnescapeDataString(parameter[(equal + 1)..])), $"The parameter {parameter[..equal]} is repeated");
+        }
+
+        return (payload[prefix.Length..query], parameters);
+    }
+
+    // The digits of a phone number, without the white spaces and the characters that the readers do not remove
+    private static string RemoveSeparators(string number, string removedCharacters)
+    {
+        return string.Concat(number.EnumerateRunes().Where(rune => !Rune.IsWhiteSpace(rune) && !(rune.IsAscii && removedCharacters.Contains((char)rune.Value, StringComparison.Ordinal))));
     }
 
     [FuzzTarget("barcodes-2d")]
@@ -1736,35 +1929,109 @@ public static class BarcodesFuzzTargets
         return (10 - (sum % 10)) % 10;
     }
 
-    private static void CheckWifi(string payload, string ssid, string? password)
+    private static void CheckWifi(string payload, string ssid, string? password, WifiAuthentication authentication, bool quoteHexadecimalText)
     {
-        FuzzAssert.True(payload.StartsWith("WIFI:", StringComparison.Ordinal) && payload.EndsWith(";;", StringComparison.Ordinal), "A WiFi payload is WIFI:...;;");
+        var fields = ParseEscapedFields(payload, "WIFI:");
+        FuzzAssert.Equal(ssid, GetValue("S", quoteHexadecimalText && IsHexadecimal(ssid)), "The SSID");
 
-        // Fields are separated by ';', and '\' escapes the next character
-        var fields = new Dictionary<string, string>(StringComparer.Ordinal);
-        var current = new System.Text.StringBuilder();
+        // A key made of hexadecimal digits stays without quotes
+        var isKey = (authentication, password?.Length) is (WifiAuthentication.WPA, 64) or (WifiAuthentication.WEP, 10 or 26 or 58);
+        FuzzAssert.Equal(password, GetValue("P", quoteHexadecimalText && password is not null && IsHexadecimal(password) && !isKey), "The password");
+
+        string? GetValue(string name, bool isQuoted)
+        {
+            if (!fields.TryGetValue(name, out var components))
+                return null;
+
+            var (value, quoteCount) = FuzzAssertSingle(components);
+            FuzzAssert.Equal(isQuoted ? 2 : 0, quoteCount, $"The number of quotes of the field {name}");
+            return value;
+        }
+
+        static (string Value, int QuoteCount) FuzzAssertSingle(List<(string Value, int QuoteCount)> components)
+        {
+            FuzzAssert.Equal(1, components.Count, "The number of components of the field");
+            return components[0];
+        }
+
+        static bool IsHexadecimal(string value) => value.Length > 0 && value.All(char.IsAsciiHexDigit);
+    }
+
+    private static void CheckMeCard(string payload, string lastName, string? firstName, string? phone, string? email, string? organization, string? url, string? address, string? note)
+    {
+        var fields = ParseEscapedFields(payload, "MECARD:");
+        var count = 0;
+        Check("N", firstName is null ? [lastName] : [lastName, firstName]);
+        Check("TEL", phone is null ? null : [phone]);
+        Check("EMAIL", email is null ? null : [email]);
+        Check("ORG", organization is null ? null : [organization]);
+        Check("URL", url is null ? null : [url]);
+        Check("ADR", address is null ? null : [address]);
+        Check("NOTE", note is null ? null : [note]);
+        FuzzAssert.Equal(count, fields.Count, "The number of fields of the MeCard");
+
+        void Check(string name, string[]? expected)
+        {
+            var found = fields.TryGetValue(name, out var components);
+            FuzzAssert.Equal(expected is not null, found, $"Whether the field {name} exists");
+            if (expected is null)
+                return;
+
+            count++;
+
+            // A quote has no meaning in a MeCard: it is not escaped
+            FuzzAssert.True(components!.Select(component => component.Value).SequenceEqual(expected.Select(value => value.Replace("\"", "", StringComparison.Ordinal)), StringComparer.Ordinal), $"The field {name}");
+            FuzzAssert.Equal(expected.Sum(value => value.Count(c => c is '"')), components!.Sum(component => component.QuoteCount), $"The quotes of the field {name}");
+        }
+    }
+
+    // The fields of a Wi-Fi network or of a MeCard end with ';', their components are separated by ',', and '\' escapes the
+    // next character. The quotes without an escape are counted, not kept.
+    private static Dictionary<string, List<(string Value, int QuoteCount)>> ParseEscapedFields(string payload, string prefix)
+    {
+        FuzzAssert.True(payload.StartsWith(prefix, StringComparison.Ordinal) && payload.EndsWith(";;", StringComparison.Ordinal), $"The payload is not {prefix}...;;");
+        var fields = new Dictionary<string, List<(string Value, int QuoteCount)>>(StringComparer.Ordinal);
+        var components = new List<(string Value, int QuoteCount)>();
+        var current = new StringBuilder();
+        var quoteCount = 0;
         string? key = null;
-        for (var i = "WIFI:".Length; i < payload.Length; i++)
+        for (var i = prefix.Length; i < payload.Length; i++)
         {
             var c = payload[i];
-            if (c == '\\' && i + 1 < payload.Length)
+            if (c is '\\')
             {
-                current.Append(payload[++i]);
+                i++;
+                FuzzAssert.True(i < payload.Length, "The payload ends with an escape");
+                current.Append(payload[i]);
             }
-            else if (c == ':' && key is null)
+            else if (c is ':')
             {
+                FuzzAssert.True(key is null, $"The value of the field {key} has a colon without an escape");
                 key = current.ToString();
                 current.Clear();
             }
-            else if (c == ';')
+            else if (c is ';' or ',')
             {
-                if (key is not null)
+                // The last ';' ends the payload
+                if (key is null)
                 {
-                    FuzzAssert.True(fields.TryAdd(key, current.ToString()), $"The field {key} is repeated");
+                    FuzzAssert.True(i == payload.Length - 1 && c is ';', "The payload has a field without a name");
+                    break;
                 }
 
-                key = null;
+                components.Add((current.ToString(), quoteCount));
                 current.Clear();
+                quoteCount = 0;
+                if (c is ';')
+                {
+                    FuzzAssert.True(fields.TryAdd(key, components), $"The field {key} is repeated");
+                    components = [];
+                    key = null;
+                }
+            }
+            else if (c is '"')
+            {
+                quoteCount++;
             }
             else
             {
@@ -1772,30 +2039,18 @@ public static class BarcodesFuzzTargets
             }
         }
 
-        FuzzAssert.Equal(ssid, fields.GetValueOrDefault("S"), "The SSID");
-        FuzzAssert.Equal(password, fields.GetValueOrDefault("P"), "The password");
+        return fields;
     }
 
     private static void CheckEmail(string payload, string address, string? subject, string? body)
     {
-        FuzzAssert.True(payload.StartsWith("mailto:", StringComparison.Ordinal), "An email payload starts with mailto:");
-        var query = payload.IndexOf('?', StringComparison.Ordinal);
-        var addressPart = query < 0 ? payload["mailto:".Length..] : payload["mailto:".Length..query];
+        var (addressPart, parameters) = ParseUri(payload, "mailto:");
         FuzzAssert.Equal(ReplaceLoneSurrogates(address), Uri.UnescapeDataString(addressPart), "The address");
-
-        var parameters = new Dictionary<string, string>(StringComparer.Ordinal);
-        if (query >= 0)
-        {
-            foreach (var parameter in payload[(query + 1)..].Split('&'))
-            {
-                var equal = parameter.IndexOf('=', StringComparison.Ordinal);
-                FuzzAssert.True(equal > 0, $"The parameter {parameter} has no name");
-                FuzzAssert.True(parameters.TryAdd(parameter[..equal], Uri.UnescapeDataString(parameter[(equal + 1)..])), $"The parameter {parameter[..equal]} is repeated");
-            }
-        }
-
         FuzzAssert.Equal(subject is null ? null : ReplaceLoneSurrogates(subject), parameters.GetValueOrDefault("subject"), "The subject");
-        FuzzAssert.Equal(body is null ? null : ReplaceLoneSurrogates(body), parameters.GetValueOrDefault("body"), "The body");
+
+        // The lines of the body are separated by CRLF (RFC 6068, section 5)
+        var expectedBody = body?.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Replace("\n", "\r\n", StringComparison.Ordinal);
+        FuzzAssert.Equal(expectedBody is null ? null : ReplaceLoneSurrogates(expectedBody), parameters.GetValueOrDefault("body"), "The body");
     }
 
     private static void CheckVCard(string payload, string lastName, string? firstName, string? phone, string? email, string? organization, string? title, string? url, string? address)
@@ -2000,6 +2255,9 @@ public static class BarcodesFuzzTargets
             ["Doe", "John", "+1234567890", "john@example.com", "Contoso", "Engineer", "https://example.com", "1 Main St"],
             ["van der Berg; Jr", "Jan", "+1234567890", "a@b.com\r\nTEL:+19999999999", "A, B", "Engineer", "https://example.com/path;param=1,2", "First\rSecond"],
             ["First\rSecond", "First\r\r\nSecond\r", "First\n\rSecond", "", "", "", "https://example.com/a\\b\r\nTEL:+1"],
+            ["CAFE", "0123456789"],
+            ["+1 (555) 010-9999", "Hi"],
+            ["*#06#", "A \"quoted\" text"],
         ];
         (double Latitude, double Longitude)[] coordinates =
         [
@@ -2027,6 +2285,43 @@ public static class BarcodesFuzzTargets
             {
                 yield return ($"payload-{kind}-{index}", [(byte)kind, 0, .. FuzzText.Encode(string.Join('\0', values))]);
             }
+        }
+
+        yield return ("payload-wifi-quoted", [0, 0x40, .. "CAFE\0"u8, .. "0123456789"u8]);
+        yield return ("payload-wifi-key", [0, 0x43, .. "Home\0"u8, .. Enumerable.Repeat((byte)'A', 64)]);
+        yield return ("payload-event-unspecified", [6, 0x28, .. "Meeting\0Paris"u8]);
+        yield return ("payload-event-local", [6, 0x10, .. "Meeting\0Paris"u8]);
+    }
+
+    private static readonly string[] PaymentPayloadTokens = ["JBSWY3DPEHPK3PXP", "====", "FR7630006000011234567890189", "DE89 3704 0044 0532 0130 00", "BNPAFRPP", "COBADEFFXXX", "RF18539007547034", "bc1q", "\n", "\0", "%3A", "SHA256"];
+
+    private static IEnumerable<(string Name, byte[] Data)> GetPaymentPayloadSeeds()
+    {
+        (byte Kind, byte Options, byte Scale, long Number, string[] Fields)[] seeds =
+        [
+            (0, 0, 1, 30, ["JBSWY3DPEHPK3PXP", "john@example.com", "Contoso"]),
+            (0, 0x08, 3, 60, ["jbsw y3dp ehpk 3pxp====", "john"]),
+            (0, 0x90, 2, 0, ["JBSWY3DPEHPK3PXP", "Jean Dupont & co", "A/B?c=d#e%20"]),
+            (0, 0xC0, 1, 1, ["JBSWY3DPEHPK3PXP", "no counter"]),
+            (0, 0, 1, 30, ["JBSWY3DPEHPK3PXP", "a:b", "Contoso"]),
+            (1, 0, 8, 1, ["bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq", "Donation", "Thanks & bye"]),
+            (1, 0, 9, 1, ["bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"]),
+            (1, 0x80, 0, 0, ["bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq", "No amount"]),
+            (1, 0, 0, -5, ["address"]),
+            (2, 0, 2, 1234, ["Jean Dupont", "FR76 3000 6000 0112 3456 7890 189", "BNPAFRPP", "RF18539007547034"]),
+            (2, 0x08, 3, 10000, ["Müller GmbH", "DE89370400440532013000", "COBADEFFXXX", "", "Rechnung 12345", "Danke"]),
+            (2, 0, 3, 15, ["Jean Dupont", "FR7630006000011234567890189"]),
+            (2, 0, 2, 100, ["Jean Dupont", "\u017FE3550000000054910000003", "E\u017F\u017FESESS"]),
+            (2, 0, 2, 100, ["Jean Dupont", "se35 5000 0000 0549 1000 0003", "essesess"]),
+            (2, 0x08, 2, 100, ["Jean\nDupont", "FR7630006000011234567890189", "", "", new string('é', 140)]),
+        ];
+        for (var index = 0; index < seeds.Length; index++)
+        {
+            var (kind, options, scale, number, fields) = seeds[index];
+            var header = new byte[3 + sizeof(long)];
+            (header[0], header[1], header[2]) = (kind, options, scale);
+            BinaryPrimitives.WriteInt64LittleEndian(header.AsSpan(3), number);
+            yield return FuzzSeed.FromText($"payment-payload-{index}", header, string.Join('\0', fields));
         }
     }
 }

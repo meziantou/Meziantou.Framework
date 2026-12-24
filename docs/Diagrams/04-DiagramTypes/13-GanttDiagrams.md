@@ -65,11 +65,13 @@ The dates are [DateTime](cref:System.DateTime) values without time zone, and the
 - [DateFormat](cref:Meziantou.Framework.Diagrams.GanttDiagram.DateFormat) is the format of the dates of the Mermaid text, with the tokens of dayjs: `YYYY`, `YY`, `M`, `MM`, `MMM`, `MMMM`, `D`, `DD`, `Do`, `d`, `dd`, `ddd`, `dddd`, `H`, `HH`, `h`, `hh`, `k`, `kk`, `m`, `mm`, `s`, `ss`, `SSS`, `A`, `a`, `Q`, `X` (Unix seconds), `x` (Unix milliseconds), and literal text between brackets. The names of the months and of the days are English. A date that does not match the format is read as an ISO date (`2014-01-06`, `2014-01-06T10:30:00`), and [FormatDate](cref:Meziantou.Framework.Diagrams.GanttDiagram.FormatDate(System.DateTime)) writes the dates the format cannot represent as ISO dates.
 - [AxisFormat](cref:Meziantou.Framework.Diagrams.GanttDiagram.AxisFormat) is the format of the labels of the axis, with the tokens of d3 (`%Y-%m-%d` by default, `%b %d`, `%H:%M`...), in English.
 - [TickInterval](cref:Meziantou.Framework.Diagrams.GanttDiagram.TickInterval) sets the interval between the ticks, such as one week; [WeekStart](cref:Meziantou.Framework.Diagrams.GanttDiagram.WeekStart) is the first day of the weeks of these ticks. Without it, the axis has about ten ticks.
-- [Today](cref:Meziantou.Framework.Diagrams.GanttDiagram.Today) draws a vertical line at a date, styled by [TodayMarkerStyle](cref:Meziantou.Framework.Diagrams.GanttDiagram.TodayMarkerStyle). Mermaid draws it at the current date; here, nothing is drawn unless the date is set.
+- [Today](cref:Meziantou.Framework.Diagrams.GanttDiagram.Today) draws a vertical line at a date, styled by [TodayMarkerStyle](cref:Meziantou.Framework.Diagrams.GanttDiagram.TodayMarkerStyle). Mermaid draws it at the current date; here, nothing is drawn unless the date is set and inside the time axis.
 
 ## Excluded days
 
 [Excludes](cref:Meziantou.Framework.Diagrams.GanttDiagram.Excludes) lists the days that do not count: `weekends`, names of days (`friday`), or dates in the date format or as `YYYY-MM-DD`. [Includes](cref:Meziantou.Framework.Diagrams.GanttDiagram.Includes) lists exceptions. As in Mermaid, a task whose end is not a `YYYY-MM-DD` date ends later by one day per excluded day it spans, and the excluded days are shaded. [WeekendStart](cref:Meziantou.Framework.Diagrams.GanttDiagram.WeekendStart) sets whether the weekend is Friday and Saturday, or Saturday and Sunday.
+
+When every day after the start of a task is excluded, the task would never end: it keeps its end, as if no day was excluded.
 
 [InclusiveEndDates](cref:Meziantou.Framework.Diagrams.GanttDiagram.InclusiveEndDates) makes the end dates include their day: a task from 2024-01-01 to 2024-01-02 then lasts two days.
 

@@ -62,18 +62,18 @@ internal static class DnsRecordConverter
                 Expire = soa.Expire,
                 Minimum = soa.Minimum,
             },
-            DnsTxtRecord txt => new DnsTxtRecordData { Text = txt.Text },
+            DnsTxtRecord txt => new DnsTxtRecordData { TextBytes = txt.TextBytes },
             DnsSrvRecord srv => new DnsSrvRecordData { Priority = srv.Priority, Weight = srv.Weight, Port = srv.Port, Target = ConvertName(srv.Target, ref isValid) },
             DnsNaptrRecord naptr => new DnsNaptrRecordData
             {
                 Order = naptr.Order,
                 Preference = naptr.Preference,
-                Flags = naptr.Flags,
-                Services = naptr.Services,
-                Regexp = naptr.Regexp,
+                FlagsBytes = naptr.FlagsBytes,
+                ServicesBytes = naptr.ServicesBytes,
+                RegexpBytes = naptr.RegexpBytes,
                 Replacement = ConvertName(naptr.Replacement, ref isValid),
             },
-            DnsCaaRecord caa => new DnsCaaRecordData { Flags = caa.Flags, Tag = caa.Tag, Value = caa.Value },
+            DnsCaaRecord caa => new DnsCaaRecordData { Flags = caa.Flags, TagBytes = caa.TagBytes, ValueBytes = caa.ValueBytes },
             DnsDnskeyRecord dnskey => new DnsDnskeyRecordData { Flags = dnskey.Flags, Protocol = dnskey.Protocol, Algorithm = dnskey.Algorithm, PublicKey = dnskey.PublicKey },
             DnsDsRecord ds => new DnsDsRecordData { KeyTag = ds.KeyTag, Algorithm = ds.Algorithm, DigestType = ds.DigestType, Digest = ds.Digest },
             DnsRrsigRecord rrsig => new DnsRrsigRecordData
@@ -129,14 +129,14 @@ internal static class DnsRecordConverter
                 Longitude = loc.Longitude,
                 Altitude = loc.Altitude,
             },
-            DnsHinfoRecord hinfo => new DnsHinfoRecordData { Cpu = hinfo.Cpu, Os = hinfo.Os },
+            DnsHinfoRecord hinfo => new DnsHinfoRecordData { CpuBytes = hinfo.CpuBytes, OsBytes = hinfo.OsBytes },
             DnsRpRecord rp => new DnsRpRecordData { Mailbox = ConvertName(rp.Mailbox, ref isValid), TxtDomainName = ConvertName(rp.TxtDomainName, ref isValid) },
             DnsDnameRecord dname => new DnsDnameRecordData { Target = ConvertName(dname.Target, ref isValid) },
             DnsOptRecord opt => new DnsOptRecordData
             {
                 Options = opt.Options.Select(o => new Meziantou.Framework.DnsServer.Protocol.Records.DnsEdnsOption { Code = o.Code, Data = o.Data }).ToArray(),
             },
-            DnsUriRecord uri => new DnsUriRecordData { Priority = uri.Priority, Weight = uri.Weight, Target = uri.Target },
+            DnsUriRecord uri => new DnsUriRecordData { Priority = uri.Priority, Weight = uri.Weight, TargetBytes = uri.TargetBytes },
             DnsUnknownRecord unknown => new DnsUnknownRecordData { Data = unknown.Data },
             _ => null,
         };

@@ -6,10 +6,10 @@
 0123456789.png	90	symbol 0	read
 0123456789.png	180	symbol 0	read
 0123456789.png	270	symbol 0	read
-144x144_wrong.png	0	symbol 0	missing
-144x144_wrong.png	90	symbol 0	missing
-144x144_wrong.png	180	symbol 0	missing
-144x144_wrong.png	270	symbol 0	missing
+144x144_wrong.png	0	symbol 0	read
+144x144_wrong.png	90	symbol 0	read
+144x144_wrong.png	180	symbol 0	read
+144x144_wrong.png	270	symbol 0	read
 C40.png	0	symbol 0	read
 C40.png	90	symbol 0	read
 C40.png	180	symbol 0	read

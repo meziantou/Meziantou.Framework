@@ -82,6 +82,22 @@ builder.AddDnsServer(options =>
 ```
 <!-- endref -->
 
+To send the intermediate certificates of the chain too, pass them to `AddTlsListener` or `AddQuicListener`:
+
+<!-- ref:../../samples/Meziantou.Framework.DnsServer.Samples/ReadmeExamples.cs;region=DnsServer_CertificateChain;format=md-fenced-code-block;dedent=true -->
+```csharp
+var certificate = X509Certificate2.CreateFromPemFile("cert.pem", "key.pem");
+var chain = new X509Certificate2Collection();
+chain.ImportFromPemFile("fullchain.pem");
+
+builder.AddDnsServer(options =>
+{
+    options.AddTlsListener(port: 8853, certificate, chain);
+    options.AddQuicListener(port: 8853, certificate, chain);
+});
+```
+<!-- endref -->
+
 ### DNS over QUIC
 
 <!-- ref:../../samples/Meziantou.Framework.DnsServer.Samples/ReadmeExamples.cs;region=DnsServer_DnsOverQuic;format=md-fenced-code-block;dedent=true -->
@@ -109,12 +125,19 @@ builder.AddDnsServer(options =>
     // comes from DNS Flag Day 2020 and also bounds how much a spoofed query can amplify.
     options.MaxUdpResponseSize = 1232;
 
+    // How many UDP queries may be in progress at once. The queries above this limit are dropped.
+    options.MaxConcurrentUdpQueries = 10_000;
+
     // Closes TCP and DNS over TLS connections that go this long without a complete query
-    // (RFC 7766 6.2.3). Use Timeout.InfiniteTimeSpan to disable.
+    // (RFC 7766 6.2.3), or whose client does not read its responses. Use Timeout.InfiniteTimeSpan
+    // to disable.
     options.TcpIdleTimeout = TimeSpan.FromSeconds(30);
 
-    // Idle timeout for DNS over QUIC connections.
+    // The same for DNS over QUIC connections, and for each of their queries.
     options.QuicIdleTimeout = TimeSpan.FromSeconds(30);
+
+    // How many DNS over QUIC connections may be open at once.
+    options.MaxConcurrentQuicConnections = 10_000;
 
     // How many queries one connection may have in flight at once.
     options.MaxConcurrentQueriesPerConnection = 16;
@@ -123,7 +146,7 @@ builder.AddDnsServer(options =>
 <!-- endref -->
 
 To cap the number of simultaneous connections, set Kestrel's own limit, which also covers any HTTP
-endpoints the application exposes:
+endpoints the application exposes, but not the DNS over QUIC connections (`MaxConcurrentQuicConnections`):
 
 <!-- ref:../../samples/Meziantou.Framework.DnsServer.Samples/ReadmeExamples.cs;region=DnsServer_KestrelLimits;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -136,7 +159,8 @@ Beyond those settings the server:
 - rejects messages that arrive with the QR bit set, which RFC 5625 requires so that two servers
   cannot be made to answer each other indefinitely;
 - answers a message it cannot parse with `FORMERR` over UDP, TCP, DoT and DoQ, and with HTTP 400
-  over DoH, instead of leaving the client to time out;
+  over DoH, instead of leaving the client to time out. A message with more than one OPT record is malformed
+  (RFC 6891 6.1.1);
 - answers an EDNS version it does not support with `BADVERS` (RFC 6891 6.1.3);
 - bounds domain name decompression to the 255-byte limit of RFC 1035 and requires compression
   pointers to point backwards, so a crafted message cannot expand without limit.
@@ -153,6 +177,9 @@ Beyond those settings the server:
   than being silently corrupted.
 - **Transport.** `context.Protocol` reports `Tls` for DNS over TLS and `Tcp` for plaintext TCP, so a
   handler can require an encrypted transport for particular queries.
-- **Truncation.** Responses too large for the transport are automatically truncated with the TC bit
-  set; a handler does not need to measure them.
+- **Truncation.** A handler does not need to measure its responses. The additional records that do not fit
+  in the transport are omitted, and a response whose answers or authority records do not fit is truncated
+  with the TC bit set. The server does not modify the message of the handler.
+- **Text.** The text of TXT, CAA, HINFO, NAPTR and URI records is encoded as UTF-8. Use the members whose name
+  ends with `Bytes`, such as `DnsTxtRecordData.TextBytes`, for the octets of a text that is not valid UTF-8.
 - **DNS over TLS** listeners advertise the `dot` ALPN protocol (RFC 7858 3.1).

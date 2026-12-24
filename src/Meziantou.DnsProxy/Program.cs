@@ -11,9 +11,8 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using System.Net;
-using System.Security.Cryptography.X509Certificates;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -47,14 +46,20 @@ builder.WebHost.ConfigureKestrel(options =>
     {
         options.ListenLocalhost(bootstrapOptions.DnsOverHttpsPort, listenOptions =>
         {
-            listenOptions.UseHttps(certificate!);
+            listenOptions.UseHttps(httpsOptions =>
+            {
+                httpsOptions.ServerCertificate = certificate!.Certificate;
+                httpsOptions.ServerCertificateChain = certificate.AdditionalCertificates;
+            });
         });
     }
 });
 
-var bindAddresses = GetBindAddresses(bootstrapOptions);
+var bindAddresses = BindAddressResolver.GetBindAddresses(bootstrapOptions, out var skippedBindAddresses);
 builder.AddDnsServer(options =>
 {
+    options.MaxConcurrentUdpQueries = bootstrapOptions.MaxConcurrentUdpQueries;
+
     foreach (var bindAddress in bindAddresses)
     {
         options.AddUdpListener(bootstrapOptions.DnsPort, bindAddress);
@@ -62,12 +67,12 @@ builder.AddDnsServer(options =>
 
         if (bootstrapOptions.DnsOverTlsPort > 0)
         {
-            options.AddTlsListener(bootstrapOptions.DnsOverTlsPort, certificate!, bindAddress);
+            options.AddTlsListener(bootstrapOptions.DnsOverTlsPort, certificate!.Certificate, certificate.AdditionalCertificates, bindAddress);
         }
 
         if (bootstrapOptions.DnsOverQuicPort > 0)
         {
-            options.AddQuicListener(bootstrapOptions.DnsOverQuicPort, certificate!, bindAddress);
+            options.AddQuicListener(bootstrapOptions.DnsOverQuicPort, certificate!.Certificate, certificate.AdditionalCertificates, bindAddress);
         }
     }
 });
@@ -75,6 +80,11 @@ builder.AddDnsServer(options =>
 try
 {
     var app = builder.Build();
+
+    foreach (var skippedBindAddress in skippedBindAddresses)
+    {
+        app.Logger.LogWarning("The DNS listeners do not use the address {Address}, which is not available on this host. Set DnsProxy:BindAddresses to choose the addresses.", skippedBindAddress);
+    }
 
     app.UseAntiforgery();
 
@@ -114,39 +124,12 @@ finally
     certificate?.Dispose();
 }
 
-static X509Certificate2 GetRequiredCertificate(DnsProxyOptions options)
+static ServerCertificate GetRequiredCertificate(DnsProxyOptions options)
 {
     if (string.IsNullOrWhiteSpace(options.CertificatePath))
         throw new InvalidOperationException("DnsProxy.CertificatePath must be configured to enable DoH/DoT/DoQ listeners.");
 
-#pragma warning disable SYSLIB0057 // Loading certificate from file for server listeners
-    return new X509Certificate2(options.CertificatePath, options.CertificatePassword);
-#pragma warning restore SYSLIB0057
-}
-
-static List<IPAddress> GetBindAddresses(DnsProxyOptions options)
-{
-    var addresses = new List<IPAddress>();
-    foreach (var value in options.BindAddresses)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-            continue;
-
-        if (!IPAddress.TryParse(value.Trim(), out var address))
-            throw new InvalidOperationException($"DnsProxy.BindAddresses contains an invalid address: '{value}'.");
-
-        if (!addresses.Contains(address))
-        {
-            addresses.Add(address);
-        }
-    }
-
-    if (addresses.Count == 0)
-    {
-        addresses.Add(IPAddress.Loopback);
-    }
-
-    return addresses;
+    return ServerCertificate.Load(options.CertificatePath, options.CertificatePassword);
 }
 
 public partial class Program;

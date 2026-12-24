@@ -189,6 +189,7 @@ internal static class Gs1Linters
 
     private static Gs1LintResult Cset39(ReadOnlySpan<char> data) => CheckCharacters(data, Cset39Bitfield, Gs1LintError.InvalidCset39Character);
 
+    // base64url (RFC 4648, section 5): the padding is optional, but completes the final group of four characters when present
     private static Gs1LintResult Cset64(ReadOnlySpan<char> data)
     {
         var pads = 0;
@@ -198,10 +199,37 @@ internal static class Gs1Linters
         }
 
         var length = data.Length - pads;
-        if (pads > 2 || (pads > 0 && data.Length % 3 != 0))
+        if (pads > 2 || (pads > 0 && data.Length % 4 != 0))
             return Error(Gs1LintError.InvalidCset64Padding, length, pads);
 
-        return CheckCharacters(data[..length], Cset64Bitfield, Gs1LintError.InvalidCset64Character);
+        var characters = CheckCharacters(data[..length], Cset64Bitfield, Gs1LintError.InvalidCset64Character);
+        if (!characters.IsValid)
+            return characters;
+
+        // A final group of a single character has too few bits for a byte
+        var finalGroupLength = length % 4;
+        if (finalGroupLength == 1)
+            return Error(Gs1LintError.InvalidCset64Length, length - 1, 1);
+
+        if (finalGroupLength == 0)
+            return Gs1LintResult.Ok;
+
+        // The last character of a final group of 2 or 3 characters has 4 or 2 bits beyond the last byte. They are zero in a
+        // canonical encoding (RFC 4648, section 3.5).
+        var unusedBits = finalGroupLength == 2 ? 0x0F : 0x03;
+        if ((GetBase64UrlValue(data[length - 1]) & unusedBits) != 0)
+            return Error(Gs1LintError.InvalidCset64Encoding, length - 1, 1);
+
+        return Gs1LintResult.Ok;
+
+        static int GetBase64UrlValue(char c) => c switch
+        {
+            >= 'a' => c - 'a' + 26,
+            '_' => 63,
+            >= 'A' => c - 'A',
+            >= '0' => c - '0' + 52,
+            _ => 62, // "-"
+        };
     }
 
     private static Gs1LintResult Csum(ReadOnlySpan<char> data)
@@ -1176,6 +1204,8 @@ internal static class Gs1Linters
             Gs1LintError.LongitudeInvalidLength => "The longitude must be 10 digits.",
             Gs1LintError.InvalidCset64Character => "A non-CSET 64 character was found where a CSET 64 character is expected.",
             Gs1LintError.InvalidCset64Padding => "Incorrect number of CSET 64 pad characters.",
+            Gs1LintError.InvalidCset64Length => "The CSET 64 data has a length that no encoding produces.",
+            Gs1LintError.InvalidCset64Encoding => "The final CSET 64 character has unused bits that are not zero.",
             Gs1LintError.NotHyphen => "Only hyphens are permitted.",
             Gs1LintError.InvalidBiologicalSexCode => "A valid ISO/IEC 5218 biological sex code required.",
             Gs1LintError.PositionInSequenceMalformed => "The data must have the format \"<pos>/<end>\".",

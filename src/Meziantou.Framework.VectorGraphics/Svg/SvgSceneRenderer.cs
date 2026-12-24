@@ -1712,8 +1712,10 @@ public static class SvgSceneRenderer
             SceneTextBaseline.Hanging => "hanging",
             SceneTextBaseline.Mathematical => "mathematical",
             SceneTextBaseline.Ideographic => "ideographic",
-            SceneTextBaseline.TextTop => "text-top",
-            SceneTextBaseline.TextBottom => "text-bottom",
+            // The keywords of SVG 1.1: every browser supports them, but Chromium ignores text-top and text-bottom, which replace
+            // them in CSS Inline 3
+            SceneTextBaseline.TextTop => "text-before-edge",
+            SceneTextBaseline.TextBottom => "text-after-edge",
             _ => null,
         };
 

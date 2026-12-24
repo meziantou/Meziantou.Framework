@@ -100,7 +100,7 @@ public sealed class QRCode
         ValidateErrorCorrectionLevel(errorCorrectionLevel);
 
         var (minVersion, maxVersion) = GetVersionRange(options);
-        var eci = GetTextEciAssignmentNumber(options);
+        var eci = GetTextEciAssignmentNumber(options?.EciAssignmentNumber, nameof(options));
 
         // With an ECI designator, the encoding of the bytes is explicit: readers do not guess it, and Kanji mode is not used
         var (segments, version) = eci is null
@@ -269,7 +269,7 @@ public sealed class QRCode
 
         ValidateErrorCorrectionLevel(errorCorrectionLevel);
         var (minVersion, maxVersion) = GetVersionRange(options);
-        var eci = GetTextEciAssignmentNumber(options);
+        var eci = GetTextEciAssignmentNumber(options?.EciAssignmentNumber, nameof(options));
         return QRStructuredAppendEncoder.Encode(QRStructuredAppendEncoder.Plan(data, errorCorrectionLevel, minVersion, maxVersion, eci), errorCorrectionLevel);
     }
 
@@ -423,7 +423,7 @@ public sealed class QRCode
     /// <exception cref="InvalidOperationException">The data does not fit in the largest allowed version, or has a mode these versions cannot encode.</exception>
     public static QRCode CreateMicroQR(IEnumerable<QRCodeSegment> segments, ErrorCorrectionLevel errorCorrectionLevel, MicroQRCodeOptions? options)
     {
-        var list = GetMicroSegments(segments, "Micro QR", nameof(segments));
+        var list = GetMicroQRSegments(segments, nameof(segments));
         var (minVersion, maxVersion) = GetMicroQRVersionRange(errorCorrectionLevel, options);
         return MicroQREncoder.Encode(list, errorCorrectionLevel, minVersion, maxVersion);
     }
@@ -449,8 +449,12 @@ public sealed class QRCode
     /// <param name="errorCorrectionLevel">The error correction level. Only M and H are supported.</param>
     /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
     /// <returns>A new <see cref="QRCode"/> instance.</returns>
+    /// <remarks>
+    /// The text is encoded as UTF-8, without an ECI designator unless <see cref="RMQRCodeOptions.EciAssignmentNumber"/> is
+    /// <see cref="QRCodeOptions.Utf8EciAssignmentNumber"/>.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="errorCorrectionLevel"/> is not <see cref="ErrorCorrectionLevel.M"/> or <see cref="ErrorCorrectionLevel.H"/>.</exception>
-    /// <exception cref="ArgumentException">No rMQR size satisfies the size constraints of <paramref name="options"/>.</exception>
+    /// <exception cref="ArgumentException"><see cref="RMQRCodeOptions.EciAssignmentNumber"/> is not <see langword="null"/> or <see cref="QRCodeOptions.Utf8EciAssignmentNumber"/>, or no rMQR size satisfies the size constraints of <paramref name="options"/>.</exception>
     /// <exception cref="InvalidOperationException">The data does not fit in the largest allowed size.</exception>
     public static QRCode CreateRMQR(string data, ErrorCorrectionLevel errorCorrectionLevel, RMQRCodeOptions? options)
     {
@@ -460,7 +464,8 @@ public sealed class QRCode
             throw new ArgumentException("The data cannot be empty.", nameof(data));
         }
 
-        return RMQREncoder.Encode(data, errorCorrectionLevel, GetRMQRSizeConstraints(errorCorrectionLevel, options));
+        var constraints = GetRMQRSizeConstraints(errorCorrectionLevel, options);
+        return RMQREncoder.Encode(data, errorCorrectionLevel, constraints, GetTextEciAssignmentNumber(options?.EciAssignmentNumber, nameof(options)));
     }
 
     /// <summary>
@@ -470,7 +475,7 @@ public sealed class QRCode
     /// <param name="errorCorrectionLevel">The error correction level. Only M and H are supported.</param>
     /// <returns>A new <see cref="QRCode"/> instance.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="segments"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="segments"/> has a <see langword="null"/> element or an ECI designator, or has no segment of data.</exception>
+    /// <exception cref="ArgumentException"><paramref name="segments"/> has a <see langword="null"/> element, or has no segment of data.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="errorCorrectionLevel"/> is not <see cref="ErrorCorrectionLevel.M"/> or <see cref="ErrorCorrectionLevel.H"/>.</exception>
     /// <exception cref="InvalidOperationException">The data does not fit in the largest size.</exception>
     public static QRCode CreateRMQR(IEnumerable<QRCodeSegment> segments, ErrorCorrectionLevel errorCorrectionLevel = ErrorCorrectionLevel.M)
@@ -485,14 +490,16 @@ public sealed class QRCode
     /// <param name="errorCorrectionLevel">The error correction level. Only M and H are supported.</param>
     /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
     /// <returns>A new <see cref="QRCode"/> instance.</returns>
-    /// <remarks>rMQR codes do not have ECI designators.</remarks>
+    /// <remarks>
+    /// The segments are encoded as they are, in order, preceded by an ECI designator when <see cref="RMQRCodeOptions.EciAssignmentNumber"/> is set.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="segments"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="segments"/> has a <see langword="null"/> element or an ECI designator, or has no segment of data; or no rMQR size satisfies the size constraints of <paramref name="options"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="segments"/> has a <see langword="null"/> element, or has no segment of data; or no rMQR size satisfies the size constraints of <paramref name="options"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="errorCorrectionLevel"/> is not <see cref="ErrorCorrectionLevel.M"/> or <see cref="ErrorCorrectionLevel.H"/>.</exception>
     /// <exception cref="InvalidOperationException">The data does not fit in the largest allowed size.</exception>
     public static QRCode CreateRMQR(IEnumerable<QRCodeSegment> segments, ErrorCorrectionLevel errorCorrectionLevel, RMQRCodeOptions? options)
     {
-        var list = GetMicroSegments(segments, "rMQR", nameof(segments));
+        var list = GetSegments(segments, options?.EciAssignmentNumber, nameof(segments));
         return RMQREncoder.Encode(list, errorCorrectionLevel, GetRMQRSizeConstraints(errorCorrectionLevel, options));
     }
 
@@ -534,12 +541,11 @@ public sealed class QRCode
         return constraints;
     }
 
-    private static int? GetTextEciAssignmentNumber(QRCodeOptions? options)
+    private static int? GetTextEciAssignmentNumber(int? eci, string paramName)
     {
-        var eci = options?.EciAssignmentNumber;
         if (eci is not (null or QRCodeOptions.Utf8EciAssignmentNumber))
         {
-            throw new ArgumentException($"A text is encoded as UTF-8, so its ECI assignment number must be {QRCodeOptions.Utf8EciAssignmentNumber}. Encode the text yourself and pass its bytes to declare another assignment number.", nameof(options));
+            throw new ArgumentException($"A text is encoded as UTF-8, so its ECI assignment number must be {QRCodeOptions.Utf8EciAssignmentNumber}. Encode the text yourself and pass its bytes to declare another assignment number.", paramName);
         }
 
         return eci;
@@ -582,11 +588,11 @@ public sealed class QRCode
         return [.. result];
     }
 
-    private static QRCodeSegment[] GetMicroSegments(IEnumerable<QRCodeSegment> segments, string symbolName, string paramName)
+    private static QRCodeSegment[] GetMicroQRSegments(IEnumerable<QRCodeSegment> segments, string paramName)
     {
         var result = GetSegments(segments, eciAssignmentNumber: null, paramName);
         if (result.Any(segment => segment.EncodingMode is EncodingMode.Eci))
-            throw new ArgumentException($"{symbolName} codes do not support ECI designators.", paramName);
+            throw new ArgumentException("Micro QR codes do not support ECI designators.", paramName);
 
         return result;
     }

@@ -10,6 +10,7 @@ internal static class CynefinDiagramRenderer
     private const double ItemHeight = 26;
     private const double ItemGap = 4;
     private const double ItemPaddingX = 10;
+    private const double ItemMargin = 8;
     private const int MaxConfusionItems = 3;
 
     private static readonly CynefinDomain[] QuadrantDomains = [CynefinDomain.Complex, CynefinDomain.Complicated, CynefinDomain.Chaotic, CynefinDomain.Clear];
@@ -105,19 +106,31 @@ internal static class CynefinDiagramRenderer
 
             var area = GetArea(domain, width, height);
             var isConfusion = domain is CynefinDomain.Confusion;
-            var overflow = isConfusion && items.Count > MaxConfusionItems ? items.Count - MaxConfusionItems : 0;
             var y = area.CenterY + (isConfusion ? (showDescriptions ? 22 : 14) : (showDescriptions ? 25 : 15));
             var background = backgrounds[domain];
-            foreach (var item in overflow > 0 ? items.Take(MaxConfusionItems) : items)
+
+            // The items that do not fit in the domain are counted in a last badge
+            var bottom = isConfusion ? height : area.Y + area.Height;
+            var maxTextWidth = Math.Max(1, area.Width - (2 * ItemPaddingX) - ItemMargin);
+            var texts = items.Select(item => context.Text(item.Label, itemFontSize, maxWidth: maxTextWidth)).ToList();
+            var visible = GetVisibleItemCount(texts, bottom - y, GetBadgeHeight(CreateOverflowText(items.Count)));
+            if (isConfusion)
             {
-                y += DrawBadge(itemGroup, context.Text(item.Label, itemFontSize), area.CenterX, y, Fade(background, 0.95), boundaryColor, textColor, dashed: false) + ItemGap;
+                visible = Math.Min(visible, MaxConfusionItems);
             }
 
-            if (overflow > 0)
+            foreach (var text in texts.Take(visible))
             {
-                var text = context.Text("+" + overflow.ToString(System.Globalization.CultureInfo.InvariantCulture) + " more", itemFontSize);
+                y += DrawBadge(itemGroup, text, area.CenterX, y, Fade(background, 0.95), boundaryColor, textColor, dashed: false) + ItemGap;
+            }
+
+            if (visible < items.Count)
+            {
+                var text = CreateOverflowText(items.Count - visible);
                 DrawBadge(itemGroup, text, area.CenterX, y, Fade(background, 0.6), boundaryColor, textColor, dashed: true);
             }
+
+            TextBlock CreateOverflowText(int count) => context.Text("+" + count.ToString(System.Globalization.CultureInfo.InvariantCulture) + " more", itemFontSize);
         }
 
         // 8. The transitions, as quadratic curves between the centers of the domains, bent to their left
@@ -144,7 +157,7 @@ internal static class CynefinDiagramRenderer
             if (transition.Label is { IsEmpty: false } label)
             {
                 // The baseline of the text is 6 pixels above the control point of the curve
-                var text = context.Text(label, subtitleFontSize);
+                var text = context.Text(label, subtitleFontSize, maxWidth: Math.Max(1, width / 4));
                 text.Draw(arrowGroup, controlX, controlY - 6 - (text.Height / 2), textColor);
             }
         }
@@ -152,12 +165,35 @@ internal static class CynefinDiagramRenderer
         return new SceneBounds(0, 0, width, height);
     }
 
+    private static double GetBadgeHeight(TextBlock text) => Math.Max(ItemHeight, text.Height + 8);
+
+    /// <summary>Returns the number of badges that fit in a height, with the one that counts the others when they do not all fit.</summary>
+    private static int GetVisibleItemCount(List<TextBlock> texts, double height, double overflowHeight)
+    {
+        var used = 0.0;
+        var result = 0;
+        for (var i = 0; i < texts.Count; i++)
+        {
+            used += GetBadgeHeight(texts[i]);
+            if (used > height)
+                return result;
+
+            used += ItemGap;
+            if (used + overflowHeight <= height)
+            {
+                result = i + 1;
+            }
+        }
+
+        return texts.Count;
+    }
+
     /// <summary>Draws a badge: a rounded rectangle around a text, centered on <paramref name="centerX"/>, below <paramref name="top"/>.</summary>
     /// <returns>The height of the badge.</returns>
     private static double DrawBadge(SceneGroup group, TextBlock text, double centerX, double top, SceneColor fill, SceneColor stroke, SceneColor textColor, bool dashed)
     {
         var width = text.Width + (ItemPaddingX * 2);
-        var height = Math.Max(ItemHeight, text.Height + 8);
+        var height = GetBadgeHeight(text);
         var badge = group.Add(new SceneGroup { CssClass = dashed ? "cynefin-overflow" : "cynefin-item" });
         badge.Add(new SceneRectangle(centerX - (width / 2), top, width, height)
         {

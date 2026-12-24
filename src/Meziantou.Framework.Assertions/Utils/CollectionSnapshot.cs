@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 
 namespace Meziantou.Framework.Assertions;
 
@@ -121,8 +122,11 @@ internal static class CollectionSnapshot
     }
 }
 
-internal abstract class CollectionSnapshot<T> : IEnumerable<T>, IDisposable
+internal abstract class CollectionSnapshot<T> : IEnumerable<T>, IReportedCollection, IDisposable
 {
+    private ExceptionDispatchInfo? _disposeError;
+    private bool _isFailureReported;
+
     public abstract bool IsComplete { get; }
 
     public abstract int ObservedCount { get; }
@@ -153,6 +157,19 @@ internal abstract class CollectionSnapshot<T> : IEnumerable<T>, IDisposable
         return CollectionSnapshot.FormatCount(ObservedCount, IsComplete);
     }
 
+    /// <summary>
+    /// Gets the observed items to describe the failure of the assertion. An exception thrown by the disposal of the
+    /// sequence is then ignored, as it would replace the failure.
+    /// </summary>
+    public IReadOnlyList<T> GetReportedItems()
+    {
+        IgnoreDisposeError();
+
+        return Items;
+    }
+
+    public void IgnoreDisposeError() => _isFailureReported = true;
+
     /// <summary>Keeps every item observed from now on, and the items currently retained, available to the formatter.</summary>
     public virtual void StopDiscardingItems()
     {
@@ -171,8 +188,32 @@ internal abstract class CollectionSnapshot<T> : IEnumerable<T>, IDisposable
         return new Enumerator(this);
     }
 
-    public virtual void Dispose()
+    public void Dispose()
     {
+        DisposeCore();
+        if (!_isFailureReported)
+        {
+            _disposeError?.Throw();
+        }
+    }
+
+    protected virtual void DisposeCore()
+    {
+    }
+
+    /// <summary>Disposes the enumerator, and keeps the exception it throws for <see cref="Dispose"/>: the result of the assertion is not known yet.</summary>
+    protected void DisposeEnumerator(ref IEnumerator<T>? enumerator)
+    {
+        var current = enumerator;
+        enumerator = null;
+        try
+        {
+            current?.Dispose();
+        }
+        catch (Exception exception)
+        {
+            _disposeError ??= ExceptionDispatchInfo.Capture(exception);
+        }
     }
 
     IEnumerator<T> IEnumerable<T>.GetEnumerator() => GetEnumerator();
@@ -361,18 +402,15 @@ internal abstract class CollectionSnapshot<T> : IEnumerable<T>, IDisposable
             CompleteEnumeration();
         }
 
-        public override void Dispose()
+        protected override void DisposeCore()
         {
-            _enumerator?.Dispose();
-            _enumerator = null;
-            base.Dispose();
+            DisposeEnumerator(ref _enumerator);
         }
 
         private void CompleteEnumeration()
         {
             _isComplete = true;
-            _enumerator?.Dispose();
-            _enumerator = null;
+            DisposeEnumerator(ref _enumerator);
         }
     }
 
@@ -427,18 +465,15 @@ internal abstract class CollectionSnapshot<T> : IEnumerable<T>, IDisposable
             items.RetainAll();
         }
 
-        public override void Dispose()
+        protected override void DisposeCore()
         {
-            _enumerator?.Dispose();
-            _enumerator = null;
-            base.Dispose();
+            DisposeEnumerator(ref _enumerator);
         }
 
         private void CompleteEnumeration()
         {
             _isComplete = true;
-            _enumerator?.Dispose();
-            _enumerator = null;
+            DisposeEnumerator(ref _enumerator);
         }
     }
 }

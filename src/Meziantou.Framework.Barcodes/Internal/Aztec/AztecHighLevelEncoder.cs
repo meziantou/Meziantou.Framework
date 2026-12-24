@@ -40,6 +40,28 @@ internal static class AztecHighLevelEncoder
     // The code of a byte in each mode, at index mode * 256 + byte, or 0 when the mode has no such character
     private static readonly byte[] CharMap = CreateCharMap();
 
+    /// <summary>Gets whether every encoding of the data takes more than a number of bits.</summary>
+    /// <remarks>
+    /// The shortest code of a character has 4 bits (the Digit mode), and the one of a pair of characters 5 bits (the codes 2
+    /// to 5 of the Punct mode).
+    /// </remarks>
+    public static bool IsLongerThan(ReadOnlySpan<byte> data, int bitCount)
+    {
+        var minimumBitCount = 0;
+        var index = 0;
+        while (index < data.Length)
+        {
+            var isPair = index + 1 < data.Length && (data[index], data[index + 1]) is ((byte)'\r', (byte)'\n') or ((byte)'.' or (byte)',' or (byte)':', (byte)' ');
+            minimumBitCount += isPair ? 5 : 4;
+            if (minimumBitCount > bitCount)
+                return true;
+
+            index += isPair ? 2 : 1;
+        }
+
+        return false;
+    }
+
     private static byte[] CreateCharMap()
     {
         var map = new byte[ModeCount * 256];

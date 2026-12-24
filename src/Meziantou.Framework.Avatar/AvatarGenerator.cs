@@ -14,10 +14,22 @@ public static class AvatarGenerator
     private const double RoundedCornerRadiusRatio = 0.25;
 
     /// <summary>
-    /// The widest the initials of a scene can be, as a ratio of the size. A circle is still 0.93 times the size wide at
-    /// the top and the bottom of capital letters, so wider initials are drawn with a smaller font.
+    /// The widest the initials can be, as a ratio of the size. A circle is still 0.93 times the size wide at the top and
+    /// the bottom of capital letters, so wider initials are drawn with a smaller font.
     /// </summary>
     private const double MaxTextWidthRatio = 0.8;
+
+    /// <summary>The width of a character of a monospace font, in em.</summary>
+    private const double NarrowCharacterWidth = 0.6;
+
+    /// <summary>The width of an ideograph, a kana, a Hangul syllable or a full-width letter, in em.</summary>
+    private const double WideCharacterWidth = 1;
+
+    /// <summary>
+    /// The width of an emoji, in em. It is the one of Segoe UI Emoji (1.37), the widest of the emoji fonts of the
+    /// operating systems.
+    /// </summary>
+    private const double EmojiWidth = 1.4;
 
     /// <summary>
     /// The height of the capital letters of Helvetica Bold, in em (<c>CapHeight</c> of its AFM metrics). The ascender
@@ -28,7 +40,10 @@ public static class AvatarGenerator
     /// <summary>Optical nudge that centers the glyph on the baseline.</summary>
     private const string BaselineOffset = ".05em";
 
-    /// <summary>Every generated coordinate is a multiple of 0.25, so two decimals are always exact.</summary>
+    /// <summary>
+    /// Every generated coordinate is a multiple of 0.25, so two decimals are always exact. Only the size of a reduced
+    /// font is rounded.
+    /// </summary>
     private const string NumberFormat = "0.##";
 
     /// <summary>The observed length of a default-options document is 353 characters.</summary>
@@ -62,6 +77,8 @@ public static class AvatarGenerator
     /// <remarks>
     /// Characters that are not valid in an XML document are removed from <paramref name="name"/>.
     /// An explicit <see cref="AvatarOptions.Bigram"/> containing such characters is rejected instead.
+    /// The initials are drawn with a smaller font when they would be wider than the shape, such as two ideographs or two
+    /// emoji. Their width is estimated, as the font depends on the viewer.
     /// </remarks>
     public static string CreateSvg(string name, AvatarOptions options)
     {
@@ -208,7 +225,7 @@ public static class AvatarGenerator
         var sizeString = size.ToString(CultureInfo.InvariantCulture);
         var halfSizeString = (size / 2d).ToString(NumberFormat, CultureInfo.InvariantCulture);
         var roundedCornerRadiusString = (size * RoundedCornerRadiusRatio).ToString(NumberFormat, CultureInfo.InvariantCulture);
-        var fontSizeString = (size * FontSizeRatio).ToString(NumberFormat, CultureInfo.InvariantCulture);
+        var fontSizeString = GetSvgFontSize(size, bigram).ToString(NumberFormat, CultureInfo.InvariantCulture);
 
         var sb = new StringBuilder(capacity: SvgCapacity);
         sb.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"");
@@ -286,6 +303,49 @@ public static class AvatarGenerator
         return sb.ToString();
     }
 
+    private static double GetSvgFontSize(int size, string bigram)
+    {
+        var width = 0d;
+        var enumerator = StringInfo.GetTextElementEnumerator(bigram);
+        while (enumerator.MoveNext())
+        {
+            width += EstimateWidth(enumerator.GetTextElement());
+        }
+
+        var fontSize = size * FontSizeRatio;
+        var maxWidth = size * MaxTextWidthRatio;
+        return width * fontSize > maxWidth ? maxWidth / width : fontSize;
+    }
+
+    /// <summary>
+    /// Estimates the width of a grapheme cluster drawn with the monospace font of the viewer, or with the fallback font
+    /// of the characters that a monospace font does not have, in em.
+    /// </summary>
+    private static double EstimateWidth(string textElement)
+    {
+        if (!IsVisibleTextElement(textElement))
+            return 0;
+
+        if (IsEmoji(textElement))
+            return EmojiWidth;
+
+        // The pictographs that are not drawn as emoji, such as U+2764 HEAVY BLACK HEART, are as wide as an ideograph
+        _ = Rune.DecodeFromUtf16(textElement, out var rune, out _);
+        return UnicodeProperties.GetEastAsianWidth(rune.Value) is UnicodeEastAsianWidth.Wide or UnicodeEastAsianWidth.Fullwidth || UnicodeEmoji.IsExtendedPictographic(rune)
+            ? WideCharacterWidth
+            : NarrowCharacterWidth;
+    }
+
+    /// <summary>
+    /// Determines whether a grapheme cluster is drawn as an emoji: by default, or because of the variation selector 16,
+    /// as in the keycaps (<c>#</c>, U+FE0F, U+20E3).
+    /// </summary>
+    private static bool IsEmoji(string textElement)
+    {
+        _ = Rune.DecodeFromUtf16(textElement, out var rune, out _);
+        return UnicodeEmoji.HasEmojiPresentation(rune) || (textElement.Contains('\uFE0F', StringComparison.Ordinal) && UnicodeEmoji.IsEmoji(rune));
+    }
+
     private static void ValidatePalette(AvatarOptions options)
     {
         var palette = options.Palette;
@@ -343,6 +403,12 @@ public static class AvatarGenerator
         if (options.Bigram is not null)
             return ValidateBigram(options);
 
+        // The punctuation is only used when the name has nothing else to display
+        return GetInitials(sanitizedName, allowPunctuation: false) ?? GetInitials(sanitizedName, allowPunctuation: true) ?? PlaceholderBigram;
+    }
+
+    private static string? GetInitials(string sanitizedName, bool allowPunctuation)
+    {
         string? firstElement = null;
         string? lastElement = null;
         string? singleWord = null;
@@ -350,7 +416,7 @@ public static class AvatarGenerator
 
         foreach (var word in EnumerateWords(sanitizedName))
         {
-            var element = GetFirstVisibleTextElement(word);
+            var element = TakeFirstInitials(word, maxTextElements: 1, allowPunctuation);
             if (element is null)
                 continue;
 
@@ -365,12 +431,12 @@ public static class AvatarGenerator
         }
 
         if (wordCount == 0)
-            return PlaceholderBigram;
+            return null;
 
         if (wordCount > 1)
             return string.Concat(firstElement, lastElement);
 
-        return TakeFirstVisibleTextElements(singleWord!, maxTextElements: 2);
+        return TakeFirstInitials(singleWord!, maxTextElements: 2, allowPunctuation);
     }
 
     private static string ValidateBigram(AvatarOptions options)
@@ -433,7 +499,7 @@ public static class AvatarGenerator
             or '.' or '_';
     }
 
-    private static string TakeFirstVisibleTextElements(string text, int maxTextElements)
+    private static string? TakeFirstInitials(string text, int maxTextElements, bool allowPunctuation)
     {
         string? result = null;
         var textElementCount = 0;
@@ -442,7 +508,7 @@ public static class AvatarGenerator
         while (enumerator.MoveNext())
         {
             var textElement = enumerator.GetTextElement();
-            if (!IsVisibleTextElement(textElement))
+            if (!IsVisibleTextElement(textElement) || (!allowPunctuation && IsPunctuation(textElement)))
                 continue;
 
             result = result is null ? LimitLength(textElement) : string.Concat(result, LimitLength(textElement));
@@ -450,20 +516,7 @@ public static class AvatarGenerator
                 break;
         }
 
-        return result ?? PlaceholderBigram;
-    }
-
-    private static string? GetFirstVisibleTextElement(string text)
-    {
-        var enumerator = StringInfo.GetTextElementEnumerator(text);
-        while (enumerator.MoveNext())
-        {
-            var textElement = enumerator.GetTextElement();
-            if (IsVisibleTextElement(textElement))
-                return LimitLength(textElement);
-        }
-
-        return null;
+        return result;
     }
 
     /// <summary>
@@ -487,29 +540,41 @@ public static class AvatarGenerator
     {
         foreach (var rune in textElement.EnumerateRunes())
         {
-            if (Rune.IsWhiteSpace(rune))
-                continue;
-
-            switch (Rune.GetUnicodeCategory(rune))
-            {
-                case UnicodeCategory.Control:
-                case UnicodeCategory.Format:
-                case UnicodeCategory.NonSpacingMark:
-                case UnicodeCategory.SpacingCombiningMark:
-                case UnicodeCategory.EnclosingMark:
-                case UnicodeCategory.SpaceSeparator:
-                case UnicodeCategory.LineSeparator:
-                case UnicodeCategory.ParagraphSeparator:
-                case UnicodeCategory.Surrogate:
-                case UnicodeCategory.OtherNotAssigned:
-                    continue;
-
-                default:
-                    return true;
-            }
+            if (IsVisible(rune))
+                return true;
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Determines whether a grapheme cluster is a punctuation mark. The keycap of a number sign and the other emoji made
+    /// from a punctuation mark are not.
+    /// </summary>
+    private static bool IsPunctuation(string textElement)
+    {
+        foreach (var rune in textElement.EnumerateRunes())
+        {
+            if (IsVisible(rune))
+                return Rune.IsPunctuation(rune) && !IsEmoji(textElement);
+        }
+
+        return false;
+    }
+
+    private static bool IsVisible(Rune rune)
+    {
+        return !Rune.IsWhiteSpace(rune) && Rune.GetUnicodeCategory(rune) is not (
+            UnicodeCategory.Control
+            or UnicodeCategory.Format
+            or UnicodeCategory.NonSpacingMark
+            or UnicodeCategory.SpacingCombiningMark
+            or UnicodeCategory.EnclosingMark
+            or UnicodeCategory.SpaceSeparator
+            or UnicodeCategory.LineSeparator
+            or UnicodeCategory.ParagraphSeparator
+            or UnicodeCategory.Surrogate
+            or UnicodeCategory.OtherNotAssigned);
     }
 
     private static bool ContainsWhiteSpace(string text)

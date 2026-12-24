@@ -109,6 +109,61 @@ public partial class CSharpCodeGenerator
         WriteAfterComments(writer, expression);
     }
 
+    /// <summary>
+    /// Writes an expression whose usual form is not valid at this place: an increment used as a statement has no parentheses, the
+    /// operand of an <c>await</c> at the start of a <c>for</c> has some, and <c>nameof</c> needs the full name of a predefined type.
+    /// The virtual methods write the expression, as at any other place.
+    /// </summary>
+    private void WriteExpressionInAlternateForm(IndentedTextWriter writer, Expression expression)
+    {
+        var previous = writer.AlternateFormExpression;
+        writer.AlternateFormExpression = expression;
+        try
+        {
+            WriteExpression(writer, expression);
+        }
+        finally
+        {
+            writer.AlternateFormExpression = previous;
+        }
+    }
+
+    /// <summary>
+    /// Writes the target of a member access, an index or a call, or the operand of a unary operator or a cast. The expressions
+    /// that contain an operator write their own parentheses, except the ones that are only ambiguous at these places:
+    /// <c>await t.Length</c> awaits <c>t.Length</c>, <c>-1.CompareTo(1)</c> is <c>-(1.CompareTo(1))</c> and
+    /// <c>new int[3][0]</c> creates an array of arrays.
+    /// </summary>
+    private void WriteOperand(IndentedTextWriter writer, Expression? expression)
+    {
+        if (expression is AwaitExpression or NewArrayExpression || (expression is LiteralExpression literal && IsNegativeNumber(literal.Value)))
+        {
+            writer.Write("(");
+            WriteExpression(writer, expression);
+            writer.Write(")");
+        }
+        else
+        {
+            WriteExpression(writer, expression);
+        }
+    }
+
+    /// <summary>Gets whether the literal of <paramref name="value"/> starts with a minus sign.</summary>
+    private static bool IsNegativeNumber(object? value)
+    {
+        return value switch
+        {
+            sbyte number => number < 0,
+            short number => number < 0,
+            int number => number < 0,
+            long number => number < 0,
+            float number => float.IsNegative(number) && float.IsFinite(number),
+            double number => double.IsNegative(number) && double.IsFinite(number),
+            decimal number => decimal.IsNegative(number),
+            _ => false,
+        };
+    }
+
     protected virtual void WriteIsInstanceOfTypeExpression(IndentedTextWriter writer, IsInstanceOfTypeExpression expression)
     {
         writer.Write("(");
@@ -120,7 +175,15 @@ public partial class CSharpCodeGenerator
 
     protected virtual void WriteTypeReferenceExpression(IndentedTextWriter writer, TypeReferenceExpression expression)
     {
-        WriteTypeReference(writer, expression.Type);
+        if (expression.Type is not null && (writer.AlternateFormExpression == expression || IsNullableValueType(expression.Type, out _)))
+        {
+            // "int?" is not valid in an expression, and "int" is not valid in "nameof"
+            WriteTypeFullName(writer, expression.Type);
+        }
+        else
+        {
+            WriteTypeReference(writer, expression.Type);
+        }
     }
 
     protected virtual void WriteThisExpression(IndentedTextWriter writer, ThisExpression expression)
@@ -135,7 +198,7 @@ public partial class CSharpCodeGenerator
 
     protected virtual void WriteMethodInvokeExpression(IndentedTextWriter writer, MethodInvokeExpression expression)
     {
-        WriteExpression(writer, expression.Method);
+        WriteOperand(writer, expression.Method);
         WriteGenericParameters(writer, expression.Parameters);
         writer.Write("(");
         Write(writer, expression.Arguments, ", ");
@@ -144,14 +207,13 @@ public partial class CSharpCodeGenerator
 
     protected virtual void WriteMethodInvokeArgumentExpression(IndentedTextWriter writer, MethodInvokeArgumentExpression expression)
     {
-        WriteDirection(writer, expression.Direction);
-
         if (!string.IsNullOrEmpty(expression.Name))
         {
             WriteIdentifier(writer, expression.Name);
             writer.Write(": ");
         }
 
+        WriteDirection(writer, expression.Direction);
         WriteExpression(writer, expression.Value);
     }
 
@@ -164,7 +226,7 @@ public partial class CSharpCodeGenerator
     {
         if (expression.TargetObject is not null)
         {
-            WriteExpression(writer, expression.TargetObject);
+            WriteOperand(writer, expression.TargetObject);
             writer.Write(".");
         }
 
@@ -303,9 +365,18 @@ public partial class CSharpCodeGenerator
     protected virtual void WriteStringLiteral(IndentedTextWriter writer, string value)
     {
         writer.Write('"');
-        foreach (var c in value)
+        for (var i = 0; i < value.Length; i++)
         {
-            WriteEscapedChar(writer, c, quote: '"');
+            if (i + 1 < value.Length && char.IsSurrogatePair(value[i], value[i + 1]))
+            {
+                writer.Write(value[i]);
+                writer.Write(value[i + 1]);
+                i++;
+            }
+            else
+            {
+                WriteEscapedChar(writer, value[i], quote: '"');
+            }
         }
 
         writer.Write('"');
@@ -361,8 +432,12 @@ public partial class CSharpCodeGenerator
 
             // The other line terminators of C#: a literal cannot contain them
             case NextLine or LineSeparator or ParagraphSeparator:
-                writer.Write(@"\u");
-                writer.Write(((int)c).ToString("X4", CultureInfo.InvariantCulture));
+                WriteUnicodeEscapeSequence(writer, c);
+                break;
+
+            // A surrogate that is not in a pair: the encodings replace it with U+FFFD
+            case >= '\uD800' and <= '\uDFFF':
+                WriteUnicodeEscapeSequence(writer, c);
                 break;
 
             default:
@@ -373,6 +448,12 @@ public partial class CSharpCodeGenerator
 
                 writer.Write(c);
                 break;
+        }
+
+        static void WriteUnicodeEscapeSequence(IndentedTextWriter writer, char c)
+        {
+            writer.Write(@"\u");
+            writer.Write(((int)c).ToString("X4", CultureInfo.InvariantCulture));
         }
     }
 
@@ -427,7 +508,16 @@ public partial class CSharpCodeGenerator
     protected virtual void WriteBinaryExpression(IndentedTextWriter writer, BinaryExpression expression)
     {
         writer.Write("(");
-        WriteExpression(writer, expression.LeftExpression);
+        if (expression is { Operator: BinaryOperator.Multiply, LeftExpression: NewArrayExpression })
+        {
+            // "new T[a] * b" is read as a pointer type
+            WriteOperand(writer, expression.LeftExpression);
+        }
+        else
+        {
+            WriteExpression(writer, expression.LeftExpression);
+        }
+
         writer.Write(" ");
         writer.Write(WriteBinaryOperator(expression.Operator));
         writer.Write(" ");
@@ -437,24 +527,32 @@ public partial class CSharpCodeGenerator
 
     protected virtual void WriteUnaryExpression(IndentedTextWriter writer, UnaryExpression expression)
     {
-        writer.Write("(");
+        var hasParentheses = writer.AlternateFormExpression != expression;
+        if (hasParentheses)
+        {
+            writer.Write("(");
+        }
+
         if (IsPrefixOperator(expression.Operator))
         {
             writer.Write(WriteUnaryOperator(expression.Operator));
-            WriteExpression(writer, expression.Expression);
+            WriteOperand(writer, expression.Expression);
         }
         else
         {
-            WriteExpression(writer, expression.Expression);
+            WriteOperand(writer, expression.Expression);
             writer.Write(WriteUnaryOperator(expression.Operator));
         }
 
-        writer.Write(")");
+        if (hasParentheses)
+        {
+            writer.Write(")");
+        }
     }
 
     protected virtual void WriteArrayIndexerExpression(IndentedTextWriter writer, ArrayIndexerExpression expression)
     {
-        WriteExpression(writer, expression.ArrayExpression);
+        WriteOperand(writer, expression.ArrayExpression);
         writer.Write("[");
         Write(writer, expression.Indices, ", ");
         writer.Write("]");
@@ -474,7 +572,16 @@ public partial class CSharpCodeGenerator
     protected virtual void WriteNameofExpression(IndentedTextWriter writer, NameofExpression expression)
     {
         writer.Write("nameof(");
-        WriteExpression(writer, expression.Expression);
+        if (expression.Expression is TypeReferenceExpression { Type: { IsArray: false, IsPointer: false } type } && PredefinedTypes.ContainsKey(type.ClrFullTypeNameWithoutArray))
+        {
+            // "nameof(string)" is not valid
+            WriteExpressionInAlternateForm(writer, expression.Expression);
+        }
+        else
+        {
+            WriteExpression(writer, expression.Expression);
+        }
+
         writer.Write(")");
     }
 
@@ -489,11 +596,14 @@ public partial class CSharpCodeGenerator
 
     protected virtual void WriteNewArrayExpression(IndentedTextWriter writer, NewArrayExpression expression)
     {
+        // The type is the type of the elements. When it is an array, its ranks go after the size: new int[3][]
+        var ranks = new List<int>();
         writer.Write("new ");
-        WriteTypeReference(writer, expression.Type);
+        WriteTypeReference(writer, expression.Type?.RemoveArrays(ranks));
         writer.Write("[");
         Write(writer, expression.Arguments, ", ");
         writer.Write("]");
+        WriteArrayRanks(writer, ranks);
     }
 
     protected virtual void WriteSnippetExpression(IndentedTextWriter writer, SnippetExpression expression)
@@ -512,7 +622,7 @@ public partial class CSharpCodeGenerator
         writer.Write("(");
         WriteTypeReference(writer, expression.Type);
         writer.Write(")");
-        WriteExpression(writer, expression.Expression);
+        WriteOperand(writer, expression.Expression);
         writer.Write(")");
     }
 
@@ -540,7 +650,19 @@ public partial class CSharpCodeGenerator
     protected virtual void WriteAwaitExpression(IndentedTextWriter writer, AwaitExpression expression)
     {
         writer.Write("await ");
-        if (expression.Expression is not null)
+        if (writer.AlternateFormExpression == expression)
+        {
+            // "for (await a;" is read as the declaration of a variable
+            writer.Write("(");
+            WriteExpression(writer, expression.Expression);
+            writer.Write(")");
+        }
+        else if (expression.Expression is NewArrayExpression)
+        {
+            // "await new T[a] * b" is read as a pointer type
+            WriteOperand(writer, expression.Expression);
+        }
+        else
         {
             WriteExpression(writer, expression.Expression);
         }

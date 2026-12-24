@@ -20,9 +20,10 @@ internal static class AztecDecoder
 
     /// <summary>Decodes a symbol in any of its 8 orientations.</summary>
     /// <returns>The reason of the failure, or <see langword="null"/>.</returns>
-    public static string? TryDecode(bool[,] modules, out DecodedDataBuilder? data, out int correctedErrorCount, out bool isMirrored)
+    public static string? TryDecode(bool[,] modules, out DecodedDataBuilder? data, out bool isGs1, out int correctedErrorCount, out bool isMirrored)
     {
         data = null;
+        isGs1 = false;
         correctedErrorCount = 0;
         isMirrored = false;
         var size = modules.GetLength(0);
@@ -56,7 +57,7 @@ internal static class AztecDecoder
             // Report the failure of the orientation that matches best
             var builder = new DecodedDataBuilder();
             oriented[transform] ??= MatrixTransforms.Apply(modules, transform);
-            var failure = TryDecodeOriented(oriented[transform], compact, builder, out correctedErrorCount);
+            var failure = TryDecodeOriented(oriented[transform], compact, builder, out isGs1, out correctedErrorCount);
             if (failure is null)
             {
                 data = builder;
@@ -108,8 +109,9 @@ internal static class AztecDecoder
         return score;
     }
 
-    private static string? TryDecodeOriented(bool[,] modules, bool compact, DecodedDataBuilder data, out int correctedErrorCount)
+    private static string? TryDecodeOriented(bool[,] modules, bool compact, DecodedDataBuilder data, out bool isGs1, out int correctedErrorCount)
     {
+        isGs1 = false;
         correctedErrorCount = 0;
         var size = modules.GetLength(0);
         var center = size / 2;
@@ -207,7 +209,7 @@ internal static class AztecDecoder
             }
         }
 
-        return DecodeBits(dataBits, data);
+        return DecodeBits(dataBits, data, out isGs1);
     }
 
     // The layers, from the outermost one, are 2-module wide strips that go clockwise around the core
@@ -241,8 +243,9 @@ internal static class AztecDecoder
 
     // The character modes (ISO/IEC 24778, Table 2). The data ends when the bits left do not make a complete code: the
     // last codeword is padded with 1 bits.
-    private static string? DecodeBits(List<bool> bits, DecodedDataBuilder data)
+    private static string? DecodeBits(List<bool> bits, DecodedDataBuilder data, out bool isGs1)
     {
+        isGs1 = false;
         var position = 0;
         var mode = ModeUpper;
         int? shift = null;
@@ -328,7 +331,7 @@ internal static class AztecDecoder
                     switch (code)
                     {
                         case 0:
-                            var error = ReadFlag();
+                            var error = ReadFlag(ref isGs1);
                             if (error is not null)
                                 return error;
 
@@ -427,7 +430,7 @@ internal static class AztecDecoder
         }
 
         // FLG(n): FNC1 for n = 0, an ECI designator of n digits for n = 1 to 6
-        string? ReadFlag()
+        string? ReadFlag(ref bool startsWithFnc1)
         {
             var n = Read(3);
             if (n < 0)
@@ -435,7 +438,16 @@ internal static class AztecDecoder
 
             if (n is 0)
             {
-                data.AppendFnc1();
+                // A FNC1 before any data marks GS1 data, the others separate its elements (ISO/IEC 24778, 7.3.1.3)
+                if (data.ByteCount is 0 && !startsWithFnc1)
+                {
+                    startsWithFnc1 = true;
+                }
+                else
+                {
+                    data.AppendFnc1();
+                }
+
                 return null;
             }
 

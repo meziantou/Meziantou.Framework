@@ -46,7 +46,7 @@ public sealed class CollectionAllCodeFixProvider : CodeFixProvider
             if (!AssertionCodeFixHelpers.TryCreateTrueFalseConditionFix(semanticModel, outerInvocation, match, context.CancellationToken, out var fixedInvocation))
                 continue;
 
-            context.RegisterCodeFix(CodeAction.Create(title: "Use Assert." + match.AssertionMethodName, createChangedDocument: _ => Task.FromResult(AssertionCodeFixHelpers.ReplaceNode(context.Document, root, outerInvocation, fixedInvocation)), equivalenceKey: GetType().FullName), diagnostic);
+            context.RegisterCodeFix(CodeAction.Create(title: "Use Assert." + match.AssertionMethodName, createChangedDocument: _ => Task.FromResult(AssertionCodeFixHelpers.ReplaceInvocation(context.Document, root, outerInvocation, fixedInvocation)), equivalenceKey: GetType().FullName), diagnostic);
         }
     }
 }

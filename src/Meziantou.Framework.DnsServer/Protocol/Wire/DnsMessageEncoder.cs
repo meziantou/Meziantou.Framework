@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using Meziantou.Framework.DnsServer.Protocol.Records;
 
 namespace Meziantou.Framework.DnsServer.Protocol.Wire;
@@ -10,6 +11,15 @@ internal static class DnsMessageEncoder
 
     /// <summary>The highest value a 12-bit RCODE can hold once the EDNS extension bits are included.</summary>
     private const int MaxResponseCode = 0xFFF;
+
+    /// <summary>The TC bit of the header flags.</summary>
+    private const ushort TruncatedFlag = 0x0200;
+
+    private const int HeaderFlagsPosition = 2;
+    private const int HeaderAdditionalCountPosition = 10;
+
+    /// <summary>The size of the OPT record the server writes, which has no option.</summary>
+    private const int OptRecordSize = 11;
 
     public static DnsMessage DecodeQuery(ReadOnlySpan<byte> data)
     {
@@ -67,7 +77,13 @@ internal static class DnsMessageEncoder
         return message;
     }
 
-    public static byte[] EncodeResponse(DnsMessage message)
+    /// <summary>
+    /// Encodes a response that fits within <paramref name="maxSize"/> bytes. The records of the additional section that do
+    /// not fit are omitted; the TC bit is only set, and the records removed, when the answers or the authority records do
+    /// not fit (RFC 2181 9). <paramref name="message"/> is not modified: a handler can return the same message, or messages
+    /// that share their records, for several queries.
+    /// </summary>
+    public static byte[] EncodeResponse(DnsMessage message, int maxSize = int.MaxValue)
     {
         var responseCode = (ushort)message.ResponseCode;
         if (responseCode > MaxResponseCode)
@@ -83,8 +99,21 @@ internal static class DnsMessageEncoder
         var writer = new DnsWireWriter(512);
         try
         {
-            WriteResponse(ref writer, message, responseCode, edns);
-            return writer.ToArray();
+            if (TryWriteResponse(ref writer, message, responseCode, edns, maxSize))
+                return writer.ToArray();
+
+            writer.Clear();
+            WriteTruncatedResponse(ref writer, message, message.Questions, responseCode, edns);
+            if (writer.Position <= maxSize)
+                return writer.ToArray();
+
+            // An over-long question section can still push the message past the limit on its own.
+            writer.Clear();
+            WriteTruncatedResponse(ref writer, message, questions: [], responseCode, edns);
+            if (writer.Position <= maxSize)
+                return writer.ToArray();
+
+            throw new DnsProtocolException($"The DNS response header alone is {writer.Position} bytes, which exceeds the {maxSize}-byte limit of this transport.");
         }
         finally
         {
@@ -92,10 +121,80 @@ internal static class DnsMessageEncoder
         }
     }
 
-    private static void WriteResponse(ref DnsWireWriter writer, DnsMessage message, ushort responseCode, DnsEdnsOptions? edns)
+    /// <summary>Writes the response, without the additional records that do not fit in <paramref name="maxSize"/> bytes.</summary>
+    /// <returns><see langword="false"/> when the questions, the answers and the authority records do not fit.</returns>
+    private static bool TryWriteResponse(ref DnsWireWriter writer, DnsMessage message, ushort responseCode, DnsEdnsOptions? edns, int maxSize)
+    {
+        var flags = GetHeaderFlags(message, responseCode);
+        writer.WriteUInt16(message.Id);
+        writer.WriteUInt16(flags);
+        writer.WriteUInt16(ToCount(message.Questions.Count, "question"));
+        writer.WriteUInt16(ToCount(message.Answers.Count, "answer"));
+        writer.WriteUInt16(ToCount(message.Authorities.Count, "authority"));
+        writer.WriteUInt16(0); // placeholder for the number of additional records
+
+        WriteQuestions(ref writer, message.Questions);
+        WriteRecords(ref writer, message.Answers);
+        WriteRecords(ref writer, message.Authorities);
+
+        // The OPT record is written last, and is never omitted
+        var maxSizeWithoutOpt = maxSize - (edns is not null ? OptRecordSize : 0);
+        if (writer.Position > maxSizeWithoutOpt)
+            return false;
+
+        var additionalRecords = message.AdditionalRecords;
+        var additionalCount = 0;
+
+        // The end of the last RRset that fits: a part of an RRset would look like the whole of it
+        var rrsetEndPosition = writer.Position;
+        var rrsetEndCount = 0;
+        foreach (var record in additionalRecords)
+        {
+            if (additionalCount > 0 && !IsSameRrset(additionalRecords[additionalCount - 1], record))
+            {
+                rrsetEndPosition = writer.Position;
+                rrsetEndCount = additionalCount;
+            }
+
+            WriteRecord(ref writer, record);
+            if (writer.Position > maxSizeWithoutOpt)
+            {
+                writer.Truncate(rrsetEndPosition);
+                additionalCount = rrsetEndCount;
+
+                // RFC 9471 3.1: a referral without all the glue records of the name servers of the delegated zone may be
+                // useless, so the client must know that some are missing
+                if (IsMissingGlue(message, rrsetEndCount))
+                {
+                    writer.WriteUInt16At((ushort)(flags | TruncatedFlag), HeaderFlagsPosition);
+                }
+
+                break;
+            }
+
+            additionalCount++;
+        }
+
+        writer.WriteUInt16At(ToCount(additionalCount + (edns is not null ? 1 : 0), "additional"), HeaderAdditionalCountPosition);
+        WriteOptRecord(ref writer, responseCode, edns);
+        return true;
+    }
+
+    /// <summary>Writes a response without any record but the OPT one, and with the TC bit.</summary>
+    private static void WriteTruncatedResponse(ref DnsWireWriter writer, DnsMessage message, IList<DnsQuestion> questions, ushort responseCode, DnsEdnsOptions? edns)
     {
         writer.WriteUInt16(message.Id);
+        writer.WriteUInt16((ushort)(GetHeaderFlags(message, responseCode) | TruncatedFlag));
+        writer.WriteUInt16(ToCount(questions.Count, "question"));
+        writer.WriteUInt16(0);
+        writer.WriteUInt16(0);
+        writer.WriteUInt16((ushort)(edns is not null ? 1 : 0));
+        WriteQuestions(ref writer, questions);
+        WriteOptRecord(ref writer, responseCode, edns);
+    }
 
+    private static ushort GetHeaderFlags(DnsMessage message, ushort responseCode)
+    {
         ushort flags = 0;
         if (message.IsResponse)
             flags |= 0x8000;
@@ -103,7 +202,7 @@ internal static class DnsMessageEncoder
         if (message.IsAuthoritative)
             flags |= 0x0400;
         if (message.IsTruncated)
-            flags |= 0x0200;
+            flags |= TruncatedFlag;
         if (message.RecursionDesired)
             flags |= 0x0100;
         if (message.RecursionAvailable)
@@ -114,67 +213,79 @@ internal static class DnsMessageEncoder
             flags |= 0x0010;
         flags |= (ushort)(responseCode & 0x000F);
 
-        writer.WriteUInt16(flags);
-        writer.WriteUInt16(ToCount(message.Questions.Count, "question"));
-        writer.WriteUInt16(ToCount(message.Answers.Count, "answer"));
-        writer.WriteUInt16(ToCount(message.Authorities.Count, "authority"));
-        writer.WriteUInt16(ToCount(message.AdditionalRecords.Count + (edns is not null ? 1 : 0), "additional"));
+        return flags;
+    }
 
-        foreach (var question in message.Questions)
+    private static void WriteQuestions(ref DnsWireWriter writer, IList<DnsQuestion> questions)
+    {
+        foreach (var question in questions)
         {
             writer.WriteCompressibleDomainName(question.Name);
             writer.WriteUInt16((ushort)question.Type);
             writer.WriteUInt16((ushort)question.QueryClass);
         }
+    }
 
-        WriteRecords(ref writer, message.Answers);
-        WriteRecords(ref writer, message.Authorities);
-        WriteRecords(ref writer, message.AdditionalRecords);
+    private static void WriteOptRecord(ref DnsWireWriter writer, ushort responseCode, DnsEdnsOptions? edns)
+    {
+        if (edns is null)
+            return;
 
-        if (edns is not null)
-        {
-            writer.WriteByte(0); // NAME: root domain
-            writer.WriteUInt16((ushort)DnsQueryType.OPT);
-            writer.WriteUInt16(edns.UdpPayloadSize);
+        writer.WriteByte(0); // NAME: root domain
+        writer.WriteUInt16((ushort)DnsQueryType.OPT);
+        writer.WriteUInt16(edns.UdpPayloadSize);
 
-            // The upper 8 bits of the RCODE always come from ResponseCode, so that a handler only
-            // has to set one property to produce a correct extended response code.
-            uint ttl = (uint)((responseCode >> 4) << 24) | (uint)(edns.Version << 16);
-            if (edns.DnssecOk)
-                ttl |= 0x8000;
-            writer.WriteUInt32(ttl);
-            writer.WriteUInt16(0); // RDLENGTH
-        }
+        // The upper 8 bits of the RCODE always come from ResponseCode, so that a handler only
+        // has to set one property to produce a correct extended response code.
+        uint ttl = (uint)((responseCode >> 4) << 24) | (uint)(edns.Version << 16);
+        if (edns.DnssecOk)
+            ttl |= 0x8000;
+        writer.WriteUInt32(ttl);
+        writer.WriteUInt16(0); // RDLENGTH
+    }
+
+    private static bool IsSameRrset(DnsResourceRecord first, DnsResourceRecord second)
+    {
+        return first.Type == second.Type && first.Class == second.Class && string.Equals(first.Name, second.Name, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
-    /// Encodes a response that fits within <paramref name="maxSize"/> bytes, setting the TC bit and
-    /// dropping sections as needed (RFC 1035 4.1.1). <paramref name="message"/> is updated in place to
-    /// match the bytes that are returned.
+    /// Gets whether one of the additional records from <paramref name="firstOmittedRecord"/> is the address of a name server
+    /// of a referral whose name is inside the delegated zone, so that the client cannot find it elsewhere.
     /// </summary>
-    public static byte[] EncodeResponse(DnsMessage message, int maxSize)
+    private static bool IsMissingGlue(DnsMessage message, int firstOmittedRecord)
     {
-        var bytes = EncodeResponse(message);
-        if (bytes.Length <= maxSize)
-            return bytes;
+        if (message.Answers.Count > 0)
+            return false;
 
-        message.IsTruncated = true;
-        message.Answers.Clear();
-        message.Authorities.Clear();
-        message.AdditionalRecords.Clear();
+        HashSet<string>? inDomainNameServers = null;
+        foreach (var authority in message.Authorities)
+        {
+            if (authority.Data is DnsNsRecordData ns && IsSubdomainOrSelf(TrimTrailingDot(ns.NameServer), TrimTrailingDot(authority.Name)))
+            {
+                inDomainNameServers ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                inDomainNameServers.Add(TrimTrailingDot(ns.NameServer));
+            }
+        }
 
-        bytes = EncodeResponse(message);
-        if (bytes.Length <= maxSize)
-            return bytes;
+        if (inDomainNameServers is null)
+            return false;
 
-        // An over-long question section can still push the message past the limit on its own.
-        message.Questions.Clear();
+        for (var i = firstOmittedRecord; i < message.AdditionalRecords.Count; i++)
+        {
+            var record = message.AdditionalRecords[i];
+            if (record.Type is DnsQueryType.A or DnsQueryType.AAAA && inDomainNameServers.Contains(TrimTrailingDot(record.Name)))
+                return true;
+        }
 
-        bytes = EncodeResponse(message);
-        if (bytes.Length <= maxSize)
-            return bytes;
+        return false;
 
-        throw new DnsProtocolException($"The DNS response header alone is {bytes.Length} bytes, which exceeds the {maxSize}-byte limit of this transport.");
+        static string TrimTrailingDot(string name) => name.EndsWith('.', StringComparison.Ordinal) ? name[..^1] : name;
+
+        static bool IsSubdomainOrSelf(string name, string zone)
+        {
+            return zone.Length is 0 || (name.EndsWith(zone, StringComparison.OrdinalIgnoreCase) && (name.Length == zone.Length || name[^(zone.Length + 1)] is '.'));
+        }
     }
 
     private static ushort ToCount(int count, string section)
@@ -189,22 +300,52 @@ internal static class DnsMessageEncoder
     {
         foreach (var record in records)
         {
-            writer.WriteCompressibleDomainName(record.Name);
-            writer.WriteUInt16((ushort)record.Type);
-            writer.WriteUInt16((ushort)record.Class);
-            writer.WriteUInt32(record.TimeToLive);
-
-            var rdLengthPosition = writer.Position;
-            writer.WriteUInt16(0); // placeholder for RDLENGTH
-
-            var rdataStart = writer.Position;
-            WriteRecordData(ref writer, record.Data);
-            var rdLength = writer.Position - rdataStart;
-            if (rdLength > ushort.MaxValue)
-                throw new DnsProtocolException($"The data of the {record.Type} record for '{record.Name}' is {rdLength} bytes, which exceeds the {ushort.MaxValue}-byte maximum.");
-
-            writer.WriteUInt16At((ushort)rdLength, rdLengthPosition);
+            WriteRecord(ref writer, record);
         }
+    }
+
+    private static void WriteRecord(ref DnsWireWriter writer, DnsResourceRecord record)
+    {
+        writer.WriteCompressibleDomainName(record.Name);
+        writer.WriteUInt16((ushort)record.Type);
+        writer.WriteUInt16((ushort)record.Class);
+        writer.WriteUInt32(record.TimeToLive);
+
+        var rdLengthPosition = writer.Position;
+        writer.WriteUInt16(0); // placeholder for RDLENGTH
+
+        var rdataStart = writer.Position;
+        WriteRecordData(ref writer, record.Data);
+        var rdLength = writer.Position - rdataStart;
+        if (rdLength > ushort.MaxValue)
+            throw new DnsProtocolException($"The data of the {record.Type} record for '{record.Name}' is {rdLength} bytes, which exceeds the {ushort.MaxValue}-byte maximum.");
+
+        writer.WriteUInt16At((ushort)rdLength, rdLengthPosition);
+    }
+
+    /// <summary>
+    /// Writes the address of an A record. An IPv4-mapped IPv6 address, which a socket that accepts both families reports for
+    /// an IPv4 client, is converted: the data of an A record is always 4 bytes.
+    /// </summary>
+    private static void WriteIPv4Address(ref DnsWireWriter writer, IPAddress address)
+    {
+        if (address.IsIPv4MappedToIPv6)
+        {
+            address = address.MapToIPv4();
+        }
+
+        if (address.AddressFamily is not AddressFamily.InterNetwork)
+            throw new DnsProtocolException($"The address '{address}' of an A record is not an IPv4 address.");
+
+        writer.WriteIPAddress(address);
+    }
+
+    private static void WriteIPv6Address(ref DnsWireWriter writer, IPAddress address)
+    {
+        if (address.AddressFamily is not AddressFamily.InterNetworkV6)
+            throw new DnsProtocolException($"The address '{address}' of an AAAA record is not an IPv6 address.");
+
+        writer.WriteIPAddress(address);
     }
 
     private static void WriteRecordData(ref DnsWireWriter writer, DnsResourceRecordData? data)
@@ -217,11 +358,11 @@ internal static class DnsMessageEncoder
         switch (data)
         {
             case DnsARecordData a:
-                writer.WriteIPAddress(a.Address);
+                WriteIPv4Address(ref writer, a.Address);
                 break;
 
             case DnsAaaaRecordData aaaa:
-                writer.WriteIPAddress(aaaa.Address);
+                WriteIPv6Address(ref writer, aaaa.Address);
                 break;
 
             case DnsCnameRecordData cname:
@@ -252,9 +393,19 @@ internal static class DnsMessageEncoder
                 break;
 
             case DnsTxtRecordData txt:
-                foreach (var text in txt.Text)
+                if (txt.TextValue is { } texts)
                 {
-                    writer.WriteCharacterString(text);
+                    foreach (var text in texts)
+                    {
+                        writer.WriteCharacterString(text);
+                    }
+                }
+                else
+                {
+                    foreach (var bytes in txt.TextBytes)
+                    {
+                        writer.WriteCharacterString(bytes.Span);
+                    }
                 }
                 break;
 
@@ -268,16 +419,16 @@ internal static class DnsMessageEncoder
             case DnsNaptrRecordData naptr:
                 writer.WriteUInt16(naptr.Order);
                 writer.WriteUInt16(naptr.Preference);
-                writer.WriteAsciiCharacterString(naptr.Flags);
-                writer.WriteAsciiCharacterString(naptr.Services);
-                writer.WriteCharacterString(naptr.Regexp);
+                writer.WriteCharacterString(naptr.FlagsString);
+                writer.WriteCharacterString(naptr.ServicesString);
+                writer.WriteCharacterString(naptr.RegexpString);
                 writer.WriteDomainName(naptr.Replacement);
                 break;
 
             case DnsCaaRecordData caa:
                 writer.WriteByte(caa.Flags);
-                writer.WriteAsciiCharacterString(caa.Tag);
-                writer.WriteAsciiString(caa.Value);
+                writer.WriteCharacterString(caa.TagString);
+                writer.WriteString(caa.ValueString);
                 break;
 
             case DnsDnskeyRecordData dnskey:
@@ -365,8 +516,8 @@ internal static class DnsMessageEncoder
                 break;
 
             case DnsHinfoRecordData hinfo:
-                writer.WriteAsciiCharacterString(hinfo.Cpu);
-                writer.WriteAsciiCharacterString(hinfo.Os);
+                writer.WriteCharacterString(hinfo.CpuString);
+                writer.WriteCharacterString(hinfo.OsString);
                 break;
 
             case DnsRpRecordData rp:
@@ -390,7 +541,7 @@ internal static class DnsMessageEncoder
             case DnsUriRecordData uri:
                 writer.WriteUInt16(uri.Priority);
                 writer.WriteUInt16(uri.Weight);
-                writer.WriteBytes(Encoding.UTF8.GetBytes(uri.Target));
+                writer.WriteString(uri.TargetString);
                 break;
 
             case DnsUnknownRecordData unknown:
@@ -408,8 +559,8 @@ internal static class DnsMessageEncoder
     }
 
     /// <summary>
-    /// Reads the additional section, without its last OPT record: only the class and the TTL of that record are used, so
-    /// its data is validated but not materialized.
+    /// Reads the additional section, without its OPT record: only the class and the TTL of that record are used, so its
+    /// data is validated but not materialized. A message with several OPT records is malformed (RFC 6891 6.1.1).
     /// </summary>
     /// <returns><see langword="true"/> when the section has an OPT record.</returns>
     private static bool ReadAdditionalRecordsInto(IList<DnsResourceRecord> records, ref DnsWireReader reader, ushort count, out DnsQueryClass optClass, out uint optTimeToLive)
@@ -417,14 +568,9 @@ internal static class DnsMessageEncoder
         optClass = default;
         optTimeToLive = 0;
 
-        // The last OPT record read so far: where it starts in the message, and its index in the section
         var hasOpt = false;
-        var optReader = reader;
-        var optIndex = 0;
-
         for (var i = 0; i < count; i++)
         {
-            var recordReader = reader;
             var name = reader.ReadDomainName();
             var type = (DnsQueryType)reader.ReadUInt16();
             if (type is not DnsQueryType.OPT)
@@ -433,24 +579,16 @@ internal static class DnsMessageEncoder
                 continue;
             }
 
-            var recordClass = (DnsQueryClass)reader.ReadUInt16();
-            var timeToLive = reader.ReadUInt32();
+            if (hasOpt)
+                throw new DnsProtocolException("The DNS message has more than one OPT record.");
+
+            hasOpt = true;
+            optClass = (DnsQueryClass)reader.ReadUInt16();
+            optTimeToLive = reader.ReadUInt32();
             var rdLength = reader.ReadUInt16();
             var previousLimit = reader.PushLimit(rdLength);
             ValidateOptRecord(ref reader);
             reader.PopLimit(previousLimit);
-
-            // Only the last OPT record is extracted: the previous one stays in the section
-            if (hasOpt)
-            {
-                records.Insert(optIndex, ReadRecord(ref optReader));
-            }
-
-            hasOpt = true;
-            optReader = recordReader;
-            optIndex = records.Count;
-            optClass = recordClass;
-            optTimeToLive = timeToLive;
         }
 
         return hasOpt;
@@ -580,47 +718,41 @@ internal static class DnsMessageEncoder
 
     private static DnsTxtRecordData ParseTxtRecord(ref DnsWireReader reader)
     {
-        var texts = new List<string>();
+        var texts = new List<ReadOnlyMemory<byte>>();
         while (reader.Remaining > 0)
         {
-            var length = reader.ReadByte();
-            var text = Encoding.UTF8.GetString(reader.ReadBytes(length));
-            texts.Add(text);
+            texts.Add(ReadCharacterString(ref reader));
         }
 
-        return new DnsTxtRecordData { Text = texts };
+        return new DnsTxtRecordData { TextBytes = texts };
     }
 
     private static DnsCaaRecordData ParseCaaRecord(ref DnsWireReader reader)
     {
-        var flags = reader.ReadByte();
-        var tagLength = reader.ReadByte();
-        var tag = Encoding.ASCII.GetString(reader.ReadBytes(tagLength));
-        var value = Encoding.ASCII.GetString(reader.ReadBytes(reader.Remaining));
+        return new DnsCaaRecordData
+        {
+            Flags = reader.ReadByte(),
+            TagBytes = ReadCharacterString(ref reader),
+            ValueBytes = reader.ReadBytes(reader.Remaining).ToArray(),
+        };
+    }
 
-        return new DnsCaaRecordData { Flags = flags, Tag = tag, Value = value };
+    private static byte[] ReadCharacterString(ref DnsWireReader reader)
+    {
+        var length = reader.ReadByte();
+        return reader.ReadBytes(length).ToArray();
     }
 
     private static DnsNaptrRecordData ParseNaptrRecord(ref DnsWireReader reader)
     {
-        var order = reader.ReadUInt16();
-        var preference = reader.ReadUInt16();
-        var flagsLength = reader.ReadByte();
-        var flags = Encoding.ASCII.GetString(reader.ReadBytes(flagsLength));
-        var servicesLength = reader.ReadByte();
-        var services = Encoding.ASCII.GetString(reader.ReadBytes(servicesLength));
-        var regexpLength = reader.ReadByte();
-        var regexp = Encoding.UTF8.GetString(reader.ReadBytes(regexpLength));
-        var replacement = reader.ReadDomainName();
-
         return new DnsNaptrRecordData
         {
-            Order = order,
-            Preference = preference,
-            Flags = flags,
-            Services = services,
-            Regexp = regexp,
-            Replacement = replacement,
+            Order = reader.ReadUInt16(),
+            Preference = reader.ReadUInt16(),
+            FlagsBytes = ReadCharacterString(ref reader),
+            ServicesBytes = ReadCharacterString(ref reader),
+            RegexpBytes = ReadCharacterString(ref reader),
+            Replacement = reader.ReadDomainName(),
         };
     }
 
@@ -776,12 +908,11 @@ internal static class DnsMessageEncoder
 
     private static DnsHinfoRecordData ParseHinfoRecord(ref DnsWireReader reader)
     {
-        var cpuLength = reader.ReadByte();
-        var cpu = Encoding.ASCII.GetString(reader.ReadBytes(cpuLength));
-        var osLength = reader.ReadByte();
-        var os = Encoding.ASCII.GetString(reader.ReadBytes(osLength));
-
-        return new DnsHinfoRecordData { Cpu = cpu, Os = os };
+        return new DnsHinfoRecordData
+        {
+            CpuBytes = ReadCharacterString(ref reader),
+            OsBytes = ReadCharacterString(ref reader),
+        };
     }
 
     private static DnsRpRecordData ParseRpRecord(ref DnsWireReader reader)
@@ -829,7 +960,7 @@ internal static class DnsMessageEncoder
         {
             Priority = reader.ReadUInt16(),
             Weight = reader.ReadUInt16(),
-            Target = Encoding.UTF8.GetString(reader.ReadBytes(reader.Remaining)),
+            TargetBytes = reader.ReadBytes(reader.Remaining).ToArray(),
         };
     }
 

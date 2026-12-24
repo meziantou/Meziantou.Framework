@@ -97,11 +97,17 @@ public sealed class RestartManager : IDisposable
 
     /// <summary>Registers a file to be monitored by the Restart Manager session.</summary>
     /// <param name="path">The full path of the file to register.</param>
+    /// <remarks>
+    /// The Restart Manager does not check the path. A file that does not exist is reported as not locked. A directory makes the
+    /// next query fail with a <see cref="Win32Exception"/> for ERROR_ACCESS_DENIED (5), even when other files are registered.
+    /// </remarks>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="path"/> is empty or contains a null character.</exception>
     /// <exception cref="Win32Exception">Thrown when the registration fails.</exception>
     public void RegisterFile(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
+        ThrowIfInvalidPath(path, nameof(path));
         ObjectDisposedException.ThrowIf(_sessionHandle.IsClosed, this);
 
         string[] resources = [path];
@@ -113,14 +119,24 @@ public sealed class RestartManager : IDisposable
 
     /// <summary>Registers multiple files to be monitored by the Restart Manager session.</summary>
     /// <param name="paths">An array of full file paths to register.</param>
-    /// <remarks>The Restart Manager persists registrations to the registry, so a single session can only hold a bounded number of paths. Registering a very large set fails with a <see cref="Win32Exception"/> for ERROR_WRITE_FAULT (29) rather than a dedicated error; split such sets across several sessions.</remarks>
+    /// <remarks>
+    /// <para>The Restart Manager persists registrations to the registry, so a single session can only hold a bounded number of paths. Registering a very large set fails with a <see cref="Win32Exception"/> for ERROR_WRITE_FAULT (29) rather than a dedicated error; split such sets across several sessions.</para>
+    /// <para>
+    /// The Restart Manager does not check the paths. A file that does not exist is reported as not locked. A directory makes the
+    /// next query fail with a <see cref="Win32Exception"/> for ERROR_ACCESS_DENIED (5), even when the other paths are files.
+    /// </para>
+    /// </remarks>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="paths"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="paths"/> contains a <see langword="null"/> element.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="paths"/> contains an element that is <see langword="null"/>, empty, or that contains a null character.</exception>
     /// <exception cref="Win32Exception">Thrown when the registration fails.</exception>
     public void RegisterFiles(string[] paths)
     {
         ArgumentNullException.ThrowIfNull(paths);
-        ThrowIfContainsNull(paths);
+        foreach (var path in paths)
+        {
+            ThrowIfInvalidPath(path, nameof(paths));
+        }
+
         ObjectDisposedException.ThrowIf(_sessionHandle.IsClosed, this);
 
         using var handleScope = new SafeHandleValue(_sessionHandle);
@@ -281,13 +297,16 @@ public sealed class RestartManager : IDisposable
         }
     }
 
-    // A null entry is marshalled as a NULL pointer, which the Restart Manager accepts silently: it reports
-    // ERROR_SUCCESS and simply does not monitor that path, so the caller would be told the file is not locked.
-    private static void ThrowIfContainsNull(string[] paths)
+    // The Restart Manager accepts these paths silently: it reports ERROR_SUCCESS and does not monitor a NULL or empty
+    // path, and it reads a path up to its first null character, which can name another file. In both cases the caller
+    // would get an answer that is not about the file it asked for.
+    private static void ThrowIfInvalidPath(string? path, string parameterName)
     {
-        var index = Array.IndexOf(paths, null);
-        if (index >= 0)
-            throw new ArgumentException($"The path at index {index} is null", nameof(paths));
+        if (string.IsNullOrEmpty(path))
+            throw new ArgumentException("The path is null or empty", parameterName);
+
+        if (path.Contains('\0', StringComparison.Ordinal))
+            throw new ArgumentException("The path contains a null character", parameterName);
     }
 
     private static Process? TryGetProcess(RM_UNIQUE_PROCESS uniqueProcess)
@@ -350,8 +369,10 @@ public sealed class RestartManager : IDisposable
 
     /// <summary>Determines whether the specified file is currently locked by any process.</summary>
     /// <param name="path">The full path of the file to check.</param>
-    /// <returns><see langword="true"/> if the file is locked; otherwise, <see langword="false"/>.</returns>
-    /// <exception cref="Win32Exception">Thrown when the operation fails.</exception>
+    /// <returns><see langword="true"/> if the file is locked; otherwise, <see langword="false"/>. A file that does not exist is not locked.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="path"/> is empty or contains a null character.</exception>
+    /// <exception cref="Win32Exception">Thrown when the operation fails, for instance when <paramref name="path"/> is a directory.</exception>
     public static bool IsFileLocked(string path)
     {
         using var restartManager = CreateSession();
@@ -361,8 +382,10 @@ public sealed class RestartManager : IDisposable
 
     /// <summary>Gets a list of processes that are currently locking the specified file.</summary>
     /// <param name="path">The full path of the file to check.</param>
-    /// <returns>A read-only list of <see cref="Process"/> instances that are locking the file. The caller owns the returned instances and should dispose them.</returns>
-    /// <exception cref="Win32Exception">Thrown when the operation fails.</exception>
+    /// <returns>A read-only list of <see cref="Process"/> instances that are locking the file, which is empty when the file does not exist. The caller owns the returned instances and should dispose them.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="path"/> is empty or contains a null character.</exception>
+    /// <exception cref="Win32Exception">Thrown when the operation fails, for instance when <paramref name="path"/> is a directory.</exception>
     public static IReadOnlyList<Process> GetProcessesLockingFile(string path)
     {
         using var restartManager = CreateSession();
@@ -375,8 +398,8 @@ public sealed class RestartManager : IDisposable
     /// <returns>A read-only list of <see cref="Process"/> instances that are locking at least one of the files. The caller owns the returned instances and should dispose them.</returns>
     /// <remarks>Prefer this method over calling <see cref="GetProcessesLockingFile(string)"/> in a loop: registering resources performs relatively expensive write operations, so registering all the files in a single session is significantly cheaper, though a session can only hold a bounded number of paths - see <see cref="RegisterFiles(string[])"/>.</remarks>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="paths"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="paths"/> contains a <see langword="null"/> element.</exception>
-    /// <exception cref="Win32Exception">Thrown when the operation fails.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="paths"/> contains an element that is <see langword="null"/>, empty, or that contains a null character.</exception>
+    /// <exception cref="Win32Exception">Thrown when the operation fails, for instance when one of the paths is a directory.</exception>
     public static IReadOnlyList<Process> GetProcessesLockingFiles(string[] paths)
     {
         using var restartManager = CreateSession();

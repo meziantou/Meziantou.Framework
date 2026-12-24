@@ -2858,13 +2858,13 @@ public sealed class ProcessingTests
             var after = image.Frames.Append(image.PosterFrame!).Select(DrawingTestSupport.ReadSamples).ToArray();
             for (var i = 0; i < before.Length; i++)
             {
-                Assert.False(before[i].SequenceEqual(after[i]), $"{name}: frame {i} is unchanged.");
+                Assert.NotEqual(before[i], after[i], message: $"{name}: frame {i} is unchanged.");
             }
 
             WriteTranslucent(image);
             onFrame(image.Frames[1]);
             Assert.Equal(before[0], DrawingTestSupport.ReadSamples(image.Frames[0]));
-            Assert.False(before[1].SequenceEqual(DrawingTestSupport.ReadSamples(image.Frames[1])), $"{name}: the frame is unchanged.");
+            Assert.NotEqual(before[1], DrawingTestSupport.ReadSamples(image.Frames[1]), message: $"{name}: the frame is unchanged.");
             Assert.Equal(0, image.Owner.Scope.GetLiveBytes(AllocationKind.Temporary));
             Assert.Equal(0, image.Owner.ActiveLeaseCount);
 

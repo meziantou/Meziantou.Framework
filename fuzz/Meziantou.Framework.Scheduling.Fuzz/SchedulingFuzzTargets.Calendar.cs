@@ -47,6 +47,11 @@ public static partial class SchedulingFuzzTargets
         ";", ":", "=", ",", "\"", "^^", "^n", "^'", "^", "\t", "\n", "TZID=", "VALUE=DATE", "CN=", "X-NAME", "DTSTART", "SUMMARY", "ATTENDEE", "mailto:a@example.com",
     ];
 
+    private static string[] TimeZoneIdTokens =>
+    [
+        "/", "//", "/mozilla.org/20050126_1/", "/a/b/c/d/", "UTC", "Etc/GMT+12", "Europe/Paris", "America/New_York", "America/Argentina/Buenos_Aires", "Argentina/", "Eastern Standard Time",
+    ];
+
     private static string[] DurationTokens => ["P", "T", "W", "D", "H", "M", "S", "+", "-", "PT1H", "P1D", "P1W", "P1DT2H3M4S", "3652059", "521722", "315537897600", "0"];
 
     /// <summary>
@@ -124,14 +129,8 @@ public static partial class SchedulingFuzzTargets
         if (!InternetCalendar.TryParse(ics, out var reparsed, out var reparseError))
             FuzzAssert.Fail($"The written calendar does not parse back: {reparseError}{Environment.NewLine}{FuzzAssert.Format(ics)}");
 
-        // The VTIMEZONE sub-components are grouped by whether TimeZoneInfo.IsDaylightSavingTime reports daylight saving time,
-        // which .NET 10 can report differently for time zones with the same UTC offsets, such as one whose daylight saving time
-        // ends with the year. The VTIMEZONE components are then only compared through the offsets they describe, below.
-#if NET11_0_OR_GREATER
+        // The sub-components of a VTIMEZONE component that was read are written back as is, so the whole text is the same
         FuzzAssert.Equal(ics, reparsed.ToIcs(), "Writing the calendar parsed from the written calendar gives another text");
-#else
-        FuzzAssert.Equal(RemoveTimeZones(ics), RemoveTimeZones(reparsed.ToIcs()), "Writing the calendar parsed from the written calendar gives another text");
-#endif
         FuzzAssert.Equal(DescribeCalendar(calendar), DescribeCalendar(reparsed), "The calendar parsed from the written calendar differs");
 
         for (var i = 0; i < calendar.Events.Count; i++)
@@ -208,12 +207,33 @@ public static partial class SchedulingFuzzTargets
         }
     }
 
-#if !NET11_0_OR_GREATER
-    private static string RemoveTimeZones(string ics) => TimeZoneComponentRegex().Replace(ics, "");
+    /// <summary>
+    /// The time zone ending a prefixed identifier is the one of its longest suffix, of at most three segments, that starts with
+    /// a letter and that the platform finds.
+    /// </summary>
+    [FuzzTarget("scheduling-ics-tzid")]
+    [FuzzSeedSource(nameof(GetTimeZoneIdSeeds))]
+    [FuzzDictionary(nameof(TimeZoneIdTokens))]
+    internal static void CalendarTimeZoneId(string text)
+    {
+        var actual = InternetCalendarParser.TimeZoneResolver.ResolveWithoutDefinitions(text);
+        FuzzAssert.Equal(FindReferenceTimeZone(text)?.Id, actual?.Id, $"The time zone of {FuzzAssert.Format(text)} differs");
 
-    [GeneratedRegex("""BEGIN:VTIMEZONE\r\n.*?END:VTIMEZONE\r\n""", RegexOptions.Singleline, matchTimeoutMilliseconds: 10_000)]
-    private static partial Regex TimeZoneComponentRegex();
-#endif
+        static TimeZoneInfo? FindReferenceTimeZone(string id)
+        {
+            if (id.Length is 0 || id.Any(c => (c < 0x20 && c is not '\t') || c is '\x7F'))
+                return null;
+
+            if (Scheduling.TimeZones.TryFindWithoutThrowing(id, out var timeZone))
+                return timeZone;
+
+            var segments = id.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            return Enumerable.Range(1, Math.Max(0, segments.Length - 1))
+                .Where(first => segments.Length - first <= 3 && char.IsAsciiLetter(segments[first][0]))
+                .Select(first => Scheduling.TimeZones.TryFindWithoutThrowing(string.Join('/', segments.Skip(first)), out var suffix) ? suffix : null)
+                .FirstOrDefault(suffix => suffix is not null);
+        }
+    }
 
     /// <summary>Checks the written content lines: CRLF line breaks, and no physical line longer than 75 octets.</summary>
     private static void CheckWrittenLines(string ics)
@@ -570,6 +590,24 @@ public static partial class SchedulingFuzzTargets
         yield return FuzzSeed.FromText("line-long", "DESCRIPTION:" + string.Concat(Enumerable.Repeat("é€😀a", 40)));
     }
 
+    private static IEnumerable<(string Name, byte[] Data)> GetTimeZoneIdSeeds()
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal) { "/a/b/c/d/e/UTC", "/Europe/Paris", "/a//UTC/", "///", "/a/1/UTC", "/a/Eastern Standard Time" };
+        foreach (var calendar in GetCalendarSeedTexts())
+        {
+            foreach (Match match in TimeZoneIdRegex().Matches(calendar))
+            {
+                ids.Add(match.Groups["id"].Value);
+            }
+        }
+
+        var index = 0;
+        foreach (var id in ids.Order(StringComparer.Ordinal))
+        {
+            yield return FuzzSeed.FromText(string.Create(CultureInfo.InvariantCulture, $"tzid-{index++}"), id);
+        }
+    }
+
     private static IEnumerable<(string Name, byte[] Data)> GetDurationSeeds()
     {
         var durations = new HashSet<string>(StringComparer.Ordinal) { "PT1H", "P1D", "P2W", "+P1DT2H3M4S", "PT90M", "PT1H30S", "P3652059D", "P521722W", "PT315537897600S", "P0D", "pt1h", "P1DT", "-PT1H", "P", "PT" };
@@ -599,6 +637,9 @@ public static partial class SchedulingFuzzTargets
 
     [GeneratedRegex("""^[A-Za-z0-9-]+[;:]""", RegexOptions.None, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex ContentLineRegex();
+
+    [GeneratedRegex("""TZID[=:]"?(?<id>[^":\r\n]+)""", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex TimeZoneIdRegex();
 
     // Each member of the test class starts with an attribute or a modifier at the indentation of the members
     [GeneratedRegex("""\n(?=    (?:\[|private |public |internal ))""", RegexOptions.None, matchTimeoutMilliseconds: 10_000)]

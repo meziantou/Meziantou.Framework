@@ -775,6 +775,18 @@ public class QRCodeTests
 
         Assert.HasCount(6, symbols);
         Assert.Throws<ArgumentException>("segments", () => QRCode.CreateStructuredAppend([QRCodeSegment.CreateEci(26)]));
+        AssertRejected(() => QRCode.CreateStructuredAppend(new string('7', 1 << 20)));
+        Assert.Throws<InvalidOperationException>(() => QRCode.CreateStructuredAppend(new string('\u00E9', 1 << 20)));
+        AssertRejected(() => QRCode.CreateStructuredAppend(new byte[1 << 20]));
+        AssertRejected(() => QRCode.CreateStructuredAppend([QRCodeSegment.CreateNumeric(new string('7', 1 << 20))]));
+
+        static void AssertRejected(Func<object> create)
+        {
+            // The data is rejected before it is split: the split allocates hundreds of megabytes
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            Assert.Throws<InvalidOperationException>(create);
+            Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 16 << 20);
+        }
         Assert.Throws<ArgumentNullException>("segments", () => QRCode.CreateStructuredAppend((IEnumerable<QRCodeSegment>)null!));
     }
 
@@ -1759,6 +1771,41 @@ public class QRCodeTests
         Assert.Equal(26, utf8.Segments[0].EciAssignmentNumber);
         Assert.Equal("caf\u00E9", latin1.Text);
         Assert.Equal("日本", shiftJis.Text);
+    }
+
+    [Theory]
+    [InlineData(31, "gb2312")]
+    [InlineData(32, "gb18030")]
+    [InlineData(33, "utf-16")]
+    [InlineData(34, "utf-32BE")]
+    [InlineData(35, "utf-32")]
+    public void Decode_Eci_ChineseAndUnicodeCharacterSets(int assignmentNumber, string encodingName)
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        const string Text = "\u4E2D\u6587\u00E9";
+        var bytes = Encoding.GetEncoding(encodingName).GetBytes(Text);
+
+        var result = QRCodeDecoder.Decode(QRCode.Create([QRCodeSegment.CreateEci(assignmentNumber), QRCodeSegment.CreateByte(bytes)]));
+
+        Assert.Equal(Text, result.Text);
+        Assert.Equal(assignmentNumber, result.Segments[0].EciAssignmentNumber);
+    }
+
+    // The error correction accepts a nearly empty symbol in both orientations: it is read in the one without errors only
+    [Fact]
+    public void Decode_UnsupportedData_IsNotReadMirrored()
+    {
+        const int Version = 9;
+        const int MaskPattern = 5;
+        var data = new byte[QRCodeVersion.GetDataCodewords(Version, ErrorCorrectionLevel.M)];
+        data[0] = 0x90; // FNC1 in second position, which the decoder does not read
+        data[1] = 0x27;
+        var builder = new MatrixBuilder(Version);
+        builder.PlaceFunctionPatternsAndData(ErrorCorrectionEncoder.AddErrorCorrection(data, Version, ErrorCorrectionLevel.M));
+        builder.ApplyMask(MaskPattern);
+        builder.PlaceFormatInfo(ErrorCorrectionLevel.M, MaskPattern);
+
+        Assert.False(QRCodeDecoder.TryDecode(builder.Modules, out _));
     }
 
     [Fact]

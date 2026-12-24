@@ -25,9 +25,9 @@ public enum SceneTextBaseline
     /// <summary>The descent below the alphabetic baseline, as SVG <c>ideographic</c>: the bottom of the ideographs.</summary>
     Ideographic,
 
-    /// <summary>The ascent above the alphabetic baseline, as SVG <c>text-top</c>: the text hangs below its y coordinate.</summary>
+    /// <summary>The ascent above the alphabetic baseline, as SVG <c>text-before-edge</c>: the text hangs below its y coordinate.</summary>
     TextTop,
 
-    /// <summary>The descent below the alphabetic baseline, as SVG <c>text-bottom</c>: the text stands on its y coordinate, descenders included.</summary>
+    /// <summary>The descent below the alphabetic baseline, as SVG <c>text-after-edge</c>: the text stands on its y coordinate, descenders included.</summary>
     TextBottom,
 }

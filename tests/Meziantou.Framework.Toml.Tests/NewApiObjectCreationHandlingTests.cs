@@ -356,7 +356,7 @@ public sealed class GeneratedConstructorPopulateRoot
     public GeneratedConstructorObjectCreationChild Child { get; } = new(7);
 }
 
-// Generated code creates these types with an object initializer, once their members are read
+// Generated code creates these types with an accessor, as they have required members
 public sealed class GeneratedRequiredGenericPopulateRoot<T>
 {
     public required T? A { get; init; }
@@ -483,6 +483,197 @@ internal sealed partial class TestTomlSerializerContextObjectCreationPopulateAdv
 {
 }
 
+public sealed class GeneratedPopulateParityChild
+{
+    public int X { get; set; }
+
+    public int Y { get; set; }
+}
+
+public sealed class GeneratedPopulateParityGeneric<T>
+{
+    public T? Value { get; init; }
+
+    public List<int> GetOnlyItems { get; } = [1];
+
+    public List<int> SetItems { get; set; } = [1];
+
+    public List<int> InitItems { get; init; } = [1];
+
+    public Dictionary<string, int> GetOnlyMap { get; } = new() { ["a"] = 1 };
+
+    public Dictionary<string, int> SetMap { get; set; } = new() { ["a"] = 1 };
+
+    public Dictionary<string, int> InitMap { get; init; } = new() { ["a"] = 1 };
+
+    public GeneratedPopulateParityChild GetOnlyChild { get; } = new() { X = 1, Y = 1 };
+
+    public GeneratedPopulateParityChild SetChild { get; set; } = new() { X = 1, Y = 1 };
+
+    public GeneratedPopulateParityChild InitChild { get; init; } = new() { X = 1, Y = 1 };
+
+    [TomlSingleOrArray]
+    public List<int> GetOnlySingle { get; } = [1];
+
+    [TomlSingleOrArray]
+    public List<int> SetSingle { get; set; } = [1];
+
+    [TomlSingleOrArray]
+    public List<int> InitSingle { get; init; } = [1];
+}
+
+[System.Runtime.InteropServices.StructLayout(LayoutKind.Auto)]
+public struct GeneratedPopulateParityStruct
+{
+    public GeneratedPopulateParityStruct()
+    {
+    }
+
+    public int Value { get; init; }
+
+    public List<int> GetOnlyItems { get; } = [1];
+
+    public List<int> SetItems { get; set; } = [1];
+
+    public List<int> InitItems { get; init; } = [1];
+
+    public Dictionary<string, int> GetOnlyMap { get; } = new() { ["a"] = 1 };
+
+    public Dictionary<string, int> SetMap { get; set; } = new() { ["a"] = 1 };
+
+    public Dictionary<string, int> InitMap { get; init; } = new() { ["a"] = 1 };
+
+    public GeneratedPopulateParityChild GetOnlyChild { get; } = new() { X = 1, Y = 1 };
+
+    public GeneratedPopulateParityChild SetChild { get; set; } = new() { X = 1, Y = 1 };
+
+    public GeneratedPopulateParityChild InitChild { get; init; } = new() { X = 1, Y = 1 };
+
+    [TomlSingleOrArray]
+    public List<int> GetOnlySingle { get; } = [1];
+
+    [TomlSingleOrArray]
+    public List<int> SetSingle { get; set; } = [1];
+
+    [TomlSingleOrArray]
+    public List<int> InitSingle { get; init; } = [1];
+}
+
+public sealed class GeneratedPopulateParityRequired
+{
+    public required int Value { get; init; }
+
+    public List<int> GetOnlyItems { get; } = [1];
+
+    public List<int> SetItems { get; set; } = [1];
+
+    public List<int> InitItems { get; init; } = [1];
+
+    public Dictionary<string, int> GetOnlyMap { get; } = new() { ["a"] = 1 };
+
+    public Dictionary<string, int> SetMap { get; set; } = new() { ["a"] = 1 };
+
+    public Dictionary<string, int> InitMap { get; init; } = new() { ["a"] = 1 };
+
+    public GeneratedPopulateParityChild GetOnlyChild { get; } = new() { X = 1, Y = 1 };
+
+    public GeneratedPopulateParityChild SetChild { get; set; } = new() { X = 1, Y = 1 };
+
+    public GeneratedPopulateParityChild InitChild { get; init; } = new() { X = 1, Y = 1 };
+
+    [TomlSingleOrArray]
+    public List<int> GetOnlySingle { get; } = [1];
+
+    [TomlSingleOrArray]
+    public List<int> SetSingle { get; set; } = [1];
+
+    [TomlSingleOrArray]
+    public List<int> InitSingle { get; init; } = [1];
+}
+
+public sealed class GeneratedPopulateParityConstructor(int value)
+{
+    public int Value { get; } = value;
+
+    public List<int> GetOnlyItems { get; } = [1];
+
+    public List<int> SetItems { get; set; } = [1];
+
+    public List<int> InitItems { get; init; } = [1];
+
+    public Dictionary<string, int> GetOnlyMap { get; } = new() { ["a"] = 1 };
+
+    public Dictionary<string, int> SetMap { get; set; } = new() { ["a"] = 1 };
+
+    public Dictionary<string, int> InitMap { get; init; } = new() { ["a"] = 1 };
+
+    public GeneratedPopulateParityChild GetOnlyChild { get; } = new() { X = 1, Y = 1 };
+
+    public GeneratedPopulateParityChild SetChild { get; set; } = new() { X = 1, Y = 1 };
+
+    public GeneratedPopulateParityChild InitChild { get; init; } = new() { X = 1, Y = 1 };
+
+    [TomlSingleOrArray]
+    public List<int> GetOnlySingle { get; } = [1];
+
+    [TomlSingleOrArray]
+    public List<int> SetSingle { get; set; } = [1];
+
+    [TomlSingleOrArray]
+    public List<int> InitSingle { get; init; } = [1];
+}
+
+public sealed class GeneratedPopulateParityGenericConstructor<T>(T value)
+{
+    public T Value { get; } = value;
+
+    public List<int> GetOnlyItems { get; } = [1];
+
+    public List<int> SetItems { get; set; } = [1];
+
+    public List<int> InitItems { get; init; } = [1];
+
+    public Dictionary<string, int> GetOnlyMap { get; } = new() { ["a"] = 1 };
+
+    public Dictionary<string, int> SetMap { get; set; } = new() { ["a"] = 1 };
+
+    public Dictionary<string, int> InitMap { get; init; } = new() { ["a"] = 1 };
+
+    public GeneratedPopulateParityChild GetOnlyChild { get; } = new() { X = 1, Y = 1 };
+
+    public GeneratedPopulateParityChild SetChild { get; set; } = new() { X = 1, Y = 1 };
+
+    public GeneratedPopulateParityChild InitChild { get; init; } = new() { X = 1, Y = 1 };
+
+    [TomlSingleOrArray]
+    public List<int> GetOnlySingle { get; } = [1];
+
+    [TomlSingleOrArray]
+    public List<int> SetSingle { get; set; } = [1];
+
+    [TomlSingleOrArray]
+    public List<int> InitSingle { get; init; } = [1];
+}
+
+[TomlSerializable(typeof(GeneratedPopulateParityGeneric<int>))]
+[TomlSerializable(typeof(GeneratedPopulateParityStruct))]
+[TomlSerializable(typeof(GeneratedPopulateParityRequired))]
+[TomlSerializable(typeof(GeneratedPopulateParityConstructor))]
+[TomlSerializable(typeof(GeneratedPopulateParityGenericConstructor<int>))]
+internal sealed partial class TestTomlSerializerContextPopulateParityReplace : TomlSerializerContext
+{
+}
+
+[TomlSourceGenerationOptions(PreferredObjectCreationHandling = TomlObjectCreationHandling.Populate)]
+[TomlSerializable(typeof(GeneratedPopulateParityGeneric<int>))]
+[TomlSerializable(typeof(GeneratedPopulateParityStruct))]
+[TomlSerializable(typeof(GeneratedPopulateParityRequired))]
+[TomlSerializable(typeof(GeneratedPopulateParityConstructor))]
+[TomlSerializable(typeof(GeneratedPopulateParityGenericConstructor<int>))]
+internal sealed partial class TestTomlSerializerContextPopulateParityPopulate : TomlSerializerContext
+{
+}
+
 public sealed class NewApiSourceGenerationObjectCreationHandlingTests
 {
     private const string NestedToml = """
@@ -505,7 +696,7 @@ public sealed class NewApiSourceGenerationObjectCreationHandlingTests
         Assert.Contains("doesn't support populating", exception.Message, StringComparison.Ordinal);
     }
 
-    // A type created with an object initializer still populates its get-only members, like the reflection resolver
+    // A type with required members still populates its get-only members, like the reflection resolver
     [Fact]
     public void GeneratedContext_GetOnlyMemberOfATypeWithRequiredMembers_IsPopulated()
     {
@@ -529,6 +720,69 @@ public sealed class NewApiSourceGenerationObjectCreationHandlingTests
         var generated = Assert.Throws<TomlException>(() => TomlSerializer.TryDeserialize(ValueToml, context.GeneratedRequiredGenericValuePopulateRootInt32, out _));
         var reflection = Assert.Throws<TomlException>(() => TomlSerializer.TryDeserialize<GeneratedRequiredGenericValuePopulateRoot<int>>(ValueToml, out _));
         Assert.Equal(reflection.Message, generated.Message);
+    }
+
+    public static TheoryData<Type, bool> GetPopulateParityTypes()
+    {
+        var data = new TheoryData<Type, bool>();
+        foreach (var type in new[] { typeof(GeneratedPopulateParityGeneric<int>), typeof(GeneratedPopulateParityStruct), typeof(GeneratedPopulateParityRequired), typeof(GeneratedPopulateParityConstructor), typeof(GeneratedPopulateParityGenericConstructor<int>) })
+        {
+            data.Add(type, false);
+            data.Add(type, true);
+        }
+
+        return data;
+    }
+
+    // The members are a collection, a dictionary, an object and a [TomlSingleOrArray] collection, each get-only, with a
+    // setter and init-only
+    [Theory]
+    [MemberData(nameof(GetPopulateParityTypes))]
+    public void GeneratedContext_ObjectCreationHandling_MatchesReflection(Type type, bool populate)
+    {
+        TomlSerializerContext context = populate ? TestTomlSerializerContextPopulateParityPopulate.Default : TestTomlSerializerContextPopulateParityReplace.Default;
+        var reflectionOptions = context.Options with { TypeInfoResolver = null };
+        string[] prefixes = ["GetOnly", "Set", "Init"];
+        string[] values = ["Items = [2, 3]", "Map = { b = 2 }", "Child = { X = 2 }", "Single = 2", "Single = [2, 3]"];
+        var all = string.Concat(prefixes.SelectMany(prefix => values.Take(4).Select(value => prefix + value + "\n")));
+
+        foreach (var toml in prefixes.SelectMany(prefix => values.Select(value => "Value = 1\n" + prefix + value + "\n")).Append("Value = 1\n").Append("Value = 1\n" + all).Append(all + "Value = 1\n"))
+        {
+            var reflection = TomlSerializer.Deserialize(toml, type, reflectionOptions);
+            var generated = TomlSerializer.Deserialize(toml, type, context);
+
+            Assert.Equal(TomlSerializer.Serialize(reflection, type, reflectionOptions), TomlSerializer.Serialize(generated, type, context));
+        }
+
+        foreach (var toml in prefixes.SelectMany(prefix => new[] { "Items = [2, 'x']", "Map = { b = 'x' }", "Child = { X = 'x' }", "Single = 'x'", "Items = 1" }.Select(value => "Value = 1\n" + prefix + value + "\n")))
+        {
+            Assert.Equal(GetError(() => TomlSerializer.Deserialize(toml, type, reflectionOptions)), GetError(() => TomlSerializer.Deserialize(toml, type, context)));
+        }
+
+        static (string Message, int? Line, int? Column)? GetError(Func<object?> read)
+        {
+            var exception = Record.Exception(() => { _ = read(); });
+            return exception is null ? null : (exception.Message, (exception as TomlException)?.Line, (exception as TomlException)?.Column);
+        }
+    }
+
+    [Fact]
+    public void GeneratedContext_Populate_KeepsTheValuesOfGenericTypesAndStructs()
+    {
+        const string Toml = "SetItems = [2]\nInitItems = [2]\nGetOnlySingle = 2\nInitChild = { X = 2 }\n";
+        var context = TestTomlSerializerContextPopulateParityPopulate.Default;
+
+        var generic = TomlSerializer.Deserialize(Toml, context.GeneratedPopulateParityGenericInt32)!;
+        var structValue = TomlSerializer.Deserialize(Toml, context.GeneratedPopulateParityStruct);
+
+        Assert.Equal([1, 2], generic.SetItems);
+        Assert.Equal([1, 2], generic.InitItems);
+        Assert.Equal([1, 2], generic.GetOnlySingle);
+        Assert.Equal((2, 1), (generic.InitChild.X, generic.InitChild.Y));
+        Assert.Equal([1, 2], structValue.SetItems);
+        Assert.Equal([1, 2], structValue.InitItems);
+        Assert.Equal([1, 2], structValue.GetOnlySingle);
+        Assert.Equal((2, 1), (structValue.InitChild.X, structValue.InitChild.Y));
     }
 
     [Fact]

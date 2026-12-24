@@ -418,4 +418,93 @@ public sealed class AwaitAssertionRuleTests : AssertionsAnalyzerTestBase
 
         await CreateAnalyzerTest<AwaitAssertionAnalyzerType>(source).RunAsync(XunitCancellationToken);
     }
+
+    [Fact]
+    public async Task CodeFix_FixesAllTheAssertionsOfAMethodAtOnce()
+    {
+        var source = """
+            using System;
+            using System.Threading.Tasks;
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public class TestClass
+            {
+                public void M()
+                {
+                    {|MFAS0048:Assert.ThrowsAsync<Exception>(RunAsync)|};
+                    {|MFAS0048:Assert.ThrowsAsync<Exception>(RunAsync)|};
+                }
+
+                // comment
+                void N()
+                {
+                    {|MFAS0048:Assert.ThrowsAsync<Exception>(RunAsync)|};
+                    {|MFAS0048:Assert.ThrowsAsync<Exception>(RunAsync).ConfigureAwait(false)|};
+                }
+
+                private static Task RunAsync() => Task.CompletedTask;
+            }
+            """;
+
+        var fixedSource = """
+            using System;
+            using System.Threading.Tasks;
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public class TestClass
+            {
+                public async Task M()
+                {
+                    await Assert.ThrowsAsync<Exception>(RunAsync);
+                    await Assert.ThrowsAsync<Exception>(RunAsync);
+                }
+
+                // comment
+                async Task N()
+                {
+                    await Assert.ThrowsAsync<Exception>(RunAsync);
+                    await Assert.ThrowsAsync<Exception>(RunAsync).ConfigureAwait(false);
+                }
+
+                private static Task RunAsync() => Task.CompletedTask;
+            }
+            """;
+
+        var test = CreateCodeFixTest<AwaitAssertionAnalyzerType, AwaitAssertionCodeFixProviderType>(source, fixedSource);
+        test.NumberOfIncrementalIterations = 4;
+        test.NumberOfFixAllIterations = 1;
+        test.NumberOfFixAllInDocumentIterations = 1;
+        test.NumberOfFixAllInProjectIterations = 1;
+        await test.RunAsync(XunitCancellationToken);
+    }
+
+    [Theory]
+    [InlineData("class Sut : Base { public override void Run() { ASSERTION; } }")]
+    [InlineData("class Sut : IRunner { public void Run() { ASSERTION; } }")]
+    [InlineData("class Sut : IRunner { void IRunner.Run() { ASSERTION; } }")]
+    [InlineData("class Sut { public virtual void Run() { ASSERTION; } } class Derived : Sut { public override void Run() { } }")]
+    [InlineData("partial class Sut { partial void Run(); partial void Run() { ASSERTION; } }")]
+    [InlineData("class Sut { public void Run(ref int value) { ASSERTION; } }")]
+    [InlineData("class Sut { public void Run(ReadOnlySpan<int> value) { ASSERTION; } }")]
+    public async Task CodeFix_IsNotOffered_WhenTheSignatureCannotChange(string type)
+    {
+        var source = $$"""
+            using System;
+            using System.Threading.Tasks;
+            using Meziantou.Framework.Assertions;
+
+            namespace Sample;
+
+            public interface IRunner { void Run(); }
+            public abstract class Base { public abstract void Run(); }
+
+            {{type.Replace("ASSERTION", "{|MFAS0048:Assert.ThrowsAsync<Exception>(() => Task.CompletedTask)|}", StringComparison.Ordinal)}}
+            """;
+
+        await CreateCodeFixTest<AwaitAssertionAnalyzerType, AwaitAssertionCodeFixProviderType>(source, source).RunAsync(XunitCancellationToken);
+    }
 }

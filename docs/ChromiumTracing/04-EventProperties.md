@@ -32,7 +32,7 @@ await using (var writer = new ChromiumTracingWriter(stream))
 
 Assert.Equal("""
     [
-    {"ph":"X","dur":1500,"name":"Parse","cat":"compiler,frontend","ts":63902822400000000,"pid":1,"tid":2,"cname":"good","stack":["Program.Main","Compiler.Parse"],"args":{"file":"Program.cs","lines":120}}
+    {"ph":"X","dur":1500,"name":"Parse","cat":"compiler,frontend","ts":1767225600000000,"pid":1,"tid":2,"cname":"good","stack":["Program.Main","Compiler.Parse"],"args":{"file":"Program.cs","lines":120}}
     ]
     """, Encoding.UTF8.GetString(stream.ToArray()));
 ```
@@ -50,11 +50,13 @@ Assert.Equal("""
 | [StackTrace](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingEvent.StackTrace) | `stack` | The stack trace of the event, as a list of frames |
 | [Arguments](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingEvent.Arguments) | `args` | Data attached to the event, shown when you select it |
 
-Some event types add their own properties: [Duration](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingCompleteEvent.Duration) for a complete event, `Id` for asynchronous, counter and object events, [Scope](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingInstantEvent.Scope) for an instant event. See [Event types](03-EventTypes.md).
+Some event types add their own properties: [Duration](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingCompleteEvent.Duration) for a complete event, `Id` for asynchronous, counter, flow, object, context and memory dump events, [Scope](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingInstantEvent.Scope) for an instant event. See [Event types](03-EventTypes.md).
 
 ## Timestamps and durations
 
-[Timestamp](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingEvent.Timestamp) and [ThreadTimestamp](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingEvent.ThreadTimestamp) are `DateTimeOffset` values, written in microseconds from the UTC time. The offset is ignored: the same instant gives the same value, whatever the time zone of the `DateTimeOffset`. [Duration](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingCompleteEvent.Duration) and [ThreadDuration](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingCompleteEvent.ThreadDuration) are `TimeSpan` values, written in microseconds too, so a precision finer than a microsecond is lost.
+[Timestamp](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingEvent.Timestamp) and [ThreadTimestamp](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingEvent.ThreadTimestamp) are `DateTimeOffset` values, written as the number of microseconds since the Unix epoch (1970-01-01T00:00:00Z). The offset is ignored: the same instant gives the same value, whatever the time zone of the `DateTimeOffset`. [Duration](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingCompleteEvent.Duration) and [ThreadDuration](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingCompleteEvent.ThreadDuration) are `TimeSpan` values, written in microseconds too, so a precision finer than a microsecond is lost: the viewers read the timestamps as double-precision numbers, which cannot hold much more for a current date.
+
+An event whose timestamp is not set is written at 0. To write times relative to the start of the trace instead of dates, add them to the default value: `default(DateTimeOffset) + elapsed` is written as the number of microseconds elapsed.
 
 Use `DateTimeOffset.UtcNow` for the start of an operation, and a `Stopwatch` for its duration: the clock can be adjusted while the operation runs, the elapsed time of a `Stopwatch` cannot.
 
@@ -65,6 +67,9 @@ Use `DateTimeOffset.UtcNow` for the start of an operation, and a `Stopwatch` for
 - `string`, `bool`, `char`, `Guid`, `Uri`
 - `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `float`, `double`, `decimal`
 - `DateTime`, `DateTimeOffset`, `TimeSpan`
+- `Dictionary<string, object?>`, whose values are of these types too
+
+JSON has no number for `NaN` and the infinities. They are written as the strings `"NaN"`, `"Infinity"` and `"-Infinity"`, as Chromium does in its own traces. The trace viewer of Chromium cannot scale the chart of a counter that has such a value: when a counter has no value, such as a ratio whose divisor is 0, do not write the event.
 
 [WriteEventAsync](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingWriter.WriteEventAsync) throws a `NotSupportedException` for a value of another type. The event is not written, and the trace stays a valid JSON document.
 

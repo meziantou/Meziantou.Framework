@@ -43,7 +43,7 @@ public static class BarcodeRenderer
             barcode.Modules,
             moduleWidth,
             moduleHeight,
-            options.QuietZoneModules,
+            options.GetQuietZoneModules(barcode.Type),
             VerticalQuietZoneModules: 0,
             options.DarkPaint,
             options.LightPaint,

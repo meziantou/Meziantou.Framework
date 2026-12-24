@@ -184,7 +184,7 @@ var latin1 = QRCode.Create([0x63, 0x61, 0x66, 0xE9], ErrorCorrectionLevel.M, new
 - ECI is opt-in, so the codes created without options do not change. Most current readers support it; very old ones can show the designator as text or fail to read the code.
 - The designator takes 12 to 28 bits, which can give a larger code. A text with an ECI designator is never encoded in the kanji mode, and it is split into segments whatever its characters.
 - A text accepts only the assignment number 26, since it is encoded as UTF-8: another one throws an `ArgumentException`. Encode the text yourself and pass the bytes to declare another encoding.
-- Micro QR codes cannot hold an ECI designator, and [CreateRMQR](cref:Meziantou.Framework.Barcodes.QRCode.CreateRMQR) does not write one.
+- rMQR codes hold an ECI designator too: set [RMQRCodeOptions.EciAssignmentNumber](cref:Meziantou.Framework.Barcodes.RMQRCodeOptions.EciAssignmentNumber), with the same rules. Micro QR codes cannot hold one.
 
 ## Choose the segments yourself
 
@@ -221,8 +221,8 @@ Assert.Equal((3, 4), (qrCode.Version, singleSegment.Version));
 
 - A character the mode cannot encode, or an empty segment, throws an `ArgumentException` when you create the segment. A list without a segment of data throws an `ArgumentException` too.
 - Each segment has a header of 12 to 20 bits in a standard QR code (fewer in Micro QR and rMQR codes), so a short segment can take more room than it saves. The automatic segmentation of a text takes these headers into account.
-- [QRCodeOptions.EciAssignmentNumber](cref:Meziantou.Framework.Barcodes.QRCodeOptions.EciAssignmentNumber) adds an ECI designator before the segments, with any assignment number.
-- Micro QR codes and rMQR codes have no ECI designator: a segment from [CreateEci](cref:Meziantou.Framework.Barcodes.QRCodeSegment.CreateEci) throws an `ArgumentException`. Micro QR version M1 holds a single numeric segment, and M2 numeric and alphanumeric segments only.
+- [QRCodeOptions.EciAssignmentNumber](cref:Meziantou.Framework.Barcodes.QRCodeOptions.EciAssignmentNumber) and [RMQRCodeOptions.EciAssignmentNumber](cref:Meziantou.Framework.Barcodes.RMQRCodeOptions.EciAssignmentNumber) add an ECI designator before the segments, with any assignment number.
+- Micro QR codes have no ECI designator: a segment from [CreateEci](cref:Meziantou.Framework.Barcodes.QRCodeSegment.CreateEci) throws an `ArgumentException`. Micro QR version M1 holds a single numeric segment, and M2 numeric and alphanumeric segments only.
 
 ## Split the data across several codes
 

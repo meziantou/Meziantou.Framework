@@ -15,6 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Meziantou.Framework.Win32.ChangeJournal.Fuzz" />
     <InternalsVisibleTo Include="Meziantou.Framework.Win32.ChangeJournal.Tests" />
   </ItemGroup>
 

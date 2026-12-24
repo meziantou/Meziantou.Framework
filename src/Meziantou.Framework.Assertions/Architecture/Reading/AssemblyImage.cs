@@ -18,7 +18,7 @@ internal sealed class AssemblyImage
     private readonly MetadataReaderProvider? _metadataProvider;
     private readonly Lazy<MetadataReader?> _pdbReader;
     private readonly Lazy<Dictionary<string, TypeDefinitionHandle>> _types;
-    private readonly Lazy<Dictionary<string, string>> _typeForwarders;
+    private readonly Lazy<Dictionary<string, AssemblyReferenceHandle>> _typeForwarders;
     private readonly ConcurrentDictionary<DocumentHandle, string> _documentPaths = new();
     [SuppressMessage("CodeQuality", "IDE0052:Remove unread private members", Justification = "The MetadataReader points to memory pinned by this object: the field keeps it alive")]
     private MetadataReaderProvider? _pdbProvider;
@@ -29,6 +29,7 @@ internal sealed class AssemblyImage
         _metadataProvider = metadataProvider;
         Reader = reader;
         FilePath = filePath;
+        Mvid = reader.GetGuid(reader.GetModuleDefinition().Mvid);
         if (reader.IsAssembly)
         {
             var definition = reader.GetAssemblyDefinition();
@@ -43,7 +44,7 @@ internal sealed class AssemblyImage
 
         _pdbReader = new Lazy<MetadataReader?>(() => readSourceLocations ? OpenPdb() : null);
         _types = new Lazy<Dictionary<string, TypeDefinitionHandle>>(CreateTypeMap);
-        _typeForwarders = new Lazy<Dictionary<string, string>>(CreateTypeForwarderMap);
+        _typeForwarders = new Lazy<Dictionary<string, AssemblyReferenceHandle>>(CreateTypeForwarderMap);
     }
 
     public MetadataReader Reader { get; }
@@ -53,6 +54,9 @@ internal sealed class AssemblyImage
     public Version Version { get; }
 
     public string? FilePath { get; }
+
+    // Identifies the build of the module: two different assemblies can have the same name and the same version
+    public Guid Mvid { get; }
 
     public MetadataReader? PdbReader => _pdbReader.Value;
 
@@ -112,7 +116,7 @@ internal sealed class AssemblyImage
 
     public bool TryGetType(string fullName, out TypeDefinitionHandle handle) => _types.Value.TryGetValue(fullName, out handle);
 
-    public string? GetForwardedAssemblyName(string topLevelTypeFullName) => _typeForwarders.Value.GetValueOrDefault(topLevelTypeFullName);
+    public AssemblyReferenceHandle GetForwardedAssembly(string topLevelTypeFullName) => _typeForwarders.Value.GetValueOrDefault(topLevelTypeFullName);
 
     public string GetDocumentPath(MetadataReader pdbReader, DocumentHandle handle)
     {
@@ -165,9 +169,9 @@ internal sealed class AssemblyImage
     }
 
     // Full name of the top-level types that are forwarded to another assembly
-    private Dictionary<string, string> CreateTypeForwarderMap()
+    private Dictionary<string, AssemblyReferenceHandle> CreateTypeForwarderMap()
     {
-        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        var result = new Dictionary<string, AssemblyReferenceHandle>(StringComparer.Ordinal);
         foreach (var handle in Reader.ExportedTypes)
         {
             var exportedType = Reader.GetExportedType(handle);
@@ -176,8 +180,7 @@ internal sealed class AssemblyImage
 
             var name = Reader.GetString(exportedType.Name);
             var namespaceName = exportedType.Namespace.IsNil ? string.Empty : Reader.GetString(exportedType.Namespace);
-            var assemblyName = Reader.GetString(Reader.GetAssemblyReference((AssemblyReferenceHandle)exportedType.Implementation).Name);
-            result.TryAdd(namespaceName.Length == 0 ? name : namespaceName + "." + name, assemblyName);
+            result.TryAdd(namespaceName.Length == 0 ? name : namespaceName + "." + name, (AssemblyReferenceHandle)exportedType.Implementation);
         }
 
         return result;

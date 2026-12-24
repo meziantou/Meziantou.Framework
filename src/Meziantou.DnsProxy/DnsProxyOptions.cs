@@ -17,6 +17,12 @@ internal sealed class DnsProxyOptions
     public List<string> BindAddresses { get; set; } = [];
 
     /// <summary>
+    /// Gets a value indicating whether <see cref="BindAddresses"/> comes from the defaults, so an address the host does not
+    /// have can be skipped.
+    /// </summary>
+    public bool UsesDefaultBindAddresses { get; private set; }
+
+    /// <summary>
     /// The client networks allowed to query the proxy, in CIDR notation (for instance <c>192.168.1.0/24</c>). A bare address is
     /// treated as a single host. When empty, every client that can reach a listener is allowed. Loopback clients are always allowed.
     /// </summary>
@@ -56,7 +62,22 @@ internal sealed class DnsProxyOptions
 
     public int MaxCacheEntries { get; set; } = 10_000;
 
+    /// <summary>The approximate memory the cached answers can use. The oldest answers are removed when it is exceeded.</summary>
+    public long MaxCacheSizeInBytes { get; set; } = 32 * 1024 * 1024;
+
     public int MaxDnsQueriesPerClientPerMinute { get; set; } = 600;
+
+    /// <summary>The length of the prefix that identifies an IPv6 client for <see cref="MaxDnsQueriesPerClientPerMinute"/>.</summary>
+    public int RateLimitIPv6PrefixLength { get; set; } = 64;
+
+    /// <summary>The number of UDP queries handled at the same time, for all the clients. The queries over the limit are dropped.</summary>
+    public int MaxConcurrentUdpQueries { get; set; } = 4096;
+
+    /// <summary>
+    /// Whether an answer is blocked when a filter list blocks the target of one of its CNAME, HTTPS or SVCB records, so that a
+    /// blocked domain cannot be reached through an alias.
+    /// </summary>
+    public bool FilterAliases { get; set; } = true;
 
     public DnssecValidationMode DnssecValidationMode { get; set; }
 
@@ -82,6 +103,7 @@ internal sealed class DnsProxyOptions
         if (BindAddresses.Count == 0)
         {
             BindAddresses.AddRange(["127.0.0.1", "::1"]);
+            UsesDefaultBindAddresses = true;
         }
 
         if (BootstrapDnsServers.Count == 0)

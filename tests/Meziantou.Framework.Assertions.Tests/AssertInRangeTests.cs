@@ -286,4 +286,25 @@ public sealed class AssertInRangeTests
         Assert.NotInRange(double.NaN, double.MinValue, double.MaxValue);
         #endregion
     }
+
+    [Fact]
+    public void InvertedBounds_Throws()
+    {
+        AssertionsAssert.Equal("low", AssertionsAssert.Throws<ArgumentOutOfRangeException>(() => AssertionsAssert.InRange(5, 10, 1)).ParamName);
+        AssertionsAssert.Equal("low", AssertionsAssert.Throws<ArgumentOutOfRangeException>(() => AssertionsAssert.NotInRange(5, 10, 1)).ParamName);
+        AssertionsAssert.Throws<ArgumentOutOfRangeException>(() => AssertionsAssert.NotInRange("b", "c", "a", StringComparer.Ordinal));
+
+        var descending = Comparer<int>.Create((x, y) => y.CompareTo(x));
+        AssertionsAssert.InRange(5, 10, 1, descending);
+        AssertionsAssert.Throws<ArgumentOutOfRangeException>(() => AssertionsAssert.InRange(5, 1, 10, descending));
+    }
+
+    [Fact]
+    public void NaNAndNullBounds_AreNotInverted()
+    {
+        AssertionsAssert.NotInRange(1d, double.NaN, 2d);
+        AssertionsAssert.NotInRange(1d, 0d, double.NaN);
+        AssertionsAssert.NotInRange<int?>(1, 0, null);
+        AssertionsAssert.Throws<AssertionException>(() => AssertionsAssert.InRange(1d, 0d, double.NaN));
+    }
 }

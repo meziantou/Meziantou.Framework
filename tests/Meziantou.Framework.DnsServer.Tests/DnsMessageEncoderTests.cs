@@ -202,6 +202,101 @@ public sealed class DnsMessageEncoderTests
     }
 
     [Fact]
+    public void RoundTrip_CharacterStrings_KeepTheOctets()
+    {
+        // None of these is valid UTF-8
+        byte[] bytes1 = [0xFF, 0xFE, 0x80, 0x41];
+        byte[] bytes2 = [0xE9, 0xFF];
+        byte[] bytes3 = [0x00, 0xC3];
+        var message = new DnsMessage { Id = 1, IsResponse = true };
+        AddRecord(DnsQueryType.TXT, new DnsTxtRecordData { TextBytes = [bytes1, ReadOnlyMemory<byte>.Empty, bytes2] });
+        AddRecord(DnsQueryType.CAA, new DnsCaaRecordData { TagBytes = bytes1, ValueBytes = bytes2 });
+        AddRecord(DnsQueryType.HINFO, new DnsHinfoRecordData { CpuBytes = bytes1, OsBytes = bytes2 });
+        AddRecord(DnsQueryType.NAPTR, new DnsNaptrRecordData { FlagsBytes = bytes1, ServicesBytes = bytes2, RegexpBytes = bytes3 });
+        AddRecord(DnsQueryType.URI, new DnsUriRecordData { TargetBytes = bytes1 });
+
+        var encoded = DnsMessageEncoder.EncodeResponse(message);
+        var decoded = DnsMessageEncoder.DecodeQuery(encoded);
+
+        var txt = Assert.IsType<DnsTxtRecordData>(decoded.Answers[0].Data);
+        Assert.Equal(["FFFE8041", "", "E9FF"], txt.TextBytes.Select(ToHex));
+        Assert.Equal(["\uFFFD\uFFFD\uFFFDA", "", "\uFFFD\uFFFD"], txt.Text);
+        var caa = Assert.IsType<DnsCaaRecordData>(decoded.Answers[1].Data);
+        Assert.Equal(["FFFE8041", "E9FF"], [ToHex(caa.TagBytes), ToHex(caa.ValueBytes)]);
+        var hinfo = Assert.IsType<DnsHinfoRecordData>(decoded.Answers[2].Data);
+        Assert.Equal(["FFFE8041", "E9FF"], [ToHex(hinfo.CpuBytes), ToHex(hinfo.OsBytes)]);
+        var naptr = Assert.IsType<DnsNaptrRecordData>(decoded.Answers[3].Data);
+        Assert.Equal(["FFFE8041", "E9FF", "00C3"], [ToHex(naptr.FlagsBytes), ToHex(naptr.ServicesBytes), ToHex(naptr.RegexpBytes)]);
+        var uri = Assert.IsType<DnsUriRecordData>(decoded.Answers[4].Data);
+        Assert.Equal("FFFE8041", ToHex(uri.TargetBytes));
+        Assert.Equal(encoded, DnsMessageEncoder.EncodeResponse(decoded));
+
+        void AddRecord(DnsQueryType type, DnsResourceRecordData data) => message.Answers.Add(new DnsResourceRecord { Name = "example.com", Type = type, Data = data });
+
+        static string ToHex(ReadOnlyMemory<byte> bytes) => Convert.ToHexString(bytes.Span);
+    }
+
+    [Fact]
+    public void TextRecords_TheTextAndTheOctetsAreTwoViewsOfTheSameValue()
+    {
+        var caa = new DnsCaaRecordData { Tag = "issue", Value = "\u00E9" };
+        Assert.Equal("issue"u8, caa.TagBytes.Span);
+        Assert.Equal([0xC3, 0xA9], caa.ValueBytes.ToArray());
+        caa.ValueBytes = "ca.example"u8.ToArray();
+        Assert.Equal("ca.example", caa.Value);
+        caa.Value = "other.example";
+        Assert.Equal("other.example"u8, caa.ValueBytes.Span);
+
+        var texts = new List<string> { "a" };
+        var txt = new DnsTxtRecordData { Text = texts };
+        var textBytes = txt.TextBytes;
+        texts.Add("\u00E9");
+        Assert.Equal(["61", "C3A9"], textBytes.Select(bytes => Convert.ToHexString(bytes.Span)));
+        txt.TextBytes = ["b"u8.ToArray()];
+        Assert.Equal(["b"], txt.Text);
+        txt.Text = ["c"];
+        Assert.Equal("c"u8, Assert.Single(txt.TextBytes).Span);
+    }
+
+    [Fact]
+    public void Encode_CharacterStringLongerThan255Bytes_Throws()
+    {
+        DnsResourceRecordData[] data =
+        [
+            new DnsTxtRecordData { Text = [new string('\u00E9', 128)] },
+            new DnsTxtRecordData { TextBytes = [new byte[256]] },
+            new DnsCaaRecordData { TagBytes = new byte[256] },
+            new DnsHinfoRecordData { Os = new string('a', 256) },
+            new DnsNaptrRecordData { ServicesBytes = new byte[256] },
+        ];
+        foreach (var item in data)
+        {
+            var exception = Assert.Throws<DnsProtocolException>(() => DnsMessageEncoder.EncodeResponse(CreateResponseWithAnswer("example.com", DnsQueryType.TXT, item)));
+            Assert.Equal("Character string too long: 256 bytes. Maximum is 255.", exception.Message);
+        }
+    }
+
+    [Fact]
+    public void Encode_ARecordWithAnIPv4MappedAddress_WritesTheIPv4Address()
+    {
+        var response = CreateResponseWithAnswer("example.com", DnsQueryType.A, new DnsARecordData { Address = IPAddress.Parse("::ffff:192.0.2.1") });
+
+        var decoded = DnsMessageEncoder.DecodeQuery(DnsMessageEncoder.EncodeResponse(response));
+
+        Assert.Equal(IPAddress.Parse("192.0.2.1"), Assert.IsType<DnsARecordData>(Assert.Single(decoded.Answers).Data).Address);
+    }
+
+    [Fact]
+    public void Encode_AddressOfAnotherFamily_Throws()
+    {
+        var ipv6InARecord = CreateResponseWithAnswer("example.com", DnsQueryType.A, new DnsARecordData { Address = IPAddress.IPv6Loopback });
+        var ipv4InAaaaRecord = CreateResponseWithAnswer("example.com", DnsQueryType.AAAA, new DnsAaaaRecordData { Address = IPAddress.Loopback });
+
+        Assert.Throws<DnsProtocolException>(() => DnsMessageEncoder.EncodeResponse(ipv6InARecord));
+        Assert.Throws<DnsProtocolException>(() => DnsMessageEncoder.EncodeResponse(ipv4InAaaaRecord));
+    }
+
+    [Fact]
     public void RoundTrip_SrvRecord()
     {
         var response = CreateResponseWithAnswer(
@@ -645,27 +740,37 @@ public sealed class DnsMessageEncoderTests
     }
 
     [Theory]
-    [InlineData("O1", "", 1)]
-    [InlineData("O1 O2", "O1", 2)]
-    [InlineData("O1 O2 O3", "O1 O2", 3)]
-    [InlineData("O1 A1 A2", "A1 A2", 1)]
-    [InlineData("A1 O1 A2", "A1 A2", 1)]
-    [InlineData("A1 A2 O1", "A1 A2", 1)]
-    [InlineData("O1 A1 O2 A2", "O1 A1 A2", 2)]
-    [InlineData("A1 O1 A2 A3 O2 O3 A4", "A1 O1 A2 A3 O2 A4", 3)]
-    public void Decode_OptRecords_OnlyTheLastOneIsExtracted(string records, string expectedRecords, int expectedOpt)
+    [InlineData("O1", "")]
+    [InlineData("O1 A1 A2", "A1 A2")]
+    [InlineData("A1 O1 A2", "A1 A2")]
+    [InlineData("A1 A2 O1", "A1 A2")]
+    public void Decode_OptRecord_IsExtracted(string records, string expectedRecords)
     {
-        var decoded = DnsMessageEncoder.DecodeQuery(CreateMessageWithAdditionalRecords(responseCode: 5, [.. records.Split(' ').Select(CreateRecord)]));
+        var decoded = DnsMessageEncoder.DecodeQuery(CreateMessageWithOptRecords(records));
 
         Assert.NotNull(decoded.EdnsOptions);
-        Assert.Equal(1000 + expectedOpt, decoded.EdnsOptions.UdpPayloadSize);
-        Assert.Equal(expectedOpt, decoded.EdnsOptions.ExtendedRCode);
-        Assert.Equal((DnsResponseCode)((expectedOpt << 4) | 5), decoded.ResponseCode);
+        Assert.Equal(1001, decoded.EdnsOptions.UdpPayloadSize);
+        Assert.Equal(1, decoded.EdnsOptions.ExtendedRCode);
+        Assert.Equal((DnsResponseCode)0x15, decoded.ResponseCode);
 
-        var expected = expectedRecords.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(record => record[0] is 'A'
-            ? $"A 192.0.2.{record[1]}"
-            : $"OPT {1000 + (record[1] - '0')} {(record[1] - '0') << 24} 10:0{record[1]}FF,{record[1]}:");
+        var expected = expectedRecords.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(record => $"A 192.0.2.{record[1]}");
         Assert.Equal(expected, decoded.AdditionalRecords.Select(FormatRecord));
+    }
+
+    [Theory]
+    [InlineData("O1 O2")]
+    [InlineData("O1 O2 O3")]
+    [InlineData("O1 A1 O2 A2")]
+    [InlineData("A1 O1 A2 A3 O2 A4")]
+    public void Decode_SeveralOptRecords_Throws(string records)
+    {
+        var exception = Assert.Throws<DnsProtocolException>(() => DnsMessageEncoder.DecodeQuery(CreateMessageWithOptRecords(records)));
+        Assert.Equal("The DNS message has more than one OPT record.", exception.Message);
+    }
+
+    private static byte[] CreateMessageWithOptRecords(string records)
+    {
+        return CreateMessageWithAdditionalRecords(responseCode: 5, [.. records.Split(' ').Select(CreateRecord)]);
 
         static byte[] CreateRecord(string record)
         {
@@ -720,7 +825,7 @@ public sealed class DnsMessageEncoderTests
         [
             CreateMessageWithAdditionalRecords(responseCode: 0, opt),
             CreateMessageWithAdditionalRecords(responseCode: 0, opt, CreateARecord(1)),
-            CreateMessageWithAdditionalRecords(responseCode: 0, CreateOptRecord(1232, 0, []), opt),
+            CreateMessageWithAdditionalRecords(responseCode: 0, CreateARecord(1), opt),
         ];
         foreach (var message in messages)
         {
@@ -1147,6 +1252,123 @@ public sealed class DnsMessageEncoderTests
     }
 
     [Fact]
+    public void Encode_AdditionalRecordsThatDoNotFit_AreOmittedWithoutTheTruncatedFlag()
+    {
+        var message = CreateResponseWithAnswer("example.com", DnsQueryType.A, new DnsARecordData { Address = IPAddress.Parse("192.0.2.1") });
+        message.EdnsOptions = new DnsEdnsOptions();
+        for (var i = 0; i < 40; i++)
+        {
+            // Two addresses for each name
+            message.AdditionalRecords.Add(CreateRecord($"host{i / 2}.example.com", DnsQueryType.A, new DnsARecordData { Address = IPAddress.Loopback }));
+        }
+
+        var decoded = DnsMessageEncoder.DecodeQuery(DnsMessageEncoder.EncodeResponse(message, 512));
+
+        Assert.False(decoded.IsTruncated);
+        Assert.Single(decoded.Answers);
+        Assert.NotNull(decoded.EdnsOptions);
+        Assert.InRange(decoded.AdditionalRecords.Count, 10, 39);
+        Assert.Equal(0, decoded.AdditionalRecords.Count % 2);
+        Assert.Equal(message.AdditionalRecords.Take(decoded.AdditionalRecords.Count).Select(record => record.Name), decoded.AdditionalRecords.Select(record => record.Name));
+    }
+
+    [Fact]
+    public void Encode_AdditionalRrsetLargerThanTheLimit_IsOmittedEntirely()
+    {
+        var message = CreateResponseWithAnswer("example.com", DnsQueryType.A, new DnsARecordData { Address = IPAddress.Parse("192.0.2.1") });
+        for (var i = 0; i < 40; i++)
+        {
+            message.AdditionalRecords.Add(CreateRecord(i % 2 is 0 ? "ns.example.com" : "NS.example.com", DnsQueryType.A, new DnsARecordData { Address = IPAddress.Loopback }));
+        }
+
+        var decoded = DnsMessageEncoder.DecodeQuery(DnsMessageEncoder.EncodeResponse(message, 512));
+
+        Assert.False(decoded.IsTruncated);
+        Assert.Single(decoded.Answers);
+        Assert.Empty(decoded.AdditionalRecords);
+    }
+
+    [Fact]
+    public void Encode_EverySizeLimit_KeepsTheAnswersOrSetsTheTruncatedFlag()
+    {
+        var message = CreateResponseWithAnswer("example.com", DnsQueryType.A, new DnsARecordData { Address = IPAddress.Parse("192.0.2.1") });
+        message.EdnsOptions = new DnsEdnsOptions();
+        message.Authorities.Add(CreateRecord("example.com", DnsQueryType.NS, new DnsNsRecordData { NameServer = "ns.example.net" }));
+        message.AdditionalRecords.Add(CreateRecord("ns.example.net", DnsQueryType.A, new DnsARecordData { Address = IPAddress.Loopback }));
+        var fullSize = DnsMessageEncoder.EncodeResponse(message).Length;
+
+        for (var maxSize = 12 + 17 + 11; maxSize <= fullSize; maxSize++)
+        {
+            var bytes = DnsMessageEncoder.EncodeResponse(message, maxSize);
+            Assert.HasCountLessThanOrEqual(maxSize, bytes);
+
+            var decoded = DnsMessageEncoder.DecodeQuery(bytes);
+            Assert.NotNull(decoded.EdnsOptions);
+            Assert.Equal(maxSize < fullSize - 16, decoded.IsTruncated);
+            Assert.HasCount(decoded.IsTruncated ? 0 : 1, decoded.Answers);
+            Assert.HasCount(decoded.IsTruncated ? 0 : 1, decoded.Authorities);
+            Assert.HasCount(maxSize == fullSize ? 1 : 0, decoded.AdditionalRecords);
+        }
+    }
+
+    [Theory]
+    [InlineData("child.example.com", "ns.child.example.com", true)]
+    [InlineData("child.example.com.", "NS.Child.example.com", true)]
+    [InlineData("child.example.com", "child.example.com", true)]
+    [InlineData("child.example.com", "ns.otherchild.example.com", false)]
+    [InlineData("child.example.com", "ns.example.com", false)]
+    public void Encode_MissingGlueOfAReferral_SetsTheTruncatedFlag(string zone, string nameServer, bool expectedTruncated)
+    {
+        // RFC 9471: the client cannot find the address of a name server of the delegated zone elsewhere
+        var message = new DnsMessage { Id = 1, IsResponse = true };
+        message.Questions.Add(new DnsQuestion("www.child.example.com", DnsQueryType.A));
+        message.Authorities.Add(CreateRecord(zone, DnsQueryType.NS, new DnsNsRecordData { NameServer = nameServer }));
+        for (var i = 0; i < 40; i++)
+        {
+            message.AdditionalRecords.Add(CreateRecord(nameServer, DnsQueryType.A, new DnsARecordData { Address = IPAddress.Loopback }));
+        }
+
+        var decoded = DnsMessageEncoder.DecodeQuery(DnsMessageEncoder.EncodeResponse(message, 512));
+
+        Assert.Equal(expectedTruncated, decoded.IsTruncated);
+        Assert.Single(decoded.Authorities);
+        Assert.Empty(decoded.AdditionalRecords);
+    }
+
+    [Fact]
+    public void Encode_TruncatedResponse_DoesNotModifyTheMessage()
+    {
+        var message = CreateResponseWithAnswer("example.com", DnsQueryType.A, new DnsARecordData { Address = IPAddress.Loopback });
+        for (var i = 0; i < 100; i++)
+        {
+            message.Answers.Add(CreateRecord("example.com", DnsQueryType.A, new DnsARecordData { Address = IPAddress.Loopback }));
+            message.Authorities.Add(CreateRecord("example.com", DnsQueryType.NS, new DnsNsRecordData { NameServer = "ns.example.com" }));
+            message.AdditionalRecords.Add(CreateRecord("ns.example.com", DnsQueryType.A, new DnsARecordData { Address = IPAddress.Loopback }));
+        }
+
+        var expected = DnsMessageEncoder.EncodeResponse(message);
+
+        // A handler can return the same message for several queries, over several transports at once
+        Parallel.For(0, 100, i =>
+        {
+            var isUdp = i % 2 is 0;
+            var bytes = DnsMessageEncoder.EncodeResponse(message, isUdp ? 512 : DnsMessageEncoder.MaxMessageSize);
+            if (isUdp)
+            {
+                Assert.True(DnsMessageEncoder.DecodeQuery(bytes).IsTruncated);
+            }
+            else
+            {
+                Assert.Equal(expected, bytes);
+            }
+        });
+
+        Assert.False(message.IsTruncated);
+        Assert.HasCount(1, message.Questions);
+        Assert.Equal(expected, DnsMessageEncoder.EncodeResponse(message));
+    }
+
+    [Fact]
     public void Encode_ResponseWithAnOverLongQuestion_DropsTheQuestionToFit()
     {
         var message = new DnsMessage { Id = 1, IsResponse = true };
@@ -1498,6 +1720,11 @@ public sealed class DnsMessageEncoderTests
         DnsOptRecordData opt => $"{record.Type} {(ushort)record.Class} {record.TimeToLive} {string.Join(',', opt.Options.Select(option => $"{option.Code}:{Convert.ToHexString(option.Data)}"))}",
         _ => throw new InvalidOperationException($"Unexpected record type {record.Type}"),
     };
+
+    private static DnsResourceRecord CreateRecord(string name, DnsQueryType type, DnsResourceRecordData data)
+    {
+        return new DnsResourceRecord { Name = name, Type = type, TimeToLive = 300, Data = data };
+    }
 
     private static DnsMessage CreateSimpleQuery(string name, DnsQueryType type)
     {

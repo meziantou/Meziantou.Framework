@@ -94,7 +94,9 @@ public partial class Assert
 
     private static void AssertSetRelation(SetRelation relation, System.Collections.IEnumerable expected, [NotNull] System.Collections.IEnumerable? actual, System.Collections.IEqualityComparer? comparer, string? message, string? actualExpression, string? expectedExpression)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         ArgumentNullException.ThrowIfNull(expected);
+        ThrowIfDefaultImmutableArray(expected, GetSetAssertionName(relation), actual, message, actualExpression, expectedExpression);
         if (actual is null)
             throw CreateSetNullActualException(relation, expected, message, actualExpression, expectedExpression);
 
@@ -103,7 +105,9 @@ public partial class Assert
 
     private static void AssertSetRelation<T>(SetRelation relation, IEnumerable<T> expected, [NotNull] IEnumerable<T>? actual, IEqualityComparer<T>? comparer, string? message, string? actualExpression, string? expectedExpression)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         ArgumentNullException.ThrowIfNull(expected);
+        ThrowIfDefaultImmutableArray(expected, GetSetAssertionName(relation), actual, message, actualExpression, expectedExpression);
         if (actual is null)
             throw CreateSetNullActualException(relation, expected, message, actualExpression, expectedExpression);
 

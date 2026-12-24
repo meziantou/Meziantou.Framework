@@ -155,13 +155,13 @@ public sealed class AppendOnlyCollectionTests
     [Fact]
     public void ICollectionContains_ValueType()
     {
-        ICollection<int> collection = new AppendOnlyCollection<int>();
+        var collection = new AppendOnlyCollection<int>();
         collection.Add(1);
         collection.Add(2);
 
-        Assert.False(collection.Contains(0));
-        Assert.True(collection.Contains(1));
-        Assert.True(collection.Contains(2));
+        Assert.DoesNotContain(0, collection);
+        Assert.Contains(1, collection);
+        Assert.Contains(2, collection);
     }
 
     [Fact]

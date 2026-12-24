@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 
 namespace Meziantou.Framework.DnsFilter;
@@ -15,6 +16,16 @@ namespace Meziantou.Framework.DnsFilter;
 public sealed class DnsFilterEngine
 {
     private volatile FilterData _data;
+
+    /// <summary>
+    /// Gets the <c>/regex/</c> rules of the current rule set that were disabled because their regular expression took too long
+    /// to evaluate a name. A disabled rule matches nothing until the next call to <see cref="Reload"/>.
+    /// </summary>
+    /// <remarks>
+    /// The list is a snapshot, in no particular order. This property is safe to read during calls to <see cref="Evaluate"/>.
+    /// Read it before <see cref="Reload"/> to log the rules, or to report them to the author of the list.
+    /// </remarks>
+    public IReadOnlyList<DnsFilterRule> DisabledRules => _data.GetDisabledRules();
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DnsFilterEngine"/> class with the specified rule set.
@@ -40,8 +51,9 @@ public sealed class DnsFilterEngine
     /// <summary>
     /// Evaluates a DNS query against the filter rules.
     /// </summary>
-    /// <param name="domain">The queried domain name. Internationalized names are converted to their
-    /// punycode form before matching.</param>
+    /// <param name="domain">The queried domain name, in presentation format (RFC 1035 section 5.1): a dot or a backslash
+    /// inside a label is written <c>\.</c> or <c>\\</c>, and any octet can be written <c>\DDD</c>. The labels can hold any
+    /// character. Internationalized names are converted to their punycode form before matching.</param>
     /// <param name="queryType">The DNS query type. Pass the raw QTYPE cast to
     /// <see cref="DnsFilterQueryType"/> even when it is not a named member.</param>
     /// <param name="client">Optional client information for <c>$client</c> and <c>$ctag</c> matching.
@@ -52,23 +64,52 @@ public sealed class DnsFilterEngine
     {
         ArgumentNullException.ThrowIfNull(domain);
 
-        if (!DnsDomainName.TryNormalize(domain, out var name))
+        if (!DnsDomainName.TryNormalizeQueriedName(domain, out var name))
             return DnsFilterResult.NotMatched;
 
-        var data = _data;
-        var state = default(MatchState);
+        // A socket bound to an IPv6 address reports the IPv4 clients in this form
+        if (client.Address is { IsIPv4MappedToIPv6: true } address)
+        {
+            client = new DnsClientInfo { Address = address.MapToIPv4(), Name = client.Name, Tags = client.Tags };
+        }
 
+        var data = _data;
+        var state = new MatchState { Data = data };
+
+        // The exceptions that cancel rewrites must be known before the rewrites are considered
+        if (data.RewriteExceptions is not null)
+        {
+            state.MatchingRewriteExceptions = [];
+            state.IsReadingRewriteExceptions = true;
+            Visit(data.RewriteExceptions, ref state, name, queryType, client);
+            state.IsReadingRewriteExceptions = false;
+        }
+
+        Visit(data.Rules, ref state, name, queryType, client);
+
+        if (state.Best is null)
+            return DnsFilterResult.NotMatched;
+
+        return state.Best.Action is DnsFilterAction.Allow
+            ? DnsFilterResult.Allowed(state.Best)
+            : DnsFilterResult.Blocked(state.Best);
+    }
+
+    /// <summary>Considers the rules of an index that can match the name.</summary>
+    private static void Visit(RuleIndex index, ref MatchState state, string name, DnsFilterQueryType queryType, in DnsClientInfo client)
+    {
         // 1. Exact domain match.
-        if (data.ExactDomainRules.Count > 0 && data.ExactDomainRules.TryGetValue(name, out var exact))
+        if (index.ExactDomainRules.Count > 0 && index.ExactDomainRules.TryGetValue(name, out var exact))
         {
             ConsiderBucket(exact, ref state, name, queryType, client, requirePatternMatch: false);
         }
 
-        // 2. Suffix (subdomain) match: the name itself and each of its parents.
-        if (data.SuffixDomainRules.Count > 0 || data.SuffixPatternRules.Count > 0)
+        // 2. Suffix (subdomain) match: the name itself and each of its parents. A dot always separates two labels in a
+        //    normalized name.
+        if (index.SuffixDomainRules.Count > 0 || index.SuffixPatternRules.Count > 0)
         {
-            var suffixLookup = data.SuffixDomainRules.GetAlternateLookup<ReadOnlySpan<char>>();
-            var patternLookup = data.SuffixPatternRules.GetAlternateLookup<ReadOnlySpan<char>>();
+            var suffixLookup = index.SuffixDomainRules.GetAlternateLookup<ReadOnlySpan<char>>();
+            var patternLookup = index.SuffixPatternRules.GetAlternateLookup<ReadOnlySpan<char>>();
 
             var current = name.AsSpan();
             while (true)
@@ -91,18 +132,11 @@ public sealed class DnsFilterEngine
             }
         }
 
-        // 3. Pattern rules with no indexable suffix, gated by a literal prefilter.
-        foreach (var rule in data.PatternRules)
+        // 3. Pattern rules with no indexable suffix.
+        foreach (var rule in index.PatternRules)
         {
             Consider(rule, ref state, name, queryType, client, requirePatternMatch: true);
         }
-
-        if (state.Best is null)
-            return DnsFilterResult.NotMatched;
-
-        return state.Best.Action is DnsFilterAction.Allow
-            ? DnsFilterResult.Allowed(state.Best)
-            : DnsFilterResult.Blocked(state.Best);
     }
 
     private static void ConsiderBucket(object bucket, ref MatchState state, string name, DnsFilterQueryType queryType, in DnsClientInfo client, bool requirePatternMatch)
@@ -121,6 +155,16 @@ public sealed class DnsFilterEngine
 
     private static void Consider(DnsFilterRule rule, ref MatchState state, string name, DnsFilterQueryType queryType, in DnsClientInfo client, bool requirePatternMatch)
     {
+        if (state.IsReadingRewriteExceptions)
+        {
+            if (Matches(rule, state.Data, name, queryType, client, requirePatternMatch))
+            {
+                state.MatchingRewriteExceptions!.Add(rule);
+            }
+
+            return;
+        }
+
         // Cheap ordering checks first: a rule that cannot beat the incumbent needs no matching work.
         var rank = GetRank(rule);
         if (rank < state.Rank)
@@ -130,19 +174,10 @@ public sealed class DnsFilterEngine
         if (rank == state.Rank && specificity <= state.Specificity)
             return;
 
-        if (requirePatternMatch && !MatchesPattern(rule, name))
+        if (state.MatchingRewriteExceptions is not null && IsRewriteCanceled(rule, state.MatchingRewriteExceptions))
             return;
 
-        if (!MatchesDnsType(rule, queryType))
-            return;
-
-        if (IsExcludedByDenyAllow(rule, name))
-            return;
-
-        if (!MatchesClient(rule, client))
-            return;
-
-        if (!MatchesCtag(rule, client))
+        if (!Matches(rule, state.Data, name, queryType, client, requirePatternMatch))
             return;
 
         state.Best = rule;
@@ -150,11 +185,46 @@ public sealed class DnsFilterEngine
         state.Specificity = specificity;
     }
 
+    /// <summary>Returns whether a rule applies to a query. Its domain, if any, is already known to match.</summary>
+    private static bool Matches(DnsFilterRule rule, FilterData data, string name, DnsFilterQueryType queryType, in DnsClientInfo client, bool requirePatternMatch)
+    {
+        // Almost all the rules only have a domain
+        if (rule.Options is not { } options)
+            return true;
+
+        return MatchesDnsType(options, queryType) &&
+            !IsExcludedByDenyAllow(options, name) &&
+            MatchesClient(options, client) &&
+            MatchesCtag(options, client) &&
+            (!requirePatternMatch || MatchesPattern(rule, options, data, name));
+    }
+
+    /// <summary>
+    /// Returns whether an exception with <c>$dnsrewrite</c> cancels the rewrite of the rule. As for the other exceptions,
+    /// only an <c>$important</c> one applies to an <c>$important</c> rule.
+    /// </summary>
+    private static bool IsRewriteCanceled(DnsFilterRule rule, List<DnsFilterRule> exceptions)
+    {
+        if (rule.Rewrite is not { } rewrite)
+            return false;
+
+        foreach (var exception in exceptions)
+        {
+            if ((exception.IsImportant || !rule.IsImportant) && (exception.Rewrite is null || exception.Rewrite.IsSameRewrite(rewrite)))
+                return true;
+        }
+
+        return false;
+    }
+
     private struct MatchState
     {
+        public required FilterData Data;
         public DnsFilterRule? Best;
         public int Rank;
         public int Specificity;
+        public bool IsReadingRewriteExceptions;
+        public List<DnsFilterRule>? MatchingRewriteExceptions;
     }
 
     /// <summary>
@@ -188,30 +258,36 @@ public sealed class DnsFilterEngine
         return score;
     }
 
-    private static bool MatchesPattern(DnsFilterRule rule, string domain)
+    private static bool MatchesPattern(DnsFilterRule rule, DnsFilterRuleOptions options, FilterData data, string domain)
     {
-        if (rule.RequiredLiterals is { } literals)
+        if (options.Wildcard is not null)
+            return options.Wildcard.IsMatch(domain);
+
+        if (options.RequiredLiteral is not null && !domain.Contains(options.RequiredLiteral, StringComparison.Ordinal))
+            return false;
+
+        if (data.IsDisabled(rule))
+            return false;
+
+        // The timeout is a wall-clock one: the first failure can come from a thread that was descheduled
+        const int MaxAttempts = 2;
+        for (var i = 0; i < MaxAttempts; i++)
         {
-            foreach (var literal in literals)
+            try
             {
-                if (!domain.Contains(literal, StringComparison.Ordinal))
-                    return false;
+                return options.Pattern!.IsMatch(domain);
+            }
+            catch (RegexMatchTimeoutException)
+            {
             }
         }
 
-        try
-        {
-            return rule.Pattern!.IsMatch(domain);
-        }
-        catch (RegexMatchTimeoutException)
-        {
-            // A pathological pattern in a third-party list must not take the resolver down. Treat it
-            // as a non-match; the rule is effectively inert for this query.
-            return false;
-        }
+        // A client that repeats the name must not stall the resolver each time
+        data.Disable(rule);
+        return false;
     }
 
-    private static bool MatchesDnsType(DnsFilterRule rule, DnsFilterQueryType queryType)
+    private static bool MatchesDnsType(DnsFilterRuleOptions rule, DnsFilterQueryType queryType)
     {
         if (rule.AllowedDnsTypes is not null && !rule.AllowedDnsTypes.Contains(queryType))
             return false;
@@ -222,7 +298,7 @@ public sealed class DnsFilterEngine
         return true;
     }
 
-    private static bool IsExcludedByDenyAllow(DnsFilterRule rule, string domain)
+    private static bool IsExcludedByDenyAllow(DnsFilterRuleOptions rule, string domain)
     {
         if (rule.DenyAllowDomains is null)
             return false;
@@ -241,7 +317,7 @@ public sealed class DnsFilterEngine
         return false;
     }
 
-    private static bool MatchesClient(DnsFilterRule rule, DnsClientInfo client)
+    private static bool MatchesClient(DnsFilterRuleOptions rule, DnsClientInfo client)
     {
         if (rule.ClientSpecs is null)
             return true;
@@ -291,7 +367,7 @@ public sealed class DnsFilterEngine
         return spec.Name is not null && spec.Name.Equals(client.Name, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool MatchesCtag(DnsFilterRule rule, DnsClientInfo client)
+    private static bool MatchesCtag(DnsFilterRuleOptions rule, DnsClientInfo client)
     {
         if (rule.TagSpec is null)
             return true;
@@ -353,10 +429,8 @@ public sealed class DnsFilterEngine
         // Most rules derive their key from their pattern: looking it up as a span does not allocate it
         var disabledKeys = badFilterKeys?.GetAlternateLookup<ReadOnlySpan<char>>();
 
-        var exactDomainRules = new Dictionary<string, object>(rules.Length, StringComparer.OrdinalIgnoreCase);
-        var suffixDomainRules = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
-        var suffixPatternRules = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
-        var patternRules = new List<DnsFilterRule>();
+        var index = new RuleIndex(rules.Length);
+        RuleIndex? rewriteExceptions = null;
 
         foreach (var rule in rules)
         {
@@ -366,66 +440,97 @@ public sealed class DnsFilterEngine
             if (disabledKeys is { } keys && rule.IsBadFilterKeyIn(keys))
                 continue;
 
+            if (rule.IsRewriteException)
+            {
+                rewriteExceptions ??= new RuleIndex(capacity: 0);
+                rewriteExceptions.Add(rule);
+            }
+            else
+            {
+                index.Add(rule);
+            }
+        }
+
+        index.ExactDomainRules.TrimExcess();
+        index.SuffixDomainRules.TrimExcess();
+        return new FilterData(index, rewriteExceptions);
+    }
+
+    private sealed class FilterData(RuleIndex rules, RuleIndex? rewriteExceptions)
+    {
+        private volatile ConcurrentDictionary<DnsFilterRule, bool>? _disabledRules;
+
+        public RuleIndex Rules { get; } = rules;
+
+        /// <summary>Gets the exceptions with <c>$dnsrewrite</c>, or <see langword="null"/> when there is none.</summary>
+        public RuleIndex? RewriteExceptions { get; } = rewriteExceptions;
+
+        public bool IsDisabled(DnsFilterRule rule) => _disabledRules is { } disabledRules && disabledRules.ContainsKey(rule);
+
+        public void Disable(DnsFilterRule rule)
+        {
+            if (_disabledRules is null)
+            {
+                Interlocked.CompareExchange(ref _disabledRules, new ConcurrentDictionary<DnsFilterRule, bool>(), comparand: null);
+            }
+
+            _disabledRules.TryAdd(rule, value: true);
+        }
+
+        public IReadOnlyList<DnsFilterRule> GetDisabledRules() => _disabledRules is { } disabledRules ? [.. disabledRules.Keys] : [];
+    }
+
+    private sealed class RuleIndex(int capacity)
+    {
+        public Dictionary<string, object> ExactDomainRules { get; } = new(capacity, StringComparer.OrdinalIgnoreCase);
+
+        public Dictionary<string, object> SuffixDomainRules { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public Dictionary<string, object> SuffixPatternRules { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public List<DnsFilterRule> PatternRules { get; } = [];
+
+        public void Add(DnsFilterRule rule)
+        {
             if (rule.ExactDomain is not null)
             {
-                AddToIndex(exactDomainRules, rule.ExactDomain, rule);
+                AddToIndex(ExactDomainRules, rule.ExactDomain, rule);
             }
             else if (rule.DomainSuffix is not null)
             {
-                AddToIndex(suffixDomainRules, rule.DomainSuffix, rule);
+                AddToIndex(SuffixDomainRules, rule.DomainSuffix, rule);
             }
-            else if (rule.Pattern is not null)
+            else if (rule.Options?.PatternSuffix is { } suffix)
             {
                 // A wildcard rule anchored on a concrete multi-label suffix can be reached through
                 // the parent-domain walk instead of being tested against every single query.
-                if (rule.PatternSuffix is not null)
-                {
-                    AddToIndex(suffixPatternRules, rule.PatternSuffix, rule);
-                }
-                else
-                {
-                    patternRules.Add(rule);
-                }
+                AddToIndex(SuffixPatternRules, suffix, rule);
+            }
+            else
+            {
+                PatternRules.Add(rule);
             }
         }
 
-        exactDomainRules.TrimExcess();
-
-        return new FilterData
+        /// <summary>
+        /// Stores the rule directly for the ~76% of keys that hold exactly one, promoting to a list
+        /// only on the second insert.
+        /// </summary>
+        private static void AddToIndex(Dictionary<string, object> index, string key, DnsFilterRule rule)
         {
-            ExactDomainRules = exactDomainRules,
-            SuffixDomainRules = suffixDomainRules,
-            SuffixPatternRules = suffixPatternRules,
-            PatternRules = patternRules,
-        };
-    }
+            if (!index.TryGetValue(key, out var existing))
+            {
+                index[key] = rule;
+                return;
+            }
 
-    /// <summary>
-    /// Stores the rule directly for the ~76% of keys that hold exactly one, promoting to a list
-    /// only on the second insert.
-    /// </summary>
-    private static void AddToIndex(Dictionary<string, object> index, string key, DnsFilterRule rule)
-    {
-        if (!index.TryGetValue(key, out var existing))
-        {
-            index[key] = rule;
-            return;
+            if (existing is List<DnsFilterRule> list)
+            {
+                list.Add(rule);
+                return;
+            }
+
+            index[key] = new List<DnsFilterRule> { (DnsFilterRule)existing, rule };
         }
-
-        if (existing is List<DnsFilterRule> list)
-        {
-            list.Add(rule);
-            return;
-        }
-
-        index[key] = new List<DnsFilterRule> { (DnsFilterRule)existing, rule };
-    }
-
-    private sealed class FilterData
-    {
-        public required Dictionary<string, object> ExactDomainRules { get; init; }
-        public required Dictionary<string, object> SuffixDomainRules { get; init; }
-        public required Dictionary<string, object> SuffixPatternRules { get; init; }
-        public required List<DnsFilterRule> PatternRules { get; init; }
     }
 }

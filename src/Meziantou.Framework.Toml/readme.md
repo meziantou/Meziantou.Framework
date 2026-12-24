@@ -375,7 +375,7 @@ Implement the callback interfaces to run code around serialization:
 | --- | --- |
 | `ITomlOnSerializing` | Before the object is written. |
 | `ITomlOnSerialized` | After the object is written. |
-| `ITomlOnDeserializing` | When the instance is created, before its members are set. The constructor arguments are set before. So are the `required` members the source generator sets in an object initializer: those of a struct, of a generic type, or of a type created with a constructor that has parameters. |
+| `ITomlOnDeserializing` | When the instance is created, before its members are set. The constructor arguments are set before. So are the `required` members the source generator sets in an object initializer: those of a type created with a constructor that has parameters. |
 | `ITomlOnDeserialized` | After the members are read. |
 
 <!-- ref:../../tests/Meziantou.Framework.Toml.Tests/BasicTests.cs;region=TomlLifecycleCallbacks_Usage;format=md-fenced-code-block;dedent=true -->
@@ -609,10 +609,11 @@ Assert.IsType<ServerConfig>(value);
   (`IncludeFields`, `IgnoreReadOnlyFields`, `IgnoreReadOnlyProperties`), and the validation (`UnmappedMemberHandling`,
   `RespectRequiredConstructorParameters`, `RespectNullableAnnotations`) are computed when building, so the naming policy
   is not called at runtime.
-- `init` and `required` members are supported. A class is created with an `[UnsafeAccessor]` to its constructor, so its
-  members keep their initial values and can be populated. A struct, a generic type, or a type created with a constructor
-  that has parameters is created with an object initializer instead: its `required` members are replaced, and set to
-  `default` when they are not read.
+- `init` and `required` members are supported. A type is created with its parameterless constructor, so its members keep
+  their initial values and can be populated. A type created with a constructor that has parameters is created with an
+  object initializer instead: its `required` members are replaced, and set to `default` when they are not read.
+- A type can reference itself, including a collection of itself such as `class Tree : List<Tree>`. A generic type cannot
+  reference a larger instantiation of itself, such as a `Node<List<T>>` property in `Node<T>` (`MFTOML020`).
 - `[TomlConverter]` on a type or member is supported, including converter factories. The
   converter type must be accessible from the context: public, or internal to the same assembly. A member with a converter is always replaced, never populated.
 - Converters of `[TomlSourceGenerationOptions(Converters = [...])]` are resolved at build time, so converter factories
@@ -624,7 +625,7 @@ Assert.IsType<ServerConfig>(value);
 | --- | --- | --- |
 | `MFTOML001` | Error | The context type, and the types that contain it, must be declared `partial`. |
 | `MFTOML002` | Error | A converter type is invalid. |
-| `MFTOML003` | Error | A member uses a type the generator cannot serialize. |
+| `MFTOML003` | Error | A member uses a type the generator cannot serialize. Write a converter for it. |
 | `MFTOML004` | Error | A dictionary member uses non-string keys. |
 | `MFTOML005` | Error | A `[TomlSourceGenerationOptions]` value is invalid, or a `[TomlSerializable]` `TypeInfoPropertyName` is not a valid identifier, is used for two types, or clashes with a member of the context or with a member generated for another name (`_Name`, `CreateName`). |
 | `MFTOML006` | Error | An extension data member is invalid. |
@@ -639,6 +640,8 @@ Assert.IsType<ServerConfig>(value);
 | `MFTOML016` | Error | A member is a `ref struct`, a delegate, or a pointer, which cannot be serialized. |
 | `MFTOML017` | Error | A type registered with `[TomlSerializable]` cannot be serialized: an abstract class or an interface without polymorphism configuration, an open generic type, a multi-dimensional array, a delegate, a ref struct, or a pointer. |
 | `MFTOML018` | Error | A TOML attribute has an undefined enum value, such as `[TomlIgnore(Condition = (TomlIgnoreCondition)42)]`. The attribute throws an `ArgumentOutOfRangeException` when it is created, which reflection-based metadata reports as a `TomlException`. |
+| `MFTOML019` | Error | The context is abstract, has a primary constructor, or declares a member that the generator adds, such as `Default`. |
+| `MFTOML020` | Error | The type arguments of a type are nested more than 32 levels deep, usually because a generic type references a larger instantiation of itself. Write a converter, or ignore the member with `[TomlIgnore]`. |
 
 ## NativeAOT and trimming
 

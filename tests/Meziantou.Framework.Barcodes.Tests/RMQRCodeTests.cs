@@ -168,10 +168,57 @@ public class RMQRCodeTests
     {
         Assert.Throws<ArgumentNullException>("segments", () => QRCode.CreateRMQR((IEnumerable<QRCodeSegment>)null!));
         Assert.Throws<ArgumentException>("segments", () => QRCode.CreateRMQR([QRCodeSegment.CreateNumeric("1"), null!]));
-        Assert.Throws<ArgumentException>("segments", () => QRCode.CreateRMQR([QRCodeSegment.CreateEci(26), QRCodeSegment.CreateNumeric("1")]));
+        Assert.Throws<ArgumentException>("segments", () => QRCode.CreateRMQR([QRCodeSegment.CreateEci(26)]));
         Assert.Throws<ArgumentOutOfRangeException>("errorCorrectionLevel", () => QRCode.CreateRMQR([QRCodeSegment.CreateNumeric("1")], ErrorCorrectionLevel.L));
         Assert.Throws<ArgumentException>("options", () => QRCode.CreateRMQR([QRCodeSegment.CreateNumeric("1")], ErrorCorrectionLevel.M, new RMQRCodeOptions { Height = 7, Width = 27 }));
         Assert.Throws<InvalidOperationException>(() => QRCode.CreateRMQR([QRCodeSegment.CreateByte(new byte[200])], ErrorCorrectionLevel.H));
+    }
+
+    [Theory]
+    [InlineData("h\u00E9llo")]
+    [InlineData("12345")]
+    [InlineData("Order 12345678901234567890, \u65E5\u672C")]
+    public void CreateRMQR_Eci_RoundTrips(string text)
+    {
+        var options = new RMQRCodeOptions { EciAssignmentNumber = QRCodeOptions.Utf8EciAssignmentNumber };
+        foreach (var level in (ErrorCorrectionLevel[])[ErrorCorrectionLevel.M, ErrorCorrectionLevel.H])
+        {
+            var result = QRCodeDecoder.Decode(QRCode.CreateRMQR(text, level, options));
+
+            Assert.Equal((QRCodeType.RMQR, text), (result.Type, result.Text));
+            Assert.Equal(26, result.Segments[0].EciAssignmentNumber);
+        }
+
+        Assert.Null(QRCodeDecoder.Decode(QRCode.CreateRMQR(text)).Segments[0].EciAssignmentNumber);
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(127)]
+    [InlineData(128)]
+    [InlineData(16383)]
+    [InlineData(16384)]
+    [InlineData(999999)]
+    public void CreateRMQR_EciSegments_RoundTrip(int assignmentNumber)
+    {
+        byte[] bytes = [0x63, 0x61, 0x66, 0xE9];
+        var segments = QRCode.CreateRMQR([QRCodeSegment.CreateEci(assignmentNumber), QRCodeSegment.CreateByte(bytes)]);
+        var option = QRCode.CreateRMQR([QRCodeSegment.CreateByte(bytes)], ErrorCorrectionLevel.M, new RMQRCodeOptions { EciAssignmentNumber = assignmentNumber });
+
+        var result = QRCodeDecoder.Decode(segments);
+
+        Assert.Equal(RenderAsText(segments), RenderAsText(option));
+        Assert.Equal("caf\u00E9", result.Text);
+        Assert.Equal(assignmentNumber, result.Segments[0].EciAssignmentNumber);
+        Assert.Equal(bytes, result.Segments[1].Bytes.ToArray());
+    }
+
+    [Fact]
+    public void CreateRMQR_Eci_TextAcceptsOnlyUtf8()
+    {
+        Assert.Throws<ArgumentException>("options", () => QRCode.CreateRMQR("abc", ErrorCorrectionLevel.M, new RMQRCodeOptions { EciAssignmentNumber = 3 }));
+        Assert.Throws<ArgumentOutOfRangeException>("value", () => new RMQRCodeOptions { EciAssignmentNumber = -1 });
+        Assert.Throws<ArgumentOutOfRangeException>("value", () => new RMQRCodeOptions { EciAssignmentNumber = 1_000_000 });
     }
 
     // ───── Error cases ─────

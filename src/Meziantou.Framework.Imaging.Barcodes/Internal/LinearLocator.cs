@@ -212,22 +212,76 @@ internal static class LinearLocator
     // its bars: a result over a barcode found before (at an angle closer to its bars) is not one.
     private static void Add(List<BarcodeImageResult> results, BarcodeImageResult result)
     {
-        var bounds = GetBounds(result);
         foreach (var existing in results)
         {
-            var existingBounds = GetBounds(existing);
-            if (bounds.Left < existingBounds.Right && existingBounds.Left < bounds.Right && bounds.Top < existingBounds.Bottom && existingBounds.Top < bounds.Bottom)
+            if (Overlap(existing, result))
                 return;
         }
 
         results.Add(result);
     }
 
-    // The bounding box of the corners, with a margin: a barcode crossed by a single line has a zero height
+    // The bounding boxes of two parallel labels at an angle can overlap although the labels do not: the rectangles along the
+    // lines that read them are compared too
+    private static bool Overlap(BarcodeImageResult existing, BarcodeImageResult result)
+    {
+        var existingBounds = GetBounds(existing);
+        var bounds = GetBounds(result);
+        if (bounds.Left >= existingBounds.Right || existingBounds.Left >= bounds.Right || bounds.Top >= existingBounds.Bottom || existingBounds.Top >= bounds.Bottom)
+            return false;
+
+        var existingAxis = GetAxis(existing);
+        var axis = GetAxis(result);
+
+        // Lines that are up to 15° off the bars of a barcode cross it entirely only over a part of its height. Lines at
+        // another angle can read other symbols in the rest of it.
+        var isSameAngle = Math.Abs(Math.Sin(2 * (Math.Atan2(axis.Y, axis.X) - Math.Atan2(existingAxis.Y, existingAxis.X)))) < 0.01;
+        var unreadHeight = isSameAngle ? 0 : existing.Corners[0].DistanceTo(existing.Corners[2]) * Math.Tan(Math.PI / 12);
+
+        ReadOnlySpan<PointD> axes = [existingAxis, new(-existingAxis.Y, existingAxis.X), axis, new(-axis.Y, axis.X)];
+        for (var i = 0; i < axes.Length; i++)
+        {
+            var (existingStart, existingEnd) = Project(existing, axes[i], i is 0 ? 0 : unreadHeight);
+            var (start, end) = Project(result, axes[i], 0);
+            if (start >= existingEnd || existingStart >= end)
+                return false;
+        }
+
+        return true;
+    }
+
+    // The direction of the longest side
+    private static PointD GetAxis(BarcodeImageResult result)
+    {
+        var (first, second, third) = (result.Corners[0], result.Corners[1], result.Corners[2]);
+        var (from, to) = first.DistanceTo(second) >= second.DistanceTo(third) ? (first, second) : (second, third);
+        var length = from.DistanceTo(to);
+        return length < 1e-9 ? new PointD(1, 0) : new PointD((to.X - from.X) / length, (to.Y - from.Y) / length);
+    }
+
+    // The range of the projections of the corners on an axis, with the margin of the bounding box
+    private static (double Start, double End) Project(BarcodeImageResult result, PointD axis, double additionalMargin)
+    {
+        var margin = GetMargin(result) + additionalMargin;
+        var start = double.MaxValue;
+        var end = double.MinValue;
+        foreach (var corner in result.Corners)
+        {
+            var projection = (corner.X * axis.X) + (corner.Y * axis.Y);
+            start = Math.Min(start, projection);
+            end = Math.Max(end, projection);
+        }
+
+        return (start - margin, end + margin);
+    }
+
+    // A barcode crossed by a single line has a zero height
+    private static double GetMargin(BarcodeImageResult result) => Math.Max(2, result.Corners[0].DistanceTo(result.Corners[2]) / 100);
+
+    // The bounding box of the corners, with a margin
     private static (double Left, double Top, double Right, double Bottom) GetBounds(BarcodeImageResult result)
     {
-        var length = result.Corners[0].DistanceTo(result.Corners[2]);
-        var margin = Math.Max(2, length / 100);
+        var margin = GetMargin(result);
         return (result.Corners.Min(corner => corner.X) - margin, result.Corners.Min(corner => corner.Y) - margin, result.Corners.Max(corner => corner.X) + margin, result.Corners.Max(corner => corner.Y) + margin);
     }
 }

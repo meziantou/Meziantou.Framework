@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using Meziantou.DnsProxy.Filtering;
 using Meziantou.DnsProxy.Forwarding;
@@ -6,7 +7,9 @@ using Meziantou.DnsProxy.History;
 using Meziantou.Framework.DnsFilter;
 using Meziantou.Framework.DnsServer.Handler;
 using Meziantou.Framework.DnsServer.Protocol;
+using Meziantou.Framework.DnsServer.Protocol.Records;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using DnsResponseCode = Meziantou.Framework.DnsServer.Protocol.DnsResponseCode;
 
 namespace Meziantou.DnsProxy.Proxy;
@@ -30,10 +33,12 @@ internal sealed class DnsProxyHandler
     private readonly ClientRateLimiter _clientRateLimiter;
     private readonly ClientAccessPolicy _clientAccessPolicy;
     private readonly RequestHistoryStore _requestHistoryStore;
+    private readonly SharedOperations<DnsResponseCache.CacheKey, UpstreamAnswer> _upstreamQueries = new();
+    private readonly bool _filterAliases;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<DnsProxyHandler> _logger;
 
-    public DnsProxyHandler(FilterEngineProvider filterEngineProvider, FilteringPauseState filteringPauseState, CustomDnsRecordProvider customDnsRecordProvider, IUpstreamDnsClientProvider upstreamDnsClientProvider, DnsResponseCache dnsResponseCache, ClientRateLimiter clientRateLimiter, ClientAccessPolicy clientAccessPolicy, RequestHistoryStore requestHistoryStore, TimeProvider timeProvider, ILogger<DnsProxyHandler> logger)
+    public DnsProxyHandler(FilterEngineProvider filterEngineProvider, FilteringPauseState filteringPauseState, CustomDnsRecordProvider customDnsRecordProvider, IUpstreamDnsClientProvider upstreamDnsClientProvider, DnsResponseCache dnsResponseCache, ClientRateLimiter clientRateLimiter, ClientAccessPolicy clientAccessPolicy, RequestHistoryStore requestHistoryStore, IOptions<DnsProxyOptions> options, TimeProvider timeProvider, ILogger<DnsProxyHandler> logger)
     {
         _filterEngineProvider = filterEngineProvider;
         _filteringPauseState = filteringPauseState;
@@ -43,6 +48,7 @@ internal sealed class DnsProxyHandler
         _clientRateLimiter = clientRateLimiter;
         _clientAccessPolicy = clientAccessPolicy;
         _requestHistoryStore = requestHistoryStore;
+        _filterAliases = options.Value.FilterAliases;
         _timeProvider = timeProvider;
         _logger = logger;
     }
@@ -52,6 +58,9 @@ internal sealed class DnsProxyHandler
         var response = context.CreateResponse();
         response.ResponseCode = DnsResponseCode.NoError;
         response.RecursionAvailable = true;
+
+        // RFC 4035, 3.2.2: the setting of the CD bit of the query must be in the response
+        response.CheckingDisabled = context.Query.CheckingDisabled;
 
         var queryEdnsOptions = context.Query.EdnsOptions;
         ApplyResponseEdnsOptions(queryEdnsOptions, response);
@@ -105,15 +114,19 @@ internal sealed class DnsProxyHandler
             return Complete(response, historyEntryBuilder, response.ResponseCode, "CustomRecord");
         }
 
+        var clientInfo = new DnsClientInfo { Address = clientAddress };
+        DnsFilterEngine? aliasFilterEngine = null;
         if (!_filteringPauseState.IsDisabled)
         {
-            var filterResult = _filterEngineProvider.Engine.Evaluate(
-                question.Name,
-                ConvertToFilterQueryType(question.Type),
-                new DnsClientInfo
-                {
-                    Address = clientAddress,
-                });
+            var engine = _filterEngineProvider.Engine;
+            var filterResult = Evaluate(engine, question.Name, question.Type, clientInfo);
+            historyEntryBuilder.Reason = filterResult.Action is DnsFilterAction.Block or DnsFilterAction.Rewrite ? filterResult.MatchingRule?.OriginalText : null;
+
+            // An exception for the name of the question also allows its aliases
+            if (_filterAliases && filterResult.Action is not DnsFilterAction.Allow)
+            {
+                aliasFilterEngine = engine;
+            }
 
             if (filterResult.Action is DnsFilterAction.Rewrite && TryApplyRewrite(filterResult.Rewrite!, question, response))
             {
@@ -126,33 +139,126 @@ internal sealed class DnsProxyHandler
             }
         }
 
-        if (_dnsResponseCache.TryGet(question, queryEdnsOptions, response, out var cachedAnswers))
+        string result;
+        var cacheKey = DnsResponseCache.CacheKey.Create(question, queryEdnsOptions, context.Query.CheckingDisabled);
+        if (_dnsResponseCache.TryGet(cacheKey, response, out var answers))
         {
             historyEntryBuilder.Upstream = "Cache";
-            return Complete(response, historyEntryBuilder, response.ResponseCode, "CacheHit", cachedAnswers);
+            result = "CacheHit";
+        }
+        else
+        {
+            // The clients that ask the same question while the upstream answers get the same answer: it saves the queries, and
+            // several identical queries in progress would make a forged UDP answer easier to match (RFC 5452, 5)
+            var upstreamAnswer = await _upstreamQueries.RunAsync(cacheKey, operationCancellationToken => QueryUpstreamsAsync(cacheKey, question, queryEdnsOptions, operationCancellationToken), cancellationToken).ConfigureAwait(false);
+            historyEntryBuilder.Upstream = upstreamAnswer.UpstreamEndpoint;
+            historyEntryBuilder.LatencyMs = upstreamAnswer.LatencyMs;
+            if (upstreamAnswer.Message is not { } message)
+            {
+                return Complete(response, historyEntryBuilder, DnsResponseCode.ServerFailure, "UpstreamFailure");
+            }
+
+            CopyAnswer(message, response);
+            answers = upstreamAnswer.HistoryAnswers;
+            result = response.ResponseCode is DnsResponseCode.ServerFailure or DnsResponseCode.Refused ? "UpstreamFailure" : "Forwarded";
         }
 
-        var forwardResult = await ForwardToUpstreamAsync(question, queryEdnsOptions, cancellationToken).ConfigureAwait(false);
+        // The cache holds the answer of the upstream, because the rules can depend on the client and change with the lists
+        if (aliasFilterEngine is not null && TryGetBlockedAlias(aliasFilterEngine, response, question.Type, clientInfo, out var blockedAlias, out var rule))
+        {
+            ClearSections(response);
+            historyEntryBuilder.Reason = $"{blockedAlias}: {rule.OriginalText}";
+            return Complete(response, historyEntryBuilder, DnsResponseCode.NameError, "Blocked");
+        }
+
+        return Complete(response, historyEntryBuilder, response.ResponseCode, result, answers);
+    }
+
+    /// <summary>Queries the upstreams, and caches the answer. The result is shared by several clients, so it must not be modified.</summary>
+    private async Task<UpstreamAnswer> QueryUpstreamsAsync(DnsResponseCache.CacheKey cacheKey, DnsQuestion question, DnsEdnsOptions? queryEdnsOptions, CancellationToken cancellationToken)
+    {
+        var forwardResult = await ForwardToUpstreamAsync(question, queryEdnsOptions, cacheKey.CheckingDisabled, cancellationToken).ConfigureAwait(false);
         if (!forwardResult.IsSuccess)
         {
-            return Complete(response, historyEntryBuilder, DnsResponseCode.ServerFailure, "UpstreamFailure");
+            return new UpstreamAnswer(forwardResult.UpstreamEndpoint, LatencyMs: null, Message: null, HistoryAnswers: []);
         }
 
-        historyEntryBuilder.Upstream = forwardResult.UpstreamEndpoint;
-        historyEntryBuilder.LatencyMs = forwardResult.LatencyMs;
-        if (!TryApplyUpstreamResponse(forwardResult.Response!, response))
+        var message = new DnsMessage();
+        if (!TryApplyUpstreamResponse(forwardResult.Response!, message))
         {
             // Answering without the records that hold such a name would change the meaning of the answer. The name is logged
             // in presentation format, where the control characters a label can hold are escaped.
             _logger.LogWarning("The answer of {Upstream} for {QuestionName} contains a domain name with a label that holds a dot or a non-ASCII byte, which the proxy cannot forward", forwardResult.UpstreamEndpoint, DnsNameConverter.ConvertToClientName(question.Name));
-            return Complete(response, historyEntryBuilder, DnsResponseCode.ServerFailure, "UpstreamFailure");
+            return new UpstreamAnswer(forwardResult.UpstreamEndpoint, forwardResult.LatencyMs, Message: null, HistoryAnswers: []);
         }
 
-        var answers = RequestHistoryEntryBuilder.FormatAnswers(response.Answers);
-        _dnsResponseCache.Store(question, queryEdnsOptions, response, answers);
+        var historyAnswers = RequestHistoryEntryBuilder.FormatAnswers(message.Answers);
+        _dnsResponseCache.Store(cacheKey, message, historyAnswers);
+        return new UpstreamAnswer(forwardResult.UpstreamEndpoint, forwardResult.LatencyMs, message, historyAnswers);
+    }
 
-        var result = response.ResponseCode is DnsResponseCode.ServerFailure or DnsResponseCode.Refused ? "UpstreamFailure" : "Forwarded";
-        return Complete(response, historyEntryBuilder, response.ResponseCode, result, answers);
+    /// <summary>Copies the answer of an upstream to the response of a client. The records are shared: nothing modifies them.</summary>
+    private static void CopyAnswer(DnsMessage answer, DnsMessage response)
+    {
+        AddRange(response.Answers, answer.Answers);
+        AddRange(response.Authorities, answer.Authorities);
+        AddRange(response.AdditionalRecords, answer.AdditionalRecords);
+        response.ResponseCode = answer.ResponseCode;
+        response.RecursionAvailable = answer.RecursionAvailable;
+
+        static void AddRange(IList<DnsResourceRecord> target, IList<DnsResourceRecord> records)
+        {
+            foreach (var record in records)
+            {
+                target.Add(record);
+            }
+        }
+    }
+
+    private static void ClearSections(DnsMessage response)
+    {
+        response.Answers.Clear();
+        response.Authorities.Clear();
+        response.AdditionalRecords.Clear();
+    }
+
+    /// <summary>
+    /// Finds a target of the CNAME, HTTPS and SVCB records of the answer that a rule blocks. A site can hide a blocked domain
+    /// behind an alias in its own domain.
+    /// </summary>
+    private static bool TryGetBlockedAlias(DnsFilterEngine engine, DnsMessage response, DnsQueryType questionType, DnsClientInfo clientInfo, [NotNullWhen(true)] out string? alias, [NotNullWhen(true)] out DnsFilterRule? rule)
+    {
+        foreach (var record in response.Answers)
+        {
+            alias = record.Data switch
+            {
+                DnsCnameRecordData cname => cname.CanonicalName,
+                DnsSvcbRecordData svcb => svcb.TargetName,
+                _ => null,
+            };
+
+            // The root is not an alias: in the HTTPS and SVCB records, it stands for the name of the record
+            if (alias is null or "" or ".")
+                continue;
+
+            var filterResult = Evaluate(engine, alias, questionType, clientInfo);
+            if (filterResult is { Action: DnsFilterAction.Block, MatchingRule: { } matchingRule })
+            {
+                rule = matchingRule;
+                return true;
+            }
+        }
+
+        alias = null;
+        rule = null;
+        return false;
+    }
+
+    /// <summary>Evaluates a name of a DNS message. The filter reads the names in presentation format, where a backslash starts an escape sequence.</summary>
+    private static DnsFilterResult Evaluate(DnsFilterEngine engine, string name, DnsQueryType queryType, DnsClientInfo clientInfo)
+    {
+        // The types without a name in DnsFilterQueryType are matched by number
+        return engine.Evaluate(DnsNameConverter.ConvertToClientName(name), (DnsFilterQueryType)queryType, clientInfo);
     }
 
     private DnsMessage Complete(DnsMessage response, RequestHistoryEntryBuilder historyEntryBuilder, DnsResponseCode responseCode, string result, IReadOnlyList<string>? historyAnswers = null)
@@ -175,9 +281,7 @@ internal sealed class DnsProxyHandler
             || !TryAppendRecords(response.Authorities, upstreamResponse.Authorities)
             || !TryAppendRecords(response.AdditionalRecords, upstreamResponse.AdditionalRecords))
         {
-            response.Answers.Clear();
-            response.Authorities.Clear();
-            response.AdditionalRecords.Clear();
+            ClearSections(response);
             return false;
         }
 
@@ -194,8 +298,9 @@ internal sealed class DnsProxyHandler
         foreach (var record in records)
         {
             // The proxy emits its own OPT record from DnsMessage.EdnsOptions; copying the upstream's would
-            // produce a second OPT record, which RFC 6891 forbids.
-            if (record.RecordType is Meziantou.Framework.DnsClient.Query.DnsQueryType.OPT)
+            // produce a second OPT record, which RFC 6891 forbids. A TSIG record signs the message of the upstream for the
+            // proxy, not the one the proxy sends.
+            if (record is Meziantou.Framework.DnsClient.Response.Records.DnsOptRecord or Meziantou.Framework.DnsClient.Response.Records.DnsTsigRecord)
             {
                 continue;
             }
@@ -228,13 +333,6 @@ internal sealed class DnsProxyHandler
             DnssecOk = queryEdnsOptions.DnssecOk,
             ExtendedRCode = 0,
         };
-    }
-
-    private static DnsFilterQueryType ConvertToFilterQueryType(DnsQueryType queryType)
-    {
-        return Enum.IsDefined((DnsFilterQueryType)queryType)
-            ? (DnsFilterQueryType)queryType
-            : DnsFilterQueryType.ANY;
     }
 
     /// <summary>
@@ -278,7 +376,7 @@ internal sealed class DnsProxyHandler
         return true;
     }
 
-    private async Task<ForwardResult> ForwardToUpstreamAsync(DnsQuestion question, DnsEdnsOptions? queryEdnsOptions, CancellationToken cancellationToken)
+    private async Task<ForwardResult> ForwardToUpstreamAsync(DnsQuestion question, DnsEdnsOptions? queryEdnsOptions, bool checkingDisabled, CancellationToken cancellationToken)
     {
         var upstreams = _upstreamDnsClientProvider.GetUpstreams();
         if (upstreams.Count == 0)
@@ -293,7 +391,7 @@ internal sealed class DnsProxyHandler
         {
             try
             {
-                var result = await QueryUpstreamAsync(upstream, question, queryEdnsOptions, cancellationToken).ConfigureAwait(false);
+                var result = await QueryUpstreamAsync(upstream, question, queryEdnsOptions, checkingDisabled, cancellationToken).ConfigureAwait(false);
                 if (!result.IsSuccess)
                 {
                     continue;
@@ -313,7 +411,7 @@ internal sealed class DnsProxyHandler
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "An upstream query failed unexpectedly");
+                _logger.LogWarning(ex, "A query to the upstream {Upstream} failed unexpectedly", upstream.DisplayName);
                 continue;
             }
         }
@@ -328,7 +426,7 @@ internal sealed class DnsProxyHandler
             or Meziantou.Framework.DnsClient.Response.DnsResponseCode.Refused;
     }
 
-    private static async Task<ForwardResult> QueryUpstreamAsync(IUpstreamDnsClient upstream, DnsQuestion question, DnsEdnsOptions? queryEdnsOptions, CancellationToken cancellationToken)
+    private static async Task<ForwardResult> QueryUpstreamAsync(IUpstreamDnsClient upstream, DnsQuestion question, DnsEdnsOptions? queryEdnsOptions, bool checkingDisabled, CancellationToken cancellationToken)
     {
         var startTimestamp = Stopwatch.GetTimestamp();
         try
@@ -336,6 +434,9 @@ internal sealed class DnsProxyHandler
             var query = new Meziantou.Framework.DnsClient.Query.DnsQueryMessage
             {
                 RecursionDesired = true,
+
+                // A client that validates the answers itself sets CD to get the records the upstream finds invalid
+                CheckingDisabled = checkingDisabled,
             };
             query.Questions.Add(new Meziantou.Framework.DnsClient.DnsQuestion(
                 DnsNameConverter.ConvertToClientName(question.Name),

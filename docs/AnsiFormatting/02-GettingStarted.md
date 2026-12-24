@@ -61,14 +61,40 @@ Assert.Equal("\u001b]8;;url red", AnsiTextProcessor.RemoveAnsiSequences("\u001b]
 
 // An escape character that does not start a CSI or OSC sequence is kept
 Assert.Equal("a\u001bb", AnsiTextProcessor.RemoveAnsiSequences("a\u001bb"));
+
+// An incomplete sequence is removed when a complete one interrupts it
+Assert.Equal("text", AnsiTextProcessor.RemoveAnsiSequences("\u001b[31\u001b[0mtext"));
 ```
 <!-- endref -->
 
-- A sequence that never reaches its terminator, such as text cut in the middle of a sequence, is kept, so nothing is silently lost. The complete sequences that follow an OSC sequence without terminator are still removed.
+- A sequence that never reaches its terminator, such as text cut in the middle of a sequence, is kept, so nothing is silently lost. A character that cannot be part of a CSI sequence, such as a line feed, ends the search of the terminator. The complete sequences that follow an incomplete one are still removed.
 - An escape character that is not followed by `[` or `]` is kept.
+- An escape character or an incomplete CSI sequence that a removed sequence interrupts is removed too, as a terminal cancels it. Its control characters, such as a line feed, are kept. The result never contains a complete CSI or OSC sequence.
 - [ContainsAnsiSequences](cref:Meziantou.Framework.AnsiTextProcessor.ContainsAnsiSequences) returns `true` exactly for the texts that [RemoveAnsiSequences](cref:Meziantou.Framework.AnsiTextProcessor.RemoveAnsiSequences) changes.
 
 When you read the output of a process piece by piece, a sequence can be split between two pieces. Join the pieces, or at least the lines, before you remove the sequences.
+
+## Untrusted text
+
+The text that is kept can still act on a terminal: other families of sequences, such as `ESC c` which resets the terminal, are not recognized, and a terminal can run a sequence with a line feed in the middle, which is kept as an incomplete one. Before you write untrusted text to a terminal or to a log, also remove the control characters that are left:
+
+<!-- ref:../../tests/Meziantou.Framework.AnsiFormatting.Tests/AnsiTextProcessorTests.cs;region=AnsiTextProcessor_UntrustedText;format=md-fenced-code-block;dedent=true -->
+```csharp
+static string Sanitize(string text)
+{
+    // Remove the complete sequences first, so that their parameters do not stay in the text
+    var withoutSequences = AnsiTextProcessor.RemoveAnsiSequences(text);
+
+    // Then remove the control characters that are left, including the escape characters
+    return string.Concat(withoutSequences.Where(c => !char.IsControl(c) || c is '\n' or '\t'));
+}
+
+// ESC c resets the terminal, and some terminals read U+009B as ESC [
+Assert.Equal("c2Jred\n", Sanitize("\u001bc\u009b2J\u001b[31mred\u001b[0m\n"));
+```
+<!-- endref -->
+
+The example keeps the line feeds and the tabs. When a log has one entry per line, remove or replace the line feeds too: otherwise the text can forge an entry.
 
 ## Next steps
 

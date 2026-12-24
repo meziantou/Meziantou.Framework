@@ -8,6 +8,8 @@ public partial class Assert
     [OverloadResolutionPriority(1)]
     public static void HasCount<T>(int expectedCount, [NotNull] T[]? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         if (actual is null)
         {
             ThrowNullCollection(nameof(HasCount), actualExpression, message, "Expected count", expectedCount.ToString(CultureInfo.InvariantCulture));
@@ -18,6 +20,8 @@ public partial class Assert
 
     public static void HasCount<T>(int expectedCount, ReadOnlySpan<T> actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         if (CompareCount(actual.Length, expectedCount, CountComparison.Equal))
             return;
 
@@ -26,6 +30,8 @@ public partial class Assert
 
     public static void HasCount(int expectedCount, [NotNull] string? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         if (actual is null)
         {
             ThrowNullCollection(nameof(HasCount), actualExpression, message, "Expected count", expectedCount.ToString(CultureInfo.InvariantCulture));
@@ -39,16 +45,22 @@ public partial class Assert
 
     public static void HasCount<T>(int expectedCount, [NotNull] IEnumerable<T>? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         AssertCount(expectedCount, actual, CountComparison.Equal, nameof(HasCount), expectedCount.ToString(CultureInfo.InvariantCulture), message, actualExpression);
     }
 
     public static void HasCount(int expectedCount, [NotNull] System.Collections.IEnumerable? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         AssertCount(expectedCount, actual, CountComparison.Equal, nameof(HasCount), expectedCount.ToString(CultureInfo.InvariantCulture), message, actualExpression);
     }
 
     public static async Task HasCount<T>(int expectedCount, [NotNull] IAsyncEnumerable<T>? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         if (actual is null)
         {
             ThrowNullCollection(nameof(HasCount), actualExpression, message, "Expected count", expectedCount.ToString(CultureInfo.InvariantCulture));
@@ -61,6 +73,8 @@ public partial class Assert
     [OverloadResolutionPriority(1)]
     public static void HasCountGreaterThan<T>(int expectedCount, [NotNull] T[]? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         if (actual is null)
         {
             ThrowNullCollection(nameof(HasCountGreaterThan), actualExpression, message, "Expected count", "> " + expectedCount.ToString(CultureInfo.InvariantCulture));
@@ -71,6 +85,8 @@ public partial class Assert
 
     public static void HasCountGreaterThan<T>(int expectedCount, ReadOnlySpan<T> actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         if (CompareCount(actual.Length, expectedCount, CountComparison.GreaterThan))
             return;
 
@@ -79,6 +95,8 @@ public partial class Assert
 
     public static void HasCountGreaterThan(int expectedCount, [NotNull] string? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         if (actual is null)
         {
             ThrowNullCollection(nameof(HasCountGreaterThan), actualExpression, message, "Expected count", "> " + expectedCount.ToString(CultureInfo.InvariantCulture));
@@ -92,16 +110,22 @@ public partial class Assert
 
     public static void HasCountGreaterThan<T>(int expectedCount, [NotNull] IEnumerable<T>? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         AssertCount(expectedCount, actual, CountComparison.GreaterThan, nameof(HasCountGreaterThan), "> " + expectedCount.ToString(CultureInfo.InvariantCulture), message, actualExpression);
     }
 
     public static void HasCountGreaterThan(int expectedCount, [NotNull] System.Collections.IEnumerable? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         AssertCount(expectedCount, actual, CountComparison.GreaterThan, nameof(HasCountGreaterThan), "> " + expectedCount.ToString(CultureInfo.InvariantCulture), message, actualExpression);
     }
 
     public static async Task HasCountGreaterThan<T>(int expectedCount, [NotNull] IAsyncEnumerable<T>? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         if (actual is null)
         {
             ThrowNullCollection(nameof(HasCountGreaterThan), actualExpression, message, "Expected count", "> " + expectedCount.ToString(CultureInfo.InvariantCulture));
@@ -114,6 +138,8 @@ public partial class Assert
     [OverloadResolutionPriority(1)]
     public static void HasCountGreaterThanOrEqual<T>(int expectedCount, [NotNull] T[]? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         if (actual is null)
         {
             ThrowNullCollection(nameof(HasCountGreaterThanOrEqual), actualExpression, message, "Expected count", ">= " + expectedCount.ToString(CultureInfo.InvariantCulture));
@@ -124,6 +150,8 @@ public partial class Assert
 
     public static void HasCountGreaterThanOrEqual<T>(int expectedCount, ReadOnlySpan<T> actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         if (CompareCount(actual.Length, expectedCount, CountComparison.GreaterThanOrEqual))
             return;
 
@@ -132,6 +160,8 @@ public partial class Assert
 
     public static void HasCountGreaterThanOrEqual(int expectedCount, [NotNull] string? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         if (actual is null)
         {
             ThrowNullCollection(nameof(HasCountGreaterThanOrEqual), actualExpression, message, "Expected count", ">= " + expectedCount.ToString(CultureInfo.InvariantCulture));
@@ -145,16 +175,22 @@ public partial class Assert
 
     public static void HasCountGreaterThanOrEqual<T>(int expectedCount, [NotNull] IEnumerable<T>? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         AssertCount(expectedCount, actual, CountComparison.GreaterThanOrEqual, nameof(HasCountGreaterThanOrEqual), ">= " + expectedCount.ToString(CultureInfo.InvariantCulture), message, actualExpression);
     }
 
     public static void HasCountGreaterThanOrEqual(int expectedCount, [NotNull] System.Collections.IEnumerable? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         AssertCount(expectedCount, actual, CountComparison.GreaterThanOrEqual, nameof(HasCountGreaterThanOrEqual), ">= " + expectedCount.ToString(CultureInfo.InvariantCulture), message, actualExpression);
     }
 
     public static async Task HasCountGreaterThanOrEqual<T>(int expectedCount, [NotNull] IAsyncEnumerable<T>? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         if (actual is null)
         {
             ThrowNullCollection(nameof(HasCountGreaterThanOrEqual), actualExpression, message, "Expected count", ">= " + expectedCount.ToString(CultureInfo.InvariantCulture));
@@ -167,6 +203,8 @@ public partial class Assert
     [OverloadResolutionPriority(1)]
     public static void HasCountLessThan<T>(int expectedCount, [NotNull] T[]? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         if (actual is null)
         {
             ThrowNullCollection(nameof(HasCountLessThan), actualExpression, message, "Expected count", "< " + expectedCount.ToString(CultureInfo.InvariantCulture));
@@ -177,6 +215,8 @@ public partial class Assert
 
     public static void HasCountLessThan<T>(int expectedCount, ReadOnlySpan<T> actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         if (CompareCount(actual.Length, expectedCount, CountComparison.LessThan))
             return;
 
@@ -185,6 +225,8 @@ public partial class Assert
 
     public static void HasCountLessThan(int expectedCount, [NotNull] string? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         if (actual is null)
         {
             ThrowNullCollection(nameof(HasCountLessThan), actualExpression, message, "Expected count", "< " + expectedCount.ToString(CultureInfo.InvariantCulture));
@@ -198,16 +240,22 @@ public partial class Assert
 
     public static void HasCountLessThan<T>(int expectedCount, [NotNull] IEnumerable<T>? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         AssertCount(expectedCount, actual, CountComparison.LessThan, nameof(HasCountLessThan), "< " + expectedCount.ToString(CultureInfo.InvariantCulture), message, actualExpression);
     }
 
     public static void HasCountLessThan(int expectedCount, [NotNull] System.Collections.IEnumerable? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         AssertCount(expectedCount, actual, CountComparison.LessThan, nameof(HasCountLessThan), "< " + expectedCount.ToString(CultureInfo.InvariantCulture), message, actualExpression);
     }
 
     public static async Task HasCountLessThan<T>(int expectedCount, [NotNull] IAsyncEnumerable<T>? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         if (actual is null)
         {
             ThrowNullCollection(nameof(HasCountLessThan), actualExpression, message, "Expected count", "< " + expectedCount.ToString(CultureInfo.InvariantCulture));
@@ -220,6 +268,8 @@ public partial class Assert
     [OverloadResolutionPriority(1)]
     public static void HasCountLessThanOrEqual<T>(int expectedCount, [NotNull] T[]? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         if (actual is null)
         {
             ThrowNullCollection(nameof(HasCountLessThanOrEqual), actualExpression, message, "Expected count", "<= " + expectedCount.ToString(CultureInfo.InvariantCulture));
@@ -230,6 +280,8 @@ public partial class Assert
 
     public static void HasCountLessThanOrEqual<T>(int expectedCount, ReadOnlySpan<T> actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         if (CompareCount(actual.Length, expectedCount, CountComparison.LessThanOrEqual))
             return;
 
@@ -238,6 +290,8 @@ public partial class Assert
 
     public static void HasCountLessThanOrEqual(int expectedCount, [NotNull] string? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         if (actual is null)
         {
             ThrowNullCollection(nameof(HasCountLessThanOrEqual), actualExpression, message, "Expected count", "<= " + expectedCount.ToString(CultureInfo.InvariantCulture));
@@ -251,16 +305,22 @@ public partial class Assert
 
     public static void HasCountLessThanOrEqual<T>(int expectedCount, [NotNull] IEnumerable<T>? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         AssertCount(expectedCount, actual, CountComparison.LessThanOrEqual, nameof(HasCountLessThanOrEqual), "<= " + expectedCount.ToString(CultureInfo.InvariantCulture), message, actualExpression);
     }
 
     public static void HasCountLessThanOrEqual(int expectedCount, [NotNull] System.Collections.IEnumerable? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         AssertCount(expectedCount, actual, CountComparison.LessThanOrEqual, nameof(HasCountLessThanOrEqual), "<= " + expectedCount.ToString(CultureInfo.InvariantCulture), message, actualExpression);
     }
 
     public static async Task HasCountLessThanOrEqual<T>(int expectedCount, [NotNull] IAsyncEnumerable<T>? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+
         if (actual is null)
         {
             ThrowNullCollection(nameof(HasCountLessThanOrEqual), actualExpression, message, "Expected count", "<= " + expectedCount.ToString(CultureInfo.InvariantCulture));
@@ -271,6 +331,7 @@ public partial class Assert
 
     private static void AssertCount<T>(int expectedCount, [NotNull] IEnumerable<T>? actual, CountComparison comparison, string assertionName, string expectedCountText, string? message, string? actualExpression)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             ThrowNullCollection(assertionName, actualExpression, message, "Expected count", expectedCountText);
@@ -290,6 +351,7 @@ public partial class Assert
 
     private static void AssertCount(int expectedCount, [NotNull] System.Collections.IEnumerable? actual, CountComparison comparison, string assertionName, string expectedCountText, string? message, string? actualExpression)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             ThrowNullCollection(assertionName, actualExpression, message, "Expected count", expectedCountText);

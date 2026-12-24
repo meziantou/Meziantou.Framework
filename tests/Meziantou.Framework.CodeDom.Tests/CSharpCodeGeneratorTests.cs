@@ -7,10 +7,14 @@ namespace Meziantou.Framework.CodeDom.Tests;
 
 public class CSharpCodeGeneratorTests
 {
-    private static void AssertCsharp<T>(T obj, string expectedCsharpCode, bool ignoreNewLines = true) where T : CodeObject
+    private static void AssertCsharp<T>(T obj, string expectedCsharpCode, bool ignoreNewLines = true, bool isValidCSharp = true) where T : CodeObject
     {
         var generator = new CSharpCodeGenerator();
         var actual = generator.Write(obj);
+        if (isValidCSharp)
+        {
+            AssertValidSyntax(obj, actual);
+        }
 
         if (ignoreNewLines)
         {
@@ -19,6 +23,38 @@ public class CSharpCodeGeneratorTests
         }
 
         Assert.Equal(expectedCsharpCode, actual);
+    }
+
+    private static void AssertValidSyntax(CodeObject obj, string code)
+    {
+        // The line breaks end the line comments
+        var file = obj switch
+        {
+            EnumerationMember => "enum E {\n" + code + "\n}",
+            MemberDeclaration => "class C {\n" + code + "\n}",
+            Statement or StatementCollection or CatchClause => "class C { async void M() {\n" + (obj is CatchClause ? "try { }" : "") + code + "\n} }",
+            MethodInvokeArgumentExpression => "class C { async void M() { M(\n" + code + "\n); } }",
+            TypeReferenceExpression => "class C { async void M() { _ = typeof(\n" + code + "\n); } }",
+            Expression => "class C { async void M() { _ = \n" + code + "\n; } }",
+            CustomAttributeArgument => "[A(\n" + code + "\n)] class C { }",
+            CustomAttribute => code + "\nclass C { }",
+            _ => code,
+        };
+
+        var tree = CSharpSyntaxTree.ParseText(file, new CSharpParseOptions(LanguageVersion.Preview));
+        Assert.DoesNotContain(tree.GetDiagnostics(), diagnostic => diagnostic.Severity is DiagnosticSeverity.Error, file);
+
+        // The binder reports these ones (CS0201), not the parser
+        var statementExpressions = tree.GetRoot().DescendantNodes().SelectMany(node => node switch
+        {
+            ExpressionStatementSyntax statement => [statement.Expression],
+            ForStatementSyntax statement => [.. statement.Initializers, .. statement.Incrementors],
+            _ => Array.Empty<ExpressionSyntax>(),
+        });
+
+        Assert.DoesNotContain(statementExpressions, expression => expression is not (AssignmentExpressionSyntax or InvocationExpressionSyntax or AwaitExpressionSyntax or ObjectCreationExpressionSyntax or
+            PostfixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.PostIncrementExpression or (int)SyntaxKind.PostDecrementExpression } or
+            PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.PreIncrementExpression or (int)SyntaxKind.PreDecrementExpression }), file);
     }
 
     [Fact]
@@ -103,7 +139,7 @@ public class CSharpCodeGeneratorTests
                 }
 
                 int total = 0;
-                for (int i = 0; (i < values.Length); (i++))
+                for (int i = 0; (i < values.Length); i++)
                 {
                     total = (total + values[i]);
                 }
@@ -113,6 +149,7 @@ public class CSharpCodeGeneratorTests
             #endregion
 
             """), method.ToCsharpString());
+        CSharpCompiler.CompileWithoutError("class C {" + method.ToCsharpString() + "}");
     }
 
     [Fact]
@@ -185,7 +222,7 @@ public class CSharpCodeGeneratorTests
         collector.Visit(type);
         Assert.Equal(["Write", "Read"], collector.Names);
 
-        // Sort the members: fields, properties, methods... then by name
+        // Sort the members: fields, properties, methods... then by accessibility and name
         DefaultFormatterVisitor.Instance.Visit(type);
         Assert.Equal(["Name", "Read", "Write"], type.Members.Select(member => member.Name));
         #endregion
@@ -928,12 +965,12 @@ internal enum Sample : uint
         var statement = new ConditionStatement
         {
             Condition = new LiteralExpression(value: true),
-            TrueStatements = new SnippetStatement("TrueSnippet"),
+            TrueStatements = new SnippetStatement("TrueSnippet();"),
         };
 
         AssertCsharp(statement, @"if (true)
 {
-    TrueSnippet
+    TrueSnippet();
 }
 ");
     }
@@ -944,17 +981,17 @@ internal enum Sample : uint
         var statement = new ConditionStatement
         {
             Condition = new LiteralExpression(value: true),
-            TrueStatements = new SnippetStatement("TrueSnippet"),
-            FalseStatements = new SnippetStatement("FalseSnippet"),
+            TrueStatements = new SnippetStatement("TrueSnippet();"),
+            FalseStatements = new SnippetStatement("FalseSnippet();"),
         };
 
         AssertCsharp(statement, @"if (true)
 {
-    TrueSnippet
+    TrueSnippet();
 }
 else
 {
-    FalseSnippet
+    FalseSnippet();
 }
 ");
     }
@@ -978,20 +1015,20 @@ else
     {
         var statement = new TryCatchFinallyStatement
         {
-            Try = new SnippetStatement("TrySnippet"),
+            Try = new SnippetStatement("TrySnippet();"),
             Catch =
             [
-                new CatchClause() { Body = new SnippetStatement("Catch1") },
+                new CatchClause() { Body = new SnippetStatement("Catch1();") },
             ],
         };
 
         AssertCsharp(statement, @"try
 {
-    TrySnippet
+    TrySnippet();
 }
 catch
 {
-    Catch1
+    Catch1();
 }
 ");
     }
@@ -1001,14 +1038,14 @@ catch
     {
         var statement = new TryCatchFinallyStatement
         {
-            Try = new SnippetStatement("TrySnippet"),
+            Try = new SnippetStatement("TrySnippet();"),
             Catch =
             [
                 new CatchClause()
                 {
                     ExceptionType = typeof(NotImplementedException),
                     ExceptionVariableName = "nie",
-                    Body = new SnippetStatement("Catch1"),
+                    Body = new SnippetStatement("Catch1();"),
                 },
                 new CatchClause()
                 {
@@ -1021,11 +1058,11 @@ catch
 
         AssertCsharp(statement, @"try
 {
-    TrySnippet
+    TrySnippet();
 }
 catch (global::System.NotImplementedException nie)
 {
-    Catch1
+    Catch1();
 }
 catch (global::System.Exception ex)
 {
@@ -1039,17 +1076,17 @@ catch (global::System.Exception ex)
     {
         var statement = new TryCatchFinallyStatement
         {
-            Try = new SnippetStatement("TrySnippet"),
-            Finally = new SnippetStatement("FinallyStatement"),
+            Try = new SnippetStatement("TrySnippet();"),
+            Finally = new SnippetStatement("FinallyStatement();"),
         };
 
         AssertCsharp(statement, @"try
 {
-    TrySnippet
+    TrySnippet();
 }
 finally
 {
-    FinallyStatement
+    FinallyStatement();
 }
 ");
     }
@@ -1418,7 +1455,7 @@ void Sample()
             Setter = new PropertyAccessorDeclaration(),
         };
 
-        AssertCsharp(prop, @"global::System.Nullable<int> A
+        AssertCsharp(prop, @"int? A
 {
     set
     {
@@ -1539,7 +1576,7 @@ void Sample()
             new MemberReferenceExpression(new TypeReference("System.Console"), "Write"),
             variable);
 
-        AssertCsharp(statement, @"for (var i = 0; (i < 10); (i++))
+        AssertCsharp(statement, @"for (var i = 0; (i < 10); i++)
 {
     global::System.Console.Write(i);
 }
@@ -2139,7 +2176,7 @@ null
 )
 {
 }
-#nullable disable
+#nullable restore
 ");
     }
 

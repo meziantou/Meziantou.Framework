@@ -89,8 +89,8 @@ public abstract class Expression : CodeObject, ICommentable
     public static MemberReferenceExpression Member(Type type, string name, params string[] names) => new TypeReferenceExpression(type).Member(name, names);
 
     public static BinaryExpression ReferenceEqualsNull(Expression expression) => new(BinaryOperator.Equals, new TypeReferenceExpression(typeof(object)).Member(nameof(object.ReferenceEquals)).InvokeMethod(expression, Null()), new LiteralExpression(value: true));
-    public static MethodInvokeExpression IsNullOrEmpty(Expression expression) => new TypeReferenceExpression(typeof(string)).InvokeMethod(nameof(string.IsNullOrEmpty), expression);
-    public static MethodInvokeExpression IsNullOrWhitespace(Expression expression) => new TypeReferenceExpression(typeof(string)).InvokeMethod(nameof(string.IsNullOrWhiteSpace), expression);
+    public static MethodInvokeExpression IsNullOrEmpty(Expression expression) => new TypeReferenceExpression(typeof(string)).Member(nameof(string.IsNullOrEmpty)).InvokeMethod(expression);
+    public static MethodInvokeExpression IsNullOrWhitespace(Expression expression) => new TypeReferenceExpression(typeof(string)).Member(nameof(string.IsNullOrWhiteSpace)).InvokeMethod(expression);
     public static BinaryExpression EqualsNull(Expression expr) => new(BinaryOperator.Equals, expr, Null());
     public static BinaryExpression NotEqualsNull(Expression expr) => new(BinaryOperator.NotEquals, leftExpression: expr, Null());
 

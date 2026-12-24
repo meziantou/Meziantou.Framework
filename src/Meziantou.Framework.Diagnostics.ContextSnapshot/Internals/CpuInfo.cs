@@ -26,4 +26,17 @@ internal sealed class CpuInfo
         MinFrequency = minFrequency;
         MaxFrequency = maxFrequency;
     }
+
+    /// <summary>Gets the same information, with the counts of the topology in place of the missing ones.</summary>
+    internal CpuInfo WithMissingCounts(CpuTopology topology)
+    {
+        return new CpuInfo(
+            ProcessorName,
+            PhysicalProcessorCount ?? topology.PhysicalProcessorCount,
+            PhysicalCoreCount ?? topology.PhysicalCoreCount,
+            LogicalCoreCount ?? topology.LogicalCoreCount,
+            NominalFrequency,
+            MinFrequency,
+            MaxFrequency);
+    }
 }

@@ -157,7 +157,7 @@ internal static class GanttDiagramRenderer
                     (false, false, true) => (colors.CriticalBackground, colors.CriticalBorder),
                     _ => (colors.TaskBackground, colors.TaskBorder),
                 };
-                var taskGroup = layer.Add(new SceneGroup { CssClass = GetCssClass(task), Hyperlink = task.Link });
+                var taskGroup = layer.Add(new SceneGroup { CssClass = GetCssClass(task), Hyperlink = SafeLink.Get(task.Link) });
                 if (task.Id is { } id)
                 {
                     taskGroup.SetDataAttribute("id", id);
@@ -217,7 +217,7 @@ internal static class GanttDiagramRenderer
                     textX = ((barLeft + barRight) / 2) + leftPadding;
                 }
 
-                var textGroup = texts.Add(new SceneGroup { CssClass = "task-text", Hyperlink = task.Link });
+                var textGroup = texts.Add(new SceneGroup { CssClass = "task-text", Hyperlink = SafeLink.Get(task.Link) });
                 label.Draw(textGroup, textX, textY, textColor);
                 bounds.Add(new SceneBounds(textX - (label.Width / 2), textY - (label.Height / 2), label.Width, label.Height));
             }
@@ -245,7 +245,8 @@ internal static class GanttDiagramRenderer
 
         void DrawToday()
         {
-            if (diagram.Today is not { } today || diagram.HideTodayMarker || tasks.Count is 0)
+            // As in Mermaid, the marker is not visible when the date is outside of the axis
+            if (diagram.Today is not { } today || diagram.HideTodayMarker || tasks.Count is 0 || today < minimum || today > maximum)
                 return;
 
             var x = X(today) + leftPadding;

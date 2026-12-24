@@ -101,7 +101,7 @@ public sealed class OabFileTests
         Assert.HasCount(2, (byte[][])values[MapiPropertyTag.FromValue(0x3A701102)]);
 
         // An empty string is not written, as the specification requires
-        Assert.False(values.ContainsKey(MapiPropertyTag.FromValue(0x3A08001F)));
+        Assert.DoesNotContain(MapiPropertyTag.FromValue(0x3A08001F), values);
         Assert.Empty(copy.Records[1].Values);
     }
 

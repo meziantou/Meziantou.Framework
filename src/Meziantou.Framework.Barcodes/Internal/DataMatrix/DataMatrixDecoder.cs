@@ -101,7 +101,32 @@ internal static class DataMatrixDecoder
 
         var codewords = DataMatrixPlacement.Read(mapping, rows, columns, size.DataCodewords + size.ErrorCorrectionCodewords);
 
+        var dataCodewords = new int[size.DataCodewords];
+        correctedErrorCount = CorrectErrors(codewords, size, errorCorrectionBlockOffset: 0, dataCodewords);
+
+        // The blocks of the 144x144 symbols do not have the same length. Before ISO/IEC 16022 was clear about them, encoders
+        // wrote the error correction codewords from the first short block, the ninth of the ten, and some still do.
+        if (correctedErrorCount < 0 && size.DataCodewords % size.Blocks is not 0)
+        {
+            correctedErrorCount = CorrectErrors(codewords, size, errorCorrectionBlockOffset: size.DataCodewords % size.Blocks, dataCodewords);
+        }
+
+        if (correctedErrorCount < 0)
+            return "The Data Matrix symbol has more errors than the error correction can fix.";
+
+        return DecodeData(dataCodewords, data, out isGs1);
+    }
+
+    /// <summary>Corrects the blocks of a symbol.</summary>
+    /// <param name="codewords">The codewords of the symbol, which are not modified.</param>
+    /// <param name="size">The size of the symbol.</param>
+    /// <param name="errorCorrectionBlockOffset">The block of the first error correction codeword.</param>
+    /// <param name="dataCodewords">The corrected data codewords.</param>
+    /// <returns>The number of errors, or -1 when a block has too many of them.</returns>
+    private static int CorrectErrors(int[] codewords, DataMatrixSymbolSize size, int errorCorrectionBlockOffset, int[] dataCodewords)
+    {
         // Codeword i of the data is in block i modulo the number of blocks, and so are the error correction codewords
+        var correctedErrorCount = 0;
         var blocks = size.Blocks;
         var errorCorrectionPerBlock = size.ErrorCorrectionCodewords / blocks;
         for (var block = 0; block < blocks; block++)
@@ -113,23 +138,24 @@ internal static class DataMatrixDecoder
                 blockCodewords[i] = codewords[block + (i * blocks)];
             }
 
+            var errorCorrectionStart = size.DataCodewords + ((block - errorCorrectionBlockOffset + blocks) % blocks);
             for (var i = 0; i < errorCorrectionPerBlock; i++)
             {
-                blockCodewords[dataCount + i] = codewords[size.DataCodewords + block + (i * blocks)];
+                blockCodewords[dataCount + i] = codewords[errorCorrectionStart + (i * blocks)];
             }
 
             var corrected = ReedSolomonDecoder.Correct(BinaryGaloisField.Field256, blockCodewords, errorCorrectionPerBlock, firstRoot: 1);
             if (corrected < 0)
-                return "The Data Matrix symbol has more errors than the error correction can fix.";
+                return -1;
 
             correctedErrorCount += corrected;
             for (var i = 0; i < dataCount; i++)
             {
-                codewords[block + (i * blocks)] = blockCodewords[i];
+                dataCodewords[block + (i * blocks)] = blockCodewords[i];
             }
         }
 
-        return DecodeData(codewords.AsSpan(0, size.DataCodewords), data, out isGs1);
+        return correctedErrorCount;
     }
 
     private static string? DecodeData(ReadOnlySpan<int> codewords, DecodedDataBuilder data, out bool isGs1)
@@ -242,7 +268,7 @@ internal static class DataMatrixDecoder
 
         var value = ((first - 192) * 64516) + 16383 + ((codewords[i] - 1) * 254) + codewords[i + 1] - 1;
         i += 2;
-        return value;
+        return value <= 999999 ? value : -1;
     }
 
     private static string? DecodeC40OrText(ReadOnlySpan<int> codewords, ref int i, bool text, DecodedDataBuilder data, ref bool upperShift)

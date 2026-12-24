@@ -139,7 +139,7 @@ var pdf = scene.ToPdf().ToByteArray(); // or .Save("barcode.pdf")
 | --- | --- | --- |
 | [ModuleWidth](cref:Meziantou.Framework.Barcodes.BarcodeRenderOptions.ModuleWidth) | 2 | The width of a module |
 | [ModuleHeight](cref:Meziantou.Framework.Barcodes.BarcodeRenderOptions.ModuleHeight) | 80 | The height of the bars; the rows of a stacked GS1 DataBar symbol are `ModuleWidth` high instead |
-| [QuietZoneModules](cref:Meziantou.Framework.Barcodes.BarcodeRenderOptions.QuietZoneModules) | 10 | The width of the margins on the left and on the right, in modules |
+| [QuietZoneModules](cref:Meziantou.Framework.Barcodes.BarcodeRenderOptions.QuietZoneModules) | 11 for EAN-13, 10 for the others | The width of the margins on the left and on the right, in modules |
 | [DarkPaint](cref:Meziantou.Framework.Barcodes.BarcodeRenderOptions.DarkPaint) | black | The paint of the bars |
 | [LightPaint](cref:Meziantou.Framework.Barcodes.BarcodeRenderOptions.LightPaint) | white | The paint of the spaces, of the margins and of the background of the text |
 | [SnapToPixels](cref:Meziantou.Framework.Barcodes.BarcodeRenderOptions.SnapToPixels) | `true` | Rounds the module sizes to whole numbers, at least 1 |

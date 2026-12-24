@@ -50,6 +50,15 @@ public abstract partial class AssertionsAnalyzerTestBase
         return test;
     }
 
+    protected static void SetLanguageVersion(AnalyzerTest<DefaultVerifier> test, LanguageVersion languageVersion)
+    {
+        test.SolutionTransforms.Add((solution, projectId) =>
+        {
+            var parseOptions = (CSharpParseOptions)solution.GetProject(projectId)!.ParseOptions!;
+            return solution.WithProjectParseOptions(projectId, parseOptions.WithLanguageVersion(languageVersion));
+        });
+    }
+
     protected static PortableExecutableReference GetAssertionsMetadataReference()
     {
         var assertionsAssembly = Assembly.Load("Meziantou.Framework.Assertions");
@@ -132,6 +141,11 @@ public abstract partial class AssertionsAnalyzerTestBase
                 }
                 catch (Meziantou.Framework.Assertions.AssertionException)
                 {
+                    results[i] = calls[i] + " fails";
+                }
+                catch (ArgumentOutOfRangeException ex) when (ex.ParamName is "low")
+                {
+                    // Assert.InRange rejects a lower bound greater than the upper bound, a condition that is always false
                     results[i] = calls[i] + " fails";
                 }
             }

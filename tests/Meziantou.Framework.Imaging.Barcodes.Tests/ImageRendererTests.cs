@@ -50,7 +50,7 @@ public sealed class ImageRendererTests
         #region ImagingBarcodes_BarcodeToImage
         var barcode = Barcode.CreateEan13("5901234123457");
         using var image = barcode.ToImage(new BarcodeRenderOptions { ModuleWidth = 3, ModuleHeight = 100 });
-        Assert.Equal((345, 100), (image.Width, image.Height));
+        Assert.Equal((351, 100), (image.Width, image.Height));
         #endregion
     }
 
@@ -1056,6 +1056,65 @@ public sealed class ImageRendererTests
         Assert.Equal(("ROTATED 42", type), (result.Text, result.Result.Type));
     }
 
+    // A row crosses a turned finder pattern up to 1.41 times wider than its modules
+    [Theory]
+    [InlineData(1, 8, 45)]
+    [InlineData(7, 5, 45)]
+    [InlineData(10, 5, 42)]
+    [InlineData(20, 5, 30)]
+    [InlineData(20, 5, 135)]
+    [InlineData(30, 4, 60)]
+    [InlineData(40, 5, 25)]
+    [InlineData(40, 5, 45)]
+    [InlineData(40, 5, 225)]
+    public void ReadQRCodes_LargeVersionsTurned(int version, int moduleSize, double degrees)
+    {
+        var qrCode = QRCode.Create("Turned", ErrorCorrectionLevel.L, new QRCodeOptions { MinimumVersion = version });
+        using var image = qrCode.ToImage(new QRCodeRenderOptions { ModuleSize = moduleSize });
+        image.Rotate(degrees, new TransformOptions { BackgroundColor = Rgba64.FromRgba32(Colors.White) });
+
+        var result = Assert.Single(image.ReadQRCodes());
+
+        Assert.Equal(("Turned", version), (result.Text, result.Result.Version));
+    }
+
+    // The edges in the middle of a pixel are gray: the dark modules are a pixel wider than the light ones once in black and white
+    [Theory]
+    [InlineData(QRCodeType.MicroQR, 4)]
+    [InlineData(QRCodeType.MicroQR, 5)]
+    [InlineData(QRCodeType.MicroQR, 6)]
+    [InlineData(QRCodeType.RMQR, 4)]
+    [InlineData(QRCodeType.RMQR, 5)]
+    [InlineData(QRCodeType.RMQR, 6)]
+    [InlineData(QRCodeType.Standard, 4)]
+    public void ReadQRCodes_EdgesInTheMiddleOfAPixel(QRCodeType type, int moduleSize)
+    {
+        foreach (var text in (string[])["AB12", "hello micro"])
+        {
+            var qrCode = CreateQRCode(text, type);
+            foreach (var rotation in (RotateMode[])[RotateMode.None, RotateMode.Rotate90, RotateMode.Rotate180, RotateMode.Rotate270])
+            {
+                using var image = new Image<Rgba32>(((qrCode.Width + 8) * moduleSize) + 1, ((qrCode.Height + 8) * moduleSize) + 1, Colors.White);
+                image.Draw(canvas => canvas.DrawQRCode(qrCode, new PointD(0.5, 0.5), new QRCodeRenderOptions { ModuleSize = moduleSize }));
+                for (var y = 0; y < image.Height; y++)
+                {
+                    for (var x = 0; x < image.Width; x++)
+                    {
+                        image.Frames[0][x, y] = image.Frames[0][x, y].R < 255 ? Colors.Black : Colors.White;
+                    }
+                }
+
+                if (rotation is not RotateMode.None)
+                {
+                    image.Rotate(rotation);
+                }
+
+                var result = Assert.Single(image.ReadQRCodes());
+                Assert.Equal((text, type), (result.Text, result.Result.Type));
+            }
+        }
+    }
+
     [Fact]
     public void ReadQRCodes_Mirrored()
     {
@@ -1303,6 +1362,28 @@ public sealed class ImageRendererTests
         var result = Assert.Single(image.ReadBarcodes2D());
 
         Assert.Equal((type, "Rotated 2D symbol"), (result.Result.Type, result.Text));
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(6)]
+    [InlineData(10)]
+    public void ReadBarcodes2D_AztecAtAnyAngle(int moduleSize)
+    {
+        // A compact symbol, and a full-range one
+        foreach (var text in (string[])["Rotated 2D symbol", new string('x', 100)])
+        {
+            var barcode = Barcode2D.CreateAztec(text);
+            for (var degrees = 5; degrees < 360; degrees += 10)
+            {
+                using var image = barcode.ToImage(new Barcode2DRenderOptions { ModuleSize = moduleSize });
+                image.Rotate(degrees, new TransformOptions { BackgroundColor = Rgba64.FromRgba32(Colors.White) });
+
+                var results = image.ReadBarcodes2D();
+                Assert.True(results.Count is 1 && results[0].Text == text, $"The {barcode.Width}x{barcode.Height} symbol turned by {degrees} degrees is not read");
+            }
+        }
     }
 
     [Theory]
@@ -1563,6 +1644,34 @@ public sealed class ImageRendererTests
         var result = Assert.Single(image.ReadBarcodes());
 
         Assert.Equal((type, barcode.Text), (result.Result.Type, result.Text));
+    }
+
+    // The bounding boxes of the labels overlap although the labels do not
+    [Theory]
+    [InlineData(0, 40, "LABEL-B")]
+    [InlineData(30, 40, "LABEL-B")]
+    [InlineData(30, 150, "LABEL-B")]
+    [InlineData(60, 40, "LABEL-B")]
+    [InlineData(90, 40, "LABEL-B")]
+    [InlineData(120, 40, "LABEL-B")]
+    [InlineData(120, 150, "LABEL-B")]
+    [InlineData(150, 40, "LABEL-B")]
+    [InlineData(30, 40, "LABEL-A")]
+    [InlineData(120, 40, "LABEL-A")]
+    public void ReadBarcodes_ParallelLabels(double degrees, int distance, string secondLabel)
+    {
+        var options = new BarcodeRenderOptions { ModuleWidth = 3, ModuleHeight = 80 };
+        using var image = new Image<Rgba32>(500, 260 + distance, Colors.White);
+        image.Draw(canvas =>
+        {
+            canvas.DrawBarcode(Barcode.CreateCode128("LABEL-A"), new PointD(50, 50), options);
+            canvas.DrawBarcode(Barcode.CreateCode128(secondLabel), new PointD(50, 130 + distance), options);
+        });
+        image.Rotate(degrees, new TransformOptions { BackgroundColor = Rgba64.FromRgba32(Colors.White) });
+
+        var results = image.ReadBarcodes();
+
+        Assert.Equal(["LABEL-A", secondLabel], results.Select(result => result.Text).Order(StringComparer.Ordinal));
     }
 
     [Theory]

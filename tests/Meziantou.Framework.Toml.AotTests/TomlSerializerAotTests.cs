@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Toml;
 using Meziantou.Framework.Toml.Nodes;
 using Meziantou.Framework.Toml.Serialization;
@@ -173,6 +174,60 @@ enabled = true
         Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<HealthConfig>("CooldownSeconds = 1\n"));
     }
 
+    // Generated code sets the init-only members of a generic type through an [UnsafeAccessor] declared in a generic type
+    [Fact]
+    public void InitMembersOfGenericTypes()
+    {
+        var context = AotTomlSerializerContext.Default;
+
+        var value = TomlSerializer.Deserialize("id = 1\ntext = 'a'\nitems = [2]\n[child]\nid = 3\ntext = 4\nitems = 5\n", context.GenericModelString)!;
+
+        Assert.Equal(1, value.Id);
+        Assert.Equal("a", value.Text);
+        Assert.Equal([2], value.Items);
+        Assert.Equal(3, value.Child.Id);
+        Assert.Equal(4, value.Child.Text);
+        Assert.Equal([5], value.Child.Items);
+    }
+
+    [Fact]
+    public void SelfReferencingCollections()
+    {
+        var value = TomlSerializer.Deserialize("[a.b]\n[c]\n", AotTomlSerializerContext.Default.Folders)!;
+
+        Assert.Equal(["a", "c"], value.Keys);
+        Assert.Empty(value["a"]["b"]);
+    }
+
+    internal sealed class GenericModel<T>
+    {
+        public required int Id { get; init; }
+
+        public T? Text { get; init; }
+
+        [TomlSingleOrArray]
+        public List<int> Items { get; } = [];
+
+        public GenericStruct<long> Child { get; init; }
+    }
+
+    [StructLayout(LayoutKind.Auto)]
+    internal struct GenericStruct<T>
+    {
+        public GenericStruct()
+        {
+        }
+
+        public required int Id { get; init; }
+
+        public T? Text { get; init; }
+
+        [TomlSingleOrArray]
+        public List<int> Items { get; } = [];
+    }
+
+    internal sealed class Folders : Dictionary<string, Folders>;
+
     internal sealed class RootConfig
     {
         public ServerConfig? Server { get; set; }
@@ -259,6 +314,8 @@ enabled = true
 [TomlSourceGenerationOptions(PropertyNamingPolicy = TomlKnownNamingPolicy.SnakeCaseLower)]
 [TomlSerializable(typeof(TomlSerializerAotTests.RootConfig))]
 [TomlSerializable(typeof(TomlSerializerAotTests.RequiredModel))]
+[TomlSerializable(typeof(TomlSerializerAotTests.GenericModel<string>))]
+[TomlSerializable(typeof(TomlSerializerAotTests.Folders))]
 [TomlSerializable(typeof(TomlTable))]
 internal sealed partial class AotTomlSerializerContext : TomlSerializerContext
 {

@@ -83,6 +83,13 @@ internal ref struct DnsWireWriter : IDisposable
         _position += data.Length;
     }
 
+    public void WriteZeros(int count)
+    {
+        EnsureCapacity(count);
+        _buffer.AsSpan(_position, count).Clear();
+        _position += count;
+    }
+
     public void WriteDomainName(string name)
     {
         if (string.IsNullOrEmpty(name) || name is ".")

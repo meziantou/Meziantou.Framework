@@ -33,11 +33,24 @@ public sealed class ArgumentPrinterClassFixture
     {
         await EnsureBuiltAsync();
 
+        // /s with the surrounding quotes makes cmd.exe remove exactly those quotes before it parses the command
+        var cmdArguments = $"/d /e:on /v:off /s /c \"\"{_dotnetPath}\" run --no-build --project \"{_projectPath}\" -- {arguments}\"";
+        var result = await ExecuteProcessAsync("cmd.exe", cmdArguments);
+        return ParseResult(result, "cmd.exe", cmdArguments);
+    }
+
+    public async ValueTask<string[]> RoundtripBatchFileArguments(string arguments)
+    {
+        await EnsureBuiltAsync();
+
         var batchPath = FullPath.GetTempPath() / $"{Guid.NewGuid():N}.cmd";
-        var commandLine = $"\"{_dotnetPath}\" run --no-build --project \"{_projectPath}\" -- {arguments}";
+
+        // cmd.exe reads the file with the code page of the console, which is not UTF-8 by default
+        var commandLine = $"@chcp 65001 >nul\r\n\"{_dotnetPath}\" run --no-build --project \"{_projectPath}\" -- {arguments}";
         File.WriteAllText(batchPath, commandLine);
 
-        var cmdArguments = $"/Q /C \"{batchPath}\"";
+        // The arguments of the batch file check that %1 and %* are not replaced
+        var cmdArguments = $"/d /q /e:on /v:off /s /c \"\"{batchPath}\" P1 P2\"";
         try
         {
             var result = await ExecuteProcessAsync("cmd.exe", cmdArguments);
@@ -104,10 +117,16 @@ public sealed class ArgumentPrinterClassFixture
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
+
+            // A separate console, so that the batch files do not change the code page of the console that runs the tests
+            CreateNoWindow = true,
         };
 
         // https://github.com/Microsoft/vstest/issues/1263
         psi.EnvironmentVariables["COR_ENABLE_PROFILING"] = "0";
+
+        // The arguments of the tests contain %MYVAR%
+        psi.EnvironmentVariables["MYVAR"] = "x";
 
         using var process = Process.Start(psi) ?? throw new XunitException($"Cannot start process '{fileName}'");
 

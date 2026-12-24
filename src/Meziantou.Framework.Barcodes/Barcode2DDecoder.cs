@@ -25,6 +25,7 @@ public static class Barcode2DDecoder
     /// <param name="barcode">The symbol.</param>
     /// <returns>The content of the symbol.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="barcode"/> is <see langword="null"/>.</exception>
+    /// <exception cref="FormatException">The decoder cannot read the symbol.</exception>
     /// <example>
     /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.Barcodes.Tests/DataMatrixTests.cs" ref:region="Barcode2DDecoder_Decode" ref:dedent="true">
     /// var dataMatrix = Barcode2D.CreateDataMatrix("https://www.meziantou.net");
@@ -94,7 +95,7 @@ public static class Barcode2DDecoder
                 break;
 
             case Barcode2DType.Aztec:
-                error = AztecDecoder.TryDecode(modules, out data, out correctedErrorCount, out _);
+                error = AztecDecoder.TryDecode(modules, out data, out isGs1, out correctedErrorCount, out _);
                 break;
 
             default:

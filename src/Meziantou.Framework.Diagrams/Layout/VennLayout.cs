@@ -13,13 +13,18 @@ namespace Meziantou.Framework.Diagrams.Layout;
 /// Unlike venn.js, the layout is deterministic: the random restarts of the multidimensional scaling use a fixed seed.
 /// The areas with the same sets are merged into one, whose weight is their number and whose size is the mean of their
 /// sizes: the loss differs by a constant, so its minimum is the same, and the number of overlaps stays bounded. A budget
-/// of evaluations bounds the time of the minimization on large diagrams.
+/// of evaluations bounds the time of the minimization on large diagrams. The groups of sets without a common overlap are
+/// laid out one by one, as they are packed side by side afterwards; when a group has many sets, a set is placed from the
+/// ones it overlaps the most only.
 /// </remarks>
 internal static class VennLayout
 {
     private const double Small = 1e-10;
     private const int MaxIterations = 500;
     private const long EvaluationBudget = 5_000_000;
+
+    /// <summary>The sets already placed that give positions to the next one in the greedy layout.</summary>
+    private const int MaxPlacementSets = 32;
 
     /// <summary>Lays the areas out in a rectangle.</summary>
     /// <param name="data">The sets and their overlaps; a set of size 0 must have been removed, as Mermaid does.</param>
@@ -34,7 +39,7 @@ internal static class VennLayout
         if (data.Count is 0)
             return (circles, textCentres);
 
-        var solution = Venn(MergeAreas(data));
+        var solution = VennByGroup(MergeAreas(data));
         if (solution.Count is 0)
             return (circles, textCentres);
 
@@ -47,6 +52,82 @@ internal static class VennLayout
         circles = ScaleSolution(solution, width, height, padding);
         textCentres = ComputeTextCentres(circles, data);
         return (circles, textCentres);
+    }
+
+    /// <summary>Lays each group of sets that overlap out, then puts the groups apart.</summary>
+    private static VennKeyedMap<VennCircle> VennByGroup(List<VennLayoutArea> areas)
+    {
+        var parents = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var area in areas)
+        {
+            foreach (var set in area.Sets)
+            {
+                parents.TryAdd(set, set);
+                if (area.Size > 0)
+                {
+                    parents[Find(set)] = Find(area.Sets[0]);
+                }
+            }
+        }
+
+        var groups = new Dictionary<string, List<VennLayoutArea>>(StringComparer.Ordinal);
+        foreach (var area in areas)
+        {
+            // An empty overlap of two groups says that they are apart
+            var root = Find(area.Sets[0]);
+            if (!area.Sets.All(set => Find(set) == root))
+                continue;
+
+            if (!groups.TryGetValue(root, out var group))
+            {
+                group = [];
+                groups.Add(root, group);
+            }
+
+            group.Add(area);
+        }
+
+        if (groups.Count is 1)
+            return Venn(areas);
+
+        // The circles in the order of the sets, as a layout of all the sets
+        var circles = new Dictionary<string, VennCircle>(StringComparer.Ordinal);
+        var left = 0.0;
+        foreach (var group in groups.Values)
+        {
+            var solution = Venn(group);
+            var bounds = GetBoundingBox([.. solution.Keys.Select(key => solution[key])]);
+            foreach (var key in solution.Keys)
+            {
+                var circle = solution[key];
+                circle.X += left - bounds.XMin;
+                circles[key] = circle;
+            }
+
+            left += (bounds.XMax - bounds.XMin) * 1.1;
+        }
+
+        var result = new VennKeyedMap<VennCircle>();
+        foreach (var area in areas)
+        {
+            if (area.Sets.Count is 1 && circles.TryGetValue(area.Sets[0], out var circle))
+            {
+                result[area.Sets[0]] = circle;
+            }
+        }
+
+        return result;
+
+        string Find(string set)
+        {
+            while (parents[set] != set)
+            {
+                parents[set] = parents[parents[set]];
+                set = parents[set];
+            }
+
+            return set;
+        }
     }
 
     /// <summary>Lays the circles out so their overlaps have the requested areas (venn.js <c>venn</c>).</summary>
@@ -394,8 +475,23 @@ internal static class VennLayout
         if (mostOverlapped.Count is 0)
             return circles;
 
+        // The other overlaps have the same loss for all the positions of a set
         var positioned = new HashSet<string>(StringComparer.Ordinal);
-        var resolvedPairs = Resolve(circles, pairs);
+        var pairsOfSet = new Dictionary<string, List<VennLayoutArea>>(StringComparer.Ordinal);
+        foreach (var pair in pairs)
+        {
+            foreach (var set in pair.Sets)
+            {
+                if (!pairsOfSet.TryGetValue(set, out var list))
+                {
+                    list = [];
+                    pairsOfSet.Add(set, list);
+                }
+
+                list.Add(pair);
+            }
+        }
+
         PositionSet(0, 0, mostOverlapped[0].Set);
         for (var i = 1; i < mostOverlapped.Count; i++)
         {
@@ -411,8 +507,9 @@ internal static class VennLayout
                 continue;
             }
 
+            var resolvedPairs = Resolve(circles, pairsOfSet[setIndex]);
             var points = new List<(double X, double Y)>();
-            for (var j = 0; j < overlap.Count; j++)
+            for (var j = 0; j < overlap.Count && j < MaxPlacementSets; j++)
             {
                 // The distance to the set already placed, sampled at 90 degrees, which looks best
                 var p1 = circles[overlap[j].Set];
@@ -423,7 +520,7 @@ internal static class VennLayout
                 points.Add((p1.X, p1.Y - d1));
 
                 // The positions at the right distance of two sets already placed
-                for (var k = j + 1; k < overlap.Count; k++)
+                for (var k = j + 1; k < overlap.Count && k < MaxPlacementSets; k++)
                 {
                     var p2 = circles[overlap[k].Set];
                     var d2 = DistanceFromIntersectArea(set.Radius, p2.Radius, overlap[k].Size);

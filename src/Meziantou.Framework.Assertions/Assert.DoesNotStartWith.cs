@@ -42,6 +42,7 @@ public partial class Assert
     [OverloadResolutionPriority(1)]
     public static void DoesNotStartWith<T>(T expected, [NotNull] IEnumerable<T>? actual, IEqualityComparer<T>? comparer = null, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             throw new AssertionException(ErrorFormatter.Format(new NullActualAssertionError<T>(nameof(DoesNotStartWith), "Expected expression", "Not expected prefix", expected, actualExpression, expectedExpression, message)));
@@ -60,6 +61,7 @@ public partial class Assert
     [OverloadResolutionPriority(-1)]
     public static void DoesNotStartWith(object? expected, [NotNull] System.Collections.IEnumerable? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             throw new AssertionException(ErrorFormatter.Format(new NullActualAssertionError<object?>(nameof(DoesNotStartWith), "Expected expression", "Not expected prefix", expected, actualExpression, expectedExpression, message)));
@@ -101,10 +103,13 @@ public partial class Assert
     [OverloadResolutionPriority(2)]
     public static void DoesNotStartWith<T>(IEnumerable<T> expected, [NotNull] IEnumerable<T>? actual, IEqualityComparer<T>? comparer = null, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             throw new AssertionException(ErrorFormatter.Format(new NullActualAssertionError<IEnumerable<T>>(nameof(DoesNotStartWith), "Expected expression", "Not expected prefix", expected, actualExpression, expectedExpression, message)));
         }
+
+        ThrowIfDefaultImmutableArray(expected, nameof(DoesNotStartWith), actual, message, actualExpression, expectedExpression);
 
         comparer ??= EqualityComparer<T>.Default;
         using var expectedSnapshot = CollectionSnapshot.Create<T>(expected);
@@ -155,6 +160,8 @@ public partial class Assert
             throw new AssertionException(ErrorFormatter.Format(new NullActualAssertionError<IEnumerable<T>>(nameof(DoesNotStartWith), "Expected expression", "Not expected prefix", expected, actualExpression, expectedExpression, message)));
         }
 
+        ThrowIfDefaultImmutableArray(expected, nameof(DoesNotStartWith), actual, message, actualExpression, expectedExpression);
+
         comparer ??= EqualityComparer<T>.Default;
         await using var actualSnapshot = CollectionSnapshot.Create<T>(actual);
         using var expectedSnapshot = CollectionSnapshot.Create<T>(expected);
@@ -168,10 +175,13 @@ public partial class Assert
 
     public static void DoesNotStartWith(System.Collections.IEnumerable expected, [NotNull] System.Collections.IEnumerable? actual, System.Collections.IEqualityComparer? comparer = null, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         if (actual is null)
         {
             throw new AssertionException(ErrorFormatter.Format(new NullActualAssertionError<System.Collections.IEnumerable>(nameof(DoesNotStartWith), "Expected expression", "Not expected prefix", expected, actualExpression, expectedExpression, message)));
         }
+
+        ThrowIfDefaultImmutableArray(expected, nameof(DoesNotStartWith), actual, message, actualExpression, expectedExpression);
 
         // A string is itself an IEnumerable, so without this guard it binds here rather than to the object overload
         // and is searched as a char subsequence of a collection whose elements are not chars. That comparison can

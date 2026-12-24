@@ -100,7 +100,9 @@ Assert.Contains("DTSTART;TZID=America/New_York:20240102T080000\r\n", ics);
 ```
 <!-- endref -->
 
-A time zone read from the `VTIMEZONE` component of a calendar is written back with each of its offsets, including one that lasts less than a day, such as when two sub-components change the offset on the same day. Such a short offset is kept when it comes from the daylight saving period of a rule, or from the standard period between two such periods. It is not kept when it starts or ends at a change that falls on January 1, as the runtime may report another offset for a few hours around these changes.
+A time zone read from the `VTIMEZONE` component of a calendar is written back with the `STANDARD` and `DAYLIGHT` sub-components it was read from, also when you add the event to another calendar. The other content of the component, such as an `X-` property, is not kept. A `TimeZoneInfo` that you create from it, such as a copy, is described by a new component, like any other time zone.
+
+A `TimeZoneInfo` only approximates a `VTIMEZONE` component whose UTC offset changes more than twice in a year, such as a daylight saving time suspended for a few weeks. In such a time zone, set [Start](cref:Meziantou.Framework.Scheduling.Event.Start) and [End](cref:Meziantou.Framework.Scheduling.Event.End) to wall-clock times: a `Utc` or `Local` value is converted with the approximation, so it can be written with the wrong wall-clock time.
 
 An all-day event ignores the time zone. As in RFC 5545, its [End](cref:Meziantou.Framework.Scheduling.Event.End) is excluded: an event on June 10, 11 and 12 ends on June 13:
 

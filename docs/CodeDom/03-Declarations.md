@@ -34,6 +34,8 @@ Assert.Contains("class MyClass", code);
 ```
 <!-- endref -->
 
+The names can come from anywhere: a name that is a C# keyword is written with `@`, in the declarations and in the references, and in each part of a namespace. A class named `event` in the namespace `My.class` is referenced as `global::My.@class.@event`. The text of a `using` directive can also be `static System.Math` or `IO = System.IO`.
+
 ## Types
 
 | Class | Declares |
@@ -110,7 +112,7 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-[Modifiers](cref:Meziantou.Framework.CodeDom.Modifiers) is a flags enum: combine the values with `|`, such as `Modifiers.Public | Modifiers.Static | Modifiers.Partial`.
+[Modifiers](cref:Meziantou.Framework.CodeDom.Modifiers) is a flags enum: combine the values with `|`, such as `Modifiers.Public | Modifiers.Static | Modifiers.Partial`. The generator writes them in the order that C# requires. On a struct, `Modifiers.Ref | Modifiers.ReadOnly` is a `readonly ref struct`; on a method or a property, it is a member that returns a `ref readonly`.
 
 ### Enums and delegates
 
@@ -254,7 +256,7 @@ Assert.Equal("""
 
 ## Attributes
 
-A [CustomAttribute](cref:Meziantou.Framework.CodeDom.CustomAttribute) has a type and [Arguments](cref:Meziantou.Framework.CodeDom.CustomAttribute.Arguments). A [CustomAttributeArgument](cref:Meziantou.Framework.CodeDom.CustomAttributeArgument) with a [PropertyName](cref:Meziantou.Framework.CodeDom.CustomAttributeArgument.PropertyName) is a named argument. Add attributes to the `CustomAttributes` collection of a type, a member, an argument or an accessor:
+A [CustomAttribute](cref:Meziantou.Framework.CodeDom.CustomAttribute) has a type and [Arguments](cref:Meziantou.Framework.CodeDom.CustomAttribute.Arguments). A [CustomAttributeArgument](cref:Meziantou.Framework.CodeDom.CustomAttributeArgument) with a [PropertyName](cref:Meziantou.Framework.CodeDom.CustomAttributeArgument.PropertyName) is a named argument. Add attributes to the `CustomAttributes` collection of a type, a member, an argument or an accessor. Set [Target](cref:Meziantou.Framework.CodeDom.CustomAttribute.Target) to write the target of the attribute, such as `[return: ...]` or `[field: ...]`:
 
 <!-- ref:../../tests/Meziantou.Framework.CodeDom.Tests/CSharpCodeGeneratorTests.cs;region=CustomAttribute_Example;format=md-fenced-code-block;dedent=true -->
 ```csharp

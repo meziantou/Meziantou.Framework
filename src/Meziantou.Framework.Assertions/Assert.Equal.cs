@@ -9,6 +9,8 @@ public partial class Assert
 {
     public static void Equal(Half expected, Half actual, Half tolerance, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        ThrowIfInvalidTolerance(tolerance);
+
         if (expected.Equals(actual) || MathF.Abs((float)expected - (float)actual) <= (float)tolerance)
             return;
 
@@ -17,6 +19,8 @@ public partial class Assert
 
     public static void Equal(float expected, float actual, float tolerance, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        ThrowIfInvalidTolerance(tolerance);
+
         if (expected.Equals(actual) || MathF.Abs(expected - actual) <= tolerance)
             return;
 
@@ -25,6 +29,8 @@ public partial class Assert
 
     public static void Equal(double expected, double actual, double tolerance, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        ThrowIfInvalidTolerance(tolerance);
+
         if (expected.Equals(actual) || Math.Abs(expected - actual) <= tolerance)
             return;
 
@@ -33,10 +39,20 @@ public partial class Assert
 
     public static void Equal(decimal expected, decimal actual, decimal tolerance, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        ThrowIfInvalidTolerance(tolerance);
+
         if (IsWithinTolerance(expected, actual, tolerance))
             return;
 
         throw new AssertionException(ErrorFormatter.Format(new EqualWithToleranceAssertionError<decimal>(expected, actual, tolerance, message, actualExpression, expectedExpression)));
+    }
+
+    /// <summary>Rejects a negative or NaN tolerance: no difference is within it, so <c>NotEqual</c> would pass whatever the values are.</summary>
+    private static void ThrowIfInvalidTolerance<T>(T tolerance)
+        where T : IFloatingPoint<T>
+    {
+        if (T.IsNaN(tolerance) || tolerance < T.Zero)
+            throw new ArgumentOutOfRangeException(nameof(tolerance), tolerance, "The tolerance must be zero or a positive number.");
     }
 
     private static bool IsWithinTolerance(decimal expected, decimal actual, decimal tolerance)
@@ -143,11 +159,15 @@ public partial class Assert
     private static T RoundToPrecision<T>(T value, int precision, MidpointRounding? rounding)
         where T : struct, IFloatingPoint<T>
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(precision);
+
         return T.Round(value, precision, rounding ?? MidpointRounding.ToEven);
     }
 
     public static void Equal(DateTime expected, DateTime actual, TimeSpan precision, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(precision, TimeSpan.Zero);
+
         var difference = (expected - actual).Duration();
         if (difference <= precision)
             return;
@@ -157,6 +177,8 @@ public partial class Assert
 
     public static void Equal(DateTimeOffset expected, DateTimeOffset actual, TimeSpan precision, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(precision, TimeSpan.Zero);
+
         var difference = (expected - actual).Duration();
         if (difference <= precision)
             return;
@@ -167,6 +189,8 @@ public partial class Assert
     public static void Equal<T>(T expected, T actual, T tolerance, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
         where T : IFloatingPoint<T>
     {
+        ThrowIfInvalidTolerance(tolerance);
+
         if (expected.Equals(actual) || T.Abs(expected - actual) <= tolerance)
             return;
 
@@ -461,6 +485,14 @@ public partial class Assert
             throw new AssertionException(ErrorFormatter.Format(new EqualAssertionError<IEnumerable<TExpected>?, IEnumerable<TActual>?>(expected, actual, null, message, actualExpression, expectedExpression)));
         }
 
+        if (CompareContentBeyondItems(expected, actual) is { } areEqual)
+        {
+            if (areEqual)
+                return;
+
+            throw new AssertionException(ErrorFormatter.Format(new EqualAssertionError<IEnumerable<TExpected>, IEnumerable<TActual>>(expected, actual, null, message, actualExpression, expectedExpression)));
+        }
+
         EqualCollections(expected, actual, comparer: (System.Collections.IEqualityComparer?)null, message, actualExpression, expectedExpression);
     }
 
@@ -474,6 +506,14 @@ public partial class Assert
                 return;
 
             throw new AssertionException(ErrorFormatter.Format(new EqualAssertionError<IEnumerable<T>?, IEnumerable<T>?>(expected, actual, null, message, actualExpression, expectedExpression)));
+        }
+
+        if (comparer is null && expected is not (T[] or List<T>) && CompareContentBeyondItems(expected, actual) is { } areEqual)
+        {
+            if (areEqual)
+                return;
+
+            throw new AssertionException(ErrorFormatter.Format(new EqualAssertionError<IEnumerable<T>, IEnumerable<T>>(expected, actual, null, message, actualExpression, expectedExpression)));
         }
 
         // Arrays and lists are the common case. Comparing them in place skips the snapshots, which only exist to
@@ -601,45 +641,15 @@ public partial class Assert
     [OverloadResolutionPriority(-1)]
     public static async Task Equal<T>(IEnumerable<T>? expected, [NotNullIfNotNull(nameof(expected))] IAsyncEnumerable<T>? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
-        expected = NullIfDefaultImmutableArray(expected);
-        if (expected is null || actual is null)
-        {
-            if (expected is null && actual is null)
-                return;
-
-            var actualItems = actual is null ? null : await ToListAsync(actual).ConfigureAwait(false);
-            throw new AssertionException(ErrorFormatter.Format(new EqualAssertionError<IEnumerable<T>?, List<T>?>(expected, actualItems, null, message, actualExpression, expectedExpression)));
-        }
-
-        Equal(expected, await ToListAsync(actual).ConfigureAwait(false), message, actualExpression, expectedExpression);
+        // The items are read as they are compared, so a long or infinite sequence is only read up to the first difference.
+        await EqualAsyncCollections<T>(NullIfDefaultImmutableArray(expected)?.ToAsyncEnumerable(), actual, comparer: null, message, actualExpression, expectedExpression).ConfigureAwait(false);
     }
 
     // The priority keeps Assert.Equal(null, list) from being ambiguous with Equal(IEnumerable<T>?, IEnumerable<T>?).
     [OverloadResolutionPriority(-1)]
     public static async Task Equal<T>(IAsyncEnumerable<T>? expected, [NotNullIfNotNull(nameof(expected))] IEnumerable<T>? actual, string? message = null, [CallerArgumentExpression(nameof(actual))] string? actualExpression = null, [CallerArgumentExpression(nameof(expected))] string? expectedExpression = null)
     {
-        actual = NullIfDefaultImmutableArray(actual);
-        if (expected is null || actual is null)
-        {
-            if (expected is null && actual is null)
-                return;
-
-            var expectedItems = expected is null ? null : await ToListAsync(expected).ConfigureAwait(false);
-            throw new AssertionException(ErrorFormatter.Format(new EqualAssertionError<List<T>?, IEnumerable<T>?>(expectedItems, actual, null, message, actualExpression, expectedExpression)));
-        }
-
-        Equal(await ToListAsync(expected).ConfigureAwait(false), actual, message, actualExpression, expectedExpression);
-    }
-
-    private static async Task<List<T>> ToListAsync<T>(IAsyncEnumerable<T> source)
-    {
-        var result = new List<T>();
-        await foreach (var item in source.ConfigureAwait(false))
-        {
-            result.Add(item);
-        }
-
-        return result;
+        await EqualAsyncCollections<T>(expected, NullIfDefaultImmutableArray(actual)?.ToAsyncEnumerable(), comparer: null, message, actualExpression, expectedExpression).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -651,9 +661,16 @@ public partial class Assert
         if (expected is null && actual is null)
             return;
 
-        var expectedItems = expected is null ? null : await ToListAsync(expected).ConfigureAwait(false);
-        var actualItems = actual is null ? null : await ToListAsync(actual).ConfigureAwait(false);
-        throw new AssertionException(ErrorFormatter.Format(new EqualAssertionError<List<TExpected>?, List<TActual>?>(expectedItems, actualItems, null, message, actualExpression, expectedExpression)));
+        var expectedItems = expected is null ? null : await GetReportedItemsAsync(expected).ConfigureAwait(false);
+        var actualItems = actual is null ? null : await GetReportedItemsAsync(actual).ConfigureAwait(false);
+        throw new AssertionException(ErrorFormatter.Format(new EqualAssertionError<IReadOnlyList<TExpected>?, IReadOnlyList<TActual>?>(expectedItems, actualItems, null, message, actualExpression, expectedExpression)));
+    }
+
+    /// <summary>Reads the items that a failure message shows: the sequence can be infinite.</summary>
+    private static async Task<IReadOnlyList<T>> GetReportedItemsAsync<T>(IAsyncEnumerable<T> source)
+    {
+        await using var snapshot = CollectionSnapshot.Create<T>(source);
+        return await ErrorFormatter.GetFormattedItemsAsync(snapshot).ConfigureAwait(false);
     }
 
     private static async Task EqualAsyncCollections<T>(IAsyncEnumerable<T>? expected, IAsyncEnumerable<T>? actual, IEqualityComparer<T>? comparer, string? message, string? actualExpression, string? expectedExpression)
@@ -707,6 +724,14 @@ public partial class Assert
         // otherwise compare equal.
         if (!HaveSameArrayShape(expected, actual))
             throw new AssertionException(ErrorFormatter.Format(new ArrayDimensionsEqualAssertionError(expected, actual, message, actualExpression, expectedExpression)));
+
+        if (comparer is null && CompareContentBeyondItems(expected, actual) is { } areEqual)
+        {
+            if (areEqual)
+                return;
+
+            throw new AssertionException(ErrorFormatter.Format(new EqualAssertionError<System.Collections.IEnumerable, System.Collections.IEnumerable>(expected, actual, null, message, actualExpression, expectedExpression)));
+        }
 
         // Arrays of numbers and other simple values, and arrays and lists of strings, are compared without boxing their
         // items. Only a positive result is trusted: the snapshots below locate the difference to report.
@@ -827,6 +852,35 @@ public partial class Assert
         return ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
     }
 
+    /// <summary>
+    /// Gets the index of the first character that differs between two texts of the same length, or -1. A surrogate pair is a
+    /// single character: ignoring the case applies to the pair, not to its halves.
+    /// </summary>
+    private static int GetFirstCharacterDifferenceIndex(ReadOnlySpan<char> expected, ReadOnlySpan<char> actual, StringComparison comparison)
+    {
+        for (var i = 0; i < expected.Length;)
+        {
+            var length = IsSurrogatePair(expected, i) && IsSurrogatePair(actual, i) ? 2 : 1;
+            if (!actual.Slice(i, length).Equals(expected.Slice(i, length), comparison))
+                return GetCharacterStartIndex(expected, actual, i);
+
+            i += length;
+        }
+
+        return -1;
+    }
+
+    /// <summary>Gets the index of the character that contains an index of two texts: the first half of a surrogate pair when the index is its second half.</summary>
+    private static int GetCharacterStartIndex(ReadOnlySpan<char> expected, ReadOnlySpan<char> actual, int index)
+    {
+        return index > 0 && (IsSurrogatePair(expected, index - 1) || IsSurrogatePair(actual, index - 1)) ? index - 1 : index;
+    }
+
+    private static bool IsSurrogatePair(ReadOnlySpan<char> value, int index)
+    {
+        return index + 1 < value.Length && char.IsSurrogatePair(value[index], value[index + 1]);
+    }
+
     private static int? GetStringFirstDifferenceIndex(object? expected, object? actual, StringComparison comparison)
     {
         if (expected is not string expectedString || actual is not string actualString)
@@ -848,20 +902,18 @@ public partial class Assert
         {
             var commonLength = expected.AsSpan().CommonPrefixLength(actual.AsSpan());
             if (commonLength < minLength)
-                return commonLength;
+                return GetCharacterStartIndex(expected, actual, commonLength);
         }
         else
         {
-            for (var i = 0; i < minLength; i++)
-            {
-                if (!actual.AsSpan(i, 1).Equals(expected.AsSpan(i, 1), comparison))
-                    return i;
-            }
+            var differenceIndex = GetFirstCharacterDifferenceIndex(expected.AsSpan(0, minLength), actual.AsSpan(0, minLength), comparison);
+            if (differenceIndex >= 0)
+                return differenceIndex;
         }
 
         if (expected.Length == actual.Length)
             return null;
 
-        return minLength;
+        return GetCharacterStartIndex(expected, actual, minLength);
     }
 }

@@ -21,11 +21,14 @@ public partial class Assert
     /// <summary>Nesting depth from which <see cref="EnumerableValuesEqual"/> starts tracking the pairs it compares to detect cycles.</summary>
     private const int CycleDetectionDepth = 32;
 
-    [ThreadStatic]
-    private static int s_structuralComparisonDepth;
+    /// <summary>
+    /// Number of sequences compared by one comparison from which <see cref="EnumerableValuesEqual"/> tracks the pairs it
+    /// compares, so a pair that is reachable through several references is only compared once.
+    /// </summary>
+    private const int SharedReferenceDetectionCount = 256;
 
     [ThreadStatic]
-    private static HashSet<ReferencePair>? s_structuralComparisonsInProgress;
+    private static ContentComparisonState? s_contentComparisonState;
 
     private static bool TryEqualMemory<TExpected, TActual>(TExpected expected, TActual actual, string? message, string? actualExpression, string? expectedExpression)
     {
@@ -82,7 +85,7 @@ public partial class Assert
             typeof(T) == typeof(object)
             || typeof(T).IsInterface
             || typeof(T).IsAbstract
-            || IsMemoryType(typeof(T));
+            || IsMemoryType(Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T));
     }
 
     private static bool IsMemoryType(Type type)
@@ -138,9 +141,10 @@ public partial class Assert
         if ((!typeof(TExpected).IsValueType || !typeof(TActual).IsValueType) && expected.GetType() == actual.GetType())
             return ContentValuesEqual(expected, actual);
 
-        return (TryCompareNumericValues(expected, actual, out var result) && result)
-            || ContentValuesEqual(expected, actual)
-            || ValuesEqualAfterImplicitConversion(expected, actual);
+        if (TryCompareNumericValues(expected, actual, out var result))
+            return result;
+
+        return ContentValuesEqual(expected, actual) || ValuesEqualAfterImplicitConversion(expected, actual);
     }
 
     /// <summary>
@@ -155,8 +159,8 @@ public partial class Assert
 
     /// <summary>
     /// Compares two values that <see cref="object.Equals(object?)"/> reported as different by their content: sequences
-    /// item by item, and key/value pairs and tuples component by component, each compared the way <c>Assert.Equal</c>
-    /// compares two values.
+    /// and memory item by item, and key/value pairs and tuples component by component, each compared the way
+    /// <c>Assert.Equal</c> compares two values.
     /// </summary>
     private static bool ContentValuesEqual<TExpected, TActual>(TExpected expected, TActual actual)
     {
@@ -165,6 +169,9 @@ public partial class Assert
 
         if (expected is System.Collections.IEnumerable expectedEnumerable && actual is System.Collections.IEnumerable actualEnumerable)
             return EnumerableValuesEqual(expectedEnumerable, actualEnumerable);
+
+        if (TryGetMemoryItems(expected, out var expectedItems) && TryGetMemoryItems(actual, out var actualItems))
+            return EnumerableValuesEqual(expectedItems, actualItems);
 
         return ComponentValuesEqual(expected, actual);
     }
@@ -180,43 +187,100 @@ public partial class Assert
         if (!HaveSameArrayShape(expected, actual))
             return false;
 
+        var state = s_contentComparisonState ??= new ContentComparisonState();
+        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            return ContinueOnNewThread(state, () => EnumerableValuesEqual(expected, actual));
+
+        var listComparer = GetCommonListValuesComparer(expected, actual);
         var pair = new ReferencePair(expected, actual);
         var isTracked = false;
-        s_structuralComparisonDepth++;
+        state.Depth++;
+        state.SequenceCount++;
         try
         {
-            // A collection can contain itself, directly or through other collections. Once the comparison is deep enough
-            // to be suspicious, a pair already being compared further up the stack is assumed equal: any difference is
-            // reported by the comparison that is still in progress for that pair. Shallow comparisons skip the bookkeeping.
-            if (s_structuralComparisonDepth > CycleDetectionDepth)
+            // Two references can lead to the same pair. A collection can contain itself, directly or through other
+            // collections: a pair already being compared further up the stack is assumed equal, as any difference is
+            // reported by the comparison that is still in progress for that pair. A collection can also be shared by several
+            // ones: a pair already found equal is not compared again. Shallow and small comparisons skip the bookkeeping,
+            // and so do lists of simple values, which are cheap to compare and contain no other pair.
+            if ((state.Depth > CycleDetectionDepth || state.SequenceCount > SharedReferenceDetectionCount) && listComparer is not { HasSimpleItems: true })
             {
-                s_structuralComparisonsInProgress ??= [];
-                if (!s_structuralComparisonsInProgress.Add(pair))
+                if (state.UnstableDepth == 0 && state.EqualPairs.Contains(pair))
+                    return true;
+
+                if (!state.PairsInProgress.Add(pair))
                     return true;
 
                 isTracked = true;
             }
 
-            if (TryListValuesEqual(expected, actual, out var result))
-                return result;
+            var result = SequencesEqual(state, expected, actual, listComparer);
+            if (!result)
+            {
+                // The pairs were found equal by assuming that the ones in progress are.
+                state.EqualPairs.Clear();
+            }
+            else if (isTracked && state.UnstableDepth == 0)
+            {
+                state.EqualPairs.Add(pair);
+            }
 
-            return EnumeratedValuesEqual(expected, actual);
+            return result;
         }
         finally
         {
             if (isTracked)
             {
-                s_structuralComparisonsInProgress!.Remove(pair);
+                state.PairsInProgress.Remove(pair);
             }
 
-            s_structuralComparisonDepth--;
+            state.Depth--;
+            if (state.Depth == 0)
+            {
+                state.Reset();
+            }
         }
+    }
+
+    private static bool SequencesEqual(ContentComparisonState state, System.Collections.IEnumerable expected, System.Collections.IEnumerable actual, ListValuesComparer? listComparer)
+    {
+        if (listComparer is not null)
+            return listComparer.ListsEqual(expected, actual);
+
+        if (CompareContentBeyondItems(expected, actual) is { } result)
+            return result;
+
+        if (GetSequenceTypeInfo(expected.GetType()).IsMaterialized && GetSequenceTypeInfo(actual.GetType()).IsMaterialized)
+            return EnumeratedValuesEqual(expected, actual);
+
+        // An iterator can return the same instance with another content each time, so finding a pair of its items equal says
+        // nothing about the next time the pair is found.
+        state.UnstableDepth++;
+        try
+        {
+            return EnumeratedValuesEqual(expected, actual);
+        }
+        finally
+        {
+            state.UnstableDepth--;
+        }
+    }
+
+    /// <summary>Continues the comparison on a new thread that shares its state.</summary>
+    private static bool ContinueOnNewThread(ContentComparisonState state, Func<bool> compare)
+    {
+        return CompareOnNewThread(() =>
+        {
+            s_contentComparisonState = state;
+            return compare();
+        }, ref state.ThreadCount);
     }
 
     private static bool EnumeratedValuesEqual(System.Collections.IEnumerable expected, System.Collections.IEnumerable actual)
     {
         var expectedEnumerator = expected.GetEnumerator();
         var actualEnumerator = actual.GetEnumerator();
+        var areEqual = false;
 
         try
         {
@@ -226,7 +290,10 @@ public partial class Assert
                 var actualHasNext = actualEnumerator.MoveNext();
 
                 if (!expectedHasNext && !actualHasNext)
+                {
+                    areEqual = true;
                     return true;
+                }
 
                 if (expectedHasNext != actualHasNext)
                     return false;
@@ -237,33 +304,40 @@ public partial class Assert
         }
         finally
         {
-            (expectedEnumerator as IDisposable)?.Dispose();
-            (actualEnumerator as IDisposable)?.Dispose();
+            DisposeEnumerator(expectedEnumerator, ignoreErrors: !areEqual);
+            DisposeEnumerator(actualEnumerator, ignoreErrors: !areEqual);
+        }
+    }
+
+    /// <summary>Disposes an enumerator. An exception it throws must not replace the difference that was found.</summary>
+    private static void DisposeEnumerator(System.Collections.IEnumerator enumerator, bool ignoreErrors)
+    {
+        try
+        {
+            (enumerator as IDisposable)?.Dispose();
+        }
+        catch (Exception) when (ignoreErrors)
+        {
         }
     }
 
     /// <summary>
-    /// Compares two lists with the same element type without boxing their items, when their runtime types allow it.
+    /// Gets the comparer that compares two lists with the same element type without boxing their items, or
+    /// <see langword="null"/> when their runtime types do not allow it.
     /// </summary>
     /// <remarks>
     /// Items are compared with <see cref="ValuesEqual{TExpected, TActual}"/> on their static type, which gives the same
     /// answer as comparing the boxed items, so the result is exact in both directions.
     /// </remarks>
-    private static bool TryListValuesEqual(System.Collections.IEnumerable expected, System.Collections.IEnumerable actual, out bool result)
+    private static ListValuesComparer? GetCommonListValuesComparer(System.Collections.IEnumerable expected, System.Collections.IEnumerable actual)
     {
-        result = false;
         var expectedType = expected.GetType();
         var actualType = actual.GetType();
         var expectedComparer = GetListValuesComparer(expectedType);
-        if (expectedComparer is null)
-            return false;
+        if (expectedComparer is null || expectedType == actualType)
+            return expectedComparer;
 
-        var actualComparer = expectedType == actualType ? expectedComparer : GetListValuesComparer(actualType);
-        if (!object.ReferenceEquals(expectedComparer, actualComparer))
-            return false;
-
-        result = expectedComparer.ListsEqual(expected, actual);
-        return true;
+        return object.ReferenceEquals(expectedComparer, GetListValuesComparer(actualType)) ? expectedComparer : null;
     }
 
     private static LeafSequenceKind GetLeafSequenceKind(Type type)
@@ -393,6 +467,10 @@ public partial class Assert
         }
         else
         {
+            // The items are only a part of such a value.
+            if (GetSequenceTypeInfo(type).Kind is not SequenceContentKind.Items)
+                return null;
+
             foreach (var implementedInterface in type.GetInterfaces())
             {
                 if (implementedInterface.IsGenericType && implementedInterface.GetGenericTypeDefinition() == typeof(IReadOnlyList<>))
@@ -415,11 +493,16 @@ public partial class Assert
 
     private abstract class ListValuesComparer
     {
+        /// <summary>Gets a value indicating whether the items are values that <see cref="object.Equals(object?)"/> compares, so they contain nothing to walk.</summary>
+        public abstract bool HasSimpleItems { get; }
+
         public abstract bool ListsEqual(object expected, object actual);
     }
 
     private sealed class ListValuesComparer<T> : ListValuesComparer
     {
+        public override bool HasSimpleItems => DefaultEqualityMatchesValueEquality<T>.Value;
+
         public override bool ListsEqual(object expected, object actual)
         {
             if (TryGetListSpan(expected, out var expectedSpan) && TryGetListSpan(actual, out var actualSpan))
@@ -498,7 +581,7 @@ public partial class Assert
         return true;
     }
 
-    private static bool IsDefaultImmutableArray(object? value)
+    internal static bool IsDefaultImmutableArray(object? value)
     {
         if (value is not (ValueType and System.Collections.IList))
             return false;
@@ -520,7 +603,21 @@ public partial class Assert
     [return: NotNullIfNotNull(nameof(value))]
     private static IEnumerable<T>? NullIfDefaultImmutableArray<T>(IEnumerable<T>? value)
     {
+        // IEnumerable<T> is covariant for the reference types: the array can hold items of a more specific type.
+        return value is ImmutableArray<T> { IsDefault: true } || (!typeof(T).IsValueType && IsDefaultImmutableArray(value)) ? null : value;
+    }
+
+    /// <inheritdoc cref="NullIfDefaultImmutableArray(System.Collections.IEnumerable?)"/>
+    private static ICollection<T>? NullIfDefaultImmutableArray<T>(ICollection<T>? value)
+    {
         return value is ImmutableArray<T> { IsDefault: true } ? null : value;
+    }
+
+    /// <summary>Fails the assertion when the expected sequence is a default <see cref="ImmutableArray{T}"/>, which throws on enumeration.</summary>
+    private static void ThrowIfDefaultImmutableArray<TActual>(System.Collections.IEnumerable expected, string assertionName, TActual actual, string? message, string? actualExpression, string? expectedExpression)
+    {
+        if (IsDefaultImmutableArray(expected))
+            throw new AssertionException(ErrorFormatter.Format(new NullExpectedAssertionError<TActual>(assertionName, actual, actualExpression, expectedExpression, message)));
     }
 
     /// <summary>
@@ -538,14 +635,21 @@ public partial class Assert
         if (genericTypeDefinition != actualType.GetGenericTypeDefinition())
             return false;
 
-        if (genericTypeDefinition == typeof(KeyValuePair<,>))
+        var isKeyValuePair = genericTypeDefinition == typeof(KeyValuePair<,>);
+        if (!isKeyValuePair && !IsTupleTypeDefinition(genericTypeDefinition))
+            return false;
+
+        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            return ContinueOnNewThread(s_contentComparisonState ??= new ContentComparisonState(), () => ComponentValuesEqual(expected, actual));
+
+        if (isKeyValuePair)
         {
             var (expectedKey, expectedValue) = KeyValuePairAccessors.GetOrAdd(expectedType, CreateKeyValuePairAccessor).GetKeyAndValue(expected);
             var (actualKey, actualValue) = KeyValuePairAccessors.GetOrAdd(actualType, CreateKeyValuePairAccessor).GetKeyAndValue(actual);
             return ValuesEqual(expectedKey, actualKey) && ValuesEqual(expectedValue, actualValue);
         }
 
-        if (!IsTupleTypeDefinition(genericTypeDefinition) || expected is not ITuple expectedTuple || actual is not ITuple actualTuple || expectedTuple.Length != actualTuple.Length)
+        if (expected is not ITuple expectedTuple || actual is not ITuple actualTuple || expectedTuple.Length != actualTuple.Length)
             return false;
 
         for (var i = 0; i < expectedTuple.Length; i++)
@@ -597,72 +701,6 @@ public partial class Assert
         public override int GetHashCode() => HashCode.Combine(RuntimeHelpers.GetHashCode(Expected), RuntimeHelpers.GetHashCode(Actual));
     }
 
-    private static bool TryCompareNumericValues<TExpected, TActual>(TExpected expected, TActual actual, out bool result)
-    {
-        result = false;
-
-        if (expected is IntPtr expectedIntPtr)
-            return TryCompareNumericValues(expectedIntPtr.ToInt64(), actual, out result);
-
-        if (actual is IntPtr actualIntPtr)
-            return TryCompareNumericValues(expected, actualIntPtr.ToInt64(), out result);
-
-        if (expected is UIntPtr expectedUIntPtr)
-            return TryCompareNumericValues(expectedUIntPtr.ToUInt64(), actual, out result);
-
-        if (actual is UIntPtr actualUIntPtr)
-            return TryCompareNumericValues(expected, actualUIntPtr.ToUInt64(), out result);
-
-        if (expected is null || actual is null)
-            return false;
-
-        var expectedType = expected.GetType();
-        var actualType = actual.GetType();
-
-        // Type.GetTypeCode reports an enum as its underlying type, so without this guard two unrelated enums, or an
-        // enum and a raw integer, would compare equal whenever their numeric values happen to coincide.
-        if (expectedType.IsEnum || actualType.IsEnum)
-            return false;
-
-        var expectedTypeCode = Type.GetTypeCode(expectedType);
-        var actualTypeCode = Type.GetTypeCode(actualType);
-        if (!IsNumericTypeCode(expectedTypeCode) || !IsNumericTypeCode(actualTypeCode))
-            return false;
-
-        if (IsFloatingPointTypeCode(expectedTypeCode) || IsFloatingPointTypeCode(actualTypeCode))
-        {
-            var expectedDouble = Convert.ToDouble(expected, CultureInfo.InvariantCulture);
-            var actualDouble = Convert.ToDouble(actual, CultureInfo.InvariantCulture);
-            result = expectedDouble.Equals(actualDouble);
-            return true;
-        }
-
-        var expectedDecimal = Convert.ToDecimal(expected, CultureInfo.InvariantCulture);
-        var actualDecimal = Convert.ToDecimal(actual, CultureInfo.InvariantCulture);
-        result = expectedDecimal == actualDecimal;
-        return true;
-    }
-
-    private static bool IsNumericTypeCode(TypeCode typeCode)
-    {
-        return typeCode is TypeCode.Byte
-            or TypeCode.SByte
-            or TypeCode.Int16
-            or TypeCode.UInt16
-            or TypeCode.Int32
-            or TypeCode.UInt32
-            or TypeCode.Int64
-            or TypeCode.UInt64
-            or TypeCode.Single
-            or TypeCode.Double
-            or TypeCode.Decimal;
-    }
-
-    private static bool IsFloatingPointTypeCode(TypeCode typeCode)
-    {
-        return typeCode is TypeCode.Single or TypeCode.Double;
-    }
-
     private static bool ValuesEqualAfterImplicitConversion<TExpected, TActual>(TExpected expected, TActual actual)
     {
         if (expected is null || actual is null)
@@ -686,7 +724,17 @@ public partial class Assert
 
         foreach (var method in ImplicitConversionMethods.GetOrAdd(new ImplicitConversionCacheKey(sourceType, targetType), GetImplicitConversionMethods))
         {
-            var convertedValue = method.Invoke(obj: null, [source]);
+            object? convertedValue;
+            try
+            {
+                convertedValue = method.Invoke(obj: null, [source]);
+            }
+            catch (TargetInvocationException exception) when (exception.InnerException is not { } innerException || !IsXunitSkipException(innerException))
+            {
+                // The operator rejects the value, so it has no equal value in the target type.
+                continue;
+            }
+
             if (object.Equals(convertedValue, target))
             {
                 result = true;

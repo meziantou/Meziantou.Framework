@@ -54,4 +54,13 @@ public enum DnssecValidationIssueCode
 
     /// <summary>Validation needed more queries than the configured budget allows.</summary>
     QueryBudgetExceeded,
+
+    /// <summary>Validation needed more signature checks or more NSEC3 records than the validator accepts.</summary>
+    ValidationLimitExceeded,
+
+    /// <summary>The NSEC3 records of the zone use more iterations than the validator accepts, so the zone is treated as unsigned.</summary>
+    UnsupportedNsec3Iterations,
+
+    /// <summary>The proof that a name does not exist uses an NSEC3 record with the Opt-Out flag, so the name can be an unsigned delegation.</summary>
+    Nsec3OptOut,
 }

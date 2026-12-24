@@ -11,7 +11,7 @@ public sealed class TypeReference
     private readonly ArchitectureModel? _architecture;
     private readonly Lazy<TypeElement?>? _definition;
 
-    private TypeReference(ArchitectureModel? architecture, TypeReferenceKind kind, string metadataName, string @namespace, string fullName, string? assemblyName)
+    private TypeReference(ArchitectureModel? architecture, TypeReferenceKind kind, string metadataName, string @namespace, string fullName, string? assemblyName, TypeReferenceOrigin origin = default)
     {
         _architecture = architecture;
         Kind = kind;
@@ -20,6 +20,7 @@ public sealed class TypeReference
         Namespace = @namespace;
         FullName = fullName;
         AssemblyName = assemblyName;
+        Origin = origin;
         if (kind == TypeReferenceKind.Named && architecture is not null)
         {
             _definition = new Lazy<TypeElement?>(() => architecture.FindType(this));
@@ -43,6 +44,8 @@ public sealed class TypeReference
 
     /// <summary>Gets the simple name of the assembly the type is referenced from, or <see langword="null"/> when it is unknown. Type forwarders are not followed: a type of the framework is often referenced from <c>System.Runtime</c>.</summary>
     public string? AssemblyName { get; }
+
+    internal TypeReferenceOrigin Origin { get; }
 
     /// <summary>Gets the containing type of a nested type.</summary>
     public TypeReference? DeclaringType { get; private init; }
@@ -114,13 +117,13 @@ public sealed class TypeReference
         return MetadataNames.IsInNamespaceOrChildren(Namespace, @namespace);
     }
 
-    internal static TypeReference CreateNamed(ArchitectureModel? architecture, string @namespace, string metadataName, string? assemblyName, TypeReference? declaringType)
+    internal static TypeReference CreateNamed(ArchitectureModel? architecture, string @namespace, string metadataName, string? assemblyName, TypeReference? declaringType, TypeReferenceOrigin origin = default)
     {
         var fullName = declaringType is not null
             ? declaringType.FullName + "+" + metadataName
             : @namespace.Length == 0 ? metadataName : @namespace + "." + metadataName;
 
-        return new TypeReference(architecture, TypeReferenceKind.Named, metadataName, declaringType?.Namespace ?? @namespace, fullName, assemblyName)
+        return new TypeReference(architecture, TypeReferenceKind.Named, metadataName, declaringType?.Namespace ?? @namespace, fullName, assemblyName, origin)
         {
             DeclaringType = declaringType,
         };
@@ -129,7 +132,7 @@ public sealed class TypeReference
     internal static TypeReference CreateGenericInstance(TypeReference definition, IReadOnlyList<TypeReference> arguments)
     {
         var definitionReference = definition.GenericTypeDefinition ?? definition;
-        return new TypeReference(definitionReference._architecture, TypeReferenceKind.Named, definitionReference.MetadataName, definitionReference.Namespace, definitionReference.FullName, definitionReference.AssemblyName)
+        return new TypeReference(definitionReference._architecture, TypeReferenceKind.Named, definitionReference.MetadataName, definitionReference.Namespace, definitionReference.FullName, definitionReference.AssemblyName, definitionReference.Origin)
         {
             DeclaringType = definitionReference.DeclaringType,
             GenericTypeDefinition = definitionReference,

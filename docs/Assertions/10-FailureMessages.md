@@ -52,6 +52,8 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
+When the items that differ are collections, such as the rows of a matrix, the message also gives the path of the nested difference, such as `[1][250]`, and the two nested values.
+
 ## Limit how much of a value is shown
 
 [FormatterOptions](cref:Meziantou.Framework.Assertions.FormatterOptions) controls how much of a long collection or string the messages write:
@@ -63,6 +65,7 @@ Assert.Equal("""
 | [HighlightedContextItemCount](cref:Meziantou.Framework.Assertions.FormatterOptions.HighlightedContextItemCount) | 4 | When the highlighted item is past [MaxFormattedItems](cref:Meziantou.Framework.Assertions.FormatterOptions.MaxFormattedItems), the number of items written on each side of it |
 | [SuffixItemCount](cref:Meziantou.Framework.Assertions.FormatterOptions.SuffixItemCount) | 0 | The minimum number of items written after a highlighted item within the first [MaxFormattedItems](cref:Meziantou.Framework.Assertions.FormatterOptions.MaxFormattedItems) items |
 | [MaxFormattedStringLength](cref:Meziantou.Framework.Assertions.FormatterOptions.MaxFormattedStringLength) | 10,000 | The number of characters of a string written. A longer string is written as a window around the highlighted character, with `...` on each truncated side and the total length |
+| [MaxFormattedValueLength](cref:Meziantou.Framework.Assertions.FormatterOptions.MaxFormattedValueLength) | 250,000 | The approximate number of characters written for a value. The remaining items and members of a larger value, such as deeply nested collections, are replaced with `...` |
 
 [Assert.FormatterOptions](cref:Meziantou.Framework.Assertions.Assert.FormatterOptions) sets the options for the whole process. Tests usually run in parallel, so to change the options for one test, use [Assert.UseFormatterOptions](cref:Meziantou.Framework.Assertions.Assert.UseFormatterOptions): the options apply to the current asynchronous flow, including the tasks it starts, until the scope is disposed. Scopes can be nested.
 

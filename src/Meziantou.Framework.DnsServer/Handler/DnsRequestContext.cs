@@ -23,7 +23,14 @@ public sealed class DnsRequestContext
     /// <summary>Gets the remote endpoint of the client.</summary>
     public EndPoint RemoteEndPoint { get; }
 
-    /// <summary>Creates a response message pre-populated with the query's ID, questions, and standard response flags.</summary>
+    /// <summary>
+    /// Creates a response message with the ID, the opcode, the questions and the RD and CD flags of the query, and with an OPT
+    /// record that has the DO flag of the query when the query has one.
+    /// </summary>
+    /// <remarks>
+    /// RFC 4035 3.2.2 requires a recursive server to copy the CD flag. An authoritative server should not
+    /// (RFC 4035 3.1.6): set <see cref="DnsMessage.CheckingDisabled"/> to <see langword="false"/> in its responses.
+    /// </remarks>
     public DnsMessage CreateResponse()
     {
         var response = new DnsMessage
@@ -32,6 +39,7 @@ public sealed class DnsRequestContext
             IsResponse = true,
             OpCode = Query.OpCode,
             RecursionDesired = Query.RecursionDesired,
+            CheckingDisabled = Query.CheckingDisabled,
             ResponseCode = DnsResponseCode.NoError,
         };
 
@@ -40,11 +48,12 @@ public sealed class DnsRequestContext
             response.Questions.Add(question);
         }
 
-        if (Query.EdnsOptions is not null)
+        if (Query.EdnsOptions is { } edns)
         {
             response.EdnsOptions = new DnsEdnsOptions
             {
                 UdpPayloadSize = 4096,
+                DnssecOk = edns.DnssecOk,
             };
         }
 

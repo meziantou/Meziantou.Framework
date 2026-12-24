@@ -21,6 +21,7 @@ namespace Meziantou.Framework.DnsFilter
 
     public sealed class DnsFilterEngine
     {
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.DnsFilter.DnsFilterRule> DisabledRules { get => throw null; }
         public DnsFilterEngine(Meziantou.Framework.DnsFilter.DnsFilterRuleSet ruleSet) { }
         public Meziantou.Framework.DnsFilter.DnsFilterResult Evaluate(string domain, Meziantou.Framework.DnsFilter.DnsFilterQueryType queryType = Meziantou.Framework.DnsFilter.DnsFilterQueryType.A, Meziantou.Framework.DnsFilter.DnsClientInfo client = default) => throw null;
         public void Reload(Meziantou.Framework.DnsFilter.DnsFilterRuleSet ruleSet) { }
@@ -58,6 +59,7 @@ namespace Meziantou.Framework.DnsFilter
         InvalidModifierValue = 1,
         InvalidRegex = 2,
         InvalidPattern = 3,
+        UnsupportedRule = 4,
     }
 
     public sealed class DnsFilterParseResult
@@ -126,17 +128,18 @@ namespace Meziantou.Framework.DnsFilter
 
     public sealed class DnsFilterRule
     {
-        public required Meziantou.Framework.DnsFilter.DnsFilterAction Action { get => throw null; init { } }
-        public System.Collections.Generic.IReadOnlyCollection<Meziantou.Framework.DnsFilter.DnsFilterQueryType>? AllowedDnsTypes { get => throw null; init { } }
-        public System.Collections.Generic.IReadOnlyCollection<string>? DenyAllowDomains { get => throw null; init { } }
-        public string? DomainSuffix { get => throw null; init { } }
-        public string? ExactDomain { get => throw null; init { } }
-        public System.Collections.Generic.IReadOnlyCollection<Meziantou.Framework.DnsFilter.DnsFilterQueryType>? ExcludedDnsTypes { get => throw null; init { } }
-        public bool IsBadFilter { get => throw null; init { } }
-        public bool IsImportant { get => throw null; init { } }
-        public required string OriginalText { get => throw null; init { } }
+        public Meziantou.Framework.DnsFilter.DnsFilterAction Action { get => throw null; }
+        public System.Collections.Generic.IReadOnlyCollection<Meziantou.Framework.DnsFilter.DnsFilterQueryType>? AllowedDnsTypes { get => throw null; }
+        public System.Collections.Generic.IReadOnlyCollection<string>? DenyAllowDomains { get => throw null; }
+        public string? DomainSuffix { get => throw null; }
+        public string? ExactDomain { get => throw null; }
+        public System.Collections.Generic.IReadOnlyCollection<Meziantou.Framework.DnsFilter.DnsFilterQueryType>? ExcludedDnsTypes { get => throw null; }
+        public bool IsBadFilter { get => throw null; }
+        public bool IsImportant { get => throw null; }
+        public bool IsRewriteException { get => throw null; }
+        public string OriginalText { get => throw null; }
         public string? PatternText { get => throw null; }
-        public Meziantou.Framework.DnsFilter.DnsFilterRewriteRule? Rewrite { get => throw null; init { } }
+        public Meziantou.Framework.DnsFilter.DnsFilterRewriteRule? Rewrite { get => throw null; }
         internal DnsFilterRule() { }
         public static Meziantou.Framework.DnsFilter.DnsFilterRule CreateAllow(string domain, bool includeSubdomains = false) => throw null;
         public static Meziantou.Framework.DnsFilter.DnsFilterRule CreateBlock(string domain, bool includeSubdomains = false) => throw null;

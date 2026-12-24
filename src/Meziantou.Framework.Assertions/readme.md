@@ -16,14 +16,14 @@ Assertion helpers for .NET tests.
 - `NotEqual`: Asserts two values are not equal. It accepts the same options as `Equal` and fails exactly when `Equal` would pass.
 - `EqualUnordered`: Asserts two sequences contain the same values regardless of order. Without a comparer, items are compared like `Equal` compares two values, so nested collections are compared by content and `1` equals `1L`. Two `null` sequences are equal.
 - `NotEqualUnordered`: Asserts two sequences differ when compared without ordering. It is the exact complement of `EqualUnordered`, so it fails when both sequences are `null`.
-- `Equivalent`: Asserts two objects are equivalent by recursively comparing their public properties and fields. Collections are compared item by item, dictionaries by key, sets regardless of order, and multi-dimensional arrays by their dimensions, then their items. Scalars, strings, dates, numbers, `Uri`, `Version`, `IPAddress`, `CultureInfo` and reflection objects such as `Type` are compared by value, and other .NET types that define their own equality (for example `Encoding` or `XName`) are compared with it. `StringBuilder` is compared by content, `FileSystemInfo` by full name, `Regex` by pattern and options, and `XNode` with `XNode.DeepEquals`. `JsonElement` and `JsonNode` are compared by JSON content: objects as dictionaries of their properties, arrays as collections, strings as strings, and other values with `DeepEquals`. A property getter that throws is compared by the type of the exception. `EquivalentOptions` can ignore the order of collections, the case of member names, and the case of strings (including dictionary keys, JSON strings and property names, and `StringBuilder` content).
+- `Equivalent`: Asserts two objects are equivalent by recursively comparing their public properties and fields. Collections are compared item by item, dictionaries by key, sets regardless of order, and multi-dimensional arrays by their dimensions, then their items. Scalars, strings, dates, numbers, `Uri`, `Version`, `IPAddress`, `CultureInfo` and reflection objects such as `Type` are compared by value, and other .NET types that define their own equality (for example `Encoding` or `XName`) are compared with it. `StringBuilder` is compared by content, `FileSystemInfo` by full name, `Regex` by pattern and options, and `XNode` with `XNode.DeepEquals`. `JsonElement` and `JsonNode` are compared by JSON content: objects as dictionaries of their properties, arrays as collections, strings as strings, and other values with `DeepEquals`. A property getter that throws is compared by the type of the exception. `EquivalentOptions` can ignore the order of collections, the case of member names, and the case of strings (including dictionary keys, JSON strings and property names, and `StringBuilder` content). Streams and HTTP contents are not read: they are only equivalent to themselves, except `MemoryStream`, which is compared by its bytes.
 - `NotEquivalent`: Asserts two objects are not equivalent, using the same rules and options as `Equivalent`.
 - `IsType`: Asserts a value is exactly of the specified type and returns it. A boxed `T` is considered to be exactly of type `Nullable<T>`, as boxing a `Nullable<T>` produces a boxed `T`. The value is known to be non-null after the assertion.
 - `IsNotType`: Asserts a value is not exactly of the specified type.
 - `IsAssignableTo`: Asserts a value is assignable to the specified type and returns it. It matches `value is T`, including COM objects and `IDynamicInterfaceCastable` implementations. The value is known to be non-null after the assertion.
 - `IsNotAssignableTo`: Asserts a value is not assignable to the specified type (`value is not T`).
 - `InRange`: Asserts a value is within the inclusive range. Without a custom comparer, a NaN or a null `Nullable<T>`, whether the value or a bound, is never in range, like `low <= value && value <= high`.
-- `NotInRange`: Asserts a value is outside the inclusive range.
+- `NotInRange`: Asserts a value is outside the inclusive range. Like `InRange`, it throws an `ArgumentOutOfRangeException` when the lower bound is greater than the upper bound.
 - `StartsWith`: Asserts text or sequence starts with an expected prefix.
 - `EndsWith`: Asserts text or sequence ends with an expected suffix.
 - `DoesNotStartWith`: Asserts text or sequence does not start with a prefix.
@@ -32,7 +32,7 @@ Assertion helpers for .NET tests.
 - `DoesNotContain`: Asserts a value, key, predicate, or subsequence is not present. The failure message shows the index where it was found.
 - `Matches`: Asserts text matches a regular expression. A pattern string uses the default match timeout, like `Regex.IsMatch(input, pattern)`.
 - `DoesNotMatch`: Asserts text does not match a regular expression.
-- `All`: Asserts all items in a collection satisfy an assertion or a predicate. A lazy sequence is read once, and only the items a failure message can show are kept in memory.
+- `All`: Asserts all items in a collection satisfy an assertion or a predicate. A lazy sequence is read once, and only the items a failure message can show are kept in memory. Both can also receive the index of the item.
 - `DoesNotAll`: Asserts at least one item in a collection does not satisfy a predicate. Like `!collection.All(predicate)`, an empty collection fails.
 - `Collection`: Asserts collection items match a list of inspectors. A lazy sequence is read at most one item past the inspectors.
 - `Distinct`: Asserts all items in a sequence are distinct.
@@ -40,7 +40,7 @@ Assertion helpers for .NET tests.
 - `Empty`: Asserts a collection or sequence is empty. A null array, string or collection fails, as it does for `NotEmpty`, `Single`, `Distinct`, `NotDistinct`, `All`, `DoesNotAll`, `Collection` and the count assertions.
 - `NotEmpty`: Asserts a collection or sequence is not empty.
 - `Single`: Asserts a sequence has exactly one item and returns it.
-- `HasCount`: Asserts a collection has an exact count. Like the other count assertions, it reads a lazy sequence only as far as the comparison requires, and reports the count of a longer sequence as a lower bound (`at least N`).
+- `HasCount`: Asserts a collection has an exact count. Like the other count assertions, it reads a lazy sequence only as far as the comparison requires, and reports the count of a longer sequence as a lower bound (`at least N`). A negative expected count throws an `ArgumentOutOfRangeException`.
 - `DoesNotHaveCount`: Asserts a collection count differs from the specified count.
 - `HasCountGreaterThan`: Asserts a collection count is greater than a value.
 - `HasCountGreaterThanOrEqual`: Asserts a collection count is greater than or equal to a value.
@@ -98,6 +98,7 @@ Failure messages show the values involved, and underline the item or character w
 - `HighlightedContextItemCount` (default 4): when the highlighted item is past `MaxFormattedItems`, the number of items written on each side of it.
 - `SuffixItemCount` (default 0): the minimum number of items written after a highlighted item within the first `MaxFormattedItems` items.
 - `MaxFormattedStringLength` (default 10,000): the number of characters of a string to write. A longer string is written as a window around the highlighted character, with `...` on each truncated side and the total length: `..."aaaab̲cccc"... (length: 50000000)`.
+- `MaxFormattedValueLength` (default 250,000): the approximate number of characters to write for a value. The remaining items and members of a larger value, such as deeply nested collections, are replaced with `...`.
 
 `Assert.FormatterOptions` sets the options for the whole process. Tests usually run in parallel, so to change the options for a single test, use a scope instead. The options apply to the current asynchronous flow only, until the scope is disposed:
 
@@ -226,7 +227,7 @@ The package ships analyzers and code fixes to help write clearer assertions.
 | -- | -- | -- | :--: | :--: |
 | `MFAS0001` | Assertions | Pass the expected value before the actual value | Warning | ✔️ |
 | `MFAS0002` | Assertions | Use Assert.Same instead of Assert.ReferenceEquals | Error | ✔️ |
-| `MFAS0003` | Assertions | Do not use Assert.IsType with static or abstract types | Error | ✔️ |
+| `MFAS0003` | Assertions | Do not use Assert.IsType or Assert.IsNotType with static or abstract types | Error | ✔️ |
 | `MFAS0004` | Assertions | Use Assert.Empty or Assert.NotEmpty for zero count checks | Warning | ✔️ |
 | `MFAS0005` | Assertions | Use specialized count assertions | Warning | ✔️ |
 | `MFAS0006` | Assertions | Use Assert.Null for null comparisons | Warning | ✔️ |
@@ -281,4 +282,6 @@ The package ships analyzers and code fixes to help write clearer assertions.
 | `MFAS0055` | Assertions | Use Assert.DoesNotContain with the expected value instead of an equality predicate | Warning | ✔️ |
 | `MFAS0056` | Assertions | Use the value returned by the assertion instead of re-deriving it | Info | ✔️ |
 | `MFAS0057` | Assertions | Do not pass an awaitable delegate to an assertion that does not await it | Error | ✔️ |
+| `MFAS0058` | Assertions | Do not pass a predicate to Assert.Collection | Error | ✔️ |
+| `MFAS0059` | Assertions | Await the value passed to the assertion | Error | ✔️ |
 <!-- analyzer-rules -->

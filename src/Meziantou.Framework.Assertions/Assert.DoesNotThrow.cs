@@ -164,6 +164,18 @@ public partial class Assert
 
     private static AssertionException CreateDoesNotThrowException(string assertionName, string notExpected, Exception exception, string? message, string? actionExpression)
     {
-        return new AssertionException(ErrorFormatter.Format(new NegativeExceptionAssertionError(assertionName, notExpected, actionExpression ?? "<action>", exception.GetType(), exception.Message, message)), exception);
+        return new AssertionException(ErrorFormatter.Format(new NegativeExceptionAssertionError(assertionName, notExpected, actionExpression ?? "<action>", exception.GetType(), GetExceptionMessage(exception), message)), exception);
+    }
+
+    private static string GetExceptionMessage(Exception exception)
+    {
+        try
+        {
+            return exception.Message;
+        }
+        catch (Exception ex)
+        {
+            return AssertionFormatter.FormatUserCodeException(nameof(Exception.Message), ex);
+        }
     }
 }

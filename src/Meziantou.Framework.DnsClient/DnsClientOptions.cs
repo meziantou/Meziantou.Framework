@@ -38,6 +38,29 @@ public sealed class DnsClientOptions
     public bool RetryTruncatedOverTcp { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets a value indicating whether the queries share an open connection, as RFC 7766, RFC 7858 and RFC 9250 ask.
+    /// Default is <see langword="true"/>. When it is <see langword="false"/>, each query opens a connection and closes it.
+    /// Applies to TCP (including the queries a <see cref="DnsClientProtocol.Udp"/> client sends again over TCP), DNS over
+    /// TLS and DNS over QUIC. The connections of DNS over HTTPS are managed by <see cref="HttpHandler"/>.
+    /// </summary>
+    public bool ReuseConnections { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets how long a shared connection stays open without a query in progress. Default is 10 seconds. Use
+    /// <see cref="System.Threading.Timeout.InfiniteTimeSpan"/> to keep it until the server closes it or the client is disposed. It has no
+    /// effect when <see cref="ReuseConnections"/> is <see langword="false"/>.
+    /// </summary>
+    public TimeSpan ConnectionIdleTimeout { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the queries sent over DNS over TLS, DNS over HTTPS and DNS over QUIC are padded
+    /// to a multiple of 128 bytes (RFC 8467), so that their size does not reveal the name. Default is <see langword="true"/>.
+    /// The padding is an EDNS option: the queries without an OPT record are not padded. The queries over UDP and TCP are never
+    /// padded.
+    /// </summary>
+    public bool EnablePadding { get; set; } = true;
+
+    /// <summary>
     /// Gets or sets the HTTP version used for DNS over HTTPS requests. Default is HTTP/2, which every DoH resolver
     /// supports; requesting HTTP/3 costs a failed QUIC attempt per connection on hosts or servers without it.
     /// </summary>
@@ -59,7 +82,8 @@ public sealed class DnsClientOptions
     /// <summary>
     /// Gets or sets a value indicating whether the queries carry DNS cookies (RFC 7873), which protect against off-path
     /// spoofing and let the server recognize the client. Default is <see langword="false"/>. It requires
-    /// <see cref="EnableEdns"/>.
+    /// <see cref="EnableEdns"/>. Once the server has sent a cookie, a UDP response without one is not accepted: the query is
+    /// sent again over TCP.
     /// </summary>
     public bool EnableCookies { get; set; }
 

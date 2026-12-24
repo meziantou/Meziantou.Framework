@@ -52,6 +52,7 @@ public sealed class GanttTask
     public bool IsVertical { get; set; }
 
     /// <summary>Gets or sets the address the task links to in the SVG, or <see langword="null"/> for none.</summary>
+    /// <remarks>Only an http, https, mailto or relative address is written: another one, such as a <c>javascript:</c> address, could run a script.</remarks>
     public string? Link { get; set; }
 
     /// <summary>Returns the name of the task.</summary>

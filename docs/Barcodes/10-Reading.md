@@ -148,7 +148,7 @@ Assert.Equal(Barcode2DType.DataMatrix, result.Type);
 
 [Barcode2DDecodeResult](cref:Meziantou.Framework.Barcodes.Barcode2DDecodeResult) gives the [Text](cref:Meziantou.Framework.Barcodes.Barcode2DDecodeResult.Text), the raw [Bytes](cref:Meziantou.Framework.Barcodes.Barcode2DDecodeResult.Bytes), the [EciAssignmentNumber](cref:Meziantou.Framework.Barcodes.Barcode2DDecodeResult.EciAssignmentNumber) of the first ECI designator, and the [CorrectedErrorCount](cref:Meziantou.Framework.Barcodes.Barcode2DDecodeResult.CorrectedErrorCount). The bytes are decoded as for QR codes: with the character set of their ECI designator, or as UTF-8 when they are valid UTF-8, as Shift JIS when they look like Japanese text in Shift JIS, and as ISO/IEC 8859-1 otherwise.
 
-A Data Matrix symbol that starts with a FNC1 character holds GS1 element strings: [IsGs1](cref:Meziantou.Framework.Barcodes.Barcode2DDecodeResult.IsGs1) is `true`, and the text is the human-readable interpretation, each application identifier in parentheses. The bytes keep the element strings, with a GS character for each FNC1 separator.
+A Data Matrix or Aztec symbol that starts with a FNC1 character holds GS1 element strings: [IsGs1](cref:Meziantou.Framework.Barcodes.Barcode2DDecodeResult.IsGs1) is `true`, and the text is the human-readable interpretation, each application identifier in parentheses. The bytes keep the element strings, with a GS character for each FNC1 separator.
 
 <!-- ref:../../tests/Meziantou.Framework.Barcodes.Tests/DataMatrixTests.cs;region=Barcode2DDecoder_DecodeGs1;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -168,7 +168,7 @@ Assert.Equal("010952123454321310ABC123\u001D21XYZ"u8.ToArray(), result.Bytes.ToA
 
 ## Linear barcodes
 
-[BarcodeDecoder](cref:Meziantou.Framework.Barcodes.BarcodeDecoder) reads Code 39, Code 93, Code 128, GS1-128, EAN-8, EAN-13, UPC-A, UPC-E (with their 2- and 5-digit add-ons), Codabar, ITF and all the GS1 DataBar symbols. Pass a [Barcode](cref:Meziantou.Framework.Barcodes.Barcode) or its modules: the text is the one that [Barcode.Text](cref:Meziantou.Framework.Barcodes.Barcode.Text) gives for a generated barcode. The check characters of Code 39 and the start and stop characters of Codabar are part of it, the add-on follows a space, and GS1 data is its human-readable interpretation.
+[BarcodeDecoder](cref:Meziantou.Framework.Barcodes.BarcodeDecoder) reads Code 39, Code 93, Code 128, GS1-128, EAN-8, EAN-13, UPC-A, UPC-E (with their 2- and 5-digit add-ons), Codabar, ITF and all the GS1 DataBar symbols. Pass a [Barcode](cref:Meziantou.Framework.Barcodes.Barcode) or its modules: the text is the one that [Barcode.Text](cref:Meziantou.Framework.Barcodes.Barcode.Text) gives for a generated barcode. The check characters of Code 39 and the start and stop characters of Codabar are part of it, the add-on follows a space, and GS1 data is its human-readable interpretation. When the data has an application identifier that the GS1 dictionary does not know, the decoder cannot tell where its elements end: the text is then the element strings as they are encoded, with a GS character (U+001D) for each FNC1 separator, and the type is still [BarcodeType.Gs1128](cref:Meziantou.Framework.Barcodes.BarcodeType.Gs1128).
 
 <!-- ref:../../tests/Meziantou.Framework.Barcodes.Tests/BarCode128Tests.cs;region=BarcodeDecoder_Decode;format=md-fenced-code-block;dedent=true -->
 ```csharp

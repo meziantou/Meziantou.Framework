@@ -258,6 +258,35 @@ public class BarCode128Tests
         Code128Symbols.AssertValidChecksum(codewords);
     }
 
+    // The next character that only code set A or B has is far away, or does not exist
+    [Theory]
+    [InlineData("1234/", 20_000)]
+    [InlineData("ABC", 20_000)]
+    [InlineData("12a", 20_000)]
+    [InlineData("1234/", 400_000)]
+    public void CreateCode128_LongInput_RoundTrips(string pattern, int length)
+    {
+        var data = string.Concat(Enumerable.Repeat(pattern, length / pattern.Length)) + "\t" + pattern + "z";
+        var barcode = Barcode.CreateCode128(data);
+
+        var codewords = Code128Symbols.Decode(barcode);
+        Code128Symbols.AssertValidChecksum(codewords);
+        Assert.Equal(data, Code128Symbols.Interpret(codewords));
+    }
+
+    // The weighted sum of the check character does not fit in 32 bits
+    [Theory]
+    [InlineData(7_000)]
+    [InlineData(20_000)]
+    [InlineData(100_000)]
+    public void Decode_LongCode128(int length)
+    {
+        var data = new string('~', length);
+        var result = BarcodeDecoder.Decode(Barcode.CreateCode128(data));
+
+        Assert.Equal((BarcodeType.Code128, data), (result.Type, result.Text));
+    }
+
     [Theory]
     [InlineData("SKU-123456")]
     [InlineData("12345678")]

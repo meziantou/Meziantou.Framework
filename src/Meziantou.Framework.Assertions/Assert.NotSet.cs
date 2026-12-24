@@ -40,7 +40,9 @@ public partial class Assert
 
     private static void AssertNotSetRelation(SetRelation relation, System.Collections.IEnumerable expected, System.Collections.IEnumerable? actual, System.Collections.IEqualityComparer? comparer, string? message, string? actualExpression, string? expectedExpression)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         ArgumentNullException.ThrowIfNull(expected);
+        ThrowIfDefaultImmutableArray(expected, relation is SetRelation.ProperSubset ? nameof(NotProperSubset) : nameof(NotProperSuperset), actual, message, actualExpression, expectedExpression);
         if (actual is null)
             return;
 
@@ -49,7 +51,9 @@ public partial class Assert
 
     private static void AssertNotSetRelation<T>(SetRelation relation, IEnumerable<T> expected, IEnumerable<T>? actual, IEqualityComparer<T>? comparer, string? message, string? actualExpression, string? expectedExpression)
     {
+        actual = NullIfDefaultImmutableArray(actual);
         ArgumentNullException.ThrowIfNull(expected);
+        ThrowIfDefaultImmutableArray(expected, relation is SetRelation.ProperSubset ? nameof(NotProperSubset) : nameof(NotProperSuperset), actual, message, actualExpression, expectedExpression);
         if (actual is null)
             return;
 

@@ -26,10 +26,10 @@ await using (var writer = new ChromiumTracingWriter(stream)) // the constructor 
     });
 }
 
-// Disposing the writer closes the JSON array. Timestamps are in microseconds.
+// Disposing the writer closes the JSON array. Timestamps are in microseconds since the Unix epoch.
 Assert.Equal("""
     [
-    {"ph":"i","s":"p","name":"Started","ts":63902822400000000,"pid":1,"tid":1}
+    {"ph":"i","s":"p","name":"Started","ts":1767225600000000,"pid":1,"tid":1}
     ]
     """, Encoding.UTF8.GetString(stream.ToArray()));
 ```
@@ -88,8 +88,13 @@ Assert.Equal("Compressed", trace.RootElement[0].GetProperty("name").GetString())
 
 [WriteEventAsync](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingWriter.WriteEventAsync) can be called from several threads at the same time. The writes are serialized, and each event is written whole, so the trace stays a valid document. The events are written in the order the calls get the writer, not in the order of their timestamps: the format does not require the events to be sorted.
 
+## Cancellation
+
+The cancellation token of [WriteEventAsync](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingWriter.WriteEventAsync) cancels the wait for the writes of the other threads. Once the writer starts to write the event to the stream, the token is ignored: an event is written whole or not at all, so a canceled call does not damage the trace.
+
 ## Errors
 
 - [WriteEventAsync](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingWriter.WriteEventAsync) serializes the event before writing it: when the serialization fails, for instance for an [argument of an unknown type](04-EventProperties.md#arguments), nothing is written and the trace stays valid.
+- An event is written with a single call to the stream. When this call fails, the exception is thrown and the event is considered as not written: the trace stays valid if the stream wrote nothing.
 - [WriteEventAsync](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingWriter.WriteEventAsync) throws an `ObjectDisposedException` once the writer is disposed.
 - Disposing the writer twice does nothing the second time. When the closing bracket cannot be written, the stream is still disposed if the writer owns it.

@@ -330,6 +330,9 @@ public sealed class DecodeInteropTests
             (QRCode.CreateMicroQR([QRCodeSegment.CreateNumeric("12345")]), "12345", false),
             (QRCode.CreateMicroQR([QRCodeSegment.CreateAlphanumeric("AB"), QRCodeSegment.CreateNumeric("1234")], ErrorCorrectionLevel.M), "AB1234", false),
             (QRCode.CreateMicroQR([QRCodeSegment.CreateByte("ab"), QRCodeSegment.CreateKanji("漢"), QRCodeSegment.CreateNumeric("123456")]), "ab漢123456", false),
+            (QRCode.CreateRMQR("héllo 漢字 12345678901234567890", ErrorCorrectionLevel.M, new RMQRCodeOptions { EciAssignmentNumber = QRCodeOptions.Utf8EciAssignmentNumber }), "héllo 漢字 12345678901234567890", false),
+            (QRCode.CreateRMQR([QRCodeSegment.CreateEci(3), QRCodeSegment.CreateByte([0x63, 0x61, 0x66, 0xE9]), QRCodeSegment.CreateNumeric("42")], ErrorCorrectionLevel.H), "café42", false),
+            (QRCode.CreateRMQR([QRCodeSegment.CreateNumeric("12"), QRCodeSegment.CreateEci(7), QRCodeSegment.CreateByte([0xBA, 0xD8])]), "12Ки", false),
             (QRCode.CreateRMQR([QRCodeSegment.CreateByte("item "), QRCodeSegment.CreateNumeric("12345678901234567890"), QRCodeSegment.CreateAlphanumeric(" OK")]), "item 12345678901234567890 OK", false),
         ];
 

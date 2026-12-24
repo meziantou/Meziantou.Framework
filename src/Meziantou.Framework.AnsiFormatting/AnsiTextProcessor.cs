@@ -7,6 +7,8 @@ public static class AnsiTextProcessor
 {
     private const char EscapeCharacter = '\u001b';
     private const char BellCharacter = '\u0007';
+    private const char CancelCharacter = '\u0018';
+    private const char SubstituteCharacter = '\u001a';
     // Sequences shorter than this are processed using a stack-allocated buffer to avoid renting an array.
     private const int StackAllocThreshold = 512;
     // The values of SGR sequences shorter than this are parsed into a stack-allocated buffer.
@@ -49,7 +51,7 @@ public static class AnsiTextProcessor
         var searchFrom = 0;
         var oscTerminatorMissing = false;
 
-        return TryFindNextSequence(value, ref searchFrom, ref oscTerminatorMissing, out _, out _);
+        return TryFindNextSequence(value, ref searchFrom, ref oscTerminatorMissing, out _, out _, out _);
     }
 
     public static AnsiText ParseTextWithAnsiStyles(string text)
@@ -85,11 +87,16 @@ public static class AnsiTextProcessor
             var searchFrom = firstEscapeIndex;
             var oscTerminatorMissing = false;
 
-            while (TryFindNextSequence(value, ref searchFrom, ref oscTerminatorMissing, out var escapeIndex, out var terminator))
+            while (TryFindNextSequence(value, ref searchFrom, ref oscTerminatorMissing, out var removedFrom, out var escapeIndex, out var terminator))
             {
-                var segment = value[copiedFrom..escapeIndex];
+                var segment = value[copiedFrom..removedFrom];
                 segment.CopyTo(buffer[written..]);
                 written += segment.Length;
+                if (removedFrom != escapeIndex)
+                {
+                    written += CopyControlCharacters(value[removedFrom..escapeIndex], buffer[written..]);
+                }
+
                 copiedFrom = searchFrom;
 
                 // OSC sequences carry no styling: only CSI sequences can change the style.
@@ -145,11 +152,16 @@ public static class AnsiTextProcessor
             var searchFrom = firstEscapeIndex;
             var oscTerminatorMissing = false;
 
-            while (TryFindNextSequence(value, ref searchFrom, ref oscTerminatorMissing, out var escapeIndex, out _))
+            while (TryFindNextSequence(value, ref searchFrom, ref oscTerminatorMissing, out var removedFrom, out var escapeIndex, out _))
             {
-                var segment = value[copiedFrom..escapeIndex];
+                var segment = value[copiedFrom..removedFrom];
                 segment.CopyTo(buffer[written..]);
                 written += segment.Length;
+                if (removedFrom != escapeIndex)
+                {
+                    written += CopyControlCharacters(value[removedFrom..escapeIndex], buffer[written..]);
+                }
+
                 copiedFrom = searchFrom;
             }
 
@@ -285,9 +297,16 @@ public static class AnsiTextProcessor
             return;
         }
 
-        // Sub-parameters belong to the parameter that introduces them. Only the extended-color
-        // parameters consume them; for anything else (for example 4:3, curly underline) the base
-        // parameter is applied and the sub-parameters are ignored.
+        // 4:0 is the underline style "no underline"
+        if (parts[0] is 4 && parts[1] is 0)
+        {
+            values[valueCount++] = 24;
+            return;
+        }
+
+        // Sub-parameters belong to the parameter that introduces them. Only the underline style above
+        // and the extended-color parameters consume them; for anything else (for example 4:3, curly
+        // underline) the base parameter is applied and the sub-parameters are ignored.
         if (parts[0] is not (38 or 48))
         {
             values[valueCount++] = parts[0];
@@ -442,10 +461,17 @@ public static class AnsiTextProcessor
 
     // Finds the next complete sequence: CSI (ESC '[' ... <terminator in 0x40-0x7E>) or OSC (ESC ']' ... BEL or ST).
     // searchFrom moves after the sequence. All the methods use this scanner, so they agree on what a sequence is.
+    //
+    // The text to remove starts at removedFrom, which is before escapeIndex when the sequence interrupts other ones: the
+    // escape characters and the incomplete CSI sequences before it. A terminal cancels them, and the text that follows the
+    // removed sequence could complete them: "ESC ESC[0m[31m" must not become "ESC[31m". A terminal executes the control
+    // characters inside a sequence and continues to read it, so they do not separate the sequences: "ESC[2 LF ESC[0mJ" must
+    // not become "ESC[2 LF J". They are the only characters to keep between removedFrom and escapeIndex.
     // Inlined because a call per sequence makes the parsing of styled text 5 to 10% slower.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool TryFindNextSequence(ReadOnlySpan<char> value, ref int searchFrom, ref bool oscTerminatorMissing, out int escapeIndex, out int terminator)
+    private static bool TryFindNextSequence(ReadOnlySpan<char> value, ref int searchFrom, ref bool oscTerminatorMissing, out int removedFrom, out int escapeIndex, out int terminator)
     {
+        removedFrom = -1;
         while (true)
         {
             escapeIndex = -1;
@@ -456,20 +482,34 @@ public static class AnsiTextProcessor
                 return false;
 
             escapeIndex = searchFrom + relativeIndex;
+
+            // After an incomplete sequence, searchFrom is the character that ends it: an escape character interrupts it
+            if (relativeIndex is not 0 || removedFrom < 0)
+            {
+                removedFrom = escapeIndex;
+            }
+
             if (escapeIndex + 1 >= value.Length)
                 return false;
 
             switch (value[escapeIndex + 1])
             {
                 case '[':
-                    terminator = FindCsiTerminator(value, escapeIndex + 2);
+                    var end = FindCsiEnd(value, escapeIndex + 2);
 
-                    // '[' and ']' end a CSI sequence: when this one has no terminator, no later sequence can start.
-                    if (terminator < 0)
+                    // The sequence continues up to the end of the text, so no later sequence can start.
+                    if (end >= value.Length)
                         return false;
 
-                    searchFrom = terminator + 1;
-                    return true;
+                    if (value[end] is >= (char)0x40 and <= (char)0x7E)
+                    {
+                        terminator = end;
+                        searchFrom = end + 1;
+                        return true;
+                    }
+
+                    searchFrom = FindIncompleteSequenceEnd(value, end, isCsi: true);
+                    continue;
 
                 case ']' when !oscTerminatorMissing:
                     terminator = FindOscTerminator(value, escapeIndex + 2);
@@ -485,8 +525,46 @@ public static class AnsiTextProcessor
             }
 
             // Lone ESC, or an OSC sequence cut off before its terminator: kept as-is, but a later sequence can be complete.
-            searchFrom = escapeIndex + 1;
+            searchFrom = FindIncompleteSequenceEnd(value, escapeIndex + 1, isCsi: false);
         }
+    }
+
+    // Returns the index of the first character that a terminal does not read as a part of the incomplete sequence: neither a
+    // control character that it executes or ignores, nor, for a CSI sequence, a parameter or intermediate character.
+    // Control characters can also be between the escape character and the '[' that starts a CSI sequence.
+    private static int FindIncompleteSequenceEnd(ReadOnlySpan<char> value, int start, bool isCsi)
+    {
+        for (var i = start; i < value.Length; i++)
+        {
+            if (value[i] is EscapeCharacter or CancelCharacter or SubstituteCharacter)
+                return i;
+
+            if (value[i] is < (char)0x20 or (char)0x7F || (isCsi && value[i] <= (char)0x3F))
+                continue;
+
+            if (isCsi || value[i] is not '[')
+                return i;
+
+            isCsi = true;
+        }
+
+        return value.Length;
+    }
+
+    // Copies the control characters of interrupted sequences, except the escape characters, and the characters that
+    // terminals ignore (NUL and DEL). Returns the number of characters written.
+    private static int CopyControlCharacters(ReadOnlySpan<char> interruptedSequences, Span<char> destination)
+    {
+        var written = 0;
+        foreach (var c in interruptedSequences)
+        {
+            if (c is > '\0' and < (char)0x20 and not EscapeCharacter)
+            {
+                destination[written++] = c;
+            }
+        }
+
+        return written;
     }
 
     // OSC sequences are terminated by BEL, or by ST which is written as ESC '\'.
@@ -504,16 +582,22 @@ public static class AnsiTextProcessor
         return -1;
     }
 
+    // Returns the index of the first character that is not a parameter (0x30-0x3F) or intermediate (0x20-0x2F) character:
+    // the terminator, or a character that interrupts the sequence. Terminals ignore NUL and DEL inside a sequence.
     // CSI sequences are a few characters long: a scalar loop is faster than a vectorized search there.
-    private static int FindCsiTerminator(ReadOnlySpan<char> value, int start)
+    private static int FindCsiEnd(ReadOnlySpan<char> value, int start)
     {
         for (var i = start; i < value.Length; i++)
         {
-            if (value[i] is >= (char)0x40 and <= (char)0x7E)
+            // Two tests rather than one pattern: almost all the characters pass the first one
+            if (value[i] is >= (char)0x20 and <= (char)0x3F)
+                continue;
+
+            if (value[i] is not ('\0' or (char)0x7F))
                 return i;
         }
 
-        return -1;
+        return value.Length;
     }
 
     private static void AddRun(List<AnsiTextRun> runs, AnsiStyle style, int start, int end)

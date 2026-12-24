@@ -116,7 +116,7 @@ internal sealed class StateDiagramParser
             var names = ReadWord();
             _scanner.SkipSpaces();
             var style = MermaidStyle.Parse(_scanner.ReadStatement(), _context, start);
-            foreach (var name in names.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            foreach (var name in MermaidCommon.SplitClassNames(names))
             {
                 _diagram.ClassDefinitions[name] = _diagram.ClassDefinitions.TryGetValue(name, out var existing) ? existing.Merge(style) : style;
             }
@@ -133,7 +133,7 @@ internal sealed class StateDiagramParser
             if (words.Length < 2)
                 throw _scanner.Error(start, "The states and a class name are expected.");
 
-            var classNames = words[^1].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var classNames = MermaidCommon.SplitClassNames(words[^1]);
             foreach (var id in string.Join(' ', words[..^1]).Split([',', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
                 foreach (var className in classNames)

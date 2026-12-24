@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Diagnostics;
+using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text.Unicode;
 
@@ -123,9 +124,7 @@ public readonly partial struct ByteSize : IEquatable<ByteSize>, IComparable, ICo
     /// <exception cref="FormatException">The provided format is not valid</exception>
     public string ToString(string? format, IFormatProvider? formatProvider)
     {
-        if (!TryParseFormat(format, out var unit, out var precision))
-            throw new FormatException($"format '{format}' is invalid");
-
+        ParseFormat(format, out var unit, out var precision);
         return FormatToString(unit, GetNumberFormat(stackalloc char[MaxNumberFormatLength], precision), formatProvider);
     }
 
@@ -134,15 +133,11 @@ public readonly partial struct ByteSize : IEquatable<ByteSize>, IComparable, ICo
     /// <param name="charsWritten">When this method returns, contains the number of characters that were written in destination.</param>
     /// <param name="format">A span containing the characters that represent a standard or custom format string.</param>
     /// <param name="provider">An optional object that supplies culture-specific formatting information for destination.</param>
-    /// <returns>true if the formatting was successful; otherwise, false.</returns>
+    /// <returns>true if the formatting was successful; false if the destination is too small.</returns>
+    /// <exception cref="FormatException">The provided format is not valid</exception>
     public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
     {
-        if (!TryParseFormat(format, out var unit, out var precision))
-        {
-            charsWritten = 0;
-            return false;
-        }
-
+        ParseFormat(format, out var unit, out var precision);
         var numberFormat = GetNumberFormat(stackalloc char[MaxNumberFormatLength], precision);
 
         // Format the value
@@ -166,6 +161,14 @@ public readonly partial struct ByteSize : IEquatable<ByteSize>, IComparable, ICo
         unitStr.AsSpan().CopyTo(destination[numberCharsWritten..]);
         charsWritten = numberCharsWritten + unitStr.Length;
         return true;
+    }
+
+    // TryFormat must also throw: its callers, such as the interpolated strings, grow the destination and try again as long as
+    // it returns false
+    private void ParseFormat(ReadOnlySpan<char> format, out ByteSizeUnit unit, out int precision)
+    {
+        if (!TryParseFormat(format, out unit, out precision))
+            throw new FormatException($"format '{format}' is invalid");
     }
 
     /// <summary>Parses a format string, such as <c>Gi2</c> or <c>MB</c>.</summary>
@@ -652,14 +655,20 @@ public readonly partial struct ByteSize : IEquatable<ByteSize>, IComparable, ICo
     // number of bytes is not changed by the rounding of the double. A fraction of a byte is truncated.
     private static bool TryFromFloat(ReadOnlySpan<char> text, double value, ByteSizeUnit unit, NumberFormatInfo numberFormat, out ByteSize result)
     {
-        var decimalSeparator = numberFormat.NumberDecimalSeparator;
-
         // A fraction of a binary unit usually has more digits than a double can hold, so texts contain the shortest
         // representation of the double, which can be slightly less than the number of bytes it represents. Multiplying a
         // double by a power of two is exact, so below 2^53 the product is the value that was formatted.
         // Also use double for NaN and the infinities, which have no digits.
         if (!double.IsFinite(value) || (IsBinaryUnit(unit) && double.Abs(value * (long)unit) < MaxDoubleMagnitudeBinary))
             return TryFrom(value, unit, out result);
+
+        return TryFromDigits(text, double.IsNegative(value), unit, numberFormat, out result);
+    }
+
+    // The text is a valid number. The computation is exact, whatever the unit.
+    private static bool TryFromDigits(ReadOnlySpan<char> text, bool isNegative, ByteSizeUnit unit, NumberFormatInfo numberFormat, out ByteSize result)
+    {
+        var decimalSeparator = numberFormat.NumberDecimalSeparator;
 
         // Skip the sign and the leading white spaces
         var position = 0;
@@ -725,7 +734,6 @@ public readonly partial struct ByteSize : IEquatable<ByteSize>, IComparable, ICo
 
         total = (total * (ulong)unit) + fraction;
 
-        var isNegative = double.IsNegative(value);
         var limit = isNegative ? (UInt128)long.MaxValue + 1 : (UInt128)long.MaxValue;
         if (total > limit)
         {
@@ -755,7 +763,7 @@ public readonly partial struct ByteSize : IEquatable<ByteSize>, IComparable, ICo
             return (ulong)(c - '0');
         }
 
-        // double.TryParse returned a finite number, so the sign is the only thing that can precede the digits. There is no
+        // The text is a valid finite number, so the sign is the only thing that can precede the digits. There is no
         // need for the exact value once it is greater than the length of any text.
         static long ReadExponent(ReadOnlySpan<char> text, string positiveSign)
         {
@@ -784,15 +792,11 @@ public readonly partial struct ByteSize : IEquatable<ByteSize>, IComparable, ICo
     /// <param name="bytesWritten">When this method returns, contains the number of bytes that were written in utf8Destination.</param>
     /// <param name="format">A span containing the characters that represent a standard or custom format string.</param>
     /// <param name="provider">An optional object that supplies culture-specific formatting information.</param>
-    /// <returns>true if the formatting was successful; otherwise, false.</returns>
+    /// <returns>true if the formatting was successful; false if the destination is too small.</returns>
+    /// <exception cref="FormatException">The provided format is not valid</exception>
     public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
     {
-        if (!TryParseFormat(format, out var unit, out var precision))
-        {
-            bytesWritten = 0;
-            return false;
-        }
-
+        ParseFormat(format, out var unit, out var precision);
         var numberFormat = GetNumberFormat(stackalloc char[MaxNumberFormatLength], precision);
 
         // Format the value
@@ -909,13 +913,93 @@ public readonly partial struct ByteSize : IEquatable<ByteSize>, IComparable, ICo
     /// <param name="value">The numeric value.</param>
     /// <param name="unit">The unit of the value.</param>
     /// <returns>A <see cref="ByteSize"/> instance representing the specified value and unit.</returns>
-    public static ByteSize From(float value, ByteSizeUnit unit) => new(checked((long)(value * (long)unit)));
+    /// <exception cref="OverflowException">The size does not fit in a <see langword="long"/>.</exception>
+    public static ByteSize From(ulong value, ByteSizeUnit unit) => new(checked((long)value * (long)unit));
 
     /// <summary>Creates a <see cref="ByteSize"/> instance from a value and unit.</summary>
     /// <param name="value">The numeric value.</param>
     /// <param name="unit">The unit of the value.</param>
     /// <returns>A <see cref="ByteSize"/> instance representing the specified value and unit.</returns>
-    public static ByteSize From(double value, ByteSizeUnit unit) => new(checked((long)(value * (long)unit)));
+    /// <exception cref="OverflowException">The size does not fit in a <see langword="long"/>, or <paramref name="value"/> is not a number.</exception>
+    public static ByteSize From(float value, ByteSizeUnit unit)
+    {
+        if (!IsDecimalMultiple(unit))
+            return new(checked((long)(value * (long)unit)));
+
+        // The shortest text of a large whole number can be another number: 134217728 is "1.3421773E+08"
+        if (float.IsInteger(value))
+            return From(checked((long)value), unit);
+
+        return FromShortestText(value, unit);
+    }
+
+    /// <summary>Creates a <see cref="ByteSize"/> instance from a value and unit.</summary>
+    /// <param name="value">The numeric value.</param>
+    /// <param name="unit">The unit of the value.</param>
+    /// <returns>A <see cref="ByteSize"/> instance representing the specified value and unit.</returns>
+    /// <exception cref="OverflowException">The size does not fit in a <see langword="long"/>, or <paramref name="value"/> is not a number.</exception>
+    public static ByteSize From(double value, ByteSizeUnit unit)
+    {
+        var scaled = value * (long)unit;
+        if (!IsDecimalMultiple(unit))
+            return new(checked((long)scaled));
+
+        // A double identifies any number of 15 significant digits. So when it is the closest one to a whole number of bytes
+        // below this limit, its shortest text is this number of bytes.
+        var rounded = Math.Round(scaled, MidpointRounding.ToEven);
+        if (Math.Abs(rounded) < MaxDoubleMagnitudeDecimal && rounded / (long)unit == value)
+            return new((long)rounded);
+
+        return FromShortestText(value, unit);
+    }
+
+    /// <summary>Creates a <see cref="ByteSize"/> instance from a value and unit.</summary>
+    /// <param name="value">The numeric value.</param>
+    /// <param name="unit">The unit of the value.</param>
+    /// <returns>A <see cref="ByteSize"/> instance representing the specified value and unit.</returns>
+    /// <exception cref="OverflowException">The size does not fit in a <see langword="long"/>.</exception>
+    public static ByteSize From(decimal value, ByteSizeUnit unit)
+    {
+        var scaled = value * (long)unit;
+
+        // A product that has more digits than a decimal can hold is rounded, and loses decimals. It can only change the
+        // truncated size when the result is a whole number: 6.9999999999999999999999999999 EiB is less than 7 EiB.
+        if (scaled.Scale == value.Scale || !decimal.IsInteger(scaled))
+            return new((long)scaled);
+
+        // The longest text has 31 chars: "-7.9228162514264337593543950335"
+        Span<char> buffer = stackalloc char[32];
+        var success = value.TryFormat(buffer, out var charsWritten, format: default, CultureInfo.InvariantCulture);
+        Debug.Assert(success);
+
+        if (!TryFromDigits(buffer[..charsWritten], decimal.IsNegative(value), unit, NumberFormatInfo.InvariantInfo, out var result))
+            throw new OverflowException();
+
+        return result;
+    }
+
+    // The product of a floating-point number and a decimal unit is rounded, so it can be just below the whole number of bytes
+    // that the number stands for: 2.01 * 1_000_000 is 2009999.9999999998. The shortest text that identifies the number, "2.01",
+    // has the digits it stands for, and gives the same size as the parser.
+    // The binary units are powers of two, so their products are exact.
+    private static ByteSize FromShortestText<T>(T value, ByteSizeUnit unit)
+        where T : struct, IBinaryFloatingPointIeee754<T>
+    {
+        // The longest text has 24 chars: "-2.2250738585072014E-308"
+        Span<char> buffer = stackalloc char[32];
+        var success = value.TryFormat(buffer, out var charsWritten, format: default, CultureInfo.InvariantCulture);
+        Debug.Assert(success);
+
+        if (!TryFromFloat(buffer[..charsWritten], double.CreateChecked(value), unit, NumberFormatInfo.InvariantInfo, out var result))
+            throw new OverflowException();
+
+        return result;
+    }
+
+    private static bool IsDecimalMultiple(ByteSizeUnit unit)
+    {
+        return unit is ByteSizeUnit.KiloByte or ByteSizeUnit.MegaByte or ByteSizeUnit.GigaByte or ByteSizeUnit.TeraByte or ByteSizeUnit.PetaByte or ByteSizeUnit.ExaByte;
+    }
 
     /// <summary>Creates a <see cref="ByteSize"/> instance from a file's length.</summary>
     /// <param name="fileInfo">The file information.</param>

@@ -160,7 +160,7 @@ public sealed class QRCodeSegment
     /// </summary>
     /// <param name="assignmentNumber">The ECI assignment number, from 0 to 999999.</param>
     /// <returns>A new <see cref="QRCodeSegment"/> instance.</returns>
-    /// <remarks>Only standard QR codes have ECI designators: Micro QR and rMQR codes reject them.</remarks>
+    /// <remarks>Standard QR codes and rMQR codes have ECI designators. Micro QR codes do not: they reject them.</remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="assignmentNumber"/> is negative or greater than 999999.</exception>
     public static QRCodeSegment CreateEci(int assignmentNumber)
     {
@@ -202,7 +202,7 @@ public sealed class QRCodeSegment
     internal int GetBitCount(QRCodeType type, int version)
     {
         if (EncodingMode is EncodingMode.Eci)
-            return type is QRCodeType.Standard ? DataEncoder.GetEciBitCount(_eciAssignmentNumber) : -1;
+            return type is QRCodeType.MicroQR ? -1 : DataEncoder.GetEciBitCount(_eciAssignmentNumber, QRSymbolFormat.GetModeIndicatorBits(type, version));
 
         var countBits = QRSymbolFormat.GetCharacterCountBits(type, version, EncodingMode);
         if (countBits < 0 || UnitCount >= (1 << countBits))
@@ -220,15 +220,28 @@ public sealed class QRCodeSegment
         return QRSymbolFormat.GetModeIndicatorBits(type, version) + countBits + dataBits;
     }
 
+    /// <summary>
+    /// Gets a number of bits that the data of the segment does not go below, without the indicators, however it is split
+    /// across symbols: 10 bits per 3 digits, 11 bits per 2 alphanumeric characters, 8 bits per byte or 13 bits per kanji.
+    /// </summary>
+    internal long GetMinimumDataBitCount() => EncodingMode switch
+    {
+        EncodingMode.Numeric => UnitCount * 10L / 3,
+        EncodingMode.Alphanumeric => UnitCount * 11L / 2,
+        EncodingMode.Byte => UnitCount * 8L,
+        EncodingMode.Kanji => UnitCount * 13L,
+        _ => 0,
+    };
+
     internal void Write(BitBuffer buffer, QRCodeType type, int version)
     {
+        buffer.Append(QRSymbolFormat.GetModeIndicatorValue(type, version, EncodingMode), QRSymbolFormat.GetModeIndicatorBits(type, version));
         if (EncodingMode is EncodingMode.Eci)
         {
-            DataEncoder.AppendEci(buffer, _eciAssignmentNumber);
+            DataEncoder.AppendEciDesignator(buffer, _eciAssignmentNumber);
             return;
         }
 
-        buffer.Append(QRSymbolFormat.GetModeIndicatorValue(type, version, EncodingMode), QRSymbolFormat.GetModeIndicatorBits(type, version));
         buffer.Append(UnitCount, QRSymbolFormat.GetCharacterCountBits(type, version, EncodingMode));
         if (EncodingMode is EncodingMode.Byte)
         {

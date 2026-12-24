@@ -33,6 +33,10 @@ internal sealed class WebGLTransformFeedbackCapture
     /// <summary>Whether the buffers have enough space for the given number of vertices.</summary>
     public bool HasSpaceFor(long vertexCount)
     {
+        // A range can start after the end of its buffer: only a draw that captures vertices is an error
+        if (vertexCount == 0)
+            return true;
+
         Span<long> strides = stackalloc long[WebGLLimits.MaxTransformFeedbackSeparateAttribs];
         strides.Clear();
         foreach (var (_, components, buffer) in _varyings)

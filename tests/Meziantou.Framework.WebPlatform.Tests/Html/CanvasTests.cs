@@ -1000,6 +1000,31 @@ public sealed class CanvasTests : IDisposable
     }
 
     [Fact]
+    public void WebGL2_TransformFeedbackWithoutPrimitivesNeedsNoSpace()
+    {
+        var result = RunWebGL("""
+            const gl = createContext('webgl2');
+            createProgram(gl, '#version 300 es\nout float v; void main() { v = 1.0; gl_Position = vec4(0); gl_PointSize = 1.0; }', fragment2('void main() { o = vec4(1); }'),
+                program => gl.transformFeedbackVaryings(program, ['v'], gl.INTERLEAVED_ATTRIBS));
+            gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER, gl.createBuffer());
+            gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER, 16, gl.STATIC_DRAW);
+
+            // The range starts after the end of the buffer
+            gl.bindBufferRange(gl.TRANSFORM_FEEDBACK_BUFFER, 0, gl.getParameter(gl.TRANSFORM_FEEDBACK_BUFFER_BINDING), 32, 16);
+            gl.beginTransformFeedback(gl.TRIANGLES);
+            const results = [gl.getError()];
+            for (const [count, instanceCount] of [[0, 1], [2, 1], [3, 0], [3, 1]]) {
+                gl.drawArraysInstanced(gl.TRIANGLES, 0, count, instanceCount);
+                results.push(gl.getError());
+            }
+
+            document.title = results.join();
+            """);
+
+        Assert.Equal("0,0,0,0,1282", result);
+    }
+
+    [Fact]
     public void WebGL2_EmptyLevelOfDetailRange_Draws()
     {
         var result = RunWebGL("""

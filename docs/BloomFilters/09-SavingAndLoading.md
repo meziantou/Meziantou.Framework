@@ -83,7 +83,8 @@ Stop adding and removing values while a snapshot is written. Each bit or counter
 
 The snapshot records everything that decides where a value goes in the filter, and [Load](cref:Meziantou.Framework.BloomFilters.BloomFilter.Load) checks it:
 
-- **Version**: the snapshot has a format version and a version of the way hashes become positions. A future version of the library that changes either rejects the older snapshots instead of loading a filter that would miss values: rebuild the filter from its values then.
+- **Version**: the snapshot has a format version and a version of the way hashes become positions. A version of the library that changes either rejects the older snapshots instead of loading a filter that would miss values: rebuild the filter from its values then.
+- **Snapshots of older versions**: the way hashes become positions changed for Bloom filters and counting Bloom filters, to reach the requested false positive probability in small filters. Their snapshots saved before this change have the hash derivation version 1, and [Load](cref:Meziantou.Framework.BloomFilters.BloomFilter.Load) rejects them with an `InvalidDataException`. The snapshots of blocked Bloom filters are not affected. When services share snapshots, update the services that load them and the ones that save them together: an older version of the library rejects the new snapshots too.
 - **Byte order**: values are hashed from their bytes in memory, so `42` or `"alice"` give other hashes on a big-endian machine. The snapshot records the byte order of the machine that wrote it, and a machine with another byte order rejects it. The values passed as `ReadOnlySpan<byte>` do not depend on it, but the snapshot is rejected all the same.
 - **Hash algorithm**: `Load<T>` rejects a snapshot of another hash algorithm.
 

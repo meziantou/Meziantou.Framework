@@ -643,7 +643,8 @@ public static partial class PdfFuzzTargets
     /// <summary>
     /// Valid encoded data of each filter: a sequence of bytes encoded by the encoders of the library, a bilevel bitmap coded
     /// by the CCITT encoder of the TIFF encoder (Modified Huffman, Group 3 and Group 4), and a page of JBIG2 segments whose
-    /// region is coded with MMR (in the stream, striped with a second region, or in the global segments).
+    /// region is coded with MMR (in the stream, striped with a second region, or in the global segments), or whose text and
+    /// halftone regions use symbol and pattern dictionaries, coded with Huffman tables or with the arithmetic coder.
     /// </summary>
     private static IEnumerable<(string Name, byte[] Data)> GetFilterSeeds()
     {
@@ -680,6 +681,40 @@ public static partial class PdfFuzzTargets
         yield return ("JBIG2Decode-page", [jbig2, 0, 0, 0, 0, .. page, .. Jbig2Segment(1, 38, region), .. Jbig2Segment(2, 49, [])]);
         yield return ("JBIG2Decode-striped", [jbig2, 0, 0, 0, 0, .. stripedPage, .. Jbig2Segment(1, 38, region), .. Jbig2Segment(2, 38, [.. Jbig2RegionInfo(BitmapWidth, BitmapHeight, 8, 2, 2), 1, .. mmr]), .. Jbig2Segment(3, 50, [0, 0, 0, BitmapHeight + 3]), .. Jbig2Segment(4, 49, [])]);
         yield return ("JBIG2Decode-globals", [jbig2, 2, (byte)page.Length, 0, 0, .. page, .. Jbig2Segment(1, 38, region)]);
+
+        // A symbol of 8 x 8 pixels in a dictionary coded with the standard Huffman tables, and the text regions that place it
+        // twice: the symbol itself, then a symbol of a second dictionary that aggregates it twice, or that refines it
+        byte[] symbolDictionary = [0, 1, 0, 0, 0, 1, 0, 0, 0, 1, .. Bits("1110100", "1110101", "111111", "00000"), 0x3C, 0x42, 0x99, 0xA1, 0xA1, 0x99, 0x42, 0x3C, .. Bits("00000", "00001")];
+        var symbols = Jbig2Segment(0, 0, symbolDictionary);
+        var symbolPage = Jbig2Segment(2, 48, Jbig2PageInformation(32, 8, flags: 0));
+        byte[] text = [.. Jbig2RegionInfo(32, 8, 0, 0, 0), 0, 0x11, 0, 0, 0, 0, 0, 2, .. Bits("0000", "0001", new string('0', 4 * 33), "0"), .. Bits("0", "0", "000000000", "0", "001", "0", "01")];
+        byte[] aggregates = [0x10, 0x03, 0, 0, 0, 1, 0, 0, 0, 1, .. Bits("1110100", "11110000101", "00010", "0", "0", "000000000", "0", "0", "001", "0", "0", "01", "111111", "00001", "00001")];
+        byte[] refinements = [0x10, 0x03, 0, 0, 0, 1, 0, 0, 0, 1, .. Bits("1110100", "1110101", "00001", "0", "0", "0", "00100"), 0x5A, 0x31, 0xC2, 0x07, .. Bits("111111", "00001", "00001")];
+        yield return ("JBIG2Decode-huffman-symbols", [jbig2, 0, 0, 0, 0, .. symbolPage, .. symbols, .. Jbig2Segment(3, 6, text, 0)]);
+        yield return ("JBIG2Decode-huffman-aggregates", [jbig2, 0, 0, 0, 0, .. symbolPage, .. symbols, .. Jbig2Segment(1, 0, aggregates, 0), .. Jbig2Segment(3, 6, text, 1)]);
+        yield return ("JBIG2Decode-huffman-refinements", [jbig2, 0, 0, 0, 0, .. symbolPage, .. symbols, .. Jbig2Segment(1, 0, refinements, 0), .. Jbig2Segment(3, 6, text, 1)]);
+        yield return ("JBIG2Decode-huffman-symbols-truncated", [jbig2, 0, 0, 0, 0, .. symbolPage, .. Jbig2Segment(0, 0, symbolDictionary[..^1])]);
+
+        // The same symbol, then its aggregate, coded with the arithmetic coder, and the text region that places the aggregate
+        yield return ("JBIG2Decode-arithmetic-symbols", [jbig2, 0, 0, 0, 0, .. Convert.FromHexString("000000000000010000001E000003FFFDFF02FEFEFE00000001000000014A7D82C2908468538899549F000000010020000100000019100203FFFDFF02FEFEFE00000001000000014A53B099F9B5B300000002300001000000130000002000000008000000000000000000000000000003062001010000001A0000002000000008000000000000000000001000000002A9687F")]);
+
+        // The page refined with the template 1, and a halftone region of 4 x 4 cells of two patterns, coded with the arithmetic
+        // coder: any data is valid
+        byte[] coded = [0x5A, 0x31, 0xC2, 0x07, 0x99, 0x10, 0xFF, 0xAC];
+        yield return ("JBIG2Decode-refinement", [jbig2, 0, 0, 0, 0, .. page, .. Jbig2Segment(1, 38, region), .. Jbig2Segment(2, 42, [.. Jbig2RegionInfo(BitmapWidth, BitmapHeight, 0, 0, 0), 1, .. coded])]);
+        yield return ("JBIG2Decode-halftone", [jbig2, 0, 0, 0, 0, .. Jbig2Segment(0, 16, [6, 4, 4, 0, 0, 0, 1, .. coded]), .. Jbig2Segment(1, 48, Jbig2PageInformation(16, 16, flags: 0)), .. Jbig2Segment(2, 22, [.. Jbig2RegionInfo(16, 16, 0, 0, 0), 6, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, .. coded], 0)]);
+    }
+
+    private static byte[] Bits(params string[] codes)
+    {
+        var bits = string.Concat(codes);
+        var data = new byte[(bits.Length + 7) / 8];
+        for (var i = 0; i < bits.Length; i++)
+        {
+            data[i / 8] |= (byte)((bits[i] - '0') << (7 - (i % 8)));
+        }
+
+        return data;
     }
 
     /// <summary>Codes a bilevel bitmap (diagonal stripes and a block: runs of every length) with the CCITT encoder of the TIFF encoder, and gets the strip.</summary>
@@ -723,8 +758,8 @@ public static partial class PdfFuzzTargets
         return file.AsSpan(offset ?? throw new InvalidOperationException("The TIFF file has no strip"), length ?? throw new InvalidOperationException("The TIFF file has no strip length")).ToArray();
     }
 
-    /// <summary>A segment of page 1 that refers to no other segment (T.88, 7.2).</summary>
-    private static byte[] Jbig2Segment(uint number, int type, byte[] data) => [(byte)(number >> 24), (byte)(number >> 16), (byte)(number >> 8), (byte)number, (byte)type, 0, 1, .. BigEndian((uint)data.Length), .. data];
+    /// <summary>A segment of page 1, with the segments of at most 256 it refers to (T.88, 7.2).</summary>
+    private static byte[] Jbig2Segment(uint number, int type, byte[] data, params byte[] referred) => [(byte)(number >> 24), (byte)(number >> 16), (byte)(number >> 8), (byte)number, (byte)type, (byte)(referred.Length << 5), .. referred, 1, .. BigEndian((uint)data.Length), .. data];
 
     private static byte[] Jbig2PageInformation(int width, uint height, int flags) => [.. BigEndian((uint)width), .. BigEndian(height), 0, 0, 0, 0, 0, 0, 0, 0, (byte)flags, 0, 0];
 

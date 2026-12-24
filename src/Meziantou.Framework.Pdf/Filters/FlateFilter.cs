@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.IO.Compression;
 
 namespace Meziantou.Framework.Pdf.Filters;
@@ -50,14 +51,13 @@ internal static class FlateFilter
                 output.Advance(read);
             }
         }
-        catch (InvalidDataException) when (output.Length > 0 || input.Length == 0)
-        {
-            // Damaged data: keep what was decoded
-            isDamaged = input.Length > 0;
-        }
         catch (InvalidDataException ex)
         {
-            throw new InvalidPdfContentException("The FlateDecode data is not valid", ex);
+            // Damaged data: keep what was decoded. The call that failed does not say how many bytes it had written
+            RecoverLastBytes(data, output);
+            isDamaged = input.Length > 0;
+            if (isDamaged && output.Length == 0)
+                throw new InvalidPdfContentException("The FlateDecode data is not valid", ex);
         }
 
         var result = output.ToArray();
@@ -87,6 +87,83 @@ internal static class FlateFilter
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Adds the bytes that are before the damage and that the output does not have. The data is decoded again from its
+    /// start, the end in smaller and smaller steps: the steps before the one that fails are valid.
+    /// </summary>
+    private static void RecoverLastBytes(ReadOnlyMemory<byte> data, BoundedOutput output)
+    {
+        Span<byte> buffer = stackalloc byte[4096];
+        if (!Recover(data, output, buffer) || !Recover(data, output, buffer[..1]))
+            return;
+
+        // The decoder can find the damage right after a byte it wrote: the byte is the one that replaces two values
+        buffer[0] = 0;
+        buffer[1] = 1;
+        ReadUntilDamage(data, output.Length, buffer[..1]);
+        ReadUntilDamage(data, output.Length, buffer.Slice(1, 1));
+        if (buffer[0] == buffer[1])
+        {
+            output.Write(buffer[0]);
+        }
+
+        // Adds the steps before the one that fails; false when none fails
+        static bool Recover(ReadOnlyMemory<byte> data, BoundedOutput output, Span<byte> step)
+        {
+            using var source = new ReadOnlyMemoryStream(data);
+            using var deflate = new DeflateStream(source, CompressionMode.Decompress);
+            try
+            {
+                Skip(deflate, output.Length);
+                int read;
+                while ((read = deflate.Read(step)) > 0)
+                {
+                    output.Write(step[..read]);
+                }
+
+                return false;
+            }
+            catch (InvalidDataException)
+            {
+                return true;
+            }
+        }
+
+        static void ReadUntilDamage(ReadOnlyMemory<byte> data, int position, Span<byte> value)
+        {
+            using var source = new ReadOnlyMemoryStream(data);
+            using var deflate = new DeflateStream(source, CompressionMode.Decompress);
+            try
+            {
+                Skip(deflate, position);
+                _ = deflate.Read(value);
+            }
+            catch (InvalidDataException)
+            {
+            }
+        }
+
+        static void Skip(DeflateStream stream, int count)
+        {
+            var buffer = ArrayPool<byte>.Shared.Rent(Math.Clamp(count, 1, 1 << 16));
+            try
+            {
+                while (count > 0)
+                {
+                    var read = stream.Read(buffer, 0, Math.Min(count, buffer.Length));
+                    if (read == 0)
+                        break;
+
+                    count -= read;
+                }
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
+        }
     }
 
     public static byte[] Encode(ReadOnlySpan<byte> input, CompressionLevel level = CompressionLevel.Optimal)

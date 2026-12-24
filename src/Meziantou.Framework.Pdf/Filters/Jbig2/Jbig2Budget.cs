@@ -2,7 +2,7 @@ namespace Meziantou.Framework.Pdf.Filters.Jbig2;
 
 /// <summary>
 /// Bounds the work of a JBIG2 stream: the bytes of its bitmaps (the page, the symbols, the patterns, the intermediate
-/// regions), the pixels it decodes and the bytes it places. A few bytes of data can declare huge bitmaps and many instances.
+/// regions) and of the objects that hold them, the pixels it decodes and the bytes it places. A few bytes of data can declare huge bitmaps and many instances.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -50,6 +50,13 @@ internal sealed class Jbig2Budget(long maxMemory)
 
     /// <summary>Sets the pixels of the page, which the work is proportional to; the page of unknown height grows.</summary>
     public void SetPageArea(long pixels) => _pageArea = Math.Max(_pageArea, pixels);
+
+    /// <summary>Charges the copy of a list of symbols, whose length does not depend on the length of the data that asks for it.</summary>
+    public void ChargeSymbols(int count)
+    {
+        ChargeMemory(count * (long)nint.Size);
+        ChargeWork(count);
+    }
 
     public void ChargeWork(long pixels)
     {

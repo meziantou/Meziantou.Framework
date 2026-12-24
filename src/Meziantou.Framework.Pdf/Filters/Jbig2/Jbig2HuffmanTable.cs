@@ -10,7 +10,16 @@ internal sealed class Jbig2HuffmanTable
 
     private readonly Dictionary<(int Length, uint Code), Line> _lines = [];
     private readonly int _maxLength;
-    private int? Constant { get; init; }
+
+    // The length of the codes of a table whose codes are the values themselves, 0 to the count - 1
+    private readonly int? _fixedLength;
+    private readonly int _fixedLengthCount;
+
+    private Jbig2HuffmanTable(int fixedLength, int count)
+    {
+        _fixedLength = fixedLength;
+        _fixedLengthCount = count;
+    }
 
     private Jbig2HuffmanTable(List<Line> lines)
     {
@@ -48,25 +57,20 @@ internal sealed class Jbig2HuffmanTable
     public static Jbig2HuffmanTable[] StandardTables { get; } = CreateStandardTables();
 
     /// <summary>Creates the table of codes of a fixed length: the values 0 to <paramref name="count"/> - 1 on <paramref name="codeLength"/> bits.</summary>
-    public static Jbig2HuffmanTable CreateFixedLength(int codeLength, int count)
-    {
-        if (codeLength == 0)
-            return new Jbig2HuffmanTable([]) { Constant = 0 };
-
-        var lines = new List<Line>(count);
-        for (var i = 0; i < count; i++)
-        {
-            lines.Add(new Line(codeLength, 0, i, LineKind.Normal));
-        }
-
-        return new Jbig2HuffmanTable(lines);
-    }
+    /// <remarks>The table has no line: a symbol dictionary creates one for each of its aggregate symbols, and can have a million symbols.</remarks>
+    public static Jbig2HuffmanTable CreateFixedLength(int codeLength, int count) => new(codeLength, count);
 
     /// <summary>Decodes a value; <see langword="null"/> for the out-of-band value.</summary>
     public int? Decode(Jbig2BitReader reader)
     {
-        if (Constant is { } constant)
-            return constant;
+        if (_fixedLength is { } fixedLength)
+        {
+            var value = reader.ReadBits(fixedLength);
+            if (fixedLength > 0 && value >= (uint)_fixedLengthCount)
+                throw new InvalidPdfContentException("The JBIG2 data has a Huffman code that is not in its table");
+
+            return (int)value;
+        }
 
         uint code = 0;
         for (var length = 1; length <= _maxLength; length++)

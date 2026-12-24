@@ -22,7 +22,7 @@ public static partial class VersioningFuzzTargets
     private static readonly string[] Tokens =
     [
         "0", "1", "9", "10", "2147483647", "2147483648", "99999999999", ".", "-", "+", "v", "V", "alpha", "beta", "rc", "0.0.0", "1.0.0", "1.2.3",
-        "-0", "-00", "-a", "--", "+build", "+001", "x", "X", "*", "~", "^", ">", ">=", "<", "<=", "=", " - ", " ", "[", "]", "(", ")", ",", "||", "\t", "\n", "01", "*.*", "1.x", "~*", "^*", ">= ", "\t<", "* - ", " - *", "0.0.0-0", "\uFEFF", "\u0085",
+        "-0", "-00", "-a", "--", "+build", "+001", "x", "X", "*", "~", "~>", "^", ">", ">=", "<", "<=", "=", " - ", " ", "[", "]", "(", ")", ",", "||", "\t", "\n", "01", "*.*", "1.x", "~*", "^*", ">= ", "\t<", "* - ", " - *", "0.0.0-0", "\uFEFF", "\u0085",
         "\u00A0", "\u0660", "\uFF11",
     ];
 
@@ -255,7 +255,7 @@ public static partial class VersioningFuzzTargets
             int? incrementedIndex = op switch
             {
                 "^" => components.FindIndex(component => component != 0) is var index and >= 0 ? index : components.Count - 1,
-                "~" => Math.Min(components.Count - 1, 1),
+                "~" or "~>" => Math.Min(components.Count - 1, 1),
                 "" or "=" or ">" or "<=" when components.Count < 3 => components.Count - 1,
                 _ => null,
             };
@@ -741,10 +741,10 @@ public static partial class VersioningFuzzTargets
 
     // A comparator ends at whitespace or at the end of the text, which its version cannot contain: each one is matched once
     // (atomic), else a text that does not match tries every way of matching the versions before (fuzz regression: a timeout)
-    [GeneratedRegex(@"^" + NpmWhiteSpace + @"*(?>(?<op>[<>]=?|[=~^]?)" + NpmWhiteSpace + @"*(?<version>" + NpmVersion + @")(?>" + NpmWhiteSpace + @"+|\z))*\z", RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]
+    [GeneratedRegex(@"^" + NpmWhiteSpace + @"*(?>(?<op>[<>]=?|~>?|[=^]?)" + NpmWhiteSpace + @"*(?<version>" + NpmVersion + @")(?>" + NpmWhiteSpace + @"+|\z))*\z", RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex NpmComparatorSetRegex();
 
-    [GeneratedRegex(@"(?:(?:[<>]=?|[=~^])" + NpmWhiteSpace + @"*)?(?:(?!" + NpmWhiteSpace + @").)+", RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]
+    [GeneratedRegex(@"(?:(?:[<>]=?|~>?|[=^])" + NpmWhiteSpace + @"*)?(?:(?!" + NpmWhiteSpace + @").)+", RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex NpmComparatorTokenRegex();
 
     [GeneratedRegex(NpmWhiteSpace + @"-" + NpmWhiteSpace, RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]

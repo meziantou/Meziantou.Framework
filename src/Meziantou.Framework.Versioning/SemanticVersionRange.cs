@@ -234,6 +234,8 @@ public sealed class SemanticVersionRange : IEquatable<SemanticVersionRange>
     /// <item><description><c>(1.0.0,2.0.0)</c> - Range exclusive on both ends</description></item>
     /// <item><description><c>(,)</c>, <c>*</c> - Any version</description></item>
     /// </list>
+    /// The bounds are semantic versions, which have exactly three numbers. NuGet also reads versions with fewer or more numbers,
+    /// such as <c>1.0</c>, <c>[1.0,2.0)</c> or <c>1.0.0.0</c>, but this method rejects them.
     /// </remarks>
     /// <param name="value">The string to parse.</param>
     /// <returns>The parsed version range.</returns>
@@ -410,6 +412,7 @@ public sealed class SemanticVersionRange : IEquatable<SemanticVersionRange>
     /// <item><description><c>~1.2.3</c> - Tilde range: allows patch-level changes (&gt;=1.2.3 &lt;1.3.0)</description></item>
     /// <item><description><c>~1.2</c> - Tilde range (&gt;=1.2.0 &lt;1.3.0)</description></item>
     /// <item><description><c>~1</c> - Tilde range (&gt;=1.0.0 &lt;2.0.0)</description></item>
+    /// <item><description><c>~&gt;1.2.3</c> - Synonym of <c>~1.2.3</c></description></item>
     /// <item><description><c>^1.2.3</c> - Caret range: allows changes that don't modify left-most non-zero (&gt;=1.2.3 &lt;2.0.0)</description></item>
     /// <item><description><c>^0.2.3</c> - Caret range (&gt;=0.2.3 &lt;0.3.0)</description></item>
     /// <item><description><c>^0.0.3</c> - Caret range (&gt;=0.0.3 &lt;0.0.4)</description></item>
@@ -618,6 +621,7 @@ public sealed class SemanticVersionRange : IEquatable<SemanticVersionRange>
             ['>', ..] => (NpmOperator.GreaterThan, 1),
             ['<', ..] => (NpmOperator.LessThan, 1),
             ['=', ..] => (NpmOperator.Exact, 1),
+            ['~', '>', ..] => (NpmOperator.Tilde, 2),
             ['~', ..] => (NpmOperator.Tilde, 1),
             ['^', ..] => (NpmOperator.Caret, 1),
             _ => (NpmOperator.Exact, 0),

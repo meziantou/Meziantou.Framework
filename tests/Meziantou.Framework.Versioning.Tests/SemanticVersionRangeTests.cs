@@ -18,6 +18,9 @@ public class SemanticVersionRangeTests
         Assert.Equal("(, 2.0.0]", SemanticVersionRange.ParseNuGet("(,2.0.0]").ToString());
         Assert.False(SemanticVersionRange.TryParseNuGet("[1.0.0, 2.0.0", out _));
 
+        // The versions need three numbers
+        Assert.False(SemanticVersionRange.TryParseNuGet("[1.0, 2.0)", out _));
+
         // The range without bounds is written as "*", which can be parsed back
         Assert.Equal("*", SemanticVersionRange.ParseNuGet("(,)").ToString());
         Assert.Equal(SemanticVersionRange.All, SemanticVersionRange.ParseNuGet("*"));
@@ -35,6 +38,7 @@ public class SemanticVersionRangeTests
 
         Assert.Equal("[0.2.3, 0.3.0)", SemanticVersionRange.ParseNpm("^0.2.3").ToString());
         Assert.Equal("[1.2.3, 1.3.0)", SemanticVersionRange.ParseNpm("~1.2.3").ToString());
+        Assert.Equal("[1.2.3, 1.3.0)", SemanticVersionRange.ParseNpm("~>1.2.3").ToString());
         Assert.Equal("[1.2.0, 1.3.0)", SemanticVersionRange.ParseNpm("1.2.x").ToString());
         Assert.Equal("[1.2.0, 1.3.0)", SemanticVersionRange.ParseNpm("1.2").ToString());
         Assert.Equal("[1.3.0, )", SemanticVersionRange.ParseNpm("> 1.2").ToString());
@@ -345,7 +349,12 @@ public class SemanticVersionRangeTests
     // semantic versions only, so it rejects them by design.
     [InlineData("1.0.0.0")] // Four-part version
     [InlineData("[1.0.0.0,)")]
-    [InlineData("[1.0,)")] // Two-part version
+    [InlineData("1.0")] // Two-part version
+    [InlineData("[1.0]")]
+    [InlineData("[1.0,)")]
+    [InlineData("[1.0,2.0)")]
+    [InlineData("1")] // One-part version
+    [InlineData("[1,2)")]
     [InlineData("1.*")]
     // NuGet's parser wants whitespace around an omitted bound; this one does not care.
     [InlineData("(,)")]
@@ -601,6 +610,14 @@ public class SemanticVersionRangeTests
     [InlineData("^1.2.3+meta", "[1.2.3+meta, 2.0.0)")]
     [InlineData("1.0.0-alpha - 2.0.0", "[1.0.0-alpha, 2.0.0]")]
     [InlineData("1.0.0 - 2.0.0-rc.1", "[1.0.0, 2.0.0-rc.1]")]
+    // "~>" is a synonym of "~"
+    [InlineData("~>1.2.3", "[1.2.3, 1.3.0)")]
+    [InlineData("~>1.2.3-beta", "[1.2.3-beta, 1.3.0)")]
+    [InlineData("~> 1.2", "[1.2.0, 1.3.0)")]
+    [InlineData("~>1", "[1.0.0, 2.0.0)")]
+    [InlineData("~>\t1.x", "[1.0.0, 2.0.0)")]
+    [InlineData("~>v0.2.3", "[0.2.3, 0.3.0)")]
+    [InlineData("~>1.2.3 <1.2.9", "[1.2.3, 1.2.9)")]
     // A literal zero major is not a wildcard major
     [InlineData("0.x", "[0.0.0, 1.0.0)")]
     [InlineData("0.*", "[0.0.0, 1.0.0)")]
@@ -725,6 +742,7 @@ public class SemanticVersionRangeTests
     [InlineData("~*")]
     [InlineData("^*")]
     [InlineData("~ x")]
+    [InlineData("~>*")]
     [InlineData("^x.1")]
     [InlineData("=*")]
     [InlineData(">=*")]
@@ -770,6 +788,10 @@ public class SemanticVersionRangeTests
     [InlineData(">=1.2-beta")]
     [InlineData("~")] // An operator needs a version
     [InlineData("^ ")]
+    [InlineData("~>")]
+    [InlineData("~>>1.2.3")]
+    [InlineData("^>1.2.3")]
+    [InlineData("1.0.0 - ~>2.0.0")]
     [InlineData(">=1.0.0 <")]
     [InlineData("> >=1.0.0")]
     [InlineData("- 1.0.0")]
@@ -790,6 +812,7 @@ public class SemanticVersionRangeTests
     // An upper bound of "component + 1" would overflow into a negative version
     [InlineData("^2147483647.0.0")]
     [InlineData("~2147483647")]
+    [InlineData("~>2147483647")]
     [InlineData("2147483647.x")]
     [InlineData("^0.0.2147483647")]
     [InlineData("^0.2147483647.0")]

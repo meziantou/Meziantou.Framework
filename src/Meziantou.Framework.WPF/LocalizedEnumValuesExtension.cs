@@ -4,6 +4,8 @@ namespace Meziantou.Framework.WPF;
 
 /// <summary>
 /// XAML markup extension that provides localized enum values with display names from <see cref="System.ComponentModel.DataAnnotations.DisplayAttribute"/>.
+/// When multiple members have the same value, the value is returned once, with the display name of the first declared member that has one,
+/// or the name of the first declared member when none of them has a display name.
 /// </summary>
 /// <example>
 /// <code language="xml" xmlns:ref="urn:meziantou:file-referencer" ref:source="../../samples/Meziantou.Framework.WPF.EnumComboBox/Examples/LocalizedEnumValuesExample.xaml">
@@ -35,7 +37,7 @@ public sealed class LocalizedEnumValuesExtension : MarkupExtension
     [ConstructorArgument("enumType")]
     public Type? EnumType { get; set; }
 
-    /// <summary>Returns the localized enum values.</summary>
+    /// <summary>Returns the distinct localized enum values.</summary>
     public override object ProvideValue(IServiceProvider serviceProvider)
     {
         if (EnumType is null)

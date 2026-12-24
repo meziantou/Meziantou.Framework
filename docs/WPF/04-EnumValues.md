@@ -20,6 +20,8 @@ description: Fill a combo box or a list with the values of an enum from XAML, wi
 
 The items are the enum values themselves, so the control shows their names, and `SelectedItem` binds to a property of the enum type. The markup extension throws an `InvalidOperationException` when the type is not set or is not an enum.
 
+When multiple members have the same value, such as a renamed member that keeps its old name for compatibility, `EnumValues` returns the value once, because a control cannot tell apart two items that are equal. The control shows the name that `ToString()` returns for the value, and .NET does not specify which of the members it is. Use `LocalizedEnumValues` to control the name.
+
 ## Show localized names
 
 To show readable or translated names, put a `[Display]` attribute (from `System.ComponentModel.DataAnnotations`) on the members of the enum. Its [Name](cref:Meziantou.Framework.WPF.LocalizedEnumValue.Name) is the text to show, or, with `ResourceType`, the name of a static property of that type that returns the text, such as the properties of a resource file:
@@ -46,7 +48,7 @@ public enum Week
 ```
 <!-- endref -->
 
-`LocalizedEnumValues` returns a [LocalizedEnumValue](cref:Meziantou.Framework.WPF.LocalizedEnumValue) for each member. Show its [Name](cref:Meziantou.Framework.WPF.LocalizedEnumValue.Name), and select its [Value](cref:Meziantou.Framework.WPF.LocalizedEnumValue.Value):
+`LocalizedEnumValues` returns a [LocalizedEnumValue](cref:Meziantou.Framework.WPF.LocalizedEnumValue) for each value of the enum. Show its [Name](cref:Meziantou.Framework.WPF.LocalizedEnumValue.Name), and select its [Value](cref:Meziantou.Framework.WPF.LocalizedEnumValue.Value):
 
 <!-- ref:../../samples/Meziantou.Framework.WPF.EnumComboBox/Examples/LocalizedEnumValuesExample.xaml;format=md-fenced-code-block;language=xml -->
 ```xml
@@ -63,4 +65,5 @@ public enum Week
 - [Name](cref:Meziantou.Framework.WPF.LocalizedEnumValue.Name) is the name of the `[Display]` attribute, read from the resources each time it is read, so it follows the current UI culture. A member without the attribute, or with an attribute that has no [Name](cref:Meziantou.Framework.WPF.LocalizedEnumValue.Name), shows the member name.
 - [Value](cref:Meziantou.Framework.WPF.LocalizedEnumValue.Value) is the enum value: with `SelectedValuePath="Value"`, bind `SelectedValue` to a property of the enum type.
 - `ToString()` returns the [Name](cref:Meziantou.Framework.WPF.LocalizedEnumValue.Name), so the control shows it even without `DisplayMemberPath`.
+- When multiple members have the same value, the list contains the value once. The first declared member whose `[Display]` attribute has a name gives the text to show. When none of them has one, it is the name of the first declared member.
 - The list of an enum type is created once and shared by every control that uses it.

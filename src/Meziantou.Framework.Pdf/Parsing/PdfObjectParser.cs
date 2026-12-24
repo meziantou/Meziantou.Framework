@@ -118,12 +118,15 @@ internal sealed class PdfObjectParser
     {
         objectNumber = 0;
         generation = 0;
+        if (IsNextTokenString())
+            return null;
+
         var numberToken = Lexer.Next();
-        if (numberToken.Kind != PdfTokenKind.Integer || numberToken.IntegerValue is < 0 or > int.MaxValue)
+        if (numberToken.Kind != PdfTokenKind.Integer || numberToken.IntegerValue is < 0 or > int.MaxValue || IsNextTokenString())
             return null;
 
         var generationToken = Lexer.Next();
-        if (generationToken.Kind != PdfTokenKind.Integer || generationToken.IntegerValue is < 0 or > int.MaxValue)
+        if (generationToken.Kind != PdfTokenKind.Integer || generationToken.IntegerValue is < 0 or > int.MaxValue || IsNextTokenString())
             return null;
 
         var objToken = Lexer.Next();
@@ -163,6 +166,14 @@ internal sealed class PdfObjectParser
         }
 
         return value;
+
+        // A wrong offset can be anywhere, such as in the data of a stream: a parenthesis there starts a string that ends
+        // with the file, which is not read for each wrong offset
+        bool IsNextTokenString()
+        {
+            Lexer.SkipWhitespaceAndComments();
+            return Lexer.Position < Lexer.Length && Lexer.Span[Lexer.Position] is (byte)'(' or (byte)'<';
+        }
     }
 
     /// <summary>Gets the offset of the data of a stream: the <c>stream</c> keyword is followed by CRLF or LF (7.3.8.1); a CR alone and spaces before the end of line are accepted.</summary>

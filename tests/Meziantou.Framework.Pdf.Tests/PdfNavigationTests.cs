@@ -1540,6 +1540,66 @@ public sealed class PdfNavigationTests
     }
 
     [Fact]
+    public void TheFileIsScannedOnceToFindTheRevisionsOfManySections()
+    {
+        // 200 sections, then 1 MB without an end of file
+        const int Count = 200;
+        var text = new StringBuilder("%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n");
+        var previous = "";
+        var offset = 0;
+        for (var i = 0; i < Count; i++)
+        {
+            offset = text.Length;
+            text.Append(CultureInfo.InvariantCulture, $"xref\n0 3\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \ntrailer\n<< /Size 3 /Root 1 0 R{previous} >>\n");
+            previous = string.Create(CultureInfo.InvariantCulture, $" /Prev {offset}");
+        }
+
+        text.Append(string.Concat(Enumerable.Repeat("12345 ", 170_000))).Append(CultureInfo.InvariantCulture, $"\nstartxref\n{offset}\n");
+        using var stream = new CountingStream(Encoding.Latin1.GetBytes(text.ToString()));
+        var document = PdfDocument.OpenSeekable(stream);
+        Assert.HasCount(Count, document.Reader!.CrossReferenceOffsets);
+        var before = stream.BytesRead;
+
+        var revision = Assert.Single(document.Revisions);
+
+        Assert.Equal(stream.Length, revision.Length);
+        Assert.InRange(stream.BytesRead - before, 0, 3 * stream.Length);
+        before = stream.BytesRead;
+        Assert.Same(document.Revisions[0], revision);
+        Assert.Equal(before, stream.BytesRead);
+    }
+
+    [Fact]
+    public void AScanForTheEndOfAFileStopsAtItsLimit()
+    {
+        var input = new Parsing.MemoryPdfInput("12 startxref 1 %%EOF\nstartxref 2 %%EOF"u8.ToArray());
+
+        Assert.Equal(20, new Parsing.PdfEndOfFileScanner(input, 0, limit: 20).Find());
+        Assert.Equal(-1, new Parsing.PdfEndOfFileScanner(input, 0, limit: 19).Find());
+        Assert.Equal(-1, new Parsing.PdfEndOfFileScanner(input, 4, limit: 30).Find());
+        Assert.Equal(38, new Parsing.PdfEndOfFileScanner(input, 4, limit: 100).Find());
+    }
+
+    private sealed class CountingStream(byte[] data) : MemoryStream(data)
+    {
+        public long BytesRead { get; private set; }
+
+        public override int Read(Span<byte> buffer)
+        {
+            var count = base.Read(buffer);
+            BytesRead += count;
+            return count;
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var read = base.Read(buffer, offset, count);
+            BytesRead += read;
+            return read;
+        }
+    }
+
+    [Fact]
     public void TheEndOfFileScannerReadsTheTokensOfTheLexer()
     {
         // The end is moved over the end of the first chunk of 4096 bytes

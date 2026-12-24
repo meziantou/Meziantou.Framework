@@ -102,16 +102,66 @@ internal sealed partial class TextExtractor : IDisposable
         return extractor.BuildText(layout: false).Text;
     }
 
-    public static PdfTextLayout ExtractLayout(PdfPage page, PdfTextExtractionOptions options)
+    /// <summary>Extracts the text of a page with its positions.</summary>
+    /// <param name="page">The page.</param>
+    /// <param name="options">The options.</param>
+    /// <param name="content">The decoded content of the page, when the caller has it.</param>
+    public static PdfTextLayout ExtractLayout(PdfPage page, PdfTextExtractionOptions options, byte[]? content = null)
     {
         using var extractor = new TextExtractor(page.Document.TextDecoders, options, withBounds: true);
-        extractor.RunPage(page);
+        extractor.RunPage(page, content);
         var (text, lines) = extractor.BuildText(layout: true);
         if (extractor._layoutOrder)
             return extractor.OrderByLayout(lines!, page.Rotation);
 
         return new PdfTextLayout(text, lines!, lines!.Count > 0 ? [new PdfTextBlock(lines)] : []);
     }
+
+    /// <summary>Reads the glyphs of a page with their positions, in the order of the content, without making an object for each of them.</summary>
+    /// <returns>The extractor, whose lines are read with <see cref="ReadLines"/>. It must be disposed.</returns>
+    public static TextExtractor Load(PdfPage page, PdfTextExtractionOptions options)
+    {
+        var extractor = new TextExtractor(page.Document.TextDecoders, options, withBounds: true);
+        try
+        {
+            extractor.RunPage(page);
+        }
+        catch
+        {
+            extractor.Dispose();
+            throw;
+        }
+
+        return extractor;
+    }
+
+    /// <summary>Gets the count of the glyphs, including those without text.</summary>
+    public int GlyphCount => _glyphs.Count;
+
+    /// <summary>Calls a method for each line of the text: its text, and its glyphs in the order of the text, with their indexes (-1 for a space between two glyphs). The list of the glyphs is reused.</summary>
+    public void ReadLines(Action<string, List<(int Index, string Text)>> readLine) => BuildText(layout: false, readLine);
+
+    /// <summary>Indicates whether the position of a glyph is made of finite numbers.</summary>
+    public bool IsFinite(int index)
+    {
+        ref readonly var glyph = ref _glyphs.AsSpan()[index];
+        ref readonly var box = ref _bounds!.AsSpan()[index];
+        return double.IsFinite(glyph.X) && double.IsFinite(glyph.Y) && double.IsFinite(glyph.EndX) && double.IsFinite(glyph.EndY)
+            && double.IsFinite(box.Left) && double.IsFinite(box.Right) && double.IsFinite(box.Bottom) && double.IsFinite(box.Top)
+            && double.IsFinite(box.Width) && double.IsFinite(box.Height) && double.IsFinite(GetDegrees(_runs.AsSpan()[glyph.Run]));
+    }
+
+    /// <summary>Creates the public object of a glyph.</summary>
+    /// <param name="index">The index of the glyph.</param>
+    /// <param name="text">Its text in its line, which can be mirrored.</param>
+    public PdfTextGlyph CreateGlyph(int index, string text)
+    {
+        ref readonly var glyph = ref _glyphs.AsSpan()[index];
+        ref readonly var run = ref _runs.AsSpan()[glyph.Run];
+        return new PdfTextGlyph(text, new PdfPoint(glyph.X, glyph.Y), new PdfPoint(glyph.EndX, glyph.EndY), _bounds!.AsSpan()[index], run.Size, run.Font?.FontName, GetDegrees(run), run.Font?.IsVertical ?? false) { OperationIndex = run.Operation };
+    }
+
+    private static double GetDegrees(in GlyphRun run) => run.Angle * 180 / Math.PI;
 
     /// <summary>Counts the glyphs of a page whose font gives no text, such as the codes of a font without encoding information.</summary>
     public static int CountGlyphsWithoutText(PdfPage page)
@@ -130,13 +180,13 @@ internal sealed partial class TextExtractor : IDisposable
         return count;
     }
 
-    private void RunPage(PdfPage page)
+    private void RunPage(PdfPage page, byte[]? content = null)
     {
         // The fonts a document that is being built embeds are written when it is saved: their ToUnicode CMaps are written now
         page.Document.WriteEmbeddedFonts();
 
         // The content streams of a page are one content: an operator and its operands may be in two streams (7.8.2)
-        var content = page.ReadContent(skipUndecodable: true);
+        content ??= page.ReadContent(skipUndecodable: true);
 
         // The pages of a document have similar counts of glyphs: the list starts with the room the largest one needed
         var capacity = _decoders.GlyphCapacityHint;
@@ -740,7 +790,7 @@ internal sealed partial class TextExtractor : IDisposable
     /// from left to right. Its glyphs are sorted from left to right, then put in the order of the text by the Unicode
     /// Bidirectional Algorithm (<see cref="OrderRightToLeftLine"/>).
     /// </remarks>
-    private (string Text, List<PdfTextLine>? Lines) BuildText(bool layout)
+    private (string Text, List<PdfTextLine>? Lines) BuildText(bool layout, Action<string, List<(int Index, string Text)>>? readLine = null)
     {
         var builder = new StringBuilder();
         var lines = layout ? new List<PdfTextLine>() : null;
@@ -770,7 +820,7 @@ internal sealed partial class TextExtractor : IDisposable
                 var goesBack = along < -size * 2 && !(lineIsRightToLeft || rightToLeft);
                 if (Math.Abs(across) > size * 0.5 || goesBack || Math.Abs(run.Angle - lastRun.Angle) > 0.01 || (_layoutOrder && along > size * ColumnGap))
                 {
-                    AppendLine(builder, lines, line, lineIsRightToLeft);
+                    AppendLine(builder, lines, line, lineIsRightToLeft, readLine);
                     builder.Append('\n');
                     line.Clear();
                     lineIsRightToLeft = false;
@@ -782,7 +832,7 @@ internal sealed partial class TextExtractor : IDisposable
             previous = i;
         }
 
-        AppendLine(builder, lines, line, lineIsRightToLeft);
+        AppendLine(builder, lines, line, lineIsRightToLeft, readLine);
         return (builder.ToString(), lines);
     }
 
@@ -825,7 +875,7 @@ internal sealed partial class TextExtractor : IDisposable
     private static double GetSpaceSize(in GlyphRun last, in GlyphRun run) => Math.Max(Math.Max(last.SpaceSize, run.SpaceSize), 0.001);
 
     /// <summary>Appends the text of a line, and makes its words and glyphs when the positions are extracted.</summary>
-    private void AppendLine(StringBuilder builder, List<PdfTextLine>? lines, List<int> line, bool rightToLeft)
+    private void AppendLine(StringBuilder builder, List<PdfTextLine>? lines, List<int> line, bool rightToLeft, Action<string, List<(int Index, string Text)>>? readLine)
     {
         if (line.Count == 0)
             return;
@@ -840,6 +890,13 @@ internal sealed partial class TextExtractor : IDisposable
                 builder.Append(text);
             }
 
+            if (readLine is not null)
+            {
+                // The lines are read one by one, and their texts are not joined
+                readLine(builder.ToString(lineStart, builder.Length - lineStart), items);
+                builder.Clear();
+            }
+
             return;
         }
 
@@ -847,8 +904,6 @@ internal sealed partial class TextExtractor : IDisposable
         var lineGlyphs = _lineGlyphs;
         var words = _lineWords;
         var wordGlyphs = _wordGlyphs;
-        var glyphs = _glyphs.AsSpan();
-        var runs = _runs.AsSpan();
         lineGlyphs.Clear();
         words.Clear();
         wordGlyphs.Clear();
@@ -874,9 +929,7 @@ internal sealed partial class TextExtractor : IDisposable
                 continue;
             }
 
-            ref readonly var glyph = ref glyphs[index];
-            ref readonly var run = ref runs[glyph.Run];
-            var item = new PdfTextGlyph(text, new PdfPoint(glyph.X, glyph.Y), new PdfPoint(glyph.EndX, glyph.EndY), _bounds![index], run.Size, run.Font?.FontName, run.Angle * 180 / Math.PI, run.Font?.IsVertical ?? false) { OperationIndex = run.Operation };
+            var item = CreateGlyph(index, text);
             lineGlyphs.Add(item);
             if (string.IsNullOrWhiteSpace(text))
             {
@@ -1006,11 +1059,12 @@ internal sealed partial class TextExtractor : IDisposable
 
         bool IsSpace(in GlyphExtent last, in GlyphExtent extent)
         {
-            var glyphs = _glyphs.AsSpan();
-            var runs = _runs.AsSpan();
-            ref readonly var lastGlyph = ref glyphs[last.Index];
-            ref readonly var glyph = ref glyphs[extent.Index];
-            var width = GetSpaceSize(runs[lastGlyph.Run], runs[glyph.Run]) * SpaceWidth;
+            // The spans of the method cannot be captured
+            var lineGlyphs = _glyphs.AsSpan();
+            var lineRuns = _runs.AsSpan();
+            ref readonly var lastGlyph = ref lineGlyphs[last.Index];
+            ref readonly var glyph = ref lineGlyphs[extent.Index];
+            var width = GetSpaceSize(lineRuns[lastGlyph.Run], lineRuns[glyph.Run]) * SpaceWidth;
             var gap = extent.Start - last.End;
             if (gap <= width)
                 return false;
@@ -1018,7 +1072,7 @@ internal sealed partial class TextExtractor : IDisposable
             // The spacing after a glyph is not a gap between the letters of a word: when the next glyph is shown at its end,
             // or placed there by an operator
             var spacing = GetSpacing(lastGlyph);
-            var isNext = Math.Abs(last.Position - extent.Position) == 1 && !glyphs[Math.Max(last.Index, extent.Index)].IsPlaced;
+            var isNext = Math.Abs(last.Position - extent.Position) == 1 && !lineGlyphs[Math.Max(last.Index, extent.Index)].IsPlaced;
             return isNext ? gap - spacing > width : Math.Abs(gap - spacing) > width;
         }
 

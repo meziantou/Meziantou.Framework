@@ -40,7 +40,8 @@ public static partial class PdfFuzzTargets
 
             for (var i = 0; i < document.Pages.Count && needle is null; i++)
             {
-                needle = GetNeedles(TextSearchIndex.Create(document.Pages[i], i, PdfTextSearchOptions.Default).Text).Where(item => item.IsWord).Select(item => item.Value).FirstOrDefault();
+                using var index = TextSearchIndex.Create(document.Pages[i], i, PdfTextSearchOptions.Default);
+                needle = GetNeedles(index.Text).Where(item => item.IsWord).Select(item => item.Value).FirstOrDefault();
             }
         }
         catch (PdfException)

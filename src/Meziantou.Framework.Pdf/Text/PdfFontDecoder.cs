@@ -136,7 +136,7 @@ internal abstract class PdfFontDecoder
             }
         }
 
-        return width is > 0 and < MaxEmSize && width is < 1 / MaxRatio or > MaxRatio ? (width, width * DefaultAscent, width * DefaultDescent) : defaults;
+        return width is > 0 and < MaxEmSize and (< 1 / MaxRatio or > MaxRatio) ? (width, width * DefaultAscent, width * DefaultDescent) : defaults;
     }
 
     /// <summary>Reads the next code of a string.</summary>

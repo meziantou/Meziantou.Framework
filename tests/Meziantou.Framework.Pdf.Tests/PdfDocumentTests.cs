@@ -4787,6 +4787,42 @@ public sealed class PdfDocumentTests
         Assert.Equal(PdfPageChangeKinds.Size | PdfPageChangeKinds.VisibleBox, PdfDocumentComparer.Compare(expected, Create(new PdfRectangle(10, 0, 50, 50))).Changes);
     }
 
+    [Fact]
+    public void ElementsCloseToEachOtherAreNotAllCompared()
+    {
+        const int Count = 5_000;
+        const double Tolerance = 0.5;
+        var tests = 0;
+        var matcher = new PdfElementMatcher<(double X, double Y)>(item => (item.X, item.Y, item.X + 100, item.Y + 100), IsAtSamePlace, Tolerance);
+        for (var i = 0; i < Count; i++)
+        {
+            matcher.Add((i * 0.05 / Count, 0));
+        }
+
+        // The elements are close to each other, and all a little farther than the tolerance from those searched
+        for (var i = 0; i < Count; i++)
+        {
+            Assert.False(matcher.TryTakeAtSamePlace(((i * 0.05 / Count) + 1.15, 0)));
+        }
+
+        Assert.True(tests <= 2 * Count, $"{tests} pairs are tested");
+
+        // The elements at the same place are taken in their order: the first one left is found again and again
+        for (var i = 0; i < Count; i++)
+        {
+            Assert.True(matcher.TryTakeAtSamePlace((0.025, 0)));
+        }
+
+        Assert.Empty(matcher.GetRemaining());
+        Assert.True(tests <= 100 * Count, $"{tests} pairs are tested");
+
+        bool IsAtSamePlace((double X, double Y) left, (double X, double Y) right)
+        {
+            tests++;
+            return Math.Abs(left.X - right.X) <= Tolerance && Math.Abs(left.Y - right.Y) <= Tolerance;
+        }
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(0.5)]

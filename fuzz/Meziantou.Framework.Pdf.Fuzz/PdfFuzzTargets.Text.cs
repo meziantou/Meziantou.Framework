@@ -243,30 +243,34 @@ public static partial class PdfFuzzTargets
         FuzzAssert.Equal(text, Open(cmap).Pages[0].ExtractText(), "The embedded CMap gives another text");
 
         // The characters that are letters of these scripts: a match is one glyph
-        if (text.FirstOrDefault(c => c is >= '\u4E00' and <= '\u9FFF' or >= '\uAC00' and <= '\uD7A3') is not '\0' and var redacted)
+        if (text.FirstOrDefault(IsLetter) is not '\0' and var redacted)
         {
             var result = document.RedactText(redacted.ToString(), redactionOptions: new PdfRedactionOptions { FillColor = null });
             FuzzAssert.Equal(text.Count(c => c == redacted), result.MatchCount, "The redaction does not find the character");
-            FuzzAssert.Equal(RemoveWhiteSpace(text.Replace(redacted.ToString(), "", StringComparison.Ordinal)), RemoveWhiteSpace(PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText()), "The redaction does not remove the character only");
+
+            // The outline of a symbol, such as the division slash, can reach into the box of the character next to it: it is then redacted too
+            FuzzAssert.Equal(GetLetters(text.Replace(redacted.ToString(), "", StringComparison.Ordinal)), GetLetters(PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText()), "The redaction does not remove the character only");
         }
 
         PdfDocument Open(PdfObject encoding)
         {
-            var document = new PdfDocument();
-            var page = document.Pages.Add(new PdfSize(2000, 200));
+            var result = new PdfDocument();
+            var page = result.Pages.Add(new PdfSize(2000, 200));
             page.CreateContentBuilder().AppendRawContent(Encoding.Latin1.GetBytes("BT /F1 10 Tf 50 100 Td <" + codes + "> Tj ET"));
             var font = new PdfDictionary
             {
                 [PdfNames.Type] = PdfNames.Font,
                 [PdfNames.Subtype] = PdfNames.Type0,
                 [PdfNames.BaseFont] = PdfName.Create("Custom"),
-                [PdfNames.Encoding] = encoding is PdfStream ? document.Objects.Add(encoding) : encoding,
-                [PdfNames.DescendantFonts] = new PdfArray(document.Objects.Add(cidFont.CloneShallow())),
+                [PdfNames.Encoding] = encoding is PdfStream ? result.Objects.Add(encoding) : encoding,
+                [PdfNames.DescendantFonts] = new PdfArray(result.Objects.Add(cidFont.CloneShallow())),
             };
-            page.Resources![PdfNames.Font] = new PdfDictionary { [PdfName.Create("F1")] = document.Objects.Add(font) };
-            return document;
+            page.Resources![PdfNames.Font] = new PdfDictionary { [PdfName.Create("F1")] = result.Objects.Add(font) };
+            return result;
         }
 
+        static bool IsLetter(char c) => c is >= '\u4E00' and <= '\u9FFF' or >= '\uAC00' and <= '\uD7A3';
+        static string GetLetters(string value) => string.Concat(value.Where(IsLetter));
         static PdfString CreateString(string value) => new(Encoding.Latin1.GetBytes(value), isHexadecimal: false);
         static string RemoveWhiteSpace(string value) => string.Concat(value.Where(c => !char.IsWhiteSpace(c)));
     }
@@ -278,5 +282,43 @@ public static partial class PdfFuzzTargets
         yield return ("traditional-chinese", [2, 0x00, 0x22, 0x03, 0x00, 0x35, 0x4D]);
         yield return ("korean", [3, 0x00, 0x22, 0x08, 0x8E, 0x24, 0x75, 0x08, 0x8E]);
         yield return ("unknown", [4, 0x00, 0x22, 0x00, 0x00, 0xFF, 0xFF]);
+    }
+
+    /// <summary>
+    /// The input is a list of intervals: their union, which is updated for each interval, has a wide gap when the union
+    /// computed from the sorted intervals has one.
+    /// </summary>
+    [FuzzTarget("pdf-interval-set", MaxLength = 512)]
+    [FuzzSeedSource(nameof(GetIntervalSeeds))]
+    internal static void IntervalUnion(byte gap, ReadOnlySpan<byte> data)
+    {
+        var minGap = Math.Max(1, gap % 16) / 2.0;
+        var set = new IntervalSet(minGap);
+        var intervals = new List<(double Start, double End)>();
+        for (var i = 0; i + 1 < data.Length; i += 2)
+        {
+            var start = (data[i] - 128) / 2.0;
+            var end = start + (data[i + 1] / 8.0);
+            intervals.Add((start, end));
+            set.Add(start, end);
+
+            var hasGap = false;
+            var last = double.PositiveInfinity;
+            foreach (var interval in intervals.Order())
+            {
+                hasGap |= interval.Start - last >= minGap;
+                last = double.IsInfinity(last) ? interval.End : Math.Max(last, interval.End);
+            }
+
+            FuzzAssert.Equal(hasGap, set.HasGap, "The gaps of the union are not those of the sorted intervals");
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetIntervalSeeds()
+    {
+        yield return ("staircase", [2, 128, 8, 132, 8, 136, 8, 140, 8, 120, 255]);
+        yield return ("bridge", [4, 128, 8, 160, 8, 131, 116]);
+        yield return ("touching", [1, 128, 16, 132, 16, 124, 16, 124, 0]);
+        yield return ("same-start", [1, 128, 0, 128, 40, 200, 0, 128, 255]);
     }
 }

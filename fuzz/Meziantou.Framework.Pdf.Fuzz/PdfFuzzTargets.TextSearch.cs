@@ -51,7 +51,9 @@ public static partial class PdfFuzzTargets
                 try
                 {
                     var page = document.Pages[i];
-                    foreach (var (needle, isWord) in GetNeedles(TextSearchIndex.Create(page, i, options).Text))
+                    using var index = TextSearchIndex.Create(page, i, options);
+                    CheckSearchedText(page, index.Text, options);
+                    foreach (var (needle, isWord) in GetNeedles(index.Text))
                     {
                         CheckSearch(page, i, needle, isWord, options);
                     }
@@ -61,6 +63,23 @@ public static partial class PdfFuzzTargets
                 }
             }
         }
+    }
+
+    /// <summary>The text searched, read from the glyphs, is the text of the layout once normalized.</summary>
+    private static void CheckSearchedText(PdfPage page, string text, PdfTextSearchOptions options)
+    {
+        // The hyphens of the lines are left out, and a diacritic can be cut between two glyphs
+        if (options.JoinHyphenatedWords || options.IgnoreDiacritics)
+            return;
+
+        var layout = page.ExtractTextLayout(new PdfTextExtractionOptions { ExpandLigatures = options.ExpandLigatures, ReadingOrder = options.ReadingOrder });
+        if (layout.Lines.All(line => line.Glyphs.All(IsFinite)))
+        {
+            FuzzAssert.Equal(TextSearchIndex.Normalize(layout.Text, options).Trim(), text.Trim(), "The text searched is not the text of the page");
+        }
+
+        static bool IsFinite(PdfTextGlyph glyph) => double.IsFinite(glyph.Origin.X) && double.IsFinite(glyph.Origin.Y) && double.IsFinite(glyph.End.X) && double.IsFinite(glyph.End.Y)
+            && double.IsFinite(glyph.Bounds.Width) && double.IsFinite(glyph.Bounds.Height) && double.IsFinite(glyph.Angle);
     }
 
     private static void CheckSearch(PdfPage page, int pageIndex, string needle, bool isWord, PdfTextSearchOptions options)
@@ -113,7 +132,8 @@ public static partial class PdfFuzzTargets
             document = PdfDocument.Open(data.ToArray(), ReadOptions);
             for (var i = 0; i < Math.Min(document.Pages.Count, MaxSearchedPages) && needle is null; i++)
             {
-                needle = GetNeedles(TextSearchIndex.Create(document.Pages[i], i, options).Text).Select(item => item.Value).FirstOrDefault();
+                using var index = TextSearchIndex.Create(document.Pages[i], i, options);
+                needle = GetNeedles(index.Text).Select(item => item.Value).FirstOrDefault();
             }
         }
         catch (PdfException)

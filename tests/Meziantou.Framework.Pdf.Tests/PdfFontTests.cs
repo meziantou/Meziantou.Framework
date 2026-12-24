@@ -249,7 +249,7 @@ public sealed class PdfFontTests
         // The characters of MacExpertEncoding: the 165 characters of the expert character set
         var expert = FontEncodings.GetByName("MacExpertEncoding", isTrueType: false)!;
         Assert.Equal(165, expert.Count(name => name is not null));
-        Assert.Equal(165, expert.Where(name => name is not null).Distinct(StringComparer.Ordinal).Count());
+        Assert.HasCount(165, expert.Where(name => name is not null).Distinct(StringComparer.Ordinal));
         Assert.Equal("Ringsmall", expert[0xFB]);
         Assert.Equal("zerosuperior", expert[0xE2]);
         Assert.Null(FontEncodings.GetByName("Unknown", isTrueType: false));

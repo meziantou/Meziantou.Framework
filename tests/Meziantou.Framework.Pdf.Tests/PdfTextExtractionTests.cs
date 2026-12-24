@@ -445,7 +445,7 @@ public sealed class PdfTextExtractionTests
         Assert.True(allocated < 100_000_000, $"{allocated} bytes allocated");
 
         // The first code of the range is the destination itself, whatever its length
-        Assert.Equal(100_000, OpenComposite("BT /F1 10 Tf 72 720 Td <0000> Tj ET", toUnicode: toUnicode).Pages[0].ExtractText().Length);
+        Assert.HasCount(100_000, OpenComposite("BT /F1 10 Tf 72 720 Td <0000> Tj ET", toUnicode: toUnicode).Pages[0].ExtractText());
     }
 
     [Fact]
@@ -538,7 +538,7 @@ public sealed class PdfTextExtractionTests
         // Roman numerals and seven signs: the kanji in the same order, then the numerals, and four of the signs
         var charset = CMapCharset.CodePage(932);
         var kanji = Decode(0xFA5C, 0xFC4B);
-        Assert.Equal(360, kanji.Count);
+        Assert.HasCount(360, kanji);
 
         var expected = new Dictionary<uint, string>();
         foreach (var (code, text) in Codes(0xED40, 0xEEEC).Zip(kanji))
@@ -831,6 +831,30 @@ public sealed class PdfTextExtractionTests
         Assert.Equal(686, layout.Blocks[2].Bounds.Bottom, 6);
         Assert.Equal(708, layout.Blocks[2].Bounds.Top, 6);
         Assert.Equal(layout.Text, OpenWithHelvetica(Content).ExtractText(options));
+    }
+
+    [Fact]
+    public void LayoutOrderOfAStaircaseOfLines()
+    {
+        // Each line is under the previous one and to its right, over a wide line: the gutters of the lines read so far are
+        // kept, not merged again for each line
+        const int Count = 5_000;
+        var content = new StringBuilder("BT ");
+        for (var i = 0; i < Count; i++)
+        {
+            content.Append(CultureInfo.InvariantCulture, $"/F1 1 Tf 1 0 0 1 {i * 3} {-i * 3} Tm (a) Tj\n");
+        }
+
+        content.Append(CultureInfo.InvariantCulture, $"{Count * 6} 0 0 1 0 {-(Count * 3) - 10} Tm (b) Tj ET");
+        var page = OpenWithHelvetica(content.ToString());
+        Assert.HasCount(Count + 1, page.ExtractTextLayout().Lines);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var layout = page.ExtractTextLayout(new PdfTextExtractionOptions { ReadingOrder = PdfTextReadingOrder.Layout });
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(string.Concat(Enumerable.Repeat("a\n", Count)) + "b", layout.Text);
+        Assert.True(allocated < 50_000_000, $"{allocated} bytes are allocated");
     }
 
     [Fact]
@@ -1534,6 +1558,32 @@ public sealed class PdfTextExtractionTests
         Assert.Empty(page.FindText(new Regex("x*", RegexOptions.None, TimeSpan.FromSeconds(1))));
         Assert.Throws<ArgumentNullException>(() => page.FindText((string)null!));
         Assert.Throws<ArgumentNullException>(() => page.FindText((Regex)null!));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FindText_NoMatch_MakesNoObjectPerGlyph(bool isRegex)
+    {
+        const int Lines = 58;
+        var page = OpenWithHelvetica(string.Concat(Enumerable.Range(0, Lines).Select(i => string.Create(CultureInfo.InvariantCulture, $"BT /F1 10 Tf 50 {780 - (i * 12)} Td (The quick brown fox jumps over the lazy dog and runs away from the {i} hungry wolves of it) Tj ET\n"))));
+        Assert.HasCount(Lines, Find("hungry"));
+        Assert.Empty(Find("absent"));
+
+        // The arrays the glyphs are read into come from a pool, which can be empty: the smallest of a few measures is kept.
+        // Most of the bytes are values that the code that is not optimized yet boxes: 130 KB are left once it is, and an
+        // object per glyph and per word adds more than 1 MB in both cases
+        var allocated = long.MaxValue;
+        for (var i = 0; i < 10; i++)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            Assert.Empty(Find("absent"));
+            allocated = Math.Min(allocated, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+
+        Assert.True(allocated < 1_600_000, $"The search allocates {allocated} bytes");
+
+        List<PdfTextMatch> Find(string text) => [.. isRegex ? page.FindText(new Regex(text, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(10))) : page.FindText(text)];
     }
 
     [Fact]

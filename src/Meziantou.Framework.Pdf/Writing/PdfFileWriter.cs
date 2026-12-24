@@ -36,6 +36,10 @@ internal sealed partial class PdfFileWriter : IDisposable
     private SecurityHandler? _security;
     private byte[]? _firstId;
 
+    // Whether the encryption written is the one of the file the document was read from: the /Crypt filters of the streams
+    // (7.4.10) name crypt filters of that encryption, or leave the data in clear
+    private bool _keepsCryptFilters;
+
     private PdfFileWriter(PdfDocument document, PdfSaveOptions options, PdfByteWriter output, CancellationToken cancellationToken)
     {
         _document = document;
@@ -70,6 +74,7 @@ internal sealed partial class PdfFileWriter : IDisposable
 
         var objects = _document.Objects;
         var trailer = _document.Trailer;
+        _keepsCryptFilters = _document.Encryption?.Handler is { } handler && handler == _document.Reader?.Security;
 
         // Number the objects in the order they are reached from the trailer
         var ordered = new List<IndirectObjectEntry>();
@@ -103,7 +108,7 @@ internal sealed partial class PdfFileWriter : IDisposable
                         PushEntries(stack, dictionary, skipLength: false);
                         break;
                     case PdfStream stream:
-                        PushEntries(stack, stream.Dictionary, skipLength: true);
+                        PushEntries(stack, GetWrittenDictionary(stream), skipLength: true);
                         break;
                 }
             }
@@ -132,7 +137,7 @@ internal sealed partial class PdfFileWriter : IDisposable
         if (_document.Encryption is { } encryption)
         {
             _firstId = GetOriginalFirstId() ?? RandomNumberGenerator.GetBytes(16);
-            _security = encryption.Handler ?? SecurityHandler.Create(encryption, _firstId);
+            _security = encryption.Handler?.ForId(_firstId) ?? SecurityHandler.Create(encryption, _firstId);
         }
 
         var references = new RenumberingReferenceWriter(numbers, objects, writerObjects);
@@ -250,6 +255,7 @@ internal sealed partial class PdfFileWriter : IDisposable
 
         // The objects of the update are encrypted with the keys of the file, whose encryption cannot change
         _security = reader.Security;
+        _keepsCryptFilters = true;
         if (_document.Encryption?.Handler != _security || (_security is null && _document.Encryption is not null))
             throw new InvalidOperationException("The encryption of a document cannot change in an incremental update: the document must be saved in full");
 
@@ -470,14 +476,16 @@ internal sealed partial class PdfFileWriter : IDisposable
     {
         if (value is PdfStream stream)
         {
+            var dictionary = GetWrittenDictionary(stream);
+
             // The data of a stream not read yet is copied from the file the document was read from, unless it is encrypted
-            if (stream.PendingRange is { } range && (!encrypt || _security is null || _security.GetStreamMethod(stream.Dictionary) == CryptMethod.None))
+            if (stream.PendingRange is { } range && (!encrypt || _security is null || _security.GetStreamMethod(dictionary) == CryptMethod.None))
             {
-                WriteStreamObject(number, generation, stream.Dictionary, range, references, encrypt);
+                WriteStreamObject(number, generation, dictionary, range, references, encrypt);
                 return;
             }
 
-            WriteStreamObject(number, generation, stream.Dictionary, stream.EncodedData, ReadOnlySpan<byte>.Empty, stream.IsCompressible, references, encrypt, stream.PngPredictor);
+            WriteStreamObject(number, generation, dictionary, stream.EncodedData, ReadOnlySpan<byte>.Empty, stream.IsCompressible, references, encrypt, stream.PngPredictor);
             return;
         }
 
@@ -492,6 +500,31 @@ internal sealed partial class PdfFileWriter : IDisposable
         }
 
         _output.WriteAscii("\nendobj\n");
+    }
+
+    /// <summary>
+    /// Gets the dictionary of a stream of the document as it is written: without the entries that would leave its data in
+    /// clear or name a crypt filter that does not exist, unless the encryption of the file it was read from is kept.
+    /// </summary>
+    private PdfDictionary GetWrittenDictionary(PdfStream stream)
+    {
+        var dictionary = stream.Dictionary;
+        if (_keepsCryptFilters)
+            return dictionary;
+
+        // The cross-reference streams, which are not encrypted (7.6.2), are not objects of the document
+        var isCrossReferenceStream = _document.Encryption is not null && dictionary.IsType(PdfNames.XRef);
+        if (!isCrossReferenceStream && !SecurityHandler.HasCryptFilter(dictionary))
+            return dictionary;
+
+        var result = dictionary.CloneShallow();
+        SecurityHandler.RemoveCryptFilters(result);
+        if (isCrossReferenceStream)
+        {
+            result.Remove(PdfNames.Type);
+        }
+
+        return result;
     }
 
     /// <summary>

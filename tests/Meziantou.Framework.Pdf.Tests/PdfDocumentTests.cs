@@ -472,6 +472,115 @@ public sealed class PdfDocumentTests
         static string[] GetTexts(PdfArray streams) => [.. streams.Select(item => Encoding.Latin1.GetString(((PdfStream)PdfReference.ResolveIfReference(item)).GetDecodedData()))];
     }
 
+    [Theory]
+    [InlineData(PdfEncryptionAlgorithm.Rc4With40BitKey)]
+    [InlineData(PdfEncryptionAlgorithm.Rc4With128BitKey)]
+    [InlineData(PdfEncryptionAlgorithm.AesWith128BitKey)]
+    [InlineData(PdfEncryptionAlgorithm.AesWith256BitKey)]
+    public void TheEncryptionOfAnotherDocumentKeepsItsPasswordsAndItsPermissions(PdfEncryptionAlgorithm algorithm)
+    {
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawText("Text", PdfFont.GetStandardFont(PdfStandardFont.Helvetica), 24, 60, 700);
+        document.Information.Title = "Title";
+        document.Encryption = new PdfEncryption("user", "owner") { Algorithm = algorithm, Permissions = PdfPermissions.Print };
+        var file = document.ToByteArray();
+        foreach (var password in new[] { "user", "owner" })
+        {
+            var source = PdfDocument.Open(file, new PdfReadOptions { Password = password });
+
+            // A new document, a document read from a file, and an encrypted document read from a file
+            var merged = new PdfDocument();
+            merged.Pages.Add(source.Pages[0]);
+            merged.Information.Title = "Title";
+            Check(merged, source);
+            merged.Encryption = null;
+            Check(PdfDocument.Open(merged.ToByteArray()), source);
+            merged.Encryption = new PdfEncryption("other", "other owner") { Algorithm = PdfEncryptionAlgorithm.AesWith128BitKey };
+            Check(PdfDocument.Open(merged.ToByteArray(), new PdfReadOptions { Password = "other" }), source);
+
+            // The document of the encryption with another identifier
+            source.Trailer[PdfNames.ID] = new PdfArray(PdfString.FromText("new"), PdfString.FromText("new"));
+            Check(source, source);
+        }
+
+        void Check(PdfDocument target, PdfDocument source)
+        {
+            target.Encryption = source.Encryption;
+            var saved = target.ToByteArray();
+            foreach (var password in new[] { "user", "owner" })
+            {
+                var read = PdfDocument.Open(saved, new PdfReadOptions { Password = password });
+                Assert.False(read.IsRepaired);
+                Assert.Equal(algorithm, read.Encryption!.Algorithm);
+                Assert.Equal(PdfPermissions.Print, read.Encryption.Permissions);
+                Assert.Equal("Title", read.Information.Title);
+                Assert.Equal("Text", read.Pages[0].ExtractText());
+                Assert.Equal("Title", PdfDocument.Open(read.ToByteArray(), new PdfReadOptions { Password = password }).Information.Title);
+            }
+
+            Assert.Throws<PdfPasswordException>(() => PdfDocument.Open(saved, new PdfReadOptions { Password = "wrong" }));
+        }
+    }
+
+    [Theory]
+    [InlineData(PdfEncryptionAlgorithm.Rc4With40BitKey)]
+    [InlineData(PdfEncryptionAlgorithm.Rc4With128BitKey)]
+    [InlineData(PdfEncryptionAlgorithm.AesWith128BitKey)]
+    [InlineData(PdfEncryptionAlgorithm.AesWith256BitKey)]
+    public void ANewEncryptionEncryptsTheStreamsThatAreNotEncryptedInTheSource(PdfEncryptionAlgorithm algorithm)
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /Metadata 4 0 R /Streams [6 0 R 7 0 R 8 0 R 9 0 R] >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 5 0 R >>")
+            .Add(4, HandWrittenPdf.Stream("<x>clear 4</x>", " /Type /Metadata /Subtype /XML /Filter [/Crypt] /DecodeParms [<< /Type /CryptFilterDecodeParms /Name /Identity >>]"))
+            .Add(5, HandWrittenPdf.Stream("% clear 5", " /Filter /Crypt"))
+            .Add(6, HandWrittenPdf.Stream("636C6561722036>", " /Filter [/Crypt /ASCIIHexDecode] /DecodeParms [<< /Name /Identity >> null]"))
+            .Add(7, HandWrittenPdf.Stream("clear 7", " /Type /XRef"))
+            .Add(8, HandWrittenPdf.Stream("clear 8", " /Filter 10 0 R /DecodeParms << /Name /Identity >>"))
+            .Add(9, HandWrittenPdf.Stream("clear 9", " /Filter /Crypt /DecodeParms << /Name /Unknown >>"))
+            .Add(10, "[/Crypt]")
+            .ToArray();
+        string[] expected = ["clear 6", "clear 7", "clear 8", "clear 9"];
+        var encryption = new PdfEncryption("user", "owner") { Algorithm = algorithm };
+
+        foreach (var seekable in new[] { false, true })
+        {
+            var document = seekable ? PdfDocument.OpenSeekable(new MemoryStream(file)) : PdfDocument.Open(file);
+            document.Encryption = encryption;
+            var read = CheckEncrypted(document);
+            Assert.Equal("<x>clear 4</x>", GetText(read.Catalog.GetResolved(PdfNames.Metadata)));
+            Assert.Equal(expected, read.Catalog.Get<PdfArray>(PdfName.Create("Streams"))!.Select(GetText));
+
+            // The encryption of another document does not have the crypt filters either
+            document.Encryption = read.Encryption;
+            CheckEncrypted(document);
+        }
+
+        // An imported page
+        var target = new PdfDocument { Encryption = encryption };
+        target.Pages.Add(PdfDocument.Open(file).Pages[0]);
+        CheckEncrypted(target);
+
+        // Without encryption, no filter names a crypt filter
+        var plain = Encoding.Latin1.GetString(PdfDocument.Open(file).ToByteArray(new PdfSaveOptions { UseObjectStreams = false }));
+        Assert.Contains("clear 9", plain);
+        Assert.DoesNotContain("/Crypt", plain);
+
+        static PdfDocument CheckEncrypted(PdfDocument document)
+        {
+            var saved = document.ToByteArray(new PdfSaveOptions { CompressStreams = false });
+            var text = Encoding.Latin1.GetString(saved);
+            Assert.DoesNotContain("clear", text);
+            Assert.DoesNotContain("636C656172", text);
+            var read = PdfDocument.Open(saved, new PdfReadOptions { Password = "user" });
+            Assert.Equal("% clear 5", GetText(read.Pages[0].Dictionary.GetResolved(PdfNames.Contents)));
+            return read;
+        }
+
+        static string GetText(PdfObject? value) => Encoding.Latin1.GetString(((PdfStream)PdfReference.ResolveIfReference(value!)).GetDecodedData());
+    }
+
     /// <summary>Algorithm 2 (7.6.4.3.2) for an empty user password and a 128-bit key of revision 4.</summary>
     private static byte[] ComputeRevision4FileKey(byte[] owner, int permissions, byte[] id)
     {

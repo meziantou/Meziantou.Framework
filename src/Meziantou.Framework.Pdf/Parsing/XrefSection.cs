@@ -3,9 +3,12 @@ using Meziantou.Framework.Pdf.Objects;
 namespace Meziantou.Framework.Pdf.Parsing;
 
 /// <summary>A cross-reference section and its trailer: a table (7.5.4) or a stream (7.5.8).</summary>
-internal sealed class XrefSection(Dictionary<int, XrefEntry> entries, PdfDictionary trailer, bool isStream)
+internal sealed class XrefSection(XrefSectionEntries entries, PdfDictionary trailer, bool isStream)
 {
-    public Dictionary<int, XrefEntry> Entries { get; } = entries;
+    public XrefSectionEntries Entries { get; } = entries;
+
+    /// <summary>Gets the entries of the cross-reference stream of a table of a hybrid file (<c>/XRefStm</c>, 7.5.8.4): they replace the free entries of the table.</summary>
+    public XrefSectionEntries? HybridEntries { get; init; }
 
     public PdfDictionary Trailer { get; } = trailer;
 

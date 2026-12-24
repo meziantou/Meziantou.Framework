@@ -598,6 +598,186 @@ public sealed class PdfPageTests
     }
 
     [Fact]
+    public void AChangeOfADuplicatedPageDoesNotChangeTheOriginal()
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /AA << /O << /S /URI /URI (https://example.com) /Next [<< /S /Named /N /NextPage >>] >> >> /Group << /S /Transparency /CS [/CalGray << /WhitePoint [1 1 1] >>] >> /PieceInfo << /App << /Private << /A [1 [2 3]] >> >> >> /Resources << /ExtGState << /G << /CA 1 /D [[1] 0] >> >> /Font << /F << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> /Annots [6 0 R << /Type /Annot /Subtype /Square /Rect [0 0 5 5] /BS << /W 1 >> >>] >>")
+            .Add(6, "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /BS << /W 1 /D [3 2] >> /A << /S /URI /URI (https://example.com) >> /MK << /BG [1 0 0] >> /AP << /N 7 0 R >> /P 3 0 R >>")
+            .Add(7, HandWrittenPdf.Stream("", " /Type /XObject /Subtype /Form /BBox [0 0 1 1]"));
+        var document = PdfDocument.Open(file.ToArray());
+        var original = document.Pages[0];
+        var expected = GetTexts(original);
+
+        var copy = document.Pages.Duplicate(0);
+
+        Assert.HasCount(2, copy.Annotations);
+        Assert.Same(original.Annotations[0].Dictionary.Get<PdfDictionary>(PdfName.Create("AP"))!.GetResolved(PdfNames.N), copy.Annotations[0].Dictionary.Get<PdfDictionary>(PdfName.Create("AP"))!.GetResolved(PdfNames.N));
+        copy.AdditionalActions[PdfActionTrigger.PageOpen] = null;
+        copy.Annotations[0].Border.Width = 5;
+
+        // Each direct dictionary and array of the page and of its annotations
+        var changes = Change(copy.Dictionary) + copy.Annotations.Sum(annotation => Change(annotation.Dictionary));
+        Assert.True(changes > 20, $"{changes} changes");
+        Assert.Equal(expected.Page, GetTexts(original).Page);
+        Assert.Equal(expected.Annotations, GetTexts(original).Annotations);
+
+        static (string Page, string[] Annotations) GetTexts(PdfPage page) => (page.Dictionary.ToString()!, [.. page.Annotations.Select(annotation => annotation.Dictionary.ToString()!)]);
+
+        static int Change(PdfObject value)
+        {
+            var count = 1;
+            switch (value)
+            {
+                case PdfDictionary dictionary:
+                    foreach (var (_, item) in dictionary)
+                    {
+                        count += item is PdfDictionary or PdfArray ? Change(item) : 0;
+                    }
+
+                    dictionary[PdfName.Create("Changed")] = PdfBoolean.True;
+                    break;
+
+                case PdfArray array:
+                    foreach (var item in array)
+                    {
+                        count += item is PdfDictionary or PdfArray ? Change(item) : 0;
+                    }
+
+                    array.Add(PdfBoolean.True);
+                    break;
+            }
+
+            return count;
+        }
+    }
+
+    [Theory]
+    [InlineData("add")]
+    [InlineData("insert")]
+    [InlineData("duplicate")]
+    [InlineData("add twice")]
+    public void TheRepliesOfACopiedPageAreRepliesToTheCopies(string operation)
+    {
+        // The replies come before their comment, one replies to a widget, one is a direct object, and an action names an annotation
+        var source = PdfDocument.Open(new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 100 100] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /AA << /O << /S /Hide /T 10 0 R >> >> /Annots [12 0 R 11 0 R 10 0 R 13 0 R 14 0 R << /Type /Annot /Subtype /Text /Rect [0 0 9 9] /Contents (direct) /IRT 10 0 R >> 15 0 R 16 0 R] >>")
+            .Add(4, "<< /Type /Page /Parent 2 0 R /Annots [17 0 R] >>")
+            .Add(10, "<< /Type /Annot /Subtype /Text /Rect [0 0 9 9] /Contents (comment) /P 3 0 R /Popup 14 0 R >>")
+            .Add(11, "<< /Type /Annot /Subtype /Text /Rect [0 0 9 9] /Contents (reply) /IRT 10 0 R /RT /Group /P 3 0 R >>")
+            .Add(12, "<< /Type /Annot /Subtype /Text /Rect [0 0 9 9] /Contents (reply of reply) /IRT 11 0 R /P 3 0 R >>")
+            .Add(13, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (f) /Rect [0 0 9 9] /P 3 0 R >>")
+            .Add(14, "<< /Type /Annot /Subtype /Popup /Rect [0 0 9 9] /Parent 10 0 R >>")
+            .Add(15, "<< /Type /Annot /Subtype /Text /Rect [0 0 9 9] /Contents (reply to widget) /IRT 13 0 R /RT /R >>")
+            .Add(16, "<< /Subtype /Link /Rect [0 0 9 9] /Contents (link) /A << /S /Hide /T [11 0 R 17 0 R] >> >>")
+            .Add(17, "<< /Subtype /Text /Rect [0 0 9 9] /Contents (other page) >>")
+            .ToArray());
+        var target = operation == "duplicate" ? source : new PdfDocument();
+        var pageCount = operation == "add twice" ? 2 : 1;
+        for (var i = 0; i < pageCount; i++)
+        {
+            _ = operation switch
+            {
+                "insert" => target.Pages.Insert(0, source.Pages[0]),
+                "duplicate" => target.Pages.Duplicate(0),
+                _ => target.Pages.Add(source.Pages[0]),
+            };
+        }
+
+        var read = PdfDocument.Open(target.ToByteArray());
+        foreach (var page in read.Pages.Where((_, index) => operation != "duplicate" || index == 1))
+        {
+            var annotations = page.Annotations.ToDictionary(annotation => annotation.Contents!, StringComparer.Ordinal);
+            Assert.Equal(["comment", "direct", "link", "reply", "reply of reply", "reply to widget"], annotations.Keys.Order(StringComparer.Ordinal));
+            Assert.Same(annotations["comment"], ((PdfMarkupAnnotation)annotations["reply"]).InReplyTo);
+            Assert.Same(annotations["reply"], ((PdfMarkupAnnotation)annotations["reply of reply"]).InReplyTo);
+            Assert.Same(annotations["comment"], ((PdfMarkupAnnotation)annotations["direct"]).InReplyTo);
+            Assert.False(annotations["reply to widget"].Dictionary.ContainsKey(PdfName.Create("IRT")));
+            Assert.False(annotations["reply to widget"].Dictionary.ContainsKey(PdfName.Create("RT")));
+            Assert.Equal(PdfName.Create("Group"), annotations["reply"].Dictionary[PdfName.Create("RT")]);
+            Assert.Same(annotations["comment"].Dictionary, page.Dictionary.Get<PdfDictionary>(PdfName.Create("AA"))!.Get<PdfDictionary>(PdfName.Create("O"))!.GetResolved(PdfName.Create("T")));
+            var hidden = annotations["link"].Dictionary.Get<PdfDictionary>(PdfNames.A)!.Get<PdfArray>(PdfName.Create("T"))!;
+            Assert.Same(annotations["reply"].Dictionary, hidden.GetResolved(0));
+        }
+
+        if (operation != "duplicate")
+        {
+            // No annotation is on no page
+            var annotations = read.Objects.GetReferences().Select(reference => reference.Resolve()).OfType<PdfDictionary>().Count(dictionary => dictionary.ContainsKey(PdfNames.Rect));
+            Assert.Equal(6 * pageCount, annotations);
+
+            // The annotation of the other page is known once this page is imported
+            target.Pages.Add(source.Pages[1]);
+            var last = PdfDocument.Open(target.ToByteArray());
+            Assert.Same(last.Pages[^1].Annotations[0].Dictionary, last.Pages[0].Annotations.Single(annotation => annotation.Contents == "link").Dictionary.Get<PdfDictionary>(PdfNames.A)!.Get<PdfArray>(PdfName.Create("T"))!.GetResolved(1));
+        }
+    }
+
+    [Fact]
+    public void ALongChainOfRepliesIsImported()
+    {
+        // More replies than the depth of the objects the importer follows
+        const int Count = 1000;
+        var source = new PdfDocument();
+        var annotations = source.Pages.Add(PdfSize.A4).Annotations;
+        PdfMarkupAnnotation comment = annotations.AddNote(new PdfPoint(10, 10), "comment");
+        for (var i = 0; i < Count; i++)
+        {
+            comment = annotations.AddReply(comment, "reply");
+        }
+
+        var target = new PdfDocument();
+        var page = target.Pages.Add(source.Pages[0]);
+
+        var copies = page.Annotations.OfType<PdfMarkupAnnotation>().ToArray();
+        Assert.HasCount(Count + 1, copies);
+        for (var i = 1; i < copies.Length; i++)
+        {
+            Assert.Same(copies[i - 1], copies[i].InReplyTo);
+        }
+    }
+
+    [Theory]
+    [InlineData("/Type /StructElem ")]
+    [InlineData("")]
+    public void TheStructureIsNotImportedWithTheStructureDestinationOfALink(string type)
+    {
+        var source = PdfDocument.Open(new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 9 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 /MediaBox [0 0 100 100] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Annots [4 0 R 6 0 R] >>")
+            .Add(4, "<< /Type /Annot /Subtype /Link /Rect [0 0 9 9] /A << /S /GoTo /D [5 0 R /Fit] /SD [10 0 R /Fit] >> >>")
+            .Add(5, "<< /Type /Page /Parent 2 0 R >>")
+            .Add(6, "<< /Type /Annot /Subtype /Link /Rect [0 0 9 9] /Element 11 0 R /Dest [10 0 R /Fit] /A << /S /URI /URI (https://example.com) /P 5 0 R >> >>")
+            .Add(9, "<< /Type /StructTreeRoot /K [10 0 R 11 0 R] >>")
+            .Add(10, "<< " + type + "/S /H1 /P 9 0 R /Pg 5 0 R /Alt (Secret heading) >>")
+            .Add(11, "<< " + type + "/S /P /P 10 0 R /Pg 5 0 R /Alt (Secret text) >>")
+            .ToArray());
+
+        var target = new PdfDocument();
+        target.Pages.Add(source.Pages[0]);
+
+        var file = target.ToByteArray(new PdfSaveOptions { UseObjectStreams = false, CompressStreams = false });
+        var text = Encoding.Latin1.GetString(file);
+        Assert.DoesNotContain("Secret", text);
+        Assert.DoesNotContain("StructElem", text);
+        Assert.DoesNotContain("StructTreeRoot", text);
+        Assert.DoesNotContain("/SD", text);
+
+        target.Pages.Add(source.Pages[1]);
+        var read = PdfDocument.Open(target.ToByteArray());
+        Assert.Same(read.Pages[1], ((PdfLinkAnnotation)read.Pages[0].Annotations[0]).Destination!.Page);
+        Assert.Equal("https://example.com", read.Pages[0].Annotations[1].Dictionary.Get<PdfDictionary>(PdfNames.A)!.GetText(PdfName.Create("URI")));
+
+        // The structure of a duplicated page is the one of its document
+        source.Pages.Duplicate(0);
+        Assert.NotNull(((PdfLinkAnnotation)source.Pages[1].Annotations[0]).Destination!.StructureElement);
+    }
+
+    [Fact]
     public void ImportPages()
     {
         var font = PdfFont.Load(File.ReadAllBytes(TestHarness.RepositoryPaths.Fonts / "noto-sans" / "NotoSans-Regular.subset.ttf"));

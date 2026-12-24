@@ -21,7 +21,8 @@ public sealed partial class PdfDocument
     /// <remarks>
     /// <para>
     /// The file is downloaded in blocks of 16 KiB, which are kept: each byte is downloaded once. The first page of a
-    /// linearized file is downloaded with the first request after the start of the file.
+    /// linearized file is downloaded with the first request after the start of the file. The whole file is downloaded when
+    /// it must be repaired, and with <see cref="PdfReadOptions.LoadAllObjects"/>, which reads all of it.
     /// </para>
     /// <para>
     /// After the document is opened, an object read for the first time is downloaded synchronously, with
@@ -30,8 +31,14 @@ public sealed partial class PdfDocument
     /// error then throws <see cref="HttpRequestException"/> where the object is used. The file must not change while
     /// the document is used.
     /// </para>
+    /// <para>
+    /// <see cref="HttpClient.Timeout"/> applies to the headers of each response, then to each 16 KiB of its body: a server
+    /// that stops sending the file throws <see cref="TaskCanceledException"/>, whose inner exception is a
+    /// <see cref="TimeoutException"/>, when the document is opened or where the object is used.
+    /// </para>
     /// </remarks>
     /// <exception cref="HttpRequestException">The server returned an error, or a range that is not the one requested.</exception>
+    /// <exception cref="TaskCanceledException">The server did not send the file during <see cref="HttpClient.Timeout"/>, or <paramref name="cancellationToken"/> was canceled.</exception>
     /// <exception cref="InvalidPdfContentException">The file is not a PDF document, or it cannot be recovered.</exception>
     /// <exception cref="UnsupportedPdfFeatureException">The file must be repaired, which reads the whole file, and <see cref="PdfReadOptions.AllowFullDownload"/> is <see langword="false"/>.</exception>
     /// <exception cref="PdfResourceLimitException">The document exceeds a limit of the options.</exception>
@@ -42,8 +49,8 @@ public sealed partial class PdfDocument
         ArgumentNullException.ThrowIfNull(uri);
         options ??= PdfReadOptions.Default;
         var (input, wholeFile) = await HttpRangePdfInput.OpenAsync(httpClient, uri, options.AllowFullDownload, cancellationToken).ConfigureAwait(false);
-        if (wholeFile is not null)
-            return Open(wholeFile, options);
+        if (wholeFile is { } data)
+            return Open(data, options);
 
         var start = new byte[(int)Math.Min(input!.Length, HttpRangePdfInput.BlockSize)];
         start = start[..input.Read(0, start)];
@@ -52,7 +59,15 @@ public sealed partial class PdfDocument
             await input.PrefetchAsync([(0, (int)Math.Min(linearization.EndOfFirstPage, int.MaxValue))], cancellationToken).ConfigureAwait(false);
         }
 
-        return await input.RunDeferred(() => Create(PdfFileReader.Open(input, options), options), cancellationToken).ConfigureAwait(false);
+        var document = await input.RunDeferred(() => new PdfDocument(PdfFileReader.Open(input, options)), cancellationToken).ConfigureAwait(false);
+        if (options.LoadAllObjects)
+        {
+            // Every object is read: the file is downloaded with a few large requests, not with one for each object
+            await input.PrefetchAllAsync(cancellationToken).ConfigureAwait(false);
+            document.ValidateStructure();
+        }
+
+        return document;
     }
 
     /// <summary>
@@ -67,6 +82,7 @@ public sealed partial class PdfDocument
     /// <returns>A task that completes when the page is downloaded.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="pageIndex"/> is not the index of a page.</exception>
     /// <exception cref="HttpRequestException">The server returned an error.</exception>
+    /// <exception cref="TaskCanceledException">The server did not send the file during <see cref="HttpClient.Timeout"/>, or <paramref name="cancellationToken"/> was canceled.</exception>
     public Task PrefetchPageAsync(int pageIndex, CancellationToken cancellationToken = default)
     {
         if (Reader?.Input is not HttpRangePdfInput input)

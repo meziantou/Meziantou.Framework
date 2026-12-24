@@ -34,6 +34,12 @@ internal sealed class PdfObjectParser
     /// <summary>Gets or sets the list the parser adds the repairs it makes to, or <see langword="null"/> to not record them.</summary>
     public List<ParserNote>? Notes { get; set; }
 
+    /// <summary>
+    /// Gets a value indicating whether the parser reads the values of the dictionary of an inline image (8.9.7): a container
+    /// that is not closed before the ID operator is invalid, it does not read the data of the image and the content after it.
+    /// </summary>
+    public bool IsInlineImage { get; init; }
+
     /// <summary>Gets a value indicating whether the data of the last stream ends after the window: the stream is complete, the bytes after it are not read.</summary>
     public bool StreamEndsAfterWindow { get; private set; }
 
@@ -91,6 +97,9 @@ internal sealed class PdfObjectParser
                 if (IsStructureKeyword(bytes))
                     return null;
 
+                if (IsInlineImage && bytes.SequenceEqual("ID"u8))
+                    throw new InvalidPdfContentException("A value of the dictionary of an inline image is not closed before the ID operator");
+
                 // An unknown keyword where an object is expected: readers read it as null
                 Note(PdfDiagnosticKind.UnknownKeyword, "A keyword is where an object is expected: it is read as null", token.Start);
                 return PdfNull.Instance;
@@ -109,12 +118,15 @@ internal sealed class PdfObjectParser
     {
         objectNumber = 0;
         generation = 0;
+        if (IsNextTokenString())
+            return null;
+
         var numberToken = Lexer.Next();
-        if (numberToken.Kind != PdfTokenKind.Integer || numberToken.IntegerValue is < 0 or > int.MaxValue)
+        if (numberToken.Kind != PdfTokenKind.Integer || numberToken.IntegerValue is < 0 or > int.MaxValue || IsNextTokenString())
             return null;
 
         var generationToken = Lexer.Next();
-        if (generationToken.Kind != PdfTokenKind.Integer || generationToken.IntegerValue is < 0 or > int.MaxValue)
+        if (generationToken.Kind != PdfTokenKind.Integer || generationToken.IntegerValue is < 0 or > int.MaxValue || IsNextTokenString())
             return null;
 
         var objToken = Lexer.Next();
@@ -154,6 +166,14 @@ internal sealed class PdfObjectParser
         }
 
         return value;
+
+        // A wrong offset can be anywhere, such as in the data of a stream: a parenthesis there starts a string that ends
+        // with the file, which is not read for each wrong offset
+        bool IsNextTokenString()
+        {
+            Lexer.SkipWhitespaceAndComments();
+            return Lexer.Position < Lexer.Length && Lexer.Span[Lexer.Position] is (byte)'(' or (byte)'<';
+        }
     }
 
     /// <summary>Gets the offset of the data of a stream: the <c>stream</c> keyword is followed by CRLF or LF (7.3.8.1); a CR alone and spaces before the end of line are accepted.</summary>
@@ -462,6 +482,8 @@ internal sealed class PdfObjectParser
                     Note(PdfDiagnosticKind.UnclosedContainer, "A dictionary is not closed: it ends with the object", token.Start);
                     Lexer.Position = token.Start;
                     return dictionary;
+                case PdfTokenKind.Keyword when IsInlineImage && Lexer.IsKeyword(token, "ID"u8):
+                    throw new InvalidPdfContentException("A dictionary of an inline image is not closed before the ID operator");
                 default:
                     // A key that is not a name: skip it and its value when it is a container
                     Note(PdfDiagnosticKind.InvalidDictionaryKey, "A key of a dictionary is not a name: it is skipped", token.Start);

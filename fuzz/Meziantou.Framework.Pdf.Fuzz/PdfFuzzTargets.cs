@@ -2787,6 +2787,10 @@ public static partial class PdfFuzzTargets
         {
             yield return ("content-" + i.ToString(CultureInfo.InvariantCulture), Encoding.Latin1.GetBytes(contents[i]));
         }
+
+        // The values that are not closed in the dictionaries of the inline images, one in the other
+        yield return FuzzSeed.FromText("inline-image-nested", "BI " + string.Concat(Enumerable.Repeat("/K [ ", 400)) + " ID x EI Q");
+        yield return FuzzSeed.FromText("inline-images-nested", string.Concat(Enumerable.Repeat("BI /K [ /D << /K 1 ID x EI ", 80)) + "Q");
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetFlowLayoutSeeds()

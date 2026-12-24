@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Meziantou.Framework.Pdf.Objects;
@@ -431,6 +432,325 @@ public sealed class PdfReaderTests
                 Assert.Equal(i, Assert.IsType<PdfInteger>(reference.Resolve()).Value);
             }
         }
+    }
+
+    [Fact]
+    public void ObjectStreamsReadInTurnThatDoNotFitInTheCacheAreDecodedAFewTimes()
+    {
+        // Two object streams of 40 MiB decoded, each of 100 objects: the cache holds one of them
+        const int Count = 100;
+        var padding = new string(' ', 40 * 1024 * 1024 / Count);
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .Add(3, CreateObjectStream([.. Enumerable.Range(0, Count).Select(i => (100 + (2 * i), $"({100 + (2 * i)}){padding}"))]))
+            .Add(4, CreateObjectStream([.. Enumerable.Range(0, Count).Select(i => (101 + (2 * i), $"({101 + (2 * i)}){padding}"))]));
+        file.WriteXref = false;
+        var document = PdfDocument.Open(file.ToArray());
+
+        for (var number = 100; number < 100 + (2 * Count); number++)
+        {
+            Assert.True(document.Objects.TryGetReference(number, out var reference));
+            Assert.Equal(number.ToString(CultureInfo.InvariantCulture), Assert.IsType<PdfString>(reference.Resolve()).ToString().Trim('(', ')'));
+        }
+
+        Assert.InRange(document.Reader!.ObjectStreamDecodeCount, 2, 10);
+    }
+
+    [Fact]
+    public void WrongOffsetsInTheDataOfAStreamAreRecovered()
+    {
+        // The entries of 200 objects are at a parenthesis in the data of a stream, which starts a string that is not
+        // closed in the rest of the file
+        const int Count = 200;
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .Add(3, HandWrittenPdf.Stream(new string('(', 1000) + new string(' ', 100_000)));
+        for (var i = 0; i < Count; i++)
+        {
+            file.Add(10 + i, i.ToString(CultureInfo.InvariantCulture));
+            file.EntryOffsets[10 + i] = 300 + i;
+        }
+
+        var document = PdfDocument.Open(file.ToArray());
+
+        for (var i = 0; i < Count; i++)
+        {
+            Assert.True(document.Objects.TryGetReference(10 + i, out var reference));
+            Assert.Equal(i, Assert.IsType<PdfInteger>(reference.Resolve()).Value);
+        }
+    }
+
+    [Fact]
+    public void TheObjectsOfAnObjectStreamAtTheSameOffsetAreRefusedOverABudget()
+    {
+        // 500 objects at the offset of an array of 100,000 items: 400 MB when each has its own copy
+        const int Count = 500;
+        var header = string.Concat(Enumerable.Range(0, Count).Select(i => $"{10 + i} 0 "));
+        var data = header + "[" + string.Concat(Enumerable.Repeat("0 ", 100_000)) + "]";
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .Add(3, CreateCompressedStream(data, $" /Type /ObjStm /N {Count} /First {header.Length}"));
+        file.WriteXref = false;
+        var document = PdfDocument.Open(file.ToArray());
+
+        AssertAllocates(100_000_000, () => Assert.Throws<PdfResourceLimitException>(() => LoadAllObjects(document)));
+    }
+
+    [Fact]
+    public void ObjectsThatContainTheNextOnesAreRefusedOverABudget()
+    {
+        // Each object is a string that contains the next objects: 1.4 GB when each has its own copy
+        const int Count = 14_000;
+        var text = new StringBuilder("%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n");
+        var offsets = new List<int>();
+        for (var i = 0; i < Count; i++)
+        {
+            offsets.Add(text.Length);
+            text.Append(CultureInfo.InvariantCulture, $"{10 + i} 0 obj(");
+        }
+
+        text.Append(')', Count).Append('\n');
+        var xref = text.Length;
+        text.Append("xref\n0 3\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n").Append(CultureInfo.InvariantCulture, $"10 {Count}\n");
+        foreach (var offset in offsets)
+        {
+            text.Append(CultureInfo.InvariantCulture, $"{offset:D10} 00000 n \n");
+        }
+
+        text.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size {10 + Count} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
+        var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text.ToString()));
+        Assert.False(document.IsRepaired);
+
+        AssertAllocates(100_000_000, () => Assert.Throws<PdfResourceLimitException>(() => LoadAllObjects(document)));
+    }
+
+    [Theory]
+    [InlineData("10 0 11 6 ", "[1 2] [3 4]", "[1 2]", "[3 4]")]
+    [InlineData("11 6 10 0 ", "[1 2] [3 4]", "[1 2]", "[3 4]")]
+    [InlineData("10 0 11 1 ", "[1 2] [3 4]", "[1 2]", "1")]
+    [InlineData("10 0 11 2 ", "1234", "1234", "34")]
+    [InlineData("10 0 11 2 ", "(a) (b)", "(a)", "null")]
+    [InlineData("10 0 11 4 ", "12 (b)", "12", "null")]
+    public void AnObjectOfAnObjectStreamIsReadPastTheNextOneWhenItIsNotComplete(string header, string objects, string expected10, string expected11)
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .Add(3, HandWrittenPdf.Stream(header + objects, $" /Type /ObjStm /N 2 /First {header.Length}"));
+        file.WriteXref = false;
+        var document = PdfDocument.Open(file.ToArray());
+
+        Assert.Equal(expected10, GetText(10));
+        if (expected11 != "null")
+        {
+            Assert.Equal(expected11, GetText(11));
+        }
+
+        string GetText(int number)
+        {
+            Assert.True(document.Objects.TryGetReference(number, out var reference));
+            return reference.Resolve().ToString()!;
+        }
+    }
+
+    [Fact]
+    public void ACrossReferenceStreamOfIdenticalEntriesIsRefused()
+    {
+        // 40,000,000 entries that compress a thousand to one
+        const int Count = 40_000_000;
+        var file = CreateFileWithCrossReferenceStream(Count, [1, 0, 9, 0]);
+        Assert.HasCountLessThan(300_000, file);
+
+        AssertAllocates(100_000_000, () => Assert.Throws<PdfResourceLimitException>(() => PdfDocument.Open(file)));
+
+        // The number of the objects in use is bounded, not only the length of the stream
+        var small = CreateFileWithCrossReferenceStream(1_000_000, [1, 0, 9, 0]);
+        AssertAllocates(100_000_000, () => Assert.Throws<PdfResourceLimitException>(() => PdfDocument.Open(small)));
+    }
+
+    [Fact]
+    public void TheFreeObjectsOfACrossReferenceStreamHaveNoObject()
+    {
+        // The last object of a file can have any number: the numbers before it are free
+        var file = CreateFileWithCrossReferenceStream(1_000_000, [0, 0, 0, 0]);
+        PdfDocument? document = null;
+
+        AssertAllocates(100_000_000, () => document = PdfDocument.Open(file));
+
+        Assert.False(document!.IsRepaired);
+        Assert.Equal("Hello", document.Pages[0].ExtractText());
+        Assert.True(document.Objects.Count < 10, $"{document.Objects.Count} objects");
+    }
+
+    [Fact]
+    public void ACrossReferenceStreamNamedByManySectionsIsReadOnce()
+    {
+        // The time and the memory do not depend on the number of the tables that name the stream
+        var few = Measure(sections: 2);
+        var many = Measure(sections: 400);
+
+        Assert.True(many < few + 30_000_000, $"{few} bytes allocated for 2 sections, {many} for 400");
+
+        static long Measure(int sections)
+        {
+            var output = new MemoryStream();
+            output.Write(Encoding.Latin1.GetBytes("%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n"));
+            var stream = output.Length;
+            output.Write(Encoding.Latin1.GetBytes("5 0 obj\n" + CreateCompressedStream(new string('\0', 4_000_000), " /Type /XRef /W [1 2 1] /Index [10 1000000] /Size 1000010 /Root 1 0 R") + "\nendobj\n"));
+            long previous = -1;
+            for (var i = 0; i < sections; i++)
+            {
+                var offset = output.Length;
+                var prev = previous < 0 ? "" : string.Create(CultureInfo.InvariantCulture, $" /Prev {previous}");
+                output.Write(Encoding.Latin1.GetBytes(string.Create(CultureInfo.InvariantCulture, $"xref\n0 3\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \ntrailer\n<< /Size 3 /Root 1 0 R /XRefStm {stream}{prev} >>\n")));
+                previous = offset;
+            }
+
+            output.Write(Encoding.Latin1.GetBytes(string.Create(CultureInfo.InvariantCulture, $"startxref\n{previous}\n%%EOF\n")));
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var document = PdfDocument.Open(output.ToArray());
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.False(document.IsRepaired);
+            Assert.HasCount(sections, document.Reader!.CrossReferenceOffsets);
+            return allocated;
+        }
+    }
+
+    [Fact]
+    public void AFreeEntryOfANewerSectionHidesTheObjectOfAnOlderOne()
+    {
+        var original = Encoding.Latin1.GetString(HandWrittenPdf.CreateSimple().ToArray());
+        var prev = original[(original.LastIndexOf("startxref", StringComparison.Ordinal) + 9)..].Trim().Split('\n')[0];
+        var updated = original + string.Create(CultureInfo.InvariantCulture, $"xref\n4 1\n0000000000 00001 f \ntrailer\n<< /Size 6 /Root 1 0 R /Prev {prev} >>\nstartxref\n{original.Length}\n%%EOF\n");
+
+        var document = PdfDocument.Open(Encoding.Latin1.GetBytes(updated));
+
+        Assert.False(document.IsRepaired);
+        Assert.Same(PdfNull.Instance, document.Pages[0].Resources!.Get<PdfDictionary>(PdfNames.Font)!.GetResolved(PdfName.Create("F1")) ?? PdfNull.Instance);
+    }
+
+    /// <summary>Creates a file with a page, whose cross-reference stream also has a number of identical entries of 4 bytes, for the numbers from 10.</summary>
+    private static byte[] CreateFileWithCrossReferenceStream(int count, byte[] entry)
+    {
+        var simple = Encoding.Latin1.GetString(HandWrittenPdf.CreateSimple().ToArray());
+        var body = simple[..simple.LastIndexOf("xref\n0 ", StringComparison.Ordinal)];
+        using var compressed = new MemoryStream();
+        using (var zlib = new System.IO.Compression.ZLibStream(compressed, System.IO.Compression.CompressionLevel.SmallestSize, leaveOpen: true))
+        {
+            zlib.Write([0, 0, 0, 255]);
+            for (var number = 1; number <= 5; number++)
+            {
+                var offset = body.IndexOf(string.Create(CultureInfo.InvariantCulture, $"{number} 0 obj"), StringComparison.Ordinal);
+                zlib.Write([1, (byte)(offset >> 8), (byte)offset, 0]);
+            }
+
+            var block = Enumerable.Repeat(entry, 10_000).SelectMany(bytes => bytes).ToArray();
+            for (var i = 0; i < count / 10_000; i++)
+            {
+                zlib.Write(block);
+            }
+        }
+
+        var data = Encoding.Latin1.GetString(compressed.ToArray());
+        var stream = HandWrittenPdf.Stream(data, string.Create(CultureInfo.InvariantCulture, $" /Type /XRef /Filter /FlateDecode /W [1 2 1] /Index [0 6 10 {count}] /Size {count + 10} /Root 1 0 R"));
+        return Encoding.Latin1.GetBytes(body + "6 0 obj\n" + stream + string.Create(CultureInfo.InvariantCulture, $"\nendobj\nstartxref\n{body.Length}\n%%EOF\n"));
+    }
+
+    private static string CreateObjectStream((int Number, string Body)[] objects)
+    {
+        var header = new StringBuilder();
+        var body = new StringBuilder();
+        foreach (var (number, text) in objects)
+        {
+            header.Append(CultureInfo.InvariantCulture, $"{number} {body.Length} ");
+            body.Append(text).Append('\n');
+        }
+
+        return CreateCompressedStream(header.ToString() + body, string.Create(CultureInfo.InvariantCulture, $" /Type /ObjStm /N {objects.Length} /First {header.Length}"));
+    }
+
+    private static string CreateCompressedStream(string data, string entries)
+    {
+        using var compressed = new MemoryStream();
+        using (var zlib = new System.IO.Compression.ZLibStream(compressed, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
+        {
+            zlib.Write(Encoding.Latin1.GetBytes(data));
+        }
+
+        return HandWrittenPdf.Stream(Encoding.Latin1.GetString(compressed.ToArray()), entries + " /Filter /FlateDecode");
+    }
+
+    private static void LoadAllObjects(PdfDocument document)
+    {
+        foreach (var reference in document.Objects.GetReferences())
+        {
+            reference.Resolve();
+        }
+    }
+
+    private static void AssertAllocates(long maximum, Action action)
+    {
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        action();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.True(allocated < maximum, $"{allocated} bytes allocated");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheRepairOfAnUpdatedFileUsesTheLastVersionOfTheObjects(bool firstRevisionInObjectStreams)
+    {
+        var document = new PdfDocument();
+        document.Pages.Add(new PdfSize(200, 200));
+        document.Information.Title = "Old title";
+        var original = PdfDocument.Open(document.ToByteArray(new PdfSaveOptions { UseObjectStreams = firstRevisionInObjectStreams }));
+        original.Information.Title = "New title";
+        original.Pages[0].Rotation = 90;
+        using var output = new MemoryStream();
+        original.SaveIncremental(output);
+        original.Information.Title = "Last title";
+        var bytes = output.ToArray();
+        Assert.False(PdfDocument.Open(bytes).IsRepaired);
+
+        var read = PdfDocument.Open(DamageStartXref(bytes));
+
+        Assert.True(read.IsRepaired);
+        Assert.Equal("New title", read.Information.Title);
+        Assert.Equal(90, read.Pages[0].Rotation);
+
+        // A third version, uncompressed, after the ones in object streams
+        var number = ((PdfReference)read.Trailer[PdfNames.Info]!).ObjectNumber;
+        var last = PdfDocument.Open(DamageStartXref([.. bytes, .. Encoding.ASCII.GetBytes(string.Create(CultureInfo.InvariantCulture, $"{number} 0 obj\n<< /Title (Last title) >>\nendobj\nstartxref\n0\n%%EOF\n"))]));
+        Assert.True(last.IsRepaired);
+        Assert.Equal("Last title", last.Information.Title);
+        Assert.Equal(90, last.Pages[0].Rotation);
+    }
+
+    [Fact]
+    public void TheRepairUsesTheLastVersionOfAnObjectInAnObjectStream()
+    {
+        // The old page is uncompressed, the new ones are in an object stream, the last one twice
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
+            .Add(4, CreateObjectStream([(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 150 150] >>"), (3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>")]));
+        file.WriteXref = false;
+
+        var document = PdfDocument.Open(file.ToArray());
+
+        Assert.True(document.IsRepaired);
+        Assert.Equal(new PdfRectangle(0, 0, 200, 200), document.Pages[0].MediaBox);
+    }
+
+    private static byte[] DamageStartXref(byte[] file)
+    {
+        var text = Encoding.Latin1.GetString(file);
+        return Encoding.Latin1.GetBytes(text[..text.LastIndexOf("startxref", StringComparison.Ordinal)] + "startxref\n5\n%%EOF\n");
     }
 
     [Theory]
@@ -1312,6 +1632,127 @@ public sealed class PdfReaderTests
         Assert.Equal("Page 3", repaired.Pages[2].ExtractText().Trim());
     }
 
+    [Fact]
+    public async Task LoadingAllTheObjectsDownloadsTheFileWithAFewRequests()
+    {
+        var file = CreateLargeDocument(pageCount: 60, linearize: false);
+        using var handler = new RangeHandler(file);
+        using var client = new HttpClient(handler, disposeHandler: false);
+
+        var document = await PdfDocument.OpenAsync(client, new Uri("https://example.com/a.pdf"), new PdfReadOptions { LoadAllObjects = true });
+
+        // The start and the end of the file, a few objects to open it, then requests of 4 MiB
+        Assert.InRange(handler.Requests, 3, 6 + (file.Length / (4 * 1024 * 1024)));
+        Assert.Equal(file.Length, handler.ServedBytes);
+        Assert.Equal(0, handler.SynchronousRequests);
+        Assert.Equal("Page 60", document.Pages[59].ExtractText().Trim());
+        Assert.Equal(0, handler.SynchronousRequests);
+
+        // The invalid objects are reported as they are for a file in memory
+        var deep = HandWrittenPdf.CreateSimple().Add(6, new string('[', 300) + new string(']', 300)).ToArray();
+        using var deepHandler = new RangeHandler(deep);
+        using var deepClient = new HttpClient(deepHandler, disposeHandler: false);
+        await Assert.ThrowsAsync<PdfResourceLimitException>(() => PdfDocument.OpenAsync(deepClient, new Uri("https://example.com/a.pdf"), new PdfReadOptions { LoadAllObjects = true }));
+    }
+
+    [Fact]
+    public async Task ARepairDownloadsTheFileWithAFewRequests()
+    {
+        var text = Encoding.Latin1.GetString(CreateLargeDocument(pageCount: 40, linearize: false));
+        var damaged = Encoding.Latin1.GetBytes(text[..text.LastIndexOf("startxref", StringComparison.Ordinal)]);
+        using var handler = new RangeHandler(damaged);
+        using var client = new HttpClient(handler, disposeHandler: false);
+
+        var document = await PdfDocument.OpenAsync(client, new Uri("https://example.com/a.pdf"));
+
+        Assert.True(document.IsRepaired);
+        Assert.InRange(handler.Requests, 3, 6 + (damaged.Length / (4 * 1024 * 1024)));
+        Assert.Equal("Page 40", document.Pages[39].ExtractText().Trim());
+    }
+
+    [Fact]
+    public async Task ALengthAnnouncedByTheServerIsNotAllocated()
+    {
+        // The first range says that the file has 1.9 GB; the next response has 10 bytes, and no length
+        var requests = 0;
+        using var handler = new BodyHandler(request =>
+        {
+            if (Interlocked.Increment(ref requests) > 1)
+                return new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StreamContent(new BodyStream(10, _ => Task.CompletedTask)) };
+
+            var content = new ByteArrayContent(HandWrittenPdf.CreateSimple(new string('a', 20_000)).ToArray(), 0, 16 * 1024);
+            content.Headers.ContentRange = new System.Net.Http.Headers.ContentRangeHeaderValue(0, (16 * 1024) - 1, 1_900_000_000);
+            return new HttpResponseMessage(System.Net.HttpStatusCode.PartialContent) { Content = content };
+        });
+        using var client = new HttpClient(handler, disposeHandler: false);
+
+        // Nothing is asynchronous: the allocations are those of this thread
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var task = PdfDocument.OpenAsync(client, new Uri("https://example.com/a.pdf"));
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => task);
+        Assert.Equal(2, requests);
+        Assert.True(allocated < 1_000_000, $"{allocated} bytes allocated");
+    }
+
+    [Fact]
+    public async Task TheWholeFileIsReadFromAResponseWithoutALength()
+    {
+        var file = CreateLargeDocument(pageCount: 10, linearize: false);
+        using var handler = new BodyHandler(_ => new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StreamContent(new BodyStream(file, _ => Task.CompletedTask)) });
+        using var client = new HttpClient(handler, disposeHandler: false);
+
+        var document = await PdfDocument.OpenAsync(client, new Uri("https://example.com/a.pdf"));
+
+        Assert.Equal("Page 10", document.Pages[9].ExtractText().Trim());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ABodyThatStopsIsCanceledByTheTimeoutOfTheClient(bool prefetch)
+    {
+        var file = CreateLargeDocument(pageCount: 10, linearize: false);
+        var stops = false;
+        using var handler = new BodyHandler(request =>
+        {
+            var range = Assert.Single(request.Headers.Range!.Ranges);
+            var to = Math.Min(range.To!.Value, file.Length - 1);
+            var data = file[(int)range.From!.Value..((int)to + 1)];
+            var content = new StreamContent(new BodyStream(data, cancellationToken => stops ? Task.Delay(Timeout.Infinite, cancellationToken) : Task.CompletedTask));
+            content.Headers.ContentRange = new System.Net.Http.Headers.ContentRangeHeaderValue(range.From.Value, to, file.Length);
+            return new HttpResponseMessage(System.Net.HttpStatusCode.PartialContent) { Content = content };
+        });
+        using var client = new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(1) };
+        var document = await PdfDocument.OpenAsync(client, new Uri("https://example.com/a.pdf"));
+        stops = true;
+
+        var read = prefetch ? document.PrefetchPageAsync(5) : Task.Run(() => document.Pages[5].ExtractText());
+        var exception = await Assert.ThrowsAsync<TaskCanceledException>(() => read.WaitAsync(TimeSpan.FromMinutes(1)));
+
+        Assert.IsType<TimeoutException>(exception.InnerException);
+
+        // The document can still be used when the server answers again
+        stops = false;
+        await document.PrefetchPageAsync(5);
+        Assert.Equal("Page 6", document.Pages[5].ExtractText().Trim());
+    }
+
+    [Fact]
+    public async Task ASlowBodyIsReadWhenEachOfItsBlocksArrivesBeforeTheTimeout()
+    {
+        // 10 blocks, one every 400 ms: longer than the timeout in total
+        var file = CreateLargeDocument(pageCount: 2, linearize: false);
+        Assert.HasCountGreaterThan(10 * 16 * 1024, file);
+        using var handler = new BodyHandler(_ => new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StreamContent(new BodyStream(file, cancellationToken => Task.Delay(400, cancellationToken))) });
+        using var client = new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(3) };
+
+        var document = await PdfDocument.OpenAsync(client, new Uri("https://example.com/a.pdf"));
+
+        Assert.Equal("Page 2", document.Pages[1].ExtractText().Trim());
+    }
+
     [Theory]
     [InlineData(100)]
     [InlineData(-100)]
@@ -1410,6 +1851,86 @@ public sealed class PdfReaderTests
         }
 
         return document.ToByteArray(new PdfSaveOptions { Linearize = linearize, CompressStreams = false });
+    }
+
+    private sealed class BodyHandler(Func<HttpRequestMessage, HttpResponseMessage> serve) : HttpMessageHandler
+    {
+        protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken) => serve(request);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Task.FromResult(serve(request));
+    }
+
+    /// <summary>The body of a response, without a length: a function runs before each block of 16 KiB. As the stream of a connection, a synchronous read ends when the stream is disposed.</summary>
+    private sealed class BodyStream(byte[] data, Func<CancellationToken, Task> beforeBlock) : Stream
+    {
+        private readonly CancellationTokenSource _disposed = new();
+        private int _position;
+
+        public BodyStream(int length, Func<CancellationToken, Task> beforeBlock)
+            : this(new byte[length], beforeBlock)
+        {
+        }
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+        public override int Read(Span<byte> buffer)
+        {
+            try
+            {
+                beforeBlock(_disposed.Token).GetAwaiter().GetResult();
+            }
+            catch (OperationCanceledException ex)
+            {
+                throw new IOException("The connection was closed", ex);
+            }
+
+            return Copy(buffer);
+        }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await beforeBlock(cancellationToken);
+            return Copy(buffer.Span);
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && !_disposed.IsCancellationRequested)
+            {
+                _disposed.Cancel();
+                _disposed.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
+
+        private int Copy(Span<byte> buffer)
+        {
+            var count = Math.Min(Math.Min(buffer.Length, 16 * 1024), data.Length - _position);
+            data.AsSpan(_position, count).CopyTo(buffer);
+            _position += count;
+            return count;
+        }
     }
 
     /// <summary>Serves a file with range requests (RFC 9110, 14), synchronously or not, and counts what it serves.</summary>

@@ -1,20 +1,25 @@
 using Meziantou.Framework.Pdf.Objects;
+using Meziantou.Framework.Pdf.Security;
 
 namespace Meziantou.Framework.Pdf;
 
 /// <summary>
 /// Copies objects of a document into another one: the indirect objects they reach are copied once (an object imported
-/// again is shared), with their references renumbered in the target. The copy stops at the pages: a reference to a page
-/// of the source becomes the reference to its copy, as soon as the page is imported, or the null object.
+/// again is shared), with their references renumbered in the target. The copy stops at the pages and at their
+/// annotations: a reference to one of them becomes the reference to its copy, as soon as the page is imported, or the null
+/// object. It stops at the structure tree too, which is not imported.
 /// </summary>
 internal sealed class PdfObjectImporter
 {
     private const int MaxDepth = 256;
 
+    private static readonly PdfName SDName = PdfName.Create("SD");
+    private static readonly PdfName StructElemName = PdfName.Create("StructElem");
+
     private readonly PdfDocument _source;
     private readonly PdfDocument _target;
     private readonly Dictionary<PdfReference, PdfReference> _references = [];
-    private readonly Dictionary<PdfReference, List<Action<PdfReference>>> _pendingPages = [];
+    private readonly Dictionary<PdfReference, List<Action<PdfReference>>> _pendingReferences = [];
     private bool _isOptionalContentImported;
 
     public PdfObjectImporter(PdfDocument source, PdfDocument target)
@@ -23,18 +28,21 @@ internal sealed class PdfObjectImporter
         _target = target;
     }
 
-    /// <summary>Records the copy of a page, so that the references to the source page become references to it.</summary>
-    public void MapPage(PdfReference sourcePage, PdfReference targetPage)
+    /// <summary>Records the copy of a page or of an annotation, so that the references to the source object become references to it. The last copy replaces the previous ones.</summary>
+    public void Map(PdfReference source, PdfReference target)
     {
-        _references[sourcePage] = targetPage;
-        if (_pendingPages.Remove(sourcePage, out var fixups))
+        _references[source] = target;
+        if (_pendingReferences.Remove(source, out var fixups))
         {
             foreach (var fixup in fixups)
             {
-                fixup(targetPage);
+                fixup(target);
             }
         }
     }
+
+    /// <summary>Copies the entries of a dictionary to a dictionary of the target.</summary>
+    public void CopyEntries(PdfDictionary source, PdfDictionary target) => CopyEntries(source, target, depth: 0);
 
     /// <summary>Copies an object. A direct object is copied, an indirect object is copied once.</summary>
     public PdfObject Copy(PdfObject value) => Copy(value, depth: 0, fixup: null);
@@ -81,21 +89,29 @@ internal sealed class PdfObjectImporter
             return existing;
 
         var resolved = reference.Resolve();
-        if (resolved is PdfDictionary pageNode && (pageNode.IsType(PdfNames.Page) || pageNode.IsType(PdfNames.Pages)))
+        if (resolved is PdfDictionary node)
         {
-            // A page that is not imported yet: the reference is set when it is
-            if (fixup is not null && pageNode.IsType(PdfNames.Page))
+            // A page that is not imported yet, or an annotation of such a page: the reference is set when it is
+            var isAnnotation = IsAnnotation(node);
+            if (isAnnotation || node.IsType(PdfNames.Page))
             {
-                if (!_pendingPages.TryGetValue(reference, out var fixups))
+                if (fixup is not null)
                 {
-                    fixups = [];
-                    _pendingPages[reference] = fixups;
+                    if (!_pendingReferences.TryGetValue(reference, out var fixups))
+                    {
+                        fixups = [];
+                        _pendingReferences[reference] = fixups;
+                    }
+
+                    fixups.Add(fixup);
                 }
 
-                fixups.Add(fixup);
+                return PdfNull.Instance;
             }
 
-            return PdfNull.Instance;
+            // An element of the structure leads to its parents, then to the structure of all the pages
+            if (node.IsType(PdfNames.Pages) || IsStructure(node))
+                return PdfNull.Instance;
         }
 
         switch (resolved)
@@ -167,10 +183,32 @@ internal sealed class PdfObjectImporter
         }
     }
 
+    /// <summary>Gets a value indicating whether a dictionary is an annotation, whose <c>/Type</c> is optional (Table 166).</summary>
+    private static bool IsAnnotation(PdfDictionary dictionary)
+    {
+        if (dictionary.ContainsKey(PdfNames.Type))
+            return dictionary.IsType(PdfNames.Annot);
+
+        return dictionary.GetName(PdfNames.Subtype) is not null && dictionary.GetResolved(PdfNames.Rect) is PdfArray;
+    }
+
+    /// <summary>Gets a value indicating whether a dictionary is the root or an element of the structure tree. The <c>/Type</c> of an element is optional (Table 355): its type (<c>/S</c>) and its parent are required.</summary>
+    private static bool IsStructure(PdfDictionary dictionary)
+    {
+        if (dictionary.ContainsKey(PdfNames.Type))
+            return dictionary.IsType(StructElemName) || dictionary.IsType(PdfNames.StructTreeRoot);
+
+        return dictionary.GetName(PdfNames.S) is not null && dictionary.GetResolved(PdfNames.P) is PdfDictionary parent && !parent.IsType(PdfNames.Page);
+    }
+
     private void CopyEntries(PdfDictionary source, PdfDictionary target, int depth)
     {
         foreach (var (key, value) in source)
         {
+            // The structure destination of an action (12.6.4.2): the structure is not imported, /D has the page
+            if (key == SDName && source.GetName(PdfNames.S) == PdfNames.GoTo)
+                continue;
+
             var entryKey = key;
             target[key] = Copy(value, depth + 1, page => target[entryKey] = page);
         }
@@ -182,6 +220,9 @@ internal sealed class PdfObjectImporter
 
         // The key of the marked content of a form is one of the parent tree of the source: the structure is not imported
         target.Dictionary.Remove(PdfNames.StructParents);
+
+        // The crypt filters belong to the encryption of the source
+        SecurityHandler.RemoveCryptFilters(target.Dictionary);
 
         // The data, decrypted when the source was read, is kept encoded with its filters
         var encoded = source.EncodedData;

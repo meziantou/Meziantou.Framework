@@ -476,14 +476,19 @@ internal static class MediaTimeRanges
     public static MediaTimeRange[] Subtract(ReadOnlySpan<MediaTimeRange> first, ReadOnlySpan<MediaTimeRange> second)
     {
         var result = new List<MediaTimeRange>();
+        var index = 0;
         foreach (var range in first)
         {
-            var start = range.Start;
-            foreach (var other in second)
+            // The ranges that end before this one starts also end before the next ones
+            while (index < second.Length && second[index].End <= range.Start)
             {
-                if (other.End <= start || other.Start >= range.End)
-                    continue;
+                index++;
+            }
 
+            var start = range.Start;
+            for (var i = index; i < second.Length && second[i].Start < range.End; i++)
+            {
+                var other = second[i];
                 if (other.Start > start)
                 {
                     result.Add(new MediaTimeRange(start, other.Start));

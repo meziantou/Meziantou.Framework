@@ -535,6 +535,61 @@ public sealed class MediaSourceTests : IDisposable
         Assert.Equal("1|" + Math.Round(FrameCount * 1024 / 44100d, MidpointRounding.ToEven), WithoutMediaEvents(document.Title));
     }
 
+    [Theory(DisableParallelization = true)]
+    // Each segment extends the duration
+    [InlineData(60_000, "", "init duration=0 v=1:10x10\\n", "media 1:${i * 2}:1:k\\n")]
+    // An initialization segment before each media segment
+    [InlineData(60_000, "", "init duration=1000000 v=1:10x10\\n", "init v=1:10x10\\nmedia 1:${i * 2}:1:k\\n")]
+    // Each frame waits for a key that the session does not have
+    [InlineData(60_000, "video.setMediaKeys(await (await navigator.requestMediaKeySystemAccess('org.w3.clearkey', [configuration])).createMediaKeys())", "init duration=1000000 v=1:10x10\\n", "media 1:${i * 2}:1:k:e=01010101010101010101010101010101\\n")]
+    public void AppendBuffer_ManySegments_UpdatesTheStateOnce(int segmentCount, string setup, string init, string segment)
+    {
+        var document = CpuTimeBudget.Run("Appending the segments", TimeSpan.FromSeconds(20), () => Load(EncryptedMediaPrelude + $$"""
+            await open();
+            await {{(setup.Length == 0 ? "null" : setup)}};
+            const buffer = source.addSourceBuffer('video/mp4; codecs="avc1.4d401e"');
+            let data = '{{init}}';
+            for (let i = 0; i < {{segmentCount}}; i++) data += `{{segment}}`;
+            await append(buffer, data);
+            log.push(buffer.buffered.length, buffer.buffered.end(buffer.buffered.length - 1));
+            done();
+            """, new FakeBackend { DefaultCapacity = true }));
+
+        Assert.Equal($"{segmentCount}|{(segmentCount * 2) - 1}", WithoutMediaEvents(document.Title));
+    }
+
+    [Fact]
+    public void AppendBuffer_SegmentsAfterTheDuration_FireOneDurationChange()
+    {
+        var document = Load(EncryptedMediaPrelude + """
+            await open();
+            const buffer = source.addSourceBuffer('video/mp4; codecs="avc1.4d401e"');
+            await append(buffer, 'init duration=1 v=1:10x10\nmedia 1:0:1:k\n');
+            let durations = [];
+            video.addEventListener('durationchange', () => durations.push(video.duration));
+            await append(buffer, 'media 1:1:1:k\nmedia 1:2:1:k\nmedia 1:3:1:k\n');
+            await new Promise(resolve => setTimeout(resolve));
+            log.push('durations=' + durations, source.duration);
+
+            // The segments before an invalid one are buffered, and their frames are decrypted
+            const keys = await (await navigator.requestMediaKeySystemAccess('org.w3.clearkey', [configuration])).createMediaKeys();
+            const session = keys.createSession();
+            session.generateRequest('keyids', keyIdsInitData);
+            await event(session, 'message');
+            await session.update(license());
+            await video.setMediaKeys(keys);
+            durations = [];
+            video.onwaitingforkey = () => log.push('waitingforkey');
+            const error = event(video, 'error');
+            await append(buffer, 'media 1:4:1:k:e=01010101010101010101010101010101\nmedia 1:5:1:k:e=01010101010101010101010101010101\ninvalid\n');
+            await error;
+            log.push('durations=' + durations, source.duration, ranges(buffer.buffered));
+            done();
+            """);
+
+        Assert.Equal("durations=4|4|error|durations=6|6|[0,6)", WithoutMediaEvents(document.Title));
+    }
+
     [Fact]
     public void AppendBuffer_FramePresentedFarFromItsDecodeTime_TakesALinearTime()
     {

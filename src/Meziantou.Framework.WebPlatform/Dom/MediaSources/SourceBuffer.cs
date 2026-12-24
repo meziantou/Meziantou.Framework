@@ -632,7 +632,11 @@ public class SourceBuffer : EventTarget
     /// <summary>https://w3c.github.io/media-source/#sourcebuffer-buffer-append</summary>
     private void RunBufferAppend()
     {
-        if (!RunSegmentParserLoop() || _parent is not { } parent)
+        if (!RunSegmentParserLoop())
+            return;
+
+        DecryptAppendedFrames();
+        if (_parent is not { } parent)
             return;
 
         CompactInput();
@@ -799,6 +803,7 @@ public class SourceBuffer : EventTarget
     /// <summary>https://w3c.github.io/media-source/#sourcebuffer-append-error</summary>
     private void RunAppendError()
     {
+        DecryptAppendedFrames();
         if (_parent is not { } parent)
             return;
 
@@ -824,6 +829,7 @@ public class SourceBuffer : EventTarget
         }
 
         var activeTrackFlag = false;
+        var isFirstInitializationSegment = !_firstInitializationSegmentReceived;
         if (_firstInitializationSegmentReceived)
         {
             // The number of audio and video tracks matches the first initialization segment, and the track IDs match when
@@ -877,7 +883,15 @@ public class SourceBuffer : EventTarget
         _pendingInitializationSegmentForChangeType = false;
         if (parent.AreAllSourceBuffersInitialized)
         {
-            parent.OnStateChanged();
+            if (isFirstInitializationSegment)
+            {
+                parent.OnStateChanged();
+            }
+            else
+            {
+                _isStateChangePending = true;
+            }
+
             parent.RunOnElement(static element => element.OnMediaSourceInitialized());
         }
 
@@ -1112,19 +1126,21 @@ public class SourceBuffer : EventTarget
         }
 
         // The media segment contains data beyond the current duration
-        if (_groupEndTimestamp > parent.DurationValue)
-        {
-            parent.ChangeDuration(Math.Max(parent.DurationValue, _groupEndTimestamp));
-        }
+        parent.ExtendDuration(_groupEndTimestamp);
+        _isStateChangePending = true;
+        return true;
+    }
 
-        // The encrypted frames whose key is available are decrypted (https://w3c.github.io/encrypted-media/#encrypted-block-encountered)
-        if (!DecryptFrames(parent.DecryptionKeys, out _))
+    /// <summary>
+    /// Decrypts the appended frames whose key is available (https://w3c.github.io/encrypted-media/#encrypted-block-encountered).
+    /// It reads all the frames of the track buffers: it runs once at the end of an append, and not after each segment.
+    /// </summary>
+    private void DecryptAppendedFrames()
+    {
+        if (_isStateChangePending && _parent is { } parent && !DecryptFrames(parent.DecryptionKeys, out _))
         {
             parent.OnMediaDataCorrupted();
         }
-
-        _isStateChangePending = true;
-        return true;
     }
 
     /// <summary>

@@ -109,6 +109,7 @@ public class MediaSource : EventTarget
     private readonly Lock _lock = new();
     private MediaSourceReadyState _readyState;
     private double _duration = double.NaN;
+    private bool _isDurationExtended;
     private MediaTimeRange? _liveSeekableRange;
     private MediaSourceHandle? _handle;
     private MediaSourceSnapshot _snapshot = MediaSourceSnapshot.Empty;
@@ -547,6 +548,19 @@ public class MediaSource : EventTarget
         OnStateChanged();
     }
 
+    /// <summary>
+    /// The duration change algorithm for a media segment that ends after the duration. The segments of an append extend the
+    /// duration one after the other: the caller calls <see cref="OnStateChanged"/> once, at the end of the append.
+    /// </summary>
+    internal void ExtendDuration(double groupEndTimestamp)
+    {
+        if (groupEndTimestamp > _duration)
+        {
+            _duration = groupEndTimestamp;
+            _isDurationExtended = true;
+        }
+    }
+
     /// <summary>https://w3c.github.io/media-source/#end-of-stream-algorithm</summary>
     internal void RunEndOfStream(EndOfStreamError? error)
     {
@@ -578,6 +592,13 @@ public class MediaSource : EventTarget
     /// </summary>
     internal void OnStateChanged()
     {
+        if (_isDurationExtended)
+        {
+            // The frames of a previous coded frame group can end after the last group
+            _isDurationExtended = false;
+            _duration = Math.Max(_duration, HighestEndTime);
+        }
+
         UpdateSnapshot();
         RunOnElement(static element => element.OnMediaSourceStateChanged());
     }

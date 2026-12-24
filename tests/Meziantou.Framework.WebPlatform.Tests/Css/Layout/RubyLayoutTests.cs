@@ -381,6 +381,19 @@ public sealed class RubyLayoutTests : IDisposable
         Assert.True(rect.Y < GetRect(document, "last").Y);
     }
 
+    [Fact]
+    public void ManyReorderedLinesWithColumns_ReadTheirOwnColumns()
+    {
+        // Each line only reads its items to move the annotations after the bases, not all the columns of the paragraph
+        const int Count = 2_000;
+        var html = new System.Text.StringBuilder("<div dir=rtl style='width: 100px'>");
+        html.Insert(html.Length, "<ruby>\u05D0<rt>\u05D1</rt></ruby><br>", Count);
+        html.Append("<ruby id=r>\u05D0<rt id=t>\u05D1</rt></ruby></div>");
+        var document = Parse(html.ToString());
+        Assert.Equal(GetExtent(document, "r"), GetExtent(document, "t"));
+        Assert.InRange(document.GetLayoutEngine().RubyLineItemReadCount, Count, Count * 20);
+    }
+
     [Fact(DisableParallelization = true)]
     public void ManyAnnotationsWithClosingPunctuation_AreLaidOutInLinearTime()
     {

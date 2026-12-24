@@ -1518,11 +1518,13 @@ internal sealed partial class InlineLayoutAlgorithm
 
         // The ruby columns of the line by depth, in logical order (the columns of a depth are in the order of their items)
         _rubyLineColumns.Clear();
-        for (var column = 0; column < columns; column++)
+        _context.Engine.RubyLineItemReadCount += _lineEndItem - _lineStartItem;
+        for (var i = _lineStartItem; i < _lineEndItem; i++)
         {
-            if (_rubyColumns[column].MarkerItem >= _lineStartItem && _rubyColumns[column].MarkerItem < _lineEndItem)
+            ref readonly var item = ref Items[i];
+            if (item.Kind == InlineItemKind.RubyColumn)
             {
-                _rubyLineColumns.Add(column);
+                _rubyLineColumns.Add(item.RubyColumn - 1);
             }
         }
 

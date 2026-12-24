@@ -84,6 +84,9 @@ internal sealed partial class LayoutEngine
     /// <summary>The number of layouts of the boxes, without the results given by the layout result cache (see <see cref="LayoutContext.LayoutBox"/>), for the tests.</summary>
     internal long BoxLayoutCount { get; set; }
 
+    /// <summary>The number of inline items read to find the ruby columns of the reordered lines, for the tests.</summary>
+    internal long RubyLineItemReadCount { get; set; }
+
     /// <summary>The number of vertices and rows of the float areas read by the lines (see <see cref="LayoutContext.ShapeWork"/>), for the tests.</summary>
     internal long ShapeReadCount { get; set; }
 

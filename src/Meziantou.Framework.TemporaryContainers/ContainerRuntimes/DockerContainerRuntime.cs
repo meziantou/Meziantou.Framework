@@ -42,6 +42,9 @@ internal sealed class DockerContainerRuntime : ExecutableContainerRuntime
 
     internal override bool LogsIncludeTimestamps => true;
 
+    // wslc reports the times of its virtual machine and the ones of the host
+    internal override bool LogTimesMatchContainerTimes => _flavor is not Flavor.Wslc;
+
     internal override bool SupportsPause => true;
 
     internal override bool SupportsRestart => _flavor is not Flavor.Wslc;
@@ -90,7 +93,7 @@ internal sealed class DockerContainerRuntime : ExecutableContainerRuntime
 
             case DockerfileImage dockerfile:
                 // The labels are what the cleanup and the reaper find a built image by.
-                var tag = ImageBuild.GetTag(dockerfile);
+                var tag = ImageBuild.GetTag(definition, dockerfile);
                 var args = ImageBuild.BuildCliArguments(definition, dockerfile, tag, includeLibraryLabels: SupportsImageCleanup);
                 await Cli.RunBufferedAsync(args, cancellationToken, onOutput: ImageBuild.CreateOutputCallback(definition, dockerfile)).ConfigureAwait(false);
                 return tag;
@@ -234,7 +237,12 @@ internal sealed class DockerContainerRuntime : ExecutableContainerRuntime
             args.Add("-i");
 
         if (options.Tty)
+        {
+            if (_flavor is Flavor.Docker && options.StandardInput is not null)
+                throw new NotSupportedException("The docker CLI does not support a command that has both a terminal and a standard input that is not a terminal. Use the Docker Engine API runtime (ContainerRuntime.DockerApi).");
+
             args.Add("-t");
+        }
 
         if (options.Detach)
         {

@@ -39,6 +39,9 @@ internal static class TransientError
     {
         ContainerRuntimeException { StatusCode: { } statusCode } => IsTransientStatusCode(statusCode),
 
+        // The daemon could not be reached, or dropped the connection
+        ContainerRuntimeException { InnerException: HttpRequestException or IOException } => true,
+
         // The Docker Engine API reports a failed pull in the body of a successful response: the message is all there is.
         ContainerRuntimeException { Command: null } => IsTransientMessage(exception.Message),
         ContainerRuntimeException runtimeException => IsTransientMessage(runtimeException.StandardError) || IsTransientMessage(runtimeException.StandardOutput),

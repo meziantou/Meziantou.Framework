@@ -258,7 +258,7 @@ public sealed class DockerCreateArgumentBuilderTests
         var image = (DockerfileImage)ImageSource.FromDockerfile("/src/Dockerfile", "/src", options);
         var definition = new ContainerDefinition(image);
 
-        var args = ImageBuild.BuildCliArguments(definition, image, ImageBuild.GetTag(image), includeLibraryLabels: true);
+        var args = ImageBuild.BuildCliArguments(definition, image, ImageBuild.GetTag(definition, image), includeLibraryLabels: true);
 
         Assert.Equal("my-app:test", args[2]);
         Assert.DoesNotContain("--label", args);

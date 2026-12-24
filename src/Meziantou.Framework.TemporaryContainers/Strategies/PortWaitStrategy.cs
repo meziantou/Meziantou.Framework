@@ -2,17 +2,25 @@ using System.Net.Sockets;
 
 namespace Meziantou.Framework.TemporaryContainers.Strategies;
 
-internal sealed class PortWaitStrategy(int containerPort) : IWaitStrategy
+internal sealed class PortWaitStrategy(int containerPort, TimeSpan probeDuration) : IWaitStrategy
 {
     // The port forwarders of the runtimes (docker-proxy, Docker Desktop) accept a connection as soon as the port is
     // published, then close or reset it once they fail to reach the container. A connection still open after this
     // delay reached something that listens.
     internal static readonly TimeSpan DefaultProbeDuration = TimeSpan.FromMilliseconds(500);
 
-    public async Task WaitAsync(TemporaryContainer container, CancellationToken cancellationToken)
+    // Enough for a port whose service is known to listen, when only the port forwarder can still be missing. A forwarder
+    // that cannot reach the container closes the connection in about 1 ms.
+    internal static readonly TimeSpan ShortProbeDuration = TimeSpan.FromMilliseconds(20);
+
+    public Task WaitAsync(TemporaryContainer container, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(container);
+        return container.WaitWhileRunningAsync(ct => WaitCoreAsync(container, ct), ToString(), cancellationToken);
+    }
 
+    private async Task WaitCoreAsync(TemporaryContainer container, CancellationToken cancellationToken)
+    {
         // The address of the binding, or the host of a remote daemon: a port published elsewhere than the loopback
         // address is not reachable there.
         var host = container.GetHostAddress(containerPort);
@@ -20,7 +28,7 @@ internal sealed class PortWaitStrategy(int containerPort) : IWaitStrategy
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (await IsListeningAsync(host, hostPort, DefaultProbeDuration, cancellationToken).ConfigureAwait(false))
+            if (await IsListeningAsync(host, hostPort, probeDuration, cancellationToken).ConfigureAwait(false))
                 return;
 
             await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken).ConfigureAwait(false);

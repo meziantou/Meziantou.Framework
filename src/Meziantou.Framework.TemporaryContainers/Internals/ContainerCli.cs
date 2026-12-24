@@ -19,13 +19,17 @@ internal sealed class ContainerCli
     /// <param name="allowNonZero">Whether a non-zero exit code is returned rather than thrown.</param>
     /// <param name="input">The standard input of the command.</param>
     /// <param name="onOutput">A callback that receives every line of the standard output and the standard error as it is written, on top of the buffering.</param>
-    public async Task<CliResult> RunBufferedAsync(IReadOnlyList<string> args, CancellationToken cancellationToken, bool allowNonZero = false, InputSource? input = null, Action<string>? onOutput = null)
+    /// <param name="environmentVariables">The variables added to the environment of the command.</param>
+    public async Task<CliResult> RunBufferedAsync(IReadOnlyList<string> args, CancellationToken cancellationToken, bool allowNonZero = false, InputSource? input = null, Action<string>? onOutput = null, IReadOnlyDictionary<string, string?>? environmentVariables = null)
     {
         // The validation is not delegated to ProcessWrapper: it throws before the output is read, which leaves the
         // caller with an exit code and no indication of what the runtime actually complained about.
         var wrapper = ProcessWrapper.Create(_executable)
             .WithArguments(args)
             .WithValidation(ProcessValidationMode.None);
+
+        if (environmentVariables is not null)
+            wrapper = wrapper.WithEnvironmentVariables(environmentVariables);
 
         if (input is not null)
             wrapper = wrapper.WithInputStream(input);
@@ -64,7 +68,7 @@ internal sealed class ContainerCli
     }
 
     /// <summary>Runs a command whose outputs are copied byte for byte to the streams that are set, and captured as text otherwise. A non-zero exit code is not an error.</summary>
-    public async Task<CliResult> RunToStreamsAsync(IReadOnlyList<string> args, Stream? standardOutput, Stream? standardError, InputSource? input, CancellationToken cancellationToken)
+    public async Task<CliResult> RunToStreamsAsync(IReadOnlyList<string> args, Stream? standardOutput, Stream? standardError, InputSource? input, CancellationToken cancellationToken, IReadOnlyDictionary<string, string?>? environmentVariables = null)
     {
         var standardOutputText = new StringBuilder();
         var standardErrorText = new StringBuilder();
@@ -73,6 +77,9 @@ internal sealed class ContainerCli
             .WithValidation(ProcessValidationMode.None)
             .WithOutputStream(standardOutput is null ? OutputTarget.ToStringBuilder(standardOutputText) : OutputTarget.ToStream(standardOutput))
             .WithErrorStream(standardError is null ? OutputTarget.ToStringBuilder(standardErrorText) : OutputTarget.ToStream(standardError));
+
+        if (environmentVariables is not null)
+            wrapper = wrapper.WithEnvironmentVariables(environmentVariables);
 
         if (input is not null)
             wrapper = wrapper.WithInputStream(input);

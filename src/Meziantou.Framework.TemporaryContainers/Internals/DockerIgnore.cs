@@ -5,25 +5,28 @@ namespace Meziantou.Framework.TemporaryContainers.Internals;
 
 /// <summary>The rules of a <c>.dockerignore</c> file, applied the way the docker CLI applies them to a build context.</summary>
 /// <remarks>
-/// A pattern is anchored at the root of the context and matched with the rules of Go's <c>filepath.Match</c>, plus
-/// <c>**</c>, which matches any number of directories. A pattern that starts with <c>!</c> is an exception, and the last
-/// pattern that matches a path decides. A path is excluded when it, or one of its parent directories, is excluded.
+/// A pattern is anchored at the root of the context and matched with the rules of moby's <c>patternmatcher</c>: the ones of
+/// Go's <c>filepath.Match</c>, plus <c>**</c>, which matches any number of directories. A pattern that starts with <c>!</c>
+/// is an exception, and the last pattern that matches a path decides. A path is excluded when it, or one of its parent
+/// directories, is excluded.
 /// </remarks>
 internal sealed class DockerIgnore
 {
     private readonly Pattern[] _patterns;
 
-    private DockerIgnore(Pattern[] patterns)
+    private DockerIgnore(Pattern[] patterns, bool hasExceptions)
     {
         _patterns = patterns;
+        HasExceptions = hasExceptions;
     }
 
-    /// <summary>Whether the rules hold at least one exception, which can bring back a path below an excluded directory.</summary>
-    public bool HasExceptions => _patterns.Any(static pattern => pattern.IsException);
+    /// <summary>Whether an exception can bring back a path below an excluded directory: one of the ignore file, or a path that is never excluded and is not at the root of the context.</summary>
+    public bool HasExceptions { get; }
 
     /// <summary>Parses the content of a <c>.dockerignore</c> file.</summary>
     /// <param name="content">The content of the file.</param>
     /// <param name="alwaysIncludedPaths">The paths, relative to the context, that are never excluded. The docker CLI always sends the Dockerfile and the ignore file.</param>
+    /// <exception cref="ContainerRuntimeException">A pattern is not valid. Docker refuses the build too: ignoring the pattern would send what it was meant to exclude.</exception>
     public static DockerIgnore Parse(string content, IEnumerable<string> alwaysIncludedPaths)
     {
         var patterns = new List<Pattern>();
@@ -41,30 +44,40 @@ internal sealed class DockerIgnore
             if (line.StartsWith('#', StringComparison.Ordinal))
                 continue;
 
-            var text = line.Trim();
+            var rule = line.Trim();
+            var text = rule;
             var isException = false;
             if (text.StartsWith('!', StringComparison.Ordinal))
             {
                 isException = true;
                 text = text[1..].Trim();
+                if (text.Length is 0)
+                    throw CreateInvalidPatternException(rule);
             }
 
             text = Clean(text);
             if (text.Length is 0)
                 continue;
 
-            patterns.Add(new Pattern(text, isException));
+            patterns.Add(Pattern.TryCreate(text, isException) ?? throw CreateInvalidPatternException(rule));
         }
 
+        var hasExceptions = patterns.Exists(static pattern => pattern.IsException);
         foreach (var path in alwaysIncludedPaths)
         {
             var normalized = Clean(path);
             if (normalized.Length > 0)
-                patterns.Add(new Pattern(EscapeLiteral(normalized), isException: true));
+            {
+                patterns.Add(Pattern.CreateLiteral(normalized, isException: true));
+                hasExceptions |= normalized.Contains('/', StringComparison.Ordinal);
+            }
         }
 
-        return new DockerIgnore([.. patterns]);
+        return new DockerIgnore([.. patterns], hasExceptions);
     }
+
+    private static ContainerRuntimeException CreateInvalidPatternException(string rule)
+        => new($"The pattern '{rule}' of the .dockerignore file is not valid.");
 
     /// <summary>Loads the ignore file a build uses: <c>&lt;Dockerfile&gt;.dockerignore</c> next to the Dockerfile when it exists, <c>.dockerignore</c> at the root of the context otherwise.</summary>
     /// <param name="contextDirectory">The build context directory.</param>
@@ -93,17 +106,53 @@ internal sealed class DockerIgnore
     /// <param name="relativePath">The path, relative to the context, with <c>/</c> as the separator.</param>
     public bool IsExcluded(string relativePath)
     {
-        // Same algorithm as moby's PatternMatcher.MatchesOrParentMatches: every pattern is tried in order, so the last one
-        // that matches the path or one of its parents wins.
-        var excluded = false;
-        foreach (var pattern in _patterns)
-        {
-            // An exception cannot change a path that is not excluded, nor a pattern a path that already is.
-            if (pattern.IsException != excluded)
-                continue;
+        bool[]? parentMatches = null;
+        for (var index = relativePath.IndexOf('/', StringComparison.Ordinal); index > 0; index = relativePath.IndexOf('/', index + 1, StringComparison.Ordinal))
+            _ = IsDirectoryExcluded(relativePath[..index], parentMatches, out parentMatches);
 
-            if (MatchesOrParentMatches(pattern, relativePath))
+        return IsExcluded(relativePath, parentMatches);
+    }
+
+    /// <summary>Determines whether a path of the context is excluded, from the patterns that match its parent directory.</summary>
+    /// <param name="relativePath">The path, relative to the context, with <c>/</c> as the separator.</param>
+    /// <param name="parentMatches">The matches <see cref="IsDirectoryExcluded"/> gives for the parent directory, or <see langword="null"/> at the root of the context.</param>
+    public bool IsExcluded(string relativePath, bool[]? parentMatches) => IsExcluded(relativePath, parentMatches, matches: null);
+
+    /// <summary>Determines whether a directory of the context is excluded, and gets the matches its content is evaluated with.</summary>
+    /// <param name="relativePath">The path, relative to the context, with <c>/</c> as the separator.</param>
+    /// <param name="parentMatches">The matches of the parent directory, or <see langword="null"/> at the root of the context.</param>
+    /// <param name="matches">For each pattern, whether it matches the directory or one of its parents.</param>
+    public bool IsDirectoryExcluded(string relativePath, bool[]? parentMatches, out bool[] matches)
+    {
+        matches = new bool[_patterns.Length];
+        return IsExcluded(relativePath, parentMatches, matches);
+    }
+
+    private bool IsExcluded(string relativePath, bool[]? parentMatches, bool[]? matches)
+    {
+        // Same algorithm as moby's PatternMatcher.MatchesUsingParentResults: every pattern is tried in order, so the last
+        // one that matches the path or one of its parents wins.
+        var excluded = false;
+        for (var i = 0; i < _patterns.Length; i++)
+        {
+            var pattern = _patterns[i];
+            var isMatch = parentMatches is not null && parentMatches[i];
+            if (!isMatch)
+            {
+                // An exception cannot change a path that is not excluded, nor a pattern a path that already is. As in
+                // moby, a pattern that is skipped counts as not matching for the content of the directory.
+                if (pattern.IsException != excluded)
+                    continue;
+
+                isMatch = pattern.IsMatch(relativePath);
+            }
+
+            if (isMatch)
+            {
                 excluded = !pattern.IsException;
+                if (matches is not null)
+                    matches[i] = true;
+            }
         }
 
         return excluded;
@@ -123,23 +172,6 @@ internal sealed class DockerIgnore
         return false;
     }
 
-    private static bool MatchesOrParentMatches(Pattern pattern, string path)
-    {
-        if (pattern.IsMatch(path))
-            return true;
-
-        var index = path.IndexOf('/', StringComparison.Ordinal);
-        while (index > 0)
-        {
-            if (pattern.IsMatch(path[..index]))
-                return true;
-
-            index = path.IndexOf('/', index + 1, StringComparison.Ordinal);
-        }
-
-        return false;
-    }
-
     /// <summary>Normalizes a pattern like Go's <c>filepath.Clean</c> does, and removes the leading <c>/</c>: the patterns are relative to the context.</summary>
     internal static string Clean(string pattern)
     {
@@ -149,6 +181,7 @@ internal sealed class DockerIgnore
         if (pattern.Length is 0)
             return "";
 
+        var isRooted = pattern[0] is '/';
         var segments = new List<string>();
         foreach (var segment in pattern.Split('/'))
         {
@@ -161,6 +194,10 @@ internal sealed class DockerIgnore
                     segments.RemoveAt(segments.Count - 1);
                     break;
 
+                // Nothing is above the root
+                case ".." when isRooted:
+                    break;
+
                 default:
                     segments.Add(segment);
                     break;
@@ -170,51 +207,79 @@ internal sealed class DockerIgnore
         return string.Join('/', segments);
     }
 
-    private static string EscapeLiteral(string path)
+    private enum MatchType
     {
-        var builder = new StringBuilder(path.Length);
-        foreach (var c in path)
-        {
-            if (c is '*' or '?' or '[' or ']' or '\\')
-                builder.Append('\\');
+        /// <summary>The path is the text.</summary>
+        Exact,
 
-            builder.Append(c);
-        }
+        /// <summary>The path starts with the text: <c>text**</c>.</summary>
+        Prefix,
 
-        return builder.ToString();
+        /// <summary>The path ends with the text: <c>**text</c>. When the text starts with a slash, it can also be the whole path.</summary>
+        Suffix,
+
+        /// <summary>The path matches the regular expression.</summary>
+        Regex,
     }
 
     private sealed class Pattern
     {
-        private readonly Regex _regex;
+        private readonly MatchType _matchType;
+        private readonly string _text;
+        private readonly Regex? _regex;
         private readonly string[] _literalPrefix;
         private readonly bool _isLiteral;
 
-        public Pattern(string text, bool isException)
+        private Pattern(MatchType matchType, string text, Regex? regex, string[] literalPrefix, bool isLiteral, bool isException)
         {
+            _matchType = matchType;
+            _text = text;
+            _regex = regex;
+            _literalPrefix = literalPrefix;
+            _isLiteral = isLiteral;
             IsException = isException;
-            _regex = new Regex(ToRegex(text), RegexOptions.CultureInvariant | RegexOptions.Singleline, TimeSpan.FromSeconds(1));
+        }
+
+        public bool IsException { get; }
+
+        /// <summary>Creates a pattern that matches a path, whatever the characters of the path.</summary>
+        public static Pattern CreateLiteral(string path, bool isException)
+            => new(MatchType.Exact, path, regex: null, path.Split('/'), isLiteral: true, isException);
+
+        /// <summary>Creates a pattern, or returns <see langword="null"/> when docker refuses it.</summary>
+        public static Pattern? TryCreate(string text, bool isException)
+        {
+            if (!TryConvertToRegex(text, out var expression))
+                return null;
 
             // The segments before the first wildcard, which a path must start with to be matched.
             var prefix = new List<string>();
-            _isLiteral = true;
+            var isLiteral = true;
             foreach (var segment in text.Split('/'))
             {
                 if (segment.AsSpan().IndexOfAny("*?[\\") >= 0)
                 {
-                    _isLiteral = false;
+                    isLiteral = false;
                     break;
                 }
 
                 prefix.Add(segment);
             }
 
-            _literalPrefix = [.. prefix];
+            var (matchType, matchText) = GetMatchType(text);
+
+            // Like the ones of Go, the expressions must not backtrack: '*a*a*a*b' would take a very long time on some names.
+            var regex = matchType is MatchType.Regex ? new Regex(expression, RegexOptions.CultureInvariant | RegexOptions.Singleline | RegexOptions.NonBacktracking, Regex.InfiniteMatchTimeout) : null;
+            return new Pattern(matchType, matchText, regex, [.. prefix], isLiteral, isException);
         }
 
-        public bool IsException { get; }
-
-        public bool IsMatch(string path) => _regex.IsMatch(path);
+        public bool IsMatch(string path) => _matchType switch
+        {
+            MatchType.Exact => string.Equals(path, _text, StringComparison.Ordinal),
+            MatchType.Prefix => path.StartsWith(_text, StringComparison.Ordinal),
+            MatchType.Suffix => path.EndsWith(_text, StringComparison.Ordinal) || (_text.StartsWith('/', StringComparison.Ordinal) && path.AsSpan().SequenceEqual(_text.AsSpan(1))),
+            _ => _regex!.IsMatch(path),
+        };
 
         public bool CanMatchBelow(string[] directorySegments)
         {
@@ -232,9 +297,33 @@ internal sealed class DockerIgnore
             return true;
         }
 
-        /// <summary>Translates a pattern to a regular expression the way moby's patternmatcher does.</summary>
-        private static string ToRegex(string pattern)
+        /// <summary>Gets how a pattern is matched. Most patterns do not need a regular expression.</summary>
+        private static (MatchType Type, string Text) GetMatchType(string pattern)
         {
+            const string SpecialCharacters = "*?[]\\";
+
+            if (pattern.AsSpan().IndexOfAny(SpecialCharacters) < 0)
+                return (MatchType.Exact, pattern);
+
+            // '**text' matches any path that ends with the text, even in the middle of a name: '**.pem' matches
+            // 'certs/server.pem'. This is what moby does, and it is not what '**' means at another place of a pattern.
+            if (pattern.StartsWith("**", StringComparison.Ordinal) && pattern.AsSpan(2).IndexOfAny(SpecialCharacters) < 0)
+                return (MatchType.Suffix, pattern[2..]);
+
+            // '**/*.ext' matches the names that end with '.ext' in any directory
+            if (pattern.StartsWith("**/*", StringComparison.Ordinal) && pattern.Length > 4 && pattern.AsSpan(4).IndexOfAny(SpecialCharacters) < 0 && pattern[4] is not '/')
+                return (MatchType.Suffix, pattern[4..]);
+
+            if (pattern.EndsWith("**", StringComparison.Ordinal) && pattern.AsSpan(0, pattern.Length - 2).IndexOfAny(SpecialCharacters) < 0)
+                return (MatchType.Prefix, pattern[..^2]);
+
+            return (MatchType.Regex, pattern);
+        }
+
+        /// <summary>Translates a pattern to a regular expression the way moby's patternmatcher does. Returns <see langword="false"/> when the syntax of the pattern is not valid.</summary>
+        private static bool TryConvertToRegex(string pattern, out string expression)
+        {
+            expression = "";
             var builder = new StringBuilder("^");
             for (var i = 0; i < pattern.Length; i++)
             {
@@ -256,78 +345,98 @@ internal sealed class DockerIgnore
                         break;
 
                     case '?':
-                        builder.Append("[^/]");
+                        // A character outside of the basic plane is a single character for docker
+                        builder.Append("(?:[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]|[^/])");
                         break;
 
-                    case '\\' when i + 1 < pattern.Length:
+                    case '\\':
                         i++;
-                        builder.Append(Regex.Escape(pattern[i].ToString()));
+                        if (i >= pattern.Length)
+                            return false;
+
+                        AppendLiteral(builder, pattern[i]);
                         break;
 
                     case '[':
-                        i = AppendCharacterClass(builder, pattern, i);
+                        if (!TryAppendCharacterClass(builder, pattern, ref i))
+                            return false;
+
                         break;
 
                     default:
-                        builder.Append(Regex.Escape(c.ToString()));
+                        AppendLiteral(builder, c);
                         break;
                 }
             }
 
             builder.Append('$');
-            return builder.ToString();
+            expression = builder.ToString();
+            return true;
         }
 
-        private static int AppendCharacterClass(StringBuilder builder, string pattern, int start)
+        private static void AppendLiteral(StringBuilder builder, char c) => builder.Append(Regex.Escape(c.ToString()));
+
+        /// <summary>Translates a class with the syntax of Go's <c>filepath.Match</c>. On return, <paramref name="index"/> is the position of the closing bracket. As in moby, a class can match a path separator.</summary>
+        private static bool TryAppendCharacterClass(StringBuilder builder, string pattern, ref int index)
         {
-            var end = start + 1;
-            if (end < pattern.Length && pattern[end] is '^')
-                end++;
-
-            if (end < pattern.Length && pattern[end] == ']')
-                end++;
-
-            while (end < pattern.Length && pattern[end] != ']')
-            {
-                if (pattern[end] == '\\')
-                    end++;
-
-                end++;
-            }
-
-            // An unterminated class matches nothing, like Go's filepath.Match, which reports it as an error.
-            if (end >= pattern.Length)
-            {
-                builder.Append("(?!)");
-                return pattern.Length - 1;
-            }
-
-            // A path separator is never matched by a class.
-            builder.Append("(?!/)[");
-            var i = start + 1;
-            if (pattern[i] is '^')
+            index++;
+            builder.Append('[');
+            if (index < pattern.Length && pattern[index] is '^')
             {
                 builder.Append('^');
-                i++;
+                index++;
             }
 
-            for (; i < end; i++)
+            for (var isFirst = true; ; isFirst = false)
             {
-                var c = pattern[i];
-                if (c == '\\' && i + 1 < end)
+                if (index < pattern.Length && pattern[index] is ']' && !isFirst)
                 {
-                    i++;
-                    c = pattern[i];
+                    builder.Append(']');
+                    return true;
                 }
 
-                if (c is '\\' or '[' or ']' or '^')
-                    builder.Append('\\');
+                if (!TryReadClassCharacter(pattern, ref index, out var low))
+                    return false;
 
-                builder.Append(c);
+                AppendClassCharacter(builder, low);
+                if (index < pattern.Length && pattern[index] is '-')
+                {
+                    index++;
+                    if (!TryReadClassCharacter(pattern, ref index, out var high) || high < low)
+                        return false;
+
+                    builder.Append('-');
+                    AppendClassCharacter(builder, high);
+                }
+            }
+        }
+
+        private static bool TryReadClassCharacter(string pattern, ref int index, out char c)
+        {
+            c = default;
+            if (index >= pattern.Length || pattern[index] is '-' or ']')
+                return false;
+
+            if (pattern[index] is '\\')
+            {
+                index++;
+                if (index >= pattern.Length)
+                    return false;
             }
 
-            builder.Append(']');
-            return end;
+            c = pattern[index];
+            index++;
+
+            // The class must be closed
+            return index < pattern.Length;
+        }
+
+        private static void AppendClassCharacter(StringBuilder builder, char c)
+        {
+            if (c is '\\' or '[' or ']' or '^' or '-')
+                builder.Append('\\');
+
+            builder.Append(c);
         }
     }
 }

@@ -42,7 +42,10 @@ await container.StartAsync();
 - Relative paths are resolved against the current directory when you call [FromDockerfile](cref:Meziantou.Framework.TemporaryContainers.ImageSource.FromDockerfile). The context directory defaults to the directory of the Dockerfile.
 - The image is built when the container is created. The files of the context keep their permissions, so a script stays executable in the image.
 - The image is built for the container and removed with it, unless the container has a [ReuseId](cref:Meziantou.Framework.TemporaryContainers.ContainerDefinition.ReuseId). `wslc` does not label the images it builds, so they are left behind there.
-- The `.dockerignore` file of the context is applied by every runtime, the Docker Engine API runtime included: the files it excludes are not sent to the builder. A `<Dockerfile>.dockerignore` file next to the Dockerfile (for instance `Dockerfile.dockerignore`) takes precedence over it. The Dockerfile and the ignore file are always sent.
+- The `.dockerignore` file of the context is applied by every runtime, the Docker Engine API runtime included, with the rules of the docker CLI: the files it excludes are not sent to the builder, and a pattern that is not valid fails the build. A `<Dockerfile>.dockerignore` file next to the Dockerfile (for instance `Dockerfile.dockerignore`) takes precedence over it. The Dockerfile and the ignore file are always sent.
+- The Docker Engine API runtime builds with BuildKit when the daemon supports it, like the docker CLI, so a Dockerfile can use heredocs, `RUN --mount` and `$BUILDPLATFORM`. The daemons of Windows containers and the service of Podman only have the classic builder: a Dockerfile with a heredoc fails there, since that builder can silently skip its content. The classic builder also leaves the untagged images of the intermediate stages of a multi-stage Dockerfile on the machine, which `docker image prune` removes.
+- A Unix socket in the context, such as the one of the file system monitor of git, is left out with a message in the log.
+- When a command of the Dockerfile fails, the message of the exception ends with the last lines of the output of the build.
 - The output of the build is written to [`definition.Logging.Logger`](../05-WorkingWithContainers.md) at the `Debug` level.
 
 ### Build options
@@ -125,4 +128,11 @@ definition.Platform = "linux/amd64"; // run the amd64 variant, for instance on A
 
 ## Private registries
 
-The runtimes that drive a command line (`docker`, `podman`, `container`, `wslc`) use the credentials that command line already has: log in with it once. The Docker Engine API runtime reads the credentials of the docker CLI, including its credential helpers, from the `config.json` file of the directory in the `DOCKER_CONFIG` environment variable, or of `~/.docker` when it is not set. When it builds a Dockerfile, it sends the credentials of the registries of the `FROM` and `COPY --from` images, so a base image can come from a private registry.
+The runtimes that drive a command line (`docker`, `podman`, `container`, `wslc`) use the credentials that command line already has: log in with it once. The Docker Engine API runtime reads the credentials of the docker CLI, including its credential helpers, from the `config.json` file of the directory in the `DOCKER_CONFIG` environment variable, or of `~/.docker` when it is not set. When it builds a Dockerfile, the base images (`FROM`, `COPY --from` and `RUN --mount=from=`) can come from a private registry: the classic builder receives the credentials, and with BuildKit, which does not take them from a request, the runtime pulls the private images before the build. A private image that cannot be pulled is a warning in the log: the build goes on without it, since it may not need it, and when the build fails, the message of the exception tells why the image could not be pulled.
+
+With BuildKit, some base images have a name that depends on a value that only the builder knows, such as `$TARGETARCH`:
+
+- BuildKit cannot read them from a private registry.
+- [Pull](cref:Meziantou.Framework.TemporaryContainers.DockerfileBuildOptions.Pull) does not refresh them when the Dockerfile also has a private image. A warning in the log says it.
+
+When `config.json` is not valid, the Docker Engine API runtime cannot pull an image and throws a [ContainerRuntimeException](cref:Meziantou.Framework.TemporaryContainers.ContainerRuntimeException) that names the file. A container whose image is on the machine is created without the [proxies](../06-Runtimes.md) of the file, with a warning in the log.

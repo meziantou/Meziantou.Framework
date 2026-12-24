@@ -494,8 +494,18 @@ public abstract class ContainerRuntimeTestsBase : IAsyncLifetime
         await using var container = await StartWithRetryAsync(definition);
 
         Assert.Equal(["out-2", "LOGS DONE"], await ReadMessagesAsync(new ContainerLogsOptions { Follow = false, Tail = 2 }));
-        Assert.Equal(["out-1", "out-2", "LOGS DONE"], await ReadMessagesAsync(new ContainerLogsOptions { Follow = false, IncludeStandardError = false }));
-        Assert.Equal(["err-1"], await ReadMessagesAsync(new ContainerLogsOptions { Follow = false, IncludeStandardOutput = false }));
+        if (Runtime.LogsSeparateStreams)
+        {
+            Assert.Equal(["out-1", "out-2", "LOGS DONE"], await ReadMessagesAsync(new ContainerLogsOptions { Follow = false, IncludeStandardError = false }));
+            Assert.Equal(["err-1"], await ReadMessagesAsync(new ContainerLogsOptions { Follow = false, IncludeStandardOutput = false }));
+        }
+        else
+        {
+            // Returning the entries of the other stream too would silently ignore the option
+            Assert.Equal(["err-1", "out-1", "out-2", "LOGS DONE"], await ReadMessagesAsync(new ContainerLogsOptions { Follow = false }));
+            await Assert.ThrowsAsync<NotSupportedException>(async () => await ReadMessagesAsync(new ContainerLogsOptions { Follow = false, IncludeStandardError = false }));
+            await Assert.ThrowsAsync<NotSupportedException>(async () => await ReadMessagesAsync(new ContainerLogsOptions { Follow = false, IncludeStandardOutput = false }));
+        }
 
         var all = new List<LogEntry>();
         await foreach (var entry in container.GetLogsAsync(new ContainerLogsOptions { Follow = false }, XunitCancellationToken))
@@ -1421,6 +1431,22 @@ public abstract class ContainerRuntimeTestsBase : IAsyncLifetime
         Assert.True(await container.ExistsAsync(XunitCancellationToken), "The cleanup removed a container the current run is using.");
     }
 
+    /// <summary>Shared assertion that a file that does not accept permissions can be written (called from the runtimes that support privileged containers).</summary>
+    protected async Task AssertWritesAKernelSettingAsync()
+    {
+        global::Xunit.Assert.SkipWhen(UseWindowsContainerImages, "Windows containers have no /proc.");
+
+        var definition = CreateHttpServerDefinition();
+        definition.Privileged = true;
+        await using var container = await StartWithRetryAsync(definition);
+
+        await container.WriteFileAsync("/proc/sys/net/core/somaxconn", new MemoryStream("1024"u8.ToArray()), XunitCancellationToken);
+        await container.WriteFileAsync("/dev/null", new MemoryStream("1024"u8.ToArray()), XunitCancellationToken);
+
+        var exec = await container.ExecAsync(options => options.Command.AddRange(["sh", "-c", "cat /proc/sys/net/core/somaxconn; stat -c %a /dev/null"]), XunitCancellationToken);
+        Assert.Equal("1024\n666\n", exec.StandardOutput);
+    }
+
     /// <summary>Shared assertion that a privileged command gets more capabilities than a regular one (called from the runtimes that support privileged commands).</summary>
     protected async Task AssertPrivilegedExecAsync()
     {
@@ -1638,6 +1664,110 @@ public abstract class ContainerRuntimeTestsBase : IAsyncLifetime
         }
 
         Assert.True(await otherContainer.ExistsAsync(XunitCancellationToken), "The reaper removed a container of another session.");
+
+        // Nobody is left to remove the watchdog once the process is gone
+        while (await Runtime.ExistsAsync(reaper.ContainerId, XunitCancellationToken))
+        {
+            Assert.True(stopwatch.Elapsed < TimeSpan.FromMinutes(2), "The container of the reaper is still there.");
+            await Task.Delay(TimeSpan.FromMilliseconds(200), XunitCancellationToken);
+        }
+    }
+
+    /// <summary>Shared assertion that a reaper that stops at once is reported with what it wrote, although its container removes itself (called from the runtimes driven by a docker-compatible socket).</summary>
+    protected async Task AssertReaperReportsWhyItStoppedAsync()
+    {
+        global::Xunit.Assert.SkipWhen(UseWindowsContainerImages, "The image runs on Linux containers.");
+
+        using var directory = TemporaryDirectory.Create();
+        var dockerfile = directory.FullPath / "Dockerfile";
+        await File.WriteAllTextAsync(dockerfile, $"FROM {LinuxImage}\nCMD [\"sh\", \"-c\", \"echo no socket >&2; exit 4\"]\n", XunitCancellationToken);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => Runtime.StartReaperAsync(new ContainerReaperOptions { Image = ImageSource.FromDockerfile(dockerfile, directory.FullPath) }, XunitCancellationToken));
+
+        Assert.Contains("no socket", exception.Message);
+        Assert.Contains("exit code 4", exception.Message);
+    }
+
+    /// <summary>Shared assertion that a paused container can be adopted (called from the runtimes that can pause a container).</summary>
+    protected async Task AssertReusedPausedContainerIsResumedAsync()
+    {
+        var reuseId = "tests-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            await using var first = Create();
+            await first.StartAsync(XunitCancellationToken);
+            await first.PauseAsync(XunitCancellationToken);
+
+            await using var second = Create();
+            await second.StartAsync(XunitCancellationToken);
+            Assert.Equal(ContainerState.Running, (await second.InspectAsync(XunitCancellationToken)).State);
+        }
+        finally
+        {
+            await DeleteReusedContainerAsync(reuseId);
+        }
+
+        TemporaryContainer Create()
+        {
+            var definition = CreateHttpServerDefinition();
+            definition.ReuseId = reuseId;
+            return definition.CreateContainer();
+        }
+    }
+
+    /// <summary>Shared assertion that a failed creation does not leave the image it built (called from the runtimes that label images).</summary>
+    protected async Task AssertFailedCreationRemovesTheBuiltImageAsync()
+    {
+        global::Xunit.Assert.SkipWhen(UseWindowsContainerImages, "The image runs on Linux containers.");
+
+        using var directory = TemporaryDirectory.Create();
+        var dockerfile = directory.FullPath / "Dockerfile";
+        var marker = Guid.NewGuid().ToString("N");
+        await File.WriteAllTextAsync(dockerfile, $"FROM {LinuxImage}\nLABEL test.marker={marker}\n", XunitCancellationToken);
+
+        var definition = new ContainerDefinition(ImageSource.FromDockerfile(dockerfile, directory.FullPath)) { Runtime = Runtime };
+        definition.Network.Network = "meziantou-tc-missing-network";
+        await using (var container = definition.CreateContainer())
+        {
+            var exception = await Assert.ThrowsAsync<ContainerRuntimeException>(() => container.StartAsync(XunitCancellationToken));
+            Assert.Contains("meziantou-tc-missing-network", exception.Message);
+        }
+
+        var images = await Runtime.ListManagedImagesAsync(XunitCancellationToken);
+        Assert.DoesNotContain(images, image => image.Labels.TryGetValue("test.marker", out var value) && value == marker);
+    }
+
+    /// <summary>Shared assertion that a volume and a network whose creation is canceled are not left behind (called from the runtimes that support both).</summary>
+    protected async Task AssertCanceledVolumeAndNetworkAreRemovedAsync()
+    {
+        for (var i = 0; i < 10; i++)
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(i * 3));
+            var volume = new VolumeDefinition { Runtime = Runtime }.CreateVolume();
+            var network = new NetworkDefinition { Runtime = Runtime }.CreateNetwork();
+            foreach (var create in new Func<Task>[] { () => volume.EnsureCreatedAsync(cts.Token), () => network.EnsureCreatedAsync(cts.Token) })
+            {
+                try
+                {
+                    await create();
+                }
+                catch (OperationCanceledException)
+                {
+                }
+            }
+
+            // The second call finds what the first one may have created
+            if (i % 2 == 0)
+            {
+                await volume.EnsureCreatedAsync(XunitCancellationToken);
+                await network.EnsureCreatedAsync(XunitCancellationToken);
+            }
+
+            await volume.DisposeAsync();
+            await network.DisposeAsync();
+            Assert.False(await Runtime.VolumeExistsAsync(volume.Name, XunitCancellationToken), "The volume was left behind.");
+            Assert.False(await Runtime.NetworkExistsAsync(network.Name, XunitCancellationToken), "The network was left behind.");
+        }
     }
 
     /// <summary>Starts the watchdog, skipping the test when the runtime has no socket to drive it with: the podman service is not running on every machine.</summary>
@@ -1727,6 +1857,500 @@ public abstract class ContainerRuntimeTestsBase : IAsyncLifetime
 
         cancellationToken.ThrowIfCancellationRequested();
         throw new TimeoutException($"'{uri}' did not serve a response within {timeout}.", lastFailure);
+    }
+
+    [Fact]
+    public async Task Files_WrittenFileCanBeReadByEveryUserOfTheContainer()
+    {
+        global::Xunit.Assert.SkipWhen(UseWindowsContainerImages, "The permissions are read with a POSIX shell.");
+
+        await using var container = await StartWithRetryAsync(CreateHttpServerDefinition());
+        await container.WriteFileAsync("/tmp/config.json", new MemoryStream("content"u8.ToArray()), XunitCancellationToken);
+
+        var exec = await container.ExecAsync(options =>
+        {
+            options.Command.AddRange(["sh", "-c", "stat -c %a /tmp/config.json; cat /tmp/config.json"]);
+            options.User = "nobody";
+        }, XunitCancellationToken);
+
+        Assert.Equal("644\ncontent", exec.StandardOutput);
+    }
+
+    [Fact]
+    public async Task Files_FollowTheLinksOfTheDestination()
+    {
+        global::Xunit.Assert.SkipWhen(UseWindowsContainerImages, "The links are created with a POSIX shell.");
+
+        // apple/container hangs on a copy it cannot complete, and wslc writes the files one by one.
+        global::Xunit.Assert.SkipWhen(Runtime == ContainerRuntime.AppleContainer || Runtime == ContainerRuntime.Wslc, "The runtime does not copy like docker does.");
+
+        await using var container = await StartWithRetryAsync(CreateHttpServerDefinition());
+        await ExecShellAsync(container, "mkdir -p /real/dir && printf old > /real/file && ln -s /real/dir /dirlink && ln -s real/file /filelink && ln -s /real/new /dangling");
+
+        using var directory = TemporaryDirectory.Create();
+        await File.WriteAllTextAsync(directory.FullPath / "tool", "tool", XunitCancellationToken);
+        Directory.CreateDirectory(directory.FullPath / "folder");
+        await File.WriteAllTextAsync(directory.FullPath / "folder" / "nested", "nested", XunitCancellationToken);
+
+        await container.CopyToContainerAsync(directory.FullPath / "tool", "/dirlink", XunitCancellationToken);
+        await container.CopyToContainerAsync(directory.FullPath / "folder", "/dirlink", XunitCancellationToken);
+        await container.WriteFileAsync("/filelink", new MemoryStream("new"u8.ToArray()), XunitCancellationToken);
+        await container.WriteFileAsync("/dangling", new MemoryStream("created"u8.ToArray()), XunitCancellationToken);
+        await Assert.ThrowsAsync<ContainerRuntimeException>(() => container.CopyToContainerAsync(directory.FullPath / "tool", "/missing/", XunitCancellationToken));
+
+        var exec = await container.ExecAsync(options => options.Command.AddRange(["sh", "-c", "readlink /dirlink; readlink /filelink; readlink /dangling; cat /real/dir/tool /real/dir/folder/nested /real/file /real/new; [ -e /missing ] || echo ' none'"]), XunitCancellationToken);
+        Assert.Equal("/real/dir\nreal/file\n/real/new\ntoolnestednewcreated none\n", exec.StandardOutput);
+    }
+
+    [Fact]
+    public async Task Files_CopyFromContainerKeepsThePermissionsAndTheNames()
+    {
+        global::Xunit.Assert.SkipWhen(UseWindowsContainerImages, "The files are created with a POSIX shell.");
+        global::Xunit.Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows files have no permissions to keep.");
+        global::Xunit.Assert.SkipWhen(Runtime == ContainerRuntime.AppleContainer || Runtime == ContainerRuntime.Wslc, "The runtime does not copy like docker does.");
+
+        await using var container = await StartWithRetryAsync(CreateHttpServerDefinition());
+        await ExecShellAsync(container, """
+            mkdir -p /m/s /m/private && printf run > /m/s/run.sh && chmod 755 /m/s/run.sh && printf key > /m/key && chmod 600 /m/key && touch -t 200101020304 /m/key
+            printf suid > /m/suid && chmod 4755 /m/suid && printf x > '/m/a\x2db.txt' && printf y > /m/private/file && chmod 444 /m/private/file && chmod 700 /m/private
+            """);
+
+        using var directory = TemporaryDirectory.Create();
+        var target = directory.FullPath / "copy";
+        await container.CopyFromContainerAsync("/m", target, XunitCancellationToken);
+        await container.CopyFromContainerAsync("/m/s/run.sh", directory.FullPath / "log-10:00.sh", XunitCancellationToken);
+        await container.CopyFromContainerAsync("/m/key", directory.FullPath / "key", XunitCancellationToken);
+
+        Assert.Equal("755", GetMode(target / "s" / "run.sh"));
+        Assert.Equal("600", GetMode(target / "key"));
+        Assert.Equal("700", GetMode(target / "private"));
+        Assert.Equal("444", GetMode(target / "private" / "file"));
+        Assert.Equal("x", await File.ReadAllTextAsync(Path.Combine(target, "a\\x2db.txt"), XunitCancellationToken));
+        Assert.Equal("755", GetMode(directory.FullPath / "log-10:00.sh"));
+        Assert.Equal("600", GetMode(directory.FullPath / "key"));
+        Assert.Equal(new DateTime(2001, 1, 2, 3, 4, 0, DateTimeKind.Utc), File.GetLastWriteTimeUtc(target / "key"));
+        Assert.Equal(new DateTime(2001, 1, 2, 3, 4, 0, DateTimeKind.Utc), File.GetLastWriteTimeUtc(directory.FullPath / "key"));
+
+        // The docker CLI keeps the special bits
+        if (Runtime == ContainerRuntime.DockerApi)
+            Assert.Equal("755", GetMode(target / "suid"));
+
+        [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+        static string GetMode(string path) => Convert.ToString((int)File.GetUnixFileMode(path), 8);
+    }
+
+    [Fact]
+    public async Task Files_CopyFromContainerReplacesAReadOnlyFile()
+    {
+        global::Xunit.Assert.SkipWhen(UseWindowsContainerImages, "The file is created with a POSIX shell.");
+        global::Xunit.Assert.SkipWhen(Runtime == ContainerRuntime.AppleContainer || Runtime == ContainerRuntime.Wslc, "The runtime does not copy like docker does.");
+
+        await using var container = await StartWithRetryAsync(CreateHttpServerDefinition());
+        await ExecShellAsync(container, "printf first > /readonly && chmod 444 /readonly");
+
+        using var directory = TemporaryDirectory.Create();
+        await container.CopyFromContainerAsync("/readonly", directory.FullPath / "copy", XunitCancellationToken);
+        await ExecShellAsync(container, "printf second > /readonly");
+        await container.CopyFromContainerAsync("/readonly", directory.FullPath / "copy", XunitCancellationToken);
+
+        Assert.Equal("second", await File.ReadAllTextAsync(directory.FullPath / "copy", XunitCancellationToken));
+    }
+
+    [Fact]
+    public async Task Files_CopyToContainerCreatesTheDirectoryOfTheDestination()
+    {
+        global::Xunit.Assert.SkipWhen(UseWindowsContainerImages, "The content is read with a POSIX shell.");
+        global::Xunit.Assert.SkipWhen(Runtime == ContainerRuntime.AppleContainer || Runtime == ContainerRuntime.Wslc, "The runtime does not copy like docker does.");
+
+        await using var container = await StartWithRetryAsync(CreateHttpServerDefinition());
+        using var directory = TemporaryDirectory.Create();
+        await File.WriteAllTextAsync(directory.FullPath / "file.txt", "content", XunitCancellationToken);
+        await container.CopyToContainerAsync(directory.FullPath, "/created/", XunitCancellationToken);
+
+        var exec = await container.ExecAsync(options => options.Command.AddRange(["cat", "/created/file.txt"]), XunitCancellationToken);
+        Assert.Equal("content", exec.StandardOutput);
+        await Assert.ThrowsAsync<ContainerRuntimeException>(() => container.CopyToContainerAsync(directory.FullPath / "file.txt", "/missing/", XunitCancellationToken));
+    }
+
+    [Fact]
+    public async Task Files_CopyToContainerAcceptsARelativePathWithAColon()
+    {
+        global::Xunit.Assert.SkipWhen(UseWindowsContainerImages || OperatingSystem.IsWindows(), "Windows does not accept a colon in the name of a file.");
+        global::Xunit.Assert.SkipWhen(Runtime == ContainerRuntime.AppleContainer, "apple/container refuses every path that contains a colon.");
+
+        await using var container = await StartWithRetryAsync(CreateHttpServerDefinition());
+        using var directory = TemporaryDirectory.Create();
+        await File.WriteAllTextAsync(directory.FullPath / "log-10:00.txt", "colon", XunitCancellationToken);
+        await container.CopyToContainerAsync(Path.GetRelativePath(Environment.CurrentDirectory, directory.FullPath / "log-10:00.txt"), "/tmp/colon", XunitCancellationToken);
+
+        var exec = await container.ExecAsync(options => options.Command.AddRange(["cat", "/tmp/colon"]), XunitCancellationToken);
+        Assert.Equal("colon", exec.StandardOutput);
+    }
+
+    [Fact]
+    public async Task Files_ReadAndWriteOnATmpfs()
+    {
+        global::Xunit.Assert.SkipWhen(UseWindowsContainerImages, "Windows containers have no tmpfs.");
+
+        var definition = CreateHttpServerDefinition();
+        definition.Mounts.AddTmpfs("/scratch");
+        await using var container = await StartWithRetryAsync(definition);
+
+        using var directory = TemporaryDirectory.Create();
+        await File.WriteAllTextAsync(directory.FullPath / "copied.txt", "copied", XunitCancellationToken);
+
+        await container.WriteFileAsync("/scratch/written.txt", new MemoryStream("written"u8.ToArray()), XunitCancellationToken);
+        await container.CopyToContainerAsync(directory.FullPath / "copied.txt", "/scratch", XunitCancellationToken);
+        await Assert.ThrowsAsync<NotSupportedException>(() => container.CopyToContainerAsync(directory.FullPath, "/scratch", XunitCancellationToken));
+        await Assert.ThrowsAsync<ContainerRuntimeException>(() => container.WriteFileAsync("/scratch/missing/file", new MemoryStream("x"u8.ToArray()), XunitCancellationToken));
+
+        var exec = await container.ExecAsync(options => options.Command.AddRange(["cat", "/scratch/written.txt", "/scratch/copied.txt"]), XunitCancellationToken);
+        Assert.Equal("writtencopied", exec.StandardOutput);
+
+        await container.CopyFromContainerAsync("/scratch/written.txt", directory.FullPath / "new" / "downloaded.txt", XunitCancellationToken);
+        Assert.Equal("written", await File.ReadAllTextAsync(directory.FullPath / "new" / "downloaded.txt", XunitCancellationToken));
+
+        await using var status = await container.OpenReadAsync("/proc/1/status", XunitCancellationToken);
+        using var reader = new StreamReader(status);
+        Assert.Contains("Name:", await reader.ReadToEndAsync(XunitCancellationToken), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Files_WriteALargeFileToAMissingDirectoryReportsTheDirectory()
+    {
+        global::Xunit.Assert.SkipWhen(Runtime == ContainerRuntime.AppleContainer, "apple/container hangs on a copy it cannot complete.");
+
+        await using var container = await StartWithRetryAsync(CreateHttpServerDefinition());
+        var exception = await Assert.ThrowsAsync<ContainerRuntimeException>(() => container.WriteFileAsync("/nope/file.bin", new MemoryStream(new byte[20 * 1024 * 1024]), XunitCancellationToken));
+        Assert.Contains("nope", exception.Message, StringComparison.Ordinal);
+        if (Runtime == ContainerRuntime.DockerApi)
+            Assert.Equal(System.Net.HttpStatusCode.NotFound, exception.StatusCode);
+    }
+
+    [Fact]
+    public async Task ExecAsync_KeepsTheExactTextOfTheOutput()
+    {
+        global::Xunit.Assert.SkipWhen(UseWindowsContainerImages, "The command is run with a POSIX shell.");
+
+        await using var container = await StartWithRetryAsync(CreateHttpServerDefinition());
+        foreach (var (command, expected) in new[] { ("printf 'a\\n'", "a\n"), ("printf 'a'", "a"), ("printf 'a\\r\\nb\\rc\\n\\n'", "a\r\nb\rc\n\n") })
+        {
+            var exec = await container.ExecAsync(options => options.Command.AddRange(["sh", "-c", command]), XunitCancellationToken);
+            Assert.Equal(expected, exec.StandardOutput);
+        }
+    }
+
+    [Fact]
+    public async Task ExecAsync_ReturnsWhenTheCommandExitsBeforeTheEndOfItsInput()
+    {
+        global::Xunit.Assert.SkipWhen(UseWindowsContainerImages, "The command is run with a POSIX shell.");
+
+        await using var container = await StartWithRetryAsync(CreateHttpServerDefinition());
+        var pipe = new System.IO.Pipelines.Pipe();
+        await pipe.Writer.WriteAsync("one\n"u8.ToArray(), XunitCancellationToken);
+
+        // The writer is never completed
+        var exec = await container.ExecAsync(options =>
+        {
+            options.Command.AddRange(["head", "-n1"]);
+            options.StandardInput = InputSource.FromStream(pipe.Reader.AsStream());
+        }, XunitCancellationToken).WaitAsync(TimeSpan.FromSeconds(60), XunitCancellationToken);
+
+        Assert.Equal(0, exec.ExitCode);
+        Assert.Equal("one\n", exec.StandardOutput);
+    }
+
+    [Fact]
+    public async Task Environment_ALongValueReachesTheContainer()
+    {
+        global::Xunit.Assert.SkipWhen(UseWindowsContainerImages, "The variables are read with a POSIX shell.");
+        global::Xunit.Assert.SkipWhen(Runtime == ContainerRuntime.Wslc, "The values are on the command line, whose length is limited.");
+
+        var definition = CreateHttpServerDefinition();
+        definition.Environment.Add("LONG_VALUE", new string('x', 70_000));
+        await using var container = await StartWithRetryAsync(definition);
+
+        var exec = await container.ExecAsync(options =>
+        {
+            options.Command.AddRange(["sh", "-c", "echo ${#LONG_VALUE} ${#EXEC_VALUE}"]);
+            options.Environment.Add("EXEC_VALUE", new string('y', 80_000));
+        }, XunitCancellationToken);
+        Assert.Equal("70000 80000\n", exec.StandardOutput);
+    }
+
+    [Fact]
+    public async Task GetLogsAsync_ReturnsALongLineUnchanged()
+    {
+        global::Xunit.Assert.SkipWhen(UseWindowsContainerImages, "The command is run with a POSIX shell.");
+
+        const string FakeTimestamp = "2026-12-22T12:18:40.175710838Z ";
+        var definition = CreateHttpServerDefinition();
+        definition.Command.Clear();
+        definition.Command.AddRange(["sh", "-c", $"head -c 300000 /dev/zero | tr '\\0' x; echo; head -c 20000 /dev/zero | tr '\\0' '~' | sed 's/~/{FakeTimestamp}/g'; echo; echo SERVER READY; exec httpd -f -p 8080"]);
+        await using var container = await StartWithRetryAsync(definition);
+
+        var messages = new List<string>();
+        await foreach (var entry in container.GetLogsAsync(new ContainerLogsOptions { Follow = false }, XunitCancellationToken))
+            messages.Add(entry.Message);
+
+        Assert.Equal(new string('x', 300_000), messages[0]);
+        Assert.Equal(string.Concat(Enumerable.Repeat(FakeTimestamp, 20_000)), messages[1]);
+    }
+
+    [Fact]
+    public async Task InspectAsync_ReportsTheAddressOfTheContainer()
+    {
+        global::Xunit.Assert.SkipWhen(Runtime == ContainerRuntime.Podman, "A rootless container has no address.");
+        global::Xunit.Assert.SkipWhen(Runtime == ContainerRuntime.Wslc, "The address is not documented.");
+
+        await using var container = await StartWithRetryAsync(CreateHttpServerDefinition());
+        var info = await container.InspectAsync(XunitCancellationToken);
+        Assert.True(System.Net.IPAddress.TryParse(info.IPAddress, out _), $"'{info.IPAddress}' is not an address.");
+    }
+
+    [Fact]
+    public async Task DockerfileImage_SupportsHeredocsAndReportsTheOutputOfAFailure()
+    {
+        global::Xunit.Assert.SkipWhen(UseWindowsContainerImages, "The Dockerfile uses a POSIX shell.");
+        global::Xunit.Assert.SkipWhen(Runtime == ContainerRuntime.Wslc, "The builder of wslc is not documented.");
+
+        using var context = TemporaryDirectory.Create();
+        await File.WriteAllTextAsync(context.FullPath / "Dockerfile", """
+            FROM --platform=$BUILDPLATFORM busybox:1.37 AS base
+            COPY <<EOF /heredoc.txt
+            from heredoc
+            EOF
+            RUN --mount=type=cache,target=/cache touch /cache/x
+
+            FROM base AS broken
+            RUN echo reason-of-the-failure && exit 7
+            """, XunitCancellationToken);
+
+        await using (var container = await StartWithRetryAsync(CreateDefinition("base")))
+        {
+            var exec = await container.ExecAsync(options => options.Command.AddRange(["cat", "/heredoc.txt"]), XunitCancellationToken);
+            Assert.Equal("from heredoc\n", exec.StandardOutput);
+        }
+
+        await using var broken = CreateDefinition("broken").CreateContainer();
+        var exception = await Assert.ThrowsAsync<ContainerRuntimeException>(() => broken.EnsureCreatedAsync(XunitCancellationToken));
+        Assert.Contains("reason-of-the-failure\n", exception.Message + "\n", StringComparison.Ordinal);
+
+        ContainerDefinition CreateDefinition(string target)
+        {
+            var definition = new ContainerDefinition(ImageSource.FromDockerfile(context.FullPath / "Dockerfile", context.FullPath, new DockerfileBuildOptions { Target = target })) { Runtime = Runtime };
+            definition.Command.AddRange(["sh", "-c", "echo SERVER READY; exec sleep 3600"]);
+            definition.WaitStrategies.Add(Wait.ForLogMessage("SERVER READY"));
+            definition.Logging.Logger = XUnitLogger.CreateLogger();
+            return definition;
+        }
+    }
+
+    protected ContainerDefinition CreateShellDefinition(string script)
+    {
+        var definition = new ContainerDefinition(new RegistryImage(ContainerImage)) { Runtime = Runtime };
+        definition.Command.AddRange(["sh", "-c", script]);
+        definition.Logging.Logger = XUnitLogger.CreateLogger();
+        return definition;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EnsureCreatedAsync_LeavesNoContainerWhenItIsCanceledOrDisposed(bool dispose)
+    {
+        global::Xunit.Assert.SkipWhen(UseWindowsContainerImages, "The container runs a POSIX shell.");
+
+        // The runtime does not stop a creation when its client leaves. The delays cover the moments of a creation.
+        await using (var container = await StartWithRetryAsync(CreateShellDefinition("sleep 300")))
+        {
+        }
+
+        var names = new List<string>();
+        for (var i = 0; i < 10; i++)
+        {
+            var definition = CreateShellDefinition("sleep 300");
+            definition.Name = "meziantou-tc-test-canceled-" + Guid.NewGuid().ToString("N");
+            names.Add(definition.Name);
+
+            var delay = TimeSpan.FromMilliseconds(i * (Runtime == ContainerRuntime.DockerApi ? 3 : 20));
+            var container = definition.CreateContainer();
+            if (dispose)
+            {
+                var creation = container.EnsureCreatedAsync(XunitCancellationToken);
+                await Task.Delay(delay, XunitCancellationToken);
+                await container.DisposeAsync();
+                try
+                {
+                    await creation;
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+            }
+            else
+            {
+                using var cts = new CancellationTokenSource(delay);
+                try
+                {
+                    await container.EnsureCreatedAsync(cts.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                }
+
+                await container.DisposeAsync();
+            }
+        }
+
+        await Task.Delay(TimeSpan.FromMilliseconds(500), XunitCancellationToken);
+        foreach (var name in names)
+            Assert.False(await Runtime.ExistsAsync(name, XunitCancellationToken), $"The container '{name}' was left behind.");
+    }
+
+    [Fact]
+    public async Task StartAsync_ConcurrentCallsShareTheContainer()
+    {
+        await using var container = CreateHttpServerDefinition().CreateContainer();
+
+        await Task.WhenAll(container.StartAsync(XunitCancellationToken), container.StartAsync(XunitCancellationToken));
+
+        Assert.Equal(ContainerState.Running, (await container.InspectAsync(XunitCancellationToken)).State);
+    }
+
+    [Theory]
+    [InlineData("port", "sleep 1; echo boom >&2; exit 3")]
+    [InlineData("port", "echo boom >&2; exit 3")]
+    [InlineData("http", "sleep 1; echo boom >&2; exit 3")]
+    [InlineData("command", "sleep 1; echo boom >&2; exit 3")]
+    [InlineData("log", "sleep 1; echo boom >&2; exit 3")]
+    public async Task Wait_FailsWhenTheContainerExits(string strategy, string script)
+    {
+        global::Xunit.Assert.SkipWhen(UseWindowsContainerImages, "The container runs a POSIX shell.");
+        global::Xunit.Assert.SkipWhen(Runtime == ContainerRuntime.AppleContainer && strategy is "port", "apple/container accepts the connections to a published port before the container listens.");
+
+        var definition = CreateShellDefinition(script);
+        AddHttpPortBinding(definition);
+        definition.WaitStrategies.Add(strategy switch
+        {
+            "port" => Wait.ForPort(8080),
+            "http" => Wait.ForHttp(8080, "/"),
+            "command" => Wait.ForCommand("false"),
+            _ => Wait.ForLogMessage("ready"),
+        });
+
+        await using var container = definition.CreateContainer();
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => container.StartAsync(XunitCancellationToken));
+
+        Assert.Contains("boom", exception.Message);
+
+        // apple/container does not report the exit code of a container that is not attached
+        if (Runtime != ContainerRuntime.AppleContainer)
+            Assert.Contains("exit code 3", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Logging_ForwardsTheLinesWrittenUntilTheContainerExits(bool stop)
+    {
+        global::Xunit.Assert.SkipWhen(UseWindowsContainerImages, "The container runs a POSIX shell.");
+
+        var logger = new CollectingLogger();
+        var definition = CreateShellDefinition(stop
+            ? "trap 'echo shutting down; echo bye; exit 0' TERM; echo started; while true; do sleep 0.1; done"
+            : "i=0; while [ $i -lt 200 ]; do echo line $i; i=$((i+1)); done; echo bye; exit 1");
+        definition.Logging.Logger = logger;
+        if (stop)
+            definition.WaitStrategies.Add(Wait.ForLogMessage("started"));
+
+        await using (var container = definition.CreateContainer())
+        {
+            await container.StartAsync(XunitCancellationToken);
+            if (stop)
+            {
+                await container.StopAsync(XunitCancellationToken);
+                Assert.Contains("bye", logger.Messages);
+            }
+            else
+            {
+                while ((await container.InspectAsync(XunitCancellationToken)).State is ContainerState.Running)
+                    await Task.Delay(50, XunitCancellationToken);
+            }
+        }
+
+        if (stop)
+        {
+            Assert.Equal(["started", "shutting down", "bye"], logger.Messages);
+        }
+        else
+        {
+            Assert.HasCount(201, logger.Messages);
+            Assert.Equal("bye", logger.Messages.Last());
+        }
+    }
+
+    private sealed class CollectingLogger : ILogger
+    {
+        private readonly ConcurrentQueue<string> _messages = new();
+
+        /// <summary>Gets the lines of the container. The runtime also logs which daemon it uses.</summary>
+        public string[] Messages => _messages.Where(static message => !message.StartsWith("Using the Docker Engine API", StringComparison.Ordinal)).ToArray();
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => _messages.Enqueue(formatter(state, exception));
+    }
+
+    [Fact]
+    public async Task Reuse_WaitsForTheCurrentRunOfAContainerThatIsStarting()
+    {
+        global::Xunit.Assert.SkipWhen(UseWindowsContainerImages, "The container runs a POSIX shell.");
+        global::Xunit.Assert.SkipWhen(Runtime == ContainerRuntime.AppleContainer || Runtime == ContainerRuntime.Wslc, "The runtime does not report when the container exited with the clock of the logs.");
+
+        var reuseId = "tests-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            var first = Create(XUnitLogger.CreateLogger());
+            await first.StartAsync(XunitCancellationToken);
+            await first.StopAsync(XunitCancellationToken);
+
+            var restart = first.StartAsync(XunitCancellationToken);
+            while ((await first.InspectAsync(XunitCancellationToken)).State is not ContainerState.Running)
+                await Task.Delay(50, XunitCancellationToken);
+
+            var logger = new CollectingLogger();
+            await using var second = Create(logger);
+            await second.StartAsync(XunitCancellationToken);
+            var messages = new List<string>();
+            await foreach (var entry in second.GetLogsAsync(new ContainerLogsOptions { Follow = false }, XunitCancellationToken))
+                messages.Add(entry.Message);
+
+            Assert.Contains("SERVER READY run 2", messages);
+            await restart;
+
+            // The lines are forwarded by another stream than the one of the wait
+            while (!logger.Messages.Contains("SERVER READY run 2", StringComparer.Ordinal))
+                await Task.Delay(50, XunitCancellationToken);
+
+            Assert.Equal(["SERVER READY run 2"], logger.Messages.Where(static message => message.Contains("SERVER", StringComparison.Ordinal)));
+            await first.DisposeAsync();
+        }
+        finally
+        {
+            await Runtime.DeleteAsync(ResourceNaming.GetReuseName(reuseId), CancellationToken.None);
+        }
+
+        TemporaryContainer Create(ILogger logger)
+        {
+            var definition = CreateShellDefinition("trap 'exit 0' TERM; if [ -e /ran ]; then sleep 3; echo SERVER READY run 2; else touch /ran; echo SERVER READY run 1; fi; while true; do sleep 0.1; done");
+            definition.ReuseId = reuseId;
+            definition.WaitStrategies.Add(Wait.ForLogMessage("SERVER READY"));
+            definition.Logging.Logger = logger;
+            return definition.CreateContainer();
+        }
     }
 
     [Fact]

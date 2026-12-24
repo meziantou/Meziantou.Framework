@@ -4,6 +4,7 @@ using System.Text;
 using System.Net;
 using System.Net.Sockets;
 using Meziantou.Framework.TemporaryContainers.Internals;
+using Microsoft.Extensions.Logging;
 
 namespace Meziantou.Framework.TemporaryContainers.Tests;
 
@@ -173,7 +174,8 @@ public sealed class DockerApiRuntimeTests
         // The tar reader has no data stream at all for an entry of size 0.
         using var archive = await CreateArchiveAsync(writer => writer.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, "empty.txt")));
 
-        await using var content = await DockerApiTarArchive.OpenSingleFileAsync(archive, "/app/empty.txt", owner: null, XunitCancellationToken);
+        var (content, _, _) = await DockerApiTarArchive.OpenSingleFileAsync(archive, "/app/empty.txt", owner: null, XunitCancellationToken);
+        await using var contentOwner = content;
 
         Assert.Equal(0, content.Length);
         Assert.Equal(0, await content.ReadAsync(new byte[16], XunitCancellationToken));
@@ -303,7 +305,7 @@ public sealed class DockerApiRuntimeTests
 
         using var archive = new MemoryStream();
         using var destination = CreateNonSeekableStream(archive);
-        await DockerApiTarArchive.WriteDirectoryAsync(destination, context.FullPath, entryPrefix: "", additionalFile: null, ignore: null, XunitCancellationToken);
+        await DockerApiTarArchive.WriteDirectoryAsync(destination, context.FullPath, entryPrefix: "", additionalFile: null, ignore: null, onSocketSkipped: null, XunitCancellationToken);
         archive.Position = 0;
 
         var entries = new Dictionary<string, TarEntry>(StringComparer.Ordinal);
@@ -353,7 +355,8 @@ public sealed class DockerApiRuntimeTests
             await DockerApiTarArchive.WriteFileAsync(destination, "data.bin", source, DockerApiTarArchive.RegularFileMode, XunitCancellationToken);
 
         using var owner = new DisposeTracker();
-        await using (var file = await DockerApiTarArchive.OpenSingleFileAsync(CreateOneByteAtATimeStream(archive.ToArray()), "/data.bin", owner, XunitCancellationToken))
+        var (file, _, _) = await DockerApiTarArchive.OpenSingleFileAsync(CreateOneByteAtATimeStream(archive.ToArray()), "/data.bin", owner, XunitCancellationToken);
+        await using (file)
         {
             Assert.False(file.CanSeek);
             Assert.Equal(content.Length, file.Length);
@@ -376,6 +379,32 @@ public sealed class DockerApiRuntimeTests
         await Assert.ThrowsAsync<FileNotFoundException>(() => DockerApiTarArchive.OpenSingleFileAsync(archive, "/etc", owner, XunitCancellationToken));
 
         Assert.True(owner.IsDisposed);
+    }
+
+    [Fact]
+    public async Task Reaper_ReportsAWatchdogThatDoesNotAnswer()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+
+        await Assert.ThrowsAsync<TimeoutException>(() => ContainerReaper.ConnectAsync(((IPEndPoint)listener.LocalEndpoint).Port, "session", TimeSpan.FromMilliseconds(200), XunitCancellationToken));
+    }
+
+    [Fact]
+    public async Task Reaper_RefusesARemoteDaemon()
+    {
+        var exception = await Assert.ThrowsAsync<NotSupportedException>(() => new RemoteDaemonRuntime().StartReaperAsync(XunitCancellationToken));
+
+        Assert.Contains("docker.example.com", exception.Message);
+    }
+
+    private sealed class RemoteDaemonRuntime() : ContainerRuntime("Remote")
+    {
+        internal override bool SupportsReaper => true;
+
+        public override Task<bool> IsSupportedAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
+
+        internal override Task<string?> GetRemoteDaemonHostAsync(CancellationToken cancellationToken) => Task.FromResult<string?>("docker.example.com");
     }
 
     [Fact]
@@ -502,15 +531,63 @@ public sealed class DockerApiRuntimeTests
     [InlineData("file[0-9].txt", "file5.txt", true)]
     [InlineData("file[^0-9].txt", "file5.txt", false)]
     [InlineData("file[^0-9].txt", "filea.txt", true)]
-    [InlineData("a[/]b", "a/b", false)]
+    [InlineData("a[/]b", "a/b", true)]
     [InlineData("data.json", "data_json", false)]
     [InlineData("  spaced.txt  ", "spaced.txt", true)]
     [InlineData("../outside", "outside", false)]
+    [InlineData("/../x.pem", "x.pem", true)]
+    [InlineData("**.pem", "x.pem", true)]
+    [InlineData("**.pem", "certs/sub/x.pem", true)]
+    [InlineData("**.pem", "x.pem.txt", false)]
+    [InlineData("**foo", "afoo", true)]
+    [InlineData("**foo", "foo/z", true)]
+    [InlineData("**foo*", "afoo", false)]
+    [InlineData("**/foo", "a/foo", true)]
+    [InlineData("**/foo", "afoo", false)]
+    [InlineData("fo**", "foo/z", true)]
+    [InlineData("src[^x]a.txt", "src/a.txt", true)]
+    [InlineData("src[/]a.txt", "src/a.txt", true)]
+    [InlineData("[!a]foo", "afoo", true)]
     public void DockerIgnore_MatchesLikeTheDockerCli(string pattern, string path, bool excluded)
     {
         var ignore = DockerIgnore.Parse(pattern, alwaysIncludedPaths: []);
 
         Assert.Equal(excluded, ignore.IsExcluded(path));
+    }
+
+    [Theory]
+    [InlineData("!")]
+    [InlineData("! ")]
+    [InlineData("[z")]
+    [InlineData("[[")]
+    [InlineData("[]a]")]
+    [InlineData("[a-]a")]
+    [InlineData("[z-a]")]
+    public void DockerIgnore_RejectsThePatternsDockerRejects(string pattern)
+    {
+        var exception = Assert.Throws<ContainerRuntimeException>(() => DockerIgnore.Parse("bin\n" + pattern, alwaysIncludedPaths: []));
+
+        Assert.Contains("'" + pattern.Trim() + "'", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DockerIgnore_AnExceptionWithADoubleWildcardMatchesTheEndOfThePath()
+    {
+        var ignore = DockerIgnore.Parse("*\n!**.pem", alwaysIncludedPaths: []);
+
+        Assert.False(ignore.IsExcluded("a.pem"));
+        Assert.False(ignore.IsExcluded("certs/sub/b.pem"));
+        Assert.True(ignore.IsExcluded("certs/sub/b.txt"));
+        Assert.True(ignore.CanIncludeBelow("certs/sub"));
+    }
+
+    [Fact]
+    public void DockerIgnore_APatternAppliesAgainAfterAnException()
+    {
+        var ignore = DockerIgnore.Parse("a\n!a/b\na", alwaysIncludedPaths: []);
+
+        Assert.False(ignore.IsExcluded("a/b"));
+        Assert.True(ignore.IsExcluded("a/c"));
     }
 
     [Fact]
@@ -585,10 +662,10 @@ public sealed class DockerApiRuntimeTests
 
         var ignore = await DockerIgnore.LoadAsync(context.FullPath, context.FullPath / "Dockerfile", "Dockerfile", XunitCancellationToken);
         using var archive = new MemoryStream();
-        await DockerApiTarArchive.WriteDirectoryAsync(archive, context.FullPath, entryPrefix: "", additionalFile: null, ignore, XunitCancellationToken);
+        await DockerApiTarArchive.WriteDirectoryAsync(archive, context.FullPath, entryPrefix: "", additionalFile: null, ignore, onSocketSkipped: null, XunitCancellationToken);
         archive.Position = 0;
 
-        Assert.Equal([".dockerignore", "Dockerfile", "src/", "src/app.cs", "src/nested/"], await ReadEntryNamesAsync(archive));
+        Assert.Equal(["./", ".dockerignore", "Dockerfile", "src/", "src/app.cs", "src/nested/"], await ReadEntryNamesAsync(archive));
     }
 
     [Fact]
@@ -605,11 +682,59 @@ public sealed class DockerApiRuntimeTests
         // The ignore file named after the Dockerfile takes precedence over the one of the context.
         var ignore = await DockerIgnore.LoadAsync(context.FullPath, context.FullPath / "Dockerfile", "Dockerfile", XunitCancellationToken);
         using var archive = new MemoryStream();
-        await DockerApiTarArchive.WriteDirectoryAsync(archive, context.FullPath, entryPrefix: "", additionalFile: null, ignore, XunitCancellationToken);
+        await DockerApiTarArchive.WriteDirectoryAsync(archive, context.FullPath, entryPrefix: "", additionalFile: null, ignore, onSocketSkipped: null, XunitCancellationToken);
         archive.Position = 0;
 
-        Assert.Equal([".dockerignore", "Dockerfile", "Dockerfile.dockerignore", "config/appsettings.json"], await ReadEntryNamesAsync(archive));
+        Assert.Equal(["./", ".dockerignore", "Dockerfile", "Dockerfile.dockerignore", "config/appsettings.json"], await ReadEntryNamesAsync(archive));
     }
+
+    [Fact]
+    public async Task CopyBuildContextAsync_CopiesWhatTheDaemonReceives()
+    {
+        using var context = TemporaryDirectory.Create();
+        Directory.CreateDirectory(context.FullPath / "logs" / "old");
+        await File.WriteAllTextAsync(context.FullPath / "logs" / "keep.log", "kept", XunitCancellationToken);
+        await File.WriteAllTextAsync(context.FullPath / "logs" / "old" / "drop.log", "", XunitCancellationToken);
+
+        // Larger than what the pipe between the two sides of the copy holds
+        var content = new byte[1024 * 1024 + 1];
+        content[^1] = 42;
+        await File.WriteAllBytesAsync(context.FullPath / "app.bin", content, XunitCancellationToken);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(context.FullPath / "app.bin", UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            File.CreateSymbolicLink(context.FullPath / "link", "app.bin");
+        }
+
+        var ignore = DockerIgnore.Parse("logs\n!logs/keep.log\n", alwaysIncludedPaths: []);
+        using var destination = TemporaryDirectory.Create();
+        await DockerApiTarArchive.CopyBuildContextAsync(context.FullPath, destination.FullPath, ignore, onSocketSkipped: null, XunitCancellationToken);
+
+        Assert.Equal("kept", await File.ReadAllTextAsync(destination.FullPath / "logs" / "keep.log", XunitCancellationToken));
+        Assert.False(Directory.Exists(destination.FullPath / "logs" / "old"));
+        Assert.Equal(content, await File.ReadAllBytesAsync(destination.FullPath / "app.bin", XunitCancellationToken));
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserExecute, File.GetUnixFileMode(destination.FullPath / "app.bin"));
+            Assert.Equal("app.bin", new FileInfo(destination.FullPath / "link").LinkTarget);
+        }
+    }
+
+    [Fact]
+    public async Task CopyBuildContextAsync_ReportsWhyAFileCannotBeRead()
+    {
+        using var destination = TemporaryDirectory.Create();
+        var ignore = DockerIgnore.Parse("", alwaysIncludedPaths: []);
+
+        await Assert.ThrowsAsync<DirectoryNotFoundException>(() => DockerApiTarArchive.CopyBuildContextAsync(destination.FullPath / "missing", destination.FullPath, ignore, onSocketSkipped: null, XunitCancellationToken));
+    }
+
+    [Theory]
+    [InlineData("bin\n", "Dockerfile", false)]
+    [InlineData("bin\n!bin/app\n", "Dockerfile", true)]
+    [InlineData("docker\n", "docker/Dockerfile", true)]
+    public void DockerIgnore_HasExceptions(string content, string dockerfile, bool expected)
+        => Assert.Equal(expected, DockerIgnore.Parse(content, alwaysIncludedPaths: [dockerfile, ".dockerignore"]).HasExceptions);
 
     [Fact]
     public async Task DockerIgnore_LoadAsync_ReturnsNullWithoutAnIgnoreFile()
@@ -642,6 +767,31 @@ public sealed class DockerApiRuntimeTests
         Assert.Equal(["registry.example.com/sdk:10.0", "registry.example.com/runtime:10.0", "ghcr.io/owner/tool:1", "docker.io/library/busybox:1.38", "mcr.microsoft.com/dotnet/runtime:10.0"], images);
     }
 
+    [Theory]
+    [InlineData("ARG REG=r.example.com\nARG IMG=$REG/app:1\nFROM $IMG", "r.example.com/app:1")]
+    [InlineData("ARG V\nFROM r.example.com/app:${V:-1}", "r.example.com/app:1")]
+    [InlineData("ARG V=2\nFROM r.example.com/app:${V:+3}", "r.example.com/app:3")]
+    [InlineData("FROM ${BASE:-r.example.com/app:1}", "r.example.com/app:1")]
+    [InlineData("# escape=`\nFROM `\nr.example.com/app:1", "r.example.com/app:1")]
+    [InlineData("FROM \"r.example.com/app:1\"", "r.example.com/app:1")]
+    [InlineData("ARG A=aaaaaaaaaaaaaaaa\nARG A=$A$A$A$A$A$A$A$A\nARG A=$A$A$A$A$A$A$A$A\nARG A=$A$A$A$A$A$A$A$A\nARG A=$A$A$A$A$A$A$A$A\nFROM $A\nFROM r.example.com/app:1", "r.example.com/app:1")]
+    [InlineData("FROM r.example.com/app:1\nRUN <<EOF\nFROM evil.example.com/x\nEOF", "r.example.com/app:1")]
+    [InlineData("FROM r.example.com/app:1\nCOPY <<-'A' <<B /dir/\nFROM evil.example.com/x\n\tA\nFROM evil.example.com/y\nB", "r.example.com/app:1")]
+    public void DockerfileBaseImages_ReadsAReferenceLikeTheBuilder(string content, string expected)
+    {
+        Assert.Equal([expected], DockerfileBaseImages.Parse(content, []));
+    }
+
+    [Fact]
+    public void DockerfileBaseImages_KeepsTheRegistryOfAReferenceThatIsNotComplete()
+    {
+        var reference = Assert.Single(DockerfileBaseImages.ParseReferences("ARG V\nFROM r.example.com/app:$V", []));
+
+        Assert.StartsWith("r.example.com/app", reference.Name, StringComparison.Ordinal);
+        Assert.False(reference.IsComplete);
+        Assert.Equal("r.example.com", DockerRegistryAuthProvider.GetRegistryFromImageName(reference.Name));
+    }
+
     [Fact]
     public void DockerfileBaseImages_SkipsAnImageWhoseArgumentHasNoValue()
     {
@@ -658,6 +808,517 @@ public sealed class DockerApiRuntimeTests
     {
         Assert.Equal(expected, DockerApiRuntime.FormatPlatformAsJson(platform));
     }
+
+    [Fact]
+    public async Task WriteDirectoryAsync_SkipsASocket()
+    {
+        global::Xunit.Assert.SkipWhen(OperatingSystem.IsWindows(), "A Windows socket is not a file of its own type.");
+
+        // The path of a unix socket is limited to about 100 characters
+        var directory = Directory.CreateDirectory("/tmp/mtc-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            using var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+            socket.Bind(new UnixDomainSocketEndPoint(Path.Combine(directory.FullName, "s.ipc")));
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "empty.txt"), "", XunitCancellationToken);
+
+            using var archive = new MemoryStream();
+            var skipped = new List<string>();
+            await DockerApiTarArchive.WriteDirectoryAsync(archive, directory.FullName, entryPrefix: "", additionalFile: null, ignore: null, onSocketSkipped: skipped.Add, XunitCancellationToken);
+            archive.Position = 0;
+
+            Assert.Equal(["./", "empty.txt"], await ReadEntryNamesAsync(archive));
+            Assert.Equal("s.ipc", Path.GetFileName(Assert.Single(skipped)));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ExtractToDirectoryAsync_KeepsThePermissionsWithoutTheSpecialBits()
+    {
+        global::Xunit.Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows has no Unix permissions.");
+
+        const UnixFileMode PrivateFile = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        const UnixFileMode ReadOnlyDirectory = UnixFileMode.UserRead | UnixFileMode.UserExecute;
+        var time = new DateTimeOffset(2020, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        using var destination = TemporaryDirectory.Create();
+        using var archive = await CreateArchiveAsync(writer =>
+        {
+            writer.WriteEntry(new PaxTarEntry(TarEntryType.Directory, "data/") { Mode = ReadOnlyDirectory, ModificationTime = time });
+            writer.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, "data/tool") { Mode = PrivateFile | UnixFileMode.UserExecute | UnixFileMode.SetUser | UnixFileMode.SetGroup, ModificationTime = time, DataStream = new MemoryStream("x"u8.ToArray()) });
+            writer.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, "data/secret") { Mode = PrivateFile, ModificationTime = time });
+        });
+
+        await DockerApiTarArchive.ExtractToDirectoryAsync(archive, destination.FullPath, stripFirstSegment: false, XunitCancellationToken);
+
+        var directory = destination.FullPath / "data";
+        Assert.Equal(ReadOnlyDirectory, File.GetUnixFileMode(directory));
+        Assert.Equal(PrivateFile | UnixFileMode.UserExecute, File.GetUnixFileMode(directory / "tool"));
+        Assert.Equal(PrivateFile, File.GetUnixFileMode(directory / "secret"));
+        Assert.Equal(time.UtcDateTime, File.GetLastWriteTimeUtc(directory / "tool"));
+        Assert.Equal(time.UtcDateTime, Directory.GetLastWriteTimeUtc(directory));
+
+        File.SetUnixFileMode(directory, ReadOnlyDirectory | UnixFileMode.UserWrite);
+    }
+
+    [Fact]
+    public async Task ReadMultiplexedLogsAsync_ReportsAnErrorOfTheDaemon()
+    {
+        var frames = BuildRawFrames([(LogStream.Stdout, "ok\n"u8.ToArray()), (LogStream.Stdout, "Error grabbing logs: invalid character\n"u8.ToArray())]);
+        frames[8 + "ok\n".Length] = 3;
+        using var stream = new MemoryStream(frames);
+
+        var messages = new List<string>();
+        var exception = await Assert.ThrowsAsync<ContainerRuntimeException>(async () =>
+        {
+            await foreach (var entry in DockerApiRuntime.ReadMultiplexedLogsAsync(stream, XunitCancellationToken))
+                messages.Add(entry.Message);
+        });
+
+        Assert.Equal(["ok"], messages);
+        Assert.Contains("Error grabbing logs: invalid character", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 9, 0, 0, 0, 0, 0, 0, 1, 65 })]
+    [InlineData(new byte[] { 1, 0, 0, 0, 255, 255, 255, 255, 65 })]
+    [InlineData(new byte[] { 104, 101, 108, 108, 111, 32, 119, 111, 114 })]
+    public async Task ReadMultiplexedLogsAsync_RejectsAStreamThatIsNotMultiplexed(byte[] content)
+    {
+        using var stream = new MemoryStream(content);
+
+        await Assert.ThrowsAsync<ContainerRuntimeException>(async () =>
+        {
+            await foreach (var _ in DockerApiRuntime.ReadMultiplexedLogsAsync(stream, XunitCancellationToken))
+            {
+            }
+        });
+    }
+
+    [Fact]
+    public void RemoveTimestamps_OnlyRemovesTheOnesThatStartAPart()
+    {
+        const string Timestamp = "2026-12-22T12:18:40.175710838Z ";
+        var part = new string('a', LogParts.PartLength);
+
+        Assert.Equal(part + "end", LogParts.RemoveTimestamps(part + Timestamp + "end"));
+        Assert.Equal(part + part + "end", LogParts.RemoveTimestamps(part + Timestamp + part + Timestamp + "end"));
+
+        var shifted = "a" + part + Timestamp + "end";
+        Assert.Equal(shifted, LogParts.RemoveTimestamps(shifted));
+        Assert.Equal("short " + Timestamp, LogParts.RemoveTimestamps("short " + Timestamp));
+    }
+
+    [Fact]
+    public void BuildKitTraceReader_ReadsTheStepsAndTheOutputOfTheCommands()
+    {
+        byte[] message =
+        [
+            .. Field(1, [.. Field(1, "sha256:1"u8), .. Field(3, "[2/2] RUN echo a"u8), .. Field(5, [8, 1])]),
+            .. Field(3, [.. Field(1, "sha256:1"u8), 24, 1, .. Field(4, "a\n\u00E9"u8[..3])]),
+        ];
+
+        var reader = new BuildKitTraceReader();
+
+        Assert.Equal("[2/2] RUN echo a\na\n", reader.Read(message));
+        Assert.Equal("\u00E9b\n", reader.Read([.. Field(3, [.. Field(1, "sha256:1"u8), .. Field(4, [0xA9, (byte)'b', (byte)'\n'])])]));
+        Assert.Equal("", reader.Read([10, 200, 1]));
+
+        static byte[] Field(int number, ReadOnlySpan<byte> value) => [(byte)((number << 3) | 2), (byte)value.Length, .. value];
+    }
+
+    [Fact]
+    public async Task ExecAsync_ReadsAnUnsignedExitCode()
+    {
+        await using var daemon = new FakeDaemon(request => request.Path switch
+        {
+            "/containers/x/exec" => (201, """{"Id":"e"}"""),
+            "/exec/e/json" => (200, """{"Running":false,"ExitCode":3221225786}"""),
+            _ => (200, ""),
+        });
+
+        var result = await daemon.CreateRuntime().ExecAsync("x", new ExecOptions { Command = { "cmd" } }, XunitCancellationToken);
+
+        Assert.Equal(-1073741510, result.ExitCode);
+    }
+
+    [Fact]
+    public async Task ADaemonThatStoppedIsReportedWithItsAddress()
+    {
+        ContainerRuntime runtime;
+        Uri address;
+        await using (var daemon = new FakeDaemon(_ => (200, "")))
+        {
+            address = daemon.Address;
+            runtime = daemon.CreateRuntime();
+            Assert.True(await runtime.IsSupportedAsync(XunitCancellationToken));
+        }
+
+        var exception = await Assert.ThrowsAsync<ContainerRuntimeException>(() => runtime.InspectAsync("x", XunitCancellationToken));
+
+        Assert.Contains(address.Port.ToString(System.Globalization.CultureInfo.InvariantCulture), exception.Message, StringComparison.Ordinal);
+        Assert.True(TransientError.IsTransient(exception));
+    }
+
+    [Fact]
+    public async Task BuildImage_TheClassicBuilderRefusesAHeredoc()
+    {
+        await using var daemon = new FakeDaemon(_ => (200, ""));
+        using var context = TemporaryDirectory.Create();
+        context.CreateTextFile("Dockerfile", "FROM busybox\nRUN <<EOF\necho a\nEOF\n");
+        var definition = new ContainerDefinition(ImageSource.FromDockerfile(context.FullPath / "Dockerfile", context.FullPath)) { Runtime = daemon.CreateRuntime() };
+        await using var container = definition.CreateContainer();
+
+        var exception = await Assert.ThrowsAsync<ContainerRuntimeException>(() => container.EnsureCreatedAsync(XunitCancellationToken));
+
+        Assert.Contains("BuildKit", exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(daemon.Requests, request => request.Path is "/build");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BuildImage_GivesTheCredentialsAndTheProxyToTheBuilder(bool isBuildKit)
+    {
+        await using var daemon = new FakeDaemon(request => request.Path switch
+        {
+            "/containers/create" => (201, """{"Id":"c"}"""),
+            _ when request.Path.StartsWith("/images/", StringComparison.Ordinal) && request.Path.EndsWith("/json", StringComparison.Ordinal) => (404, "{}"),
+            _ => (200, "{}"),
+        })
+        {
+            BuilderVersion = isBuildKit ? "2" : "1",
+        };
+        var auth = new DockerRegistryAuthProvider(new DockerApiModels.AuthConfigFile
+        {
+            Auths = new(StringComparer.Ordinal) { ["r.example.com"] = new() { Username = "user", Password = "password" } },
+            Proxies = new(StringComparer.Ordinal) { ["default"] = new() { HttpProxy = "http://proxy.example.com:3128" } },
+        });
+        using var context = TemporaryDirectory.Create();
+        context.CreateTextFile("Dockerfile", "ARG IMAGE=r.example.com/app\nFROM ${IMAGE}:1\n");
+        var definition = new ContainerDefinition(ImageSource.FromDockerfile(context.FullPath / "Dockerfile", context.FullPath)) { Runtime = daemon.CreateRuntime(auth) };
+        await using var container = definition.CreateContainer();
+
+        await container.EnsureCreatedAsync(XunitCancellationToken);
+
+        var build = Assert.Single(daemon.Requests, request => request.Path is "/build");
+        Assert.Contains("forcerm=1", build.Query, StringComparison.Ordinal);
+        Assert.Contains("HTTP_PROXY", build.Query, StringComparison.Ordinal);
+        Assert.Equal(isBuildKit, build.Query.Contains("version=2", StringComparison.Ordinal));
+        Assert.Equal(!isBuildKit, build.Headers.ContainsKey("X-Registry-Config"));
+
+        // BuildKit does not read the credentials of the request, so the private image is pulled before the build
+        var pulls = daemon.Requests.Where(request => request.Path is "/images/create").ToList();
+        Assert.HasCount(isBuildKit ? 1 : 0, pulls);
+        Assert.All(pulls, pull => Assert.Contains("X-Registry-Auth", pull.Headers.Keys));
+    }
+
+    [Fact]
+    public void DockerfileBaseImages_TellsTheImagesOnlyTheBuilderKnows()
+    {
+        var references = DockerfileBaseImages.ParseReferences("FROM alpine:3 AS build-arm64\nFROM busybox:${TARGETARCH}\nFROM build-${TARGETARCH}\n", []);
+
+        Assert.Equal([("alpine:3", true), ("", false)], references.Select(reference => (reference.Name, reference.IsComplete)));
+        Assert.Equal(["alpine:3"], DockerfileBaseImages.Parse("FROM alpine:3\nFROM busybox:${TARGETARCH}\n", []));
+    }
+
+    [Fact]
+    public async Task StartAsync_ReturnsSoonAfterItIsCanceledWhenTheDaemonDoesNotAnswer()
+    {
+        await using var daemon = new FakeDaemon(request => request.Path.StartsWith("/containers/", StringComparison.Ordinal) ? null : (200, "{}"));
+        var definition = new ContainerDefinition(new RegistryImage("busybox")) { Runtime = daemon.CreateRuntime() };
+        await using var container = definition.CreateContainer();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
+        var start = container.StartAsync(cts.Token);
+        await daemon.WaitForRequestAsync("/containers/create").WaitAsync(TimeSpan.FromSeconds(30), XunitCancellationToken);
+
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        await cts.CancelAsync();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => start);
+
+        // The documentation gives about 10 seconds
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(20), $"The cancellation took {stopwatch.Elapsed}.");
+    }
+
+    [Fact]
+    public async Task BuildImage_IgnoresAPrivateImageThatCannotBePulledWhenTheBuildDoesNotNeedIt()
+    {
+        await using var daemon = new FakeDaemon(request => request.Path switch
+        {
+            "/images/create" => (404, """{"message":"the image does not exist"}"""),
+            "/build" => (200, """{"stream":"done"}"""),
+            "/containers/create" => (201, """{"Id":"abc"}"""),
+            _ => (404, """{"message":"not found"}"""),
+        })
+        {
+            BuilderVersion = "2",
+        };
+        var auth = new DockerRegistryAuthProvider(new DockerApiModels.AuthConfigFile { Auths = new() { ["r.example.com"] = new() { Auth = Convert.ToBase64String("user:password"u8.ToArray()) } } });
+
+        using var directory = TemporaryDirectory.Create();
+        await File.WriteAllTextAsync(directory.FullPath / "Dockerfile", "FROM r.example.com/unused:1 AS unused\nFROM busybox", XunitCancellationToken);
+        var definition = new ContainerDefinition(ImageSource.FromDockerfile(directory.FullPath / "Dockerfile")) { Name = "name" };
+        Assert.Equal("abc", await daemon.CreateRuntime(auth).EnsureCreatedAsync(definition, XunitCancellationToken));
+    }
+
+    [Fact]
+    public async Task BuildImage_ReportsThePrivateImageThatCannotBePulledWhenTheBuildFails()
+    {
+        await using var daemon = new FakeDaemon(request => request.Path switch
+        {
+            "/images/create" => (404, """{"message":"the password expired"}"""),
+            "/build" => (200, """{"error":"pull access denied"}"""),
+            _ => (404, """{"message":"not found"}"""),
+        })
+        {
+            BuilderVersion = "2",
+        };
+        var auth = new DockerRegistryAuthProvider(new DockerApiModels.AuthConfigFile { Auths = new() { ["r.example.com"] = new() { Auth = Convert.ToBase64String("user:password"u8.ToArray()) } } });
+
+        using var directory = TemporaryDirectory.Create();
+        await File.WriteAllTextAsync(directory.FullPath / "Dockerfile", "FROM r.example.com/app:1", XunitCancellationToken);
+        var definition = new ContainerDefinition(ImageSource.FromDockerfile(directory.FullPath / "Dockerfile"));
+        var exception = await Assert.ThrowsAsync<ContainerRuntimeException>(() => daemon.CreateRuntime(auth).EnsureCreatedAsync(definition, XunitCancellationToken));
+        Assert.Contains("pull access denied", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("the password expired", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task EnsureCreatedAsync_DoesNotNeedTheDockerConfigurationForALocalImage()
+    {
+        await using var daemon = new FakeDaemon(request => request.Path switch
+        {
+            "/containers/create" => (201, """{"Id":"abc"}"""),
+            _ => (200, "{}"),
+        });
+        var auth = new DockerRegistryAuthProvider(() => throw new ContainerRuntimeException("The docker configuration file cannot be read"));
+
+        var definition = new ContainerDefinition(ImageSource.FromRegistry("local:1")) { Name = "name", PullPolicy = PullPolicy.Never };
+        var logger = new CollectingLogger();
+        definition.Logging.Logger = logger;
+        Assert.Equal("abc", await daemon.CreateRuntime(auth).EnsureCreatedAsync(definition, XunitCancellationToken));
+        Assert.Contains(logger.Messages, message => message.Contains("The docker configuration file cannot be read", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task EnsureCreatedAsync_UsesTheProxiesOfTheDaemon()
+    {
+        await using var daemon = new FakeDaemon(request => request.Path is "/containers/create" ? (201, """{"Id":"abc"}""") : (200, "{}"));
+        var auth = new DockerRegistryAuthProvider(new DockerApiModels.AuthConfigFile
+        {
+            Proxies = new(StringComparer.Ordinal)
+            {
+                ["default"] = new() { HttpProxy = "http://default.example.com:3128" },
+                [$"tcp://127.0.0.1:{daemon.Address.Port}"] = new() { HttpProxy = "http://daemon.example.com:3128" },
+            },
+        });
+
+        var definition = new ContainerDefinition(ImageSource.FromRegistry("local:1")) { Name = "name", PullPolicy = PullPolicy.Never };
+        await daemon.CreateRuntime(auth, $"tcp://127.0.0.1:{daemon.Address.Port}").EnsureCreatedAsync(definition, XunitCancellationToken);
+
+        var body = Assert.Single(daemon.Requests, request => request.Path is "/containers/create").Body;
+        Assert.Contains("daemon.example.com", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("default.example.com", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task BuildImage_LogsTheBaseImagesThatAreNotPulledAgain()
+    {
+        await using var daemon = new FakeDaemon(request => request.Path switch
+        {
+            "/containers/create" => (201, """{"Id":"abc"}"""),
+            _ => (200, "{}"),
+        })
+        {
+            BuilderVersion = "2",
+        };
+        var auth = new DockerRegistryAuthProvider(new DockerApiModels.AuthConfigFile { Auths = new() { ["r.example.com"] = new() { Auth = Convert.ToBase64String("user:password"u8.ToArray()) } } });
+
+        using var directory = TemporaryDirectory.Create();
+        await File.WriteAllTextAsync(directory.FullPath / "Dockerfile", "FROM r.example.com/base:1 AS base\nFROM alpine:3\nFROM busybox:${TARGETARCH}", XunitCancellationToken);
+        var logger = new CollectingLogger();
+        var image = ImageSource.FromDockerfile(directory.FullPath / "Dockerfile", directory.FullPath, new DockerfileBuildOptions { Pull = true });
+        var definition = new ContainerDefinition(image) { Name = "name" };
+        definition.Logging.Logger = logger;
+        await daemon.CreateRuntime(auth).EnsureCreatedAsync(definition, XunitCancellationToken);
+
+        Assert.HasCount(2, daemon.Requests.Where(request => request.Path is "/images/create"));
+        Assert.DoesNotContain("pull=1", Assert.Single(daemon.Requests, request => request.Path is "/build").Query, StringComparison.Ordinal);
+        Assert.Contains(logger.Messages, message => message.Contains("are not pulled again", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task StartReaperAsync_DoesNotStartAgainAReaperThatCannotBeCreated()
+    {
+        var runtime = new UncreatableRuntime();
+
+        await Assert.ThrowsAsync<ContainerRuntimeException>(() => runtime.StartReaperAsync(XunitCancellationToken));
+
+        Assert.Equal(1, runtime.CreateCount);
+    }
+
+    private sealed class UncreatableRuntime() : ContainerRuntime("Uncreatable")
+    {
+        public int CreateCount { get; private set; }
+
+        internal override bool SupportsReaper => true;
+
+        public override Task<bool> IsSupportedAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
+
+        internal override Task<bool> ExistsAsync(string id, CancellationToken cancellationToken) => Task.FromResult(false);
+
+        internal override Task<string> EnsureCreatedAsync(ContainerDefinition definition, CancellationToken cancellationToken)
+        {
+            CreateCount++;
+            throw new ContainerRuntimeException("The image cannot be pulled.");
+        }
+    }
+
+    /// <summary>A daemon that answers the requests of a runtime from a callback, or never when the callback returns <see langword="null"/>. The requests are recorded without the version of the API.</summary>
+    private sealed class FakeDaemon : IAsyncDisposable
+    {
+        private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+        private readonly CancellationTokenSource _cts = new();
+        private readonly Func<FakeRequest, (int StatusCode, string Body)?> _respond;
+        private readonly System.Collections.Concurrent.ConcurrentQueue<FakeRequest> _requests = new();
+        private readonly Task _acceptLoop;
+
+        public FakeDaemon(Func<FakeRequest, (int StatusCode, string Body)?> respond)
+        {
+            _respond = respond;
+            _listener.Start();
+            Address = new Uri($"http://127.0.0.1:{((IPEndPoint)_listener.LocalEndpoint).Port}");
+            _acceptLoop = AcceptLoopAsync();
+        }
+
+        public Uri Address { get; }
+
+        public string BuilderVersion { get; init; } = "1";
+
+        public IReadOnlyCollection<FakeRequest> Requests => _requests;
+
+        public DockerApiRuntime CreateRuntime(DockerRegistryAuthProvider? auth = null, string? dockerHost = null)
+        {
+            var discovery = new DockerEndpointDiscovery
+            {
+                GetEnvironmentVariable = name => name is "DOCKER_HOST" ? dockerHost ?? Address.AbsoluteUri : null,
+                HomeDirectory = FullPath.GetTempPath(),
+                Platform = DockerHostPlatform.Linux,
+            };
+            return new DockerApiRuntime(() => discovery, auth ?? new DockerRegistryAuthProvider(new DockerApiModels.AuthConfigFile()));
+        }
+
+        public async Task WaitForRequestAsync(string path)
+        {
+            while (!_requests.Any(request => request.Path == path))
+                await Task.Delay(20, _cts.Token);
+        }
+
+        private async Task AcceptLoopAsync()
+        {
+            try
+            {
+                while (true)
+                    _ = HandleAsync(await _listener.AcceptTcpClientAsync(_cts.Token));
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+
+        private async Task HandleAsync(TcpClient client)
+        {
+            using (client)
+            {
+                try
+                {
+                    var stream = client.GetStream();
+                    using var reader = new StreamReader(stream, Encoding.Latin1, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
+                    if (await reader.ReadLineAsync(_cts.Token) is not { } requestLine)
+                        return;
+
+                    var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    while (await reader.ReadLineAsync(_cts.Token) is { Length: > 0 } header)
+                        headers[header[..header.IndexOf(':', StringComparison.Ordinal)]] = header[(header.IndexOf(':', StringComparison.Ordinal) + 1)..].Trim();
+
+                    var requestBody = new StringBuilder();
+                    if (headers.TryGetValue("Content-Length", out var contentLength))
+                        await ReadAsync(int.Parse(contentLength, System.Globalization.CultureInfo.InvariantCulture));
+
+                    if (headers.ContainsKey("Transfer-Encoding"))
+                    {
+                        while (int.Parse(await reader.ReadLineAsync(_cts.Token) ?? "0", System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture) is > 0 and var chunkLength)
+                            await ReadAsync(chunkLength + "\r\n".Length);
+
+                        await reader.ReadLineAsync(_cts.Token);
+                    }
+
+                    var target = new Uri(Address, requestLine.Split(' ')[1]);
+                    var path = target.AbsolutePath;
+                    if (path.StartsWith("/v1.", StringComparison.Ordinal))
+                        path = path[path.IndexOf('/', 1, StringComparison.Ordinal)..];
+
+                    var request = new FakeRequest(path, target.Query, headers, requestBody.ToString());
+                    _requests.Enqueue(request);
+                    (int StatusCode, string Body)? response = path switch
+                    {
+                        "/version" => (200, """{"ApiVersion":"1.52","Os":"linux"}"""),
+                        "/_ping" => (200, "OK"),
+                        _ => _respond(request),
+                    };
+                    if (response is not var (statusCode, body))
+                    {
+                        await Task.Delay(Timeout.Infinite, _cts.Token);
+                        return;
+                    }
+
+                    var bodyBytes = Encoding.UTF8.GetBytes(body);
+                    await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {statusCode} Status\r\nBuilder-Version: {BuilderVersion}\r\nContent-Length: {bodyBytes.Length}\r\nConnection: close\r\n\r\n"), _cts.Token);
+                    await stream.WriteAsync(bodyBytes, _cts.Token);
+
+                    async Task ReadAsync(int length)
+                    {
+                        // Reading nothing would still wait for the next bytes of the connection
+                        if (length is 0)
+                            return;
+
+                        var buffer = new char[length];
+                        requestBody.Append(buffer, 0, await reader.ReadBlockAsync(buffer, _cts.Token));
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or OperationCanceledException or SocketException)
+                {
+                    // The client went away
+                }
+            }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await _cts.CancelAsync();
+            await _acceptLoop;
+            _listener.Dispose();
+            _cts.Dispose();
+        }
+    }
+
+    private sealed class CollectingLogger : ILogger
+    {
+        private readonly System.Collections.Concurrent.ConcurrentQueue<string> _messages = new();
+
+        public IReadOnlyCollection<string> Messages => _messages;
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => _messages.Enqueue(formatter(state, exception));
+    }
+
+    private sealed record FakeRequest(string Path, string Query, IReadOnlyDictionary<string, string> Headers, string Body);
 
     private static async Task<List<string>> ReadEntryNamesAsync(Stream archive)
     {

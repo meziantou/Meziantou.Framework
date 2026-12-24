@@ -33,8 +33,8 @@ Assert.Equal(canonicalFile, canonicalLink);
 
 ## Detect a link and read its target
 
-- [IsSymbolicLink](cref:Meziantou.Framework.FullPath.IsSymbolicLink) tells whether the path is a symbolic link. It is `false` for the empty path.
-- [TryGetSymbolicLinkTarget](cref:Meziantou.Framework.FullPath.TryGetSymbolicLinkTarget) returns the target of the link, as a [FullPath](cref:Meziantou.Framework.FullPath). A relative target is resolved against the folder of the link. The method returns `false` when the path is not a symbolic link.
+- [IsSymbolicLink](cref:Meziantou.Framework.FullPath.IsSymbolicLink) tells whether the path is a symbolic link. It is `false` for the empty path, and for a path that contains wildcards.
+- [TryGetSymbolicLinkTarget](cref:Meziantou.Framework.FullPath.TryGetSymbolicLinkTarget) returns the target of the link, as a [FullPath](cref:Meziantou.Framework.FullPath). A relative target is resolved against the folder of the link, and never against the current directory. The method returns `false` when the path is not a symbolic link.
 
 The [SymbolicLinkResolutionMode](cref:Meziantou.Framework.SymbolicLinkResolutionMode) parameter chooses how far to follow the links:
 

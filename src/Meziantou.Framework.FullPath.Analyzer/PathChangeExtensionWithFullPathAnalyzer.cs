@@ -42,10 +42,7 @@ public sealed class PathChangeExtensionWithFullPathAnalyzer : DiagnosticAnalyzer
         if (!SymbolEqualityComparer.Default.Equals(targetMethod.ContainingType, analyzerContext.PathType))
             return;
 
-        if (invocationOperation.Arguments.Length != 2)
-            return;
-
-        if (!analyzerContext.IsFullPathType(invocationOperation.Arguments[0].Value))
+        if (FullPathAnalyzerCommon.GetArgumentValue(invocationOperation, 0) is not { } path || !analyzerContext.IsFullPathType(path))
             return;
 
         context.ReportDiagnostic(Descriptor, invocationOperation);

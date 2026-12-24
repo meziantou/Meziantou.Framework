@@ -45,6 +45,7 @@ on:
           - file-conversion
           - fonts
           - framework
+          - full-path
           - geo
           - geo-geoparquet
           - geo-maps

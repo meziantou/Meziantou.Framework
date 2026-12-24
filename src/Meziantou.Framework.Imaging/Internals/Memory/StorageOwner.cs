@@ -163,7 +163,8 @@ internal sealed class StorageOwner
             }
         }
 
-        // A release callback of wrapped memory may throw: the other storages are released before the exception goes on
+        // A release callback of wrapped memory, or the allocator of the caller, may throw: the other storages are released
+        // before the exception goes on
         ExceptionDispatchInfo? exception = null;
         foreach (var storage in storages)
         {

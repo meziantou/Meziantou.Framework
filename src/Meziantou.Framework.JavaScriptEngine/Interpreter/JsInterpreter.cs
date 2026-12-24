@@ -928,13 +928,13 @@ internal static partial class JsInterpreter
                             goto EnterCallee;
                         }
 
-                        if (!values[functionIndex].IsCallable)
-                        {
-                            error = CreateNotCallableError(frame);
-                            goto ThrowError;
-                        }
+                        if (values[functionIndex].Cell is not JsObject { IsCallable: true } function)
+                            goto ThrowCallError;
 
-                        values[sp] = CallValue(frame, values[functionIndex], values[functionIndex + 1], values.AsSpan(functionIndex + 2, argumentCount));
+                        values[sp] = function.CallCompletion(values[functionIndex + 1], values.AsSpan(functionIndex + 2, argumentCount));
+                        if (values[sp].Cell is ThrowCompletion)
+                            goto ThrowCallError;
+
                         sp++;
                         break;
                     }
@@ -977,7 +977,13 @@ internal static partial class JsInterpreter
                             goto EnterCallee;
                         }
 
-                        values[sp] = CallValue(frame, values[sp], values[sp + 1], arguments);
+                        if (values[sp].Cell is not JsObject { IsCallable: true } function)
+                            goto ThrowCallError;
+
+                        values[sp] = function.CallCompletion(values[sp + 1], arguments);
+                        if (values[sp].Cell is ThrowCompletion)
+                            goto ThrowCallError;
+
                         sp++;
                         break;
                     }
@@ -1003,7 +1009,9 @@ internal static partial class JsInterpreter
                         sp = constructorIndex;
                         frame.Sp = sp;
                         var arguments = spreadArguments is not null ? spreadArguments.Values : values.AsSpan(constructorIndex + 1, argumentCount);
-                        var constructor = GetConstructor(frame, values[constructorIndex]);
+                        if (values[constructorIndex].Cell is not JsObject { IsConstructor: true } constructor)
+                            goto ThrowCallError;
+
                         if (constructor is JsClosure closure && CanConstructInline(closure))
                         {
                             frame.Pc = pc;
@@ -1025,7 +1033,10 @@ internal static partial class JsInterpreter
                             goto EnterCallee;
                         }
 
-                        values[sp] = constructor.Construct(arguments, constructor);
+                        values[sp] = constructor.ConstructCompletion(arguments, constructor);
+                        if (values[sp].Cell is ThrowCompletion)
+                            goto ThrowCallError;
+
                         sp++;
                         break;
                     }
@@ -1112,6 +1123,9 @@ internal static partial class JsInterpreter
         EnterCallee:
             if (callee is null)
             {
+                if (values[sp].Cell is ThrowCompletion)
+                    goto ThrowCallError;
+
                 sp++;
                 continue;
             }
@@ -1129,23 +1143,29 @@ internal static partial class JsInterpreter
 
             continue;
 
-        // The frequent TypeErrors of the instructions (a property of null, a call of a value that is not callable) are
-        // handled as a throw statement: a handler of the run does not need a .NET exception
+        // The errors of the calls (the error that a built-in function returns, a value that is not callable) and the TypeError of
+        // a property of null are handled as a throw statement: a handler of the run does not need a .NET exception
+        ThrowCallError:
+            frame.Sp = sp;
+            ThrowCallError(ref current, entry, engine, sp);
+            goto EnterHandler;
+
         ThrowError:
             {
                 frame.Sp = sp;
                 var location = engine.GetCurrentLocation();
                 if (!HandleException(ref current, entry, engine, error, location, isFaultingFrame: true))
                     throw new JsException(error, location);
-
-                frame = current;
-                code = frame.Code.Code;
-                values = frame.Values;
-                pc = frame.Pc;
-                sp = frame.Sp;
-                if (HasJitCode(frame.Code, engine))
-                    goto RunJit;
             }
+
+        EnterHandler:
+            frame = current;
+            code = frame.Code.Code;
+            values = frame.Values;
+            pc = frame.Pc;
+            sp = frame.Sp;
+            if (HasJitCode(frame.Code, engine))
+                goto RunJit;
         }
     }
 

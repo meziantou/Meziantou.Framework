@@ -763,9 +763,13 @@ internal sealed class TiffDocumentWriter : IDisposable
                 var rgb = unsafe(MemoryMarshal.Cast<byte, ushort>(row)).Slice(x * 3, 3);
                 return Pack(rgb[0], rgb[1], rgb[2]);
 
-            default:
+            case PixelFormat.Rgba32 or PixelFormat.Rgb24:
                 var offset = x * PixelFormats.GetBytesPerPixel(format);
                 return Pack(row[offset] * 257u, row[offset + 1] * 257u, row[offset + 2] * 257u);
+
+            default:
+                // The other formats are reduced or widened before they reach the writer, or rejected with their layout
+                throw new InvalidOperationException($"The colors of {format} pixels cannot be read as integers.");
         }
 
         static ulong Pack(uint red, uint green, uint blue) => ((ulong)red << 32) | ((ulong)green << 16) | blue;

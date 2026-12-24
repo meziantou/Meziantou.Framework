@@ -55,7 +55,7 @@ internal static class SymbolBuiltins
     private static JsValue Construct(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         if (newTarget is not null)
-            return ThrowHelper.ThrowTypeError<JsValue>("Symbol is not a constructor");
+            return ThrowHelper.ReturnTypeError("Symbol is not a constructor");
 
         var description = Arg(arguments, 0);
         var descriptionString = description.IsUndefined ? null : JsOperations.ToString(description);
@@ -74,7 +74,7 @@ internal static class SymbolBuiltins
     private static JsValue KeyFor(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         if (Arg(arguments, 0).Cell is not JsSymbol symbol)
-            return ThrowHelper.ThrowTypeError<JsValue>($"{JsOperations.DescribeForError(Arg(arguments, 0))} is not a symbol");
+            return ThrowHelper.ReturnTypeError($"{JsOperations.DescribeForError(Arg(arguments, 0))} is not a symbol");
 
         // KeyForSymbol(sym): the key of a registered symbol is its description
         if (symbol.IsRegistered)

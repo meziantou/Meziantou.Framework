@@ -237,7 +237,8 @@ internal static partial class JsInterpreter
     /// <summary>
     /// Calls a function that only calls another one (a bound function, call, apply), whose slot and the one of its this value
     /// are at <paramref name="functionIndex"/>. When the last function is a closure, returns the frame that the caller pushes:
-    /// a recursion through these functions does not use the .NET stack. Otherwise, the result replaces the function.
+    /// a recursion through these functions does not use the .NET stack. Otherwise, the result replaces the function (or the
+    /// <see cref="ThrowCompletion"/> of its error).
     /// </summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static Frame? ForwardCall(Frame frame, int nextPc, int functionIndex, ReadOnlySpan<JsValue> arguments)
@@ -246,7 +247,14 @@ internal static partial class JsInterpreter
         frame.Pc = nextPc;
         try
         {
-            return ForwardCallCore(frame, functionIndex, arguments);
+            var callee = ForwardCallCore(frame, functionIndex, arguments);
+            if (callee is null && frame.Values[functionIndex].Cell is ThrowCompletion)
+            {
+                // The position is the one of the call that throws the error
+                frame.Pc = pc;
+            }
+
+            return callee;
         }
         catch (Exception) when (RestorePosition(frame, pc))
         {
@@ -320,14 +328,14 @@ internal static partial class JsInterpreter
         var previousRealm = engine.CurrentRealm;
         if (callerRealm is null || ReferenceEquals(callerRealm, previousRealm))
         {
-            slot = callee.Call(thisValue, args);
+            slot = callee.CallCompletion(thisValue, args);
             return null;
         }
 
         engine.SwitchRealm(callerRealm);
         try
         {
-            slot = callee.Call(thisValue, args);
+            slot = callee.CallCompletion(thisValue, args);
         }
         finally
         {
@@ -365,7 +373,13 @@ internal static partial class JsInterpreter
         frame.Pc = nextPc;
         try
         {
-            return ForwardConstructCore(frame, resultIndex, constructor, arguments, newTarget);
+            var callee = ForwardConstructCore(frame, resultIndex, constructor, arguments, newTarget);
+            if (callee is null && frame.Values[resultIndex].Cell is ThrowCompletion)
+            {
+                frame.Pc = pc;
+            }
+
+            return callee;
         }
         catch (Exception) when (RestorePosition(frame, pc))
         {
@@ -388,7 +402,7 @@ internal static partial class JsInterpreter
 
         if (constructor is not JsClosure closure || !CanConstructInline(closure))
         {
-            frame.Values[resultIndex] = constructor.Construct(arguments, newTarget);
+            frame.Values[resultIndex] = constructor.ConstructCompletion(arguments, newTarget);
             return null;
         }
 
@@ -409,15 +423,36 @@ internal static partial class JsInterpreter
         }
     }
 
-    private static void ThrowNotCallable(Frame frame, JsValue value)
-    {
-        ThrowHelper.ThrowTypeError($"{DescribeCallee(frame)} is not a function");
-        _ = value;
-    }
-
-    /// <summary>The TypeError of the call of a value that is not callable, thrown by the running instruction without a .NET exception (see ThrowNotCallable).</summary>
+    /// <summary>
+    /// Throws the error of the running call instruction without a .NET exception: the frame of the handler becomes the current
+    /// one, or a <see cref="JsException"/> is thrown when no frame of the run has a handler. The slot of the callee, at
+    /// <paramref name="calleeIndex"/>, has the error that the function returned (<see cref="ThrowCompletion"/>), or the value that
+    /// is not callable (or not a constructor).
+    /// </summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static JsValue CreateNotCallableError(Frame frame) => new(frame.Realm.Engine.CurrentRealm!.CreateError(ErrorType.TypeError, $"{DescribeCallee(frame)} is not a function"));
+    private static void ThrowCallError(ref Frame current, Frame entry, JsEngine engine, int calleeIndex)
+    {
+        var frame = current;
+        JsValue error;
+        JsSourceLocation? location;
+        ref var callee = ref frame.Values[calleeIndex];
+        if (callee.Cell is ThrowCompletion completion)
+        {
+            // (the frame can stay in the pool: it does not keep the error)
+            callee = default;
+            error = completion.Error;
+            location = completion.Location;
+        }
+        else
+        {
+            var kind = (OpCode)frame.Code.Code[frame.Pc] is OpCode.New or OpCode.NewSpread ? "constructor" : "function";
+            error = new JsValue(engine.CurrentRealm!.CreateError(ErrorType.TypeError, $"{DescribeCallee(frame)} is not a {kind}"));
+            location = engine.GetCurrentLocation();
+        }
+
+        if (!HandleException(ref current, entry, engine, error, location, isFaultingFrame: true))
+            throw new JsException(error, location);
+    }
 
     /// <summary>The TypeError of a property of null or undefined, thrown by the running instruction without a .NET exception (see GetPrimitivePrototype).</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]

@@ -13,10 +13,13 @@ public abstract class SceneShape : SceneElement
     /// <summary>Gets or sets how the outline is painted, or <see langword="null"/> for no outline.</summary>
     public ScenePaint? Stroke { get; set; }
 
-    /// <summary>Gets or sets the width of the outline.</summary>
+    /// <summary>Gets or sets the width of the outline. An outline whose width is 0, negative or not finite is not drawn.</summary>
     public double StrokeWidth { get; set; } = 1;
 
-    /// <summary>Gets or sets the lengths of the dashes and gaps of the outline, or <see langword="null"/> for a solid outline.</summary>
+    /// <summary>
+    /// Gets or sets the lengths of the dashes and gaps of the outline, or <see langword="null"/> for a solid outline.
+    /// As in SVG, the outline is also solid when a length is negative or not finite, or when all of them are 0.
+    /// </summary>
     public IReadOnlyList<double>? StrokeDashArray { get; set; }
 
     /// <summary>

@@ -17,7 +17,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </list>
 /// <para>
 /// The arithmetic is IEEE double precision, one color at a time, with the operations in the order written above (no fused
-/// multiply-add), so the result does not depend on the platform.
+/// multiply-add), so the result does not depend on the platform. <see cref="TiffYCbCrKernels"/> gives the same results for
+/// the default coefficients and black and white pairs.
 /// </para>
 /// <para>
 /// <c>ReferenceBlackWhite</c> defaults to 0 and 255 for luma and 128 and 255 for chroma (full range, chroma centered on
@@ -35,6 +36,9 @@ internal sealed class TiffYCbCrConverter
 {
     private static readonly double[] DefaultCoefficients = [0.299, 0.587, 0.114];
 
+    // The number of pixels converted at a time: a multiple of 16
+    private const int RunLength = 512;
+
     private readonly double[] _luma = new double[256];
     private readonly double[] _chromaBlue = new double[256];
     private readonly double[] _chromaRed = new double[256];
@@ -44,6 +48,7 @@ internal sealed class TiffYCbCrConverter
     private readonly double[] _coefficients;
     private readonly double[] _reference;
     private readonly double[] _fullRange;
+    private readonly bool _isFullRangeBt601;
 
     private TiffYCbCrConverter(double[] coefficients, double[] reference, double[] fullRange, int horizontal, int vertical)
     {
@@ -56,6 +61,7 @@ internal sealed class TiffYCbCrConverter
         HorizontalSubsampling = horizontal;
         VerticalSubsampling = vertical;
         IsJfifCompatible = IsClose(coefficients, DefaultCoefficients) && IsClose(reference, fullRange);
+        _isFullRangeBt601 = coefficients.AsSpan().SequenceEqual(DefaultCoefficients) && reference.AsSpan().SequenceEqual(fullRange) && fullRange[1] == byte.MaxValue;
         var redFactor = 2 - (2 * _lumaRed);
         var blueFactor = 2 - (2 * _lumaBlue);
         for (var i = 0; i < 256; i++)
@@ -137,6 +143,52 @@ internal sealed class TiffYCbCrConverter
     /// <param name="rowCount">The number of rows of the block.</param>
     public void Convert(ReadOnlySpan<byte> units, Span<byte> destination, int width, int rowCount)
     {
+        if (!_isFullRangeBt601 || !TiffYCbCrKernels.IsSupported || width < 16)
+        {
+            ConvertScalar(units, destination, width, rowCount);
+            return;
+        }
+
+        var horizontal = HorizontalSubsampling;
+        var vertical = VerticalSubsampling;
+        var unitLength = UnitLength;
+        var unitsAcross = (width + horizontal - 1) / horizontal;
+
+        // The places of the Cb and Cr samples of 16 pixels in their data units, then those of the luma samples of each row
+        Span<byte> indexes = stackalloc byte[(2 + 4) * TiffYCbCrKernels.GatherIndexesLength];
+        TiffYCbCrKernels.CreateGatherIndexes(GetIndexes(indexes, 0), horizontal, unitLength, unitLength - 2, isLuma: false);
+        TiffYCbCrKernels.CreateGatherIndexes(GetIndexes(indexes, 1), horizontal, unitLength, unitLength - 1, isLuma: false);
+        for (var dy = 0; dy < vertical; dy++)
+        {
+            TiffYCbCrKernels.CreateGatherIndexes(GetIndexes(indexes, 2 + dy), horizontal, unitLength, dy * horizontal, isLuma: true);
+        }
+
+        Span<byte> luma = stackalloc byte[RunLength];
+        Span<byte> blue = stackalloc byte[RunLength];
+        Span<byte> red = stackalloc byte[RunLength];
+        for (var y = 0; y < rowCount; y += vertical)
+        {
+            var unitsOfRow = units.Slice(y / vertical * unitsAcross * unitLength, unitsAcross * unitLength);
+            for (var x = 0; x < width; x += RunLength)
+            {
+                var count = Math.Min(RunLength, width - x);
+                var unitsOfRun = unitsOfRow[(x / horizontal * unitLength)..];
+                TiffYCbCrKernels.Gather(unitsOfRun, blue[..count], GetIndexes(indexes, 0), horizontal, unitLength, unitLength - 2, isLuma: false);
+                TiffYCbCrKernels.Gather(unitsOfRun, red[..count], GetIndexes(indexes, 1), horizontal, unitLength, unitLength - 1, isLuma: false);
+                for (var dy = 0; dy < vertical && y + dy < rowCount; dy++)
+                {
+                    TiffYCbCrKernels.Gather(unitsOfRun, luma[..count], GetIndexes(indexes, 2 + dy), horizontal, unitLength, dy * horizontal, isLuma: true);
+                    ConvertSamples(luma[..count], blue[..count], red[..count], destination.Slice((((y + dy) * width) + x) * 3, count * 3));
+                }
+            }
+        }
+
+        static Span<byte> GetIndexes(Span<byte> indexes, int row) => indexes.Slice(row * TiffYCbCrKernels.GatherIndexesLength, TiffYCbCrKernels.GatherIndexesLength);
+    }
+
+    /// <summary>The scalar reference of <see cref="Convert"/>, for any coefficients.</summary>
+    internal void ConvertScalar(ReadOnlySpan<byte> units, Span<byte> destination, int width, int rowCount)
+    {
         var horizontal = HorizontalSubsampling;
         var vertical = VerticalSubsampling;
         var unitLength = UnitLength;
@@ -162,18 +214,37 @@ internal sealed class TiffYCbCrConverter
                         if (x >= width)
                             break;
 
-                        var luma = _luma[unit[(dy * horizontal) + dx]];
-                        var r = luma + red;
-                        var b = luma + blue;
-                        var g = (luma - (_lumaBlue * b) - (_lumaRed * r)) / _lumaGreen;
-                        var pixel = destination.Slice((y * rowLength) + (x * 3), 3);
-                        pixel[0] = Round(r);
-                        pixel[1] = Round(g);
-                        pixel[2] = Round(b);
+                        ConvertPixel(_luma[unit[(dy * horizontal) + dx]], blue, red, destination.Slice((y * rowLength) + (x * 3), 3));
                     }
                 }
             }
         }
+    }
+
+    /// <summary>Converts a run of full-range BT.601 samples, one luma and two chroma samples per pixel.</summary>
+    private void ConvertSamples(ReadOnlySpan<byte> luma, ReadOnlySpan<byte> blue, ReadOnlySpan<byte> red, Span<byte> destination)
+    {
+        var x = 0;
+        while (x < luma.Length)
+        {
+            x += TiffYCbCrKernels.Convert(luma[x..], blue[x..], red[x..], destination[(x * 3)..]);
+
+            // The pixels after the last group of 16, or a group the vectors do not convert exactly
+            for (var end = Math.Min(x + 16, luma.Length); x < end; x++)
+            {
+                ConvertPixel(_luma[luma[x]], _chromaBlue[blue[x]], _chromaRed[red[x]], destination.Slice(x * 3, 3));
+            }
+        }
+    }
+
+    private void ConvertPixel(double luma, double blue, double red, Span<byte> pixel)
+    {
+        var r = luma + red;
+        var b = luma + blue;
+        var g = (luma - (_lumaBlue * b) - (_lumaRed * r)) / _lumaGreen;
+        pixel[0] = Round(r);
+        pixel[1] = Round(g);
+        pixel[2] = Round(b);
     }
 
     private static byte Round(double value) => (byte)Math.Clamp(Math.Floor(value + 0.5), 0, 255);

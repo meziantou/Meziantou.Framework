@@ -183,4 +183,78 @@ public sealed class StoreFailureTests
             return Fail ? throw new IOException("store is down") : _inner.RemoveEntriesAsync(primaryKey, cancellationToken);
         }
     }
+
+    [Fact]
+    public async Task WhenTheServerFailsBeforeTheEndOfTheBodyThenTheErrorIsNotAStoreError()
+    {
+        var errors = new List<Exception>();
+        using var origin = new CallbackHandler((_, _) => CreateTruncatedResponse());
+        using var handler = new HttpCachingDelegateHandler(origin, new InMemoryHttpCacheStore(), new HttpCachingOptions { OnStoreError = errors.Add });
+        using var client = new HttpClient(handler);
+
+        // As without the cache: HttpClient reads the content, and wraps the error
+        var exception = await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync("http://example.com/resource", CancellationToken.None));
+        Assert.Equal("connection reset", exception.InnerException?.Message);
+
+        // The bytes received before the failure are available
+        using var response = await client.GetAsync("http://example.com/resource", HttpCompletionOption.ResponseHeadersRead, CancellationToken.None);
+        await using var stream = await response.Content.ReadAsStreamAsync(CancellationToken.None);
+        using var received = new MemoryStream();
+        var readException = await Assert.ThrowsAsync<IOException>(() => stream.CopyToAsync(received, CancellationToken.None));
+        Assert.Equal("connection reset", readException.Message);
+        Assert.Equal("partial", Encoding.UTF8.GetString(received.ToArray()));
+        Assert.Empty(errors);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("\"v1\"")]
+    public async Task WhenTheServerFailsBeforeTheEndOfTheBodyThenStaleIfErrorApplies(string? etag)
+    {
+        using var origin = new CallbackHandler((_, count) =>
+        {
+            if (count > 1)
+                return CreateTruncatedResponse();
+
+            var response = CallbackHandler.CreateResponse(HttpStatusCode.OK, "content", ("Cache-Control", "max-age=0, stale-if-error=600"));
+            if (etag is not null)
+            {
+                response.Headers.TryAddWithoutValidation("ETag", etag);
+            }
+
+            return response;
+        });
+        using var handler = new HttpCachingDelegateHandler(origin, new InMemoryHttpCacheStore());
+        using var client = new HttpClient(handler);
+
+        Assert.Equal("content", await client.GetStringAsync("http://example.com/resource", CancellationToken.None));
+        using var response = await client.GetAsync("http://example.com/resource", CancellationToken.None);
+        Assert.Equal("content", await response.Content.ReadAsStringAsync(CancellationToken.None));
+        Assert.Contains(response.Headers.Warning, static warning => warning.Code is 111);
+        Assert.Equal(2, origin.RequestCount);
+    }
+
+    private static HttpResponseMessage CreateTruncatedResponse()
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new TruncatedStream()) };
+        response.Headers.TryAddWithoutValidation("Cache-Control", "max-age=60");
+        return response;
+    }
+
+    private sealed class TruncatedStream : MemoryStream
+    {
+        public TruncatedStream()
+            : base("partial"u8.ToArray())
+        {
+        }
+
+        // The content does not announce its length
+        public override bool CanSeek => false;
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            var count = await base.ReadAsync(buffer, cancellationToken);
+            return count > 0 ? count : throw new IOException("connection reset");
+        }
+    }
 }

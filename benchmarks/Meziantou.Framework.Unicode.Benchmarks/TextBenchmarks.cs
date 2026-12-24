@@ -12,7 +12,7 @@ public class TextBenchmarks
     private string[] _paragraphs = [];
     private byte[] _levels = [];
 
-    [Params("English", "French", "Mixed")]
+    [Params("English", "French", "Greek", "Russian", "Japanese", "Korean", "Mixed")]
     public string Text { get; set; } = "English";
 
     [GlobalSetup]

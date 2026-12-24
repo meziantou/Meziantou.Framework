@@ -141,10 +141,17 @@ internal static class SvgNumber
         // The offset between the ends of an arc of almost a full turn
         const int OffsetPrecision = 9;
 
-        var first = true;
+        // A viewer draws nothing for a path that does not start with a move: such a path starts at the origin
+        var commands = path.CommandSpan;
+        var first = commands.IsEmpty || commands[0].Kind is PathCommandKind.MoveTo;
+        if (!first)
+        {
+            output.Write("M0,0");
+        }
+
         var (x, y) = (0.0, 0.0);
         var (startX, startY) = (0.0, 0.0);
-        foreach (ref readonly var command in path.CommandSpan)
+        foreach (ref readonly var command in commands)
         {
             if (!first)
             {

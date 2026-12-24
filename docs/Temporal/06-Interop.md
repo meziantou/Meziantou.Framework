@@ -53,7 +53,38 @@ Assert.Equal("2024-06-01T00:00:00+00:00[UTC]", zoned.ToString());
 ```
 <!-- endref -->
 
-[FromTimeZoneInfo](cref:Meziantou.Framework.Temporal.TemporalTimeZone.FromTimeZoneInfo) uses the IANA identifier of the time zone, or maps a Windows identifier with the CLDR data, and uses the rules of the `TimeZoneInfo` for a custom time zone. The string of a custom time zone with rules ends with its identifier, which [ZonedDateTime.Parse](cref:Meziantou.Framework.Temporal.ZonedDateTime.Parse) cannot read back, so the JSON converter refuses to write such a [ZonedDateTime](cref:Meziantou.Framework.Temporal.ZonedDateTime) and throws a `JsonException`: convert it to a time zone of the database first, or serialize its [Instant](cref:Meziantou.Framework.Temporal.Instant). [ToTimeZoneInfo](cref:Meziantou.Framework.Temporal.TemporalTimeZone.ToTimeZoneInfo) returns the `TimeZoneInfo` the time zone was created from, the system time zone with the same identifier, or a custom time zone for an offset. It throws a `TimeZoneNotFoundException` when the operating system has no time zone with the identifier: the IANA identifiers need ICU on Windows.
+[FromTimeZoneInfo](cref:Meziantou.Framework.Temporal.TemporalTimeZone.FromTimeZoneInfo) uses the IANA identifier of the time zone, or maps a Windows identifier with the CLDR data. [ToTimeZoneInfo](cref:Meziantou.Framework.Temporal.TemporalTimeZone.ToTimeZoneInfo) returns the `TimeZoneInfo` the time zone was created from, the system time zone with the same identifier, or a custom time zone for an offset. It throws a `TimeZoneNotFoundException` when the operating system has no time zone with the identifier: the IANA identifiers need ICU on Windows.
+
+### Custom time zones
+
+When the identifier of the `TimeZoneInfo` is not in the database, such as the one of a zone created by `TimeZoneInfo.CreateCustomTimeZone`, the time zone uses the rules of the `TimeZoneInfo`. Without daylight saving time, it becomes an offset time zone.
+
+<!-- ref:../../tests/Meziantou.Framework.Temporal.Tests/TimeZoneTests.cs;region=TemporalTimeZone_CustomTimeZone;format=md-fenced-code-block;dedent=true -->
+```csharp
+// Daylight saving time from March 1 to October 1, at 02:00
+var rule = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(
+    DateTime.MinValue.Date,
+    DateTime.MaxValue.Date,
+    daylightDelta: TimeSpan.FromHours(1),
+    TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 2, 0, 0, DateTimeKind.Unspecified), month: 3, day: 1),
+    TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 2, 0, 0, DateTimeKind.Unspecified), month: 10, day: 1));
+var office = TimeZoneInfo.CreateCustomTimeZone("Custom/Office", TimeSpan.FromHours(1), "Office", "Office", "Office DST", [rule]);
+var otherOffice = TimeZoneInfo.CreateCustomTimeZone("Custom/Office", TimeSpan.FromHours(5), "Office", "Office", "Office DST", [rule]);
+
+var instant = Instant.Parse("2026-01-01T00:00:00Z");
+var zoned = instant.ToZonedDateTime(office);
+var otherZoned = instant.ToZonedDateTime(otherOffice);
+Assert.Equal("2026-01-01T01:00:00+01:00[Custom/Office]", zoned.ToString());
+Assert.Equal("2026-01-01T05:00:00+05:00[Custom/Office]", otherZoned.ToString());
+
+// The identifiers are the same, but not the rules
+Assert.NotEqual(zoned, otherZoned);
+```
+<!-- endref -->
+
+- Two custom time zones are equal when they have the same identifier and the same rules.
+- When the identifier is in the database, such as `Europe/Paris`, or is a Windows identifier, the time zone uses the rules of the database, even when the `TimeZoneInfo` has other rules. [ToTimeZoneInfo](cref:Meziantou.Framework.Temporal.TemporalTimeZone.ToTimeZoneInfo) still returns the original `TimeZoneInfo`, so the two can give different offsets. To use the rules of the `TimeZoneInfo`, give it an identifier that is not in the database.
+- The string of a custom time zone with rules ends with its identifier, which [ZonedDateTime.Parse](cref:Meziantou.Framework.Temporal.ZonedDateTime.Parse) cannot read back: it throws a `FormatException`, or reads an identifier such as `+01:00` as an offset time zone, without the rules. So the JSON converter refuses to write such a [ZonedDateTime](cref:Meziantou.Framework.Temporal.ZonedDateTime) and throws a `JsonException`: convert it to a time zone of the database first, or serialize its [Instant](cref:Meziantou.Framework.Temporal.Instant).
 
 ## JSON
 

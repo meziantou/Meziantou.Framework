@@ -147,7 +147,7 @@ With [MaxWidth](cref:Meziantou.Framework.Imaging.Typography.TextLayoutOptions.Ma
 | [BackgroundBrush](cref:Meziantou.Framework.Imaging.Typography.TextStyle.BackgroundBrush) | A rectangle behind the text of the style on each line, from the ascent to the descent of its font: a highlight |
 | [Outline](cref:Meziantou.Framework.Imaging.Typography.TextStyle.Outline) | A pen that strokes the glyphs after they are filled; with [PenAlignment.Outside](cref:Meziantou.Framework.Imaging.Drawing.PenAlignment.Outside), the stroke is around the glyphs |
 | [Decorations](cref:Meziantou.Framework.Imaging.Typography.TextStyle.Decorations) and [DecorationBrush](cref:Meziantou.Framework.Imaging.Typography.TextStyle.DecorationBrush) | Underline, strikethrough and overline, drawn with the metrics of the font, and their paint |
-| [LetterSpacing](cref:Meziantou.Framework.Imaging.Typography.TextStyle.LetterSpacing) and [WordSpacing](cref:Meziantou.Framework.Imaging.Typography.TextStyle.WordSpacing) | Space added after each character and to each space, in pixels; negative to tighten |
+| [LetterSpacing](cref:Meziantou.Framework.Imaging.Typography.TextStyle.LetterSpacing) and [WordSpacing](cref:Meziantou.Framework.Imaging.Typography.TextStyle.WordSpacing) | Space added after each character that draws something and to each space, in pixels; negative to tighten |
 | [Features](cref:Meziantou.Framework.Imaging.Typography.TextStyle.Features) | OpenType features to turn on or off: `new FontFeature("smcp")`, `new FontFeature("liga", 0)` |
 | [Synthesis](cref:Meziantou.Framework.Imaging.Typography.TextStyle.Synthesis), [Language](cref:Meziantou.Framework.Imaging.Typography.TextStyle.Language), [Hyphenator](cref:Meziantou.Framework.Hyphenator) | See [Text layout](04-TextLayout.md) |
 
@@ -191,8 +191,8 @@ public static bool DrawProductCard(string fontPath, string outputPath)
 ![A card with the title Wireless headphones and a gray description cut after two lines, ending with an ellipsis](images/DrawProductCard.png)
 
 - [TextTrimming.Word](cref:Meziantou.Framework.Imaging.Typography.TextTrimming.Word) ends the line after the last word that leaves room for the ellipsis, [Character](cref:Meziantou.Framework.Imaging.Typography.TextTrimming.Character) after the last character. Without trimming, the lines that do not fit are left out.
-- [Ellipsis](cref:Meziantou.Framework.Imaging.Typography.TextLayoutOptions.Ellipsis) replaces the ellipsis (U+2026, or three periods when the font does not have it).
-- With `Wrapping = NoWrap`, trimming also cuts a line that is wider than [MaxWidth](cref:Meziantou.Framework.Imaging.Typography.TextLayoutOptions.MaxWidth).
+- [Ellipsis](cref:Meziantou.Framework.Imaging.Typography.TextLayoutOptions.Ellipsis) replaces the ellipsis (U+2026, or three periods when no font of the style has it). It ends the line in the direction of the paragraph, on the left in a right-to-left text, and is drawn with the font of the text before it, or else with the first font of the stack that has it.
+- With `Wrapping = NoWrap`, trimming also cuts a line that is wider than [MaxWidth](cref:Meziantou.Framework.Imaging.Typography.TextLayoutOptions.MaxWidth). The spaces that end a text do not count: they hang beyond the width.
 - [IsTruncated](cref:Meziantou.Framework.Imaging.Typography.TextLayout.IsTruncated) says that a part of the text is not in the layout.
 
 ## Fit a text in a box

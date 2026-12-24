@@ -6,7 +6,7 @@ public sealed class SceneGroup : SceneElement
     /// <summary>Gets the elements of the group, drawn in order.</summary>
     public IList<SceneElement> Children { get; } = new List<SceneElement>();
 
-    /// <summary>Gets or sets the rectangle outside of which nothing is drawn, in the coordinates of the parent of the group, or <see langword="null"/> for none.</summary>
+    /// <summary>Gets or sets the rectangle outside of which nothing is drawn, in the coordinates of the parent of the group, or <see langword="null"/> for none. A rectangle without area, or that is not finite, hides the group.</summary>
     public SceneBounds? Clip { get; set; }
 
     /// <summary>

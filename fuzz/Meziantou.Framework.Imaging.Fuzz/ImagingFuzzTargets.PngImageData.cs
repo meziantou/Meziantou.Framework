@@ -11,7 +11,8 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 /// The image data of a PNG file (inflation of the zlib datastream, then reconstruction of the filtered scanlines): a
 /// decoded image must have the pixels of a scalar reconstruction of the scanlines that a reference inflater gives, and on
 /// .NET 11 the decoder must accept exactly the datastreams that <c>ZLibDecoder</c> decodes completely to the
-/// scanlines of the image (no byte before, after or between them) with valid filter types.
+/// scanlines of the image (no byte before, after or between them) with valid filter types. Lenient decoding gives the same
+/// pixels, and the first scanlines of a complete datastream that has more data, or bytes after it.
 /// </summary>
 /// <remarks>
 /// The input is a byte of format (8- or 16-bit RGB or RGBA, so that the pixels are the reconstructed bytes), a byte of
@@ -22,6 +23,8 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 public static partial class ImagingFuzzTargets
 {
     private static readonly (byte ColorType, byte BitDepth, int BytesPerPixel)[] PngImageDataFormats = [(6, 8, 4), (2, 8, 3), (6, 16, 8), (2, 16, 6)];
+
+    private static readonly ImageConfiguration LenientPngConfiguration = new() { DecodingStrictness = DecodingStrictness.Lenient };
 
     // zlib headers, the end of a stored block, the filter types
     private static byte[][] PngImageDataTokens => FuzzDictionary.Binary("x\u009C", "x\u0001", "xÚ", "\u0001\0\0ÿÿ", "\0", "\u0001", "\u0002", "\u0003", "\u0004", "ÿÿÿÿ");
@@ -91,6 +94,7 @@ public static partial class ImagingFuzzTargets
                 }
             }
 
+            CheckLenientPngImageData(file, zlib, stride, height, format.BytesPerPixel, format.BitDepth, image);
             if (image is null)
             {
                 FuzzAssert.True(loaded.Exception is InvalidImageContentException, "The image data fails with an undocumented exception: " + loaded.Exception);
@@ -114,22 +118,67 @@ public static partial class ImagingFuzzTargets
 #endif
 
             var reconstructed = Unfilter(expected, width, height, format.BytesPerPixel);
-            var pixels = new byte[reconstructed.Length];
-            image.Frames[0].CopyPixelBytesTo(pixels);
-            if (format.BitDepth == 16)
-            {
-                // The samples of the file are big-endian, the pixels little-endian
-                for (var i = 0; i < pixels.Length; i += 2)
-                {
-                    (pixels[i], pixels[i + 1]) = (pixels[i + 1], pixels[i]);
-                }
-            }
-
-            FuzzAssert.True(pixels.AsSpan().SequenceEqual(reconstructed), "The decoded pixels differ from the scalar reconstruction of the scanlines");
+            FuzzAssert.True(GetPngSamples(image, reconstructed.Length, format.BitDepth).AsSpan().SequenceEqual(reconstructed), "The decoded pixels differ from the scalar reconstruction of the scanlines");
         }
         finally
         {
             image?.Dispose();
+        }
+    }
+
+    /// <summary>Gets the pixels as a PNG file stores them: big-endian samples.</summary>
+    private static byte[] GetPngSamples(Image image, int length, byte bitDepth)
+    {
+        var pixels = new byte[length];
+        image.Frames[0].CopyPixelBytesTo(pixels);
+        for (var i = 0; bitDepth == 16 && i < pixels.Length; i += 2)
+        {
+            (pixels[i], pixels[i + 1]) = (pixels[i + 1], pixels[i]);
+        }
+
+        return pixels;
+    }
+
+    private static void CheckLenientPngImageData(byte[] file, byte[] zlib, int stride, int height, int bytesPerPixel, byte bitDepth, Image? strict)
+    {
+        Image? lenient = null;
+        try
+        {
+            var loaded = Catch(() => lenient = Image.Load(file, new ImageDecodeOptions { Configuration = LenientPngConfiguration }));
+            FuzzAssert.True(lenient is not null || (strict is null && loaded.Exception is InvalidImageContentException), "Lenient decoding fails with an unexpected exception: " + loaded.Exception);
+            var length = (stride - 1) * height;
+            if (lenient is not null && strict is not null)
+            {
+                FuzzAssert.True(GetPngSamples(lenient, length, bitDepth).AsSpan().SequenceEqual(GetPngSamples(strict, length, bitDepth)), "Lenient decoding gives other pixels");
+            }
+
+#if NET11_0_OR_GREATER
+            // The whole output of the reference inflater, which must reach the end of the datastream; what follows it is ignored
+            using var decoder = new ZLibDecoder();
+            var output = new byte[64 * 1024];
+            var status = decoder.Decompress(zlib, output, out _, out var written);
+            if (status == OperationStatus.DestinationTooSmall)
+                return;
+
+            var isValid = status == OperationStatus.Done && written >= stride * height;
+            for (var row = 0; row < height && isValid; row++)
+            {
+                isValid = output[row * stride] <= 4;
+            }
+
+            FuzzAssert.Equal(isValid, lenient is not null, "The image data accepted by lenient decoding");
+            if (lenient is not null)
+            {
+                FuzzAssert.True(GetPngSamples(lenient, length, bitDepth).AsSpan().SequenceEqual(Unfilter(output, (stride - 1) / bytesPerPixel, height, bytesPerPixel)), "The pixels of lenient decoding differ from the first scanlines of the datastream");
+            }
+#else
+            _ = zlib;
+            _ = bytesPerPixel;
+#endif
+        }
+        finally
+        {
+            lenient?.Dispose();
         }
     }
 
@@ -319,5 +368,9 @@ public static partial class ImagingFuzzTargets
         yield return ("zlib-byte-before-checksum", [.. prefix, .. zlib[..^4], 0, .. zlib[^4..]]);
         yield return ("zlib-checksum-repeated", [.. prefix, .. zlib, .. zlib[^4..]]);
         yield return ("zlib-one-byte-chunks", [.. prefix[..3], 1 << 2, .. zlib]);
+
+        // The same datastream for an image of one row: a scanline too many
+        yield return ("zlib-extra-scanline", [0, 1, 0, 0, .. zlib]);
+        yield return ("zlib-extra-scanline-one-byte-chunks", [0, 1, 0, 1 << 2, .. zlib, 1, 2, 3]);
     }
 }

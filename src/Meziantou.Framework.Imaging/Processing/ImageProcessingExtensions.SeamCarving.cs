@@ -28,8 +28,8 @@ public static partial class ImageProcessingExtensions
     /// </para>
     /// <para>
     /// The time is proportional to the number of seams times the number of pixels times the number of frames. The working
-    /// memory (about 8 bytes per pixel and frame for the features, and 13 bytes per pixel for the search, plus two working
-    /// copies of a frame) is charged to the image. The operation is transactional across every frame and the poster. A
+    /// memory is charged to the image: per pixel, 2 bytes per frame (4 with transparency) for the features and 2 bytes for the
+    /// search, more to enlarge, and a copy of a frame when both sides change. The operation is transactional across every frame and the poster. A
     /// cursor hotspot follows its pixel; the operation fails when a seam removes it.
     /// </para>
     /// </remarks>

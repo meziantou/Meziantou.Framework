@@ -760,6 +760,39 @@ public sealed class AvifDecoderTests
         }).Build()));
     }
 
+    [Theory]
+    // 4:2:0, 4:2:2, 4:4:4 and monochrome (whose configuration also declares subsampled chroma)
+    [InlineData(65, 64, 2, 1, 0, false, 1, 1, false)]
+    [InlineData(64, 65, 1, 2, 0, false, 1, 1, false)]
+    [InlineData(65, 65, 2, 2, 0, false, 1, 1, false)]
+    [InlineData(65, 64, 2, 1, 2, false, 1, 0, false)]
+    [InlineData(64, 65, 1, 2, 2, false, 1, 0, true)]
+    [InlineData(65, 65, 2, 2, 1, false, 0, 0, true)]
+    [InlineData(65, 65, 2, 2, 0, true, 1, 1, true)]
+    [InlineData(64, 64, 2, 2, 0, false, 1, 1, true)]
+    // The odd direction has a single tile
+    [InlineData(65, 64, 1, 2, 0, false, 1, 1, true)]
+    [InlineData(64, 65, 2, 1, 0, false, 1, 1, true)]
+    public void TheTilesOfAGridHoldWholeChromaSamples(int tileWidth, int tileHeight, int columns, int rows, int profile, bool monochrome, int subsamplingX, int subsamplingY, bool isValid)
+    {
+        // The size of the image may be odd: the last tiles are cropped
+        var (width, height) = ((uint)((tileWidth * columns) - 1), (uint)((tileHeight * rows) - 1));
+        var builder = new HeifFileBuilder { PrimaryItemId = 1 };
+        var size = builder.AddProperty(HeifFileBuilder.ImageSize((uint)tileWidth, (uint)tileHeight));
+        var configuration = builder.AddProperty(HeifFileBuilder.Av1Configuration(profile, 0, 8, monochrome, subsamplingX, subsamplingY));
+        builder.AddItem(1, "grid", HeifFileBuilder.GridDescriptor(rows, columns, width, height), builder.AddProperty(HeifFileBuilder.ImageSize(width, height)));
+        uint[] tiles = [.. Enumerable.Range(2, columns * rows).Select(id => (uint)id)];
+        foreach (var tile in tiles)
+        {
+            builder.AddItem(tile, "av01", Payload, size, -configuration).IsHidden = true;
+        }
+
+        builder.References.Add(("dimg", 1, tiles));
+        // The payload of the tiles is not an AV1 image: the grids that are accepted fail when their first tile is decoded
+        var exception = Assert.Throws<InvalidImageContentException>(() => Image.Load(builder.Build()));
+        Assert.Equal(!isValid, exception.Message.Contains($"odd size ({tileWidth}x{tileHeight})", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void TheImagesOfAnImageThatIsBuiltAreCountedOnceForEachUse()
     {

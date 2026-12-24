@@ -2422,6 +2422,9 @@ public sealed class TdsQueryEngineTests
     [InlineData("D99", 99)]
     [InlineData("D100", null)]
     [InlineData("D815191102", null)]
+    [InlineData("D5\0", 5)]
+    [InlineData("D100\0", null)]
+    [InlineData("D100\0 ignored", null)]
     [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
     public async Task SqlClient_QueryEngine_FormatFunction_PrecisionAbove99_ReturnsNull(string format, int? expectedLength)
     {
@@ -3465,7 +3468,7 @@ public sealed class TdsQueryEngineTests
             Country
             NULL
             """,
-            expectedMaterializedQueries: "JsonDocumentRow[].Where(jsonDocumentRow => (jsonDocumentRow.Id == 1)).Select(jsonDocumentRow2 => new TdsProjection() {Country = JsonValueCore(jsonDocumentRow2.Payload, \"lax $.address.country\")})");
+            expectedMaterializedQueries: "JsonDocumentRow[].Where(jsonDocumentRow => (jsonDocumentRow.Id == 1)).Select(jsonDocumentRow2 => new TdsProjection() {Country = JsonValueCore(jsonDocumentRow2.Payload, \"lax $.address.country\", value(Meziantou.Framework.Tds.QueryEngine.SqlFunctions+CapturedCancellationToken).Token)})");
     }
 
     [Fact]
@@ -3504,7 +3507,7 @@ public sealed class TdsQueryEngineTests
             LaxExists StrictExists
             0 1
             """,
-            expectedMaterializedQueries: "JsonDocumentRow[].Where(jsonDocumentRow => (jsonDocumentRow.Id == 1)).Select(jsonDocumentRow2 => new TdsProjection() {LaxExists = JsonPathExistsCore(jsonDocumentRow2.Payload, \"lax $.address.country\"), StrictExists = JsonPathExistsCore(jsonDocumentRow2.Payload, \"strict $.address.city\")})");
+            expectedMaterializedQueries: "JsonDocumentRow[].Where(jsonDocumentRow => (jsonDocumentRow.Id == 1)).Select(jsonDocumentRow2 => new TdsProjection() {LaxExists = JsonPathExistsCore(jsonDocumentRow2.Payload, \"lax $.address.country\", value(Meziantou.Framework.Tds.QueryEngine.SqlFunctions+CapturedCancellationToken).Token), StrictExists = JsonPathExistsCore(jsonDocumentRow2.Payload, \"strict $.address.city\", value(Meziantou.Framework.Tds.QueryEngine.SqlFunctions+CapturedCancellationToken).Token)})");
     }
 
     [Fact]
@@ -3526,7 +3529,7 @@ public sealed class TdsQueryEngineTests
             NameFragment
             NULL
             """,
-            expectedMaterializedQueries: "JsonDocumentRow[].Where(jsonDocumentRow => (jsonDocumentRow.Id == 1)).Select(jsonDocumentRow2 => new TdsProjection() {NameFragment = JsonQueryCore(jsonDocumentRow2.Payload, \"lax $.name\")})");
+            expectedMaterializedQueries: "JsonDocumentRow[].Where(jsonDocumentRow => (jsonDocumentRow.Id == 1)).Select(jsonDocumentRow2 => new TdsProjection() {NameFragment = JsonQueryCore(jsonDocumentRow2.Payload, \"lax $.name\", value(Meziantou.Framework.Tds.QueryEngine.SqlFunctions+CapturedCancellationToken).Token)})");
     }
 
     [Fact]
@@ -3566,7 +3569,7 @@ public sealed class TdsQueryEngineTests
             1 -2146
             4 NULL
             """,
-            expectedMaterializedQueries: "JsonDocumentRow[].Where(jsonDocumentRow => new [] {1, 4}.Contains(jsonDocumentRow.Id)).Select(jsonDocumentRow2 => new TdsProjection() {Id = jsonDocumentRow2.Id, X = (JsonPathExistsCore(jsonDocumentRow2.Payload, \"$.name\") - Convert(2147, Nullable`1))})");
+            expectedMaterializedQueries: "JsonDocumentRow[].Where(jsonDocumentRow => new [] {1, 4}.Contains(jsonDocumentRow.Id)).Select(jsonDocumentRow2 => new TdsProjection() {Id = jsonDocumentRow2.Id, X = (JsonPathExistsCore(jsonDocumentRow2.Payload, \"$.name\", value(Meziantou.Framework.Tds.QueryEngine.SqlFunctions+CapturedCancellationToken).Token) - Convert(2147, Nullable`1))})");
     }
 
     [Fact]
@@ -4209,7 +4212,7 @@ public sealed class TdsQueryEngineTests
     [Theory]
     [InlineData("SELECT Id FROM customers WHERE Id = $", 50004, "Invalid numeric literal '$'")]
     [InlineData("SELECT Id + 1e AS X FROM customers", 50004, "Invalid numeric literal '1e'")]
-    [InlineData("SELECT Id FROM customers WHERE Id = 99999999999999999999", 50004, "Conversion failed when converting the value '99999999999999999999' to data type 'Int32'")]
+    [InlineData("SELECT Id FROM customers WHERE Id = 99999999999999999999", 50004, "Conversion failed when converting a value of type 'Decimal' to data type 'Int32'")]
     [InlineData("SELECT Id FROM customers WHERE CAST('x' AS datetime) = Id", 50004, "Cannot implicitly convert a value of type 'Int32' to 'DateTime'")]
     [InlineData("SELECT Id FROM customers WHERE CAST(-'1' AS datetime) = Id", 50004, "The unary minus operator requires a numeric operand")]
     [InlineData("SELECT Id FROM customers WHERE Name < 'x'", 50004, "Comparison operator 'LessThan' is not supported between values of type 'String' and 'String'")]
@@ -4223,8 +4226,8 @@ public sealed class TdsQueryEngineTests
     [InlineData("SELECT ISJSON( FETCH NEXT x FROM json_docs", 50004, "Invalid SQL query")]
     [InlineData("SELECT Id FROM customers WHERE CASE DAY(CAST('02-70' AS datetime????????????????????????????????????????????????????????????????)) = 10 AND Id = 1", 50004, "Invalid SQL query")]
     [InlineData("SELECT Id FROM customers WHERE CASE DAY(CAST('02-70' AS datetime ) ) ) ) ) ) ) ) ) ) ) ) ) ) ) ) ) ) ) ) ) ) ) ) ) ) ) ) ) ) ) )) = 10 AND Id = 1", 50004, "Invalid SQL query")]
-    [InlineData("SELECT CAST('abc' AS int) AS X FROM customers", 50004, "Conversion failed when converting the value 'abc' to data type 'Int32'")]
-    [InlineData("SELECT Id FROM customers WHERE CAST('<garbage>' AS datetime) > CAST('2020-01-01' AS datetime)", 50004, "Conversion failed when converting the value '<garbage>' to data type 'DateTime'")]
+    [InlineData("SELECT CAST('abc' AS int) AS X FROM customers", 50004, "Conversion failed when converting a value of type 'String' to data type 'Int32'")]
+    [InlineData("SELECT Id FROM customers WHERE CAST('<garbage>' AS datetime) > CAST('2020-01-01' AS datetime)", 50004, "Conversion failed when converting a value of type 'String' to data type 'DateTime'")]
     [InlineData("SELECT Id FROM customers WHERE TAN(Name) = 0", 50004, "Conversion failed")]
     [InlineData("SELECT Id FROM xml_docs WHERE Payload.exist('1/root/item[@ido.=2]') = 1", 50004, "The XQuery expression cannot be evaluated")]
     [InlineData("SELECT Id.exist(Score) AS X FROM nullable_customers", 50004, "xml.exist requires a string XQuery argument")]
@@ -5733,6 +5736,157 @@ public sealed class TdsQueryEngineTests
             expectedMessageContains: $"The {permission} permission was denied on the object 'products'.");
 
         Assert.HasCount(2, products);
+    }
+
+    [Theory]
+    [InlineData("UPDATE products SET Name = 'x' WHERE Name LIKE 'K%'")]
+    [InlineData("UPDATE products SET Name = 'x' WHERE CAST(products.Name AS int) = 1")]
+    [InlineData("UPDATE products SET Name = Name")]
+    [InlineData("UPDATE products SET Stock = Price")]
+    [InlineData("UPDATE products SET Price += 1")]
+    [InlineData("UPDATE p SET Name = 'x' FROM products p WHERE p.Id = 1")]
+    [InlineData("UPDATE products SET Name = 'x' WHERE EXISTS (SELECT 1 FROM customers WHERE customers.Id = products.Id)")]
+    [InlineData("DELETE FROM products WHERE Id = 1")]
+    [InlineData("DELETE FROM products WHERE Id = 1 OR 1 = 1")]
+    [InlineData("DELETE FROM products WHERE 1 = (SELECT COUNT(*) FROM customers WHERE customers.Id = products.Id)")]
+    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
+    public async Task SqlClient_QueryEngine_DataModification_ReadsTheTarget_RequiresTheReadPermission(string commandText)
+    {
+        var products = CreateProducts();
+        var queryEngineOptions = CreateWritableQueryEngineOptions(products);
+        queryEngineOptions.IsAuthorized = (context, resourceKind, resourceName) => resourceKind != TdsQueryEngineResourceKind.QueryRoot || resourceName != "products";
+        await ExecuteQueryExpectingServerError(
+            queryEngineOptions,
+            command => command.CommandText = commandText,
+            expectedErrorNumber: 229,
+            expectedMessageContains: "The SELECT permission was denied on the object 'products'.");
+
+        Assert.HasCount(2, products);
+    }
+
+    [Theory]
+    [InlineData("UPDATE products SET Name = 'x'")]
+    [InlineData("UPDATE products SET Price = 1 + 1 WHERE 1 = 1")]
+    [InlineData("INSERT INTO products (Id, Name) VALUES (3, 'x')")]
+    [InlineData("DELETE FROM products")]
+    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
+    public async Task QueryEngine_DataModification_DoesNotReadTheTarget_DoesNotRequireTheReadPermission(string commandText)
+    {
+        var queryEngineOptions = CreateWritableQueryEngineOptions(CreateProducts());
+        queryEngineOptions.IsAuthorized = (context, resourceKind, resourceName) => resourceKind != TdsQueryEngineResourceKind.QueryRoot;
+        var result = await ExecuteSqlBatchAsync(queryEngineOptions, commandText);
+        Assert.Null(result.Error);
+    }
+
+    [Theory]
+    [InlineData("SELECT Id FROM CUSTOMERS", "QueryRoot customers")]
+    [InlineData("INSERT INTO PRODUCTS (Id, Name) VALUES (3, 'x')", "QueryRootInsert products")]
+    [InlineData("UPDATE PRODUCTS SET Name = Name", "QueryRootUpdate products;QueryRoot products")]
+    [InlineData("DELETE FROM Products WHERE Id = 1", "QueryRootDelete products;QueryRoot products")]
+    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
+    public async Task QueryEngine_IsAuthorized_ReceivesTheRegisteredName(string commandText, string expectedResources)
+    {
+        var resources = new List<string>();
+        var queryEngineOptions = CreateWritableQueryEngineOptions(CreateProducts());
+        queryEngineOptions.IsAuthorized = (context, resourceKind, resourceName) =>
+        {
+            resources.Add($"{resourceKind} {resourceName}");
+            return true;
+        };
+        var result = await ExecuteSqlBatchAsync(queryEngineOptions, commandText);
+        Assert.Null(result.Error);
+        Assert.Equal(expectedResources, string.Join(';', resources));
+    }
+
+    [Fact]
+    public async Task QueryEngine_IsAuthorized_ReceivesTheRegisteredNameOfTheStoredProcedure()
+    {
+        var queryEngineOptions = CreateQueryEngineOptions();
+        queryEngineOptions.StoredProcedures.Add("Get_Customers", () => GetCustomers());
+        queryEngineOptions.IsAuthorized = (context, resourceKind, resourceName) => resourceName != "Get_Customers";
+        await ExecuteQueryExpectingServerError(
+            queryEngineOptions,
+            command =>
+            {
+                command.CommandType = CommandType.StoredProcedure;
+                command.CommandText = "GET_CUSTOMERS";
+            },
+            expectedErrorNumber: 229,
+            expectedMessageContains: "'Get_Customers'");
+    }
+
+    [Theory]
+    [InlineData("SELECT CAST(Name AS int) AS X FROM customers")]
+    [InlineData("SELECT Id FROM customers WHERE TAN(Name) = 0")]
+    [InlineData("SELECT CAST(Name AS uniqueidentifier) AS X FROM customers")]
+    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
+    public async Task QueryEngine_ConversionError_DoesNotContainTheValue(string commandText)
+    {
+        var result = await ExecuteSqlBatchAsync(CreateQueryEngineOptions(), commandText);
+        Assert.NotNull(result.Error);
+        Assert.Contains("Conversion failed", result.Error.Message);
+        Assert.DoesNotContain("Alice", result.Error.Message);
+    }
+
+    [Theory]
+    [InlineData("SELECT JSON_VALUE('{\"a\":1,\"a\":2}', '$.a') AS X FROM customers", "several members with the same name")]
+    [InlineData("SELECT JSON_QUERY('{\"b\":{\"a\":1,\"a\":2}}', '$.b.a') AS X FROM customers", "several members with the same name")]
+    [InlineData("SELECT JSON_PATH_EXISTS('{\"a\":1,\"a\":2}', '$.*') AS X FROM customers", "several members with the same name")]
+    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
+    public async Task QueryEngine_JsonFunctions_DuplicateMemberNames_ReturnAnError(string commandText, string expectedMessage)
+    {
+        var result = await ExecuteSqlBatchAsync(CreateQueryEngineOptions(), commandText);
+        Assert.Contains(expectedMessage, result.Error?.Message);
+    }
+
+    [Theory]
+    [InlineData("JSON_VALUE")]
+    [InlineData("JSON_QUERY")]
+    [InlineData("JSON_PATH_EXISTS")]
+    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
+    public async Task QueryEngine_JsonFunctions_PathThatSelectsTooManyNodes_ReturnsAnError(string functionName)
+    {
+        var json = string.Concat(Enumerable.Repeat("[", 60)) + "1,2,3" + string.Concat(Enumerable.Repeat("]", 60));
+        var result = await ExecuteSqlBatchAsync(CreateQueryEngineOptions(), $"SELECT {functionName}('{json}', '$..*..*..*..*..*..*..*') AS X FROM customers");
+        Assert.Contains("exceeded", result.Error?.Message);
+    }
+
+    [Theory]
+    [InlineData("JSON_VALUE(Payload, '$[0]')")]
+    [InlineData("JSON_QUERY(Payload, '$')")]
+    [InlineData("JSON_PATH_EXISTS(Payload, '$[0]')")]
+    [InlineData("JSON_VALUE_OR_EMPTY(Payload, '$[0]')")]
+    [InlineData("JSON_VALUE_OR_EMPTY(JSON_VALUE_OR_EMPTY(Payload, '$[0]'), '$[0]')")]
+    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
+    public async Task QueryEngine_JsonFunctions_AreCanceledWithTheQuery(string expression)
+    {
+        using var cancellationTokenSource = new CancellationTokenSource();
+        var queryEngineOptions = CreateQueryEngineOptions();
+
+        // An application can call a built-in function in its own mapping
+        var jsonValue = queryEngineOptions.ScalarFunctions["JSON_VALUE"];
+        queryEngineOptions.AddScalarFunction("JSON_VALUE_OR_EMPTY", arguments => System.Linq.Expressions.Expression.Coalesce(jsonValue(arguments), System.Linq.Expressions.Expression.Constant("")));
+
+        // Ignores the token, so only the function can throw
+        queryEngineOptions.MaterializeAsync = (query, _) => ValueTask.FromResult<IReadOnlyList<object?>>([.. query.Cast<object?>()]);
+        queryEngineOptions.AddQueryRoot("canceled", context => Enumerable.Range(1, 1).Select(id =>
+        {
+            cancellationTokenSource.Cancel();
+            return new JsonDocumentRow(id, "[1]");
+        }).AsQueryable());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ExecuteSqlBatchAsync(queryEngineOptions, $"SELECT {expression} AS X FROM canceled", cancellationTokenSource.Token));
+    }
+
+    private static async Task<TdsQueryResult> ExecuteSqlBatchAsync(TdsQueryEngineOptions options, string commandText, CancellationToken cancellationToken = default)
+    {
+        var context = new TdsQueryContext
+        {
+            RemoteEndPoint = new IPEndPoint(IPAddress.Loopback, 1433),
+            RequestType = TdsQueryRequestType.SqlBatch,
+            CommandText = commandText,
+            HasCompleteParameters = true,
+        };
+        return await TdsQueryEngine.CreateQueryHandler(options)(context, cancellationToken);
     }
 
     [Fact]

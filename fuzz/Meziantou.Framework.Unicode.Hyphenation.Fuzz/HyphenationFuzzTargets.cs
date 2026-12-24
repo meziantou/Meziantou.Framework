@@ -1,3 +1,4 @@
+using System.Globalization;
 using Meziantou.Framework.Fuzzing;
 
 namespace Meziantou.Framework.UnicodeHyphenationFuzz;
@@ -11,10 +12,10 @@ public static class HyphenationFuzzTargets
     private static readonly string[] HyphenationDictionaryWords = ["hyphenation", "Silbentrennung", "associate", "разделение", "हिन्दीभाषा", "abc", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"];
 
     /// <summary>The magic number and the version of the format, the fields of its header.</summary>
-    private static byte[][] HyphenationDictionaryTokens => FuzzDictionary.Binary("\u0003\u0001", "\u0003\u0002", "\u0000\u0000", "ÿÿ", "\u0001\u0000");
+    private static byte[][] HyphenationDictionaryTokens => FuzzDictionary.Binary("\u0004\u0001", "\u0004\u0002", "\u0000\u0000", "ÿÿ", "\u0001\u0000");
 
     /// <summary>The language tags and the words of the tests.</summary>
-    private static readonly string[] WordTokens = ["en", "en-US", "de-1996", "fr", "-", "hyphenation", "Donaudampfschifffahrt", "автоматический", "\u00AD", "\u0301"];
+    private static readonly string[] WordTokens = ["en", "en-US", "de-1996", "fr", "-", "hyphenation", "Donaudampfschifffahrt", "автоматический", "\u00AD", "\u0301", "\u200C", "\u200D", "\u0BCD", "\u094D", "\u0943"];
 
     /// <summary>
     /// Reads a hyphenation dictionary, and hyphenates words with it: the first byte of the input is the variant (the value
@@ -56,8 +57,8 @@ public static class HyphenationFuzzTargets
 
     /// <summary>
     /// Hyphenates a word with the dictionary of a language of the package: the first byte selects the language, and the
-    /// rest is the word. The positions are increasing, inside the word and between its limits, and agree with the points of
-    /// the other overload.
+    /// rest is the word. The positions are increasing, inside the word and between its limits, never before a combining mark or
+    /// a joiner, and agree with the points of the other overload.
     /// </summary>
     [FuzzTarget("hyphenation-words", MaxLength = 256)]
     [FuzzSeedSource(nameof(GetWordSeeds))]
@@ -78,6 +79,8 @@ public static class HyphenationFuzzTargets
         {
             FuzzAssert.True(positions[i] >= 2 && positions[i] <= word.Length - 3, $"the position {positions[i]} is between the limits of the patterns");
             FuzzAssert.True(points[positions[i]], "a position is a point");
+            var next = word[positions[i]];
+            FuzzAssert.False(next is '\u200C' or '\u200D' || CharUnicodeInfo.GetUnicodeCategory(next) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark, $"the position {positions[i]} is before a combining mark or a joiner");
             FuzzAssert.True(i == 0 || positions[i] > positions[i - 1], "the positions are increasing");
         }
     }
@@ -103,7 +106,8 @@ public static class HyphenationFuzzTargets
         [
             ("en-us", "implementation"), ("en-us", "associate"), ("en-us", "Implementation"), ("en-gb", "implementation"),
             ("de-1996", "Donaudampfschifffahrt"), ("fr", "anticonstitutionnellement"), ("ru", "автоматический"),
-            ("en-us", "imple2mentation"), ("en-us", "tab"),
+            ("en-us", "imple2mentation"), ("en-us", "tab"), ("ta", "\u0BAA\u0B95\u0BCD\u200C\u0BB7\u0BAE\u0BCD"),
+            ("ta", "\u0BB0\u0BBF\u0B95\u0BCD\u200C\u0BB7\u0BBE"), ("hi", "\u091B\u0943\u200C\u0923\u091E"),
         ];
         var languages = HyphenationDictionary.SupportedLanguages;
         foreach (var (language, word) in seeds)

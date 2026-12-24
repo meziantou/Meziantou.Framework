@@ -30,6 +30,12 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// keeps the double-precision path.
 /// </para>
 /// <para>
+/// <b>Accuracy.</b> The weights of a window of hundreds of taps are a few units of 2^-14, or less than one: their rounding
+/// errors, each up to one unit, can add up to a large part of the sum. A plan whose error can reach one unit of a sample
+/// (<see cref="GetLargestError"/>, a bound for its weights whatever the samples) keeps the double-precision path too: the
+/// integer path is used up to reductions of some tens of times per axis.
+/// </para>
+/// <para>
 /// The sums are integers, so their order does not matter: the vector loops (AdvSimd <c>smlal</c>, SSE2, AVX2 and AVX-512
 /// <c>pmaddwd</c>, 4-sample pixels read from their bytes on x64) give the bits of the scalar loops
 /// (<c>VectorizedKernelTests</c>), whatever the hardware and the worker count. The result is the exact rounding of the
@@ -71,6 +77,19 @@ internal static class FixedPointResampler
         }
 
         return -1;
+    }
+
+    /// <summary>
+    /// Gets a bound of the difference between the sums of the integer path and the exact ones, in units of an 8-bit sample:
+    /// the errors of the horizontal weights and the rounding of the intermediate rows, both weighted by the vertical
+    /// weights, and the errors of the vertical weights.
+    /// </summary>
+    internal static double GetLargestError(FixedPointWeights horizontal, FixedPointWeights vertical, int precision)
+    {
+        const double One = FixedPointWeights.One;
+        var intermediate = (byte.MaxValue * horizontal.MaxErrorSum / One) + (0.5 / (1 << precision));
+        var largest = byte.MaxValue * (horizontal.MaxAbsoluteSum + horizontal.MaxErrorSum) / One;
+        return (vertical.MaxAbsoluteSum / One * intermediate) + (largest * vertical.MaxErrorSum / One);
     }
 
     /// <summary>Output rows <paramref name="start"/> to <paramref name="end"/> - 1, gathering each from a ring of horizontally resampled source rows.</summary>

@@ -47,7 +47,10 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// lossless scan whose number is 3 to 5 after the expected one is read as the expected marker
 /// (<see cref="JpegScanDecoder.AcceptsGarbledRestartNumbers"/>); Apple ImageIO rejects such a marker in a progressive
 /// scan, so it stays an error there. The structure parser also ends a complete frame of Huffman-coded scans that has no
-/// EOI marker (<see cref="JpegDecodeObserver.OnScanEndAtEndOfInput"/>).
+/// EOI marker (<see cref="JpegDecodeObserver.OnScanEndAtEndOfInput"/>). A sequential scan of 8-bit samples that refers to
+/// the table 0 or 1 without a DHT segment that defines it uses the typical table of T.81 Annex K
+/// (<see cref="JpegHuffmanTable.GetTypicalTable"/>), as libjpeg-turbo, FFmpeg and the browsers do for the frames of Motion
+/// JPEG, which omit these tables. These decoders reject such a progressive or lossless scan, and so does the library.
 /// </description></item>
 /// <item><description>
 /// The image (one frame, duration zero) ends at EOI after <see cref="DecodedFrameSink.UpdateMetadata"/>, so reader frames
@@ -951,6 +954,13 @@ internal sealed class JpegDecoder : JpegDecodeObserver, IPartialFrameRenderer
         return result;
     }
 
+    /// <summary>
+    /// Gets the table that a sequential scan uses for a slot that no DHT segment defines, or <see langword="null"/> when it is
+    /// an error. The typical tables do not code the larger symbols of 12-bit samples.
+    /// </summary>
+    private JpegHuffmanTable? GetTypicalTable(bool ac, int slot)
+        => IsLenient && !_hierarchical && _precision == 8 ? JpegHuffmanTable.GetTypicalTable(ac, slot) : null;
+
     private void StartScan(ReadOnlySpan<byte> payload)
     {
         if (_jpegLs)
@@ -1001,8 +1011,8 @@ internal sealed class JpegDecoder : JpegDecodeObserver, IPartialFrameRenderer
             if (dcId > 3 || acId > 3)
                 throw Invalid("A JPEG scan refers to a Huffman table identifier greater than 3.");
 
-            var dc = _dcTables[dcId] ?? throw Invalid(string.Create(CultureInfo.InvariantCulture, $"The JPEG scan refers to the undefined DC Huffman table {dcId}."));
-            var ac = _acTables[acId] ?? throw Invalid(string.Create(CultureInfo.InvariantCulture, $"The JPEG scan refers to the undefined AC Huffman table {acId}."));
+            var dc = _dcTables[dcId] ?? GetTypicalTable(ac: false, dcId) ?? throw Invalid(string.Create(CultureInfo.InvariantCulture, $"The JPEG scan refers to the undefined DC Huffman table {dcId}."));
+            var ac = _acTables[acId] ?? GetTypicalTable(ac: true, acId) ?? throw Invalid(string.Create(CultureInfo.InvariantCulture, $"The JPEG scan refers to the undefined AC Huffman table {acId}."));
             scanComponents[i] = new JpegScanDecoder.ScanComponent(component, dc, ac, quantization);
         }
 

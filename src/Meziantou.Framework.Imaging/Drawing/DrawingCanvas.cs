@@ -1923,6 +1923,12 @@ public readonly ref struct DrawingCanvas
     /// The group starts with the pixels of what the call is made on: the canvas, or the layer the call is made in.
     /// Under a projective transformation, the group is drawn as an isolated layer.
     /// </para>
+    /// <para>
+    /// A group only holds the pixels of the bounds of the clip that is active when it starts, and of
+    /// <see cref="GroupOptions.Bounds"/>. Unlike a layer, it does not keep what is drawn around them: a shadow or a blur
+    /// inside the group does not see it. Start the clip inside the group, or use
+    /// <see cref="Layer(double, DrawingAction, CompositeMode, BlendMode)"/>, when a shadow comes from outside the clip.
+    /// </para>
     /// </remarks>
     /// <param name="options">The attributes of the group.</param>
     /// <param name="content">The callback that draws the content of the group. It must not be asynchronous and must not retain the canvas.</param>
@@ -2693,8 +2699,10 @@ public readonly ref struct DrawingCanvas
     /// </para>
     /// <para>
     /// The colors that are converted are those the caller gives: the color of a <see cref="SolidBrush"/>, the stops
-    /// of a gradient, the color of a shadow and of <see cref="Clear(Rgba64)"/>, and the brushes of a text. A gradient
-    /// that mixes its stops in linear light, in Oklab or in Oklch mixes the colors as they are given, then converts each color
+    /// of a gradient, the color of a shadow and of <see cref="Clear(Rgba64)"/>, the brushes of a text, and the colors of
+    /// the filters: those of a <see cref="DropShadowFilter"/>, a <see cref="FloodPrimitive"/>, a
+    /// <see cref="DropShadowPrimitive"/> and the lights, and what the callback of an <see cref="ImagePrimitive"/> paints.
+    /// A gradient that mixes its stops in linear light, in Oklab or in Oklch mixes the colors as they are given, then converts each color
     /// it obtains; one that mixes encoded values mixes the converted stops. A color outside the color space of the
     /// image is clipped, component by component. The alpha of a color is not converted.
     /// </para>

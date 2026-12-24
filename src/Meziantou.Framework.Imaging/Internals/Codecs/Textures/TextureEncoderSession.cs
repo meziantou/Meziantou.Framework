@@ -5,9 +5,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// and its generated mipmaps.
 /// </summary>
 /// <remarks>
-/// <see cref="ValidateFrame"/> converts the frame to working samples and checks every texel, so that nothing is written
-/// when a texel cannot be stored; the samples are kept for <see cref="BeginFrame"/>. Each <see cref="Encode"/> call then
-/// encodes one row of blocks (or generates a level), without output, and once every level is encoded, writes the file
+/// <see cref="ValidateFrame"/> converts the frame to working samples (<see cref="TexturePixels.Load"/>) and checks every
+/// texel, so that nothing is written when a texel cannot be stored; the samples are kept for <see cref="BeginFrame"/>. Each
+/// <see cref="Encode"/> call then encodes texels (<see cref="TextureSurfaceEncoder.Step"/>), without output, and once every level is encoded, writes the file
 /// a part of at most <see cref="ImageOutputBuffer.FlushThreshold"/> bytes per call. The encoded levels stay in memory
 /// until the file is written, since the containers give the size of every level before the first one.
 /// </remarks>
@@ -94,7 +94,7 @@ internal abstract class TextureEncoderSession : ImageEncoderSession
         }
 
         var levels = _generateMipmaps ? TextureMipmaps.GetLevelCount(pixels.Width, pixels.Height) : 1;
-        _encoder = new TextureSurfaceEncoder(pixels, _target, levels, _thorough, _srgbFilter, Options.Scope);
+        _encoder = new TextureSurfaceEncoder(pixels, _target, levels, _thorough, _srgbFilter, Options.Configuration.MaxDegreeOfParallelism, Options.Scope);
         _texture = new EncodedTexture(_target, pixels.Width, pixels.Height, levels, layerCount: 1, faceCount: 1, isArray: false);
         _step = Step.Encoding;
     }

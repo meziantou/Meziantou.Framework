@@ -47,19 +47,20 @@ internal static class IcoEntryDecoder
 
     private static Image DecodePng(RandomAccessSource source, ImageFormat format, IcoRepresentation representation, ImageDecodeRequest request, ImageCodecContext context)
     {
-        // The PNG codec charges the payload bytes itself, so the read does not charge them twice. An input held in memory is
-        // decoded where it is
+        // The payload is charged once: by the PNG codec, or by the read when the whole input was charged before (the bytes that
+        // are read again are then bounded, as for a DIB). An input held in memory is decoded where it is
+        var chargeRead = source.IsChargedAsWhole;
         PooledBuffer? copy = null;
-        if (!source.TryGetSpan(representation.Offset, representation.Length, out var payload, charge: false))
+        if (!source.TryGetSpan(representation.Offset, representation.Length, out var payload, chargeRead))
         {
-            copy = source.ReadToBuffer(representation.Offset, representation.Length, charge: false);
+            copy = source.ReadToBuffer(representation.Offset, representation.Length, chargeRead);
             payload = copy.Span;
         }
 
         using var owner = copy;
         // An icon representation is decoded at full size, even when it is an interlaced PNG image
         using var parser = PngCodec.Instance.CreateDecodeParser(request with { TargetSize = null }, context);
-        var image = ImageInputPump.Run(payload, parser, context);
+        var image = ImageInputPump.Run(payload, parser, context, chargeEncodedBytes: !chargeRead);
         try
         {
             if (image.IsAnimated || image.Frames.Count != 1 || image.PosterFrame is not null)

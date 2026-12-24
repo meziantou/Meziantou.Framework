@@ -601,15 +601,23 @@ internal sealed class Dasher : PathSink, IDisposable
         return true;
     }
 
-    /// <summary>Adds a part that starts at or after the start of the last one, merging them when they touch.</summary>
+    /// <summary>Adds a part, merging it with the ones before it when they touch.</summary>
     private static int AddRange(Span<double> ranges, int count, double from, double to)
     {
         if (count > 0 && from <= ranges[(2 * count) - 1])
         {
-            // The parts are added by increasing start, except the part of the canvas, which may start before the end
-            // of the part next to the first vertex
+            // The parts are not added by increasing start: the part of the canvas may start before the end of the part
+            // next to the first vertex, and after the start of the part next to the last one
             ranges[(2 * count) - 2] = Math.Min(ranges[(2 * count) - 2], from);
             ranges[(2 * count) - 1] = Math.Max(ranges[(2 * count) - 1], to);
+
+            // In a short segment, a part that starts earlier now may touch the part before it
+            if (count > 1 && ranges[(2 * count) - 2] <= ranges[(2 * count) - 3])
+            {
+                ranges[(2 * count) - 3] = Math.Max(ranges[(2 * count) - 3], ranges[(2 * count) - 1]);
+                count--;
+            }
+
             return count;
         }
 

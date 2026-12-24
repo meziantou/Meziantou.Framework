@@ -47,7 +47,7 @@ public sealed class SampleTests
 `AddImaging()` registers:
 
 - a serializer for `Meziantou.Framework.Imaging.Image` values, saved as `SnapshotType.Png`, `Jpeg`, `Bmp`, `Tiff`, `Webp`, `Gif`, `Ico`, `Avif`, `Heic`, `JpegXl` or `Jpeg2000`, or as `"cur"`, `"ani"`, `"qoi"`, `"tga"` or `"pnm"`. Every format but GIF and JPEG is written lossless and keeps the pixels exactly, GIF keeps at most 256 colors and stores transparency as on or off, and JPEG uses the highest quality. 16-bit samples are kept by PNG, TIFF, PNM, JPEG XL and JPEG 2000, reduced to 12 bits by AVIF and HEIC and to 8 bits by the other formats. Metadata the format cannot hold is dropped;
-- the `ImageComparer` for every format `Meziantou.Framework.Imaging` decodes, under each of its file extensions: PNG and APNG, JPEG, GIF, WebP, BMP, TIFF, ICO, CUR, ANI, QOI, TGA, PNM (PBM, PGM, PPM and PAM), AVIF, HEIC, JPEG XL and JPEG 2000 (`SnapshotType.Avif`, `Heic`, `JpegXl` and `Jpeg2000`);
+- the `ImageComparer` for every format `Meziantou.Framework.Imaging` decodes, under each of its file extensions: PNG and APNG, JPEG, GIF, WebP, BMP, TIFF, ICO, CUR, ANI, QOI, TGA, PNM (PBM, PGM, PPM and PAM), AVIF, HEIC, JPEG XL and JPEG 2000 (`SnapshotType.Avif`, `Heic`, `JpegXl` and `Jpeg2000`), OpenEXR, Radiance HDR, PSD and PSB, DNG, DDS, KTX 2.0, DPX and Cineon;
 - a converter that writes `Rgba32` colors as `#RRGGBBAA` in human-readable snapshots.
 
 To compare image snapshots by pixels without the serializer, register the comparer alone (on `SnapshotSettings.Default`
@@ -85,13 +85,13 @@ Snapshot.Validate(icoBytes, SnapshotType.Ico, settings);
 ```
 <!-- endref -->
 
-Register a comparer for `SnapshotType.Png` (`AddImageComparer` or `AddImaging`) so that the frames are compared by pixels: the compressed bytes of a PNG file depend on the zlib of the runtime, so a runtime update could otherwise make every frame differ. Data that is not a GIF or ICO file is left to the next serializer.
+Register a comparer for `SnapshotType.Png` (`AddImageComparer` or `AddImaging`) so that the frames are compared by pixels: the compressed bytes of a PNG file depend on the zlib of the runtime, so a runtime update could otherwise make every frame differ. Data that is not a GIF or ICO file is left to the next serializer. The PNG frames of a GIF file do not keep its timing.
 
 ## Image comparison
 
-`ImageComparer` decodes both snapshots with `Meziantou.Framework.Imaging`, so every format the library reads is supported, CMYK JPEG and TIFF included. Every frame is compared: the frames of an animated GIF, APNG, WebP, ANI, AVIF, HEIC or JPEG XL file, the pages of a TIFF file and the representations of an ICO or CUR file. The images must have the same number of frames and the same size. Identical bytes always match, and a snapshot that cannot be decoded does not match.
+`ImageComparer` decodes both snapshots with `Meziantou.Framework.Imaging`, so every format the library reads is supported, CMYK JPEG and TIFF included. Every frame is compared: the frames of an animated GIF, APNG, WebP, ANI, AVIF, HEIC or JPEG XL file, the pages of a TIFF file, the images of a PNM file, the representations of an ICO or CUR file and the surfaces of a DDS or KTX 2.0 texture. The images must have the same number of frames and the same size. The timing of an animation is compared too (the duration of each frame and the number of plays), unless `ImageComparisonSettings.IgnoreAnimationTiming` is set. Identical bytes always match, and a snapshot that cannot be decoded does not match. The metadata (orientation, color profile, resolution, EXIF, XMP, texts) is not compared.
 
-By default, images are compared pixel by pixel (exact comparison). Fully transparent pixels are equal whatever color they hide. Images with samples of more than 8 bits, such as 16-bit PNG files, are compared on 16 bits: an 8-bit sample `v` equals the 16-bit sample `v × 257`.
+By default, images are compared pixel by pixel (exact comparison). Fully transparent pixels are equal whatever color they hide. Images with samples of more than 8 bits, such as 16-bit PNG files, are compared on 16 bits: an 8-bit sample `v` equals the 16-bit sample `v × 257`. Floating-point images are compared by the values they store, which can be outside [0, 1].
 
 To allow minor rendering differences, configure thresholds (on `SnapshotSettings.Default` in the module initializer
 shown above):
@@ -123,7 +123,7 @@ settings.AddImaging(new ImageComparisonSettings
 ```
 <!-- endref -->
 
-Every configured check must pass for every frame, and the assertion message reports all the checks that failed. The measures are those of `ImageSimilarity` in `Meziantou.Framework.Imaging`; samples of more than 8 bits are rounded to 8 bits.
+Every configured check must pass for every frame, and the assertion message reports all the checks that failed. The measures are those of `ImageSimilarity` in `Meziantou.Framework.Imaging`; samples of more than 8 bits are rounded to 8 bits, and high dynamic range images with values outside the 0 to 1 range must have equal pixels.
 
 - **SSIM.** The [Structural Similarity Index](https://en.wikipedia.org/wiki/Structural_similarity_index_measure) must be greater than or equal to `SimilarityThreshold`. The score is the mean SSIM over every 7×7 window of the images (uniform weights, sample covariance, `K1 = 0.01`, `K2 = 0.03`), the value scikit-image's `structural_similarity(expected, actual, data_range=255, channel_axis=-1)` computes with its default parameters. The R, G and B channels are premultiplied by the alpha channel and averaged, and the score is the lower of that value and the SSIM of the alpha channel, so opacity differences are detected. Because the score is a mean, a localized difference lowers it in proportion to the area it covers: a difference confined to 1% of the image lowers it by about 0.01 at most.
 - **PSNR.** The peak signal-to-noise ratio, in decibels, must be greater than or equal to `PsnrThreshold`. It is computed from the mean squared error of the R, G and B channels premultiplied by alpha, the value scikit-image's `peak_signal_noise_ratio(expected, actual, data_range=255)` computes for opaque images; the alpha channel gives its own ratio, and the lower one is used. Identical images have an infinite ratio.
@@ -131,4 +131,4 @@ Every configured check must pass for every frame, and the assertion message repo
 - **Butteraugli.** The largest Butteraugli distance of libjxl must be lower than or equal to `ButteraugliThreshold`: 0 for identical images, below about 1 when the difference is not visible. The distance of the worst pixel is used, so a difference confined to a small area weighs fully, unlike the SSIM and PSNR means. Images that are not fully opaque are composited over black and over white, and every pixel keeps the larger distance.
 - **dHash and pHash.** The distance between the 64-bit difference hashes or perceptual hashes must be lower than or equal to the threshold. The distance is the Hamming distance between the hashes, plus the difference between the mean luminances (a solid black and a solid white image are 64 apart; each unit is about 4 luminance levels out of 255), capped at 64. Differences smaller than a luminance level never set a bit, so invisible noise in flat areas does not change the hashes. Images that are not fully opaque are compared over a black and over a white background, and the larger distance is used.
 
-When images do not match, the assertion message says why under the changed file: a snapshot cannot be decoded, the images have a different number of frames, different sizes or different pixels, or a score is beyond its threshold. For images with several frames, the message names the first frame that does not match.
+When images do not match, the assertion message says why under the changed file: a snapshot cannot be decoded, the images have a different number of frames, different sizes, different pixels or a different timing, or a score is beyond its threshold. For images with several frames, the message names the first frame that does not match.

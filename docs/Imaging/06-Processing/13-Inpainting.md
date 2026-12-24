@@ -42,6 +42,6 @@ The method is the fast marching method of Telea (2004). The pixels of the mask a
 
 ## Animations and failures
 
-Every frame of an animation and its poster frame are filled with the same mask. The operation is all or nothing: the new frames replace the old ones only when they are all filled, so a resource limit or a cancellation leaves the image unchanged. The working memory, about 17 bytes per pixel, a working copy of a frame and the new frames, counts toward [MaxLiveAllocationBytes](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxLiveAllocationBytes).
+Every frame of an animation and its poster frame are filled with the same mask. The operation is all or nothing: the new frames replace the old ones only when they are all filled, so a resource limit or a cancellation leaves the image unchanged. The working memory, 49 bytes per pixel of the bounding box of the mask (extended by the radius plus one pixel) and the new frames, counts toward [MaxLiveAllocationBytes](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxLiveAllocationBytes).
 
 To remove an object and close the gap instead of filling it, see the removed region of [seam carving](03-Resizing.md).

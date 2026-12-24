@@ -1,0 +1,17 @@
+<Project Sdk="Meziantou.NET.Sdk.Test">
+  <!-- Fuzz targets of Meziantou.Framework.SnapshotTesting.Pdf. See fuzz/README.md. -->
+  <PropertyGroup>
+    <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
+    <IncludeDefaultTestReferences>false</IncludeDefaultTestReferences>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The documents of the unit tests of Meziantou.Framework.Pdf are the seeds -->
+    <EmbeddedResource Include="..\..\tests\Meziantou.Framework.Pdf.Fixtures\structure\*.pdf" LogicalName="Seeds/%(Filename)%(Extension)" Link="Seeds\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Meziantou.Framework.Fuzzing\Meziantou.Framework.Fuzzing.csproj" />
+    <ProjectReference Include="..\..\src\Meziantou.Framework.SnapshotTesting.Pdf\Meziantou.Framework.SnapshotTesting.Pdf.csproj" />
+  </ItemGroup>
+</Project>

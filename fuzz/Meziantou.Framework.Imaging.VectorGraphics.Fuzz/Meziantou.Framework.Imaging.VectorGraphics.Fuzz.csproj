@@ -6,6 +6,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The builder of the scenes of the features target, shared with the SVG fuzzing project: a fuzzing project references only its library -->
+    <Compile Include="..\Meziantou.Framework.VectorGraphics.Fuzz\FeatureSceneBuilder.cs" Link="FeatureSceneBuilder.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Meziantou.Framework.Fuzzing\Meziantou.Framework.Fuzzing.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.Imaging.VectorGraphics\Meziantou.Framework.Imaging.VectorGraphics.csproj" />
   </ItemGroup>

@@ -267,7 +267,7 @@ internal sealed class UseCaseDiagramParser
             if (end < 0 || (lineEnd >= 0 && lineEnd < end))
                 throw _scanner.Error(stereotypeStart, "The stereotype is not closed by '>>'.");
 
-            stereotype = _scanner.Text[(_scanner.Position + 2)..end].Trim();
+            stereotype = MermaidText.DecodeEntities(_scanner.Text[(_scanner.Position + 2)..end].Trim());
             if (stereotype.Length is 0)
                 throw _scanner.Error(stereotypeStart, "The stereotype is empty.");
 
@@ -769,7 +769,7 @@ internal sealed class UseCaseDiagramParser
             };
             foreach (var className in draft.Classes)
             {
-                draft.Element.CssClasses.Add(className);
+                _context.AssignClass(draft.Element.CssClasses, className, draft.Offset);
             }
 
             switch (draft.Element)
@@ -791,7 +791,7 @@ internal sealed class UseCaseDiagramParser
             var result = new UseCaseBoundary(boundary.Id, boundary.Title);
             foreach (var className in boundary.Classes)
             {
-                result.CssClasses.Add(className);
+                _context.AssignClass(result.CssClasses, className, boundary.Offset);
             }
 
             foreach (var member in boundary.Members)
@@ -857,12 +857,12 @@ internal sealed class UseCaseDiagramParser
 
         foreach (var (ids, classes, offset) in _classAssignments)
         {
-            foreach (var id in ids)
+            foreach (var id in ids.Distinct(StringComparer.Ordinal))
             {
                 var list = ResolveStyled(id, offset).Classes;
                 foreach (var className in classes)
                 {
-                    list.Add(className);
+                    _context.AssignClass(list, className, offset);
                 }
             }
         }

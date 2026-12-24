@@ -16,7 +16,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </description></item>
 /// <item><description>
 /// Sub-sampling: a pixel at the column <c>x</c> of the reference grid takes the sample <c>floor(x / XRsiz)</c> of a
-/// component, or the first sample of the tile-component when that one is before it; likewise for the rows.
+/// component, or the first sample of the component when that one is before it; likewise for the rows. The tile of the pixel
+/// may not hold this sample: <see cref="WriteTileEdges"/> writes these pixels (<see cref="Jpeg2000TileEdges"/>). A
+/// chrominance without any sample in the image is neutral.
 /// </description></item>
 /// <item><description>
 /// sYCC (IEC 61966-2-1, Amendment 1): <c>R = Y + 1.402 Cr</c>, <c>G = Y - 0.344136 Cb - 0.714136 Cr</c>,
@@ -44,20 +46,17 @@ internal sealed class Jpeg2000RowWriter : IDisposable
     private readonly DecodedFrameSink _sink;
     private readonly Jpeg2000Channel[] _channels;
     private readonly IccPipeline? _inkConversion;
+    private readonly int _reduction;
     private readonly Jpeg2000Area _window;
 
     // The scaled value of every sample, by depth: null for a depth that is not scaled or not worth a table
     private readonly Av1PooledArray<ushort>?[] _scaleTables = new Av1PooledArray<ushort>?[MaxPrecision + 1];
     private bool _hasScaleTables;
+    private bool _hasEdges;
+    private Jpeg2000TileEdges? _edges;
     private Av1PooledArray<int>? _values;
     private PooledBuffer? _row;
     private PooledBuffer? _inks;
-
-    /// <summary>Initializes a writer of the pixels of the whole image.</summary>
-    public Jpeg2000RowWriter(ImageCodecContext context, Jpeg2000Siz siz, Jpeg2000ChannelLayout layout, DecodedFrameSink sink, IccPipeline? inkConversion)
-        : this(context, siz, layout, sink, inkConversion, new Jpeg2000Area(siz.XOffset, siz.YOffset, siz.XSize, siz.YSize))
-    {
-    }
 
     /// <summary>Initializes a writer of the pixels of an area of the image.</summary>
     /// <param name="context">The decoding context.</param>
@@ -65,9 +64,11 @@ internal sealed class Jpeg2000RowWriter : IDisposable
     /// <param name="layout">The channels of the image.</param>
     /// <param name="sink">The frame the pixels are written to: as large as <paramref name="window"/>.</param>
     /// <param name="inkConversion">The conversion of CMYK inks, or <see langword="null"/>.</param>
+    /// <param name="reduction">The number of resolution levels the decoder discards.</param>
     /// <param name="window">The area of the reference grid, at the decoded resolution (<see cref="Jpeg2000TileGeometry.OutputX0"/>), that the frame holds.</param>
-    public Jpeg2000RowWriter(ImageCodecContext context, Jpeg2000Siz siz, Jpeg2000ChannelLayout layout, DecodedFrameSink sink, IccPipeline? inkConversion, Jpeg2000Area window)
+    public Jpeg2000RowWriter(ImageCodecContext context, Jpeg2000Siz siz, Jpeg2000ChannelLayout layout, DecodedFrameSink sink, IccPipeline? inkConversion, int reduction, Jpeg2000Area window)
     {
+        _reduction = reduction;
         _window = window;
         _context = context;
         _siz = siz;
@@ -81,6 +82,17 @@ internal sealed class Jpeg2000RowWriter : IDisposable
     /// <exception cref="InvalidImageContentException">A sample is not an index of the palette.</exception>
     public void WriteTile(Jpeg2000TileGeometry geometry)
     {
+        if (!_hasEdges)
+        {
+            _hasEdges = true;
+            _edges = Jpeg2000TileEdges.Create(_context.Scope, _siz, _reduction, _window, _channels);
+        }
+
+        if (_edges is not null)
+        {
+            KeepEdgeSamples(_edges, geometry);
+        }
+
         var area = new Jpeg2000Area(geometry.OutputX0, geometry.OutputY0, geometry.OutputX1, geometry.OutputY1).Intersect(_window);
         if (area.IsEmpty)
             return;
@@ -90,28 +102,8 @@ internal sealed class Jpeg2000RowWriter : IDisposable
         var left = (int)(area.X0 - _window.X0);
         var top = (int)(area.Y0 - _window.Y0);
         var channelCount = _channels.Length;
-        var sourceFormat = _sink.SourcePixelFormat;
-        var sourceBytesPerPixel = PixelFormats.GetBytesPerPixel(sourceFormat);
         var destinationBytesPerPixel = PixelFormats.GetBytesPerPixel(_sink.DestinationPixelFormat);
-
-        if (_values is null || _values.Length < (long)width * channelCount)
-        {
-            _values?.Dispose();
-            _values = null;
-            _values = Av1PooledArray<int>.Rent(_context.Scope, (long)width * channelCount, clear: false);
-        }
-
-        if (_row is null || _row.Length < (long)width * sourceBytesPerPixel)
-        {
-            _row?.Dispose();
-            _row = null;
-            _row = _context.Scope.Rent(checked(width * sourceBytesPerPixel), AllocationKind.DecoderState, clear: false);
-        }
-
-        var values = _values.Span;
-        var row = _row.RawBuffer.AsSpan(0, width * sourceBytesPerPixel);
-        var targetMax = _layout.IsSixteenBit ? ushort.MaxValue : byte.MaxValue;
-        EnsureScaleTables(targetMax);
+        var values = RentRow(width, out var row);
         using var lease = _sink.LeaseCurrentFrame();
         for (var y = 0; y < height; y++)
         {
@@ -125,47 +117,79 @@ internal sealed class Jpeg2000RowWriter : IDisposable
                 ReadChannel(geometry, _channels[k], area.X0, area.Y0 + y, values.Slice(k * width, width));
             }
 
-            if (_layout.Kind == Jpeg2000ColorKind.Sycc)
-            {
-                ConvertSycc(values[..width], values.Slice(width, width), values.Slice(2 * width, width), _layout.Colors[0].Precision);
-            }
-
-            for (var k = 0; k < channelCount; k++)
-            {
-                var precision = _channels[k].Precision;
-                if (_scaleTables[precision] is { } table)
-                {
-                    Scale(values.Slice(k * width, width), table.Span);
-                }
-                else
-                {
-                    Scale(values.Slice(k * width, width), precision, targetMax);
-                }
-            }
-
-            if (_inkConversion is { } inkConversion)
-            {
-                ConvertInks(inkConversion, values, width, row);
-            }
-            else
-            {
-                Pack(values, width, sourceFormat, row);
-            }
-
+            ConvertRow(values, width, row);
             var destination = lease.GetRowBytes(top + y).Slice(left * destinationBytesPerPixel, width * destinationBytesPerPixel);
-            if (_sink.Plan.IsIdentity)
+            StoreRow(row, destination);
+        }
+    }
+
+    /// <summary>
+    /// Writes the pixels whose channels come from several tiles, once every tile is written: the edges of the tiles, whose
+    /// first pixels take a sub-sampled chrominance of the tile before.
+    /// </summary>
+    public void WriteTileEdges()
+    {
+        if (_edges is not { } edges)
+            return;
+
+        var windowWidth = (int)(_window.X1 - _window.X0);
+        var sourceBytesPerPixel = PixelFormats.GetBytesPerPixel(_sink.SourcePixelFormat);
+        var destinationBytesPerPixel = PixelFormats.GetBytesPerPixel(_sink.DestinationPixelFormat);
+        using var lease = _sink.LeaseCurrentFrame();
+        if (edges.ColumnCount > 0)
+        {
+            var values = RentRow(edges.ColumnCount, out var row);
+            for (var y = _window.Y0; y < _window.Y1; y++)
             {
-                row.CopyTo(destination);
+                if ((y & 63) == 0)
+                {
+                    _context.CancellationToken.ThrowIfCancellationRequested();
+                }
+
+                for (var k = 0; k < _channels.Length; k++)
+                {
+                    Widen(edges.GetColumnSamples(k, y), values.Slice(k * edges.ColumnCount, edges.ColumnCount));
+                }
+
+                ConvertRow(values, edges.ColumnCount, row);
+                var destination = lease.GetRowBytes((int)(y - _window.Y0));
+                foreach (var run in edges.Columns)
+                {
+                    var length = (int)(run.End - run.Start);
+                    StoreRow(row.Slice(run.Offset * sourceBytesPerPixel, length * sourceBytesPerPixel), destination.Slice((int)(run.Start - _window.X0) * destinationBytesPerPixel, length * destinationBytesPerPixel));
+                }
             }
-            else
+        }
+
+        foreach (var run in edges.Rows)
+        {
+            var values = RentRow(windowWidth, out var row);
+            for (var y = run.Start; y < run.End; y++)
             {
-                _sink.Plan.ConvertRow(row, destination);
+                _context.CancellationToken.ThrowIfCancellationRequested();
+                for (var k = 0; k < _channels.Length; k++)
+                {
+                    Widen(edges.GetRowSamples(k, run.Offset + (int)(y - run.Start)), values.Slice(k * windowWidth, windowWidth));
+                }
+
+                ConvertRow(values, windowWidth, row);
+                StoreRow(row, lease.GetRowBytes((int)(y - _window.Y0))[..(windowWidth * destinationBytesPerPixel)]);
+            }
+        }
+
+        static void Widen(ReadOnlySpan<ushort> source, Span<int> destination)
+        {
+            for (var x = 0; x < source.Length; x++)
+            {
+                destination[x] = source[x];
             }
         }
     }
 
     public void Dispose()
     {
+        _edges?.Dispose();
+        _edges = null;
         _values?.Dispose();
         _values = null;
         _row?.Dispose();
@@ -176,6 +200,147 @@ internal sealed class Jpeg2000RowWriter : IDisposable
         {
             _scaleTables[i]?.Dispose();
             _scaleTables[i] = null;
+        }
+    }
+
+    /// <summary>Gets the values of the channels of a row, one channel after the other, and the bytes of its pixels in the source format of the sink.</summary>
+    private Span<int> RentRow(int width, out Span<byte> row)
+    {
+        var length = (long)width * _channels.Length;
+        if (_values is null || _values.Length < length)
+        {
+            _values?.Dispose();
+            _values = null;
+            _values = Av1PooledArray<int>.Rent(_context.Scope, length, clear: false);
+        }
+
+        var rowLength = checked(width * PixelFormats.GetBytesPerPixel(_sink.SourcePixelFormat));
+        if (_row is null || _row.Length < rowLength)
+        {
+            _row?.Dispose();
+            _row = null;
+            _row = _context.Scope.Rent(rowLength, AllocationKind.DecoderState, clear: false);
+        }
+
+        EnsureScaleTables(TargetMax);
+        row = _row.RawBuffer.AsSpan(0, rowLength);
+        return _values.Span;
+    }
+
+    /// <summary>Converts the samples of the channels of a row to pixels in the source format of the sink; the samples are overwritten.</summary>
+    private void ConvertRow(Span<int> values, int width, Span<byte> row)
+    {
+        if (_layout.Kind == Jpeg2000ColorKind.Sycc)
+        {
+            ConvertSycc(values[..width], values.Slice(width, width), values.Slice(2 * width, width), _layout.Colors[0].Precision);
+        }
+
+        for (var k = 0; k < _channels.Length; k++)
+        {
+            var precision = _channels[k].Precision;
+            if (_scaleTables[precision] is { } table)
+            {
+                Scale(values.Slice(k * width, width), table.Span);
+            }
+            else
+            {
+                Scale(values.Slice(k * width, width), precision, TargetMax);
+            }
+        }
+
+        if (_inkConversion is { } inkConversion)
+        {
+            ConvertInks(inkConversion, values, width, row);
+        }
+        else
+        {
+            Pack(values, width, _sink.SourcePixelFormat, row);
+        }
+    }
+
+    /// <summary>Writes pixels of the source format of the sink to a row of the frame.</summary>
+    private void StoreRow(ReadOnlySpan<byte> row, Span<byte> destination)
+    {
+        if (_sink.Plan.IsIdentity)
+        {
+            row.CopyTo(destination);
+        }
+        else
+        {
+            _sink.Plan.ConvertRow(row, destination);
+        }
+    }
+
+    /// <summary>
+    /// Keeps the samples of a tile that the edge pixels of the image take, in its own pixels or in those of the tiles after it.
+    /// </summary>
+    private void KeepEdgeSamples(Jpeg2000TileEdges edges, Jpeg2000TileGeometry geometry)
+    {
+        for (var k = 0; k < _channels.Length; k++)
+        {
+            var channel = _channels[k];
+            var size = _siz.Components[channel.Component];
+            var samples = geometry.Components[channel.Component].SampleArea;
+            if (samples.IsEmpty)
+                continue;
+
+            // The pixels that take a sample of the tile-component: those before the first sample of the component take it too
+            var image = _siz.GetComponentArea(channel.Component, _reduction);
+            var x0 = samples.X0 == image.X0 ? _window.X0 : Math.Max(_window.X0, samples.X0 * size.XSubsampling);
+            var y0 = samples.Y0 == image.Y0 ? _window.Y0 : Math.Max(_window.Y0, samples.Y0 * size.YSubsampling);
+            var x1 = Math.Min(_window.X1, samples.X1 * size.XSubsampling);
+            var y1 = Math.Min(_window.Y1, samples.Y1 * size.YSubsampling);
+            for (var i = FindRun(edges.Columns, x0); i < edges.Columns.Length && edges.Columns[i].Start < x1; i++)
+            {
+                var run = edges.Columns[i];
+                var start = Math.Max(run.Start, x0);
+                var width = (int)(Math.Min(run.End, x1) - start);
+                for (var y = y0; y < y1; y++)
+                {
+                    Keep(geometry, channel, start, y, width, edges.GetColumnSamples(k, y).Slice(run.Offset + (int)(start - run.Start), width));
+                }
+            }
+
+            for (var i = FindRun(edges.Rows, y0); i < edges.Rows.Length && edges.Rows[i].Start < y1; i++)
+            {
+                var run = edges.Rows[i];
+                var width = (int)(x1 - x0);
+                for (var y = Math.Max(run.Start, y0); y < Math.Min(run.End, y1); y++)
+                {
+                    Keep(geometry, channel, x0, y, width, edges.GetRowSamples(k, run.Offset + (int)(y - run.Start)).Slice((int)(x0 - _window.X0), width));
+                }
+            }
+        }
+
+        // The first run that ends after a position
+        static int FindRun(Jpeg2000TileEdges.Run[] runs, long position)
+        {
+            var low = 0;
+            var high = runs.Length;
+            while (low < high)
+            {
+                var middle = (low + high) / 2;
+                if (runs[middle].End <= position)
+                {
+                    low = middle + 1;
+                }
+                else
+                {
+                    high = middle;
+                }
+            }
+
+            return low;
+        }
+    }
+
+    private void Keep(Jpeg2000TileGeometry geometry, Jpeg2000Channel channel, long x, long y, int width, Span<ushort> destination)
+    {
+        var values = RentRow(width, out _)[..width];
+        ReadChannel(geometry, channel, x, y, values);
+        for (var i = 0; i < values.Length; i++)
+        {
+            destination[i] = (ushort)values[i];
         }
     }
 
@@ -238,6 +403,8 @@ internal sealed class Jpeg2000RowWriter : IDisposable
         }
     }
 
+    private int TargetMax => _layout.IsSixteenBit ? ushort.MaxValue : byte.MaxValue;
+
     private void EnsureScaleTables(int targetMax)
     {
         if (_hasScaleTables)
@@ -263,15 +430,16 @@ internal sealed class Jpeg2000RowWriter : IDisposable
     {
         var size = _siz.Components[channel.Component];
         var component = geometry.Components[channel.Component];
-        if (component.Width == 0 || component.Height == 0)
+        // The plane holds the samples of its sample area, which has every sample of the tile the window of the frame reads
+        var area = component.SampleArea;
+        if (area.IsEmpty)
         {
-            // A tile narrower than the sub-sampling may hold no sample of a component
-            values.Clear();
+            // Only a chrominance is sub-sampled, so only a chrominance has no sample for a pixel. The neutral one is right
+            // when the component has no sample in the image; otherwise, the pixel is an edge that is written again
+            values.Fill(1 << (channel.Precision - 1));
             return;
         }
 
-        // The plane holds the samples of its sample area, which has every sample the window of the frame reads
-        var area = component.SampleArea;
         var sampleWidth = (int)(area.X1 - area.X0);
         var rowIndex = (int)(Math.Clamp(y / size.YSubsampling, area.Y0, area.Y1 - 1) - area.Y0);
         var samples = component.Samples.Slice(rowIndex * sampleWidth, sampleWidth);

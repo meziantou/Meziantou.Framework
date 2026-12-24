@@ -23,6 +23,8 @@ public sealed class MergePrimitive : FilterPrimitive
 
     internal override FilterInput GetInput(int index) => _inputs[index];
 
+    internal override FilterLocality GetLocality(ReadOnlySpan<FilterLocality> inputs, bool isAfterReach) => GetLeast(inputs);
+
     internal override void Evaluate(FilterGraphContext context, FilterSurface result, Rectangle subregion)
     {
         var values = result.Values;

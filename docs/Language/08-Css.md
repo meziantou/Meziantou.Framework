@@ -135,6 +135,8 @@ An edited node has the kind its tokens say: replacing the `>` of a combinator wi
 
 A tree made from an edited root, with [WithRoot](cref:Meziantou.Framework.Language.Css.CssSyntaxTree.WithRoot) or [CssSyntaxTree.Create](cref:Meziantou.Framework.Language.Css.CssSyntaxTree.Create), parses its text again for its diagnostics, so a node built by code that does not read back as itself is reported.
 
+[WithChanges](cref:Meziantou.Framework.Language.Css.CssSyntaxTree.WithChanges) edits by text. It only parses the statements at the top level of the style sheet that the change reaches, and shares the other ones with the old tree. See [Edit by text](03-Concepts/06-EditingTrees.md#edit-by-text).
+
 ## Rewrite a style sheet
 
 [CssSyntaxRewriter](cref:Meziantou.Framework.Language.Css.CssSyntaxRewriter) has a method per node type, such as [VisitClassSelector](cref:Meziantou.Framework.Language.Css.CssSyntaxRewriter.VisitClassSelector) or [VisitDeclaration](cref:Meziantou.Framework.Language.Css.CssSyntaxRewriter.VisitDeclaration). This one renames a class everywhere:

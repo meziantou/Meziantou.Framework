@@ -5,7 +5,13 @@ namespace Meziantou.Framework.Tds.Protocol;
 
 internal static class TdsPacketReader
 {
-    public static async ValueTask<TdsPacket?> ReadAsync(Stream stream, int maxMessageSize, CancellationToken cancellationToken)
+    /// <summary>Reads a message. Returns <see langword="null"/> at the end of the stream.</summary>
+    /// <param name="stream">The stream to read the message from.</param>
+    /// <param name="maxMessageSize">The maximum size of the message, without the headers of its packets.</param>
+    /// <param name="cancellationToken">A token that cancels the read.</param>
+    /// <param name="nextPacketsStream">The stream to read the packets that follow the first one from, when it is not <paramref name="stream"/>.</param>
+    /// <param name="progress">Tells whether a part of the message was received.</param>
+    public static async ValueTask<TdsPacket?> ReadAsync(Stream stream, int maxMessageSize, CancellationToken cancellationToken, Stream? nextPacketsStream = null, ReadProgress? progress = null)
     {
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxMessageSize);
@@ -19,7 +25,7 @@ internal static class TdsPacketReader
         {
             while (true)
             {
-                if (!await TryReadExactlyAsync(stream, header.AsMemory(0, 8), cancellationToken).ConfigureAwait(false))
+                if (!await TryReadExactlyAsync(stream, header.AsMemory(0, 8), progress, cancellationToken).ConfigureAwait(false))
                 {
                     if (payloadLength == 0)
                     {
@@ -59,6 +65,7 @@ internal static class TdsPacketReader
                     payloadLength += currentPayloadLength;
                 }
 
+                stream = nextPacketsStream ?? stream;
                 if ((status & TdsPacketStatus.EndOfMessage) == TdsPacketStatus.EndOfMessage)
                 {
                     if ((status & TdsPacketStatus.Ignore) == TdsPacketStatus.Ignore)
@@ -69,6 +76,7 @@ internal static class TdsPacketReader
                         // a batch or a procedure call with missing parameters: discard it and read the next one.
                         messageType = null;
                         payloadLength = 0;
+                        progress?.HasStarted = false;
                         continue;
                     }
 
@@ -115,7 +123,7 @@ internal static class TdsPacketReader
         payload = newPayload;
     }
 
-    private static async ValueTask<bool> TryReadExactlyAsync(Stream stream, Memory<byte> destination, CancellationToken cancellationToken)
+    private static async ValueTask<bool> TryReadExactlyAsync(Stream stream, Memory<byte> destination, ReadProgress? progress, CancellationToken cancellationToken)
     {
         var totalRead = 0;
         while (totalRead < destination.Length)
@@ -127,8 +135,21 @@ internal static class TdsPacketReader
             }
 
             totalRead += read;
+            progress?.HasStarted = true;
         }
 
         return true;
+    }
+
+    /// <summary>Tells another thread whether a part of the message being read was received.</summary>
+    public sealed class ReadProgress
+    {
+        private volatile bool _hasStarted;
+
+        public bool HasStarted
+        {
+            get => _hasStarted;
+            set => _hasStarted = value;
+        }
     }
 }

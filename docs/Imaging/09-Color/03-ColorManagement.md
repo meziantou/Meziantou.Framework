@@ -254,7 +254,8 @@ public static IReadOnlyList<AuxiliaryImageKind> SaveHdrRendition(string photoPat
 <!-- endref -->
 
 - The headroom of a display is in stops: the log2 of its peak light over the white of SDR. 0 gives the standard image in linear light; the headroom of the alternate rendition (the [GainMapMetadata](cref:Meziantou.Framework.Imaging.Metadata.GainMapMetadata)) gives the whole HDR version.
-- The result is linear light where 1 is the white of SDR, in the primaries of the photo, with nothing clipped, except the components beyond the range of a `float` (a gain map whose parameters give a gain that overflows), which are clamped to it: the components are finite. The parameters come from the ISO 21496-1 metadata (JPEG, HEIC, AVIF) or from the `hdrgm` XMP properties of Ultra HDR; the gain maps of Apple that have no ISO 21496-1 metadata are listed without parameters.
+- A photo can also be the HDR version, whose gain map gives the standard one. Its [BaseHdrHeadroom](cref:Meziantou.Framework.Imaging.Metadata.GainMapMetadata.BaseHdrHeadroom) is then larger than its [AlternateHdrHeadroom](cref:Meziantou.Framework.Imaging.Metadata.GainMapMetadata.AlternateHdrHeadroom), and the photo is divided by the gain.
+- The result is linear light where 1 is the white of SDR, in the primaries of the photo (or of the other version, when the gain map says that it applies in that color space), with nothing clipped, except the components beyond the range of a `float` (a gain map whose parameters give a gain that overflows), which are clamped to it: the components are finite. The parameters come from the ISO 21496-1 metadata (JPEG, HEIC, AVIF) or from the `hdrgm` XMP properties of Ultra HDR; the gain maps of Apple that have no ISO 21496-1 metadata are listed without parameters.
 
 ## Write a photo with its gain map
 
@@ -292,6 +293,7 @@ public static void ResizeHdrPhoto(string photoPath, string outputPath)
 - The samples of the gain map image are its coded values, as [AuxiliaryImage.Decode](cref:Meziantou.Framework.Imaging.AuxiliaryImage.Decode) returns them: a grayscale image gives one gain for the three channels. Its color description (ICC profile or CICP) is the one of the alternate rendition, which a gain map that does not use the color space of the base image applies in.
 - The gain map image is encoded with the settings of the encoder, but with full chroma resolution: the gain multiplies its errors. Both images are kept in memory until the file is written.
 - The parameters are written as the metadata of ISO 21496-1 and, in a JPEG file, as the `hdrgm` XMP properties of Ultra HDR 1.0, merged with the XMP packet of each image. XMP cannot describe a gain map in the color space of the alternate rendition: the readers of Ultra HDR 1.0, which only read XMP, apply such a gain map in the color space of the base image.
+- In an AVIF file, the gain map gets the orientation of the image and its [CleanAperture](cref:Meziantou.Framework.Imaging.Formats.AvifEncoder.CleanAperture). The aperture must select whole samples of the gain map. The readers built on libavif, such as browsers, show the standard version when the gain map of a cropped image is smaller than the image: crop the pixels of both images instead.
 - Only a still image has a gain map: an animation, or an animated gain map image, throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException). The gain map image of an AVIF file must be opaque.
 
 ## Choose a rendering intent

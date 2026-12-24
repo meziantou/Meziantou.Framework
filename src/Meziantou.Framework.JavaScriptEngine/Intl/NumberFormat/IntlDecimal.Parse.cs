@@ -14,6 +14,9 @@ internal readonly partial struct IntlDecimal
         return FromBigInteger(value);
     }
 
+    // BigInteger formats a large integer in quadratic time before .NET 11, and cannot be interrupted
+    static partial void FormatIntegerWithLimits(BigInteger value, ref string? text) => text = BigIntAlgorithms.ToString(value, 10);
+
     /// <summary>
     /// Counts the work of the formatting of a large integer, before it: the powers, the divisions and the conversion to
     /// decimal digits of the runtime cannot be interrupted, and their cost grows faster than the size of the value.

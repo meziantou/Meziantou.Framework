@@ -66,7 +66,7 @@ internal static class FullPathAnalyzerCommon
     }
 
     /// <summary>
-    /// Returns the values passed to an invocation in source order, expanding the implicit array or collection that the
+    /// Returns the values passed to an invocation in the order of the parameters, expanding the implicit array or collection that the
     /// compiler creates for the expanded form of a <see langword="params"/> parameter.
     /// </summary>
     /// <remarks>
@@ -75,7 +75,8 @@ internal static class FullPathAnalyzerCommon
     /// </remarks>
     internal static IEnumerable<IOperation> GetArgumentValues(IInvocationOperation invocationOperation)
     {
-        foreach (var argument in invocationOperation.Arguments)
+        // The arguments are in the order of the source, which is not the one of the parameters when they are named
+        foreach (var argument in invocationOperation.Arguments.OrderBy(argument => argument.Parameter?.Ordinal))
         {
             switch (argument)
             {
@@ -100,6 +101,32 @@ internal static class FullPathAnalyzerCommon
                     break;
             }
         }
+    }
+
+    /// <summary>Returns the value passed to a parameter, or <see langword="null"/> when the method has no such parameter.</summary>
+    internal static IOperation? GetArgumentValue(IInvocationOperation invocationOperation, int parameterOrdinal)
+    {
+        foreach (var argument in invocationOperation.Arguments)
+        {
+            if (argument.Parameter?.Ordinal == parameterOrdinal)
+                return argument.Value;
+        }
+
+        return null;
+    }
+
+    internal static bool AreArgumentsInParameterOrder(IInvocationOperation invocationOperation)
+    {
+        var previousOrdinal = -1;
+        foreach (var argument in invocationOperation.Arguments)
+        {
+            if (argument.Parameter is not { } parameter || parameter.Ordinal <= previousOrdinal)
+                return false;
+
+            previousOrdinal = parameter.Ordinal;
+        }
+
+        return true;
     }
 
     private static bool IsFullPathType(ITypeSymbol? typeSymbol, ITypeSymbol? fullPathType)

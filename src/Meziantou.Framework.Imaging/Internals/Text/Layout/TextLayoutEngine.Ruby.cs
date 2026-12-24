@@ -118,7 +118,7 @@ internal sealed partial class TextLayoutEngine
         ends.AsSpan().Fill(double.NegativeInfinity);
         foreach (ref readonly var glyph in placed)
         {
-            if (glyph.Span >= first && glyph.Span < last)
+            if (glyph.Span >= first && glyph.Span < last && glyph.Cluster != PlacedGlyph.AddedCluster)
             {
                 starts[glyph.Span - first] = Math.Min(starts[glyph.Span - first], placement.X + glyph.PenX);
                 ends[glyph.Span - first] = Math.Max(ends[glyph.Span - first], placement.X + glyph.PenX + glyph.Advance);
@@ -153,8 +153,8 @@ internal sealed partial class TextLayoutEngine
         foreach (var run in annotation.Runs)
         {
             var font = annotation.Fonts[run.Font];
-            var brush = GetBrushIndex(placement.Brushes, annotation.Brushes[run.Brush]);
-            var outline = run.Outline < 0 ? -1 : GetOutlineIndex(placement.Outlines, annotation.Outlines[run.Outline]);
+            var brush = placement.Brushes.GetIndex(annotation.Brushes[run.Brush]);
+            var outline = run.Outline < 0 ? -1 : placement.Outlines.GetIndex(annotation.Outlines[run.Outline]);
             placement.Runs.Add(run with { Font = GetFontIndex(font), Brush = brush, Outline = outline, Start = placement.Glyphs.Count });
             var isUpright = _isVertical && !run.IsSideways;
             for (var i = run.Start; i < run.Start + run.Count; i++)
@@ -208,11 +208,11 @@ internal sealed partial class TextLayoutEngine
         }
     }
 
-    private static void AddAnnotationRectangles(List<DecorationRectangle> target, List<Brush?> brushes, DecorationRectangle[] rectangles, TextLayoutData annotation, double alongOffset, double acrossOffset)
+    private static void AddAnnotationRectangles(List<DecorationRectangle> target, ReferenceIndex<Brush> brushes, DecorationRectangle[] rectangles, TextLayoutData annotation, double alongOffset, double acrossOffset)
     {
         foreach (var rectangle in rectangles)
         {
-            target.Add(rectangle with { X = rectangle.X + alongOffset, Y = rectangle.Y + acrossOffset, Brush = GetBrushIndex(brushes, annotation.Brushes[rectangle.Brush]) });
+            target.Add(rectangle with { X = rectangle.X + alongOffset, Y = rectangle.Y + acrossOffset, Brush = brushes.GetIndex(annotation.Brushes[rectangle.Brush]) });
         }
     }
 
@@ -227,8 +227,8 @@ internal sealed partial class TextLayoutEngine
         List<double> LinePositions,
         LayoutArrayBuilder<double> Anchors,
         List<GlyphRun> Runs,
-        List<Brush?> Brushes,
-        List<Pen> Outlines,
+        ReferenceIndex<Brush> Brushes,
+        ReferenceIndex<Pen> Outlines,
         List<DecorationRectangle> Decorations,
         List<DecorationRectangle> Backgrounds);
 }

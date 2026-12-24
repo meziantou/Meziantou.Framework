@@ -42,6 +42,8 @@ public sealed class BlendPrimitive : FilterPrimitive
         _ => throw new ArgumentOutOfRangeException(nameof(index)),
     };
 
+    internal override FilterLocality GetLocality(ReadOnlySpan<FilterLocality> inputs, bool isAfterReach) => GetLeast(inputs);
+
     internal override void Evaluate(FilterGraphContext context, FilterSurface result, Rectangle subregion)
     {
         var source = context.GetInput(0).Values;

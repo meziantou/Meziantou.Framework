@@ -256,6 +256,115 @@ public sealed class Jpeg2000DecoderTests
     }
 
     [Fact]
+    public void PixelsAtTheEdgeOfATileTakeTheChrominancesOfTheTileBefore()
+    {
+        // The tiles of 5x3 pixels start at odd columns and rows: their first pixels are covered by a chrominance sample of
+        // the tile before, and the last tiles, one pixel wide or high, hold none
+        var data = Jpeg2000TestFiles.SubsampledTiles;
+        var expected = new byte[16 * 10 * 3];
+        var luminance = Jpeg2000TestFiles.GetPattern8(160);
+        for (var y = 0; y < 10; y++)
+        {
+            for (var x = 0; x < 16; x++)
+            {
+                var chrominanceIndex = ((y / 2) * 8) + (x / 2);
+                var blueDifference = (((chrominanceIndex * 53) + 7) % 256) - 128;
+                var redDifference = (((chrominanceIndex * 71) + 19) % 256) - 128;
+                decimal luma = luminance[(y * 16) + x];
+                expected[((y * 16) + x) * 3] = Round(luma + (91881m * redDifference / 65536m));
+                expected[(((y * 16) + x) * 3) + 1] = Round(luma - (22553m * blueDifference / 65536m) - (46802m * redDifference / 65536m));
+                expected[(((y * 16) + x) * 3) + 2] = Round(luma + (116130m * blueDifference / 65536m));
+            }
+        }
+
+        using var full = Image.Load(data);
+        Assert.Equal(expected, GetBytes(full));
+
+        // The tiles may be in any order in the codestream
+        using var reversed = Image.Load(ReverseTiles(data));
+        Assert.Equal(expected, GetBytes(reversed));
+
+        // The conversion to another pixel format goes through the same rows
+        using var converted = Image.Load<Rgba32>(data);
+        for (var i = 0; i < 160; i++)
+        {
+            Assert.Equal(new Rgba32(expected[3 * i], expected[(3 * i) + 1], expected[(3 * i) + 2], 255), converted.Frames[0][i % 16, i / 16]);
+        }
+
+        // At 1/2, the tiles are 2 or 3 pixels wide: OpenJPEG rounds the conversion of the colors differently
+        using var half = Image.Load(data, new ImageDecodeOptions { ScaleDenominator = 2 });
+        Assert.Equal(new Size(8, 5), half.Size);
+        Assert.True(GetBytes(half).Zip(Jpeg2000TestFiles.SubsampledTilesHalfSize, (a, b) => Math.Abs(a - b)).Max() <= 1, "The image decoded at 1/2 of its size is not the one of OpenJPEG.");
+
+        static byte Round(decimal value) => (byte)Math.Clamp(Math.Floor(value + 0.5m), 0, 255);
+
+        static byte[] ReverseTiles(byte[] codestream)
+        {
+            // Every tile has one tile-part, whose length is after the index of the tile (Psot)
+            var position = codestream.AsSpan().IndexOf([(byte)0xFF, (byte)0x90]);
+            var header = codestream[..position];
+            var parts = new List<byte[]>();
+            while (codestream[position + 1] == 0x90)
+            {
+                var length = (int)BinaryPrimitives.ReadUInt32BigEndian(codestream.AsSpan(position + 6));
+                parts.Add(codestream[position..(position + length)]);
+                position += length;
+            }
+
+            parts.Reverse();
+            Assert.HasCount(16, parts);
+            return [.. header, .. parts.SelectMany(part => part), .. codestream[position..]];
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void ARegionOfSubsampledTilesHasTheSamplesOfAFullDecode(int denominator)
+    {
+        // A region reads the chrominances of the tiles before it, which have no pixel in it
+        var data = Jpeg2000TestFiles.SubsampledTiles;
+        using var full = Image.Load<Rgb24>(data, new ImageDecodeOptions { ScaleDenominator = denominator });
+        for (var top = 0; top < 10; top++)
+        {
+            for (var left = 0; left < 16; left++)
+            {
+                foreach (var (width, height) in new[] { (1, 1), (2, 5), (7, 2), (16, 10) })
+                {
+                    var region = new Rectangle(left, top, width, height);
+                    using var decoded = Image.Load<Rgb24>(data, new ImageDecodeOptions { ScaleDenominator = denominator, Region = region });
+                    var x0 = Math.Min((left + denominator - 1) / denominator, full.Width - 1);
+                    var y0 = Math.Min((top + denominator - 1) / denominator, full.Height - 1);
+                    for (var y = 0; y < decoded.Height; y++)
+                    {
+                        for (var x = 0; x < decoded.Width; x++)
+                        {
+                            Assert.Equal(full.Frames[0][x0 + x, y0 + y], decoded.Frames[0][x, y], message: $"region {region}, pixel ({x}, {y})");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void AChrominanceWithoutAnySampleIsNeutral()
+    {
+        // An image of one pixel at the position (1, 1) of the reference grid, where the sub-sampled components, whose samples
+        // are at even positions, have none: a component without sample has no packet, so the tile is the one of a gray image
+        using var gray = Image.ImportPixelData<Gray8>([new Gray8(77)], 1, 1);
+        using var stream = new MemoryStream();
+        gray.Save(stream, new Jpeg2000Encoder { Container = Jpeg2000Container.Codestream, Compression = Jpeg2000Compression.Lossless, DecompositionLevels = 0 });
+        var codestream = stream.ToArray();
+        var length = BinaryPrimitives.ReadUInt16BigEndian(codestream.AsSpan(4));
+        Assert.Equal(41, length);
+        byte[] size = [0xFF, 0x4F, 0xFF, 0x51, 0, 47, 0, 0, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3, 7, 1, 1, 7, 2, 2, 7, 2, 2];
+        using var image = Image.Load<Rgb24>([.. size, .. codestream[(4 + length)..]]);
+        Assert.Equal(new Size(1, 1), image.Size);
+        Assert.Equal(new Rgb24(77, 77, 77), image.Frames[0][0, 0]);
+    }
+
+    [Fact]
     public void SignedSamplesAreOffsetByHalfTheirRange()
     {
         // A signed sample v of B bits is the unsigned sample v + 2^(B-1), as OpenJPEG and FFmpeg show it
@@ -1018,16 +1127,7 @@ public sealed class Jpeg2000DecoderTests
     [Fact]
     public void ATargetSizeAccountsForTheOffsetOfTheImageOnTheReferenceGrid()
     {
-        // The image and its only tile are moved by one sample: the SIZ fields follow SOC, the marker, its length and Rsiz
-        // (Xsiz, Ysiz, XOsiz, YOsiz, XTsiz, YTsiz, XTOsiz, YTOsiz)
-        var data = EncodeImage(33, 17, new Jpeg2000Encoder { Compression = Jpeg2000Compression.Lossless }, seed: 1);
-        var siz = data.AsSpan().IndexOf((ReadOnlySpan<byte>)[0xFF, 0x4F, 0xFF, 0x51]) + 8;
-        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(siz), 34);
-        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(siz + 4), 18);
-        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(siz + 8), 1);
-        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(siz + 12), 1);
-        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(siz + 24), 1);
-        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(siz + 28), 1);
+        var data = MoveByOneSample(EncodeImage(33, 17, new Jpeg2000Encoder { Compression = Jpeg2000Compression.Lossless }, seed: 1), 33, 17);
         using var full = Image.Load(data);
         Assert.Equal((33, 17), (full.Width, full.Height));
 
@@ -1038,6 +1138,120 @@ public sealed class Jpeg2000DecoderTests
         Assert.Equal((16, 8), (thumbnail.Width, thumbnail.Height));
         using var smaller = Image.Load(data, new ImageDecodeOptions { TargetSize = new Size(5, 4) });
         Assert.Equal((8, 4), (smaller.Width, smaller.Height));
+    }
+
+    /// <summary>
+    /// A small image at an offset of the reference grid may have no sample at a resolution level (B-14): this scale is
+    /// refused, as is one that leaves no sample to a component, and a target size takes a larger one.
+    /// </summary>
+    [Theory]
+    [InlineData(17, 17, 16)]
+    [InlineData(1, 1, 1)]
+    public void AScaleWithoutAnySampleIsRefused(int width, int height, int largestDenominator)
+    {
+        // The encoder writes no more levels than the size of the image allows: the main header is the one of a larger image,
+        // of five levels, and the header of the tile gives those of its samples
+        var encoder = new Jpeg2000Encoder { Compression = Jpeg2000Compression.Lossless, DecompositionLevels = 5, Container = Jpeg2000Container.Codestream };
+        var small = EncodeImage(width, height, encoder, seed: 1);
+        var data = ReplaceTile(EncodeImage(64, 64, encoder, seed: 1), small, tile: 0);
+        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(24), (uint)width);
+        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(28), (uint)height);
+        data = MoveByOneSample(data, width, height);
+        for (var denominator = 2; denominator <= 32; denominator *= 2)
+        {
+            var options = new ImageDecodeOptions { ScaleDenominator = denominator };
+            if (denominator <= largestDenominator)
+            {
+                using var scaled = Image.Load(data, options);
+                Assert.Equal(new Size(((width + denominator) / denominator) - 1, ((height + denominator) / denominator) - 1), scaled.Size);
+            }
+            else
+            {
+                var exception = Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(data, options).Dispose());
+                Assert.Contains($"no sample below 1/{largestDenominator} of its size", exception.Message, StringComparison.Ordinal);
+            }
+        }
+
+        using var smallest = Image.Load(data, new ImageDecodeOptions { TargetSize = new Size(1, 1) });
+        Assert.Equal(new Size(((width + largestDenominator) / largestDenominator) - 1, ((height + largestDenominator) / largestDenominator) - 1), smallest.Size);
+    }
+
+    /// <summary>
+    /// The samples of an image with a palette are indexes, whose means are other colors: the image is only decoded at its
+    /// full size. The stripes of two entries that are not next to each other in the palette would give the entry between them.
+    /// </summary>
+    [Fact]
+    public void AnImageWithAPaletteIsNotReduced()
+    {
+        var indexes = new Gray8[64 * 64];
+        for (var i = 0; i < indexes.Length; i++)
+        {
+            indexes[i] = new Gray8((byte)(i % 64 / 3 % 2 * 2));
+        }
+
+        using var source = Image.ImportPixelData<Gray8>(indexes, 64, 64);
+        using var stream = new MemoryStream();
+        source.Save(stream, new Jpeg2000Encoder { Container = Jpeg2000Container.Codestream, Compression = Jpeg2000Compression.Lossless });
+        var data = Jp2FileBuilder.File(
+            stream.ToArray(),
+            Jp2FileBuilder.ImageHeader(64, 64, 1, 7),
+            Jp2FileBuilder.EnumeratedColor(Jp2FileBuilder.ColorSpaceSrgb),
+            Jp2FileBuilder.Palette([7, 7, 7], [255, 255, 255], [0, 0, 0], [255, 0, 0]),
+            Jp2FileBuilder.ComponentMapping((0, 1, 0), (0, 1, 1), (0, 1, 2)));
+        using var full = Image.Load<Rgb24>(data);
+        Assert.Equal(new Rgb24(255, 255, 255), full.Frames[0][0, 0]);
+        Assert.Equal(new Rgb24(255, 0, 0), full.Frames[0][3, 0]);
+        using var thumbnail = Image.Load<Rgb24>(data, new ImageDecodeOptions { TargetSize = new Size(8, 8) });
+        Assert.Equal(GetBytes(full), GetBytes(thumbnail));
+        using var region = Image.Load<Rgb24>(data, new ImageDecodeOptions { TargetSize = new Size(8, 8), Region = new Rectangle(3, 5, 1, 1) });
+        Assert.Equal(new Rgb24(255, 0, 0), region.Frames[0][0, 0]);
+        var exception = Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(data, new ImageDecodeOptions { ScaleDenominator = 2 }).Dispose());
+        Assert.Contains("palette", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The header of a tile may give it fewer decomposition levels than the main header: its samples are reduced once they
+    /// are rebuilt, by the filter an encoder would have used, so a lossless tile gives the samples of the levels it lacks.
+    /// </summary>
+    [Theory]
+    [InlineData(Jpeg2000Compression.Lossless, 0, 1)]
+    [InlineData(Jpeg2000Compression.Lossless, 0, 16)]
+    [InlineData(Jpeg2000Compression.Lossless, 1, 1)]
+    [InlineData(Jpeg2000Compression.Lossy, 0, 1)]
+    [InlineData(Jpeg2000Compression.Lossy, 1, 16)]
+    public void ATileWithFewerDecompositionLevelsIsReduced(Jpeg2000Compression compression, int tileLevels, int workers)
+    {
+        var configuration = new ImageConfiguration { MaxDegreeOfParallelism = workers };
+        var expected = EncodeImage(601, 277, CreateEncoder(3), seed: 5);
+        var data = ReplaceTile(expected, EncodeImage(601, 277, CreateEncoder(tileLevels), seed: 5), tile: 1);
+        for (var denominator = 1; denominator <= 8; denominator *= 2)
+        {
+            using var reference = Image.Load<Rgba32>(expected, new ImageDecodeOptions { ScaleDenominator = denominator });
+            using var decoded = Image.Load<Rgba32>(data, new ImageDecodeOptions { ScaleDenominator = denominator, Configuration = configuration });
+            Assert.Equal(reference.Size, decoded.Size);
+            var difference = GetBytes(reference).Zip(GetBytes(decoded), (a, b) => Math.Abs(a - b)).Max();
+            Assert.True(difference <= (compression == Jpeg2000Compression.Lossless ? 0 : 24), $"1/{denominator}: the largest difference is {difference}.");
+
+            // The samples of a region are those of the full decode
+            foreach (var region in new[] { new Rectangle(290, 100, 40, 9), new Rectangle(599, 275, 2, 2), new Rectangle(10, 10, 50, 50) })
+            {
+                using var area = Image.Load<Rgba32>(data, new ImageDecodeOptions { ScaleDenominator = denominator, Region = region, Configuration = configuration });
+                var left = Math.Min((region.X + denominator - 1) / denominator, decoded.Width - 1);
+                var top = Math.Min((region.Y + denominator - 1) / denominator, decoded.Height - 1);
+                for (var y = 0; y < area.Height; y++)
+                {
+                    for (var x = 0; x < area.Width; x++)
+                    {
+                        Assert.Equal(decoded.Frames[0][left + x, top + y], area.Frames[0][x, y], message: $"1/{denominator}, region {region}, pixel ({x}, {y})");
+                    }
+                }
+            }
+        }
+
+        using var smallest = Image.Load(data, new ImageDecodeOptions { TargetSize = new Size(16, 16) });
+        Assert.Equal(new Size(76, 35), smallest.Size);
+
+        Jpeg2000Encoder CreateEncoder(int levels) => new() { Compression = compression, Quality = 95, DecompositionLevels = levels, TileWidth = 300, TileHeight = 277, Container = Jpeg2000Container.Codestream };
     }
 
     /// <summary>
@@ -1271,6 +1485,65 @@ public sealed class Jpeg2000DecoderTests
         using var stream = new MemoryStream();
         image.Save(stream, encoder);
         return stream.ToArray();
+    }
+
+    /// <summary>
+    /// Replaces a tile of a codestream by the one of another codestream of the same image, whose coding style and
+    /// quantization (the COD and COC, QCD and QCC marker segments of its main header) go to the header of the tile.
+    /// </summary>
+    private static byte[] ReplaceTile(byte[] codestream, byte[] other, int tile)
+    {
+        var (start, end) = FindTile(codestream, tile);
+        var (otherStart, otherEnd) = FindTile(other, tile);
+        byte[] part = [.. other[otherStart..(otherStart + 12)], .. GetCodingSegments(other).SelectMany(segment => segment), .. other[(otherStart + 12)..otherEnd]];
+        BinaryPrimitives.WriteUInt32BigEndian(part.AsSpan(6), (uint)part.Length);
+        return [.. codestream[..start], .. part, .. codestream[end..]];
+
+        static (int Start, int End) FindTile(byte[] codestream, int tile)
+        {
+            var position = codestream.AsSpan().IndexOf([(byte)0xFF, (byte)0x90, (byte)0x00, (byte)0x0A]);
+            while (BinaryPrimitives.ReadUInt16BigEndian(codestream.AsSpan(position + 4)) != tile)
+            {
+                position += (int)BinaryPrimitives.ReadUInt32BigEndian(codestream.AsSpan(position + 6));
+            }
+
+            return (position, position + (int)BinaryPrimitives.ReadUInt32BigEndian(codestream.AsSpan(position + 6)));
+        }
+
+        static List<byte[]> GetCodingSegments(byte[] codestream)
+        {
+            var segments = new List<byte[]>();
+            var position = 2;
+            while (codestream[position + 1] != 0x90)
+            {
+                var end = position + 2 + BinaryPrimitives.ReadUInt16BigEndian(codestream.AsSpan(position + 2));
+                if (codestream[position + 1] is 0x52 or 0x53 or 0x5C or 0x5D)
+                {
+                    segments.Add(codestream[position..end]);
+                }
+
+                position = end;
+            }
+
+            return segments;
+        }
+    }
+
+    /// <summary>
+    /// Moves an image and its only tile by one sample on the reference grid: the SIZ fields follow SOC, the marker, its length
+    /// and Rsiz (Xsiz, Ysiz, XOsiz, YOsiz, XTsiz, YTsiz, XTOsiz, YTOsiz).
+    /// </summary>
+    private static byte[] MoveByOneSample(byte[] data, int width, int height)
+    {
+        var siz = data.AsSpan().IndexOf((ReadOnlySpan<byte>)[0xFF, 0x4F, 0xFF, 0x51]) + 8;
+        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(siz), (uint)width + 1);
+        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(siz + 4), (uint)height + 1);
+        foreach (var offset in new[] { 8, 12, 24, 28 })
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(siz + offset), 1);
+        }
+
+        return data;
     }
 
     private static ImageDecodeOptions WithWorkers(int workers) => new() { Configuration = new ImageConfiguration { MaxDegreeOfParallelism = workers } };

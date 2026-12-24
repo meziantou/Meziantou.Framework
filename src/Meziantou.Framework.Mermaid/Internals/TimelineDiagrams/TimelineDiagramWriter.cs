@@ -66,8 +66,8 @@ internal static class TimelineDiagramWriter
     /// </summary>
     private static string EncodePeriod(string value)
     {
-        if (value.Length is 0 || value.AsSpan().IndexOfAny(":#\r") >= 0 || value.Contains("%%", StringComparison.Ordinal))
-            throw new ArgumentException($"The period '{value}' cannot be written as Mermaid: it is empty, or contains a colon, '#' or '%%'.", nameof(value));
+        if (value.Length is 0 || value.AsSpan().IndexOfAny(":#\r") >= 0 || value.TrimStart().StartsWith("%%", StringComparison.Ordinal))
+            throw new ArgumentException($"The period '{value}' cannot be written as Mermaid: it is empty, starts with '%%', or contains a colon or '#'.", nameof(value));
 
         var builder = new StringBuilder(value.Length);
         for (var i = 0; i < value.Length; i++)

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 
@@ -7,8 +8,7 @@ internal sealed class AssembliesMustBeOptimizedMustBeSetValidationRule : NuGetPa
 {
     private const string DebuggableAttributeFullName = "System.Diagnostics.DebuggableAttribute";
 
-    // https://stackoverflow.com/a/3533876
-    private static ReadOnlySpan<byte> OptimizedDebuggableAttributeValue => [0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00];
+    private const int DisableOptimizations = (int)DebuggableAttribute.DebuggingModes.DisableOptimizations;
 
     public override async Task ExecuteAsync(NuGetPackageValidationContext context)
     {
@@ -18,18 +18,8 @@ internal sealed class AssembliesMustBeOptimizedMustBeSetValidationRule : NuGetPa
             if (string.Equals(extension, ".dll", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(extension, ".exe", StringComparison.OrdinalIgnoreCase))
             {
-                var stream = await context.Package.GetStreamAsync(file, context.CancellationToken).ConfigureAwait(false);
-                try
-                {
-                    using var ms = new MemoryStream();
-                    await stream.CopyToAsync(ms, context.CancellationToken).ConfigureAwait(false);
-                    ms.Seek(0, SeekOrigin.Begin);
-                    ValidateAssembly(context, ms, file);
-                }
-                finally
-                {
-                    await stream.DisposeAsync().ConfigureAwait(false);
-                }
+                using var stream = await ReadPackageFileAsync(context.Package, file, context.CancellationToken).ConfigureAwait(false);
+                ValidateAssembly(context, stream, file);
             }
         }
     }
@@ -45,40 +35,64 @@ internal sealed class AssembliesMustBeOptimizedMustBeSetValidationRule : NuGetPa
             var metadata = peReader.GetMetadataReader();
             foreach (var attributeHandle in metadata.CustomAttributes)
             {
-                if (!TryGetDebuggableAttributeValue(metadata, attributeHandle, out var value))
-                    continue;
-
-                if (!value.AsSpan().SequenceEqual(OptimizedDebuggableAttributeValue))
+                if (DisablesOptimizations(metadata, attributeHandle))
                 {
                     context.ReportError(ErrorCodes.AssemblyIsNotOptimized, "Assembly is not optimized", fileName: file,
                         helpText: "Build the package using the Release configuration: 'dotnet pack --configuration Release'. Alternatively you can add '<Optimize>true</Optimize>' in the csproj (https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/compiler-options/code-generation?WT.mc_id=DT-MVP-5003978#optimize)");
                 }
             }
         }
-        catch (BadImageFormatException)
+        catch (Exception ex) when (IsInvalidImageException(ex))
         {
             // Maybe not a .NET assembly
         }
     }
 
-    private static bool TryGetDebuggableAttributeValue(MetadataReader reader, CustomAttributeHandle handle, [NotNullWhen(true)] out byte[]? value)
+    /// <summary>Indicates whether an attribute is a <see cref="DebuggableAttribute"/> that disables the optimizations of the JIT.</summary>
+    private static bool DisablesOptimizations(MetadataReader reader, CustomAttributeHandle handle)
     {
         try
         {
             var attribute = reader.GetCustomAttribute(handle);
-            if (TryGetAttributeTypeFullName(reader, attribute.Constructor, out var fullName) && fullName == DebuggableAttributeFullName)
+            if (!TryGetAttributeTypeFullName(reader, attribute.Constructor, out var fullName) || fullName != DebuggableAttributeFullName)
+                return false;
+
+            var value = reader.GetBlobReader(attribute.Value);
+            if (value.ReadUInt16() != 1) // The prolog of the value of an attribute
+                return false;
+
+            switch (GetParameterCount(reader, attribute.Constructor))
             {
-                value = reader.GetBlobBytes(attribute.Value);
-                return true;
+                // DebuggableAttribute(DebuggingModes modes)
+                // The other flags do not tell whether the assembly is optimized, and their values depend on the compiler
+                case 1:
+                    return (value.ReadInt32() & DisableOptimizations) != 0;
+
+                // DebuggableAttribute(bool isJITTrackingEnabled, bool isJITOptimizerDisabled)
+                case 2:
+                    _ = value.ReadBoolean();
+                    return value.ReadBoolean();
+
+                default:
+                    return false;
             }
         }
-        catch (BadImageFormatException)
+        catch (Exception ex) when (IsInvalidImageException(ex))
         {
             // Skip this attribute instead of abandoning the remaining ones
+            return false;
         }
+    }
 
-        value = null;
-        return false;
+    private static int GetParameterCount(MetadataReader reader, EntityHandle constructor)
+    {
+        var signature = constructor.Kind is HandleKind.MemberReference
+            ? reader.GetMemberReference((MemberReferenceHandle)constructor).Signature
+            : reader.GetMethodDefinition((MethodDefinitionHandle)constructor).Signature;
+
+        var signatureReader = reader.GetBlobReader(signature);
+        _ = signatureReader.ReadSignatureHeader();
+        return signatureReader.ReadCompressedInteger();
     }
 
     /// <summary>Resolves the full name of the type an attribute instantiates. The constructor is a <see cref="MemberReferenceHandle"/>

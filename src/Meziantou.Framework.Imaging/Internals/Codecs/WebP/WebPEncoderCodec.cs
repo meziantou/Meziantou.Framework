@@ -232,6 +232,10 @@ internal sealed class WebPEncoderCodec : ImageEncoderCodec
             var frame = _frame ?? throw new InvalidOperationException("No frame was begun.");
             var rgba = _pixels!.RawBuffer.AsSpan(0, _width * _height * 4);
             var hasAlpha = LoadPixels(frame, rgba);
+
+            // The VP8X flag says that a displayed frame has transparent pixels, or an image that is blended: with
+            // OptimizeFrames, the transparent pixels can be the ones that the previous frame left, outside the region
+            _anyAlpha |= hasAlpha;
             var duration = _isAnimated ? AnimationTiming.ToWebPDuration(frame.Metadata.Duration, _encoder.DurationRounding) : 0;
             _frame = null;
 
@@ -245,7 +249,9 @@ internal sealed class WebPEncoderCodec : ImageEncoderCodec
             }
             else
             {
-                _encoded = Compress(rgba, _width, _height, hasAlpha);
+                // The pixels of a still image are not used again
+                var pixels = _isAnimated ? null : _pixels;
+                _encoded = Compress(rgba, _width, _height, hasAlpha, pixels);
             }
 
             _anyAlpha |= hasAlpha;
@@ -315,9 +321,10 @@ internal sealed class WebPEncoderCodec : ImageEncoderCodec
             }
         }
 
-        private EncodedFrame Compress(Span<byte> rgba, int width, int height, bool hasAlpha) => _lossless
+        /// <summary>Compresses pixels; <paramref name="pixelBuffer"/> is their buffer when lossy compression may release it early.</summary>
+        private EncodedFrame Compress(Span<byte> rgba, int width, int height, bool hasAlpha, PooledBuffer? pixelBuffer) => _lossless
             ? EncodedFrame.EncodeLossless(Options.Scope, rgba, width, height, _encoder.Effort, _encoder.NearLossless, CancellationToken)
-            : EncodedFrame.EncodeLossy(Options.Scope, rgba, width, height, hasAlpha, _encoder.Quality, _encoder.AlphaQuality, _encoder.Effort, _encoder.SharpYuv, CancellationToken);
+            : EncodedFrame.EncodeLossy(Options.Scope, rgba, width, height, hasAlpha, _encoder.Quality, _encoder.AlphaQuality, _encoder.Effort, _encoder.SharpYuv, pixelBuffer, CancellationToken);
 
         /// <summary>
         /// Plans a frame of <see cref="WebPEncoder.OptimizeFrames"/> (the first one covers the canvas), patches the disposal of
@@ -402,7 +409,7 @@ internal sealed class WebPEncoderCodec : ImageEncoderCodec
             }
 
             delta.EndCommit();
-            _encoded = Compress(regionPixels, region.Width, region.Height, hasAlpha);
+            _encoded = Compress(regionPixels, region.Width, region.Height, hasAlpha, pixels);
             return (region, blend, hasAlpha);
         }
 
@@ -719,7 +726,7 @@ internal sealed class WebPEncoderCodec : ImageEncoderCodec
             }
         }
 
-        public static EncodedFrame EncodeLossy(AllocationScope scope, Span<byte> rgba, int width, int height, bool hasAlpha, int quality, int alphaQuality, int effort, bool sharpYuv, CancellationToken cancellationToken)
+        public static EncodedFrame EncodeLossy(AllocationScope scope, Span<byte> rgba, int width, int height, bool hasAlpha, int quality, int alphaQuality, int effort, bool sharpYuv, PooledBuffer? pixelBuffer, CancellationToken cancellationToken)
         {
             var result = new EncodedFrame();
             try
@@ -730,7 +737,7 @@ internal sealed class WebPEncoderCodec : ImageEncoderCodec
                     (result._alpha, result._alphaHeader) = EncodeAlpha(scope, rgba, width, height, alphaQuality, effort, cancellationToken);
                 }
 
-                result._lossy = Vp8Encoder.Encode(scope, rgba, width, height, quality, effort, sharpYuv, cancellationToken);
+                result._lossy = Vp8Encoder.Encode(scope, rgba, width, height, quality, effort, sharpYuv, pixelBuffer, cancellationToken);
                 return result;
             }
             catch

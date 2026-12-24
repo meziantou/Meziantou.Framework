@@ -108,8 +108,10 @@ public sealed class AutoCropOptions
     /// When it is set, the analysis trims every frame: <see cref="ColorThreshold"/> and <see cref="BucketThreshold"/> are
     /// not used, there is no retry, and a content of a single pixel is kept. The left and top edges are trimmed while they
     /// match the top-left pixel, the right edge while it matches the top-right pixel, and the bottom edge while it matches
-    /// the bottom-left pixel; the bottom-right pixel and crossed bounds have their own rules. When every pixel is
-    /// background, the auto-crop makes the image a single transparent black pixel (black without alpha).
+    /// the bottom-left pixel; the bottom-right pixel and crossed bounds have their own rules. As in ImageMagick,
+    /// a content that is only in the first column or only in the first row counts as background (a content in the last
+    /// column or row does not). When every pixel is background, the auto-crop makes the image a single transparent black pixel
+    /// (black without alpha): check that <see cref="AutoCropAnalysis.Bounds"/> is not empty when this content matters.
     /// </para>
     /// <para>
     /// With the samples on the 16-bit scale, <c>dX</c> the difference of a sample from the corner pixel, <c>s</c> the

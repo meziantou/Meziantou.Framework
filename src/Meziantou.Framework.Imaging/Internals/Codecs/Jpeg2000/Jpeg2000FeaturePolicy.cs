@@ -40,7 +40,8 @@ internal static class Jpeg2000FeaturePolicy
     /// <param name="siz">The SIZ marker segment.</param>
     /// <param name="allowNonLinearity">
     /// Whether the only extension of ISO/IEC 15444-2 the codestream may use is the non-linearity point transformation (NLT),
-    /// which the format that embeds the codestream applies (OpenEXR).
+    /// which the format that embeds the codestream applies (OpenEXR). The components of such a codestream are the channels of
+    /// that format, which checks their number, not those of an image: there may be more than <see cref="Jpeg2000Format.MaxSupportedComponents"/>.
     /// </param>
     /// <exception cref="UnsupportedImageFeatureException">The codestream uses such a feature.</exception>
     public static void EnsureSupported(Jpeg2000Siz siz, bool allowNonLinearity = false)
@@ -50,7 +51,7 @@ internal static class Jpeg2000FeaturePolicy
         if ((siz.Capabilities & CapabilityPart2) != 0 && !isNonLinearityOnly)
             throw Jpeg2000Format.Unsupported("The JPEG 2000 codestream uses the extensions of Rec. ITU-T T.801 | ISO/IEC 15444-2.", "extensions of ISO/IEC 15444-2");
 
-        if (siz.Components.Length > Jpeg2000Format.MaxSupportedComponents)
+        if (!allowNonLinearity && siz.Components.Length > Jpeg2000Format.MaxSupportedComponents)
             throw Jpeg2000Format.Unsupported(string.Create(CultureInfo.InvariantCulture, $"The JPEG 2000 image has {siz.Components.Length} components; at most {Jpeg2000Format.MaxSupportedComponents} (four inks and an opacity) are supported."), "component count");
 
         for (var i = 0; i < siz.Components.Length; i++)

@@ -1637,6 +1637,27 @@ public sealed class DrawingTextTests
     }
 
     [Fact]
+    public void AnOutlineFlattenedFinelyDoesNotChangeTheTextDrawnAfterIt()
+    {
+        var font = Font.Load(FixtureRoot.GetDirectory() / "fonts" / "noto-sans" / "NotoSans-Regular.subset.ttf");
+        var outline = TextLayout.Create("g&", font, 1).ToPath(new PointD(0, 0));
+        var layout = TextLayout.Create("g&", font, 50);
+        var brush = new SolidBrush(new Rgba32(30, 90, 200));
+        DrawingAction text = canvas => canvas.FillText(brush, layout, new PointD(5, 5));
+        var expected = Render(PixelFormat.Rgba32, 100, 80, canvas => canvas.GlyphMasks(new GlyphCache(1 << 22), text));
+
+        // The outline is below the pixels that are compared
+        var cache = new GlyphCache(1 << 22);
+        var actual = Render(PixelFormat.Rgba32, 100, 200, canvas => canvas.GlyphMasks(cache, shared =>
+        {
+            shared.Flattening(1.0 / 1024, fine => fine.FillGlyphOutline(brush, outline, new AffineTransform(50, 0, 0, 50, 10, 180), cache));
+            text(shared);
+        }));
+        Assert.Equal(expected, actual[..expected.Length]);
+        Assert.Equal(expected, Render(PixelFormat.Rgba32, 100, 80, canvas => canvas.GlyphMasks(cache, text)));
+    }
+
+    [Fact]
     public void FillGlyphOutlineKeepsAMaskForEachOutlineAndPositionInAPixel()
     {
         var outline = new VectorPathBuilder().MoveTo(0, -1).CubicBezierTo(0.6, -1, 1, -0.6, 1, 0).LineTo(0, 1).LineTo(-1, 0).Close().Build();

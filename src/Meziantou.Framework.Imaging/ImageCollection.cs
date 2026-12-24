@@ -205,7 +205,8 @@ public sealed class ImageCollection : IDisposable
     /// <summary>
     /// Selects the representation that best matches a requested size: the smallest entry at least as large as
     /// <paramref name="size"/> in both directions, or, when none is large enough, the largest entry. Ties are broken by
-    /// the highest stored bit depth, then by container order.
+    /// the highest stored bit depth, then by container order. An entry that cannot be decoded
+    /// (<see cref="ImageCollectionEntry.UnsupportedFeature"/>) is only selected when no entry can be.
     /// </summary>
     /// <param name="size">The requested size, in pixels.</param>
     /// <returns>The selected entry. Nothing is decoded or resized.</returns>
@@ -235,6 +236,10 @@ public sealed class ImageCollection : IDisposable
 
         static bool IsBetter(ImageCollectionEntry candidate, bool candidateIsLargeEnough, ImageCollectionEntry best, bool bestIsLargeEnough)
         {
+            var isCandidateSupported = candidate.UnsupportedFeature is null;
+            if (isCandidateSupported != best.UnsupportedFeature is null)
+                return isCandidateSupported;
+
             if (candidateIsLargeEnough != bestIsLargeEnough)
                 return candidateIsLargeEnough;
 

@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Meziantou.Framework.Mermaid.Tests;
 
 public sealed class MermaidDocumentTests
@@ -310,5 +312,196 @@ public sealed class MermaidDocumentTests
         Assert.Throws<ArgumentException>(() => MermaidWriter.Write(classes));
         Assert.Throws<ArgumentException>(() => MermaidWriter.Write(flowchart));
         Assert.Throws<ArgumentException>(() => MermaidWriter.Write(states));
+    }
+
+    /// <summary>The statements of the issue: a list of elements and a list of classes, whose product is the number of assignments.</summary>
+    [Theory]
+    [InlineData("flowchart TD\nclass {0} {1}", "A")]
+    [InlineData("stateDiagram-v2\nA\nclass {0} {1}", "A")]
+    [InlineData("erDiagram\nA\nclass {0} {1}", "A")]
+    [InlineData("requirementDiagram\nrequirement A {{\n}}\nclass {0} {1}", "A")]
+    [InlineData("block\nA\nclass {0} {1}", "A")]
+    [InlineData("usecase-beta\nA\nclass {0} {1}", "A")]
+    public void ClassAssignmentsAreBounded(string format, string id)
+    {
+        // The same class many times is one class
+        var duplicates = string.Format(CultureInfo.InvariantCulture, format, string.Join(',', Enumerable.Repeat(id, 4_000)), string.Join(',', Enumerable.Repeat("c", 4_000)));
+        var svg = ((Diagram)MermaidDocument.Parse(duplicates).Content).ToSvg();
+        Assert.HasCountLessThan(100_000, svg);
+
+        // Many different elements and classes are an error at the statement
+        var ids = string.Join(',', Enumerable.Range(0, 1_500).Select(i => id + i.ToString(CultureInfo.InvariantCulture)));
+        var classes = string.Join(',', Enumerable.Range(0, 1_500).Select(i => "c" + i.ToString(CultureInfo.InvariantCulture)));
+        var declarations = format.StartsWith("flowchart", StringComparison.Ordinal) ? "" : string.Concat(Enumerable.Range(0, 1_500).Select(i => string.Create(CultureInfo.InvariantCulture, $"{(format.StartsWith("requirement", StringComparison.Ordinal) ? "requirement " : "")}{id}{i}{(format.StartsWith("requirement", StringComparison.Ordinal) ? " {\n}" : "")}\n")));
+        var statement = "class " + ids + " " + classes;
+        var text = format[..(format.IndexOf('\n', StringComparison.Ordinal) + 1)] + declarations + statement;
+        Assert.False(MermaidDocument.TryParse(text, new MermaidParseOptions { MaxTextSize = 1_000_000 }, out _, out var error));
+        Assert.Contains("classes", error.Message, StringComparison.Ordinal);
+        Assert.Equal(text.Count(c => c == '\n') + 1, error.Line);
+    }
+
+    [Fact]
+    public void FewClassAssignmentsAreKeptInOrder()
+    {
+        var flowchart = (FlowchartDiagram)MermaidDocument.Parse("flowchart TD\nclass A,B b,a,b\nclass A c,a").Content;
+        Assert.Equal(["b", "a", "c"], flowchart.Nodes[0].CssClasses);
+        Assert.Equal(["b", "a"], flowchart.Nodes[1].CssClasses);
+    }
+
+    [Theory]
+    [InlineData("flowchart LR\nA")]
+    [InlineData("stateDiagram-v2\nA")]
+    [InlineData("classDiagram\nclass A")]
+    [InlineData("erDiagram\nA")]
+    [InlineData("requirementDiagram\nrequirement A {\n}")]
+    [InlineData("sequenceDiagram\nA->>B: x")]
+    [InlineData("C4Context\nPerson(a, \"A\")")]
+    [InlineData("architecture-beta\nservice a(cloud)[A]")]
+    [InlineData("block\nA")]
+    [InlineData("gantt\nA : 2024-01-01, 1d")]
+    [InlineData("gitGraph\ncommit")]
+    [InlineData("timeline\nA : b")]
+    [InlineData("journey\nA: 5: Me")]
+    [InlineData("usecase-beta\nA")]
+    [InlineData("quadrantChart\nA: [0.5, 0.5]")]
+    [InlineData("xychart\nline [1, 2]")]
+    [InlineData("pie\n\"A\" : 1")]
+    [InlineData("radar-beta\naxis a\ncurve c{1}")]
+    [InlineData("packet\n0-7: \"A\"")]
+    [InlineData("treemap\n\"A\": 1")]
+    [InlineData("wardley-beta\ncomponent A [0.5, 0.5]")]
+    [InlineData("treeView-beta\n\"A\"")]
+    [InlineData("cynefin-beta\nclear\n  \"A\"")]
+    [InlineData("railroad-beta\na = terminal(\"b\") ;")]
+    public void AccessibilityTextsHaveEntityCodes(string diagram)
+    {
+        var index = diagram.IndexOf('\n', StringComparison.Ordinal);
+        var text = diagram[..index] + "\naccTitle: acc #35;2 #quot;x#quot;\naccDescr: 100%% #35;3" + diagram[index..];
+        var content = MermaidDocument.Parse(text).Content;
+        Assert.Equal("acc #2 \"x\"", content.CreateScene().Title);
+        Assert.Equal("100%% #3", content.CreateScene().Description);
+
+        var written = MermaidWriter.Write(content);
+        content = MermaidDocument.Parse(written).Content;
+        Assert.Equal(("acc #2 \"x\"", "100%% #3"), (content.CreateScene().Title, content.CreateScene().Description));
+    }
+
+    [Theory]
+    [InlineData("\uFEFFflowchart TD\nA")]
+    [InlineData("  ---\n  title: T\n  config:\n    theme: dark\n  ---\n  flowchart TD\n  A")]
+    [InlineData("---\nonly a text\n---\nflowchart TD\nA")]
+    [InlineData("---\n- a\n- b\n---\nflowchart TD\nA")]
+    public void ByteOrderMarkAndFrontMatterForms(string text)
+    {
+        var diagram = (FlowchartDiagram)MermaidDocument.Parse(text).Content;
+        Assert.Equal("A", Assert.Single(diagram.Nodes).Id);
+        Assert.Equal(text.Contains("title", StringComparison.Ordinal) ? "T" : null, diagram.Title);
+        Assert.Same(text.Contains("dark", StringComparison.Ordinal) ? DiagramTheme.Dark : DiagramTheme.Default, diagram.Theme);
+    }
+
+    [Theory]
+    [InlineData("!foo")]
+    [InlineData("!foo\nA")]
+    [InlineData("\uFEFF")]
+    public void TextWithoutDiagramType(string text)
+    {
+        var exception = Assert.Throws<MermaidParseException>(() => MermaidDocument.Parse(text));
+        Assert.DoesNotContain("ishikawa", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TextStartingWithAnEmojiHasAValidMessage()
+    {
+        var exception = Assert.Throws<MermaidParseException>(() => MermaidDocument.Parse("\U0001F600 A"));
+        Assert.Contains("'\U0001F600'", exception.Message, StringComparison.Ordinal);
+        exception = Assert.Throws<MermaidParseException>(() => MermaidDocument.Parse("\uD83D A"));
+        Assert.Contains("'\uFFFD'", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("stateDiagram-v2\nstate A { %% comment\nB\n}")]
+    [InlineData("stateDiagram-v2\nstate A {%% comment\nB\n}")]
+    [InlineData("stateDiagram-v2\nstate A { # comment\nB\n}")]
+    [InlineData("classDiagram\nnamespace A { %% comment\nclass B\n}")]
+    [InlineData("classDiagram\nnamespace A {%% comment\nclass B\n}")]
+    public void CommentAfterAnOpeningBrace(string text)
+    {
+        var svg = ((Diagram)MermaidDocument.Parse(text).Content).ToSvg();
+        Assert.Contains(">B<", svg, StringComparison.Ordinal);
+        Assert.DoesNotContain("comment", svg, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AliasesOfTheYamlBlocksShareTheirLimit()
+    {
+        // Each block expands to about 65,000 nodes
+        const string Block = "a: &a [1,1,1,1,1,1,1,1], b: &b [*a,*a,*a,*a,*a,*a,*a,*a], c: &c [*b,*b,*b,*b,*b,*b,*b,*b], d: &d [*c,*c,*c,*c,*c,*c,*c,*c], e: [*d,*d,*d,*d,*d,*d,*d,*d]";
+        var metadata = "flowchart TD\n" + string.Join('\n', Enumerable.Range(0, 200).Select(i => string.Create(CultureInfo.InvariantCulture, $"A{i}@{{ {Block} }}")));
+        Assert.False(MermaidDocument.TryParse(metadata, options: null, out _, out var error));
+        Assert.True(error.Line is > 1 and < 10, $"The error is at the line {error.Line}");
+
+        var directives = string.Concat(Enumerable.Repeat("%%{init: { " + Block + " }}%%\n", 100)) + "flowchart TD\nA";
+        Assert.False(MermaidDocument.TryParse(directives, options: null, out _, out _));
+    }
+
+    [Theory]
+    [InlineData("fill:none,stroke:none", 0)]
+    [InlineData("stroke-dasharray:9\\,5", 0)]
+    [InlineData("fill:notacolor", 1)]
+    [InlineData("stroke:notacolor", 1)]
+    [InlineData("font-size:12pt", 1)]
+    public void UnsupportedStyleValuesAreReported(string style, int warnings)
+    {
+        var document = MermaidDocument.Parse("flowchart TD\nA\nstyle A " + style);
+        Assert.HasCount(warnings, document.Warnings);
+        var written = MermaidWriter.Write(document.Content);
+        var expected = ((FlowchartDiagram)document.Content).Nodes[0].Style;
+        var actual = ((FlowchartDiagram)MermaidDocument.Parse(written).Content).Nodes[0].Style;
+        Assert.Equal((expected?.Fill, expected?.Stroke), (actual?.Fill, actual?.Stroke));
+        Assert.Equal(expected?.StrokeDashArray, actual?.StrokeDashArray);
+        if (style.Contains("none", StringComparison.Ordinal))
+        {
+            Assert.Equal((SceneColor.Transparent, SceneColor.Transparent), (actual?.Fill, actual?.Stroke));
+        }
+
+        if (style.Contains("dash", StringComparison.Ordinal))
+        {
+            Assert.Equal([9.0, 5.0], actual!.StrokeDashArray);
+        }
+    }
+
+    [Fact]
+    public void LongStyleIsRead()
+    {
+        // The parts were joined one by one, which allocated 76 GB
+        var text = "flowchart TD\nA\nstyle A fill:" + string.Join(',', Enumerable.Repeat("a", 200_000)) + ",stroke:red";
+        var document = MermaidDocument.Parse(text, new MermaidParseOptions { MaxTextSize = 1_000_000 });
+        Assert.Equal((SceneColor)"#ff0000", ((FlowchartDiagram)document.Content).Nodes[0].Style?.Stroke);
+    }
+
+    [Theory]
+    [InlineData("opacity")]
+    [InlineData("stroke-dasharray")]
+    public void InvalidNumbersOfStylesAreNotWritten(string property)
+    {
+        var diagram = new FlowchartDiagram();
+        diagram.AddNode("a").Style = property switch
+        {
+            "opacity" => new DiagramStyle { Opacity = 5 },
+            _ => new DiagramStyle { StrokeDashArray = [1, double.NaN] },
+        };
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
+    }
+
+    [Fact]
+    public void TextCannotInjectADirective()
+    {
+        const string Text = "%%{init: {\"theme\":\"dark\"}}%%";
+        var diagram = new FlowchartDiagram { AccessibleTitle = Text, Description = "a\n" + Text, Title = Text };
+        diagram.AddNode("n1", Text);
+        var written = MermaidWriter.Write(diagram);
+        var result = (FlowchartDiagram)MermaidDocument.Parse(written).Content;
+        Assert.Same(DiagramTheme.Default, result.Theme);
+        Assert.Equal((Text, "a\n" + Text, Text, Text), (result.AccessibleTitle, result.Description, result.Title, result.Nodes[0].Label?.Text));
     }
 }

@@ -16,6 +16,7 @@ internal sealed class DdsRowDecoder
     private readonly MaskChannel _green;
     private readonly MaskChannel _blue;
     private readonly MaskChannel _alpha;
+    private readonly StoredOrder _order;
 
     public DdsRowDecoder(DdsPixelLayout layout, int width)
     {
@@ -32,6 +33,7 @@ internal sealed class DdsRowDecoder
             var format => throw new InvalidOperationException($"The DDS source layout {format} is not expected."),
         };
 
+        _order = GetStoredOrder(layout);
         if (layout.Encoding == DdsEncoding.Masks)
         {
             var wide = layout.IsWide;
@@ -40,6 +42,25 @@ internal sealed class DdsRowDecoder
             _blue = new MaskChannel(layout.BlueMask, wide);
             _alpha = new MaskChannel(layout.AlphaMask, wide);
         }
+    }
+
+    /// <summary>How the pixels of an uncompressed format are turned into the source layout, when it only takes moving their bytes.</summary>
+    private enum StoredOrder
+    {
+        /// <summary>The samples are converted one pixel at a time.</summary>
+        Other,
+
+        /// <summary>The pixels are stored as the source layout has them.</summary>
+        Same,
+
+        /// <summary>Four 8-bit samples, blue first.</summary>
+        Bgra,
+
+        /// <summary>Three 8-bit samples, red first, and an unused byte.</summary>
+        Rgbx,
+
+        /// <summary>Three 8-bit samples, blue first, and an unused byte.</summary>
+        Bgrx,
     }
 
     /// <summary>Gets the width of the surface, in pixels.</summary>
@@ -104,6 +125,32 @@ internal sealed class DdsRowDecoder
         }
     }
 
+    private static StoredOrder GetStoredOrder(DdsPixelLayout layout)
+    {
+        switch (layout.Encoding)
+        {
+            case DdsEncoding.Rgba16 or DdsEncoding.Half or DdsEncoding.Float when layout.Channels == 4:
+                return StoredOrder.Same;
+
+            case DdsEncoding.Masks when layout.IsGray:
+                // One sample of a whole byte or word
+                return (layout.SourcePixelFormat, layout.BytesPerPixel, layout.RedMask) is (PixelFormat.Gray8, 1, 0xFF) or (PixelFormat.Gray16, 2, 0xFFFF) ? StoredOrder.Same : StoredOrder.Other;
+
+            case DdsEncoding.Masks when layout.BytesPerPixel == 4 && layout.GreenMask == 0xFF00:
+                return (layout.SourcePixelFormat, layout.RedMask, layout.BlueMask, layout.AlphaMask) switch
+                {
+                    (PixelFormat.Rgba32, 0xFF, 0xFF0000, 0xFF000000) => StoredOrder.Same,
+                    (PixelFormat.Rgba32, 0xFF0000, 0xFF, 0xFF000000) => StoredOrder.Bgra,
+                    (PixelFormat.Rgb24, 0xFF, 0xFF0000, 0) => StoredOrder.Rgbx,
+                    (PixelFormat.Rgb24, 0xFF0000, 0xFF, 0) => StoredOrder.Bgrx,
+                    _ => StoredOrder.Other,
+                };
+
+            default:
+                return StoredOrder.Other;
+        }
+    }
+
     private void DecodeStored(ReadOnlySpan<byte> stored, Span<byte> rows)
     {
         if (_layout.IsBlockCompressed)
@@ -113,6 +160,19 @@ internal sealed class DdsRowDecoder
         }
 
         var bytesPerPixel = _layout.BytesPerPixel;
+        switch (_order)
+        {
+            case StoredOrder.Same:
+                stored[..(Width * bytesPerPixel)].CopyTo(rows);
+                return;
+            case StoredOrder.Bgra:
+                PixelConverter.SwapRedAndBlue32(stored[..(Width * 4)], rows);
+                return;
+            case StoredOrder.Rgbx or StoredOrder.Bgrx:
+                RemoveUnusedByte(stored[..(Width * 4)], rows[..(Width * 3)], swap: _order == StoredOrder.Bgrx);
+                return;
+        }
+
         for (var x = 0; x < Width; x++)
         {
             var pixel = stored.Slice(x * bytesPerPixel, bytesPerPixel);
@@ -140,6 +200,21 @@ internal sealed class DdsRowDecoder
                 default:
                     throw new InvalidOperationException($"The DDS encoding {_layout.Encoding} is not an uncompressed format.");
             }
+        }
+    }
+
+    /// <summary>Copies the first three bytes of 4-byte pixels, the first and the third exchanged when <paramref name="swap"/>.</summary>
+    private static void RemoveUnusedByte(ReadOnlySpan<byte> stored, Span<byte> row, bool swap)
+    {
+        var first = swap ? 2 : 0;
+        var third = 2 - first;
+        while (stored.Length >= 4 && row.Length >= 3)
+        {
+            row[1] = stored[1];
+            row[first] = stored[0];
+            row[third] = stored[2];
+            stored = stored[4..];
+            row = row[3..];
         }
     }
 
@@ -194,19 +269,7 @@ internal sealed class DdsRowDecoder
                     break;
                 case DdsEncoding.Bc6H or DdsEncoding.Bc6HSigned:
                     BlockDecoder.DecodeBc6H(block, halves, _layout.Encoding == DdsEncoding.Bc6HSigned);
-                    for (var y = 0; y < 4; y++)
-                    {
-                        var row = rows.Slice(y * rowLength, rowLength);
-                        for (var x = 0; x < columns; x++)
-                        {
-                            var destination = row.Slice(((blockX * 4) + x) * 8, 8);
-                            for (var c = 0; c < 4; c++)
-                            {
-                                BinaryPrimitives.WriteUInt16LittleEndian(destination[(c * 2)..], halves[(((y * 4) + x) * 4) + c]);
-                            }
-                        }
-                    }
-
+                    CopyTexels(unsafe(MemoryMarshal.AsBytes(halves)), 8, rows, rowLength, blockX, columns);
                     break;
                 default:
                     throw new InvalidOperationException($"The DDS encoding {_layout.Encoding} is not block-compressed.");

@@ -12,14 +12,11 @@ internal sealed class XmlDocumentationMustBePresentValidationRule : NuGetPackage
         {
             foreach (var item in group.Items)
             {
-                if (IsSatelliteAssembly(item))
-                    continue;
-
                 if (!PackageFileExists(context.Package, Path.ChangeExtension(item, ".xml")))
                 {
                     if (await IsDotNetLibrary(context, item).ConfigureAwait(false))
                     {
-                        context.ReportError(ErrorCodes.XmlDocumentationNotFound, "XML documentation not found", item);
+                        context.ReportError(ErrorCodes.XmlDocumentationNotFound, "XML documentation not found", fileName: item);
                     }
                 }
             }
@@ -28,35 +25,23 @@ internal sealed class XmlDocumentationMustBePresentValidationRule : NuGetPackage
 
     private static async Task<bool> IsDotNetLibrary(NuGetPackageValidationContext context, string fileName)
     {
-        var stream = await context.Package.GetStreamAsync(fileName, context.CancellationToken).ConfigureAwait(false);
+        using var stream = await ReadPackageFileAsync(context.Package, fileName, context.CancellationToken).ConfigureAwait(false);
         try
         {
-            var seekableStream = await CreateSeekableStream(stream, context.CancellationToken).ConfigureAwait(false);
-            try
-            {
-                using var peReader = new PEReader(seekableStream);
-                if (!peReader.HasMetadata)
-                    return false; // File does not have CLI metadata.
+            using var peReader = new PEReader(stream);
+            if (!peReader.HasMetadata)
+                return false; // File does not have CLI metadata.
 
-                var reader = peReader.GetMetadataReader();
-                if (!reader.IsAssembly)
-                    return false;
-
-                return peReader.PEHeaders.IsDll;
-            }
-            catch
-            {
-                // The assembly is not valid
+            var reader = peReader.GetMetadataReader();
+            if (!reader.IsAssembly || IsSatelliteAssembly(fileName, reader))
                 return false;
-            }
-            finally
-            {
-                await seekableStream.DisposeAsync().ConfigureAwait(false);
-            }
+
+            return peReader.PEHeaders.IsDll;
         }
-        finally
+        catch
         {
-            await stream.DisposeAsync().ConfigureAwait(false);
+            // The assembly is not valid
+            return false;
         }
     }
 }

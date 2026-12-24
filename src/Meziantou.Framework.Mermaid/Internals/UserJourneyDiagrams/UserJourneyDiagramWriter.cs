@@ -33,7 +33,7 @@ internal static class UserJourneyDiagramWriter
             }
             else
             {
-                if (!IsStatementText(section.Name) || section.Name.Contains(':', StringComparison.Ordinal))
+                if (!IsName(section.Name) || section.Name.Contains(':', StringComparison.Ordinal))
                     throw new ArgumentException($"The section '{section.Name}' cannot be written as Mermaid: its name is empty or has a character that ends it.", nameof(diagram));
 
                 builder.Append("    section ").Append(section.Name).Append('\n');
@@ -73,7 +73,7 @@ internal static class UserJourneyDiagramWriter
     private static void ValidateTaskName(string name)
     {
         // A task cannot start like a keyword of the diagram, which Mermaid reads ignoring the case
-        if (!IsStatementText(name) || name.Contains(':', StringComparison.Ordinal)
+        if (!IsName(name) || MermaidCommon.IsComment(name) || name.Contains(':', StringComparison.Ordinal)
             || StartsWithKeyword(name, "section") || StartsWithKeyword(name, "title")
             || name.StartsWith("journey", StringComparison.OrdinalIgnoreCase) || IsAccessibilityStatement(name))
         {
@@ -86,6 +86,9 @@ internal static class UserJourneyDiagramWriter
     /// <summary>Indicates whether a task line would read as an accessibility statement: <c>accTitle:</c>, <c>accDescr:</c> or <c>accDescr {</c>.</summary>
     private static bool IsAccessibilityStatement(string name) => name is "accTitle" or "accDescr" || (name.StartsWith("accDescr", StringComparison.Ordinal) && name[8..].TrimStart(' ', '\t').StartsWith('{', StringComparison.Ordinal));
 
-    /// <summary>Indicates whether a text can be written in a statement: not empty, trimmed, without line feed, semicolon, <c>#</c> nor <c>%%</c>.</summary>
-    private static bool IsStatementText(string text) => text.Length > 0 && text.Trim().Length == text.Length && text.AsSpan().IndexOfAny("\n\r;#") < 0 && !text.Contains("%%", StringComparison.Ordinal);
+    /// <summary>Indicates whether a text can be the name of a section or a task: not empty, trimmed, without line feed, semicolon nor <c>#</c>.</summary>
+    private static bool IsName(string text) => text.Length > 0 && text.Trim().Length == text.Length && text.AsSpan().IndexOfAny("\n\r;#") < 0;
+
+    /// <summary>Indicates whether a text can be written after the name of a task, where <c>%%</c> starts a comment.</summary>
+    private static bool IsStatementText(string text) => IsName(text) && !text.Contains("%%", StringComparison.Ordinal);
 }

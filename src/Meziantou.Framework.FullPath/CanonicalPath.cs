@@ -18,9 +18,24 @@ internal static partial class CanonicalPath
     }
 
     [SupportedOSPlatform("windows6.0.6000")]
-    private static class WindowsCanonicalPath
+    internal static class WindowsCanonicalPath
     {
+        /// <summary>Gets the canonical path, as an extended path (<c>\\?\</c>): the name of a file can end with a dot or a space.</summary>
         public static bool TryGetCanonicalPath(string path, [NotNullWhen(true)] out string? canonicalPath)
+        {
+            return TryGetCanonicalPath(path, GETFINALPATHNAMEBYHANDLE_FLAGS.VOLUME_NAME_DOS, out canonicalPath);
+        }
+
+        /// <summary>Same as <see cref="TryGetCanonicalPath(string, out string?)"/>, but a volume path (<c>\\?\Volume{...}\</c>) stays a volume path.</summary>
+        public static bool TryGetCanonicalPathWithSameRoot(string path, [NotNullWhen(true)] out string? canonicalPath)
+        {
+            if (path.StartsWith(@"\\?\Volume{", StringComparison.OrdinalIgnoreCase) && TryGetCanonicalPath(path, GETFINALPATHNAMEBYHANDLE_FLAGS.VOLUME_NAME_GUID, out canonicalPath))
+                return true;
+
+            return TryGetCanonicalPath(path, out canonicalPath);
+        }
+
+        private static bool TryGetCanonicalPath(string path, GETFINALPATHNAMEBYHANDLE_FLAGS volumeName, [NotNullWhen(true)] out string? canonicalPath)
         {
             using var handle = PInvoke.CreateFile(
                 PathInternal.EnsureExtendedPrefixIfNeeded(path),
@@ -40,7 +55,7 @@ internal static partial class CanonicalPath
             while (true)
             {
                 var buffer = new char[bufferSize];
-                var result = PInvoke.GetFinalPathNameByHandle(handle, buffer, GETFINALPATHNAMEBYHANDLE_FLAGS.FILE_NAME_NORMALIZED | GETFINALPATHNAMEBYHANDLE_FLAGS.VOLUME_NAME_DOS);
+                var result = PInvoke.GetFinalPathNameByHandle(handle, buffer, GETFINALPATHNAMEBYHANDLE_FLAGS.FILE_NAME_NORMALIZED | volumeName);
                 if (result == 0)
                 {
                     canonicalPath = null;
@@ -53,24 +68,9 @@ internal static partial class CanonicalPath
                     continue;
                 }
 
-                canonicalPath = NormalizePath(new string(buffer, 0, (int)result));
+                canonicalPath = new string(buffer, 0, (int)result);
                 return true;
             }
-        }
-
-        private static string NormalizePath(string path)
-        {
-            if (path.StartsWith(PathInternal.UncExtendedPathPrefix, StringComparison.OrdinalIgnoreCase))
-            {
-                return string.Concat(PathInternal.UncPathPrefix, path.AsSpan(PathInternal.UncExtendedPathPrefix.Length));
-            }
-
-            if (PathInternal.IsExtended(path))
-            {
-                return path[PathInternal.DevicePrefixLength..];
-            }
-
-            return path;
         }
     }
 

@@ -85,9 +85,10 @@ Assert.Contains("de-1996", HyphenationDictionary.SupportedLanguages);
 ```
 <!-- endref -->
 
+- The patterns of the German orthography of 1901 are not included. `Get("de-1901")` returns `null`, but the language fallbacks give the dictionary of the 1996 orthography for `de-DE-1901` and `de-AT-1901`, whose breaks can be wrong for a text in the older orthography. Only Swiss German has a dictionary of 1901, `de-CH-1901`.
 - [SupportedLanguages](cref:Meziantou.Framework.HyphenationDictionary.SupportedLanguages) lists the locales of the dictionaries.
 - A dictionary is read from the package the first time it is used, then shared: it is immutable and can be used by several threads at the same time.
-- [Hyphenate](cref:Meziantou.Framework.HyphenationDictionary.Hyphenate) writes the indexes before which a hyphen can be inserted, and does not allocate. A word shorter than 5 or longer than [MaxWordLength](cref:Meziantou.Framework.HyphenationDictionary.MaxWordLength) UTF-16 code units, or with a character that is not a letter of the patterns, has no break.
+- [Hyphenate](cref:Meziantou.Framework.HyphenationDictionary.Hyphenate) writes the indexes before which a hyphen can be inserted, and does not allocate. A word shorter than 5 or longer than [MaxWordLength](cref:Meziantou.Framework.HyphenationDictionary.MaxWordLength) UTF-16 code units, or with a character that is not a letter of the patterns, has no break. A break is never before a combining mark or a joiner (U+200C and U+200D), so it does not split a letter from its accent or a conjunct of an Indic script from its joiner.
 - [HyphenatesCapitalizedWords](cref:Meziantou.Framework.HyphenationDictionary.HyphenatesCapitalizedWords) is `false` for English: hyphenate the words that start with an uppercase letter only when you know they are not proper nouns.
 - The patterns keep the licenses of hyph-utf8, listed in the `hyphenation/LICENSES.txt` file of the package.
 

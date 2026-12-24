@@ -347,11 +347,40 @@ public sealed class TiffCodecTests
             Width = 4,
             Height = 1,
             BitsPerSample = 16,
+            Compression = 8,
             Predictor = 2,
             Samples = bytes,
         }).Build();
 
         Assert.Equal([.. values.Select(static value => new Gray16(value))], Decode<Gray16>(sixteenBit));
+    }
+
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(1, 3)]
+    [InlineData(1, 99)]
+    [InlineData(32773, 2)]
+    [InlineData(32773, 3)]
+    public void ThePredictorIsIgnoredWithoutLzwOrDeflate(int compression, int predictor)
+    {
+        // TIFF 6.0 section 14 defines the tag for the LZW compression only (Deflate came later): the samples of the other
+        // compressions are stored as they are, which is what libtiff, ImageMagick and Apple ImageIO read
+        byte[] samples = [10, 20, 30, 40, 200, 100, 50, 25];
+        foreach (var tiled in new[] { false, true })
+        {
+            var gray = new TiffFileBuilder().AddPage(new TiffPageSpec { Width = 4, Height = 2, Compression = compression, Predictor = predictor, TileWidth = tiled ? 16 : null, TileLength = tiled ? 16 : null, Samples = samples }).Build();
+            Assert.Equal(Grays(samples), Decode<Gray8>(gray));
+        }
+
+        // Samples the predictor is not defined for
+        var bilevel = new TiffFileBuilder().AddPage(new TiffPageSpec { Width = 4, Height = 1, BitsPerSample = 1, Compression = compression, Predictor = predictor, Samples = [0b1010_0000] }).Build();
+        Assert.Equal(Grays(255, 0, 255, 0), Decode<Gray8>(bilevel));
+
+        // Floating-point samples
+        float[] values = [0.5f, 0.25f, 1f, 0.75f];
+        var data = new TiffFileBuilder().AddPage(new TiffPageSpec { Width = 4, Height = 1, BitsPerSample = 32, SampleFormat = 3, Compression = compression, Predictor = predictor, Samples = [.. values.SelectMany(BitConverter.GetBytes)] }).Build();
+        using var image = Image.Load<RgbaFloat>(data);
+        Assert.Equal(values, [.. Enumerable.Range(0, 4).Select(x => image.Frames[0][x, 0].R)]);
     }
 
     [Fact]
@@ -658,11 +687,13 @@ public sealed class TiffCodecTests
     public void ItuLabSamplesEncodeTheRangesOfTheirComponents(int bits, bool alpha, bool customRanges)
     {
         // Each sample of ITULab is a linear encoding of a range of its component (RFC 2301, section 6.2.3): the sample 0 is
-        // the minimum, the largest sample the maximum. The default ranges are those of ITU-T T.42: L* from 0 to 100, a*
-        // from -85 to 85, b* from -75 to 125. The reference is the public CieLab conversion to sRGB
+        // the minimum, the largest sample the maximum. The default ranges are those of ITU-T T.42 (RFC 3949, section 6.2.3):
+        // L* from 0 to 100, a* spans 170 from -170 * 2^(n-1) / (2^n - 1), b* spans 200 from -200 * 3 * 2^(n-3) / (2^n - 1).
+        // The reference is the public CieLab conversion to sRGB
         const int Width = 9;
         const int Height = 4;
-        int[] ranges = customRanges ? [10, 90, 60, -60, -100, 100] : [0, 100, -85, 85, -75, 125];
+        int[] customValues = [10, 90, 60, -60, -100, 100];
+        double[] ranges = customRanges ? [.. customValues] : bits == 8 ? [0, 100, -21760d / 255, 21590d / 255, -19200d / 255, 31800d / 255] : [0, 100, -5570560d / 65535, 5570390d / 65535, -4915200d / 65535, 8191800d / 65535];
         var max = (1 << bits) - 1;
         var samplesPerPixel = alpha ? 4 : 3;
         var colors = new List<(CieLab Color, int Alpha)>();
@@ -682,13 +713,13 @@ public sealed class TiffCodecTests
             }
         }
 
-        double Decode(int code, int component) => ranges[component] + (code * (double)(ranges[component + 1] - ranges[component]) / max);
+        double Decode(int code, int component) => ranges[component] + (code * (ranges[component + 1] - ranges[component]) / max);
 
         var page = new TiffPageSpec { Width = Width, Height = Height, SamplesPerPixel = samplesPerPixel, BitsPerSample = bits, Photometric = 10, Compression = 8, RowsPerStrip = 3, ExtraSamples = alpha ? [2] : null, Samples = [.. samples] };
         if (customRanges)
         {
             // The ranges of the alpha sample are not read; a decreasing range is valid
-            page.ExtraFields.Add(TiffFieldSpec.SignedRationals(433, alpha ? [.. ranges, 0, 1] : ranges));
+            page.ExtraFields.Add(TiffFieldSpec.SignedRationals(433, alpha ? [.. customValues, 0, 1] : customValues));
         }
 
         var data = new TiffFileBuilder().AddPage(page).Build();
@@ -1423,9 +1454,10 @@ public sealed class TiffCodecTests
     [InlineData(2, 8, 3, 1, 1, "SampleFormat: 2 with PhotometricInterpretation 3")]
     [InlineData(3, 16, 6, 1, 1, "SampleFormat: 3 with PhotometricInterpretation 6")]
     [InlineData(5, 8, 1, 1, 1, "SampleFormat: 5")]
-    [InlineData(1, 8, 1, 3, 1, "Predictor: 3 with integer samples")]
+    [InlineData(1, 8, 1, 3, 5, "Predictor: 3 with integer samples")]
     [InlineData(2, 16, 1, 3, 8, "Predictor: 3 with integer samples")]
-    [InlineData(3, 32, 1, 2, 8, "Predictor: 2 with this sample layout or compression")]
+    [InlineData(3, 32, 1, 2, 8, "Predictor: 2 with this sample layout")]
+    [InlineData(1, 1, 1, 2, 5, "Predictor: 2 with this sample layout")]
     [InlineData(3, 16, 1, 1, 7, "Compression: JPEG with SampleFormat 3")]
     [InlineData(2, 16, 1, 1, 34712, "Compression: JPEG 2000 with SampleFormat 2")]
     public void UnsupportedSignedAndFloatingPointLayoutsAreRejected(int sampleFormat, int bits, int photometric, int predictor, int compression, string feature)
@@ -1502,6 +1534,35 @@ public sealed class TiffCodecTests
         Assert.Equal(PixelFormat.RgbaFloat, image.PixelFormat);
         Assert.Equal(IccProfile.Srgb.Data.ToArray(), image.Metadata.IccProfile?.Data.ToArray());
         Assert.Equal(ColorTransferFunction.Srgb, image.Metadata.TransferFunction);
+    }
+
+    [Theory]
+    [InlineData(8, 128, 96)]
+    [InlineData(16, 32768, 24576)]
+    public void TheNeutralColorsOfItuLabSamplesAreExact(int bits, int neutralA, int neutralB)
+    {
+        // The offsets of ITU-T T.42 are samples: 128 and 96 for 8 bits
+        var bytesPerSample = bits / 8;
+        var samples = new byte[33 * 3 * bytesPerSample];
+        for (var i = 0; i < 33; i++)
+        {
+            int[] pixel = [((1 << bits) - 1) * i / 32, neutralA, neutralB];
+            for (var c = 0; c < 3; c++)
+            {
+                for (var b = 0; b < bytesPerSample; b++)
+                {
+                    samples[(((i * 3) + c) * bytesPerSample) + b] = (byte)(pixel[c] >> (8 * b));
+                }
+            }
+        }
+
+        var data = new TiffFileBuilder().AddPage(new TiffPageSpec { Width = 33, Height = 1, SamplesPerPixel = 3, BitsPerSample = bits, Photometric = 10, Samples = samples }).Build();
+        using var image = Image.Load<Rgb48>(data, new ImageDecodeOptions { CieLabConversion = CieLabConversionOptions.Default });
+        for (var x = 0; x < 33; x++)
+        {
+            var pixel = image.Frames[0][x, 0];
+            Assert.InRange(Math.Max(pixel.R, Math.Max(pixel.G, pixel.B)) - Math.Min(pixel.R, Math.Min(pixel.G, pixel.B)), 0, bits == 8 ? 0 : 8);
+        }
     }
 
     [Fact]
@@ -1616,6 +1677,28 @@ public sealed class TiffCodecTests
 
     // The lenient repairs are the readings libtiff 4.7.2 (tiffcp), Pillow 11.3 and Apple ImageIO (sips) agree on, measured
     // on the same pages; the pages they disagree on stay rejected in both modes
+
+    [Fact]
+    public void LenientDecodingReadsTheUndescribedFourthSampleOfAnRgbPageAsStraightAlpha()
+    {
+        // libtiff, Pillow and Apple ImageIO read it as an alpha channel that is not associated with the color
+        var eightBit = new TiffFileBuilder().AddPage(new TiffPageSpec { Width = 2, Height = 1, SamplesPerPixel = 4, Photometric = 2, Samples = [255, 128, 0, 64, 1, 2, 3, 255] }).Build();
+        AssertLenientRepair(eightBit, "ExtraSamples", rejectedByIdentify: true, [new Rgba32(255, 128, 0, 64), new Rgba32(1, 2, 3, 255)]);
+
+        var sixteenBit = new TiffFileBuilder().AddPage(new TiffPageSpec { Width = 1, Height = 1, BitsPerSample = 16, SamplesPerPixel = 4, Photometric = 2, PlanarConfiguration = 2, Samples = [0xFF, 0xFF, 0, 0x80, 0, 0, 0, 0x40] }).Build();
+        AssertLenientRepair(sixteenBit, "ExtraSamples", rejectedByIdentify: true, [new Rgba64(0xFFFF, 0x8000, 0, 0x4000)]);
+
+        // The extra sample of the other color models, and a tag without value, say nothing
+        foreach (var (photometric, samplesPerPixel) in new[] { (1, 2), (5, 5), (8, 4) })
+        {
+            var data = new TiffFileBuilder().AddPage(new TiffPageSpec { Width = 1, Height = 1, SamplesPerPixel = samplesPerPixel, Photometric = photometric, Samples = new byte[samplesPerPixel] }).Build();
+            Assert.Throws<InvalidImageContentException>(() => Image.Identify(data, new ImageIdentifyOptions { Configuration = LenientConfiguration }));
+        }
+
+        var page = new TiffPageSpec { Width = 1, Height = 1, SamplesPerPixel = 4, Photometric = 2, Samples = [1, 2, 3, 4] };
+        page.ExtraFields.Add(new TiffFieldSpec(338, 3, []) { CountOverride = 0 });
+        Assert.Throws<InvalidImageContentException>(() => Image.Load(new TiffFileBuilder().AddPage(page).Build(), LenientOptions));
+    }
 
     [Fact]
     public void LenientDecodingAppliesOneBitsPerSampleValueToEverySample()
@@ -2207,10 +2290,10 @@ public sealed class TiffCodecTests
         var met = Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(Page(4, "1 0000001111")));
         Assert.Equal("Compression: CCITT uncompressed mode", met.Feature);
 
-        // The predictor is defined for samples of 8 bits and more
+        // The predictor is not a part of these compressions
         var predicted = new TiffPageSpec { Width = 8, Height = 2, BitsPerSample = 1, Photometric = 0, Compression = 4, EncodedBlocks = [[0xC0]], Samples = [] };
         predicted.ExtraFields.Add(TiffFieldSpec.Short(317, 2));
-        Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(new TiffFileBuilder().AddPage(predicted).Build()));
+        Assert.Equal(Enumerable.Repeat(new Gray8(255), 16), Decode<Gray8>(new TiffFileBuilder().AddPage(predicted).Build()));
     }
 
     [Theory]
@@ -3000,8 +3083,10 @@ public sealed class TiffCodecTests
         // What the page cannot declare with this compression: these are known from the directory, without reading a block
         Assert.Equal("Compression: JPEG 2000 with 4-bit samples", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Identify(Page(5, 3, 1, 1, Jpeg2000TestFiles.Gray4, bitsPerSample: 4))).Feature);
         Assert.Equal("Compression: JPEG 2000 with this sample layout", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Identify(Page(5, 3, 3, 6, strip))).Feature);
+
+        // The predictor is not a part of this compression
         var predicted = new TiffFileBuilder().AddPage(new TiffPageSpec { Width = 5, Height = 3, SamplesPerPixel = 3, Photometric = 2, Compression = 34712, Predictor = 2, EncodedBlocks = [strip], Samples = [] }).Build();
-        Assert.Equal("Predictor: 2 with this sample layout or compression", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Identify(predicted)).Feature);
+        Assert.Equal(Decode<Rgb24>(Page(5, 3, 3, 2, strip)), Decode<Rgb24>(predicted));
     }
 
     [Theory]
@@ -3633,6 +3718,17 @@ public sealed class TiffCodecTests
         Assert.Equal("BitsPerSample: 4", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(Page(static _ => { }, bitsPerSample: 4), InkOptions)).Feature);
         Assert.Throws<InvalidImageContentException>(() => Image.Load(Page(static _ => { }, samplesPerPixel: 3), InkOptions));
 
+        // A range for each sample (TIFF 6.0 section 16), and one of them that is not the whole range
+        Image.Load(Page(static page => page.ExtraFields.Add(TiffFieldSpec.Shorts(336, [0, 255, 0, 255, 0, 255, 0, 255]))), InkOptions).Dispose();
+        Assert.Equal("DotRange", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(Page(static page => page.ExtraFields.Add(TiffFieldSpec.Shorts(336, [0, 255, 0, 255, 0, 255, 0, 254]))), InkOptions)).Feature);
+
+        // The pair of the alpha sample describes no ink
+        Image.Load(Page(static page =>
+        {
+            page.ExtraFields.Add(TiffFieldSpec.Shorts(336, [0, 255, 0, 255, 0, 255, 0, 255, 1, 2]));
+            page.ExtraFields.Add(TiffFieldSpec.Short(338, 2));
+        }, samplesPerPixel: 5), InkOptions).Dispose();
+
         // The values that describe CMYK inks over the whole range of the samples are accepted
         var described = Page(static page =>
         {
@@ -3850,9 +3946,9 @@ public sealed class TiffCodecTests
     [Fact]
     public void MalformedOrUnsupportedYCbCrPagesAreReported()
     {
-        byte[] Page(Action<TiffPageSpec> configure, int bitsPerSample = 8, int rowsPerStrip = 2, int samplesPerPixel = 3)
+        byte[] Page(Action<TiffPageSpec> configure, int bitsPerSample = 8, int rowsPerStrip = 2, int samplesPerPixel = 3, int compression = 1)
         {
-            var page = new TiffPageSpec { Width = 2, Height = 4, SamplesPerPixel = samplesPerPixel, BitsPerSample = bitsPerSample, Photometric = 6, RowsPerStrip = rowsPerStrip, Samples = new byte[2 * 4 * samplesPerPixel * bitsPerSample / 8] };
+            var page = new TiffPageSpec { Width = 2, Height = 4, Compression = compression, SamplesPerPixel = samplesPerPixel, BitsPerSample = bitsPerSample, Photometric = 6, RowsPerStrip = rowsPerStrip, Samples = new byte[2 * 4 * samplesPerPixel * bitsPerSample / 8] };
             configure(page);
             return new TiffFileBuilder().AddPage(page).Build();
         }
@@ -3873,7 +3969,9 @@ public sealed class TiffCodecTests
         // 16-bit samples, an alpha channel, the predictor
         Assert.Equal("BitsPerSample: 16", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(Page(static _ => { }, bitsPerSample: 16))).Feature);
         Assert.Equal("ExtraSamples: alpha with this sample layout", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(Page(static page => page.ExtraFields.Add(TiffFieldSpec.Short(338, 2)), samplesPerPixel: 4))).Feature);
-        Assert.Equal("Predictor: 2 with this sample layout or compression", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(Page(static page => page.ExtraFields.Add(TiffFieldSpec.Short(317, 2))))).Feature);
+
+        // The builder stores the samples as they are: only the tags matter
+        Assert.Equal("Predictor: 2 with this sample layout", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Identify(Page(static page => page.ExtraFields.Add(TiffFieldSpec.Short(317, 2)), compression: 5))).Feature);
     }
 
     [Fact]

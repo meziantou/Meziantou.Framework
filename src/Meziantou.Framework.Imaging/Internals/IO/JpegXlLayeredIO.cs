@@ -158,10 +158,9 @@ internal static class JpegXlLayeredIO
         if (PixelFormats.IsCmyk(format))
             throw ImageWriterCore.CreateCmykOutputException("JPEG XL", ImageFormat.JpegXl, format);
 
+        var encodedFormat = PixelFormats.IsFloatingPoint(format) ? PixelFormatWidening.GetReducedFloatingPointFormat(encoder, format) : PixelFormatWidening.GetEncodedFormat(encoder, format);
         if (PixelFormats.IsFloatingPoint(format) && encoder.FloatingPointConversion is null)
-            throw new UnsupportedImageFeatureException($"JPEG XL output does not store floating-point samples, so encoding {format} pixels would discard their range and precision. Set JpegXlEncoder.FloatingPointConversion to reduce them to 16-bit integers (Rgba64), or convert the layers explicitly with CloneAs.", ImageFormat.JpegXl, "Floating-point samples");
-
-        var encodedFormat = PixelFormats.IsFloatingPoint(format) ? PixelFormat.Rgba64 : PixelFormatWidening.GetEncodedFormat(encoder, format);
+            throw new UnsupportedImageFeatureException($"JPEG XL output does not store floating-point samples, so encoding {format} pixels would discard their range and precision. Set JpegXlEncoder.FloatingPointConversion to reduce them to 16-bit integers ({encodedFormat}), or convert the layers explicitly with CloneAs.", ImageFormat.JpegXl, "Floating-point samples");
 
         // The metadata are validated against the samples the encoder writes, and the samples of every layer against the
         // conversion (out-of-range or non-numeric floating-point samples), before any conversion
@@ -181,7 +180,11 @@ internal static class JpegXlLayeredIO
     {
         var sameProfile = layer.IccProfile is null || (image.IccProfile is not null && layer.IccProfile.Data.Span.SequenceEqual(image.IccProfile.Data.Span));
         var sameCicp = layer.Cicp is null || Equals(layer.Cicp, image.Cicp);
-        var sameTransfer = layer.TransferFunction == ColorTransferFunction.Srgb || layer.TransferFunction == image.TransferFunction;
+
+        // An ICC profile or a CICP description of the image describes the layers that have none; the transfer function alone
+        // is a label that every image has
+        var isDescribedByImage = layer.TransferFunction == ColorTransferFunction.Srgb && (image.IccProfile is not null || image.Cicp is not null);
+        var sameTransfer = layer.TransferFunction == image.TransferFunction || isDescribedByImage;
         if (!sameProfile || !sameCicp || !sameTransfer)
             throw new UnsupportedImageFeatureException("The image of a layer has another color profile, CICP description or transfer function than JpegXlLayeredImage.Metadata, which describes the samples of every layer: convert the layer to the color space of the image, or set the metadata of the image.", ImageFormat.JpegXl, "layers in different color spaces");
     }

@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Imaging.Internals;
@@ -253,7 +254,14 @@ internal sealed class PixelStorage
         {
             for (var i = 0; i < rented; i++)
             {
-                slabs[i].Dispose();
+                try
+                {
+                    slabs[i].Dispose();
+                }
+                catch (Exception)
+                {
+                    // An allocator that fails to take a slab back: the others are returned, and the first failure goes on
+                }
             }
 
             throw;
@@ -270,18 +278,24 @@ internal sealed class PixelStorage
     /// <summary>Returns the slabs to the pool. Called once, after <see cref="MarkDisposed"/>, when no lease is active.</summary>
     internal void ReleaseSlabs()
     {
-        try
+        // The memory of an external storage, which has no slab, goes back to the caller
+        _release?.Invoke();
+
+        // The allocator of the caller may throw: every slab is returned before the first exception goes on
+        ExceptionDispatchInfo? exception = null;
+        foreach (var slab in _slabs)
         {
-            // The memory of an external storage goes back to the caller
-            _release?.Invoke();
-        }
-        finally
-        {
-            foreach (var slab in _slabs)
+            try
             {
                 slab.Dispose();
             }
+            catch (Exception ex)
+            {
+                exception ??= ExceptionDispatchInfo.Capture(ex);
+            }
         }
+
+        exception?.Throw();
     }
 
     [DoesNotReturn]

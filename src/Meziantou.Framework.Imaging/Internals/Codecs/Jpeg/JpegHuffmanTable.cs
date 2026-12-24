@@ -245,6 +245,15 @@ internal sealed class JpegHuffmanTable
         Build(JpegEncodingTables.ChrominanceAcBits, JpegEncodingTables.ChrominanceAcValues, ac: true, out _)!,
     ];
 
+    /// <summary>
+    /// Gets the typical table of T.81 Annex K that a slot holds in the decoders that need no DHT segment: the luminance
+    /// tables are in the slot 0 and the chrominance ones in the slot 1.
+    /// </summary>
+    /// <param name="ac">The table of the AC coefficients rather than the one of the DC differences.</param>
+    /// <param name="slot">The table identifier.</param>
+    /// <returns>The table, or <see langword="null"/> for the slots 2 and 3.</returns>
+    public static JpegHuffmanTable? GetTypicalTable(bool ac, int slot) => slot is 0 or 1 ? StandardTables[(ac ? 2 : 0) + slot] : null;
+
     private static JpegHuffmanTable? GetStandardTable(ReadOnlySpan<byte> counts, ReadOnlySpan<byte> values, bool ac)
     {
         foreach (var table in StandardTables)

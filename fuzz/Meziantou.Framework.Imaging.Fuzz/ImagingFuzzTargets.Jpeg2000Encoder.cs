@@ -10,7 +10,8 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 /// image. The encoder only refuses a tile cut into more than 255 tile-parts; its output is deterministic, the library
 /// decodes it at every number of layers, a lossless output whose last layer is complete is the image, the tile-parts
 /// follow each other and their lengths in the SOT, TLM and PLT marker segments add up, and neither the tile-parts nor the
-/// length markers change the decoded samples. A JP2 file followed by zero bytes decodes as without them.
+/// length markers change the decoded samples. An output has at most the size of its last target, unless its headers and
+/// empty packets are larger. A JP2 file followed by zero bytes decodes as without them.
 /// </summary>
 public static partial class ImagingFuzzTargets
 {
@@ -26,9 +27,14 @@ public static partial class ImagingFuzzTargets
         var isLossy = (options & 1) != 0;
         var layerCount = layerByte & 3;
         var isComplete = (layerByte & 4) != 0;
-        Jpeg2000QualityLayer[] layers = [.. Enumerable.Range(0, layerCount).Select(layer => Jpeg2000QualityLayer.FromBitsPerPixel(0.25 * (1 + layer) * (1 + (layerByte >> 3)))), .. isComplete && layerCount > 0 ? [Jpeg2000QualityLayer.Complete] : Array.Empty<Jpeg2000QualityLayer>()];
+
+        // Evenly spaced targets, or targets so close to each other that the empty packets of a layer can exceed the difference
+        var rate = 1 + ((layerByte >> 3) & 15);
+        var hasCloseTargets = (layerByte & 0x80) != 0;
+        Jpeg2000QualityLayer[] layers = [.. Enumerable.Range(0, layerCount).Select(layer => Jpeg2000QualityLayer.FromBitsPerPixel(hasCloseTargets ? (2 * rate) + (0.125 * layer) : 0.25 * (1 + layer) * rate)), .. isComplete && layerCount > 0 ? [Jpeg2000QualityLayer.Complete] : Array.Empty<Jpeg2000QualityLayer>()];
         Size[] precinctSizes = (precincts & 0x80) == 0 ? [] : [new Size(2 << (precincts & 7), 2 << ((precincts >> 3) & 7)), new Size(2 << ((precincts >> 4) & 3), 2 << ((precincts >> 5) & 3))];
-        var encoder = new Jpeg2000Encoder
+        var encoder = CreateEncoder(layers);
+        Jpeg2000Encoder CreateEncoder(Jpeg2000QualityLayer[] qualityLayers) => new()
         {
             Compression = isLossy ? Jpeg2000Compression.Lossy : Jpeg2000Compression.Lossless,
             BlockCoder = (options & 2) != 0 ? Jpeg2000BlockCoder.HighThroughput : Jpeg2000BlockCoder.Standard,
@@ -40,7 +46,7 @@ public static partial class ImagingFuzzTargets
             TileWidth = (tiles & 0x0F) * 3,
             TileHeight = ((tiles >> 4) & 7) * 3,
             DecompositionLevels = (tiles & 0x80) != 0 ? 1 : 5,
-            QualityLayers = layers,
+            QualityLayers = qualityLayers,
             Container = Jpeg2000Container.Codestream,
         };
 
@@ -58,6 +64,15 @@ public static partial class ImagingFuzzTargets
         FuzzAssert.True(Save(image, encoder).AsSpan().SequenceEqual(output), "The encoding is not deterministic");
         var tileParts = CheckJpeg2000TileParts(output, encoder.WriteTilePartLengths, encoder.WritePacketLengths);
         FuzzAssert.True(encoder.TilePartDivision != Jpeg2000TilePartDivision.None || tileParts.All(count => count == 1), "A tile has several tile-parts without a division");
+
+        // The headers and the packets of the same layers without coding passes: the smallest output. The rate control counts a
+        // bound of the PLT marker segments, a few bytes above their size
+        if (layerCount > 0 && !isComplete)
+        {
+            var target = layers[^1].GetTargetSize((long)image.Width * image.Height);
+            var smallest = Save(image, CreateEncoder([.. layers.Select(_ => Jpeg2000QualityLayer.FromSize(1))])).Length;
+            FuzzAssert.True(output.Length <= target || smallest + 16 > target, $"The output has {output.Length} bytes, more than its target of {target}, and {smallest} bytes without coding passes");
+        }
 
         using var decoded = Image.Load(output);
         FuzzAssert.Equal(image.Size, decoded.Size, "The decoded size");
@@ -244,6 +259,8 @@ public static partial class ImagingFuzzTargets
         yield return ("tile-parts-layer-lrcp", [(2 << 5) | 0x80, 0x40, 0x00, 0x07, 1, 25, 18, .. pixels]);
         yield return ("tile-parts-component-cprl", [(4 << 2) | (3 << 5), 0x40, 0x23, 0x02, 2, 31, 17, .. pixels]);
         yield return ("high-throughput-layers", [0x02, 0x00, 0x00, 0x07, 2, 40, 40, .. pixels]);
+        yield return ("small-precincts-close-targets", [0x00, 0x89, 0x00, 0x80 | (4 << 3) | 2, 1, 39, 39, .. pixels]);
+        yield return ("small-precincts-close-targets-plt", [0x00, 0xC9, 0x00, 0x80 | (6 << 3) | 2, 1, 39, 39, .. pixels]);
         yield return ("high-throughput-lossy-target", [0x03, 0x00, 0x00, 0x09, 4, 33, 21, .. pixels]);
         yield return ("high-throughput-lossy-layers", [0x03 | (1 << 5), 0x80 | 0x40 | 0x03, 0x00, 0x13, 3, 39, 27, .. pixels]);
     }

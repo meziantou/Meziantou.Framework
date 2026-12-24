@@ -6,7 +6,8 @@ namespace Meziantou.Framework.Http.Caching.Fuzz;
 
 /// <summary>
 /// The cache reads the headers of arbitrary servers and the entries of an external store. The Structured Fields parser and
-/// the <c>No-Vary-Search</c> parser never throw and agree with a serializer, the persisted payload of a response round
+/// the <c>No-Vary-Search</c> parser never throw and agree with a serializer, the <c>Cache-Control</c> parser finds each directive
+/// whatever the other ones are, the persisted payload of a response round
 /// trips and a corrupted one is rejected by the validation that turns it into a cache miss, the ranges of a range request
 /// stay within the stored response, and the caching handler,
 /// driven end to end in memory, never throws and only serves responses it stored for the same method and URL. A bounded

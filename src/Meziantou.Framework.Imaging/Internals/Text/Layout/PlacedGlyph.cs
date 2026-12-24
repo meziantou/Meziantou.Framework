@@ -6,10 +6,13 @@ namespace Meziantou.Framework.Imaging.Internals;
 [StructLayout(LayoutKind.Auto)]
 internal struct PlacedGlyph
 {
+    /// <summary>The cluster of the glyphs of what a line adds to its text (a hyphen, an ellipsis), which are no character of the text.</summary>
+    public const int AddedCluster = -1;
+
     /// <summary>The identifier of the glyph; -1 for a tabulation or a placeholder, which only take space.</summary>
     public int Glyph;
 
-    /// <summary>The index in the text of the first character of the cluster of the glyph.</summary>
+    /// <summary>The index in the text of the first character of the cluster of the glyph, or <see cref="AddedCluster"/>.</summary>
     public int Cluster;
 
     /// <summary>Where the pen is before the glyph.</summary>

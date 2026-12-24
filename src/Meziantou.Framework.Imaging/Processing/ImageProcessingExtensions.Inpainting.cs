@@ -20,8 +20,8 @@ public static partial class ImageProcessingExtensions
     /// The colors are filled premultiplied by alpha, in double precision, each channel clamped to the range of the pixels
     /// it is estimated from; the pixels outside the mask keep their stored values. The order of the pixels is total, so the
     /// result does not depend on the platform. Every displayed frame and the poster are filled with the same mask. The
-    /// working memory (about 17 bytes per pixel, 32 bytes per pixel for a working copy of a frame, and the new frames) is
-    /// charged to the image, and the operation is transactional across every frame and the poster. An empty mask leaves
+    /// working memory (49 bytes per pixel of the bounding box of the mask extended by the radius plus one, and the new frames)
+    /// is charged to the image, and the operation is transactional across every frame and the poster. An empty mask leaves
     /// the image unchanged.
     /// </para>
     /// </remarks>

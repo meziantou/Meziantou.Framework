@@ -31,6 +31,11 @@ internal sealed class LanguageParser
     /// </remarks>
     internal const int MaxDepth = 256;
 
+    /// <summary>
+    /// How many parsed members are compared with the ones of the previous tree one by one, rather than checking all the names.
+    /// </summary>
+    private const int MaxParsedMembersToCompare = 8;
+
     private readonly Lexer _lexer;
     private readonly Blender? _blender;
     private readonly List<PendingDiagnostic> _pending = [];
@@ -230,6 +235,7 @@ internal sealed class LanguageParser
         var start = _currentFullStart;
         var openBrace = EatToken(SyntaxKind.OpenBraceToken, JsonDiagnosticDescriptors.ExpectedCharacter, "{");
         var members = RentList();
+        var reusedMembers = default(ReusedMembers);
         var closers = TerminatorState.EndOfFile | TerminatorState.CloseBrace | (outerTerminators & TerminatorState.Closers);
 
         while (!IsTerminator(CurrentKind, closers))
@@ -253,9 +259,20 @@ internal sealed class LanguageParser
             }
 
             members.Add(ParseMember(closers | TerminatorState.Comma));
+            if (_blender is not null)
+            {
+                var hasKnownOrigin = reusedMembers.Add(_blender, members);
+                if (ReuseFollowingItems(Blender.NodeContext.Member, members) && !hasKnownOrigin)
+                {
+                    reusedMembers.MarkUnknown();
+                }
+            }
         }
 
-        ReportDuplicateNames(start + openBrace.FullWidth, members);
+        if (!reusedMembers.HaveDistinctNames(members))
+        {
+            ReportDuplicateNames(start + openBrace.FullWidth, members);
+        }
 
         var closeBrace = EatToken(SyntaxKind.CloseBraceToken, JsonDiagnosticDescriptors.ExpectedCharacter, "}");
         var node = new JsonObjectSyntax(openBrace, SyntaxFactory.ListNode(CollectionsMarshal.AsSpan(members)), closeBrace);
@@ -327,6 +344,7 @@ internal sealed class LanguageParser
             }
 
             elements.Add(ParseValue(closers | TerminatorState.Comma));
+            ReuseFollowingItems(Blender.NodeContext.Value, elements);
         }
 
         var closeBracket = EatToken(SyntaxKind.CloseBracketToken, JsonDiagnosticDescriptors.ExpectedCharacter, "]");
@@ -355,17 +373,41 @@ internal sealed class LanguageParser
         if (_blender?.TryTakeNode(_currentFullStart, _depth, context) is not { } reused)
             return null;
 
-        // The reused node stands in for tokens that were never read, so the state the diagnostics depend on has to be
-        // brought up to date from the node itself.
-        var lastToken = reused.GetLastTerminal();
-        _previousTokenTextEnd = _currentFullStart + reused.FullWidth - (lastToken?.GetTrailingTriviaWidth() ?? 0);
-        _previousTokenEndedTheLine = EndsTheLine((lastToken as GreenToken)?.TrailingTrivia);
-
-        _lexer.Position = _currentFullStart + reused.FullWidth;
-        _current = _lexer.Lex();
-        _currentFullStart = _lexer.Position - _current.FullWidth;
+        MovePastReusedText(reused, reused.FullWidth);
 
         return reused;
+    }
+
+    /// <summary>
+    /// Takes the commas and the items that follow the last one of <paramref name="items"/> in the previous tree, up to the
+    /// edit, and moves the lexer past their text.
+    /// </summary>
+    /// <remarks>Without this, every comma, and the first token of every item, would be read again for an edit of one item.</remarks>
+    /// <returns>Whether something was reused.</returns>
+    private bool ReuseFollowingItems(Blender.NodeContext context, List<GreenNode?> items)
+    {
+        if (_blender?.TakeFollowingItems(_currentFullStart, _depth, context, items) is not { } width || width == 0)
+            return false;
+
+        MovePastReusedText(items[^1]!, width);
+
+        return true;
+    }
+
+    /// <summary>Moves the lexer past the nodes and tokens that were reused at the current position.</summary>
+    /// <param name="last">The last of them.</param>
+    /// <param name="width">How many characters they cover together.</param>
+    private void MovePastReusedText(GreenNode last, int width)
+    {
+        // The reused nodes stand in for tokens that were never read, so the state the diagnostics depend on has to be
+        // brought up to date from the nodes themselves.
+        var lastToken = last.GetLastTerminal();
+        _previousTokenTextEnd = _currentFullStart + width - (lastToken?.GetTrailingTriviaWidth() ?? 0);
+        _previousTokenEndedTheLine = EndsTheLine((lastToken as GreenToken)?.TrailingTrivia);
+
+        _lexer.Position = _currentFullStart + width;
+        _current = _lexer.Lex();
+        _currentFullStart = _lexer.Position - _current.FullWidth;
     }
 
     /// <summary>Reports every member whose name an earlier member of the same object already has.</summary>
@@ -458,6 +500,54 @@ internal sealed class LanguageParser
         _pending.RemoveRange(mark, infos.Length);
 
         return node.WithAdditionalDiagnostics(infos);
+    }
+
+    /// <summary>Keeps track of where the members of an object come from, to know whether their names can be the same.</summary>
+    /// <remarks>
+    /// The names of the members of one object of the previous tree were checked when it was parsed, so only the names of the
+    /// other members have to be compared. Checking every name again would cost more than the rest of a small edit.
+    /// </remarks>
+    [StructLayout(LayoutKind.Auto)]
+    private struct ReusedMembers
+    {
+        private int? _origin;
+        private List<int>? _others;
+        private bool _isUnknown;
+
+        /// <summary>Records where the last of <paramref name="members"/> comes from.</summary>
+        /// <returns>Whether it comes from the same object of the previous tree as the ones before it that were reused.</returns>
+        public bool Add(Blender blender, List<GreenNode?> members)
+        {
+            if (blender.GetOriginOfDistinctMember(members[^1]!) is { } origin && (_origin is null || _origin == origin))
+            {
+                _origin = origin;
+                return true;
+            }
+
+            if (_others is { Count: MaxParsedMembersToCompare })
+            {
+                _isUnknown = true;
+            }
+
+            if (!_isUnknown)
+            {
+                (_others ??= []).Add(members.Count - 1);
+            }
+
+            return false;
+        }
+
+        /// <summary>Records that the object has members that come from several objects, or from one whose names were not all distinct.</summary>
+        public void MarkUnknown() => _isUnknown = true;
+
+        /// <summary>Determines whether the names are known to be distinct. When they are not, they have to be checked.</summary>
+        public readonly bool HaveDistinctNames(List<GreenNode?> members)
+        {
+            if (_isUnknown || _origin is null)
+                return false;
+
+            return !JsonObjectSyntax.HasDuplicateNameOf(CollectionsMarshal.AsSpan(members), CollectionsMarshal.AsSpan(_others));
+        }
     }
 
     private readonly record struct PendingDiagnostic(int Position, int Width, DiagnosticDescriptor Descriptor, object?[] Arguments);

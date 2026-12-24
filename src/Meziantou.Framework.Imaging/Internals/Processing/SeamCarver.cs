@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Imaging.Internals;
@@ -11,9 +10,10 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <para>
 /// A vertical seam is a path of one pixel per row, each one at most one column away from the one above. Removing the seam
 /// of least cost narrows the image by one pixel; the forward energy of a seam is the sum of the absolute differences
-/// between the pixels its removal makes neighbors, the pixels beyond the edges being the edge pixels repeated. The pixels are described by integer features: for every frame, its Rec.
-/// 709 luma premultiplied by alpha and its alpha, at the storage precision (<see cref="ToneSamples"/>). The differences of
-/// all the frames are added, so that one set of seams is removed from every frame and an animation keeps its alignment.
+/// between the pixels its removal makes neighbors, the pixels beyond the edges being the edge pixels repeated. The pixels
+/// are described by integer features: for every frame, its Rec. 709 luma premultiplied by alpha and its alpha, at the
+/// storage precision (<see cref="ToneSamples"/>). The differences of all the frames are added, so that one set of seams is
+/// removed from every frame and an animation keeps its alignment.
 /// </para>
 /// <para>
 /// The cost of a seam is compared first by the number of protected pixels minus the number of pixels to remove that it
@@ -25,21 +25,34 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <para>
 /// The width changes first, with vertical seams, then the height, with horizontal seams computed on the planes transposed
 /// once. To enlarge, the seams that would be removed are found on a copy, and each one is duplicated: a pixel blended from
-/// the seam pixel and its next neighbor (premultiplied by alpha) is inserted after it, or before it at the end of a line. An enlargement inserts at most half
-/// of the current size at a time, so that the same seam is not duplicated again and again.
+/// the seam pixel and its next neighbor (premultiplied by alpha) is inserted after it, or before it at the end of a line. An
+/// enlargement inserts at most half of the current size at a time, so that the same seam is not duplicated again and again.
 /// </para>
 /// <para>
-/// The plan is a list of steps, each one a map from the pixels of its output to one or two pixels of its input along the
-/// same line: the steps are computed once, from the features, and applied to every frame.
+/// The plan is a list of steps (<see cref="SeamStep"/>), each one the pixels of its input that it removes or duplicates: the
+/// steps are computed once, from the features (<see cref="SeamGrid"/>), and applied to every frame, line by line. When both
+/// sides change, the image between the vertical seams and the horizontal ones is kept in memory. The pixels that are only
+/// moved keep their stored bytes; the blends are computed in <see cref="RgbaFloat"/>.
 /// </para>
 /// </remarks>
 internal sealed class SeamCarver : IDisposable
 {
-    private readonly List<Step> _steps = [];
+    /// <summary>The number of columns that horizontal seams transform at once: the rows of the image are read by blocks of that width.</summary>
+    private const int ColumnBlockLength = 64;
+
+    /// <summary>The number of pixels of a block of columns, unless a single column has more.</summary>
+    private const int ColumnBlockPixelCount = 1 << 18;
+
+    private readonly List<SeamStep> _verticalSeams = [];
+    private readonly List<SeamStep> _horizontalSeams = [];
     private readonly AllocationScope _scope;
-    private PooledBuffer? _first;
-    private PooledBuffer? _second;
-    private long _largestPixelCount;
+
+    // The working rows of the application of the steps, and the image between the two directions
+    private PooledBuffer? _pixels;
+    private PooledBuffer? _origins;
+    private PooledBuffer? _middleBytes;
+    private PooledBuffer? _middlePixels;
+    private PooledBuffer? _middleBlends;
 
     private SeamCarver(AllocationScope scope, Size sourceSize, Size targetSize)
     {
@@ -53,19 +66,17 @@ internal sealed class SeamCarver : IDisposable
     public Size TargetSize { get; }
 
     /// <summary>
-    /// Plans the seams of a resize from the features of the frames: <paramref name="features"/> holds
-    /// <paramref name="channels"/> integers per pixel, in row order.
+    /// Plans the seams of a resize from the features of the frames: <paramref name="createGrid"/> reads them, by columns
+    /// when its argument is <see langword="true"/>.
     /// </summary>
     /// <exception cref="ImageResourceLimitException">The working memory exceeds the allocation limit.</exception>
     /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
-    public static SeamCarver Create(AllocationScope scope, Size sourceSize, Size targetSize, ReadOnlySpan<int> features, int channels, PixelMask? protectedRegion, PixelMask? removedRegion, CancellationToken cancellationToken)
+    public static SeamCarver Create(AllocationScope scope, Size sourceSize, Size targetSize, Func<bool, SeamGrid> createGrid, CancellationToken cancellationToken)
     {
         var carver = new SeamCarver(scope, sourceSize, targetSize);
         try
         {
-            carver.Plan(features, channels, protectedRegion, removedRegion, cancellationToken);
-            carver._first = ResampleWeights.Rent<RgbaFloat>(scope, carver._largestPixelCount);
-            carver._second = ResampleWeights.Rent<RgbaFloat>(scope, carver._largestPixelCount);
+            carver.Plan(createGrid, cancellationToken);
         }
         catch
         {
@@ -76,86 +87,47 @@ internal sealed class SeamCarver : IDisposable
         return carver;
     }
 
-    /// <summary>Applies the steps to one frame.</summary>
-    public void Apply(PixelRowSource<RgbaFloat> source, PixelAccessor<RgbaFloat> destination, CancellationToken cancellationToken)
+    /// <summary>Rents the working memory of <see cref="Apply"/> for frames of a format.</summary>
+    /// <exception cref="ImageResourceLimitException">The working memory exceeds the allocation limit.</exception>
+    public void PrepareApply(PixelFormat format)
     {
-        var current = unsafe(MemoryMarshal.Cast<byte, RgbaFloat>(_first!.Span));
-        var next = unsafe(MemoryMarshal.Cast<byte, RgbaFloat>(_second!.Span));
-        var width = SourceSize.Width;
-        var height = SourceSize.Height;
-        for (var y = 0; y < height; y++)
-        {
-            source.GetRow(y).CopyTo(current.Slice(y * width, width));
-        }
+        var rowLength = GetLargestLength(_verticalSeams, SourceSize.Width);
+        var columnLength = GetLargestLength(_horizontalSeams, SourceSize.Height);
+        var blockLength = _horizontalSeams.Count > 0 ? GetColumnBlockLength(TargetSize.Width, columnLength) : 0;
 
-        foreach (var step in _steps)
+        // Two rows of the lines, and the rows and the columns of a block
+        var lineLength = Math.Max(rowLength, columnLength);
+        _pixels = ResampleWeights.Rent<RgbaFloat>(_scope, (2L * lineLength) + blockLength + (2L * blockLength * columnLength));
+        _origins = ResampleWeights.Rent<int>(_scope, (4L * lineLength) + ((long)blockLength * columnLength));
+        if (_verticalSeams.Count > 0 && _horizontalSeams.Count > 0)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            step.Apply(current, next, width);
-            if (step.Horizontal)
+            var count = (long)TargetSize.Width * SourceSize.Height;
+            _middleBytes = ResampleWeights.Rent<byte>(_scope, count * PixelFormats.GetBytesPerPixel(format));
+            if (HasInsertion(_verticalSeams))
             {
-                height = step.OutputLength;
+                _middlePixels = ResampleWeights.Rent<RgbaFloat>(_scope, count);
+                _middleBlends = ResampleWeights.Rent<byte>(_scope, count);
             }
-            else
-            {
-                width = step.OutputLength;
-            }
-
-            var swap = current;
-            current = next;
-            next = swap;
-        }
-
-        for (var y = 0; y < height; y++)
-        {
-            current.Slice(y * width, width).CopyTo(destination.GetRowSpan(y));
         }
     }
 
-    /// <summary>
-    /// Copies the stored bytes of the pixels of the result that are pixels of the source moved by every step (not blended),
-    /// through the working buffers as maps of source indices.
-    /// </summary>
-    public void CopyMovedPixels(scoped in PixelLease source, scoped in PixelLease destination, int bytesPerPixel)
+    /// <summary>Applies the steps to one frame, in the format given to <see cref="PrepareApply"/>.</summary>
+    /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
+    public void Apply(scoped in PixelLease source, scoped in PixelLease destination, PixelFormat format, CancellationToken cancellationToken)
     {
-        // The first working buffer holds RgbaFloat pixels: 16 bytes, room for the indices of the two maps
-        var current = unsafe(MemoryMarshal.Cast<byte, int>(_first!.Span))[..(int)_largestPixelCount];
-        var next = unsafe(MemoryMarshal.Cast<byte, int>(_second!.Span))[..(int)_largestPixelCount];
-        var width = SourceSize.Width;
-        var height = SourceSize.Height;
-        for (var i = 0; i < width * height; i++)
+        if (_horizontalSeams.Count == 0)
         {
-            current[i] = i;
+            ApplyVerticalSeams(source, new Rows(destination), format, cancellationToken);
         }
-
-        foreach (var step in _steps)
+        else if (_verticalSeams.Count == 0)
         {
-            step.MapIndices(current, next, width);
-            if (step.Horizontal)
-            {
-                height = step.OutputLength;
-            }
-            else
-            {
-                width = step.OutputLength;
-            }
-
-            var swap = current;
-            current = next;
-            next = swap;
+            ApplyHorizontalSeams(new Rows(source), destination, format, cancellationToken);
         }
-
-        for (var y = 0; y < height; y++)
+        else
         {
-            var to = destination.GetRowBytes(y);
-            for (var x = 0; x < width; x++)
-            {
-                var origin = current[(y * width) + x];
-                if (origin >= 0)
-                {
-                    source.GetRowBytes(origin / SourceSize.Width).Slice(origin % SourceSize.Width * bytesPerPixel, bytesPerPixel).CopyTo(to[(x * bytesPerPixel)..]);
-                }
-            }
+            var middle = new Rows(_middleBytes!, _middlePixels, _middleBlends, TargetSize.Width, PixelFormats.GetBytesPerPixel(format));
+            ApplyVerticalSeams(source, middle, format, cancellationToken);
+            ApplyHorizontalSeams(middle, destination, format, cancellationToken);
         }
     }
 
@@ -164,17 +136,18 @@ internal sealed class SeamCarver : IDisposable
     {
         var x = source.X;
         var y = source.Y;
-        foreach (var step in _steps)
+        foreach (var step in _verticalSeams)
         {
-            if (step.Horizontal)
+            if (!step.TryMapPosition(line: y, position: x, out x))
             {
-                if (!step.TryMapPosition(line: x, position: y, out y))
-                {
-                    destination = default;
-                    return false;
-                }
+                destination = default;
+                return false;
             }
-            else if (!step.TryMapPosition(line: y, position: x, out x))
+        }
+
+        foreach (var step in _horizontalSeams)
+        {
+            if (!step.TryMapPosition(line: x, position: y, out y))
             {
                 destination = default;
                 return false;
@@ -187,694 +160,317 @@ internal sealed class SeamCarver : IDisposable
 
     public void Dispose()
     {
-        foreach (var step in _steps)
+        foreach (var step in _verticalSeams)
         {
             step.Dispose();
         }
 
-        _steps.Clear();
-        _first?.Dispose();
-        _first = null;
-        _second?.Dispose();
-        _second = null;
+        foreach (var step in _horizontalSeams)
+        {
+            step.Dispose();
+        }
+
+        _verticalSeams.Clear();
+        _horizontalSeams.Clear();
+        _pixels?.Dispose();
+        _pixels = null;
+        _origins?.Dispose();
+        _origins = null;
+        _middleBytes?.Dispose();
+        _middleBytes = null;
+        _middlePixels?.Dispose();
+        _middlePixels = null;
+        _middleBlends?.Dispose();
+        _middleBlends = null;
     }
 
-    private void Plan(ReadOnlySpan<int> features, int channels, PixelMask? protectedRegion, PixelMask? removedRegion, CancellationToken cancellationToken)
+    private static bool HasInsertion(List<SeamStep> steps) => steps is [{ IsInsertion: true }, ..];
+
+    /// <summary>Gets the largest length of a line through the steps.</summary>
+    private static int GetLargestLength(List<SeamStep> steps, int length) => steps is [.., var last] ? Math.Max(length, last.OutputLength) : length;
+
+    private static int GetColumnBlockLength(int width, int columnLength) => Math.Min(width, Math.Clamp(ColumnBlockPixelCount / columnLength, 1, ColumnBlockLength));
+
+    private void Plan(Func<bool, SeamGrid> createGrid, CancellationToken cancellationToken)
     {
-        _largestPixelCount = (long)SourceSize.Width * SourceSize.Height;
-        if (TargetSize.Width != SourceSize.Width)
+        var grid = createGrid(TargetSize.Width == SourceSize.Width);
+        try
         {
-            using var grid = Grid.Create(_scope, features, channels, protectedRegion, removedRegion, SourceSize, transpose: false);
-            Resize(grid, TargetSize.Width, horizontal: false, cancellationToken);
-            if (TargetSize.Height != SourceSize.Height)
+            if (!grid.IsTransposed)
             {
-                using var transposed = grid.Transpose(_scope);
-                Resize(transposed, TargetSize.Height, horizontal: true, cancellationToken);
+                Resize(grid, TargetSize.Width, _verticalSeams, cancellationToken);
+                if (TargetSize.Height != SourceSize.Height)
+                {
+#pragma warning disable CA2000 // The transposed grid replaces the grid, which the finally block disposes
+                    var transposed = grid.Transpose();
+#pragma warning restore CA2000
+                    grid.Dispose();
+                    grid = transposed;
+                }
+            }
+
+            if (grid.IsTransposed)
+            {
+                Resize(grid, TargetSize.Height, _horizontalSeams, cancellationToken);
             }
         }
-        else if (TargetSize.Height != SourceSize.Height)
+        finally
         {
-            using var grid = Grid.Create(_scope, features, channels, protectedRegion, removedRegion, SourceSize, transpose: true);
-            Resize(grid, TargetSize.Height, horizontal: true, cancellationToken);
+            grid.Dispose();
         }
     }
 
     /// <summary>Removes or inserts seams in the grid until its lines have <paramref name="target"/> positions, recording the steps.</summary>
-    private void Resize(Grid grid, int target, bool horizontal, CancellationToken cancellationToken)
+    private static void Resize(SeamGrid grid, int target, List<SeamStep> steps, CancellationToken cancellationToken)
     {
         if (target < grid.Length)
         {
-            _steps.Add(grid.RemoveSeams(_scope, grid.Length - target, horizontal, cancellationToken));
+            steps.Add(grid.RemoveSeams(grid.Length - target, cancellationToken));
             return;
         }
 
         while (grid.Length < target)
         {
             var count = Math.Min(target - grid.Length, Math.Max(1, grid.Length / 2));
-            var step = grid.InsertSeams(_scope, count, horizontal, cancellationToken);
-            _steps.Add(step);
-            _largestPixelCount = Math.Max(_largestPixelCount, (long)step.OutputLength * step.LineCount);
+            steps.Add(grid.InsertSeams(count, cancellationToken));
+        }
+    }
+
+    /// <summary>Applies the vertical seams to every row.</summary>
+    private void ApplyVerticalSeams(scoped in PixelLease source, scoped in Rows destination, PixelFormat format, CancellationToken cancellationToken)
+    {
+        var bytesPerPixel = PixelFormats.GetBytesPerPixel(format);
+        var hasInsertion = HasInsertion(_verticalSeams);
+        for (var y = 0; y < SourceSize.Height; y++)
+        {
+            if (y % ProcessingKernels.RowsPerCancellationCheck == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            var line = GetLine(Math.Max(SourceSize.Width, TargetSize.Width));
+            var sourceRow = source.GetRowBytes(y)[..(SourceSize.Width * bytesPerPixel)];
+            if (hasInsertion)
+            {
+                PixelConverter.ConvertRow(format, sourceRow, PixelFormat.RgbaFloat, unsafe(MemoryMarshal.AsBytes(line.Pixels)));
+            }
+
+            ApplySteps(_verticalSeams, y, ref line, SourceSize.Width, hasInsertion);
+            var origins = line.Origins[..TargetSize.Width];
+            var row = destination.GetRowBytes(y)[..(TargetSize.Width * bytesPerPixel)];
+            if (hasInsertion)
+            {
+                var pixels = line.Pixels[..TargetSize.Width];
+                WorkingPixels.Store(pixels, format, row);
+                if (destination.HasPixels)
+                {
+                    pixels.CopyTo(destination.GetPixels(y));
+                    var blends = destination.GetBlends(y);
+                    for (var x = 0; x < origins.Length; x++)
+                    {
+                        blends[x] = origins[x] < 0 ? (byte)1 : (byte)0;
+                    }
+                }
+            }
+
+            for (var x = 0; x < origins.Length; x++)
+            {
+                if (origins[x] >= 0)
+                {
+                    sourceRow.Slice(origins[x] * bytesPerPixel, bytesPerPixel).CopyTo(row[(x * bytesPerPixel)..]);
+                }
+            }
+        }
+    }
+
+    /// <summary>Applies the horizontal seams to every column, by blocks of columns.</summary>
+    private void ApplyHorizontalSeams(scoped in Rows source, scoped in PixelLease destination, PixelFormat format, CancellationToken cancellationToken)
+    {
+        var bytesPerPixel = PixelFormats.GetBytesPerPixel(format);
+        var width = TargetSize.Width;
+        var sourceHeight = SourceSize.Height;
+        var height = TargetSize.Height;
+        var columnLength = Math.Max(sourceHeight, height);
+        var lineLength = Math.Max(GetLargestLength(_verticalSeams, SourceSize.Width), columnLength);
+        var blockLength = GetColumnBlockLength(width, columnLength);
+        var usesPixels = HasInsertion(_horizontalSeams) || source.HasPixels;
+        var buffer = unsafe(MemoryMarshal.Cast<byte, RgbaFloat>(_pixels!.Span))[(2 * lineLength)..];
+        var row = buffer[..blockLength];
+        var sourceColumns = buffer.Slice(blockLength, blockLength * columnLength);
+        var columns = buffer.Slice(blockLength + (blockLength * columnLength), blockLength * columnLength);
+        var origins = unsafe(MemoryMarshal.Cast<byte, int>(_origins!.Span)).Slice(4 * lineLength, blockLength * columnLength);
+        for (var start = 0; start < width; start += blockLength)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var count = Math.Min(blockLength, width - start);
+            if (usesPixels)
+            {
+                for (var y = 0; y < sourceHeight; y++)
+                {
+                    scoped ReadOnlySpan<RgbaFloat> sourceRow;
+                    if (source.HasPixels)
+                    {
+                        sourceRow = source.GetPixels(y).Slice(start, count);
+                    }
+                    else
+                    {
+                        PixelConverter.ConvertRow(format, source.GetRowBytes(y).Slice(start * bytesPerPixel, count * bytesPerPixel), PixelFormat.RgbaFloat, unsafe(MemoryMarshal.AsBytes(row)));
+                        sourceRow = row[..count];
+                    }
+
+                    for (var x = 0; x < sourceRow.Length; x++)
+                    {
+                        sourceColumns[(x * columnLength) + y] = sourceRow[x];
+                    }
+                }
+            }
+
+            for (var x = 0; x < count; x++)
+            {
+                var line = GetLine(columnLength);
+                if (usesPixels)
+                {
+                    sourceColumns.Slice(x * columnLength, sourceHeight).CopyTo(line.Pixels);
+                }
+
+                ApplySteps(_horizontalSeams, start + x, ref line, sourceHeight, usesPixels);
+                line.Origins[..height].CopyTo(origins[(x * columnLength)..]);
+                if (usesPixels)
+                {
+                    line.Pixels[..height].CopyTo(columns[(x * columnLength)..]);
+                }
+            }
+
+            for (var y = 0; y < height; y++)
+            {
+                var destinationRow = destination.GetRowBytes(y).Slice(start * bytesPerPixel, count * bytesPerPixel);
+                if (usesPixels)
+                {
+                    for (var x = 0; x < count; x++)
+                    {
+                        row[x] = columns[(x * columnLength) + y];
+                    }
+
+                    WorkingPixels.Store(row[..count], format, destinationRow);
+                }
+
+                for (var x = 0; x < count; x++)
+                {
+                    var origin = origins[(x * columnLength) + y];
+                    if (origin >= 0 && (!source.HasPixels || source.GetBlends(origin)[start + x] == 0))
+                    {
+                        source.GetRowBytes(origin).Slice((start + x) * bytesPerPixel, bytesPerPixel).CopyTo(destinationRow[(x * bytesPerPixel)..]);
+                    }
+                }
+            }
         }
     }
 
     /// <summary>
-    /// The features of the pixels and their mask scores, as lines of positions: the rows for vertical seams, the columns for
-    /// horizontal ones. The lines keep their capacity when seams are removed.
+    /// Applies the steps to a line of <paramref name="length"/> pixels: the line receives the origin of each pixel of the
+    /// result, -1 for a blended one, and its pixels when <paramref name="usesPixels"/> is <see langword="true"/>.
     /// </summary>
-    private sealed class Grid : IDisposable
+    private static void ApplySteps(List<SeamStep> steps, int index, ref Line line, int length, bool usesPixels)
     {
-        private PooledBuffer? _features;
-        private PooledBuffer? _scores;
-
-        private Grid(PooledBuffer features, PooledBuffer scores, int lineCount, int length, int capacity, int channels)
+        for (var i = 0; i < length; i++)
         {
-            _features = features;
-            _scores = scores;
-            LineCount = lineCount;
-            Length = length;
-            Capacity = capacity;
-            Channels = channels;
+            line.Origins[i] = i;
         }
 
-        public int LineCount { get; }
-
-        public int Length { get; private set; }
-
-        public int Capacity { get; private set; }
-
-        public int Channels { get; }
-
-        private Span<int> Features => unsafe(MemoryMarshal.Cast<byte, int>(_features!.Span))[..(LineCount * Capacity * Channels)];
-
-        private Span<sbyte> Scores => unsafe(MemoryMarshal.Cast<byte, sbyte>(_scores!.Span))[..(LineCount * Capacity)];
-
-        public static Grid Create(AllocationScope scope, ReadOnlySpan<int> features, int channels, PixelMask? protectedRegion, PixelMask? removedRegion, Size size, bool transpose)
+        foreach (var step in steps)
         {
-            var lineCount = transpose ? size.Width : size.Height;
-            var length = transpose ? size.Height : size.Width;
-            var grid = Allocate(scope, lineCount, length, length, channels);
-            try
+            var first = line.First[..step.OutputLength];
+            var second = line.Second[..step.OutputLength];
+            step.GetSources(index, first, second);
+            for (var i = 0; i < first.Length; i++)
             {
-                var destination = grid.Features;
-                var scores = grid.Scores;
-                for (var y = 0; y < size.Height; y++)
-                {
-                    for (var x = 0; x < size.Width; x++)
-                    {
-                        var pixel = (y * size.Width) + x;
-                        var cell = transpose ? (x * length) + y : pixel;
-                        features.Slice(pixel * channels, channels).CopyTo(destination.Slice(cell * channels, channels));
-                        var score = 0;
-                        if (protectedRegion is not null && protectedRegion.Get(pixel))
-                        {
-                            score++;
-                        }
-
-                        if (removedRegion is not null && removedRegion.Get(pixel))
-                        {
-                            score--;
-                        }
-
-                        scores[cell] = (sbyte)score;
-                    }
-                }
-            }
-            catch
-            {
-                grid.Dispose();
-                throw;
+                line.NextOrigins[i] = first[i] == second[i] ? line.Origins[first[i]] : -1;
             }
 
-            return grid;
-        }
-
-        /// <summary>Gets a grid whose lines are the positions of this one (the columns of the rows).</summary>
-        public Grid Transpose(AllocationScope scope)
-        {
-            var grid = Allocate(scope, Length, LineCount, LineCount, Channels);
-            var source = Features;
-            var sourceScores = Scores;
-            var destination = grid.Features;
-            var scores = grid.Scores;
-            for (var line = 0; line < LineCount; line++)
+            if (usesPixels)
             {
-                for (var position = 0; position < Length; position++)
+                for (var i = 0; i < first.Length; i++)
                 {
-                    var from = (line * Capacity) + position;
-                    var to = (position * LineCount) + line;
-                    source.Slice(from * Channels, Channels).CopyTo(destination.Slice(to * Channels, Channels));
-                    scores[to] = sourceScores[from];
+                    line.NextPixels[i] = first[i] == second[i] ? line.Pixels[first[i]] : Blend(line.Pixels[first[i]], line.Pixels[second[i]]);
                 }
             }
 
-            return grid;
-        }
-
-        /// <summary>Removes <paramref name="count"/> seams, one at a time, and returns the map from the remaining pixels to the pixels of the grid before.</summary>
-        public Step RemoveSeams(AllocationScope scope, int count, bool horizontal, CancellationToken cancellationToken)
-        {
-            var step = Step.Create(scope, horizontal, LineCount, Length, Length - count);
-            try
-            {
-                using var origins = ResampleWeights.Rent<int>(scope, (long)LineCount * Capacity);
-                using var seam = ResampleWeights.Rent<int>(scope, LineCount);
-                using var dynamic = DynamicProgram.Create(scope, LineCount, Length);
-                var origin = unsafe(MemoryMarshal.Cast<byte, int>(origins.Span))[..(LineCount * Capacity)];
-                for (var line = 0; line < LineCount; line++)
-                {
-                    for (var position = 0; position < Length; position++)
-                    {
-                        origin[(line * Capacity) + position] = position;
-                    }
-                }
-
-                var path = unsafe(MemoryMarshal.Cast<byte, int>(seam.Span))[..LineCount];
-                for (var i = 0; i < count; i++)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    FindSeam(dynamic, path);
-                    RemoveSeam(path, origin);
-                }
-
-                var map = step.Map;
-                for (var line = 0; line < LineCount; line++)
-                {
-                    for (var position = 0; position < Length; position++)
-                    {
-                        var source = origin[(line * Capacity) + position];
-                        var index = ((line * step.OutputLength) + position) * 2;
-                        map[index] = source;
-                        map[index + 1] = source;
-                    }
-                }
-            }
-            catch
-            {
-                step.Dispose();
-                throw;
-            }
-
-            return step;
-        }
-
-        /// <summary>
-        /// Finds <paramref name="count"/> seams on a copy of the grid, then duplicates each of them in the grid, and returns
-        /// the map from the pixels of the larger grid to the pixels of the grid before.
-        /// </summary>
-        public Step InsertSeams(AllocationScope scope, int count, bool horizontal, CancellationToken cancellationToken)
-        {
-            var length = Length;
-            var step = Step.Create(scope, horizontal, LineCount, length, length + count);
-            try
-            {
-                using (var copy = Copy(scope))
-                using (var origins = ResampleWeights.Rent<int>(scope, (long)LineCount * copy.Capacity))
-                using (var marks = ResampleWeights.Rent<byte>(scope, (long)LineCount * length))
-                using (var seam = ResampleWeights.Rent<int>(scope, LineCount))
-                using (var dynamic = DynamicProgram.Create(scope, LineCount, length))
-                {
-                    var origin = unsafe(MemoryMarshal.Cast<byte, int>(origins.Span))[..(LineCount * copy.Capacity)];
-                    var marked = marks.Span[..(LineCount * length)];
-                    for (var line = 0; line < LineCount; line++)
-                    {
-                        for (var position = 0; position < length; position++)
-                        {
-                            origin[(line * copy.Capacity) + position] = position;
-                        }
-                    }
-
-                    var path = unsafe(MemoryMarshal.Cast<byte, int>(seam.Span))[..LineCount];
-                    for (var i = 0; i < count; i++)
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        copy.FindSeam(dynamic, path);
-                        for (var line = 0; line < LineCount; line++)
-                        {
-                            marked[(line * length) + origin[(line * copy.Capacity) + path[line]]] = 1;
-                        }
-
-                        copy.RemoveSeam(path, origin);
-                    }
-
-                    // Each marked pixel is followed by a pixel blended from it and its next neighbor; at the end of a line, the
-                    // blend of the pixel and the previous one comes before it, so that the edge pixel stays at the edge
-                    var map = step.Map;
-                    for (var line = 0; line < LineCount; line++)
-                    {
-                        var output = line * step.OutputLength * 2;
-                        for (var position = 0; position < length; position++)
-                        {
-                            var isMarked = marked[(line * length) + position] != 0;
-                            if (isMarked && position + 1 == length && position > 0)
-                            {
-                                map[output++] = position - 1;
-                                map[output++] = position;
-                                isMarked = false;
-                            }
-
-                            map[output++] = position;
-                            map[output++] = position;
-                            if (isMarked)
-                            {
-                                map[output++] = position;
-                                map[output++] = position + 1 < length ? position + 1 : position;
-                            }
-                        }
-                    }
-                }
-
-                Grow(scope, step);
-            }
-            catch
-            {
-                step.Dispose();
-                throw;
-            }
-
-            return step;
-        }
-
-        public void Dispose()
-        {
-            _features?.Dispose();
-            _features = null;
-            _scores?.Dispose();
-            _scores = null;
-        }
-
-        private static Grid Allocate(AllocationScope scope, int lineCount, int length, int capacity, int channels)
-        {
-            var cells = (long)lineCount * capacity;
-            var features = ResampleWeights.Rent<int>(scope, cells * channels);
-            try
-            {
-                return new Grid(features, ResampleWeights.Rent<sbyte>(scope, cells), lineCount, length, capacity, channels);
-            }
-            catch
-            {
-                features.Dispose();
-                throw;
-            }
-        }
-
-        private Grid Copy(AllocationScope scope)
-        {
-            var copy = Allocate(scope, LineCount, Length, Capacity, Channels);
-            Features.CopyTo(copy.Features);
-            Scores.CopyTo(copy.Scores);
-            return copy;
-        }
-
-        /// <summary>Replaces the grid by the result of an insertion step: blended features (rounded up) and the score of the seam pixel.</summary>
-        private void Grow(AllocationScope scope, Step step)
-        {
-            var length = step.OutputLength;
-            var features = ResampleWeights.Rent<int>(scope, (long)LineCount * length * Channels);
-            PooledBuffer scoresBuffer;
-            try
-            {
-                scoresBuffer = ResampleWeights.Rent<sbyte>(scope, (long)LineCount * length);
-            }
-            catch
-            {
-                features.Dispose();
-                throw;
-            }
-
-            var source = Features;
-            var sourceScores = Scores;
-            var destination = unsafe(MemoryMarshal.Cast<byte, int>(features.Span))[..(LineCount * length * Channels)];
-            var scores = unsafe(MemoryMarshal.Cast<byte, sbyte>(scoresBuffer.Span))[..(LineCount * length)];
-            var map = step.Map;
-            for (var line = 0; line < LineCount; line++)
-            {
-                for (var position = 0; position < length; position++)
-                {
-                    var index = (line * length) + position;
-                    var first = (line * Capacity) + map[2 * index];
-                    var second = (line * Capacity) + map[(2 * index) + 1];
-                    for (var c = 0; c < Channels; c++)
-                    {
-                        destination[(index * Channels) + c] = (int)(((long)source[(first * Channels) + c] + source[(second * Channels) + c] + 1) >> 1);
-                    }
-
-                    scores[index] = sourceScores[first];
-                }
-            }
-
-            Dispose();
-            _features = features;
-            _scores = scoresBuffer;
-            Length = length;
-            Capacity = length;
-        }
-
-        /// <summary>Gets the sum over the channels of the absolute differences of the features of two cells.</summary>
-        private long Difference(ReadOnlySpan<int> features, int first, int second)
-        {
-            var a = features.Slice(first * Channels, Channels);
-            var b = features.Slice(second * Channels, Channels);
-            var sum = 0L;
-            for (var c = 0; c < a.Length; c++)
-            {
-                sum += Math.Abs((long)a[c] - b[c]);
-            }
-
-            return sum;
-        }
-
-        /// <summary>Finds the seam of least cost: <paramref name="path"/> receives its position in every line.</summary>
-        private void FindSeam(DynamicProgram dynamic, Span<int> path)
-        {
-            // The features of a still image are two channels: the differences are computed without the loop over them
-            if (Channels == 2)
-            {
-                FindSeam<TwoChannels>(dynamic, path);
-            }
-            else
-            {
-                FindSeam<AnyChannels>(dynamic, path);
-            }
-        }
-
-        /// <summary>Gets <see cref="Difference(ReadOnlySpan{int}, int, int)"/>, for two channels when <typeparamref name="TChannels"/> is <see cref="TwoChannels"/>.</summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private long Difference<TChannels>(ReadOnlySpan<int> features, int first, int second)
-            where TChannels : struct
-        {
-            if (typeof(TChannels) == typeof(TwoChannels))
-            {
-                var a = first * 2;
-                var b = second * 2;
-                return Math.Abs((long)features[a] - features[b]) + Math.Abs((long)features[a + 1] - features[b + 1]);
-            }
-
-            return Difference(features, first, second);
-        }
-
-        private void FindSeam<TChannels>(DynamicProgram dynamic, Span<int> path)
-            where TChannels : struct
-        {
-            var features = Features;
-            var scores = Scores;
-            var length = Length;
-            var costs = dynamic.Costs;
-            var counts = dynamic.Counts;
-            var moves = dynamic.Moves;
-            // The pixels the removal makes neighbors: left and right, and the pixel above with either of them. The edge pixels
-            // are repeated beyond the line, so that removing an edge pixel costs its difference with its neighbor. The first
-            // line, and the first and last cells of the other lines, are apart from the cells that have both neighbors
-            for (var position = 0; position < length; position++)
-            {
-                var leftCell = position > 0 ? position - 1 : position;
-                var rightCell = position + 1 < length ? position + 1 : position;
-                costs[position] = Difference<TChannels>(features, leftCell, rightCell);
-                counts[position] = scores[position];
-                moves[position] = 0;
-            }
-
-            for (var line = 1; line < LineCount; line++)
-            {
-                var row = line * Capacity;
-                var previous = (line - 1) * Capacity;
-                var index = line * length;
-                var above = (line - 1) * length;
-                Relax<TChannels>(features, scores, costs, counts, moves, row, previous, index, above, 0, length);
-                for (var position = 1; position + 1 < length; position++)
-                {
-                    RelaxInterior<TChannels>(features, scores, costs, counts, moves, row + position, previous + position, index + position, above + position);
-                }
-
-                if (length > 1)
-                {
-                    Relax<TChannels>(features, scores, costs, counts, moves, row, previous, index, above, length - 1, length);
-                }
-            }
-
-            // The seam that ends with the least cost, the leftmost among equal ones, then back up through the moves
-            var last = (LineCount - 1) * length;
-            var end = 0;
-            for (var position = 1; position < length; position++)
-            {
-                if (counts[last + position] < counts[last + end] || (counts[last + position] == counts[last + end] && costs[last + position] < costs[last + end]))
-                {
-                    end = position;
-                }
-            }
-
-            for (var line = LineCount - 1; line >= 0; line--)
-            {
-                path[line] = end;
-                end += moves[(line * length) + end];
-            }
-        }
-
-        /// <summary>The best path to a cell of a line after the first, at an edge of the line or not.</summary>
-        private void Relax<TChannels>(ReadOnlySpan<int> features, ReadOnlySpan<sbyte> scores, Span<long> costs, Span<int> counts, Span<sbyte> moves, int row, int previous, int index, int above, int position, int length)
-            where TChannels : struct
-        {
-            var cell = row + position;
-            var leftCell = position > 0 ? cell - 1 : cell;
-            var rightCell = position + 1 < length ? cell + 1 : cell;
-            var up = Difference<TChannels>(features, leftCell, rightCell);
-            var bestCount = counts[above + position];
-            var bestCost = costs[above + position] + up;
-            var move = (sbyte)0;
-            if (position > 0)
-            {
-                var left = Difference<TChannels>(features, previous + position, leftCell);
-                Consider(counts[above + position - 1], costs[above + position - 1] + up + left, -1, ref bestCount, ref bestCost, ref move);
-            }
-
-            if (position + 1 < length)
-            {
-                var right = Difference<TChannels>(features, previous + position, rightCell);
-                Consider(counts[above + position + 1], costs[above + position + 1] + up + right, 1, ref bestCount, ref bestCost, ref move);
-            }
-
-            costs[index + position] = bestCost;
-            counts[index + position] = bestCount + scores[cell];
-            moves[index + position] = move;
-        }
-
-        /// <summary>The best path to a cell that has both neighbors (<see cref="Relax{TChannels}"/> without the edges).</summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private void RelaxInterior<TChannels>(ReadOnlySpan<int> features, ReadOnlySpan<sbyte> scores, Span<long> costs, Span<int> counts, Span<sbyte> moves, int cell, int abovePixel, int index, int above)
-            where TChannels : struct
-        {
-            var up = Difference<TChannels>(features, cell - 1, cell + 1);
-            var bestCount = counts[above];
-            var bestCost = costs[above] + up;
-            var move = (sbyte)0;
-            Consider(counts[above - 1], costs[above - 1] + up + Difference<TChannels>(features, abovePixel, cell - 1), -1, ref bestCount, ref bestCost, ref move);
-            Consider(counts[above + 1], costs[above + 1] + up + Difference<TChannels>(features, abovePixel, cell + 1), 1, ref bestCount, ref bestCost, ref move);
-            costs[index] = bestCost;
-            counts[index] = bestCount + scores[cell];
-            moves[index] = move;
-        }
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static void Consider(int count, long cost, sbyte direction, ref int bestCount, ref long bestCost, ref sbyte move)
-        {
-            if (count < bestCount || (count == bestCount && cost < bestCost))
-            {
-                bestCount = count;
-                bestCost = cost;
-                move = direction;
-            }
-        }
-
-        /// <summary>Removes the cells of a seam from every line, with their origins.</summary>
-        private void RemoveSeam(ReadOnlySpan<int> path, Span<int> origin)
-        {
-            var features = Features;
-            var scores = Scores;
-            var length = Length;
-            for (var line = 0; line < LineCount; line++)
-            {
-                var row = line * Capacity;
-                var position = path[line];
-                var tail = length - position - 1;
-                features.Slice((row + position + 1) * Channels, tail * Channels).CopyTo(features.Slice((row + position) * Channels));
-                scores.Slice(row + position + 1, tail).CopyTo(scores.Slice(row + position));
-                origin.Slice(row + position + 1, tail).CopyTo(origin.Slice(row + position));
-            }
-
-            Length = length - 1;
+            line.Swap();
         }
     }
 
-    /// <summary>The tables of the search of a seam: the cost and the mask count of the best path to every cell, and its last move.</summary>
-    private sealed class DynamicProgram : IDisposable
+    /// <summary>Gets the mean of two pixels, premultiplied by alpha.</summary>
+    private static RgbaFloat Blend(RgbaFloat a, RgbaFloat b)
     {
-        private readonly int _cells;
-        private PooledBuffer? _costs;
-        private PooledBuffer? _counts;
-        private PooledBuffer? _moves;
+        var alpha = ((double)a.A + b.A) / 2;
+        if (alpha == 0)
+            return new RgbaFloat((float)(((double)a.R + b.R) / 2), (float)(((double)a.G + b.G) / 2), (float)(((double)a.B + b.B) / 2), 0);
 
-        private DynamicProgram(int cells)
+        return new RgbaFloat(
+            (float)((((double)a.R * a.A) + ((double)b.R * b.A)) / 2 / alpha),
+            (float)((((double)a.G * a.A) + ((double)b.G * b.A)) / 2 / alpha),
+            (float)((((double)a.B * a.A) + ((double)b.B * b.A)) / 2 / alpha),
+            (float)alpha);
+    }
+
+    private Line GetLine(int length)
+        => new(unsafe(MemoryMarshal.Cast<byte, RgbaFloat>(_pixels!.Span)), unsafe(MemoryMarshal.Cast<byte, int>(_origins!.Span)), length);
+
+    /// <summary>The working rows of a line: its pixels and their origins, those of the next step, and the sources of the step.</summary>
+    private ref struct Line(Span<RgbaFloat> pixels, Span<int> origins, int length)
+    {
+        public Span<RgbaFloat> Pixels = pixels[..length];
+        public Span<RgbaFloat> NextPixels = pixels.Slice(length, length);
+        public Span<int> Origins = origins[..length];
+        public Span<int> NextOrigins = origins.Slice(length, length);
+        public readonly Span<int> First = origins.Slice(2 * length, length);
+        public readonly Span<int> Second = origins.Slice(3 * length, length);
+
+        public void Swap()
         {
-            _cells = cells;
-        }
-
-        public Span<long> Costs => unsafe(MemoryMarshal.Cast<byte, long>(_costs!.Span))[.._cells];
-
-        public Span<int> Counts => unsafe(MemoryMarshal.Cast<byte, int>(_counts!.Span))[.._cells];
-
-        public Span<sbyte> Moves => unsafe(MemoryMarshal.Cast<byte, sbyte>(_moves!.Span))[.._cells];
-
-        public static DynamicProgram Create(AllocationScope scope, int lineCount, int length)
-        {
-            var cells = (long)lineCount * length;
-            var program = new DynamicProgram((int)cells);
-            try
-            {
-                program._costs = ResampleWeights.Rent<long>(scope, cells);
-                program._counts = ResampleWeights.Rent<int>(scope, cells);
-                program._moves = ResampleWeights.Rent<sbyte>(scope, cells);
-            }
-            catch
-            {
-                program.Dispose();
-                throw;
-            }
-
-            return program;
-        }
-
-        public void Dispose()
-        {
-            _costs?.Dispose();
-            _costs = null;
-            _counts?.Dispose();
-            _counts = null;
-            _moves?.Dispose();
-            _moves = null;
+            var previousPixels = Pixels;
+            Pixels = NextPixels;
+            NextPixels = previousPixels;
+            var previousOrigins = Origins;
+            Origins = NextOrigins;
+            NextOrigins = previousOrigins;
         }
     }
 
-    /// <summary>One step of the plan: for every pixel of its output, two positions of the same line of its input whose pixels it blends (twice the same for a copy).</summary>
-    private sealed class Step : IDisposable
+    /// <summary>
+    /// The rows of a frame, or of the image between the vertical seams and the horizontal ones, which also has the pixels in
+    /// <see cref="RgbaFloat"/> and the flags of the blended ones when the vertical seams insert pixels.
+    /// </summary>
+    private readonly ref struct Rows
     {
-        private PooledBuffer? _map;
+        private readonly PixelLease _lease;
+        private readonly Span<byte> _bytes;
+        private readonly Span<RgbaFloat> _pixels;
+        private readonly Span<byte> _blends;
+        private readonly int _width;
+        private readonly int _bytesPerPixel;
 
-        private Step(bool horizontal, int lineCount, int inputLength, int outputLength)
+        public Rows(scoped in PixelLease lease)
         {
-            Horizontal = horizontal;
-            LineCount = lineCount;
-            InputLength = inputLength;
-            OutputLength = outputLength;
+            _lease = lease;
         }
 
-        /// <summary>Gets whether the lines are the columns of the image (horizontal seams).</summary>
-        public bool Horizontal { get; }
-
-        public int LineCount { get; }
-
-        public int InputLength { get; }
-
-        public int OutputLength { get; }
-
-        public Span<int> Map => unsafe(MemoryMarshal.Cast<byte, int>(_map!.Span))[..(2 * LineCount * OutputLength)];
-
-        public static Step Create(AllocationScope scope, bool horizontal, int lineCount, int inputLength, int outputLength)
+        public Rows(PooledBuffer bytes, PooledBuffer? pixels, PooledBuffer? blends, int width, int bytesPerPixel)
         {
-            var step = new Step(horizontal, lineCount, inputLength, outputLength);
-            step._map = ResampleWeights.Rent<int>(scope, 2L * lineCount * outputLength);
-            return step;
+            _bytes = bytes.Span;
+            _pixels = pixels is null ? default : unsafe(MemoryMarshal.Cast<byte, RgbaFloat>(pixels.Span));
+            _blends = blends is null ? default : blends.Span;
+            _width = width;
+            _bytesPerPixel = bytesPerPixel;
         }
 
-        /// <summary>Gets the output position of the pixel copied from an input position, the first one when it is copied twice.</summary>
-        public bool TryMapPosition(int line, int position, out int result)
-        {
-            var map = Map.Slice(2 * line * OutputLength, 2 * OutputLength);
-            for (var i = 0; i < OutputLength; i++)
-            {
-                if (map[2 * i] == position && map[(2 * i) + 1] == position)
-                {
-                    result = i;
-                    return true;
-                }
-            }
+        public bool HasPixels => !_pixels.IsEmpty;
 
-            result = 0;
-            return false;
-        }
+        public Span<byte> GetRowBytes(int y) => _bytes.IsEmpty ? _lease.GetRowBytes(y) : _bytes.Slice(y * _width * _bytesPerPixel, _width * _bytesPerPixel);
 
-        /// <summary>Applies the step to the pixels of a frame <paramref name="width"/> pixels wide, in row order.</summary>
-        public void Apply(ReadOnlySpan<RgbaFloat> source, Span<RgbaFloat> destination, int width)
-        {
-            var map = Map;
-            var outputWidth = Horizontal ? width : OutputLength;
-            for (var line = 0; line < LineCount; line++)
-            {
-                for (var i = 0; i < OutputLength; i++)
-                {
-                    var first = map[2 * ((line * OutputLength) + i)];
-                    var second = map[(2 * ((line * OutputLength) + i)) + 1];
-                    int from;
-                    int other;
-                    int to;
-                    if (Horizontal)
-                    {
-                        from = (first * width) + line;
-                        other = (second * width) + line;
-                        to = (i * outputWidth) + line;
-                    }
-                    else
-                    {
-                        from = (line * width) + first;
-                        other = (line * width) + second;
-                        to = (line * outputWidth) + i;
-                    }
+        public Span<RgbaFloat> GetPixels(int y) => _pixels.Slice(y * _width, _width);
 
-                    destination[to] = first == second ? source[from] : Blend(source[from], source[other]);
-                }
-            }
-        }
-
-        /// <summary>Applies the step to a map of source pixel indices: a copied pixel keeps its index, a blended one gets -1.</summary>
-        public void MapIndices(ReadOnlySpan<int> source, Span<int> destination, int width)
-        {
-            var map = Map;
-            var outputWidth = Horizontal ? width : OutputLength;
-            for (var line = 0; line < LineCount; line++)
-            {
-                for (var i = 0; i < OutputLength; i++)
-                {
-                    var first = map[2 * ((line * OutputLength) + i)];
-                    var second = map[(2 * ((line * OutputLength) + i)) + 1];
-                    var from = Horizontal ? (first * width) + line : (line * width) + first;
-                    var to = Horizontal ? (i * outputWidth) + line : (line * outputWidth) + i;
-                    destination[to] = first == second ? source[from] : -1;
-                }
-            }
-        }
-
-        public void Dispose()
-        {
-            _map?.Dispose();
-            _map = null;
-        }
-
-        /// <summary>Gets the mean of two pixels, premultiplied by alpha.</summary>
-        private static RgbaFloat Blend(RgbaFloat a, RgbaFloat b)
-        {
-            var alpha = ((double)a.A + b.A) / 2;
-            if (alpha == 0)
-                return new RgbaFloat((float)(((double)a.R + b.R) / 2), (float)(((double)a.G + b.G) / 2), (float)(((double)a.B + b.B) / 2), 0);
-
-            return new RgbaFloat(
-                (float)((((double)a.R * a.A) + ((double)b.R * b.A)) / 2 / alpha),
-                (float)((((double)a.G * a.A) + ((double)b.G * b.A)) / 2 / alpha),
-                (float)((((double)a.B * a.A) + ((double)b.B * b.A)) / 2 / alpha),
-                (float)alpha);
-        }
+        /// <summary>Gets the flags of a row: 1 for a blended pixel, which has no stored bytes to keep.</summary>
+        public Span<byte> GetBlends(int y) => _blends.Slice(y * _width, _width);
     }
-
-    /// <summary>The features of the cells have two channels.</summary>
-    private readonly struct TwoChannels;
-
-    /// <summary>The features of the cells have any number of channels.</summary>
-    private readonly struct AnyChannels;
 }

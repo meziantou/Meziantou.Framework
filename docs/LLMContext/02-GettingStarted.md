@@ -51,7 +51,7 @@ Assert.Equal(LLMContextDetector.Detect().Count > 0, LLMContextDetector.IsLLMCont
 <!-- endref -->
 
 - The values are always returned in the same order, the order of the [LLMContextKind](cref:Meziantou.Framework.LLMContext.LLMContextKind) enumeration, whatever the order of the variables.
-- [LLMContextKind.GenericAgent](cref:Meziantou.Framework.LLMContext.LLMContextKind.GenericAgent) is not a specific tool: it is the `AGENT_CLI` variable, that any agent can set. See [Detection rules](03-DetectionRules.md).
+- [LLMContextKind.GenericAgent](cref:Meziantou.Framework.LLMContext.LLMContextKind.GenericAgent) is not a specific tool: it is the `AGENT_CLI` and `AI_AGENT` variables, that any agent can set. `AI_AGENT` only counts when no other tool is detected. See [Detection rules](03-DetectionRules.md).
 - Each call reads the environment variables again: a variable set or removed with `Environment.SetEnvironmentVariable` changes the result of the next call.
 
 ## Next steps

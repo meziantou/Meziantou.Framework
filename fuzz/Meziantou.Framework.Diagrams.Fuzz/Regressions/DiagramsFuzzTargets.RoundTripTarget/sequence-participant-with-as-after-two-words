@@ -1,0 +1,36 @@
+sequenceDiagram
+    title Sequence title
+    box Aqua Alice & John
+        participant도도도도도도도도도도도도도도도도도도도도도도도도도도도도도도도도도도도도도도도도도도� A as Alice
+        participant J to John
+    end
+    box Group without color
+        actor B
+    end
+    autonumber 10 5
+    loop Every minute
+        A->>J: Ping; J-->>A: Pong #9829;
+    end
+    rect rgba(0, 0, 255, 0.5)
+        par_over first
+          " A->>B: one
+        and second
+            J->>B: two
+        end
+    end
+    critical Connect
+        A->>()J: connect
+    option Timeout
+        A()->>()J: retry
+    end
+    create participant C as Carl
+    A->>C: Hi
+    destroy C
+    C-xA: Bye # a comment
+    activate A
+    deactivate A
+    autonumber off
+    link A: Dashboard @ https://example.com
+    break when failing
+        A->>A: wrap:Self
+    end

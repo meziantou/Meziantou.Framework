@@ -26,7 +26,7 @@ internal sealed partial class TdsConnectionProcessor
     /// destination table, and <c>insert bulk</c>. Returns <see langword="null"/> for any other request, and when no
     /// bulk load handler is configured, so the query handler answers them.
     /// </summary>
-    private async Task<byte[]?> TryExecuteBulkCopyCommandAsync(TdsQueryContext queryContext, TdsSessionState session, int payloadSizePerPacket, CancellationToken cancellationToken)
+    private async Task<byte[]?> TryExecuteBulkCopyCommandAsync(TdsQueryContext queryContext, RunningRequest request, int payloadSizePerPacket, CancellationToken cancellationToken)
     {
         if (_options.BulkLoadHandler is not { } handler || queryContext.RequestType != TdsQueryRequestType.SqlBatch || queryContext.CommandText is not { } commandText)
         {
@@ -35,7 +35,7 @@ internal sealed partial class TdsConnectionProcessor
 
         if (TdsBulkCopyCommandParser.TryParseInsertBulk(commandText, out var insertTableName, out var options))
         {
-            session.PendingBulkLoad = new TdsPendingBulkLoad(insertTableName, options);
+            request.PendingBulkLoad = new TdsPendingBulkLoad(insertTableName, options);
             return TdsResponseSerializer.CreateQueryResponse(new TdsQueryResult(), payloadSizePerPacket, _protocol);
         }
 
@@ -77,10 +77,8 @@ internal sealed partial class TdsConnectionProcessor
         return CreateTableMetadataResponse(columns, readsColumnAliases, transactionCount: queryContext.TransactionId is null ? 0 : 1, payloadSizePerPacket, _protocol);
     }
 
-    private async Task<byte[]> ExecuteBulkLoadAsync(TdsPacket packet, EndPoint remoteEndPoint, ClaimsPrincipal? userContext, TdsSessionState session, int payloadSizePerPacket, CancellationToken cancellationToken)
+    private async Task<byte[]> ExecuteBulkLoadAsync(TdsPacket packet, EndPoint remoteEndPoint, ClaimsPrincipal? userContext, TdsPendingBulkLoad? pendingBulkLoad, int payloadSizePerPacket, CancellationToken cancellationToken)
     {
-        var pendingBulkLoad = session.PendingBulkLoad;
-        session.PendingBulkLoad = null;
         if (_options.BulkLoadHandler is not { } handler)
         {
             return CreateErrorResponse(50001, "Bulk loads (SqlBulkCopy) are not supported: no bulk load handler is configured.", payloadSizePerPacket);
@@ -293,12 +291,6 @@ internal sealed partial class TdsConnectionProcessor
             _protocol);
     }
 
-    /// <summary>The state of one session, the connection or a MARS session, between its requests.</summary>
-    private sealed class TdsSessionState
-    {
-        /// <summary>Gets or sets the <c>insert bulk</c> statement whose rows the client sends next.</summary>
-        public TdsPendingBulkLoad? PendingBulkLoad { get; set; }
-    }
-
+    /// <summary>An <c>insert bulk</c> statement, whose rows the client sends next.</summary>
     private sealed record TdsPendingBulkLoad(IReadOnlyList<string> TableName, IReadOnlyList<string> Options);
 }

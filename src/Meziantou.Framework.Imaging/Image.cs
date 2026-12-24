@@ -206,19 +206,19 @@ public abstract partial class Image : IDisposable
         PrepareConversion(plan, GetAllFrames(), workers);
         plan.MarkSourceValidated();
 
-        // Every row of the first frame is written before the image is returned: it is not zeroed
+        // Every row of every frame is written before the image is returned: they are not zeroed
         var result = new Image<TPixel>(_configuration, _size, scope: null, LayoutOptions, clearPixels: false);
         try
         {
             ConvertFrame(_frames[0], result.FrameAt(0), plan, workers);
             for (var i = 1; i < _frames.Count; i++)
             {
-                ConvertFrame(_frames[i], result.AppendFrameUnchecked(), plan, workers);
+                ConvertFrame(_frames[i], result.AppendFrameUnchecked(clear: false), plan, workers);
             }
 
             if (_poster is not null)
             {
-                ConvertFrame(_poster, result.AttachPosterFrameUnchecked(), plan, workers);
+                ConvertFrame(_poster, result.AttachPosterFrameUnchecked(clear: false), plan, workers);
             }
 
             var metadata = _metadata.Clone();
@@ -412,9 +412,13 @@ public abstract partial class Image : IDisposable
     }
 
     /// <summary>Encodes the image to a stream, starting at its current position. The stream is left open.</summary>
-    /// <param name="stream">The writable destination stream. Seeking is never required.</param>
+    /// <param name="stream">
+    /// The writable destination stream. It must be seekable for the outputs that patch a field at their start once the image is
+    /// written: TIFF (compressed, which is the default), OpenEXR (compressed), DNG, ANI, and the image sequences of AVIF and
+    /// HEIC. A stream that is not seekable is then rejected before anything is written. The other outputs never seek.
+    /// </param>
     /// <param name="encoder">The encoder. Required, as a stream has no file name to infer the format from.</param>
-    /// <exception cref="ArgumentException"><paramref name="stream"/> is not writable.</exception>
+    /// <exception cref="ArgumentException"><paramref name="stream"/> is not writable, or is not seekable and the output needs to seek.</exception>
     /// <exception cref="UnsupportedImageFeatureException">The image cannot be encoded without a loss that the encoder settings do not allow.</exception>
     /// <exception cref="IOException">An I/O error occurred.</exception>
     /// <exception cref="ObjectDisposedException">The image is disposed.</exception>
@@ -454,11 +458,11 @@ public abstract partial class Image : IDisposable
     }
 
     /// <summary>Asynchronously encodes the image to a stream, starting at its current position. The stream is left open.</summary>
-    /// <param name="stream">The writable destination stream.</param>
+    /// <param name="stream">The writable destination stream, which must be seekable for some encoders (see <see cref="Save(Stream, ImageEncoder)"/>).</param>
     /// <param name="encoder">The encoder.</param>
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
     /// <returns>A task that completes when the image has been written.</returns>
-    /// <exception cref="ArgumentException"><paramref name="stream"/> is not writable.</exception>
+    /// <exception cref="ArgumentException"><paramref name="stream"/> is not writable, or is not seekable and the output needs to seek.</exception>
     /// <exception cref="UnsupportedImageFeatureException">The image cannot be encoded without a loss that the encoder settings do not allow.</exception>
     /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
     public Task SaveAsync(Stream stream, ImageEncoder encoder, CancellationToken cancellationToken = default)
@@ -493,6 +497,18 @@ public abstract partial class Image : IDisposable
         GC.SuppressFinalize(this);
     }
 
+    /// <summary>
+    /// Labels a new image, whose pixels are blank or given by the caller: the floating-point formats hold linear light. The
+    /// decoders and the conversions set the label of their source instead.
+    /// </summary>
+    internal void LabelNewImage()
+    {
+        if (PixelFormats.IsFloatingPoint(PixelFormat))
+        {
+            Metadata.TransferFunction = ColorTransferFunction.Linear;
+        }
+    }
+
     /// <exception cref="ObjectDisposedException">The image is disposed.</exception>
     internal void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
 
@@ -524,11 +540,11 @@ public abstract partial class Image : IDisposable
         return frame;
     }
 
-    /// <summary>Attaches a zeroed poster frame without structural checks (clones, decoders). The image must not have one.</summary>
-    private protected ImageFrame AttachPosterFrameCore(FrameMetadata metadata)
+    /// <summary>Attaches a poster frame without structural checks (clones, decoders), zeroed unless <paramref name="clear"/> is <see langword="false"/>. The image must not have one.</summary>
+    private protected ImageFrame AttachPosterFrameCore(FrameMetadata metadata, bool clear = true)
     {
         Debug.Assert(_poster is null);
-        _poster = CreateFrame(AllocateFrameStorage(), metadata);
+        _poster = CreateFrame(AllocateFrameStorage(clear), metadata);
         _animation ??= new AnimationMetadata();
         return _poster;
     }
@@ -601,7 +617,8 @@ public abstract partial class Image : IDisposable
 
     private ImageFrame CreateFrameCopy(ImageFrame source)
     {
-        var storage = AllocateFrameStorage();
+        // Every row is copied before the frame is returned: they are not zeroed
+        var storage = AllocateFrameStorage(clear: false);
         var frame = CreateFrame(storage, source.MetadataCore.Clone());
         try
         {

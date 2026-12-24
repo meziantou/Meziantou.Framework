@@ -318,6 +318,17 @@ internal readonly partial struct IntlDecimal
         return estimate;
     }
 
+    /// <summary>Gets the decimal digits of an integer.</summary>
+    public static string FormatInteger(BigInteger value)
+    {
+        string? text = null;
+        FormatIntegerWithLimits(value, ref text);
+        return text ?? value.ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Formats an integer in the assemblies that have their own conversion, such as the engine, which applies its limits to it.</summary>
+    static partial void FormatIntegerWithLimits(BigInteger value, ref string? text);
+
     public override string ToString()
     {
         return Kind switch

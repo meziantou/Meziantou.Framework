@@ -598,6 +598,7 @@ public sealed class PnmCodecTests
     [InlineData(PixelFormat.Gray8, 5, 255)]
     [InlineData(PixelFormat.Gray16, 5, 65535)]
     [InlineData(PixelFormat.Rgb24, 6, 255)]
+    [InlineData(PixelFormat.Rgb48, 6, 65535)]
     [InlineData(PixelFormat.Rgba32, 7, 255)]
     [InlineData(PixelFormat.Bgra32, 7, 255)]
     [InlineData(PixelFormat.Rgba64, 7, 65535)]
@@ -609,6 +610,34 @@ public sealed class PnmCodecTests
         Assert.Equal(expectedMagic, reference.Magic);
         Assert.Equal(expectedMaxValue, reference.MaxValue);
         Assert.Equal(0, reference.TrailingBytes);
+    }
+
+    [Theory]
+    [InlineData(PnmEncoding.Binary, "P6")]
+    [InlineData(PnmEncoding.Plain, "P3")]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void SixteenBitColorWithoutAlphaIsAPortablePixmap(PnmEncoding encoding, string magic)
+    {
+        var pixels = new Rgb48[13 * 70];
+        var random = new Random(48);
+        for (var i = 0; i < pixels.Length; i++)
+        {
+            pixels[i] = new Rgb48((ushort)random.Next(65536), (ushort)random.Next(65536), (ushort)random.Next(65536));
+        }
+
+        using var image = Image.ImportPixelData<Rgb48>(pixels, 13, 70);
+        var data = Save(image, new PnmEncoder { Encoding = encoding });
+        Assert.StartsWith(magic + "\n13 70\n65535\n", Encoding.ASCII.GetString(data), StringComparison.Ordinal);
+        using var decoded = Image.Load(data);
+        Assert.Equal(PixelFormat.Rgb48, decoded.PixelFormat);
+        Assert.Equal(pixels, GetPixels(((Image<Rgb48>)decoded).Frames[0]));
+
+        // The widened pixels have the same samples in the plain form
+        if (encoding == PnmEncoding.Plain)
+        {
+            using var wide = image.CloneAs<Rgba64>();
+            Assert.Equal(data, Save(wide, new PnmEncoder { Encoding = encoding, BackgroundColor = new Rgba64(0, 0, 0) }));
+        }
     }
 
     [Fact]
@@ -634,6 +663,7 @@ public sealed class PnmCodecTests
     [InlineData(PixelFormat.Gray8)]
     [InlineData(PixelFormat.Gray16)]
     [InlineData(PixelFormat.Rgb24)]
+    [InlineData(PixelFormat.Rgb48)]
     [InlineData(PixelFormat.Rgba32)]
     [InlineData(PixelFormat.Bgra32)]
     [InlineData(PixelFormat.Rgba64)]
@@ -693,6 +723,7 @@ public sealed class PnmCodecTests
             Image.ImportPixelData<Rgba32>([new(255, 0, 0)], 1, 1),
             Image.ImportPixelData<Bgra32>([new(0, 0, 255)], 1, 1),
             Image.ImportPixelData<Rgba64>([new(65535, 65535, 65534)], 1, 1),
+            Image.ImportPixelData<Rgb48>([new(65535, 65535, 65534)], 1, 1),
             Image.ImportPixelData<Rgba64>([new(0, 255, 0)], 1, 1),
         ];
 
@@ -1003,6 +1034,7 @@ public sealed class PnmCodecTests
             PixelFormat.Bgra32 => source.CloneAs<Bgra32>(),
             PixelFormat.Rgba64 => source.CloneAs<Rgba64>(),
             PixelFormat.Rgb24 => source.CloneAs<Rgb24>(flatten),
+            PixelFormat.Rgb48 => source.CloneAs<Rgb48>(flatten),
             PixelFormat.Gray8 => source.CloneAs<Gray8>(flatten),
             _ => source.CloneAs<Gray16>(flatten),
         };

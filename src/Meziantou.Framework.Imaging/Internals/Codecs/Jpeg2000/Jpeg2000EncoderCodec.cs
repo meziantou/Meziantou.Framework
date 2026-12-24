@@ -342,12 +342,12 @@ internal sealed class Jpeg2000EncoderCodec : ImageEncoderCodec
                     }
 
                     _totalTileParts += parts;
-                    if (_tilePartCounts is null && t == 0)
+                    if (_tilePartCounts is null && _layerCount == 1)
                     {
-                        // One tile-part per tile: the other tiles need not be visited, and the packets of a layer, which
-                        // only bound the HT sets of several layers, are estimated from the first tile
+                        // One tile-part per tile, and no other layer whose packets the rate control reserves: the other
+                        // tiles need not be visited. With several layers they are, since the precincts start at the origin
+                        // of the reference grid: a tile can meet more of them than the first one
                         _totalTileParts = _tileCount;
-                        _packetsPerLayer = (long)tileGeometry.PrecinctCount * _tileCount;
                         break;
                     }
                 }
@@ -1355,7 +1355,7 @@ internal sealed class Jpeg2000EncoderCodec : ImageEncoderCodec
                         target -= (_layerCount - 1) * _packetsPerLayer * (_writesPacketLengths ? 2 : 1);
                     }
 
-                    ChooseLayer(tiles, layer: 0, target, budget, sorted, scratch);
+                    ChooseLayer(tiles, layer: 0, target, budget, sorted, reservesNextLayers: false, scratch);
                     _highThroughputSets = Av1PooledArray<byte>.Rent(_scope, Math.Max(1, blockCount), clear: false, AllocationKind.Temporary);
                     var sets = _highThroughputSets.Span;
                     var layerPasses = _layerPasses.Span;
@@ -1372,7 +1372,7 @@ internal sealed class Jpeg2000EncoderCodec : ImageEncoderCodec
 
                 for (var layer = 0; layer < _layerCount; layer++)
                 {
-                    ChooseLayer(tiles, layer, _layerTargets[layer], budget, sorted, scratch);
+                    ChooseLayer(tiles, layer, _layerTargets[layer], budget, sorted, reservesNextLayers: true, scratch);
 
                     // The packets of the layer leave the state the next layer starts from
                     budget.Add(MeasureLayer(tiles, layer, threshold: null, scratch, out var entries), entries);
@@ -1423,10 +1423,17 @@ internal sealed class Jpeg2000EncoderCodec : ImageEncoderCodec
         }
 
         /// <summary>Selects the coding passes of a layer: every pass left when they fit the target, otherwise the passes of the smallest threshold whose output fits it.</summary>
-        private void ChooseLayer(TilePackets[] tiles, int layer, long target, LayerBudget budget, ReadOnlySpan<double> sorted, PooledPayloadWriter scratch)
+        /// <param name="tiles">The packets of the tiles, in the state the layer starts from.</param>
+        /// <param name="layer">The index of the layer.</param>
+        /// <param name="target">The largest size of the output up to the layer.</param>
+        /// <param name="budget">The size of the output before the layer.</param>
+        /// <param name="sorted">The slopes of the hulls, from the steepest.</param>
+        /// <param name="reservesNextLayers">Whether the layer leaves room for the packets of the next layers (<see cref="FitsNextLayers"/>).</param>
+        /// <param name="scratch">A buffer for the packet headers.</param>
+        private void ChooseLayer(TilePackets[] tiles, int layer, long target, LayerBudget budget, ReadOnlySpan<double> sorted, bool reservesNextLayers, PooledPayloadWriter scratch)
         {
             // A layer that every coding pass left fits in holds them all, the passes off the hulls included
-            if (target == long.MaxValue || budget.GetSize(MeasureLayer(tiles, layer, double.NegativeInfinity, scratch, out var entries), entries) <= target)
+            if (target == long.MaxValue || Fits(double.NegativeInfinity))
             {
                 SelectPasses(layer, double.NegativeInfinity);
                 return;
@@ -1436,7 +1443,7 @@ internal sealed class Jpeg2000EncoderCodec : ImageEncoderCodec
             // passes that add no byte. The size grows with the index
             var low = -1;
             var high = sorted.Length - 1;
-            if (high >= 0 && budget.GetSize(MeasureLayer(tiles, layer, sorted[high], scratch, out entries), entries) <= target)
+            if (high >= 0 && Fits(sorted[high]))
             {
                 low = high;
             }
@@ -1445,7 +1452,7 @@ internal sealed class Jpeg2000EncoderCodec : ImageEncoderCodec
                 while (high - low > 1)
                 {
                     var middle = low + ((high - low) / 2);
-                    if (budget.GetSize(MeasureLayer(tiles, layer, sorted[middle], scratch, out entries), entries) <= target)
+                    if (Fits(sorted[middle]))
                     {
                         low = middle;
                     }
@@ -1457,6 +1464,32 @@ internal sealed class Jpeg2000EncoderCodec : ImageEncoderCodec
             }
 
             SelectPasses(layer, low < 0 ? double.PositiveInfinity : sorted[low]);
+
+            bool Fits(double threshold)
+            {
+                var packets = MeasureLayer(tiles, layer, threshold, scratch, out var entries);
+                return budget.GetSize(packets, entries) <= target && (!reservesNextLayers || FitsNextLayers(layer, budget, packets, entries));
+            }
+        }
+
+        /// <summary>
+        /// Determines whether the packets of a layer leave enough room for the next layers: a layer without any coding pass
+        /// still has a packet of one byte for each precinct, and its length in a PLT marker segment. With small precincts or
+        /// targets that are close to each other, a layer that fills its own target would make the output exceed the next ones.
+        /// </summary>
+        private bool FitsNextLayers(int layer, LayerBudget budget, long packets, long entries)
+        {
+            for (var next = layer + 1; next < _layerCount; next++)
+            {
+                var target = _layerTargets[next];
+                var empty = (next - layer) * _packetsPerLayer;
+
+                // A target that the empty packets alone exceed cannot be met: it does not empty the layers before it
+                if (target != long.MaxValue && budget.GetSize(packets + empty, entries + empty) > target && budget.GetSize(_packetsPerLayer + empty, _packetsPerLayer + empty) <= target)
+                    return false;
+            }
+
+            return true;
         }
 
         /// <summary>

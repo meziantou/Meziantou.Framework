@@ -1,5 +1,5 @@
 using System.Buffers;
-using System.ComponentModel;
+using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -33,27 +33,6 @@ internal static partial class Symlink
         {
             return UnixSymlink.TryGetSymLinkTarget(path, out target);
         }
-    }
-
-    /// <summary>Resolves a relative symbolic link target against the directory that contains the link.</summary>
-    private static string ResolveRelativeTarget(string linkDirectory, string linkTarget)
-    {
-        var combined = Path.Combine(linkDirectory, linkTarget);
-
-        // Without a ".." segment the combined path opens the same file as the link does, whatever the directory is made
-        // of, so the extra work is only needed for the targets that can walk out of it
-        if (!ContainsParentDirectorySegment(linkTarget))
-            return combined;
-
-        // Normalizing "dir/../name" lexically cancels "dir" even when it is a symbolic link, which makes the result name
-        // a different file than the one the link opens. Canonicalizing the directory of the combined path resolves those
-        // links first, and covers a link the target itself walks through before the ".." segment.
-        var directory = Path.GetDirectoryName(combined);
-        if (!string.IsNullOrEmpty(directory) && CanonicalPath.TryGetCanonicalPath(directory, out var canonicalDirectory))
-            return Path.Combine(canonicalDirectory, Path.GetFileName(combined));
-
-        // A dangling or unreadable component cannot be canonicalized, so the lexical result is the best answer available
-        return combined;
     }
 
     private static bool ContainsParentDirectorySegment(string path)
@@ -94,6 +73,27 @@ internal static partial class Symlink
         internal static bool IsSymbolicLink(string path)
         {
             return TryReadLink(path, out _);
+        }
+
+        /// <summary>Resolves a relative symbolic link target against the directory that contains the link.</summary>
+        private static string ResolveRelativeTarget(string linkDirectory, string linkTarget)
+        {
+            var combined = Path.Combine(linkDirectory, linkTarget);
+
+            // Without a ".." segment the combined path opens the same file as the link does, whatever the directory is made
+            // of, so the extra work is only needed for the targets that can walk out of it
+            if (!ContainsParentDirectorySegment(linkTarget))
+                return combined;
+
+            // Normalizing "dir/../name" lexically cancels "dir" even when it is a symbolic link, which makes the result name
+            // a different file than the one the link opens. Canonicalizing the directory of the combined path resolves those
+            // links first, and covers a link the target itself walks through before the ".." segment.
+            var directory = Path.GetDirectoryName(combined);
+            if (!string.IsNullOrEmpty(directory) && CanonicalPath.TryGetCanonicalPath(directory, out var canonicalDirectory))
+                return Path.Combine(canonicalDirectory, Path.GetFileName(combined));
+
+            // A dangling or unreadable component cannot be canonicalized, so the lexical result is the best answer available
+            return combined;
         }
 
         private static bool TryReadLink(string path, [NotNullWhen(true)] out string? target)
@@ -158,6 +158,7 @@ internal static partial class Symlink
         // CsWin32 only generates these as members of WIN32_ERROR, and that enum carries a few thousand values into the
         // assembly for the three that are needed here
         private const int ERROR_SUCCESS = 0x0;
+        private const int ERROR_ACCESS_DENIED = 0x5;
         private const int ERROR_INSUFFICIENT_BUFFER = 0x7A;
         private const int ERROR_MORE_DATA = 0xEA;
 
@@ -178,18 +179,33 @@ internal static partial class Symlink
 
         public static bool TryGetSymLinkTarget(string path, [NotNullWhen(true)] out string? target)
         {
-            target = null;
-            if (IsSymbolicLink(path))
+            if (!TryReadLink(path, out target, out var isRelative, out _))
+                return false;
+
+            if (isRelative)
             {
-                // Follow link so long as we are still finding symlinks
-                target = GetSingleSymbolicLinkTarget(path);
+                target = ResolveRelativeTarget(path, target);
             }
 
-            return target is not null;
+            return true;
         }
 
         internal static bool IsSymbolicLink(string path)
         {
+            if (TryReadLink(path, out _, out _, out var isAccessDenied))
+                return true;
+
+            // The user can have the right to list the folder, and not the right to open the link
+            return isAccessDenied && IsListedAsSymbolicLink(path);
+        }
+
+        /// <summary>Indicates whether the folder of the path lists it as a symbolic link. The file itself is not opened.</summary>
+        private static bool IsListedAsSymbolicLink(string path)
+        {
+            // The search handles these characters as wildcards. No file has them in its name.
+            if (Path.GetFileName(path.AsSpan()).IndexOfAny("*?<>\"") >= 0)
+                return false;
+
             var findData = default(WIN32_FIND_DATAW);
 
             // FindExInfoBasic skips the short name, which this code does not read and which costs time to compute
@@ -199,22 +215,85 @@ internal static partial class Symlink
                 &findData,
                 FINDEX_SEARCH_OPS.FindExSearchNameMatch,
                 dwAdditionalFlags: default));
-            if (!handle.IsInvalid)
+
+            // dwReserved0 holds the reparse tag, so it must be compared for equality.
+            // A bitwise test would also match other reparse points such as junctions (IO_REPARSE_TAG_MOUNT_POINT).
+            return !handle.IsInvalid &&
+                ((FileAttributes)findData.dwFileAttributes).HasFlag(FileAttributes.ReparsePoint) &&
+                findData.dwReserved0 == PInvoke.IO_REPARSE_TAG_SYMLINK;
+        }
+
+        /// <summary>
+        /// Indicates whether the path can name something else than a file, such as <c>\\.\COM1</c> or <c>\\.\pipe\name</c>. Opening it has
+        /// effects: it connects to the named pipe, or it takes the serial port.
+        /// </summary>
+        private static bool CanBeDevice(string path)
+        {
+            var remaining = path.AsSpan();
+            if (PathInternal.IsDevice(path))
             {
-                // dwReserved0 holds the reparse tag, so it must be compared for equality.
-                // A bitwise test would also match other reparse points such as junctions (IO_REPARSE_TAG_MOUNT_POINT).
-                return ((FileAttributes)findData.dwFileAttributes).HasFlag(FileAttributes.ReparsePoint) &&
-                    findData.dwReserved0 == PInvoke.IO_REPARSE_TAG_SYMLINK;
+                remaining = remaining[PathInternal.DevicePrefixLength..];
+                if (remaining is [_, ':', '\\', ..] || remaining.StartsWith("Volume{", StringComparison.OrdinalIgnoreCase))
+                    return false;
+
+                if (!remaining.StartsWith(@"UNC\", StringComparison.OrdinalIgnoreCase))
+                    return true;
+
+                remaining = remaining[@"UNC\".Length..];
+            }
+            else if (path.StartsWith(PathInternal.UncPathPrefix, StringComparison.Ordinal))
+            {
+                remaining = remaining[PathInternal.UncPathPrefix.Length..];
+            }
+            else
+            {
+                return false;
             }
 
-            return false;
+            // The named pipes of a computer are in a share: @"\\server\pipe\name"
+            var share = remaining[(remaining.IndexOf('\\') + 1)..];
+            return share.StartsWith(@"pipe\", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>Resolves the target of a relative symbolic link, without using the current directory of the process.</summary>
+        private static string ResolveRelativeTarget(string linkPath, string linkTarget)
+        {
+            // The target names the exact file, so its last dot or space must not be removed. An extended path keeps it.
+            var extendedPath = PathInternal.EnsureExtendedPrefix(linkPath);
+            var directory = Path.GetDirectoryName(extendedPath) ?? extendedPath;
+
+            // A target such as @"\dir\file" is relative to the volume of the link
+            var isRelativeToVolume = linkTarget is ['\\' or '/', ..];
+
+            // Windows resolves the links of the folder before the ".." segments of the target, and these links can point to
+            // another volume. The segments of the target itself are resolved lexically.
+            if ((isRelativeToVolume || ContainsParentDirectorySegment(linkTarget)) &&
+                OperatingSystem.IsWindowsVersionAtLeast(6, 0, 6000) &&
+                CanonicalPath.WindowsCanonicalPath.TryGetCanonicalPathWithSameRoot(directory, out var canonicalDirectory))
+            {
+                directory = canonicalDirectory;
+            }
+
+            return Path.Join(isRelativeToVolume ? Path.GetPathRoot(directory) : directory, linkTarget);
         }
 
         // Adapted from dotnet/runtime's reparse point reader, licensed to the .NET Foundation under one or more
         // agreements. The .NET Foundation licenses this file to you under the MIT license.
         // Source: https://github.com/dotnet/runtime/blob/main/src/libraries/System.Private.CoreLib/src/System/IO/FileSystem.Windows.cs
-        internal static string? GetSingleSymbolicLinkTarget(string path)
+        /// <summary>Reads the target that the symbolic link stores.</summary>
+        /// <remarks>
+        /// The link itself is opened, instead of being searched with <c>FindFirstFileEx</c>: the search handles the wildcards,
+        /// and it does not find a file whose path goes through some chains of absolute and relative links.
+        /// </remarks>
+        private static bool TryReadLink(string path, [NotNullWhen(true)] out string? target, out bool isRelative, out bool isAccessDenied)
         {
+            target = null;
+            isRelative = false;
+            isAccessDenied = false;
+
+            if (CanBeDevice(path) && !IsListedAsSymbolicLink(path))
+                return false;
+
             // https://docs.microsoft.com/en-us/windows-hardware/drivers/ifs/fsctl-get-reparse-point
             using var handle = PInvoke.CreateFile(
                 PathInternal.EnsureExtendedPrefixIfNeeded(path),
@@ -227,11 +306,12 @@ internal static partial class Symlink
                     FILE_FLAGS_AND_ATTRIBUTES.FILE_FLAG_BACKUP_SEMANTICS,             // Permit opening of directories
                 hTemplateFile: null);
 
-            // The link can be deleted, renamed, or have its access denied between the IsSymbolicLink probe and this
-            // open. Report that as "no target" so the caller returns false, instead of letting DeviceIoControl fail
-            // with ERROR_INVALID_HANDLE and throw a Win32Exception out of a Try method.
+            // The path does not exist, or its access is denied
             if (handle.IsInvalid)
-                return null;
+            {
+                isAccessDenied = Marshal.GetLastWin32Error() is ERROR_ACCESS_DENIED;
+                return false;
+            }
 
             var bufferSize = ReparseDataHeaderLength + (int)PInvoke.MAX_PATH;
 
@@ -251,12 +331,16 @@ internal static partial class Symlink
 
                     var result = succeeded ? 0 : Marshal.GetLastWin32Error();
 
+                    // The file is not a reparse point, or its file system does not support them
                     if (result is not ERROR_SUCCESS and not ERROR_INSUFFICIENT_BUFFER and not ERROR_MORE_DATA)
-                    {
-                        throw new Win32Exception(result);
-                    }
+                        return false;
 
                     ReadOnlySpan<byte> validBuffer = buffer.AsSpan()[..(int)bytesRead];
+
+                    // The tag must be compared for equality: the other reparse points, such as junctions
+                    // (IO_REPARSE_TAG_MOUNT_POINT), have another structure, which can be shorter
+                    if (validBuffer.Length >= sizeof(uint) && BinaryPrimitives.ReadUInt32LittleEndian(validBuffer) != PInvoke.IO_REPARSE_TAG_SYMLINK)
+                        return false;
 
                     if (validBuffer.Length < ReparseDataHeaderLength)
                     {
@@ -284,25 +368,9 @@ internal static partial class Symlink
                     if (bytesRead >= bufferSize)
                     {
                         // got entire payload with valid header.
-                        var target = Encoding.Unicode.GetString(validBuffer.Slice(ReparseDataHeaderLength + header.SubstituteNameOffset, header.SubstituteNameLength));
-                        if ((header.Flags & Windows.Wdk.PInvoke.SYMLINK_FLAG_RELATIVE) != 0)
-                        {
-                            // The device prefix is taken off first, so the relative target is combined with an ordinary path
-                            var isExtended = PathInternal.IsExtended(path);
-                            var linkPath = isExtended ? path[PathInternal.DevicePrefixLength..] : path;
-                            var rootPath = Path.GetDirectoryName(linkPath);
-                            var resolved = rootPath is null
-                                ? Path.GetFullPath(target)
-                                : Path.GetFullPath(ResolveRelativeTarget(rootPath, target));
-
-                            // Canonicalizing can turn a mapped drive into a UNC path, which the extended prefix cannot be
-                            // put back in front of, so it is only restored for a path that still accepts it
-                            target = isExtended && !PathInternal.IsDevice(resolved) && !resolved.StartsWith(PathInternal.UncPathPrefix, StringComparison.Ordinal)
-                                ? string.Concat(path.AsSpan(0, PathInternal.DevicePrefixLength), resolved)
-                                : resolved;
-                        }
-
-                        return target;
+                        target = Encoding.Unicode.GetString(validBuffer.Slice(ReparseDataHeaderLength + header.SubstituteNameOffset, header.SubstituteNameLength));
+                        isRelative = (header.Flags & Windows.Wdk.PInvoke.SYMLINK_FLAG_RELATIVE) != 0;
+                        return true;
                     }
 
                     // The next iteration rents a buffer of at least bufferSize. If that does not exceed the buffer we

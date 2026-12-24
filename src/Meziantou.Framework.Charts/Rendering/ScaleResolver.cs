@@ -47,7 +47,7 @@ internal static class ScaleResolver
         switch (scale)
         {
             case OrdinalColorScale ordinal:
-                return new ResolvedOrdinalColorScale(ordinal.Domain ?? GetCategories(channels), ordinal.Palette ?? theme.Palette, fallback);
+                return new ResolvedOrdinalColorScale(ordinal.Domain ?? GetCategories(channels), ordinal.Palette ?? theme.Palette, fallback) { LabelFormat = ordinal.LabelFormat };
             case SequentialColorScale sequential:
                 {
                     var (min, max) = GetNumericExtent(channels);

@@ -45,6 +45,9 @@ public sealed class PnmEncoder : ImageEncoder
     /// <inheritdoc />
     public override ImageFormat Format => ImageFormat.Pnm;
 
+    /// <summary>16-bit RGB pixels are written as a portable pixmap, not widened to RGBA.</summary>
+    internal override bool StoresPixelFormat(PixelFormat format) => format is PixelFormat.Rgb48 || base.StoresPixelFormat(format);
+
     /// <summary>Gets the raster encoding. Defaults to <see cref="PnmEncoding.Binary"/>.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a defined <see cref="PnmEncoding"/>.</exception>
     public PnmEncoding Encoding

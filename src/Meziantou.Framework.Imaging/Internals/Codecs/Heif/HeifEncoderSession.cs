@@ -69,6 +69,7 @@ internal sealed class HeifEncoderSession : ImageEncoderSession
     private Av1PooledArray<byte>? _keyFrames;
     private PooledPayloadWriter? _movie;
     private long _timescale = 1;
+    private FrameDuration _longestDuration;
     private int _frameIndex;
     private int _movieOffset;
     private int _mediaSizeOffset;
@@ -258,22 +259,30 @@ internal sealed class HeifEncoderSession : ImageEncoderSession
         if (!_isSequence)
             return;
 
-        // The time scale of the sequence is the smallest one that holds every duration seen so far exactly. A frame
-        // may be validated more than once: the time scale only grows, and only with a frame that is accepted
+        // The time scale of the sequence is the smallest one that holds every duration seen so far exactly, and the longest
+        // duration must fit in 32 bits with it: a frame can make a duration of a previous one too long. A frame may be
+        // validated more than once: the time scale and the longest duration only grow, and only with a frame that is accepted
         var duration = frame.Metadata.Duration;
+        var longest = duration > _longestDuration ? duration : _longestDuration;
         var timescale = LeastCommonMultiple(_timescale, duration.Denominator);
-        if (timescale > uint.MaxValue)
+        if (timescale > uint.MaxValue && _settings.DurationRounding is FrameDurationRounding.RequireExact)
+            throw _binding.Unsupported($"The duration {duration} cannot be stored exactly with the other durations of the {_binding.Name} image sequence: their common time scale exceeds 32 bits. Set {_settings.EncoderName}.DurationRounding to RoundToNearest to round the durations to microseconds.", $"{_binding.Name} frame duration precision");
+
+        if (timescale > uint.MaxValue || !FitsTimescale(longest, timescale))
         {
-            if (_settings.DurationRounding is FrameDurationRounding.RequireExact)
-                throw _binding.Unsupported($"The duration {duration} cannot be stored exactly with the other durations of the {_binding.Name} image sequence: their common time scale exceeds 32 bits. Set {_settings.EncoderName}.DurationRounding to RoundToNearest to round the durations to microseconds.", $"{_binding.Name} frame duration precision");
+            var fitsRounded = FitsTimescale(longest, RoundedTimescale);
+            if (!fitsRounded || _settings.DurationRounding is FrameDurationRounding.RequireExact)
+            {
+                var cause = longest == duration ? "" : $" with the duration {duration} of another image";
+                var solution = fitsRounded ? $" Set {_settings.EncoderName}.DurationRounding to RoundToNearest to round the durations to microseconds." : "";
+                throw _binding.Unsupported($"The duration {longest} exceeds what an {_binding.Name} image sequence stores for an image with the time scale of its durations{cause}.{solution}", $"{_binding.Name} frame duration range");
+            }
 
             timescale = RoundedTimescale;
         }
 
-        if ((Int128)duration.Numerator * timescale > (Int128)uint.MaxValue * duration.Denominator)
-            throw _binding.Unsupported($"The duration {duration} exceeds what an {_binding.Name} image sequence stores for an image with the time scale of its durations.", $"{_binding.Name} frame duration range");
-
         _timescale = timescale;
+        _longestDuration = longest;
     }
 
     public override void BeginPosterFrame(ImageFrame frame) => throw new InvalidOperationException($"{_binding.Name} output has no poster frame.");
@@ -990,30 +999,42 @@ internal sealed class HeifEncoderSession : ImageEncoderSession
             worstCase);
     }
 
-    // The smallest time scale that holds the duration of every image exactly, or microseconds when it has more than
-    // 32 bits (which ValidateFrame only accepts when the durations may be rounded)
+    // The smallest time scale that holds the duration of every image exactly, or microseconds when it has more than 32 bits
+    // or when the longest duration does (which ValidateFrame only accepts when the durations may be rounded)
     private long GetTimescale()
     {
         long timescale = 1;
+        FrameDuration longest = default;
         var durations = _durations!.Span;
         for (var i = 0; i < _frameIndex; i++)
         {
-            timescale = LeastCommonMultiple(timescale, durations[(2 * i) + 1]);
+            var duration = new FrameDuration(durations[2 * i], durations[(2 * i) + 1]);
+            timescale = LeastCommonMultiple(timescale, duration.Denominator);
             if (timescale > uint.MaxValue)
                 return RoundedTimescale;
+
+            if (duration > longest)
+            {
+                longest = duration;
+            }
         }
 
-        return timescale;
+        return FitsTimescale(longest, timescale) ? timescale : RoundedTimescale;
     }
+
+    private static bool FitsTimescale(FrameDuration duration, long timescale) => Scale(duration.Numerator, duration.Denominator, timescale) <= uint.MaxValue;
 
     private uint GetSampleDelta(long numerator, long denominator, long timescale)
     {
-        var delta = (((Int128)numerator * timescale * 2) + denominator) / ((Int128)denominator * 2);
+        var delta = Scale(numerator, denominator, timescale);
         if (delta > uint.MaxValue)
             throw _binding.Unsupported($"A duration exceeds what an {_binding.Name} image sequence stores for an image with the time scale of its durations.", $"{_binding.Name} frame duration range");
 
         return (uint)delta;
     }
+
+    // The nearest number of units of the time scale
+    private static Int128 Scale(long numerator, long denominator, long timescale) => (((Int128)numerator * timescale * 2) + denominator) / ((Int128)denominator * 2);
 
     // Returns a value above 32 bits when the multiple does not fit in 32 bits
     private static long LeastCommonMultiple(long a, long b)

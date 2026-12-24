@@ -679,6 +679,22 @@ public sealed class DateBuiltinsTests
         Assert.Same(context.Engine.SystemTimeZone.Zone, other.Engine.SystemTimeZone.Zone);
     }
 
+    [Fact]
+    public void TimeZone_CustomDaylightSavingTime_OffsetIdentifier()
+    {
+        // The identifier is an offset, but the zone has daylight saving time: Date and Temporal give the same offsets
+        var rule = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(
+            DateTime.MinValue.Date,
+            DateTime.MaxValue.Date,
+            TimeSpan.FromHours(1),
+            TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 2, 0, 0), 3, 5, DayOfWeek.Sunday),
+            TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 3, 0, 0), 10, 5, DayOfWeek.Sunday));
+        var zone = TimeZoneInfo.CreateCustomTimeZone("+01:00", TimeSpan.FromHours(1), "Custom", "Custom Standard", "Custom Daylight", [rule]);
+        using var context = new FundamentalsTestContext(new JsEngineOptions { TimeProvider = new FixedTimeProvider(FixedNow, zone) });
+        Assert.Equal(-120, Number(context.Realm.Evaluate("new Date().getTimezoneOffset()")));
+        Assert.Equal("+02:00", Text(context.Realm.Evaluate("Temporal.Now.zonedDateTimeISO().offset")));
+    }
+
     private static void AssertSameOffsets(TimeZoneInfo zone, JsEngine engine)
     {
         var namedZone = engine.SystemTimeZone.Zone;

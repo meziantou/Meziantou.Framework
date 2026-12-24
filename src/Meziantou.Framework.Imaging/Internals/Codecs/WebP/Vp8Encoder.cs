@@ -41,12 +41,14 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </description></item>
 /// <item><description>
 /// First partition (19-bit size, 512 KiB): when the modes chosen freely do not fit, the frame is analyzed once more under a
-/// budget for the mode bits, which always fits (see <see cref="Encode(AllocationScope, ReadOnlySpan{byte}, int, int, int, int, bool, int, CancellationToken)"/>).
+/// budget for the mode bits, which always fits (see <see cref="Encode(AllocationScope, ReadOnlySpan{byte}, int, int, int, int, bool, int, PooledBuffer, CancellationToken)"/>).
 /// Only very large detailed frames reach it (photographs of about 40 megapixels and more at high quality).
 /// </description></item>
 /// </list>
-/// Memory (<see cref="AllocationKind.Temporary"/>): the source and reconstructed planes, the quantized levels of every
-/// macroblock (800 bytes per macroblock) and the two partitions. Encoding is deterministic.
+/// Memory (<see cref="AllocationKind.Temporary"/>): the source planes (1.5 bytes per pixel), then, once the pixels are
+/// converted and their buffer released, the reconstructed planes (1.5) and the quantized levels of every macroblock (800
+/// bytes per macroblock, 3.125 per pixel); the reconstructed planes are released before the two partitions are written.
+/// Encoding is deterministic.
 /// </remarks>
 internal sealed class Vp8Encoder : IDisposable
 {
@@ -108,6 +110,12 @@ internal sealed class Vp8Encoder : IDisposable
     /// <summary>The macroblocks whose levels are in one buffer: as many as fit in the largest buffer the pool retains.</summary>
     private const int MacroblocksPerLevelChunk = SlabPoolOptions.DefaultMaxPooledLength / (LevelsPerMacroblock * sizeof(short));
 
+    /// <summary>The macroblock rows filtered at a time when the filter level is chosen.</summary>
+    private const int FilterWindowRows = 4;
+
+    /// <summary>The luma rows above a macroblock row that its filter can read or change, in whole groups of 8.</summary>
+    private const int FilterOverlap = 8;
+
     private static ReadOnlySpan<sbyte> KeyFrameYModeTree => [-Vp8Tables.BPred, 2, 4, 6, -Vp8Tables.DcPred, -Vp8Tables.VPred, -Vp8Tables.HPred, -Vp8Tables.TmPred];
 
     private static ReadOnlySpan<sbyte> UVModeTree => [-Vp8Tables.DcPred, 2, -Vp8Tables.VPred, 4, -Vp8Tables.HPred, -Vp8Tables.TmPred];
@@ -161,11 +169,11 @@ internal sealed class Vp8Encoder : IDisposable
     private readonly byte[] _probabilities = new byte[4 * 8 * 3 * Vp8Tables.TokenNodes];
     private readonly List<PooledBuffer> _buffers = [];
     private readonly Vp8Planes _source;
-    private readonly Vp8Planes _reconstruction;
-    private readonly Macroblock[] _macroblocks;
-    private readonly PooledBuffer?[] _levelChunks = [];
+    private Vp8Planes _reconstruction = null!;
+    private Macroblock[] _macroblocks = [];
+    private PooledBuffer?[] _levelChunks = [];
     private readonly int[] _counts = new int[4 * 8 * 3 * Vp8Tables.TokenNodes * 2];
-    private readonly PooledBuffer _levelCostBuffer = null!;
+    private PooledBuffer _levelCostBuffer = null!;
     private int _filterScale;
     private bool _skipFlag = true;
 
@@ -196,25 +204,21 @@ internal sealed class Vp8Encoder : IDisposable
         _trellis = effort >= TrellisEffort;
         Vp8Tables.DefaultTokenProbabilities.CopyTo(_probabilities);
         _source = Vp8Planes.Create(scope, width, height);
-        try
-        {
-            _reconstruction = Vp8Planes.Create(scope, width, height);
-            var macroblockCount = _mbWidth * _mbHeight;
-            _macroblocks = new Macroblock[macroblockCount];
-            _levelChunks = new PooledBuffer?[(macroblockCount + MacroblocksPerLevelChunk - 1) / MacroblocksPerLevelChunk];
-            for (var i = 0; i < _levelChunks.Length; i++)
-            {
-                var count = Math.Min(MacroblocksPerLevelChunk, macroblockCount - (i * MacroblocksPerLevelChunk));
-                _levelChunks[i] = scope.Rent(count * LevelsPerMacroblock * sizeof(short), AllocationKind.Temporary, clear: true);
-            }
+    }
 
-            _levelCostBuffer = scope.Rent(LevelCostCount * sizeof(ushort), AllocationKind.Temporary);
-        }
-        catch
+    /// <summary>Rents the state of the macroblocks, once the source planes are filled.</summary>
+    private void CreateMacroblocks()
+    {
+        var macroblockCount = _mbWidth * _mbHeight;
+        _macroblocks = new Macroblock[macroblockCount];
+        _levelChunks = new PooledBuffer?[(macroblockCount + MacroblocksPerLevelChunk - 1) / MacroblocksPerLevelChunk];
+        for (var i = 0; i < _levelChunks.Length; i++)
         {
-            Dispose();
-            throw;
+            var count = Math.Min(MacroblocksPerLevelChunk, macroblockCount - (i * MacroblocksPerLevelChunk));
+            _levelChunks[i] = _scope.Rent(count * LevelsPerMacroblock * sizeof(short), AllocationKind.Temporary, clear: true);
         }
+
+        _levelCostBuffer = _scope.Rent(LevelCostCount * sizeof(ushort), AllocationKind.Temporary);
     }
 
     /// <summary>Encodes 8-bit RGBA pixels as a VP8 key frame.</summary>
@@ -227,7 +231,7 @@ internal sealed class Vp8Encoder : IDisposable
     /// <param name="cancellationToken">Checked between macroblock rows.</param>
     /// <returns>The VP8 chunk payload; the caller disposes it.</returns>
     public static PooledPayloadWriter Encode(AllocationScope scope, ReadOnlySpan<byte> rgba, int width, int height, int quality, int effort, CancellationToken cancellationToken)
-        => Encode(scope, rgba, width, height, quality, effort, sharpYuv: false, MaxFirstPartitionSize, cancellationToken);
+        => Encode(scope, rgba, width, height, quality, effort, sharpYuv: false, MaxFirstPartitionSize, pixelBuffer: null, cancellationToken);
 
     /// <summary>Encodes 8-bit RGBA pixels as a VP8 key frame, optionally with the planes refined by <see cref="WebPSharpYuv"/>.</summary>
     /// <param name="scope">The scope charged for the working memory.</param>
@@ -237,14 +241,15 @@ internal sealed class Vp8Encoder : IDisposable
     /// <param name="quality">The quality, 0 to 100.</param>
     /// <param name="effort">The effort, 0 to 9.</param>
     /// <param name="sharpYuv">Whether the Y'CbCr planes are refined for the chroma upsampling of the decoder.</param>
+    /// <param name="pixelBuffer">The buffer of <paramref name="rgba"/> when the encoder may dispose it as soon as it no longer needs the pixels, otherwise <see langword="null"/>.</param>
     /// <param name="cancellationToken">Checked between macroblock rows.</param>
     /// <returns>The VP8 chunk payload; the caller disposes it.</returns>
-    public static PooledPayloadWriter Encode(AllocationScope scope, ReadOnlySpan<byte> rgba, int width, int height, int quality, int effort, bool sharpYuv, CancellationToken cancellationToken)
-        => Encode(scope, rgba, width, height, quality, effort, sharpYuv, MaxFirstPartitionSize, cancellationToken);
+    public static PooledPayloadWriter Encode(AllocationScope scope, ReadOnlySpan<byte> rgba, int width, int height, int quality, int effort, bool sharpYuv, PooledBuffer? pixelBuffer, CancellationToken cancellationToken)
+        => Encode(scope, rgba, width, height, quality, effort, sharpYuv, MaxFirstPartitionSize, pixelBuffer, cancellationToken);
 
     /// <summary>Encodes 8-bit RGBA pixels as a VP8 key frame whose first partition is at most <paramref name="maxFirstPartitionSize"/> bytes.</summary>
     internal static PooledPayloadWriter Encode(AllocationScope scope, ReadOnlySpan<byte> rgba, int width, int height, int quality, int effort, int maxFirstPartitionSize, CancellationToken cancellationToken)
-        => Encode(scope, rgba, width, height, quality, effort, sharpYuv: false, maxFirstPartitionSize, cancellationToken);
+        => Encode(scope, rgba, width, height, quality, effort, sharpYuv: false, maxFirstPartitionSize, pixelBuffer: null, cancellationToken);
 
     /// <summary>Encodes 8-bit RGBA pixels as a VP8 key frame whose first partition is at most <paramref name="maxFirstPartitionSize"/> bytes.</summary>
     /// <remarks>
@@ -255,10 +260,14 @@ internal sealed class Vp8Encoder : IDisposable
     /// unable to afford the cheapest modes. 4x4 prediction stays available where it pays most, rather than being disabled
     /// for the whole frame.
     /// </remarks>
-    internal static PooledPayloadWriter Encode(AllocationScope scope, ReadOnlySpan<byte> rgba, int width, int height, int quality, int effort, bool sharpYuv, int maxFirstPartitionSize, CancellationToken cancellationToken)
+    internal static PooledPayloadWriter Encode(AllocationScope scope, ReadOnlySpan<byte> rgba, int width, int height, int quality, int effort, bool sharpYuv, int maxFirstPartitionSize, PooledBuffer? pixelBuffer, CancellationToken cancellationToken)
     {
         using var encoder = new Vp8Encoder(scope, width, height, quality, effort, maxFirstPartitionSize, cancellationToken);
         encoder.LoadSource(rgba, sharpYuv);
+
+        // The planes hold everything the encoder needs from the pixels, which are the largest buffer
+        pixelBuffer?.Dispose();
+        encoder.CreateMacroblocks();
         encoder.ChooseSegments();
         encoder.EncodeFrame();
         if (encoder.WriteFrame())
@@ -512,8 +521,10 @@ internal sealed class Vp8Encoder : IDisposable
 
     private void EncodeFrame()
     {
+        _reconstruction = Vp8Planes.Create(_scope, _width, _height);
         AnalyzeFrame();
         ChooseFilterLevel();
+        _reconstruction.Dispose();
         UpdateProbabilities();
     }
 
@@ -596,9 +607,6 @@ internal sealed class Vp8Encoder : IDisposable
         Span<byte> leftModes = stackalloc byte[4];
         var aboveNonZero = new byte[_mbWidth * 9];
         Span<byte> leftNonZero = stackalloc byte[9];
-        _reconstruction.Y.Clear();
-        _reconstruction.U.Clear();
-        _reconstruction.V.Clear();
         Array.Clear(_counts);
         Vp8Tables.DefaultTokenProbabilities.CopyTo(_probabilities);
         DefaultLevelCosts.CopyTo(LevelCosts);
@@ -2047,14 +2055,13 @@ internal sealed class Vp8Encoder : IDisposable
         if (_effort < 4 || _segments.All(segment => segment.BaseFilterLevel == 0))
             return;
 
-        // Level 0 is the reconstruction itself; each other level filters a copy of it
+        // Level 0 is the reconstruction itself; each other level filters a copy of it, a few macroblock rows at a time
         var bestScale = 0;
-        var bestDistortion = Distortion(_reconstruction);
-        using var copy = Vp8Planes.Create(_scope, _width, _height);
+        var bestDistortion = Distortion(_reconstruction, origin: 0, startRow: 0, endRow: _mbHeight * 16);
+        using var window = Vp8Planes.Create(_scope, _width, _height, Math.Min(FilterOverlap + (FilterWindowRows * 16), _mbHeight * 16));
         for (var scale = 1; scale <= 3; scale++)
         {
-            _cancellationToken.ThrowIfCancellationRequested();
-            var distortion = FilteredDistortion(scale, copy);
+            var distortion = FilteredDistortion(scale, window);
             if (distortion < bestDistortion)
             {
                 bestDistortion = distortion;
@@ -2065,31 +2072,67 @@ internal sealed class Vp8Encoder : IDisposable
         _filterScale = bestScale;
     }
 
-    private long FilteredDistortion(int scale, Vp8Planes copy)
+    /// <summary>
+    /// Computes the distortion of the filtered reconstruction. The window holds <see cref="FilterWindowRows"/> macroblock rows
+    /// and, above them, the last <see cref="FilterOverlap"/> rows of the previous ones, which the filter of the next row changes.
+    /// </summary>
+    private long FilteredDistortion(int scale, Vp8Planes window)
     {
-        _reconstruction.Y.CopyTo(copy.Y);
-        _reconstruction.U.CopyTo(copy.U);
-        _reconstruction.V.CopyTo(copy.V);
-        var info = new byte[_macroblocks.Length];
-        for (var i = 0; i < info.Length; i++)
+        var info = new byte[_mbWidth];
+        var origin = 0;
+        long distortion = 0;
+        for (var start = 0; start < _mbHeight; start += FilterWindowRows)
         {
-            var mb = _macroblocks[i];
-            var inner = mb.YMode == Vp8Tables.BPred || mb.HasCoefficients;
-            info[i] = (byte)(_segments[mb.Segment].GetFilterLevel(scale) | (inner ? 0x80 : 0));
+            _cancellationToken.ThrowIfCancellationRequested();
+            var end = Math.Min(start + FilterWindowRows, _mbHeight);
+            CopyRows(_reconstruction, start * 16, window, (start * 16) - origin, (end - start) * 16);
+            for (var mbY = start; mbY < end; mbY++)
+            {
+                for (var mbX = 0; mbX < info.Length; mbX++)
+                {
+                    var mb = _macroblocks[(mbY * _mbWidth) + mbX];
+                    var inner = mb.YMode == Vp8Tables.BPred || mb.HasCoefficients;
+                    info[mbX] = (byte)(_segments[mb.Segment].GetFilterLevel(scale) | (inner ? 0x80 : 0));
+                }
+
+                Vp8LoopFilter.ApplyRow(window, info, mbY, origin, simple: false, sharpness: 0);
+            }
+
+            var filteredEnd = end == _mbHeight ? end * 16 : (end * 16) - FilterOverlap;
+            distortion += Distortion(window, origin, origin, filteredEnd);
+            if (end < _mbHeight)
+            {
+                CopyRows(window, filteredEnd - origin, window, 0, FilterOverlap);
+            }
+
+            origin = filteredEnd;
         }
 
-        Vp8LoopFilter.Apply(copy, info, _mbWidth, _mbHeight, simple: false, sharpness: 0);
-        return Distortion(copy);
+        return distortion;
     }
 
-    /// <summary>Computes the sum of the squared differences of the visible samples of <paramref name="planes"/> and the source.</summary>
-    private long Distortion(Vp8Planes planes)
+    /// <summary>Copies luma rows, and the chroma rows they cover, between planes of the same width.</summary>
+    private static void CopyRows(Vp8Planes source, int sourceRow, Vp8Planes destination, int destinationRow, int count)
+    {
+        source.Y.Slice(sourceRow * source.YStride, count * source.YStride).CopyTo(destination.Y[(destinationRow * source.YStride)..]);
+        source.U.Slice(sourceRow / 2 * source.UVStride, count / 2 * source.UVStride).CopyTo(destination.U[(destinationRow / 2 * source.UVStride)..]);
+        source.V.Slice(sourceRow / 2 * source.UVStride, count / 2 * source.UVStride).CopyTo(destination.V[(destinationRow / 2 * source.UVStride)..]);
+    }
+
+    /// <summary>
+    /// Computes the sum of the squared differences between the source and the visible samples of the luma rows
+    /// <paramref name="startRow"/> to <paramref name="endRow"/> (excluded) and of the chroma rows they cover, in planes whose
+    /// first luma row is the row <paramref name="origin"/> of the frame.
+    /// </summary>
+    private long Distortion(Vp8Planes planes, int origin, int startRow, int endRow)
     {
         var chromaWidth = (_width + 1) >> 1;
-        var chromaHeight = (_height + 1) >> 1;
-        return Vp8EncoderKernels.PlaneSquaredError(_source.Y, planes.Y, _source.YStride, _width, _height)
-            + Vp8EncoderKernels.PlaneSquaredError(_source.U, planes.U, _source.UVStride, chromaWidth, chromaHeight)
-            + Vp8EncoderKernels.PlaneSquaredError(_source.V, planes.V, _source.UVStride, chromaWidth, chromaHeight);
+        var chromaRows = Math.Min(endRow / 2, (_height + 1) >> 1) - (startRow / 2);
+        var sourceOffset = startRow / 2 * _source.UVStride;
+        var offset = (startRow - origin) / 2 * _source.UVStride;
+        return Vp8EncoderKernels.PlaneSquaredError(_source.Y[(startRow * _source.YStride)..], planes.Y[((startRow - origin) * _source.YStride)..], _source.YStride, _width, Math.Min(endRow, _height) - startRow)
+            + Vp8EncoderKernels.PlaneSquaredError(_source.U[sourceOffset..], planes.U[offset..], _source.UVStride, chromaWidth, chromaRows)
+            + Vp8EncoderKernels.PlaneSquaredError(_source.V[sourceOffset..], planes.V[offset..], _source.UVStride, chromaWidth, chromaRows);
     }
 
     /// <summary>Counts the token statistics with the decoder's contexts and updates the probabilities that save bits.</summary>

@@ -88,7 +88,9 @@ public sealed class JpegXlLayeredImage : IDisposable
     /// <remarks>
     /// The metadata of the images of the layers are not written. A layer whose image has another color profile, CICP
     /// description or transfer function than these is rejected by <c>Save</c>: its samples would be read in a color space
-    /// they are not in.
+    /// they are not in. A layer without color profile and CICP description takes those of the image. When the image has
+    /// neither, the transfer function of each layer must be the one of the image: an image of integer samples is labeled
+    /// <see cref="ColorTransferFunction.Srgb"/> unless <see cref="ImageMetadata.TransferFunction"/> is set.
     /// </remarks>
     public ImageMetadata Metadata { get; } = new();
 

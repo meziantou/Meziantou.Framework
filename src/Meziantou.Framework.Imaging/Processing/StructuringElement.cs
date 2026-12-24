@@ -11,7 +11,8 @@ namespace Meziantou.Framework.Imaging;
 /// <c>(-dx, -dy)</c>. A rectangle (<see cref="CreateRectangle"/>) is filtered in two passes, a row then a column, in a time
 /// per pixel that does not depend on its size; an ellipse (<see cref="CreateEllipse"/>), which rounds the corners, takes a
 /// time per pixel that grows with its height: every row is filtered once per distinct width of the rows of the ellipse,
-/// then each output sample compares one filtered sample per row of the ellipse.
+/// then each output sample compares one filtered sample per row of the ellipse. An element larger than the image takes the
+/// time of one that covers it.
 /// </remarks>
 public sealed class StructuringElement
 {
@@ -110,6 +111,23 @@ public sealed class StructuringElement
 
         var halfWidth = _halfWidths[dy + RadiusY];
         return dx >= -halfWidth && dx <= halfWidth;
+    }
+
+    /// <summary>Gets the offsets of the element that are at most <paramref name="maxX"/> columns and <paramref name="maxY"/> rows away from the center.</summary>
+    internal StructuringElement Limit(int maxX, int maxY)
+    {
+        if (RadiusX <= maxX && RadiusY <= maxY)
+            return this;
+
+        var radiusX = Math.Min(RadiusX, maxX);
+        var radiusY = Math.Min(RadiusY, maxY);
+        var halfWidths = _halfWidths.AsSpan(RadiusY - radiusY, (2 * radiusY) + 1).ToArray();
+        for (var i = 0; i < halfWidths.Length; i++)
+        {
+            halfWidths[i] = Math.Min(halfWidths[i], radiusX);
+        }
+
+        return new StructuringElement(radiusX, radiusY, !halfWidths.AsSpan().ContainsAnyExcept(radiusX), halfWidths);
     }
 
     /// <summary>Gets the number of pixels on each side of the center of the row at offset <paramref name="dy"/>, from <c>-RadiusY</c> to <c>RadiusY</c>.</summary>

@@ -2205,6 +2205,82 @@ public sealed class ConvolutionTests
         }
     }
 
+    public static TheoryData<string, ConvolutionEdgeMode> GrayOperations
+    {
+        get
+        {
+            var data = new TheoryData<string, ConvolutionEdgeMode>();
+            foreach (var operation in GrayOperationsByName.Keys)
+            {
+                data.Add(operation, ConvolutionEdgeMode.Clamp);
+                data.Add(operation, ConvolutionEdgeMode.Zero);
+            }
+
+            return data;
+        }
+    }
+
+    // The samples of the results are in [0, 1], where the integer formats do not clamp them
+    private static readonly Dictionary<string, Action<Image, ConvolutionEdgeMode>> GrayOperationsByName = new(StringComparer.Ordinal)
+    {
+        ["Gain above one"] = (image, mode) => image.Convolve(Options(3, 3, [0, 0, 0, 0, 2, 0, 0, 0, 0], mode), Ct),
+        ["Gain below one"] = (image, mode) => image.Convolve(Options(1, 3, [0.25, 0.125, 0.125], mode), Ct),
+        ["Separable gain"] = (image, mode) => image.Convolve(new ConvolutionOptions(ConvolutionKernel.CreateSeparable([1, 2, 1], [1, 2, 1])) { Divisor = 10, EdgeMode = mode }, Ct),
+        ["Sobel with a bias"] = (image, mode) => image.Convolve(new ConvolutionOptions(ConvolutionKernel.SobelX) { Bias = 0.5, Divisor = 8, EdgeMode = mode }, Ct),
+        ["GaussianBlur"] = (image, mode) => image.GaussianBlur(1.2, mode, cancellationToken: Ct),
+        ["BoxBlur"] = (image, mode) => image.BoxBlur(2, mode, cancellationToken: Ct),
+        ["Sharpen"] = (image, mode) => image.Sharpen(1, 0.25, 0, mode, cancellationToken: Ct),
+        ["MedianBlur"] = (image, mode) => image.MedianBlur(2, mode, Ct),
+        ["PercentileFilter"] = (image, mode) => image.PercentileFilter(1, 20, mode, Ct),
+        ["Erode"] = (image, mode) => image.Erode(StructuringElement.CreateRectangle(1, 1), mode, Ct),
+        ["Dilate"] = (image, mode) => image.Dilate(StructuringElement.CreateEllipse(2, 2), mode, Ct),
+        ["Open"] = (image, mode) => image.MorphologicalOpen(StructuringElement.CreateEllipse(2, 2), mode, Ct),
+        ["TopHat"] = (image, mode) => image.TopHat(StructuringElement.CreateRectangle(1, 1), mode, Ct),
+        ["BilateralFilter"] = (image, mode) => image.BilateralFilter(2, 1.5, 0.2, mode, Ct),
+        ["GuidedFilter"] = (image, mode) => image.GuidedFilter(2, 0.01, mode, Ct),
+        ["WienerFilter"] = (image, mode) => image.WienerFilter(1, 0.001, mode, Ct),
+        ["WienerDeconvolve"] = (image, mode) => image.WienerDeconvolve(new WienerDeconvolutionOptions(ConvolutionKernel.CreateGaussianBlur(0.5), 0.1) { EdgeMode = mode }, Ct),
+        ["RadialBlur"] = (image, mode) => image.RadialBlur(new RadialBlurOptions(RadialBlurKind.Spin, new PointD(1, 1), 20) { EdgeMode = mode }, Ct),
+        ["DetectEdges"] = (image, mode) => image.DetectEdges(EdgeDetector.Sobel, edgeMode: mode, cancellationToken: Ct),
+    };
+
+    [Theory]
+    [MemberData(nameof(GrayOperations))]
+    public void FloatingPointGrayImagesAreFilteredLikeIntegerOnes(string operation, ConvolutionEdgeMode mode)
+    {
+        // The gray floating-point formats are filtered through a color copy with an alpha that they do not have
+        const int Width = 9;
+        const int Height = 7;
+        using var reference = new Image<Gray16>(Width, Height);
+        using var single = new Image<GrayFloat>(Width, Height);
+        using var half = new Image<GrayHalf>(Width, Height);
+        for (var y = 0; y < Height; y++)
+        {
+            for (var x = 0; x < Width; x++)
+            {
+                // 0.1 to 0.2
+                var value = 6554 + (((x * 7919) + (y * 104729)) % 6554);
+                reference.Frames[0][x, y] = new Gray16((ushort)value);
+                single.Frames[0][x, y] = new GrayFloat(value / 65535f);
+                half.Frames[0][x, y] = new GrayHalf((Half)(value / 65535f));
+            }
+        }
+
+        var action = GrayOperationsByName[operation];
+        action(reference, mode);
+        action(single, mode);
+        action(half, mode);
+        for (var y = 0; y < Height; y++)
+        {
+            for (var x = 0; x < Width; x++)
+            {
+                var expected = reference.Frames[0][x, y].Value / 65535.0;
+                Assert.Equal(expected, single.Frames[0][x, y].Value, 1.0 / 65535);
+                Assert.Equal(expected, (double)half.Frames[0][x, y].Value, 0.001);
+            }
+        }
+    }
+
     private static void CheckFloatingPointConvolution<TPixel>()
         where TPixel : unmanaged
     {
@@ -2685,6 +2761,80 @@ public sealed class ConvolutionTests
     }
 
     [Fact]
+    public void ADivisorKeepsASeparableMatrixSeparable()
+    {
+        // 1/10 is not a dyadic fraction: most of the divided weights are not the products of divided factors exactly
+        double[] values = [3, 9, 6, 7, 21, 14, 5, 15, 10];
+        var kernel = new ConvolutionKernel(3, 3, values);
+        Assert.True(kernel.IsSeparable);
+        var divided = kernel.GetCentered(1, 1, 10);
+        Assert.True(divided.IsSeparable);
+        for (var i = 0; i < values.Length; i++)
+        {
+            Assert.Equal(values[i] / 10, divided[i % 3, i / 3]);
+            Assert.Equal(values[i] / 10, divided.ColumnWeights[i / 3] * divided.RowWeights[i % 3], 1e-15);
+        }
+
+        // Moving the anchor pads the factors like the matrix
+        var padded = kernel.GetCentered(0, 2, 10);
+        Assert.True(padded.IsSeparable);
+        Assert.Equal((5, 5), (padded.Width, padded.Height));
+        for (var y = 0; y < 5; y++)
+        {
+            for (var x = 0; x < 5; x++)
+            {
+                var expected = x >= 2 && y < 3 ? values[(y * 3) + x - 2] / 10 : 0;
+                Assert.Equal(expected, padded[x, y]);
+                Assert.Equal(expected, padded.ColumnWeights[y] * padded.RowWeights[x], 1e-15);
+            }
+        }
+
+        // A tent of integer weights, whose divided matrix has no exact factors for most divisors
+        var tent = new double[81];
+        for (var i = 0; i < tent.Length; i++)
+        {
+            tent[i] = (5 - Math.Abs((i % 9) - 4)) * (5 - Math.Abs((i / 9) - 4));
+        }
+
+        foreach (var divisor in new double[] { 3, 7, 10, 49, 625 })
+        {
+            Assert.True(new ConvolutionKernel(9, 9, tent).GetCentered(4, 4, divisor).IsSeparable, $"Divisor {divisor}");
+        }
+
+        // A matrix that is not separable stays as it is
+        Assert.False(new ConvolutionKernel(3, 3, [0, 1, 0, 1, -4, 1, 0, 1, 0]).GetCentered(1, 1, 10).IsSeparable);
+    }
+
+    [Theory]
+    [InlineData(1e-310)]
+    [InlineData(-1e-310)]
+    [InlineData(double.Epsilon)]
+    public void ADivisorThatMakesAWeightInfiniteIsRejected(double divisor)
+    {
+        ConvolutionKernel[] kernels =
+        [
+            new ConvolutionKernel(3, 3, [1, 2, 1, 2, 4, 2, 1, 2, 1]),
+            new ConvolutionKernel(3, 3, [0, 1, 0, 1, -4, 1, 0, 1, 0]),
+            ConvolutionKernel.CreateSeparable([1, 2, 1], [1, 2, 1]),
+            ConvolutionKernel.CreateSeparable([1, 1], [1]),
+        ];
+        foreach (var kernel in kernels)
+        {
+            using var image = new Image<RgbaFloat>(4, 4, new RgbaFloat(0.5f, 0.25f, 1, 1));
+            var options = new ConvolutionOptions(kernel) { Divisor = divisor };
+            var exception = Assert.Throws<ArgumentException>(() => image.Convolve(options, Ct));
+            Assert.Equal("options", exception.ParamName);
+            exception = Assert.Throws<ArgumentException>(() => image.Frames[0].Convolve(options, Ct));
+            Assert.Equal("options", exception.ParamName);
+            Assert.Equal(new RgbaFloat(0.5f, 0.25f, 1, 1), image.Frames[0][1, 1]);
+        }
+
+        // The divided factor is finite, the weights of the matrix are not
+        using var gray = new Image<Gray8>(1, 1);
+        Assert.Throws<ArgumentException>(() => gray.Convolve(new ConvolutionOptions(ConvolutionKernel.CreateSeparable([1e200], [1])) { Divisor = 1e-200 }, Ct));
+    }
+
+    [Fact]
     public void AnchorAndDivisorAreValidated()
     {
         var kernel = new ConvolutionKernel(2, 3, [1, 1, 1, 1, 1, 1]);
@@ -3028,7 +3178,7 @@ public sealed class ConvolutionTests
         using var cmyk = new Image<Cmyk32>(2, 2);
         Assert.Throws<UnsupportedImageFeatureException>(() => cmyk.Frames[0].DetectLines());
 
-        using var limited = new Image<Gray8>(64, 64, new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = 32_768 } });
+        using var limited = new Image<Gray8>(64, 64, new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = 16_384 } });
         Assert.Throws<ImageResourceLimitException>(() => limited.Frames[0].DetectLines());
     }
 
@@ -3058,9 +3208,9 @@ public sealed class ConvolutionTests
     public void TheCandidateCornersCountTowardTheLiveAllocations()
     {
         // Isolated bright pixels every 4 pixels on a dark frame of 128 by 128 are as many corners, but those within 3 pixels
-        // of the edges: 900 candidates. The planes of the detector (16 bytes per pixel) fit in the limit, the first block
-        // of 4,096 candidates does not; a flat frame has none.
-        var configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = (16 * 128 * 128) + (64 * 1024) } };
+        // of the edges: 900 candidates. The rows of the detector fit in the limit, the first block of 4,096 candidates does
+        // not; a flat frame has none.
+        var configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = 64 * 1024 } };
         var options = new CornerDetectionOptions { Method = CornerDetectionMethod.Fast, MinDistance = 1, MaxCorners = 10_000 };
         using var flat = new Image<Gray8>(128, 128, new Gray8(128), configuration);
         Assert.Empty(flat.Frames[0].DetectCorners(options, Ct));
@@ -3166,10 +3316,63 @@ public sealed class ConvolutionTests
                     }
                 }
 
-                CornerDetector.Smooth(plane, new double[plane.Length], width, height, weights, Ct);
+                var smoothedRows = new double[plane.Length];
+                var ring = new CornerDetector.RowRing(smoothedRows, height, width);
+                for (var y = 0; y < height; y++)
+                {
+                    CornerDetector.SmoothRow(plane.AsSpan(y * width, width), ring[y], weights);
+                }
+
+                for (var y = 0; y < height; y++)
+                {
+                    CornerDetector.SmoothColumns(ring, y, height, plane.AsSpan(y * width, width), weights);
+                }
+
                 Assert.Equal(expected.Select(BitConverter.DoubleToInt64Bits).ToArray(), plane.Select(BitConverter.DoubleToInt64Bits).ToArray());
             }
         }
+    }
+
+    [Theory]
+    [InlineData(CornerDetectionMethod.Harris)]
+    [InlineData(CornerDetectionMethod.Fast)]
+    public void DetectCornersKeepsOnlyRowsInMemory(CornerDetectionMethod method)
+    {
+        // A sixteenth of a 12 megapixel photo, with a sixteenth of the default limit of live allocations
+        using var image = new Image<Rgb24>(1008, 756, new Rgb24(20, 20, 20), new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = ImageResourceLimits.Default.MaxLiveAllocationBytes / 16 } });
+        for (var y = 700; y < 740; y++)
+        {
+            for (var x = 900; x < 960; x++)
+            {
+                image.Frames[0][x, y] = new Rgb24(250, 250, 250);
+            }
+        }
+
+        Assert.HasCount(4, image.Frames[0].DetectCorners(new CornerDetectionOptions { Method = method, MinDistance = 8 }, Ct));
+
+        // The working memory is a few hundred kilobytes, for the rows and a block of candidates
+        var scope = image.Owner.Scope;
+        Assert.InRange(scope.GetDiagnostics().PeakLiveBytes, 1008 * 756 * 3, (1008 * 756 * 3) + (1024 * 1024));
+    }
+
+    [Fact]
+    public void TheThresholdOfTheCornersIsRelativeToTheLargestResponseOfTheWholeFrame()
+    {
+        // Two squares: a faint one above a bright one, whose responses are above one hundredth of the largest one or not
+        using var image = new Image<Gray8>(40, 80);
+        for (var y = 10; y < 30; y++)
+        {
+            for (var x = 10; x < 30; x++)
+            {
+                image.Frames[0][x, y] = new Gray8(60);
+                image.Frames[0][x, y + 40] = new Gray8(255);
+            }
+        }
+
+        var corners = image.Frames[0].DetectCorners(cancellationToken: Ct);
+        Assert.HasCount(4, corners);
+        Assert.All(corners, corner => Assert.InRange(corner.Y, 45, 75));
+        Assert.HasCount(8, image.Frames[0].DetectCorners(new CornerDetectionOptions { ResponseThreshold = 0.0001 }, Ct));
     }
 
     [Fact]

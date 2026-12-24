@@ -58,7 +58,7 @@ internal static class MapBuiltins
     private static JsValue Construct(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         if (newTarget is null)
-            return ThrowHelper.ThrowTypeError<JsValue>("Constructor Map requires 'new'");
+            return ThrowHelper.ReturnTypeError("Constructor Map requires 'new'");
 
         var prototype = ObjectOperations.GetPrototypeForConstruct(function, newTarget, static intrinsics => intrinsics.MapPrototype);
         var map = new JsMap(prototype);
@@ -68,7 +68,7 @@ internal static class MapBuiltins
 
         var adder = map.Get(SetKey);
         if (!adder.IsCallable)
-            return ThrowHelper.ThrowTypeError<JsValue>("'set' returned for property 'set' of object '#<Map>' is not a function");
+            return ThrowHelper.ReturnTypeError("'set' returned for property 'set' of object '#<Map>' is not a function");
 
         AddEntriesFromIterable(map, iterable, adder);
         return map;
@@ -115,7 +115,7 @@ internal static class MapBuiltins
         // GroupBy(items, callback, collection)
         JsOperations.RequireObjectCoercible(items);
         if (!callback.IsCallable)
-            return ThrowHelper.ThrowTypeError<JsValue>($"{JsOperations.DescribeForError(callback)} is not a function");
+            return ThrowHelper.ReturnTypeError($"{JsOperations.DescribeForError(callback)} is not a function");
 
         var callbackFunction = callback.AsObject();
         var groupIndices = new OrderedHashTable(hasValues: true);
@@ -127,7 +127,7 @@ internal static class MapBuiltins
             if (k >= MaxSafeInteger)
             {
                 IteratorOperations.IteratorCloseOnThrow(iteratorRecord);
-                return ThrowHelper.ThrowTypeError<JsValue>("Too many elements");
+                return ThrowHelper.ReturnTypeError("Too many elements");
             }
 
             if (!IteratorOperations.IteratorStepValue(iteratorRecord, out var value))
@@ -193,7 +193,7 @@ internal static class MapBuiltins
         var map = ThisMap(thisValue, "forEach");
         var callback = GetArgument(arguments, 0);
         if (!callback.IsCallable)
-            return ThrowHelper.ThrowTypeError<JsValue>($"{JsOperations.DescribeForError(callback)} is not a function");
+            return ThrowHelper.ReturnTypeError($"{JsOperations.DescribeForError(callback)} is not a function");
 
         var callbackFunction = callback.AsObject();
         var thisArg = GetArgument(arguments, 1);
@@ -232,7 +232,7 @@ internal static class MapBuiltins
         var data = ThisMap(thisValue, "getOrInsertComputed").Data;
         var callback = GetArgument(arguments, 1);
         if (!callback.IsCallable)
-            return ThrowHelper.ThrowTypeError<JsValue>($"{JsOperations.DescribeForError(callback)} is not a function");
+            return ThrowHelper.ReturnTypeError($"{JsOperations.DescribeForError(callback)} is not a function");
 
         var key = OrderedHashTable.CanonicalizeKey(GetArgument(arguments, 0));
         if (data.TryGetValue(key, out var existing))

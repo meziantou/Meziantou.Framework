@@ -11,8 +11,9 @@ internal sealed class PackageIdAvailableOnNuGetOrgValidationRule : NuGetPackageV
 
         // The registration index is the documented way to check if a package id is registered.
         // The package page (https://www.nuget.org/packages/<id>) answers 404 to HEAD requests whether or not the package exists.
+        // Only the semver2 index (RegistrationsBaseUrl/3.6.0) contains the packages whose versions are all SemVer 2.0.0 versions, such as 1.0.0-preview.1.
         // https://learn.microsoft.com/en-us/nuget/api/registration-base-url-resource?WT.mc_id=DT-MVP-5003978
-        var url = "https://api.nuget.org/v3/registration5-semver1/" + Uri.EscapeDataString(packageId.ToLowerInvariant()) + "/index.json";
+        var url = "https://api.nuget.org/v3/registration5-gz-semver2/" + Uri.EscapeDataString(packageId.ToLowerInvariant()) + "/index.json";
 
         try
         {

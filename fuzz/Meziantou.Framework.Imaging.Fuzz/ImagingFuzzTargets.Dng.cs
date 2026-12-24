@@ -6,7 +6,8 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 /// A DNG file must only throw the exceptions the library documents for invalid input. An identification and a load must
 /// agree (the same size, a load fails only where a full scan fails, or in the samples), the rendering is finite and opaque,
 /// the raw image API reads the file a load reads and gives linear values in [0, 1], a lenient load renders what a strict
-/// load renders, and a region holds the pixels of the full rendering.
+/// load renders, a region holds the pixels of the full rendering, and a tone-mapped load, which renders the image twice to
+/// find its peak, holds the pixels of the converted rendering.
 /// </summary>
 public static partial class ImagingFuzzTargets
 {
@@ -17,7 +18,7 @@ public static partial class ImagingFuzzTargets
         "\x16\xc6", "\x17\xc6", "\x18\xc6", "\x19\xc6", "\x1a\xc6", "\x1b\xc6", "\x1c\xc6", "\x1d\xc6", "\x1f\xc6", "\x20\xc6", "\x21\xc6", "\x22\xc6",
         "\x28\xc6", "\x29\xc6", "\x2a\xc6", "\x5a\xc6", "\x5b\xc6", "\x8d\xc6", "\x14\xc7", "\x15\xc7", "\x40\xc7", "\x41\xc7", "\x4e\xc7", "\x1f\xc7",
         "\x43\xcd", "\x4a\x01", "\x01\0", "\x03\0", "\x04\0", "\x05\0", "\x07\0", "\x0a\0", "\x0b\0", "\x0c\0", "\x08\0", "\x42\xcd",
-        "\x4c\x88", "\x4d\x88", "\x4e\x88", "\x4f\x88", "\0\0\0\x01", "\0\0\0\x09", "\0\0\0\x0c", "\x01\x03\0\0", "\0\0\0\0", "\xff\xff\xff\xff",
+        "\x4c\x88", "\x4d\x88", "\x4e\x88", "\x4f\x88", "\x69\x87", "\x25\x88", "\0\0\0\x01", "\0\0\0\x09", "\0\0\0\x0c", "\x01\x03\0\0", "\0\0\0\0", "\xff\xff\xff\xff",
     ]);
 
     // Small images: a file that declares a large one fails at the limits instead of allocating
@@ -88,6 +89,13 @@ public static partial class ImagingFuzzTargets
                 FuzzAssert.True(GetBytes(lenient).AsSpan().SequenceEqual(pixels), "A lenient load renders other pixels than a strict one");
             }
 
+            var conversion = new PixelConversionOptions { ToneMapping = new HdrToneMappingOptions(), OutOfRangeSamples = OutOfRangeSampleHandling.Clip };
+            using (var toneMapped = Image.Load<Rgba32>(input, new ImageDecodeOptions { Configuration = DngConfiguration, Conversion = conversion }))
+            using (var converted = image.CloneAs<Rgba32>(conversion))
+            {
+                FuzzAssert.True(GetBytes8Or16(toneMapped).AsSpan().SequenceEqual(GetBytes8Or16(converted)), "A tone-mapped load holds other pixels than the converted rendering");
+            }
+
             if (image.Width > 2 && image.Height > 2)
             {
                 var area = new Rectangle(1, 1, image.Width - 2, image.Height - 1);
@@ -113,7 +121,15 @@ public static partial class ImagingFuzzTargets
             using var stream = FuzzResources.Open(assembly, name);
             using var buffer = new MemoryStream();
             stream.CopyTo(buffer);
-            yield return (name["Seeds/dng/".Length..^".dng".Length], buffer.ToArray());
+            var seed = buffer.ToArray();
+            yield return (name["Seeds/dng/".Length..^".dng".Length], seed);
+            if (name.EndsWith("/thumbnail-exif-xmp.dng", StringComparison.Ordinal))
+            {
+                // The directory of the EXIF tags as a GPS one
+                seed = [.. seed];
+                new byte[] { 0x25, 0x88 }.CopyTo(seed.AsSpan(seed.AsSpan().IndexOf((ReadOnlySpan<byte>)[0x69, 0x87, 0x04, 0x00])));
+                yield return ("gps", seed);
+            }
         }
     }
 }

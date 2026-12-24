@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Meziantou.Framework.Imaging.Formats;
@@ -354,6 +355,96 @@ public sealed class AvifEncoderTests
 
             return 10 * Math.Log10(255.0 * 255 * 3 * expected.Width * expected.Height / error);
         }
+    }
+
+    [Fact]
+    public void TheHighestEffortDoesNotMakeColoredTextLarger()
+    {
+        using var image = CreateStrokes(64, 48);
+        var high = Encode(image, new AvifEncoder { Compression = AvifCompression.Lossy, Quality = 75, Effort = 8 });
+        var highest = Encode(image, new AvifEncoder { Compression = AvifCompression.Lossy, Quality = 75, Effort = 9 });
+
+        // The search of an effort minimizes the sum of the error and of the size: the size alone can be a little larger
+        Assert.True(highest.Length <= 1.1 * high.Length, $"{highest.Length} bytes at effort 9 and {high.Length} bytes at effort 8");
+    }
+
+    /// <summary>
+    /// No samples of subsampled planes give back the colors of thin strokes of saturated colors: their blocks keep the samples
+    /// of the conversion, which are smaller. The other blocks of the picture are refined.
+    /// </summary>
+    [Fact]
+    public void TheBlocksWhoseColorsCannotBeGivenBackAreNotRefined()
+    {
+        // The strokes are on the left. The right part has the colors of an image whose chroma was subsampled
+        const int Width = 128;
+        const int Height = 48;
+        using var image = CreateStrokes(Width, Height);
+        for (var y = 0; y < Height; y++)
+        {
+            for (var x = Width / 2; x < Width; x++)
+            {
+                image.Frames[0][x, y] = new Rgba32((byte)(100 + (x % 8)), (byte)(120 + (y % 8)), (byte)(90 + ((x + y) % 8)), 255);
+            }
+        }
+
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(TheBlocksWhoseColorsCannotBeGivenBackAreNotRefined));
+        using var luma = Av1Plane.Create(scope, Width, Height, alignment: 64);
+        using var u = Av1Plane.Create(scope, Width / 2, Height / 2, alignment: 64);
+        using var v = Av1Plane.Create(scope, Width / 2, Height / 2, alignment: 64);
+        var settings = new HeifPictureSettings(Width, Height, BitDepth: 8, Monochrome: false, SubsamplingX: 1, SubsamplingY: 1, ColorPrimaries: 1, TransferCharacteristics: 13, MatrixCoefficients: 6, FullRange: true, StillPicture: true, Lossless: false, Quality: 60, Effort: 9, KeyFrameInterval: 0, ClearTransparentColors: true);
+        using var refiner = new AvifColorRefiner(scope, settings);
+        var pixels = GetBytes(image);
+        for (var y = 0; y < Height; y++)
+        {
+            refiner.SetSourceRow(y, pixels.AsSpan(y * Width * 4, Width * 4), PixelFormat.Rgba32);
+        }
+
+        // The planes have the samples of the conversion before they are refined
+        var converter = new HeifRgbConverter(PixelFormat.Rgba32, bitDepth: 8, subsamplingX: 1, subsamplingY: 1, matrixCoefficients: 6, fullRange: true, clearTransparentColors: true, cositedColumns: false);
+        for (var y = 0; y < Height; y += 2)
+        {
+            converter.ConvertRows(pixels.AsSpan(y * Width * 4, Width * 4), pixels.AsSpan((y + 1) * Width * 4, Width * 4), luma.GetRow(y), luma.GetRow(y + 1), u.GetRow(y / 2), v.GetRow(y / 2), [], [], hasSecondRow: true);
+        }
+
+        var converted = new[] { GetSamples(luma), GetSamples(u), GetSamples(v) };
+        refiner.Apply(luma, u, v);
+        var refined = new[] { GetSamples(luma), GetSamples(u), GetSamples(v) };
+        for (var plane = 0; plane < 3; plane++)
+        {
+            for (var y = 0; y < converted[plane].Length; y++)
+            {
+                var middle = converted[plane][y].Length / 2;
+                Assert.Equal(converted[plane][y][..middle], refined[plane][y][..middle]);
+            }
+
+            Assert.Contains(Enumerable.Range(0, converted[plane].Length), y => !converted[plane][y].AsSpan().SequenceEqual(refined[plane][y]));
+        }
+
+        static ushort[][] GetSamples(Av1Plane plane) => [.. Enumerable.Range(0, plane.Height).Select(y => plane.GetRow(y).ToArray())];
+    }
+
+    // Strokes of one pixel of saturated colors on white, like small colored text: one glyph per 8x8 pixels
+    private static Image<Rgba32> CreateStrokes(int width, int height)
+    {
+        var image = new Image<Rgba32>(width, height, new Rgba32(255, 255, 255, 255));
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var (column, row) = (x % 8, y % 8);
+                if ((column is 1 && row is <= 6) || (row is 3 && column is >= 1 and <= 6) || column == row)
+                {
+                    image.Frames[0][x, y] = (((x / 8) + (y / 8)) % 3) switch
+                    {
+                        0 => new Rgba32(230, 0, 0, 255),
+                        1 => new Rgba32(0, 0, 230, 255),
+                        _ => new Rgba32(0, 140, 0, 255),
+                    };
+                }
+            }
+        }
+
+        return image;
     }
 
     [Theory]
@@ -1181,6 +1272,63 @@ public sealed class AvifEncoderTests
         }
     }
 
+    [Theory]
+    [InlineData(3000, 2000, 1, 0)]
+    [InlineData(600, 600, 12, 0)]
+    [InlineData(200, 200, 30, 0)]
+    [InlineData(200, 200, 30, 1)]
+    [InlineData(200, 200, 30, 2)]
+    [InlineData(136, 72, 40, 0)]
+    [InlineData(72, 136, 40, 2)]
+    public void LossyFramesOfPredictableContentCanBeDecoded(int width, int height, int frameCount, int effort)
+    {
+        // The blocks across the edge of these frames are never split: the distributions adapt until they leave no
+        // probability to it, in the loop restored frames whose syntax elements are written last
+        using var image = CreateWideGradient(width, height, phase: 0);
+        for (var i = 1; i < frameCount; i++)
+        {
+            using var frame = CreateWideGradient(width, height, phase: i);
+            image.AppendFrame(frame.Frames[0]);
+        }
+
+        for (var i = 0; frameCount > 1 && i < frameCount; i++)
+        {
+            image.Frames[i].Metadata.Duration = new FrameDuration(1, 10);
+        }
+
+        var data = Encode(image, new AvifEncoder { Compression = AvifCompression.Lossy, Quality = 60, Effort = effort });
+        using var decoded = Image.Load<Rgb24>(data);
+        Assert.HasCount(frameCount, decoded.Frames);
+        var expected = new byte[width * height * 3];
+        var actual = new byte[width * height * 3];
+        for (var i = 0; i < frameCount; i++)
+        {
+            image.Frames[i].CopyPixelBytesTo(expected);
+            decoded.Frames[i].CopyPixelBytesTo(actual);
+            var error = 0;
+            for (var j = 0; j < expected.Length; j++)
+            {
+                error = Math.Max(error, Math.Abs(expected[j] - actual[j]));
+            }
+
+            Assert.True(error <= 24, string.Create(CultureInfo.InvariantCulture, $"frame {i}: the largest error is {error}"));
+        }
+
+        static Image<Rgb24> CreateWideGradient(int width, int height, int phase)
+        {
+            var pixels = new Rgb24[width * height];
+            for (var y = 0; y < height; y++)
+            {
+                for (var x = 0; x < width; x++)
+                {
+                    pixels[(y * width) + x] = new Rgb24((byte)(30 + (x * 180 / width) + phase), (byte)(40 + (y * 180 / height)), 128);
+                }
+            }
+
+            return Image.ImportPixelData<Rgb24>(pixels, width, height);
+        }
+    }
+
     [Fact]
     public void LossyGrayPixelsAreAMonochromeImage()
     {
@@ -1492,6 +1640,68 @@ public sealed class AvifEncoderTests
         Assert.Throws<ArgumentException>(() => Image.CreateWriter<Rgba32>(seekable, new ImageWriterOptions(8, 8) { Encoder = new AvifEncoder() }));
     }
 
+    /// <summary>
+    /// The common time scale of the durations has 32 bits, but the longest duration needs more with it: the error is the one
+    /// of the image that makes the time scale too fine, and the durations rounded to microseconds fit.
+    /// </summary>
+    [Theory]
+    [InlineData("60/1,1/90000,1/1001", 2, "60000000,11,999")]
+    [InlineData("1/90000,1/1001,60/1", 2, "11,999,60000000")]
+    [InlineData("100/1,1/100000007", 1, "100000000,0")]
+    [InlineData("4294/1,1/2000003", 1, "4294000000,0")]
+    public void TheLongestDurationMustFitTheCommonTimeScale(string text, int invalidFrame, string expectedDurations)
+    {
+        FrameDuration[] durations = [.. text.Split(',').Select(value => value.Split('/')).Select(parts => new FrameDuration(long.Parse(parts[0], CultureInfo.InvariantCulture), long.Parse(parts[1], CultureInfo.InvariantCulture)))];
+        using var image = CreateSmoothImage(8, 8, transparent: false);
+        for (var i = 1; i < durations.Length; i++)
+        {
+            using var frame = CreateSmoothImage(8, 8, transparent: false, phase: i);
+            image.AppendFrame(frame.Frames[0]);
+        }
+
+        for (var i = 0; i < durations.Length; i++)
+        {
+            image.Frames[i].Metadata.Duration = durations[i];
+        }
+
+        using var stream = new MemoryStream();
+        var exception = Assert.Throws<UnsupportedImageFeatureException>(() => image.Save(stream, new AvifEncoder()));
+        Assert.Equal("AVIF frame duration range", exception.Feature);
+        Assert.Contains("AvifEncoder.DurationRounding", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(0, stream.Length);
+
+        // The writer gets the images one at a time
+        using (var writer = Image.CreateWriter<Rgba32>(new MemoryStream(), new ImageWriterOptions(8, 8) { Encoder = new AvifEncoder(), ExpectedFrameCount = durations.Length }))
+        {
+            for (var i = 0; i < invalidFrame; i++)
+            {
+                writer.WriteFrame(image.Frames[i]);
+            }
+
+            Assert.Equal("AVIF frame duration range", Assert.Throws<UnsupportedImageFeatureException>(() => writer.WriteFrame(image.Frames[invalidFrame])).Feature);
+        }
+
+        var expected = expectedDurations.Split(',').Select(value => uint.Parse(value, CultureInfo.InvariantCulture)).ToArray();
+        var encoder = new AvifEncoder { DurationRounding = FrameDurationRounding.RoundToNearest };
+        using var written = new MemoryStream();
+        using (var writer = Image.CreateWriter<Rgba32>(written, new ImageWriterOptions(8, 8) { Encoder = encoder, ExpectedFrameCount = durations.Length }))
+        {
+            for (var i = 0; i < durations.Length; i++)
+            {
+                writer.WriteFrame(image.Frames[i]);
+            }
+
+            writer.Complete();
+        }
+
+        foreach (var data in new[] { Encode(image, encoder), written.ToArray() })
+        {
+            var track = Assert.NotNull(ReferenceHeif.Parse(data).ColorTrack);
+            Assert.Equal(1_000_000u, track.Timescale);
+            Assert.Equal(expected, track.Samples.Select(sample => sample.Duration));
+        }
+    }
+
     [Fact]
     public void DurationsWithoutACommonTimeScaleNeedARoundingPolicy()
     {
@@ -1544,9 +1754,9 @@ public sealed class AvifEncoderTests
         Assert.Equal(metadata, GainMapMetadataReader.ReadIso(toneMapData.AsSpan(1), ImageFormat.Avif));
         // The 'altr' box: its type, its version and flags, the identifier of the group, the number of entities, the entities
         var group = data.AsSpan().IndexOf("altr"u8);
-        Assert.Equal(2u, System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(group + 12)));
-        Assert.Equal(toneMap.Id, System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(group + 16)));
-        Assert.Equal(primary.Id, System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(group + 20)));
+        Assert.Equal(2u, BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(group + 12)));
+        Assert.Equal(toneMap.Id, BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(group + 16)));
+        Assert.Equal(primary.Id, BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(group + 20)));
 
         // The primary image is the one written without gain map, and the gain map image is lossless like it
         using var decoded = Image.Load<Rgba32>(data);
@@ -1591,6 +1801,42 @@ public sealed class AvifEncoderTests
     }
 
     [Fact]
+    public void TheProfileOfTheAlternateRenditionTellsItsPrimaries()
+    {
+        // The gain map image has an ICC profile instead of a CICP description: the tone map item gets it, and the rendition
+        // is the one of the primaries that the profile has
+        using var image = CreateSmoothImage(48, 32, transparent: false);
+        using var gainMap = CreateSmoothImage(24, 16, transparent: false, phase: 3);
+        var metadata = new GainMapMetadata(0, 2.5, [new GainMapChannel(-0.5, 2.5, 1, 1.0 / 64, 1.0 / 64)], useBaseColorSpace: false);
+        gainMap.Metadata.Cicp = new CicpColorDescription(12, 13, 0, fullRange: true);
+        using var expected = Render();
+        Assert.Equal(new CicpColorDescription(12, 8, 0, fullRange: true), expected.Metadata.Cicp);
+
+        gainMap.Metadata.Cicp = null;
+        gainMap.Metadata.IccProfile = IccProfile.DisplayP3;
+        using var fromProfile = Render();
+        Assert.Equal(expected.Metadata.Cicp, fromProfile.Metadata.Cicp);
+        Assert.Equal(GetPixels(expected), GetPixels(fromProfile));
+
+        // Both: a description that does not specify the primaries leaves them to the profile
+        gainMap.Metadata.Cicp = new CicpColorDescription(2, 13, 0, fullRange: true);
+        using var fromBoth = Render();
+        Assert.Equal(GetPixels(expected), GetPixels(fromBoth));
+
+        gainMap.Metadata.IccProfile = null;
+        Assert.Throws<UnsupportedImageFeatureException>(Render);
+
+        Image<RgbaFloat> Render() => AuxiliaryImageCollection.Load(Encode(image, new AvifEncoder { GainMap = new GainMap(gainMap, metadata) })).DecodeHdr(2.5);
+
+        static RgbaFloat[] GetPixels(Image<RgbaFloat> image)
+        {
+            var pixels = new RgbaFloat[image.Width * image.Height];
+            image.Frames[0].CopyPixelDataTo(pixels);
+            return pixels;
+        }
+    }
+
+    [Fact]
     public async Task AGainMapKeepsTheOtherItemsOfTheImage()
     {
         // Alpha, EXIF, XMP and a grid: the items of the primary image move with the new boxes
@@ -1617,6 +1863,105 @@ public sealed class AvifEncoderTests
         using var stream = new MemoryStream();
         await image.SaveAsync(stream, encoder, XunitCancellationToken);
         Assert.Equal(data, stream.ToArray());
+    }
+
+    /// <summary>
+    /// The gain map covers the stored pixels: its item has the orientation of the image, and the tone map item the size of the
+    /// stored pixels, then the size of the image that is presented when it is another one (libavif reads the first size, and
+    /// ImageIO the last one).
+    /// </summary>
+    [Theory]
+    [InlineData(ExifOrientation.TopLeft, null, 1, 1)]
+    [InlineData(ExifOrientation.TopRight, null, 1, 1)]
+    [InlineData(ExifOrientation.BottomRight, null, 1, 1)]
+    [InlineData(ExifOrientation.BottomLeft, null, 1, 1)]
+    [InlineData(ExifOrientation.LeftTop, null, 1, 1)]
+    [InlineData(ExifOrientation.RightTop, null, 1, 1)]
+    [InlineData(ExifOrientation.RightBottom, null, 1, 1)]
+    [InlineData(ExifOrientation.LeftBottom, null, 1, 1)]
+    [InlineData(ExifOrientation.TopLeft, "0,0,32,16", 4, 4)]
+    [InlineData(ExifOrientation.TopLeft, "16,8,32,16", 4, 4)]
+    [InlineData(ExifOrientation.BottomRight, "4,4,32,16", 4, 2)]
+    [InlineData(ExifOrientation.RightTop, "16,4,32,24", 4, 4)]
+    [InlineData(ExifOrientation.LeftTop, "7,3,5,9", 1, 1)]
+    [InlineData(ExifOrientation.LeftBottom, "0,0,64,32", 4, 4)]
+    public void AGainMapIsPresentedLikeTheImage(ExifOrientation orientation, string? apertureText, int horizontalScale, int verticalScale)
+    {
+        using var image = CreateImage(64, 32, seed: 71, transparent: false);
+        using var gainMap = CreateImage(64 / horizontalScale, 32 / verticalScale, seed: 72, transparent: false);
+        image.Metadata.Orientation = orientation;
+
+        // The gain map covers the stored pixels: an orientation of its own is not written
+        gainMap.Metadata.Orientation = ExifOrientation.BottomLeft;
+        Rectangle? aperture = null;
+        if (apertureText?.Split(',').Select(value => int.Parse(value, CultureInfo.InvariantCulture)).ToArray() is [var x, var y, var width, var height])
+        {
+            aperture = new Rectangle(x, y, width, height);
+        }
+
+        var metadata = new GainMapMetadata(0, 3, [new GainMapChannel(0, 3, 1, 1.0 / 64, 1.0 / 64)]);
+        var data = Encode(image, new AvifEncoder { CleanAperture = aperture, GainMap = new GainMap(gainMap, metadata) });
+
+        var file = ReferenceHeif.Parse(data);
+        var primary = Assert.NotNull(file.PrimaryItem);
+        var toneMap = Assert.Single(file.Items, item => item.Type == "tmap");
+        var gainMapItem = Assert.NotNull(file.FindItem(Assert.Single(file.ItemReferences, reference => reference.FromItemId == toneMap.Id).ToItemIds[1]));
+        Assert.Equal(GetTransformations(primary, "irot", "imir"), GetTransformations(gainMapItem, "irot", "imir"));
+        Assert.Empty(GetTransformations(toneMap, "clap", "irot", "imir"));
+
+        var presentedPart = aperture ?? new Rectangle(0, 0, 64, 32);
+        var presented = orientation >= ExifOrientation.LeftTop ? (presentedPart.Height, presentedPart.Width) : (presentedPart.Width, presentedPart.Height);
+        var expectedSizes = presented == (64, 32) ? [(64, 32)] : new[] { (64, 32), presented };
+        Assert.Equal(expectedSizes, toneMap.Associations.Where(association => association.Property.Type == "ispe").Select(association => ReadSize(association.Property)));
+
+        // The part of the gain map that the readers show is the one of the image
+        var gainMapPart = new Rectangle(presentedPart.X / horizontalScale, presentedPart.Y / verticalScale, presentedPart.Width / horizontalScale, presentedPart.Height / verticalScale);
+        var written = Assert.NotNull(AuxiliaryImageCollection.Load(data).GainMapImage);
+        Assert.Equal(metadata, written.GainMapMetadata);
+        using var decodedGainMap = written.Decode<Rgba32>();
+        using var expectedGainMap = gainMap.Clone();
+        expectedGainMap.Crop(gainMapPart, XunitCancellationToken);
+        decodedGainMap.Metadata.Orientation = expectedGainMap.Metadata.Orientation = ExifOrientation.TopLeft;
+        Assert.Equal(GetBytes(expectedGainMap), GetBytes(decodedGainMap));
+
+        // The rendition is the one of the images whose pixels are cropped
+        using var expectedImage = image.Clone();
+        expectedImage.Crop(presentedPart, XunitCancellationToken);
+        using var expectedRendition = AuxiliaryImageCollection.Load(Encode(expectedImage, new AvifEncoder { GainMap = new GainMap(expectedGainMap, metadata) })).DecodeHdr(3);
+        using var rendition = AuxiliaryImageCollection.Load(data).DecodeHdr(3);
+        Assert.Equal((expectedRendition.Width, expectedRendition.Height, expectedRendition.Metadata.Orientation), (rendition.Width, rendition.Height, rendition.Metadata.Orientation));
+        Assert.Equal(GetFloats(expectedRendition), GetFloats(rendition));
+
+        static RgbaFloat[] GetFloats(Image<RgbaFloat> image)
+        {
+            var pixels = new RgbaFloat[image.Width * image.Height];
+            image.Frames[0].CopyPixelDataTo(pixels);
+            return pixels;
+        }
+
+        static (string Type, byte[] Payload)[] GetTransformations(ReferenceHeif.Item item, params string[] types)
+            => [.. item.Associations.Where(association => types.Contains(association.Property.Type, StringComparer.Ordinal)).Select(association => (association.Property.Type, association.Property.Payload.ToArray()))];
+
+        static (int Width, int Height) ReadSize(ReferenceHeif.Property property)
+            => ((int)BinaryPrimitives.ReadUInt32BigEndian(property.Payload.Span[4..]), (int)BinaryPrimitives.ReadUInt32BigEndian(property.Payload.Span[8..]));
+    }
+
+    [Fact]
+    public void TheCleanApertureMustSelectWholeSamplesOfTheGainMap()
+    {
+        using var image = CreateImage(64, 32, seed: 73, transparent: false);
+        using var gainMap = CreateImage(16, 8, seed: 74, transparent: false);
+        var settings = new GainMap(gainMap, new GainMapMetadata(0, 3, [new GainMapChannel(0, 3, 1, 1.0 / 64, 1.0 / 64)]));
+        foreach (var aperture in new[] { new Rectangle(2, 0, 32, 16), new Rectangle(0, 2, 32, 16), new Rectangle(0, 0, 30, 16), new Rectangle(0, 0, 32, 15) })
+        {
+            Assert.Equal("Clean aperture between gain map samples", Assert.Throws<UnsupportedImageFeatureException>(() => Encode(image, new AvifEncoder { CleanAperture = aperture, GainMap = settings })).Feature);
+        }
+
+        // The error of an aperture outside the image is the one of an image without a gain map
+        var outside = new Rectangle(40, 0, 32, 16);
+        var expected = Assert.Throws<ArgumentException>(() => { _ = Encode(image, new AvifEncoder { CleanAperture = outside }); });
+        var actual = Assert.Throws<ArgumentException>(() => { _ = Encode(image, new AvifEncoder { CleanAperture = outside, GainMap = settings }); });
+        Assert.Equal(expected.Message, actual.Message);
     }
 
     [Fact]

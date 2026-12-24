@@ -168,8 +168,9 @@ public sealed record SnapshotSettings
         }
         else
         {
+            // Windows removes the dots at the end of a file name
             extension = extension.TrimStart('.');
-            extension = SanitizeFragment(extension);
+            extension = SanitizeFragment(extension).TrimEnd('.');
             if (extension.Length == 0)
             {
                 extension = "bin";

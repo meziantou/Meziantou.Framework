@@ -425,7 +425,7 @@ internal static class DateBuiltins
     {
         var tv = ThisTimeValue(thisValue);
         if (!double.IsFinite(tv))
-            return ThrowHelper.ThrowRangeError<JsValue>("Invalid time value");
+            return ThrowHelper.ReturnRangeError("Invalid time value");
 
         return DateOperations.ToIsoString(tv);
     }
@@ -466,7 +466,7 @@ internal static class DateBuiltins
     private static JsValue ToPrimitive(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         if (thisValue.Cell is not JsObject o)
-            return ThrowHelper.ThrowTypeError<JsValue>("Date.prototype[Symbol.toPrimitive] requires that 'this' be an Object");
+            return ThrowHelper.ReturnTypeError("Date.prototype[Symbol.toPrimitive] requires that 'this' be an Object");
 
         var hint = Argument(arguments, 0);
         var tryFirst = hint.Cell is JsString s ? s.ToString() switch
@@ -477,7 +477,7 @@ internal static class DateBuiltins
         } : JsOperations.PreferredType.None;
 
         if (tryFirst == JsOperations.PreferredType.None)
-            return ThrowHelper.ThrowTypeError<JsValue>("Invalid hint: " + JsOperations.DescribeForError(hint));
+            return ThrowHelper.ReturnTypeError("Invalid hint: " + JsOperations.DescribeForError(hint));
 
         return JsOperations.OrdinaryToPrimitive(o, tryFirst);
     }

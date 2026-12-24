@@ -9,7 +9,8 @@ namespace Meziantou.Framework.Geo.Maps.Tool.Tests;
 
 /// <summary>
 /// Small sources in the formats of the real ones (country-levels, Natural Earth, CLDR), in a cache folder, with the pins
-/// of their hashes: the tool builds the bundles of Switzerland, France, Europe and the world without network access.
+/// of their hashes: the tool builds the bundles of Switzerland, France, Fiji (cut along the 180th meridian, with a remote
+/// part), Europe, Oceania and the world without network access.
 /// </summary>
 internal static class TestSources
 {
@@ -32,18 +33,19 @@ internal static class TestSources
         var countryLevels = CreateCountryLevels();
         Add(CountryLevelsSource.BordersUrl, countryLevels);
         Add(CountryLevelsSource.SubdivisionsUrl, countryLevels);
-        Add(Regions.ContainmentUrl(CldrVersion), Encoding.UTF8.GetBytes("""{"supplemental":{"territoryContainment":{"001":{"_contains":["150"]},"150":{"_contains":["155"]},"155":{"_contains":["CH","FR"]}}}}"""));
-        Add(Regions.NamesUrl(CldrVersion), Encoding.UTF8.GetBytes("""{"main":{"en":{"localeDisplayNames":{"territories":{"CH":"Switzerland","FR":"France"}}}}}"""));
+        Add(Regions.ContainmentUrl(CldrVersion), Encoding.UTF8.GetBytes("""{"supplemental":{"territoryContainment":{"001":{"_contains":["009","150"]},"009":{"_contains":["054"]},"054":{"_contains":["FJ"]},"150":{"_contains":["155"]},"155":{"_contains":["CH","FR"]}}}}"""));
+        Add(Regions.NamesUrl(CldrVersion), Encoding.UTF8.GetBytes("""{"main":{"en":{"localeDisplayNames":{"territories":{"CH":"Switzerland","FJ":"Fiji","FR":"France"}}}}}"""));
 
         AddShapefile("10m_cultural", "ne_10m_populated_places",
             City("Bern", "CH", 7.45, 46.95, 140_000, 9, capital: true),
             City("Paris", "FR", 2.35, 48.86, 11_000_000, 14, capital: true),
-            City("Lyon", "FR", 4.83, 45.76, 1_600_000, 12, capital: false));
+            City("Lyon", "FR", 4.83, 45.76, 1_600_000, 12, capital: false),
+            City("Suva", "FJ", 178.44, -18.14, 175_000, 8, capital: true));
         AddShapefile("10m_physical", "ne_10m_rivers_lake_centerlines", Named("Rhône", new GeoLineString([new(6.5, 46.2), new(4.8, 45.7)])));
         AddShapefile("10m_physical", "ne_10m_lakes", Named("Lake Geneva", Box(6.2, 46.2, 6.9, 46.5)));
-        AddShapefile("10m_physical", "ne_10m_land", new GeoFeature(Box(-1, 40, 20, 50)));
-        AddShapefile("10m_physical", "ne_10m_ocean", new GeoFeature(Box(-10, 40, -1, 50)));
-        AddShapefile("10m_physical", "ne_10m_coastline", new GeoFeature(new GeoLineString([new(-1, 40), new(-1, 50)])));
+        AddShapefile("10m_physical", "ne_10m_land", new GeoFeature(new GeoMultiPolygon([Box(-1, 40, 20, 50), Box(170, -10, 171, -9), Box(177, -19, 180, -16), Box(-180, -19, -178, -16)])));
+        AddShapefile("10m_physical", "ne_10m_ocean", new GeoFeature(Box(-10, 40, -1, 50)), new GeoFeature(Box(160, -30, 180, 0)), new GeoFeature(Box(-180, -30, -160, 0)));
+        AddShapefile("10m_physical", "ne_10m_coastline", new GeoFeature(new GeoLineString([new(-1, 40), new(-1, 50)])), new GeoFeature(new GeoLineString([new(160, -9.5), new(180, -9.5)])), new GeoFeature(new GeoLineString([new(160, -17), new(180, -17)])), new GeoFeature(new GeoLineString([new(-180, -17), new(-160, -17)])));
         AddShapefile("10m_physical", "ne_10m_geography_marine_polys", Classified("Bay of Biscay", "bay", 2, Box(-6, 43, -1.5, 47)));
         AddShapefile("10m_physical", "ne_10m_geography_regions_polys", Classified("ALPS", "Range/mtn", 1, Box(6.5, 45, 12, 47.5)));
         AddShapefile("10m_physical", "ne_10m_geography_regions_points",
@@ -81,6 +83,7 @@ internal static class TestSources
         using (var tar = new TarWriter(gzip))
         {
             AddEntry(tar, "geojson/iso1/ch.geojson", "Switzerland", 2, Box(6, 45, 10, 48));
+            AddEntry(tar, "geojson/iso1/fj.geojson", "Fiji", 2, new GeoMultiPolygon([Box(170, -10, 171, -9), Box(177, -19, 180, -16), Box(-180, -19, -178, -16)]));
             AddEntry(tar, "geojson/iso1/fr.geojson", "France", 2, Box(-2, 43, 6, 49));
             AddEntry(tar, "geojson/iso2/ch-be.geojson", "Bern", 4, Box(6, 45, 8, 48));
             AddEntry(tar, "geojson/iso2/ch-zh.geojson", "Zürich", 4, Box(8, 45, 10, 48));

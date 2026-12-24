@@ -54,6 +54,11 @@ public abstract class MapFormat
     public abstract Map Open(string path);
 
     /// <summary>Writes a map: its layers, and its metadata. The layers of a map that was at this path, and that <paramref name="layers"/> does not have, are removed.</summary>
+    /// <remarks>
+    /// The formats of the library write the new map to temporary files first: when this method throws, the map that was at
+    /// this path is unchanged. When a file of this map was set aside and cannot be put back, such as a file that another
+    /// process opened in the meantime, the message of the <see cref="IOException"/> says where it is.
+    /// </remarks>
     /// <param name="path">The path of the map, such as the one <see cref="GetPath"/> returns.</param>
     /// <param name="metadata">The description of the map.</param>
     /// <param name="layers">The features of each layer; a layer that is not there is not written.</param>

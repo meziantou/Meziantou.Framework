@@ -735,6 +735,22 @@ public sealed class StatisticalChartTests
         }
     }
 
+    private static IEnumerable<SceneElement> EnumerateScene(Plot plot)
+    {
+        var nodes = new Stack<SceneElement>([plot.CreateScene().Root]);
+        while (nodes.TryPop(out var node))
+        {
+            yield return node;
+            if (node is SceneGroup group)
+            {
+                foreach (var child in group.Children.Reverse())
+                {
+                    nodes.Push(child);
+                }
+            }
+        }
+    }
+
     private static void AssertFiniteScene(Plot plot)
     {
         var groups = new Stack<SceneGroup>([plot.CreateScene().Root]);
@@ -957,6 +973,137 @@ public sealed class StatisticalChartTests
         plot.Add(new GeoMark<GeoFeature>(countries, country => country.Geometry) { Fill = country => country.Properties["continent"] });
         ChartAssert.Svg(plot.ToSvg(), documentationImage: null, memberName: nameof(MapProjections) + "_" + name);
     }
+
+    [Theory]
+    [InlineData("Equirectangular")]
+    [InlineData("Mercator")]
+    [InlineData("EqualEarth")]
+    [InlineData("Albers")]
+    [InlineData("AlbersCentered")]
+    [InlineData("AlbersCutInRegion")]
+    public void GeoCoordinates_ExtentCrossingAntimeridian(string name)
+    {
+        // A region cut along the 180th meridian, as the data cuts it, and a point on each side
+        GeoFeature[] features = [new(new GeoMultiPolygon([Box(178, -18, 180, -16), Box(-180, -18, -179, -16)]))];
+        GeoPosition[] cities = [new(177.5, -17), new(-178.5, -17)];
+        var plot = CreatePlot(name switch
+        {
+            "Equirectangular" => new EquirectangularProjection(),
+            "Mercator" => new MercatorProjection(),
+            "EqualEarth" => new EqualEarthProjection(),
+            "AlbersCentered" => new AlbersProjection { Parallel1 = -15, Parallel2 = -20, CentralMeridian = 179.5 },
+            "AlbersCutInRegion" => new AlbersProjection { Parallel1 = -15, Parallel2 = -20, CentralMeridian = 1 },
+            _ => new AlbersProjection { Parallel1 = -15, Parallel2 = -20, CentralMeridian = 150 },
+        }, new GeoBounds(177, -20, -178, -14), features, cities);
+
+        // The region fills the frame, in one piece
+        var circles = EnumerateScene(plot).OfType<SceneCircle>().ToList();
+        Assert.HasCount(2, circles);
+        Assert.InRange(circles[1].CenterX - circles[0].CenterX, 150, 400);
+        Assert.All(circles, circle => Assert.InRange(circle.CenterX, 0, 400));
+        Assert.All(circles, circle => Assert.InRange(circle.CenterY, 0, 400));
+
+        // The parts are next to each other, and the meridian that cuts them is not outlined: their rings are only closed to be
+        // filled
+        var area = Assert.Single(EnumerateScene(plot).OfType<ScenePath>(), path => path.Fill is SolidPaint { Color: var color } && color == "#eeeeee");
+        Assert.Null(area.Stroke);
+        var positions = area.Data.Commands.Where(command => command.Kind is not PathCommandKind.Close).ToList();
+        Assert.HasCount(2, area.Data.Commands.Where(command => command.Kind is PathCommandKind.Close));
+        Assert.InRange(positions.Max(position => position.X) - positions.Min(position => position.X), 100, 300);
+        var outline = Assert.Single(EnumerateScene(plot).OfType<ScenePath>(), path => path.Stroke is SolidPaint { Color: var color } && color == "#333333");
+        Assert.DoesNotContain(outline.Data.Commands, command => command.Kind is PathCommandKind.Close);
+    }
+
+    [Fact]
+    public void GeoCoordinates_ExtentCrossingAntimeridian_SameAsShiftedExtent()
+    {
+        // The equirectangular map of a region that crosses the 180th meridian is the one of the same region elsewhere
+        GeoPosition[] cities = [new(177.5, -17), new(180, -16), new(-180, -15), new(-178.5, -17)];
+        var crossing = EnumerateScene(CreatePlot(new EquirectangularProjection(), new GeoBounds(177, -20, -178, -14), [], cities)).OfType<SceneCircle>().ToList();
+        var shifted = EnumerateScene(CreatePlot(new EquirectangularProjection(), new GeoBounds(-3, -20, 2, -14), [], [new(-2.5, -17), new(0, -16), new(0, -15), new(1.5, -17)])).OfType<SceneCircle>().ToList();
+        Assert.HasCount(cities.Length, crossing);
+        for (var i = 0; i < cities.Length; i++)
+        {
+            Assert.Equal(shifted[i].CenterX, crossing[i].CenterX, tolerance: 1e-6);
+            Assert.Equal(shifted[i].CenterY, crossing[i].CenterY, tolerance: 1e-6);
+        }
+    }
+
+    [Theory]
+    [InlineData("Equirectangular")]
+    [InlineData("Mercator")]
+    [InlineData("EqualEarth")]
+    [InlineData("Albers")]
+    [InlineData("AlbersCentered")]
+    public void GeoCoordinates_ExtentCrossingAntimeridian_ShapesOnTheEdgeOfTheMap(string name)
+    {
+        // The map is cut along the meridian -0.5, on the other side of the globe: the shapes that cross it are cut there, and
+        // do not go through the region
+        GeoFeature[] features =
+        [
+            new(Box(-10, -18, 10, -15)),
+            new(new GeoLineString([new(-10, -17), new(10, -16), new(-10, -15)])),
+        ];
+        var plot = CreatePlot(name switch
+        {
+            "Equirectangular" => new EquirectangularProjection(),
+            "Mercator" => new MercatorProjection(),
+            "EqualEarth" => new EqualEarthProjection(),
+            "AlbersCentered" => new AlbersProjection { Parallel1 = -15, Parallel2 = -20, CentralMeridian = 179.5 },
+            _ => new AlbersProjection { Parallel1 = -15, Parallel2 = -20, CentralMeridian = 1 },
+        }, new GeoBounds(177, -20, -178, -14), features, []);
+
+        var area = Assert.Single(EnumerateScene(plot).OfType<ScenePath>(), path => path.Fill is SolidPaint { Color: var color } && color == "#eeeeee");
+        Assert.HasCount(2, GetSubpaths(area));
+        var line = Assert.Single(EnumerateScene(plot).OfType<ScenePath>(), path => path.Fill is null && path.Stroke is SolidPaint { Color: var color } && color == "#333333");
+        Assert.HasCount(3, GetSubpaths(line));
+        Assert.All(GetSubpaths(area).Concat(GetSubpaths(line)), subpath => Assert.True(subpath.TrueForAll(point => point.X < 0) || subpath.TrueForAll(point => point.X > 400)));
+
+        static List<List<(double X, double Y)>> GetSubpaths(ScenePath path)
+        {
+            var subpaths = new List<List<(double X, double Y)>>();
+            foreach (var command in path.Data.Commands)
+            {
+                if (command.Kind is PathCommandKind.MoveTo)
+                {
+                    subpaths.Add([]);
+                }
+
+                if (command.Kind is not PathCommandKind.Close)
+                {
+                    subpaths[^1].Add((command.X, command.Y));
+                }
+            }
+
+            return subpaths;
+        }
+    }
+
+    [Fact]
+    public void GeoCoordinates_ExtentCrossingAntimeridian_WorldWideShapes()
+    {
+        // A shape that goes around the world, as the data draws Antarctica, covers the region on both sides of the cut, and a
+        // shape that crosses the 180th meridian without being cut along it stays small
+        GeoFeature[] features = [new(Box(-180, -30, 180, -17)), new(new GeoPolygon([[new(179, -16), new(-179, -16), new(-179, -15), new(179, -15), new(179, -16)]]))];
+        var plot = CreatePlot(new EquirectangularProjection(), new GeoBounds(177, -20, -178, -14), features, [new(177, -17), new(-178, -17), new(179, -16), new(-179, -16)]);
+        var circles = EnumerateScene(plot).OfType<SceneCircle>().Select(circle => circle.CenterX).ToList();
+        var areas = EnumerateScene(plot).OfType<ScenePath>().Where(path => path.Fill is SolidPaint { Color: var color } && color == "#eeeeee").Select(path => path.Data.Commands.Where(command => command.Kind is not PathCommandKind.Close).Select(command => command.X).ToList()).ToList();
+        Assert.HasCount(2, areas);
+        Assert.True(areas[0].Min() < circles[0] && areas[0].Max() > circles[1]);
+        Assert.Equal(circles[2], areas[1].Min(), tolerance: 1e-6);
+        Assert.Equal(circles[3], areas[1].Max(), tolerance: 1e-6);
+    }
+
+    private static Plot CreatePlot(GeoProjection projection, GeoBounds extent, GeoFeature[] features, GeoPosition[] cities)
+    {
+        var plot = new Plot { Width = 400, Height = 400, Clip = true, Coordinates = new GeoCoordinates { Projection = projection, Extent = extent, GraticuleStep = 1, Outline = true } };
+        plot.Add(new GeoMark<GeoFeature>(features, feature => feature.Geometry) { FillColor = "#eeeeee", StrokeColor = "#333333" });
+        plot.Add(new DotMark<GeoPosition>(cities, x: city => city.Longitude, y: city => city.Latitude) { Radius = 3 });
+        AssertFiniteScene(plot);
+        return plot;
+    }
+
+    private static GeoPolygon Box(double west, double south, double east, double north) => new([[new(west, south), new(east, south), new(east, north), new(west, north), new(west, south)]]);
 
     [Fact]
     public void GeoMark_PositionsFarOutOfRange()

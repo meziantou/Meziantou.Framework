@@ -69,9 +69,13 @@ public sealed class GeoMark<T> : Mark<T>
         if (data.Sets is null || context.Coordinates is not GeoSystem system)
             return;
 
-        // On the map of a pole, the meridians 180°W and 180°E are the same line: the edges of the shapes the data cuts along
-        // the antimeridian are filled but not outlined
+        // On the map of a pole, or of a region that crosses the antimeridian, the meridians 180°W and 180°E are the same line:
+        // the edges of the shapes the data cuts along the antimeridian are filled but not outlined
         var joinsAntimeridian = system.JoinsMeridians(-180, 180);
+
+        // The shapes that cross the edge of a map that is not the one of the projection are cut along it: their edges would go
+        // through the whole map
+        var recentered = system.Projection as RecenteredProjection;
         for (var i = 0; i < data.Count; i++)
         {
             // Sized for a command per position and a close command per ring, the commands of the paths when every position
@@ -85,9 +89,22 @@ public sealed class GeoMark<T> : Mark<T>
             {
                 switch (code)
                 {
+                    case RingCode when recentered is not null:
+                        foreach (var part in recentered.CutRing(positions))
+                        {
+                            AddRing(part);
+                        }
+
+                        break;
                     case RingCode:
-                        system.AddPolyline(areas, positions, close: true);
-                        rings?.Add(positions);
+                        AddRing(positions);
+                        break;
+                    case LineCode when recentered is not null:
+                        foreach (var part in recentered.CutLine(positions))
+                        {
+                            system.AddPolyline(lines, part, close: false);
+                        }
+
                         break;
                     case LineCode:
                         system.AddPolyline(lines, positions, close: false);
@@ -96,6 +113,12 @@ public sealed class GeoMark<T> : Mark<T>
                         points.AddRange(positions);
                         break;
                 }
+            }
+
+            void AddRing(IReadOnlyList<GeoPosition> ring)
+            {
+                system.AddPolyline(areas, ring, close: true);
+                rings?.Add(ring);
             }
 
             if (!areas.IsEmpty)

@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Text.Json;
 using Meziantou.Framework.Geo;
 using Meziantou.Framework.Geo.Maps;
@@ -62,6 +63,89 @@ public sealed class GeoPackageMapFormatTests : IDisposable
         Assert.Equal(["Geneva", "Lausanne"], cities.Select(city => (string)city.Properties["name"]!).Order(StringComparer.Ordinal));
         Assert.Empty(map.Load(MapLayer.Cities, new GeoBounds(0, 0, 1, 1)));
         Assert.HasCount(26, map.Load(MapLayer.StatesProvinces, map.Bounds!.Value));
+    }
+
+    [Fact]
+    public void Load_BoundsCrossingAntimeridian()
+    {
+        var map = WriteAndOpen(new() { [MapLayer.Cities] = [CreateCity("Suva", 178.44, -18.14), CreateCity("Lomaloma", -178.98, -17.29), CreateCity("Meridian", 180, -16.8), CreateCity("Apia", -171.77, -13.83), CreateCity("Honiara", 159.95, -9.43)] });
+        Assert.Equal(["Lomaloma", "Meridian", "Suva"], Load(new GeoBounds(177, -21, -178, -12)));
+
+        // 180 and -180 are the same meridian
+        Assert.Equal(["Lomaloma", "Meridian"], Load(new GeoBounds(-180, -21, -178, -12)));
+        Assert.Equal(["Meridian", "Suva"], Load(new GeoBounds(177, -21, 180, -12)));
+        Assert.Empty(Load(new GeoBounds(177, -8, -178, 0)));
+
+        string[] Load(GeoBounds bounds) => [.. map.Load(MapLayer.Cities, bounds).Select(city => (string)city.Properties["name"]!).Order(StringComparer.Ordinal)];
+
+        static GeoFeature CreateCity(string name, double longitude, double latitude) => new(new GeoPoint(new(longitude, latitude)), new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = name });
+    }
+
+    [Fact]
+    public void Write_Failure()
+    {
+        // Nothing is left of a new map
+        var path = GeoPackageMapFormat.Instance.GetPath(_directory, "Test");
+        var layers = new Dictionary<MapLayer, GeoFeatureCollection>
+        {
+            [MapLayer.Borders] = [new GeoFeature(new GeoPoint(new(1, 1)))],
+            [MapLayer.Cities] = [new GeoFeature(new GeoPoint(new(1, 1)), new Dictionary<string, object?>(StringComparer.Ordinal) { ["fid"] = 1 })],
+        };
+        Assert.Throws<ArgumentException>("features", () => WriteAndOpen(layers));
+        Assert.Empty(Directory.GetFileSystemEntries(_directory));
+
+        // The previous map is not changed
+        WriteAndOpen(new() { [MapLayer.Rivers] = [new GeoFeature(new GeoPoint(new(1, 1)))] });
+        var expected = File.ReadAllBytes(path);
+        Assert.Throws<ArgumentException>("features", () => WriteAndOpen(layers));
+        Assert.Equal([path], Directory.GetFileSystemEntries(_directory));
+        Assert.Equal(expected, File.ReadAllBytes(path));
+
+        // Nor is it by an error in the middle of the file
+        layers[MapLayer.Cities] = [new GeoFeature(new GeoPoint(new(1, 1)), new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = new InvalidValue() })];
+        Assert.Throws<NotSupportedException>(() => WriteAndOpen(layers));
+        Assert.Equal([path], Directory.GetFileSystemEntries(_directory));
+        Assert.Equal(expected, File.ReadAllBytes(path));
+    }
+
+    [Fact]
+    public void Write_DeletesJournalsOfPreviousFile()
+    {
+        var path = GeoPackageMapFormat.Instance.GetPath(_directory, "Test");
+        File.WriteAllText(path + "-wal", "");
+        File.WriteAllText(path + "-journal", "");
+        File.SetAttributes(path + "-wal", FileAttributes.ReadOnly);
+        WriteAndOpen(new() { [MapLayer.Rivers] = [new GeoFeature(new GeoPoint(new(1, 1)))] });
+        Assert.Equal([path], Directory.GetFileSystemEntries(_directory));
+    }
+
+    [Fact]
+    public void Write_Failure_KeepsJournalsOfPreviousFile()
+    {
+        // Windows does not move a file that is open without FileShare.Delete
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var layers = new Dictionary<MapLayer, GeoFeatureCollection> { [MapLayer.Rivers] = [new GeoFeature(new GeoPoint(new(1, 1)))] };
+        var path = GeoPackageMapFormat.Instance.GetPath(_directory, "Test");
+        WriteAndOpen(layers);
+        var expected = File.ReadAllBytes(path);
+        File.WriteAllText(path + "-journal", "journal");
+        File.WriteAllText(path + "-wal", "wal");
+
+        // The first journal is set aside, then the second one cannot be; then the journals can be, but not the file
+        foreach (var locked in new[] { path + "-wal", path })
+        {
+            using (File.Open(locked, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                Assert.ThrowsAny<Exception>(() => WriteAndOpen(layers));
+            }
+
+            Assert.Equal([path, path + "-journal", path + "-wal"], Directory.GetFileSystemEntries(_directory).Order(StringComparer.Ordinal));
+            Assert.Equal(expected, File.ReadAllBytes(path));
+            Assert.Equal("journal", File.ReadAllText(path + "-journal"));
+            Assert.Equal("wal", File.ReadAllText(path + "-wal"));
+        }
     }
 
     [Fact]
@@ -133,6 +217,42 @@ public sealed class GeoPackageMapFormatTests : IDisposable
     }
 
     [Fact]
+    public void Properties_DateOnly()
+    {
+        var date = new DateOnly(2026, 11, 6);
+        var map = WriteAndOpen(new()
+        {
+            [MapLayer.Cities] =
+            [
+                new GeoFeature(new GeoPoint(new(1, 1)), new Dictionary<string, object?>(StringComparer.Ordinal) { ["founded"] = date, ["mixed"] = date }),
+                new GeoFeature(new GeoPoint(new(2, 2)), new Dictionary<string, object?>(StringComparer.Ordinal) { ["founded"] = DateOnly.MinValue, ["mixed"] = "unknown" }),
+            ],
+        });
+        var cities = map.Load(MapLayer.Cities);
+        Assert.Equal(date, cities[0].Properties["founded"]);
+        Assert.Equal(DateOnly.MinValue, cities[1].Properties["founded"]);
+        Assert.Equal("2026-11-06", cities[0].Properties["mixed"]);
+        Assert.Equal("DATE", ExecuteScalar("SELECT type FROM pragma_table_info('cities') WHERE name = 'founded'"));
+        Assert.Equal("TEXT", ExecuteScalar("SELECT type FROM pragma_table_info('cities') WHERE name = 'mixed'"));
+    }
+
+    [Fact]
+    public void Geometries_Dimensions()
+    {
+        var map = WriteAndOpen(new()
+        {
+            [MapLayer.Borders] = [new GeoFeature(new GeoPoint(new(1, 2)))],
+            [MapLayer.Cities] = [new GeoFeature(new GeoPoint(new(1, 2, 300)))],
+            [MapLayer.Rivers] = [new GeoFeature(new GeoPoint(new(1, 2))), new GeoFeature(new GeoPoint(new GeoPosition(1, 2) { Measure = 4 }))],
+            [MapLayer.Lakes] = [new GeoFeature(new GeoPoint(new GeoPosition(1, 2, 300) { Measure = 4 }))],
+        });
+        Assert.Equal(4.0, Assert.Single(map.Load(MapLayer.Lakes)).Geometry!.GetPositions().Single().Measure);
+
+        // 0 when the values are prohibited, 2 when they are optional
+        Assert.Equal("borders 0 0, cities 2 0, lakes 2 2, rivers 0 2", ExecuteScalar("SELECT group_concat(item, ', ') FROM (SELECT table_name || ' ' || z || ' ' || m AS item FROM gpkg_geometry_columns ORDER BY table_name)"));
+    }
+
+    [Fact]
     public void Geometries()
     {
         var geometries = new GeoGeometry?[]
@@ -169,9 +289,63 @@ public sealed class GeoPackageMapFormatTests : IDisposable
             Assert.Throws<ArgumentException>("features", () => WriteAndOpen(new() { [MapLayer.Cities] = features }));
         }
 
+        // SQLite ends the statement at U+0000, and stores the names in UTF-8
+        foreach (var name in new[] { "a\0b", "\0", "a\ud800", "\udc00b" })
+        {
+            var features = new GeoFeatureCollection { new GeoFeature(new GeoPoint(new(1, 1)), new Dictionary<string, object?>(StringComparer.Ordinal) { [name] = 1 }) };
+            Assert.Throws<ArgumentException>("features", () => WriteAndOpen(new() { [MapLayer.Cities] = features }));
+        }
+
         // SQLite compares the names of the columns without case
         var duplicate = new GeoFeatureCollection { new GeoFeature(new GeoPoint(new(1, 1)), new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = "a", ["Name"] = "b" }) };
         Assert.Throws<ArgumentException>("features", () => WriteAndOpen(new() { [MapLayer.Cities] = duplicate }));
+    }
+
+    [Fact]
+    public void Write_UnusualColumnNames()
+    {
+        foreach (var name in new[] { "", " ", "\"", "a\"\"b", "'", "\n", "\U0001F600", "$p0", "select" })
+        {
+            var map = WriteAndOpen(new() { [MapLayer.Cities] = [new GeoFeature(new GeoPoint(new(1, 1)), new Dictionary<string, object?>(StringComparer.Ordinal) { [name] = 1 })] });
+            Assert.Equal(1, Assert.Single(map.Load(MapLayer.Cities)).Properties[name]);
+        }
+    }
+
+    [Fact]
+    public void Write_PositionNotANumber()
+    {
+        foreach (var position in new GeoPosition[] { new(double.NaN, 1), new(1, double.NaN) })
+        {
+            var features = new GeoFeatureCollection { new GeoFeature(new GeoLineString([new(0, 0), position, new(2, 2)])) };
+            Assert.Throws<ArgumentException>("features", () => WriteAndOpen(new() { [MapLayer.Rivers] = features }));
+        }
+    }
+
+    [Fact]
+    public void Write_ColumnCount()
+    {
+        var properties = Enumerable.Range(0, 1997).ToDictionary(i => "p" + i.ToString(CultureInfo.InvariantCulture), i => (object?)i, StringComparer.Ordinal);
+        var map = WriteAndOpen(new() { [MapLayer.Cities] = [new GeoFeature(new GeoPoint(new(1, 1)), properties)] });
+        Assert.Equal(1996, Assert.Single(map.Load(MapLayer.Cities)).Properties["p1996"]);
+        Assert.Equal(1996, Assert.Single(map.Load(MapLayer.Cities, new GeoBounds(0, 0, 2, 2))).Properties["p1996"]);
+
+        // The limit is on the properties of the layer, not of each feature
+        var features = new GeoFeatureCollection { new GeoFeature(new GeoPoint(new(1, 1)), properties), new GeoFeature(new GeoPoint(new(1, 1)), new Dictionary<string, object?>(StringComparer.Ordinal) { ["other"] = 1 }) };
+        Assert.Throws<ArgumentException>("features", () => WriteAndOpen(new() { [MapLayer.Cities] = features }));
+    }
+
+    [Fact]
+    public void Catalog_ExtensionCase()
+    {
+        WriteAndOpen(new() { [MapLayer.Cities] = [new GeoFeature(new GeoPoint(new(1, 1)))] });
+        File.Move(Path.Combine(_directory, "Test.gpkg"), Path.Combine(_directory, "France.GPKG"));
+
+        // The file system decides whether France.gpkg is this file: the region is listed only when it can be opened
+        var catalog = new MapCatalog(_directory, [GeoPackageMapFormat.Instance]);
+        var isCaseInsensitive = File.Exists(Path.Combine(_directory, "France.gpkg"));
+        Assert.Equal(isCaseInsensitive ? ["France"] : [], catalog.Regions);
+        Assert.Equal(isCaseInsensitive, catalog.Contains("France"));
+        Assert.Equal(isCaseInsensitive, catalog.TryGetMap("France", out _));
     }
 
     [Fact]
@@ -259,6 +433,16 @@ public sealed class GeoPackageMapFormatTests : IDisposable
         Directory.Delete(directory, recursive: true);
     }
 
+    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The queries are constants of the tests")]
+    private object? ExecuteScalar(string query)
+    {
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = Path.Combine(_directory, "Test.gpkg"), Pooling = false }.ToString());
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = query;
+        return command.ExecuteScalar();
+    }
+
     private string WriteSwitzerland()
     {
         var path = GeoPackageMapFormat.Instance.GetPath(_directory, "Switzerland");
@@ -271,5 +455,10 @@ public sealed class GeoPackageMapFormatTests : IDisposable
         var path = GeoPackageMapFormat.Instance.GetPath(_directory, "Test");
         GeoPackageMapFormat.Instance.Write(path, new MapMetadata("Test") { LastModified = DateTimeOffset.UnixEpoch }, layers);
         return GeoPackageMapFormat.Instance.Open(path);
+    }
+
+    private sealed class InvalidValue
+    {
+        public override string ToString() => throw new NotSupportedException();
     }
 }

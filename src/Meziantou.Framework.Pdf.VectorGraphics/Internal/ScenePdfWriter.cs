@@ -49,8 +49,8 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
     private int _silhouetteDepth;
 
     // The fill and the stroke of the shape whose marker is being drawn, which the context paints paint with
-    private ScenePaint? _contextFill;
-    private ScenePaint? _contextStroke;
+    private ContextPaintValue _contextFill;
+    private ContextPaintValue _contextStroke;
 
     // The transform from the coordinates of the scene to the page: the strokes that do not scale are in these coordinates
     private PdfMatrix _sceneToPage = PdfMatrix.Identity;
@@ -386,6 +386,10 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
     // links of the page.
     private void DrawMarkers(SceneShape shape, double opacity)
     {
+        // The gradients and the patterns stay in the coordinates of the shape (SVG 2, 13.2), whatever the transforms of the markers
+        var shapeToPage = PdfMatrix.Multiply(_matrix, _streamToPage);
+        var fill = GetContextPaint(shape.Fill) ?? new ContextPaintValue(shape.Fill, shapeToPage);
+        var stroke = GetContextPaint(shape.Stroke) ?? new ContextPaintValue(shape.Stroke, shapeToPage);
         foreach (var (marker, vertex, isStart) in GetMarkers(shape))
         {
             var transform = marker.GetTransform(vertex, shape.StrokeWidth, isStart);
@@ -396,7 +400,7 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
             Transform(new PdfMatrix(transform.A, transform.B, transform.C, transform.D, transform.E, transform.F));
             _hiddenDepth++;
             var (outerFill, outerStroke) = (_contextFill, _contextStroke);
-            (_contextFill, _contextStroke) = (ResolvePaint(shape.Fill), ResolvePaint(shape.Stroke));
+            (_contextFill, _contextStroke) = (fill, stroke);
             try
             {
                 // The content is a group: its transform, its opacity and its effects apply
@@ -1080,27 +1084,43 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
             return 1;
         }
 
-        switch (ResolvePaint(paint))
+        // The transform from the coordinates of the paint to the space of the current content stream
+        var paintMatrix = _matrix;
+        if (GetContextPaint(paint) is { } context)
+        {
+            if (!_streamToPage.TryInvert(out var pageToStream))
+                return null;
+
+            paint = context.Paint!;
+            paintMatrix = PdfMatrix.Multiply(context.ToPage, pageToStream);
+        }
+
+        switch (paint)
         {
             case SolidPaint solid:
                 SetColor(solid.Color, stroke);
                 return solid.Color.A / 255.0;
 
             case SceneGradientPaint gradient:
-                return SetGradient(gradient, stroke, element);
+                return SetGradient(gradient, stroke, element, paintMatrix);
 
             case PatternPaint pattern:
-                return SetTilingPattern(pattern, stroke);
+                return SetTilingPattern(pattern, stroke, paintMatrix);
 
             default:
                 return null;
         }
     }
 
-    // A context paint is the paint of the shape whose marker is being drawn; nothing elsewhere
-    private ScenePaint? ResolvePaint(ScenePaint? paint) => paint is ContextPaint context ? (context.IsStroke ? _contextStroke : _contextFill) : paint;
+    /// <summary>The paint a context paint stands for, and the transform from its coordinates to the page.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct ContextPaintValue(ScenePaint? Paint, PdfMatrix ToPage);
 
-    private double? SetGradient(SceneGradientPaint gradient, bool stroke, SceneElement element)
+    // A context paint is the paint of the shape whose marker is being drawn; nothing elsewhere. Null for the other paints.
+    private ContextPaintValue? GetContextPaint(ScenePaint? paint) => paint is ContextPaint context ? (context.IsStroke ? _contextStroke : _contextFill) : null;
+
+    // The matrix is the transform from the coordinates of the gradient to the space of the current content stream
+    private double? SetGradient(SceneGradientPaint gradient, bool stroke, SceneElement element, PdfMatrix paintMatrix)
     {
         var stops = GetStops(gradient.Stops);
         if (stops.Count is 0)
@@ -1127,7 +1147,7 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
 
         // Repeat and reflect: the stops are repeated over the periods the shape covers, in the space of the gradient
         var (first, last) = (0, 1);
-        if (gradient.Spread is not SceneGradientSpread.Pad && GetLocalBounds(element)?.Transform(inverse) is { IsFinite: true } box)
+        if (gradient.Spread is not SceneGradientSpread.Pad && GetPaintBounds(element, paintMatrix)?.Transform(inverse) is { IsFinite: true } box)
         {
             var range = GetRange(gradient, box);
             if (range is { } periods)
@@ -1155,8 +1175,17 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
             _ => throw new UnreachableException(),
         };
 
-        SetPattern(new PdfShadingPattern(shading, PdfMatrix.Multiply(transform, _matrix)), stroke);
+        SetPattern(new PdfShadingPattern(shading, PdfMatrix.Multiply(transform, paintMatrix)), stroke);
         return opacity;
+    }
+
+    // The bounds of a shape or a text in the coordinates of its paint: its own, unless it is a context paint
+    private Bounds? GetPaintBounds(SceneElement element, PdfMatrix paintMatrix)
+    {
+        if (paintMatrix == _matrix)
+            return GetLocalBounds(element);
+
+        return paintMatrix.TryInvert(out var streamToPaint) ? GetLocalBounds(element)?.Transform(PdfMatrix.Multiply(_matrix, streamToPaint)) : null;
     }
 
     // The bounds of a shape or a text in its own coordinates, inside its transform
@@ -1174,14 +1203,14 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
     // A pattern is a tiling pattern whose cell is the tile (8.7.3); its matrix places it in the space of the current
     // content stream, as the one of a gradient. A pattern that paints with itself, or whose tile has no area, paints
     // nothing.
-    private double? SetTilingPattern(PatternPaint paint, bool stroke)
+    private double? SetTilingPattern(PatternPaint paint, bool stroke, PdfMatrix paintMatrix)
     {
         var tile = paint.Tile;
         if (!(tile.Width > 0 && tile.Height > 0) || !IsFinite(tile.X, tile.Y, tile.Width, tile.Height, tile.Right, tile.Bottom) || _drawingPatterns.Contains(paint))
             return null;
 
         var transform = paint.Transform is { } value ? new PdfMatrix(value.A, value.B, value.C, value.D, value.E, value.F) : PdfMatrix.Identity;
-        var matrix = PdfMatrix.Multiply(transform, _matrix);
+        var matrix = PdfMatrix.Multiply(transform, paintMatrix);
         if (!IsFinite(matrix.A, matrix.B, matrix.C, matrix.D, matrix.E, matrix.F))
             return null;
 
@@ -1197,7 +1226,7 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
 
             // The content of a pattern has no context paint: the pattern is shared by the shapes it paints
             var (outerFill, outerStroke, outerSilhouette) = (_contextFill, _contextStroke, _silhouetteDepth);
-            (_contextFill, _contextStroke, _silhouetteDepth) = (null, null, 0);
+            (_contextFill, _contextStroke, _silhouetteDepth) = (default, default, 0);
             try
             {
                 // The content is a group: its transform, its opacity and its effects apply

@@ -12,12 +12,12 @@ public static class PdfTrustedListsFuzzTargets
 {
     private static readonly DateTimeOffset Time = new(2026, 6, 1, 0, 0, 0, TimeSpan.Zero);
 
-    // The signer of the lists, the authority of their services and a certificate it issued, the same for every input of a process
-    private static readonly Lazy<(X509Certificate2 Signer, X509Certificate2 Authority, X509Certificate2 Certificate)> Certificates = new(() =>
+    // The signers of the lists, the authority of their services and the certificates it issued, the same for every input of a process
+    private static readonly Lazy<(X509Certificate2 Signer, X509Certificate2 EcdsaSigner, X509Certificate2 Authority, X509Certificate2 Certificate, X509Certificate2 TimestampAuthority)> Certificates = new(() =>
     {
         var signer = CreateCertificate("Fuzz list signer", authority: false);
         var authority = CreateCertificate("Fuzz CA", authority: true);
-        return (signer, authority, CreateSigner(authority, "Fuzz signer", "0.4.0.194112.1.2"));
+        return (signer, CreateEcdsaCertificate("Fuzz ECDSA list signer", ECCurve.NamedCurves.nistP256), authority, CreateSigner(authority, "Fuzz signer", "0.4.0.194112.1.2"), CreateSigner(authority, "Fuzz time stamp authority", new SignerOptions { IsTimestampAuthority = true }));
     });
 
     private static readonly string[] Tokens =
@@ -26,11 +26,12 @@ public static class PdfTrustedListsFuzzTargets
         "xmlns:ds=\"http://www.w3.org/2000/09/xmldsig#\"", "xmlns:xades=\"http://uri.etsi.org/01903/v1.3.2#\"", "TrustServiceStatusList", "SchemeInformation", "SchemeTerritory",
         "TSLSequenceNumber", "PointersToOtherTSL", "OtherTSLPointer", "TSLLocation", "AdditionalInformation", "OtherInformation", "MimeType", "TrustServiceProviderList",
         "TrustServiceProvider", "TSPServices", "TSPService", "ServiceInformation", "ServiceTypeIdentifier", "ServiceStatus", "StatusStartingTime", "ServiceDigitalIdentity",
-        "DigitalId", "X509Certificate", "ServiceHistory", "ServiceHistoryInstance", "ServiceInformationExtensions", "Extension", "ecc:Qualifications", "ecc:QualificationElement",
+        "DigitalId", "X509Certificate", "X509SKI", "X509SubjectName", "ServiceHistory", "ServiceHistoryInstance", "ServiceInformationExtensions", "Extension", "ecc:Qualifications", "ecc:QualificationElement",
         "ecc:Qualifiers", "ecc:Qualifier", "ecc:CriteriaList", "assert=\"all\"", "assert=\"atLeastOne\"", "assert=\"none\"", "ecc:KeyUsage", "ecc:KeyUsageBit", "ecc:PolicySet",
         "ecc:PolicyIdentifier", "xades:Identifier", "ds:Signature", "ds:SignedInfo", "ds:Reference", "URI=\"\"", "URI=\"#signed-properties\"", "Id=\"signed-properties\"",
         "ds:Transform", "ds:DigestValue", "ds:SignatureValue", "ds:KeyInfo", "ds:Object", "xades:SignedProperties", "xades:SigningCertificateV2", "xades:CertDigest",
-        "http://uri.etsi.org/TrstSvc/Svctype/CA/QC", "http://uri.etsi.org/TrstSvc/TrustedList/Svcstatus/granted", "http://uri.etsi.org/TrstSvc/TrustedList/Svcstatus/withdrawn",
+        "http://uri.etsi.org/TrstSvc/Svctype/CA/QC", "http://uri.etsi.org/TrstSvc/Svctype/CA/PKC", "http://uri.etsi.org/TrstSvc/Svctype/TSA/QTST", "http://uri.etsi.org/TrstSvc/Svctype/Certstatus/OCSP/QC",
+        "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256", "http://www.w3.org/2007/05/xmldsig-more#sha256-rsa-MGF1", "ds:SignatureMethod", "ds:HMACOutputLength", "http://uri.etsi.org/TrstSvc/TrustedList/Svcstatus/granted", "http://uri.etsi.org/TrstSvc/TrustedList/Svcstatus/withdrawn",
         "http://uri.etsi.org/TrstSvc/TrustedList/SvcInfoExt/QCForESig", "http://uri.etsi.org/TrstSvc/TrustedList/SvcInfoExt/NotQualified", "2026-01-01T00:00:00Z",
         "http://www.w3.org/2000/09/xmldsig#enveloped-signature", "http://www.w3.org/2001/10/xml-exc-c14n#", "<!DOCTYPE", "&#x0;",
     ];
@@ -38,7 +39,8 @@ public static class PdfTrustedListsFuzzTargets
     /// <summary>
     /// The input is a trusted list, read without its signature: the reader throws <see cref="InvalidDataException"/> only,
     /// the list saves to its bytes and reads back to the same services, and the services of a certificate have the
-    /// anchors they were found with.
+    /// anchors they were found with. The service of a certificate has a type that fits it, and does not depend on the
+    /// order of the services.
     /// </summary>
     [FuzzTarget("pdf-trusted-list", MaxLength = 32 * 1024)]
     [FuzzSeedSource(nameof(GetListSeeds))]
@@ -63,7 +65,9 @@ public static class PdfTrustedListsFuzzTargets
         FuzzAssert.Equal(list.Services.Count, again.Services.Count, "A saved list has other services");
         FuzzAssert.Equal(list.Pointers.Count, again.Pointers.Count, "A saved list has other pointers");
 
-        var (_, _, certificate) = Certificates.Value;
+        var (_, _, _, certificate, timestampAuthority) = Certificates.Value;
+        CheckTrustService(list, certificate, "http://uri.etsi.org/TrstSvc/Svctype/CA/QC", "http://uri.etsi.org/TrstSvc/Svctype/TSA");
+        CheckTrustService(list, timestampAuthority, "http://uri.etsi.org/TrstSvc/Svctype/TSA/QTST", "http://uri.etsi.org/TrstSvc/Svctype/Certstatus");
         if (list.GetTrustService(certificate, [], Time) is { } status)
         {
             FuzzAssert.True(status.TrustAnchors.Count == 1 && list.Services.Any(service => service.Certificates.Contains(status.TrustAnchors[0]) || service.History.Any(item => item.Certificates.Contains(status.TrustAnchors[0]))), "The anchor of a service is not a certificate of the service");
@@ -80,8 +84,27 @@ public static class PdfTrustedListsFuzzTargets
         }
     }
 
+    private static void CheckTrustService(PdfTrustedList list, X509Certificate2 certificate, string qualifiedType, string unexpectedType)
+    {
+        var status = list.GetTrustService(certificate, [], Time);
+        FuzzAssert.False(status is { IsQualified: true } && status.ServiceType != qualifiedType, $"The service '{status?.ServiceType}' qualifies the certificate");
+        FuzzAssert.False(status is not null && status.ServiceType.StartsWith(unexpectedType, StringComparison.Ordinal), $"The service '{status?.ServiceType}' does not issue such a certificate");
+
+        var reversed = new TrustServiceIndex(list.Services.Reverse()).Find(certificate, [], Time);
+        FuzzAssert.Equal(status?.ServiceType, reversed?.ServiceType, "The type of the service depends on the order of the services");
+        FuzzAssert.Equal(status?.Status, reversed?.Status, "The status of the service depends on the order of the services");
+        FuzzAssert.Equal(status?.IsGranted, reversed?.IsGranted, "The trust depends on the order of the services");
+        FuzzAssert.Equal(status?.IsQualified, reversed?.IsQualified, "The qualification depends on the order of the services");
+
+        // One of the services is alone a granted service of the type that qualifies the certificate
+        if (status is { IsQualified: true })
+        {
+            FuzzAssert.True(list.Services.Any(service => new TrustServiceIndex([service]).Find(certificate, [], Time) is { IsGranted: true } single && single.ServiceType == qualifiedType), "No service of the list qualifies the certificate");
+        }
+    }
+
     /// <summary>
-    /// The input is a signed trusted list: its XAdES signature is checked with the certificate of the signer of the seeds,
+    /// The input is a signed trusted list: its XAdES signature is checked with the certificates of the signers of the seeds,
     /// the checks throw <see cref="CryptographicException"/> or <see cref="InvalidDataException"/> only, a list that passes
     /// passes again, and the reader without signature reads the same list.
     /// </summary>
@@ -90,14 +113,14 @@ public static class PdfTrustedListsFuzzTargets
     [FuzzDictionary(nameof(Tokens))]
     internal static void TrustedListSignature(ReadOnlySpan<byte> data)
     {
-        var (signer, _, _) = Certificates.Value;
+        var (signer, ecdsaSigner, _, _, _) = Certificates.Value;
         var bytes = data.ToArray();
         PdfTrustedList list;
         try
         {
 #pragma warning disable IL2026, IL3050 // The fuzz targets are not trimmed
-            list = PdfTrustedLists.OpenSigned(new MemoryStream(bytes), [signer]);
-            var again = PdfTrustedLists.OpenSigned(new MemoryStream(bytes), [signer]);
+            list = PdfTrustedLists.OpenSigned(new MemoryStream(bytes), [signer, ecdsaSigner]);
+            var again = PdfTrustedLists.OpenSigned(new MemoryStream(bytes), [signer, ecdsaSigner]);
 #pragma warning restore IL2026, IL3050
             FuzzAssert.Equal(list.Services.Count, again.Services.Count, "A list read twice has other services");
         }
@@ -121,10 +144,16 @@ public static class PdfTrustedListsFuzzTargets
 
     private static IEnumerable<(string Name, byte[] Data)> GetSignedListSeeds()
     {
-        var (signer, _, _) = Certificates.Value;
+        var (signer, ecdsaSigner, _, _, _) = Certificates.Value;
         foreach (var (name, xml) in GetLists())
         {
             yield return (name, Sign(xml, signer));
+        }
+
+        foreach (var hash in new[] { "sha256", "sha384", "sha512" })
+        {
+            yield return ("ecdsa-" + hash, Sign(CreateList("FR", []), ecdsaSigner, signatureAlgorithm: "http://www.w3.org/2001/04/xmldsig-more#ecdsa-" + hash));
+            yield return ("rsa-pss-" + hash, Sign(CreateList("FR", []), signer, signatureAlgorithm: "http://www.w3.org/2007/05/xmldsig-more#" + hash + "-rsa-MGF1"));
         }
 
         var list = CreateList("FR", []);
@@ -143,11 +172,16 @@ public static class PdfTrustedListsFuzzTargets
 
     private static IEnumerable<(string Name, string Xml)> GetLists()
     {
-        var (_, authority, _) = Certificates.Value;
+        var (_, _, authority, _, _) = Certificates.Value;
         var start = new DateTimeOffset(2025, 6, 1, 0, 0, 0, TimeSpan.Zero);
         yield return ("empty", CreateList("FR", []));
         yield return ("granted", CreateList("FR", [new Service(authority, Granted, start) { AdditionalInformation = [ForeSignatures] }]));
         yield return ("withdrawn", CreateList("FR", [new Service(authority, Withdrawn, start.AddMonths(6)) { History = [(Granted, start)] }]));
+        yield return ("history-certificates", CreateList("FR", [new Service(authority, Withdrawn, start.AddYears(2)) { History = [(Granted, start)], HistoryHasCertificates = true }]));
+        yield return ("history-key-identifiers", CreateList("FR", [new Service(authority, Withdrawn, start.AddYears(2)) { History = [(Granted, start)] }]));
+        yield return ("service-types", CreateList("FR", [new Service(authority, Granted, start, NonQualifiedCa), new Service(authority, Granted, start, QualifiedTsa), new Service(authority, Granted, start), new Service(authority, Granted, start, OcspQc)]));
+        yield return ("status-conflict", CreateList("FR", [new Service(authority, Granted, start), new Service(authority, Withdrawn, start)]));
+        yield return ("key-usage", CreateList("FR", [new Service(authority, Granted, start) { Qualifiers = [(QcForESeal, null)], NonRepudiation = false }]));
         yield return ("unknown-criterion", CreateList("FR", [new Service(authority, Granted, start) { Qualifiers = [(QcForESig, null)], HasUnknownCriterion = true }]));
         yield return ("qualifiers", CreateList("FR", [new Service(authority, Granted, start) { Qualifiers = [(QcForESeal, "0.4.0.194112.1.3"), (QcWithQscd, null), (QcForESig, "0.4.0.194112.1.2")] }]));
         yield return ("list-of-lists", CreateList("EU", [], [new Pointer("FR", new Uri("https://lists.example.com/fr.xml"), authority), new Pointer("FR", new Uri("https://lists.example.com/fr.pdf"), authority, "application/pdf")]));

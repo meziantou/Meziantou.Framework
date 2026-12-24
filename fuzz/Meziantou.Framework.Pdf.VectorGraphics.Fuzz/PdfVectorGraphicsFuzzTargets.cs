@@ -1,5 +1,6 @@
 using System.Globalization;
 using Meziantou.Framework.Fuzzing;
+using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Rendering;
 using Meziantou.Framework.VectorGraphics;
 
@@ -82,6 +83,76 @@ public static class PdfVectorGraphicsFuzzTargets
         FuzzAssert.Equal(1, reopened.Pages.Count, "The document does not have one page");
         _ = reopened.Pages[0].ExtractText();
         using var image = reopened.Pages[0].Render(new PdfRenderOptions { Dpi = 18 });
+    }
+
+    /// <summary>
+    /// The input picks the paint of a line, its transform, and the transforms of the content of its marker, which paints
+    /// with the paint of the line. A gradient or a pattern stays in the coordinates of the line (SVG 2, 13.2): the patterns
+    /// of the page that paint the line and its markers have the same matrix.
+    /// </summary>
+    [FuzzTarget("pdf-vectorgraphics-context-paints", MaxLength = 32)]
+    [FuzzSeedSource(nameof(GetContextPaintSeeds))]
+    internal static void ContextPaintsTarget(byte options, byte scale, byte angle, byte offset, ReadOnlySpan<byte> data)
+    {
+        SceneGradientStop[] stops = [new(0, SceneColor.Black), new(1, SceneColor.White)];
+        var pattern = new PatternPaint(new SceneBounds(0, 0, 10, 10));
+        pattern.Content.Add(new SceneRectangle(0, 0, 5, 10) { Fill = SceneColor.Black });
+        ScenePaint paint = (options & 3) switch
+        {
+            0 => pattern,
+            1 => new RadialGradientPaint(50, 40, 30, stops) { Transform = SceneTransform.Rotate(angle) },
+            _ => new LinearGradientPaint(10, 0, 90, 0, stops) { Spread = (SceneGradientSpread)(options % 3) },
+        };
+
+        // Each byte adds a transform to the content of the marker
+        var marker = new SceneMarker { Units = (SceneMarkerUnits)((options >> 2) & 1) };
+        var parent = marker.Content;
+        while (data.Length > 0)
+        {
+            var value = FuzzReader.ReadByte(ref data);
+            parent = parent.Add(new SceneGroup
+            {
+                Transform = (value & 3) switch
+                {
+                    0 => SceneTransform.Translate(value - 128, value / 2.0),
+                    1 => SceneTransform.Scale((value + 1) / 64.0, (256 - value) / 64.0),
+                    _ => SceneTransform.Rotate(value * 1.5),
+                },
+            });
+        }
+
+        parent.Add(new SceneCircle(0, 0, 4) { Fill = ContextPaint.Stroke });
+        var scene = new Scene(100, 80, "sans-serif");
+        var group = scene.Root.Add(new SceneGroup { Transform = SceneTransform.Scale((scale + 1) / 64.0, 1).Then(SceneTransform.Rotate(angle)).Then(SceneTransform.Translate(offset, 0)) });
+        group.Add(new SceneLine(10, 10, 90, 70) { Stroke = paint, StrokeWidth = 1 + ((options >> 3) & 7), MarkerStart = marker, MarkerEnd = marker });
+
+        var page = PdfDocument.Open(scene.ToPdf().ToByteArray()).Pages[0];
+        if (page.Dictionary.Get<PdfDictionary>("Resources")?.Get<PdfDictionary>("Pattern") is not { } patterns)
+        {
+            FuzzAssert.Fail("The line is not painted");
+            return;
+        }
+
+        PdfArray? expected = null;
+        foreach (var name in patterns.Keys)
+        {
+            var matrix = (patterns.GetResolved(name) as PdfStream)?.Dictionary.Get<PdfArray>("Matrix") ?? patterns.Get<PdfDictionary>(name)?.Get<PdfArray>("Matrix");
+            FuzzAssert.True(matrix is { Count: 6 }, "A pattern has no matrix");
+            expected ??= matrix;
+            for (var i = 0; i < 6; i++)
+            {
+                FuzzAssert.True(Math.Abs(matrix.GetNumber(i) - expected.GetNumber(i)) < 1e-3, $"The paint of a marker is not in the coordinates of its line: {matrix.GetNumber(i)} instead of {expected.GetNumber(i)}");
+            }
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetContextPaintSeeds()
+    {
+        yield return ("pattern", [0, 63, 0, 0, 1, 30]);
+        yield return ("radial", [1 | 4, 63, 20, 10, 65, 34, 0]);
+        yield return ("linear", [2 | 8, 100, 45, 5, 200, 67]);
+        yield return ("reflect", [2 | 16 | 32, 30, 10, 5, 129, 131, 4, 9]);
+        yield return ("no-transform", [3, 63, 0, 0]);
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetFeaturesSeeds()

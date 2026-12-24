@@ -85,6 +85,8 @@ public static partial class PdfFuzzTargets
         "AFSimple_Calculate(\"SUM\", \"A, B\");", "AFNumber_Format(2, 0, 0, 0, \"$\", true);", "AFNumber_Keystroke(2, 0, 0, 0, \"\", true);", "AFPercent_Format(1, 0);",
         "AFDate_FormatEx(\"yyyy-mm-dd\");", "AFDate_KeystrokeEx(\"mm/dd/yyyy\");", "AFTime_Format(1);", "AFSpecial_Format(2);", "AFRange_Validate(true, 0, true, 10);",
         "util.printf(\"%,0.2f\", 1)", "util.printd(\"mmmm d\", new Date())", "util.scand(\"yyyy\", \"2026\")", "app.alert(\"x\")", "app.launchURL(\"u\")", "this.submitForm()",
+        "this.getField(\"Check\").checkThisBox(0, true);", ".isBoxChecked(0)", "this.getField(\"Radio\").checkThisBox(1);", "this.getField(\"Group\").getArray()", "this.getField(\"Combo\").value", "this.getField(\"List\")", "\"Group.X\"",
+        "AFSimple_Calculate(\"AVG\", new Array(\"Group\"));", "AFSpecial_KeystrokeEx(\"AA99\");", "util.printd(0, new Date())",
         "while (true) {}", "function f() { f(); } f();", "new Array(1e9)", "throw 1;", "\u0000", "\n",
     ];
 
@@ -3049,8 +3051,8 @@ public static partial class PdfFuzzTargets
 
     /// <summary>
     /// The input is three scripts (the keystroke script of A, the calculation script of B, a document-level script),
-    /// separated by NUL characters. A session with tight limits runs them on a form of two fields: no exception of the
-    /// host escapes, the failures of the scripts are diagnostics, and each field that changed is one change, which gives its
+    /// separated by NUL characters. A session with tight limits runs them on a form with each type of field, some under a
+    /// parent: no exception of the host escapes, the failures of the scripts are diagnostics, and each field that changed is one change, which gives its
     /// last value.
     /// </summary>
     [FuzzTarget("pdf-form-scripts")]
@@ -3064,7 +3066,15 @@ public static partial class PdfFuzzTargets
         var a = document.Form.AddTextField(page, "A", new PdfRectangle(10, 10, 100, 30));
         var b = document.Form.AddTextField(page, "B", new PdfRectangle(10, 40, 100, 60), new PdfTextFieldOptions { IsReadOnly = true });
         static Objects.PdfDictionary Script(string text) => new() { [Objects.PdfName.Create("S")] = Objects.PdfName.Create("JavaScript"), [Objects.PdfName.Create("JS")] = Objects.PdfString.FromText(text) };
+        document.Form.AddCheckBox(page, "Check", new PdfRectangle(10, 70, 20, 80), new PdfCheckBoxOptions { OnValue = "On" });
+        document.Form.AddRadioButtons("Radio", [new PdfRadioButton(page, new PdfRectangle(10, 90, 20, 100), "first"), new PdfRadioButton(page, new PdfRectangle(30, 90, 40, 100), "2")]);
+        var combo = document.Form.AddComboBox(page, "Combo", new PdfRectangle(10, 110, 100, 130), [new PdfChoiceOption("1", "One"), new PdfChoiceOption("2", "Two")]);
+        document.Form.AddListBox(page, "List", new PdfRectangle(10, 140, 100, 180), [new PdfChoiceOption("a", "A"), new PdfChoiceOption("b", "B")], new PdfChoiceFieldOptions { IsMultiSelect = true });
+        document.Form.AddTextField(page, "Group.X", new PdfRectangle(10, 190, 100, 210)).Value = "0.1";
+        document.Form.AddTextField(page, "Group.Nested.Y", new PdfRectangle(10, 220, 100, 240)).Value = "0.2";
+        var fieldNames = document.Form.GetFields().Select(field => field.FullName).ToList();
         a.Dictionary[Objects.PdfName.Create("AA")] = new Objects.PdfDictionary { [Objects.PdfName.Create("K")] = Script(parts[0]), [Objects.PdfName.Create("F")] = Script(parts[0]) };
+        combo.Dictionary[Objects.PdfName.Create("AA")] = new Objects.PdfDictionary { [Objects.PdfName.Create("V")] = Script(parts[0]) };
         b.Dictionary[Objects.PdfName.Create("AA")] = new Objects.PdfDictionary { [Objects.PdfName.Create("C")] = Script(parts.Length > 1 ? parts[1] : "AFSimple_Calculate(\"SUM\", \"A\");") };
         document.Form.Dictionary![Objects.PdfName.Create("CO")] = new Objects.PdfArray(b.Reference!);
         if (parts.Length > 2)
@@ -3081,8 +3091,9 @@ public static partial class PdfFuzzTargets
         FuzzAssert.True(result.IsAccepted || result.Changes.All(change => change.Field.FullName != "A"), "A rejected value changed the field");
         CheckChanges(result);
         CheckChanges(session.SetValues([new("A", "1,5"), new("B", "x"), new("A", "2")]));
+        CheckChanges(session.SetValues([new("Check", "On"), new("Radio", "2"), new("Combo", "2"), new("List", "b"), new("Group.X", "3"), new("Radio", null), new("Combo", "missing")]));
         CheckChanges(session.Recalculate());
-        FuzzAssert.Equal(2, PdfDocument.Open(document.ToByteArray()).Form.GetFields().Count, "The form lost fields");
+        FuzzAssert.Equal(string.Join(",", fieldNames), string.Join(",", PdfDocument.Open(document.ToByteArray()).Form.GetFields().Select(field => field.FullName)), "The form lost fields");
 
         static void CheckChanges(JavaScript.PdfFormScriptResult result)
         {
@@ -3090,9 +3101,17 @@ public static partial class PdfFuzzTargets
             foreach (var change in result.Changes)
             {
                 FuzzAssert.True(dictionaries.Add(change.Field.Dictionary), "A field is twice in the changes");
-                FuzzAssert.Equal(change.Field.Value ?? "", change.NewValue ?? "", "The new value of a change is not the value of its field");
+                FuzzAssert.Equal(GetValue(change.Field), change.NewValue ?? "", "The new value of a change is not the value of its field");
             }
         }
+
+        // The value of a button that is off is null for a group of radio buttons, and the scripts see Off
+        static string GetValue(PdfFormField field) => field switch
+        {
+            PdfCheckBoxField or PdfRadioButtonField => field.Value ?? "Off",
+            PdfChoiceField { IsMultiSelect: true } choice => string.Join(',', choice.SelectedValues),
+            _ => field.Value ?? "",
+        };
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetFormScriptSeeds()
@@ -3103,6 +3122,9 @@ public static partial class PdfFuzzTargets
         yield return FuzzSeed.FromText("limits", "while (true) {}\0function f() { return f(); } f();\0throw new Error('x');");
         yield return FuzzSeed.FromText("assignments", "for (var i = 0; i < 5; i++) { this.getField('B').value = i; }\0for (var i = 0; i < 5; i++) { this.getField('A').value = i; this.getField('B').value = 'b' + i; } event.value = 'x';");
         yield return FuzzSeed.FromText("dates", "AFDate_KeystrokeEx('yyyy-mm-dd');\0event.value = util.printd('mmmm d, yyyy', util.scand('yyyy-mm-dd', '2026-03-01')) + util.printf('%,0.2f', 1234.5);");
+        yield return FuzzSeed.FromText("buttons", "this.getField('Check').checkThisBox(0, event.value === '12'); this.getField('Radio').checkThisBox(1, true);\0event.value = this.getField('Check').isBoxChecked(0) + ',' + this.getField('Radio').value;");
+        yield return FuzzSeed.FromText("choices", "this.getField('Combo').value = '1'; this.getField('List').value = 'a';\0event.value = this.getField('Combo').value + this.getField('List').value + this.getField('List').type;");
+        yield return FuzzSeed.FromText("parent", "AFSpecial_KeystrokeEx('99');\0AFSimple_Calculate('SUM', new Array('Group')); event.value += '/' + this.getField('Group').getArray().length;");
     }
 
     /// <summary>

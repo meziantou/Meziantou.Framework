@@ -44,7 +44,37 @@ The options object owns the [SensitiveData\<char\>](cref:Meziantou.Framework.Sen
 
 The source generator of the configuration binder does not use type converters, so it does not support [SensitiveData\<char\>](cref:Meziantou.Framework.SensitiveData{T}). A project uses this generator when it sets `EnableConfigurationBindingGenerator`, which is the default when it sets `PublishTrimmed` or `PublishAot`. The generator skips the property: the build reports the warnings `SYSLIB1100` and `SYSLIB1101`, and at run time the property is `null`, without an exception.
 
-Exclude the property from the binding with `[ConfigurationIgnore]`:
+Exclude the property from the binding with `[ConfigurationIgnore]`, and let the binder set a `string` property that creates the secret:
+
+<!-- ref:../../samples/Meziantou.Framework.SensitiveData.Samples/ApiOptions.cs;region=SensitiveData_ConfigurationSourceGeneratorStringProperty;format=md-fenced-code-block;dedent=true -->
+```csharp
+public sealed class ApiOptions
+{
+    [ConfigurationIgnore]
+    public SensitiveData<char>? ApiKey { get; set; }
+
+    // The binder sets this property. It never returns the secret.
+    [ConfigurationKeyName("ApiKey")]
+    public string? ApiKeyValue
+    {
+        get => null;
+        set => ApiKey = value is null ? null : SensitiveData.Create(value);
+    }
+}
+```
+<!-- endref -->
+
+The options class then binds as usual, with `Get<T>`, `Bind` or the options pattern:
+
+<!-- ref:../../samples/Meziantou.Framework.SensitiveData.Samples/ConfigurationExamples.cs;region=SensitiveData_ConfigurationSourceGeneratorGet;format=md-fenced-code-block;dedent=true -->
+```csharp
+var options = configuration.GetSection("Api").Get<ApiOptions>();
+```
+<!-- endref -->
+
+The getter of the `string` property always returns `null`, so logging or serializing the options object still does not show the key.
+
+If you do not want an additional property and use the options pattern, only exclude the secret:
 
 <!-- ref:../../samples/Meziantou.Framework.SensitiveData.Samples/PaymentOptions.cs;region=SensitiveData_ConfigurationSourceGeneratorOptions;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -86,7 +116,7 @@ The attribute removes the warnings for this property, so you can report them as 
 </PropertyGroup>
 ```
 
-`[ConfigurationIgnore]` requires version 11 of `Microsoft.Extensions.Configuration.Binder`: an earlier version of the binder ignores the attribute. With such a version, setting the property by hand also works, but the warnings remain, so do not report them as errors.
+`[ConfigurationIgnore]` requires version 11 of `Microsoft.Extensions.Configuration.Binder`: an earlier version of the binder ignores the attribute. With such a version, both solutions also work, but the warnings remain, so do not report them as errors.
 
 ## Use the type converter
 

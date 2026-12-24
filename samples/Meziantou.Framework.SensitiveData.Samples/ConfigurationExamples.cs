@@ -8,6 +8,15 @@ namespace SensitiveDataSamples;
 // configuration binder, and tests/Meziantou.Framework.SensitiveData.Tests runs them.
 public static class ConfigurationExamples
 {
+    public static ApiOptions? GetApiOptions(IConfiguration configuration)
+    {
+        #region SensitiveData_ConfigurationSourceGeneratorGet
+        var options = configuration.GetSection("Api").Get<ApiOptions>();
+        #endregion
+
+        return options;
+    }
+
     public static void ConfigurePaymentOptions(IServiceCollection services, IConfiguration configuration)
     {
         #region SensitiveData_ConfigurationSourceGenerator

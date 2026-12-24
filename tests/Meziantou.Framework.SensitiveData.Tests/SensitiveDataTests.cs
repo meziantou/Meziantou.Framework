@@ -437,6 +437,26 @@ public sealed class SensitiveDataTests
     }
 
     [Fact]
+    public void Documentation_ConfigurationSourceGeneratorStringProperty()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal)
+            {
+                ["Api:ApiKey"] = "my-api-key",
+            })
+            .Build();
+
+        var options = ConfigurationExamples.GetApiOptions(configuration);
+        Assert.NotNull(options);
+        Assert.NotNull(options.ApiKey);
+        Assert.Equal("my-api-key", options.ApiKey.RevealToString());
+        Assert.Null(options.ApiKeyValue);
+        Assert.DoesNotContain("my-api-key", JsonSerializer.Serialize(options), StringComparison.Ordinal);
+
+        options.ApiKey.Dispose();
+    }
+
+    [Fact]
     public void Documentation_TypeConverter()
     {
         #region SensitiveData_TypeConverter

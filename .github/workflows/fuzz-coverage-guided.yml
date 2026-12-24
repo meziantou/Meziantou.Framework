@@ -36,9 +36,11 @@ on:
           - compression
           - csv
           - dependency-scanning
+          - diagnostics
           - diagrams
           - dns
           - email
+          - embedded-constants-generator
           - fast-enum-generator
           - file-conversion
           - fonts
@@ -56,6 +58,7 @@ on:
           - http-caching
           - http
           - human-readable-serializer
+          - iconify
           - imaging
           - inline-snapshot-testing
           - javascript-engine

@@ -18,6 +18,7 @@ The task validates the configuration and the files before it writes anything. Wh
 | [MFECG0009](#mfecg0009-embedded-constants-visibility-is-invalid) | Embedded constants visibility is invalid |
 | [MFECG0010](#mfecg0010-embedded-constant-member-name-is-the-same-as-the-generated-class-name) | Embedded constant member name is the same as the generated class name |
 | [MFECG0011](#mfecg0011-the-embedded-constants-could-not-be-computed-or-written) | The embedded constants could not be computed or written |
+| [MFECG0012](#mfecg0012-the-target-framework-does-not-have-readonlyspan) | The target framework does not have ReadOnlySpan |
 
 ## MFECG0001: Embedded constants namespace is invalid
 
@@ -27,7 +28,7 @@ The namespace is not a valid C# namespace: each part between the dots must be an
 
 ## MFECG0002: Embedded constants class name is invalid
 
-`EmbeddedConstantsClassName` is not a valid C# identifier, or is a C# keyword.
+`EmbeddedConstantsClassName` is not a valid C# identifier, is a C# keyword, or is a name that the version of C# of the project does not allow for a type: `file`, `required` and `scoped` since C# 11, `extension` since C# 14, and `closed` since C# 15.
 
 **Fix:** use a valid identifier, such as `EmbeddedFiles`.
 
@@ -71,7 +72,7 @@ A text file is larger than 1 MiB, the maximum for a `const string`.
 
 `EmbeddedConstantsClassVisibility` or `EmbeddedConstantsMemberVisibility` is not `internal` or `public`.
 
-**Fix:** use `internal` or `public`, in lowercase.
+**Fix:** use `internal` or `public`. The case does not matter.
 
 ## MFECG0010: Embedded constant member name is the same as the generated class name
 
@@ -84,3 +85,9 @@ A generated member would have the name of the class, which C# does not allow. Fo
 An unexpected error occurred, or the generated file could not be written (a read-only folder, a file locked by another process...). The message gives the reason.
 
 **Fix:** check that `EmbeddedConstantsOutputPath` points to a folder the build can write to.
+
+## MFECG0012: The target framework does not have ReadOnlySpan
+
+A file with `Kind="Binary"` or `Kind="Both"` generates a `ReadOnlySpan<byte>`, which .NET Framework, .NET Standard 2.0 and .NET Core 2.0 do not have.
+
+**Fix:** reference the `System.Memory` package, target a later framework, or use `Kind="Text"` when the code does not need the bytes. When the project has its own `System.ReadOnlySpan<T>`, set `EmbeddedConstantsSupportReadOnlySpan` to `true`.

@@ -19,7 +19,7 @@ namespace Meziantou.Framework.VectorGraphics.Fuzz;
 /// </summary>
 public static partial class VectorGraphicsFuzzTargets
 {
-    private static readonly string[] ColorTokens = ["#", "0", "9", "a", "f", "A", "F", "g", " ", "\t", "\u00A0", "\uFF10", "steelblue", "red", "black", "white", "transparent", "rebeccapurple"];
+    private static readonly string[] ColorTokens = ["#", "0", "9", "a", "f", "A", "F", "g", " ", "\t", "\u00A0", "\uFF10", "steelblue", "red", "black", "white", "transparent", "rebeccapurple", "rgb(", "rgba(", "hsl(", "hsla(", ")", ",", "/", "%", ".", "-", "+", "e", "none", "deg", "grad", "rad", "turn", "\n", "\f", "\u000B"];
 
     private static readonly string[] TextTokens =
     [
@@ -38,7 +38,8 @@ public static partial class VectorGraphicsFuzzTargets
     /// <summary>
     /// <see cref="SceneColor.Parse"/> and <see cref="SceneColor.TryParse"/> agree; a hexadecimal notation is accepted
     /// exactly when it has 3, 4, 6 or 8 ASCII hexadecimal digits, and gives their channels; the notation of a color
-    /// (<see cref="SceneColor.ToString"/>) parses back to it.
+    /// (<see cref="SceneColor.ToString"/>) parses back to it. The white space of CSS is the same in a function, whatever its
+    /// character and its length, and an empty component is invalid.
     /// </summary>
     [FuzzTarget("vectorgraphics-color")]
     [FuzzSeedSource(nameof(GetColorSeeds))]
@@ -59,7 +60,8 @@ public static partial class VectorGraphicsFuzzTargets
 
         FuzzAssert.Equal(succeeded ? color : (SceneColor?)null, parsed, $"Parse and TryParse disagree on {FuzzAssert.Format(text)}");
 
-        var trimmed = text.Trim();
+        // The white space of CSS: a no-break space is not one
+        var trimmed = text.Trim(' ', '\t', '\n', '\r', '\f');
         if (trimmed.StartsWith('#', StringComparison.Ordinal))
         {
             var digits = trimmed[1..];
@@ -69,6 +71,13 @@ public static partial class VectorGraphicsFuzzTargets
             {
                 FuzzAssert.Equal(DecodeHex(digits), color, $"The channels of {FuzzAssert.Format(text)} are wrong");
             }
+        }
+
+        if (text.Contains('(', StringComparison.Ordinal))
+        {
+            var spaced = SceneColor.TryParse(text.Replace(" ", "\f\n", StringComparison.Ordinal), out var spacedColor);
+            FuzzAssert.Equal(succeeded ? color : (SceneColor?)null, spaced ? spacedColor : (SceneColor?)null, $"The white space changes the color {FuzzAssert.Format(text)}");
+            FuzzAssert.False(SceneColor.TryParse(text.Replace(")", ",)", StringComparison.Ordinal), out _), $"A comma at the end of {FuzzAssert.Format(text)} is accepted");
         }
 
         if (succeeded)
@@ -95,7 +104,8 @@ public static partial class VectorGraphicsFuzzTargets
     /// <summary>
     /// The input is a byte that selects the width, a byte of font options and the text. <see cref="TextFitting.Wrap"/>
     /// keeps the characters of the text in order, except the line terminators and the spaces at the end of the lines;
-    /// every line fits the width, or is a single grapheme cluster; and with no width, the lines are the lines of the text.
+    /// every line fits the width, or is a single grapheme cluster; the lines are the ones of a search that measures the line
+    /// at each break opportunity; and with no width, the lines are the lines of the text.
     /// <see cref="TextFitting.Truncate"/> returns the text, a prefix of it followed by an ellipsis that fits, or nothing.
     /// </summary>
     [FuzzTarget("vectorgraphics-wrap")]
@@ -124,6 +134,11 @@ public static partial class VectorGraphicsFuzzTargets
             }
         }
 
+        if (text.Length <= 1000)
+        {
+            FuzzAssert.Equal(string.Join("|", WrapLinearly(measurer, text, font, limited ? width : double.PositiveInfinity)), string.Join("|", lines), $"Wrap({FuzzAssert.Format(text)}, {width}) does not keep as much text as fits on each line");
+        }
+
         if (!limited)
         {
             var expected = LineTerminators().Split(text).Select(line => line.TrimEnd(TrimmedCharacters.ToCharArray())).ToList();
@@ -144,6 +159,67 @@ public static partial class VectorGraphicsFuzzTargets
                 FuzzAssert.True(text.StartsWith(truncated[..^1], StringComparison.Ordinal), $"Truncate({FuzzAssert.Format(text)}) is not a prefix of the text");
                 FuzzAssert.True(measurer.Measure(truncated, font).Width <= width, $"Truncate({FuzzAssert.Format(text)}) is wider than {width}");
             }
+        }
+    }
+
+    // Measures the line from its start at each break opportunity, and each grapheme cluster of the words wider than a line
+    private static List<string> WrapLinearly(AfmTextMeasurer measurer, string text, SceneFont font, double width)
+    {
+        var lines = new List<string>();
+        var start = 0;
+        var lastFit = -1;
+        foreach (var lineBreak in Unicode.EnumerateLineBreaks(text))
+        {
+            var end = lineBreak.Index;
+            if (!Fits(end))
+            {
+                if (lastFit > start)
+                {
+                    AddLine(lastFit);
+                }
+
+                while (!Fits(end))
+                {
+                    var cut = start + Unicode.GetGraphemeClusterLength(text.AsSpan(start));
+                    while (cut < end)
+                    {
+                        var next = cut + Unicode.GetGraphemeClusterLength(text.AsSpan(cut, end - cut));
+                        if (!Fits(next))
+                            break;
+
+                        cut = next;
+                    }
+
+                    if (cut >= end)
+                        break;
+
+                    AddLine(cut);
+                }
+            }
+
+            lastFit = end;
+            if (lineBreak.IsMandatory)
+            {
+                AddLine(end);
+                lastFit = -1;
+            }
+        }
+
+        if (start < text.Length || lines.Count is 0)
+        {
+            AddLine(text.Length);
+        }
+
+        return lines;
+
+        string GetLine(int end) => text[start..end].TrimEnd(TrimmedCharacters.ToCharArray());
+
+        bool Fits(int end) => measurer.Measure(GetLine(end), font).Width <= width;
+
+        void AddLine(int end)
+        {
+            lines.Add(GetLine(end));
+            start = end;
         }
     }
 
@@ -217,7 +293,7 @@ public static partial class VectorGraphicsFuzzTargets
     /// The input is a list of elements: a byte selects the kind of element (rectangle, circle, line, path, text, group,
     /// end of group, image) and its options, and the text up to the next NUL byte gives its text, tooltip, CSS class, hyperlink or
     /// data attribute. The SVG is a well-formed XML document whose root is <c>svg</c>, rendering twice gives the same text, and
-    /// the title is the text of the scene without the characters XML forbids.
+    /// the title and the data attributes are their texts without the characters XML forbids.
     /// </summary>
     [FuzzTarget("vectorgraphics-svg")]
     [FuzzSeedSource(nameof(GetSvgSeeds))]
@@ -227,6 +303,9 @@ public static partial class VectorGraphicsFuzzTargets
         var scene = new Scene(100, 100, FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0)));
         var groups = new Stack<SceneGroup>();
         groups.Push(scene.Root);
+
+        // A text can be the name of the attribute, which then has the text as its value
+        var attributes = new HashSet<string>(StringComparer.Ordinal) { "fuzz" };
         var count = 0;
         while (!data.IsEmpty && count++ < 200)
         {
@@ -306,6 +385,12 @@ public static partial class VectorGraphicsFuzzTargets
             {
                 element.SetDataAttribute(text, text);
             }
+
+            if (!ReferenceEquals(element, scene.Root) && kind % 5 == 4)
+            {
+                element.SetDataAttribute("fuzz", text);
+                attributes.Add(text);
+            }
         }
 
         scene.Title = count % 2 == 0 ? FuzzText.Decode(data) : null;
@@ -325,26 +410,41 @@ public static partial class VectorGraphicsFuzzTargets
 
         FuzzAssert.Equal("svg", document.DocumentElement?.LocalName, "The root of the SVG is not svg");
 
-        // The title is its text without the characters XML forbids, whose line ends the parser normalizes
+        // The attributes keep their line breaks and tabs, which the parser normalizes when they are not character references
+        var values = attributes.Select(RemoveInvalidXmlCharacters).ToHashSet(StringComparer.Ordinal);
+        foreach (XmlElement element in document.GetElementsByTagName("*"))
+        {
+            if (element.GetAttributeNode("data-fuzz") is { } attribute)
+            {
+                FuzzAssert.True(values.Contains(attribute.Value), $"The data attribute {FuzzAssert.Format(attribute.Value)} is not a text of the scene");
+            }
+        }
+
+        // The title is its text without the characters XML forbids
         if (!string.IsNullOrEmpty(scene.Title))
         {
             var title = document.DocumentElement!.ChildNodes.OfType<XmlElement>().FirstOrDefault(element => element.LocalName is "title");
-            var expected = new StringBuilder();
-            for (var i = 0; i < scene.Title.Length; i++)
-            {
-                var c = scene.Title[i];
-                if (char.IsHighSurrogate(c) && i + 1 < scene.Title.Length && char.IsLowSurrogate(scene.Title[i + 1]))
-                {
-                    expected.Append(c).Append(scene.Title[++i]);
-                }
-                else if (c is '\t' or '\n' or '\r' || (c >= 0x20 && !char.IsSurrogate(c) && c is not '\uFFFE' and not '\uFFFF'))
-                {
-                    expected.Append(c);
-                }
-            }
-
-            FuzzAssert.Equal(expected.Replace("\r\n", "\n").Replace('\r', '\n').ToString(), title?.InnerText, "The title of the SVG is not the text of the scene");
+            FuzzAssert.Equal(RemoveInvalidXmlCharacters(scene.Title), title?.InnerText, "The title of the SVG is not the text of the scene");
         }
+    }
+
+    private static string RemoveInvalidXmlCharacters(string text)
+    {
+        var result = new StringBuilder(text.Length);
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (char.IsHighSurrogate(c) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+            {
+                result.Append(c).Append(text[++i]);
+            }
+            else if (c is '\t' or '\n' or '\r' || (c >= 0x20 && !char.IsSurrogate(c) && c is not '\uFFFE' and not '\uFFFF'))
+            {
+                result.Append(c);
+            }
+        }
+
+        return result.ToString();
     }
 
     /// <summary>
@@ -486,7 +586,8 @@ public static partial class VectorGraphicsFuzzTargets
     /// The input picks a start point, the radii, the rotation, the flags and the end point of an arc, and the control
     /// point of a quadratic curve back to the start. <see cref="PathData.ToCubicCurves"/> leaves only lines and cubic
     /// curves, at most four curves for the arc, which ends at its end point; the cubic curve of the quadratic curve has its
-    /// shape.
+    /// shape. The large arcs of the SVG path do not end at the point they start from, which would remove them, unless the
+    /// arc of the path does.
     /// </summary>
     [FuzzTarget("vectorgraphics-curves")]
     [FuzzSeedSource(nameof(GetCurvesSeeds))]
@@ -516,6 +617,47 @@ public static partial class VectorGraphicsFuzzTargets
             FuzzAssert.True(AreClose(middleX, (arcX + (2 * controlX) + startX) / 4) && AreClose(middleY, (arcY + (2 * controlY) + startY) / 4), "The cubic curve of a quadratic curve has another shape");
         }
 
+        // An arc around the origin, from almost a full turn to a quarter of a radian less, stays there once its points are rounded
+        var radius = 10 + (arcFlags >> 2);
+        var gap = 1e-6 * Math.Pow(1.05, FuzzReader.ReadByte(ref data));
+        var start = FuzzReader.ReadByte(ref data) * Math.PI / 128;
+        var isPositive = (arcFlags & 2) == 0;
+        var end = isPositive ? start - gap : start + gap;
+        var ringData = new PathBuilder().MoveTo(radius * Math.Cos(start), radius * Math.Sin(start)).ArcTo(radius, radius, 0, largeArc: true, isPositive, radius * Math.Cos(end), radius * Math.Sin(end)).Build();
+        var ring = SvgNumber.FormatPath(ringData, 2);
+        var arcs = ring.Split('A');
+        var (x, y) = ParsePoint(arcs[0].Trim('M', ' '));
+        var written = new PathBuilder().MoveTo(x, y);
+        foreach (var arc in arcs[1..])
+        {
+            var values = arc.Trim().Split(' ');
+            (x, y) = ParsePoint(values[^1]);
+            written.ArcTo(radius, radius, 0, values[2][0] is '1', values[2][^1] is '1', x, y);
+        }
+
+        var points = written.Build().ToCubicCurves().Commands;
+        FuzzAssert.True(points.Count >= 5, $"The arc of almost a full turn is written {FuzzAssert.Format(ring)}");
+
+        // Rounding the two ends moves the center by 0.01 * sqrt(2) divided by the gap, which is 0.1 radian or more
+        FuzzAssert.True(points.All(point => Math.Abs(Math.Sqrt((point.X * point.X) + (point.Y * point.Y)) - radius) < 0.16), $"The arc of almost a full turn, of a radius of {radius}, has moved: {FuzzAssert.Format(ring)}");
+
+        // For the markers, each command is one command, and the arc stays there with the numbers of a viewer, which have 24 bits
+        var single = SvgNumber.FormatPath(ringData, 2, keepVertices: true);
+        FuzzAssert.Equal(1, single.Count(c => c is 'A' or 'a'), $"The arc of {FuzzAssert.Format(single)} is split");
+        var parts = single.Split(' ');
+        var (singleX, singleY) = ParsePoint(parts[0][1..]);
+        var (endX, endY) = ParsePoint(parts[^1]);
+        (singleX, singleY) = ((float)singleX, (float)singleY);
+        (endX, endY) = parts[1][0] is 'a' ? ((float)(singleX + endX), (float)(singleY + endY)) : ((float)endX, (float)endY);
+        var singlePoints = new PathBuilder().MoveTo(singleX, singleY).ArcTo(radius, radius, 0, largeArc: true, isPositive, endX, endY).Build().ToCubicCurves().Commands;
+        FuzzAssert.True(singlePoints.Count >= 5, $"The arc of almost a full turn is written {FuzzAssert.Format(single)}");
+        FuzzAssert.True(singlePoints.All(point => Math.Abs(Math.Sqrt((point.X * point.X) + (point.Y * point.Y)) - radius) < 0.16), $"The arc of almost a full turn, of a radius of {radius}, has moved: {FuzzAssert.Format(single)}");
+
+        static (double X, double Y) ParsePoint(string text)
+        {
+            var separator = text.IndexOf(',', StringComparison.Ordinal);
+            return (double.Parse(text[..separator], CultureInfo.InvariantCulture), double.Parse(text[(separator + 1)..], CultureInfo.InvariantCulture));
+        }
     }
 
     private static double ReadPathValue(ref ReadOnlySpan<byte> data) => FuzzReader.Pick(PathValues, FuzzReader.ReadByte(ref data));
@@ -541,7 +683,8 @@ public static partial class VectorGraphicsFuzzTargets
 
     private static IEnumerable<(string Name, byte[] Data)> GetColorSeeds()
     {
-        string[] colors = ["#fff", "#FFFA", "#336699", "#33669980", " #abc ", "#ggg", "#12345", "#", "", " ", "steelblue", "SteelBlue", "transparent", "notacolor", "#+12345", "#\uFF10\uFF10\uFF10", "\u00A0red\u00A0", "#0x1234"];
+        string[] colors = ["#fff", "#FFFA", "#336699", "#33669980", " #abc ", "#ggg", "#12345", "#", "", " ", "steelblue", "SteelBlue", "transparent", "notacolor", "#+12345", "#\uFF10\uFF10\uFF10", "\u00A0red\u00A0", "#0x1234",
+            "rgb(1,2,3,)", "rgb (1,2,3)", "rgb(1.,2,3)", "hsl(120%,100%,50%)", "rgb(10%,20,30)", "hsl(120,1,.5)", "hsl(0.5turn 100% 50%)", "hsl(200grad 100% 50%)", "hsl(2rad,100%,50%)", "rgb(none 2 3)", "rgb(1\n2\n3)", "rgb(1%2%3%)", "rgb(255 0 0 / 50%)", "hsla(0, 0%, 0%, 0.5)", "rgb(1e999 2 3)"];
         for (var i = 0; i < colors.Length; i++)
         {
             yield return FuzzSeed.FromText("color-" + i.ToString(CultureInfo.InvariantCulture), colors[i]);
@@ -587,7 +730,7 @@ public static partial class VectorGraphicsFuzzTargets
 
     /// <summary>
     /// A number of the SVG (a double, then the number of decimals) is written as the custom format of .NET writes it,
-    /// without allocating when it has 15 significant digits at most.
+    /// without allocating when it has 15 significant digits at most. A factor of a transform keeps 9 significant digits.
     /// </summary>
     [FuzzTarget("vectorgraphics-number")]
     [FuzzSeedSource(nameof(GetNumberSeeds))]
@@ -609,6 +752,21 @@ public static partial class VectorGraphicsFuzzTargets
         else
         {
             FuzzAssert.True(expected.Length > SvgNumber.MaxFastLength, $"TryFormat({value:R}, {precision}) failed for {FuzzAssert.Format(expected)}");
+        }
+
+        // The subnormal numbers have fewer digits
+        if (double.IsNormal(value) && Math.Abs(value) < 1e15)
+        {
+            var second = data.Length > 9 ? value * (data[9] / 255.0) : 0;
+            using var writer = new StringWriter(CultureInfo.InvariantCulture);
+            using var output = new SvgOutput(writer);
+            SvgNumber.WriteFactors(output, value, second, precision);
+            output.Flush();
+            var text = writer.ToString();
+            var factors = text.Split(' ');
+            FuzzAssert.Equal(2, factors.Length, $"WriteFactors({value:R}, {second:R}) gives {FuzzAssert.Format(text)}");
+            var tolerance = Math.Abs(value) * 1e-8;
+            FuzzAssert.True(Math.Abs(double.Parse(factors[0], CultureInfo.InvariantCulture) - value) <= tolerance && Math.Abs(double.Parse(factors[1], CultureInfo.InvariantCulture) - second) <= tolerance, $"WriteFactors({value:R}, {second:R}, {precision}) gives {FuzzAssert.Format(text)}");
         }
     }
 

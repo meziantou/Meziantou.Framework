@@ -106,9 +106,29 @@ public class PerceivedTests
     [InlineData(".txt", 4096, false)]
     [InlineData(".txt", 5000, false)]
     [InlineData(".this_extension_is_far_too_long", 0, false)]
-    public void ShouldCache_LimitsLengthAndCount(string extension, int currentCount, bool expected)
+    public void TryReserveCacheEntry_LimitsLengthAndCount(string extension, int currentCount, bool expected)
     {
-        Assert.Equal(expected, Perceived.ShouldCache(extension, currentCount));
+        var count = currentCount;
+
+        Assert.Equal(expected, Perceived.TryReserveCacheEntry(extension, ref count));
+        Assert.Equal(expected ? currentCount + 1 : currentCount, count);
+    }
+
+    [Fact]
+    public void TryReserveCacheEntry_StaysBoundedWithSeveralThreads()
+    {
+        var count = 0;
+        var reserved = 0;
+        Parallel.For(0, 20_000, _ =>
+        {
+            if (Perceived.TryReserveCacheEntry(".txt", ref count))
+            {
+                Interlocked.Increment(ref reserved);
+            }
+        });
+
+        Assert.Equal(4096, reserved);
+        Assert.Equal(4096, count);
     }
 
     [Fact, RunIf(TestOperatingSystems.Windows)]

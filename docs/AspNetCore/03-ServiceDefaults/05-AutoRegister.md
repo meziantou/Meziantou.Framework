@@ -43,6 +43,22 @@ var app = builder.Build(); // Keeps these options: the generated code only adds 
 ```
 <!-- endref -->
 
+The conventions are defaults: they do not replace the JSON options that the application configures before `Build()`. Two settings need an option, because the conventions run after the code of the application:
+
+- Another dependency injection container set with `ConfigureContainer` is replaced by the default one, which validates the registrations. Turn the validation off to keep yours, or use `builder.Host.UseServiceProviderFactory`, which is not affected:
+
+  <!-- ref:../../../tests/Meziantou.AspNetCore.ServiceDefaults.AutoRegister.GeneratorTests/Tests.cs;region=ServiceDefaultsAutoRegister_Container;format=md-fenced-code-block;dedent=true -->
+  ```csharp
+  var builder = WebApplication.CreateBuilder();
+  builder.UseMeziantouConventions(options => options.ValidateDependencyContainersOnStartup = false);
+  ((IHostApplicationBuilder)builder).ConfigureContainer(factory);
+
+  var app = builder.Build(); // Uses the container of the factory
+  ```
+  <!-- endref -->
+
+- An [OTLP exporter](02-Options.md#otlp-exporter) added with `AddOtlpExporter()` needs `OpenTelemetry.UseOtlpExporter = false`. A call to `UseOtlpExporter()` is detected.
+
 Calling [MapMeziantouDefaultEndpoints](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouServiceDefaults.MapMeziantouDefaultEndpoints) yourself after `Build()` is harmless: the second call does nothing. It does not move the middleware, though: they are already added by the generated code.
 
 See [Options](02-Options.md) for the available options.

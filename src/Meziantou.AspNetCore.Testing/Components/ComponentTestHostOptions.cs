@@ -1,5 +1,6 @@
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.WebAssembly;
+using Microsoft.AspNetCore.Components;
 
 namespace Meziantou.AspNetCore.Testing.Components;
 
@@ -63,8 +64,16 @@ public sealed class ComponentTestHostOptions
     /// </summary>
     public TimeProvider? TimeProvider { get; init; }
 
-    /// <summary>Gets the maximum time to wait for the components and the page to be idle. The default is 10 seconds.</summary>
+    /// <summary>Gets the maximum time to wait for the components and the page to be idle (<see cref="Timeout.InfiniteTimeSpan"/> for no limit). The default is 10 seconds.</summary>
     public TimeSpan DefaultTimeout { get; init; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Gets a function that returns whether the lifecycle methods of a component run as long as the component is rendered (a
+    /// component that polls a service or updates a clock in a loop of <c>OnInitializedAsync</c> or <c>OnAfterRenderAsync</c>),
+    /// or null: the host does not wait for the lifecycle methods of these components, which would never be idle. The host
+    /// still waits for their event handlers, and their exceptions still fail the test.
+    /// </summary>
+    public Func<IComponent, bool>? IsLongRunningComponent { get; init; }
 
     /// <summary>
     /// Gets the factories of the <see cref="EventArgs"/> of the custom event types, by DOM event type. The built-in event

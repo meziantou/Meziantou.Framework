@@ -159,7 +159,7 @@ public sealed class PlotTests
         var svg = SvgSceneRenderer.Render(scene, new SvgRenderOptions { IdPrefix = "p", Precision = 3 });
         Assert.Contains("<linearGradient id=\"p-gradient0\" gradientUnits=\"userSpaceOnUse\" x1=\"0\" y1=\"0\" x2=\"100\" y2=\"0\">", svg);
         Assert.Contains("<stop offset=\"1\" stop-color=\"#ffffff\" stop-opacity=\"0.502\"/>", svg);
-        Assert.Contains("<g clip-path=\"url(#p-clip0)\">\n<g opacity=\"0.5\" class=\"g\" transform=\"matrix(0.707107 0.707107 -0.707107 0.707107 0 0)\">\n<title>group</title>\n", svg);
+        Assert.Contains("<g clip-path=\"url(#p-clip0)\">\n<g opacity=\"0.5\" class=\"g\" transform=\"matrix(0.707106781 0.707106781 -0.707106781 0.707106781 0 0)\">\n<title>group</title>\n", svg);
         Assert.Contains("<g clip-path=\"url(#p-clip1)\">\n</g>", svg);
         Assert.Contains("<g transform=\"translate(1 2)\">", svg);
         Assert.Contains("fill=\"url(#p-gradient0)\" stroke=\"url(#p-gradient0)\" stroke-width=\"2\" stroke-dasharray=\"1 2\" stroke-linecap=\"square\" stroke-linejoin=\"bevel\"", svg);

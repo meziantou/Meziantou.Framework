@@ -55,30 +55,30 @@
 </g>
 </g>
 <g class="commit-labels">
-<g class="commit-label" transform="matrix(0.707107 -0.707107 0.707107 0.707107 -261.629509 108.370491)">
+<g class="commit-label" transform="matrix(0.707106781 -0.707106781 0.707106781 0.707106781 -261.629509 108.370491)">
 <rect x="-26.56" y="358" width="9.56" height="13.25" fill="#ffffde" opacity="0.5"/>
 <text x="-21.56" y="367.18" font-size="10" fill="#000021">a</text>
 </g>
-<g class="commit-label" transform="matrix(0.707107 -0.707107 0.707107 0.707107 -194.836183 169.623843)">
+<g class="commit-label" transform="matrix(0.707106781 -0.707106781 0.707106781 0.707106781 -194.836183 169.623843)">
 <rect x="80.78" y="308" width="9.56" height="13.25" fill="#ffffde" opacity="0.5"/>
 <text x="85.78" y="317.18" font-size="10" fill="#000021">b</text>
 </g>
-<g class="tag" transform="matrix(0.707107 0.707107 -0.707107 0.707107 262.641089 26.898884)">
+<g class="tag" transform="matrix(0.707106781 0.707106781 -0.707106781 0.707106781 262.641089 26.898884)">
 <path d="M107.34,312 L107.34,308 L117.34,303.38 L140.8,303.38 L140.8,316.63 L117.34,316.63 Z" fill="#ececff" stroke="#c7c7f1"/>
 <circle cx="109.34" cy="310" r="1.5" fill="#333333"/>
 <g transform="translate(2 2)">
 <text x="112.34" y="313" font-size="10" fill="#131300">beta</text>
 </g>
 </g>
-<g class="commit-label" transform="matrix(0.707107 -0.707107 0.707107 0.707107 -190.918831 79.081169)">
+<g class="commit-label" transform="matrix(0.707106781 -0.707106781 0.707106781 0.707106781 -190.918831 79.081169)">
 <rect x="-26" y="258" width="9" height="13.25" fill="#ffffde" opacity="0.5"/>
 <text x="-21" y="267.18" font-size="10" fill="#000021">c</text>
 </g>
-<g class="commit-label" transform="matrix(0.707107 -0.707107 0.707107 0.707107 -54.332953 208.828648)">
+<g class="commit-label" transform="matrix(0.707106781 -0.707106781 0.707106781 0.707106781 -54.332953 208.828648)">
 <rect x="198.35" y="158" width="9.56" height="13.25" fill="#ffffde" opacity="0.5"/>
 <text x="203.35" y="167.18" font-size="10" fill="#000021">d</text>
 </g>
-<g class="commit-label" transform="matrix(0.707107 -0.707107 0.707107 0.707107 -53.414827 111.0452)">
+<g class="commit-label" transform="matrix(0.707106781 -0.707106781 0.707106781 0.707106781 -53.414827 111.0452)">
 <rect x="80.78" y="108" width="9.56" height="13.25" fill="#ffffde" opacity="0.5"/>
 <text x="85.78" y="117.18" font-size="10" fill="#000021">e</text>
 </g>

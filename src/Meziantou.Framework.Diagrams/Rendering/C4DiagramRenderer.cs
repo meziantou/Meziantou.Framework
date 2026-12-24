@@ -96,9 +96,12 @@ internal static class C4DiagramRenderer
                 current.SetData(x, x, top, top);
             }
 
-            if (boundary.Elements.Count > 0)
+            // The boundaries nested too deeply have no frame: their elements are in the last one
+            var flattened = depth < Nesting.MaxGroupDepth ? [] : Nesting.Descendants(boundary, item => item.Boundaries).Where(state.Visited.Add).ToList();
+            var elements = boundary.Elements.Concat(flattened.SelectMany(item => item.Elements)).ToList();
+            if (elements.Count > 0)
             {
-                foreach (var element in boundary.Elements)
+                foreach (var element in elements)
                 {
                     if (state.Placed.ContainsKey(element))
                         continue;
@@ -114,15 +117,23 @@ internal static class C4DiagramRenderer
                 current.BumpLastMargin(ShapeMargin);
             }
 
-            if (boundary.Boundaries.Count > 0 && depth < 64)
+            if (boundary.Boundaries.Count > 0 && depth < Nesting.MaxGroupDepth)
             {
                 LayOutBoundaries(state, current, [.. boundary.Boundaries], isGlobal: false, boundariesGroup, elementsGroup, depth + 1);
             }
 
             if (!isGlobal)
             {
+                // The frame is as wide as its texts, which have a margin of 10 pixels
+                var headerWidth = Math.Max(label?.Width ?? 0, Math.Max(type?.Width ?? 0, description?.Width ?? 0)) + 20;
+                current.StopX = Math.Max(current.StopX, current.StartX + headerWidth);
                 var bounds = new SceneBounds(current.StartX, current.StartY, current.StopX - current.StartX, current.StopY - current.StartY);
                 state.Placed[boundary] = bounds;
+                foreach (var nested in flattened)
+                {
+                    state.Placed[nested] = bounds;
+                }
+
                 state.Bounds.Add(bounds);
                 DrawBoundary(state, boundariesGroup, boundary, bounds, (label, labelY), (type, typeY), (description, descriptionY));
             }
@@ -144,7 +155,7 @@ internal static class C4DiagramRenderer
     {
         var theme = state.Context.Theme;
         var isNode = boundary.Kind is C4BoundaryKind.DeploymentNode or C4BoundaryKind.DeploymentNodeLeft or C4BoundaryKind.DeploymentNodeRight;
-        var boundaryGroup = target.Add(new SceneGroup { CssClass = isNode ? "boundary node" : "boundary", Hyperlink = boundary.Link });
+        var boundaryGroup = target.Add(new SceneGroup { CssClass = isNode ? "boundary node" : "boundary", Hyperlink = SafeLink.Get(boundary.Link) });
         boundaryGroup.SetDataAttribute("id", boundary.Id);
         boundaryGroup.Add(new SceneRectangle(bounds.X, bounds.Y, bounds.Width, bounds.Height)
         {
@@ -175,7 +186,7 @@ internal static class C4DiagramRenderer
         fill = element.Style?.Fill ?? fill;
         stroke = element.Style?.Stroke ?? stroke;
         var textColor = element.Style?.TextColor ?? SceneColor.White;
-        var elementGroup = target.Add(new SceneGroup { CssClass = "c4-" + GetCssKind(element) + (element.IsExternal ? " c4-external" : string.Empty), Hyperlink = element.Link });
+        var elementGroup = target.Add(new SceneGroup { CssClass = "c4-" + GetCssKind(element) + (element.IsExternal ? " c4-external" : string.Empty), Hyperlink = SafeLink.Get(element.Link) });
         elementGroup.SetDataAttribute("id", element.Id);
         var centerX = bounds.CenterX;
         var bodyTop = bounds.Y + shape.HeadHeight;

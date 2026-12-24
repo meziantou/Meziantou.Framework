@@ -253,6 +253,18 @@ internal static class TextPlacement
     /// </summary>
     public static bool IsFittedBySpacing(SceneText text) => text.TextLength is { } length && length >= 0 && double.IsFinite(length) && (text.LengthAdjust is SceneTextLengthAdjust.Spacing || text.Path is not null);
 
+    /// <summary>
+    /// Replaces each tab and each line break of a text with a space, as a viewer draws them: a text is on one line. A
+    /// carriage return and the line feed after it are one line break.
+    /// </summary>
+    public static string NormalizeWhiteSpace(string text)
+    {
+        if (!text.AsSpan().ContainsAny('\t', '\n', '\r'))
+            return text;
+
+        return text.Replace("\r\n", " ", StringComparison.Ordinal).Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' ');
+    }
+
     /// <summary>Gets the grapheme clusters of a text.</summary>
     public static List<string> GetClusters(string text)
     {

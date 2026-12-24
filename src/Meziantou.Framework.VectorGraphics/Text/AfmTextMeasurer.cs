@@ -11,9 +11,11 @@ namespace Meziantou.Framework.VectorGraphics;
 /// <remarks>
 /// <para>
 /// The characters are mapped to the glyphs of the font through the Adobe Glyph List, and the kerning pairs of the font
-/// are applied. The text is measured by grapheme cluster: a character the font lacks counts as 1 em when it is wide
-/// (East Asian width Wide or Fullwidth, such as CJK ideographs and most emoji), as nothing when it is a combining mark,
-/// and as the average width of the font otherwise.
+/// are applied. The no-break space, the tabs and the line breaks are measured as a space. The text is measured by grapheme
+/// cluster: a character the font lacks counts as 1 em when it is wide (East Asian width Wide or Fullwidth, such as CJK
+/// ideographs and most emoji) or an emoji sequence (a flag, a keycap, a character with the emoji selector U+FE0F), as its
+/// nominal width when it is another space of Unicode, as nothing when it is a combining mark, and as the average width of
+/// the font otherwise.
 /// </para>
 /// <para>Arial and Liberation Sans have the same widths as Helvetica, so the text the SVG draws with
 /// <c>Helvetica, Arial, sans-serif</c> fits the layout.</para>
@@ -156,7 +158,14 @@ public sealed class AfmTextMeasurer : ITextMeasurer
             {
                 var cluster = text.AsSpan(range);
                 _ = Rune.DecodeFromUtf16(cluster, out var rune, out _);
-                var codePoint = rune.Value;
+                var codePoint = rune.Value is '\t' or '\n' or '\r' or 0xA0 ? ' ' : rune.Value;
+                if (cluster.Length > rune.Utf16SequenceLength && IsEmojiSequence(rune, cluster[rune.Utf16SequenceLength..]))
+                {
+                    previousName = null;
+                    width += 1000;
+                    continue;
+                }
+
                 if (_characters.TryGetValue(codePoint, out var character))
                 {
                     if (previousName is not null)
@@ -181,13 +190,24 @@ public sealed class AfmTextMeasurer : ITextMeasurer
             return width;
         }
 
-        // MeasureUnits for an ASCII text: each character is a grapheme cluster, except CR LF, whose characters have no width
+        // MeasureUnits for an ASCII text: each character is a grapheme cluster, except CR LF, which is one space
         private double MeasureAsciiUnits(ReadOnlySpan<char> text, float[] kerning)
         {
             var width = 0.0;
             var previous = -1;
-            foreach (var c in text)
+            for (var i = 0; i < text.Length; i++)
             {
+                var c = text[i];
+                if (c is '\t' or '\n' or '\r')
+                {
+                    if (c is '\r' && i + 1 < text.Length && text[i + 1] is '\n')
+                    {
+                        i++;
+                    }
+
+                    c = ' ';
+                }
+
                 var index = c - FirstAscii;
                 if ((uint)index < AsciiCount && _asciiWidths[index] is var characterWidth && !double.IsNaN(characterWidth))
                 {
@@ -208,8 +228,57 @@ public sealed class AfmTextMeasurer : ITextMeasurer
             return width;
         }
 
+        // Unicode Technical Standard #51: what follows the first character makes it an emoji, or a flag
+        private static bool IsEmojiSequence(Rune first, ReadOnlySpan<char> others)
+        {
+            const char TextSelector = '\uFE0E';
+            const char EmojiSelector = '\uFE0F';
+            const char ZeroWidthJoiner = '\u200D';
+            const char Keycap = '\u20E3';
+            if (!UnicodeEmoji.IsEmoji(first) || others[0] is TextSelector)
+                return false;
+
+            // A digit with the selector alone is drawn as a digit
+            if (first.IsAscii)
+                return others.Contains(EmojiSelector) && others.Contains(Keycap);
+
+            if (others.ContainsAny(EmojiSelector, ZeroWidthJoiner))
+                return true;
+
+            _ = Rune.DecodeFromUtf16(others, out var second, out _);
+            return UnicodeEmoji.IsEmojiModifier(second) || (IsRegionalIndicator(first) && IsRegionalIndicator(second));
+
+            static bool IsRegionalIndicator(Rune rune) => rune.Value is >= 0x1F1E6 and <= 0x1F1FF;
+        }
+
         private double GetFallbackWidth(int codePoint)
         {
+            // The widths the Unicode Standard gives to the spaces (chapter 6.2); the figure space and the punctuation space
+            // are the ones of a digit and of a period, and the narrow no-break space is a thin space
+            switch (codePoint)
+            {
+                case 0x2000 or 0x2002:
+                    return 500;
+                case 0x2001 or 0x2003:
+                    return 1000;
+                case 0x2004:
+                    return 1000.0 / 3;
+                case 0x2005:
+                    return 250;
+                case 0x2006:
+                    return 1000.0 / 6;
+                case 0x2007:
+                    return _characters.TryGetValue('0', out var digit) ? digit.Width : AverageWidth;
+                case 0x2008:
+                    return _characters.TryGetValue('.', out var period) ? period.Width : AverageWidth;
+                case 0x2009 or 0x202F:
+                    return 200;
+                case 0x200A:
+                    return 1000.0 / 12;
+                case 0x205F:
+                    return 4000.0 / 18;
+            }
+
             var category = UnicodeProperties.GetGeneralCategory(codePoint);
             if (category is UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark or UnicodeCategory.Control or UnicodeCategory.Format)
                 return 0;

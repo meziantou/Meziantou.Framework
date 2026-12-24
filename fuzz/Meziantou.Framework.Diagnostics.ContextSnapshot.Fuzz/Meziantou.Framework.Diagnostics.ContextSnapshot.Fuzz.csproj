@@ -1,0 +1,14 @@
+<Project Sdk="Meziantou.NET.Sdk.Test">
+  <!-- Fuzz targets of Meziantou.Framework.Diagnostics.ContextSnapshot. See fuzz/README.md. -->
+  <PropertyGroup>
+    <!-- Tests Meziantou.Framework.Diagnostics.ContextSnapshot, which depends on ICU -->
+    <GlobalizationSensitive>true</GlobalizationSensitive>
+    <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
+    <IncludeDefaultTestReferences>false</IncludeDefaultTestReferences>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Meziantou.Framework.Fuzzing\Meziantou.Framework.Fuzzing.csproj" />
+    <ProjectReference Include="..\..\src\Meziantou.Framework.Diagnostics.ContextSnapshot\Meziantou.Framework.Diagnostics.ContextSnapshot.csproj" />
+  </ItemGroup>
+</Project>

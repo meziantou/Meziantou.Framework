@@ -42,7 +42,7 @@ internal static class MemoryDumpExamples
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // createdump not found or not allowed to attach, file not writable...
-            // The exception message says why. The incomplete dump file, if any, is deleted
+            // The exception message says why. The file that already existed at the path, if any, is kept
             Console.Error.WriteLine($"Cannot write the memory dump: {ex.Message}");
             return null;
         }

@@ -65,4 +65,32 @@ public sealed class SequenceDiagramTests
         Assert.Contains(">10<", svg, StringComparison.Ordinal);
         DiagramAssert.Svg(svg);
     }
+
+    [Fact]
+    public void NumbersStopAtTheLimitOfDecimal()
+    {
+        var diagram = new SequenceDiagram();
+        var a = diagram.AddParticipant("a");
+        var b = diagram.AddParticipant("b");
+        diagram.Steps.Add(new SequenceAutonumber { Start = decimal.MaxValue, Increment = 1 });
+        diagram.AddMessage(a, b, "first");
+        diagram.AddMessage(b, a, "second");
+        diagram.Steps.Add(new SequenceAutonumber { Start = decimal.MinValue, Increment = -1 });
+        diagram.AddMessage(a, b, "third");
+        diagram.AddMessage(b, a, "fourth");
+
+        var svg = diagram.ToSvg();
+        Assert.Contains(">fourth<", svg, StringComparison.Ordinal);
+        Assert.Contains(">79228162514264337593543950335<", svg, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ParticipantCreatedByAMessageToItselfHasAHead()
+    {
+        var diagram = new SequenceDiagram { MirrorParticipants = false };
+        var a = diagram.AddParticipant("a", "The participant");
+        diagram.AddMessage(a, a, "created").CreatesReceiver = true;
+
+        Assert.Single(new SceneInspector(diagram.CreateScene()).Texts, text => text.Text is "The participant");
+    }
 }

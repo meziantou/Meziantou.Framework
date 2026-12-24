@@ -59,46 +59,23 @@ public static class TextFitting
         ArgumentNullException.ThrowIfNull(measurer);
         ArgumentNullException.ThrowIfNull(text);
 
+        // The ends of the segments of a paragraph: its break opportunities, the last one is its mandatory break
         var lines = new List<string>();
         var start = 0;
-        var lastFit = -1;
+        var ends = new List<int>();
         foreach (var lineBreak in Unicode.EnumerateLineBreaks(text))
         {
-            var end = lineBreak.Index;
-            if (Fits(start, end))
-            {
-                lastFit = end;
-            }
-            else
-            {
-                // The text up to the previous opportunity fits: the line ends there
-                if (lastFit > start)
-                {
-                    lines.Add(TrimLine(text, start, lastFit));
-                    start = lastFit;
-                }
-
-                // A segment wider than a line is broken between grapheme clusters; its last piece starts the next line
-                while (!Fits(start, end))
-                {
-                    var cut = GetLongestFittingPrefix(start, end);
-                    if (cut == end)
-                        break;
-
-                    lines.Add(TrimLine(text, start, cut));
-                    start = cut;
-                }
-
-                lastFit = end;
-            }
-
+            ends.Add(lineBreak.Index);
             if (lineBreak.IsMandatory)
             {
-                lines.Add(TrimLine(text, start, end));
-                start = end;
-                lastFit = -1;
+                WrapParagraph();
+                lines.Add(TrimLine(text, start, lineBreak.Index));
+                start = lineBreak.Index;
+                ends.Clear();
             }
         }
+
+        WrapParagraph();
 
         if (start < text.Length || lines.Count is 0)
         {
@@ -106,6 +83,85 @@ public static class TextFitting
         }
 
         return lines;
+
+        // Adds the lines of the paragraph, except the last one, which starts at start
+        void WrapParagraph()
+        {
+            var next = 0;
+            while (next < ends.Count)
+            {
+                var fitting = FindLongest(ends, next);
+                if (fitting < next)
+                {
+                    // A segment wider than a line is broken between grapheme clusters; its last piece starts the next line
+                    BreakSegment(ends[next]);
+                    fitting = FindLongest(ends, next + 1);
+                }
+
+                next = fitting + 1;
+                if (next < ends.Count)
+                {
+                    lines.Add(TrimLine(text, start, ends[fitting]));
+                    start = ends[fitting];
+                }
+            }
+        }
+
+        void BreakSegment(int segmentEnd)
+        {
+            var segmentStart = start;
+            var clusterEnds = GetGraphemeClusterEnds(text[segmentStart..segmentEnd]);
+            for (var i = 0; i < clusterEnds.Count; i++)
+            {
+                clusterEnds[i] += segmentStart;
+            }
+
+            // A line has at least one cluster, even when it does not fit
+            var next = 0;
+            while (true)
+            {
+                next = FindLongest(clusterEnds, next + 1) + 1;
+                if (next >= clusterEnds.Count)
+                    return;
+
+                lines.Add(TrimLine(text, start, clusterEnds[next - 1]));
+                start = clusterEnds[next - 1];
+            }
+        }
+
+        // The index of the last end that fits on the line from an index, or the index before it when none fits. The step
+        // doubles until an end does not fit, then a bisection finds the last one: the text that is measured stays
+        // proportional to the line, whatever the length of the paragraph.
+        int FindLongest(List<int> candidates, int first)
+        {
+            var low = first - 1;
+            var high = candidates.Count;
+            for (var step = 1; low + step < high; step *= 2)
+            {
+                if (!Fits(start, candidates[low + step]))
+                {
+                    high = low + step;
+                    break;
+                }
+
+                low += step;
+            }
+
+            while (low + 1 < high)
+            {
+                var middle = low + ((high - low) / 2);
+                if (Fits(start, candidates[middle]))
+                {
+                    low = middle;
+                }
+                else
+                {
+                    high = middle;
+                }
+            }
+
+            return low;
+        }
 
         bool Fits(int lineStart, int lineEnd)
         {
@@ -117,21 +173,6 @@ public static class TextFitting
                 return afm.Measure(TrimLineSpan(text, lineStart, lineEnd), font).Width <= maxWidth;
 
             return measurer.Measure(TrimLine(text, lineStart, lineEnd), font).Width <= maxWidth;
-        }
-
-        // The end of the longest prefix of whole grapheme clusters that fits, and at least one cluster
-        int GetLongestFittingPrefix(int lineStart, int lineEnd)
-        {
-            var result = -1;
-            foreach (var clusterEnd in GetGraphemeClusterEnds(text.Substring(lineStart, lineEnd - lineStart)))
-            {
-                if (result >= 0 && !Fits(lineStart, lineStart + clusterEnd))
-                    break;
-
-                result = lineStart + clusterEnd;
-            }
-
-            return result < 0 ? lineEnd : result;
         }
     }
 

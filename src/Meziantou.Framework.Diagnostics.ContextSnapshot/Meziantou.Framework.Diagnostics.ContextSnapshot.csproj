@@ -12,6 +12,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Meziantou.Framework.Diagnostics.ContextSnapshot.Fuzz" />
     <InternalsVisibleTo Include="Meziantou.Framework.Diagnostics.ContextSnapshot.Tests" />
   </ItemGroup>
 
@@ -21,6 +22,7 @@
 
   <ItemGroup>
     <Compile Include="../../common/ComInitializationScope.cs" Link="ComInitializationScope.cs" />
+    <Compile Include="../../common/GlobalizationHelper.cs" Link="GlobalizationHelper.cs" />
   </ItemGroup>
 
   <ItemGroup>

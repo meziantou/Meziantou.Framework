@@ -38,7 +38,11 @@ public sealed class RenderedComponent<TComponent> : LocatorScope
         get
         {
             var nodes = new List<Node>();
-            Host.Renderer.Applier.TryGetComponentDomNodes(ComponentId, nodes);
+            using (Host.EnterPage())
+            {
+                Host.Renderer.Applier.TryGetComponentDomNodes(ComponentId, nodes);
+            }
+
             return nodes;
         }
     }
@@ -89,7 +93,7 @@ public sealed class RenderedComponent<TComponent> : LocatorScope
         if (elements.Length == 0)
             throw new InvalidOperationException("The component renders no element");
 
-        using (Host.Dispatcher.Enter())
+        using (Host.EnterPage())
         {
             if (elements.Length == 1)
                 return Framework.WebPlatform.Imaging.ImagingScreenshotExtensions.TakeScreenshotAsPng(elements[0]);
@@ -116,7 +120,7 @@ public sealed class RenderedComponent<TComponent> : LocatorScope
 
         var builder = new ComponentParameterCollectionBuilder<TComponent>();
         parameters(builder);
-        return Host.InvokeAsync(() => Host.Renderer.RenderRootAsync(ComponentId, builder.Build()), cancellationToken);
+        return Host.InvokeAsync(() => Host.Renderer.RenderRoot(ComponentId, builder.Build()), cancellationToken);
     }
 
     private protected override string TestIdAttributeCore => Host.TestIdAttribute;
@@ -138,7 +142,7 @@ public sealed class RenderedComponent<TComponent> : LocatorScope
         where TChild : IComponent
     {
         var result = new List<RenderedComponent<TChild>>();
-        using (Host.Dispatcher.Enter())
+        using (Host.EnterPage())
         {
             CollectComponents(ComponentId, result);
         }

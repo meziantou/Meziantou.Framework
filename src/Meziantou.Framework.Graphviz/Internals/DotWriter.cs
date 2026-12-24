@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace Meziantou.Framework.Graphviz.Internals;
@@ -9,6 +10,9 @@ namespace Meziantou.Framework.Graphviz.Internals;
 internal sealed class DotWriter
 {
     private const string Indentation = "    ";
+
+    // The subgraphs are written by a recursive method, and the indentation grows with the depth
+    private const int MaxDepth = 256;
 
     private readonly FlowchartDiagram _diagram;
     private readonly StringBuilder _builder = new();
@@ -157,6 +161,9 @@ internal sealed class DotWriter
         if (!_writtenSubgraphs.Add(subgraph))
             return;
 
+        if (depth > MaxDepth)
+            throw new ArgumentException(string.Create(CultureInfo.InvariantCulture, $"The subgraphs are nested too deeply: the limit is {MaxDepth}."), nameof(subgraph));
+
         Indent(depth);
         _builder.Append("subgraph ").Append(FormatId(subgraph.Id)).Append(" {\n");
         foreach (var node in subgraph.Nodes)
@@ -213,6 +220,11 @@ internal sealed class DotWriter
         if (node.Label is { } label)
         {
             attributes.Add(("label", EscapeText(label.Text)));
+        }
+        else if (DotValues.ReadText(node.Id) != node.Id)
+        {
+            // Graphviz reads the name of a node without a label as a label: write the text the flowchart draws
+            attributes.Add(("label", EscapeText(node.Id)));
         }
 
         attributes.Add(("shape", DotShapes.ToDot(node.Shape)));
@@ -506,15 +518,19 @@ internal sealed class DotWriter
         }
     }
 
-    /// <summary>Writes a text that Graphviz reads with its escapes (labels, links, tooltips): the backslashes are doubled and the line feeds are <c>\n</c>.</summary>
+    /// <summary>Writes a text that Graphviz reads with its escapes (labels, links, tooltips): the backslashes are doubled, the line feeds are <c>\n</c>, and the <c>&amp;</c> that start an HTML entity are <c>&amp;amp;</c>.</summary>
     internal static string EscapeText(string text)
     {
         var builder = new StringBuilder(text.Length + 2);
         builder.Append('"');
-        foreach (var c in text)
+        for (var i = 0; i < text.Length; i++)
         {
+            var c = text[i];
             switch (c)
             {
+                case '&' when DotValues.TryReadEntity(text, i, out _, out _):
+                    builder.Append("&amp;");
+                    break;
                 case '\\':
                     builder.Append("\\\\");
                     break;
@@ -540,7 +556,7 @@ internal sealed class DotWriter
         return builder.ToString();
     }
 
-    /// <summary>Writes an identifier as is when possible, else between quotes, else as an HTML string.</summary>
+    /// <summary>Writes an identifier as is when possible, else between quotes, else as an HTML string, else as strings joined with <c>+</c>.</summary>
     internal static string FormatId(string id)
     {
         if (IsBareIdentifier(id) || IsNumeral(id))
@@ -553,7 +569,43 @@ internal sealed class DotWriter
         if (IsBalanced(id))
             return "<" + id + ">";
 
-        throw new ArgumentException($"The identifier '{id}' cannot be written in DOT: it ends with an odd number of backslashes and has unbalanced angle brackets.", nameof(id));
+        return JoinStrings(id);
+    }
+
+    /// <summary>
+    /// Writes an identifier that neither a quoted string nor an HTML string can hold, such as <c>a&gt;\</c>: the backslashes
+    /// are in HTML strings, which have no escapes, and the other characters, which can be unbalanced angle brackets, are in
+    /// quoted strings.
+    /// </summary>
+    private static string JoinStrings(string id)
+    {
+        var builder = new StringBuilder(id.Length + 16);
+        var i = 0;
+        while (i < id.Length)
+        {
+            if (i > 0)
+            {
+                builder.Append(" + ");
+            }
+
+            var start = i;
+            var isBackslash = id[i] is '\\';
+            while (i < id.Length && id[i] is '\\' == isBackslash)
+            {
+                i++;
+            }
+
+            if (isBackslash)
+            {
+                builder.Append('<').Append(id, start, i - start).Append('>');
+            }
+            else
+            {
+                builder.Append('"').Append(id[start..i].Replace("\"", "\\\"", StringComparison.Ordinal)).Append('"');
+            }
+        }
+
+        return builder.ToString();
     }
 
     private static bool IsBareIdentifier(string id)

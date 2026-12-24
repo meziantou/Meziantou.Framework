@@ -20,6 +20,9 @@ public static class Iconify
     /// <param name="path">The path of the JSON file.</param>
     /// <returns>The icon set, with its aliases resolved.</returns>
     /// <exception cref="FormatException">The file is not a valid icon set.</exception>
+    /// <remarks>
+    /// The content of the icons is not sanitized: it can contain scripts. See <see cref="IconifyIcon.Svg"/> before you write the icons of a file that you do not trust in a page.
+    /// </remarks>
     public static IconifyIconSet Load(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -31,6 +34,9 @@ public static class Iconify
     /// <param name="stream">The stream that contains the JSON document, encoded in UTF-8. It is read to the end, but not closed.</param>
     /// <returns>The icon set, with its aliases resolved.</returns>
     /// <exception cref="FormatException">The stream does not contain a valid icon set.</exception>
+    /// <remarks>
+    /// The content of the icons is not sanitized: it can contain scripts. See <see cref="IconifyIcon.Svg"/> before you write the icons of a file that you do not trust in a page.
+    /// </remarks>
     public static IconifyIconSet Load(Stream stream)
     {
         ArgumentNullException.ThrowIfNull(stream);
@@ -42,6 +48,9 @@ public static class Iconify
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
     /// <returns>The icon set, with its aliases resolved.</returns>
     /// <exception cref="FormatException">The file is not a valid icon set.</exception>
+    /// <remarks>
+    /// The content of the icons is not sanitized: it can contain scripts. See <see cref="IconifyIcon.Svg"/> before you write the icons of a file that you do not trust in a page.
+    /// </remarks>
     public static async Task<IconifyIconSet> LoadAsync(string path, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -57,6 +66,9 @@ public static class Iconify
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
     /// <returns>The icon set, with its aliases resolved.</returns>
     /// <exception cref="FormatException">The stream does not contain a valid icon set.</exception>
+    /// <remarks>
+    /// The content of the icons is not sanitized: it can contain scripts. See <see cref="IconifyIcon.Svg"/> before you write the icons of a file that you do not trust in a page.
+    /// </remarks>
     public static async Task<IconifyIconSet> LoadAsync(Stream stream, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
@@ -67,6 +79,9 @@ public static class Iconify
     /// <param name="json">The JSON document.</param>
     /// <returns>The icon set, with its aliases resolved.</returns>
     /// <exception cref="FormatException">The text is not a valid icon set.</exception>
+    /// <remarks>
+    /// The content of the icons is not sanitized: it can contain scripts. See <see cref="IconifyIcon.Svg"/> before you write the icons of a file that you do not trust in a page.
+    /// </remarks>
     public static IconifyIconSet Parse(string json)
     {
         ArgumentNullException.ThrowIfNull(json);
@@ -78,8 +93,7 @@ public static class Iconify
         var icons = new IconifyIcon[data.Icons.Count];
         for (var i = 0; i < icons.Length; i++)
         {
-            var icon = data.Icons[i];
-            icons[i] = new IconifyIcon(data.Prefix, icon.Name, icon.Body, icon.Left, icon.Top, icon.Width, icon.Height, icon.Hidden);
+            icons[i] = new IconifyIcon(data.Prefix, data.Icons[i]);
         }
 
         IconifyIconSetInfo? info = null;

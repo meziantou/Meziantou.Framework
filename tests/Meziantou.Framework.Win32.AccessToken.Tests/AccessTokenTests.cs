@@ -1,6 +1,9 @@
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Meziantou.Xunit;
+using Windows.Win32.Security;
 
 namespace Meziantou.Framework.Win32.Tests;
 
@@ -281,6 +284,139 @@ public sealed class AccessTokenTests
             // The owner is the Administrators group, which is the case of an elevated process
         }
         #endregion
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public void FullName_OfAnAccountWithADomain()
+    {
+        var sid = SecurityIdentifier.FromWellKnown(WellKnownSidType.WinBuiltinAdministratorsSid);
+
+        Assert.NotNull(sid.Domain);
+        Assert.NotEmpty(sid.Domain);
+        Assert.Equal(sid.Domain + "\\" + sid.Name, sid.FullName);
+        Assert.Equal(sid.FullName, sid.ToString());
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public void FullName_OfAnAccountWithoutADomainIsTheName()
+    {
+        // "Everyone", whose name is localized
+        var sid = SecurityIdentifier.FromWellKnown(WellKnownSidType.WinWorldSid);
+
+        Assert.Empty(sid.Domain);
+        Assert.NotNull(sid.Name);
+        Assert.NotEmpty(sid.Name);
+        Assert.Equal(sid.Name, sid.FullName);
+        Assert.Equal(sid.Name, sid.ToString());
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public void FullName_OfAComputerOrADomainIsTheDomain()
+    {
+        // The accounts that are not local or in a domain, such as the system account, have no such identifier
+        using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+        var domainSid = identity.User?.AccountDomainSid;
+        global::Xunit.Assert.SkipWhen(domainSid is null, "The account of the current user is not in a computer or a domain");
+
+        var binaryForm = new byte[domainSid.BinaryLength];
+        domainSid.GetBinaryForm(binaryForm, 0);
+        var sid = CreateSecurityIdentifier(binaryForm);
+
+        Assert.Empty(sid.Name);
+        Assert.NotNull(sid.Domain);
+        Assert.NotEmpty(sid.Domain);
+        Assert.Equal(sid.Domain, sid.FullName);
+        Assert.Equal(sid.Domain, sid.ToString());
+    }
+
+    [Theory, RunIf(TestOperatingSystems.Windows)]
+    [InlineData("domain", "name", "domain\\name")]
+    [InlineData("", "name", "name")]
+    [InlineData("domain", "", "domain")]
+    [InlineData("", "", "S-1-1-0")]
+    [InlineData(null, null, "S-1-1-0")]
+    public void GetFullName_UsesTheKnownParts(string? domain, string? name, string expected)
+    {
+        Assert.Equal(expected, SecurityIdentifier.GetFullName(domain, name, "S-1-1-0"));
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public void FullName_OfAnUnknownAccountIsTheSid()
+    {
+        // No account uses this identifier authority
+        var sid = CreateSecurityIdentifier([1, 1, 0, 0, 0, 0, 0, 99, 1, 0, 0, 0]);
+
+        Assert.Equal("S-1-99-1", sid.Sid);
+        Assert.Null(sid.Domain);
+        Assert.Null(sid.Name);
+        Assert.Equal("S-1-99-1", sid.FullName);
+        Assert.Equal("S-1-99-1", sid.ToString());
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public void TheAccountIsCompleteWhenSeveralThreadsReadIt()
+    {
+        var expected = SecurityIdentifier.FromWellKnown(WellKnownSidType.WinBuiltinAdministratorsSid);
+        var (expectedDomain, expectedName) = (expected.Domain, expected.Name);
+
+        var threadCount = Math.Min(4, Environment.ProcessorCount);
+        SecurityIdentifier[] sids = [.. Enumerable.Range(0, 200).Select(_ => SecurityIdentifier.FromWellKnown(WellKnownSidType.WinBuiltinAdministratorsSid))];
+        using var barrier = new Barrier(threadCount);
+        var results = new ConcurrentQueue<(string? Domain, string? Name)>();
+        var threads = Enumerable.Range(0, threadCount).Select(_ => new Thread(() =>
+        {
+            foreach (var sid in sids)
+            {
+                barrier.SignalAndWait();
+                results.Enqueue((sid.Domain, sid.Name));
+            }
+        })).ToArray();
+
+        foreach (var thread in threads)
+        {
+            thread.Start();
+        }
+
+        foreach (var thread in threads)
+        {
+            thread.Join();
+        }
+
+        Assert.HasCount(threadCount * sids.Length, results);
+        Assert.All(results, result => Assert.Equal((expectedDomain, expectedName), result));
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public void IsRestricted_ThrowsWhenTheTokenCannotBeQueried()
+    {
+        const int ERROR_ACCESS_DENIED = 5;
+
+        using var token = AccessToken.OpenCurrentProcessToken(TokenAccessLevels.Duplicate);
+
+        var exception = Assert.Throws<Win32Exception>(() => _ = token.IsRestricted());
+        Assert.Equal(ERROR_ACCESS_DENIED, exception.NativeErrorCode);
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Windows)]
+    public void IsRestricted_IgnoresTheErrorOfAnEarlierCall()
+    {
+        using var token = AccessToken.OpenCurrentProcessToken(TokenAccessLevels.Query);
+
+        Marshal.SetLastSystemError(5);
+        Marshal.SetLastPInvokeError(5);
+
+        Assert.False(token.IsRestricted());
+    }
+
+    private static SecurityIdentifier CreateSecurityIdentifier(byte[] binaryForm)
+    {
+        unsafe
+        {
+            fixed (byte* pointer = binaryForm)
+            {
+                return new SecurityIdentifier(new PSID(pointer));
+            }
+        }
     }
 
     [Fact, RunIf(TestOperatingSystems.Windows)]

@@ -9,6 +9,9 @@ namespace Meziantou.Framework.Geo.Internals;
 /// </summary>
 internal static class GeoParquetReader
 {
+    // The value of an empty geometry, which gives a feature without geometry
+    private static readonly object EmptyGeometry = new();
+
     public static async IAsyncEnumerable<GeoFeature> ReadAsync(Stream stream, GeoParquetReaderOptions? options, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         ParquetFile file;
@@ -27,7 +30,7 @@ internal static class GeoParquetReader
         if (geometryColumn < 0)
             throw new FormatException($"The GeoParquet file has no column '{metadata.GeometryColumn}'.");
 
-        if (columns[geometryColumn].PhysicalType is not (ParquetColumn.ByteArray or ParquetColumn.FixedLenByteArray))
+        if (!columns[geometryColumn].IsBinary)
             throw new FormatException($"The geometry column '{metadata.GeometryColumn}' of the GeoParquet file is not a binary column.");
 
         // The properties are the top-level columns that are not repeated and not geometry columns; the columns of a
@@ -39,84 +42,99 @@ internal static class GeoParquetReader
         var covering = metadata.Covering is { } c ? GetCoveringColumns(columns, c) : null;
         var bounds = options?.Bounds;
 
+        ParquetColumnReader? geometryReader = null;
+        ParquetColumnReader[]? propertyReaders = null;
         for (var rowGroup = 0; rowGroup < file.RowGroupCount; rowGroup++)
         {
-            if (bounds is { } box && covering is { } coveringColumns && !MayIntersect(file, rowGroup, coveringColumns, box))
+            cancellationToken.ThrowIfCancellationRequested();
+            var rowCount = file.GetRowCount(rowGroup);
+            if (rowCount is 0 || (bounds is { } box && covering is { } coveringColumns && !MayIntersect(file, rowGroup, coveringColumns, box)))
                 continue;
 
-            var rowCount = file.GetRowCount(rowGroup);
-            object?[] geometries;
-            var values = new object?[propertyColumns.Length][];
-            try
-            {
-                geometries = await file.ReadColumnAsync(rowGroup, geometryColumn, cancellationToken).ConfigureAwait(false);
-                for (var j = 0; j < propertyColumns.Length; j++)
-                {
-                    values[j] = await file.ReadColumnAsync(rowGroup, propertyColumns[j], cancellationToken).ConfigureAwait(false);
-                }
-            }
-            catch (OverflowException ex)
-            {
-                throw new FormatException("A value of the Parquet file is out of range: " + ex.Message, ex);
-            }
+            // The columns of the previous row group are released before the ones of this one are read
+            geometryReader = null;
+            propertyReaders = null;
+            var budget = file.CreatePageBudget();
 
+            // The properties are read for the first feature that is in the box: they are not read when there is none
+            geometryReader = await file.OpenColumnAsync(rowGroup, geometryColumn, budget, ReadGeometry, cancellationToken).ConfigureAwait(false);
+            var skippedRows = 0;
             for (var row = 0; row < rowCount; row++)
             {
-                var geometry = geometries[row] switch
-                {
-                    byte[] wkb => ReadGeometry(wkb),
-                    null => null,
-                    _ => throw new FormatException($"The geometry column '{metadata.GeometryColumn}' of the GeoParquet file is not a binary column."),
-                };
-
+                cancellationToken.ThrowIfCancellationRequested();
+                var geometry = geometryReader.Read(cancellationToken) as GeoGeometry;
                 if (bounds is { } filter && (geometry?.GetBounds() is not { } geometryBounds || !filter.Intersects(geometryBounds)))
-                    continue;
-
-                var properties = new Dictionary<string, object?>(propertyColumns.Length, StringComparer.Ordinal);
-                for (var j = 0; j < propertyColumns.Length; j++)
                 {
-                    if (values[j][row] is { } value)
+                    skippedRows++;
+                    continue;
+                }
+
+                if (propertyReaders is null)
+                {
+                    propertyReaders = new ParquetColumnReader[propertyColumns.Length];
+                    for (var j = 0; j < propertyReaders.Length; j++)
                     {
-                        properties[columns[propertyColumns[j]].Name] = value;
+                        propertyReaders[j] = await file.OpenColumnAsync(rowGroup, propertyColumns[j], budget, convertBytes: null, cancellationToken).ConfigureAwait(false);
                     }
                 }
 
+                var properties = new Dictionary<string, object?>(propertyReaders.Length, StringComparer.Ordinal);
+                foreach (var reader in propertyReaders)
+                {
+                    reader.Skip(skippedRows, cancellationToken);
+                    if (reader.Read(cancellationToken) is { } value)
+                    {
+                        properties[reader.Column.Name] = value;
+                    }
+                }
+
+                skippedRows = 0;
                 yield return new GeoFeature(geometry, properties);
             }
         }
     }
 
     // An empty geometry, such as POINT EMPTY (NaN coordinates) or POLYGON EMPTY, gives a feature without geometry
-    private static GeoGeometry? ReadGeometry(byte[] wkb)
+    private static object ReadGeometry(ReadOnlySpan<byte> wkb)
     {
         var geometry = WellKnownBinary.Read(wkb);
 
         // GetPositions allocates a list for a point, the most common geometry
         var hasFinitePosition = geometry is GeoPoint point ? IsFinite(point.Position) : geometry.GetPositions().Any(IsFinite);
-        return hasFinitePosition ? geometry : null;
+        return hasFinitePosition ? geometry : EmptyGeometry;
 
         static bool IsFinite(GeoPosition position) => double.IsFinite(position.Longitude) && double.IsFinite(position.Latitude);
     }
 
     /// <summary>
     /// Gets a value that indicates whether a row group may have geometries in a box: <see langword="false"/> only when
-    /// the statistics of the bbox covering show that every geometry is outside of it.
+    /// the statistics of the bbox covering show that <see cref="GeoBounds.Intersects"/> is <see langword="false"/> for the
+    /// bounds of every geometry.
     /// </summary>
     private static bool MayIntersect(ParquetFile file, int rowGroup, (int XMin, int YMin, int XMax, int YMax) covering, GeoBounds box)
     {
-        if (file.GetDoubleStatistics(rowGroup, covering.YMin).Min > box.North || file.GetDoubleStatistics(rowGroup, covering.YMax).Max < box.South)
+        var south = file.GetStatistics(rowGroup, covering.YMin).Min ?? double.NegativeInfinity;
+        var north = file.GetStatistics(rowGroup, covering.YMax).Max ?? double.PositiveInfinity;
+        if (south > box.North || north < box.South)
             return false;
 
-        // The bbox of a geometry that crosses the antimeridian can have its xmin greater than its xmax. The statistics then
-        // do not give the extent of the longitudes.
-        var xmin = file.GetDoubleStatistics(rowGroup, covering.XMin);
-        var xmax = file.GetDoubleStatistics(rowGroup, covering.XMax);
-        if (xmax.Min < xmin.Min || xmin.Max > xmax.Max)
+        if (file.GetStatistics(rowGroup, covering.XMin) is not ({ } smallestXMin, { } largestXMin) || file.GetStatistics(rowGroup, covering.XMax) is not ({ } smallestXMax, { } largestXMax))
             return true;
 
-        var isEast = xmin.Min > box.East;
-        var isWest = xmax.Max < box.West;
-        return !(box.CrossesAntimeridian() ? isEast && isWest : isEast || isWest);
+        // The bbox of a geometry that crosses the 180th meridian can have its xmin greater than its xmax, and the statistics
+        // then do not give the extent of the longitudes. The first two comparisons find such a bbox whatever its width. When
+        // the other rows hide it from them, the third one finds a bbox narrower than 180 degrees, whose xmin is at least 180
+        // degrees east of its xmax. Reading every row group whose largest xmin is greater than its smallest xmax would find
+        // the wider ones too, but that is every row group with two geometries apart from each other.
+        if (smallestXMax < smallestXMin || largestXMin > largestXMax || largestXMin - smallestXMax >= 180)
+            return true;
+
+        // The longitudes 180 and -180 are the same meridian. The row group can have a geometry on it and others past it, such
+        // as the ones of projected coordinates, so the box of the statistics does not tell whether a geometry touches it.
+        var extent = new GeoBounds(smallestXMin, south, largestXMax, north);
+        return box.Intersects(extent) || ((IsOn(180) || IsOn(-180)) && (box.Contains(new GeoPosition(180, box.South)) || box.Contains(new GeoPosition(-180, box.South))));
+
+        bool IsOn(double longitude) => extent.West <= longitude && extent.East >= longitude;
     }
 
     private static (int XMin, int YMin, int XMax, int YMax)? GetCoveringColumns(ParquetColumn[] columns, GeoParquetCovering covering)

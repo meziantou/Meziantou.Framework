@@ -55,7 +55,7 @@ public sealed class Locator : LocatorScope
     {
         get
         {
-            using (Page.EnterEventLoop())
+            using (Page.EnterPage())
             {
                 return ResolveSingle() is { } element && ElementStates.IsVisible(element);
             }
@@ -157,7 +157,7 @@ public sealed class Locator : LocatorScope
     /// <returns>The PNG image.</returns>
     public byte[] TakeScreenshotAsPng()
     {
-        using (Page.EnterEventLoop())
+        using (Page.EnterPage())
         {
             return ImagingScreenshotExtensions.TakeScreenshotAsPng(GetElement());
         }
@@ -296,7 +296,10 @@ public sealed class Locator : LocatorScope
     internal static Locator Create(TestPage page, Func<IReadOnlyList<Node>> roots, LocatorStep step) => new(page, roots, [step]);
 
     /// <summary>Evaluates the locator now.</summary>
-    internal List<Element> Evaluate() => LocatorEvaluator.Evaluate(Page, Steps, new SearchScope(_roots(), IncludeNodes: true));
+    internal List<Element> Evaluate() => LocatorEvaluator.Evaluate(Page, this);
+
+    /// <summary>Gets the scope of the first step: the page, or the component of the locator.</summary>
+    internal SearchScope GetRootScope() => new(_roots(), IncludeNodes: true);
 
     /// <summary>Evaluates the locator now, and returns its element, or null.</summary>
     /// <exception cref="StrictModeViolationException">The locator finds more than one element.</exception>

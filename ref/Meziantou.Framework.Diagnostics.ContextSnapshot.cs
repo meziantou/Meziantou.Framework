@@ -224,6 +224,7 @@ namespace Meziantou.Framework.Diagnostics.ContextSnapshot
         public bool IsIOS { get => throw null; }
         public bool IsLinux { get => throw null; }
         public bool IsMacCatalyst { get => throw null; }
+        public bool IsMacOS { get => throw null; }
         public bool IsTvOS { get => throw null; }
         public bool IsWasi { get => throw null; }
         public bool IsWatchOS { get => throw null; }

@@ -294,7 +294,7 @@ public sealed class LocatorAssertions
         }, timeout, cancellationToken);
     }
 
-    private static string GetText(Element element) => TextMatcher.NormalizeWhiteSpace(element.TextContent ?? "");
+    private string GetText(Element element) => TextMatcher.NormalizeWhiteSpace(new LocatorEvaluator(_locator.Page).GetText(element));
 
     private string GetValue(Element element) => ElementStates.GetInputValue(element) ?? throw new ExpectationFailedException($"The element {ActionTarget.DescribeElement(element)} of {_locator} is not an <input>, a <textarea> or a <select> element");
 

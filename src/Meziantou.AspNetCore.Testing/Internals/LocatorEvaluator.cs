@@ -17,11 +17,11 @@ internal sealed class LocatorEvaluator
 
     public TestPage Page { get; }
 
-    public static List<Element> Evaluate(TestPage page, IReadOnlyList<LocatorStep> steps, SearchScope scope)
+    public static List<Element> Evaluate(TestPage page, Locator locator)
     {
-        using (page.EnterEventLoop())
+        using (page.EnterPage())
         {
-            return new LocatorEvaluator(page).Evaluate(steps, scope);
+            return new LocatorEvaluator(page).Evaluate(locator.Steps, locator.GetRootScope());
         }
     }
 

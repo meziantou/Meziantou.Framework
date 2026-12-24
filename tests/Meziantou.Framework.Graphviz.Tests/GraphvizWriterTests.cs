@@ -1,3 +1,4 @@
+using System.Globalization;
 using Meziantou.Framework.Graphviz.Internals;
 
 namespace Meziantou.Framework.Graphviz.Tests;
@@ -137,6 +138,9 @@ public sealed class GraphvizWriterTests
     [InlineData("""
         digraph { subgraph s { cluster=true; a } subgraph { cluster=true; b } <x\> -> "y" }
         """)]
+    [InlineData("""
+        digraph { "" -> "a&amp;b" [class="a>\ "]; "x\ny" [class=<<< > > \">]; e [label="&amp;lt;", tooltip="&amp;amp;", URL="?a&amp;lt;"] }
+        """)]
     public void RoundTrip(string text)
     {
         var document = GraphvizDocument.Parse(text);
@@ -163,15 +167,67 @@ public sealed class GraphvizWriterTests
     [InlineData("a\\b", "\"a\\b\"")]
     [InlineData("a\\", "<a\\>")]
     [InlineData("<b>\\", "<<b>\\>")]
+    [InlineData("<a\\", "\"<a\" + <\\>")]
+    [InlineData("\\>", "\"\\>\"")]
+    [InlineData(">\\\"b\\\\\\", "\">\" + <\\> + \"\\\"b\" + <\\\\\\>")]
     public void FormatId(string id, string expected)
     {
         Assert.Equal(expected, DotWriter.FormatId(id));
+
+        var node = Assert.Single(GraphvizDocument.Parse("digraph { " + expected + " }").Diagram.Nodes);
+        Assert.Equal(id, node.Id);
     }
 
     [Fact]
-    public void FormatId_Unrepresentable()
+    public void Write_HtmlEntities()
     {
-        Assert.Throws<ArgumentException>(() => DotWriter.FormatId("<a\\"));
+        var flowchart = new FlowchartDiagram();
+        flowchart.AddNode("n", "&lt;b&gt; & &x").Link = "?a&lt;";
+        flowchart.AddNode("&lt;");
+
+        var dot = GraphvizWriter.Write(flowchart);
+
+        Assert.Equal(
+            """
+            digraph {
+                n [label="&amp;lt;b&amp;gt; & &x", shape=box, URL="?a&amp;lt;"];
+                "&lt;" [label="&amp;lt;", shape=box];
+            }
+
+            """.ReplaceLineEndings("\n"),
+            dot);
+
+        var nodes = GraphvizDocument.Parse(dot).Diagram.Nodes;
+        Assert.Equal(["&lt;b&gt; & &x", "&lt;"], nodes.Select(node => node.Label?.Text));
+        Assert.Equal("?a&lt;", nodes[0].Link);
+    }
+
+    [Fact]
+    public void Write_NestedSubgraphs()
+    {
+        const int MaxDepth = 256;
+
+        var dot = GraphvizWriter.Write(CreateFlowchart(MaxDepth));
+        var read = GraphvizDocument.Parse(dot, new GraphvizParseOptions { MaxDepth = MaxDepth }).Diagram;
+        Assert.HasCount(MaxDepth, read.EnumerateSubgraphs());
+        Assert.Equal(dot, GraphvizWriter.Write(read));
+
+        Assert.Throws<ArgumentException>(() => GraphvizWriter.Write(CreateFlowchart(MaxDepth + 1)));
+        Assert.Throws<ArgumentException>(() => GraphvizWriter.Write(CreateFlowchart(20_000)));
+
+        static FlowchartDiagram CreateFlowchart(int depth)
+        {
+            var flowchart = new FlowchartDiagram();
+            var subgraphs = flowchart.Subgraphs;
+            for (var i = 0; i < depth; i++)
+            {
+                var subgraph = new FlowchartSubgraph("s" + i.ToString(CultureInfo.InvariantCulture));
+                subgraphs.Add(subgraph);
+                subgraphs = subgraph.Subgraphs;
+            }
+
+            return flowchart;
+        }
     }
 
     [Fact]

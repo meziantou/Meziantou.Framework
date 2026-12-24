@@ -20,7 +20,7 @@ internal sealed class RoleStep(string role, TextMatcher? name, GetByRoleOptions 
         if (options.Checked is { } isChecked && properties.Checked != (isChecked ? AccessibilityCheckedState.True : AccessibilityCheckedState.False))
             return false;
 
-        if (options.Pressed is { } pressed && properties.Pressed != (pressed ? AccessibilityCheckedState.True : AccessibilityCheckedState.False))
+        if (options.Pressed is { } pressed && (properties.Pressed ?? AccessibilityCheckedState.False) != (pressed ? AccessibilityCheckedState.True : AccessibilityCheckedState.False))
             return false;
 
         if (options.Disabled is { } disabled && properties.Disabled != disabled)

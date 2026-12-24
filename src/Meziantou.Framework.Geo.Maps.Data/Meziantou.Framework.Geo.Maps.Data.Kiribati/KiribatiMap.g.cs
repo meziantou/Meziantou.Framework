@@ -21,7 +21,7 @@ internal sealed class KiribatiMap : global::Meziantou.Framework.Geo.Maps.Map
         {
             Name = "Kiribati",
             Attribution = "© OpenStreetMap contributors (ODbL): borders and subdivisions via country-levels. Cities, rivers, lakes, land, ocean, coastline, marine areas and physical regions: Natural Earth (public domain).",
-            Bounds = new global::Meziantou.Framework.Geo.GeoBounds(-160.41d, 1.693d, -157.164d, 4.699d),
+            Bounds = new global::Meziantou.Framework.Geo.GeoBounds(169.522d, -11.446d, -150.196d, 4.699d),
             LastModified = new global::System.DateTimeOffset(639295200000000000L, global::System.TimeSpan.Zero),
             Sources =
             [

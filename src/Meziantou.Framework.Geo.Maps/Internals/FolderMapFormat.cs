@@ -7,6 +7,9 @@ internal sealed class FolderMapFormat : MapFormat
 {
     public const string MetadataFileName = "metadata.json";
 
+    private const string FlatGeobufExtension = ".fgb";
+    private const string GeoJsonExtension = ".geojson";
+
     private readonly Encoding _encoding;
 
     public FolderMapFormat(Encoding encoding) => _encoding = encoding;
@@ -19,7 +22,7 @@ internal sealed class FolderMapFormat : MapFormat
 
     public override string Name => _encoding is Encoding.FlatGeobuf ? "FlatGeobuf" : "GeoJSON";
 
-    private string Extension => _encoding is Encoding.FlatGeobuf ? ".fgb" : ".geojson";
+    private string Extension => _encoding is Encoding.FlatGeobuf ? FlatGeobufExtension : GeoJsonExtension;
 
     public override string GetPath(string directory, string region)
     {
@@ -67,19 +70,44 @@ internal sealed class FolderMapFormat : MapFormat
         ArgumentNullException.ThrowIfNull(metadata);
         ArgumentNullException.ThrowIfNull(layers);
 
-        // The folder formats share the folder and its metadata.json: the layers of the other folder format are removed, so
-        // that the folder holds one map
-        Directory.CreateDirectory(path);
+        // The map is written to a temporary folder, then its files replace the ones of the map that was there: a map that
+        // cannot be written leaves the previous one unchanged. The temporary folder is in the folder of the map, so that it is
+        // on the same volume and that a catalog does not list it
+        var exists = Directory.Exists(path);
+        var temporaryPath = Path.Combine(path, ".tmp-" + Guid.NewGuid().ToString("N"));
+        var newPath = Path.Combine(temporaryPath, "new");
+        var previousPath = Path.Combine(temporaryPath, "previous");
+        var completed = false;
+        try
+        {
+            Directory.CreateDirectory(newPath);
+            Directory.CreateDirectory(previousPath);
+            WriteFiles(newPath, metadata, layers);
+            ReplaceFiles(path, newPath, previousPath);
+            completed = true;
+        }
+        finally
+        {
+            // After a failure, the previous folder only has files when they could not be moved back: they are kept
+            if (completed || !Directory.Exists(previousPath) || !Directory.EnumerateFileSystemEntries(previousPath).Any())
+            {
+                TryDeleteDirectory(temporaryPath, recursive: true);
+                if (!completed && !exists)
+                {
+                    TryDeleteDirectory(path, recursive: false);
+                }
+            }
+        }
+    }
+
+    private void WriteFiles(string path, MapMetadata metadata, IReadOnlyDictionary<MapLayer, GeoFeatureCollection> layers)
+    {
         foreach (var layer in Enum.GetValues<MapLayer>())
         {
-            var layerPath = GetLayerPath(path, layer);
-            File.Delete(Path.ChangeExtension(layerPath, _encoding is Encoding.FlatGeobuf ? ".geojson" : ".fgb"));
             if (!layers.TryGetValue(layer, out var features))
-            {
-                File.Delete(layerPath);
                 continue;
-            }
 
+            var layerPath = GetLayerPath(path, layer);
             if (_encoding is Encoding.FlatGeobuf)
             {
                 Geo.FlatGeobuf.Write(features, layerPath, new FlatGeobufWriterOptions
@@ -97,6 +125,82 @@ internal sealed class FolderMapFormat : MapFormat
         }
 
         File.WriteAllText(Path.Combine(path, MetadataFileName), FormatMetadata(metadata, layers));
+    }
+
+    /// <summary>
+    /// Replaces the files of the map of a folder with new ones, or leaves the folder as it was when a file cannot be moved,
+    /// such as a layer that another process reads. The other files of the folder are kept.
+    /// </summary>
+    private static void ReplaceFiles(string path, string newPath, string previousPath)
+    {
+        var moves = new Stack<(string Source, string Destination)>();
+        try
+        {
+            // The folder formats share the folder and its metadata.json: the layers of the other folder format are removed
+            // too, so that the folder holds one map
+            string[] names = [MetadataFileName, .. Enum.GetValues<MapLayer>().Select(GetLayerName).SelectMany(name => new[] { name + FlatGeobufExtension, name + GeoJsonExtension })];
+            foreach (var name in names)
+            {
+                var file = Path.Combine(path, name);
+                if (File.Exists(file))
+                {
+                    Move(file, Path.Combine(previousPath, name));
+                }
+            }
+
+            foreach (var file in Directory.GetFiles(newPath))
+            {
+                Move(file, Path.Combine(path, Path.GetFileName(file)));
+            }
+        }
+        catch (Exception exception)
+        {
+            var restored = true;
+            while (moves.TryPop(out var move))
+            {
+                try
+                {
+                    File.Move(move.Destination, move.Source);
+                }
+                catch (Exception moveException) when (moveException is IOException or UnauthorizedAccessException)
+                {
+                    // The other files are still moved back
+                    restored = false;
+                }
+            }
+
+            if (!restored)
+                throw new IOException($"The map '{path}' cannot be replaced, and its folder cannot be put back as it was: the previous files that it misses are in '{previousPath}'.", exception);
+
+            throw;
+        }
+
+        void Move(string source, string destination)
+        {
+            File.Move(source, destination);
+            moves.Push((source, destination));
+        }
+    }
+
+    // The map is written, or the error is already known: a temporary file that cannot be deleted changes neither
+    private static void TryDeleteDirectory(string path, bool recursive)
+    {
+        try
+        {
+            // Windows does not delete a read-only file, such as a layer of the previous map
+            if (recursive && Directory.Exists(path))
+            {
+                foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+                {
+                    File.SetAttributes(file, FileAttributes.Normal);
+                }
+            }
+
+            Directory.Delete(path, recursive);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     public string GetLayerPath(string directory, MapLayer layer) => Path.Combine(directory, GetLayerName(layer) + Extension);

@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.Numerics;
 using System.Text;
 using static Meziantou.Framework.Geo.Internals.Parquet.ParquetMetadata;
@@ -37,6 +38,9 @@ internal sealed class ParquetColumn
     private const int ConvertedInt16 = 16;
     private const int ConvertedJson = 19;
 
+    // Longer unscaled decimals (about 1,200 digits) are not data: their text would take a time quadratic in their length
+    private const int MaxDecimalBitLength = 4096;
+
     private static readonly DateTime UnixEpoch = DateTime.UnixEpoch;
 
     private readonly ValueKind _kind;
@@ -47,12 +51,12 @@ internal sealed class ParquetColumn
     {
         Path = path;
         Name = element.Name;
-        PhysicalType = element.Type ?? throw new FormatException($"The column '{string.Join('.', path)}' of the Parquet file has no type.");
+        PhysicalType = element.Type ?? throw new FormatException($"The column '{FullName}' of the Parquet file has no type.");
         TypeLength = element.TypeLength;
         MaxDefinitionLevel = maxDefinitionLevel;
         MaxRepetitionLevel = maxRepetitionLevel;
         if (PhysicalType is FixedLenByteArray && TypeLength <= 0)
-            throw new FormatException($"The column '{string.Join('.', path)}' of the Parquet file has no length.");
+            throw new FormatException($"The column '{FullName}' of the Parquet file has no length.");
 
         (_kind, _scale, _isUtc) = GetKind(element);
     }
@@ -83,6 +87,9 @@ internal sealed class ParquetColumn
 
     public string Name { get; }
 
+    /// <summary>Gets the path as text, for the messages of the errors.</summary>
+    public string FullName => string.Join('.', Path);
+
     public int PhysicalType { get; }
 
     public int TypeLength { get; }
@@ -90,6 +97,44 @@ internal sealed class ParquetColumn
     public int MaxDefinitionLevel { get; }
 
     public int MaxRepetitionLevel { get; }
+
+    /// <summary>Gets a value that indicates whether the values are bytes without another meaning, such as a string or a decimal.</summary>
+    public bool IsBinary => PhysicalType is ByteArray or FixedLenByteArray && _kind is ValueKind.Physical;
+
+    /// <summary>Gets the number of bytes of a value of a column that is neither BOOLEAN nor BYTE_ARRAY.</summary>
+    public int GetWidth() => PhysicalType switch
+    {
+        Int32 or Float => 4,
+        Int64 or Double => 8,
+        Int96 => 12,
+        FixedLenByteArray => TypeLength,
+        _ => throw new FormatException($"The physical type {PhysicalType} of the column '{FullName}' of the Parquet file is not valid."),
+    };
+
+    /// <summary>Reads the length of a BYTE_ARRAY value of the PLAIN encoding, which is before its bytes, and checks that the data has them.</summary>
+    public int ReadPlainLength(ReadOnlySpan<byte> data, int position)
+    {
+        if (data.Length - position < 4)
+            throw CreateTruncatedException();
+
+        var length = BinaryPrimitives.ReadInt32LittleEndian(data[position..]);
+        if (length < 0 || length > data.Length - position - 4)
+            throw CreateTruncatedException();
+
+        return length;
+    }
+
+    public FormatException CreateTruncatedException() => new($"A page of the column '{FullName}' of the Parquet file is truncated.");
+
+    public object FromFixedWidth(ReadOnlySpan<byte> value, ParquetBytesConverter convertBytes) => PhysicalType switch
+    {
+        Int32 => FromInt32(BinaryPrimitives.ReadInt32LittleEndian(value)),
+        Int64 => FromInt64(BinaryPrimitives.ReadInt64LittleEndian(value)),
+        Float => FromFloat(BinaryPrimitives.ReadSingleLittleEndian(value)),
+        Double => FromDouble(BinaryPrimitives.ReadDoubleLittleEndian(value)),
+        Int96 => FromInt96(value),
+        _ => convertBytes(value),
+    };
 
     public static object FromBoolean(bool value) => value;
 
@@ -110,10 +155,11 @@ internal sealed class ParquetColumn
     {
         ValueKind.UInt64 => (ulong)value,
         ValueKind.UInt32 => (uint)value,
-        ValueKind.TimeMicros => ToTime(value * 10),
-        ValueKind.TimeNanos => ToTime(value / 100),
-        ValueKind.TimestampMillis => ToDateTime(checked(value * TimeSpan.TicksPerMillisecond)),
-        ValueKind.TimestampMicros => ToDateTime(checked(value * 10)),
+        // The values out of range stay out of range, without an overflow
+        ValueKind.TimeMicros => ToTime(Math.Clamp(value, -1, TimeSpan.TicksPerDay) * TimeSpan.TicksPerMicrosecond),
+        ValueKind.TimeNanos => ToTime(NanosecondsToTicks(value)),
+        ValueKind.TimestampMillis => ToDateTime(MultiplyTicks(value, TimeSpan.TicksPerMillisecond)),
+        ValueKind.TimestampMicros => ToDateTime(MultiplyTicks(value, TimeSpan.TicksPerMicrosecond)),
         ValueKind.TimestampNanos => ToDateTime(NanosecondsToTicks(value)),
         ValueKind.Decimal => ToDecimal(value),
         _ => value,
@@ -129,7 +175,10 @@ internal sealed class ParquetColumn
         var nanoseconds = BinaryPrimitives.ReadInt64LittleEndian(value);
         var julianDay = BinaryPrimitives.ReadInt32LittleEndian(value[8..]);
         const int UnixEpochJulianDay = 2_440_588;
-        return ToDateTime(checked(((julianDay - UnixEpochJulianDay) * TimeSpan.TicksPerDay) + NanosecondsToTicks(nanoseconds)), isUtc: true);
+
+        // The nanoseconds are at most 107 days, so the sum does not overflow for a day that a DateTime can hold
+        var dayTicks = MultiplyTicks((long)julianDay - UnixEpochJulianDay, TimeSpan.TicksPerDay);
+        return ToDateTime(dayTicks + NanosecondsToTicks(nanoseconds), isUtc: true);
     }
 
     public object FromBytes(ReadOnlySpan<byte> value) => _kind switch
@@ -157,6 +206,16 @@ internal sealed class ParquetColumn
     // The tick that contains the nanosecond: the division rounds down, also before the epoch
     private static long NanosecondsToTicks(long nanoseconds) => (nanoseconds / 100) - (nanoseconds % 100 < 0 ? 1 : 0);
 
+    // Twice the range of DateTime, so that the ticks can still be added to the epoch or to a time of the day
+    private static long MultiplyTicks(long value, long ticks)
+    {
+        var limit = 2 * DateTime.MaxValue.Ticks / ticks;
+        if (value < -limit || value > limit)
+            throw new FormatException("A timestamp of the Parquet file is out of range.");
+
+        return value * ticks;
+    }
+
     private static DateTime ToDateTime(long ticks, bool isUtc)
     {
         var result = UnixEpoch.Ticks + ticks;
@@ -178,10 +237,12 @@ internal sealed class ParquetColumn
             return new decimal(low, middle, high, unscaled.Sign < 0, (byte)_scale);
         }
 
-        return ToDouble(unscaled, _scale);
-    }
+        if (unscaled.GetBitLength() > MaxDecimalBitLength)
+            throw new FormatException("A decimal of the Parquet file is out of range.");
 
-    private static object ToDouble(BigInteger unscaled, int scale) => (double)unscaled * Math.Pow(10, -scale);
+        // The parser rounds once, to the nearest double; a multiplication by a power of 10 rounds several times
+        return double.Parse(string.Create(CultureInfo.InvariantCulture, $"{unscaled}E{-(long)_scale}"), NumberStyles.Float, CultureInfo.InvariantCulture);
+    }
 
     private static (ValueKind Kind, int Scale, bool IsUtc) GetKind(SchemaElement element)
     {

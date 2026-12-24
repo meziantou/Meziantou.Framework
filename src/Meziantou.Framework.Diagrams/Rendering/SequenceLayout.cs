@@ -15,7 +15,7 @@ internal sealed class SequenceLayout
     private const double NoteMargin = 10;
     private const double NoteMinWidth = 100;
     private const double SymbolHeight = 44;
-    private const double MaxDepth = 64;
+    private const double MinTagWidth = 50;
 
     private readonly SequenceDiagram _diagram;
     private readonly DiagramRenderContext _context;
@@ -31,6 +31,7 @@ internal sealed class SequenceLayout
     private readonly Dictionary<SequenceParticipant, double> _lifelineStarts = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<SequenceParticipant, double> _lifelineEnds = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<SequenceParticipant> _created = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<SequenceParticipant, int> _boxOf = new(ReferenceEqualityComparer.Instance);
     private readonly BoundsBuilder _bounds = new();
     private SceneGroup _boxesLayer = null!;
     private SceneGroup _backgroundsLayer = null!;
@@ -68,11 +69,13 @@ internal sealed class SequenceLayout
         _notesLayer = _root.Add(new SceneGroup { CssClass = "notes" });
         _headsLayer = _root.Add(new SceneGroup { CssClass = "participants" });
 
+        var steps = Expand();
         CollectParticipants();
-        PlaceParticipants();
+        var boxTitles = _diagram.Boxes.Select(box => box.Title is { IsEmpty: false } title ? _context.Text(title, ActorFontSize, bold: true) : null).ToList();
+        PlaceParticipants(boxTitles);
+        MeasureBlocks(steps);
 
         // The boxes of participants with a title push the participants down
-        var boxTitles = _diagram.Boxes.Select(box => box.Title is { IsEmpty: false } title ? _context.Text(title, ActorFontSize, bold: true) : null).ToList();
         var titleHeight = boxTitles.Max(title => title?.Height) ?? 0;
         _top = _diagram.Boxes.Count > 0 ? BoxMargin + (titleHeight > 0 ? titleHeight + 5 : 0) : 0;
         _rowHeight = _heights.Count is 0 ? 0 : _heights.Max();
@@ -87,7 +90,7 @@ internal sealed class SequenceLayout
         }
 
         _y = _top + _rowHeight + 10;
-        DrawSteps(_diagram.Steps, depth: 0);
+        DrawSteps(steps);
 
         // The activations that are not closed end at the bottom
         foreach (var (participant, starts) in _activations)
@@ -117,9 +120,93 @@ internal sealed class SequenceLayout
         return _bounds.ToBounds();
     }
 
+    /// <summary>Returns the steps with the ones of the blocks, each at its places in the diagram.</summary>
+    /// <remarks>
+    /// A block nested in itself is skipped there. The blocks nested too deeply have no frame: their steps are in the last one.
+    /// </remarks>
+    private List<SequenceStepNode> Expand()
+    {
+        var result = new List<SequenceStepNode>();
+        var count = 0;
+        var ancestors = new HashSet<SequenceBlock>(ReferenceEqualityComparer.Instance);
+        var stack = new Stack<(IEnumerator<(SequenceStep Step, List<SequenceStepNode> Target)> Steps, SequenceBlock? Block, int Depth)>();
+        stack.Push((_diagram.Steps.Select(step => (step, result)).GetEnumerator(), null, 0));
+        while (stack.TryPeek(out var current))
+        {
+            if (!current.Steps.MoveNext())
+            {
+                current.Steps.Dispose();
+                stack.Pop();
+                if (current.Block is not null)
+                {
+                    ancestors.Remove(current.Block);
+                }
+
+                continue;
+            }
+
+            var (step, target) = current.Steps.Current;
+            if (step is SequenceBlock block)
+            {
+                if (!ancestors.Add(block))
+                    continue;
+
+                if (current.Depth < Nesting.MaxGroupDepth)
+                {
+                    var node = new SequenceBlockNode(block);
+                    target.Add(new SequenceStepNode(step, node));
+                    stack.Push((block.Sections.SelectMany((section, i) => section.Steps.Select(child => (child, node.Sections[i]))).GetEnumerator(), block, current.Depth + 1));
+                }
+                else
+                {
+                    stack.Push((block.Sections.SelectMany(section => section.Steps).Select(child => (child, target)).GetEnumerator(), block, current.Depth));
+                }
+            }
+            else
+            {
+                target.Add(new SequenceStepNode(step, Block: null));
+            }
+
+            if (++count > Nesting.MaxItems)
+                throw Nesting.CreateTooManyItemsException("steps");
+        }
+
+        return result;
+    }
+
     private void CollectParticipants()
     {
+        for (var i = 0; i < _diagram.Boxes.Count; i++)
+        {
+            foreach (var participant in _diagram.Boxes[i].Participants)
+            {
+                _boxOf.TryAdd(participant, i);
+            }
+        }
+
         void Add(SequenceParticipant participant)
+        {
+            if (_index.ContainsKey(participant))
+                return;
+
+            // The participants of a box are side by side, so the box contains no other participant
+            if (_boxOf.TryGetValue(participant, out var box))
+            {
+                foreach (var member in _diagram.Boxes[box].Participants)
+                {
+                    if (_boxOf[member] == box)
+                    {
+                        AddOne(member);
+                    }
+                }
+            }
+            else
+            {
+                AddOne(participant);
+            }
+        }
+
+        void AddOne(SequenceParticipant participant)
         {
             if (_index.ContainsKey(participant))
                 return;
@@ -174,8 +261,8 @@ internal sealed class SequenceLayout
 
     private static bool IsSymbol(SequenceParticipantKind kind) => kind is SequenceParticipantKind.Actor or SequenceParticipantKind.Boundary or SequenceParticipantKind.Control or SequenceParticipantKind.Entity or SequenceParticipantKind.Database;
 
-    /// <summary>Places the participants from the left: each one as far from the previous ones as their messages and notes need.</summary>
-    private void PlaceParticipants()
+    /// <summary>Places the participants from the left: each one as far from the previous ones as their messages and notes, and the titles of their boxes, need.</summary>
+    private void PlaceParticipants(List<TextBlock?> boxTitles)
     {
         var count = _participants.Count;
         var needs = new Dictionary<(int, int), double>();
@@ -236,19 +323,73 @@ internal sealed class SequenceLayout
             }
         }
 
-        for (var i = 0; i < count; i++)
+        // The space that the title of a box needs before its first participant and after its last one
+        var before = new double[count];
+        var after = new double[count];
+        Place();
+        var isWidened = false;
+        for (var i = 0; i < boxTitles.Count; i++)
         {
-            var center = i == 0 ? _widths[0] / 2 : _centers[i - 1] + (_widths[i - 1] / 2) + ActorMargin + (_widths[i] / 2);
-            for (var j = 0; j < i; j++)
-            {
-                if (needs.TryGetValue((j, i), out var distance))
-                {
-                    center = Math.Max(center, _centers[j] + distance);
-                }
-            }
+            if (boxTitles[i] is not { } title || !TryGetBoxExtent(i, out var left, out var right, out var first, out var last))
+                continue;
 
-            _centers.Add(center);
+            var missing = GetBoxWidth(title, right - left) - (right - left);
+            if (missing > 0)
+            {
+                before[first] = after[last] = missing / 2;
+                isWidened = true;
+            }
         }
+
+        if (isWidened)
+        {
+            Place();
+        }
+
+        void Place()
+        {
+            _centers.Clear();
+            for (var i = 0; i < count; i++)
+            {
+                var center = i == 0 ? _widths[0] / 2 : _centers[i - 1] + (_widths[i - 1] / 2) + after[i - 1] + ActorMargin + before[i] + (_widths[i] / 2);
+                for (var j = 0; j < i; j++)
+                {
+                    if (needs.TryGetValue((j, i), out var distance))
+                    {
+                        center = Math.Max(center, _centers[j] + distance);
+                    }
+                }
+
+                _centers.Add(center);
+            }
+        }
+    }
+
+    private static double GetBoxWidth(TextBlock? title, double contentWidth) => Math.Max(contentWidth, (title?.Width ?? 0) + (2 * BoxMargin));
+
+    /// <summary>Returns the extent of the participants of a box, with the margins of the box, and the first and the last one.</summary>
+    private bool TryGetBoxExtent(int box, out double left, out double right, out int first, out int last)
+    {
+        first = int.MaxValue;
+        last = -1;
+        foreach (var participant in _diagram.Boxes[box].Participants)
+        {
+            if (_boxOf[participant] == box && _index.TryGetValue(participant, out var index))
+            {
+                first = Math.Min(first, index);
+                last = Math.Max(last, index);
+            }
+        }
+
+        if (last < 0)
+        {
+            left = right = 0;
+            return false;
+        }
+
+        left = _centers[first] - (_widths[first] / 2) - BoxMargin;
+        right = _centers[last] + (_widths[last] / 2) + BoxMargin;
+        return true;
     }
 
     private TextBlock MessageText(SequenceMessage message) => _context.Text(message.Text);
@@ -257,9 +398,9 @@ internal sealed class SequenceLayout
 
     private double NoteWidth(SequenceNote note) => Math.Max(NoteText(note).Width + (2 * NoteMargin), NoteMinWidth);
 
-    private void DrawSteps(IList<SequenceStep> steps, int depth)
+    private void DrawSteps(List<SequenceStepNode> steps)
     {
-        foreach (var step in steps)
+        foreach (var (step, block) in steps)
         {
             switch (step)
             {
@@ -280,8 +421,8 @@ internal sealed class SequenceLayout
                     _number = autonumber.Start ?? _number;
                     _increment = autonumber.Increment ?? _increment;
                     break;
-                case SequenceBlock block when depth < MaxDepth:
-                    DrawBlock(block, depth);
+                case SequenceBlock when block is not null:
+                    DrawBlock(block);
                     break;
             }
         }
@@ -327,12 +468,20 @@ internal sealed class SequenceLayout
     private void DrawMessage(SequenceMessage message)
     {
         var text = MessageText(message);
+        var fromIndex = _index[message.From];
+        var toIndex = _index[message.To];
+        if (fromIndex == toIndex && message.CreatesReceiver && !_lifelineStarts.ContainsKey(message.To))
+        {
+            // A participant created by a message to itself appears before the message
+            DrawHead(toIndex, _y, isBottom: false);
+            _y += _heights[toIndex];
+            _lifelineStarts[message.To] = _y;
+        }
+
         _y += MessageGap;
         var textTop = _y;
         _y += text.Height;
         var lineY = _y + 8;
-        var fromIndex = _index[message.From];
-        var toIndex = _index[message.To];
         var color = _theme.LineColor;
         var dashes = message.LineStyle is SequenceLineStyle.Dotted ? new double[] { 3, 3 } : null;
         var messageGroup = _messagesLayer.Add(new SceneGroup { CssClass = message.LineStyle is SequenceLineStyle.Dotted ? "message dotted" : "message" });
@@ -396,7 +545,7 @@ internal sealed class SequenceLayout
             messageGroup.Add(new SceneCircle(start.X, start.Y, radius) { Fill = color, CssClass = "sequence-number" });
             number.Draw(messageGroup, start.X, start.Y, _context.Background);
             _bounds.Add(new SceneBounds(start.X - radius, start.Y - radius, 2 * radius, 2 * radius));
-            _number += _increment;
+            _number = AddSaturated(_number, _increment);
         }
 
         if (message.ActivatesReceiver)
@@ -418,6 +567,18 @@ internal sealed class SequenceLayout
             messageGroup.Add(new ScenePath(new PathBuilder().MoveTo(x - 9, crossY - 9).LineTo(x + 9, crossY + 9).MoveTo(x - 9, crossY + 9).LineTo(x + 9, crossY - 9).Build()) { Stroke = color, StrokeWidth = 2, CssClass = "destroy" });
             _bounds.Add(new SceneBounds(x - 9, crossY - 9, 18, 18));
         }
+    }
+
+    /// <summary>Adds two numbers, or returns the largest or the smallest number when the result is out of range.</summary>
+    private static decimal AddSaturated(decimal number, decimal increment)
+    {
+        if (increment > 0 && number > decimal.MaxValue - increment)
+            return decimal.MaxValue;
+
+        if (increment < 0 && number < decimal.MinValue - increment)
+            return decimal.MinValue;
+
+        return number + increment;
     }
 
     private static void DrawConnection(SceneGroup group, LayoutPoint point, SceneColor color) => group.Add(new SceneCircle(point.X, point.Y, 4) { Fill = color, CssClass = "connection" });
@@ -517,16 +678,18 @@ internal sealed class SequenceLayout
         _y += height + NoteMargin;
     }
 
-    private void DrawBlock(SequenceBlock block, int depth)
+    private void DrawBlock(SequenceBlockNode node)
     {
-        var (left, right) = Extent(block, 0);
-        if (block.Kind is SequenceBlockKind.Rectangle)
+        var block = node.Block;
+        var left = node.Left;
+        var right = node.Right;
+        if (node.Tag is not { } tagText)
         {
             _y += BoxMargin;
             var rectTop = _y;
-            foreach (var section in block.Sections)
+            foreach (var section in node.Sections)
             {
-                DrawSteps(section.Steps, depth + 1);
+                DrawSteps(section);
             }
 
             _y += BoxMargin;
@@ -536,25 +699,10 @@ internal sealed class SequenceLayout
             return;
         }
 
-        var keyword = block.Kind switch
-        {
-            SequenceBlockKind.Alternative => "alt",
-            SequenceBlockKind.Optional => "opt",
-            SequenceBlockKind.Parallel or SequenceBlockKind.ParallelOverlap => "par",
-            SequenceBlockKind.Critical => "critical",
-            SequenceBlockKind.Break => "break",
-            _ => "loop",
-        };
-        var tagText = _context.Text(keyword, ActorFontSize, bold: true);
-        var tagWidth = Math.Max(50, tagText.Width + 16);
+        var keyword = GetKeyword(block.Kind);
+        var tagWidth = GetTagWidth(tagText);
         var tagHeight = Math.Max(20, tagText.Height + 4);
-        var labels = block.Sections.Select(section => section.Label is { IsEmpty: false } label ? _context.Text(new DiagramText("[" + label.Text + "]", label.Format), ActorFontSize) : null).ToList();
-        right = Math.Max(right, left + tagWidth + (labels.Count > 0 && labels[0] is { } firstLabel ? firstLabel.Width + 20 : 0));
-        for (var i = 1; i < labels.Count; i++)
-        {
-            right = Math.Max(right, left + (labels[i]?.Width ?? 0) + 20);
-        }
-
+        var labels = node.Labels;
         _y += BoxMargin;
         var top = _y;
         var frameGroup = _framesLayer.Add(new SceneGroup { CssClass = "block " + keyword });
@@ -570,7 +718,7 @@ internal sealed class SequenceLayout
 
         _y += firstHeight;
         var separators = new List<double>();
-        for (var i = 0; i < block.Sections.Count; i++)
+        for (var i = 0; i < node.Sections.Count; i++)
         {
             if (i > 0)
             {
@@ -583,7 +731,7 @@ internal sealed class SequenceLayout
                 }
             }
 
-            DrawSteps(block.Sections[i].Steps, depth + 1);
+            DrawSteps(node.Sections[i]);
         }
 
         _y += BoxMargin;
@@ -597,8 +745,31 @@ internal sealed class SequenceLayout
         _bounds.Add(new SceneBounds(left, top, right - left, bottom - top));
     }
 
-    /// <summary>Returns the horizontal extent of a block: the boxes of the participants of its steps, around its nested blocks.</summary>
-    private (double Left, double Right) Extent(SequenceBlock block, int depth)
+    private static string GetKeyword(SequenceBlockKind kind) => kind switch
+    {
+        SequenceBlockKind.Alternative => "alt",
+        SequenceBlockKind.Optional => "opt",
+        SequenceBlockKind.Parallel or SequenceBlockKind.ParallelOverlap => "par",
+        SequenceBlockKind.Critical => "critical",
+        SequenceBlockKind.Break => "break",
+        _ => "loop",
+    };
+
+    private static double GetTagWidth(TextBlock tag) => Math.Max(MinTagWidth, tag.Width + 16);
+
+    private void MeasureBlocks(List<SequenceStepNode> steps)
+    {
+        foreach (var (_, block) in steps)
+        {
+            if (block is not null)
+            {
+                MeasureBlock(block);
+            }
+        }
+    }
+
+    /// <summary>Computes the horizontal extent of a block: the boxes of the participants of its steps, its labels, around its nested blocks.</summary>
+    private void MeasureBlock(SequenceBlockNode node)
     {
         var left = double.PositiveInfinity;
         var right = double.NegativeInfinity;
@@ -611,7 +782,7 @@ internal sealed class SequenceLayout
             }
         }
 
-        foreach (var step in block.Sections.SelectMany(section => section.Steps))
+        foreach (var (step, nested) in node.Sections.SelectMany(section => section))
         {
             switch (step)
             {
@@ -648,14 +819,10 @@ internal sealed class SequenceLayout
                 case SequenceActivation activation:
                     AddParticipant(activation.Participant);
                     break;
-                case SequenceBlock nested when depth < MaxDepth:
-                    var (nestedLeft, nestedRight) = Extent(nested, depth + 1);
-                    if (double.IsFinite(nestedLeft))
-                    {
-                        left = Math.Min(left, nestedLeft - BoxMargin);
-                        right = Math.Max(right, nestedRight + BoxMargin);
-                    }
-
+                case SequenceBlock when nested is not null:
+                    MeasureBlock(nested);
+                    left = Math.Min(left, nested.Left - BoxMargin);
+                    right = Math.Max(right, nested.Right + BoxMargin);
                     break;
             }
         }
@@ -667,7 +834,26 @@ internal sealed class SequenceLayout
             right = _participants.Count is 0 ? 100 : _centers[^1] + (_widths[^1] / 2);
         }
 
-        return (left, right);
+        if (node.Block.Kind is not SequenceBlockKind.Rectangle)
+        {
+            // The first label is beside the tag of the frame
+            node.Tag = _context.Text(GetKeyword(node.Block.Kind), ActorFontSize, bold: true);
+            var tagWidth = GetTagWidth(node.Tag);
+            right = Math.Max(right, left + tagWidth);
+            foreach (var section in node.Block.Sections)
+            {
+                var label = section.Label is { IsEmpty: false } text ? _context.Text(new DiagramText("[" + text.Text + "]", text.Format), ActorFontSize) : null;
+                if (label is not null)
+                {
+                    right = Math.Max(right, left + (node.Labels.Count is 0 ? tagWidth : 0) + label.Width + 20);
+                }
+
+                node.Labels.Add(label);
+            }
+        }
+
+        node.Left = left;
+        node.Right = right;
     }
 
     private void DrawHead(int index, double top, bool isBottom)
@@ -748,26 +934,14 @@ internal sealed class SequenceLayout
         for (var i = 0; i < _diagram.Boxes.Count; i++)
         {
             var box = _diagram.Boxes[i];
-            var left = double.PositiveInfinity;
-            var right = double.NegativeInfinity;
-            foreach (var participant in box.Participants)
-            {
-                if (_index.TryGetValue(participant, out var index))
-                {
-                    left = Math.Min(left, _centers[index] - (_widths[index] / 2) - BoxMargin);
-                    right = Math.Max(right, _centers[index] + (_widths[index] / 2) + BoxMargin);
-                }
-            }
-
-            if (!double.IsFinite(left))
+            if (!TryGetBoxExtent(i, out var left, out var right, out _, out _))
                 continue;
 
+            // The box is centered on its participants
             var title = titles[i];
-            if (title is not null)
-            {
-                right = Math.Max(right, left + title.Width + (2 * BoxMargin));
-            }
-
+            var missing = GetBoxWidth(title, right - left) - (right - left);
+            left -= missing / 2;
+            right += missing / 2;
             var boxGroup = _boxesLayer.Add(new SceneGroup { CssClass = "box" });
             boxGroup.Add(new SceneRectangle(left, 0, right - left, bottom + BoxMargin) { Fill = box.Color, Stroke = _theme.NodeBorderColor.WithOpacity(0.5), StrokeWidth = 1 });
             title?.Draw(boxGroup, (left + right) / 2, 5 + (title.Height / 2), _theme.TextColor);

@@ -32,10 +32,10 @@ namespace MyApp.Generated;
 
 internal static partial class EmbeddedFiles
 {
+    public const string ConfigJsonText = "...";
+    public static ReadOnlySpan<byte> ConfigJsonBytes => "..."u8;
     public const string HelloText = "...";
     public static ReadOnlySpan<byte> LogoBytes => new byte[] { ... };
-    public const string ConfigJsonText = "...";
-    public static ReadOnlySpan<byte> ConfigJsonBytes => new byte[] { ... };
 }
 ```
 
@@ -48,10 +48,12 @@ internal static partial class EmbeddedFiles
 | `EmbeddedConstantsClassVisibility` | `internal` | Generated class visibility: `internal` or `public` |
 | `EmbeddedConstantsMemberVisibility` | `public` | Generated member visibility: `internal` or `public` |
 | `EmbeddedConstantsOutputPath` | `$(IntermediateOutputPath)\Meziantou.Framework.EmbeddedConstantsGenerator\EmbeddedConstants.g.cs` | Generated C# file path |
+| `EmbeddedConstantsEmbedInBinlog` | `true` | Adds the generated file, which has the content of the embedded files, to the binary logs of MSBuild |
+| `EmbeddedConstantsSupportReadOnlySpan` | Detected | `true` when the project can use `ReadOnlySpan<byte>`, for a project that has its own `System.ReadOnlySpan<T>` |
 
 When the project is multi-targeted, the target framework is inserted into `EmbeddedConstantsOutputPath` unless the path already contains it, so each inner build writes to its own file. `Generated/EmbeddedConstants.g.cs` becomes `Generated/net10.0/EmbeddedConstants.g.cs`. The default path already varies by target framework and is left alone.
 
-The prefixed forms `Meziantou_EmbeddedConstantsNamespace`, `Meziantou_EmbeddedConstantsClassName`, `Meziantou_EmbeddedConstantsClassVisibility`, `Meziantou_EmbeddedConstantsMemberVisibility`, and `Meziantou_EmbeddedConstantsOutputPath` are also supported and take precedence over the shorter aliases.
+The prefixed forms `Meziantou_EmbeddedConstantsNamespace`, `Meziantou_EmbeddedConstantsClassName`, `Meziantou_EmbeddedConstantsClassVisibility`, `Meziantou_EmbeddedConstantsMemberVisibility`, `Meziantou_EmbeddedConstantsOutputPath`, `Meziantou_EmbeddedConstantsEmbedInBinlog`, and `Meziantou_EmbeddedConstantsSupportReadOnlySpan` are also supported and take precedence over the shorter aliases.
 
 ## EmbeddedConstant Metadata
 
@@ -86,7 +88,17 @@ Text files must be valid UTF-8. An optional UTF-8 BOM is stripped from the gener
 
 Byte members always mirror the file exactly, for every `Kind`. A file marked as `Both` whose content starts with a BOM therefore produces a `Text` member without the BOM and a `Bytes` member with it.
 
-Text files larger than 1 MiB are rejected to avoid producing impractically large generated source. Binary files are emitted as byte arrays and should also be kept reasonably small.
+Text files larger than 1 MiB are rejected to avoid producing impractically large generated source. Binary files have no limit, but their content is part of the source the compiler reads: use an embedded resource for the files of more than a few megabytes.
+
+## Requirements
+
+- `dotnet build`, or `MSBuild.exe` and Visual Studio starting with MSBuild 17 (Visual Studio 2022).
+- C# 7.3 or later.
+- Binary constants need `ReadOnlySpan<byte>`: on .NET Framework and .NET Standard 2.0, reference the `System.Memory` package.
+
+## Incremental Builds
+
+The embedded files are read again only when one of them (length or last write time), the items, their metadata or an option changes.
 
 ## MSBuild Errors
 
@@ -103,3 +115,4 @@ Text files larger than 1 MiB are rejected to avoid producing impractically large
 | `MFECG0009` | Embedded constants visibility is invalid |
 | `MFECG0010` | Embedded constant member name is the same as the generated class name |
 | `MFECG0011` | The embedded constants could not be computed or written |
+| `MFECG0012` | The target framework does not have `ReadOnlySpan<byte>`, which the bytes of a file need |

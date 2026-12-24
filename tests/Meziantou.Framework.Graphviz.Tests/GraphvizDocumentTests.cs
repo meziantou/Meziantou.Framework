@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Meziantou.Framework.Graphviz.Tests;
 
 public sealed class GraphvizDocumentTests
@@ -88,9 +90,11 @@ public sealed class GraphvizDocumentTests
     [InlineData("digraph { a [label=\"x] }", "(1, 20): The string is not closed: '\"' is missing.")]
     [InlineData("digraph { /* a }", "(1, 11): The comment is not closed: '*/' is missing.")]
     [InlineData("digraph { a [label=<<b>x</b>] }", "(1, 20): The HTML string is not closed: '>' is missing.")]
-    [InlineData("digraph { \"\" }", "(1, 11): The name of a node cannot be empty.")]
+    [InlineData("digraph { a, }", "(1, 14): Expected a name, a number or a string, but found '}'.")]
+    [InlineData("digraph { a, {b} }", "(1, 14): Expected a name, a number or a string, but found '{'.")]
+    [InlineData("digraph { a [color=#ff0000] }", "(1, 30): Expected a name, a number or a string, but found the end of the text.")]
     [InlineData("digraph { a -> b + c }", "(1, 18): Expected a name, a number or a string, but found '+'.")]
-    [InlineData("digraph { \"a\" + b }", "(1, 17): Only quoted strings can be joined with '+', but found 'b'.")]
+    [InlineData("digraph { \"a\" + b }", "(1, 17): Only quoted strings and HTML strings can be joined with '+', but found 'b'.")]
     [InlineData("digraph { a @ b }", "(1, 13): Unexpected character '@'.")]
     [InlineData("digraph { a -> - }", "(1, 16): Unexpected character '-'.")]
     [InlineData("digraph { subgraph }", "(1, 20): Expected '{' or the name of the subgraph, but found '}'.")]
@@ -110,13 +114,98 @@ public sealed class GraphvizDocumentTests
         Assert.Equal("(1, 22): The subgraphs are nested too deeply: the limit is 1.", GetError("digraph { subgraph { subgraph { a } } }", new GraphvizParseOptions { MaxDepth = 1 }));
         Assert.Equal("(1, 37): The subgraphs are nested too deeply: the limit is 2.", GetError("digraph { subgraph s { subgraph s { subgraph s { a } } } }", new GraphvizParseOptions { MaxDepth = 2 }));
         Assert.Equal("(1, 77): The subgraphs are nested too deeply: the limit is 2.", GetError("digraph { subgraph cluster_0 { subgraph cluster_1 {} } subgraph cluster_1 { subgraph cluster_2 {} } }", new GraphvizParseOptions { MaxDepth = 2 }));
-        Assert.Equal("(1, 33): The default attributes are copied to too many nodes, edges and subgraphs: the limit is 5 attributes.", GetError("digraph { node [a=1 b=2]; x; y; z }", new GraphvizParseOptions { MaxInheritedAttributes = 5 }));
+        Assert.Equal("(1, 33): The attributes are copied to too many nodes, edges and subgraphs: the limit is 5 attributes.", GetError("digraph { node [a=1 b=2]; x; y; z }", new GraphvizParseOptions { MaxInheritedAttributes = 5 }));
+        Assert.Equal("(1, 11): The attributes are copied to too many nodes, edges and subgraphs: the limit is 5 attributes.", GetError("digraph { a, b, c, d [x=1 y=2] }", new GraphvizParseOptions { MaxInheritedAttributes = 5 }));
+        Assert.Equal("(1, 11): The attributes are copied to too many nodes, edges and subgraphs: the limit is 5 attributes.", GetError("digraph { a -> {b c d e} [x=1 y=2] }", new GraphvizParseOptions { MaxInheritedAttributes = 5 }));
+        Assert.Equal("(1, 17): The graph has too many subgraphs: the limit is 2.", GetError("digraph { {a}{a}{a} }", new GraphvizParseOptions { MaxSubgraphs = 2 }));
+        Assert.True(GraphvizDocument.TryParse("digraph { subgraph s { a } subgraph s { b } subgraph s -> c }", new GraphvizParseOptions { MaxSubgraphs = 1 }, out _, out _));
 
         static string GetError(string text, GraphvizParseOptions options)
         {
             Assert.False(GraphvizDocument.TryParse(text, options, out _, out var error));
             return error.ToString();
         }
+    }
+
+    [Theory]
+    [InlineData("""digraph { node [label="abcd"]; a; b; c }""", 27)]
+    [InlineData("""digraph { abc [label="\N\N\N\N"] }""", 12)]
+    [InlineData("""digraph { node [shape=record, label="\N|\N"]; ab; cd }""", 42)]
+    [InlineData("""digraph { ab -> cd [label="\E\T\H"] }""", 10)]
+    [InlineData("""digraph abcd { a [URL="\G", tooltip="\G\G"] }""", 12)]
+    [InlineData("""digraph { node [class="a b"]; x; y; subgraph cluster_a { class="c d" } }""", 24)]
+    [InlineData("""digraph { node [label=<<b>x</b>>]; a; b }""", 26)]
+    [InlineData("""digraph { edge [style="bold,dashed", fontname=x]; a -> b -> c }""", 48)]
+    [InlineData("""digraph { color=red; subgraph { a } }""", 5)]
+    [InlineData("""digraph { label="ab"; {a} subgraph cluster_x { b } }""", 14)]
+    public void MaxAttributeTextSize(string text, int size)
+    {
+        Assert.True(GraphvizDocument.TryParse(text, new GraphvizParseOptions { MaxAttributeTextSize = size }, out _, out _));
+        Assert.False(GraphvizDocument.TryParse(text, new GraphvizParseOptions { MaxAttributeTextSize = size - 1 }, out _, out var error));
+        Assert.StartsWith("The attributes of the nodes, the edges and the subgraphs are too long", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MaxAttributeTextSize_DefaultLimitBoundsTheValues()
+    {
+        var name = new string('x', 5_000);
+        var escapes = string.Concat(Enumerable.Repeat(@"\N", 2_500));
+        Assert.False(GraphvizDocument.TryParse("digraph { " + name + " [label=\"" + escapes + "\"] }", out _));
+
+        var value = string.Concat(Enumerable.Repeat("x,", 200_000));
+        var nodes = string.Concat(Enumerable.Range(0, 1000).Select(i => "n" + i.ToString(CultureInfo.InvariantCulture) + ";"));
+        foreach (var attribute in new[] { "label", "style", "color", "class" })
+        {
+            Assert.False(GraphvizDocument.TryParse("digraph { node [" + attribute + "=\"" + value + "\\N\"]; " + nodes + " }", out _));
+        }
+    }
+
+    [Fact]
+    public void MaxAttributeTextSize_ValuesThatNothingUsesDoNotCount()
+    {
+        // The groups of nodes inherit the title of the graph, but do not show it
+        var value = new string('x', 3_000);
+        var groups = string.Concat(Enumerable.Range(0, 4_000).Select(i => "{a b} -> c" + i.ToString(CultureInfo.InvariantCulture) + ";"));
+        var diagram = GraphvizDocument.Parse("digraph { label=\"" + value + "\"; " + groups + " }").Diagram;
+        Assert.Equal(value, diagram.Title);
+        Assert.HasCount(8_000, diagram.Edges);
+
+        var nodes = string.Concat(Enumerable.Range(0, 4_900).Select(i => "n" + i.ToString(CultureInfo.InvariantCulture) + ";"));
+        Assert.HasCount(4_900, GraphvizDocument.Parse("digraph { node [comment=\"" + value + "\"]; " + nodes + " }").Diagram.Nodes);
+    }
+
+    [Fact]
+    public void MaxAttributeTextSize_NamesOfTheCopiedAttributes()
+    {
+        // Without the limit, reading one of these texts takes up to a minute
+        var name = new string('x', 800_000);
+        var nodes = string.Concat(Enumerable.Range(0, 99).Select(i => "n" + i.ToString(CultureInfo.InvariantCulture) + ";"));
+        AssertTooLong("digraph { node [" + name + "=1]; " + nodes + " }");
+        AssertTooLong("digraph { edge [" + name + "=1]; a -> {" + nodes + "} }");
+        AssertTooLong("digraph { a -> {" + nodes + "} [" + name + "=1] }");
+        AssertTooLong("digraph { " + nodes.Replace(';', ',') + "a [" + name + "=1] }");
+        AssertTooLong("digraph { " + name + "=1; " + string.Concat(Enumerable.Repeat("{a}", 99)) + " }");
+
+        // Setting an attribute again does not count its name again
+        var options = new GraphvizParseOptions { MaxAttributeTextSize = 7 };
+        Assert.True(GraphvizDocument.TryParse("digraph { node [abc=1 abc=2]; node [abc=3 defg=4]; a }", options, out _, out _));
+        Assert.False(GraphvizDocument.TryParse("digraph { node [abc=1 abc=2]; node [abc=3 defgh=4]; a }", options, out _, out _));
+
+        static void AssertTooLong(string text)
+        {
+            Assert.False(GraphvizDocument.TryParse(text, options: null, out _, out var error));
+            Assert.StartsWith("The attributes of the nodes, the edges and the subgraphs are too long", error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void NodeMentionedInManySubgraphs()
+    {
+        // The time is linear: it took minutes when each mention searched the list of the previous ones
+        var text = "digraph { " + string.Concat(Enumerable.Repeat("{a}", 300_000)) + " subgraph cluster_a { subgraph { a } a } }";
+        var diagram = GraphvizDocument.Parse(text, new GraphvizParseOptions { MaxSubgraphs = int.MaxValue }).Diagram;
+        Assert.Empty(diagram.Nodes);
+        Assert.Equal("a", Assert.Single(Assert.Single(diagram.Subgraphs).Nodes).Id);
     }
 
     [Fact]
@@ -188,12 +277,19 @@ public sealed class GraphvizDocumentTests
 
         var node = Assert.Single(GraphvizDocument.Parse(text).Diagram.Nodes);
         Assert.Equal("x" + new string('y', 1000), node.Label?.Text);
+
+        // As in Graphviz, the parts can be HTML strings, and the result is a plain string
+        node = Assert.Single(GraphvizDocument.Parse("""digraph { a [label=<<b>> + "x" + <\\>] }""").Diagram.Nodes);
+        Assert.Equal("<b>x\\", node.Label?.Text);
     }
 
     [Theory]
     [InlineData("javascript:alert(1)", null)]
     [InlineData(" JavaScript:alert(1)", null)]
     [InlineData("data:text/html,x", null)]
+    [InlineData("javascript&#58;alert(1)", null)]
+    [InlineData("&#106;avascript:alert(1)", null)]
+    [InlineData("https://example.com/?a=1&amp;b=2&c=3", "https://example.com/?a=1&b=2&c=3")]
     [InlineData("https://example.com/a?b=c:d", "https://example.com/a?b=c:d")]
     [InlineData("mailto:someone@example.com", "mailto:someone@example.com")]
     [InlineData("docs/page.html#a:b", "docs/page.html#a:b")]
@@ -242,6 +338,42 @@ public sealed class GraphvizDocumentTests
 
         Assert.Equal(["a", "b", "c", "d", "e", "f", "g"], flowchart.Nodes.Select(node => node.Id));
         Assert.Equal(["a->b", "a->c", "b->d", "c->d", "e->g", "f->g"], flowchart.Edges.Select(edge => edge.Source.Id + "->" + edge.Target.Id));
+    }
+
+    [Fact]
+    public void ListsOfNodes()
+    {
+        // The published grammar does not have the lists, but Graphviz reads them
+        var document = GraphvizDocument.Parse("digraph { a, b:p -> c, d:n [color=red]; e, f [shape=box] }");
+        var flowchart = document.Diagram;
+
+        Assert.Equal(["a", "b", "c", "d", "e", "f"], flowchart.Nodes.Select(node => node.Id));
+        Assert.Equal(["a->c", "a->d", "b->c", "b->d"], flowchart.Edges.Select(edge => edge.Source.Id + "->" + edge.Target.Id));
+        Assert.All(flowchart.Edges, edge => Assert.Equal("#ff0000", edge.Style?.Stroke?.ToString()));
+        Assert.Equal([FlowchartNodeShape.Stadium, FlowchartNodeShape.Rectangle, FlowchartNodeShape.Rectangle], flowchart.Nodes.Skip(3).Select(node => node.Shape));
+    }
+
+    [Fact]
+    public void AttributesAfterASubgraphHaveNoEffect()
+    {
+        var document = GraphvizDocument.Parse("digraph { subgraph cluster_x { a b } [color=red] c }");
+
+        Assert.Null(Assert.Single(document.Diagram.Subgraphs).Style);
+        Assert.All(document.Diagram.Subgraphs[0].Nodes, node => Assert.Null(node.Style));
+        Assert.Equal(["c"], document.Diagram.Nodes.Select(node => node.Id));
+        Assert.Equal("(1, 38): The attributes after a subgraph have no effect, as in Graphviz: write them between its braces.", Assert.Single(document.Warnings).ToString());
+    }
+
+    [Fact]
+    public void NodeWithAnEmptyName()
+    {
+        var flowchart = GraphvizDocument.Parse("""digraph { "" -> a [label="\E"]; "%node" }""").Diagram;
+
+        Assert.Equal(["%node_1", "a", "%node"], flowchart.Nodes.Select(node => node.Id));
+        Assert.Equal([string.Empty, null, null], flowchart.Nodes.Select(node => node.Label?.Text));
+        Assert.Same(flowchart.Nodes[0], Assert.Single(flowchart.Edges).Source);
+        Assert.Equal("->a", flowchart.Edges[0].Label?.Text);
+        Assert.StartsWith("<svg", flowchart.ToSvg(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -329,6 +461,56 @@ public sealed class GraphvizDocumentTests
         Assert.Equal(["first\nsecond\nthird", "b in G", "multipart", "line continued", "back\\slash \"quoted\"", null, string.Empty], flowchart.Nodes.Select(node => node.Label?.Text));
         Assert.Equal("a->b: a to b", flowchart.Edges[0].Label?.Text);
         Assert.Null(flowchart.Edges[1].Label);
+    }
+
+    [Theory]
+    [InlineData("x &amp; y &lt;int&gt; &#946;", "x & y <int> \u03B2")]
+    [InlineData("&eacute;&Eacute;&#xe9;&#XE9;&thetasym;&frac12;", "\u00E9\u00C9\u00E9\u00E9\u03D1\u00BD")]
+    [InlineData("&#128512;&#x1F600;", "\U0001F600\U0001F600")]
+    [InlineData("&amp;lt;", "&lt;")]
+    [InlineData("&#92;n&#92;&#92;", "\n\\")]
+    [InlineData("&#0;&#xD800;", "\uFFFD\uFFFD")]
+    [InlineData("a & b &; &#; &#x; &#xZZ; &amp &unknown; &AMP; &apos;", "a & b &; &#; &#x; &#xZZ; &amp &unknown; &AMP; &apos;")]
+    [InlineData("&#0000038;&#x000026;", "&#0000038;&#x000026;")]
+    public void HtmlEntities(string text, string expected)
+    {
+        var document = GraphvizDocument.Parse($$"""
+            digraph {
+                a [label="{{text}}", tooltip="{{text}}"];
+                b [shape=record, label="{{text}}|x"];
+                a -> b [label="{{text}}"];
+                "{{text}}";
+                label="{{text}}";
+            }
+            """);
+
+        var flowchart = document.Diagram;
+        Assert.Equal(expected, flowchart.Nodes[0].Label?.Text);
+        Assert.Equal(expected, flowchart.Nodes[0].Tooltip);
+        Assert.Equal(expected.Trim() + "\nx", flowchart.Nodes[1].Label?.Text);
+        Assert.Equal(expected, flowchart.Edges[0].Label?.Text);
+        Assert.Equal(expected, flowchart.Title);
+
+        // Graphviz draws the name of a node without a label as a label
+        Assert.Equal(text, flowchart.Nodes[2].Id);
+        Assert.Equal(expected, flowchart.Nodes[2].Label?.Text ?? flowchart.Nodes[2].Id);
+
+        var read = GraphvizDocument.Parse(GraphvizWriter.Write(flowchart)).Diagram;
+        Assert.Equal(expected, read.Nodes[0].Label?.Text);
+        Assert.Equal(expected, read.Nodes[0].Tooltip);
+        Assert.Equal(expected, read.Nodes[2].Label?.Text ?? read.Nodes[2].Id);
+        Assert.Equal(expected, read.Title);
+    }
+
+    [Fact]
+    public void NodeNamesWithEscapes()
+    {
+        var flowchart = GraphvizDocument.Parse("""digraph { "a\nb" -> c [label="\T"] }""").Diagram;
+
+        Assert.Equal(@"a\nb", flowchart.Nodes[0].Id);
+        Assert.Equal("a\nb", flowchart.Nodes[0].Label?.Text);
+        Assert.Equal("a\nb", flowchart.Edges[0].Label?.Text);
+        Assert.Null(flowchart.Nodes[1].Label);
     }
 
     [Fact]
@@ -564,6 +746,25 @@ public sealed class GraphvizDocumentTests
         var document = GraphvizDocument.Parse(text);
         Assert.Equal(["a", "b"], document.Diagram.Nodes.Select(node => node.Id));
         Assert.Single(document.Diagram.Edges);
+        Assert.Empty(document.Warnings);
+    }
+
+    [Fact]
+    public void HashComments()
+    {
+        var document = GraphvizDocument.Parse("""
+            digraph {
+                a -> b
+                # the second edge
+                b -> c   # and a comment at the end of a line
+                c#comment
+                d [label="#d", tooltip=<#d>]
+            }
+            """);
+
+        Assert.Equal(["a", "b", "c", "d"], document.Diagram.Nodes.Select(node => node.Id));
+        Assert.HasCount(2, document.Diagram.Edges);
+        Assert.Equal(("#d", "#d"), (document.Diagram.Nodes[3].Label?.Text, document.Diagram.Nodes[3].Tooltip));
         Assert.Empty(document.Warnings);
     }
 

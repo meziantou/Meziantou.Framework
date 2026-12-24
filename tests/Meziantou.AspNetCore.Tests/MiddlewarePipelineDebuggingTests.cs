@@ -5,6 +5,7 @@ using Meziantou.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc.ApiExplorer;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -48,6 +49,22 @@ public sealed class MiddlewarePipelineDebuggingTests
         Assert.NotEmpty(snapshot.Pipeline.Middlewares);
         Assert.Contains(snapshot.Endpoints, endpoint => string.Equals(endpoint.RoutePattern, "/hello", StringComparison.Ordinal));
         Assert.Contains(snapshot.Endpoints, endpoint => string.Equals(endpoint.RoutePattern, "/_debug/pipeline", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task MapMiddlewarePipelineDebugEndpoint_IsNotInTheApiDescriptions()
+    {
+        var builder = CreateBuilder(Environments.Production);
+        builder.Services.AddEndpointsApiExplorer();
+
+        await using var app = builder.Build();
+        app.MapGet("/hello", static () => "hello");
+        _ = app.MapMiddlewarePipelineDebugEndpoint();
+        await app.StartAsync(XunitCancellationToken);
+
+        // The OpenAPI documents contain the endpoints of the descriptions
+        var descriptions = app.Services.GetRequiredService<IApiDescriptionGroupCollectionProvider>().ApiDescriptionGroups.Items.SelectMany(group => group.Items);
+        Assert.Equal("hello", Assert.Single(descriptions).RelativePath);
     }
 
     [Fact]

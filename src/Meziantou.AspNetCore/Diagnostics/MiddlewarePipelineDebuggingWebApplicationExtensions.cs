@@ -36,7 +36,7 @@ public static class MiddlewarePipelineDebuggingWebApplicationExtensions
     /// <para>
     /// The route is always registered so the return value can be chained; when
     /// <paramref name="developmentOnly"/> is <see langword="true"/> and the environment is not Development, the handler
-    /// responds 404 instead of returning the snapshot.
+    /// responds 404 instead of returning the snapshot. The route is not described in the OpenAPI document.
     /// </para>
     /// </remarks>
     /// <param name="app">The web application.</param>
@@ -58,7 +58,7 @@ public static class MiddlewarePipelineDebuggingWebApplicationExtensions
         return app.MapGet(pattern, (MiddlewarePipelineDebugInfoProvider debugInfoProvider) =>
         {
             return blocked ? Results.NotFound() : Results.Ok(debugInfoProvider.GetSnapshot());
-        });
+        }).ExcludeFromDescription();
     }
 
     private static MiddlewarePipelineDebugInfoProvider GetDebugInfoProvider(IServiceProvider serviceProvider)

@@ -25,14 +25,17 @@ The SVG, image and PDF renderers draw the same scene the same way, except in the
 - The values of the primitives of a filter graph beyond the limits of the canvas are brought within them: the coordinates within 16777216, the standard deviations within 10000, the specular exponents of the spot lights within
   128. The weights of a convolution matrix are one pixel of the image apart, whatever its scale.
 - Without the fonts of the scene, the texts are drawn with the embedded Liberation Sans, subset to the Latin characters.
-- Each level of nested groups uses the stack of the thread. A scene whose groups are nested too deep for it (a few thousand levels on a main thread, a few hundred on a thread of the thread pool) throws an `InsufficientExecutionStackException`.
+- The content of a [SceneUse](cref:Meziantou.Framework.VectorGraphics.SceneUse) is drawn again for each use, as in the PDF: uses nested in uses multiply the work at each level. Limit their depth when the scene comes from an untrusted source.
 
 ## SVG
 
+- The coordinates have 2 decimals by default ([Precision](cref:Meziantou.Framework.VectorGraphics.SvgRenderOptions.Precision)), whatever the scale of the groups around them: raise the precision when a group enlarges shapes smaller than a pixel. The factors of the transforms keep 9 significant digits.
+- The content of a clipping path has no references in SVG: it is written in full for each [SceneUse](cref:Meziantou.Framework.VectorGraphics.SceneUse). A clipping path whose uses, nested in each other, give more than 250,000 elements throws an `InvalidOperationException`.
 - The context paints (`context-fill`, `context-stroke`) and the radial gradients with a focal radius (`fr`) are features of SVG 2: some older viewers and editors paint nothing, or ignore the focal radius.
 
 - The SVG is drawn by the viewer, with its fonts: without embedded fonts ([EmbedFonts](cref:Meziantou.Framework.VectorGraphics.SvgRenderOptions.EmbedFonts)), a viewer that does not have the fonts of the scene draws the texts with others, which can be wider or narrower than the layout measured them. The faces of font collections (`.ttc`) are not embedded.
 - The region of the filter of a text, or of a group that has a text, is the bounding box of the element enlarged by half its size on each side, because the size of a text is not known without measuring it: a large blur or a large shadow offset can be cut.
+- A filter graph whose own [Region](cref:Meziantou.Framework.VectorGraphics.SceneFilterGraph.Region) does not touch the shapes of its element is not drawn by the browsers that follow Chromium: include a part of the shapes in the region.
 - The alpha masks (`mask-type`) and the blend modes (`mix-blend-mode`) are features of SVG 2 and CSS: the current browsers draw them, some older viewers and editors do not.
 - The lines of a text made of spans are written on each span (a span cannot remove the lines of its parent in SVG), so an underline is drawn in pieces, one per span.
 - The markers turned back at the start of a path (`orient="auto-start-reverse"`) are a feature of SVG 2: some older viewers draw them turned as the other markers.
@@ -42,11 +45,14 @@ The SVG, image and PDF renderers draw the same scene the same way, except in the
 
 ## All renderers
 
+- Each level of nested groups uses the stack of the thread. A scene whose groups are nested too deep for it (a few thousand levels on a main thread, a few hundred on a thread of the thread pool) throws an `InsufficientExecutionStackException`.
+- **White space.** The spaces of a text are all drawn. A tab or a line break is drawn as one space: write each line in its own text, or in a span with its own position.
+- **Colors.** [Parse](cref:Meziantou.Framework.VectorGraphics.SceneColor.Parse) reads the hexadecimal notations, the color names, and the `rgb()` and `hsl()` functions of CSS Color 4, in their two syntaxes. It does not read the comments, the escapes and `calc()`, nor the other functions (`hwb()`, `lab()`, `color()`...), and the closing parenthesis is required.
 - The spans of a text are measured and drawn one after the other: the kerning between the last letter of a span and the first letter of the next one is not applied.
 - The renderers do not form the optional ligatures of a text with a letter spacing, as browsers do, and add the spacing after each cluster of glyphs: a ligature a script requires gets one spacing. The measurers of font files ([FontFaceTextMeasurer](cref:Meziantou.Framework.VectorGraphics.FontFaceTextMeasurer), the measurer of the images) measure the texts the same way; [AfmTextMeasurer](cref:Meziantou.Framework.VectorGraphics.AfmTextMeasurer) adds the spacing after each grapheme cluster. A browser drawing the SVG with its own fonts can space a text differently.
 - **Text direction.** A text is written from left to right or from right to left ([Direction](cref:Meziantou.Framework.VectorGraphics.SceneText.Direction)), on a horizontal line: there is no vertical writing mode (SVG `writing-mode`). The Unicode Bidirectional Algorithm orders the characters of each span, not the spans themselves: a span of Arabic in a text from left to right is reversed on its own, but a sentence that mixes directions across several spans keeps its spans in their order.
 - The characters of a span turned by [GlyphRotation](cref:Meziantou.Framework.VectorGraphics.SceneTextSpan.GlyphRotation) are shaped one grapheme cluster at a time, without kerning between them. On a path, the rotation and the absolute positions of the spans are ignored, and a text fitted to its length with its glyphs ([SceneTextLengthAdjust.SpacingAndGlyphs](cref:Meziantou.Framework.VectorGraphics.SceneTextLengthAdjust.SpacingAndGlyphs)) changes its spacing only. The image and PDF renderers do not outline the lines of a text with its [Stroke](cref:Meziantou.Framework.VectorGraphics.SceneText.Stroke); SVG viewers do.
 
-- An image that the image or PDF renderer cannot decode is not drawn; the SVG embeds its bytes as they are.
+- An image that the image or PDF renderer cannot decode is not drawn; the SVG embeds its bytes as they are. The image renderer reports it to [ImageDecodingFailed](cref:Meziantou.Framework.Imaging.VectorGraphics.SceneImageOptions.ImageDecodingFailed).
 - The bounds of a shape whose stroke does not scale ([NonScalingStroke](cref:Meziantou.Framework.VectorGraphics.SceneShape.NonScalingStroke)) count the width of its stroke in the coordinates of the shape: in a group scaled down, the filter region of SVG, the layers of the images and the transparency groups of PDF can cut the stroke.
 - A value that is not valid, such as a negative blur or a miter limit below 1, falls back to the default of SVG.

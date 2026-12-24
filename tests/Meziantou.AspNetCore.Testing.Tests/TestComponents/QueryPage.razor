@@ -1,0 +1,8 @@
+@page "/query"
+<h1>Query</h1>
+<p id="name">@(Name ?? "(none)")</p>
+
+@code {
+    [SupplyParameterFromQuery]
+    public string? Name { get; set; }
+}

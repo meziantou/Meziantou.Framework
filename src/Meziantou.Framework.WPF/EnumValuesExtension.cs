@@ -2,7 +2,7 @@ using System.Windows.Markup;
 
 namespace Meziantou.Framework.WPF;
 
-/// <summary>XAML markup extension that provides all values of an enum type.</summary>
+/// <summary>XAML markup extension that provides all values of an enum type. A value shared by multiple members is returned once.</summary>
 /// <example>
 /// <code language="xml" xmlns:ref="urn:meziantou:file-referencer" ref:source="../../samples/Meziantou.Framework.WPF.EnumComboBox/Examples/EnumValuesExample.xaml">
 /// &lt;UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -32,7 +32,7 @@ public sealed class EnumValuesExtension : MarkupExtension
     [ConstructorArgument("enumType")]
     public Type? EnumType { get; set; }
 
-    /// <summary>Returns the enum values.</summary>
+    /// <summary>Returns the distinct enum values.</summary>
     public override object ProvideValue(IServiceProvider serviceProvider)
     {
         if (EnumType is null)
@@ -41,6 +41,6 @@ public sealed class EnumValuesExtension : MarkupExtension
         if (!EnumType.IsEnum)
             throw new InvalidOperationException($"'{EnumType}' is not an enum type");
 
-        return Enum.GetValues(EnumType);
+        return EnumLocalizationUtilities.GetDistinctValues(EnumType);
     }
 }

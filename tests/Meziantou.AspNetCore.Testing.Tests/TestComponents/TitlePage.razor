@@ -1,0 +1,10 @@
+@if (Title is not null)
+{
+    <PageTitle>@Title</PageTitle>
+}
+<HeadContent><meta name="description" content="A page" /></HeadContent>
+
+@code {
+    [Parameter]
+    public string? Title { get; set; }
+}

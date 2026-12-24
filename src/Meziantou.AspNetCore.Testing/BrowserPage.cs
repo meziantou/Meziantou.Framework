@@ -16,6 +16,7 @@ public sealed class BrowserPage : TestPage
     /// <param name="url">The URL, relative to <see cref="WebAppBrowser.BaseAddress"/>.</param>
     /// <param name="cancellationToken">A token to cancel the wait.</param>
     /// <returns>A task completed once the document is loaded.</returns>
+    /// <exception cref="PageNavigationException">The request got no response: the server refused the connection, or the application threw an exception. The response of an error (404, 500...) opens its page.</exception>
     public Task GoToAsync(string url, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(url);
@@ -26,16 +27,19 @@ public sealed class BrowserPage : TestPage
     /// <summary>Goes back in the history, and waits until the page is loaded. Does nothing at the first entry of the history.</summary>
     /// <param name="cancellationToken">A token to cancel the wait.</param>
     /// <returns>A task completed once the page is loaded.</returns>
+    /// <exception cref="PageNavigationException">The request got no response.</exception>
     public Task GoBackAsync(CancellationToken cancellationToken = default) => NavigateAndWaitAsync(() => BrowsingContext.Window.History.Back(), cancellationToken);
 
     /// <summary>Goes forward in the history, and waits until the page is loaded. Does nothing at the last entry of the history.</summary>
     /// <param name="cancellationToken">A token to cancel the wait.</param>
     /// <returns>A task completed once the page is loaded.</returns>
+    /// <exception cref="PageNavigationException">The request got no response.</exception>
     public Task GoForwardAsync(CancellationToken cancellationToken = default) => NavigateAndWaitAsync(() => BrowsingContext.Window.History.Forward(), cancellationToken);
 
     /// <summary>Reloads the page, and waits until the new document is loaded.</summary>
     /// <param name="cancellationToken">A token to cancel the wait.</param>
     /// <returns>A task completed once the document is loaded.</returns>
+    /// <exception cref="PageNavigationException">The request got no response: the server refused the connection, or the application threw an exception. The response of an error (404, 500...) opens its page.</exception>
     public Task ReloadAsync(CancellationToken cancellationToken = default) => NavigateAndWaitAsync(BrowsingContext.Reload, cancellationToken);
 
     /// <inheritdoc />
@@ -60,7 +64,8 @@ public sealed class BrowserPage : TestPage
 
     private async Task NavigateAndWaitAsync(Action navigate, CancellationToken cancellationToken)
     {
-        using (EnterEventLoop())
+        var previousDocument = Document;
+        using (EnterPage())
         {
             navigate();
         }
@@ -68,6 +73,19 @@ public sealed class BrowserPage : TestPage
         // The event loop runs the traversals of the history before the condition is evaluated. A navigation is ongoing
         // until its document is active; a traversal may stay in the same document (pushState), or do nothing (no entry).
         await WaitForAsync(() => !BrowsingContext.IsNavigating && Document.ReadyState == Framework.WebPlatform.Dom.DocumentReadyState.Complete, timeout: null, cancellationToken).ConfigureAwait(false);
+
+        // The server did not answer: the page is the empty document that a browser replaces with its error page
+        if (Document.IsNetworkErrorDocument && !ReferenceEquals(Document, previousDocument))
+            throw CreateNavigationException();
+
         await WaitForIdleAsync(timeout: null, cancellationToken).ConfigureAwait(false);
+    }
+
+    private PageNavigationException CreateNavigationException()
+    {
+        var exception = Browser.GetRequestCounters(BrowsingContext).NavigationException;
+        return exception is null
+            ? new PageNavigationException($"The navigation to '{Document.Url}' failed: the request got no response")
+            : new PageNavigationException($"The navigation to '{Document.Url}' failed: {exception.Message}", exception);
     }
 }

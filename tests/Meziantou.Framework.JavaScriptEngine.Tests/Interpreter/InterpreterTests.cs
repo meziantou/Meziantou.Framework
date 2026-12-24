@@ -2503,4 +2503,74 @@ public sealed class InterpreterTests
         Assert.Contains($"at run (<anonymous>:{line}:{column})", stack);
         Assert.Contains(code.Contains("new", StringComparison.Ordinal) ? "Base" : "at tail (", stack);
     }
+
+    // The built-in functions return their frequent errors to the interpreter, and throw them to the other callers (a proxy): the
+    // message, the stack and the handler that catches the error are the same, and the function runs once
+    [Theory]
+    [InlineData("f(text('{a'))", "JSON.parse", "SyntaxError: Expected property name or '}' in JSON at position 1 (line 1 column 2)")]
+    [InlineData("f(...[text('[1,'), v => v])", "JSON.parse", "SyntaxError: Unexpected end of JSON input")]
+    [InlineData("f.call(null, text('tru'))", "JSON.parse", "SyntaxError: Unexpected end of JSON input")]
+    [InlineData("Reflect.apply(f, null, [text('\"\\\\q\"')])", "JSON.parse", "SyntaxError: Bad escaped character in JSON at position 2 (line 1 column 3)")]
+    [InlineData("f(text('{}'))", "JSON.rawJSON", "SyntaxError: Unexpected token '{' in JSON at position 0 (line 1 column 1)")]
+    [InlineData("f(text('a%'))", "decodeURIComponent", "URIError: URI malformed")]
+    [InlineData("f(text('\\uD800'))", "encodeURI", "URIError: URI malformed")]
+    [InlineData("f(text('1x'))", "BigInt", "SyntaxError: Cannot convert 1x to a BigInt")]
+    [InlineData("new f(text('('))", "RegExp", "SyntaxError: Invalid regular expression: /(/: Unterminated group")]
+    [InlineData("new f(...[text('a'), 'gg'])", "RegExp", "SyntaxError: Invalid regular expression flags 'gg'")]
+    [InlineData("new f(text(''), -1), new Array(-1)", "Array", "RangeError: Invalid array length")]
+    [InlineData("f.apply(text('a'), [-1])", "String.prototype.repeat", "RangeError: Invalid count value: -1")]
+    [InlineData("f(Object.freeze({}), text('x'), {})", "Object.defineProperty", "TypeError: Cannot redefine property: x")]
+    [InlineData("new f(text('1'))", "JSON.parse", "TypeError: f is not a constructor")]
+    public void BuiltinErrors_SameErrorWhenReturnedAndThrown(string code, string function, string expected)
+    {
+        var result = Run($$"""
+            let conversions = 0;
+            const text = value => ({ toString() { conversions++; return value; } });
+            const identity = value => value;
+            const describe = e => e.name + ": " + e.message + "\n" + e.stack.split("\n").slice(-4).join("\n");
+            function handled(f) { let before = "local"; try { identity([before, identity(1), {{code}}]); } catch (e) { return before + describe(e); } }
+            function nested(f) { return {{code}}; }
+            function caller(f) { let before = 1; before += nested(f); return before; }
+            function finallyBlock(f) { let log = ""; try { try { caller(f); } finally { log += "finally"; } } catch (e) { return log + describe(e); } }
+            function* generator(f) { try { yield {{code}}; } catch (e) { yield describe(e); } }
+            class Field { constructor(f) { this.value = {{code}}; } }
+            function construct(f) { try { return new Field(f); } catch (e) { return describe(e); } }
+            const run = f => { conversions = 0; const results = []; for (let i = 0; i < 4; i++) { results.push(handled(f), finallyBlock(f), [...generator(f)].join(), construct(f)); } return results.join("\n") + conversions; };
+            const native = {{function}};
+            const [returned, thrown] = [native, new Proxy(native, {})].map(f => run(f));
+            returned === thrown ? native && handled(native).slice("local".length).split("\n")[0] : returned + "\n---\n" + thrown;
+            """);
+        Assert.Equal(expected, result);
+    }
+
+    [Theory]
+    [InlineData("JSON.parse('{a')", "SyntaxError: Expected property name or '}' in JSON at position 1 (line 1 column 2)")]
+    [InlineData("JSON.parse.call(null, '{a')", "SyntaxError: Expected property name or '}' in JSON at position 1 (line 1 column 2)")]
+    [InlineData("new Array(-1)", "RangeError: Invalid array length")]
+    [InlineData("new JSON.parse('1')", "TypeError: JSON.parse is not a constructor")]
+    [InlineData("new (class extends Array { constructor() { super(-1); } })()", "RangeError: Invalid array length")]
+    public void BuiltinErrors_Uncaught(string code, string expected)
+    {
+        foreach (var options in (JsEngineOptions[])[new() { EnableCompilation = false }, new() { CompilationThreshold = 1 }])
+        {
+            using var engine = new JsEngine(options);
+            var realm = engine.CreateRealm();
+            for (var i = 0; i < 3; i++)
+            {
+                var exception = Assert.Throws<JsException>(() => realm.Execute($$"""
+                    function f() {
+                      return [{{code}}];
+                    }
+                    f();
+                    """, "script.js"));
+                Assert.Equal(expected, exception.Message);
+                Assert.Equal(2, exception.Location?.Line);
+                Assert.Contains("at f (script.js:2:", exception.ToString());
+            }
+
+            // A host that calls the function gets the exception too, and the engine is still usable
+            Assert.Throws<JsException>(() => engine.Call(realm.Execute("f"), JsValue.Undefined));
+            Assert.Equal(3, realm.Execute("JSON.parse('3')").AsNumber());
+        }
+    }
 }

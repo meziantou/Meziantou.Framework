@@ -71,7 +71,7 @@ internal static class SetBuiltins
     private static JsValue Construct(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         if (newTarget is null)
-            return ThrowHelper.ThrowTypeError<JsValue>("Constructor Set requires 'new'");
+            return ThrowHelper.ReturnTypeError("Constructor Set requires 'new'");
 
         var prototype = ObjectOperations.GetPrototypeForConstruct(function, newTarget, static intrinsics => intrinsics.SetPrototype);
         var set = new JsSet(prototype);
@@ -81,7 +81,7 @@ internal static class SetBuiltins
 
         var adder = set.Get(AddKey);
         if (!adder.IsCallable)
-            return ThrowHelper.ThrowTypeError<JsValue>("'add' returned for property 'add' of object '#<Set>' is not a function");
+            return ThrowHelper.ReturnTypeError("'add' returned for property 'add' of object '#<Set>' is not a function");
 
         AddValuesFromIterable(set, iterable, adder.AsObject());
         return set;
@@ -137,7 +137,7 @@ internal static class SetBuiltins
         var set = ThisSet(thisValue, "forEach");
         var callback = GetArgument(arguments, 0);
         if (!callback.IsCallable)
-            return ThrowHelper.ThrowTypeError<JsValue>($"{JsOperations.DescribeForError(callback)} is not a function");
+            return ThrowHelper.ReturnTypeError($"{JsOperations.DescribeForError(callback)} is not a function");
 
         var callbackFunction = callback.AsObject();
         var thisArg = GetArgument(arguments, 1);

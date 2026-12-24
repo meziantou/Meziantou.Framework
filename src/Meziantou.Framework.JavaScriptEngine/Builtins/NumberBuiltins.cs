@@ -119,7 +119,7 @@ internal static class NumberBuiltins
             return NumberFormatting.ToString(x);
 
         if (f is < 0 or > 100)
-            return ThrowHelper.ThrowRangeError<JsValue>("toExponential() argument must be between 0 and 100");
+            return ThrowHelper.ReturnRangeError("toExponential() argument must be between 0 and 100");
 
         return NumberFormatting.ToExponential(x, fractionDigits.IsUndefined ? null : (int)f);
     }
@@ -130,7 +130,7 @@ internal static class NumberBuiltins
         var x = ThisNumberValue(thisValue, "toFixed");
         var f = JsOperations.ToIntegerOrInfinity(arguments.Length > 0 ? arguments[0] : default);
         if (f is < 0 or > 100 || double.IsInfinity(f))
-            return ThrowHelper.ThrowRangeError<JsValue>("toFixed() digits argument must be between 0 and 100");
+            return ThrowHelper.ReturnRangeError("toFixed() digits argument must be between 0 and 100");
 
         return NumberFormatting.ToFixed(x, (int)f);
     }
@@ -155,7 +155,7 @@ internal static class NumberBuiltins
             return NumberFormatting.ToString(x);
 
         if (p is < 1 or > 100)
-            return ThrowHelper.ThrowRangeError<JsValue>("toPrecision() argument must be between 1 and 100");
+            return ThrowHelper.ReturnRangeError("toPrecision() argument must be between 1 and 100");
 
         return NumberFormatting.ToPrecision(x, (int)p);
     }
@@ -167,7 +167,7 @@ internal static class NumberBuiltins
         var radix = arguments.Length > 0 ? arguments[0] : default;
         var radixMV = radix.IsUndefined ? 10 : JsOperations.ToIntegerOrInfinity(radix);
         if (radixMV is < 2 or > 36)
-            return ThrowHelper.ThrowRangeError<JsValue>("toString() radix must be between 2 and 36");
+            return ThrowHelper.ReturnRangeError("toString() radix must be between 2 and 36");
 
         return NumberFormatting.ToString(x, (int)radixMV);
     }

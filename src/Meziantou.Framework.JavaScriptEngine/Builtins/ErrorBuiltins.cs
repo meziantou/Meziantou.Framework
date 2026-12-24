@@ -103,7 +103,7 @@ internal static class ErrorBuiltins
     private static JsValue GetStack(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         if (thisValue.Cell is not JsObject obj)
-            return ThrowHelper.ThrowTypeError<JsValue>("Error.prototype.stack getter called on non-object");
+            return ThrowHelper.ReturnTypeError("Error.prototype.stack getter called on non-object");
 
         return JsErrorObject.GetStackTrace(obj) is { } stack ? stack : JsValue.Undefined;
     }
@@ -112,18 +112,18 @@ internal static class ErrorBuiltins
     private static JsValue SetStack(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         if (thisValue.Cell is not JsObject obj)
-            return ThrowHelper.ThrowTypeError<JsValue>("Error.prototype.stack setter called on non-object");
+            return ThrowHelper.ReturnTypeError("Error.prototype.stack setter called on non-object");
 
         if (arguments.Length == 0)
-            return ThrowHelper.ThrowTypeError<JsValue>("Error.prototype.stack setter requires an argument");
+            return ThrowHelper.ReturnTypeError("Error.prototype.stack setter requires an argument");
 
         var value = arguments[0];
         if (!value.IsString)
-            return ThrowHelper.ThrowTypeError<JsValue>("Error.prototype.stack must be a string");
+            return ThrowHelper.ReturnTypeError("Error.prototype.stack must be a string");
 
         // SetterThatIgnoresPrototypeProperties(this, %Error.prototype%, "stack", value)
         if (ReferenceEquals(obj, function.Realm.Intrinsics.GetErrorPrototype(ErrorType.Error)))
-            return ThrowHelper.ThrowTypeError<JsValue>("Cannot set the stack of Error.prototype");
+            return ThrowHelper.ReturnTypeError("Cannot set the stack of Error.prototype");
 
         var key = new PropertyKey("stack");
         if (!obj.GetOwnProperty(key, out _))
@@ -142,7 +142,7 @@ internal static class ErrorBuiltins
     private static JsValue ToString(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         if (thisValue.Cell is not JsObject obj)
-            return ThrowHelper.ThrowTypeError<JsValue>("Error.prototype.toString called on non-object");
+            return ThrowHelper.ReturnTypeError("Error.prototype.toString called on non-object");
 
         var name = obj.Get(new PropertyKey("name"));
         var nameString = name.IsUndefined ? JsString.Create("Error") : JsOperations.ToJsString(name);

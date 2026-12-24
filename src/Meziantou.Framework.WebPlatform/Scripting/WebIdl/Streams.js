@@ -3820,6 +3820,8 @@
       paused = false;
       read();
     };
+    // 0: the chunks are not read, 1: a chunk is waited for, 2: also the promise of the start or pull algorithm
+    reading.getState = () => canceled || paused ? 0 : stream.state === 'readable' && (!stream.controller.started || stream.controller.pulling) ? 2 : 1;
     return reading;
   };
   fetchSupport.error = errorReadableStream;

@@ -503,6 +503,7 @@ internal class XmlMarkupWriter
     /// <summary>https://w3c.github.io/DOM-Parsing/#dfn-xml-serialization-of-the-attributes</summary>
     private void WriteAttributes(Element element, string qualifiedName, ref NamespacePrefixMap map, NamespacePrefixMap parentMap, ref Dictionary<string, string>? localPrefixes, bool ignoreNamespaceDefinitionAttribute)
     {
+        HashSet<string>? writtenPrefixes = null;
         HashSet<(string?, string)>? localNameSet = RequireWellFormed && element.AttributeCount > 1 ? [] : null;
         for (var i = 0; i < element.AttributeCount; i++)
         {
@@ -556,7 +557,7 @@ internal class XmlMarkupWriter
                 }
                 else if (candidatePrefix is null)
                 {
-                    candidatePrefix = prefix is not null && (localPrefixes is null || !localPrefixes.ContainsKey(prefix)) && !IsUsedForAnotherNamespace(element, qualifiedName, prefix, attributeNamespace)
+                    candidatePrefix = prefix is not null && (localPrefixes is null || !localPrefixes.ContainsKey(prefix)) && writtenPrefixes?.Contains(prefix) != true && !IsUsedForAnotherNamespace(element, qualifiedName, prefix, attributeNamespace)
                         ? prefix
                         : GeneratePrefix(ref map, parentMap, attributeNamespace);
                     Own(ref map, parentMap).Add(attributeNamespace, candidatePrefix);
@@ -564,6 +565,11 @@ internal class XmlMarkupWriter
                     Output.Write(" xmlns:");
                     Output.Write(candidatePrefix);
                     WriteAttributeValue(attributeNamespace);
+                }
+                else if (prefix is null)
+                {
+                    // (written with a prefix declared by an ancestor: the next attributes cannot declare it again)
+                    (writtenPrefixes ??= new(StringComparer.Ordinal)).Add(candidatePrefix);
                 }
             }
 

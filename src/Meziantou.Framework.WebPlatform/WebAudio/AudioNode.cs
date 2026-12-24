@@ -728,6 +728,12 @@ public abstract class AudioNode : EventTarget
     /// <summary>The number of channels that an output of the node can have by itself, whatever the outputs connected to the node.</summary>
     internal virtual int MaxIntrinsicOutputChannels => _channelCountMode is ChannelCountMode.Explicit ? (int)_channelCount : 1;
 
+    /// <summary>Whether the outputs of the node have the number of channels of its input, else they never have more than <see cref="MaxIntrinsicOutputChannels"/>.</summary>
+    internal virtual bool PassesInputChannels => true;
+
+    /// <summary>The nodes whose outputs are connected to the inputs of the node, without the suspended ones. A node can be there several times.</summary>
+    internal IEnumerable<AudioNode> InputNodes => _inputs.SelectMany(input => input.Connections.Active).Select(connection => connection.Node);
+
     /// <summary>
     /// Gets the approximate number of samples that the rendering of the node allocates, when its inputs and its outputs have a
     /// number of channels. The first channel is allocated with the node.
@@ -735,7 +741,7 @@ public abstract class AudioNode : EventTarget
     internal virtual long EstimateRenderingSamples(int channels) => (((_inputs.Length + _outputs.Length) * (channels - 1L)) + NodeParameters.Count()) * Context.RenderQuantumSizeInternal;
 
     /// <summary>The computedNumberOfChannels of an input from the maximum number of channels of its connections.</summary>
-    private protected int ComputeNumberOfChannels(int maxChannels) => _channelCountMode switch
+    internal int ComputeNumberOfChannels(int maxChannels) => _channelCountMode switch
     {
         ChannelCountMode.Max => maxChannels,
         ChannelCountMode.ClampedMax => Math.Min(maxChannels, (int)_channelCount),

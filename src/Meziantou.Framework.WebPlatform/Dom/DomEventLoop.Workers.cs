@@ -398,25 +398,31 @@ public sealed partial class DomEventLoop
         }
     }
 
-    /// <summary>The actions called when the worker has nothing to run, or null (see <see cref="AddIdleCallback"/>).</summary>
-    private List<Action>? _idleCallbacks;
+    private List<IScriptStopObserver>? _scriptStopObservers;
+
+    /// <summary>The number of tasks that have started: the identifier of the current one.</summary>
+    internal long StartedTaskCount { get; private set; }
+
+    /// <summary>The task (see <see cref="StartedTaskCount"/>) where a script was last stopped because it exceeded a limit, or -1.</summary>
+    internal long LastStoppedScriptTask { get; private set; } = -1;
 
     /// <summary>
-    /// The number of scripts stopped because they exceeded a limit: they do not settle their promises (e.g. the one of the pull
-    /// algorithm of a stream), so what waits for them would wait forever.
+    /// Called when a script was stopped because it exceeded a limit, on the thread of the event loop: it does not settle its
+    /// promises (e.g. the one of the pull algorithm of a stream), so what waits for them would wait forever.
     /// </summary>
-    internal int StoppedScriptCount { get; private set; }
+    internal void OnScriptStopped()
+    {
+        LastStoppedScriptTask = StartedTaskCount;
+        foreach (var observer in _scriptStopObservers?.ToArray() ?? [])
+        {
+            observer.OnScriptStopped();
+        }
+    }
 
-    /// <summary>Called when a script was stopped because it exceeded a limit, on the thread of the event loop.</summary>
-    internal void OnScriptStopped() => StoppedScriptCount++;
+    /// <summary>Adds an observer of the scripts stopped in this worker. Called on the thread of the worker, as <see cref="RemoveScriptStopObserver"/>.</summary>
+    internal void AddScriptStopObserver(IScriptStopObserver observer) => (_scriptStopObservers ??= []).Add(observer);
 
-    /// <summary>
-    /// Calls an action each time the worker has no task, no timer and no pending operation: only another thread can make it run (e.g. a
-    /// message of a page). Called on the thread of the worker, as <see cref="RemoveIdleCallback"/>.
-    /// </summary>
-    internal void AddIdleCallback(Action callback) => (_idleCallbacks ??= []).Add(callback);
-
-    internal void RemoveIdleCallback(Action callback) => _idleCallbacks?.Remove(callback);
+    internal void RemoveScriptStopObserver(IScriptStopObserver observer) => _scriptStopObservers?.Remove(observer);
 
     /// <summary>
     /// Runs the event loop of a worker on the current thread until <paramref name="cancellationToken"/> is canceled (the
@@ -453,12 +459,12 @@ public sealed partial class DomEventLoop
                 if (cancellationToken.IsCancellationRequested || IsDisposed)
                     return;
 
-                if (_idleCallbacks is { Count: > 0 } idleCallbacks && delay is null && Volatile.Read(ref _pendingOperations) == 0)
+                if (_scriptStopObservers is { Count: > 0 } observers && LastStoppedScriptTask >= 0 && delay is null && Volatile.Read(ref _pendingOperations) == 0)
                 {
                     // (the worker is still busy for its owner, and the tasks that they queue run before the wait)
-                    foreach (var callback in idleCallbacks.ToArray())
+                    foreach (var observer in observers.ToArray())
                     {
-                        callback();
+                        observer.OnIdle();
                     }
                 }
 

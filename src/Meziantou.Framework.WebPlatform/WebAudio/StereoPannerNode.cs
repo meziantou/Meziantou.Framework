@@ -55,6 +55,8 @@ public sealed class StereoPannerNode : AudioNode
 
     internal override int MaxIntrinsicOutputChannels => 2;
 
+    internal override bool PassesInputChannels => false;
+
     private protected override bool CanBeSuspended => true;
 
     private protected override void Process(long startFrame, int length)

@@ -350,6 +350,8 @@ public sealed class AudioWorkletNode : AudioNode
 
     internal override int MaxIntrinsicOutputChannels => _outputChannelCounts is { Length: > 0 } counts ? counts.Max() : 1;
 
+    internal override bool PassesInputChannels => _outputChannelCounts is null;
+
     private protected override void Process(long startFrame, int length)
     {
         var globalScope = Context.AudioWorklet.GlobalScope;

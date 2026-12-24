@@ -56,6 +56,8 @@ public sealed class ChannelSplitterNode : AudioNode
 
     internal override int MaxIntrinsicOutputChannels => 1;
 
+    internal override bool PassesInputChannels => false;
+
     internal override long EstimateRenderingSamples(int channels) => (ChannelCount - 1) * (long)Context.RenderQuantumSizeInternal;
 
     private protected override bool CanBeSuspended => true;

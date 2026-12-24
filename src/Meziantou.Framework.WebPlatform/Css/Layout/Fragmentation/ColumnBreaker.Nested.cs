@@ -425,8 +425,15 @@ internal static partial class ColumnBreaker
                     _nested.Columns.Add(column);
                     _nested.Fragmentainers.BlockSizes.Add(columnBlockSize);
                     columns++;
-                    shortage = Math.Min(shortage, result.Shortage);
-                    appeal = Worst(appeal, Normalize(result.Appeal));
+
+                    // (a taller outer fragmentainer does not change the columns of a container that ends in it: their breaks do not make
+                    // a break before the container better)
+                    if (!overflows)
+                    {
+                        shortage = Math.Min(shortage, result.Shortage);
+                        appeal = Worst(appeal, Normalize(result.Appeal));
+                    }
+
                     if (result.IsFinished)
                     {
                         isFinished = true;

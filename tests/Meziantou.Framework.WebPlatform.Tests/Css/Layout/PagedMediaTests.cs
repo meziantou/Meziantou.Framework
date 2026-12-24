@@ -1413,6 +1413,8 @@ public sealed class PagedMediaTests : IDisposable
     // An item taller than the columns of the next page starts in the first one after the previous item
     [InlineData("columns: 3; height: 300px", "<div style='display: flex; flex-direction: column'><div>#27</div><div class=whole>#8</div></div>", 2, 500)]
     [InlineData("columns: 2; max-height: 240px", "<div style='display: flex; flex-direction: column'><div class=whole>#19</div><div class=whole>#6</div></div>", 3, 900)]
+    // The box is not moved to the next page, where its columns would not be taller
+    [InlineData("columns: 3; height: 100px; margin-bottom: 100px", "<div>#4</div><div class=whole>#6</div>", 1, 600)]
     public void Pages_UnbreakableContentInTheLastColumnsOfADefiniteHeight_StaysNearThePage(string columns, string content, int pageCount, int maxRight)
     {
         content = Regex.Replace(content, "#([0-9]+)", match => string.Join("<br>", Enumerable.Repeat("XXXX", int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture))), RegexOptions.None, TimeSpan.FromSeconds(10));

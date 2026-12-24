@@ -161,6 +161,8 @@ public sealed class ScriptProcessorNode : AudioNode
 
     internal override int MaxIntrinsicOutputChannels => _outputChannels;
 
+    internal override bool PassesInputChannels => false;
+
     private protected override void Process(long startFrame, int length)
     {
         var input = GetInputBus(0);

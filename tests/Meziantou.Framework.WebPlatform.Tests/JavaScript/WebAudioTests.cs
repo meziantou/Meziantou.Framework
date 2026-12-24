@@ -1039,6 +1039,8 @@ public sealed class WebAudioTests : IDisposable
     [InlineData("", "for (let i = 0; i < 4; i++) source.connect(context.createDelay(179)).connect(context.destination);", false)]
     [InlineData("", "for (let i = 0; i < 20; i++) source.connect(context.createDelay(1)).connect(context.destination);", true)]
     [InlineData("", "for (let i = 0; i < 60; i++) source.connect(context.createDelay(10)).connect(context.destination);", false)]
+    [InlineData("", "const merger = context.createChannelMerger(32); for (let i = 0; i < 32; i++) new OscillatorNode(context).connect(context.createDelay(1)).connect(merger, 0, i);", true)]
+    [InlineData("", "const merger = context.createChannelMerger(32); source.connect(merger); for (let i = 0; i < 32; i++) merger.connect(new GainNode(context)).connect(context.createDelay(1)).connect(context.destination);", false)]
     [InlineData(", renderSizeHint: 288000", "new AudioWorkletNode(context, 'p');", false)]
     public async Task Script_BuffersAllocatedByTheRenderingAboveTheMemoryLimitOfTheScript_AreRefused(string options, string script, bool isAllowed)
     {

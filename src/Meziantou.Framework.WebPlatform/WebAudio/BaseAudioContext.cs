@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
@@ -61,8 +62,7 @@ public abstract class BaseAudioContext : EventTarget
     private bool _graphChanged = true;
 
     // The total delay, in seconds, beyond which the delay lines of a graph use much more memory than its other objects: they are
-    // counted whatever the render quantum. The number of channels of their inputs is not known when they are counted, so that a
-    // graph with a few common delays is not.
+    // counted whatever the render quantum. A graph with a few common delays is not counted.
     private const double MaxUncountedDelayTime = 10;
 
     // The sum of the maximum delays of the nodes added to the nodes to render (it does not decrease when a node is removed)
@@ -558,7 +558,56 @@ public abstract class BaseAudioContext : EventTarget
         }
 
         _estimatedSamples = samples;
-        EnsureCanAllocateSamples(samples);
+        if (!Scripting.RunningScript.CanAllocate(samples * sizeof(float)))
+        {
+            // The delay lines are the largest buffers: most of them do not have the largest number of channels of the graph
+            EnsureCanAllocateSamples(samples - CountUnusedDelaySamples());
+        }
+    }
+
+    /// <summary>Returns the samples counted for the delay lines for more channels than the nodes that can reach their input have.</summary>
+    private long CountUnusedDelaySamples()
+    {
+        var outputs = new Dictionary<AudioNode, List<AudioNode>>();
+        var queue = new PriorityQueue<AudioNode, int>();
+        foreach (var node in _nodes)
+        {
+            queue.Enqueue(node, -node.MaxIntrinsicOutputChannels);
+            foreach (var input in node.InputNodes)
+            {
+                (CollectionsMarshal.GetValueRefOrAddDefault(outputs, input, out _) ??= []).Add(node);
+            }
+        }
+
+        // The nodes are visited in the decreasing order of the number of channels of their outputs, which the nodes that read them
+        // can only reduce: the first number is the largest one
+        var result = 0L;
+        var visitedNodes = new HashSet<AudioNode>();
+        var inputChannels = new Dictionary<AudioNode, int>();
+        while (queue.TryDequeue(out var node, out var priority))
+        {
+            if (!visitedNodes.Add(node) || !outputs.TryGetValue(node, out var readers))
+                continue;
+
+            foreach (var reader in readers)
+            {
+                var channels = reader.ComputeNumberOfChannels(-priority);
+                if (inputChannels.TryAdd(reader, channels) && reader.PassesInputChannels)
+                {
+                    queue.Enqueue(reader, -Math.Max(channels, reader.MaxIntrinsicOutputChannels));
+                }
+            }
+        }
+
+        foreach (var node in _nodes)
+        {
+            if (node is DelayNode)
+            {
+                result += node.EstimateRenderingSamples(_estimatedChannels) - node.EstimateRenderingSamples(Math.Min(_estimatedChannels, inputChannels.GetValueOrDefault(node, 1)));
+            }
+        }
+
+        return result;
     }
 
     /// <summary>

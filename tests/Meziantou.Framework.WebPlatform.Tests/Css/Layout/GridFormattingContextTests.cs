@@ -1213,15 +1213,17 @@ public sealed class GridFormattingContextTests : IDisposable
         }
     }
 
-    // As in Chromium, the rows of a table fill the size of the grid area: the keywords do not limit it
+    // As in Chromium, the rows of a table and the content box of a fieldset fill the size of the grid area: the keywords do not limit it
     [Theory]
     [InlineData("max-height: min-content", 100)]
     [InlineData("max-height: fit-content", 100)]
     [InlineData("min-height: min-content", 100)]
     [InlineData("min-height: fit-content; max-height: 50px", 50)]
-    public void StretchedTable_IntrinsicMinAndMaxHeight(string style, double expected)
+    public void StretchedTableAndFieldset_IntrinsicMinAndMaxHeight(string style, double expected)
     {
         var document = Parse($"<div style='display: grid; height: 100px'><div id=a style='display: table; {style}'><div style='height: 20px'></div></div></div>");
+        Assert.Equal(expected, GetRect(document, "a").Height);
+        document = Parse($"<div style='display: grid; height: 100px'><fieldset id=a style='box-sizing: border-box; {style}'><div style='height: 20px'></div></fieldset></div>");
         Assert.Equal(expected, GetRect(document, "a").Height);
     }
 

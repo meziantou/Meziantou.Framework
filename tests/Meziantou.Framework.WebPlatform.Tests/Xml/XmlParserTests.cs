@@ -485,6 +485,7 @@ public sealed class XmlParserTests
     [InlineData("<a xml:space=\"\"><b xml:space=\"preserve\"> </b><c xml:space=\"default\"> </c> </a>")]
     [InlineData("<a xml:space=\"x\" b=\"xml:space\">xml:space='y'<!--xml:space='y'--><![CDATA[xml:space='y']]><?p xml:space='y'?></a>")]
     [InlineData("<a xml:space=\"x\"><xml:space/><xml:space b=\"c\"> </xml:space></a>")]
+    [InlineData("<axml:space xmlns:axml=\"u\" axml:space=\"y\" xml:space=\"x\"> </axml:space>")]
     public void Parse_InvalidSpaceAttribute_KeepsTheValue(string xml)
     {
         var document = XmlDocumentParser.ParseDocument(xml);
@@ -503,6 +504,13 @@ public sealed class XmlParserTests
         element = XmlDocumentParser.ParseDocument(Serialize(document)).DocumentElement!.FirstElementChild!;
         Assert.Equal("1", element.GetAttributeNS("u:1", "k"));
         Assert.Equal("2", element.GetAttributeNS("u:2", "k"));
+
+        // The first attribute is written with the prefix declared by the parent: the second one cannot declare it again
+        document = XmlDocumentParser.ParseDocument("<r xmlns:p=\"u:2\"><m/></r>");
+        element = document.DocumentElement!.FirstElementChild!;
+        element.SetAttributeNS("u:2", "k", "2");
+        element.SetAttributeNS("u:1", "p:k", "1");
+        Assert.Equal("<r xmlns:p=\"u:2\"><m p:k=\"2\" xmlns:ns1=\"u:1\" ns1:k=\"1\"/></r>", Serialize(document));
     }
 
     [Fact]

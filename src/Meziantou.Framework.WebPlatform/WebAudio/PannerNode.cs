@@ -325,6 +325,8 @@ public sealed class PannerNode : AudioNode
 
     internal override int MaxIntrinsicOutputChannels => 2;
 
+    internal override bool PassesInputChannels => false;
+
     // A node connected to the listener can be in a cycle with any panner: such a cycle is muted even when the panner is silent
     private protected override bool CanBeSuspended => !Context.IsListenerConnected;
 

@@ -103,7 +103,7 @@ internal sealed partial class XmlTreeBuilder
     /// </summary>
     private static string HideSpaceAttributes(string input) => SpaceAttributeRegex.Replace(input, HiddenSpaceAttribute);
 
-    [GeneratedRegex("(?<!</?)xml:space(?=[ \\t\\r\\n=])", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("(?<![\\w.:-]|</?)xml:space(?=[ \\t\\r\\n=])", RegexOptions.CultureInvariant)]
     private static partial Regex SpaceAttributeRegex { get; }
 
     [GeneratedRegex("""xml:space[ \t\r\n]*=[ \t\r\n]*(?:"(?![ \t\r\n]*(?:default|preserve)[ \t\r\n]*")|'(?![ \t\r\n]*(?:default|preserve)[ \t\r\n]*'))""", RegexOptions.CultureInvariant)]

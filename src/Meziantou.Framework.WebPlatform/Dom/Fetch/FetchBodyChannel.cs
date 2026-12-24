@@ -58,18 +58,6 @@ internal sealed class FetchBodyChannel(Action cancel, Action resume, Action? end
         }
     }
 
-    /// <summary>Whether the writer waits for the call of the resume callback.</summary>
-    public bool IsPaused
-    {
-        get
-        {
-            lock (_lock)
-            {
-                return _paused;
-            }
-        }
-    }
-
     private static int GetSize(ReadOnlyMemory<byte> chunk) => Math.Max(chunk.Length, MinChunkSize);
 
     private void OnChunkTaken(ReadOnlyMemory<byte> chunk)

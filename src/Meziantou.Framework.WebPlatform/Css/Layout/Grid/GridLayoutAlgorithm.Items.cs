@@ -100,8 +100,9 @@ internal sealed partial class GridLayoutAlgorithm
         var clampedSize = sizing.Clamp(size);
         unlimitedSize = null;
 
-        // (the automatic block size of a table laid out in a block size is this size, which its rows fill: the keywords do not limit it)
-        if (sizing.IsInlineAxis || item.Box.Kind == ContainerBoxKind.TableWrapper
+        // (the automatic block size of a table laid out in a block size is this size, which its rows fill: the keywords do not limit it,
+        // nor the one of a fieldset, which its anonymous content box fills)
+        if (sizing.IsInlineAxis || item.Box.Kind == ContainerBoxKind.TableWrapper || BlockFormattingContext.IsFieldset(item.Box)
             || !(item.Style.Box.GetMinSize(sizing.Horizontal).IsContentBasedInBlockAxis || item.Style.Box.GetMaxSize(sizing.Horizontal).IsContentBasedInBlockAxis))
         {
             return clampedSize;

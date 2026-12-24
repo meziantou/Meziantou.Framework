@@ -949,7 +949,15 @@ public sealed class ServiceWorkerTests : IDisposable
                 Promise.resolve().then(loop);
                 e.respondWith(new Response('x'));
               }
+              if (name === 'start') e.respondWith(new Response(new ReadableStream({ start() { Promise.resolve().then(loop); } })));
+              if (name === 'fed') e.respondWith(new Response(new ReadableStream({ start(c) { self.feed = c; } })));
+              if (name === 'microtask') {
+                // The service worker always has a timer
+                setInterval(() => { }, 50);
+                respond(() => Promise.resolve().then(loop));
+              }
             });
+            self.onmessage = e => { if (e.data) feed.enqueue(new Uint8Array(e.data)); else feed.close(); };
             """);
         var document = Load(CreateContext(engine: engine), """
             <script>
@@ -957,13 +965,27 @@ public sealed class ServiceWorkerTests : IDisposable
                 const read = url => fetch(url).then(r => r.text()).then(text => text.length, e => e.name);
                 const results = [await read('timer'), await read('message')];
                 results.push(...await Promise.all([read('slow'), read('unrelated')]));
+
+                // The page gives the chunks of the stream: nothing runs in the service worker between its messages
+                const worker = navigator.serviceWorker.controller;
+                const reader = (await fetch('fed')).body.getReader();
+                worker.postMessage(3);
+                let length = (await reader.read()).value.length;
+                await read('unrelated');
+                for (let i = 0; i < 5; i++) await read('unrelated-' + i);
+                worker.postMessage(4);
+                length += (await reader.read()).value.length;
+                worker.postMessage(0);
+                results.push(length, (await reader.read()).done);
+
+                results.push(await read('start'), await read('microtask'));
                 document.title = results.join();
               };
               navigator.serviceWorker.register('sw.js');
             </script>
             """);
 
-        Assert.Equal("TypeError,TypeError,5,1", await WaitForTitleAsync(document));
+        Assert.Equal("TypeError,TypeError,5,1,7,true,TypeError,TypeError", await WaitForTitleAsync(document));
     }
 
     [Fact]

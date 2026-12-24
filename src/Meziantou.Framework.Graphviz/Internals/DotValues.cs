@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Text;
@@ -8,6 +9,11 @@ namespace Meziantou.Framework.Graphviz.Internals;
 internal static class DotValues
 {
     private const char NoBreakSpace = (char)0xA0;
+
+    // "thetasym", the longest name of the entities of HTML 4. The digits of a numeric entity have their own limits
+    private const int MaxEntityNameLength = 8;
+    private const int MaxDecimalEntityDigits = 6;
+    private const int MaxHexadecimalEntityDigits = 5;
 
     // The X11 colors of Graphviz whose value differs from the CSS color of the same name, and the X11 names CSS does not have
     private static readonly Dictionary<string, SceneColor> X11Colors = new(StringComparer.Ordinal)
@@ -25,11 +31,39 @@ internal static class DotValues
         ["invis"] = SceneColor.Transparent,
     };
 
-    /// <summary>Replaces the escapes of a label (<c>\n</c>, <c>\l</c>, <c>\r</c>, <c>\N</c>, <c>\G</c>, <c>\E</c>, <c>\T</c>, <c>\H</c>, <c>\\</c>), and removes the line break that ends the last line.</summary>
-    public static string Unescape(string value, string? nodeName = null, string? graphName = null, string? tailName = null, string? headName = null, string? edgeName = null)
+    /// <summary>
+    /// Reads a label as Graphviz does: the escapes of the names (<c>\N</c>, <c>\G</c>, <c>\E</c>, <c>\T</c>, <c>\H</c>) are
+    /// replaced first, then the HTML entities, then the other escapes (<c>\n</c>, <c>\l</c>, <c>\r</c>, <c>\\</c>). The line
+    /// break that ends the last line is removed.
+    /// </summary>
+    public static string Unescape(string value, in DotLabelNames names) => ReadText(ReplaceNames(value, names));
+
+    /// <summary>Reads a label whose names are already replaced. It is also how Graphviz draws the name of a node that has no label.</summary>
+    public static string ReadText(string value) => RemoveFinalLineBreak(ReplaceEscapes(DecodeEntities(value)));
+
+    /// <summary>Gets the number of characters of a label once its names are replaced. The next steps only make it shorter.</summary>
+    public static long GetExpandedLength(string value, in DotLabelNames names)
+    {
+        long length = value.Length;
+        for (var i = value.IndexOf('\\', StringComparison.Ordinal); i >= 0 && i + 1 < value.Length; i++)
+        {
+            if (value[i] is not '\\')
+                continue;
+
+            i++;
+            if (DotLabelNames.IsNameEscape(value[i]))
+            {
+                length += names.GetLength(value[i]) - 2;
+            }
+        }
+
+        return length;
+    }
+
+    private static string ReplaceNames(string value, in DotLabelNames names)
     {
         if (!value.Contains('\\', StringComparison.Ordinal))
-            return RemoveFinalLineBreak(value);
+            return value;
 
         var builder = new StringBuilder(value.Length);
         for (var i = 0; i < value.Length; i++)
@@ -42,35 +76,121 @@ internal static class DotValues
             }
 
             var next = value[++i];
-            switch (next)
+            if (DotLabelNames.IsNameEscape(next))
             {
-                case 'n' or 'l' or 'r':
-                    builder.Append('\n');
-                    break;
-                case 'N':
-                    builder.Append(nodeName);
-                    break;
-                case 'G':
-                    builder.Append(graphName);
-                    break;
-                case 'E':
-                    builder.Append(edgeName);
-                    break;
-                case 'T':
-                    builder.Append(tailName);
-                    break;
-                case 'H':
-                    builder.Append(headName);
-                    break;
-                case 'L':
-                    break;
-                default:
-                    builder.Append(next);
-                    break;
+                names.AppendTo(builder, next);
+            }
+            else
+            {
+                builder.Append(c).Append(next);
             }
         }
 
-        return RemoveFinalLineBreak(builder.ToString());
+        return builder.ToString();
+    }
+
+    private static string ReplaceEscapes(string value)
+    {
+        if (!value.Contains('\\', StringComparison.Ordinal))
+            return value;
+
+        var builder = new StringBuilder(value.Length);
+        for (var i = 0; i < value.Length; i++)
+        {
+            var c = value[i];
+            if (c is '\\' && i + 1 < value.Length)
+            {
+                c = value[++i];
+                if (c is 'n' or 'l' or 'r')
+                {
+                    c = '\n';
+                }
+            }
+
+            builder.Append(c);
+        }
+
+        return builder.ToString();
+    }
+
+    private static string DecodeEntities(string value)
+    {
+        var index = value.IndexOf('&', StringComparison.Ordinal);
+        if (index < 0)
+            return value;
+
+        var builder = new StringBuilder(value.Length);
+        var start = 0;
+        while (index >= 0)
+        {
+            if (TryReadEntity(value, index, out var text, out var length))
+            {
+                builder.Append(value, start, index - start).Append(text);
+                start = index + length;
+                index = start;
+            }
+            else
+            {
+                index++;
+            }
+
+            index = value.IndexOf("&", index, StringComparison.Ordinal);
+        }
+
+        return builder.Append(value, start, value.Length - start).ToString();
+    }
+
+    /// <summary>Reads the HTML entity that starts at an <c>&amp;</c>, as Graphviz: the names of HTML 4 (not <c>&amp;apos;</c>), and the numbers of at most 6 decimal or 5 hexadecimal digits.</summary>
+    public static bool TryReadEntity(string value, int index, [NotNullWhen(true)] out string? text, out int length)
+    {
+        text = null;
+        length = 0;
+        var content = value.AsSpan(index + 1);
+        var end = content[..Math.Min(content.Length, MaxEntityNameLength + 1)].IndexOf(';');
+        if (end < 2)
+            return false;
+
+        content = content[..end];
+        if (content[0] is '#')
+        {
+            var isHexadecimal = content[1] is 'x' or 'X';
+            var digits = content[(isHexadecimal ? 2 : 1)..];
+            if (digits.IsEmpty || digits.Length > (isHexadecimal ? MaxHexadecimalEntityDigits : MaxDecimalEntityDigits))
+                return false;
+
+            foreach (var c in digits)
+            {
+                if (!(isHexadecimal ? char.IsAsciiHexDigit(c) : char.IsAsciiDigit(c)))
+                    return false;
+            }
+
+            // A number that is not a character is drawn as the replacement character
+            var codePoint = int.Parse(digits, isHexadecimal ? NumberStyles.AllowHexSpecifier : NumberStyles.None, CultureInfo.InvariantCulture);
+            text = (codePoint is not 0 && Rune.TryCreate(codePoint, out var rune) ? rune : Rune.ReplacementChar).ToString();
+        }
+        else
+        {
+            foreach (var c in content)
+            {
+                if (!char.IsAsciiLetterOrDigit(c))
+                    return false;
+            }
+
+            // HTML 4 has no "apos", which .NET decodes
+            if (content is "apos")
+                return false;
+
+            var entity = value.Substring(index, end + 2);
+            text = WebUtility.HtmlDecode(entity);
+            if (text == entity)
+            {
+                text = null;
+                return false;
+            }
+        }
+
+        length = end + 2;
+        return true;
     }
 
     private static string RemoveFinalLineBreak(string value) => value.EndsWith("\n", StringComparison.Ordinal) ? value[..^1] : value;

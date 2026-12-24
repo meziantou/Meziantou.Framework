@@ -1000,6 +1000,44 @@ public sealed class GridFormattingContextTests : IDisposable
         Assert.Equal(Rect(0, 20, 100, 0), GetRect(document, "container"));
     }
 
+    /// <summary>
+    /// The levels of nested subgrids: each of them sized all the deeper ones each time, and a grid lanes container laid out each level
+    /// once for each of its ancestors, so the time of a layout was cubic in the number of levels (300 levels took more than 10 seconds).
+    /// </summary>
+    [Theory(DisableParallelization = true)]
+    [InlineData("display: grid; grid-template-columns: 50px 50px", "display: grid; grid-template-columns: subgrid; grid-column: 1 / -1")]
+    [InlineData("display: grid; grid-template: 10px / auto auto", "display: grid; grid-template: subgrid / subgrid; grid-area: 1 / 1 / -1 / -1; grid-auto-flow: column")]
+    [InlineData("display: grid-lanes; grid-template-columns: 50px 50px", "display: grid; grid-template-columns: subgrid; grid-column: 1 / -1")]
+    [InlineData("display: grid-lanes; grid-template-columns: 50px 50px", "display: grid-lanes; grid-template-columns: subgrid; grid-column: 1 / -1")]
+    [InlineData("display: grid-lanes; grid-template-columns: 50px 50px 50px", "display: grid-lanes; grid-template-columns: subgrid; grid-column: span 2; padding-left: 0.0625px")]
+    public void NestedSubgrids_AreNotSizedAgainByEachLevel(string container, string subgrid)
+    {
+        const int Depth = 300;
+        var document = Parse($"<style>#grid {{ {container}; width: 300px }} .subgrid {{ {subgrid} }} #item {{ width: 10px; height: 10px }}</style><div id=grid>"
+            + string.Concat(Enumerable.Repeat("<div class=subgrid>", Depth)) + "<div id=item></div>" + string.Concat(Enumerable.Repeat("</div>", Depth)) + "</div>");
+        var padding = subgrid.Contains("padding", StringComparison.Ordinal) ? Depth * 0.0625 : 0;
+        Assert.Equal(Rect(padding, 0, 10, 10), CpuTimeBudget.Run(subgrid, TimeSpan.FromSeconds(6), () => GetRect(document, "item")));
+    }
+
+    /// <summary>The recursions over the nested subgrids continue on another stack: they overflowed the stack of a thread with a small one, which ends the process.</summary>
+    [Theory]
+    [InlineData("display: grid; grid-template-columns: 50px 50px", "display: grid; grid-template-columns: subgrid; grid-column: 1 / -1")]
+    [InlineData("display: grid-lanes; grid-template-columns: 50px 50px 50px", "display: grid-lanes; grid-template-columns: subgrid; grid-column: span 2; padding-left: 0.0625px")]
+    public void NestedSubgrids_OnASmallStack(string container, string subgrid)
+    {
+        const int Depth = 200;
+        var document = Parse($"<style>#grid {{ {container}; width: 300px }} .subgrid {{ {subgrid} }} #item {{ width: 10px; height: 10px }}</style><div id=grid>"
+            + string.Concat(Enumerable.Repeat("<div class=subgrid>", Depth)) + "<div id=item></div>" + string.Concat(Enumerable.Repeat("</div>", Depth)) + "</div>");
+        PhysicalRect rect = default;
+        Exception? exception = null;
+        var thread = new Thread(() => exception = Record.Exception(() => rect = GetRect(document, "item")), maxStackSize: 256 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.Null(exception);
+        Assert.Equal(10, rect.Width);
+        Assert.Equal(10, rect.Height);
+    }
+
     // Each level measures the next one with a few inputs, whose measures are kept: without them, each level multiplies the layouts of
     // the next one by 2 (grid lanes) or 3, so the allocations by at least 64 for 6 more levels
     [Theory]

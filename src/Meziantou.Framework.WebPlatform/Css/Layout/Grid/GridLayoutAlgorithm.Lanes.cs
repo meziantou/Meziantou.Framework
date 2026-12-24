@@ -613,6 +613,14 @@ internal sealed partial class GridLayoutAlgorithm
         if (_content.MeasuresIntrinsicBlockSize)
             return new ContentLayoutResult(contentBlockSize);
 
+        // The measure of a subgrid by its parent grid lanes container only needs its size (see MeasureLanesItem): its own subgrids
+        // are measured, not laid out. As for the layout, the results are not kept for the next passes (see RecordState).
+        if (_content.MeasuresContribution)
+        {
+            _context.PreventLayoutCaching();
+            return new ContentLayoutResult(contentBlockSize);
+        }
+
         _containerBlockSize = _blockSize ?? _content.ContainedBlockSize ?? Clamp(contentBlockSize, _minBlockSize, _maxBlockSize);
         if (_content.BlockSizeGrowsToContents)
         {
@@ -1177,7 +1185,23 @@ internal sealed partial class GridLayoutAlgorithm
         var space = CreateItemSpace(item, inlineArea, GetAreaSize(item, GridAxis.Rows));
 
         // (the subgrids are laid out again once the items are placed, see LayoutLanes; this is the layout of the other items)
-        var measure = item.Subgrid is not null && GetLanesBreaks() is null ? MeasureItem(item, space) : new BoxMeasure(LayoutItem(item, space));
+        BoxMeasure measure;
+        if (item.Subgrid is null || GetLanesBreaks() is not null)
+        {
+            measure = new BoxMeasure(LayoutItem(item, space));
+        }
+        else if (CanMeasureGridContribution(item))
+        {
+            // Without this, the measure of a subgrid would lay out its own subgrids: each level of nested subgrids would be laid out
+            // once for each of its ancestors, and the time of a layout would be cubic in the number of levels
+            SetSubgridInput(item);
+            measure = _context.MeasureContribution(item.Box, space with { MeasuresContribution = true });
+        }
+        else
+        {
+            measure = MeasureItem(item, space);
+        }
+
         var size = _writingDirection.ToLogical(measure.Size);
         var margins = GetMargins(item, inlineArea ?? 0);
         return _stackAxis == GridAxis.Columns ? size.Inline + margins.InlineSum() : size.Block + margins.BlockSum();

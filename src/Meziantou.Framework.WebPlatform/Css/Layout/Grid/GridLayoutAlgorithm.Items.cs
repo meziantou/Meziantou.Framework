@@ -419,7 +419,14 @@ internal sealed partial class GridLayoutAlgorithm
     /// layout that verifies the incremental layout lays out the items.
     /// </summary>
     private bool CanMeasureContribution(GridItem item)
-        => _context.ReusesLayoutsOfPass && !_isLanes && item.Box.Display.Inside == DisplayInside.Grid && item.Box.Kind != ContainerBoxKind.Replaced
+        => !_isLanes && item.Box.Display.Inside == DisplayInside.Grid && CanMeasureGridContribution(item);
+
+    /// <summary>
+    /// Returns whether the size of an item that is a grid container or a grid lanes container can be measured by a layout that does not
+    /// lay out its own items (see <see cref="CanMeasureContribution"/>).
+    /// </summary>
+    private bool CanMeasureGridContribution(GridItem item)
+        => _context.ReusesLayoutsOfPass && item.Box.Display.IsGridContainer && item.Box.Kind != ContainerBoxKind.Replaced
             && !item.IsOrthogonal && !ScrollContainers.IsScrollContainer(item.Box);
 
     /// <summary>

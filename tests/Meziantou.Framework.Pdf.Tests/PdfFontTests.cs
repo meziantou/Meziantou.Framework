@@ -239,6 +239,20 @@ public sealed class PdfFontTests
         Assert.Equal("Adieresis", FontEncodings.MacRoman[0x80]);
         Assert.Equal("alpha", FontEncodings.Symbol[0x61]);
         Assert.Null(FontEncodings.Standard[0x80]);
+
+        // The unused codes of WinAnsiEncoding show the bullet when a text is read; a text is written with the code of the bullet
+        Assert.Null(FontEncodings.WinAnsi[0x81]);
+        Assert.Equal("bullet", FontEncodings.GetByName("WinAnsiEncoding", isTrueType: false)![0x81]);
+        Assert.Null(FontEncodings.GetByName("WinAnsiEncoding", isTrueType: false)![0x1F]);
+        Assert.Equal([0x95], PdfFont.GetStandardFont(PdfStandardFont.Helvetica).Encode("\u2022"));
+
+        // The characters of MacExpertEncoding: the 165 characters of the expert character set
+        var expert = FontEncodings.GetByName("MacExpertEncoding", isTrueType: false)!;
+        Assert.Equal(165, expert.Count(name => name is not null));
+        Assert.Equal(165, expert.Where(name => name is not null).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal("Ringsmall", expert[0xFB]);
+        Assert.Equal("zerosuperior", expert[0xE2]);
+        Assert.Null(FontEncodings.GetByName("Unknown", isTrueType: false));
     }
 
     [Theory]

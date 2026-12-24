@@ -6,6 +6,7 @@ using Meziantou.Framework.Imaging.Metadata;
 using Meziantou.Framework.Pdf.Content;
 using Meziantou.Framework.Pdf.Metadata;
 using Meziantou.Framework.Pdf.Objects;
+using Meziantou.Framework.Pdf.Text;
 
 namespace Meziantou.Framework.Pdf.Conformance;
 
@@ -971,19 +972,32 @@ internal static partial class ConformanceWriter
 
                         break;
                     case "Tf" when operands.Length > 0 && reader.TryGetName(operands[0], out var fontName):
-                        if (resources?.Get<PdfDictionary>(PdfNames.Font)?.GetResolved(fontName) is PdfDictionary font && font.GetName(PdfNames.Subtype) == PdfNames.Type3 && font.Get<PdfDictionary>(PdfNames.CharProcs) is { } glyphs)
+                        UseFont(resources?.Get<PdfDictionary>(PdfNames.Font)?.GetResolved(fontName) as PdfDictionary, scope, depth);
+                        break;
+                    case "gs" when operands.Length > 0 && reader.TryGetName(operands[^1], out var stateName):
+                        // A graphics state can select a font as Tf does (8.4.5)
+                        if (resources?.Get<PdfDictionary>(PdfNames.ExtGState)?.GetResolved(stateName) is PdfDictionary state && ExtGStateFont.TryGet(state, out var stateFont, out _))
                         {
-                            var glyphScope = scope.Enter(font.GetResolved(PdfNames.Resources) as PdfDictionary, where: null);
-                            foreach (var (_, glyph) in glyphs)
-                            {
-                                if (PdfReference.ResolveIfReference(glyph) is PdfStream procedure)
-                                {
-                                    ReadContent(procedure, glyphScope, depth + 1);
-                                }
-                            }
+                            UseFont(stateFont, scope, depth);
                         }
 
                         break;
+                }
+            }
+        }
+
+        // The glyphs of a Type 3 font are contents
+        void UseFont(PdfDictionary? font, ColorScope scope, int depth)
+        {
+            if (font?.GetName(PdfNames.Subtype) != PdfNames.Type3 || font.Get<PdfDictionary>(PdfNames.CharProcs) is not { } glyphs)
+                return;
+
+            var glyphScope = scope.Enter(font.GetResolved(PdfNames.Resources) as PdfDictionary, where: null);
+            foreach (var (_, glyph) in glyphs)
+            {
+                if (PdfReference.ResolveIfReference(glyph) is PdfStream procedure)
+                {
+                    ReadContent(procedure, glyphScope, depth + 1);
                 }
             }
         }

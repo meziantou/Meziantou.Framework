@@ -130,7 +130,7 @@ internal static class RenderFontFactory
                     return glyph;
             }
 
-            if (program.HasCmap(1, 0) && FontEncodings.MacRoman.AsSpan().IndexOf(name) is >= 0 and var macCode)
+            if (program.HasCmap(1, 0) && FontEncodings.MacOsRoman.AsSpan().IndexOf(name) is >= 0 and var macCode)
             {
                 var glyph = program.MapCharacter(1, 0, macCode);
                 if (glyph != 0)

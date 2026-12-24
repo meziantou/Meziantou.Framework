@@ -3,7 +3,8 @@ namespace Meziantou.Framework.Pdf.Fonts;
 /// <summary>
 /// The glyph names of the codes of the standard encodings of simple fonts (ISO 32000-2, Annex D):
 /// <c>StandardEncoding</c> (the codes of the AFM files of the Latin standard fonts), <c>WinAnsiEncoding</c> and
-/// <c>MacRomanEncoding</c>, and the built-in encodings of Symbol and ZapfDingbats (the codes of their AFM files).
+/// <c>MacRomanEncoding</c>, <c>MacExpertEncoding</c>, and the built-in encodings of Symbol and ZapfDingbats (the codes of
+/// their AFM files).
 /// </summary>
 internal static class FontEncodings
 {
@@ -11,13 +12,20 @@ internal static class FontEncodings
     private static readonly Lazy<string?[]> SymbolEncodingNames = new(() => FromAfm("Symbol"));
     private static readonly Lazy<string?[]> ZapfDingbatsEncodingNames = new(() => FromAfm("ZapfDingbats"));
     private static readonly Lazy<string?[]> WinAnsiEncodingNames = new(CreateWinAnsi);
+    private static readonly Lazy<string?[]> WinAnsiWithBulletsEncodingNames = new(CreateWinAnsiWithBullets);
     private static readonly Lazy<string?[]> MacRomanEncodingNames = new(CreateMacRoman);
+    private static readonly Lazy<string?[]> MacOsRomanEncodingNames = new(CreateMacOsRoman);
+    private static readonly Lazy<string?[]> MacExpertEncodingNames = new(CreateMacExpert);
 
     public static string?[] Standard => StandardEncodingNames.Value;
 
+    /// <summary>Gets the codes assigned to the characters of <c>WinAnsiEncoding</c>, to write a text: the unused codes have no glyph.</summary>
     public static string?[] WinAnsi => WinAnsiEncodingNames.Value;
 
     public static string?[] MacRoman => MacRomanEncodingNames.Value;
+
+    /// <summary>Gets the glyph names of <c>MacRomanEncoding</c> for a TrueType font: those of the Roman encoding of Mac OS, which has 15 more characters (9.6.5.4).</summary>
+    public static string?[] MacOsRoman => MacOsRomanEncodingNames.Value;
 
     public static string?[] Symbol => SymbolEncodingNames.Value;
 
@@ -60,13 +68,48 @@ internal static class FontEncodings
         null, "Ograve", "Uacute", "Ucircumflex", "Ugrave", "dotlessi", "circumflex", "tilde", "macron", "breve", "dotaccent", "ring", "cedilla", "hungarumlaut", "ogonek", "caron",
     ];
 
-    public static string?[]? GetByName(string name)
+    /// <summary>The names of the codes of MacExpertEncoding (Annex D, table D.4): the small capitals, the old style figures, the fractions and the superiors of the expert fonts.</summary>
+    private static readonly (int Code, string[] Names)[] MacExpert =
+    [
+        (0x20, ["space", "exclamsmall", "Hungarumlautsmall", "centoldstyle", "dollaroldstyle", "dollarsuperior", "ampersandsmall", "Acutesmall", "parenleftsuperior", "parenrightsuperior", "twodotenleader", "onedotenleader", "comma", "hyphen", "period", "fraction"]),
+        (0x30, ["zerooldstyle", "oneoldstyle", "twooldstyle", "threeoldstyle", "fouroldstyle", "fiveoldstyle", "sixoldstyle", "sevenoldstyle", "eightoldstyle", "nineoldstyle", "colon", "semicolon"]),
+        (0x3D, ["threequartersemdash"]),
+        (0x3F, ["questionsmall"]),
+        (0x44, ["Ethsmall"]),
+        (0x47, ["onequarter", "onehalf", "threequarters", "oneeighth", "threeeighths", "fiveeighths", "seveneighths", "onethird", "twothirds"]),
+        (0x56, ["ff", "fi", "fl", "ffi", "ffl", "parenleftinferior"]),
+        (0x5D, ["parenrightinferior", "Circumflexsmall", "hypheninferior", "Gravesmall", "Asmall", "Bsmall", "Csmall", "Dsmall", "Esmall", "Fsmall", "Gsmall", "Hsmall", "Ismall", "Jsmall", "Ksmall", "Lsmall", "Msmall", "Nsmall", "Osmall", "Psmall", "Qsmall", "Rsmall", "Ssmall", "Tsmall", "Usmall", "Vsmall", "Wsmall", "Xsmall", "Ysmall", "Zsmall", "colonmonetary", "onefitted", "rupiah", "Tildesmall"]),
+        (0x81, ["asuperior", "centsuperior"]),
+        (0x87, ["Aacutesmall", "Agravesmall", "Acircumflexsmall", "Adieresissmall", "Atildesmall", "Aringsmall", "Ccedillasmall", "Eacutesmall", "Egravesmall", "Ecircumflexsmall", "Edieresissmall", "Iacutesmall", "Igravesmall", "Icircumflexsmall", "Idieresissmall", "Ntildesmall", "Oacutesmall", "Ogravesmall", "Ocircumflexsmall", "Odieresissmall", "Otildesmall", "Uacutesmall", "Ugravesmall", "Ucircumflexsmall", "Udieresissmall"]),
+        (0xA1, ["eightsuperior", "fourinferior", "threeinferior", "sixinferior", "eightinferior", "seveninferior", "Scaronsmall"]),
+        (0xA9, ["centinferior", "twoinferior"]),
+        (0xAC, ["Dieresissmall"]),
+        (0xAE, ["Caronsmall", "osuperior", "fiveinferior"]),
+        (0xB2, ["commainferior", "periodinferior", "Yacutesmall"]),
+        (0xB6, ["dollarinferior"]),
+        (0xB9, ["Thornsmall"]),
+        (0xBB, ["nineinferior", "zeroinferior", "Zcaronsmall", "AEsmall", "Oslashsmall", "questiondownsmall", "oneinferior", "Lslashsmall"]),
+        (0xC9, ["Cedillasmall"]),
+        (0xCF, ["OEsmall", "figuredash", "hyphensuperior"]),
+        (0xD6, ["exclamdownsmall"]),
+        (0xD8, ["Ydieresissmall"]),
+        (0xDA, ["onesuperior", "twosuperior", "threesuperior", "foursuperior", "fivesuperior", "sixsuperior", "sevensuperior", "ninesuperior", "zerosuperior"]),
+        (0xE4, ["esuperior", "rsuperior", "tsuperior"]),
+        (0xE9, ["isuperior", "ssuperior", "dsuperior"]),
+        (0xF1, ["lsuperior", "Ogoneksmall", "Brevesmall", "Macronsmall", "bsuperior", "nsuperior", "msuperior", "commasuperior", "periodsuperior", "Dotaccentsmall", "Ringsmall"]),
+    ];
+
+    /// <summary>Gets the glyph names of the codes of a named encoding, or <see langword="null"/> when the name is unknown.</summary>
+    /// <param name="name">The name of the encoding.</param>
+    /// <param name="isTrueType">Whether the encoding is the one of a TrueType font, which adds characters to <c>MacRomanEncoding</c>.</param>
+    public static string?[]? GetByName(string name, bool isTrueType)
     {
         return name switch
         {
             "StandardEncoding" => Standard,
-            "WinAnsiEncoding" => WinAnsi,
-            "MacRomanEncoding" => MacRoman,
+            "WinAnsiEncoding" => WinAnsiWithBulletsEncodingNames.Value,
+            "MacRomanEncoding" => isTrueType ? MacOsRoman : MacRoman,
+            "MacExpertEncoding" => MacExpertEncodingNames.Value,
             _ => null,
         };
     }
@@ -79,11 +122,50 @@ internal static class FontEncodings
         return names;
     }
 
+    /// <summary>The unused codes of WinAnsiEncoding above 0x20 show the bullet (Annex D, the notes of table D.2).</summary>
+    private static string?[] CreateWinAnsiWithBullets()
+    {
+        var names = CreateWinAnsi();
+        for (var code = 0x21; code < names.Length; code++)
+        {
+            names[code] ??= "bullet";
+        }
+
+        return names;
+    }
+
     private static string?[] CreateMacRoman()
     {
         var names = new string?[256];
         Ascii.CopyTo(names, 32);
         MacRomanHigh.CopyTo(names, 128);
+        return names;
+    }
+
+    private static string?[] CreateMacOsRoman()
+    {
+        // The Roman encoding of Mac OS, except its code 0xDB: MacRomanEncoding keeps the currency sign, not the euro sign
+        var names = CreateMacRoman();
+        foreach (var (code, name) in (ReadOnlySpan<(int, string)>)
+        [
+            (0xAD, "notequal"), (0xB0, "infinity"), (0xB2, "lessequal"), (0xB3, "greaterequal"), (0xB6, "partialdiff"), (0xB7, "summation"), (0xB8, "product"), (0xB9, "pi"),
+            (0xBA, "integral"), (0xBD, "Omega"), (0xC3, "radical"), (0xC5, "approxequal"), (0xC6, "Delta"), (0xD7, "lozenge"), (0xF0, "apple"),
+        ])
+        {
+            names[code] = name;
+        }
+
+        return names;
+    }
+
+    private static string?[] CreateMacExpert()
+    {
+        var names = new string?[256];
+        foreach (var (code, run) in MacExpert)
+        {
+            run.CopyTo(names, code);
+        }
+
         return names;
     }
 

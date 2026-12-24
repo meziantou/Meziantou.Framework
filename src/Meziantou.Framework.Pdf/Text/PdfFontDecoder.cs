@@ -28,9 +28,13 @@ internal abstract class PdfFontDecoder
         FontName = font.GetName(PdfNames.BaseFont)?.Value;
         var ascent = descriptor?.GetNumber(PdfNames.Ascent, 0) ?? 0;
         var descent = descriptor?.GetNumber(PdfNames.Descent, 0) ?? 0;
-        if (font.GetName(PdfNames.Subtype) == PdfNames.Type3 || ascent <= descent || ascent <= 0)
+        if (font.GetName(PdfNames.Subtype) == PdfNames.Type3)
         {
             // The metrics of a Type 3 font are in its glyph space, not in thousandths of the font size (9.6.4)
+            (EmSize, Ascent, Descent) = GetType3Metrics(font);
+        }
+        else if (ascent <= descent || ascent <= 0)
+        {
             Ascent = DefaultAscent;
             Descent = DefaultDescent;
         }
@@ -51,6 +55,13 @@ internal abstract class PdfFontDecoder
 
     /// <summary>Gets the depth of the font below the baseline, a negative fraction of the font size (<c>/Descent</c> of the font descriptor).</summary>
     public double Descent { get; }
+
+    /// <summary>
+    /// Gets the size of the em for a font size of 1: 1 for every font but the Type 3 fonts whose glyphs are not drawn at the
+    /// font size, such as a font of a <c>/FontMatrix</c> of [1 0 0 1 0 0] shown with a font size of 1. The gaps between the
+    /// glyphs and the font size of the glyphs are relative to it; <see cref="Ascent"/> and <see cref="Descent"/> are not.
+    /// </summary>
+    public double EmSize { get; } = 1;
 
     /// <summary>Gets a value indicating whether the font is written vertically (Identity-V).</summary>
     public virtual bool IsVertical => false;
@@ -77,6 +88,55 @@ internal abstract class PdfFontDecoder
             return new CompositeFontDecoder(font, toUnicode);
 
         return new SimpleFontDecoder(font, toUnicode);
+    }
+
+    /// <summary>
+    /// Gets the size of the em of a Type 3 font, its ascent and its descent, for a font size of 1. The font size is the size
+    /// of the em when the glyphs have about that size through the font matrix; otherwise the em is the height of the glyphs
+    /// (<c>/FontBBox</c>), or the width of the widest one when the font has no box (9.6.4).
+    /// </summary>
+    private static (double EmSize, double Ascent, double Descent) GetType3Metrics(PdfDictionary font)
+    {
+        // A font drawn at the font size has glyphs between a quarter of the em (a font subset to a few small characters) and
+        // four times the em
+        const double MaxRatio = 4;
+        const double MaxEmSize = 1e9;
+
+        var defaults = (1d, DefaultAscent, DefaultDescent);
+        if (font.Get<PdfArray>(PdfNames.FontMatrix) is not { Count: 6 } array)
+            return defaults;
+
+        // The most common matrix: thousandths of the font size
+        var matrix = new PdfMatrix(array.GetNumber(0), array.GetNumber(1), array.GetNumber(2), array.GetNumber(3), 0, 0);
+        if (Math.Abs(matrix.A) == 0.001 && Math.Abs(matrix.D) == 0.001)
+            return defaults;
+
+        if (font.Get<PdfArray>(PdfNames.FontBBox) is { Count: 4 } box)
+        {
+            var low = double.PositiveInfinity;
+            var high = double.NegativeInfinity;
+            foreach (var (x, y) in (ReadOnlySpan<(int, int)>)[(0, 1), (2, 1), (2, 3), (0, 3)])
+            {
+                var height = matrix.Transform(box.GetNumber(x), box.GetNumber(y)).Y;
+                low = Math.Min(low, height);
+                high = Math.Max(high, height);
+            }
+
+            var size = high - low;
+            if (size is > 0 and < MaxEmSize)
+                return size is >= 1 / MaxRatio and <= MaxRatio ? defaults : (size, high, low);
+        }
+
+        var width = 0d;
+        if (font.Get<PdfArray>(PdfNames.Widths) is { } widths)
+        {
+            for (var i = 0; i < Math.Min(widths.Count, 256); i++)
+            {
+                width = Math.Max(width, Math.Abs(widths.GetNumber(i) * matrix.A));
+            }
+        }
+
+        return width is > 0 and < MaxEmSize && width is < 1 / MaxRatio or > MaxRatio ? (width, width * DefaultAscent, width * DefaultDescent) : defaults;
     }
 
     /// <summary>Reads the next code of a string.</summary>
@@ -123,6 +183,7 @@ internal abstract class PdfFontDecoder
             _encodings = encodings;
         }
 
+        var lookup = _encodings.GetAlternateLookup<ReadOnlySpan<char>>();
         var result = new List<byte>(text.Length * 2);
         var position = 0;
         while (position < text.Length)
@@ -130,7 +191,7 @@ internal abstract class PdfFontDecoder
             var found = false;
             for (var length = Math.Min(_longestText, text.Length - position); length > 0; length--)
             {
-                if (_encodings.TryGetValue(text.Substring(position, length), out var bytes))
+                if (lookup.TryGetValue(text.AsSpan(position, length), out var bytes))
                 {
                     result.AddRange(bytes);
                     position += length;

@@ -3,6 +3,7 @@ using Meziantou.Framework.Imaging.Drawing;
 using Meziantou.Framework.Pdf.Content;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Rendering.Colors;
+using Meziantou.Framework.Pdf.Text;
 
 namespace Meziantou.Framework.Pdf.Rendering.Graphics;
 
@@ -395,9 +396,9 @@ internal sealed partial class ContentRenderer
                     _state.DashArray = [.. dashes.Select(item => PdfReference.ResolveIfReference(item) is PdfNumber n ? Math.Abs(n.DoubleValue) : 0)];
                     _state.DashPhase = dash.GetNumber(1);
                     break;
-                case "Font" when value is PdfArray { Count: >= 2 } font && font[0] is PdfReference fontReference && fontReference.Resolve() is PdfDictionary fontDictionary:
+                case "Font" when ExtGStateFont.TryGet(dictionary, out var fontDictionary, out var fontSize):
                     _state.Font = GetFont(fontDictionary);
-                    _state.FontSize = font.GetNumber(1);
+                    _state.FontSize = fontSize;
                     break;
                 case "CA" when value is PdfNumber number:
                     _state.StrokeAlpha = Math.Clamp(number.DoubleValue, 0, 1);

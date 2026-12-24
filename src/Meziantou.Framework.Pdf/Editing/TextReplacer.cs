@@ -162,7 +162,7 @@ internal sealed class TextReplacer : ContentEditor
         var font = state.Font!;
         var matrix = state.TextMatrix * state.Ctm;
         var (upX, upY) = matrix.TransformVector(0, state.FontSize);
-        var fontSize = Math.Sqrt((upX * upX) + (upY * upY));
+        var fontSize = Math.Sqrt((upX * upX) + (upY * upY)) * font.EmSize;
 
         // The glyph of a match each glyph of the operator is, if any
         var targets = new (MatchEdit Edit, int Index)?[show.Glyphs.Count];

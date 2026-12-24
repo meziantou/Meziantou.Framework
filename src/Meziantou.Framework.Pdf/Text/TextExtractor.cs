@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using Meziantou.Framework.Pdf.Content;
@@ -25,7 +26,16 @@ internal sealed partial class TextExtractor : IDisposable
     // counted each time
     private const long MaxTextLength = 32_000_000;
 
+    // The narrowest gap that is a space, in ems
+    private const double SpaceWidth = 0.15;
+
     private readonly PooledList<TextGlyph> _glyphs = new();
+
+    // What the glyphs of the same strings share: the consecutive strings of a line share it too
+    private readonly PooledList<GlyphRun> _runs = new();
+
+    // The next glyph is placed by an operator (Td, Tm, cm...), not where the previous one ends
+    private bool _isPlaced = true;
 
     // The boxes of the glyphs, when the positions are extracted
     private readonly PooledList<PdfRectangle>? _bounds;
@@ -40,6 +50,7 @@ internal sealed partial class TextExtractor : IDisposable
     // The replacement text of the marked-content sequence being read (14.9.4): its glyphs are replaced by it
     private string? _actualText;
     private int _actualTextStart;
+    private int _actualTextRunStart;
 
     // The last glyph of the replacement text being read, until a TJ adjustment moves the pen back over it
     private GlyphAdvance? _lastGlyph;
@@ -77,6 +88,7 @@ internal sealed partial class TextExtractor : IDisposable
     public void Dispose()
     {
         _glyphs.Dispose();
+        _runs.Dispose();
         _bounds?.Dispose();
     }
 
@@ -163,15 +175,27 @@ internal sealed partial class TextExtractor : IDisposable
                     if (stack.Count > 0)
                     {
                         state = stack.Pop();
+                        _isPlaced = true;
                     }
 
                     break;
                 case "cm" when operands.Length >= 6:
                     state.Ctm = ReadMatrix(operands) * state.Ctm;
+                    _isPlaced = true;
+                    break;
+                case "gs" when operands.Length >= 1 && reader.TryGetName(operands[^1], out var stateName):
+                    // The font of a graphics state is set as Tf does (8.4.5)
+                    if (resources?.Get<PdfDictionary>(PdfNames.ExtGState)?.Get<PdfDictionary>(stateName) is { } parameters && ExtGStateFont.TryGet(parameters, out var stateFont, out var stateFontSize))
+                    {
+                        state.FontSize = stateFontSize;
+                        state.Font = GetDecoder(stateFont);
+                    }
+
                     break;
                 case "BT":
                     state.TextMatrix = PdfMatrix.Identity;
                     state.LineMatrix = PdfMatrix.Identity;
+                    _isPlaced = true;
                     break;
                 case "Tc" when operands.Length >= 1:
                     state.CharacterSpacing = Number(operands, 0);
@@ -202,6 +226,7 @@ internal sealed partial class TextExtractor : IDisposable
                 case "Tm" when operands.Length >= 6:
                     state.TextMatrix = ReadMatrix(operands);
                     state.LineMatrix = state.TextMatrix;
+                    _isPlaced = true;
                     break;
                 case "T*":
                     MoveText(ref state, 0, -state.Leading);
@@ -255,6 +280,8 @@ internal sealed partial class TextExtractor : IDisposable
                     {
                         _actualText = actualText;
                         _actualTextStart = _glyphs.Count;
+                        _actualTextRunStart = _runs.Count;
+                        _lastGlyph = null;
                         actualTextDepth = markedContentDepth;
                     }
 
@@ -269,7 +296,9 @@ internal sealed partial class TextExtractor : IDisposable
                     markedContentDepth--;
                     break;
                 case "Do" when operands.Length >= 1 && reader.TryGetName(operands[^1], out var xobjectName) && depth < MaxFormDepth:
+                    _isPlaced = true;
                     RunForm(resources, xobjectName, state, depth);
+                    _isPlaced = true;
                     break;
             }
         }
@@ -317,12 +346,14 @@ internal sealed partial class TextExtractor : IDisposable
         _actualText = null;
         if (_glyphs.Count > _actualTextStart)
         {
+            var run = GetReplacementRun(_glyphs.AsSpan()[_actualTextStart..]);
             var first = _glyphs[_actualTextStart];
             var last = _glyphs[_glyphs.Count - 1];
             var bounds = _bounds is null ? default : Union(_bounds.AsSpan()[_actualTextStart..]);
             _glyphs.RemoveFrom(_actualTextStart);
             _bounds?.RemoveFrom(_actualTextStart);
-            AddGlyph(first with { Text = text, EndX = last.EndX, EndY = last.EndY, IsReplacement = true }, bounds);
+            _runs.RemoveFrom(_actualTextRunStart);
+            AddGlyph(new TextGlyph(text, first.X, first.Y, last.EndX, last.EndY, first.IsPlaced, HasWordSpacing: false), run, bounds);
             return;
         }
 
@@ -331,7 +362,64 @@ internal sealed partial class TextExtractor : IDisposable
         var (x, y) = matrix.Transform(0, state.Rise);
         var (sizeX, sizeY) = matrix.TransformVector(0, state.FontSize);
         var (directionX, directionY) = matrix.TransformVector(1, 0);
-        AddGlyph(new TextGlyph(text, x, y, x, y, Math.Sqrt((sizeX * sizeX) + (sizeY * sizeY)), Math.Atan2(directionY, directionX), state.Font, _operationIndex) { IsReplacement = true }, new PdfRectangle(x, y, x, y));
+        var size = Math.Sqrt((sizeX * sizeX) + (sizeY * sizeY)) * (state.Font?.EmSize ?? 1);
+        AddGlyph(new TextGlyph(text, x, y, x, y, _isPlaced, HasWordSpacing: false), new GlyphRun(size, size, Math.Atan2(directionY, directionX), CharacterSpacing: 0, WordSpacing: 0, state.Font, _operationIndex) { IsReplacement = true }, new PdfRectangle(x, y, x, y));
+    }
+
+    /// <summary>
+    /// Gets the run of a replacement text from the glyphs it replaces. The first glyph is not always the leftmost one, nor
+    /// the last glyph the rightmost one (a vowel point painted over its letter, before or after it): the run has the extent
+    /// of the glyphs along the baseline, from which the gaps with the other glyphs are measured.
+    /// </summary>
+    private GlyphRun GetReplacementRun(ReadOnlySpan<TextGlyph> glyphs)
+    {
+        ref readonly var first = ref glyphs[0];
+        ref readonly var last = ref glyphs[^1];
+        var run = _runs[first.Run];
+        var spacing = GetSpacing(last);
+        if (_lastGlyph is { } shown && shown.Index == _glyphs.Count - 1)
+        {
+            // The adjustments that shortened the glyph cancel its spacing first
+            var (cancelledX, cancelledY) = (shown.EndX - last.EndX, shown.EndY - last.EndY);
+            spacing = Math.Max(0, spacing - Math.Sqrt((cancelledX * cancelledX) + (cancelledY * cancelledY)));
+        }
+
+        var (sin, cos) = Math.SinCos(run.Angle);
+        var firstOrigin = Along(first.X, first.Y);
+        var firstAcross = Across(first.X, first.Y);
+        var lastEnd = Along(last.EndX, last.EndY) - spacing;
+        var lastAcross = Across(last.EndX, last.EndY);
+        var start = Math.Min(firstOrigin, lastEnd);
+        var end = Math.Max(firstOrigin, lastEnd);
+        if (Math.Abs(firstAcross - lastAcross) > run.Size * 0.5)
+        {
+            // A replacement text on several lines: the extent of its first line for its start, of its last line for its end
+            (start, end) = (firstOrigin, lastEnd);
+        }
+
+        foreach (ref readonly var glyph in glyphs)
+        {
+            var origin = Along(glyph.X, glyph.Y);
+            var glyphEnd = Along(glyph.EndX, glyph.EndY) - GetSpacing(glyph);
+            var across = Across(glyph.X, glyph.Y);
+            if (Math.Abs(across - firstAcross) <= run.Size * 0.5)
+            {
+                start = Math.Min(start, Math.Min(origin, glyphEnd));
+            }
+
+            if (Math.Abs(across - lastAcross) <= run.Size * 0.5)
+            {
+                end = Math.Max(end, Math.Max(origin, glyphEnd));
+            }
+        }
+
+        // The differences of the largest coordinates can overflow
+        var before = firstOrigin - start;
+        var after = end - lastEnd;
+        return run with { CharacterSpacing = spacing, WordSpacing = 0, ExtentBefore = double.IsFinite(before) ? before : 0, ExtentAfter = double.IsFinite(after) ? after : 0, IsReplacement = true };
+
+        double Along(double x, double y) => (x * cos) + (y * sin);
+        double Across(double x, double y) => (y * cos) - (x * sin);
     }
 
     private void RunForm(PdfDictionary? resources, PdfName name, TextGraphicsState state, int depth)
@@ -373,9 +461,11 @@ internal sealed partial class TextExtractor : IDisposable
 
     private PdfFontDecoder? GetDecoder(PdfDictionary? resources, PdfName name)
     {
-        if (resources?.Get<PdfDictionary>(PdfNames.Font)?.Get<PdfDictionary>(name) is not { } font)
-            return null;
+        return resources?.Get<PdfDictionary>(PdfNames.Font)?.Get<PdfDictionary>(name) is { } font ? GetDecoder(font) : null;
+    }
 
+    private PdfFontDecoder GetDecoder(PdfDictionary font)
+    {
         if (!_fonts.TryGetValue(font, out var decoder))
         {
             decoder = _decoders.Get(font);
@@ -400,9 +490,19 @@ internal sealed partial class TextExtractor : IDisposable
         var matrix = state.TextMatrix * state.Ctm;
         var vertical = font.IsVertical;
         var (upX, upY) = matrix.TransformVector(0, state.FontSize);
-        var size = Math.Sqrt((upX * upX) + (upY * upY));
-        var (directionX, directionY) = vertical ? matrix.TransformVector(0, -1) : matrix.TransformVector(1, 0);
-        var angle = Math.Atan2(directionY, directionX);
+        var size = Math.Sqrt((upX * upX) + (upY * upY)) * font.EmSize;
+
+        // The direction of the writing: a negative font size or horizontal scaling turns the displacements of the glyphs
+        // back. Adding 0 makes a negative zero positive: the angle of a direction to the left is always 180 degrees
+        var (directionX, directionY) = vertical ? matrix.TransformVector(0, state.FontSize < 0 ? 1 : -1) : matrix.TransformVector(state.FontSize * state.HorizontalScaling < 0 ? -1 : 1, 0);
+        var angle = Math.Atan2(directionY + 0d, directionX);
+
+        // The spacing along the writing direction, and the em that the spaces are a fraction of: the gaps of a text that is
+        // condensed (a horizontal scaling, or a matrix that scales more along the baseline than across it) are too
+        var unit = Math.Sqrt((directionX * directionX) + (directionY * directionY));
+        var spacingScale = unit * (vertical ? (state.FontSize < 0 ? 1 : -1) : Math.Abs(state.HorizontalScaling) * (state.FontSize < 0 ? -1 : 1));
+        var spaceSize = vertical || state.HorizontalScaling == 0 ? size : Math.Min(size, unit * Math.Abs(state.FontSize * state.HorizontalScaling) * font.EmSize);
+        var run = new GlyphRun(size, spaceSize, angle, state.CharacterSpacing * spacingScale, state.WordSpacing * spacingScale, font, _operationIndex);
 
         // The vector across the writing direction the box of a glyph spans: up for horizontal writing, right for vertical writing
         var (acrossX, acrossY) = vertical ? matrix.TransformVector(state.FontSize * state.HorizontalScaling, 0) : (upX, upY);
@@ -415,7 +515,8 @@ internal sealed partial class TextExtractor : IDisposable
             bytes = bytes[Math.Max(1, length)..];
 
             // The word spacing applies to the single-byte code 32 (9.3.3)
-            var spacing = state.CharacterSpacing + (length == 1 && code == 32 ? state.WordSpacing : 0);
+            var hasWordSpacing = length == 1 && code == 32;
+            var spacing = state.CharacterSpacing + (hasWordSpacing ? state.WordSpacing : 0);
             double advanceX;
             double advanceY;
             double low;
@@ -440,17 +541,24 @@ internal sealed partial class TextExtractor : IDisposable
 
             var (startX, startY) = matrix.Transform(x, y + state.Rise);
             var (endX, endY) = matrix.Transform(x + advanceX, y + advanceY);
-            var glyph = new TextGlyph(ExpandLigatures(font.GetText(code)), startX, startY, endX, endY, size, angle, font, _operationIndex);
             var count = _glyphs.Count;
-            if (_bounds is null)
+
+            // A glyph that is not on the page is not kept: its text, which is not counted, is not made
+            if (double.IsFinite(startX) && double.IsFinite(startY) && double.IsFinite(endX) && double.IsFinite(endY))
             {
-                AddGlyph(glyph, default);
-            }
-            else
-            {
-                // The box: from the origin to the end of the glyph, raised by the text rise, and across the writing direction
-                var (advanceVectorX, advanceVectorY) = matrix.TransformVector(advanceX, advanceY);
-                AddGlyph(glyph, GetBounds(startX, startY, advanceVectorX, advanceVectorY, acrossX, acrossY, low, high));
+                var glyph = new TextGlyph(ExpandLigatures(font.GetText(code)), startX, startY, endX, endY, _isPlaced, hasWordSpacing);
+                if (_bounds is null)
+                {
+                    AddGlyph(glyph, run, default);
+                }
+                else
+                {
+                    // The box: from the origin to the end of the glyph, raised by the text rise, and across the writing direction
+                    var (advanceVectorX, advanceVectorY) = matrix.TransformVector(advanceX, advanceY);
+                    AddGlyph(glyph, run, GetBounds(startX, startY, advanceVectorX, advanceVectorY, acrossX, acrossY, low, high));
+                }
+
+                _isPlaced = false;
             }
 
             _lastGlyph = _actualText is not null && _glyphs.Count > count ? new GlyphAdvance(count, startX, startY, endX, endY, matrix, advanceX, advanceY, acrossX, acrossY, low, high, OffsetX: 0, OffsetY: 0) : null;
@@ -558,11 +666,11 @@ internal sealed partial class TextExtractor : IDisposable
         return builder.ToString();
     }
 
-    private void AddGlyph(in TextGlyph glyph, PdfRectangle bounds)
+    private void AddGlyph(TextGlyph glyph, in GlyphRun run, PdfRectangle bounds)
     {
         // A glyph at an infinite position or of an infinite size (a huge font size or matrix overflows the coordinates) is
         // not on the page: the comparisons of its position with the other glyphs would join every glyph of the page in one line
-        if (!double.IsFinite(glyph.X) || !double.IsFinite(glyph.Y) || !double.IsFinite(glyph.EndX) || !double.IsFinite(glyph.EndY) || !double.IsFinite(glyph.Size) || !double.IsFinite(glyph.Angle)
+        if (!double.IsFinite(glyph.X) || !double.IsFinite(glyph.Y) || !double.IsFinite(glyph.EndX) || !double.IsFinite(glyph.EndY) || !double.IsFinite(run.Size) || !double.IsFinite(run.Angle)
             || !double.IsFinite(bounds.Left) || !double.IsFinite(bounds.Bottom) || !double.IsFinite(bounds.Right) || !double.IsFinite(bounds.Top))
             return;
 
@@ -573,8 +681,28 @@ internal sealed partial class TextExtractor : IDisposable
         if (_textLength > MaxTextLength)
             throw new PdfResourceLimitException($"The text of the page is longer than {MaxTextLength} characters");
 
+        glyph.Run = GetRunIndex(run);
         _glyphs.Add(glyph);
         _bounds?.Add(bounds);
+    }
+
+    /// <summary>Gets the index of a run: the last one when it is the same, such as the strings of a TJ array.</summary>
+    private int GetRunIndex(in GlyphRun run)
+    {
+        if (_runs.Count == 0 || !_runs.AsSpan()[^1].Equals(run))
+        {
+            _runs.Add(run);
+        }
+
+        return _runs.Count - 1;
+    }
+
+    /// <summary>Gets the spacing after a glyph, along the writing direction: 0 when it moves the next glyph over this one.</summary>
+    private double GetSpacing(in TextGlyph glyph)
+    {
+        ref readonly var run = ref _runs.AsSpan()[glyph.Run];
+        var spacing = glyph.HasWordSpacing ? run.CharacterSpacing + run.WordSpacing : run.CharacterSpacing;
+        return spacing > 0 && double.IsFinite(spacing) ? spacing : 0;
     }
 
     private void Charge(long count)
@@ -586,8 +714,9 @@ internal sealed partial class TextExtractor : IDisposable
 
     private static void Advance(ref TextGraphicsState state, double x, double y) => state.TextMatrix = PdfMatrix.CreateTranslation(x, y) * state.TextMatrix;
 
-    private static void MoveText(ref TextGraphicsState state, double x, double y)
+    private void MoveText(ref TextGraphicsState state, double x, double y)
     {
+        _isPlaced = true;
         state.LineMatrix = PdfMatrix.CreateTranslation(x, y) * state.LineMatrix;
         state.TextMatrix = state.LineMatrix;
     }
@@ -620,6 +749,7 @@ internal sealed partial class TextExtractor : IDisposable
 
         // The glyphs are read in place: a glyph is a large structure, and the lines are built from all of them
         var glyphs = _glyphs.AsSpan();
+        var runs = _runs.AsSpan();
         var previous = -1;
         for (var i = 0; i < glyphs.Length; i++)
         {
@@ -631,12 +761,14 @@ internal sealed partial class TextExtractor : IDisposable
             if (previous >= 0)
             {
                 ref readonly var last = ref glyphs[previous];
+                ref readonly var run = ref runs[glyph.Run];
+                ref readonly var lastRun = ref runs[last.Run];
                 var (along, across) = GetOffset(last, glyph);
-                var size = Math.Max(Math.Max(last.Size, glyph.Size), 0.001);
+                var size = Math.Max(Math.Max(lastRun.Size, run.Size), 0.001);
                 // In the reading order of the layout, a wide gap also ends the line: it can be the gutter between two
                 // columns, and the lines are joined again when no blank space of the page separates them
                 var goesBack = along < -size * 2 && !(lineIsRightToLeft || rightToLeft);
-                if (Math.Abs(across) > size * 0.5 || goesBack || Math.Abs(glyph.Angle - last.Angle) > 0.01 || (_layoutOrder && along > size * ColumnGap))
+                if (Math.Abs(across) > size * 0.5 || goesBack || Math.Abs(run.Angle - lastRun.Angle) > 0.01 || (_layoutOrder && along > size * ColumnGap))
                 {
                     AppendLine(builder, lines, line, lineIsRightToLeft);
                     builder.Append('\n');
@@ -654,17 +786,25 @@ internal sealed partial class TextExtractor : IDisposable
         return (builder.ToString(), lines);
     }
 
-    /// <summary>Gets the position of a glyph relative to the end of the previous one, along and across the baseline of the previous one.</summary>
+    /// <summary>
+    /// Gets the position of a glyph relative to the end of the previous one, along and across the baseline of the previous
+    /// one. The end of the previous glyph includes the character and word spacing when the glyph is shown from there. The
+    /// spacing is not a movement on the page when an operator places the glyph: a glyph that is before the end with the
+    /// spacing is then measured from the end without it.
+    /// </summary>
     private (double Along, double Across) GetOffset(in TextGlyph last, in TextGlyph glyph)
     {
         // The glyphs of a line share their angle: its cosine and sine are computed once for consecutive glyphs (the angle
         // is compared bit for bit, so that -0 and NaN give what they gave)
-        var angleBits = BitConverter.DoubleToInt64Bits(last.Angle);
+        var runs = _runs.AsSpan();
+        ref readonly var lastRun = ref runs[last.Run];
+        ref readonly var run = ref runs[glyph.Run];
+        var angleBits = BitConverter.DoubleToInt64Bits(lastRun.Angle);
         if (!_hasDirection || angleBits != _directionAngleBits)
         {
             _directionAngleBits = angleBits;
-            _directionCos = Math.Cos(last.Angle);
-            _directionSin = Math.Sin(last.Angle);
+            _directionCos = Math.Cos(lastRun.Angle);
+            _directionSin = Math.Sin(lastRun.Angle);
             _hasDirection = true;
         }
 
@@ -672,8 +812,17 @@ internal sealed partial class TextExtractor : IDisposable
         var sin = _directionSin;
         var dx = glyph.X - last.EndX;
         var dy = glyph.Y - last.EndY;
-        return ((dx * cos) + (dy * sin), (-dx * sin) + (dy * cos));
+        var along = (dx * cos) + (dy * sin) - lastRun.ExtentAfter - run.ExtentBefore;
+        if (glyph.IsPlaced && along < -SpaceWidth * GetSpaceSize(lastRun, run))
+        {
+            along += GetSpacing(last);
+        }
+
+        return (along, (-dx * sin) + (dy * cos));
     }
+
+    /// <summary>Gets the em that the space between two glyphs is a fraction of (<see cref="SpaceWidth"/>).</summary>
+    private static double GetSpaceSize(in GlyphRun last, in GlyphRun run) => Math.Max(Math.Max(last.SpaceSize, run.SpaceSize), 0.001);
 
     /// <summary>Appends the text of a line, and makes its words and glyphs when the positions are extracted.</summary>
     private void AppendLine(StringBuilder builder, List<PdfTextLine>? lines, List<int> line, bool rightToLeft)
@@ -682,7 +831,7 @@ internal sealed partial class TextExtractor : IDisposable
             return;
 
         // The glyphs in the order of the text, and the spaces between them (-1)
-        var items = rightToLeft && !line.Exists(index => _glyphs[index].Font?.IsVertical ?? false) ? OrderRightToLeftLine(line) : AddSpaces(line);
+        var items = rightToLeft && !line.Exists(index => _runs[_glyphs[index].Run].Font?.IsVertical ?? false) ? OrderRightToLeftLine(line) : AddSpaces(line);
         var lineStart = builder.Length;
         if (lines is null)
         {
@@ -699,6 +848,7 @@ internal sealed partial class TextExtractor : IDisposable
         var words = _lineWords;
         var wordGlyphs = _wordGlyphs;
         var glyphs = _glyphs.AsSpan();
+        var runs = _runs.AsSpan();
         lineGlyphs.Clear();
         words.Clear();
         wordGlyphs.Clear();
@@ -725,7 +875,8 @@ internal sealed partial class TextExtractor : IDisposable
             }
 
             ref readonly var glyph = ref glyphs[index];
-            var item = new PdfTextGlyph(text, new PdfPoint(glyph.X, glyph.Y), new PdfPoint(glyph.EndX, glyph.EndY), _bounds![index], glyph.Size, glyph.Font?.FontName, glyph.Angle * 180 / Math.PI, glyph.Font?.IsVertical ?? false) { OperationIndex = glyph.Operation };
+            ref readonly var run = ref runs[glyph.Run];
+            var item = new PdfTextGlyph(text, new PdfPoint(glyph.X, glyph.Y), new PdfPoint(glyph.EndX, glyph.EndY), _bounds![index], run.Size, run.Font?.FontName, run.Angle * 180 / Math.PI, run.Font?.IsVertical ?? false) { OperationIndex = run.Operation };
             lineGlyphs.Add(item);
             if (string.IsNullOrWhiteSpace(text))
             {
@@ -753,59 +904,122 @@ internal sealed partial class TextExtractor : IDisposable
         var result = _lineItems;
         result.Clear();
         var glyphs = _glyphs.AsSpan();
+        var runs = _runs.AsSpan();
+        var previous = -1;
         for (var i = 0; i < line.Count; i++)
         {
             ref readonly var glyph = ref glyphs[line[i]];
-            if (i > 0)
+            if (previous >= 0)
             {
-                ref readonly var last = ref glyphs[line[i - 1]];
+                ref readonly var last = ref glyphs[previous];
                 var (along, _) = GetOffset(last, glyph);
-                var size = Math.Max(Math.Max(last.Size, glyph.Size), 0.001);
-                if (along > size * 0.15 && !EndsWithSpace(result[^1].Text) && glyph.Text is not [' ', ..])
+                if (along > GetSpaceSize(runs[last.Run], runs[glyph.Run]) * SpaceWidth && !EndsWithSpace(result[^1].Text) && glyph.Text is not [' ', ..])
                 {
                     result.Add((-1, " "));
                 }
             }
 
             result.Add((line[i], glyph.Text!));
+
+            // The gap after a mark painted over its letter is measured from the letter, when it ends after the mark
+            if (previous < 0 || !IsNonspacingMark(glyph.Text!) || !EndsAfter(glyphs[previous], glyph))
+            {
+                previous = line[i];
+            }
         }
 
         return result;
+
+        bool EndsAfter(in TextGlyph left, in TextGlyph right)
+        {
+            var (sin, cos) = Math.SinCos(_runs.AsSpan()[left.Run].Angle);
+            return ((left.EndX - right.EndX) * cos) + ((left.EndY - right.EndY) * sin) > 0;
+        }
     }
 
     /// <summary>
     /// Orders a line that has right-to-left text: its glyphs are sorted from left to right along the baseline, with a
-    /// space where a gap is wider than a fraction of the font size, which gives the line as it is displayed. The rule L2
-    /// of the Unicode Bidirectional Algorithm (UAX #9) applied to the display order gives back the order of the text, as
+    /// space where a gap is wider than a fraction of the font size, which gives the line as it is displayed. A nonspacing
+    /// mark (a vowel point) stays after the letter it is painted over, as the rule L3 of the Unicode Bidirectional
+    /// Algorithm (UAX #9) asks: its own position is over the letter, after or before the start of the letter. The rule L2
+    /// of the algorithm applied to the display order gives back the order of the text, as
     /// it reverses the same runs; the brackets of the right-to-left runs get their mirrored character (rule L4), except in
     /// a replacement text (<c>ActualText</c>), which is the text and not a glyph. The
     /// direction of the paragraph is the direction of most of the strong characters of the line.
     /// </summary>
     private List<(int Index, string Text)> OrderRightToLeftLine(List<int> line)
     {
-        var first = _glyphs[line[0]];
-        var cos = Math.Cos(first.Angle);
-        var sin = Math.Sin(first.Angle);
-        double Start(TextGlyph glyph) => Math.Min((glyph.X * cos) + (glyph.Y * sin), (glyph.EndX * cos) + (glyph.EndY * sin));
-        double End(TextGlyph glyph) => Math.Max((glyph.X * cos) + (glyph.Y * sin), (glyph.EndX * cos) + (glyph.EndY * sin));
+        var glyphs = _glyphs.AsSpan();
+        var runs = _runs.AsSpan();
+        var (sin, cos) = Math.SinCos(runs[glyphs[line[0]].Run].Angle);
 
-        // The display order; the sort is stable, so the glyphs at the same position keep the order of the content
-        var display = line.OrderBy(index => Start(_glyphs[index])).ToList();
-        var items = new List<(int Index, string Text)>(display.Count);
-        for (var i = 0; i < display.Count; i++)
+        // The extents of the glyphs along the baseline, without the spacing after them
+        var extents = new GlyphExtent[line.Count];
+        var letterCount = 0;
+        for (var i = 0; i < extents.Length; i++)
         {
-            var glyph = _glyphs[display[i]];
-            if (i > 0)
+            ref readonly var glyph = ref glyphs[line[i]];
+            ref readonly var run = ref runs[glyph.Run];
+            var origin = (glyph.X * cos) + (glyph.Y * sin);
+            var end = (glyph.EndX * cos) + (glyph.EndY * sin) - GetSpacing(glyph);
+            var isMark = IsNonspacingMark(glyph.Text!);
+            extents[i] = new GlyphExtent(line[i], i, origin, Math.Min(origin - run.ExtentBefore, end), Math.Max(origin, end + run.ExtentAfter), isMark);
+            letterCount += isMark ? 0 : 1;
+        }
+
+        // The display order of the letters; the glyphs at the same position keep the order of the content
+        var letters = new GlyphExtent[letterCount];
+        var letterIndex = 0;
+        foreach (var extent in extents)
+        {
+            if (!extent.IsMark)
             {
-                var last = _glyphs[display[i - 1]];
-                var size = Math.Max(Math.Max(last.Size, glyph.Size), 0.001);
-                if (Start(glyph) - End(last) > size * 0.15 && !EndsWithSpace(items[^1].Text) && !string.IsNullOrWhiteSpace(glyph.Text) && !char.IsWhiteSpace(glyph.Text![0]))
-                {
-                    items.Add((-1, " "));
-                }
+                letters[letterIndex++] = extent;
+            }
+        }
+
+        Array.Sort(letters, static (x, y) => x.Start.CompareTo(y.Start) is not 0 and var result ? result : x.Position.CompareTo(y.Position));
+        var marks = GetMarks(extents, letters);
+        var display = marks is null ? letters : letters.Length > 0 ? letters : extents;
+        var items = new List<(int Index, string Text)>(display.Length);
+        var itemMarks = marks is not null && letters.Length > 0 ? new List<List<int>?>(display.Length) : null;
+        var previous = -1;
+        for (var i = 0; i < display.Length; i++)
+        {
+            var extent = display[i];
+            ref readonly var glyph = ref glyphs[extent.Index];
+            if (previous >= 0 && !EndsWithSpace(items[^1].Text) && !string.IsNullOrWhiteSpace(glyph.Text) && !char.IsWhiteSpace(glyph.Text[0]) && IsSpace(display[previous], extent))
+            {
+                items.Add((-1, " "));
+                itemMarks?.Add(null);
             }
 
-            items.Add((display[i], glyph.Text!));
+            items.Add((extent.Index, glyph.Text!));
+            itemMarks?.Add(marks!.GetValueOrDefault(extent.Position));
+
+            // A glyph can end before the end of a glyph on its left: the gaps are measured from the largest end so far
+            if (previous < 0 || extent.End >= display[previous].End)
+            {
+                previous = i;
+            }
+        }
+
+        bool IsSpace(in GlyphExtent last, in GlyphExtent extent)
+        {
+            var glyphs = _glyphs.AsSpan();
+            var runs = _runs.AsSpan();
+            ref readonly var lastGlyph = ref glyphs[last.Index];
+            ref readonly var glyph = ref glyphs[extent.Index];
+            var width = GetSpaceSize(runs[lastGlyph.Run], runs[glyph.Run]) * SpaceWidth;
+            var gap = extent.Start - last.End;
+            if (gap <= width)
+                return false;
+
+            // The spacing after a glyph is not a gap between the letters of a word: when the next glyph is shown at its end,
+            // or placed there by an operator
+            var spacing = GetSpacing(lastGlyph);
+            var isNext = Math.Abs(last.Position - extent.Position) == 1 && !glyphs[Math.Max(last.Index, extent.Index)].IsPlaced;
+            return isNext ? gap - spacing > width : Math.Abs(gap - spacing) > width;
         }
 
         // The levels of the display text, and the level of each item: the level of its first character
@@ -839,20 +1053,114 @@ internal sealed partial class TextExtractor : IDisposable
 
         var order = new int[items.Count];
         UnicodeBidi.GetVisualOrder(itemLevels, order);
-        var result = new List<(int Index, string Text)>(items.Count);
+        var result = new List<(int Index, string Text)>(line.Count + items.Count - display.Length);
         foreach (var index in order)
         {
             var (glyph, itemText) = items[index];
             // A replacement text is the text in logical order, not the glyph that is displayed: it is not mirrored
-            if ((itemLevels[index] & 1) != 0 && itemText.Length == 1 && !(glyph >= 0 && _glyphs[glyph].IsReplacement) && UnicodeProperties.IsBidiMirrored(itemText[0]) && UnicodeProperties.TryGetBidiMirroringGlyph(itemText[0], out var mirrored) && mirrored <= char.MaxValue)
+            if ((itemLevels[index] & 1) != 0 && itemText.Length == 1 && !(glyph >= 0 && _runs[_glyphs[glyph].Run].IsReplacement) && UnicodeProperties.IsBidiMirrored(itemText[0]) && UnicodeProperties.TryGetBidiMirroringGlyph(itemText[0], out var mirrored) && mirrored <= char.MaxValue)
             {
                 itemText = ((char)mirrored).ToString();
             }
 
             result.Add((glyph, itemText));
+            if (itemMarks?[index] is { } glyphMarks)
+            {
+                foreach (var mark in glyphMarks)
+                {
+                    result.Add((mark, _glyphs[mark].Text!));
+                }
+            }
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Finds the letter of each nonspacing mark of a line: the letter whose extent contains the origin of the mark, the
+    /// one before the mark in the content first, then the one after it.
+    /// </summary>
+    /// <param name="extents">The glyphs of the line, in the order of the content.</param>
+    /// <param name="letters">The glyphs that are not marks, from left to right.</param>
+    /// <returns>The marks of each letter, in the order of the content, by the position of the letter; <see langword="null"/> when the line has no mark.</returns>
+    private static Dictionary<int, List<int>>? GetMarks(GlyphExtent[] extents, GlyphExtent[] letters)
+    {
+        if (letters.Length == extents.Length)
+            return null;
+
+        var result = new Dictionary<int, List<int>>();
+        if (letters.Length == 0)
+            return result;
+
+        // The letter before each mark in the content is known as the glyphs are read; the one after it is found once for
+        // the marks between two letters
+        var before = -1;
+        var after = 0;
+        for (var i = 0; i < extents.Length; i++)
+        {
+            if (!extents[i].IsMark)
+            {
+                before = i;
+                continue;
+            }
+
+            after = Math.Max(after, i);
+            while (after < extents.Length && extents[after].IsMark)
+            {
+                after++;
+            }
+
+            var origin = extents[i].Origin;
+            var letter = before >= 0 && extents[before].Contains(origin) ? before
+                : after < extents.Length && extents[after].Contains(origin) ? after
+                : FindLetter(letters, origin);
+            if (!result.TryGetValue(letter, out var marks))
+            {
+                marks = [];
+                result.Add(letter, marks);
+            }
+
+            marks.Add(extents[i].Index);
+        }
+
+        return result;
+
+        // The last letter that starts before the mark, or the next one when it is closer
+        static int FindLetter(GlyphExtent[] letters, double origin)
+        {
+            var low = 0;
+            var high = letters.Length - 1;
+            while (low < high)
+            {
+                var middle = low + ((high - low + 1) / 2);
+                if (letters[middle].Start <= origin)
+                {
+                    low = middle;
+                }
+                else
+                {
+                    high = middle - 1;
+                }
+            }
+
+            return low + 1 < letters.Length && letters[low + 1].Start - origin < origin - letters[low].End ? letters[low + 1].Position : letters[low].Position;
+        }
+    }
+
+    /// <summary>Indicates whether a text has only nonspacing marks (general category Mn), such as the vowel points of Hebrew and Arabic.</summary>
+    private static bool IsNonspacingMark(string text)
+    {
+        // The first nonspacing mark is U+0300
+        if (text.Length == 0 || text[0] < 0x300)
+            return false;
+
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (Rune.GetUnicodeCategory(rune) != UnicodeCategory.NonSpacingMark)
+                return false;
+        }
+
+        return true;
     }
 
     /// <summary>Indicates whether a text has a strong right-to-left character (bidirectional class R or AL).</summary>
@@ -881,10 +1189,43 @@ internal sealed partial class TextExtractor : IDisposable
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct GlyphAdvance(int Index, double StartX, double StartY, double EndX, double EndY, PdfMatrix Matrix, double AdvanceX, double AdvanceY, double AcrossX, double AcrossY, double Low, double High, double OffsetX, double OffsetY);
 
+    /// <summary>A glyph of the page: its text, its origin, the point where the next glyph is shown, and what it shares with the glyphs of its string (<see cref="GlyphRun"/>).</summary>
+    /// <remarks>
+    /// <c>IsPlaced</c>: an operator placed the glyph; otherwise it is shown where the previous glyph ends.
+    /// <c>HasWordSpacing</c>: the word spacing applies to the glyph (the single-byte code 32).
+    /// </remarks>
     [StructLayout(LayoutKind.Auto)]
-    private readonly record struct TextGlyph(string? Text, double X, double Y, double EndX, double EndY, double Size, double Angle, PdfFontDecoder? Font, int Operation)
+    private record struct TextGlyph(string? Text, double X, double Y, double EndX, double EndY, bool IsPlaced, bool HasWordSpacing)
+    {
+        /// <summary>Gets or sets the index of the run of the glyph.</summary>
+        public int Run { get; set; }
+    }
+
+    /// <summary>What the glyphs of a string share.</summary>
+    /// <param name="Size">The font size in user space.</param>
+    /// <param name="SpaceSize">The em the width of a space is a fraction of: the font size along the baseline, when the text is condensed.</param>
+    /// <param name="Angle">The direction of the writing, in radians.</param>
+    /// <param name="CharacterSpacing">The character spacing along the writing direction, in user space.</param>
+    /// <param name="WordSpacing">The word spacing along the writing direction, in user space.</param>
+    /// <param name="Font">The font.</param>
+    /// <param name="Operation">The index of the operator of the content of the page.</param>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct GlyphRun(double Size, double SpaceSize, double Angle, double CharacterSpacing, double WordSpacing, PdfFontDecoder? Font, int Operation)
     {
         /// <summary>Gets a value indicating whether the text is a replacement text (<c>ActualText</c>): the text in logical order, not a glyph.</summary>
         public bool IsReplacement { get; init; }
+
+        /// <summary>Gets how far the glyphs a replacement text replaces extend before its origin.</summary>
+        public double ExtentBefore { get; init; }
+
+        /// <summary>Gets how far the glyphs a replacement text replaces extend after its end.</summary>
+        public double ExtentAfter { get; init; }
+    }
+
+    /// <summary>The extent of a glyph of a line along the baseline.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct GlyphExtent(int Index, int Position, double Origin, double Start, double End, bool IsMark)
+    {
+        public bool Contains(double value) => value >= Start && value <= End;
     }
 }

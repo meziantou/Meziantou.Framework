@@ -337,6 +337,7 @@ internal sealed partial class ShaderCompiler
         {
             composite.Run(execution, mask);
             index.Run(execution, mask);
+            execution.ChargeComponents(mask, size);
             var lanes = execution.Lanes;
             var source = execution.Registers[composite.Register];
             var indices = execution.Registers[index.Register];
@@ -375,6 +376,7 @@ internal sealed partial class ShaderCompiler
         return new ShaderValue(register, type, (execution, mask) =>
         {
             source.Run(execution, mask);
+            execution.ChargeComponents(mask, components.Length);
             var lanes = execution.Lanes;
             var from = execution.Registers[source.Register];
             var to = execution.Registers[register];
@@ -578,6 +580,7 @@ internal sealed partial class ShaderCompiler
         var returnType = declaration.ReturnType;
         var resultCount = returnType?.ComponentCount ?? 0;
         var register = AddResult(resultCount, work: 1);
+        AddSmallCopies(counts);
         return new ShaderValue(register, returnType ?? WgslScalarType.Bool, (execution, mask) =>
         {
             foreach (var argument in arguments)
@@ -651,6 +654,7 @@ internal sealed partial class ShaderCompiler
                 // The components of the arguments, in order, are the components of the value
                 var arguments = call.Arguments.ConvertAll(CompileValue).ToArray();
                 var register = AddResult(type.ComponentCount, work: 1);
+                AddSmallCopies(arguments.Select(static argument => argument.Type.ComponentCount));
                 return new ShaderValue(register, type, (execution, mask) =>
                 {
                     var offset = 0;

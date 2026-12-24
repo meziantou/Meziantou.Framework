@@ -277,6 +277,16 @@ internal sealed partial class ShaderCompiler
         return _program.AddRegister(componentCount);
     }
 
+    /// <summary>
+    /// Counts the work of the copies of many small values by an expression (the arguments of a call, the elements of an array):
+    /// <see cref="ShaderExecution.ChargeComponents"/> does not count each of them when it runs.
+    /// </summary>
+    private void AddSmallCopies(IEnumerable<int> componentCounts)
+    {
+        var count = componentCounts.Where(static count => count <= ShaderExecution.UncountedComponents).Sum();
+        _work += Math.Max(0, count - ShaderExecution.UncountedComponents);
+    }
+
     /// <summary>The statements of the budget that <see cref="_work"/> counts as.</summary>
     private int GetSteps() => (int)Math.Clamp(_work / WorkPerStep, 1, int.MaxValue);
 

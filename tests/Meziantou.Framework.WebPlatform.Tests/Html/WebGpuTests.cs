@@ -1445,6 +1445,38 @@ public sealed class WebGpuTests : IDisposable
     }
 
     [Theory]
+    [InlineData("struct Value { items: array<u32, 4096>, last: u32 }", "let items = value.items; sum += items[i];")]
+    [InlineData("struct Value { items: array<array<u32, 2048>, 2>, last: u32 }", "let items = value.items[i % 2]; sum += items[i];")]
+    [InlineData("struct Value { items: array<u32, 4096>, last: u32 }", "let v = vec4u(i); let items = array(ITEMS); sum += items[i % 512].x;")]
+    [InlineData("struct Value { items: array<u32, 4096>, last: u32 } fn call(PARAMETERS) { }", "let v = vec4u(i); call(ARGUMENTS);")]
+    public void Compute_TheComponentsOfTheValuesCopiedByAnExpressionAreCountedInTheBudget(string declarations, string statement)
+    {
+        // The value is loaded once, and each iteration copies a large part of it, or many small values, with few expressions
+        var result = Run(CreateDevice + RunCompute + $$"""
+            const repeat = (count, create) => Array.from({ length: count }, (_, i) => create(i)).join();
+            const code = `
+                @group(0) @binding(0) var<storage, read_write> out: Value;
+                {{declarations}}
+
+                @compute @workgroup_size(1)
+                fn main() {
+                    let value = out;
+                    var sum = 0u;
+                    for (var i = 0u; i < 1000u; i++) {
+                        {{statement}}
+                    }
+
+                    out.last = sum;
+                }`.replace('ITEMS', repeat(512, () => 'v')).replace('PARAMETERS', repeat(255, i => `p${i}: mat4x4f`)).replace('vec4u(i); call', 'mat4x4f(); call').replace('ARGUMENTS', repeat(255, () => 'v'));
+            const lost = runCompute(code, 16388, 1).then(() => 'mapped', e => e.name + e.message);
+            const info = await Promise.race([device.lost, lost]);
+            document.title = [info.reason, await lost].join().slice(0, 100);
+            """, options => options with { WebGpuBackend = new WebGpu.SoftwareWebGpuBackend { ShaderStepBudget = 100_000 } });
+
+        Assert.StartsWith("unknown,AbortError", result);
+    }
+
+    [Theory]
     [InlineData(100_000, "let a = out; out[0] = a[1];")]
     [InlineData(60_000, "let a = out; let b = out; let c = out; let d = out; let e = out; out[0] = a[1] + b[1] + c[1] + d[1] + e[1];")]
     public void Compute_ValuesLargerThanTheLimit_LoseTheDevice(int length, string body)

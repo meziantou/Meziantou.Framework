@@ -459,15 +459,6 @@ public sealed partial class DomEventLoop
                 if (cancellationToken.IsCancellationRequested || IsDisposed)
                     return;
 
-                if (_scriptStopObservers is { Count: > 0 } observers && LastStoppedScriptTask >= 0 && delay is null && Volatile.Read(ref _pendingOperations) == 0)
-                {
-                    // (the worker is still busy for its owner, and the tasks that they queue run before the wait)
-                    foreach (var observer in observers.ToArray())
-                    {
-                        observer.OnIdle();
-                    }
-                }
-
                 // The signal is reset before checking the queue: a task queued afterwards sets it
                 var signal = _workerSignal!;
                 signal.Reset();

@@ -51,6 +51,7 @@ public abstract class BaseAudioContext : EventTarget
     // counted (see EnsureCanAllocateRenderingBuffers)
     private long? _estimatedSamples;
     private int _estimatedChannels;
+    private readonly Stack<AudioNode> _propagatedNodes = [];
     private long _nextNodeIndex;
     private long _nextConnectionIndex;
     private int _quantaUntilIdleNodesCheck = IdleNodesCheckInterval;
@@ -500,13 +501,18 @@ public abstract class BaseAudioContext : EventTarget
             _delayTime += current is DelayNode delayNode ? delayNode.MaxDelayTime : 0;
             if (_estimatedSamples is { } samples)
             {
-                _estimatedSamples = current.MaxIntrinsicOutputChannels > _estimatedChannels ? null : samples + current.EstimateRenderingSamples(_estimatedChannels);
+                _estimatedSamples = current.MaxIntrinsicOutputChannels > _estimatedChannels ? null : samples + EstimateSamples(current);
             }
 
             if (current.IsSuspended)
             {
                 _suspendedPannerCount -= current is PannerNode ? 1 : 0;
                 current.RestoreConnections(nodes);
+            }
+
+            if (_estimatedSamples is not null)
+            {
+                UpdateChannels(current);
             }
         }
 
@@ -531,83 +537,121 @@ public abstract class BaseAudioContext : EventTarget
     /// </summary>
     /// <param name="node">The node that the script connects or starts, which is already added to the rendering.</param>
     /// <param name="otherNode">The other node of the connection.</param>
-    internal void EnsureCanAllocateRenderingBuffers(AudioNode? node = null, AudioNode? otherNode = null)
+    /// <param name="connectsInput">Whether the script connects <paramref name="node"/> to an input of <paramref name="otherNode"/>, else to one of its parameters.</param>
+    internal void EnsureCanAllocateRenderingBuffers(AudioNode? node = null, AudioNode? otherNode = null, bool connectsInput = false)
     {
         // The buffers of a render quantum of the default size are not larger than the other objects of a node, except the long
         // delay lines
         if (RenderQuantumSizeInternal <= DefaultRenderQuantumSize && _delayTime <= MaxUncountedDelayTime)
             return;
 
-        // The nodes added since the last estimate are already counted: a script that connects many nodes does not read all of
-        // them each time. The estimate does not decrease when nodes are disconnected: it is computed again before the script
-        // is stopped.
-        if (_estimatedSamples is { } estimatedSamples && Scripting.RunningScript.CanAllocate(estimatedSamples * sizeof(float)))
-            return;
+        // The nodes and the channels added since the last estimate are already counted: a script that connects many nodes does not
+        // read all of them each time. The estimate does not decrease when nodes are disconnected: it is computed again before the
+        // script is stopped.
+        if (_estimatedSamples is not null)
+        {
+            AddNewConnection();
+            if (Scripting.RunningScript.CanAllocate(_estimatedSamples.GetValueOrDefault() * sizeof(float)))
+                return;
+        }
 
         RemoveUnusedNodes(node, otherNode);
+        EstimateSamples();
+        AddNewConnection();
+        EnsureCanAllocateSamples(_estimatedSamples.GetValueOrDefault());
+
+        void AddNewConnection()
+        {
+            if (connectsInput)
+            {
+                RaiseInputChannels(otherNode!, otherNode!.ComputeNumberOfChannels(node!.EstimatedOutputChannels));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Counts the samples of all the nodes to render. The delay lines are the largest buffers, and most of them do not have the
+    /// largest number of channels of the graph: they are counted with the channels of the nodes that can reach their input.
+    /// </summary>
+    private void EstimateSamples()
+    {
         _estimatedChannels = 1;
         foreach (var current in _nodes)
         {
             _estimatedChannels = Math.Max(_estimatedChannels, current.MaxIntrinsicOutputChannels);
+            current.EstimatedInputChannels = current.MinInputChannels;
         }
 
         var samples = 0L;
         foreach (var current in _nodes)
         {
-            samples += current.EstimateRenderingSamples(_estimatedChannels);
+            samples += EstimateSamples(current);
         }
 
         _estimatedSamples = samples;
-        if (!Scripting.RunningScript.CanAllocate(samples * sizeof(float)))
+        foreach (var current in _nodes)
         {
-            // The delay lines are the largest buffers: most of them do not have the largest number of channels of the graph
-            EnsureCanAllocateSamples(samples - CountUnusedDelaySamples());
+            PropagateOutputChannels(current);
         }
     }
 
-    /// <summary>Returns the samples counted for the delay lines for more channels than the nodes that can reach their input have.</summary>
-    private long CountUnusedDelaySamples()
+    private long EstimateSamples(AudioNode node) => node.EstimateRenderingSamples(_estimatedChannels) + (node.EstimatedInputChannels * (long)node.DelayLineLength);
+
+    /// <summary>Updates the estimate when an input of a node may have more channels, and the nodes that its outputs reach.</summary>
+    private void RaiseInputChannels(AudioNode node, int channels)
     {
-        var outputs = new Dictionary<AudioNode, List<AudioNode>>();
-        var queue = new PriorityQueue<AudioNode, int>();
-        foreach (var node in _nodes)
+        if (RaiseInputChannelsCore(node, channels) && node.PassesInputChannels)
         {
-            queue.Enqueue(node, -node.MaxIntrinsicOutputChannels);
-            foreach (var input in node.InputNodes)
-            {
-                (CollectionsMarshal.GetValueRefOrAddDefault(outputs, input, out _) ??= []).Add(node);
-            }
+            PropagateOutputChannels(node);
+        }
+    }
+
+    private bool RaiseInputChannelsCore(AudioNode node, int channels)
+    {
+        if (channels <= node.EstimatedInputChannels)
+            return false;
+
+        if (node.IsInRendering)
+        {
+            _estimatedSamples += (channels - node.EstimatedInputChannels) * (long)node.DelayLineLength;
         }
 
-        // The nodes are visited in the decreasing order of the number of channels of their outputs, which the nodes that read them
-        // can only reduce: the first number is the largest one
-        var result = 0L;
-        var visitedNodes = new HashSet<AudioNode>();
-        var inputChannels = new Dictionary<AudioNode, int>();
-        while (queue.TryDequeue(out var node, out var priority))
-        {
-            if (!visitedNodes.Add(node) || !outputs.TryGetValue(node, out var readers))
-                continue;
+        node.EstimatedInputChannels = channels;
+        return true;
+    }
 
-            foreach (var reader in readers)
+    /// <summary>
+    /// Updates the estimate of the nodes that the outputs of a node reach. The number of channels of a node only increases: a node is
+    /// visited again at most once for each number of channels.
+    /// </summary>
+    private void PropagateOutputChannels(AudioNode node)
+    {
+        var nodes = _propagatedNodes;
+        nodes.Push(node);
+        while (nodes.TryPop(out var current))
+        {
+            var channels = current.EstimatedOutputChannels;
+            foreach (var reader in current.OutputNodes)
             {
-                var channels = reader.ComputeNumberOfChannels(-priority);
-                if (inputChannels.TryAdd(reader, channels) && reader.PassesInputChannels)
+                if (RaiseInputChannelsCore(reader, reader.ComputeNumberOfChannels(channels)) && reader.PassesInputChannels)
                 {
-                    queue.Enqueue(reader, -Math.Max(channels, reader.MaxIntrinsicOutputChannels));
+                    nodes.Push(reader);
                 }
             }
         }
+    }
 
-        foreach (var node in _nodes)
+    /// <summary>Updates the estimate after a node was added to the nodes to render, or after its number of channels changed.</summary>
+    private void UpdateChannels(AudioNode node)
+    {
+        var channels = 1;
+        foreach (var input in node.InputNodes)
         {
-            if (node is DelayNode)
-            {
-                result += node.EstimateRenderingSamples(_estimatedChannels) - node.EstimateRenderingSamples(Math.Min(_estimatedChannels, inputChannels.GetValueOrDefault(node, 1)));
-            }
+            channels = Math.Max(channels, input.EstimatedOutputChannels);
         }
 
-        return result;
+        RaiseInputChannelsCore(node, Math.Max(node.MinInputChannels, node.ComputeNumberOfChannels(channels)));
+        PropagateOutputChannels(node);
     }
 
     /// <summary>
@@ -622,6 +666,10 @@ public abstract class BaseAudioContext : EventTarget
         if (node.MaxIntrinsicOutputChannels > _estimatedChannels)
         {
             _estimatedSamples = null;
+        }
+        else if (_estimatedSamples is not null)
+        {
+            UpdateChannels(node);
         }
 
         EnsureCanAllocateRenderingBuffers(node);

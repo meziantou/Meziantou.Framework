@@ -511,6 +511,13 @@ public sealed class XmlParserTests
         element.SetAttributeNS("u:2", "k", "2");
         element.SetAttributeNS("u:1", "p:k", "1");
         Assert.Equal("<r xmlns:p=\"u:2\"><m p:k=\"2\" xmlns:ns1=\"u:1\" ns1:k=\"1\"/></r>", Serialize(document));
+
+        // (also when it has another prefix)
+        document = XmlDocumentParser.ParseDocument("<r xmlns:p=\"u:2\"><m/></r>");
+        element = document.DocumentElement!.FirstElementChild!;
+        element.SetAttributeNS("u:2", "q:k", "2");
+        element.SetAttributeNS("u:1", "p:k", "1");
+        Assert.Equal("<r xmlns:p=\"u:2\"><m p:k=\"2\" xmlns:ns1=\"u:1\" ns1:k=\"1\"/></r>", Serialize(document));
     }
 
     [Fact]

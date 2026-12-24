@@ -918,12 +918,89 @@ public sealed class ServiceWorkerTests : IDisposable
         Assert.Equal("TypeError,2", await WaitForTitleAsync(document));
     }
 
-    // The script that settles the promise of the pull algorithm can be stopped in another task; a script stopped elsewhere in the
-    // worker does not fail the bodies that are still produced
+    // A script stopped elsewhere in the worker does not fail the bodies that are still produced. The body fails at once when the
+    // script is stopped in the task of the pull algorithm, also when the service worker always has a timer
     [Fact]
     public async Task FetchEvent_StreamedBody_FailsOnlyWhenItsOwnScriptIsStopped()
     {
         using var engine = TestScriptEngines.CreateDisposable(new() { MaxStatements = 100_000 });
+        AddStreamedBodiesScript();
+        var document = Load(CreateContext(engine: engine), """
+            <script>
+              navigator.serviceWorker.oncontrollerchange = async () => {
+                const read = url => fetch(url).then(r => r.text()).then(text => text.length, e => e.name);
+                const results = await Promise.all([read('slow'), read('unrelated')]);
+
+                // The page gives the chunks of the stream: nothing runs in the service worker between its messages
+                const worker = navigator.serviceWorker.controller;
+                for (const url of ['fed', 'fedafterstop']) {
+                  const reader = (await fetch(url)).body.getReader();
+                  worker.postMessage(3);
+                  let length = (await reader.read()).value.length;
+                  await read('unrelated');
+                  for (let i = 0; i < 5; i++) await read('unrelated-' + i);
+                  worker.postMessage(4);
+                  length += (await reader.read()).value.length;
+                  worker.postMessage(0);
+                  results.push(length, (await reader.read()).done);
+                }
+
+                // The pull algorithm waits for a message of the page while another script is stopped
+                const answered = read('answered');
+                await read('unrelated');
+                worker.postMessage('answer');
+                results.push(await answered, await read('stoppedafterchunk'), await read('microtask'));
+                document.title = results.join();
+              };
+              navigator.serviceWorker.register('sw.js');
+            </script>
+            """);
+
+        Assert.Equal("5,1,7,true,7,true,2,2,TypeError", await WaitForTitleAsync(document));
+    }
+
+    // The script that produces the next chunk can be stopped in another task: the body fails when no chunk follows it for 30 seconds,
+    // also when the service worker always has a timer
+    [Theory]
+    [InlineData("timer")]
+    [InlineData("message")]
+    [InlineData("start")]
+    [InlineData("startchunk")]
+    public async Task FetchEvent_StreamedBody_FailsWhenNoChunkFollowsAStoppedScript(string name)
+    {
+        using var engine = TestScriptEngines.CreateDisposable(new() { MaxStatements = 100_000 });
+        AddStreamedBodiesScript();
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = engine, DocumentLoader = _loader, TimeProvider = clock });
+        var document = Load(context, $$"""
+            <script>
+              navigator.serviceWorker.oncontrollerchange = async () => {
+                await fetch('interval').then(r => r.text());
+                document.title = await fetch('{{name}}').then(r => r.text()).then(text => text.length, e => e.name);
+              };
+              navigator.serviceWorker.register('sw.js');
+            </script>
+            """);
+
+        // (the event loop waits for the timers of the service worker)
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var advanceTask = Task.Run(async () =>
+        {
+            while (!cancellation.IsCancellationRequested)
+            {
+                clock.Advance(TimeSpan.FromMilliseconds(500));
+                await Task.Delay(1);
+            }
+        });
+
+        var title = await WaitForTitleAsync(document, context.EventLoop);
+        await cancellation.CancelAsync();
+        await advanceTask;
+        Assert.Equal("TypeError", title);
+    }
+
+    private void AddStreamedBodiesScript()
+    {
         AddScript("https://example.com/dir/sw.js", """
             self.addEventListener('activate', e => e.waitUntil(clients.claim()));
             self.addEventListener('fetch', e => {
@@ -945,47 +1022,39 @@ public sealed class ServiceWorkerTests : IDisposable
                 await new Promise(resolve => setTimeout(resolve, 20));
                 if (count === 6) c.close(); else c.enqueue(new Uint8Array(1));
               });
+              if (name === 'answered') respond(c => {
+                if (count === 3) { c.close(); return; }
+                return new Promise(resolve => { self.answer = () => { c.enqueue(new Uint8Array(1)); resolve(); }; });
+              });
+              if (name === 'stoppedafterchunk') respond(async c => {
+                await new Promise(resolve => setTimeout(resolve, 5));
+                if (count === 3) { c.close(); return; }
+                c.enqueue(new Uint8Array(1));
+                Promise.resolve().then(loop);
+              });
+              if (name === 'interval') {
+                setInterval(() => { }, 1000);
+                e.respondWith(new Response('x'));
+              }
               if (name === 'unrelated') {
                 Promise.resolve().then(loop);
                 e.respondWith(new Response('x'));
               }
               if (name === 'start') e.respondWith(new Response(new ReadableStream({ start() { Promise.resolve().then(loop); } })));
-              if (name === 'fed') e.respondWith(new Response(new ReadableStream({ start(c) { self.feed = c; } })));
+              if (name === 'startchunk') e.respondWith(new Response(new ReadableStream({ start(c) { c.enqueue(new Uint8Array(1)); setTimeout(() => { loop(); c.close(); }, 20); } })));
+              if (name === 'fedafterstop') Promise.resolve().then(loop);
+              if (name.startsWith('fed')) e.respondWith(new Response(new ReadableStream({ start(c) { self.feed = c; } })));
               if (name === 'microtask') {
-                // The service worker always has a timer
                 setInterval(() => { }, 50);
                 respond(() => Promise.resolve().then(loop));
               }
             });
-            self.onmessage = e => { if (e.data) feed.enqueue(new Uint8Array(e.data)); else feed.close(); };
+            self.onmessage = e => {
+              if (e.data === 'answer') answer();
+              else if (e.data) feed.enqueue(new Uint8Array(e.data));
+              else feed.close();
+            };
             """);
-        var document = Load(CreateContext(engine: engine), """
-            <script>
-              navigator.serviceWorker.oncontrollerchange = async () => {
-                const read = url => fetch(url).then(r => r.text()).then(text => text.length, e => e.name);
-                const results = [await read('timer'), await read('message')];
-                results.push(...await Promise.all([read('slow'), read('unrelated')]));
-
-                // The page gives the chunks of the stream: nothing runs in the service worker between its messages
-                const worker = navigator.serviceWorker.controller;
-                const reader = (await fetch('fed')).body.getReader();
-                worker.postMessage(3);
-                let length = (await reader.read()).value.length;
-                await read('unrelated');
-                for (let i = 0; i < 5; i++) await read('unrelated-' + i);
-                worker.postMessage(4);
-                length += (await reader.read()).value.length;
-                worker.postMessage(0);
-                results.push(length, (await reader.read()).done);
-
-                results.push(await read('start'), await read('microtask'));
-                document.title = results.join();
-              };
-              navigator.serviceWorker.register('sw.js');
-            </script>
-            """);
-
-        Assert.Equal("TypeError,TypeError,5,1,7,true,TypeError,TypeError", await WaitForTitleAsync(document));
     }
 
     [Fact]

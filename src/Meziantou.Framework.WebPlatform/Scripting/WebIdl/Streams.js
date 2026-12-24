@@ -1561,6 +1561,7 @@
     }
 
     controller.pulling = true;
+    if (controller.onPull !== undefined) controller.onPull();
     const pullPromise = controller.pullAlgorithm();
     uponPromise(pullPromise, () => {
       controller.pulling = false;
@@ -1645,6 +1646,7 @@
     controller.closeRequested = false;
     controller.pullAgain = false;
     controller.pulling = false;
+    controller.onPull = undefined;
     controller.strategySizeAlgorithm = sizeAlgorithm;
     controller.strategyHWM = highWaterMark;
     controller.pullAlgorithm = pullAlgorithm;
@@ -1769,6 +1771,7 @@
     }
 
     controller.pulling = true;
+    if (controller.onPull !== undefined) controller.onPull();
     const pullPromise = controller.pullAlgorithm();
     uponPromise(pullPromise, () => {
       controller.pulling = false;
@@ -2164,6 +2167,7 @@
     controller.stream = stream;
     controller.pullAgain = false;
     controller.pulling = false;
+    controller.onPull = undefined;
     controller.byobRequest = null;
     resetQueue(controller);
     controller.closeRequested = false;
@@ -3788,8 +3792,9 @@
   // Reads the chunks of a stream (the body of a response given by a service worker to a client that reads it as it arrives):
   // onChunk is called with each chunk, then onEnd or onError (or onInvalidChunk, when it is given, for a chunk that is not a
   // Uint8Array: the stream is canceled). When onChunk returns false, the next chunk is read once resume() is called. Returns
-  // the cancel() and resume() functions.
-  fetchSupport.readChunks = (stream, onChunk, onEnd, onError, onInvalidChunk) => {
+  // the cancel() and resume() functions. onPull, when it is given, is called before each call of the pull algorithm.
+  fetchSupport.readChunks = (stream, onChunk, onEnd, onError, onInvalidChunk, onPull) => {
+    if (onPull !== undefined && stream.controller !== undefined) stream.controller.onPull = onPull;
     const reader = acquireReadableStreamDefaultReader(stream);
     let canceled = false;
     let paused = false;

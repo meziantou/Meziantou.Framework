@@ -1041,6 +1041,8 @@ public sealed class WebAudioTests : IDisposable
     [InlineData("", "for (let i = 0; i < 60; i++) source.connect(context.createDelay(10)).connect(context.destination);", false)]
     [InlineData("", "const merger = context.createChannelMerger(32); for (let i = 0; i < 32; i++) new OscillatorNode(context).connect(context.createDelay(1)).connect(merger, 0, i);", true)]
     [InlineData("", "const merger = context.createChannelMerger(32); source.connect(merger); for (let i = 0; i < 32; i++) merger.connect(new GainNode(context)).connect(context.createDelay(1)).connect(context.destination);", false)]
+    [InlineData("", "const merger = context.createChannelMerger(32); const gain = context.createGain(); source.connect(gain); for (let i = 0; i < 32; i++) gain.connect(context.createDelay(1)).connect(context.destination); merger.connect(gain);", false)]
+    [InlineData("", "for (let i = 0; i < 32; i++) { const delay = context.createDelay(1); source.connect(delay).connect(context.destination); delay.channelCount = 32; delay.channelCountMode = 'explicit'; }", false)]
     [InlineData(", renderSizeHint: 288000", "new AudioWorkletNode(context, 'p');", false)]
     public async Task Script_BuffersAllocatedByTheRenderingAboveTheMemoryLimitOfTheScript_AreRefused(string options, string script, bool isAllowed)
     {
@@ -1083,6 +1085,28 @@ public sealed class WebAudioTests : IDisposable
         Assert.Equal(isAllowed ? "continued,rendered" : "started,rendered", document.Title);
         Assert.Equal(isAllowed ? 0 : 1, errors.Count);
         Assert.True(allocated < 150_000_000, $"{allocated} bytes");
+    }
+
+    [Fact]
+    public void Script_ManyConnectionsInAGraphWithDelays_DoNotUseTheMemoryLimitOfTheScript()
+    {
+        // With the 32 channels of the merger, the delay lines would be larger than the limit, but their input is mono: the memory of
+        // the graph is not counted again for each connection, which would allocate more than the limit
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { MemoryLimit = 64 * 1024 * 1024 });
+        var errors = new List<string>();
+        var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = engine, TimeProvider = _clock, UnhandledScriptError = (_, error) => errors.Add(error.Message) });
+        var document = context.Navigate("https://example.com/", _ => """
+            <script>
+              const context = new OfflineAudioContext(1, 128, 48000);
+              const source = context.createConstantSource();
+              const merger = context.createChannelMerger(32);
+              for (let i = 0; i < 100; i++) source.connect(context.createDelay(1)).connect(merger, 0, i % 32);
+              for (let i = 0; i < 500; i++) source.connect(context.createGain()).connect(context.destination);
+              document.title = 'done';
+            </script>
+            """);
+        Assert.Empty(errors);
+        Assert.Equal("done", document.Title);
     }
 
     [Fact(DisableParallelization = true)]

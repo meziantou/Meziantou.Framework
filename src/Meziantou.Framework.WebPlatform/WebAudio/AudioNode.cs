@@ -211,7 +211,7 @@ public abstract class AudioNode : EventTarget
         {
             Context.AddToRendering(this);
             Context.AddToRendering(destinationNode);
-            Context.EnsureCanAllocateRenderingBuffers(this, destinationNode);
+            Context.EnsureCanAllocateRenderingBuffers(this, destinationNode, connectsInput: true);
             var order = Context.GetNextConnectionIndex();
             connections.Add((destinationNode, (int)input, order));
             destinationNode._inputs[input].Connections.Add(new AudioConnection(this, (int)output, order));
@@ -734,9 +734,27 @@ public abstract class AudioNode : EventTarget
     /// <summary>The nodes whose outputs are connected to the inputs of the node, without the suspended ones. A node can be there several times.</summary>
     internal IEnumerable<AudioNode> InputNodes => _inputs.SelectMany(input => input.Connections.Active).Select(connection => connection.Node);
 
+    /// <summary>The nodes that the outputs of the node are connected to. A node can be there several times.</summary>
+    internal IEnumerable<AudioNode> OutputNodes => _outputs.SelectMany(output => output.Nodes).Select(connection => connection.Node);
+
+    /// <summary>
+    /// The largest number of channels that an input of the node can have, while the context estimates the memory of the rendering
+    /// (see <see cref="BaseAudioContext.EnsureCanAllocateRenderingBuffers"/>). It does not decrease when a node is disconnected.
+    /// </summary>
+    internal int EstimatedInputChannels { get; set; } = 1;
+
+    /// <summary>The largest number of channels that an output of the node can have, from <see cref="EstimatedInputChannels"/>.</summary>
+    internal int EstimatedOutputChannels => PassesInputChannels ? Math.Max(EstimatedInputChannels, MaxIntrinsicOutputChannels) : MaxIntrinsicOutputChannels;
+
+    /// <summary>The smallest value of <see cref="EstimatedInputChannels"/>, whatever the connections.</summary>
+    internal virtual int MinInputChannels => ComputeNumberOfChannels(1);
+
+    /// <summary>The number of samples that the node keeps for each channel of its input (a <see cref="DelayNode"/>).</summary>
+    internal virtual int DelayLineLength => 0;
+
     /// <summary>
     /// Gets the approximate number of samples that the rendering of the node allocates, when its inputs and its outputs have a
-    /// number of channels. The first channel is allocated with the node.
+    /// number of channels. The first channel is allocated with the node. The delay lines (<see cref="DelayLineLength"/>) are not included.
     /// </summary>
     internal virtual long EstimateRenderingSamples(int channels) => (((_inputs.Length + _outputs.Length) * (channels - 1L)) + NodeParameters.Count()) * Context.RenderQuantumSizeInternal;
 

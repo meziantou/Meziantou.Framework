@@ -566,7 +566,7 @@ internal class XmlMarkupWriter
                     Output.Write(candidatePrefix);
                     WriteAttributeValue(attributeNamespace);
                 }
-                else if (prefix is null)
+                else
                 {
                     // (written with a prefix declared by an ancestor: the next attributes cannot declare it again)
                     (writtenPrefixes ??= new(StringComparer.Ordinal)).Add(candidatePrefix);

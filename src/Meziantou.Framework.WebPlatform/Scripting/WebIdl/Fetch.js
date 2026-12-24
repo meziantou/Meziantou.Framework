@@ -1397,7 +1397,7 @@
   // Returns the functions that cancel the reading (the client stops reading the body) and that resume it (after onChunk
   // returned false), or null. The body of an opaque
   // response, which the client does not read, is read before the response is given.
-  cacheSupport.readFetchEventResponseStreamed = (value, onResponse, onChunk, onEnd, onError) => {
+  cacheSupport.readFetchEventResponseStreamed = (value, onResponse, onChunk, onEnd, onError, onPull) => {
     const record = getRecord(value, 'Response');
     if (record === undefined || cacheSupport.isDisturbedOrLocked(record) || record.body === null || record.response.type === 'opaque' || record.response.type === 'opaqueredirect') {
       cacheSupport.readFetchEventResponse(value, onResponse);
@@ -1407,7 +1407,7 @@
     const serialized = cacheSupport.serializeResponse(record, null);
     serialized.streamed = true;
     onResponse(serialized);
-    return streams.readChunks(getBodyStream(record.body), onChunk, onEnd, onError);
+    return streams.readChunks(getBodyStream(record.body), onChunk, onEnd, onError, undefined, onPull);
   };
 
   const realm = {

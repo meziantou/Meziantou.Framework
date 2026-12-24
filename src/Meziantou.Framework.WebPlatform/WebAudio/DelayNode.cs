@@ -92,7 +92,10 @@ public sealed class DelayNode : AudioNode
         }
     }
 
-    internal override long EstimateRenderingSamples(int channels) => base.EstimateRenderingSamples(channels) + (channels * (long)_bufferLength);
+    // (the channels of the delay line are not released when the input has fewer channels)
+    internal override int MinInputChannels => Math.Max(base.MinInputChannels, _buffers.Length);
+
+    internal override int DelayLineLength => _bufferLength;
 
     private protected override bool CanBeSuspended => true;
 

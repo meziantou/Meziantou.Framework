@@ -138,6 +138,181 @@ public sealed class PdfNavigationTests
         Assert.Null(PdfDocument.Open(Link(document, link)).Pages[0].Annotations.OfType<PdfLinkAnnotation>().Single().Destination);
     }
 
+    [Theory]
+    [InlineData("<< /Names [(b) [3 0 R /Fit] (c) [4 0 R /Fit] (a) [5 0 R /Fit]] >>")]
+    [InlineData("<< /Names [(b) [3 0 R /Fit] 12 [6 0 R /Fit] (a) [5 0 R /Fit] (c) [4 0 R /Fit]] >>")]
+    [InlineData("<< /Kids [<< /Names [(c) [4 0 R /Fit]] >> << /Names [(b) [3 0 R /Fit] (a) [5 0 R /Fit]] >>] >>")]
+    public void NameTreesThatAreNotSortedAreSearched(string tree)
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /Names << /Dests 10 0 R >> >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R 6 0 R] /Count 4 /MediaBox [0 0 100 100] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R >>")
+            .Add(4, "<< /Type /Page /Parent 2 0 R >>")
+            .Add(5, "<< /Type /Page /Parent 2 0 R >>")
+            .Add(6, "<< /Type /Page /Parent 2 0 R >>")
+            .Add(10, tree);
+        var document = PdfDocument.Open(file.ToArray());
+
+        // Twice: what a search learns about the tree does not change the next ones
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Equal(0, FindPage("b"));
+            Assert.Equal(2, FindPage("a"));
+            Assert.Null(FindPage("missing"));
+            Assert.Equal(1, FindPage("c"));
+        }
+
+        // The change of a node is seen
+        var root = (PdfDictionary)document.Objects.Resolve(document.Catalog.Get<PdfDictionary>(PdfNames.Names)![PdfNames.Dests] as PdfReference ?? throw new InvalidOperationException());
+        var names = root.Get<PdfArray>(PdfNames.Names) ?? root.Get<PdfArray>(PdfNames.Kids)!.OfType<PdfDictionary>().Last().Get<PdfArray>(PdfNames.Names)!;
+        names.Add(PdfString.FromText("added"));
+        names.Add(new PdfArray(document.Pages[3].Reference, PdfNames.Fit));
+        Assert.Equal(3, FindPage("added"));
+
+        int? FindPage(string name) => PdfDestination.Read(document, PdfString.FromText(name)) is { } destination ? document.Pages.IndexOf(destination.Page) : null;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MissingNamesDoNotReadTheNameTreeAgain(bool isSorted)
+    {
+        // A search that reads the tree compares 10 billion keys, which takes much longer than the limit; these ones take milliseconds
+        const int Count = 100_000;
+        var names = new PdfArray();
+        for (var i = 0; i < Count; i++)
+        {
+            names.Add(PdfString.FromText(string.Create(CultureInfo.InvariantCulture, $"k{(isSorted ? i : Count - i):D6}")));
+            names.Add(PdfInteger.Get(i));
+        }
+
+        var root = new PdfDictionary { [PdfNames.Names] = names };
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        var searches = 0;
+        while (searches < Count && stopwatch.Elapsed < TimeSpan.FromSeconds(10))
+        {
+            Assert.Null(PdfNameTree.Find(root, "missing"u8));
+            searches++;
+        }
+
+        Assert.Equal(Count, searches);
+        Assert.Equal(isSorted ? 5 : Count - 5, ((PdfInteger)PdfNameTree.Find(root, "k000005")!).Value);
+    }
+
+    [Theory]
+    [InlineData("[1 /FitH 5]", 1)]
+    [InlineData("[0 /Fit]", 0)]
+    [InlineData("[2 /Fit]", null)]
+    [InlineData("[-1 /Fit]", null)]
+    [InlineData("[1.5 /Fit]", null)]
+    public void ADestinationWhosePageIsAnIndexIsRead(string destination, int? page)
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 100 100] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Annots [5 0 R 6 0 R] >>")
+            .Add(4, "<< /Type /Page /Parent 2 0 R >>")
+            .Add(5, "<< /Subtype /Link /Rect [0 0 1 1] /Dest " + destination + " >>")
+            .Add(6, "<< /Subtype /Link /Rect [0 0 1 1] /A << /S /GoToR /F (other.pdf) /D " + destination + " >> >>");
+        var document = PdfDocument.Open(file.ToArray());
+        var links = document.Pages[0].Annotations.Cast<PdfLinkAnnotation>().ToList();
+
+        Assert.Equal(page, links[0].Destination is { } read ? document.Pages.IndexOf(read.Page) : null);
+
+        // The page of a remote destination is a page of the other file
+        Assert.Null(links[1].Destination);
+    }
+
+    [Theory]
+    [InlineData("/envoy\u00E9", "/envoy%C3%A9")]
+    [InlineData("submit?q=\u65E5#\U0001F600", "submit?q=%E6%97%A5#%F0%9F%98%80")]
+    [InlineData("submit?a=b%20c", "submit?a=b%20c")]
+    public void ARelativeSubmitUrlIsPercentEncoded(string url, string expected)
+    {
+        var action = PdfAction.SubmitForm(new Uri(url, UriKind.Relative));
+
+        Assert.Equal(expected, Encoding.Latin1.GetString(action.Dictionary.Get<PdfDictionary>(PdfNames.F)!.Get<PdfString>(PdfNames.F)!.Bytes.Span));
+    }
+
+    [Fact]
+    public void EmbeddedFilesAreListedInTheOrderOfTheirKeys()
+    {
+        // A tree of two nodes that is not sorted, with an entry that is not a file
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Kids [<< /Names [(m) 5 0 R (x) 12] >> << /Names [(c) 6 0 R] >>] >> >> >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R >>")
+            .Add(5, "<< /Type /Filespec /F (m) /EF << /F 7 0 R >> >>")
+            .Add(6, "<< /Type /Filespec /F (c) /EF << /F 7 0 R >> >>")
+            .Add(7, HandWrittenPdf.Stream("data"));
+        var document = PdfDocument.Open(file.ToArray());
+        var files = document.EmbeddedFiles;
+        Assert.Equal(["m", "c"], files.Select(item => item.FileName));
+        Assert.Equal(["m", "c"], Enumerable.Range(0, files.Count).Select(i => files[i].FileName));
+
+        foreach (var name in (string[])["z", "a", "\u65E5", "d", "b"])
+        {
+            files.Add(name, Encoding.UTF8.GetBytes(name));
+        }
+
+        Assert.Throws<ArgumentException>(() => files.Add("d", "again"u8));
+        string[] expected = ["a", "b", "c", "d", "m", "z", "\u65E5"];
+        Assert.Equal(expected, files.Select(item => item.FileName));
+        var read = PdfDocument.Open(document.ToByteArray()).EmbeddedFiles;
+        Assert.Equal(expected, read.Select(item => item.FileName));
+        Assert.Equal("\u65E5"u8.ToArray(), read[6].GetData());
+
+        // The files can change during an enumeration, and through the object model
+        foreach (var item in files)
+        {
+            if (item.FileName is "a")
+            {
+                files.Add("e", "e"u8);
+            }
+            else
+            {
+                Assert.True(files.Remove(item));
+            }
+        }
+
+        Assert.Equal(["a", "e"], files.Select(item => item.FileName));
+        document.Catalog.Get<PdfDictionary>(PdfNames.Names)!.Get<PdfDictionary>(PdfName.Create("EmbeddedFiles"))!.Get<PdfArray>(PdfNames.Names)!.Clear();
+        Assert.Empty(files);
+        files.Add("a", "a"u8);
+        Assert.Single(files);
+    }
+
+    [Fact]
+    public void ManyEmbeddedFilesAreAddedAndListedInLinearMemory()
+    {
+        Measure(50);
+        var small = Measure(500);
+        var large = Measure(2000);
+        Assert.True(large.Add < small.Add * 6, string.Create(CultureInfo.InvariantCulture, $"Add: {small.Add} bytes for 500 files, {large.Add} for 2000"));
+        Assert.True(large.List < small.List * 6, string.Create(CultureInfo.InvariantCulture, $"List: {small.List} bytes for 500 files, {large.List} for 2000"));
+
+        static (long Add, long List) Measure(int count)
+        {
+            var document = new PdfDocument();
+            var start = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < count; i++)
+            {
+                document.EmbeddedFiles.Add(i.ToString(CultureInfo.InvariantCulture), "x"u8);
+            }
+
+            var added = GC.GetAllocatedBytesForCurrentThread();
+            var length = 0;
+            for (var i = 0; i < document.EmbeddedFiles.Count; i++)
+            {
+                length += document.EmbeddedFiles[i].FileName.Length;
+            }
+
+            Assert.True(length > count);
+            return (added - start, GC.GetAllocatedBytesForCurrentThread() - added);
+        }
+    }
+
     [Fact]
     public void LargeNameTreesAreSearchedWithoutDecodingEveryKey()
     {

@@ -36,6 +36,11 @@ public sealed partial class PdfPage
     /// extracted from the file. <see cref="PdfRedactionResult.FindRetainedResources"/> lists these resources once all the
     /// pages are redacted. To remove the content from the whole document, redact every place that shows it.
     /// </para>
+    /// <para>
+    /// A form field whose widgets are all removed is removed with its values. When a widget is removed, the XFA form
+    /// (<see cref="PdfInteractiveForm.Xfa"/>) is removed as a whole, as its data holds the values of the fields too. A
+    /// field that has another widget is kept with its value.
+    /// </para>
     /// <para>The page is not changed when the method throws.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="areas"/> is <see langword="null"/>.</exception>
@@ -201,7 +206,8 @@ public sealed partial class PdfPage
 
     /// <summary>
     /// Removes annotations from the page, the widgets from their fields, and the references that would keep them in a
-    /// saved file: the structure elements that point to them, the replies and pop-ups of the other annotations.
+    /// saved file: the structure elements that point to them, the replies and pop-ups of the other annotations. The values
+    /// of the fields are removed too, wherever the form has them.
     /// </summary>
-    private void RemoveAnnotations(List<(PdfObject Item, PdfDictionary Dictionary)> annotations) => AnnotationRemover.Remove(this, annotations);
+    private void RemoveAnnotations(List<(PdfObject Item, PdfDictionary Dictionary)> annotations) => AnnotationRemover.Remove(this, annotations, redactFields: true);
 }

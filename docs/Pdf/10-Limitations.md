@@ -48,7 +48,8 @@ description: What the library does not do, so that you can plan around it.
 
 ## Redaction
 
-- [Redact](cref:Meziantou.Framework.Pdf.PdfPage.Redact) does not change the content of the tiling patterns, the soft masks, the glyphs of Type 3 fonts and the appearances of the annotations it keeps, nor the text outside the pages (metadata, bookmarks, the alternate descriptions of the structure elements): see [Redaction](07-Security/05-Redaction.md#what-is-not-removed).
+- [Redact](cref:Meziantou.Framework.Pdf.PdfPage.Redact) does not change the content of the tiling patterns, the soft masks, the glyphs of Type 3 fonts and the appearances of the annotations it keeps, the value of a form field that has another widget outside the areas, nor the text outside the pages (metadata, bookmarks, the alternate descriptions of the structure elements): see [Redaction](07-Security/05-Redaction.md#what-is-not-removed).
+- A redaction that removes a widget of a form field removes the XFA form of the document, not only the value of the field.
 - A path that crosses an area is clipped, not cut: its coordinates stay in the file. A redacted image is stored again in sRGB.
 - A form, an image or a content stream that something else than the redacted placement uses keeps its content, which is in the saved file: see [Shared resources](07-Security/05-Redaction.md#shared-resources).
 - The redaction of text ([Redact text](07-Security/05-Redaction.md#redact-text)) uses rectangles: for text that is neither horizontal nor vertical, they can reach the glyphs next to a match, which are removed too. A glyph whose outline reaches into the box of a match is removed with it.

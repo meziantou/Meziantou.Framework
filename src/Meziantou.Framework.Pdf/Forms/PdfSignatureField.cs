@@ -5,8 +5,6 @@ namespace Meziantou.Framework.Pdf;
 /// <summary>A signature field (ISO 32000-2, 12.7.5.5). Its signature is read and verified with <see cref="Signing.PdfSignatureVerifier"/>.</summary>
 public sealed class PdfSignatureField : PdfFormField
 {
-    private const int MaxDepth = 32;
-
     internal PdfSignatureField(PdfInteractiveForm form, PdfDictionary dictionary, PdfReference? reference, PdfFormField? parent)
         : base(form, dictionary, reference, parent)
     {
@@ -60,7 +58,7 @@ public sealed class PdfSignatureField : PdfFormField
                 }
             }
 
-            for (var (node, depth) = ((PdfFormField?)this, 0); node is not null && depth < MaxDepth; (node, depth) = (node.Parent, depth + 1))
+            for (var (node, depth) = ((PdfFormField?)this, 0); node is not null && depth <= MaxDepth; (node, depth) = (node.Parent, depth + 1))
             {
                 RemoveValue(node.Dictionary, signature);
             }

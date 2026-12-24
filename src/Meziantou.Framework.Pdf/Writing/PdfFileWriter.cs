@@ -276,6 +276,8 @@ internal sealed partial class PdfFileWriter : IDisposable
             }
         }
 
+        RemoveUnreferencedObjects(changed, trailer);
+
         // Nothing changed: the file is written as it is, rather than with an update without objects, whose
         // cross-reference section would have no subsection
         var input = reader.Input;
@@ -400,6 +402,55 @@ internal sealed partial class PdfFileWriter : IDisposable
             _output.WriteNewLine();
             WriteStartXref(xrefOffset);
         }
+    }
+
+    /// <summary>
+    /// Removes the objects that were added and that nothing refers to from the objects of an update, as a full save does:
+    /// what replaced them can be a correction, such as the appearance of a value that was set by mistake. Only the trailer
+    /// and the objects that changed can refer to an object that was added, directly or through another one that was.
+    /// </summary>
+    private void RemoveUnreferencedObjects(List<IndirectObjectEntry> changed, PdfDictionary trailer)
+    {
+        if (!changed.Exists(entry => entry.IsNew))
+            return;
+
+        var objects = _document.Objects;
+        var referenced = new HashSet<IndirectObjectEntry>();
+        var stack = new Stack<PdfObject>();
+        stack.Push(trailer);
+        foreach (var entry in changed)
+        {
+            if (!entry.IsNew)
+            {
+                stack.Push(entry.Value!);
+            }
+        }
+
+        while (stack.TryPop(out var value))
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+            switch (value)
+            {
+                case PdfReference reference when ReferenceEquals(reference.Owner, objects) && objects.GetEntry(reference) is { IsNew: true, Value: { } added } entry && referenced.Add(entry):
+                    stack.Push(added);
+                    break;
+                case PdfArray array:
+                    foreach (var item in array)
+                    {
+                        stack.Push(item);
+                    }
+
+                    break;
+                case PdfDictionary dictionary:
+                    PushEntries(stack, dictionary, skipLength: false);
+                    break;
+                case PdfStream stream:
+                    PushEntries(stack, stream.Dictionary, skipLength: true);
+                    break;
+            }
+        }
+
+        changed.RemoveAll(entry => entry.IsNew && !referenced.Contains(entry));
     }
 
     /// <summary>

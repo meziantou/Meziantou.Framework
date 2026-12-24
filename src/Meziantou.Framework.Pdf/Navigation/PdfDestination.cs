@@ -222,7 +222,7 @@ public sealed class PdfDestination
 
     private static PdfDestination? ReadArray(PdfDocument document, PdfArray array)
     {
-        if (array.Count < 2 || array[0] is not PdfReference pageReference || document.Pages.Find(pageReference) is not { } page)
+        if (array.Count < 2 || FindPage(document, array[0]) is not { } page)
             return null;
 
         double? Get(int index) => array.TryGetResolved<PdfNumber>(index, out var number) ? number.DoubleValue : null;
@@ -238,6 +238,17 @@ public sealed class PdfDestination
             _ => new PdfDestination(page, PdfDestinationKind.Fit),
         } : null;
     }
+
+    /// <summary>
+    /// Finds the page of an explicit destination. The page of a destination of the document is a reference, and its index
+    /// the page of a remote destination (12.3.2.2); some producers write the index for both.
+    /// </summary>
+    private static PdfPage? FindPage(PdfDocument document, PdfObject value) => value switch
+    {
+        PdfReference reference => document.Pages.Find(reference),
+        PdfInteger index when index.Value >= 0 && index.Value < document.Pages.Count => document.Pages[(int)index.Value],
+        _ => null,
+    };
 
     /// <summary>
     /// Finds a named destination (12.3.2.4). PDF 1.1 names the destinations with names, in the <c>/Dests</c> dictionary

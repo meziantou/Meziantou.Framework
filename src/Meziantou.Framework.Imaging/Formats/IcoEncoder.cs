@@ -11,7 +11,8 @@ namespace Meziantou.Framework.Imaging.Formats;
 /// <para>
 /// Output is conservative: every representation is written either as a still PNG or as a 32-bit
 /// <c>BITMAPINFOHEADER</c> DIB with straight alpha in the fourth byte and an all-zero AND mask (which is what the alpha
-/// channel makes redundant), selected by <see cref="PayloadFormat"/>. Indexed payloads, 1/4/8/16/24-bit DIBs and
+/// channel makes redundant; the mask of an image whose pixels are all fully transparent is set, since an alpha channel of
+/// zeros is read as an unused one), selected by <see cref="PayloadFormat"/>. Indexed payloads, 1/4/8/16/24-bit DIBs and
 /// <c>BI_BITFIELDS</c> masks are decoded but never written. A DIB stores 8-bit samples, so pixels with 16-bit samples
 /// (<see cref="PixelFormat.Rgba64"/>, <see cref="PixelFormat.Gray16"/>) are written as a PNG by
 /// <see cref="IconPayloadFormat.Auto"/> whatever their size, and rejected with an

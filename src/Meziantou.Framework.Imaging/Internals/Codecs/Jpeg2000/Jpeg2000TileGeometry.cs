@@ -83,9 +83,11 @@ internal sealed class Jpeg2000TileGeometry : IDisposable
     /// <param name="siz">The image and tile size.</param>
     /// <param name="coding">The coding parameters of the tile.</param>
     /// <param name="tileIndex">The index of the tile.</param>
-    /// <param name="reduction">The number of resolution levels the decoder discards (the highest ones).</param>
+    /// <param name="reduction">
+    /// The number of resolution levels the decoder discards (the highest ones). A tile-component that has fewer is reduced
+    /// further once it is decoded (<see cref="Jpeg2000TileComponent.MissingLevels"/>).
+    /// </param>
     /// <exception cref="ImageResourceLimitException">The partition exceeds the live-allocation limit.</exception>
-    /// <exception cref="UnsupportedImageFeatureException">A component of the tile has fewer decomposition levels than <paramref name="reduction"/>.</exception>
     public static Jpeg2000TileGeometry Create(AllocationScope scope, Jpeg2000Siz siz, Jpeg2000TileCoding coding, int tileIndex, int reduction = 0)
     {
         siz.GetTileBounds(tileIndex, out var tx0, out var ty0, out var tx1, out var ty1);
@@ -110,15 +112,16 @@ internal sealed class Jpeg2000TileGeometry : IDisposable
             var style = coding.Styles[c];
             var quantization = coding.Quantizations[c];
             var levels = style.DecompositionLevels;
-            if (reduction > levels)
-                throw Jpeg2000Format.Unsupported(string.Create(CultureInfo.InvariantCulture, $"The JPEG 2000 image cannot be decoded at 1/{1L << reduction} of its size: a component of the tile {tileIndex} has {levels} decomposition levels."), "Scaled decoding");
+
+            // A tile-component with fewer levels is decoded at its lowest resolution level, then reduced further
+            var discardedLevels = Math.Min(reduction, levels);
 
             // Equation B-12
             var tcx0 = Jpeg2000Siz.CeilingDivide(tx0, size.XSubsampling);
             var tcy0 = Jpeg2000Siz.CeilingDivide(ty0, size.YSubsampling);
             var tcx1 = Jpeg2000Siz.CeilingDivide(tx1, size.XSubsampling);
             var tcy1 = Jpeg2000Siz.CeilingDivide(ty1, size.YSubsampling);
-            components[c] = new Jpeg2000TileComponent(c, CeilingShift(tcx0, reduction), CeilingShift(tcy0, reduction), CeilingShift(tcx1, reduction), CeilingShift(tcy1, reduction), style, quantization.GuardBits, coding.RegionShifts[c], size.Precision, resolutionIndex, levels - reduction);
+            components[c] = new Jpeg2000TileComponent(c, CeilingShift(tcx0, discardedLevels), CeilingShift(tcy0, discardedLevels), CeilingShift(tcx1, discardedLevels), CeilingShift(tcy1, discardedLevels), style, quantization.GuardBits, coding.RegionShifts[c], size.Precision, resolutionIndex, levels - discardedLevels, reduction - discardedLevels);
             for (var r = 0; r <= levels; r++)
             {
                 // Equation B-14

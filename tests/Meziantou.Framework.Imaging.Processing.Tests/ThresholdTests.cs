@@ -438,6 +438,76 @@ public sealed class ThresholdTests
         }
     }
 
+    [Fact]
+    public void TheReadsOfAWindowAreCountedAsTheyAreMapped()
+    {
+        foreach (var edgeMode in Enum.GetValues<ConvolutionEdgeMode>())
+        {
+            for (var length = 1; length <= 9; length++)
+            {
+                for (var radius = 0; radius <= 40; radius++)
+                {
+                    var expected = new int[length];
+                    for (var i = -radius; i <= radius; i++)
+                    {
+                        var index = ConvolutionPlan.MapIndex(i, length, edgeMode);
+                        if (index >= 0)
+                        {
+                            expected[index]++;
+                        }
+                    }
+
+                    Assert.Equal(expected, Enumerable.Range(0, length).Select(index => ConvolutionPlan.CountReads(index, length, radius, edgeMode)));
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(1, 40)]
+    [InlineData(40, 1)]
+    [InlineData(7, 11)]
+    public void WindowsLargerThanTheFrameMatchTheBruteForceSums(int width, int height)
+    {
+        foreach (var edgeMode in Enum.GetValues<ConvolutionEdgeMode>())
+        {
+            foreach (var windowSize in new[] { 9, 15, 41, 85 })
+            {
+                using var image = new Image<Gray8>(width, height);
+                for (var y = 0; y < height; y++)
+                {
+                    for (var x = 0; x < width; x++)
+                    {
+                        image.Frames[0][x, y] = new Gray8((byte)((((x * 7) + 3) * ((y * 13) + 5) * 31) % 256));
+                    }
+                }
+
+                var source = ReadGray8(image.Frames[0]);
+                image.Threshold(new ThresholdOptions { Method = ThresholdMethod.Mean, WindowSize = windowSize, EdgeMode = edgeMode }, Ct);
+                var actual = ReadGray8(image.Frames[0]);
+                for (var y = 0; y < height; y++)
+                {
+                    for (var x = 0; x < width; x++)
+                    {
+                        var sum = 0L;
+                        for (var j = y - (windowSize / 2); j <= y + (windowSize / 2); j++)
+                        {
+                            var row = ConvolutionPlan.MapIndex(j, height, edgeMode);
+                            for (var i = x - (windowSize / 2); i <= x + (windowSize / 2); i++)
+                            {
+                                var column = ConvolutionPlan.MapIndex(i, width, edgeMode);
+                                sum += row < 0 || column < 0 ? 0 : source[(row * width) + column];
+                            }
+                        }
+
+                        var expected = source[(y * width) + x] > (double)sum / (windowSize * windowSize) ? 255 : 0;
+                        Assert.Equal(expected, (int)actual[(y * width) + x], message: $"{width}x{height} {edgeMode} window {windowSize}, ({x}, {y})");
+                    }
+                }
+            }
+        }
+    }
+
     // -----------------------------------------------------------------------------------------------------------------
     // Bilevel output
     // -----------------------------------------------------------------------------------------------------------------

@@ -32,7 +32,7 @@ internal static class RequirementDiagramWriter
             WriteHeader(builder, keyword, requirement);
             if (requirement.RequirementId is { Length: > 0 } id)
             {
-                builder.Append("        id: ").Append(FormatValue(new DiagramText(id))).Append('\n');
+                builder.Append("        id: ").Append(FormatValue(new DiagramText(id), isMarkdown: false)).Append('\n');
             }
 
             if (requirement.Text is { IsEmpty: false } text)
@@ -130,29 +130,30 @@ internal static class RequirementDiagramWriter
         if (name.Length > 0 && name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_') && !RequirementDiagramParser.Keywords.Contains(name))
             return name;
 
-        if (!RequirementDiagramParser.IsValidQuotedName(name))
-            throw new ArgumentException($"The name '{name}' cannot be written as Mermaid.", nameof(name));
+        var encoded = MermaidText.EncodeEntities(name, "\"" + MermaidText.LineBreaks);
+        if (!RequirementDiagramParser.IsValidQuotedName(encoded))
+            throw new ArgumentException($"The name '{name}' cannot be written as Mermaid: it is empty, or starts or ends with white space.", nameof(name));
 
-        return "\"" + name + "\"";
+        return "\"" + encoded + "\"";
     }
 
     /// <summary>Writes a value: as is when Mermaid reads it back the same, quoted otherwise, which makes it markdown.</summary>
-    private static string FormatValue(DiagramText value)
+    /// <param name="value">The value.</param>
+    /// <param name="isMarkdown">Whether the parser reads a quoted value as markdown: the model of an identifier is a plain text.</param>
+    private static string FormatValue(DiagramText value, bool isMarkdown = true)
     {
         var text = value.Text;
         if (value.Format is DiagramTextFormat.Plain && IsUnquotedValue(text))
             return text;
 
-        if (text.AsSpan().IndexOfAny('"', '\n', '\r') >= 0)
-            throw new ArgumentException($"The value '{text}' cannot be written as Mermaid: it contains a quote or a line break.", nameof(value));
-
-        return "\"" + text + "\"";
+        var markdown = isMarkdown && value.Format is DiagramTextFormat.Plain ? MermaidText.EscapeMarkdown(text) : text;
+        return "\"" + MermaidText.EncodeEntities(markdown, "\"" + MermaidText.LineBreaks) + "\"";
     }
 
     /// <summary>Indicates whether the parser reads a value written without quotes back the same.</summary>
     private static bool IsUnquotedValue(string text)
     {
-        if (text.Length is 0 || !(char.IsLetterOrDigit(text[0]) || text[0] == '_') || text.Trim().Length != text.Length || text.Contains("%%", StringComparison.Ordinal))
+        if (text.Length is 0 || !(char.IsLetterOrDigit(text[0]) || text[0] == '_') || text.Trim().Length != text.Length || !string.Equals(MermaidText.EncodeEntities(text, MermaidText.LineBreaks), text, StringComparison.Ordinal))
             return false;
 
         return text.AsSpan().IndexOfAny(":,\n\r{<>-=#") < 0 && !RequirementDiagramParser.Keywords.Contains(RequirementDiagramParser.FirstWord(text));

@@ -173,7 +173,7 @@ internal sealed partial class LanguageParser
                 }
                 else if (isValid)
                 {
-                    _topLevelState = TopLevelState.Imports;
+                    ChangeTopLevelState(TopLevelState.Imports);
                 }
 
                 break;
@@ -186,11 +186,8 @@ internal sealed partial class LanguageParser
                 else if (isValid)
                 {
                     // Only a rule a browser keeps declares its prefix: one after other rules, or an invalid one, is ignored.
-                    _topLevelState = TopLevelState.Namespaces;
-                    if (prelude is CssNamespacePreludeSyntax && prelude.GetSlot(0) is GreenToken prefix)
-                    {
-                        _namespacePrefixes.Add(prefix.ValueText);
-                    }
+                    var prefix = prelude is CssNamespacePreludeSyntax ? prelude.GetSlot(0) as GreenToken : null;
+                    ChangeTopLevelState(TopLevelState.Namespaces, prefix?.ValueText);
                 }
 
                 break;
@@ -202,7 +199,7 @@ internal sealed partial class LanguageParser
             default:
                 if (isValid)
                 {
-                    _topLevelState = TopLevelState.Rules;
+                    ChangeTopLevelState(TopLevelState.Rules);
                 }
 
                 break;

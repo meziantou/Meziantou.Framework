@@ -12,12 +12,13 @@ internal static class RoslynFormatter
     /// </summary>
     public static void AppendDiagnostic(StringBuilder builder, Diagnostic diagnostic)
     {
-        var location = diagnostic.Location;
-        if (location.IsInSource)
+        // Valid for the locations in a syntax tree and in an additional file, which is not a source file for the compiler
+        var lineSpan = diagnostic.Location.GetLineSpan();
+        if (lineSpan.IsValid)
         {
             // Positions are zero-based, the compiler reports them one-based.
-            var start = location.GetLineSpan().StartLinePosition;
-            builder.Append(location.GetLineSpan().Path)
+            var start = lineSpan.StartLinePosition;
+            builder.Append(lineSpan.Path)
                 .Append('(')
                 .Append(Format(start.Line + 1))
                 .Append(',')
@@ -78,9 +79,14 @@ internal static class RoslynFormatter
             if (result != 0)
                 return result;
 
-            return StringComparer.Ordinal.Compare(
+            result = StringComparer.Ordinal.Compare(
                 x.GetMessage(CultureInfo.InvariantCulture),
                 y.GetMessage(CultureInfo.InvariantCulture));
+            if (result != 0)
+                return result;
+
+            // The severity is written too, so two diagnostics that only differ by it need an order
+            return x.Severity.CompareTo(y.Severity);
         }
     }
 
@@ -90,6 +96,14 @@ internal static class RoslynFormatter
     public static string FormatSpan(LinePositionSpan span) => "(" + FormatPosition(span.Start) + ")-(" + FormatPosition(span.End) + ")";
 
     public static string FormatSpan(TextSpan span) => "[" + Format(span.Start) + ".." + Format(span.End) + ")";
+
+    /// <summary>Returns the extension of the source files of a language, or <see langword="null" /> for an unknown language.</summary>
+    public static string? GetFileExtension(string? language) => language switch
+    {
+        LanguageNames.CSharp => "cs",
+        LanguageNames.VisualBasic => "vb",
+        _ => null,
+    };
 
     private static string Format(int value) => value.ToString(CultureInfo.InvariantCulture);
 

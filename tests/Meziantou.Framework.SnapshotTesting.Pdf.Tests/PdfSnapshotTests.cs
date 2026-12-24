@@ -186,6 +186,20 @@ public sealed class PdfSnapshotTests
     }
 
     [Fact]
+    public void Serialize_MetadataContent_WritesTheSmallNegativeCoordinatesAsZero()
+    {
+        var document = CreateDocument();
+        document.Pages[0].CreateContentBuilder().SetFillRgb(1, 0, 0).Rectangle(-0.0001, -0.0001, 30, 40).Fill();
+
+        var result = Serialize(document, new PdfSnapshotSettings { Metadata = PdfSnapshotMetadata.Content });
+
+        using var json = ParseJson(result);
+        var paths = json.RootElement.GetProperty("pages")[0].GetProperty("content").GetProperty("paths").EnumerateArray().Select(line => line.GetString());
+        Assert.Contains("fill 1 0 0 rg [0 0 30 40]", paths);
+        Assert.DoesNotContain("-0", Encoding.UTF8.GetString(result.Data[0].Data));
+    }
+
+    [Fact]
     public void Serialize_MetadataDates_WritesTheDatesOfTheDocument()
     {
         var document = CreateDocument();

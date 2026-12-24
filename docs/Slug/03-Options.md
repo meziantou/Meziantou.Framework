@@ -11,7 +11,7 @@ description: Change the maximum length, the separator, the case and the allowed 
 | [Separator](cref:Meziantou.Framework.SlugOptions.Separator) | `"-"` ([SlugOptions.DefaultSeparator](cref:Meziantou.Framework.SlugOptions.DefaultSeparator)) | Text written in place of the characters that are not allowed. It cannot be `null`, but it can be empty |
 | [CanEndWithSeparator](cref:Meziantou.Framework.SlugOptions.CanEndWithSeparator) | `false` | Keeps a separator at the end of the slug |
 | [CasingTransformation](cref:Meziantou.Framework.CasingTransformation) | [PreserveCase](cref:Meziantou.Framework.CasingTransformation.PreserveCase) | [PreserveCase](cref:Meziantou.Framework.CasingTransformation.PreserveCase), [ToLowerCase](cref:Meziantou.Framework.CasingTransformation.ToLowerCase) or [ToUpperCase](cref:Meziantou.Framework.CasingTransformation.ToUpperCase) |
-| [Culture](cref:Meziantou.Framework.SlugOptions.Culture) | `null` | Culture of the case transformation. `null` uses the invariant casing rules |
+| [Culture](cref:Meziantou.Framework.SlugOptions.Culture) | `null` | [Culture of the case transformation](#change-the-culture-of-the-case-transformation). `null` uses the invariant casing rules |
 | [AllowedRanges](cref:Meziantou.Framework.SlugOptions.AllowedRanges) | `a`-`z`, `A`-`Z`, `0`-`9` | Unicode ranges of the characters kept in the slug |
 
 ## Limit the length
@@ -52,6 +52,31 @@ Assert.Equal("RELEASE_NOTES_V2_", Slug.Create("Release notes: v2!", options));
 <!-- endref -->
 
 Use a separator made of characters that are not allowed. When the text itself contains an allowed separator character, it is kept as content, so a trailing one stays even when [CanEndWithSeparator](cref:Meziantou.Framework.SlugOptions.CanEndWithSeparator) is `false`.
+
+## Change the culture of the case transformation
+
+<!-- ref:../../tests/Meziantou.Framework.Slug.Tests/SlugTests.cs;region=Slug_Culture;format=md-fenced-code-block;dedent=true -->
+```csharp
+var options = new SlugOptions
+{
+    CasingTransformation = CasingTransformation.ToLowerCase,
+    Culture = CultureInfo.GetCultureInfo("tr-TR"),
+};
+
+// In Turkish, the lower case of 'İ' is 'i', and the lower case of 'I' is 'ı' (dotless i)
+Assert.Equal("istanbul", Slug.Create("İstanbul", options));
+Assert.Equal("ısparta", Slug.Create("ISPARTA", options));
+
+// The invariant casing rules give 'i' for the two letters
+options.Culture = null;
+Assert.Equal("istanbul", Slug.Create("İstanbul", options));
+Assert.Equal("isparta", Slug.Create("ISPARTA", options));
+```
+<!-- endref -->
+
+The culture matters for Turkish and Azerbaijani, which have two letters: `I`/`ı` without a dot, and `İ`/`i` with a dot. The allowed ranges are checked before the case transformation, so with these cultures a slug can contain a letter that is outside the ranges: `ı` in lower case, and `İ` in upper case. Keep `null` when the slug must contain only ASCII characters.
+
+The other accented letters do not depend on the culture: the lower case of `Î` is `î`, so `MİLLÎ` gives `milli`.
 
 ## Allow more characters
 
@@ -121,4 +146,4 @@ Assert.Equal("Tom-and-Jerry", Slug.Create("Tom & Jerry", new AmpersandSlugOption
 ```
 <!-- endref -->
 
-The text is decomposed before these methods run, so a letter and its accents are separate characters: `é` is `e` followed by a combining accent. [IsAllowed](cref:Meziantou.Framework.SlugOptions.IsAllowed) receives the character before [Replace](cref:Meziantou.Framework.SlugOptions.Replace) and the case transformation. An accent that is not allowed is dropped without writing a separator. A replacement is never cut by [MaximumLength](cref:Meziantou.Framework.SlugOptions.MaximumLength): it is kept whole or dropped.
+The text is decomposed before these methods run, so a letter and its accents are separate characters: `é` is `e` followed by a combining accent. With a Turkish or Azerbaijani [Culture](cref:Meziantou.Framework.SlugOptions.Culture), the case of `I` and `i` depends on their accents, so [Replace](cref:Meziantou.Framework.SlugOptions.Replace) receives an accented one in its final case, such as `i` for `İ` in lower case. [IsAllowed](cref:Meziantou.Framework.SlugOptions.IsAllowed) receives the character before [Replace](cref:Meziantou.Framework.SlugOptions.Replace) and the case transformation. An accent that is not allowed is dropped without writing a separator. A replacement is never cut by [MaximumLength](cref:Meziantou.Framework.SlugOptions.MaximumLength): it is kept whole or dropped.

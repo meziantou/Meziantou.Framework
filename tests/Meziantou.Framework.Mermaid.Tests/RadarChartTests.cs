@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Xml.Linq;
 using Meziantou.Framework.Charts;
 
@@ -371,5 +372,21 @@ public sealed class RadarChartTests
             .Where(element => element.Attribute("class")?.Value == cssClass)
             .SelectMany(element => element.Descendants())
             .Where(element => element.Name.LocalName is "path" && !string.IsNullOrEmpty(element.Attribute("d")?.Value));
+    }
+
+    [Fact]
+    public void CurvesWithTheSameLabel()
+    {
+        var text = "radar-beta\naxis a\ncurve " + string.Join(",", Enumerable.Repeat("c{1}", 1_998));
+        var svg = SvgSceneRenderer.Render(MermaidDocument.Parse(text).Content.CreateScene());
+        Assert.DoesNotContain("\u200B", svg, StringComparison.Ordinal);
+
+        var chart = new RadarChart();
+        chart.AddAxis("a");
+        chart.AddCurve("first", "Same", 1);
+        chart.AddCurve("second", "Same", 2);
+        chart.AddCurve("third", null, 3);
+        var document = XDocument.Parse(SvgSceneRenderer.Render(chart.CreateScene()));
+        Assert.Equal(["Same", "Same", "third"], document.Descendants().Where(element => element.Name.LocalName is "text" && element.Value is "Same" or "third" or "0" or "1" or "2").Select(element => element.Value).Where(value => value is "Same" or "third"));
     }
 }

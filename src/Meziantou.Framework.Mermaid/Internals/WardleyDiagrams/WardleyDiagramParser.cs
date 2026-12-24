@@ -210,7 +210,7 @@ internal sealed class WardleyDiagramParser
         var open = _text.IndexOfOrdinal('{', start);
         var close = _text.IndexOfOrdinal('}', open);
         var lines = _text[(open + 1)..close].Split('\n').Select(line => line.Trim()).Where(line => !line.StartsWith("%%", StringComparison.Ordinal));
-        _diagram.Description = string.Join('\n', lines).Trim();
+        _diagram.Description = MermaidText.DecodeEntities(string.Join('\n', lines).Trim());
         _position = close + 1;
     }
 

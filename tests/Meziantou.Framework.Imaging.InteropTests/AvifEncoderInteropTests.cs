@@ -647,6 +647,39 @@ public sealed class AvifEncoderInteropTests
         }
     }
 
+    /// <summary>
+    /// avifdec --info decodes the gain map, and rejects the file when its transformations are not the ones of the image, or
+    /// when the first size of the tone map item is not the one of the stored pixels.
+    /// </summary>
+    [Theory]
+    [InlineData(ExifOrientation.TopLeft, false, 0, -1)]
+    [InlineData(ExifOrientation.TopRight, false, 0, 1)]
+    [InlineData(ExifOrientation.BottomRight, false, 2, -1)]
+    [InlineData(ExifOrientation.BottomLeft, false, 0, 0)]
+    [InlineData(ExifOrientation.LeftTop, false, 1, 0)]
+    [InlineData(ExifOrientation.RightTop, false, 3, -1)]
+    [InlineData(ExifOrientation.RightBottom, false, 3, 0)]
+    [InlineData(ExifOrientation.LeftBottom, false, 1, -1)]
+    [InlineData(ExifOrientation.TopLeft, true, 0, -1)]
+    [InlineData(ExifOrientation.RightTop, true, 3, -1)]
+    public async Task TheGainMapOfATransformedImageIsReadByAvifDec(ExifOrientation orientation, bool isCropped, int rotation, int mirror)
+    {
+        var libavif = await RequiredTools.LibAvifAsync();
+        using var image = CreateImage(64, 32, monochrome: false, bitDepth: 8, seed: 83, transparent: false);
+        using var gainMap = CreateImage(64, 32, monochrome: false, bitDepth: 8, seed: 84, transparent: false);
+        image.Metadata.Orientation = orientation;
+        var encoder = new AvifEncoder
+        {
+            GainMap = new GainMap(gainMap, new GainMapMetadata(0, 3, [new GainMapChannel(0, 3, 1, 1.0 / 64, 1.0 / 64)])),
+            CleanAperture = isCropped ? new Rectangle(16, 4, 32, 16) : null,
+        };
+        var path = await SaveAsync(image, encoder, $"gain-map-{orientation}-{(isCropped ? "clap" : "full")}");
+        var info = await libavif.GetInfoAsync(path, XunitCancellationToken);
+        Assert.Equal((64, 32), (info.Width, info.Height));
+        Assert.Equal((rotation, mirror), (info.Rotation ?? 0, info.Mirror ?? -1));
+        Assert.Equal(isCropped ? (16, 4, 32, 16) : null, info.CleanApertureCrop);
+    }
+
     [Fact]
     public async Task TheCleanApertureOfASequenceIsReadByOtherReaders()
     {

@@ -2,8 +2,13 @@ namespace Meziantou.Framework.Imaging.Metadata;
 
 /// <summary>An immutable XMP packet, stored as UTF-8 bytes without container-specific prefixes.</summary>
 /// <remarks>
-/// The packet is preserved as-is; the library does not parse or rewrite XMP properties in this version, so dimension
-/// or orientation properties inside the packet are not reconciled after geometry changes.
+/// The packet of an image is preserved as-is, including after geometry changes. The properties that describe the file are
+/// reconciled when the image is saved: existing <c>tiff:Orientation</c> properties get <see cref="ImageMetadata.Orientation"/>,
+/// and existing dimensions (<c>tiff:ImageWidth</c>, <c>tiff:ImageLength</c>, <c>exif:PixelXDimension</c>,
+/// <c>exif:PixelYDimension</c>) the size of the image. The <c>Container:Directory</c> and <c>hdrgm</c> properties of an Ultra HDR
+/// photo are removed when they list a gain map, which is not in the saved image unless
+/// <see cref="Formats.JpegEncoder.GainMap"/> writes one, with its own properties. The rest of the packet is written byte for byte, and so is a
+/// packet that is not well-formed XML.
 /// </remarks>
 public sealed class XmpProfile
 {

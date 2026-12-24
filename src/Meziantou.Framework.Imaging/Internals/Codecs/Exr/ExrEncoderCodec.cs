@@ -975,12 +975,29 @@ internal sealed class ExrEncoderCodec : ImageEncoderCodec
 
             for (var line = 0; line < chunk.Lines; line++)
             {
-                var pixels = GetRow(storage.GetRowSpanCore(chunk.Y0 + line), floats, chunk.X0, width);
-                if (_pixelType == ExrPixelType.Half && BitConverter.IsLittleEndian)
+                var stored = storage.GetRowSpanCore(chunk.Y0 + line);
+                var lineData = data.Slice(position, width * _channels.Length * sampleSize);
+                if (_source == PixelFormat.RgbaHalf && _pixelType == ExrPixelType.Half && BitConverter.IsLittleEndian)
                 {
-                    var samples = unsafe(MemoryMarshal.Cast<byte, ushort>(data.Slice(position, width * _channels.Length * sampleSize)));
-                    ExrLineKernels.WriteHalfSamples(pixels, samples, _components, _hasAlpha);
-                    position += samples.Length * sampleSize;
+                    var halves = unsafe(MemoryMarshal.Cast<byte, ushort>(stored.Slice(chunk.X0 * _bytesPerPixel, width * _bytesPerPixel)));
+                    ExrLineKernels.WriteHalfSamples(halves, unsafe(MemoryMarshal.Cast<byte, ushort>(lineData)), _components, _hasAlpha);
+                    position += lineData.Length;
+                    continue;
+                }
+
+                var pixels = GetRow(stored, floats, chunk.X0, width);
+                if (BitConverter.IsLittleEndian)
+                {
+                    if (_pixelType == ExrPixelType.Half)
+                    {
+                        ExrLineKernels.WriteHalfSamples(pixels, unsafe(MemoryMarshal.Cast<byte, ushort>(lineData)), _components, _hasAlpha);
+                    }
+                    else
+                    {
+                        ExrLineKernels.WriteSingleSamples(pixels, unsafe(MemoryMarshal.Cast<byte, float>(lineData)), _components, _hasAlpha);
+                    }
+
+                    position += lineData.Length;
                     continue;
                 }
 

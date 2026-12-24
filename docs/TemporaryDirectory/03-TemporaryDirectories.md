@@ -156,7 +156,7 @@ Disposing the instance ([Dispose](cref:Meziantou.Framework.TemporaryDirectory.Di
 - Read-only files are deleted: their read-only attribute is removed first.
 - A file that another process holds open is retried a few times, a short time apart, before the error is reported.
 - A symbolic link in the folder is deleted as a link: the file or folder it points to is not deleted, and its permissions are not changed.
-- On Windows, the files and folders that ordinary paths cannot name are deleted too, such as a folder named `NUL` or a name that ends with a dot. Other tools, such as Git, can create them.
+- On Windows, the entries that only an extended path (`\\?\`) can name, such as a file named `NUL` or a folder named `dir.`, are deleted too.
 - Disposing an instance twice does nothing. A folder created again at the same path, after the first disposal, is not deleted.
 - After disposal, the methods that create or compute a path throw an `ObjectDisposedException`.
 

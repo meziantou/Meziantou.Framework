@@ -28,7 +28,7 @@ An 8-bit Lab document is only loaded with [ImageDecodeOptions.CieLabConversion](
 
 ## Transparency
 
-A composite has an alpha channel only when Photoshop flags it, with a negative layer count: the first channel after the color channels is then its transparency. The other extra channels (saved selections, spot colors) are not part of the image and are skipped.
+A composite has an alpha channel only when Photoshop flags it, with a negative layer count or a "Saving Merged Transparency" block (`Mtrn`, `Mt16`, `Mt32`) before the layers: the first channel after the color channels is then its transparency. The other extra channels (saved selections, spot colors) are not part of the image and are skipped.
 
 Photoshop stores the colors of a transparent composite blended over white. The decoder removes the white, so the colors are the ones of the document, as ImageMagick reads them: a pixel that is partly transparent gets its own color back, rounded, and a fully transparent pixel keeps the samples stored in the file (usually white), whose color is undefined.
 

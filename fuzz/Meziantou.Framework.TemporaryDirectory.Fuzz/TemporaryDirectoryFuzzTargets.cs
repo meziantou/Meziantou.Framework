@@ -19,6 +19,7 @@ public static class TemporaryDirectoryFuzzTargets
         "custom.txt", "sub/custom.txt", "../x", "a/../../x", "..", ".", "a/..", "a/../x.txt", "../../escape.txt", "../20261224_000000_unique/x", "../20261224_000000_unique2/x",
         "sub/NUL/x.txt", "NUL", "NUL.txt", "dir./x", "...", ".. /x", "a\\..\\..\\x", "/rooted", "C:\\x", "C:x", "a:b", "\\\\?\\C:\\x", "a//b/", "a\0b",
         "\\\\?\\" + Directory.RawValue, "\\\\?\\" + Directory.RawValue + "\\x.txt", "\\\\?\\" + Directory.RawValue + "\\..\\x.txt", "\\??\\" + Directory.RawValue + "\\x.txt", "\\\\.\\" + Directory.RawValue + "\\x.txt", "\\??\\UNC\\server\\share..\\", "//?/" + Directory.RawValue + "/x.txt",
+        "\\\\?\\\\" + Directory.RawValue + "\\x.txt", "\\\\?\\" + Directory.RawValue + "\\NUL", "\\\\.\\" + Directory.RawValue + "\\a \\", "//?/^:/../" + Directory.RawValue + "\\ \\x", "\\\\?/" + Directory.RawValue + "..\\/",
         " ../", "..../", "\\ \\", ".\\C:/x",
     ];
 
@@ -52,10 +53,15 @@ public static class TemporaryDirectoryFuzzTargets
     [FuzzDictionary(nameof(PathTokens))]
     internal static void RelativePath(string relativePath)
     {
+        // Path.GetFullPath corrupts some paths when it expands the short names: "J:\~" becomes "\\\~" when the drive does not exist
+        if (OperatingSystem.IsWindows() && Path.IsPathRooted(relativePath) && relativePath.Contains('~', StringComparison.Ordinal))
+            return;
+
+        var combinedPath = Path.Combine(Directory.RawValue, relativePath);
         string expected;
         try
         {
-            expected = Path.GetFullPath(Path.Combine(Directory.RawValue, relativePath));
+            expected = Path.GetFullPath(combinedPath);
         }
         catch (ArgumentException)
         {
@@ -64,34 +70,79 @@ public static class TemporaryDirectoryFuzzTargets
             return;
         }
 
-        if (OperatingSystem.IsWindows())
-        {
-            // FullPath gives the ordinary path of an extended path that has one, such as "\\?\C:\dir", but not of its other spellings, such as "//?/C:/dir"
-            if (relativePath.StartsWith(@"\\?\", StringComparison.Ordinal) || relativePath.StartsWith(@"\??\", StringComparison.Ordinal))
-            {
-                // A network share or a volume. .NET does not normalize the extended paths, so the names are not checked below.
-                if (!Path.IsPathFullyQualified(expected[4..]))
-                    return;
-
-                expected = Path.GetFullPath(expected[4..]);
-            }
-
-            // FullPath does not support the names that end with a dot or a space: https://github.com/meziantou/Meziantou.Framework/issues/8408
-            var withoutSeparator = Path.TrimEndingDirectorySeparator(expected);
-            if (Path.GetFullPath(withoutSeparator) != withoutSeparator)
-                return;
-        }
-
-        // Path.GetRelativePath compares the segments: it does not use FullPath.IsChildOf. It returns the path itself when it is on another drive.
-        var fromDirectory = Path.GetRelativePath(Directory.RawValue, expected);
-        var isDirectory = fromDirectory is ".";
-        var isOutside = fromDirectory is ".." || fromDirectory.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) || fromDirectory == expected;
-
         var file = Resolve(relativePath, allowDirectory: false);
         var directory = Resolve(relativePath, allowDirectory: true);
-        FuzzAssert.True(file is null == (isOutside || isDirectory), $"{FuzzText.Escape(relativePath)} resolves to {FuzzText.Escape(expected)}, and gives the file {FuzzText.Escape(file?.RawValue ?? "(null)")}");
-        FuzzAssert.True(directory is null == isOutside, $"{FuzzText.Escape(relativePath)} resolves to {FuzzText.Escape(expected)}, and gives the path {FuzzText.Escape(directory?.RawValue ?? "(null)")}");
         FuzzAssert.True(file is null || file == directory, $"{FuzzText.Escape(relativePath)} gives two paths");
+        if (directory is not null)
+        {
+            // The path given to the file APIs. Windows does not change an extended path.
+            var value = directory.Value.Value;
+            if (OperatingSystem.IsWindows() && value.StartsWith(@"\\?\", StringComparison.Ordinal))
+            {
+                value = value[4..];
+            }
+            else
+            {
+                FuzzAssert.Equal(value, Path.GetFullPath(value), $"{FuzzText.Escape(relativePath)} gives a path that is not normalized");
+            }
+
+            FuzzAssert.False(value.Split(Path.DirectorySeparatorChar).Any(segment => segment is "." or ".."), $"{FuzzText.Escape(relativePath)} gives a path that is not normalized: {FuzzText.Escape(value)}");
+            FuzzAssert.True(GetDepth(value) >= 0, $"{FuzzText.Escape(relativePath)} gives a path outside the directory: {FuzzText.Escape(value)}");
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            if (combinedPath.StartsWith(@"\\?\", StringComparison.Ordinal) || combinedPath.StartsWith(@"\??\", StringComparison.Ordinal))
+            {
+                expected = ResolveExtendedPath(expected);
+            }
+            else if (expected.StartsWith(@"\\.\", StringComparison.Ordinal) && !Path.GetFullPath(combinedPath + "x").StartsWith(@"\\.\", StringComparison.Ordinal))
+            {
+                // Windows gives the device "\\.\NUL" for "C:\dir\NUL", and FullPath gives the file of the folder
+                expected = Path.GetFullPath(combinedPath[..(combinedPath.LastIndexOfAny(['\\', '/']) + 1)] + "x");
+            }
+            else if (expected.StartsWith(@"\\.\", StringComparison.Ordinal) || expected.StartsWith(@"\\?\", StringComparison.Ordinal))
+            {
+                // "\\.\C:\dir\file" and "//?/C:/dir/file" name the file "C:\dir\file", but FullPath only gives the ordinary path of some of these paths. The checks above are enough.
+                return;
+            }
+        }
+
+        var depth = GetDepth(expected);
+        FuzzAssert.Equal(depth > 0, file is not null, $"{FuzzText.Escape(relativePath)} resolves to {FuzzText.Escape(expected)}, and gives the file {FuzzText.Escape(file?.RawValue ?? "(null)")}");
+        FuzzAssert.Equal(depth >= 0, directory is not null, $"{FuzzText.Escape(relativePath)} resolves to {FuzzText.Escape(expected)}, and gives the path {FuzzText.Escape(directory?.RawValue ?? "(null)")}");
+    }
+
+    /// <summary>Resolves the segments of an extended path, such as <c>\\?\C:\dir\..</c>, and removes its prefix. <see cref="Path.GetFullPath(string)"/> returns these paths unchanged.</summary>
+    private static string ResolveExtendedPath(string path)
+    {
+        var segments = new List<string>();
+        foreach (var segment in path[4..].Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (segment is "..")
+            {
+                // The first segment is the root
+                if (segments.Count > 1)
+                {
+                    segments.RemoveAt(segments.Count - 1);
+                }
+            }
+            else if (segment is not ".")
+            {
+                segments.Add(segment);
+            }
+        }
+
+        return string.Join('\\', segments);
+    }
+
+    /// <summary>Returns the number of segments below the directory, or -1 when the path is outside the directory. It does not use <see cref="FullPath.IsChildOf"/>.</summary>
+    private static int GetDepth(string path)
+    {
+        var comparer = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var root = Directory.RawValue.Split(Path.DirectorySeparatorChar);
+        var segments = Path.TrimEndingDirectorySeparator(path).Split(Path.DirectorySeparatorChar);
+        return segments.Take(root.Length).SequenceEqual(root, comparer) ? segments.Length - root.Length : -1;
     }
 
     /// <summary>A group is private only when no line describes another member.</summary>

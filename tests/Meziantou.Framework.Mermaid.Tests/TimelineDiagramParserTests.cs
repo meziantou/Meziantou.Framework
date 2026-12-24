@@ -121,11 +121,24 @@ public sealed class TimelineDiagramParserTests
     [Fact]
     public void WriteRejectsWhatMermaidCannotExpress()
     {
-        foreach (var label in new[] { "a: b", "#1", " space", "title of the period", "100%%", "Timeline", "accDescr" })
+        foreach (var label in new[] { "a: b", "#1", " space", "title of the period", "%% 100", "Timeline", "accDescr" })
         {
             var diagram = new TimelineDiagram();
             diagram.AddPeriod(label);
             Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
+        }
+    }
+
+    [Fact]
+    public void PercentSignsInTexts()
+    {
+        var diagram = (TimelineDiagram)MermaidDocument.Parse("timeline\n%% comment\ntitle 100%% sure\nsection 1%% a\n2%% b : LinkedIn 20%% growth : b").Content;
+        for (var i = 0; i < 2; i++)
+        {
+            var period = Assert.Single(Assert.Single(diagram.Sections).Periods);
+            Assert.Equal(("100%% sure", "1%% a", "2%% b"), (diagram.Title, diagram.Sections[0].Title.Text, period.Label.Text));
+            Assert.Equal(["LinkedIn 20%% growth", "b"], period.Events.Select(item => item.Text));
+            diagram = (TimelineDiagram)MermaidDocument.Parse(MermaidWriter.Write(diagram)).Content;
         }
     }
 }

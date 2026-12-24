@@ -150,7 +150,7 @@ public static partial class ImageProcessingExtensions
     /// </example>
     /// <exception cref="ArgumentNullException"><paramref name="image"/> or <paramref name="processor"/> is <see langword="null"/>.</exception>
     /// <exception cref="NotSupportedException"><typeparamref name="TPixel"/> is not a built-in pixel struct, or cannot hold the samples of the image. Nothing is changed.</exception>
-    /// <exception cref="InvalidOperationException">The processor returned an empty size, or a pixel lease is active. Nothing is changed.</exception>
+    /// <exception cref="InvalidOperationException">The processor returned an empty size or changed the frames of the image while it mapped a point, or a pixel lease is active. The processor changed nothing else.</exception>
     /// <exception cref="UnsupportedImageFeatureException">The processor produced a frame that the pixel format of the image cannot store, or the cursor hotspot of a frame is not part of the result. The image is unchanged.</exception>
     /// <exception cref="ImageResourceLimitException">The new canvas exceeds the size limits, or the new frames and the working storages exceed the allocation limit. The image is unchanged.</exception>
     /// <exception cref="OperationCanceledException">The operation was canceled. The image is unchanged.</exception>

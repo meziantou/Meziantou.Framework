@@ -125,11 +125,11 @@ public sealed class TemporaryFile : IDisposable, IAsyncDisposable
         _disposed = true;
         if (_ownedDirectory.IsEmpty)
         {
-            IOUtilities.Delete(new FileInfo(TemporaryPaths.GetPathToDelete(FullPath)));
+            IOUtilities.Delete(new FileInfo(FullPath));
         }
         else
         {
-            IOUtilities.Delete(new DirectoryInfo(TemporaryPaths.GetPathToDelete(_ownedDirectory)));
+            IOUtilities.Delete(new DirectoryInfo(_ownedDirectory));
         }
     }
 
@@ -145,9 +145,9 @@ public sealed class TemporaryFile : IDisposable, IAsyncDisposable
 
         _disposed = true;
         if (_ownedDirectory.IsEmpty)
-            return IOUtilities.DeleteAsync(new FileInfo(TemporaryPaths.GetPathToDelete(FullPath)), CancellationToken.None);
+            return IOUtilities.DeleteAsync(new FileInfo(FullPath), CancellationToken.None);
 
-        return IOUtilities.DeleteAsync(new DirectoryInfo(TemporaryPaths.GetPathToDelete(_ownedDirectory)), CancellationToken.None);
+        return IOUtilities.DeleteAsync(new DirectoryInfo(_ownedDirectory), CancellationToken.None);
     }
 
     /// <summary>Implicitly converts a <see cref="TemporaryFile"/> to a <see cref="FullPath"/>.</summary>
@@ -162,7 +162,6 @@ public sealed class TemporaryFile : IDisposable, IAsyncDisposable
     /// <summary>Implicitly converts a <see cref="TemporaryFile"/> to a string path.</summary>
     /// <param name="temporaryFile">The temporary file to convert.</param>
     /// <exception cref="ArgumentNullException"><paramref name="temporaryFile"/> is <see langword="null"/>.</exception>
-    [SuppressMessage("FullPath", "MFFP0011:Return FullPath instead of string", Justification = "There is another implicit operator to convert to FullPath")]
     public static implicit operator string(TemporaryFile temporaryFile)
     {
         ArgumentNullException.ThrowIfNull(temporaryFile);

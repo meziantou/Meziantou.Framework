@@ -6521,7 +6521,7 @@ hyphenator of Android `hyphenator_aosp.cc`):
 - **Words** (`FindOpportunities`): the leading spaces, opening punctuation and quotes (Line_Break OP and QU) and the trailing
   spaces, punctuation and controls are not part of the word (`hyphens-punctuation-001`); the uppercase letters are matched with
   their lowercase letters (the alphabet of a dictionary maps the characters whose simple lowercase mapping is a letter); a word
-  with a character that is not a letter of the dictionary is not hyphenated, nor, in English, a word that starts with an
+  with a character that is not a letter of the dictionary is not hyphenated (a break is never before a combining mark or a joiner), nor, in English, a word that starts with an
   uppercase letter (Chrome, w3c/csswg-drafts#5157). The limits are Chrome's: `hyphenate-limit-chars: auto` is a word of 5
   characters, 2 before the hyphen and 2 after (an explicit value before the hyphen is also the value after the hyphen when it
   is `auto`), and the patterns never hyphenate in the first 2 or the last 3 characters of a word, nor a word longer than 62

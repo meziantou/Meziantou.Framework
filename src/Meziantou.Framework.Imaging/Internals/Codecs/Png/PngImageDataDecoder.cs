@@ -26,6 +26,12 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// (<see cref="PngZlibInflater"/> knows where the deflate data ends).
 /// </para>
 /// <para>
+/// Lenient decoding (<see cref="ImageCodecContext.IsLenient"/>, zlib datastreams only) ignores the data after the image, as
+/// libpng, FFmpeg, Apple ImageIO and the browsers do: the bytes after the end of the datastream are skipped, and the data
+/// longer than the image is decompressed to check that the datastream is valid up to its checksum (libpng rejects a
+/// truncated one and FFmpeg a corrupted one), and charged to the work of the input.
+/// </para>
+/// <para>
 /// Scaled decoding: an Adam7 datastream decoded at 1/2, 1/4 or 1/8 of its size stops after the first passes, which hold
 /// the pixel at the top left of each block of that many pixels a side (<see cref="PngInterlace.GetPassCountForScale"/>), and
 /// gives the rows of the reduced image. Nothing after these passes is inflated: the data that follows them is neither
@@ -36,6 +42,9 @@ internal sealed class PngImageDataDecoder : IDisposable
 {
     private const int FeedCapacity = 32 * 1024;
 
+    /// <summary>An output limit that no datastream reaches.</summary>
+    private const long UnlimitedOutput = long.MaxValue / 2;
+
     private readonly ImageCodecContext _context;
     private readonly PngSampleFormat _format;
     private readonly int _width;
@@ -44,12 +53,14 @@ internal sealed class PngImageDataDecoder : IDisposable
     private readonly int _passCount;
     private readonly int _scaleDenominator;
     private readonly bool _isPartial;
+    private readonly bool _ignoresExtraData;
     private readonly long _totalScanlines;
     private PooledBuffer? _scanlineBuffer;
     private PooledBuffer? _previousBuffer;
     private PooledBuffer? _pixelBuffer;
     private PooledBuffer? _feedBuffer;
     private PooledBuffer? _window;
+    private PooledBuffer? _extraDataWindow;
     private PngZlibInflater? _inflater;
 
     private int _pass = -1;
@@ -89,6 +100,7 @@ internal sealed class PngImageDataDecoder : IDisposable
         _interlaced = interlaced;
         _scaleDenominator = scaleDenominator;
         _passCount = interlaced ? PngInterlace.GetPassCountForScale(scaleDenominator) : 1;
+        _ignoresExtraData = context.IsLenient && !format.IsAppleCgbi;
         _isPartial = _passCount < (interlaced ? PngInterlace.PassCount : 1);
         var widestPass = 0;
         var dataLength = 0L;
@@ -124,7 +136,9 @@ internal sealed class PngImageDataDecoder : IDisposable
             // reduced image is not decoded)
             var outputLimit = _isPartial ? dataLength : dataLength + 1;
             _window = scope.Rent(PngZlibInflater.GetWindowLength(outputLimit), AllocationKind.DecoderState, clear: false);
-            _inflater = new PngZlibInflater(_feedBuffer.RawBuffer, _window.RawBuffer, outputLimit, format.IsAppleCgbi);
+            _inflater = _ignoresExtraData && !_isPartial
+                ? new PngZlibInflater(_feedBuffer.RawBuffer, _window.RawBuffer, UnlimitedOutput, rawDeflate: false, rentWindow: RentExtraDataWindow)
+                : new PngZlibInflater(_feedBuffer.RawBuffer, _window.RawBuffer, outputLimit, format.IsAppleCgbi);
         }
         catch
         {
@@ -155,6 +169,10 @@ internal sealed class PngImageDataDecoder : IDisposable
 
         // The passes after those of a reduced image are not decoded: their data is skipped
         if (_done && _isPartial)
+            return compressed.Length;
+
+        // Lenient: the bytes after the end of the datastream are skipped
+        if (_done && _ignoresExtraData && inflater.IsEnded)
             return compressed.Length;
 
         // A finished inflater stops reading its source: unread bytes follow the end of the zlib datastream
@@ -264,6 +282,8 @@ internal sealed class PngImageDataDecoder : IDisposable
         _feedBuffer = null;
         _window?.Dispose();
         _window = null;
+        _extraDataWindow?.Dispose();
+        _extraDataWindow = null;
         _pixelBuffer?.Dispose();
         _pixelBuffer = null;
         _previousBuffer?.Dispose();
@@ -293,8 +313,27 @@ internal sealed class PngImageDataDecoder : IDisposable
         _done = true;
     }
 
+    private byte[] RentExtraDataWindow(int length)
+    {
+        _extraDataWindow = _context.Scope.Rent(length, AllocationKind.DecoderState, clear: false);
+        return _extraDataWindow.RawBuffer;
+    }
+
     private void EnsureNoExtraData()
     {
+        if (_ignoresExtraData)
+        {
+            // About a nanosecond per byte: a few compressed bytes can give a lot of data
+            int count;
+            while ((count = _inflater!.Inflate(int.MaxValue).Length) != 0)
+            {
+                _context.CancellationToken.ThrowIfCancellationRequested();
+                _context.Tracker.Work.Charge(count);
+            }
+
+            return;
+        }
+
         // The image is complete: the zlib datastream may only end (Adler-32 trailer), never produce more bytes
         if (!_inflater!.Inflate(1).IsEmpty)
             throw Invalid("The PNG image data decompresses to more bytes than the image needs.");

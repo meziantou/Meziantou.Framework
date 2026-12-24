@@ -12,7 +12,8 @@ public readonly struct UnicodeCharacterInfo : IEquatable<UnicodeCharacterInfo>
     // when it is asked for, which keeps the struct small and a lookup cheap.
     private readonly int _propertyIndex;
 
-    // The name decoded by the enumerator of Unicode.AllCharacters, which reads the names in order; null otherwise.
+    // The name decoded by the enumerator of Unicode.AllCharacters, which reads the names in order; null for the names that
+    // follow from the code point, and for the instances that do not come from the enumerator.
     private readonly string? _name;
 
     internal UnicodeCharacterInfo(Rune rune, int propertyIndex, string? name)
@@ -26,7 +27,12 @@ public readonly struct UnicodeCharacterInfo : IEquatable<UnicodeCharacterInfo>
     public Rune Rune { get; }
 
     /// <summary>Gets the character name.</summary>
-    /// <value>The character name, or an empty string for a <see langword="default"/> instance.</value>
+    /// <value>
+    /// The value of the <c>Name</c> property, such as <c>LATIN SMALL LETTER A</c>, <c>CJK UNIFIED IDEOGRAPH-4E00</c> or
+    /// <c>HANGUL SYLLABLE GA</c>. The control characters and the private use characters have no name: the value is the label
+    /// that the Unicode Character Database gives them, between angle brackets, such as <c>&lt;control&gt;</c>,
+    /// <c>&lt;Private Use&gt;</c> or <c>&lt;Plane 15 Private Use&gt;</c>. It is an empty string for a <see langword="default"/> instance.
+    /// </value>
     public string Name => _name ?? (IsDefault ? string.Empty : UnicodeCharacterInfos.GetName(Rune.Value));
 
     /// <summary>Gets the Unicode general category.</summary>

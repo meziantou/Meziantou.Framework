@@ -33,6 +33,6 @@ public sealed class GroupOptions
     /// <summary>Gets how the values of the mask of the group are read: its alpha, or its luminance. The default is <see cref="MaskMode.Alpha"/>.</summary>
     public MaskMode MaskMode { get; init; } = MaskMode.Alpha;
 
-    /// <summary>Gets the rectangle the group can change, in the coordinates of the drawing, or <see langword="null"/> (the default) for the bounds of the clip.</summary>
+    /// <summary>Gets the rectangle the group can change, in the coordinates of the drawing, or <see langword="null"/> (the default) for the bounds of the clip. What is drawn outside of it is not kept, also for the shadows and the blurs inside the group.</summary>
     public RectangleD? Bounds { get; init; }
 }

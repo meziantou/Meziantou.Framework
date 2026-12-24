@@ -20,8 +20,9 @@ description: Unicode algorithms and character data for .NET that do not depend o
 
 | Package | Contains |
 | --- | --- |
-| `Meziantou.Framework.Unicode` | Everything above |
+| `Meziantou.Framework.Unicode` | Everything above, without the word lists and the hyphenation patterns |
 | `Meziantou.Framework.Unicode.Dictionaries` | The word lists of Chinese, Japanese, Thai, Lao, Khmer and Burmese, and the engines that find the words of these languages |
+| `Meziantou.Framework.Unicode.Hyphenation` | The hyphenation dictionaries of 46 languages |
 
 The types are in the [Meziantou.Framework](cref:Meziantou.Framework.Unicode!N:Meziantou.Framework) namespace.
 

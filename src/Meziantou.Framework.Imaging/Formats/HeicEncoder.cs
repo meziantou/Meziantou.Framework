@@ -205,8 +205,9 @@ public sealed class HeicEncoder : ImageEncoder
     /// <summary>
     /// Gets how the durations of the images of a sequence are stored. Defaults to
     /// <see cref="FrameDurationRounding.RequireExact"/>: the time scale of the sequence is the smallest one that holds every
-    /// duration exactly, and a sequence whose durations have no common time scale of 32 bits is an error.
-    /// <see cref="FrameDurationRounding.RoundToNearest"/> then rounds the durations to microseconds.
+    /// duration exactly, and a sequence whose durations have no common time scale of 32 bits, or whose longest duration
+    /// exceeds 32 bits with it, is an error. <see cref="FrameDurationRounding.RoundToNearest"/> then rounds the durations to
+    /// microseconds, which hold durations of up to 4,294 seconds.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a defined <see cref="FrameDurationRounding"/>.</exception>
     public FrameDurationRounding DurationRounding

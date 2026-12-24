@@ -479,7 +479,7 @@ public sealed class JpegXlLossyEncoderTests
     public void ProgressiveLosslessOutputRoundTripsExactly(PixelFormat format)
     {
         // An image that is not squeezed, one that is squeezed in one direction, one group, several groups, and sides of one sample
-        foreach (var (width, height) in new[] { (8, 8), (5, 23), (1, 1), (70, 1), (1, 70), (256, 256), (300, 270), (520, 31), (257, 2) })
+        foreach (var (width, height) in new[] { (8, 8), (5, 23), (1, 1), (70, 1), (1, 70), (256, 256), (300, 270), (520, 31), (257, 2), (1, 512), (2100, 70) })
         {
             using var source = CreateNoisyImage(width, height, seed: width + (int)format);
             using var image = ConvertTo(source, format);
@@ -499,6 +499,169 @@ public sealed class JpegXlLossyEncoderTests
                 using var actual = decoded.CloneAs<Rgba64>();
                 Assert.True(GetPixels(expected).AsSpan().SequenceEqual(GetPixels(actual)), $"{context}: the decoded samples differ.");
             }
+        }
+    }
+
+    /// <summary>
+    /// The channels computed group by group are those of the squeezes of the whole image: the residuals of each group, and
+    /// the channels that the groups do not code.
+    /// </summary>
+    [Theory]
+    [InlineData(2049, 1025, 3)]
+    [InlineData(2700, 1130, 4)]
+    [InlineData(1300, 4100, 3)]
+    [InlineData(2561, 2817, 1)]
+    [InlineData(5000, 70, 3)]
+    [InlineData(65, 5003, 4)]
+    public void TheSqueezesOfAGroupAreThoseOfTheImage(int width, int height, int channelCount)
+    {
+        const int GroupDimension = 256;
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(TheSqueezesOfAGroupAreThoseOfTheImage));
+        using (var expected = CreateChannels(new Rectangle(0, 0, width, height)))
+        using (var squeeze = JpegXlWindowedSqueeze.TryCreate(width, height, channelCount, bitDepth: 8, GroupDimension, scope))
+        {
+            JpegXlModularTransform.ApplyDefaultSqueeze(expected, scope);
+            Assert.NotNull(squeeze);
+
+            // The steps that follow add their channels before the residuals of the groups
+            var added = expected.Channels.Count - squeeze.Image.Channels.Count;
+            var residualCount = 0L;
+            for (var y = 0; y < height; y += GroupDimension)
+            {
+                for (var x = 0; x < width; x += GroupDimension)
+                {
+                    var bounds = squeeze.GetWindow(x, y);
+                    using var window = CreateChannels(bounds);
+                    squeeze.SqueezeGroup(window, x, y, scope);
+                    for (var i = squeeze.FirstResidual; i < window.Channels.Count; i++)
+                    {
+                        var full = expected.Channels[i + added];
+                        if (!JpegXlFrameDecoder.TryGetGroupRectangle(full, x, y, GroupDimension, 0, 2, out var channelX, out var channelY, out var channelWidth, out var channelHeight))
+                            continue;
+
+                        for (var row = 0; row < channelHeight; row++)
+                        {
+                            var actual = window.Channels[i].GetRow(channelY + row - (bounds.Y >> full.VerticalShift)).Slice(channelX - (bounds.X >> full.HorizontalShift), channelWidth);
+                            Assert.True(actual.SequenceEqual(full.GetRow(channelY + row).Slice(channelX, channelWidth)), $"group ({x}, {y}), channel {i}, row {row}");
+                        }
+
+                        residualCount += (long)channelWidth * channelHeight;
+                    }
+                }
+            }
+
+            squeeze.Complete(scope);
+            Assert.HasCount(expected.Channels.Count, squeeze.Image.Channels);
+            for (var i = 0; i < expected.Channels.Count; i++)
+            {
+                var (actual, full) = (squeeze.Image.Channels[i], expected.Channels[i]);
+                Assert.Equal((full.Width, full.Height, full.HorizontalShift, full.VerticalShift), (actual.Width, actual.Height, actual.HorizontalShift, actual.VerticalShift));
+                if (actual.Samples.IsEmpty)
+                    continue;
+
+                Assert.True(actual.Samples.SequenceEqual(full.Samples), $"channel {i}");
+                residualCount += full.Samples.Length;
+            }
+
+            Assert.Equal((long)width * height * channelCount, residualCount);
+        }
+
+        Assert.Equal(0, scope.LiveBytes);
+
+        // The global section of a small image codes channels of the groups, and one direction of a narrow image is not squeezed
+        Assert.Null(JpegXlWindowedSqueeze.TryCreate(1024, 1024, channelCount, bitDepth: 8, GroupDimension, scope));
+        Assert.Null(JpegXlWindowedSqueeze.TryCreate(20_000, 8, channelCount, bitDepth: 8, GroupDimension, scope));
+
+        JpegXlModularImage CreateChannels(Rectangle bounds)
+        {
+            var image = new JpegXlModularImage(8);
+            for (var c = 0; c < channelCount; c++)
+            {
+                image.AddChannel(bounds.Width, bounds.Height, 0, 0);
+                image.Channels[c].Allocate(scope);
+                for (var y = 0; y < bounds.Height; y++)
+                {
+                    var row = image.Channels[c].GetRow(y);
+                    for (var x = 0; x < row.Length; x++)
+                    {
+                        row[x] = unchecked((int)((uint)(((bounds.X + x) * 7919) ^ ((bounds.Y + y) * 104_729) ^ c) * 2_654_435_761) >> 24);
+                    }
+                }
+            }
+
+            return image;
+        }
+    }
+
+    [Theory]
+    [InlineData(1, 40)]
+    [InlineData(67, 4000)]
+    [InlineData(4032, 4096)]
+    public void QuantizedCoefficientsAreKeptExactly(int position, int count)
+    {
+        const int Stride = 4096;
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(QuantizedCoefficientsAreKeptExactly));
+        using (var coefficients = new JpegXlQuantizedCoefficients(3 * Stride, groupCount: 3, scope))
+        {
+            // The values of the first and of the last group fit 16 bits; one of the second group does not
+            var groups = new int[3][];
+            foreach (var (group, value) in new[] { (0, short.MinValue), (1, short.MaxValue + 1), (2, short.MaxValue) })
+            {
+                var values = groups[group] = new int[3 * Stride];
+                for (var i = 0; i < values.Length; i += 5)
+                {
+                    values[i] = (i % 401) - 200;
+                }
+
+                values[(group * Stride) + position] = value;
+                coefficients.SetGroup(group, group * Stride, values, Stride, count);
+            }
+
+            var buffer = new int[8];
+            foreach (var group in new[] { 2, 0, 1 })
+            {
+                for (var channel = 0; channel < 3; channel++)
+                {
+                    for (var offset = 0; offset + buffer.Length <= count; offset += buffer.Length)
+                    {
+                        var expected = groups[group].AsSpan((channel * Stride) + offset, buffer.Length);
+                        var actual = coefficients.Get(channel, group, group * Stride, offset, buffer);
+                        Assert.True(actual.IsEmpty ? !expected.ContainsAnyExcept(0) : actual.SequenceEqual(expected), $"group {group}, channel {channel}, offset {offset}");
+                    }
+                }
+            }
+        }
+
+        Assert.Equal(0, scope.LiveBytes);
+    }
+
+    /// <summary>The working memory of a frame is well below the 12 bytes per pixel of its samples as 32-bit integers.</summary>
+    [Fact]
+    public void LargeFramesAreCompressedInBoundedMemory()
+    {
+        const int Side = 2400;
+        var configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = 9L * Side * Side } };
+        var pixels = new Rgb24[Side * Side];
+        for (var i = 0; i < pixels.Length; i++)
+        {
+            pixels[i] = new Rgb24((byte)(i / 10), (byte)((i % Side) / 10), (byte)(i / Side / 10));
+        }
+
+        using var image = Image.ImportPixelData<Rgb24>(pixels, Side, Side, configuration: configuration);
+        foreach (var encoder in new[] { new JpegXlEncoder { Compression = JpegXlCompression.Lossy }, new JpegXlEncoder { Progressive = true, Effort = 1 } })
+        {
+            using var decoded = Image.Load<Rgb24>(Save(image, encoder));
+            Assert.Equal((Side, Side), (decoded.Width, decoded.Height));
+        }
+
+        foreach (var subsampling in new[] { JpegChromaSubsampling.Ratio420, JpegChromaSubsampling.Ratio444 })
+        {
+            var jpeg = Save(image, new JpegEncoder { ChromaSubsampling = subsampling });
+            using var recompressed = new MemoryStream();
+            JpegXlTranscoder.RecompressJpeg(jpeg, recompressed, new JpegXlTranscodeOptions { Configuration = configuration });
+            using var rebuilt = new MemoryStream();
+            JpegXlTranscoder.ReconstructJpeg(recompressed.ToArray(), rebuilt);
+            Assert.Equal(jpeg, rebuilt.ToArray());
         }
     }
 
@@ -590,6 +753,30 @@ public sealed class JpegXlLossyEncoderTests
         // The samples are those of the color encoding: converting to XYB and back does not move them
         var (psnr, _) = Measure(image, decoded);
         Assert.True(psnr >= 34, $"primaries {primaries}, transfer {transfer}: PSNR {psnr:F2} dB.");
+    }
+
+    /// <summary>The white point that the primaries of a grayscale image name does not change its samples: they are neutral.</summary>
+    [Theory]
+    [InlineData(PixelFormat.Gray8, 1)]
+    [InlineData(PixelFormat.Gray8, 8)]
+    [InlineData(PixelFormat.Gray8, 13)]
+    [InlineData(PixelFormat.Gray16, 17)]
+    public void LossyGrayscaleOutputIsReadBackWithEveryWhitePoint(PixelFormat format, byte transfer)
+    {
+        using var photo = CreatePhoto(64, 48, seed: 9);
+        using var image = ConvertTo(photo, format);
+        var samples = new List<byte[]>();
+        foreach (byte primaries in new byte[] { 12, 11 })
+        {
+            image.Metadata.Cicp = new CicpColorDescription(primaries, transfer, 0, fullRange: true);
+            using var decoded = Image.Load(Save(image, new JpegXlEncoder { Compression = JpegXlCompression.Lossy, Quality = 90 }));
+            Assert.Equal(format, decoded.PixelFormat);
+            var bytes = new byte[64 * 48 * PixelFormats.GetBytesPerPixel(format)];
+            decoded.Frames[0].CopyPixelBytesTo(bytes);
+            samples.Add(bytes);
+        }
+
+        Assert.Equal(samples[0], samples[1]);
     }
 
     [Theory]

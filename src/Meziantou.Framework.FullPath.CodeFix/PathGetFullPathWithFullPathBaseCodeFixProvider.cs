@@ -1,129 +1,68 @@
 using System.Collections.Immutable;
 using Meziantou.Framework.Roslyn;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CodeActions;
 using Microsoft.CodeAnalysis.CodeFixes;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Formatting;
-using Microsoft.CodeAnalysis.Operations;
 
 namespace Meziantou.Framework.Analyzers.FullPath;
 
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(PathGetFullPathWithFullPathBaseCodeFixProvider))]
-public sealed class PathGetFullPathWithFullPathBaseCodeFixProvider : CodeFixProvider
+public sealed class PathGetFullPathWithFullPathBaseCodeFixProvider : FullPathCodeFixProviderBase
 {
     public override ImmutableArray<string> FixableDiagnosticIds => [FullPathAnalyzerCommon.PathGetFullPathWithFullPathBaseDiagnosticId];
 
-    public override FixAllProvider GetFixAllProvider()
-    {
-        return WellKnownFixAllProviders.BatchFixer;
-    }
+    protected override string Title => "Use FullPath base with '/'";
 
-    public override async Task RegisterCodeFixesAsync(CodeFixContext context)
-    {
-        var root = await context.Document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false);
-        if (root is null)
-            return;
-
-        var semanticModel = await context.Document.GetSemanticModelAsync(context.CancellationToken).ConfigureAwait(false);
-        if (semanticModel is null)
-            return;
-
-        var pathType = semanticModel.Compilation.GetTypeByMetadataName("System.IO.Path");
-        var fullPathType = semanticModel.Compilation.GetTypeByMetadataName("Meziantou.Framework.FullPath");
-        if (pathType is null || fullPathType is null)
-            return;
-
-        foreach (var diagnostic in context.Diagnostics)
-        {
-            var expression = root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true).FirstAncestorOrSelf<ExpressionSyntax>();
-            if (expression is null)
-                continue;
-
-            if (!TryGetReplacementExpression(semanticModel, expression, pathType, fullPathType, context.CancellationToken, out _))
-                continue;
-
-            context.RegisterCodeFix(
-                CodeAction.Create(
-                    title: "Use FullPath base with '/'",
-                    createChangedDocument: cancellationToken => ApplyFixAsync(context.Document, expression, pathType, fullPathType, cancellationToken),
-                    equivalenceKey: GetType().FullName),
-                diagnostic);
-        }
-    }
-
-    private static async Task<Document> ApplyFixAsync(Document document, ExpressionSyntax expressionSyntax, INamedTypeSymbol pathType, INamedTypeSymbol fullPathType, CancellationToken cancellationToken)
-    {
-        var root = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
-        if (root is null)
-            return document;
-
-        var semanticModel = await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
-        if (semanticModel is null)
-            return document;
-
-        if (!TryGetReplacementExpression(semanticModel, expressionSyntax, pathType, fullPathType, cancellationToken, out var replacementExpression))
-            return document;
-
-        replacementExpression = replacementExpression.WithTriviaFrom(expressionSyntax).WithAdditionalAnnotations(Formatter.Annotation);
-        var newRoot = root.ReplaceNode(expressionSyntax, replacementExpression);
-        return document.WithSyntaxRoot(newRoot);
-    }
-
-    private static bool TryGetReplacementExpression(
+    private protected override bool TryGetReplacementExpression(
         SemanticModel semanticModel,
         ExpressionSyntax expressionSyntax,
-        INamedTypeSymbol pathType,
-        INamedTypeSymbol fullPathType,
+        FullPathContext analyzerContext,
         CancellationToken cancellationToken,
         out ExpressionSyntax replacementExpression)
     {
-        if (semanticModel.GetOperation(expressionSyntax, cancellationToken) is not IInvocationOperation invocationOperation ||
-            invocationOperation.TargetMethod is not { IsStatic: true, Name: "GetFullPath" } targetMethod ||
-            !SymbolEqualityComparer.Default.Equals(targetMethod.ContainingType, pathType) ||
-            invocationOperation.Arguments.Length != 2)
+        replacementExpression = null!;
+
+        var invocationOperation = GetPathInvocation(semanticModel, expressionSyntax, analyzerContext, "GetFullPath", cancellationToken);
+        if (invocationOperation is null ||
+            FullPathAnalyzerCommon.GetArgumentValue(invocationOperation, 0) is not { } path ||
+            GetFullPathExpression(FullPathAnalyzerCommon.GetArgumentValue(invocationOperation, 1), analyzerContext) is not { } basePathExpression)
         {
-            replacementExpression = null!;
             return false;
         }
 
-        IArgumentOperation? pathArgument = null;
-        IArgumentOperation? basePathArgument = null;
-        foreach (var argument in invocationOperation.Arguments)
-        {
-            if (argument.Parameter?.Name is "path")
-            {
-                pathArgument = argument;
-            }
-            else if (argument.Parameter?.Name is "basePath")
-            {
-                basePathArgument = argument;
-            }
-        }
-
-        if (pathArgument is null || basePathArgument is null)
-        {
-            replacementExpression = null!;
+        // PathGetFullPathOnFullPathAnalyzer reports this case
+        if (analyzerContext.IsFullPathType(path))
             return false;
-        }
 
-        var normalizedPathValue = FullPathAnalyzerCommon.UnwrapToFullPath(pathArgument.Value, fullPathType);
-        var normalizedBasePathValue = FullPathAnalyzerCommon.UnwrapToFullPath(basePathArgument.Value, fullPathType);
-        if (SymbolEqualityComparer.Default.Equals(normalizedPathValue.Type, fullPathType) ||
-            !SymbolEqualityComparer.Default.Equals(normalizedBasePathValue.Type, fullPathType) ||
-            normalizedPathValue.Syntax is not ExpressionSyntax pathExpression ||
-            normalizedBasePathValue.Syntax is not ExpressionSyntax basePathExpression)
-        {
-            replacementExpression = null!;
+        var pathOperation = analyzerContext.UnwrapToFullPath(path);
+        if (!StringUsage.CanBeOperandOfDivision(pathOperation) || IsRelativeToDrive(pathOperation.ConstantValue.Value as string))
             return false;
-        }
+
+        if (CanBeChangedBySwappingArguments(invocationOperation, analyzerContext))
+            return false;
+
+        if (!StringUsage.AcceptsFullPath(invocationOperation, analyzerContext, lastSegment: pathOperation))
+            return false;
 
         replacementExpression = SyntaxFactory.BinaryExpression(
             SyntaxKind.DivideExpression,
             basePathExpression.WithoutTrivia().Parenthesize(),
-            pathExpression.WithoutTrivia().Parenthesize());
-
+            ((ExpressionSyntax)pathOperation.Syntax).WithoutTrivia().Parenthesize());
         return true;
+    }
+
+    // On Windows, Path.GetFullPath resolves "D:folder" and "\folder" against the base path, and '/' resolves them against the
+    // current directory
+    private static bool IsRelativeToDrive(string? path)
+    {
+        return path switch
+        {
+            ['/' or '\\', '/' or '\\', ..] => false,
+            ['/' or '\\', ..] => true,
+            [_, ':', '/' or '\\', ..] => false,
+            [(>= 'a' and <= 'z') or (>= 'A' and <= 'Z'), ':', ..] => true,
+            _ => false,
+        };
     }
 }

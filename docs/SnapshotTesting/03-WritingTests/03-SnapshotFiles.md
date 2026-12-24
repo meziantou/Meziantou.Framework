@@ -44,7 +44,11 @@ Names are made safe for every file system:
 
 A file whose name only differs from the snapshot name by case (the test `ValidateUrl` was renamed `ValidateURL`) is still found on a case-insensitive file system, the default on Windows and macOS, but not on Linux. The assertion reports it, even when the content matches, and renames the file when the update strategy allows updates ([Overwrite](cref:Meziantou.Framework.SnapshotTesting.SnapshotUpdateStrategy.Overwrite), [OverwriteWithoutFailure](cref:Meziantou.Framework.SnapshotTesting.SnapshotUpdateStrategy.OverwriteWithoutFailure), [MergeTool](cref:Meziantou.Framework.SnapshotTesting.MergeTool) or [MergeToolSync](cref:Meziantou.Framework.SnapshotTesting.SnapshotUpdateStrategy.MergeToolSync)).
 
-When the type of a call changes, the snapshot file with the old extension is normally deleted or reported. When the test has several calls, such a file may be the snapshot of a call that did not run, so it is kept: remove it yourself when the type of a call really changed.
+When the type of a call changes, the snapshot file with the old extension is normally deleted or reported. When its name has a hash, this only happens while the file of the new type does not exist: the hash depends on the type, so the two files can also be the snapshots of two types validated from the same line, for example a type that depends on the platform. When the test has several calls, such a file may be the snapshot of a call that did not run, so it is kept: remove it yourself when the type of a call really changed.
+
+## Symbolic links
+
+A verified file can be a symbolic link, for instance to share a snapshot between two projects. The library and the [approval tool](../06-UpdatingSnapshots/03-ApprovalTool.md) replace the file the link points to, and keep the link.
 
 ## Storing snapshots in git
 

@@ -222,6 +222,48 @@ public sealed class JpegXlLayeredImageTests
     }
 
     [Fact]
+    public void AnSrgbLayerIsRejectedInALinearImage()
+    {
+        // The label of the layer is the one of every new image of integer samples
+        using var document = new JpegXlLayeredImage(4, 4);
+        document.Metadata.TransferFunction = ColorTransferFunction.Linear;
+        using var layer = new Image<Rgba32>(4, 4, new Rgba32(0x80, 0x80, 0x80, 255));
+        document.AddLayer(layer);
+        using var stream = new MemoryStream();
+        Assert.Throws<UnsupportedImageFeatureException>(() => document.Save(stream, new JpegXlEncoder()));
+        Assert.Equal(0, stream.Length);
+
+        document.Layers[0].Image.Metadata.TransferFunction = ColorTransferFunction.Linear;
+        using var decoded = JpegXlLayeredImage.Load(Save(document, new JpegXlEncoder()));
+        Assert.Equal(ColorTransferFunction.Linear, decoded.Metadata.TransferFunction);
+        Assert.Equal(ColorTransferFunction.Linear, decoded.Layers[0].Image.Metadata.TransferFunction);
+        Assert.NotEmpty(Save(decoded, new JpegXlEncoder()));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALayerWithoutColorDescriptionTakesTheOneOfTheImage(bool cicp)
+    {
+        using var document = new JpegXlLayeredImage(4, 4);
+        document.Metadata.TransferFunction = ColorTransferFunction.Linear;
+        if (cicp)
+        {
+            document.Metadata.Cicp = new CicpColorDescription(12, 8, 0, fullRange: true);
+        }
+        else
+        {
+            document.Metadata.IccProfile = IccProfile.Srgb;
+        }
+
+        using var layer = new Image<Rgb24>(4, 4, new Rgb24(1, 2, 3));
+        document.AddLayer(layer);
+        using var decoded = JpegXlLayeredImage.Load(Save(document, new JpegXlEncoder()));
+        Assert.Equal(cicp, decoded.Metadata.Cicp is not null);
+        Assert.Equal(!cicp, decoded.Metadata.IccProfile is not null);
+    }
+
+    [Fact]
     public void LayersAreWidenedToAFormatTheEncoderStores()
     {
         using var document = new JpegXlLayeredImage(5, 3);
@@ -250,6 +292,27 @@ public sealed class JpegXlLayeredImageTests
         Assert.Throws<UnsupportedImageFeatureException>(() => Save(document, new JpegXlEncoder()));
         using var decoded = JpegXlLayeredImage.Load(Save(document, new JpegXlEncoder { FloatingPointConversion = new PixelConversionOptions() }));
         Assert.Equal(PixelFormat.Rgba64, decoded.Layers[0].Image.PixelFormat);
+    }
+
+    [Theory]
+    [InlineData(PixelFormat.GrayFloat, PixelFormat.Gray16)]
+    [InlineData(PixelFormat.GrayHalf, PixelFormat.Gray16)]
+    [InlineData(PixelFormat.LaFloat, PixelFormat.Rgba64)]
+    [InlineData(PixelFormat.LaHalf, PixelFormat.Rgba64)]
+    [InlineData(PixelFormat.RgbaHalf, PixelFormat.Rgba64)]
+    public void FloatingPointLayersAreReducedLikeImages(PixelFormat format, PixelFormat expected)
+    {
+        using var pixels = new Image<RgbaFloat>(3, 3, new RgbaFloat(0.25f, 0.25f, 0.25f, 1));
+        using var layer = pixels.CloneAs(format, options: null);
+        using var document = new JpegXlLayeredImage(3, 3);
+        document.AddLayer(layer);
+        document.Metadata.TransferFunction = layer.Metadata.TransferFunction;
+
+        var encoder = new JpegXlEncoder { FloatingPointConversion = new PixelConversionOptions() };
+        using var image = Image.Load(Save(layer, encoder));
+        using var decoded = JpegXlLayeredImage.Load(Save(document, encoder));
+        Assert.Equal((expected, expected), (image.PixelFormat, decoded.Layers[0].Image.PixelFormat));
+        Assert.Equal(GetBytes(image), GetBytes(decoded.Layers[0].Image));
     }
 
     [Fact]

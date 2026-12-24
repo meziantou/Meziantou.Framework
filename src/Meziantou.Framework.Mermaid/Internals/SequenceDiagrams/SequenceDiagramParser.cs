@@ -47,6 +47,9 @@ internal sealed class SequenceDiagramParser
         "sequenceDiagram", "accTitle", "accDescr",
     };
 
+    /// <summary>The keywords that are participants when no space and text follow them.</summary>
+    private static readonly HashSet<string> NameKeywords = new(StringComparer.OrdinalIgnoreCase) { "title", "links", "link", "properties", "details" };
+
     /// <summary>The characters that start an arrow: a name ends only before one of them, or before a delimiter.</summary>
     private static readonly SearchValues<char> ArrowStartCharacters = SearchValues.Create(string.Concat(Arrows.Select(arrow => arrow.Text[0]).Distinct()));
 
@@ -145,6 +148,14 @@ internal sealed class SequenceDiagramParser
     private void ParseStatement()
     {
         var start = _scanner.Position;
+
+        // A # comment, up to the end of the line
+        if (_scanner.Current == '#')
+        {
+            _scanner.ReadLine();
+            return;
+        }
+
         if (MermaidCommon.TryParseAccessibility(_scanner, _diagram))
             return;
 
@@ -185,7 +196,7 @@ internal sealed class SequenceDiagramParser
         if (TryConsumeKeyword("destroy"))
         {
             SkipSpaces();
-            var participant = GetParticipant(ReadDeclaredId(), start);
+            var participant = GetParticipant(ReadDeclaredId(), start, isDeclaredId: true);
             EndStatement();
             _pendingDestroy = participant;
             _pendingOffset = start;
@@ -239,7 +250,7 @@ internal sealed class SequenceDiagramParser
         {
             var isActivation = !_scanner.Text.AsSpan(start, 2).Equals("de", StringComparison.OrdinalIgnoreCase);
             SkipSpaces();
-            var participant = GetParticipant(ReadDeclaredId(), start);
+            var participant = GetParticipant(ReadDeclaredId(), start, isDeclaredId: true);
             EndStatement();
             if (isActivation)
             {
@@ -260,7 +271,8 @@ internal sealed class SequenceDiagramParser
             return;
         }
 
-        if (StartsWithKeyword("title"))
+        // As in Mermaid, white space follows the keyword: title->>Bob is a message
+        if (StartsWithKeyword("title") && _scanner.Peek("title".Length) is var separator && (char.IsWhiteSpace(separator) || separator is '\0' or ';' || (separator is ':' && _scanner.Peek("title:".Length) is var next && (char.IsWhiteSpace(next) || next is '\0' or ';'))))
         {
             _scanner.Position += "title".Length;
             _scanner.TryConsume(":");
@@ -353,7 +365,7 @@ internal sealed class SequenceDiagramParser
             EndStatement();
         }
 
-        ValidateId(id, idStart);
+        ValidateDeclaredId(id, idStart);
         var kind = isActor ? SequenceParticipantKind.Actor : SequenceParticipantKind.Participant;
         if (configuration is not null)
         {
@@ -429,7 +441,7 @@ internal sealed class SequenceDiagramParser
     private bool IsAs(int position)
     {
         var text = _scanner.Text;
-        return position + 2 < text.Length && (text[position] is 'a' or 'A') && (text[position + 1] is 's' or 'S') && text[position + 2] is ' ' or '\t';
+        return position + 1 < text.Length && (text[position] is 'a' or 'A') && (text[position + 1] is 's' or 'S') && (position + 2 == text.Length || text[position + 2] is ' ' or '\t' or '\n');
     }
 
     private bool TryConsumeAs()
@@ -495,7 +507,13 @@ internal sealed class SequenceDiagramParser
         {
             if (label is not null)
             {
-                if (SceneColor.TryParse(label.Text, out var color))
+                // The comment after a color is not a part of it
+                var comment = label.Text.IndexOf("%%", StringComparison.Ordinal);
+                var colorText = comment < 0 ? label.Text : label.Text[..comment];
+                if (string.IsNullOrWhiteSpace(colorText))
+                {
+                }
+                else if (SceneColor.TryParse(colorText, out var color))
                 {
                     block.Color = color;
                 }
@@ -725,13 +743,19 @@ internal sealed class SequenceDiagramParser
         CurrentSteps.Add(step);
     }
 
-    private SequenceParticipant GetParticipant(string id, int offset)
+    private SequenceParticipant GetParticipant(string id, int offset, bool isDeclaredId = false)
     {
-        if (_participants.TryGetValue(id, out var participant))
-            return participant;
+        // A declared participant can have a name that the messages cannot use, such as a keyword
+        if (isDeclaredId)
+        {
+            ValidateDeclaredId(id, offset);
+        }
+        else
+        {
+            ValidateMessageId(id, offset);
+        }
 
-        ValidateId(id, offset);
-        return AddParticipant(id, offset);
+        return _participants.TryGetValue(id, out var participant) ? participant : AddParticipant(id, offset);
     }
 
     private SequenceParticipant AddParticipant(string id, int offset)
@@ -745,21 +769,38 @@ internal sealed class SequenceDiagramParser
         return participant;
     }
 
-    private void ValidateId(string id, int offset)
+    /// <summary>Checks an identifier of a message or a note, where the characters of the arrows are reserved.</summary>
+    private void ValidateMessageId(string id, int offset)
     {
-        if (!IsValidId(id, allowSpaces: true))
+        if (!IsValidMessageId(id))
             throw _scanner.Error(offset, $"'{id}' is not a valid participant: it is empty, starts with a keyword or a number, or contains a reserved character.");
     }
 
-    /// <summary>Indicates whether an identifier reads back as one participant, in a message and in a declaration.</summary>
-    internal static bool IsValidId(string id, bool allowSpaces)
+    /// <summary>Checks an identifier of a declaration, which can have the characters of the arrows: <c>participant C++</c>.</summary>
+    private void ValidateDeclaredId(string id, int offset)
+    {
+        if (!IsDeclarable(id))
+            throw _scanner.Error(offset, $"'{id}' is not a valid participant: it is empty, has an alias, or contains a reserved character.");
+    }
+
+    /// <summary>Indicates whether a declaration without alias reads back as the participant.</summary>
+    internal static bool IsDeclarable(string id) =>
+        id.Length > 0 && id.Trim().Length == id.Length
+        && !id.Any(c => c is '<' or '>' or ':' or ',' or ';' or '@' or '#' || char.IsControl(c) || (char.IsWhiteSpace(c) && c is not ' '))
+        && !id.Contains("%%", StringComparison.Ordinal) && !HasAlias(id);
+
+    /// <summary>Indicates whether a declaration without alias reads as one with an alias: <c>participant a as b</c>. As in Mermaid, only the second word starts an alias.</summary>
+    private static bool HasAlias(string id) => id.Split(' ', StringSplitOptions.RemoveEmptyEntries) is [_, var word, ..] && string.Equals(word, "as", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Indicates whether an identifier can name a participant in a message.</summary>
+    internal static bool IsValidMessageId(string id)
     {
         if (id.Length is 0 || id.Trim().Length != id.Length || id.Contains("%%", StringComparison.Ordinal))
             return false;
 
         foreach (var c in id)
         {
-            if (c is '<' or '>' or ':' or ',' or ';' or '@' or '#' or '+' or '(' or ')' or '/' or '\\' or '"' or '\n' or '\r' || char.IsControl(c) || (char.IsWhiteSpace(c) && (!allowSpaces || c is not ' ')))
+            if (c is '<' or '>' or ':' or ',' or ';' or '#' or '+' or '(' or ')' or '/' or '\\' || char.IsControl(c) || (char.IsWhiteSpace(c) && c is not ' '))
                 return false;
         }
 
@@ -767,14 +808,11 @@ internal sealed class SequenceDiagramParser
             return false;
 
         var words = id.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (Keywords.Contains(words[0]) || (words.Length > 1 && string.Equals(words[1], "of", StringComparison.OrdinalIgnoreCase) && words[0] is "left" or "right" or "Left" or "Right"))
+        if ((Keywords.Contains(words[0]) && !(words.Length is 1 && NameKeywords.Contains(words[0]))) || (words.Length > 1 && string.Equals(words[1], "of", StringComparison.OrdinalIgnoreCase) && words[0] is "left" or "right" or "Left" or "Right"))
             return false;
 
-        // A number followed by a space is a number for Mermaid; "as" separates an alias in a declaration
-        if (words.Length > 1 && words[0].All(c => char.IsAsciiDigit(c) || c == '.'))
-            return false;
-
-        return !words.Skip(1).Any(word => string.Equals(word, "as", StringComparison.OrdinalIgnoreCase));
+        // A number followed by a space is a number for Mermaid
+        return words.Length is 1 || !words[0].All(c => char.IsAsciiDigit(c) || c == '.');
     }
 
     /// <summary>Reads the name of a participant in a message or a note: characters up to an arrow, a colon, a comma or the end of the statement.</summary>
@@ -863,13 +901,13 @@ internal sealed class SequenceDiagramParser
         return text;
     }
 
-    /// <summary>Reads a text up to a line feed, a semicolon, a <c>#</c> comment or a <c>%%</c> comment; an entity code such as <c>#59;</c> is part of the text.</summary>
+    /// <summary>Reads a text up to a line feed, a semicolon or a <c>#</c> comment; an entity code such as <c>#59;</c> and <c>%%</c> are part of the text.</summary>
     private string ReadText()
     {
         var text = _scanner.Text;
         var start = _scanner.Position;
         var i = start;
-        while (i < text.Length && text[i] is not ('\n' or ';') && !_scanner.IsCommentAt(i))
+        while (i < text.Length && text[i] is not ('\n' or ';'))
         {
             if (text[i] == '#')
             {

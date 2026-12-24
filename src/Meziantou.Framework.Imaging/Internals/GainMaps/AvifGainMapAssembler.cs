@@ -13,10 +13,21 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <c>tmap</c> brand. libavif 1.3 writes the same structure; <see cref="HeifAuxiliaryScanner"/> reads it.
 /// </summary>
 /// <remarks>
+/// <para>
 /// The boxes of the primary file are kept, with the new items appended: the item locations (version 0, 4-byte offsets from
 /// the start of the file) move by the bytes the new boxes add before the media data, and the new data follow the media data
-/// of the primary file. The tone map item has the size of the primary item (<c>ispe</c>) and the color description of the
-/// alternate rendition (<c>colr</c>), when given.
+/// of the primary file. The gain map item has the clean aperture of its own file and the orientation of the primary item
+/// (<c>irot</c>, <c>imir</c>): libavif does not decode a gain map whose transformations are not the ones of the image. The
+/// tone map item has the size of the primary item (<c>ispe</c>) and the color description of the alternate rendition
+/// (<c>colr</c>), when given.
+/// </para>
+/// <para>
+/// The readers do not agree on that size when a quarter turn or a clean aperture changes the size of the image that is
+/// presented. libavif requires the size of the primary item before the transformations, and does not decode anything of a
+/// file where it is another one. ImageIO requires the size after them, which is the size of the input of the derived item,
+/// and ignores the gain map of the other files. The tone map item then has the two sizes. An item should have one, but both
+/// readers apply the gain map of such a file, and no single size does that.
+/// </para>
 /// </remarks>
 internal static class AvifGainMapAssembler
 {
@@ -67,12 +78,23 @@ internal static class AvifGainMapAssembler
             gainMapAssociations.Add((essential, properties.Count));
         }
 
+        // The gain map covers the stored pixels of the primary image: it is presented with the same orientation. The
+        // transformations are the last properties of an item, and the clean aperture is the first of them
+        var primaryAssociations = primaryFile.Associations.Single(entry => entry.ItemId == primaryId).Properties;
+        gainMapAssociations.AddRange(primaryAssociations.Where(association => GetPropertyType(primaryFile, association) is HeifFormat.Irot or HeifFormat.Imir));
+
         var toneMapAssociations = new List<(bool Essential, int Index)>();
-        var primarySize = primaryFile.Associations.Single(entry => entry.ItemId == primaryId).Properties
-            .Select(association => primaryFile.Properties[association.Index - 1])
-            .First(property => BinaryPrimitives.ReadUInt32BigEndian(property.AsSpan(4)) == HeifFormat.Ispe);
-        properties.Add(primarySize);
-        toneMapAssociations.Add((false, properties.Count));
+        var primarySize = primaryAssociations.First(association => GetPropertyType(primaryFile, association) is HeifFormat.Ispe);
+        toneMapAssociations.Add((false, primarySize.Index));
+
+        // The stored size comes first: libavif reads the first property of a type, and ImageIO the last one
+        var presentedSize = CreatePresentedSize(primaryFile, primaryAssociations);
+        if (!presentedSize.AsSpan().SequenceEqual(primaryFile.Properties[primarySize.Index - 1]))
+        {
+            properties.Add(presentedSize);
+            toneMapAssociations.Add((false, properties.Count));
+        }
+
         if (alternateColor is { } color)
         {
             properties.Add(CreateBox(HeifFormat.Colr, [.. ToBytes(HeifFormat.Nclx), 0, color.ColorPrimaries, 0, color.TransferCharacteristics, 0, color.MatrixCoefficients, (byte)(color.FullRange ? 0x80 : 0)]));
@@ -148,6 +170,42 @@ internal static class AvifGainMapAssembler
             }
         }
     }
+
+    // The size of the primary image after its clean aperture and its rotation
+    private static byte[] CreatePresentedSize(HeifFile file, List<(bool Essential, int Index)> associations)
+    {
+        var width = 0u;
+        var height = 0u;
+        foreach (var association in associations)
+        {
+            // The fields of the properties, after the header of the box
+            var payload = file.Properties[association.Index - 1].AsSpan(BoxHeaderLength);
+            switch (GetPropertyType(file, association))
+            {
+                case HeifFormat.Ispe:
+                    width = BinaryPrimitives.ReadUInt32BigEndian(payload[4..]);
+                    height = BinaryPrimitives.ReadUInt32BigEndian(payload[8..]);
+                    break;
+
+                case HeifFormat.Clap:
+                    // The encoder writes apertures of whole samples: the denominators of the width and of the height are 1
+                    width = BinaryPrimitives.ReadUInt32BigEndian(payload);
+                    height = BinaryPrimitives.ReadUInt32BigEndian(payload[8..]);
+                    break;
+
+                case HeifFormat.Irot when (payload[0] & 1) is not 0:
+                    (width, height) = (height, width);
+                    break;
+
+                default:
+                    break;
+            }
+        }
+
+        return CreateFullBox(HeifFormat.Ispe, 0, [.. ToBytes(width), .. ToBytes(height)]);
+    }
+
+    private static uint GetPropertyType(HeifFile file, (bool Essential, int Index) association) => BinaryPrimitives.ReadUInt32BigEndian(file.Properties[association.Index - 1].AsSpan(4));
 
     // ISO/IEC 23008-12, section 9.3.1: the associations of each item, with 7-bit indexes up to 127 properties
     private static byte[] CreateAssociations(List<(int ItemId, List<(bool Essential, int Index)> Properties)> associations, int propertyCount)

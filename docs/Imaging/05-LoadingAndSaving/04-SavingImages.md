@@ -93,7 +93,7 @@ The exception names the format and the feature ([Format](cref:Meziantou.Framewor
 | A duration the format cannot represent | GIF, APNG, ANI, … | `DurationRounding` |
 | Transparency | JPEG, BMP layouts other than 32-bit, … | `BackgroundColor` |
 | 16-bit samples | JPEG, WebP, QOI, BMP, TGA, … | `AllowBitDepthReduction` |
-| Floating-point samples | Every format but OpenEXR and TIFF | [FloatingPointConversion](cref:Meziantou.Framework.Imaging.Formats.ImageEncoder.FloatingPointConversion) |
+| Floating-point samples | Every format but [the ones that store them](#floating-point-images) | [FloatingPointConversion](cref:Meziantou.Framework.Imaging.Formats.ImageEncoder.FloatingPointConversion) |
 | Metadata | Depends on the format | [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling) |
 
 The complete list is in [Pixel formats](../04-Concepts/05-PixelFormats.md#nothing-is-lost-silently).
@@ -130,7 +130,9 @@ Every other encoder, and these ones with the other settings, rejects them before
 
 A save to a path writes a temporary file in the destination directory, and renames it to the destination only once the encoding succeeded. On a failure or a cancellation, an existing file at the destination is left untouched and the temporary file is deleted, so a reader of the destination never sees a half-written image. The library does not flush the file to the disk (`fsync`): the publication is atomic, but it is not guaranteed to survive a crash of the machine.
 
-The new file keeps the permissions of the file it replaces: on Unix, the temporary file is created with its mode, and on Windows, the replacement keeps its access control list. A file that is not readable by others stays so.
+The new file keeps the permissions of the file it replaces: its mode on Unix, whatever the umask, and its access control list on Windows. A file that is not readable by others stays so, even while it is written. On Unix, the new file belongs to the user who saves it.
+
+A path that is a symbolic link leads to its target, as when a file is opened for writing: the target is replaced, or created when it does not exist, and the link stays. The temporary file is then written in the directory of the target, which must be writable.
 
 The same holds for [SaveAsync](cref:Meziantou.Framework.Imaging.Image.SaveAsync), for [ImageCollection.Save](cref:Meziantou.Framework.Imaging.ImageCollection.Save) and for the [writers](05-StreamingReadersAndWriters.md) that write to a path.
 
@@ -152,6 +154,6 @@ public static async Task<byte[]> EncodeAsPngAsync(Image image, CancellationToken
 <!-- endref -->
 
 - Writing starts at the current position of the stream, and the stream is left open.
-- A TIFF file needs a stream that can seek: the encoder writes the pixels first, then goes back to write the offsets of the header. A stream that cannot seek is rejected before anything is written.
+- Some files need a stream that can seek, because the encoder writes the pixels first, then goes back to write a field at the start of the file: TIFF and OpenEXR files (unless they are not compressed), DNG files, animated cursors (ANI), and the image sequences of AVIF and HEIC. A stream that cannot seek is then rejected before anything is written. A WebP animation is kept in memory for such a stream.
 - A stream is written as the encoding goes: after a failure, the bytes already written remain, and nothing is finalized. Write to a `MemoryStream` or a temporary file first when the destination must not receive a partial image.
 - [SaveAsync](cref:Meziantou.Framework.Imaging.Image.SaveAsync) writes with asynchronous I/O and accepts a `CancellationToken`.

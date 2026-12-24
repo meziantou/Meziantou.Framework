@@ -68,6 +68,14 @@ public class SlugOptions
     }
 
     /// <summary>Gets or sets the culture to use for case transformations. When null, uses invariant culture.</summary>
+    /// <remarks>
+    /// With a Turkish or Azerbaijani culture, the case transformation can write a letter that is outside <see cref="AllowedRanges"/>,
+    /// because the ranges are checked before it. The lower case of <c>I</c> is <c>ı</c> (U+0131), so <c>ISPARTA</c> gives
+    /// <c>ısparta</c>, and the upper case of <c>i</c> is <c>İ</c> (U+0130). The lower case of <c>İ</c> is <c>i</c>, so
+    /// <c>İstanbul</c> gives <c>istanbul</c>. Keep <see langword="null"/> to get <c>isparta</c> and <c>istanbul</c>.
+    /// <para>The culture does not change the case of the other accented letters: the lower case of <c>Î</c> is <c>î</c>, so
+    /// <c>MİLLÎ</c> gives <c>milli</c>, and the upper case of <c>millî</c> gives <c>MİLLI</c>.</para>
+    /// </remarks>
     public CultureInfo? Culture { get; set; }
 
     /// <summary>Gets or sets a value indicating whether the generated slug can end with a separator.</summary>
@@ -118,6 +126,10 @@ public class SlugOptions
     /// <summary>Replaces a rune with its transformed version based on the configured casing transformation.</summary>
     /// <param name="rune">The rune to replace.</param>
     /// <returns>The transformed string representation of the rune.</returns>
+    /// <remarks>The text is decomposed, so a letter and its marks are separate runes. When <see cref="Culture"/> is Turkish or
+    /// Azerbaijani, the case of <c>I</c> and <c>i</c> depends on their marks, so this method receives an accented one in its final
+    /// case: <c>i</c> for <c>İ</c>, whose dot is not received, and for <c>Î</c> with <see cref="CasingTransformation.ToLowerCase"/>,
+    /// and <c>I</c> for <c>î</c> with <see cref="CasingTransformation.ToUpperCase"/>.</remarks>
     public virtual string Replace(Rune rune)
     {
         return Transform(rune).ToString();
@@ -135,6 +147,31 @@ public class SlugOptions
             CasingTransformation.ToUpperCase => Culture is null ? Rune.ToUpperInvariant(rune) : Rune.ToUpper(rune, Culture),
             _ => rune,
         };
+    }
+
+    /// <summary>
+    /// Gets the letter whose case is not the same with and without marks, or <see langword="null"/> when there is none. In Turkish
+    /// and Azerbaijani, the lower case of <c>I</c> is <c>ı</c> but the one of <c>Î</c> is <c>î</c>, and the upper case of <c>i</c> is
+    /// <c>İ</c> but the one of <c>î</c> is <c>Î</c>.
+    /// </summary>
+    internal Rune? LetterWithTurkicCasing
+    {
+        get
+        {
+            if (Culture is null)
+                return null;
+
+            return CasingTransformation switch
+            {
+                // The lower case of U+0049 (LATIN CAPITAL LETTER I) is U+0131 (LATIN SMALL LETTER DOTLESS I)
+                CasingTransformation.ToLowerCase when Transform(new Rune('I')).Value is '\u0131' => new Rune('I'),
+
+                // The upper case of U+0069 (LATIN SMALL LETTER I) is U+0130 (LATIN CAPITAL LETTER I WITH DOT ABOVE)
+                CasingTransformation.ToUpperCase when Transform(new Rune('i')).Value is '\u0130' => new Rune('i'),
+
+                _ => null,
+            };
+        }
     }
 
     /// <summary>

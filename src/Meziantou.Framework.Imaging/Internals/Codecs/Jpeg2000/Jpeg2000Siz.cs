@@ -77,6 +77,36 @@ internal sealed class Jpeg2000Siz
         y1 = Math.Min(TileYOffset + ((q + 1) * TileHeight), YSize);
     }
 
+    /// <summary>
+    /// Gets the samples of a component that the pixels of an area of the image take, whatever the tiles that hold them: the
+    /// pixel at the column <c>x</c> of the reference grid takes the sample <c>floor(x / XRsiz)</c>, or the first one of the
+    /// component when that one is before it; likewise for the rows.
+    /// </summary>
+    /// <param name="component">The index of the component.</param>
+    /// <param name="reduction">The number of resolution levels the decoder discards.</param>
+    /// <param name="window">The area of the reference grid, at the decoded resolution.</param>
+    /// <returns>The area of the samples, at the decoded resolution: empty when the component has no sample.</returns>
+    public Jpeg2000Area GetSampleWindow(int component, int reduction, Jpeg2000Area window)
+    {
+        var size = Components[component];
+        var image = GetComponentArea(component, reduction);
+        if (image.IsEmpty || window.IsEmpty)
+            return default;
+
+        return new Jpeg2000Area(
+            Math.Clamp(window.X0 / size.XSubsampling, image.X0, image.X1 - 1),
+            Math.Clamp(window.Y0 / size.YSubsampling, image.Y0, image.Y1 - 1),
+            Math.Clamp((window.X1 - 1) / size.XSubsampling, image.X0, image.X1 - 1) + 1,
+            Math.Clamp((window.Y1 - 1) / size.YSubsampling, image.Y0, image.Y1 - 1) + 1);
+    }
+
+    /// <summary>Gets the area of a component of the image (equation B-2), at a decoded resolution.</summary>
+    public Jpeg2000Area GetComponentArea(int component, int reduction)
+    {
+        var size = Components[component];
+        return new Jpeg2000Area(CeilingDivide(XOffset, size.XSubsampling), CeilingDivide(YOffset, size.YSubsampling), CeilingDivide(XSize, size.XSubsampling), CeilingDivide(YSize, size.YSubsampling)).Reduce(reduction);
+    }
+
     /// <summary>Returns the smallest integer that is not less than <paramref name="value"/> / <paramref name="divisor"/>, for non-negative values.</summary>
     public static long CeilingDivide(long value, long divisor) => (value + divisor - 1) / divisor;
 }

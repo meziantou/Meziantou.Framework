@@ -1217,6 +1217,39 @@ public sealed class GifEncoderTests
     }
 
     [Theory]
+    [InlineData(255, false)]
+    [InlineData(255, true)]
+    [InlineData(256, false)]
+    [InlineData(256, true)]
+    public void OptimizedFramesAcceptAFixedPaletteOf256Colors(int colors, bool flatten)
+    {
+        // The region of the second frame holds a pixel that does not change: with 256 opaque entries there is no room for the
+        // transparent entry, and it is written in its color
+        var palette = new ImagePalette(Enumerable.Range(0, colors).Select(i => new Rgba32((byte)i, (byte)(255 - i), 9)));
+        using var source = new Image<Rgba32>(8, 8);
+        source.AppendFrame();
+        Fill(source.Frames[0], (x, y) => palette.Colors[(y * 8) + x]);
+        Fill(source.Frames[1], (x, y) => x is >= 2 and < 5 && y is >= 2 and < 5 && (x, y) != (3, 3) ? palette.Colors[200 + x + y] : palette.Colors[(y * 8) + x]);
+        using Image image = flatten ? source.Clone() : source.CloneAs<Rgb24>();
+        var encoder = new GifEncoder
+        {
+            OptimizeFrames = true,
+            AlphaMode = flatten ? GifAlphaMode.Flatten : GifAlphaMode.Threshold,
+            BackgroundColor = flatten ? new Rgba64(0, 0, 0) : null,
+            Quantization = new QuantizeOptions { Palette = palette },
+        };
+        var data = Encode(image, encoder);
+        var second = ReferenceGif.Parse(data).Images[1];
+        Assert.Equal((2, 2, 3, 3), (second.Left, second.Top, second.Width, second.Height));
+        Assert.Equal(colors == 255, second.Control?.HasTransparency ?? false);
+        using var decoded = Image.Load<Rgba32>(data);
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Equal(DeltaFrameAnimations.GetPixels(source.Frames[i]), DeltaFrameAnimations.GetPixels(decoded.Frames[i]));
+        }
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task OptimizedFramesStreamWithUnknownFrameCounts(bool asynchronous)

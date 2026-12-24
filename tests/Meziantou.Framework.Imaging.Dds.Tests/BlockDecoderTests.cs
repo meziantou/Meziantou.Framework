@@ -275,6 +275,37 @@ public sealed class BlockDecoderTests
         Assert.Equal(new byte[] { 255, 255, 255, 255 }, texels[4..8]);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void Bc6HMatchesTheScalarReferenceInEveryMode(bool isSigned)
+    {
+        // The 32 values of the low 5 bits are all the modes, the reserved ones included
+        var random = new Random(6);
+        var block = new byte[16];
+        var expected = new ushort[64];
+        var actual = new ushort[64];
+        for (var round = 0; round < 160_000; round++)
+        {
+            random.NextBytes(block);
+            block[0] = (byte)((block[0] & 0xE0) | (round & 0x1F));
+            if ((round >> 5) % 5 == 0)
+            {
+                // Runs of 0 or 1: the extreme endpoints and deltas
+                var fill = (round & 32) == 0 ? (byte)0 : (byte)0xFF;
+                block.AsSpan(1 + random.Next(6), random.Next(4, 10)).Fill(fill);
+            }
+
+            DecodeBc6HReference(block, expected, isSigned);
+            BlockDecoder.DecodeBc6H(block, actual, isSigned);
+            if (!expected.AsSpan().SequenceEqual(actual))
+            {
+                Assert.Fail($"The block {Convert.ToHexString(block)} gives {string.Join(',', actual)} instead of {string.Join(',', expected)}.");
+            }
+        }
+    }
+
     [Fact]
     public void Bc6HReservedModeDecodesToOpaqueBlack()
     {
@@ -329,6 +360,119 @@ public sealed class BlockDecoderTests
             block[2 + i] = (byte)(bits >> (8 * i));
 
         return block;
+    }
+
+    /// <summary>The decoder of BC6H blocks written bit by bit and sample by sample, as the specification describes it.</summary>
+    private static void DecodeBc6HReference(ReadOnlySpan<byte> block, Span<ushort> rgba, bool isSigned)
+    {
+        var reader = new ReferenceBitReader(block);
+        var modeNumber = block[0] & 3;
+        if (modeNumber >= 2)
+        {
+            modeNumber = block[0] & 0x1F;
+        }
+
+        var modeIndex = -1;
+        var modes = BptcTables.Bc6HModes;
+        for (var i = 0; i < modes.Length; i++)
+        {
+            if (modes[i].Number == modeNumber)
+            {
+                modeIndex = i;
+                break;
+            }
+        }
+
+        if (modeIndex < 0)
+        {
+            // A reserved mode (0x13, 0x17, 0x1B, 0x1F) decodes to (0, 0, 0, 1)
+            for (var i = 0; i < 16; i++)
+            {
+                rgba.Slice(i * 4, 3).Clear();
+                rgba[(i * 4) + 3] = (ushort)0x3C00;
+            }
+
+            return;
+        }
+
+        var mode = modes[modeIndex];
+
+        // The fields of the mode: 0 the mode, 1 the partition, then R0, G0, B0, R1, ... B3
+        Span<int> fields = stackalloc int[14];
+        fields.Clear();
+        var layout = BptcTables.Bc6HLayouts.Slice(mode.LayoutOffset, mode.LayoutLength);
+        foreach (var destination in layout)
+        {
+            fields[destination >> 4] |= (int)reader.Read(1) << (destination & 0xF);
+        }
+
+        var partition = fields[1];
+        var subsets = mode.HasTwoSubsets ? 2 : 1;
+        var endpointCount = subsets * 2;
+        var endpointBits = mode.EndpointBits;
+        Span<int> deltaBits = [mode.RedBits, mode.GreenBits, mode.BlueBits];
+        Span<int> endpoints = stackalloc int[12];
+        for (var e = 0; e < endpointCount; e++)
+        {
+            for (var channel = 0; channel < 3; channel++)
+            {
+                endpoints[(e * 3) + channel] = fields[2 + (e * 3) + channel];
+            }
+        }
+
+        // E0 is sign-extended for the signed format; E1 to E3 for the signed format or transformed endpoints (deltas)
+        for (var channel = 0; channel < 3; channel++)
+        {
+            if (isSigned)
+            {
+                endpoints[channel] = SignExtend(endpoints[channel], endpointBits);
+            }
+
+            for (var e = 1; e < endpointCount; e++)
+            {
+                ref var value = ref endpoints[(e * 3) + channel];
+                if (mode.Transformed)
+                {
+                    // The deltas from E0, wrapped at the number of bits of an endpoint
+                    var delta = SignExtend(value, deltaBits[channel]);
+                    value = (endpoints[channel] + delta) & ((1 << endpointBits) - 1);
+                    if (isSigned)
+                    {
+                        value = SignExtend(value, endpointBits);
+                    }
+                }
+                else if (isSigned)
+                {
+                    value = SignExtend(value, endpointBits);
+                }
+            }
+        }
+
+        for (var i = 0; i < endpointCount * 3; i++)
+        {
+            endpoints[i] = isSigned ? BlockDecoder.UnquantizeSigned(endpoints[i], endpointBits) : BlockDecoder.UnquantizeUnsigned(endpoints[i], endpointBits);
+        }
+
+        // The indices follow the layout: 4 bits per texel with one subset, 3 bits with two; an anchor has one bit less
+        var indexBits = subsets == 1 ? 4 : 3;
+        var weights = BptcTables.GetWeights(indexBits);
+        for (var i = 0; i < 16; i++)
+        {
+            var bits = BptcTables.IsAnchor(subsets, partition, i) ? indexBits - 1 : indexBits;
+            int weight = weights[(int)reader.Read(bits)];
+            var subset = BptcTables.GetSubset(subsets, partition, i);
+            for (var channel = 0; channel < 3; channel++)
+            {
+                var e0 = endpoints[(subset * 6) + channel];
+                var e1 = endpoints[(subset * 6) + 3 + channel];
+                var value = (((64 - weight) * e0) + (weight * e1) + 32) >> 6;
+                rgba[(i * 4) + channel] = isSigned ? (value < 0 ? (ushort)(((-value * 31) >> 5) | 0x8000) : (ushort)((value * 31) >> 5)) : (ushort)((value * 31) >> 6);
+            }
+
+            rgba[(i * 4) + 3] = (ushort)0x3C00;
+        }
+
+        static int SignExtend(int value, int bits) => (value << (32 - bits)) >> (32 - bits);
     }
 
     /// <summary>The decoder of BC7 blocks written texel by texel, as the specification describes it.</summary>

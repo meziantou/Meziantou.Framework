@@ -25,6 +25,8 @@ internal static class JpegAuxiliaryScanner
 
     private static ReadOnlySpan<byte> MpfSignature => "MPF\0"u8;
 
+    private static ReadOnlySpan<byte> IccSignature => "ICC_PROFILE\0"u8;
+
     private static ReadOnlySpan<byte> XmpSignature => "http://ns.adobe.com/xap/1.0/\0"u8;
 
     public static List<AuxiliaryImage> Scan(AuxiliaryImageCollection collection, ReadOnlySpan<byte> data)
@@ -63,6 +65,54 @@ internal static class JpegAuxiliaryScanner
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Reads the ICC profile of an image of the file from its APP2 segments (ICC.1, annex B.4), whatever its color space: a
+    /// grayscale gain map may have the profile of the alternate rendition, which does not describe its samples.
+    /// </summary>
+    /// <param name="image">The bytes of the image.</param>
+    /// <returns>The bytes of the profile, or an empty array when the image has none or when its chunks are not valid.</returns>
+    public static byte[] ReadIccProfile(ReadOnlySpan<byte> image)
+    {
+        var chunks = new (int Offset, int Length)[byte.MaxValue];
+        var count = 0;
+        var found = 0;
+        var total = 0;
+        var position = 2;
+        while (TryReadSegment(image, ref position, out var marker, out var payloadOffset, out var payload))
+        {
+            if (marker is not 0xE2 || !payload.StartsWith(IccSignature))
+                continue;
+
+            // The position of the chunk (from 1), the number of chunks, and the bytes of the chunk
+            var headerLength = IccSignature.Length + 2;
+            if (payload.Length <= headerLength)
+                return [];
+
+            var number = payload[IccSignature.Length];
+            var chunkCount = payload[IccSignature.Length + 1];
+            if (number is 0 || number > chunkCount || (count is not 0 && count != chunkCount) || chunks[number - 1].Length is not 0)
+                return [];
+
+            count = chunkCount;
+            chunks[number - 1] = (payloadOffset + headerLength, payload.Length - headerLength);
+            total += payload.Length - headerLength;
+            found++;
+        }
+
+        if (found != count)
+            return [];
+
+        var profile = new byte[total];
+        var written = 0;
+        foreach (var (offset, length) in chunks.AsSpan(0, count))
+        {
+            image.Slice(offset, length).CopyTo(profile.AsSpan(written));
+            written += length;
+        }
+
+        return profile;
     }
 
     // The segments before the first scan of the primary image hold the index

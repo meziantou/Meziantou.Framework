@@ -83,9 +83,14 @@ internal sealed class RadianceEncoderCodec : ImageEncoderCodec
         public override void ValidateFrame(ImageFrame frame, bool isPoster)
         {
             using var lease = frame.GetStorage().AcquireLease();
+            var isHalf = _plan is { SourceFormat: PixelFormat.RgbaHalf } && BitConverter.IsLittleEndian;
             for (var y = 0; y < lease.Height; y++)
             {
-                GetColors(lease.GetRowBytes(y), y);
+                var row = lease.GetRowBytes(y);
+                if (isHalf && RadianceFormat.AreOpaqueAndStorable(unsafe(MemoryMarshal.Cast<byte, ushort>(row[..(_width * 8)]))))
+                    continue;
+
+                GetColors(row, y);
             }
         }
 
@@ -264,13 +269,16 @@ internal sealed class RadianceEncoderCodec : ImageEncoderCodec
         /// pixel is not opaque, and checks that each color can be stored.
         /// </summary>
         /// <exception cref="UnsupportedImageFeatureException">A pixel is not opaque and there is no background, or a color cannot be stored.</exception>
-        private Span<float> GetColors(Span<byte> source, int y)
+        private ReadOnlySpan<float> GetColors(Span<byte> source, int y)
         {
             Span<float> colors;
             if (_plan is null)
             {
-                colors = unsafe(MemoryMarshal.Cast<byte, float>(_floats!.RawBuffer.AsSpan(0, _width * 16)));
                 var stored = unsafe(MemoryMarshal.Cast<byte, float>(source[..(_width * 16)]));
+                if (RadianceFormat.AreOpaqueAndStorable(stored))
+                    return stored;
+
+                colors = unsafe(MemoryMarshal.Cast<byte, float>(_floats!.RawBuffer.AsSpan(0, _width * 16)));
                 stored.CopyTo(colors);
             }
             else
@@ -278,6 +286,8 @@ internal sealed class RadianceEncoderCodec : ImageEncoderCodec
                 var row = _floats!.RawBuffer.AsSpan(0, _width * 16);
                 _plan.ConvertRow(source[..(_width * PixelFormats.GetBytesPerPixel(_plan.SourceFormat))], row);
                 colors = unsafe(MemoryMarshal.Cast<byte, float>(row));
+                if (RadianceFormat.AreOpaqueAndStorable(colors))
+                    return colors;
             }
 
             for (var x = 0; x < _width; x++)

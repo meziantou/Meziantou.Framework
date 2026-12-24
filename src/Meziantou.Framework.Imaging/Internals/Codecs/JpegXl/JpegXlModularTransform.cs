@@ -389,7 +389,8 @@ internal sealed class JpegXlModularTransform
                     var samples = indexChannel.Samples;
                     for (var i = 0; i < samples.Length; i++)
                     {
-                        var index = Math.Clamp(samples[i], 0, Math.Max(0, paletteWidth - 1));
+                        // The last index of a palette without colors is -1: an implicit difference, which is 0
+                        var index = samples[i] < 0 ? 0 : Math.Min(samples[i], paletteWidth - 1);
                         samples[i] = GetPaletteValue(paletteSamples, index, 0, paletteWidth, bitDepth);
                     }
                 }
@@ -445,6 +446,9 @@ internal sealed class JpegXlModularTransform
                                 long leftLeft = x > 1 ? row[x - 2] : left;
                                 long topTop = y > 1 ? twoAbove[x] : top;
                                 long topRightRight = x + 2 < width && y > 0 ? above[x + 2] : topRight;
+
+                                // The weighted predictor predicts the colors of the palette too, to record its errors on them:
+                                // libjxl did not before 0.12 (nor does Apple ImageIO), and later deltas then differ
                                 var weightedPrediction = weighted?.Predict(x, y, top, left, topRight, topLeft, topTop, out _) ?? 0;
                                 if (index < _deltaCount)
                                 {
@@ -529,7 +533,7 @@ internal sealed class JpegXlModularTransform
     }
 
     /// <summary>The squeezes of a transform that lists none (section H.6.2.3): the chroma channels first when they have the size of the first channel, then every channel, alternately in each direction, until it fits 8x8.</summary>
-    private static List<SqueezeStep> GetDefaultSqueezes(JpegXlModularImage image)
+    internal static List<SqueezeStep> GetDefaultSqueezes(JpegXlModularImage image)
     {
         var steps = new List<SqueezeStep>();
         var first = image.MetaChannelCount;
@@ -581,36 +585,42 @@ internal sealed class JpegXlModularTransform
         ArgumentNullException.ThrowIfNull(scope);
         foreach (var step in GetDefaultSqueezes(image))
         {
-            var begin = step.BeginChannel;
-            var end = step.BeginChannel + step.ChannelCount - 1;
-            var offset = step.InPlace ? end + 1 : image.Channels.Count;
-            for (var c = begin; c <= end; c++)
+            ApplySqueeze(image, step, scope);
+        }
+    }
+
+    /// <summary>Applies a squeeze to the samples of an image, in the direction of the encoder (<see cref="ApplyDefaultSqueeze"/>).</summary>
+    internal static void ApplySqueeze(JpegXlModularImage image, SqueezeStep step, AllocationScope scope)
+    {
+        var begin = step.BeginChannel;
+        var end = step.BeginChannel + step.ChannelCount - 1;
+        var offset = step.InPlace ? end + 1 : image.Channels.Count;
+        for (var c = begin; c <= end; c++)
+        {
+            var channel = image.Channels[c];
+            var averageWidth = step.Horizontal ? (channel.Width + 1) / 2 : channel.Width;
+            var averageHeight = step.Horizontal ? channel.Height : (channel.Height + 1) / 2;
+            var horizontalShift = channel.HorizontalShift + (step.Horizontal ? 1 : 0);
+            var verticalShift = channel.VerticalShift + (step.Horizontal ? 0 : 1);
+            using var average = new JpegXlModularChannel(averageWidth, averageHeight, horizontalShift, verticalShift);
+            average.Allocate(scope);
+            image.InsertChannel(offset + (c - begin), step.Horizontal ? channel.Width - averageWidth : channel.Width, step.Horizontal ? channel.Height : channel.Height - averageHeight, horizontalShift, verticalShift);
+            var residual = image.Channels[offset + (c - begin)];
+            if (!residual.IsEmpty)
             {
-                var channel = image.Channels[c];
-                var averageWidth = step.Horizontal ? (channel.Width + 1) / 2 : channel.Width;
-                var averageHeight = step.Horizontal ? channel.Height : (channel.Height + 1) / 2;
-                var horizontalShift = channel.HorizontalShift + (step.Horizontal ? 1 : 0);
-                var verticalShift = channel.VerticalShift + (step.Horizontal ? 0 : 1);
-                using var average = new JpegXlModularChannel(averageWidth, averageHeight, horizontalShift, verticalShift);
-                average.Allocate(scope);
-                image.InsertChannel(offset + (c - begin), step.Horizontal ? channel.Width - averageWidth : channel.Width, step.Horizontal ? channel.Height : channel.Height - averageHeight, horizontalShift, verticalShift);
-                var residual = image.Channels[offset + (c - begin)];
-                if (!residual.IsEmpty)
-                {
-                    residual.Allocate(scope);
-                }
-
-                if (step.Horizontal)
-                {
-                    SqueezeHorizontally(channel, average, residual);
-                }
-                else
-                {
-                    SqueezeVertically(channel, average, residual);
-                }
-
-                channel.TakeFrom(average);
+                residual.Allocate(scope);
             }
+
+            if (step.Horizontal)
+            {
+                SqueezeHorizontally(channel, average, residual);
+            }
+            else
+            {
+                SqueezeVertically(channel, average, residual);
+            }
+
+            channel.TakeFrom(average);
         }
     }
 
@@ -685,7 +695,7 @@ internal sealed class JpegXlModularTransform
         }
     }
 
-    private static void ApplySqueezeToChannelList(JpegXlModularImage image, SqueezeStep step)
+    internal static void ApplySqueezeToChannelList(JpegXlModularImage image, SqueezeStep step)
     {
         var begin = step.BeginChannel;
         var end = step.BeginChannel + step.ChannelCount - 1;
@@ -1018,5 +1028,5 @@ internal sealed class JpegXlModularTransform
         return difference;
     }
 
-    private readonly record struct SqueezeStep(bool Horizontal, bool InPlace, int BeginChannel, int ChannelCount);
+    internal readonly record struct SqueezeStep(bool Horizontal, bool InPlace, int BeginChannel, int ChannelCount);
 }

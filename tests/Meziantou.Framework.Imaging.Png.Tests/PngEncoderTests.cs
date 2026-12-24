@@ -600,6 +600,67 @@ public sealed class PngEncoderTests
         Assert.InRange(reference.Palette.Length / 3, 2, maxColors);
     }
 
+    [Theory]
+    [InlineData(100, 16, 5, 4)]
+    [InlineData(100, 16, 9, 8)]
+    [InlineData(256, 255, 5, 8)]
+    [InlineData(17, 16, 5, 4)]
+    [InlineData(16, 16, 5, 4)]
+    [InlineData(5, 2, 5, 1)]
+    public void IndexedColorReductionObeysMaxColorsWhenTheColorsFitAPalette(int colors, int maxColors, int effort, int bitDepth)
+    {
+        using var image = CreateWithColors(PixelFormat.Rgba32, 40, 30, colors, seed: colors);
+        var quantization = new QuantizeOptions { MaxColors = maxColors };
+        var encoder = new PngEncoder { PixelLayout = PngPixelLayout.Indexed, AllowColorReduction = true, Effort = effort, Quantization = quantization };
+        var png = Encode(image, encoder);
+        var reference = ReferencePng.Parse(png);
+        Assert.Equal((byte)bitDepth, reference.BitDepth); // the effort 9 keeps the 8-bit indexes when they compress better
+        Assert.InRange(reference.Palette.Length / 3, 2, maxColors);
+
+        using var expected = image.Clone();
+        if (colors > maxColors)
+        {
+            expected.Quantize(quantization);
+        }
+
+        using var decoded = Image.Load<Rgba32>(png);
+        Assert.Equal(ImageSnapshots.CaptureFrame(expected.Frames[0]).ToArray(), ImageSnapshots.CaptureFrame(decoded.Frames[0]).ToArray());
+
+        // A sequential writer chooses the palette from its first image
+        using var stream = new MemoryStream();
+        using (var writer = Image.CreateWriter<Rgba32>(stream, new ImageWriterOptions(40, 30) { Encoder = encoder, ExpectedFrameCount = 1 }))
+        {
+            writer.WriteFrame(((Image<Rgba32>)image).Frames[0]);
+            writer.Complete();
+        }
+
+        Assert.InRange(ReferencePng.Parse(stream.ToArray()).Palette.Length / 3, 2, maxColors);
+    }
+
+    [Theory]
+    [InlineData(16, 16)]
+    [InlineData(17, 17)]
+    [InlineData(256, 17)]
+    public void OptimizedAnimationsObeyMaxColors(int maxColors, int paletteColors)
+    {
+        // The frames differ in one pixel: the transparent entry that their unchanged pixels could use counts as a color
+        using var image = CreateWithColors<Rgb24>(40, 30, colors: 16, seed: 3);
+        var palette = Enumerable.Range(0, 16).Select(x => image.Frames[0][x, 0]).ToArray();
+        for (var i = 1; i < 4; i++)
+        {
+            image.InsertFrame(i, image.Frames[0])[i * 10, i * 9] = palette[i];
+        }
+
+        var png = Encode(image, new PngEncoder { PixelLayout = PngPixelLayout.Indexed, AllowColorReduction = true, Effort = 9, Quantization = new QuantizeOptions { MaxColors = maxColors } });
+        Assert.Equal(paletteColors, ReferencePng.Parse(png).Palette.Length / 3);
+        using var decoded = Image.Load<Rgb24>(png);
+        Assert.Equal(4, decoded.Frames.Count);
+        for (var i = 0; i < 4; i++)
+        {
+            Assert.Equal(ImageSnapshots.CaptureFrame(image.Frames[i]).ToArray(), ImageSnapshots.CaptureFrame(decoded.Frames[i]).ToArray());
+        }
+    }
+
     [Fact]
     public void IndexedColorReductionRoundsSixteenBitSamples()
     {
@@ -1315,6 +1376,44 @@ public sealed class PngEncoderTests
         BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(4), y);
         data[8] = unit;
         return data;
+    }
+
+    [Fact]
+    public void TextThatAPngFileCannotStoreIsRepairedWhenItIsRead()
+    {
+        // Every text chunk that is read can be written again: a text ends at its first NUL, the keywords have no character that
+        // is not printable and no leading, trailing or consecutive space, and the language tags are well-formed
+        var data = new SyntheticImages.PngBuilder()
+            .Header(2, 2)
+            .Text("Software", "Adobe ImageReady\0")
+            .Text("Comment", "first\0second")
+            .Text(" Leading  and   double ", "spaces")
+            .Text("Tab\tand\u00A0space", "a")
+            .Text("  ", "no keyword")
+            .Text("\t\u007F", "no printable character")
+            .Text("XML:com.adobe.xmp", "not a packet")
+            .CompressedText(" Compressed", "text\0"u8)
+            .Chunk("iTXt", [.. "Title"u8, 0, 0, 0, .. "not a tag!"u8, 0, 0, .. "bad language"u8])
+            .Chunk("iTXt", [.. "Title "u8, 0, 1, 0, .. "en-US"u8, 0, .. "Name"u8, 0, .. SyntheticImages.Zlib("value\0"u8)])
+            .ImageData(2, 2)
+            .End()
+            .ToArray();
+        ImageTextEntry[] expected =
+        [
+            new("Software", "Adobe ImageReady"),
+            new("Comment", "first"),
+            new("Leading and double", "spaces"),
+            new("Tab and space", "a"),
+            new("Compressed", "text"),
+            new("Title", "bad language"),
+            new("Title", "value", "en-US", "Name"),
+        ];
+
+        using var image = Image.Load(data);
+        Assert.Equal(expected, image.Metadata.TextEntries);
+        Assert.Null(image.Metadata.XmpProfile);
+        using var saved = Image.Load(Encode(image, new PngEncoder { MetadataHandling = MetadataHandling.Strict }));
+        Assert.Equal(expected, saved.Metadata.TextEntries);
     }
 
     [Fact]

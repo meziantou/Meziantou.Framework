@@ -36,8 +36,9 @@ internal sealed class DecodedMetadataBuilder
     public void Charge(long bytes) => _tracker.ChargeMetadataBytes(bytes);
 
     /// <summary>
-    /// Adopts an EXIF payload (from the TIFF header) and its orientation, unless one was already adopted or it is malformed. The
-    /// orientation of a malformed payload is still adopted when its IFD0 is readable.
+    /// Adopts an EXIF payload (from the TIFF header), its orientation, and its resolution when the container gives none,
+    /// unless one was already adopted or it is malformed. The orientation of a malformed payload is still adopted when its IFD0
+    /// is readable.
     /// </summary>
     /// <param name="data">The payload.</param>
     /// <param name="adoptOrientation"><see langword="false"/> for a format whose container, not the EXIF tag, gives the orientation.</param>
@@ -66,6 +67,12 @@ internal sealed class DecodedMetadataBuilder
         Metadata.ExifProfile = new ExifProfile(new MetadataBlob(data));
         if (adoptOrientation)
             Metadata.Orientation = ExifTiff.ReadOrientation(data) ?? ExifOrientation.TopLeft;
+
+        // The container has the last word: it gives a resolution, or the shape of pixels without a physical size
+        if (Metadata.Resolution is null && Metadata.PixelAspectRatio is null or { IsSquare: true })
+        {
+            Metadata.SetResolution(ExifTiff.ReadResolution(data), isFromExif: true);
+        }
 
         return true;
     }
@@ -120,12 +127,25 @@ internal sealed class DecodedMetadataBuilder
         return true;
     }
 
-    /// <summary>Sets the resolution, unless one was already set.</summary>
+    /// <summary>Sets the resolution that the container gives, unless it already gave one. It replaces the one of the EXIF data.</summary>
     public void TrySetResolution(ImageResolution? resolution)
     {
-        if (Metadata.Resolution is null && resolution is not null)
+        if (resolution is not null && (Metadata.Resolution is null || Metadata.IsResolutionFromExif))
         {
             Metadata.Resolution = resolution;
+        }
+    }
+
+    /// <summary>
+    /// Sets the pixel aspect ratio that the container gives instead of a resolution, unless one was already set. The resolution
+    /// of the EXIF data does not apply to pixels that are not square.
+    /// </summary>
+    public void TrySetPixelAspectRatio(PixelAspectRatio? ratio)
+    {
+        Metadata.PixelAspectRatio ??= ratio;
+        if (Metadata.IsResolutionFromExif && Metadata.PixelAspectRatio is { IsSquare: false })
+        {
+            Metadata.Resolution = null;
         }
     }
 

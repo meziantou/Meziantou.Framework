@@ -566,6 +566,29 @@ public sealed class ApngDecoderTests
     }
 
     [Fact]
+    public void LenientDecodingIgnoresTheDataAfterTheImageOfAFrame()
+    {
+        // In the default image (IDAT) and in a frame (fdAT), in the same chunk and in another one, then in IEND
+        byte[] Pixels(byte value) => [0, value, 0, 0, 255, value, 0, 0, 255, 0, value, 0, 0, 255, value, 0, 0, 255];
+        var data = new SyntheticImages.PngBuilder()
+            .Header(2, 2)
+            .AnimationControl(3, 0)
+            .FrameControl(2, 2)
+            .Chunk("IDAT", SyntheticImages.Zlib([.. Pixels(10), .. new byte[2000]]))
+            .FrameControl(2, 2)
+            .Chunk("fdAT", [0, 0, 0, 2, .. SyntheticImages.Zlib(Pixels(20)), 1, 2, 3])
+            .FrameControl(2, 2, sequence: 3)
+            .Chunk("fdAT", [0, 0, 0, 4, .. SyntheticImages.Zlib(Pixels(30))])
+            .Chunk("fdAT", [0, 0, 0, 5, 1, 2, 3])
+            .Chunk("IEND", [1, 2, 3])
+            .ToArray();
+
+        Assert.Throws<InvalidImageContentException>(() => Image.Load(data));
+        using var image = Image.Load<Rgba32>(data, new ImageDecodeOptions { Configuration = new ImageConfiguration { DecodingStrictness = DecodingStrictness.Lenient } });
+        Assert.Equal<Rgba32>([new(10, 0, 0), new(20, 0, 0), new(30, 0, 0)], [image.Frames[0][1, 0], image.Frames[1][1, 0], image.Frames[2][1, 0]]);
+    }
+
+    [Fact]
     public void LenientDecodingStillRejectsTheOtherFrameCountMismatches()
     {
         // No frame at all (the browsers disagree: blank, an invented black frame) and more frames than declared (FFmpeg

@@ -327,112 +327,125 @@ internal static class BlockDecoder
     /// <param name="isSigned">Whether the format is BC6H_SF16 (signed) rather than BC6H_UF16.</param>
     public static void DecodeBc6H(ReadOnlySpan<byte> block, Span<ushort> rgba, bool isSigned)
     {
-        var reader = new BitReader(block);
-        var modeNumber = (int)reader.Peek(2);
-        if (modeNumber >= 2)
-        {
-            modeNumber = (int)reader.Peek(5);
-        }
-
-        var modeIndex = -1;
-        var modes = BptcTables.Bc6HModes;
-        for (var i = 0; i < modes.Length; i++)
-        {
-            if (modes[i].Number == modeNumber)
-            {
-                modeIndex = i;
-                break;
-            }
-        }
-
-        if (modeIndex < 0)
+        rgba = rgba[..64];
+        var low = BinaryPrimitives.ReadUInt64LittleEndian(block);
+        var high = BinaryPrimitives.ReadUInt64LittleEndian(block[8..]);
+        var alpha = Vector128.Create(0, 0, 0, HalfOne, 0, 0, 0, HalfOne);
+        ref readonly var mode = ref Bc6HModes[(int)low & 0x1F];
+        if (mode.Runs is null)
         {
             // A reserved mode (0x13, 0x17, 0x1B, 0x1F) decodes to (0, 0, 0, 1)
-            for (var i = 0; i < 16; i++)
+            for (var i = 0; i < 64; i += 8)
             {
-                rgba.Slice(i * 4, 3).Clear();
-                rgba[(i * 4) + 3] = HalfOne;
+                alpha.CopyTo(rgba[i..]);
             }
 
             return;
         }
 
-        var mode = modes[modeIndex];
-
-        // The fields of the mode: 0 the mode, 1 the partition, then R0, G0, B0, R1, ... B3
-        Span<int> fields = stackalloc int[14];
+        // The endpoints E0 to E3, one row of red, green, blue and 0 each, then the partition
+        Span<int> fields = stackalloc int[20];
         fields.Clear();
-        var layout = BptcTables.Bc6HLayouts.Slice(mode.LayoutOffset, mode.LayoutLength);
-        foreach (var destination in layout)
+        var middle = (low >> Bc6HRun.MiddleStart) | (high << (64 - Bc6HRun.MiddleStart));
+        foreach (ref readonly var run in mode.Runs.AsSpan())
         {
-            fields[destination >> 4] |= (int)reader.Read(1) << (destination & 0xF);
+            fields[run.Field] |= ((int)((run.InMiddle ? middle : low) >> run.Shift) & run.Mask) << run.FieldShift;
         }
 
-        var partition = fields[1];
-        var subsets = mode.HasTwoSubsets ? 2 : 1;
-        var endpointCount = subsets * 2;
-        var endpointBits = mode.EndpointBits;
-        Span<int> deltaBits = [mode.RedBits, mode.GreenBits, mode.BlueBits];
-        Span<int> endpoints = stackalloc int[12];
-        for (var e = 0; e < endpointCount; e++)
+        // The interpolation of a subset is base + weight × slope: (64 - weight) × E0 + weight × E1 + 32
+        var e0 = Vector128.Create<int>(fields);
+        var origin = isSigned ? SignExtend(e0, mode.EndpointSign) : e0;
+        var start = UnquantizeBc6H(origin, mode.EndpointBits, isSigned);
+        var end = UnquantizeBc6H(GetBc6HEndpoint(mode, origin, Vector128.Create<int>(fields[4..]), isSigned), mode.EndpointBits, isSigned);
+        var round = Vector128.Create(32);
+        var base0 = (start << 6) + round;
+        var slope0 = end - start;
+        if (!mode.HasTwoSubsets)
         {
-            for (var channel = 0; channel < 3; channel++)
+            // 4 bits per texel from bit 65; the anchor, texel 0, has one bit less
+            var indexes = InsertZero(high >> 1, 3);
+            var weights = BptcTables.Weights4;
+            for (var i = 0; i < 64; i += 8)
             {
-                endpoints[(e * 3) + channel] = fields[2 + (e * 3) + channel];
+                var first = InterpolateBc6H(base0, slope0, weights[(int)indexes & 0xF], isSigned);
+                var second = InterpolateBc6H(base0, slope0, weights[(int)(indexes >> 4) & 0xF], isSigned);
+                (Vector128.Narrow(first, second) | alpha).CopyTo(rgba[i..]);
+                indexes >>= 8;
             }
         }
-
-        // E0 is sign-extended for the signed format; E1 to E3 for the signed format or transformed endpoints (deltas)
-        for (var channel = 0; channel < 3; channel++)
+        else
         {
-            if (isSigned)
-            {
-                endpoints[channel] = SignExtend(endpoints[channel], endpointBits);
-            }
+            start = UnquantizeBc6H(GetBc6HEndpoint(mode, origin, Vector128.Create<int>(fields[8..]), isSigned), mode.EndpointBits, isSigned);
+            end = UnquantizeBc6H(GetBc6HEndpoint(mode, origin, Vector128.Create<int>(fields[12..]), isSigned), mode.EndpointBits, isSigned);
+            var base1 = (start << 6) + round;
+            var slope1 = end - start;
 
-            for (var e = 1; e < endpointCount; e++)
+            // 3 bits per texel from bit 82; the anchors of the two subsets have one bit less
+            var partition = fields[16];
+            var subsets = BptcTables.TwoSubsetPartitions[partition];
+            var indexes = InsertZero(high >> 18, 2);
+            indexes = InsertZero(indexes, ((BptcTables.TwoSubsetAnchors[partition] + 1) * 3) - 1);
+            var weights = BptcTables.Weights3;
+            for (var i = 0; i < 64; i += 8)
             {
-                ref var value = ref endpoints[(e * 3) + channel];
-                if (mode.Transformed)
-                {
-                    // The deltas from E0, wrapped at the number of bits of an endpoint
-                    var delta = SignExtend(value, deltaBits[channel]);
-                    value = (endpoints[channel] + delta) & ((1 << endpointBits) - 1);
-                    if (isSigned)
-                    {
-                        value = SignExtend(value, endpointBits);
-                    }
-                }
-                else if (isSigned)
-                {
-                    value = SignExtend(value, endpointBits);
-                }
+                var first = InterpolateBc6H((subsets & 1) == 0 ? base0 : base1, (subsets & 1) == 0 ? slope0 : slope1, weights[(int)indexes & 7], isSigned);
+                var second = InterpolateBc6H((subsets & 4) == 0 ? base0 : base1, (subsets & 4) == 0 ? slope0 : slope1, weights[(int)(indexes >> 3) & 7], isSigned);
+                (Vector128.Narrow(first, second) | alpha).CopyTo(rgba[i..]);
+                indexes >>= 6;
+                subsets >>= 4;
             }
         }
+    }
 
-        for (var i = 0; i < endpointCount * 3; i++)
+    /// <summary>Gets E1, E2 or E3 of a BC6H block: a delta from E0, wrapped at the number of bits of an endpoint, or a value.</summary>
+    /// <param name="mode">The mode of the block.</param>
+    /// <param name="origin">E0, sign-extended for the signed format.</param>
+    /// <param name="value">The bits of the endpoint.</param>
+    /// <param name="isSigned">Whether the format is signed.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<int> GetBc6HEndpoint(in Bc6HMode mode, Vector128<int> origin, Vector128<int> value, bool isSigned)
+    {
+        if (mode.Transformed)
         {
-            endpoints[i] = isSigned ? UnquantizeSigned(endpoints[i], endpointBits) : UnquantizeUnsigned(endpoints[i], endpointBits);
+            value = (origin + SignExtend(value, mode.DeltaSigns)) & Vector128.Create((1 << mode.EndpointBits) - 1);
         }
 
-        // The indices follow the layout: 4 bits per texel with one subset, 3 bits with two; an anchor has one bit less
-        var indexBits = subsets == 1 ? 4 : 3;
-        var weights = BptcTables.GetWeights(indexBits);
-        for (var i = 0; i < 16; i++)
-        {
-            var bits = BptcTables.IsAnchor(subsets, partition, i) ? indexBits - 1 : indexBits;
-            int weight = weights[(int)reader.Read(bits)];
-            var subset = BptcTables.GetSubset(subsets, partition, i);
-            for (var channel = 0; channel < 3; channel++)
-            {
-                var e0 = endpoints[(subset * 6) + channel];
-                var e1 = endpoints[(subset * 6) + 3 + channel];
-                var value = (((64 - weight) * e0) + (weight * e1) + 32) >> 6;
-                rgba[(i * 4) + channel] = isSigned ? FinishSigned(value) : (ushort)((value * 31) >> 6);
-            }
+        return isSigned ? SignExtend(value, mode.EndpointSign) : value;
+    }
 
-            rgba[(i * 4) + 3] = HalfOne;
-        }
+    /// <summary>Extends the sign of values whose sign bit is given.</summary>
+    private static Vector128<int> SignExtend(Vector128<int> value, Vector128<int> sign) => (value ^ sign) - sign;
+
+    /// <summary>The unquantization of endpoints of BC6H: <see cref="UnquantizeUnsigned"/> or <see cref="UnquantizeSigned"/>.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<int> UnquantizeBc6H(Vector128<int> value, int bits, bool isSigned)
+    {
+        // The endpoints have 6 to 12 bits, or 16
+        if (bits == 16)
+            return value;
+
+        var magnitude = isSigned ? Vector128.Abs(value) : value;
+        var maximum = Vector128.Create((1 << (isSigned ? bits - 1 : bits)) - 1);
+        var result = ((magnitude << 15) + Vector128.Create(0x4000)) >> (bits - 1);
+        result = Vector128.ConditionalSelect(Vector128.GreaterThanOrEqual(magnitude, maximum), Vector128.Create(isSigned ? 0x7FFF : 0xFFFF), result);
+        result = Vector128.AndNot(result, Vector128.Equals(value, Vector128<int>.Zero));
+        if (!isSigned)
+            return result;
+
+        var negative = value >> 31;
+        return (result ^ negative) - negative;
+    }
+
+    /// <summary>Interpolates a BC6H texel, then scales it by 31/64, or its magnitude by 31/32 with the sign bit for the signed format.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<uint> InterpolateBc6H(Vector128<int> offset, Vector128<int> slope, int weight, bool isSigned)
+    {
+        var value = (offset + (slope * weight)) >> 6;
+        if (!isSigned)
+            return (((value << 5) - value) >> 6).AsUInt32();
+
+        var magnitude = Vector128.Abs(value);
+        return (((magnitude << 5) - magnitude) >> 5).AsUInt32() | (value.AsUInt32() >>> 31 << 15);
     }
 
     /// <summary>Gets the four RGBA colors of a block of BC1, BC2 or BC3 (section 18.1), without the alpha of BC2 and BC3.</summary>
@@ -523,8 +536,6 @@ internal static class BlockDecoder
     /// <summary>Reads the 48 bits of the indices of an RGTC channel, after its two endpoints.</summary>
     private static ulong ReadIndices48(ReadOnlySpan<byte> block) => BinaryPrimitives.ReadUInt64LittleEndian(block) >> 16;
 
-    private static int SignExtend(int value, int bits) => (value << (32 - bits)) >> (32 - bits);
-
     /// <summary>The unquantization of an endpoint of the unsigned format (section 20.2).</summary>
     public static int UnquantizeUnsigned(int value, int bits)
     {
@@ -569,8 +580,85 @@ internal static class BlockDecoder
         return negative ? -result : result;
     }
 
-    /// <summary>The final unquantization of the signed format: the magnitude scaled by 31/32, and the sign bit.</summary>
-    private static ushort FinishSigned(int value) => value < 0 ? (ushort)((((-value) * 31) >> 5) | 0x8000) : (ushort)((value * 31) >> 5);
+    /// <summary>The BC6H modes by the low 5 bits of a block; the reserved ones have no runs.</summary>
+    private static readonly Bc6HMode[] Bc6HModes = CreateBc6HModes();
+
+    private static Bc6HMode[] CreateBc6HModes()
+    {
+        var result = new Bc6HMode[32];
+        foreach (var mode in BptcTables.Bc6HModes)
+        {
+            var decoded = new Bc6HMode(
+                CreateBc6HRuns(BptcTables.Bc6HLayouts.Slice(mode.LayoutOffset, mode.LayoutLength)),
+                Vector128.Create(1 << (mode.RedBits - 1), 1 << (mode.GreenBits - 1), 1 << (mode.BlueBits - 1), 0),
+                Vector128.Create(1 << (mode.EndpointBits - 1), 1 << (mode.EndpointBits - 1), 1 << (mode.EndpointBits - 1), 0),
+                mode.EndpointBits,
+                mode.Transformed,
+                mode.HasTwoSubsets);
+
+            // The modes 0 and 1 have 2 bits, the others 5
+            for (int code = mode.Number; code < 32; code += mode.Number < 2 ? 4 : 32)
+            {
+                result[code] = decoded;
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Gathers the consecutive bits of a layout that set consecutive bits of the same field.</summary>
+    private static Bc6HRun[] CreateBc6HRuns(ReadOnlySpan<byte> layout)
+    {
+        var runs = new List<Bc6HRun>();
+        for (var start = 0; start < layout.Length;)
+        {
+            var end = start + 1;
+            while (end < layout.Length && layout[end] == layout[end - 1] + 1 && layout[end] >> 4 == layout[start] >> 4)
+            {
+                end++;
+            }
+
+            // The field 0 is the mode, 1 the partition, the others the red, green and blue of E0 to E3
+            var field = layout[start] >> 4;
+            if (field != 0)
+            {
+                var inMiddle = end > 64;
+                runs.Add(new Bc6HRun(
+                    inMiddle,
+                    (byte)(inMiddle ? start - Bc6HRun.MiddleStart : start),
+                    (byte)(field == 1 ? 16 : ((field - 2) / 3 * 4) + ((field - 2) % 3)),
+                    (byte)(layout[start] & 0xF),
+                    (ushort)((1 << (end - start)) - 1)));
+            }
+
+            start = end;
+        }
+
+        return [.. runs];
+    }
+
+    /// <summary>The bits of a BC6H block that give consecutive bits of an endpoint or of the partition.</summary>
+    /// <param name="InMiddle">Whether the bits are in the 64 bits of the block from <see cref="MiddleStart"/> rather than the first ones.</param>
+    /// <param name="Shift">The position of the first bit in these 64 bits.</param>
+    /// <param name="Field">The index of the value.</param>
+    /// <param name="FieldShift">The position of the first bit in the value.</param>
+    /// <param name="Mask">The mask of the number of bits.</param>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct Bc6HRun(bool InMiddle, byte Shift, byte Field, byte FieldShift, ushort Mask)
+    {
+        /// <summary>The fields end at the bit 82 at most, so that each run is in one of the two parts.</summary>
+        public const int MiddleStart = 40;
+    }
+
+    /// <summary>What the decoder needs of a BC6H mode.</summary>
+    /// <param name="Runs">The bits of the endpoints and of the partition; <see langword="null"/> for a reserved mode.</param>
+    /// <param name="DeltaSigns">The sign bits of the red, green and blue of a transformed endpoint.</param>
+    /// <param name="EndpointSign">The sign bit of the red, green and blue of an endpoint.</param>
+    /// <param name="EndpointBits">The number of bits of an endpoint.</param>
+    /// <param name="Transformed">Whether E1 to E3 are deltas from E0.</param>
+    /// <param name="HasTwoSubsets">Whether the mode has two subsets.</param>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct Bc6HMode(Bc6HRun[]? Runs, Vector128<int> DeltaSigns, Vector128<int> EndpointSign, int EndpointBits, bool Transformed, bool HasTwoSubsets);
 
     /// <summary>The parameters of a BC7 mode (Table 109).</summary>
     internal readonly record struct Bc7Mode(int Subsets, int PartitionBits, int RotationBits, int IndexSelectionBits, int ColorBits, int AlphaBits, bool EndpointPBits, bool SharedPBits, int IndexBits, int SecondaryIndexBits);

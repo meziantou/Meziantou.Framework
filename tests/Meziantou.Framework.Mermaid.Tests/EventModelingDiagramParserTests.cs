@@ -84,7 +84,7 @@ public sealed class EventModelingDiagramParserTests
     [Fact]
     public void Write()
     {
-        var diagram = new EventModelingDiagram { Title = "Cart", Description = "Not written" };
+        var diagram = new EventModelingDiagram { Title = "Cart" };
         var block = new EventModelingDataBlock("Item", new EventModelingData("{\n  \"a\": 1\n},", EventModelingDataFormat.Json));
         diagram.DataBlocks.Add(block);
         var ui = diagram.AddFrame("1", EventModelingEntityKind.Ui, "CartUI");
@@ -106,7 +106,7 @@ public sealed class EventModelingDiagramParserTests
         var parsed = MermaidDocument.Parse(text);
         Assert.Equal(text, MermaidWriter.Write(parsed.Content));
         var result = (EventModelingDiagram)parsed.Content;
-        Assert.Equal(("Cart", null), (result.Title, result.Description));
+        Assert.Equal("Cart", result.Title);
         var resultCommand = result.Find("02")!;
         Assert.Equal(("Cart.AddItem", "inline } data", EventModelingDataFormat.Text), (resultCommand.Entity, resultCommand.Data?.Content, resultCommand.Data?.Format));
         Assert.Equal("{\n  \"a\": 1\n},", resultCommand.DataBlock?.Data.Content);
@@ -127,6 +127,8 @@ public sealed class EventModelingDiagramParserTests
         diagram.Frames.Clear();
         diagram.DataBlocks.Add(new EventModelingDataBlock("D", new EventModelingData("}\nend")));
         Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(new EventModelingDiagram { AccessibleTitle = "Title" }));
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(new EventModelingDiagram { Description = "Description" }));
     }
 
     [Theory]

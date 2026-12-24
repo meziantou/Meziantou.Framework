@@ -63,17 +63,17 @@ internal sealed class QuadrantChartDiagramParser
                 break;
             case QuadrantChartTokenKind.AccTitle:
                 _index++;
-                _diagram.AccessibleTitle = QuadrantChartLexer.Trim(token.Value);
+                _diagram.AccessibleTitle = MermaidText.DecodeEntities(QuadrantChartLexer.Trim(token.Value));
                 break;
             case QuadrantChartTokenKind.AccDescr:
                 _index++;
-                _diagram.Description = QuadrantChartLexer.Trim(token.Value);
+                _diagram.Description = MermaidText.DecodeEntities(QuadrantChartLexer.Trim(token.Value));
                 break;
             case QuadrantChartTokenKind.AccDescrMultiline:
                 _index++;
                 if (token.Value.Length > 0)
                 {
-                    _diagram.Description = string.Join('\n', token.Value.Split('\n').Select(QuadrantChartLexer.Trim)).Trim('\n');
+                    _diagram.Description = MermaidText.DecodeEntities(string.Join('\n', token.Value.Split('\n').Select(QuadrantChartLexer.Trim)).Trim('\n'));
                 }
 
                 break;

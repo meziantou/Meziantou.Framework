@@ -109,7 +109,7 @@ internal static class GainMapMetadataReader
         for (var i = 0; i < channelCount; i++)
         {
             // A high dynamic range base rendition has the headroom and the offset of the HDR rendition: the gain map goes
-            // from it to the SDR rendition
+            // from it to the SDR rendition. The gains are the ones of the HDR rendition in both directions
             var sdr = GetChannelValue(sdrOffset, i);
             var hdr = GetChannelValue(hdrOffset, i);
             channels[i] = CreateChannel(GetChannelValue(minimum, i), GetChannelValue(maximum, i), GetChannelValue(gamma, i), isBaseHdr ? hdr : sdr, isBaseHdr ? sdr : hdr, format);

@@ -1535,6 +1535,22 @@ internal static partial class ExrCorpus
             Channels = [new("B", "HALF", Steps(1, 4)), new("G", "HALF", Steps(2, 4)), new("R", "HALF", Steps(3, -4)), new("aux.Y", "HALF", Steps(4, 2), XSampling: 2, YSampling: 2)],
         }, "Extra channels", "HALF R, G and B and a sub-sampled HALF channel of another layer, HTJ2K256: the sub-sampled channel turns off the color transform, and the components are coded one after the other. The default layer is decoded without it.", Layer(""));
 
+        // More components than an image of JPEG 2000 has channels: the codestream has one per channel of the part
+        foreach (var compression in new[] { "HTJ2K256", "HTJ2K32" })
+        {
+            AddUnsupported(compression.ToLowerInvariant() + "-layer", new Description
+            {
+                Width = 40,
+                Height = 48,
+                Compression = compression,
+                Channels =
+                [
+                    new("A", "HALF", Alpha), new("B", "HALF", Steps(1, 4)), new("G", "HALF", Steps(2, 4)), new("R", "HALF", Steps(3, -4)),
+                    new("diffuse.B", "HALF", Steps(5, 5)), new("diffuse.G", "HALF", Steps(6, -5)), new("diffuse.R", "HALF", Steps(7, 6)),
+                ],
+            }, "Extra channels", "HALF R, G, B and A and the layer diffuse, " + compression + ": the codestreams have 7 components. Each layer is decoded without the other one.", Layer(""), Layer("diffuse"));
+        }
+
         void AddUnsupported(string name, Description d, string feature, string notes, params ExrDecoding[] decodings)
         {
             var (data, command) = Write(c, d);

@@ -50,7 +50,7 @@ public sealed class SampleTests
 [AddImaging()](cref:Meziantou.Framework.SnapshotTesting.Imaging.SnapshotSettingsImagingExtensions.AddImaging) registers:
 
 - **A serializer for [Image](cref:Meziantou.Framework.Imaging.Image) values**, saved in the format of the snapshot type: [SnapshotType.Png](cref:Meziantou.Framework.SnapshotTesting.SnapshotType.Png), [Jpeg](cref:Meziantou.Framework.SnapshotTesting.SnapshotType.Jpeg), [Bmp](cref:Meziantou.Framework.SnapshotTesting.SnapshotType.Bmp), [Tiff](cref:Meziantou.Framework.SnapshotTesting.SnapshotType.Tiff), [Webp](cref:Meziantou.Framework.SnapshotTesting.SnapshotType.Webp), [Gif](cref:Meziantou.Framework.SnapshotTesting.SnapshotType.Gif), [Ico](cref:Meziantou.Framework.SnapshotTesting.SnapshotType.Ico), [Avif](cref:Meziantou.Framework.SnapshotTesting.SnapshotType.Avif), [Heic](cref:Meziantou.Framework.SnapshotTesting.SnapshotType.Heic), [JpegXl](cref:Meziantou.Framework.SnapshotTesting.SnapshotType.JpegXl) or [Jpeg2000](cref:Meziantou.Framework.SnapshotTesting.SnapshotType.Jpeg2000), or `"cur"`, `"ani"`, `"qoi"`, `"tga"` or `"pnm"`. Every format but GIF and JPEG is written lossless and keeps the pixels exactly. GIF keeps at most 256 colors and stores transparency as on or off, and JPEG uses the highest quality. 16-bit samples are kept by PNG, TIFF, PNM, JPEG XL and JPEG 2000, reduced to 12 bits by AVIF and HEIC, and to 8 bits by the other formats. Metadata the format cannot hold is dropped.
-- **The image comparer** for every format that Meziantou.Framework.Imaging decodes, under each of its file extensions: PNG and APNG, JPEG, GIF, WebP, BMP, TIFF, ICO, CUR, ANI, QOI, TGA, PNM (PBM, PGM, PPM and PAM), AVIF, HEIC, JPEG XL and JPEG 2000.
+- **The image comparer** for every format that Meziantou.Framework.Imaging decodes, under each of its file extensions: PNG and APNG, JPEG, GIF, WebP, BMP, TIFF, ICO, CUR, ANI, QOI, TGA, PNM (PBM, PGM, PPM and PAM), AVIF, HEIC, JPEG XL, JPEG 2000, OpenEXR, Radiance HDR, PSD and PSB, DNG, DDS, KTX 2.0, DPX and Cineon.
 - **A converter** that writes [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32) colors as `#RRGGBBAA` in text snapshots.
 
 Prefer PNG for image snapshots: it is lossless, compact, and diff tools display it.
@@ -71,11 +71,13 @@ Assert.IsType<ImageComparer>(settings.Comparers.Get(SnapshotType.Png));
 
 The comparer decodes both snapshots, so every format the library reads is supported, CMYK JPEG and TIFF included.
 
-- Every frame is compared: the frames of an animated GIF, APNG, WebP, ANI, AVIF, HEIC or JPEG XL file, the pages of a TIFF file, and the representations of an ICO or CUR file. The images must have the same number of frames and the same size.
+- Every frame is compared: the frames of an animated GIF, APNG, WebP, ANI, AVIF, HEIC or JPEG XL file, the pages of a TIFF file, the images of a PNM file, the representations of an ICO or CUR file, and the surfaces of a DDS or KTX 2.0 texture. The images must have the same number of frames and the same size.
+- The timing of an animation is compared too: the duration of each frame, and the number of times the animation plays. Set [ImageComparisonSettings.IgnoreAnimationTiming](cref:Meziantou.Framework.SnapshotTesting.Imaging.ImageComparisonSettings.IgnoreAnimationTiming) to compare the pixels only.
 - Identical bytes always match, and a snapshot that cannot be decoded does not match.
-- By default, the pixels must be equal. Fully transparent pixels are equal whatever color they hide. Images with samples of more than 8 bits are compared on 16 bits: an 8-bit sample `v` equals the 16-bit sample `v × 257`.
+- By default, the pixels must be equal. Fully transparent pixels are equal whatever color they hide. Images with samples of more than 8 bits are compared on 16 bits: an 8-bit sample `v` equals the 16-bit sample `v × 257`. Images with floating-point samples (OpenEXR, Radiance HDR, ...) are compared on 32-bit floating-point numbers, including the values outside the 0 to 1 range.
+- The metadata is not compared: orientation, color profile, transfer function, resolution, cursor hotspots, EXIF, XMP and texts. Two files that store the same pixels with another orientation or another color profile match.
 
-When images do not match, the failure message says why under the changed file: a snapshot cannot be decoded, the images have a different number of frames, a different size or different pixels, or a score is beyond its threshold. For images with several frames, it names the first frame that does not match.
+When images do not match, the failure message says why under the changed file: a snapshot cannot be decoded, the images have a different number of frames, a different size, different pixels or a different timing, or a score is beyond its threshold. For images with several frames, it names the first frame that does not match.
 
 ## Allow small differences
 
@@ -107,7 +109,7 @@ settings.AddImaging(new ImageComparisonSettings
 ```
 <!-- endref -->
 
-Every configured check must pass for every frame, and the failure message reports all the checks that failed. The measures are those of [ImageSimilarity](cref:Meziantou.Framework.Imaging.ImageSimilarity) in Meziantou.Framework.Imaging (see [Comparing images](../../Imaging/06-Processing/10-ComparingImages.md)); samples of more than 8 bits are rounded to 8 bits.
+Every configured check must pass for every frame, and the failure message reports all the checks that failed. The measures are those of [ImageSimilarity](cref:Meziantou.Framework.Imaging.ImageSimilarity) in Meziantou.Framework.Imaging (see [Comparing images](../../Imaging/06-Processing/10-ComparingImages.md)); samples of more than 8 bits are rounded to 8 bits. The measures are defined for samples from 0 to 1: high dynamic range images with other values must have equal pixels.
 
 | Setting | Measure | Passes when |
 | --- | --- | --- |
@@ -146,3 +148,5 @@ Snapshot.Validate(icoBytes, SnapshotType.Ico, settings);
 <!-- endref -->
 
 Register a comparer for [SnapshotType.Png](cref:Meziantou.Framework.SnapshotTesting.SnapshotType.Png) too ([AddImageComparer](cref:Meziantou.Framework.SnapshotTesting.Imaging.SnapshotComparerCollectionImageComparerExtensions.AddImageComparer) or [AddImaging](cref:Meziantou.Framework.SnapshotTesting.Imaging.SnapshotSettingsImagingExtensions.AddImaging)), so that the frames are compared by their pixels: the compressed bytes of a PNG file depend on the zlib of the runtime, and a runtime update could otherwise make every frame differ. Data that is not a GIF or ICO file is left to the next serializer.
+
+The PNG frames of a GIF file do not keep its timing. To check the durations and the number of plays, validate the GIF file without this serializer.

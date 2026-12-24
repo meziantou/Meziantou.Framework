@@ -372,11 +372,8 @@ internal sealed class RailroadDiagramParser
         if (end >= source.Length || source[end] != '?' || !hasText)
             return false;
 
-        var content = source[(start + 1)..end];
-        if (content.Contains('\n', StringComparison.Ordinal))
-            throw _scanner.Error(start, "A special sequence cannot span several lines.");
-
-        text = content.Trim();
+        // As in Mermaid, the sequence can span several lines: the line breaks and the white space around them are a space
+        text = string.Join(' ', source[(start + 1)..end].Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
         if (consume)
         {
             _scanner.Position = end + 1;

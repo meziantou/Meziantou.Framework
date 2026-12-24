@@ -34,6 +34,8 @@ public sealed class OffsetPrimitive : FilterPrimitive
 
     internal override (double X, double Y) GetReach() => (Math.Abs(Offset.X), Math.Abs(Offset.Y));
 
+    internal override FilterLocality GetLocality(ReadOnlySpan<FilterLocality> inputs, bool isAfterReach) => inputs[0] == FilterLocality.Local ? FilterLocality.Local : FilterLocality.Everywhere;
+
     internal override void Evaluate(FilterGraphContext context, FilterSurface result, Rectangle subregion)
     {
         var input = context.GetInput(0);

@@ -59,6 +59,13 @@ internal static partial class PixelConverter
     /// <summary>Gets a value indicating whether a pixel format stores half-precision samples.</summary>
     private static bool IsHalfFormat(PixelFormat format) => format is PixelFormat.RgbaHalf or PixelFormat.GrayHalf or PixelFormat.LaHalf;
 
+    /// <summary>
+    /// Gets a value indicating whether a conversion can give values beyond the range of a half destination: from single
+    /// precision, or from halves whose alpha is removed, since an alpha above 1 enlarges the colors it flattens.
+    /// </summary>
+    private static bool NeedsHalfRange(PixelFormat sourceFormat, PixelFormat destinationFormat)
+        => IsHalfFormat(destinationFormat) && (!IsHalfFormat(sourceFormat) || (PixelFormats.HasAlpha(sourceFormat) && !PixelFormats.HasAlpha(destinationFormat)));
+
     /// <summary>Gets the gray level of a color: the level of a gray color as it is, else the Rec. 709 luma (not clipped).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static double GetGrayLevel(double r, double g, double b) => r == g && g == b ? r : (0.2126 * r) + (0.7152 * g) + (0.0722 * b);
@@ -253,7 +260,7 @@ internal static partial class PixelConverter
         }
 
         var toInteger = !IsFloat<TDestination>();
-        var toHalf = !IsHalf<TSource>() && IsHalf<TDestination>();
+        var toHalf = NeedsHalfRange(sourceFormat, destinationFormat);
         var gray = PixelFormats.IsGrayscale(destinationFormat);
 
         // Every check runs before anything is written, so that a rejected conversion leaves the destination as it was
@@ -266,16 +273,19 @@ internal static partial class PixelConverter
         ref var dst = ref unsafe(MemoryMarshal.GetReference(destination));
 
         // The vector path converts the pixels whose samples are all in [0, 1] to integers, which every policy without tone
-        // mapping keeps as they are, and the finite floats that round to finite halves to halves; the scalar loop converts
-        // the others one block at a time
-        var vectors = useVectors && UseVectors && ((typeof(TSource) == typeof(RgbaFloat) && typeof(TDestination) == typeof(RgbaHalf))
+        // mapping keeps as they are, the finite floats that round to finite halves to halves, and the finite halves to floats;
+        // the scalar loop converts the others one block at a time
+        var halfToFloat = typeof(TSource) == typeof(RgbaHalf) && typeof(TDestination) == typeof(RgbaFloat);
+        var vectors = useVectors && UseVectors && (halfToFloat || (typeof(TSource) == typeof(RgbaFloat) && typeof(TDestination) == typeof(RgbaHalf))
             || ((typeof(TSource) == typeof(RgbaFloat) || typeof(TSource) == typeof(RgbaHalf)) && toInteger && !floats.ToneMaps && (typeof(TDestination) == typeof(Rgba32) || typeof(TDestination) == typeof(Rgba64))));
         nint end = 0;
         for (nint i = 0; i < source.Length; i++)
         {
             if (vectors && i == end)
             {
-                i += toHalf ? ConvertHalfRangePixels(source[(int)i..], destination[(int)i..]) : ConvertUnitPixels(source[(int)i..], destination[(int)i..]);
+                i += halfToFloat ? ConvertFiniteHalfPixels(source[(int)i..], destination[(int)i..])
+                    : toHalf ? ConvertHalfRangePixels(source[(int)i..], destination[(int)i..])
+                    : ConvertUnitPixels(source[(int)i..], destination[(int)i..]);
                 end = Math.Min(i + UnitPixelBlock, source.Length);
                 if (i >= source.Length)
                     break;
@@ -368,7 +378,7 @@ internal static partial class PixelConverter
         where TSource : unmanaged
     {
         var toInteger = !PixelFormats.IsFloatingPoint(destinationFormat);
-        var toHalf = !IsHalfFormat(sourceFormat) && IsHalfFormat(destinationFormat);
+        var toHalf = NeedsHalfRange(sourceFormat, destinationFormat);
         var removesAlpha = !PixelFormats.HasAlpha(destinationFormat);
         var opaque = removesAlpha && background is null;
         if (!IsFloat<TSource>() || !(toInteger || toHalf || opaque))
@@ -506,6 +516,20 @@ internal static partial class PixelConverter
         }
     }
 
+    /// <summary>The halves nearest to the fractions of 255: the samples of the 8-bit formats.</summary>
+    private static readonly Half[] ByteFractions = CreateByteFractions();
+
+    private static Half[] CreateByteFractions()
+    {
+        var result = new Half[256];
+        for (var i = 0; i < result.Length; i++)
+        {
+            result[i] = (Half)(i / (double)Max8);
+        }
+
+        return result;
+    }
+
     private static void ConvertIntegerToFloat<TSource, TDestination>(ReadOnlySpan<TSource> source, Span<TDestination> destination, Rgba64? background)
         where TSource : unmanaged
         where TDestination : unmanaged
@@ -515,6 +539,7 @@ internal static partial class PixelConverter
         ref var src = ref unsafe(MemoryMarshal.GetReference(source));
         ref var dst = ref unsafe(MemoryMarshal.GetReference(destination));
         var max = Is16Bit<TSource>() ? Max16 : Max8;
+        var byteFractions = ByteFractions;
         for (nint i = 0; i < source.Length; i++)
         {
             // A packed component is the fraction of its own largest value, not of its 16-bit expansion
@@ -533,6 +558,18 @@ internal static partial class PixelConverter
             {
                 // One correctly rounded division: the integers are exact in single precision
                 unsafe { Unsafe.As<TDestination, RgbaFloat>(ref Unsafe.Add(ref dst, i)) = new RgbaFloat(r / (float)maxR, g / (float)maxG, b / (float)maxB, a / (float)maxA); }
+            }
+            else if (typeof(TDestination) == typeof(RgbaHalf) && !Is16Bit<TSource>())
+            {
+                unsafe { Unsafe.As<TDestination, RgbaHalf>(ref Unsafe.Add(ref dst, i)) = new RgbaHalf(byteFractions[(byte)r], byteFractions[(byte)g], byteFractions[(byte)b], byteFractions[(byte)a]); }
+            }
+            else if (typeof(TDestination) == typeof(GrayHalf) && !Is16Bit<TSource>() && r == g && g == b && a == maxA)
+            {
+                unsafe { Unsafe.As<TDestination, GrayHalf>(ref Unsafe.Add(ref dst, i)) = new GrayHalf(byteFractions[(byte)r]); }
+            }
+            else if (typeof(TDestination) == typeof(LaHalf) && !Is16Bit<TSource>() && r == g && g == b)
+            {
+                unsafe { Unsafe.As<TDestination, LaHalf>(ref Unsafe.Add(ref dst, i)) = new LaHalf(byteFractions[(byte)r], byteFractions[(byte)a]); }
             }
             else if (typeof(TDestination) == typeof(RgbaHalf))
             {
@@ -651,6 +688,46 @@ internal static partial class PixelConverter
                     & Vector128.GreaterThanOrEqual(v3, low) & Vector128.LessThanOrEqual(v3, high);
                 if (valid.AsUInt32() != Vector128<uint>.AllBitsSet)
                     break;
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>
+    /// Converts the leading <see cref="RgbaHalf"/> pixels, by blocks of <see cref="UnitPixelBlock"/>, whose samples are all
+    /// finite, to <see cref="RgbaFloat"/> (<see cref="HalfToSingle"/>, exact).
+    /// </summary>
+    /// <returns>The number of pixels converted.</returns>
+    private static int ConvertFiniteHalfPixels<TSource, TDestination>(ReadOnlySpan<TSource> source, Span<TDestination> destination)
+        where TSource : unmanaged
+        where TDestination : unmanaged
+    {
+        var count = 0;
+        if (typeof(TSource) != typeof(RgbaHalf) || typeof(TDestination) != typeof(RgbaFloat))
+            return count;
+
+        Debug.Assert(destination.Length >= source.Length);
+
+        ref var samples = ref unsafe(Unsafe.As<TSource, ushort>(ref MemoryMarshal.GetReference(source)));
+        ref var output = ref unsafe(Unsafe.As<TDestination, float>(ref MemoryMarshal.GetReference(destination)));
+        var exponent = Vector128.Create((ushort)0x7C00);
+        for (; count + UnitPixelBlock <= source.Length; count += UnitPixelBlock)
+        {
+            var offset = (nuint)count * 4;
+            var h0 = unsafe(Vector128.LoadUnsafe(ref samples, offset));
+            var h1 = unsafe(Vector128.LoadUnsafe(ref samples, offset + 8));
+
+            // All the bits of the exponent are set for an infinity or a value that is not a number
+            if ((Vector128.Equals(h0 & exponent, exponent) | Vector128.Equals(h1 & exponent, exponent)) != Vector128<ushort>.Zero)
+                break;
+
+            unsafe
+            {
+                HalfToSingle(Vector128.WidenLower(h0)).StoreUnsafe(ref output, offset);
+                HalfToSingle(Vector128.WidenUpper(h0)).StoreUnsafe(ref output, offset + 4);
+                HalfToSingle(Vector128.WidenLower(h1)).StoreUnsafe(ref output, offset + 8);
+                HalfToSingle(Vector128.WidenUpper(h1)).StoreUnsafe(ref output, offset + 12);
             }
         }
 
@@ -827,7 +904,6 @@ internal static partial class PixelConverter
         return FloatSampleStatus.Valid;
     }
 
-    /// <summary>Clips the finite components that round beyond the range of <see cref="Half"/>, when the policy allows it.</summary>
     /// <summary>
     /// Prepares the components of a pixel converted to a half format: the colors are flattened over the background when
     /// the destination removes alpha, and replaced by their gray level for a gray destination, before they are checked
@@ -835,7 +911,7 @@ internal static partial class PixelConverter
     /// </summary>
     private static FloatSampleStatus PrepareHalfDestination(ref double r, ref double g, ref double b, ref double a, bool flattens, bool gray, double bgR, double bgG, double bgB, bool clips)
     {
-        if (flattens && a is >= 0 and < 1)
+        if (flattens && a != 1)
         {
             r = (r * a) + (bgR * (1 - a));
             g = (g * a) + (bgG * (1 - a));
@@ -852,6 +928,7 @@ internal static partial class PixelConverter
         return PrepareHalf(ref r, ref g, ref b, ref a, clips);
     }
 
+    /// <summary>Clips the finite components that round beyond the range of <see cref="Half"/>, when the policy allows it.</summary>
     private static FloatSampleStatus PrepareHalf(ref double r, ref double g, ref double b, ref double a, bool clips)
     {
         if (!OverflowsHalf(r) && !OverflowsHalf(g) && !OverflowsHalf(b) && !OverflowsHalf(a))

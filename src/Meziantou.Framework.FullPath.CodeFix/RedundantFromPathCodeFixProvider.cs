@@ -67,9 +67,14 @@ public sealed class RedundantFromPathCodeFixProvider : FullPathCodeFixProviderBa
             if (expressionSyntax is not InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax fromPathAccess })
                 return false;
 
+            // The parameters of FullPath.Combine have other names, so the arguments must be positional
+            if (!FullPathAnalyzerCommon.AreArgumentsInParameterOrder(innerInvocation))
+                return false;
+
+            var arguments = innerSyntax.ArgumentList.Arguments;
             replacementExpression = SyntaxFactory.InvocationExpression(
                 fromPathAccess.WithName(SyntaxFactory.IdentifierName("Combine")).WithoutTrivia(),
-                innerSyntax.ArgumentList.WithoutTrivia());
+                innerSyntax.ArgumentList.WithArguments(SyntaxFactory.SeparatedList(arguments.Select(argument => argument.WithNameColon(null)), arguments.GetSeparators())).WithoutTrivia());
             return true;
         }
 

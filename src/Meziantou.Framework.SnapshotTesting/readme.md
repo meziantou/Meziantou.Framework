@@ -144,7 +144,8 @@ The name of a parameterized test is the method name followed by the arguments: `
 `null` is written as `null`, the string `"null"` is quoted (so its name gets a hash and differs from the name
 of `null`), and arrays and lists are written element by element (`SampleTests_Render_1_2_<hash>` for
 `new[] { 1, 2 }`). `DateTime`, `DateTimeOffset` and `TimeOnly` use the round-trip format (`O`), so values that
-only differ by a fraction of a second or by their kind get distinct names. A custom display name (`DisplayName`,
+only differ by a fraction of a second or by their kind get distinct names. The arguments, including the members of
+records and tuples, are formatted with the invariant culture, so the name is the same on every machine. A custom display name (`DisplayName`,
 `TestName`) is used as-is, including its `.` characters.
 
 The arguments of a parameterized NUnit fixture (`[TestFixture("en-US")]`) or of a TUnit test class
@@ -153,8 +154,8 @@ gets its own snapshot: `FormatTests_Format_en-US`. With NUnit 3, which does not 
 are reported as a name collision instead.
 
 Earlier versions truncated a display name at its last `.` (`[InlineData(1.5)]` was named `5)_1.5`), named
-arrays after their type, formatted dates without their fraction of a second, and ignored the arguments of the
-test class. The snapshot files created with those names keep being used as long as they exist
+arrays after their type, formatted dates without their fraction of a second, formatted records and tuples with the
+current culture, and ignored the arguments of the test class. The snapshot files created with those names keep being used as long as they exist
 and no other test uses the name; delete them to switch to the new names.
 
 ## Storing snapshots in git

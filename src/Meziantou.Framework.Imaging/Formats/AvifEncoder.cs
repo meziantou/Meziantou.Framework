@@ -80,7 +80,9 @@ public sealed class AvifEncoder : ImageEncoder
     /// </summary>
     /// <remarks>
     /// The effort 9 looks for the smallest file of a lossy still image, whatever the time it takes: it can be 4 times slower
-    /// than the effort 8 for such an image.
+    /// than the effort 8 for such an image. It also gives the colors of an image whose chroma was subsampled (a JPEG file) back
+    /// more closely, except those of thin text and shapes of saturated colors: no subsampled chroma holds them, whatever the
+    /// effort. Set <see cref="ChromaSubsampling"/> to <see cref="AvifChromaSubsampling.Ratio444"/> for them.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is not between 0 and 9.</exception>
     public int Effort
@@ -227,20 +229,25 @@ public sealed class AvifEncoder : ImageEncoder
     /// <remarks>
     /// The rectangle is in the coordinates of the stored pixels, before the orientation of the image. It must be inside
     /// the image. With subsampled chroma (<see cref="ChromaSubsampling"/>), its left coordinate must be even, and its top
-    /// coordinate too for 4:2:0: the aperture then selects whole chroma samples, which the format requires.
+    /// coordinate too for 4:2:0: the aperture then selects whole chroma samples, which the format requires. With a
+    /// <see cref="GainMap"/>, the gain map image gets the aperture that covers the same part of the image: the rectangle must
+    /// select whole samples of the gain map. libavif only applies the gain map when the two apertures are equal, so when the
+    /// gain map has the size of the image; it shows the standard image otherwise.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The rectangle is empty, or its left or top coordinate is negative.</exception>
     public Rectangle? CleanAperture
     {
-        get;
+        get => _cleanAperture;
         init
         {
             if (value is { } aperture && (aperture.Width is 0 || aperture.Height is 0 || aperture.X < 0 || aperture.Y < 0))
                 throw new ArgumentOutOfRangeException(nameof(value), value, "The clean aperture must not be empty and must have non-negative coordinates.");
 
-            field = value;
+            _cleanAperture = value;
         }
     }
+
+    private Rectangle? _cleanAperture;
 
     /// <summary>
     /// Gets the number of images from a key frame to the next one in an image sequence. Defaults to 0: the first image is
@@ -262,8 +269,9 @@ public sealed class AvifEncoder : ImageEncoder
     /// <summary>
     /// Gets how the durations of the images of a sequence are stored. Defaults to
     /// <see cref="FrameDurationRounding.RequireExact"/>: the time scale of the sequence is the smallest one that holds every
-    /// duration exactly, and a sequence whose durations have no common time scale of 32 bits is an error.
-    /// <see cref="FrameDurationRounding.RoundToNearest"/> then rounds the durations to microseconds.
+    /// duration exactly, and a sequence whose durations have no common time scale of 32 bits, or whose longest duration
+    /// exceeds 32 bits with it, is an error. <see cref="FrameDurationRounding.RoundToNearest"/> then rounds the durations to
+    /// microseconds, which hold durations of up to 4,294 seconds.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a defined <see cref="FrameDurationRounding"/>.</exception>
     public FrameDurationRounding DurationRounding
@@ -289,8 +297,9 @@ public sealed class AvifEncoder : ImageEncoder
     /// color space of the alternate rendition); its other metadata is not written. The image must be a still image, and the
     /// gain map image opaque. The gain map image is encoded with the same settings, but with full chroma resolution
     /// (<see cref="AvifChromaSubsampling.Ratio444"/>: the gain amplifies its errors) and never as a grid
-    /// (<see cref="GridTileSize"/> applies to the primary image only). The encoded images are kept in memory until the file
-    /// is written.
+    /// (<see cref="GridTileSize"/> applies to the primary image only). It covers the stored pixels of the primary image,
+    /// and is written with its orientation and its <see cref="CleanAperture"/>, scaled to the size of the gain map. The
+    /// encoded images are kept in memory until the file is written.
     /// </remarks>
     public GainMap? GainMap
     {
@@ -301,10 +310,28 @@ public sealed class AvifEncoder : ImageEncoder
     private GainMap? _gainMap;
 
     /// <inheritdoc />
-    private protected override void PrepareGainMapImageSettings()
+    private protected override void PrepareGainMapImageSettings(Size imageSize, Size gainMapSize)
     {
         _gainMap = null;
         _gridTileSize = null;
         _chromaSubsampling = AvifChromaSubsampling.Ratio444;
+        _cleanAperture = GetGainMapCleanAperture(imageSize, gainMapSize);
+    }
+
+    // The part of the gain map that covers the clean aperture of the image, in samples of the gain map
+    private Rectangle? GetGainMapCleanAperture(Size imageSize, Size gainMapSize)
+    {
+        // An aperture outside the image is an error of the image itself
+        if (_cleanAperture is not { } aperture || aperture.Right > imageSize.Width || aperture.Bottom > imageSize.Height)
+            return null;
+
+        var (left, leftRemainder) = Math.DivRem((long)aperture.X * gainMapSize.Width, imageSize.Width);
+        var (right, rightRemainder) = Math.DivRem((long)aperture.Right * gainMapSize.Width, imageSize.Width);
+        var (top, topRemainder) = Math.DivRem((long)aperture.Y * gainMapSize.Height, imageSize.Height);
+        var (bottom, bottomRemainder) = Math.DivRem((long)aperture.Bottom * gainMapSize.Height, imageSize.Height);
+        if ((leftRemainder | rightRemainder | topRemainder | bottomRemainder) is not 0)
+            throw new UnsupportedImageFeatureException($"The clean aperture ({aperture.X},{aperture.Y} {aperture.Width}x{aperture.Height}) of the image ({imageSize.Width}x{imageSize.Height}) does not select whole samples of its gain map ({gainMapSize.Width}x{gainMapSize.Height}). Crop both images instead, or resize the gain map.", ImageFormat.Avif, "Clean aperture between gain map samples");
+
+        return new Rectangle((int)left, (int)top, (int)(right - left), (int)(bottom - top));
     }
 }

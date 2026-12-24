@@ -30,15 +30,8 @@ internal sealed class SyntaxSnapshotSerializer : ISnapshotSerializer
             return false;
         }
 
-        result = new SerializedSnapshot([new SnapshotData(GetExtension(language), Encoding.UTF8.GetBytes(source.ReplaceLineEndings("\n")))]);
+        // An unknown language leaves the extension to the requested snapshot type, which defaults to txt.
+        result = new SerializedSnapshot([new SnapshotData(RoslynFormatter.GetFileExtension(language), Encoding.UTF8.GetBytes(source.ReplaceLineEndings("\n")))]);
         return true;
     }
-
-    // An unknown language leaves the extension to the requested snapshot type, which defaults to txt.
-    private static string? GetExtension(string? language) => language switch
-    {
-        LanguageNames.CSharp => "cs",
-        LanguageNames.VisualBasic => "vb",
-        _ => null,
-    };
 }

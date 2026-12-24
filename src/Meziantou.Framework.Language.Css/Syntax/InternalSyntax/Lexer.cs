@@ -19,7 +19,9 @@ namespace Meziantou.Framework.Language.Css.Syntax.InternalSyntax;
 /// with unicode ranges enabled. It is recognized from the tokens before it, as a declaration's name and colon.
 /// </para>
 /// </remarks>
-internal sealed class Lexer(SourceText source)
+/// <param name="source">The text to read.</param>
+/// <param name="position">Where to start reading. It must be where a token of the top level of a style sheet starts.</param>
+internal sealed class Lexer(SourceText source, int position = 0)
 {
     public const char ByteOrderMark = '\uFEFF';
 
@@ -35,7 +37,11 @@ internal sealed class Lexer(SourceText source)
     // known, so that a token with trivia is allocated once, not once without trivia and once again with it.
     private GreenNode? _leading;
     private int _tokenBodyStart;
-    private int _position;
+    private int _position = position;
+
+    // Whether the next token is in the value of a unicode-range descriptor, which depends on the tokens before it
+    private bool _unicodeRanges;
+    private GreenToken? _previousToken;
 
     /// <summary>Reads every token of the text. The last one is the end-of-file token, which holds the trivia after the last real token.</summary>
     public GreenToken[] LexAll()
@@ -43,12 +49,11 @@ internal sealed class Lexer(SourceText source)
         // The tokens are collected in a pooled buffer, and copied once, at the end, into an array of the exact size
         var tokens = ArrayPool<GreenToken>.Shared.Rent(256);
         var count = 0;
-        var unicodeRanges = false;
         try
         {
             while (true)
             {
-                var token = Lex(unicodeRanges);
+                var token = Read();
                 if (count == tokens.Length)
                 {
                     var larger = ArrayPool<GreenToken>.Shared.Rent(tokens.Length * 2);
@@ -58,24 +63,33 @@ internal sealed class Lexer(SourceText source)
                 }
 
                 tokens[count++] = token;
-                var kind = (SyntaxKind)token.RawKind;
-                if (kind == SyntaxKind.EndOfFileToken)
+                if (token.RawKind == (int)SyntaxKind.EndOfFileToken)
                     return tokens.AsSpan(0, count).ToArray();
-
-                if (kind == SyntaxKind.ColonToken && count >= 2 && tokens[count - 2] is { RawKind: (int)SyntaxKind.IdentToken } name && CssIdentifier.EqualsIgnoreAsciiCase(name.ValueText, "unicode-range"))
-                {
-                    unicodeRanges = true;
-                }
-                else if (kind is SyntaxKind.SemicolonToken or SyntaxKind.OpenBraceToken or SyntaxKind.CloseBraceToken or SyntaxKind.ExclamationToken)
-                {
-                    unicodeRanges = false;
-                }
             }
         }
         finally
         {
             ArrayPool<GreenToken>.Shared.Return(tokens, clearArray: true);
         }
+    }
+
+    /// <summary>Reads the next token of the text. After the last one, it is the end-of-file token, which holds the trivia after it.</summary>
+    public GreenToken Read()
+    {
+        var token = Lex(_unicodeRanges);
+        var kind = (SyntaxKind)token.RawKind;
+        if (kind == SyntaxKind.ColonToken && _previousToken is { RawKind: (int)SyntaxKind.IdentToken } name && CssIdentifier.EqualsIgnoreAsciiCase(name.ValueText, "unicode-range"))
+        {
+            _unicodeRanges = true;
+        }
+        else if (kind is SyntaxKind.SemicolonToken or SyntaxKind.OpenBraceToken or SyntaxKind.CloseBraceToken or SyntaxKind.ExclamationToken)
+        {
+            _unicodeRanges = false;
+        }
+
+        _previousToken = token;
+
+        return token;
     }
 
     private GreenToken Lex(bool unicodeRanges)

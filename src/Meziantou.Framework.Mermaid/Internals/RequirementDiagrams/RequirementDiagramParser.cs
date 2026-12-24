@@ -199,13 +199,13 @@ internal sealed class RequirementDiagramParser
             ValidateClassName(className, offset);
         }
 
-        foreach (var id in ids)
+        foreach (var id in ids.Distinct(StringComparer.Ordinal))
         {
             if (_nodes.TryGetValue(id, out var node))
             {
                 foreach (var className in classes)
                 {
-                    node.CssClasses.Add(className);
+                    _context.AssignClass(node.CssClasses, className, offset);
                 }
             }
             else
@@ -367,23 +367,18 @@ internal sealed class RequirementDiagramParser
                 throw _scanner.Error(start, "A value cannot span several lines.");
 
             ExpectLineEnd();
-            return text.Length is 0 ? null : DiagramText.Markdown(text);
+            return text.Length is 0 ? null : DiagramText.Markdown(MermaidText.DecodeEntities(text));
         }
 
         if (!char.IsLetterOrDigit(_scanner.Current) && _scanner.Current != '_')
             throw _scanner.Error($"Unexpected '{_scanner.Describe()}': a value is expected; quote it when it does not start with a letter or a digit.");
 
-        while (!_scanner.IsEnd && _scanner.Current is not ('\n' or '#' or ':' or ',' or '{' or '<' or '>' or '-' or '=') && !_scanner.IsCommentAt(_scanner.Position))
-        {
-            _scanner.Position++;
-        }
-
-        var value = _scanner.Text[start.._scanner.Position].Trim();
+        var value = ReadUnquoted(":,{<>-=");
         if (Keywords.Contains(FirstWord(value)))
             throw _scanner.Error(start, $"The value cannot start with the keyword '{FirstWord(value)}': quote it.");
 
         ExpectLineEnd();
-        return new DiagramText(value);
+        return new DiagramText(MermaidText.DecodeEntities(value));
     }
 
     /// <summary>The words that Mermaid reads as keywords, ignoring the case, at the start of a value or a name.</summary>
@@ -458,15 +453,26 @@ internal sealed class RequirementDiagramParser
             if (!IsValidQuotedName(name))
                 throw _scanner.Error(start, "A name cannot be empty nor span several lines.");
 
-            return name;
+            return MermaidText.DecodeEntities(name);
         }
 
         if (!char.IsLetterOrDigit(_scanner.Current) && _scanner.Current != '_')
             throw _scanner.Error($"Unexpected '{_scanner.Describe()}': a name is expected.");
 
-        while (!_scanner.IsEnd && _scanner.Current is not (':' or ',' or '\n' or '{' or '<' or '>' or '-' or '=' or '#' or '"') && !_scanner.IsCommentAt(_scanner.Position))
+        return MermaidText.DecodeEntities(ReadUnquoted(":,{<>-=\""));
+    }
+
+    /// <summary>Reads up to the end of the line, a comment or one of the characters; the <c>#</c> of an entity code starts no comment.</summary>
+    private string ReadUnquoted(string terminators)
+    {
+        var start = _scanner.Position;
+        while (!_scanner.IsEnd && _scanner.Current != '\n' && !terminators.Contains(_scanner.Current, StringComparison.Ordinal) && !_scanner.IsCommentAt(_scanner.Position))
         {
-            _scanner.Position++;
+            var entityLength = MermaidText.GetEntityCodeLength(_scanner.Text, _scanner.Position);
+            if (entityLength is 0 && _scanner.Current == '#')
+                break;
+
+            _scanner.Position += Math.Max(1, entityLength);
         }
 
         return _scanner.Text[start.._scanner.Position].Trim();
@@ -488,7 +494,7 @@ internal sealed class RequirementDiagramParser
                 if (!IsValidQuotedName(name))
                     throw _scanner.Error(start, "A name cannot be empty nor span several lines.");
 
-                result.Add(name);
+                result.Add(MermaidText.DecodeEntities(name));
             }
             else
             {

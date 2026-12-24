@@ -225,39 +225,14 @@ internal static class TiffPageDecoder
     internal static void Interleave(TiffPage page, ReadOnlySpan<byte> samples, int plane, int columns, int rows, Span<byte> destination, int destinationRowLength)
     {
         var bytesPerSample = page.DecodedBitsPerSample / 8;
-        var pixelLength = page.SamplesPerPixel * bytesPerSample;
-        var sampleOffset = plane * bytesPerSample;
         for (var row = 0; row < rows; row++)
         {
-            var source = samples.Slice(row * page.BlockRowLength, columns * bytesPerSample);
-            var target = destination[((row * destinationRowLength) + sampleOffset)..];
-            switch (bytesPerSample)
-            {
-                case 1:
-                    for (var x = 0; x < columns; x++)
-                    {
-                        target[x * pixelLength] = source[x];
-                    }
-
-                    break;
-
-                case 2:
-                    for (var x = 0; x < columns; x++)
-                    {
-                        target[x * pixelLength] = source[x * 2];
-                        target[(x * pixelLength) + 1] = source[(x * 2) + 1];
-                    }
-
-                    break;
-
-                default:
-                    for (var x = 0; x < columns; x++)
-                    {
-                        source.Slice(x * bytesPerSample, bytesPerSample).CopyTo(target[(x * pixelLength)..]);
-                    }
-
-                    break;
-            }
+            TiffPlaneInterleaver.Interleave(
+                samples.Slice(row * page.BlockRowLength, columns * bytesPerSample),
+                destination.Slice(row * destinationRowLength, columns * page.SamplesPerPixel * bytesPerSample),
+                plane,
+                page.SamplesPerPixel,
+                bytesPerSample);
         }
     }
 

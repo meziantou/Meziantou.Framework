@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Imaging.Internals;
@@ -21,10 +22,20 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// gives from the samples, before any coding, have a PSNR of 38 dB with the means, 45 dB with the inverse alone, and 54 dB
 /// after 4 steps. The steps are integer operations: the output is the same on every platform.
 /// </para>
+/// <para>
+/// Other colors have no subsampled chroma that gives them back: saturated text or shapes with sharp edges. The steps would
+/// give them samples that cost up to twice the bytes of the means, for colors that are closer with the filter above and
+/// further with another one (ImageIO). The blocks whose colors the samples do not give back keep the means.
+/// </para>
 /// </remarks>
 internal sealed class AvifColorRefiner : IDisposable
 {
     private const int StepCount = 4;
+
+    // The pixels per side of the blocks that keep the means when the samples cannot give their colors back: the mean of the
+    // squared errors is above 1/4096 of the square of the range (a PSNR of 36 dB)
+    private const int BlockSize = 8;
+    private const int LargestErrorDivisor = 4096;
 
     // The inverse of the smoothing of a direction has 4 coefficients on each side of its center
     private const int Radius = 4;
@@ -136,9 +147,7 @@ internal sealed class AvifColorRefiner : IDisposable
             AddErrors(vSamples, vErrors, chromaWidth, u.Height, rows);
         }
 
-        Store(lumaSamples, luma, _lumaOffset);
-        Store(uSamples, u, _chromaOffset);
-        Store(vSamples, v, _chromaOffset);
+        Store(lumaSamples, uSamples, vSamples, luma, u, v, interpolated[.._width], interpolated[_width..]);
         _colors!.Dispose();
         _colors = null;
     }
@@ -202,8 +211,6 @@ internal sealed class AvifColorRefiner : IDisposable
     {
         const int Rounding = 1 << (MatrixBits - 1);
         var colors = _colors!.Span;
-        var max = _max << SampleBits;
-        var m = _toColors;
         var n = _toPlanes;
         var limit = (1 << SampleBits) * (_max + 1);
         for (var y = 0; y < _height; y++)
@@ -212,11 +219,7 @@ internal sealed class AvifColorRefiner : IDisposable
             var lumaRow = luma.Slice(y * _width, _width);
             var chromaY = y >> _subY;
             if (!isFirst)
-            {
-                var nextY = _subY is 0 ? chromaY : Math.Clamp((y & 1) is 0 ? chromaY - 1 : chromaY + 1, 0, chromaHeight - 1);
-                Interpolate(u.Slice(chromaY * chromaWidth, chromaWidth), u.Slice(nextY * chromaWidth, chromaWidth), uRow);
-                Interpolate(v.Slice(chromaY * chromaWidth, chromaWidth), v.Slice(nextY * chromaWidth, chromaWidth), vRow);
-            }
+                InterpolateChromaRow(u, v, y, chromaWidth, chromaHeight, uRow, vRow);
 
             // The last row is repeated when the height is odd, and so is the last column
             var rowWeight = _subY is 0 || (y == _height - 1 && (y & 1) is 0) ? 2 : 1;
@@ -229,12 +232,10 @@ internal sealed class AvifColorRefiner : IDisposable
                 long b = source[(3 * x) + 2];
                 if (!isFirst)
                 {
-                    long ySample = lumaRow[x];
-                    long uSample = uRow[x];
-                    long vSample = vRow[x];
-                    r -= Math.Clamp(((m[0] * ySample) + (m[1] * uSample) + (m[2] * vSample) + Rounding) >> MatrixBits, 0, max);
-                    g -= Math.Clamp(((m[3] * ySample) + (m[4] * uSample) + (m[5] * vSample) + Rounding) >> MatrixBits, 0, max);
-                    b -= Math.Clamp(((m[6] * ySample) + (m[7] * uSample) + (m[8] * vSample) + Rounding) >> MatrixBits, 0, max);
+                    var decoded = Decode(lumaRow[x], uRow[x], vRow[x]);
+                    r -= decoded.R;
+                    g -= decoded.G;
+                    b -= decoded.B;
                 }
 
                 lumaRow[x] = (int)Math.Clamp(lumaRow[x] + (((n[0] * r) + (n[1] * g) + (n[2] * b) + Rounding) >> MatrixBits), -_lumaOffset, limit);
@@ -273,12 +274,76 @@ internal sealed class AvifColorRefiner : IDisposable
         }
     }
 
-    private void Store(ReadOnlySpan<int> samples, Av1Plane plane, int offset)
+    // Stores the samples of the blocks whose colors they give back: the other blocks keep the means
+    private void Store(ReadOnlySpan<int> luma, ReadOnlySpan<int> u, ReadOnlySpan<int> v, Av1Plane lumaPlane, Av1Plane uPlane, Av1Plane vPlane, Span<int> uRow, Span<int> vRow)
     {
-        for (var y = 0; y < plane.Height; y++)
+        using var errorBuffer = Av1PooledArray<long>.Rent(_scope, (_width + BlockSize - 1) / BlockSize, clear: false, AllocationKind.Temporary);
+        var errors = errorBuffer.Span;
+        for (var top = 0; top < _height; top += BlockSize)
         {
-            var row = plane.GetRow(y);
-            var source = samples.Slice(y * plane.Width, plane.Width);
+            var bottom = Math.Min(top + BlockSize, _height);
+            errors.Clear();
+            for (var y = top; y < bottom; y++)
+            {
+                InterpolateChromaRow(u, v, y, uPlane.Width, uPlane.Height, uRow, vRow);
+                AddSquaredErrors(luma.Slice(y * _width, _width), y, uRow, vRow, errors);
+            }
+
+            for (var block = 0; block < errors.Length; block++)
+            {
+                var left = block * BlockSize;
+                var right = Math.Min(left + BlockSize, _width);
+                if (errors[block] * LargestErrorDivisor > 3L * (right - left) * (bottom - top) * (_max << SampleBits) * (_max << SampleBits))
+                    continue;
+
+                StoreBlock(luma, lumaPlane, left, right, top, bottom, _lumaOffset);
+                StoreBlock(u, uPlane, left >> 1, (right + 1) >> 1, top >> _subY, (bottom + _subY) >> _subY, _chromaOffset);
+                StoreBlock(v, vPlane, left >> 1, (right + 1) >> 1, top >> _subY, (bottom + _subY) >> _subY, _chromaOffset);
+            }
+        }
+    }
+
+    // Adds the squared differences between the colors of a row and the ones that a decoder gives to the errors of its blocks
+    private void AddSquaredErrors(ReadOnlySpan<int> luma, int y, ReadOnlySpan<int> u, ReadOnlySpan<int> v, Span<long> errors)
+    {
+        var source = _colors!.Span.Slice(3 * _width * y, 3 * _width);
+        for (var x = 0; x < luma.Length; x++)
+        {
+            var (r, g, b) = Decode(luma[x], u[x], v[x]);
+            r -= source[3 * x];
+            g -= source[(3 * x) + 1];
+            b -= source[(3 * x) + 2];
+            errors[x / BlockSize] += (r * r) + (g * g) + (b * b);
+        }
+    }
+
+    // The color that a decoder gives to a pixel
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private (long R, long G, long B) Decode(long luma, long u, long v)
+    {
+        const int Rounding = 1 << (MatrixBits - 1);
+        var max = _max << SampleBits;
+        var m = _toColors;
+        return (
+            Math.Clamp(((m[0] * luma) + (m[1] * u) + (m[2] * v) + Rounding) >> MatrixBits, 0, max),
+            Math.Clamp(((m[3] * luma) + (m[4] * u) + (m[5] * v) + Rounding) >> MatrixBits, 0, max),
+            Math.Clamp(((m[6] * luma) + (m[7] * u) + (m[8] * v) + Rounding) >> MatrixBits, 0, max));
+    }
+
+    private void InterpolateChromaRow(ReadOnlySpan<int> u, ReadOnlySpan<int> v, int y, int chromaWidth, int chromaHeight, Span<int> uRow, Span<int> vRow)
+    {
+        var near = y >> _subY;
+        var far = _subY is 0 ? near : Math.Clamp((y & 1) is 0 ? near - 1 : near + 1, 0, chromaHeight - 1);
+        Interpolate(u.Slice(near * chromaWidth, chromaWidth), u.Slice(far * chromaWidth, chromaWidth), uRow);
+        Interpolate(v.Slice(near * chromaWidth, chromaWidth), v.Slice(far * chromaWidth, chromaWidth), vRow);
+    }
+
+    private void StoreBlock(ReadOnlySpan<int> samples, Av1Plane plane, int left, int right, int top, int bottom, int offset)
+    {
+        for (var y = top; y < bottom; y++)
+        {
+            var row = plane.GetRow(y)[left..right];
+            var source = samples.Slice((y * plane.Width) + left, row.Length);
             for (var x = 0; x < row.Length; x++)
             {
                 row[x] = (ushort)Math.Clamp((source[x] + offset + (1 << (SampleBits - 1))) >> SampleBits, 0, _max);

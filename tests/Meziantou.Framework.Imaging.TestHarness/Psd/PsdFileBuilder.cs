@@ -56,6 +56,12 @@ public sealed class PsdFileBuilder
     /// <summary>Gets or sets the key of the tagged block (<c>Lr16</c>, <c>Lr32</c>) that holds the layer count instead of the layer info, as Photoshop writes 16 and 32-bit documents.</summary>
     public string? LayerBlockKey { get; set; }
 
+    /// <summary>Gets the tagged blocks (key, data) written after an empty layer info and an empty global layer mask info, before the block of <see cref="LayerBlockKey"/>: their length is the one of the data, which is padded to 4 bytes.</summary>
+    public IList<(string Key, byte[] Data)> GlobalBlocks { get; } = [];
+
+    /// <summary>Gets or sets a value indicating whether <see cref="GlobalBlocks"/> are padded to 4 bytes, as Photoshop writes them.</summary>
+    public bool PadsGlobalBlocks { get; set; } = true;
+
     /// <summary>Gets or sets the bytes of the layer and mask information section, written as they are instead of the one <see cref="LayerCount"/> describes.</summary>
     public ReadOnlyMemory<byte>? LayerSection { get; set; }
 
@@ -387,11 +393,11 @@ public sealed class PsdFileBuilder
 
     private byte[] BuildLayerSection()
     {
-        if (LayerCount is not { } count)
+        if (LayerCount is null && GlobalBlocks.Count == 0)
             return [];
 
         var section = new List<byte>();
-        if (LayerBlockKey is null)
+        if (LayerCount is { } count && LayerBlockKey is null)
         {
             // The layer info: its length, then the count; no layer record follows (a count of 0 layers with the transparency flag)
             section.AddRange(Length(2));
@@ -400,13 +406,28 @@ public sealed class PsdFileBuilder
             return [.. section];
         }
 
-        // An empty layer info, an empty global layer mask info, then the tagged block of the layers
+        // An empty layer info, an empty global layer mask info, then the tagged blocks, the one of the layers at the end
         section.AddRange(Length(0));
         section.AddRange(U32(0));
+        foreach (var (key, data) in GlobalBlocks)
+        {
+            section.AddRange("8BIM"u8.ToArray());
+            section.AddRange(System.Text.Encoding.ASCII.GetBytes(key));
+            section.AddRange(key is "Mtrn" or "Mt16" or "Mt32" ? Length(data.Length) : U32((uint)data.Length));
+            section.AddRange(data);
+            if (PadsGlobalBlocks)
+            {
+                section.AddRange(new byte[-data.Length & 3]);
+            }
+        }
+
+        if (LayerCount is not { } blockCount)
+            return [.. section];
+
         section.AddRange("8BIM"u8.ToArray());
-        section.AddRange(System.Text.Encoding.ASCII.GetBytes(LayerBlockKey));
+        section.AddRange(System.Text.Encoding.ASCII.GetBytes(LayerBlockKey!));
         section.AddRange(IsLarge ? Length(4) : U32(4));
-        section.AddRange(U16((ushort)count));
+        section.AddRange(U16((ushort)blockCount));
         section.AddRange(U16(0));
         return [.. section];
     }

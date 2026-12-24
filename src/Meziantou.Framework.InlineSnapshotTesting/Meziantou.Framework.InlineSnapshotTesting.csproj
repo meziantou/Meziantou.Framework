@@ -29,7 +29,7 @@
     <Compile Include="../Meziantou.Framework.SnapshotTesting/common/MergeTool.cs" Link="MergeTool.cs" />
     <Compile Include="../Meziantou.Framework.SnapshotTesting/common/MergeToolResult.cs" Link="MergeToolResult.cs" />
     <Compile Include="../Meziantou.Framework.SnapshotTesting/common/MergeTools/*.cs" LinkBase="MergeTools" />
-    <Compile Include="../Meziantou.Framework.SnapshotTesting/common/ScrubberUtilities.cs" Link="Scrubbers/ScrubberUtilities.cs" />
+    <Compile Include="../Meziantou.Framework.SnapshotTesting/common/Scrubbers/*.cs" LinkBase="Scrubbers" />
     <Compile Include="../Meziantou.Framework.SnapshotTesting/common/Utils/FileInfoExtensions.cs" Link="Utils/FileInfoExtensions.cs" />
     <Compile Include="../Meziantou.Framework.SnapshotTesting/common/Utils/ProcessEntry.cs" Link="Utils/ProcessEntry.cs" />
     <Compile Include="../Meziantou.Framework.SnapshotTesting/common/Utils/ProcessExtensions.cs" Link="Utils/ProcessExtensions.cs" />

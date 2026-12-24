@@ -193,13 +193,6 @@ internal static partial class TemporaryPaths
         throw new ArgumentException($"The path '{relativePath}' resolves to '{path}', which {reason}.", parameterName);
     }
 
-    /// <summary>Returns the path to give to the APIs that delete a file or a directory.</summary>
-    /// <remarks>
-    /// On Windows, this is an extended path (<c>\\?\</c>), and so are the paths of the entries enumerated from it. Windows would change some
-    /// ordinary paths before opening them: a directory named <c>NUL</c> would be the null device, and <c>dir.</c> would be <c>dir</c>.
-    /// </remarks>
-    public static string GetPathToDelete(FullPath path) => OperatingSystem.IsWindows() ? path.ToWindowsExtendedPath() : path.Value;
-
     /// <summary>Creates a directory that only the current user can access.</summary>
     public static void CreateDirectory(FullPath path)
     {
@@ -218,7 +211,6 @@ internal static partial class TemporaryPaths
     {
         if (OperatingSystem.IsWindows())
         {
-            // Unlike FullPath.Parent, this method supports a parent whose name is a reserved device name
             path.CreateParentDirectory();
         }
         else if (!path.Parent.IsEmpty)

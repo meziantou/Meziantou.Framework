@@ -65,7 +65,7 @@ internal static class HeifAuxiliaryScanner
 
                     var gainMap = Add(collection, entries, result, meta, payload, binding, reference.ToItemIds[1], AuxiliaryImageKind.GainMap, auxiliaryType: null, cancellationToken);
                     if (gainMap is not null)
-                        ReadToneMap(gainMap, meta, data, payload, binding, toneMap);
+                        ReadToneMap(gainMap, meta, data, metaOffset, metaLength, binding, toneMap);
 
                     break;
                 }
@@ -223,12 +223,13 @@ internal static class HeifAuxiliaryScanner
         return null;
     }
 
-    // The data of a tone map item is a version byte (0) and the metadata of ISO 21496-1. Its 'colr' property describes the
-    // alternate rendition, whose primaries are those the gain map applies to when it does not use the color space of the
-    // base image. A tone map item that cannot be read leaves the gain map without parameters, and the error is kept for
-    // the operations that need them
-    private static void ReadToneMap(AuxiliaryImage gainMap, HeifMetaBox meta, ReadOnlySpan<byte> data, ReadOnlySpan<byte> payload, HeifCodecBinding binding, HeifItem toneMap)
+    // The data of a tone map item is a version byte (0) and the metadata of ISO 21496-1. Its 'colr' properties (a CICP
+    // description, an ICC profile or both) describe the alternate rendition, whose primaries are those the gain map applies
+    // to when it does not use the color space of the base image. A tone map item that cannot be read leaves the gain map
+    // without parameters, and the error is kept for the operations that need them
+    private static void ReadToneMap(AuxiliaryImage gainMap, HeifMetaBox meta, ReadOnlySpan<byte> data, int metaOffset, int metaLength, HeifCodecBinding binding, HeifItem toneMap)
     {
+        var payload = data.Slice(metaOffset, metaLength);
         try
         {
             var itemData = GetItemData(meta, data, payload, binding, toneMap);
@@ -238,14 +239,23 @@ internal static class HeifAuxiliaryScanner
             if (itemData[0] is 0)
                 gainMap.GainMapMetadata = GainMapMetadataReader.ReadIso(itemData[1..], binding.Format);
 
-            if (FindProperty(meta, toneMap, HeifFormat.Colr) is var (offset, length))
+            foreach (var (index, _) in toneMap.Properties)
             {
+                if (index < 1 || index > meta.Properties.Count || meta.Properties[index - 1] is not (HeifFormat.Colr, var offset, var length))
+                    continue;
+
                 var reader = new HeifBoxReader(payload.Slice(offset, length), binding);
-                if (reader.ReadUInt32() is HeifFormat.Nclx)
+                var type = reader.ReadUInt32();
+                if (type is HeifFormat.Nclx)
                 {
+                    // The code point 2 means that the primaries are not specified
                     var primaries = reader.ReadUInt16();
-                    if (primaries is > 0 and <= 255)
-                        gainMap.AlternatePrimaries = (byte)primaries;
+                    if (primaries is > 0 and <= 255 and not 2)
+                        gainMap.AlternatePrimaries ??= (byte)primaries;
+                }
+                else if (type is HeifFormat.Prof or HeifFormat.RICC)
+                {
+                    gainMap.AlternateIccProfileRange ??= (metaOffset + offset + reader.Position, reader.Remaining);
                 }
             }
         }

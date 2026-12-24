@@ -11,10 +11,16 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <c>s</c> of the plane to that image: the factor of <see cref="GetLocalScale"/>, made smaller when the image would have
 /// more than <see cref="MaxProjectedPixels"/> pixels, or more than 16 times the pixels of the bounds of the clip (and at
 /// least 4,096). The rectangle is the part of the plane whose image the bounds of
-/// the clip can show (cut where the plane is near its horizon, and brought within the largest coordinate), with a
+/// the clip can show (brought within the largest coordinate), with a
 /// margin for what is around it and casts a shadow on it, or only the box of a glyph. When the session ends, the image
 /// is drawn on the canvas as an image placed by the projective transformation of its pixels, with
 /// <see cref="ImageSampling.Smooth"/> and nothing around it.
+/// </para>
+/// <para>
+/// A canvas that shows the horizon of the plane shows an unbounded part of it: an image of all of it would have less
+/// than a pixel for what is near the viewer. The far end of the plane is cut, no more than needed to keep
+/// <see cref="MinProjectedScale"/> of the resolution, and never where the drawing is more than 1 / <see cref="MaxHorizonCut"/>
+/// of the size it has at its nearest corner: what is beyond, a few rows of the canvas below the horizon, is not drawn.
 /// </para>
 /// <para>
 /// Such an image is rented when the callback starts, or when the glyph is drawn: unlike the other draw calls, a text
@@ -25,6 +31,13 @@ internal sealed partial class DrawingSession
 {
     /// <summary>The largest number of pixels of an image of the plane of the drawing.</summary>
     private const double MaxProjectedPixels = 1 << 22;
+
+    /// <summary>The part of the resolution of an image of the plane that is kept by cutting the plane near its horizon.</summary>
+    private const double MinProjectedScale = 1.0 / 4;
+
+    /// <summary>The factors between the size of the drawing where the plane is cut and its largest size in the bounds of the clip: always, and at most.</summary>
+    private const double MinHorizonCut = 1.0 / 1048576;
+    private const double MaxHorizonCut = 1.0 / 16;
 
     /// <summary>Gets or sets the width the canvas of the session reports: the one of the canvas it draws for.</summary>
     public int CanvasWidth { get; private set; }
@@ -40,35 +53,64 @@ internal sealed partial class DrawingSession
     private ProjectedScope BeginProjectedScope(RectangleD? content, double margin)
     {
         _cancellationToken.ThrowIfCancellationRequested();
-        var bounds = GetVisiblePlaneBounds();
-        if (!bounds.IsEmpty)
-        {
-            bounds = Limit(RectangleD.FromLTRB(bounds.Left - margin, bounds.Top - margin, bounds.Right + margin, bounds.Bottom + margin));
-        }
-
-        if (content is { } box)
-        {
-            bounds = RectangleD.Intersect(bounds, box);
-        }
-
-        var scale = _transformScale;
+        var bounds = GetProjectedBounds(content, margin, MinHorizonCut);
         var width = 1;
         var height = 1;
         var isEmpty = !(bounds.Width > 0 && bounds.Height > 0);
+        var scale = _transformScale;
         if (!isEmpty)
         {
             // At most 16 times the pixels the clip shows: the image is drawn on them
             GetClipBounds(out var clipLeft, out var clipTop, out var clipRight, out var clipBottom, out _);
             var visible = Math.Max(clipRight - clipLeft, 1) * (double)Math.Max(clipBottom - clipTop, 1);
             var limit = Math.Min(MaxProjectedPixels, Math.Max(16 * visible, 4096));
-            var pixels = Math.Ceiling(bounds.Width * scale) * Math.Ceiling(bounds.Height * scale);
-            if (pixels > limit)
+            var factor = GetFactor(bounds);
+            if (factor < MinProjectedScale)
             {
-                scale *= Math.Sqrt(limit / pixels);
+                bounds = CutNearHorizon(bounds);
+                factor = GetFactor(bounds);
             }
 
+            scale *= factor;
             width = (int)Math.Max(1, Math.Ceiling(bounds.Width * scale));
             height = (int)Math.Max(1, Math.Ceiling(bounds.Height * scale));
+
+            // The least cut that keeps the resolution, by bisection, or the largest one when none keeps it
+            RectangleD CutNearHorizon(RectangleD all)
+            {
+                var result = GetProjectedBounds(content, margin, MaxHorizonCut);
+                if (result.IsEmpty)
+                    return all;
+
+                if (GetFactor(result) < MinProjectedScale)
+                    return result;
+
+                var low = MinHorizonCut;
+                var high = MaxHorizonCut;
+                for (var i = 0; i < 20; i++)
+                {
+                    var middle = (low + high) / 2;
+                    var candidate = GetProjectedBounds(content, margin, middle);
+                    if (GetFactor(candidate) >= MinProjectedScale)
+                    {
+                        high = middle;
+                        result = candidate;
+                    }
+                    else
+                    {
+                        low = middle;
+                    }
+                }
+
+                return result;
+            }
+
+            // The factor that brings the image of a rectangle of the plane within the limit
+            double GetFactor(RectangleD rectangle)
+            {
+                var pixels = Math.Ceiling(rectangle.Width * _transformScale) * Math.Ceiling(rectangle.Height * _transformScale);
+                return pixels > limit ? Math.Sqrt(limit / pixels) : 1;
+            }
         }
 
         var isWide = !DrawingKernels.HasNarrowWorkingImages(_frames[0].PixelFormat);
@@ -172,8 +214,24 @@ internal sealed partial class DrawingSession
         scope.Release();
     }
 
+    /// <summary>Gets the rectangle of the plane of the drawing an image of the plane shows, with the plane cut near its horizon.</summary>
+    /// <param name="content">The rectangle of the plane that is drawn on, or <see langword="null"/> for all of it.</param>
+    /// <param name="margin">The distance around the part of the plane the clip can show that is drawn on too.</param>
+    /// <param name="cut">See <see cref="GetVisiblePlaneBounds"/>.</param>
+    private RectangleD GetProjectedBounds(RectangleD? content, double margin, double cut)
+    {
+        var bounds = GetVisiblePlaneBounds(cut);
+        if (!bounds.IsEmpty)
+        {
+            bounds = Limit(RectangleD.FromLTRB(bounds.Left - margin, bounds.Top - margin, bounds.Right + margin, bounds.Bottom + margin));
+        }
+
+        return content is { } box ? RectangleD.Intersect(bounds, box) : bounds;
+    }
+
     /// <summary>Gets the rectangle of the plane of the drawing whose image is in the bounds of the clip.</summary>
-    private RectangleD GetVisiblePlaneBounds()
+    /// <param name="cut">The factor between the size of the drawing where the plane is cut and its largest size in the bounds: beyond, the plane is not in the rectangle.</param>
+    private RectangleD GetVisiblePlaneBounds(double cut)
     {
         GetClipBounds(out var left, out var top, out var right, out var bottom, out _);
         if (right <= left || bottom <= top || !GetProjection().TryInvert(out var inverse))
@@ -188,7 +246,7 @@ internal sealed partial class DrawingSession
             largest = Math.Max(largest, Math.Abs(inverse.TransformW(corners[i], corners[i + 1])));
         }
 
-        var threshold = largest / 1048576;
+        var threshold = largest * cut;
         var minX = double.PositiveInfinity;
         var minY = double.PositiveInfinity;
         var maxX = double.NegativeInfinity;

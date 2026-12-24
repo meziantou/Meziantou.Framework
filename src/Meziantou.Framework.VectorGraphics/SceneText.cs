@@ -97,10 +97,13 @@ public sealed class SceneText(double x, double y, string text, SceneFont font, S
     /// <remarks>The outline is centered on the edges of the glyphs: it covers half its width of the fill, unless <see cref="PaintOrder"/> paints it first.</remarks>
     public ScenePaint? Stroke { get; set; }
 
-    /// <summary>Gets or sets the width of the outline of the glyphs. The default is 1.</summary>
+    /// <summary>Gets or sets the width of the outline of the glyphs. The default is 1; an outline whose width is 0, negative or not finite is not drawn.</summary>
     public double StrokeWidth { get; set; } = 1;
 
-    /// <summary>Gets or sets the lengths of the dashes and gaps of the outline of the glyphs, or <see langword="null"/> for a solid outline.</summary>
+    /// <summary>
+    /// Gets or sets the lengths of the dashes and gaps of the outline of the glyphs, or <see langword="null"/> for a solid outline.
+    /// As in SVG, the outline is also solid when a length is negative or not finite, or when all of them are 0.
+    /// </summary>
     public IReadOnlyList<double>? StrokeDashArray { get; set; }
 
     /// <summary>

@@ -355,6 +355,7 @@ public abstract partial class Image
     /// <exception cref="ArgumentOutOfRangeException">A dimension or the stride is invalid.</exception>
     /// <exception cref="ArgumentException"><paramref name="source"/> is too short for the dimensions and stride (the last row only needs <paramref name="width"/> pixels).</exception>
     /// <exception cref="ImageResourceLimitException">The image would exceed a configured limit.</exception>
+    /// <remarks>An image of a floating-point pixel type is labeled as linear light (<see cref="ColorTransferFunction.Linear"/>).</remarks>
     public static Image<TPixel> ImportPixelData<TPixel>(ReadOnlySpan<TPixel> source, int width, int height, int strideInPixels = 0, ImageConfiguration? configuration = null)
         where TPixel : unmanaged
     {
@@ -387,6 +388,7 @@ public abstract partial class Image
     /// <exception cref="ArgumentOutOfRangeException">A dimension or the stride is invalid.</exception>
     /// <exception cref="ArgumentException"><paramref name="source"/> is too short for the dimensions and stride.</exception>
     /// <exception cref="ImageResourceLimitException">The image would exceed a configured limit.</exception>
+    /// <remarks>An image of a floating-point storage format is labeled as linear light (<see cref="ColorTransferFunction.Linear"/>).</remarks>
     /// <example>
     /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.Imaging.Tests/PixelAccessTests.cs" ref:region="ICustomPixel_Usage" ref:dedent="true">
     /// // Bgr555 converts from and to Rgb24: an image of Rgb24 pixels is made from its pixels
@@ -430,6 +432,8 @@ public abstract partial class Image
             {
                 TPixel.ToStorage(source.Slice(RowStride.GetOffset(y, stride), width), lease.GetRowBytes(y)[..rowLength]);
             }
+
+            image.LabelNewImage();
         }
         catch
         {
@@ -458,6 +462,7 @@ public abstract partial class Image
     /// <exception cref="ArgumentOutOfRangeException">A dimension or the stride is invalid.</exception>
     /// <exception cref="ArgumentException"><paramref name="source"/> is too short for the dimensions and stride.</exception>
     /// <exception cref="ImageResourceLimitException">The image would exceed a configured limit.</exception>
+    /// <remarks>An image of a floating-point pixel type is labeled as linear light (<see cref="ColorTransferFunction.Linear"/>).</remarks>
     public static Image<TPixel> ImportPixelBytes<TPixel>(ReadOnlySpan<byte> source, int width, int height, int strideInBytes = 0, ImageConfiguration? configuration = null)
         where TPixel : unmanaged
     {
@@ -520,7 +525,9 @@ public abstract partial class Image
     internal static Image<TPixel> ImportPixelDataCore<TPixel>(ReadOnlySpan<TPixel> source, int width, int height, long stride, ImageConfiguration configuration, PixelStorageLayoutOptions? layoutOptions)
         where TPixel : unmanaged
     {
-        var image = new Image<TPixel>(configuration, new Size(width, height), scope: null, layoutOptions);
+        // Every row is copied from the validated source, which cannot fail: they are not zeroed
+        var image = new Image<TPixel>(configuration, new Size(width, height), scope: null, layoutOptions, clearPixels: false);
+        image.LabelNewImage();
         using (var lease = image.FrameAt(0).Storage.AcquireLease())
         {
             for (var y = 0; y < height; y++)
@@ -537,7 +544,9 @@ public abstract partial class Image
     internal static Image<TPixel> ImportPixelBytesCore<TPixel>(ReadOnlySpan<byte> source, int width, int height, long stride, ImageConfiguration configuration, PixelStorageLayoutOptions? layoutOptions)
         where TPixel : unmanaged
     {
-        var image = new Image<TPixel>(configuration, new Size(width, height), scope: null, layoutOptions);
+        // Every row is copied from the validated source, which cannot fail: they are not zeroed
+        var image = new Image<TPixel>(configuration, new Size(width, height), scope: null, layoutOptions, clearPixels: false);
+        image.LabelNewImage();
         using (var lease = image.FrameAt(0).Storage.AcquireLease())
         {
             var rowLength = lease.RowLength;

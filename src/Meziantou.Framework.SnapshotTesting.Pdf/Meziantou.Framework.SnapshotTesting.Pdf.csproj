@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Meziantou.Framework.SnapshotTesting.Pdf.Tests" />
+    <InternalsVisibleTo Include="Meziantou.Framework.SnapshotTesting.Pdf.Fuzz" />
   </ItemGroup>
 
   <ItemGroup>

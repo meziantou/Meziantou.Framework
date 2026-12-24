@@ -187,7 +187,12 @@ internal sealed class MetadataWritePlan
         {
             if (metadata.ExifProfile is { } exifProfile)
             {
-                exif = ExifTiff.Rewrite(exifProfile.Data.Span, metadata.Orientation, canvasSize, removeThumbnail: false, format);
+                exif = ExifTiff.Rewrite(exifProfile.Data.Span, metadata.Orientation, canvasSize, removeThumbnail: false, format, metadata.Resolution);
+                if (format == ImageFormat.Jpeg && exif.Length > MaxJpegExifBytes)
+                {
+                    // The new resolution can make the block longer than its segment: the block then keeps the one it has
+                    exif = ExifTiff.Rewrite(exifProfile.Data.Span, metadata.Orientation, canvasSize, removeThumbnail: false, format);
+                }
             }
             else if (metadata.Orientation != ExifOrientation.TopLeft && !capabilities.NativeOrientation)
             {
@@ -225,6 +230,14 @@ internal sealed class MetadataWritePlan
                 if (!MetadataValidation.TryValidateXmpPacket(xmpProfile.Data.Span, out var error))
                     throw new InvalidImageContentException("The XMP packet is malformed: " + error, format);
 
+                var reconciled = XmpPacketReconciler.Reconcile(xmpProfile, metadata.Orientation, canvasSize);
+                if (format == ImageFormat.Jpeg && reconciled.Data.Length > MaxJpegStandardXmpBytes)
+                {
+                    // Dimensions with more digits can make the packet longer than its segment: the packet then keeps the ones it has
+                    reconciled = XmpPacketReconciler.Reconcile(xmpProfile, metadata.Orientation, size: null);
+                }
+
+                xmpProfile = reconciled;
                 if (format == ImageFormat.Jpeg && xmpProfile.Data.Length > MaxJpegStandardXmpBytes)
                 {
                     context.Unsupported("XMP packet larger than one JPEG APP1 segment (extended XMP)");
@@ -257,9 +270,15 @@ internal sealed class MetadataWritePlan
         ImageResolution? resolution = null;
         if (metadata.Resolution is { } value)
         {
+            // The resolution of the EXIF data is enough for a format that has no field for it, or whose field cannot hold it. One
+            // that only came from EXIF data the caller has removed since is not reported: the caller removed it
+            var isOptional = metadata.IsResolutionFromExif || (exif is not null && ExifTiff.HasResolution(exif, value));
             if (!capabilities.Resolution)
             {
-                context.Unsupported("resolution");
+                if (!isOptional)
+                {
+                    context.Unsupported("resolution");
+                }
             }
             else
             {
@@ -300,7 +319,7 @@ internal sealed class MetadataWritePlan
                 {
                     resolution = value;
                 }
-                else
+                else if (!isOptional)
                 {
                     context.Unsupported("resolution (outside the range of the format's integer density fields)");
                 }

@@ -26,6 +26,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Meziantou.Framework.SnapshotTesting.Tests" />
     <InternalsVisibleTo Include="Meziantou.Framework.SnapshotTesting.Benchmarks" />
+    <InternalsVisibleTo Include="Meziantou.Framework.SnapshotTesting.Fuzz" />
   </ItemGroup>
 
   <ItemGroup>

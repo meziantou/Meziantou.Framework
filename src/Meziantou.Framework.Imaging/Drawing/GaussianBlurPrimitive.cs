@@ -63,6 +63,10 @@ public sealed class GaussianBlurPrimitive : FilterPrimitive
 
     internal override bool DependsOnSurfaceOrigin(FilterEdgeMode? edgeOverride) => (edgeOverride ?? EdgeMode) != FilterEdgeMode.Transparent;
 
+    internal override FilterLocality GetLocality(ReadOnlySpan<FilterLocality> inputs, bool isAfterReach) => inputs[0] == FilterLocality.Local && EdgeMode == FilterEdgeMode.Transparent ? FilterLocality.Local : FilterLocality.Everywhere;
+
+    internal override bool HasRunningSums => true;
+
     internal override void Evaluate(FilterGraphContext context, FilterSurface result, Rectangle subregion)
     {
         context.GetInput(0).Values.CopyTo(result.Values);

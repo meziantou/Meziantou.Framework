@@ -106,6 +106,8 @@ public static void SaveDdsTextures(string albedoPath, IReadOnlyList<string> skyF
 
 Mipmaps average the texels each level covers (a box filter, exact for odd sizes), weighted by their alpha, in linear light for sRGB-encoded colors.
 
+The block compression of a large texture takes time, above all with `Thorough`. With [ImageConfiguration.MaxDegreeOfParallelism](cref:Meziantou.Framework.Imaging.ImageConfiguration.MaxDegreeOfParallelism) above 1, several threads compress the blocks of an image of at least 65,536 pixels and of its mipmaps, and the file is the same. The encoded texture is kept in memory until it is written, so its size counts against [MaxLiveAllocationBytes](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxLiveAllocationBytes).
+
 ### Choose a block format
 
 The block compressors are deterministic: the same pixels and settings give the same bytes on every platform.

@@ -202,7 +202,7 @@ public sealed class TemporaryDirectory : IDisposable, IAsyncDisposable
             return;
 
         _disposed = true;
-        IOUtilities.Delete(new DirectoryInfo(TemporaryPaths.GetPathToDelete(FullPath)));
+        IOUtilities.Delete(new DirectoryInfo(FullPath));
     }
 
     /// <summary>Asynchronously deletes the temporary directory and all its contents.</summary>
@@ -214,7 +214,7 @@ public sealed class TemporaryDirectory : IDisposable, IAsyncDisposable
             return;
 
         _disposed = true;
-        await IOUtilities.DeleteAsync(new DirectoryInfo(TemporaryPaths.GetPathToDelete(FullPath)), CancellationToken.None).ConfigureAwait(false);
+        await IOUtilities.DeleteAsync(new DirectoryInfo(FullPath), CancellationToken.None).ConfigureAwait(false);
     }
 
     /// <summary>Combines the temporary directory path with a relative path using the / operator.</summary>
@@ -247,7 +247,6 @@ public sealed class TemporaryDirectory : IDisposable, IAsyncDisposable
     /// <summary>Implicitly converts a <see cref="TemporaryDirectory"/> to a string path.</summary>
     /// <param name="temporaryDirectory">The temporary directory to convert.</param>
     /// <exception cref="ArgumentNullException"><paramref name="temporaryDirectory"/> is <see langword="null"/>.</exception>
-    [SuppressMessage("FullPath", "MFFP0011:Return FullPath instead of string", Justification = "There is another implicit operator to convert to FullPath")]
     public static implicit operator string(TemporaryDirectory temporaryDirectory)
     {
         ArgumentNullException.ThrowIfNull(temporaryDirectory);

@@ -133,10 +133,12 @@ public static void ResizeWithAllCores(string inputPath, string outputPath)
   | TIFF | LZW and Deflate strips and tiles (and CCITT ones when decoding) |
   | HEIC | Grid tiles; when decoding, the tiles, wavefront rows, in-loop filters and color conversion of a picture |
   | AVIF | Grid tiles; tiles of a frame that has several; when decoding, the filters and color conversion of a frame |
+  | DDS, KTX 2.0 | When encoding, the rows of blocks of the block-compressed formats (BCn, ETC2, EAC, ASTC) |
   | JPEG | Transforms and color conversion of MCU rows |
 
   The gain depends on the share of the work that stays on one thread. OpenEXR, JPEG 2000 and TIFF scale well. JPEG gains the least: its entropy decoding, a third to half of the time, stays on one thread. The files of the AVIF encoder have a single tile, unless they are grids, frames wider than 4,096 pixels or files encoded with `AvifEncoder.AutoTiling`, so they decode with less parallelism than files with several tiles. The HEIC encoder writes the rows of a large still image as wavefront rows, which the decoder decodes concurrently.
 - Drawing computes the coverages of the shapes, images and layers that may cover at least 131,072 pixels, and composites them, with several threads, by batches of rows: see [Draw large canvases on several threads](#draw-large-canvases-on-several-threads).
+- The HDR version of a photo with a gain map ([DecodeHdr](cref:Meziantou.Framework.Imaging.AuxiliaryImageCollection.DecodeHdr)) is computed by bands of rows on several threads.
 - The other decoders and encoders and the other operations run on one thread.
 - The result does not depend on the number of threads: the pixels and the encoded bytes are the same.
 - Each worker needs its own working memory, which counts against the memory limit of the image. The TIFF encoder keeps up to four strips or tiles and their compressed bytes per worker, fewer when the memory limit leaves less room, so that its workers rarely wait for each other.

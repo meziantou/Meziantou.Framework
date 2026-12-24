@@ -62,6 +62,8 @@ Assert.Equal("details.gz", file.WithNameWithoutExtension("details").Name);
 
 - `WithExtension(extension)` replaces the last extension, like `Path.ChangeExtension`. The leading dot of the new extension is optional, and `null` removes the extension.
 - `WithExtension(extension, replaceAllTrailingExtensions: true)` replaces all the extensions, such as `.tar.gz`. `WithExtension(extension, extensionCount)` replaces the given number of extensions; the count must be greater than 0.
+- `WithExtension` returns the path unchanged when the new name would be `.` or `..`, for instance when it removes the extension of a file named `...`. On Windows, which removes the dots and the spaces at the end of a name, this applies to every name made of dots and spaces.
+- A file such as `.gitignore` is an extension without a name: `WithExtension(null)` returns its folder.
 - [WithName](cref:Meziantou.Framework.FullPath.WithName) replaces the name and keeps the folder. [WithNameWithoutExtension](cref:Meziantou.Framework.FullPath.WithNameWithoutExtension) replaces the name and keeps the extension.
 - These methods return a new path: they do not rename the file on disk. Pass both paths to `File.Move` to rename it.
 

@@ -132,6 +132,29 @@ internal static class Jpeg2000TestFiles
         "T/kAAKAAAAAABbAAH/k8+0IAm48WWvf3VHw+cGC8Wfx9QGBf1fx9oNPwB4/AEAB4yYW5PjD6T1vr4yywjibxHH2gM/ADj8AEAEA4YYBMfaAz8AOPwAQAcC8iMH/9k=");
 
     /// <summary>
+    /// A codestream of three components whose last two are sub-sampled by two in both directions, in tiles of odd sizes:
+    /// 16x10, 8 bits, reversible, tiles of 5x3. The last tiles are one pixel wide or high, at an odd position: they hold no
+    /// sample of the sub-sampled components. <c>opj_compress -i ycc.raw -o ycc.j2k -F 16,10,3,8,u@1x1:2x2:2x2 -n 2 -mct 0
+    /// -t 5,3</c>, where the raw file holds the 160 samples <c>(i * 37 + 11) mod 256</c> of the first component, then the 40
+    /// samples <c>(i * 53 + 7) mod 256</c> of the second one and the 40 samples <c>(i * 71 + 19) mod 256</c> of the third one.
+    /// </summary>
+    public static byte[] SubsampledTiles => Convert.FromBase64String(
+        "/0//UQAvAAAAAAAQAAAACgAAAAAAAAAAAAAABQAAAAMAAAAAAAAAAAADBwEBBwICBwIC/1IADAAAAAEAAQQEAAH/XAAHQEBISFD/ZAAlAAFDcmVhdGVkIGJ5IE9wZW5KUEVHIHZlcnNpb24gMi41LjT/kA" +
+        "AKAAAAAABJAAH/k8+0HAbb7hRgqjXD5wQL+M+0DAWLzcfaBz8AOH2gQBCL5w2D5AuLx9oDPwA4/ABABAPucwSh9QGAAZlP/5AACgABAAAATAAB/5PPtBQN0geKVsPnAgLD5wIIx9oPH2gcPtAgDkmwfWK/" +
+        "QwYxEwuXw+oCj7QICD8FycPqAo+0Dn5gIAAPBv9/B/+QAAoAAgAAAE4AAf+Tz7QcBAv/MZMMF8D4QQnD5wQBz8faBz8ASPwAgAHcswMhSX8DA8faBx9oFPzAgAveHwGfDF/PwA4fUBAL4cYAH/+QAAoAAw" +
+        "AAABQAAf+Tz8AMCerZ/5AACgAEAAAAOQAB/5PB8gMMxj/PtAwKkKfPtAwC/B/D6gKfgDR+AGAJPxRjYDDsfwa2v4DPwAQE/5AACgAFAAAAOgAB/5PD5wQGOcPnBAR/wPhBB8PqA5+ALH4AYAnC9QTfZPc/" +
+        "DaJfz8AIAcfH2gQHIf+QAAoABgAAAD8AAf+Tx9QIC/DIFcPnAgLD5wQGv8faBT8AiPwAgANXCGBr4HsWgl8IW8PqAwmYf8/ADANi/v+QAAoABwAAABkAAf+TwfOCj8AMBX8Jy3H/kAAKAAgAAABJAAH/k8" +
+        "+0HA3YrcnJXzfPtAwA5KfPtAwMHt/H2gcfaBw+0CAGyTkFcB8BL6H1Ac/MBAj9bwfPwAYfUBgHCFFn/5AACgAJAAAATQAB/5PPtBQL7v73f8HyAgF/w+cCBMfaDx9oHPzAwAHe3KEuTIcG848Ei7/D6gKP" +
+        "tAgIPwMZw+oCj7QKfmAgAA8ETwf/kAAKAAoAAABMAAH/k8+0HAqvj99tDq/B8gEJwCEDx9oHPwBI/ACAC8IZDb3tTwu/x9oHH2gU/MCAC94fCF8Li8faBw+oCAn8bwl3/5AACgALAAAAFAAB/5PPwAwFfx" +
+        "v/kAAKAAwAAAAbAAH/k8/AFn5gQAwkB6DVB5//kAAKAA0AAAAdAAH/k8/AEn5goADtQ38LWWFyf/+QAAoADgAAABYAAf+Tz8AUDQ87b9f/kAAKAA8AAAATAAH/k8/MCAm3/9k=");
+
+    /// <summary>
+    /// Gets the 8x5 RGB pixels that <c>opj_decompress -i ycc.j2k -o ycc.ppm -r 1</c> gives for <see cref="SubsampledTiles"/>.
+    /// </summary>
+    public static byte[] SubsampledTilesHalfSize => Convert.FromBase64String(
+        "AEYDAJhV/83A3WZZAy1JvOb/0qCjZDI1OuajbP/VpC0gnSYZw+3/XIaiUiAjxJKV2Foz4mQ9Tpr/J3Pbf4KimJu7RWWER2eG2FozcgAAbrr/d8P/LzJSaGuLxeX/d5e2ey/u/8n/EOcZAJAAyqXL477kYGNFMjUX");
+
+    /// <summary>
     /// A codestream: 5x3, 4-bit grayscale, reversible. <c>opj_compress -i gray4.raw -o gray4.j2k -F 5,3,1,4,u -n 2</c>, where
     /// sample <c>i</c> of the raw file is <c>(i * 7 + 3) mod 16</c>.
     /// </summary>

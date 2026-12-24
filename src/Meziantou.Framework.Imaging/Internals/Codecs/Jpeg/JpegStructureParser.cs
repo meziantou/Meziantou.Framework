@@ -109,6 +109,8 @@ internal sealed class JpegStructureParser : ImageParser<ImageInfo>
     private JpegComponent[]? _imageComponents;
     private (bool Horizontal, bool Vertical) _pendingExpansion;
 
+    // Whether the first frame is lossless: a differential frame of a hierarchical image may use another process
+    private bool _isFirstFrameLossless;
 
     // The components coded by a scan (bit i for the component i of the frame header)
     private int _scannedComponents;
@@ -220,6 +222,12 @@ internal sealed class JpegStructureParser : ImageParser<ImageInfo>
     /// PostScript Level 2", section 18) says whether the first three are coded as luma and chroma: transform 0 is CMYK
     /// and transform 2 is YCCK. Without the segment nothing was transformed (CMYK); the value 1 is defined for three
     /// components only and is read as YCCK, as common decoders do for any nonzero value.
+    /// <para>
+    /// Three components that no segment describes are YCbCr, unless their identifiers are 'R', 'G' and 'B' or the frame is
+    /// lossless with the sampling factors 1x1 for every component: libjpeg-turbo, FFmpeg and the browsers read the latter
+    /// as RGB, which its encoders write (a conversion to YCbCr would lose the samples). FFmpeg, which writes lossless YCbCr
+    /// frames without any segment, gives them other factors, 1x2 for every component when none is subsampled.
+    /// </para>
     /// </remarks>
     public ImageColorModel ColorModel
     {
@@ -242,6 +250,9 @@ internal sealed class JpegStructureParser : ImageParser<ImageInfo>
                 return ImageColorModel.Rgb;
 
             if (!HasJfif && Components.Count == 3 && Components[0].Id == 'R' && Components[1].Id == 'G' && Components[2].Id == 'B')
+                return ImageColorModel.Rgb;
+
+            if (!HasJfif && _isFirstFrameLossless && Components.All(component => component is { HorizontalSampling: 1, VerticalSampling: 1 }))
                 return ImageColorModel.Rgb;
 
             return ImageColorModel.YCbCr;
@@ -745,6 +756,11 @@ internal sealed class JpegStructureParser : ImageParser<ImageInfo>
         {
             ValidateHierarchicalFrame(differential, precision, width, height, components);
             FrameMarker = marker;
+            if (FrameCount == 0)
+            {
+                _isFirstFrameLossless = IsLossless;
+            }
+
             FrameWidth = width;
             FrameHeight = height;
             (ExpandsHorizontally, ExpandsVertically) = _pendingExpansion;
@@ -764,6 +780,7 @@ internal sealed class JpegStructureParser : ImageParser<ImageInfo>
 
         FrameMarker = marker;
         FrameCount = 1;
+        _isFirstFrameLossless = IsLossless;
         Precision = precision;
         Width = width;
         Height = height;

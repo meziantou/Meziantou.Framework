@@ -10,6 +10,9 @@ namespace Meziantou.Framework;
 /// </remarks>
 public sealed class IconifyIcon
 {
+    private readonly string _body;
+    private readonly string? _transform;
+    private readonly bool _isAlias;
     private string? _svg;
 
     /// <summary>Initializes a new instance of the <see cref="IconifyIcon"/> class.</summary>
@@ -29,12 +32,29 @@ public sealed class IconifyIcon
 
         Prefix = prefix;
         Name = name;
-        Body = body;
+        _body = body;
         Left = left;
         Top = top;
         Width = width;
         Height = height;
         IsHidden = isHidden;
+    }
+
+    internal IconifyIcon(string prefix, IconifyIconData data)
+    {
+        Prefix = prefix;
+        Name = data.Name;
+        Left = data.Left;
+        Top = data.Top;
+        Width = data.Width;
+        Height = data.Height;
+        IsHidden = data.Hidden;
+
+        // An alias takes a few bytes in a file, and its parent can have a large body: the text of the alias is created each time it is read,
+        // so that the memory used by an icon set is limited by the size of its file
+        _isAlias = data.IsAlias;
+        _body = _isAlias ? data.Body : data.CreateTransformedBody();
+        _transform = _isAlias ? data.Transform : null;
     }
 
     /// <summary>Gets the prefix of the icon set, such as <c>mdi</c>.</summary>
@@ -44,7 +64,15 @@ public sealed class IconifyIcon
     public string Name { get; }
 
     /// <summary>Gets the content of the <c>svg</c> element (paths, shapes, groups), without the <c>svg</c> element itself.</summary>
-    public string Body { get; }
+    /// <remarks>
+    /// <para>
+    /// The value is the markup of the icon set, which is not sanitized: it can contain scripts. See <see cref="Svg"/> before you write it in a page.
+    /// </para>
+    /// <para>
+    /// For an alias of an icon set loaded at run time, the value can be created each time the property is read.
+    /// </para>
+    /// </remarks>
+    public string Body => IconifySvgBuilder.BuildBody(_body, _transform);
 
     /// <summary>Gets the left coordinate of the view box.</summary>
     public double Left { get; }
@@ -64,9 +92,21 @@ public sealed class IconifyIcon
     /// <summary>
     /// Gets the SVG image of the icon. Its <c>width</c> and <c>height</c> attributes are the size of the view box.
     /// </summary>
-    public string Svg => _svg ??= IconifySvgBuilder.BuildSvg(Body, Left, Top, Width, Height);
+    /// <remarks>
+    /// <para>
+    /// The value contains the markup of the icon set, which is not sanitized: a <c>script</c> element, an <c>onload</c> attribute, or HTML after a <c>&lt;/svg&gt;</c>
+    /// runs in the page that contains it. Only write the icons of an icon set that you trust in a page. For the other ones, such as the files that users provide,
+    /// sanitize the SVG first, or show it as an image: the browsers do not run the scripts of the source of an <c>img</c> element.
+    /// </para>
+    /// <para>
+    /// For an alias of an icon set loaded at run time, the value is created each time the property is read.
+    /// </para>
+    /// </remarks>
+    public string Svg => _isAlias ? BuildSvg() : _svg ??= BuildSvg();
 
     /// <summary>Returns the SVG image of the icon.</summary>
     /// <returns>The value of <see cref="Svg"/>.</returns>
     public override string ToString() => Svg;
+
+    private string BuildSvg() => IconifySvgBuilder.BuildSvg(_body, _transform, Left, Top, Width, Height);
 }

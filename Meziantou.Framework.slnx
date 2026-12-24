@@ -906,6 +906,7 @@
     <Project Path="fuzz/Meziantou.Framework.Http.Recording.Fuzz/Meziantou.Framework.Http.Recording.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.HumanReadableSerializer.Fuzz/Meziantou.Framework.HumanReadableSerializer.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.HumanReadableSerializer.Html.Fuzz/Meziantou.Framework.HumanReadableSerializer.Html.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.Iconify.Fuzz/Meziantou.Framework.Iconify.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Imaging.Fuzz/Meziantou.Framework.Imaging.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Imaging.VectorGraphics.Fuzz/Meziantou.Framework.Imaging.VectorGraphics.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.JavaScriptEngine.Fuzz/Meziantou.Framework.JavaScriptEngine.Fuzz.csproj" />

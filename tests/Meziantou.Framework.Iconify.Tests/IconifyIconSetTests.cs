@@ -189,6 +189,130 @@ public sealed class IconifyIconSetTests
         Assert.Throws<FormatException>(() => Iconify.Parse("""{ "prefix": "a", "width": 1e400, "icons": {} }"""));
     }
 
+    [Theory]
+    [InlineData("""{ "prefix": "a", "icons": { "\ud800": { "body": "x" } } }""")]
+    [InlineData("""{ "prefix": "\ud800", "icons": {} }""")]
+    [InlineData("""{ "prefix": "a", "icons": { "b": { "body": "\udc00" } } }""")]
+    [InlineData("""{ "prefix": "a", "icons": {}, "ignored": ["\ud800a"] }""")]
+    public async Task EscapedLoneSurrogate(string json)
+    {
+        Assert.Throws<FormatException>(() => Iconify.Parse(json));
+        await AssertInvalidStream(Encoding.UTF8.GetBytes(json));
+    }
+
+    [Fact]
+    public void Parse_LoneSurrogate()
+    {
+        // The strings of the attributes cannot have a lone surrogate
+        Assert.Throws<FormatException>(() => Iconify.Parse("{ \"prefix\": \"a\", \"icons\": { \"\ud800\": { \"body\": \"x\" } } }"));
+        Assert.Throws<FormatException>(() => Iconify.Parse("{ \"prefix\": \"\udc00\", \"icons\": {} }"));
+    }
+
+    [Theory]
+    [InlineData("{ \"\u00FF\": 1 }")]
+    [InlineData("{ \"prefix\": \"\u00FF\", \"icons\": {} }")]
+    [InlineData("{ \"prefix\": \"a\", \"icons\": { \"b\u00C3\": { \"body\": \"x\" } } }")]
+    [InlineData("{ \"prefix\": \"a\", \"icons\": { \"b\": { \"body\": \"\u00E2\u0082\" } } }")]
+    public async Task Load_InvalidUtf8(string latin1Json)
+    {
+        await AssertInvalidStream(Encoding.Latin1.GetBytes(latin1Json));
+    }
+
+    private static async Task AssertInvalidStream(byte[] data)
+    {
+        Assert.Throws<FormatException>(() => Iconify.Load(new MemoryStream(data)));
+        await Assert.ThrowsAsync<FormatException>(() => Iconify.LoadAsync(new MemoryStream(data), XunitCancellationToken));
+    }
+
+    [Theory]
+    [InlineData("\"left\": 1.7e308, \"width\": 1.7e308, \"hFlip\": true")]
+    [InlineData("\"top\": 1.7e308, \"height\": 1.7e308, \"vFlip\": true")]
+    [InlineData("\"top\": 1.7e308, \"height\": 1.7e308, \"rotate\": 1")]
+    public void Parse_ViewBoxOutOfRange(string properties)
+    {
+        Assert.Throws<FormatException>(() => Iconify.Parse($$"""{ "prefix": "a", "icons": { "b": { "body": "", {{properties}} } } }"""));
+    }
+
+    [Theory]
+    [InlineData("1", "rotate(90 8 8)")]
+    [InlineData("-1", "rotate(-90 8 8)")]
+    [InlineData("4294967297", "rotate(90 8 8)")]
+    [InlineData("-9007199254740990", "rotate(180 8 8)")]
+    public void Parse_Rotation(string rotate, string expectedTransform)
+    {
+        var iconSet = Iconify.Parse($$"""{ "prefix": "a", "icons": { "b": { "body": "<path/>", "rotate": {{rotate}} } } }""");
+        Assert.Equal($"<g transform=\"{expectedTransform}\"><path/></g>", iconSet["b"].Body);
+    }
+
+    [Fact]
+    public void Parse_AliasesDoNotCopyTheBodyOfTheirParent()
+    {
+        const int AliasCount = 4000;
+        var body = new string('a', 200_000);
+        var aliases = string.Join(',', Enumerable.Range(1, AliasCount).Select(i => $$""" "a{{i}}":{"parent":"a0","rotate":1} """));
+        var json = $$$"""{"prefix":"p","icons":{"a0":{"body":"{{{body}}}"}},"aliases":{ {{{aliases}}} } }""";
+
+        var allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
+        var iconSet = Iconify.Parse(json);
+        allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBytes;
+
+        // One copy of the body per alias is more than 1.5 GB
+        Assert.True(allocatedBytes < 50_000_000, $"Allocated {allocatedBytes} bytes");
+        Assert.Equal(AliasCount + 1, iconSet.Count);
+        Assert.Equal($"<g transform=\"rotate(90 8 8)\">{body}</g>", iconSet["a4000"].Body);
+        Assert.Contains(iconSet["a4000"].Body, iconSet["a4000"].Svg);
+
+        // The icon set does not keep the text of an alias once it is read
+        Assert.Same(iconSet["a0"].Svg, iconSet["a0"].Svg);
+        Assert.NotSame(iconSet["a4000"].Svg, iconSet["a4000"].Svg);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Parse_ChainOfAliases(bool reversed)
+    {
+        const int AliasCount = 8000;
+        var indices = Enumerable.Range(1, AliasCount);
+        var aliases = string.Join(',', (reversed ? indices.Reverse() : indices).Select(i => $$""" "a{{i}}":{"parent":"a{{i - 1}}","rotate":1} """));
+        var json = $$$"""{"prefix":"p","icons":{"a0":{"body":"<path/>"}},"aliases":{ {{{aliases}}} } }""";
+
+        var allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
+        var iconSet = Iconify.Parse(json);
+        allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBytes;
+
+        // Walking the whole chain for each alias allocates more than 2 GB
+        Assert.True(allocatedBytes < 50_000_000, $"Allocated {allocatedBytes} bytes");
+        Assert.Equal(AliasCount + 1, iconSet.Count);
+        Assert.Equal("<path/>", iconSet["a8000"].Body);
+        Assert.Equal("<g transform=\"rotate(-90 8 8)\"><path/></g>", iconSet["a7999"].Body);
+    }
+
+    [Fact]
+    public void Parse_AliasesOfUnresolvableAliases()
+    {
+        var iconSet = Iconify.Parse("""
+            {
+              "prefix": "p",
+              "icons": { "a": { "body": "<path/>" } },
+              "aliases": {
+                "to-cycle": { "parent": "cycle-a" },
+                "cycle-a": { "parent": "cycle-b" },
+                "cycle-b": { "parent": "cycle-a" },
+                "to-cycle-2": { "parent": "cycle-b" },
+                "self": { "parent": "self" },
+                "to-missing": { "parent": "missing-parent" },
+                "missing-parent": { "parent": "missing" },
+                "no-parent": {},
+                "not-an-object": 1,
+                "to-not-an-object": { "parent": "not-an-object" },
+                "valid": { "parent": "a" }
+              }
+            }
+            """);
+        Assert.Equal(["a", "valid"], iconSet.Icons.Select(icon => icon.Name));
+    }
+
     [Fact]
     public void Icon_Constructor()
     {
@@ -214,6 +338,19 @@ public sealed class IconifyIconSetTests
             Assert.Equal(icon.Body, alias.Body);
         }
         #endregion
+    }
+
+    [Fact]
+    public void Load_ShowAsImage()
+    {
+        var icon = Iconify.Parse("""{ "prefix": "p", "icons": { "a": { "body": "<script/>" } } }""")["a"];
+
+        #region Iconify_DataUrl
+        var source = "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(icon.Svg));
+        var html = $"""<img src="{source}" alt="" />""";
+        #endregion
+
+        Assert.Equal("""<img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgdmlld0JveD0iMCAwIDE2IDE2Ij48c2NyaXB0Lz48L3N2Zz4=" alt="" />""", html);
     }
 
     [Fact]
@@ -251,6 +388,16 @@ public sealed class IconifyIconSetTests
             Assert.Equal(expected.Svg, icon.Svg);
             Assert.Equal(expected.IsHidden, icon.IsHidden);
         }
+    }
+
+    [Fact]
+    public void GeneratedIcons_IconsMetadata()
+    {
+        var icons = Iconify.Filtered.Icons;
+        Assert.Equal("home", icons.Home.Name);
+        Assert.Equal("settings-a", icons.SettingsA.Name);
+        Assert.Equal("settings-b", icons.SettingsB.Name);
+        Assert.Equal(["Home", "SettingsA", "SettingsB"], icons.GetType().GetProperties().Select(property => property.Name).Order(StringComparer.Ordinal));
     }
 
     [Theory]

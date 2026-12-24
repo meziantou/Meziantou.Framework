@@ -13,6 +13,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Meziantou.Framework.Iconify.Fuzz" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Compile Include="../Meziantou.Framework.Iconify/Internals/*.cs" LinkBase="Internals" />
   </ItemGroup>
 </Project>

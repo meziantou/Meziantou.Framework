@@ -32,7 +32,7 @@ public sealed class IconifySourceGenerator : IIncrementalGenerator
     internal static readonly DiagnosticDescriptor DuplicateClassName = new(
         id: "MFICONIFY003",
         title: "Duplicate icon set name",
-        messageFormat: "The icon set '{0}' has the same name '{1}' as the icon set '{2}'. Set the ClassName metadata of one of the IconifyIconSet items.",
+        messageFormat: "The icon set '{0}' has the same name '{1}' as the icon set '{2}' (the case is ignored). Set the ClassName metadata of one of the IconifyIconSet items.",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
@@ -45,8 +45,8 @@ public sealed class IconifySourceGenerator : IIncrementalGenerator
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
 
-    // Members of the Iconify class and of object, which an extension property cannot hide
-    private static readonly string[] ReservedClassNames = ["Load", "LoadAsync", "Parse", "Equals", "ReferenceEquals"];
+    // The Iconify class, whose name an extension property cannot have, and the members of this class and of object, which an extension property cannot hide
+    private static readonly string[] ReservedClassNames = ["Iconify", "Load", "LoadAsync", "Parse", "Equals", "ReferenceEquals"];
 
     // Members of object, which an icon property cannot hide
     private static readonly string[] ReservedIconNames = ["Equals", "GetHashCode", "GetType", "ToString", "MemberwiseClone", "Finalize"];
@@ -65,7 +65,8 @@ public sealed class IconifySourceGenerator : IIncrementalGenerator
 
         context.RegisterSourceOutput(inputs.Collect(), static (context, results) =>
         {
-            var classNames = new Dictionary<string, GenerationResult>(StringComparer.Ordinal);
+            // The names of the generated files are not case-sensitive
+            var classNames = new Dictionary<string, GenerationResult>(StringComparer.OrdinalIgnoreCase);
             foreach (var result in results.OrderBy(result => result.FilePath, StringComparer.Ordinal))
             {
                 foreach (var diagnostic in result.Diagnostics)
@@ -125,9 +126,9 @@ public sealed class IconifySourceGenerator : IIncrementalGenerator
 
         var diagnostics = new List<DiagnosticInfo>();
         var icons = data.Icons;
-        if (input.Icons is not null)
+        var patterns = (input.Icons ?? "").Split([';', ','], StringSplitOptions.RemoveEmptyEntries).Select(pattern => pattern.Trim()).Where(pattern => pattern.Length > 0).Distinct(StringComparer.Ordinal).ToList();
+        if (patterns.Count > 0)
         {
-            var patterns = input.Icons.Split([';', ','], StringSplitOptions.RemoveEmptyEntries).Select(pattern => pattern.Trim()).Where(pattern => pattern.Length > 0).Distinct(StringComparer.Ordinal).ToList();
             var matched = new HashSet<string>(StringComparer.Ordinal);
             icons = data.Icons.Where(icon =>
             {
@@ -178,19 +179,19 @@ public sealed class IconifySourceGenerator : IIncrementalGenerator
         sb.Append("namespace Meziantou.Framework\n");
         sb.Append("{\n");
 
-        sb.Append("    /// <summary>Provides the ").Append(EscapeXml(displayName)).Append(" icon set (<c>").Append(EscapeXml(data.Prefix)).Append("</c>).</summary>\n");
+        sb.Append("    /// <summary>Provides the ").Append(EscapeComment(displayName)).Append(" icon set (<c>").Append(EscapeComment(data.Prefix)).Append("</c>).</summary>\n");
         AppendGeneratedCodeAttribute(sb);
         sb.Append("    ").Append(visibility).Append(" static class ").Append(extensionsTypeName).Append('\n');
         sb.Append("    {\n");
         sb.Append("        extension(global::Meziantou.Framework.Iconify)\n");
         sb.Append("        {\n");
-        sb.Append("            /// <summary>Gets the ").Append(EscapeXml(displayName)).Append(" icon set (<c>").Append(EscapeXml(data.Prefix)).Append("</c>).</summary>\n");
+        sb.Append("            /// <summary>Gets the ").Append(EscapeComment(displayName)).Append(" icon set (<c>").Append(EscapeComment(data.Prefix)).Append("</c>).</summary>\n");
         sb.Append("            public static global::Meziantou.Framework.").Append(iconSetTypeName).Append(' ').Append(className).Append(" => default;\n");
         sb.Append("        }\n");
         sb.Append("    }\n");
         sb.Append('\n');
 
-        sb.Append("    /// <summary>Represents the ").Append(EscapeXml(displayName)).Append(" icon set (<c>").Append(EscapeXml(data.Prefix)).Append("</c>).</summary>\n");
+        sb.Append("    /// <summary>Represents the ").Append(EscapeComment(displayName)).Append(" icon set (<c>").Append(EscapeComment(data.Prefix)).Append("</c>).</summary>\n");
         AppendGeneratedCodeAttribute(sb);
         sb.Append("    ").Append(visibility).Append(" readonly struct ").Append(iconSetTypeName).Append('\n');
         sb.Append("    {\n");
@@ -207,7 +208,7 @@ public sealed class IconifySourceGenerator : IIncrementalGenerator
         sb.Append("    }\n");
         sb.Append('\n');
 
-        sb.Append("    /// <summary>Provides the icons of the ").Append(EscapeXml(displayName)).Append(" icon set (<c>").Append(EscapeXml(data.Prefix)).Append("</c>).</summary>\n");
+        sb.Append("    /// <summary>Provides the icons of the ").Append(EscapeComment(displayName)).Append(" icon set (<c>").Append(EscapeComment(data.Prefix)).Append("</c>).</summary>\n");
         AppendGeneratedCodeAttribute(sb);
         sb.Append("    ").Append(visibility).Append(" readonly struct ").Append(iconsTypeName).Append('\n');
         sb.Append("    {\n");
@@ -221,7 +222,7 @@ public sealed class IconifySourceGenerator : IIncrementalGenerator
             }
 
             first = false;
-            sb.Append("        /// <summary>Gets the icon <c>").Append(EscapeXml(data.Prefix)).Append(':').Append(EscapeXml(icon.Name)).Append("</c>.</summary>\n");
+            sb.Append("        /// <summary>Gets the icon <c>").Append(EscapeComment(data.Prefix)).Append(':').Append(EscapeComment(icon.Name)).Append("</c>.</summary>\n");
             if (icon.Hidden)
             {
                 sb.Append("        [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]\n");
@@ -230,7 +231,7 @@ public sealed class IconifySourceGenerator : IIncrementalGenerator
             sb.Append("        public global::Meziantou.Framework.IconifyIcon ").Append(identifiers[icon.Name]).Append(" => new(")
                 .Append(ToLiteral(data.Prefix)).Append(", ")
                 .Append(ToLiteral(icon.Name)).Append(", ")
-                .Append(ToBodyExpression(icon.Body)).Append(", ")
+                .Append(ToBodyExpression(icon.CreateTransformedBody())).Append(", ")
                 .Append(ToNumberLiteral(icon.Left)).Append(", ")
                 .Append(ToNumberLiteral(icon.Top)).Append(", ")
                 .Append(ToNumberLiteral(icon.Width)).Append(", ")
@@ -400,9 +401,43 @@ public sealed class IconifySourceGenerator : IIncrementalGenerator
         return sb.ToString();
     }
 
-    private static string EscapeXml(string value)
+    /// <summary>
+    /// Escapes a text written in a documentation comment. The icon sets are data, so nothing in them can end the comment: the characters that end a line in C#,
+    /// the other control characters, and the characters that are not allowed in XML are replaced with a space.
+    /// </summary>
+    private static string EscapeComment(string value)
     {
-        return value.Replace("&", "&amp;", StringComparison.Ordinal).Replace("<", "&lt;", StringComparison.Ordinal).Replace(">", "&gt;", StringComparison.Ordinal);
+        var sb = new StringBuilder(value.Length);
+        for (var i = 0; i < value.Length; i++)
+        {
+            var c = value[i];
+            if (char.IsHighSurrogate(c) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
+            {
+                sb.Append(c).Append(value[++i]);
+                continue;
+            }
+
+            switch (c)
+            {
+                case '&':
+                    sb.Append("&amp;");
+                    break;
+                case '<':
+                    sb.Append("&lt;");
+                    break;
+                case '>':
+                    sb.Append("&gt;");
+                    break;
+                case '\u2028' or '\u2029' or '\uFFFE' or '\uFFFF':
+                    sb.Append(' ');
+                    break;
+                default:
+                    sb.Append(char.IsControl(c) || char.IsSurrogate(c) ? ' ' : c);
+                    break;
+            }
+        }
+
+        return sb.ToString();
     }
 
     private static Location CreateLocation(string filePath) => Location.Create(filePath, default, default);

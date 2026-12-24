@@ -17,11 +17,24 @@ internal static class IconifyJsonReader
     {
         try
         {
-            using var document = JsonDocument.Parse(json, DocumentOptions);
+            using var document = Parse(json);
             return Read(document);
         }
         catch (JsonException ex)
         {
+            throw CreateException(ex);
+        }
+    }
+
+    private static JsonDocument Parse(string json)
+    {
+        try
+        {
+            return JsonDocument.Parse(json, DocumentOptions);
+        }
+        catch (ArgumentException ex)
+        {
+            // The text has a lone surrogate, so it cannot be converted to UTF-8
             throw CreateException(ex);
         }
     }
@@ -54,7 +67,7 @@ internal static class IconifyJsonReader
 
     private static IconifyIconSetData Read(JsonDocument document) => IconifyIconSetReader.Read(Convert(document.RootElement));
 
-    private static FormatException CreateException(JsonException exception) => new("The icon set is not a valid JSON document: " + exception.Message, exception);
+    private static FormatException CreateException(Exception exception) => new("The icon set is not a valid JSON document: " + exception.Message, exception);
 
     private static object? Convert(JsonElement element)
     {
@@ -64,7 +77,7 @@ internal static class IconifyJsonReader
                 var result = new Dictionary<string, object?>(StringComparer.Ordinal);
                 foreach (var property in element.EnumerateObject())
                 {
-                    result[property.Name] = Convert(property.Value);
+                    result[GetName(property)] = Convert(property.Value);
                 }
 
                 return result;
@@ -79,7 +92,7 @@ internal static class IconifyJsonReader
                 return array;
 
             case JsonValueKind.String:
-                return element.GetString();
+                return GetString(element);
 
             case JsonValueKind.Number:
                 if (!element.TryGetDouble(out var number) || double.IsInfinity(number))
@@ -95,6 +108,31 @@ internal static class IconifyJsonReader
 
             default:
                 return null;
+        }
+    }
+
+    // JsonDocument only validates the strings when they are read: they can have invalid UTF-8 data or an escaped lone surrogate
+    private static string GetName(JsonProperty property)
+    {
+        try
+        {
+            return property.Name;
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw CreateException(ex);
+        }
+    }
+
+    private static string? GetString(JsonElement element)
+    {
+        try
+        {
+            return element.GetString();
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw CreateException(ex);
         }
     }
 }

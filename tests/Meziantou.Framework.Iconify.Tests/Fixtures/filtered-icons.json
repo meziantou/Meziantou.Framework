@@ -1,0 +1,9 @@
+{
+  "prefix": "filtered",
+  "icons": {
+    "home": { "body": "<path d=\"M1 1\"/>" },
+    "settings-a": { "body": "<path d=\"M2 2\"/>" },
+    "settings-b": { "body": "<path d=\"M3 3\"/>" },
+    "other": { "body": "<path d=\"M4 4\"/>" }
+  }
+}

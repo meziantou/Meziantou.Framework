@@ -9,7 +9,7 @@ description: Use the icons of Iconify icon sets as strongly-typed properties gen
 
 - **Use icons as properties**: declare an icon set in the project file, and the source generator that ships in the package writes a property for each of its icons, such as `Iconify.Mdi.Icons.Home`. See [Getting started](02-GettingStarted.md).
 - **Get the SVG of an icon**: an [IconifyIcon](cref:Meziantou.Framework.IconifyIcon) has the content of the `svg` element, its view box, and the full SVG image.
-- **Load icon sets at run time**: read any file in the IconifyJSON format, for instance icon sets that your users provide. See [Loading icon sets](03-LoadingIconSets.md).
+- **Load icon sets at run time**: read any file in the IconifyJSON format, for instance icon sets that your users provide. The content of the icons is not sanitized: read [Icon sets that you do not trust](03-LoadingIconSets.md#icon-sets-that-you-do-not-trust) before you write them in a page. See [Loading icon sets](03-LoadingIconSets.md).
 
 ## NativeAOT and trimming
 

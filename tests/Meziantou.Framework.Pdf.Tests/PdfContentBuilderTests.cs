@@ -1422,6 +1422,29 @@ public sealed class PdfContentBuilderTests
         var content = page.GetContentData();
         Assert.Throws<ArgumentOutOfRangeException>(() => builder.ShowGlyphs([new PdfGlyph(1, 1e10, 0)]));
         Assert.Equal(content, page.GetContentData());
+
+        // The text of the cell is too wide: the background of the cell is not drawn either
+        (page, builder) = Create();
+        var table = new PdfTable(new PdfTableColumn(PdfTableColumnWidth.Relative(), PdfTextAlignment.Right)) { FontSize = double.MaxValue };
+        table.AddRow("WW").Background = PdfColor.Black;
+        Assert.Throws<ArgumentOutOfRangeException>(() => builder.DrawTable(table, new PdfRectangle(0, double.MinValue, 100, double.MaxValue)));
+        Assert.Empty(page.GetContentData());
+        Assert.False(builder.IsInTextObject);
+    }
+
+    [Fact]
+    public void AnAutomaticColumnHoldsTheLettersJoinedAroundASoftHyphen()
+    {
+        // The letter before the soft hyphen has a wider form at the end of a line: the whole text still fits
+        var font = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-naskh-arabic/NotoNaskhArabic-Regular.subset.ttf");
+        var (page, builder) = Create();
+        var table = new PdfTable(new PdfTableColumn(PdfTableColumnWidth.Auto)) { Font = font, CellPadding = 0 };
+        table.AddRow(". \u0641\u00AD\u0640");
+
+        var result = builder.DrawTable(table, new PdfRectangle(0, 0, 500, 500));
+
+        Assert.Equal((font.Ascent - font.Descent) * 10 / 1000, 500 - result.Bottom, tolerance: 1e-6);
+        Assert.Single(page.ExtractTextLayout().Lines);
     }
 
     [Fact]

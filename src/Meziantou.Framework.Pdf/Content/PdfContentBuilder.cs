@@ -980,7 +980,7 @@ public sealed class PdfContentBuilder
         var lines = PdfTextWrapper.Wrap(text, font, fontSize, rectangle.Width, options.Hyphenator, useCharacterWidths: true, usePrefixes: true, maxLines, start: 0, canShowText: maxLines != int.MaxValue);
         var count = GetFittingLineCount(lines.Count, font, fontSize, options.LineHeight, rectangle.Height);
         remainingText = needsRemainingText && count < lines.Count ? text[lines[count].Start..] : "";
-        return DrawLines(lines, 0, count, font, fontSize, rectangle.Left, rectangle.Width, rectangle.Top, options.Alignment, options.LineHeight);
+        return DrawLines(lines, PlaceLines(lines, count, font, fontSize, rectangle.Left, rectangle.Width, rectangle.Top, options.Alignment, options.LineHeight), font, fontSize);
     }
 
     /// <summary>
@@ -1021,20 +1021,18 @@ public sealed class PdfContentBuilder
         return count;
     }
 
-    internal PdfContentBuilder DrawLines(List<PdfTextWrapper.Line> lines, int first, int count, PdfFont font, double fontSize, double left, double width, double top, PdfTextAlignment alignment, double lineHeightFactor)
+    /// <summary>
+    /// Places the first lines of a text before anything is written: coordinates that are not finite, or too large, throw.
+    /// The adjustment is the one of the spaces of a justified line, in thousandths of the font size, or 0.
+    /// </summary>
+    internal static (double X, double Y, double Adjustment)[] PlaceLines(List<PdfTextWrapper.Line> lines, int count, PdfFont font, double fontSize, double left, double width, double top, PdfTextAlignment alignment, double lineHeightFactor)
     {
-        if (count == 0)
-            return this;
-
         var ascent = font.Ascent * fontSize / 1000;
         var lineHeight = lineHeightFactor * fontSize;
-
-        // Place the lines first: a rectangle that is not finite leaves the content unchanged. A line starts at the right of the
-        // rectangle, or has the free space between its words, only with some alignments: an infinite width is valid otherwise
-        var positions = new (double X, double Y, double Free)[count];
+        var positions = new (double X, double Y, double Adjustment)[count];
         for (var i = 0; i < count; i++)
         {
-            var line = lines[first + i];
+            var line = lines[i];
             if (line.Text.Length == 0)
                 continue;
 
@@ -1046,25 +1044,35 @@ public sealed class PdfContentBuilder
                 _ => left,
             };
             var y = top - ascent - (i * lineHeight);
-            ThrowIfNotFinite([x, y, alignment == PdfTextAlignment.Justify ? free : 0], "rectangle");
-            positions[i] = (x, y, free);
+
+            // The space left is shared by the gaps between the words: TJ moves the text by minus the adjustment
+            var gaps = alignment == PdfTextAlignment.Justify && !line.EndsParagraph && free > 0 ? line.Text.AsSpan().Count(' ') : 0;
+            var adjustment = gaps > 0 ? -free / gaps * 1000 / fontSize : 0;
+            ThrowIfNotFinite([x, y, adjustment], "rectangle");
+            positions[i] = (x, y, adjustment);
         }
 
+        return positions;
+    }
+
+    /// <summary>Draws the first lines of a text at their positions (<see cref="PlaceLines"/>), in one text object.</summary>
+    internal PdfContentBuilder DrawLines(List<PdfTextWrapper.Line> lines, (double X, double Y, double Adjustment)[] positions, PdfFont font, double fontSize)
+    {
+        if (positions.Length == 0)
+            return this;
+
         BeginText().SetFont(font, fontSize);
-        for (var i = 0; i < count; i++)
+        for (var i = 0; i < positions.Length; i++)
         {
-            var line = lines[first + i];
-            if (line.Text.Length == 0)
+            var text = lines[i].Text;
+            if (text.Length == 0)
                 continue;
 
-            var (x, y, free) = positions[i];
+            var (x, y, adjustment) = positions[i];
             SetTextMatrix(PdfMatrix.CreateTranslation(x, y));
-
-            var words = line.Text.Split(' ');
-            if (alignment == PdfTextAlignment.Justify && !line.EndsParagraph && words.Length > 1 && free > 0)
+            if (adjustment != 0)
             {
-                // The space left is shared by the gaps between the words: TJ moves the text by minus the adjustment, in thousandths of the font size
-                var adjustment = -free / (words.Length - 1) * 1000 / fontSize;
+                var words = text.Split(' ');
                 var segments = new List<PdfTextSegment>(words.Length * 2);
                 for (var w = 0; w < words.Length; w++)
                 {
@@ -1079,7 +1087,7 @@ public sealed class PdfContentBuilder
             }
             else
             {
-                ShowText(line.Text);
+                ShowText(text);
             }
         }
 

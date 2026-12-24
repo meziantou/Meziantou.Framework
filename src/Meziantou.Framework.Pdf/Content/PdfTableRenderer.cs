@@ -92,16 +92,6 @@ internal static class PdfTableRenderer
             return new PdfTableDrawResult(isComplete: false, rectangle.Top, rowCount: 0, previous?.NextRow ?? headerCount, previous?.PendingTexts, drewNothing: true, rectangle.Width, widths);
         }
 
-        // The coordinates can be too large even with a finite rectangle, as the widths of the columns
-        foreach (var placement in placements)
-        {
-            PdfContentBuilder.ThrowIfNotFinite(placement.Top - placement.Height, nameof(table));
-            foreach (var cell in placement.Row.Cells)
-            {
-                PdfContentBuilder.ThrowIfNotFinite(cell.X + cell.Width, nameof(table));
-            }
-        }
-
         Render(builder, table, placements);
         var rowCount = placements.Count - (previous is null || previous.DrewNothing ? 0 : headerCount);
         return new PdfTableDrawResult(isComplete, y, rowCount, nextRow, pendingTexts, drewNothing: false, rectangle.Width, widths);
@@ -221,6 +211,20 @@ internal static class PdfTableRenderer
 
     private static void Render(PdfContentBuilder builder, PdfTable table, List<Placement> placements)
     {
+        // Place all the cells and their lines first: the coordinates can be too large even with a finite rectangle, as the
+        // widths of the columns and the padding are numbers of the caller
+        var positions = new List<(double X, double Y, double Adjustment)[]>();
+        foreach (var placement in placements)
+        {
+            PdfContentBuilder.ThrowIfNotFinite(placement.Top - placement.Height, nameof(table));
+            for (var i = 0; i < placement.Row.Cells.Length; i++)
+            {
+                var cell = placement.Row.Cells[i];
+                PdfContentBuilder.ThrowIfNotFinite(cell.X + cell.Width, nameof(table));
+                positions.Add(PdfContentBuilder.PlaceLines(cell.Lines, placement.LineCounts?[i] ?? cell.Lines.Count, cell.Font, cell.FontSize, cell.X + table.CellPadding, Math.Max(cell.Width - (2 * table.CellPadding), 0), placement.Top - table.CellPadding, cell.Alignment, table.LineHeight));
+            }
+        }
+
         // The backgrounds, under the texts and the borders
         var hasBackground = placements.Exists(placement => Array.Exists(placement.Row.Cells, cell => cell.Background is not null));
         if (hasBackground)
@@ -247,13 +251,13 @@ internal static class PdfTableRenderer
             builder.RestoreGraphicsState();
         }
 
+        var index = 0;
         foreach (var placement in placements)
         {
-            for (var i = 0; i < placement.Row.Cells.Length; i++)
+            foreach (var cell in placement.Row.Cells)
             {
-                var cell = placement.Row.Cells[i];
-                var count = placement.LineCounts?[i] ?? cell.Lines.Count;
-                if (count == 0)
+                var cellPositions = positions[index++];
+                if (cellPositions.Length == 0)
                     continue;
 
                 if (cell.TextColor is { } color)
@@ -261,7 +265,7 @@ internal static class PdfTableRenderer
                     builder.SaveGraphicsState().SetFillColor(color);
                 }
 
-                builder.DrawLines(cell.Lines, 0, count, cell.Font, cell.FontSize, cell.X + table.CellPadding, Math.Max(cell.Width - (2 * table.CellPadding), 0), placement.Top - table.CellPadding, cell.Alignment, table.LineHeight);
+                builder.DrawLines(cell.Lines, cellPositions, cell.Font, cell.FontSize);
                 if (cell.TextColor is not null)
                 {
                     builder.RestoreGraphicsState();

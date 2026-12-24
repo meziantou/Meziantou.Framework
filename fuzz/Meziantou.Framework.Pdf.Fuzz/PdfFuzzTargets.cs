@@ -1902,7 +1902,9 @@ public static partial class PdfFuzzTargets
                 // word is split where a glyph does not start at the end of the previous one.
                 foreach (var word in line.Words)
                 {
-                    foreach (var part in SplitOverlappingGlyphs(word.Glyphs))
+                    // The invisible characters, such as the marks of the directions, have a glyph without advance: its box is not one
+                    // of the text
+                    foreach (var part in SplitOverlappingGlyphs([.. word.Glyphs.Where(glyph => !glyph.Text.All(c => char.GetUnicodeCategory(c) is UnicodeCategory.Format))]))
                     {
                         var left = part.Min(glyph => glyph.Bounds.Left);
                         var right = part.Max(glyph => glyph.Bounds.Right);

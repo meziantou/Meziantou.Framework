@@ -143,14 +143,19 @@ internal static class PdfTextWrapper
         return (min, max);
     }
 
-    private static bool EndsWithSoftHyphen(string text, int start, int end)
+    private static bool EndsWithSoftHyphen(string text, int start, int end) => GetLastCharacter(text, start, end) is SoftHyphen;
+
+    private static bool EndsWithHiddenCharacter(string text, int start, int end) => GetLastCharacter(text, start, end) is SoftHyphen or ZeroWidthSpace;
+
+    // The last character of a line, without the spaces and the mandatory break at its end
+    private static char? GetLastCharacter(string text, int start, int end)
     {
         while (end > start && (IsSpace(text[end - 1]) || IsMandatoryBreak(text[end - 1])))
         {
             end--;
         }
 
-        return end > start && text[end - 1] == SoftHyphen;
+        return end > start ? text[end - 1] : null;
     }
 
     /// <summary>
@@ -492,6 +497,11 @@ internal static class PdfTextWrapper
                     candidate = lineBreaks.ReadOpportunity(fittingEnd, end);
                     continue;
                 }
+
+                // The text before a soft hyphen or a zero width space can be wider than the whole paragraph: the letters around
+                // it have other forms when the line does not end there. The fonts with the widths of the characters do not join
+                if (candidate != end && !font.HasCharacterWidths && EndsWithHiddenCharacter(text, lineStart, candidate) && Fits(lineStart, end))
+                    break;
 
                 // The text from the last fitting break to the candidate does not fit: hyphenate its word, end the line at
                 // the last fitting break, or break the text between its grapheme clusters when it is alone on the line

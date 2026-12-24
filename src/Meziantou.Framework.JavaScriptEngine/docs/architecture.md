@@ -119,6 +119,22 @@ versions `ThrowTypeError<T>` for expressions): they create the error object in t
 `JsTerminationException` stops the script (limits, cancellation) and must never be caught by JavaScript code: never catch
 `Exception` in the engine; catch `JsException` only.
 
+A .NET exception costs microseconds, 10 to 20 times more than a `throw` statement that the script catches. The callback of a
+built-in function returns the errors that scripts often catch instead: `return ThrowHelper.ReturnTypeError("message")` (and
+`ReturnRangeError`, `ReturnSyntaxError`, `ReturnError`). The result is a `ThrowCompletion`, a value that is not visible to
+the code. The instructions of the calls use `JsObject.CallCompletion` and `ConstructCompletion`, and handle it as a `throw`
+statement. All the other callers use `Call` and `Construct`, which throw it as a `JsException`: they never see it. Rules:
+
+- Only return it from a `BuiltinFunctionCallback`, or from a helper whose result the callback returns after testing
+  `result.Cell is ThrowCompletion` (`JsonParser.Parse`, `BigIntOperations.PrimitiveToBigIntCompletion`). A caller of such a helper
+  that cannot return it calls `ThrowCompletion.ThrowIfError`. Everywhere else, throw.
+- Do not return it from a `try` block whose `catch` handles the errors: the `catch` does not run.
+- A `Jit*` helper of a call stores it in the slot of the callee and returns false: the interpreter runs the instruction, and
+  finds the error instead of a function. The compiled code copies this slot to the frame (`JitSpillCallee`), or the interpreter
+  would call the function again.
+- The errors that cross a built-in function (a callback of `forEach` that throws) and the ones of the getters, of the iterators
+  and of `super(...)` in the compiled code are still .NET exceptions.
+
 ## Engine, realms, intrinsics
 
 `JsEngine` is an agent: `JsEngine.Current` is the engine running on the thread (set by `engine.Enter()` at every public

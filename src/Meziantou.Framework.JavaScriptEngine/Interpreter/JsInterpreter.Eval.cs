@@ -10,10 +10,7 @@ internal static partial class JsInterpreter
     private static JsValue CallEval(Frame frame, JsValue function, JsValue thisValue, JsValue[] arguments, EvalContext context)
     {
         if (function.Cell is not JsObject { IsCallable: true } callable)
-        {
-            ThrowNotCallable(frame, function);
-            return default;
-        }
+            return ThrowHelper.ThrowTypeError<JsValue>($"{DescribeCallee(frame)} is not a function");
 
         if (!ReferenceEquals(callable, frame.Realm.Intrinsics.Eval))
             return callable.Call(thisValue, arguments);

@@ -68,7 +68,7 @@ internal static class StringRegExpBuiltins
                 var flags = regexpObject.Get(FlagsKey);
                 JsOperations.RequireObjectCoercible(flags);
                 if (!JsOperations.ToString(flags).Contains('g', StringComparison.Ordinal))
-                    return ThrowHelper.ThrowTypeError<JsValue>("String.prototype.matchAll called with a non-global RegExp argument");
+                    return ThrowHelper.ReturnTypeError("String.prototype.matchAll called with a non-global RegExp argument");
             }
 
             var matcher = JsOperations.GetMethod(regexp, new PropertyKey(WellKnownSymbols.MatchAll));
@@ -134,7 +134,7 @@ internal static class StringRegExpBuiltins
                 var flags = searchObject.Get(FlagsKey);
                 JsOperations.RequireObjectCoercible(flags);
                 if (!JsOperations.ToString(flags).Contains('g', StringComparison.Ordinal))
-                    return ThrowHelper.ThrowTypeError<JsValue>("String.prototype.replaceAll called with a non-global RegExp argument");
+                    return ThrowHelper.ReturnTypeError("String.prototype.replaceAll called with a non-global RegExp argument");
             }
 
             var replacer = JsOperations.GetMethod(searchValue, new PropertyKey(WellKnownSymbols.Replace));

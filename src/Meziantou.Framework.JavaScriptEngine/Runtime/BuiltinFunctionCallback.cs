@@ -2,7 +2,8 @@ namespace Meziantou.Framework.JavaScriptEngine;
 
 /// <summary>
 /// The implementation of a built-in function. <paramref name="newTarget"/> is null for [[Call]], and the new.target of
-/// [[Construct]] otherwise.
+/// [[Construct]] otherwise. The function throws its errors, or returns them (<see cref="ThrowHelper.ReturnTypeError"/>), which
+/// is much cheaper for a script that catches them.
 /// </summary>
 internal delegate JsValue BuiltinFunctionCallback(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget);
 

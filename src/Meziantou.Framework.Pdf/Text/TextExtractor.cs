@@ -403,7 +403,8 @@ internal sealed partial class TextExtractor : IDisposable
             _glyphs.RemoveFrom(_actualTextStart);
             _bounds?.RemoveFrom(_actualTextStart);
             _runs.RemoveFrom(_actualTextRunStart);
-            AddGlyph(new TextGlyph(text, first.X, first.Y, last.EndX, last.EndY, first.IsPlaced, HasWordSpacing: false), run, bounds);
+            var runIndex = -1;
+            AddGlyph(new TextGlyph(text, first.X, first.Y, last.EndX, last.EndY, first.IsPlaced, HasWordSpacing: false), run, ref runIndex, bounds);
             return;
         }
 
@@ -413,7 +414,8 @@ internal sealed partial class TextExtractor : IDisposable
         var (sizeX, sizeY) = matrix.TransformVector(0, state.FontSize);
         var (directionX, directionY) = matrix.TransformVector(1, 0);
         var size = Math.Sqrt((sizeX * sizeX) + (sizeY * sizeY)) * (state.Font?.EmSize ?? 1);
-        AddGlyph(new TextGlyph(text, x, y, x, y, _isPlaced, HasWordSpacing: false), new GlyphRun(size, size, Math.Atan2(directionY, directionX), CharacterSpacing: 0, WordSpacing: 0, state.Font, _operationIndex) { IsReplacement = true }, new PdfRectangle(x, y, x, y));
+        var emptyRunIndex = -1;
+        AddGlyph(new TextGlyph(text, x, y, x, y, _isPlaced, HasWordSpacing: false), new GlyphRun(size, size, Math.Atan2(directionY, directionX), CharacterSpacing: 0, WordSpacing: 0, state.Font, _operationIndex) { IsReplacement = true }, ref emptyRunIndex, new PdfRectangle(x, y, x, y));
     }
 
     /// <summary>
@@ -553,6 +555,7 @@ internal sealed partial class TextExtractor : IDisposable
         var spacingScale = unit * (vertical ? (state.FontSize < 0 ? 1 : -1) : Math.Abs(state.HorizontalScaling) * (state.FontSize < 0 ? -1 : 1));
         var spaceSize = vertical || state.HorizontalScaling == 0 ? size : Math.Min(size, unit * Math.Abs(state.FontSize * state.HorizontalScaling) * font.EmSize);
         var run = new GlyphRun(size, spaceSize, angle, state.CharacterSpacing * spacingScale, state.WordSpacing * spacingScale, font, _operationIndex);
+        var runIndex = -1;
 
         // The vector across the writing direction the box of a glyph spans: up for horizontal writing, right for vertical writing
         var (acrossX, acrossY) = vertical ? matrix.TransformVector(state.FontSize * state.HorizontalScaling, 0) : (upX, upY);
@@ -599,13 +602,13 @@ internal sealed partial class TextExtractor : IDisposable
                 var glyph = new TextGlyph(ExpandLigatures(font.GetText(code)), startX, startY, endX, endY, _isPlaced, hasWordSpacing);
                 if (_bounds is null)
                 {
-                    AddGlyph(glyph, run, default);
+                    AddGlyph(glyph, run, ref runIndex, default);
                 }
                 else
                 {
                     // The box: from the origin to the end of the glyph, raised by the text rise, and across the writing direction
                     var (advanceVectorX, advanceVectorY) = matrix.TransformVector(advanceX, advanceY);
-                    AddGlyph(glyph, run, GetBounds(startX, startY, advanceVectorX, advanceVectorY, acrossX, acrossY, low, high));
+                    AddGlyph(glyph, run, ref runIndex, GetBounds(startX, startY, advanceVectorX, advanceVectorY, acrossX, acrossY, low, high));
                 }
 
                 _isPlaced = false;
@@ -716,7 +719,12 @@ internal sealed partial class TextExtractor : IDisposable
         return builder.ToString();
     }
 
-    private void AddGlyph(TextGlyph glyph, in GlyphRun run, PdfRectangle bounds)
+    /// <summary>Adds a glyph.</summary>
+    /// <param name="glyph">The glyph.</param>
+    /// <param name="run">The run of the glyph.</param>
+    /// <param name="runIndex">The index of the run, or -1 until its first glyph is added: the run is looked for once for the glyphs of a string.</param>
+    /// <param name="bounds">The box of the glyph.</param>
+    private void AddGlyph(TextGlyph glyph, in GlyphRun run, ref int runIndex, PdfRectangle bounds)
     {
         // A glyph at an infinite position or of an infinite size (a huge font size or matrix overflows the coordinates) is
         // not on the page: the comparisons of its position with the other glyphs would join every glyph of the page in one line
@@ -731,7 +739,12 @@ internal sealed partial class TextExtractor : IDisposable
         if (_textLength > MaxTextLength)
             throw new PdfResourceLimitException($"The text of the page is longer than {MaxTextLength} characters");
 
-        glyph.Run = GetRunIndex(run);
+        if (runIndex < 0)
+        {
+            runIndex = GetRunIndex(run);
+        }
+
+        glyph.Run = runIndex;
         _glyphs.Add(glyph);
         _bounds?.Add(bounds);
     }

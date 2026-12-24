@@ -1288,11 +1288,11 @@ internal sealed partial class GridLayoutAlgorithm
         var space = CreateItemSpace(item, inlineArea, blockArea);
         if (_stackAxis == GridAxis.Columns)
         {
-            space = space with { FixedInlineSize = ClampStretchedSize(item, GridAxis.Columns, areaSize, blockArea, areaSize - margins.InlineSum()) };
+            space = space with { FixedInlineSize = ClampStretchedSize(item, GridAxis.Columns, areaSize, blockArea, areaSize - margins.InlineSum(), out var unlimitedSize), UnlimitedFixedBlockSize = unlimitedSize ?? space.UnlimitedFixedBlockSize };
         }
         else
         {
-            space = space with { FixedBlockSize = ClampStretchedSize(item, GridAxis.Rows, areaSize, inlineArea, areaSize - margins.BlockSum()) };
+            space = space with { FixedBlockSize = ClampStretchedSize(item, GridAxis.Rows, areaSize, inlineArea, areaSize - margins.BlockSum(), out var unlimitedSize), UnlimitedFixedBlockSize = unlimitedSize ?? space.UnlimitedFixedBlockSize };
         }
 
         if (item.Fragment is not null && item.Space == space)

@@ -2475,7 +2475,8 @@ algorithm (see [Grid lanes](#grid-lanes-csslayoutgridgridlayoutalgorithmlanescs)
   `ConstraintSpace` whose containing block is its grid area (definite in both axes once the tracks are sized); a stretched size is
   a `FixedInlineSize`/`FixedBlockSize` clamped by the min/max sizes (`ClampStretchedSize`: `min-content`, `max-content` and `fit-content`
   are the automatic block size of the item in its area, the percentages of its children resolving against the size that they do
-  not limit, as for a definite block size); the last layout of an item is reused for the same space.
+  not limit (`ConstraintSpace.UnlimitedFixedBlockSize`), as for a definite block size; they do not limit a table, whose rows fill
+  the size, as in the browsers); the last layout of an item is reused for the same space.
 - **Contributions** (`GetContributions`, cached per item and axis for the size of its area in the other axis): in the inline
   axis of the item, `IntrinsicSizing.GetContribution` (the containing block is the grid; for an orthogonal item measured in
   the rows, its own writing mode, its block size being the size of its column area); in its block axis, the item laid out with
@@ -3283,6 +3284,9 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
     fragmentainers broke it into more columns, so more of it may remain than its size in the outer strip tells. The balancing
     starts from the rest of the inner row balanced in its columns, and a row of outer columns after the end of the content of
     the outer strip, where the inner container continues, is as tall as the block size that remains (not empty).
+    The rest of the inner content (and of the other items that continue in the row, e.g. the lines of a grid item pushed by the end
+    of the page) is content of the row before its first forced break (`FragmentationFlow.BalanceContinuedExtent`); a forced break at the
+    start of the row is taken after it, as in the placement (`BalanceStartBreaks`).
   - The inner strip that the balancing breaks and what the balancing of a part of it found are kept for the other trials of the
     outer balancing and for the other strips that lay out the container in the same space (`NestedColumnTrials`,
     `LayoutContext.GetNestedColumnTrials`): the balancing of a part of the inner container continues from the block sizes that it

@@ -1379,6 +1379,33 @@ public sealed class PagedMediaTests : IDisposable
         Assert.Equal([(lastPage, new PhysicalRect(0, 60, 400, 10))], GetPageRects(pages, document.GetElementById("after")!));
     }
 
+    // The lines of the item that remain for the second page (the line that is broken by the end of the page, and the widows) are in its
+    // first column. The forced break after them is in the content of the page (18 and 20 lines), or at its start (17 and 22 lines)
+    [Theory]
+    [InlineData(18, 7, 140)]
+    [InlineData(20, 6, 120)]
+    [InlineData(17, 7, 140)]
+    [InlineData(22, 4, 120)]
+    public void Pages_ForcedBreakAfterAnItemContinuedInBalancedColumns_StartsAColumnAsTallAsItsContent(int itemLines, int nextLines, int after)
+    {
+        static string Lines(int count) => string.Join("<br>", Enumerable.Repeat("XXXX", count));
+        foreach (var style in new[] { "display: block", "display: grid", "display: flex", "display: table" })
+        {
+            var document = Parse($$"""
+                <style>@page { size: 300px 179px; margin: 0 } .columns { columns: 2; column-gap: 0; line-height: 20px }</style>
+                <div class=columns><div style="{{style}}"><div>{{Lines(itemLines)}}</div></div><div style="break-before: column">{{Lines(nextLines)}}</div></div>
+                <p id=after style="margin: 0">XXXX</p>
+                """);
+            using var session = document.BeginPrint(Options);
+            var pages = session.GetPages();
+            Assert.Equal(2, pages.Count);
+
+            // (the line breaks between the lines are counted too)
+            Assert.Equal((2 * (itemLines + nextLines)) - 1, pages.Sum(page => CountWords(page.Content)));
+            Assert.Equal([(1, new PhysicalRect(0, after, 300, 10))], GetPageRects(pages, document.GetElementById("after")!));
+        }
+    }
+
     [Theory]
     [InlineData(200)]
     [InlineData(205)]

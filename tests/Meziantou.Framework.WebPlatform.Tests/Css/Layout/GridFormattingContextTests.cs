@@ -1190,6 +1190,42 @@ public sealed class GridFormattingContextTests : IDisposable
     }
 
     [Theory]
+    [InlineData("min-height: min-content; height: 100%", 110, 100)]
+    [InlineData("min-height: fit-content; height: 100%", 110, 100)]
+    [InlineData("max-height: min-content; height: 50%", 60, 50)]
+    [InlineData("max-height: max-content; height: 20%", 30, 20)]
+    [InlineData("max-height: fit-content; min-height: 80px; height: 20%", 80, 20)]
+    public void StretchedItem_IntrinsicMinAndMaxHeight_ChildrenKeepThePercentageOfTheStretchedSize(string styles, double expected, double expectedChild)
+    {
+        var index = styles.LastIndexOf(';');
+        foreach (var (grid, item, child) in new[]
+        {
+            ("display: grid; height: 100px", styles[..index], styles[(index + 1)..]),
+            ("display: grid; grid-template-columns: 100px; justify-content: start", "writing-mode: vertical-rl; " + styles[..index].Replace("height", "width", StringComparison.Ordinal), styles[(index + 1)..].Replace("height", "width", StringComparison.Ordinal)),
+            ("display: grid-lanes; grid-template-rows: 100px", styles[..index], styles[(index + 1)..]),
+        })
+        {
+            var document = Parse($"<div style='{grid}'><div id=a style='{item}'><div style='inline-size: 10px; block-size: 10px'></div><div id=b style='{child}'></div></div></div>");
+            var isVertical = item.Contains("vertical", StringComparison.Ordinal);
+            var size = GetRect(document, "a").Size;
+            var childSize = GetRect(document, "b").Size;
+            Assert.Equal((expected, expectedChild), isVertical ? (size.Width, childSize.Width) : (size.Height, childSize.Height));
+        }
+    }
+
+    // As in Chromium, the rows of a table fill the size of the grid area: the keywords do not limit it
+    [Theory]
+    [InlineData("max-height: min-content", 100)]
+    [InlineData("max-height: fit-content", 100)]
+    [InlineData("min-height: min-content", 100)]
+    [InlineData("min-height: fit-content; max-height: 50px", 50)]
+    public void StretchedTable_IntrinsicMinAndMaxHeight(string style, double expected)
+    {
+        var document = Parse($"<div style='display: grid; height: 100px'><div id=a style='display: table; {style}'><div style='height: 20px'></div></div></div>");
+        Assert.Equal(expected, GetRect(document, "a").Height);
+    }
+
+    [Theory]
     [InlineData("display: grid; height: 100px", "", 40)]
     [InlineData("", "display: flex; height: 100px", 40)]
     public void SizeContainment_IntrinsicMaxHeight(string parentStyle, string style, double expected)

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Program of the autumn market</title>
+<style>
+  /* The program of a market in balanced columns: the text of the first day, in the row of a grid, ends at the start of the second page, where the text of the second day starts a new column. Its columns are as tall as the text of the second day: the end of the first day, before the forced column break, does not make them taller, and the note after the columns follows them on the same page (it was printed on a third page). https://github.com/meziantou/Meziantou.Framework/pull/ */
+  @page { size: 640px 345px; margin: 20px }
+  body { margin: 0; font-size: 12px; line-height: 22px }
+  h1 { font-size: 20px; line-height: 32px; margin: 0 }
+  p { margin: 0 }
+  .program { columns: 2; column-gap: 20px }
+  .day { display: grid; grid-template-columns: 290px }
+  .next { break-before: column; width: 290px }
+</style>
+</head>
+<body>
+<h1>Program of the autumn market</h1>
+<div class="program">
+<div class="day">
+<div>
+Saturday, 08:00: the stalls open on the square.<br>
+08:30: coffee and bread at the town hall.<br>
+09:00: the bakers of the valley.<br>
+09:30: old tools, and how to repair them.<br>
+10:00: the school choir sings.<br>
+10:30: a tour of the old walls.<br>
+11:00: the first tasting of the cheeses.<br>
+11:30: the pottery wheel, for children.<br>
+12:00: soup for everyone.<br>
+12:30: the brass band plays.<br>
+13:00: seeds and bulbs for the spring.<br>
+13:30: a talk about the bees.<br>
+14:00: the second tasting of the cheeses.<br>
+14:30: the puppet theater.<br>
+15:00: how to prune an apple tree.<br>
+15:30: the dancers of the lake.<br>
+16:00: baskets made of willow.<br>
+16:30: the lottery of the fire brigade.<br>
+17:00: a reading in the library.<br>
+17:30: the lamps are lit.<br>
+18:00: dinner under the tent.<br>
+19:00: the brass band plays again.<br>
+20:00: the fireworks at the lake.<br>
+21:00: music until midnight.<br>
+22:00: the last bus to the station.<br>
+</div>
+</div>
+<div class="next">
+Sunday, 09:00: a walk along the river.<br>
+10:00: the stalls open again.<br>
+11:00: the race of the wooden boats.<br>
+12:00: grilled fish on the quay.<br>
+13:00: the prices of the pottery contest.<br>
+14:00: the last tasting of the cheeses.<br>
+15:00: the children show their pottery.<br>
+15:30: a tour of the mill.<br>
+16:00: the brass band plays for the last time.<br>
+16:30: the winners of the lottery.<br>
+17:00: the stalls close.<br>
+17:30: the closing speech.<br>
+</div>
+</div>
+<p>The entry is free on both days, and the buses run every half hour.</p>
+</body>
+</html>

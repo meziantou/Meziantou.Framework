@@ -140,6 +140,18 @@ internal sealed class FragmentationFlow
     public List<FloatExtent>? Floats => _root._allFloats;
 
     /// <summary>
+    /// The block size that the parallel flows that continue from the previous outer fragmentainers add to the content of the row of
+    /// columns being balanced, before its first forced break (see <c>NestedColumnsCursor.SetBalanceResumes</c>), else 0.
+    /// </summary>
+    public double BalanceContinuedExtent { get; set; }
+
+    /// <summary>
+    /// The state, in the placement in progress, of the forced breaks at the start of the row of columns being balanced (see
+    /// <c>NestedColumnsCursor.SetBalanceResumes</c>).
+    /// </summary>
+    public BalanceStartBreaks BalanceStartBreaks { get; set; }
+
+    /// <summary>
     /// Whether the flow may break before the floats that are not pushed yet (<see cref="BreakCandidate.IsBeforeFloat"/>): the
     /// columns are balanced as if the floats that do not fit were pushed to the next column.
     /// </summary>
@@ -1087,9 +1099,15 @@ internal sealed class FragmentationFlow
     /// Returns the forced breaks of a portion of the strip, in the flow and in its parallel flows (the contents of the boxes whose
     /// block size does not follow them, the items of the flex containers...), sorted by position.
     /// </summary>
-    public List<BreakCandidate> GetForcedBreaks(double start, double end)
+    /// <param name="includesStart">Whether the forced breaks at the start are returned too.</param>
+    public List<BreakCandidate> GetForcedBreaks(double start, double end, bool includesStart = false)
     {
         var result = new List<BreakCandidate>();
+        if (includesStart)
+        {
+            result.AddRange(Candidates.Where(candidate => candidate.Appeal == BreakAppeal.Forced && Math.Abs(candidate.Position - start) <= Epsilon));
+        }
+
         AddForcedBreaks(result, start, end);
         result.Sort(static (a, b) => a.Position.CompareTo(b.Position));
         return result;

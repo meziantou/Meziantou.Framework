@@ -59,15 +59,17 @@ internal sealed partial class GridLayoutAlgorithm
         var margins = GetMargins(item, inlineArea ?? 0);
         double? fixedInline = null;
         double? fixedBlock = null;
+        double? unlimitedInline = null;
+        double? unlimitedBlock = null;
         // (a subgrid fills the area in its subgridded axes: its min and max sizes are ignored)
         if (inlineArea is { } inlineSize && item.StretchesColumns)
         {
-            fixedInline = item.SubgridsColumns ? Math.Max(0, inlineSize - margins.InlineSum()) : ClampStretchedSize(item, GridAxis.Columns, inlineSize, blockArea, inlineSize - margins.InlineSum());
+            fixedInline = item.SubgridsColumns ? Math.Max(0, inlineSize - margins.InlineSum()) : ClampStretchedSize(item, GridAxis.Columns, inlineSize, blockArea, inlineSize - margins.InlineSum(), out unlimitedInline);
         }
 
         if (blockArea is { } blockSize && item.StretchesRows)
         {
-            fixedBlock = item.SubgridsRows ? Math.Max(0, blockSize - margins.BlockSum()) : ClampStretchedSize(item, GridAxis.Rows, blockSize, inlineArea, blockSize - margins.BlockSum());
+            fixedBlock = item.SubgridsRows ? Math.Max(0, blockSize - margins.BlockSum()) : ClampStretchedSize(item, GridAxis.Rows, blockSize, inlineArea, blockSize - margins.BlockSum(), out unlimitedBlock);
         }
 
         return new ConstraintSpace
@@ -80,6 +82,7 @@ internal sealed partial class GridLayoutAlgorithm
             IsInlineSizeIndefinite = inlineArea is null,
             FixedInlineSize = fixedInline,
             FixedBlockSize = fixedBlock,
+            UnlimitedFixedBlockSize = unlimitedInline ?? unlimitedBlock,
             AutoInlineSizeIsFitContent = fixedInline is null && !item.FillsColumns,
         };
     }
@@ -89,23 +92,33 @@ internal sealed partial class GridLayoutAlgorithm
     /// item, the ones that depend on its contents (<c>min-content</c>, <c>max-content</c>, <c>fit-content</c>) are its automatic block
     /// size in its grid area (https://drafts.csswg.org/css-sizing-3/#max-content-block-size), measured when they are used. As in Blink,
     /// and as for a box with a specified block size, the percentages of its children resolve against the size that these keywords
-    /// do not limit.
+    /// do not limit: <paramref name="unlimitedSize"/> (null: the returned size).
     /// </summary>
-    private double ClampStretchedSize(GridItem item, GridAxis axis, double areaSize, double? otherAreaSize, double size)
+    private double ClampStretchedSize(GridItem item, GridAxis axis, double areaSize, double? otherAreaSize, double size, out double? unlimitedSize)
     {
         var sizing = CreateItemSizing(item, axis, areaSize, otherAreaSize);
-        if (!sizing.IsInlineAxis && (item.Style.Box.GetMinSize(sizing.Horizontal).IsContentBasedInBlockAxis || item.Style.Box.GetMaxSize(sizing.Horizontal).IsContentBasedInBlockAxis))
+        var clampedSize = sizing.Clamp(size);
+        unlimitedSize = null;
+
+        // (the automatic block size of a table laid out in a block size is this size, which its rows fill: the keywords do not limit it)
+        if (sizing.IsInlineAxis || item.Box.Kind == ContainerBoxKind.TableWrapper
+            || !(item.Style.Box.GetMinSize(sizing.Horizontal).IsContentBasedInBlockAxis || item.Style.Box.GetMaxSize(sizing.Horizontal).IsContentBasedInBlockAxis))
         {
-            // (the size of the item in the axis is indefinite in the space: it is not clamped)
-            SetSubgridInput(item);
-            var space = axis == GridAxis.Rows ? CreateItemSpace(item, otherAreaSize, blockArea: null) : CreateItemSpace(item, inlineArea: null, otherAreaSize);
-            double? contentSize = axis == GridAxis.Rows
-                ? _context.TryMeasureAutomaticBlockSize(item.Box, space with { AvailableBlockSize = areaSize, PercentageBlockSize = areaSize, FixedBlockSize = sizing.Clamp(size), MeasuresAutomaticBlockSize = true })
-                : _context.MeasureIntrinsicBlockSize(item.Box, space with { MeasuresIntrinsicBlockSize = true });
-            sizing = sizing with { ContentSize = contentSize };
+            return clampedSize;
         }
 
-        return sizing.Clamp(size);
+        // (the size of the item in the axis is indefinite in the space: it is not clamped)
+        SetSubgridInput(item);
+        var space = axis == GridAxis.Rows
+            ? CreateItemSpace(item, otherAreaSize, blockArea: null) with { AvailableBlockSize = areaSize, PercentageBlockSize = areaSize, FixedBlockSize = clampedSize, MeasuresAutomaticBlockSize = true }
+            : CreateItemSpace(item, inlineArea: null, otherAreaSize) with { AvailableInlineSize = areaSize, PercentageInlineSize = areaSize, IsInlineSizeIndefinite = false, FixedInlineSize = clampedSize, MeasuresAutomaticBlockSize = true };
+        var limitedSize = (sizing with { ContentSize = _context.TryMeasureAutomaticBlockSize(item.Box, space) }).Clamp(size);
+        if (limitedSize != clampedSize)
+        {
+            unlimitedSize = clampedSize;
+        }
+
+        return limitedSize;
     }
 
     /// <summary>

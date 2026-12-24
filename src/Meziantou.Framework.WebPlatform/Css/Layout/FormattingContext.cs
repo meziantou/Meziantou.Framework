@@ -722,7 +722,7 @@ internal abstract class FormattingContext
         }
 
         var preferredBlockBorderBoxSize = specifiedBlockSize;
-        double? percentageBlockSize = null;
+        var percentageBlockSize = fixedBlockSize is null ? null : space.UnlimitedFixedBlockSize;
         if (specifiedBlockSize is not null && fixedBlockSize is null)
         {
             // An intrinsic size keyword of the minimum or maximum block size is the automatic block size of the box
@@ -964,7 +964,7 @@ internal abstract class FormattingContext
             // The baseline of an inline-block whose baseline-source is auto: its last baseline, computed as CSS 2 defines it
             UsesInlineBlockBaseline = box.IsAtomicInline ? box.Display.Inside == DisplayInside.FlowRoot && layout.VerticalAlign.BaselineSource == BaselineSource.Auto : space.UsesInlineBlockBaseline,
             MeasuresIntrinsicBlockSize = space.MeasuresIntrinsicBlockSize && !isOrthogonal,
-            MeasuresAutomaticBlockSize = space.MeasuresAutomaticBlockSize && !isOrthogonal,
+            MeasuresAutomaticBlockSize = space.MeasuresAutomaticBlockSize,
             MeasuresContribution = space.MeasuresContribution && !isOrthogonal,
             IsTableCellMeasure = space.MeasuresIntrinsicBlockSize && box.Display.Internal == DisplayInternal.TableCell,
             IsRestrictedTableCell = space.IsRestrictedTableCell,

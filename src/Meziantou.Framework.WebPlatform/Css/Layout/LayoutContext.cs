@@ -734,7 +734,16 @@ internal sealed class LayoutContext
 
         // (the automatic block size of a box with size containment does not depend on its contents, nor on its specified block size)
         if (IntrinsicSizing.HasSizeContainment(box, inlineAxis: false))
-            return MeasureIntrinsicBlockSize(box, space with { FixedBlockSize = null, MeasuresAutomaticBlockSize = false, MeasuresIntrinsicBlockSize = true });
+        {
+            var isOrthogonal = WritingDirection.FromStyle(box.Style.Layout).IsOrthogonalTo(space.WritingDirection);
+            return MeasureIntrinsicBlockSize(box, space with
+            {
+                FixedInlineSize = isOrthogonal ? null : space.FixedInlineSize,
+                FixedBlockSize = isOrthogonal ? space.FixedBlockSize : null,
+                MeasuresAutomaticBlockSize = false,
+                MeasuresIntrinsicBlockSize = true,
+            });
+        }
 
         if (TryGetContribution(box, space, out var measure))
             return measure.IntrinsicBlockSize;

@@ -309,8 +309,8 @@ internal static partial class ColumnBreaker
             _index = index;
             _generation = generation;
             _canBreakBefore = canBreakBefore;
-            _candidateIndex = FindFirstAfter(CollectionsMarshal.AsSpan(flow.Candidates), includesStart ? start - (2 * Epsilon) : start);
-            _startCandidateIndex = _candidateIndex;
+            _candidateIndex = FindFirstAfter(CollectionsMarshal.AsSpan(flow.Candidates), includesStart || flow.BalanceStartBreaks == BalanceStartBreaks.NotTaken ? start - (2 * Epsilon) : start);
+            _startCandidateIndex = flow.BalanceStartBreaks == BalanceStartBreaks.TakenAgain ? FindFirstAfter(CollectionsMarshal.AsSpan(flow.Candidates), start - (2 * Epsilon)) : _candidateIndex;
 
             // The parallel flows that end before the start were placed by the cursor of the previous portion of the flow
             if (flow.Groups is { } groups)
@@ -327,6 +327,27 @@ internal static partial class ColumnBreaker
 
         /// <summary>The generation of the parallel flows placed by the cursor (see <see cref="ParallelItem.Generation"/>).</summary>
         public int Generation => _generation;
+
+        /// <summary>The state of the forced breaks at the start of the next fragmentainer.</summary>
+        public BalanceStartBreaks StartBreaks
+        {
+            get
+            {
+                var isTaken = true;
+                for (var i = Math.Min(_startCandidateIndex, _candidateIndex); i < _flow.Candidates.Count && _flow.Candidates[i].Position <= _position + Epsilon; i++)
+                {
+                    if (_flow.Candidates[i].Appeal != BreakAppeal.Forced || _flow.Candidates[i].Position < _position - Epsilon)
+                        continue;
+
+                    if (i >= _candidateIndex)
+                        return BalanceStartBreaks.NotTaken;
+
+                    isTaken = false;
+                }
+
+                return isTaken ? BalanceStartBreaks.Taken : BalanceStartBreaks.TakenAgain;
+            }
+        }
 
         /// <summary>Whether parallel flows that started in a previous fragmentainer continue in the next one.</summary>
         public bool HasOpenParallelFlows => _open.Count > 0;
@@ -2158,7 +2179,7 @@ internal static partial class ColumnBreaker
             outOfFlow = null;
         }
 
-        if (extentEnd - start <= Epsilon && outOfFlow is null)
+        if (extentEnd + flow.BalanceContinuedExtent - start <= Epsilon && outOfFlow is null)
             return 0;
 
         // The content runs between the forced breaks, and the implicit breaks distributed to the tallest runs
@@ -2166,14 +2187,17 @@ internal static partial class ColumnBreaker
         var repeatedSize = flow.GetRepeatedSize(start, end);
         var runs = new List<(double Length, int Breaks)>();
         var runStart = start;
-        foreach (var candidate in flow.GetForcedBreaks(start, end))
+        var includesStart = flow.BalanceStartBreaks == BalanceStartBreaks.NotTaken || (flow.BalanceStartBreaks == BalanceStartBreaks.TakenAgain && flow.BalanceContinuedExtent > Epsilon);
+        foreach (var candidate in flow.GetForcedBreaks(start, end, includesStart))
         {
             runs.Add((Math.Max(0, candidate.ContentEnd - runStart), 0));
             runStart = candidate.Position;
         }
 
         runs.Add((Math.Max(0, extentEnd - runStart), 0));
-        runs[0] = (runs[0].Length + startOffset, 0);
+
+        // (the parallel flows that continue from the previous fragmentainers started before the first forced break)
+        runs[0] = (runs[0].Length + startOffset + flow.BalanceContinuedExtent, 0);
         var forcedBreakCount = runs.Count - 1;
         for (var found = runs.Count; found < columnCount; found++)
         {

@@ -1417,7 +1417,7 @@ public sealed class PagedMediaTests : IDisposable
     [InlineData("columns: 3; height: 100px; margin-bottom: 100px", "<div>#4</div><div class=whole>#6</div>", 1, 600)]
     public void Pages_UnbreakableContentInTheLastColumnsOfADefiniteHeight_StaysNearThePage(string columns, string content, int pageCount, int maxRight)
     {
-        content = Regex.Replace(content, "#([0-9]+)", match => string.Join("<br>", Enumerable.Repeat("XXXX", int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture))), RegexOptions.None, TimeSpan.FromSeconds(10));
+        content = Regex.Replace(content, "#(?<count>[0-9]+)", match => string.Join("<br>", Enumerable.Repeat("XXXX", int.Parse(match.Groups["count"].Value, CultureInfo.InvariantCulture))), RegexOptions.None, TimeSpan.FromSeconds(10));
         var document = Parse($$"""
             <style>@page { size: 300px 179px; margin: 0 } .columns { column-gap: 0; line-height: 20px; {{columns}} } .whole { break-inside: avoid }</style>
             <div style="line-height: 20px">XXXX</div><div class=columns>{{content}}</div>
@@ -3683,7 +3683,7 @@ public sealed class PagedMediaTests : IDisposable
 
     /// <summary>Replaces the ranges of lines of an HTML fragment with the lines: <c>f0-2</c> with the lines <c>f0</c>, <c>f1</c> and <c>f2</c> (see <see cref="GetLineRanges"/>).</summary>
     private static string ExpandLineRanges(string html)
-        => Regex.Replace(html, "([fgtu])([0-9]+)-([0-9]+)", match => string.Join("<br>", Enumerable.Range(0, int.Parse(match.Groups[3].Value, CultureInfo.InvariantCulture) + 1).Select(i => match.Groups[1].Value + i.ToString(CultureInfo.InvariantCulture))), RegexOptions.CultureInvariant, TimeSpan.FromSeconds(10));
+        => Regex.Replace(html, "(?<prefix>[fgtu])[0-9]+-(?<last>[0-9]+)", match => string.Join("<br>", Enumerable.Range(0, int.Parse(match.Groups["last"].Value, CultureInfo.InvariantCulture) + 1).Select(i => match.Groups["prefix"].Value + i.ToString(CultureInfo.InvariantCulture))), RegexOptions.CultureInvariant, TimeSpan.FromSeconds(10));
 
     /// <summary>
     /// Returns the ranges of consecutive 10px lines of the pages, whose text is a letter and a number: <c>f0-8@1:50,5</c> is

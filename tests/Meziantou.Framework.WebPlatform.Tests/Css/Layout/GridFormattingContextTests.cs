@@ -1197,7 +1197,7 @@ public sealed class GridFormattingContextTests : IDisposable
     [InlineData("max-height: fit-content; min-height: 80px; height: 20%", 80, 20)]
     public void StretchedItem_IntrinsicMinAndMaxHeight_ChildrenKeepThePercentageOfTheStretchedSize(string styles, double expected, double expectedChild)
     {
-        var index = styles.LastIndexOf(';');
+        var index = styles.LastIndexOf(';', StringComparison.Ordinal);
         foreach (var (grid, item, child) in new[]
         {
             ("display: grid; height: 100px", styles[..index], styles[(index + 1)..]),

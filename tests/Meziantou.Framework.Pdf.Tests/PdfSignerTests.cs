@@ -753,6 +753,36 @@ public sealed class PdfSignerTests
     }
 
     [Fact]
+    public void SigningDoesNotCopyTheFileSeveralTimes()
+    {
+        using var certificate = CreateCertificate("rsa");
+        var document = CreateDocument();
+        var attachment = new byte[16 * 1024 * 1024];
+        new Random(1).NextBytes(attachment);
+        document.Catalog[PdfName.Create("Test")] = document.Objects.Add(new PdfStream([], attachment));
+        var file = document.ToByteArray();
+
+        // The first signature loads what the others share
+        PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(certificate));
+        var signed = Measure(() => PdfSigner.Sign(PdfDocument.Open(file), new PdfSignatureOptions(certificate)));
+        Assert.True(PdfSignatureVerifier.Verify(signed).Single().IsValid);
+        var validationData = new PdfValidationData();
+        validationData.CertificateRevocationLists.Add(CertificateRevocationList);
+        var extended = Measure(() => PdfSigner.AddValidationData(PdfDocument.Open(signed), validationData));
+        Assert.True(PdfSignatureVerifier.Verify(extended).Single().IsValid);
+        Assert.True(file.AsSpan().SequenceEqual(extended.AsSpan(0, file.Length)));
+
+        static byte[] Measure(Func<byte[]> action)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var result = action();
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.True(allocated < 2L * result.Length, $"{allocated} bytes are allocated for a file of {result.Length} bytes");
+            return result;
+        }
+    }
+
+    [Fact]
     public void Example_VisibleSignature()
     {
         using var certificate = CreateCertificate("rsa");

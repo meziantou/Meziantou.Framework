@@ -98,7 +98,7 @@ public static class PdfSigner
             signature = CmsSignature.SignWithPrivateKey(request, nameof(options));
         }
 
-        return await CompleteAsync(prepared, signature, options.HttpClient, cancellationToken).ConfigureAwait(false);
+        return await CompleteAsync(prepared, prepared.File, signature, options.HttpClient, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -136,7 +136,7 @@ public static class PdfSigner
             throw new ArgumentException("A time stamp is requested from a server: use CompleteSignatureAsync", nameof(prepared));
 
         var signature = CmsSignature.NormalizeSignatureValue(prepared.Request, signatureValue);
-        return CompleteAsync(prepared, signature, httpClient: null, CancellationToken.None).GetAwaiter().GetResult().File;
+        return CompleteAsync(prepared, prepared.CopyFile(), signature, httpClient: null, CancellationToken.None).GetAwaiter().GetResult().File;
     }
 
     /// <summary>
@@ -156,11 +156,16 @@ public static class PdfSigner
     {
         ArgumentNullException.ThrowIfNull(prepared);
         var signature = CmsSignature.NormalizeSignatureValue(prepared.Request, signatureValue.Span);
-        return CompleteAsync(prepared, signature, httpClient ?? prepared.HttpClient, cancellationToken);
+        return CompleteAsync(prepared, prepared.CopyFile(), signature, httpClient ?? prepared.HttpClient, cancellationToken);
     }
 
     /// <summary>The signed data of the signature value, with its time stamp, written in the space reserved in the file.</summary>
-    private static async Task<PdfSignatureResult> CompleteAsync(PdfPreparedSignature prepared, byte[] signature, HttpClient? httpClient, CancellationToken cancellationToken)
+    /// <param name="prepared">The prepared signature.</param>
+    /// <param name="file">The file to write to: a copy of the file of the prepared signature when the caller can complete it again.</param>
+    /// <param name="signature">The signature value.</param>
+    /// <param name="httpClient">The client of the time stamp requests.</param>
+    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+    private static async Task<PdfSignatureResult> CompleteAsync(PdfPreparedSignature prepared, byte[] file, byte[] signature, HttpClient? httpClient, CancellationToken cancellationToken)
     {
         // PAdES B-T: the time stamp of the signature value (ETSI EN 319 122-1, 5.3)
         byte[]? timestamp = null;
@@ -173,7 +178,6 @@ public static class PdfSigner
 
         var request = prepared.Request;
         var contents = CmsSignature.Encode(request.Certificate, prepared.Certificates, request.HashAlgorithm, request.SignatureAlgorithm, prepared.SignedAttributes, signature, timestamp);
-        var file = prepared.CopyFile();
         WriteContents(file, prepared.ContentsStart, contents, prepared.ReservedSize, nameof(PdfSignatureOptions.ReservedSize));
         return new PdfSignatureResult(file, authority, failures);
     }
@@ -251,7 +255,7 @@ public static class PdfSigner
             permissions[PdfSignatureFields.DocMdpName] = (PdfReference)field[PdfSignatureFields.ValueName]!;
         }
 
-        var file = SaveUpdate(signed, basisLength, reserved);
+        var file = SaveUpdate(signed);
         var (contentsStart, _) = FillByteRange(file, basisLength, reserved);
         return new PdfPreparedSignature(file, contentsStart, reserved, options.Certificate, certificates, options.HashAlgorithm, signatureAlgorithm, timestampAuthorities, options.ContinueWithoutTimestamp, options.HttpClient);
     }
@@ -300,7 +304,7 @@ public static class PdfSigner
         var signature = CreateSignatureDictionary("DocTimeStamp", "ETSI.RFC3161", reserved);
         AddSignatureField(signed, options.FieldName, appearance: null, drawAppearance: null, signature, nameof(options));
 
-        var file = SaveUpdate(signed, basisLength, reserved);
+        var file = SaveUpdate(signed);
         var (contentsStart, contentsEnd) = FillByteRange(file, basisLength, reserved);
         var digest = CmsSignature.Hash(options.HashAlgorithm, file.AsSpan(0, contentsStart), file.AsSpan(contentsEnd));
         var (token, authority, failures) = await CmsSignature.RequestTimestampAsync(options.HttpClient, [options.TimestampAuthority, .. options.FallbackTimestampAuthorities], options.ContinueWithoutTimestamp, digest, options.HashAlgorithm, cancellationToken).ConfigureAwait(false);
@@ -326,7 +330,7 @@ public static class PdfSigner
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(validationData);
 
-        var (basisLength, signed) = OpenBasis(document);
+        var (_, signed) = OpenBasis(document);
         var store = GetOrCreateStore(signed);
         var certificates = new List<byte[]>();
         foreach (var certificate in validationData.Certificates)
@@ -345,7 +349,7 @@ public static class PdfSigner
         AddStreams(signed, store, "Certs", certificates);
         AddStreams(signed, store, "OCSPs", validationData.OcspResponses);
         AddStreams(signed, store, "CRLs", validationData.CertificateRevocationLists);
-        return SaveValidationData(signed, basisLength);
+        return SaveUpdate(signed);
     }
 
     /// <summary>
@@ -382,7 +386,7 @@ public static class PdfSigner
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(options);
 
-        var (basisLength, signed) = OpenBasis(document);
+        var (_, signed) = OpenBasis(document);
         var store = GetOrCreateStore(signed);
         using var collector = new ValidationDataCollector(options.DownloadMissingData, options.HttpClient);
         foreach (var certificate in options.Certificates)
@@ -443,7 +447,7 @@ public static class PdfSigner
             }
         }
 
-        return SaveValidationData(signed, basisLength);
+        return SaveUpdate(signed);
     }
 
     [SuppressMessage("Security", "CA5350:Do Not Use Weak Cryptographic Algorithms", Justification = "ISO 32000-2 (12.8.4.4) names the entries of the VRI dictionary with the SHA-1 digest of the signature, it is not used for security")]
@@ -476,13 +480,6 @@ public static class PdfSigner
         }
 
         return store;
-    }
-
-    private static byte[] SaveValidationData(PdfDocument document, int basisLength)
-    {
-        using var stream = new MemoryStream(basisLength + 65536);
-        document.SaveIncremental(stream);
-        return stream.ToArray();
     }
 
     private static IEnumerable<byte[]> ReadStreams(PdfDictionary store, string key)
@@ -587,22 +584,13 @@ public static class PdfSigner
     /// </summary>
     private static (int BasisLength, PdfDocument Document) OpenBasis(PdfDocument document)
     {
-        using var stream = new MemoryStream();
-        if (document.Reader is { IsRepaired: false } reader && !HasObjectsAffectedByAppendedBytes(document, reader))
-        {
-            stream.Capacity = (int)Math.Min(reader.Input.Length + 65536, Array.MaxLength);
-            document.SaveIncremental(stream);
-        }
-        else
-        {
-            document.Save(stream);
-        }
-
-        // The buffer of the stream is read in place: the file is not copied
+        // A document that did not change is read from the memory of its file: the file is not copied
+        var isIncremental = document.Reader is { IsRepaired: false } reader && !HasObjectsAffectedByAppendedBytes(document, reader);
+        var output = document.SaveToSegments(options: null, isIncremental, CancellationToken.None);
+        var basis = output.TryGetMemory(out var memory) ? memory : output.ToArray();
         var password = document.Reader?.Options.Password ?? document.Encryption?.OwnerPassword ?? document.Encryption?.UserPassword;
         // A new encryption for certificates is opened with a recipient that has its private key
         var certificate = document.Encryption?.Recipients.FirstOrDefault(recipient => recipient.Certificate.HasPrivateKey)?.Certificate ?? document.Reader?.Options.Certificate;
-        var basis = stream.GetBuffer().AsMemory(0, (int)stream.Length);
         return (basis.Length, PdfDocument.Open(basis, new PdfReadOptions { Password = password, Certificate = certificate }));
     }
 
@@ -617,12 +605,8 @@ public static class PdfSigner
         return reader.HasObjectsAffectedByAppendedBytes;
     }
 
-    private static byte[] SaveUpdate(PdfDocument document, int basisLength, int reserved)
-    {
-        using var stream = new MemoryStream(basisLength + (reserved * 2) + 65536);
-        document.SaveIncremental(stream);
-        return stream.ToArray();
-    }
+    /// <summary>The file followed by the update, in one array of the size of the result: the file is copied once.</summary>
+    private static byte[] SaveUpdate(PdfDocument document) => document.SaveToSegments(options: null, incremental: true, CancellationToken.None).ToArray();
 
     private static PdfDictionary CreateSignatureDictionary(string type, string subFilter, int reserved) => new()
     {

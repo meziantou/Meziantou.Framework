@@ -52,7 +52,7 @@ else
 - Subscribe to [NewInstance](cref:Meziantou.Framework.SingleInstance.NewInstance) before calling [StartApplication](cref:Meziantou.Framework.SingleInstance.StartApplication). [StartApplication](cref:Meziantou.Framework.SingleInstance.StartApplication) starts listening for notifications, so a notification that arrives before the handler is attached is lost.
 - [StartApplication](cref:Meziantou.Framework.SingleInstance.StartApplication) returns `true` in the first instance. The application runs as usual and receives the arguments of the next instances in [NewInstance](cref:Meziantou.Framework.SingleInstance.NewInstance).
 - In the other instances, [StartApplication](cref:Meziantou.Framework.SingleInstance.StartApplication) returns `false`. [NotifyFirstInstance](cref:Meziantou.Framework.SingleInstance.NotifyFirstInstance) sends the arguments to the first instance, then the process exits.
-- Keep the [SingleInstance](cref:Meziantou.Framework.SingleInstance) object alive, and do not dispose it, for as long as the application runs. Disposing it stops the notifications.
+- Keep the [SingleInstance](cref:Meziantou.Framework.SingleInstance) object alive, and do not dispose it, for as long as the application runs. Disposing it stops the notifications and lets another instance start. See [Lifetime](04-HowItWorks.md#lifetime).
 
 ## Detect a running instance only
 

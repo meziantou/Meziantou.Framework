@@ -1,3 +1,4 @@
+using Meziantou.Framework.WebPlatform.Cryptography;
 using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Dom;
@@ -316,6 +317,17 @@ public sealed partial class DomEventLoop
 
     /// <summary>Releases the thread reserved by <see cref="TryReserveWorkerThread"/>.</summary>
     internal void ReleaseWorkerThread() => Interlocked.Decrement(ref GetGroupEventLoop()._workerThreadCount);
+
+    // Used on the event loop of the browsing context group. It outlives the event loop, for the generations that a closed page
+    // abandoned
+    private NativeRsaKeyGenerator? _rsaKeyGenerator;
+
+    /// <summary>
+    /// The RSA key generations of the browsing context group: the ones of the page opened by the application, of its frames, of
+    /// its popups and of all their workers, so that a page does not get more of them by creating other browsing contexts or
+    /// workers. The shared workers and the service workers belong to the group that runs them.
+    /// </summary>
+    internal NativeRsaKeyGenerator RsaKeyGenerator => LazyInitializer.EnsureInitialized(ref GetGroupEventLoop()._rsaKeyGenerator);
 
     private DomEventLoop GetGroupEventLoop()
     {

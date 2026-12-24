@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using Meziantou.Framework.JavaScriptEngine;
 using Meziantou.Framework.WebPlatform.Compression;
+using Meziantou.Framework.WebPlatform.Cryptography;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.JavaScript;
 using Meziantou.Framework.WebPlatform.Scripting;
@@ -1614,6 +1615,100 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
         _contexts.EventLoop.RunUntilIdle();
         Assert.Equal(string.Join(',', Enumerable.Repeat("true", 13)), document.Title);
         Assert.Empty(_errors);
+    }
+
+    [Fact]
+    public async Task Limits_RsaKeyGeneration_TheAbandonedOnesOnlyDelayTheirPage()
+    {
+        const string Generate = "crypto.subtle.generateKey({ name: 'RSA-PSS', hash: 'SHA-256', modulusLength: 1024, publicExponent: new Uint8Array([1, 0, 1]) }, true, ['sign'])";
+
+        // Web Crypto is used once before the generation: its initialization does not count in the timeout of the generation
+        const string WarmUp = "crypto.subtle.digest('SHA-256', new Uint8Array(1))";
+        var loader = new RecordingLoader();
+        loader.Resources["https://example.com/frame.html"] = new DocumentResource($"<script>onmessage = () => {Generate}; {WarmUp}.then(() => (opener ?? parent).ready())</script>") { Headers = [new("Content-Type", "text/html")] };
+        loader.Resources["https://example.com/worker.js"] = new DocumentResource($$"""
+            const start = port => { port.onmessage = () => {{Generate}}; {{WarmUp}}.then(() => port.postMessage('')); };
+            if (self.SharedWorkerGlobalScope) onconnect = e => start(e.ports[0]);
+            else if (self.DedicatedWorkerGlobalScope) start(self);
+            else onmessage = e => e.data === 'generate' ? {{Generate}} : {{WarmUp}}.then(() => e.source.postMessage(''));
+            """) { Headers = [new("Content-Type", "text/javascript")] };
+
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromMilliseconds(500) });
+        var errorCount = 0;
+        using var context = new BrowsingContext(new BrowsingContextOptions { ScriptEngine = engine, DocumentLoader = loader, UnhandledScriptError = (_, _) => Interlocked.Increment(ref errorCount) });
+
+        using var rsa = System.Security.Cryptography.RSA.Create(1024);
+        var parameters = rsa.ExportParameters(includePrivateParameters: true);
+        using var generationsCanEnd = new ManualResetEventSlim();
+        var startedGenerations = 0;
+        context.EventLoop.RsaKeyGenerator.GenerateKey = _ =>
+        {
+            Interlocked.Increment(ref startedGenerations);
+            generationsCanEnd.Wait();
+            return parameters;
+        };
+
+        try
+        {
+            var document = context.Navigate("https://example.com/", _ => $$"""
+                <script>
+                  let count = 0;
+                  function ready() { if (++count === 6) document.title = 'ready'; }
+                  {{WarmUp}}.then(ready);
+                  const popup = open('/frame.html', 'popup');
+                  const dedicated = new Worker('/worker.js');
+                  const shared = new SharedWorker('/worker.js').port;
+                  dedicated.onmessage = shared.onmessage = navigator.serviceWorker.onmessage = ready;
+                  let service;
+                  navigator.serviceWorker.register('/worker.js');
+                  navigator.serviceWorker.ready.then(registration => (service = registration.active).postMessage(''));
+                </script>
+                <iframe src="/frame.html"></iframe>
+                """);
+            await WaitUntilAsync(context, () => document.Title == "ready");
+
+            // The generations go on after the scripts of the frame, the popup and the workers were stopped
+            string[] targets = ["frames[0]", "popup", "dedicated", "shared", "service"];
+            for (var i = 0; i < NativeRsaKeyGenerator.MaxConcurrentGenerations; i++)
+            {
+                TestScriptEngines.Evaluate(engine, document.DefaultView!, targets[i] + ".postMessage('generate')");
+                await WaitUntilAsync(context, () => Volatile.Read(ref errorCount) == i + 1);
+                Assert.Equal(i + 1, Volatile.Read(ref startedGenerations));
+            }
+
+            // The page and its service worker wait until their timeout
+            TestScriptEngines.Evaluate(engine, document.DefaultView!, "service.postMessage('generate')");
+            await WaitUntilAsync(context, () => Volatile.Read(ref errorCount) == 5);
+            TestScriptEngines.Evaluate(engine, document.DefaultView!, $"setTimeout(() => {Generate})");
+            await WaitUntilAsync(context, () => Volatile.Read(ref errorCount) == 6);
+            Assert.Equal(NativeRsaKeyGenerator.MaxConcurrentGenerations, Volatile.Read(ref startedGenerations));
+
+            // Another page does not wait
+            using var otherEngine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromSeconds(20) });
+            var otherDocument = Load($"<script>{Generate}.then(key => document.title = key.privateKey.algorithm.modulusLength)</script>", otherEngine);
+            await _contexts.WaitUntilAsync(() => otherDocument.Title.Length > 0, () => string.Join(", ", _errors.Select(error => error.Message)));
+            Assert.Equal("1024", otherDocument.Title);
+
+            generationsCanEnd.Set();
+            TestScriptEngines.Evaluate(engine, document.DefaultView!, $"setTimeout(() => {Generate}.then(() => document.title = 'generated'))");
+            await WaitUntilAsync(context, () => document.Title == "generated");
+            Assert.Equal(6, Volatile.Read(ref errorCount));
+        }
+        finally
+        {
+            generationsCanEnd.Set();
+        }
+
+        static async Task WaitUntilAsync(BrowsingContext context, Func<bool> condition)
+        {
+            var stopwatch = Stopwatch.StartNew();
+            while (!condition())
+            {
+                Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(60), "Timeout");
+                context.EventLoop.RunUntilIdle();
+                await Task.Delay(5, TestContext.Current.CancellationToken);
+            }
+        }
     }
 
     [Fact]

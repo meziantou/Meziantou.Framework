@@ -123,7 +123,8 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             {
                 var modulusLength = ToInt32(args[0]);
                 var publicExponent = RsaKey.Os2Ip(CryptoBytes(args[1]));
-                return FromRsaKey(RunningScript.RunInterruptible(token => RsaKey.Generate(modulusLength, publicExponent, token), GetCryptoInterruptCheck(), waitForCancellation: false));
+                var nativeGenerator = GlobalScope.EventLoop.RsaKeyGenerator;
+                return FromRsaKey(RunningScript.RunInterruptible(token => RsaKey.Generate(modulusLength, publicExponent, nativeGenerator, token), GetCryptoInterruptCheck(), waitForCancellation: false));
             });
             Define("rsaImport", 2, (_, args) => Adapter.ToString(args[0]) switch
             {

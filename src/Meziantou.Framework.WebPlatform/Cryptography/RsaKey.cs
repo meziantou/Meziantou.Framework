@@ -23,14 +23,10 @@ internal sealed class RsaKey
     // The longest public exponent that the browsers support (NSS: 64 bits, BoringSSL: 33 bits)
     private const int MaxPublicExponentLength = 64;
 
-    private const int MaxConcurrentNativeGenerations = 4;
-
     private static readonly BigInteger CommonPublicExponent = 65537;
 
     // The small primes used to sieve the candidates of the key generation
     private static readonly int[] SmallPrimes = GetSmallPrimes(2000);
-
-    private static readonly SemaphoreSlim NativeGenerations = new(MaxConcurrentNativeGenerations);
 
     private RsaKey(BigInteger n, BigInteger e, BigInteger? d, BigInteger? p, BigInteger? q, BigInteger? dp, BigInteger? dq, BigInteger? qi)
     {
@@ -85,10 +81,9 @@ internal sealed class RsaKey
     /// </summary>
     /// <remarks>
     /// The token stops the search of the primes between two tests of a candidate. The generation of the base class library cannot
-    /// be stopped, and takes a long time for the longest keys: the number of concurrent ones is limited, as a page can start
-    /// other ones after its script was stopped.
+    /// be stopped: <paramref name="nativeGenerator"/> limits the concurrent ones.
     /// </remarks>
-    public static RsaKey Generate(int modulusLength, BigInteger publicExponent, CancellationToken cancellationToken)
+    public static RsaKey Generate(int modulusLength, BigInteger publicExponent, NativeRsaKeyGenerator nativeGenerator, CancellationToken cancellationToken)
     {
         // As the browsers, only the moduli of 256 to 16384 bits, multiples of 8, are supported. It is checked first so that
         // 2^modulusLength is only computed for a supported length.
@@ -108,21 +103,9 @@ internal sealed class RsaKey
             if (OperatingSystem.IsBrowser())
                 throw BrowserPlatform.NotSupported("RSA key generation");
 
-            using var rsa = RSA.Create();
-            if (rsa.LegalKeySizes.Any(size => modulusLength >= size.MinSize && modulusLength <= size.MaxSize && (size.SkipSize == 0 || (modulusLength - size.MinSize) % size.SkipSize == 0)))
+            if (IsLegalKeySize(modulusLength))
             {
-                RSAParameters parameters;
-                NativeGenerations.Wait(cancellationToken);
-                try
-                {
-                    rsa.KeySize = modulusLength;
-                    parameters = rsa.ExportParameters(includePrivateParameters: true);
-                }
-                finally
-                {
-                    NativeGenerations.Release();
-                }
-
+                var parameters = nativeGenerator.Generate(modulusLength, cancellationToken);
                 return new RsaKey(ToInteger(parameters.Modulus!), ToInteger(parameters.Exponent!), ToInteger(parameters.D!), ToInteger(parameters.P!), ToInteger(parameters.Q!), ToInteger(parameters.DP!), ToInteger(parameters.DQ!), ToInteger(parameters.InverseQ!));
             }
         }
@@ -149,6 +132,12 @@ internal sealed class RsaKey
             var d = ModInverse(publicExponent, lambda);
             return new RsaKey(n, publicExponent, d, p, q, d % (p - 1), d % (q - 1), ModInverse(q, p));
         }
+    }
+
+    private static bool IsLegalKeySize(int modulusLength)
+    {
+        using var rsa = RSA.Create();
+        return rsa.LegalKeySizes.Any(size => modulusLength >= size.MinSize && modulusLength <= size.MaxSize && (size.SkipSize == 0 || (modulusLength - size.MinSize) % size.SkipSize == 0));
     }
 
     /// <summary>

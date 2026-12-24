@@ -64,7 +64,7 @@ internal sealed partial class LayoutEngine
         /// </summary>
         public CarriedContent? Carried { get; init; }
 
-        /// <summary>The floats and the absolutely positioned boxes printed in the pages before the segment (see <see cref="GetFinishedBoxes"/>), or null.</summary>
+        /// <summary>The floats and the absolutely positioned boxes printed in the pages before the segment (see <see cref="GetFinishedBoxes"/>), and the boxes of <see cref="BreakAnchor.FinishedAfter"/>, or null.</summary>
         public HashSet<ContainerBox>? FinishedBoxes { get; init; }
 
         /// <summary>
@@ -353,6 +353,27 @@ internal sealed partial class LayoutEngine
 
             var stripSize = writingDirection.ToPhysical(new LogicalSize(icbLogical.Inline, stripBlockSize));
             var children = stripBuilder.Build(stripSize) ?? [];
+
+            // The content printed in the previous pages that overflows into the segment is not in its pages (the box that starts the
+            // segment must be in this strip, else the previous segment is laid out again without ending at the break, see LayoutPages:
+            // from the start of the strip, the segment would print the previous pages again)
+            double? anchorStart = null;
+            double? printedContentEnd = null;
+            if (segment is not null && rootFragment is not null)
+            {
+                anchorStart = FindSegmentStart(children, stripSize, writingDirection, segment.Anchor);
+                var (rootTop, _, _) = FragmentationFlow.GetBlockRange(rootFragment, icbSize, writingDirection, parentTop: 0);
+
+                // (the start of a broken row and of the content of columns is found below, from the content of the items and of the columns)
+                var printedEnd = rowAnchor is not null || segment.Anchor.ColumnContent is not null ? 0 : anchorStart ?? 0;
+                if (!RemovePrintedContent(rootFragment, rootTop, writingDirection, segment.Anchor, printedEnd, segment.FinishedBoxes, out printedContentEnd))
+                {
+                    isRejected = true;
+                    context.ClearNestedColumnStates();
+                    return null;
+                }
+            }
+
             var initialContainingBlockFragment = new BoxFragment(viewport, writingDirection.ToPhysical(icbLogical), default, default, default, children: null);
             var rules = new PageBreakRules { InitialContainingBlock = initialContainingBlockFragment };
             var flow = FragmentationFlow.Collect(children, stripSize, writingDirection, spannerBoxes: null, viewport, separatesOutOfFlow: true, floatPushes, rules, stripRelayout);
@@ -481,7 +502,14 @@ internal sealed partial class LayoutEngine
             }
             else if (segment is not null)
             {
-                segmentStart = FindSegmentStart(children, stripSize, writingDirection, segment.Anchor) is { } anchorStart ? Math.Max(0, anchorStart) : 0;
+                if (anchorStart is null)
+                {
+                    isRejected = true;
+                    context.ClearNestedColumnStates();
+                    return null;
+                }
+
+                segmentStart = Math.Max(0, anchorStart.Value);
             }
 
             var baseIndex = segmentStart > 0 ? 1 : 0;
@@ -549,7 +577,8 @@ internal sealed partial class LayoutEngine
                     pageMap.Add(double.NegativeInfinity, 0, 0, isBreak: true);
                 }
 
-                ColumnBreaker.FindBreaks(flow, segmentStart, flow.ContentEnd, new FragmentainerSizes([.. pageSizes], 1), breaks, out _, out _, pageMap, baseIndex);
+                var contentEnd = printedContentEnd is { } printed ? Math.Min(flow.ContentEnd, Math.Max(segmentStart, printed)) : flow.ContentEnd;
+                ColumnBreaker.FindBreaks(flow, segmentStart, contentEnd, new FragmentainerSizes([.. pageSizes], 1), breaks, out _, out _, pageMap, baseIndex);
                 var pageSequence = GetPageSequence(rules, children, stripSize, writingDirection, breaks, rootFragment, rightToLeft, segmentStart, segment?.Previous);
                 if (carried is not null)
                 {
@@ -884,7 +913,7 @@ internal sealed partial class LayoutEngine
                     {
                         // (the rest of a split page starts with the anchor: no content before it continues there, it would not be laid
                         // out again in the strip of the next segment)
-                        if (HasContentBeforeAnchor(placedFragments[index], placedBoxPages, index, fragmentainers.Count, anchor.Box) || HasFloatBeforeAnchor(placedFragments, baseIndex, index, anchor))
+                        if (HasContentBeforeAnchor(placedFragments[index], placedBoxPages, index, fragmentainers.Count, anchor.Box, writingDirection) || HasFloatBeforeAnchor(placedFragments, baseIndex, index, anchor) || ContinuesInPages(anchor, placedFragments, index))
                         {
                             RejectSplit();
                             isSplitRejected = true;
@@ -913,7 +942,10 @@ internal sealed partial class LayoutEngine
                     // (a float that precedes the anchor and continues in the page, pushed to it or broken by its break, would be placed
                     // again in the strip of the next segment, before the anchor: as a break whose anchor is not the content of its
                     // page, the page may be split after that content, see FindPageSplit)
-                    if (HasFloatBeforeAnchor(placedFragments, baseIndex, index, candidate))
+                    // (also content of the previous page that overflows a box before the anchor, e.g. a grid item of a definite block size,
+                    // and the boxes after the one that the anchor overflows)
+                    if (HasFloatBeforeAnchor(placedFragments, baseIndex, index, candidate) || ContinuesInPages(candidate, placedFragments, index)
+                        || (!candidate.IsInRows && HasContentBeforeAnchor(placedFragments[index], placedBoxPages: null, index, fragmentainers.Count, candidate.Box, writingDirection, inFlowOnly: true)))
                     {
                         if ((unresolvedBreaks ??= []).Add(breakPosition))
                         {
@@ -976,6 +1008,11 @@ internal sealed partial class LayoutEngine
             if (next is not null)
             {
                 var finishedBoxes = GetFinishedBoxes(placedFragments, placedBoxPages, baseIndex, nextIndex, fragmentainers.Count, next.Anchor, segment?.FinishedBoxes, out var continued);
+                if (next.Anchor.FinishedAfter is { } finishedAfter)
+                {
+                    finishedBoxes = finishedBoxes is null ? finishedAfter : [.. finishedBoxes, .. finishedAfter];
+                }
+
                 var precedingBlockSize = segment?.PrecedingBlockSize ?? 0;
                 foreach (var (_, selection, hasContent) in sequence.Take(segmentEnd))
                 {
@@ -1239,20 +1276,21 @@ internal sealed partial class LayoutEngine
     /// <summary>
     /// Returns whether the content after a position of the strip is a box of the block flow of the root element or a line box of
     /// a block container of that block flow (see <see cref="FindBreakAnchor"/>), outside of the parallel flows: the content
-    /// before it ends there, whatever the inline size.
+    /// before it ends there, whatever the inline size. Not the content that overflows a box that ends before the position: it
+    /// breaks at other positions than the content after that box (see <see cref="GetInnerBreakPosition"/>).
     /// </summary>
     private static bool IsCarriedEnd(FragmentationFlow flow, Fragment[] children, PhysicalSize stripSize, WritingDirection writingDirection, double position)
     {
         return !CrossesParallelFlow(flow, position)
-            && FindSegmentAnchor(children, stripSize, writingDirection, position) is { SliceOffset: null, IsInRows: false, IsInColumns: false, Items: null, Container: null };
+            && FindSegmentAnchor(children, stripSize, writingDirection, position) is { SliceOffset: null, IsInRows: false, IsInColumns: false, Items: null, Container: null, FinishedAfter: null };
     }
 
     /// <summary>
     /// Returns the floats that precede the box that starts a segment in the tree order (other than its ancestors) or that are in
-    /// the inline content that the segment continues (see <see cref="FloatsBeforeAnchor"/>), and the absolutely positioned boxes that are printed in the pages before it, none of them in its pages, with the ones of the
-    /// previous segments: as in Blink, where the content after a break continues from the break, the strip of the segment does
-    /// not place them (it would print them again, and place the content after the break beside the floats, see
-    /// <see cref="LayoutContext.FinishedBoxes"/>).
+    /// the inline content that the segment continues (see <see cref="FloatsBeforeAnchor"/>), and the absolutely positioned boxes
+    /// that are printed in the pages before it, none of them in its pages, with the ones of the previous segments: as in Blink,
+    /// where the content after a break continues from the break, the strip of the segment does not place them (it would print
+    /// them again, and place the content after the break beside the floats, see <see cref="LayoutContext.FinishedBoxes"/>).
     /// </summary>
     /// <param name="placedFragments">The fragments of the pages of the strip, by index of fragmentainer.</param>
     /// <param name="placedBoxPages">The absolutely positioned boxes of the initial containing block placed in one page, with the index of its fragmentainer.</param>
@@ -1449,7 +1487,8 @@ internal sealed partial class LayoutEngine
     /// the content of the previous page that continues in it (e.g. an absolutely positioned box, a float), which a strip laid out
     /// from that box does not have.
     /// </summary>
-    private static bool HasContentBeforeAnchor(List<FragmentSlicer.PlacedFragment> page, List<(BoxFragment Box, int Index, double Offset)>? placedBoxPages, int index, int fragmentainerCount, ContainerBox anchor)
+    /// <param name="inFlowOnly">Whether to ignore the out-of-flow boxes, and the boxes that paint nothing in the page (e.g. the empty rest of a box, see <see cref="IsEmptyAfter"/>).</param>
+    private static bool HasContentBeforeAnchor(List<FragmentSlicer.PlacedFragment> page, List<(BoxFragment Box, int Index, double Offset)>? placedBoxPages, int index, int fragmentainerCount, ContainerBox anchor, WritingDirection writingDirection, bool inFlowOnly = false)
     {
         var ancestors = new HashSet<ContainerBox>();
         for (var box = anchor.Parent; box is not null; box = box.Parent)
@@ -1480,7 +1519,7 @@ internal sealed partial class LayoutEngine
                 return false;
 
             if (!ancestors.Contains(box.Box))
-                return IsBeforeInTreeOrder(box.Box, anchor);
+                return (!inFlowOnly || (!box.Box.IsOutOfFlow && HasInFlowContent(box, writingDirection))) && IsBeforeInTreeOrder(box.Box, anchor);
 
             foreach (var child in box.ChildrenSpan)
             {
@@ -1565,7 +1604,9 @@ internal sealed partial class LayoutEngine
                 // contents break before its end for the page, e.g. at a forced break, while the flow of the container breaks at its
                 // end, after the item: the contents of the page are shorter than the page, e.g. the body of a root element that is a
                 // column flex container)
-                if (item.Start < position - BreakAnchorEpsilon && (item.End >= position - BreakAnchorEpsilon || (item.IsDefiniteBox && item.GetContentEnd() > position + BreakAnchorEpsilon)
+                // (also a box without block size at the break, e.g. a block with height: 0: the flow of the container ends with it)
+                if ((item.Start < position - BreakAnchorEpsilon || (item.IsDefiniteBox && item.Start <= position + BreakAnchorEpsilon && item.End <= position + BreakAnchorEpsilon && item.GetContentEnd() > position + BreakAnchorEpsilon))
+                    && (item.End >= position - BreakAnchorEpsilon || (item.IsDefiniteBox && item.GetContentEnd() > position + BreakAnchorEpsilon)
                     || (item.Map?.GetRange(index) is { Start: var itemStart } && itemStart > item.Start + BreakAnchorEpsilon && itemStart < position - BreakAnchorEpsilon)))
                 {
                     breakItem = item;
@@ -1760,7 +1801,8 @@ internal sealed partial class LayoutEngine
     /// empty rest the break crosses (see <see cref="BreakAnchor.StartAfterEmptyRest"/>: their content may end later in another
     /// inline size); or, at a break between the rows of a container, the block-start edge
     /// of its first child after the break offset by the break, but not before the end of its children before the break (they
-    /// may end later in another inline size, e.g. with another alignment). Null when the anchor is not in the strip.
+    /// may end later in another inline size, e.g. with another alignment). Null when the anchor is not in the strip, or when the
+    /// content before it hides its start.
     /// </summary>
     private static double? FindSegmentStart(ReadOnlySpan<Fragment> children, PhysicalSize parentSize, WritingDirection writingDirection, BreakAnchor anchor)
     {
@@ -1781,7 +1823,10 @@ internal sealed partial class LayoutEngine
         var firstTop = double.PositiveInfinity;
         var previousEnd = double.NegativeInfinity;
         Visit(container, containerTop);
-        return double.IsPositiveInfinity(firstTop) ? null : Math.Max(previousEnd, firstTop + anchor.Offset);
+
+        // (a child before the break that ends after the start of the first child after it, such as a grid item that overflows its
+        // rows: the segment would start after the start of its content)
+        return double.IsPositiveInfinity(firstTop) || previousEnd > firstTop + BreakAnchorEpsilon ? null : Math.Max(previousEnd, firstTop + anchor.Offset);
 
         // (the items of a subgrid of the rows of a grid are the children of the grid, see FindBreakAnchorIn: the subgrid spans the
         // rows of the break)
@@ -1858,6 +1903,13 @@ internal sealed partial class LayoutEngine
         /// is before it, after that rest), else null.
         /// </summary>
         public double? StartAfterEmptyRest { get; init; }
+
+        /// <summary>
+        /// When the content after the break overflows a box that ends before it (e.g. a box of a definite block size): the boxes
+        /// after that box in the block flow, which end before the break too (they are printed in the previous pages, see
+        /// <see cref="RemovePrintedContent"/>), or null.
+        /// </summary>
+        public HashSet<ContainerBox>? FinishedAfter { get; init; }
 
         /// <summary>
         /// The anchors of the items of a row broken by the break, whose items are side by side (a table row, a flex line, a grid
@@ -2350,6 +2402,7 @@ internal sealed partial class LayoutEngine
     {
         var inFlowCount = parent is null ? children.Length : Math.Min(parent.InFlowChildCount, children.Length);
         (BoxFragment Box, double Top)? overflowingBox = null;
+        HashSet<ContainerBox>? finishedAfter = null;
 
         // (the end of a box that the break crosses whose rest paints nothing: the content starts with the box after it)
         var emptyEnd = position;
@@ -2360,6 +2413,26 @@ internal sealed partial class LayoutEngine
                 continue;
 
             var (top, bottom, _) = FragmentationFlow.GetBlockRange(child, parentSize, writingDirection, parentTop);
+
+            // (the boxes after a box whose content overflows it past the break: the page starts with that content, and the boxes that
+            // end before the break are printed in the previous pages, see BreakAnchor.FinishedAfter. When one of them is in the page
+            // too, the page has several contents side by side, which a strip of another inline size cannot start with: it would lose
+            // the first ones, or print again the start of the last ones)
+            if (overflowingBox is not null)
+            {
+                if (child is not BoxFragment beside)
+                    return null;
+
+                if (IsEmptyBox(beside))
+                    continue;
+
+                if (bottom > position + BreakAnchorEpsilon || top >= position - BreakAnchorEpsilon || OverflowsPosition(beside, top))
+                    return null;
+
+                (finishedAfter ??= []).Add(beside.Box);
+                continue;
+            }
+
             if (top >= position - BreakAnchorEpsilon)
             {
                 // A line box after the break: the line boxes of its block container are laid out again from its start
@@ -2409,17 +2482,187 @@ internal sealed partial class LayoutEngine
             }
 
             // (a box that ends before the break, but whose in-flow content overflows it past the break, such as a root element whose
-            // height is the one of the page area of the first page: the break is in that content, unless a box after it is at
-            // the break)
-            if (child is BoxFragment overflowing && !overflowing.IsScrollContainer && !(writingDirection.IsHorizontal ? overflowing.ClipsOverflowY : overflowing.ClipsOverflowX)
-                && !FragmentationFlow.IsMonolithic(overflowing, writingDirection, scrollContainersAreMonolithic: false)
-                && GetContentBlockEnd(overflowing, writingDirection, top) > position + BreakAnchorEpsilon)
+            // height is the one of the page area of the first page: the break is in that content)
+            if (child is BoxFragment overflowing && OverflowsPosition(overflowing, top))
             {
                 overflowingBox = (overflowing, top);
             }
         }
 
-        return overflowingBox is var (overflowed, overflowedTop) ? FindBreakAnchorIn(overflowed, writingDirection, position, overflowedTop, isParallelFlow) : null;
+        if (overflowingBox is not var (overflowed, overflowedTop) || FindBreakAnchorIn(overflowed, writingDirection, position, overflowedTop, isParallelFlow) is not { } anchor)
+            return null;
+
+        if (finishedAfter is not null && anchor.FinishedAfter is { } nested)
+        {
+            finishedAfter.UnionWith(nested);
+        }
+
+        return finishedAfter is null ? anchor : anchor with { FinishedAfter = finishedAfter };
+
+        // Whether the content of a box that ends before the break continues after it
+        bool OverflowsPosition(BoxFragment box, double top)
+            => !HidesOverflow(box, writingDirection) && HasContentAfter(box, writingDirection, top, position, inFlowOnly: true);
+    }
+
+    /// <summary>
+    /// Removes from the strip of a segment the in-flow content printed in the pages before it that is after its start: the content
+    /// of the boxes before the anchor that overflows them (a box of a definite block size, whose content may also be longer in the
+    /// inline size of the strip), and the boxes after the content of the anchor that ended before it (see
+    /// <see cref="BreakAnchor.FinishedAfter"/>). The boxes keep their size and their position.
+    /// </summary>
+    /// <param name="start">The position of the strip where the segment starts.</param>
+    /// <param name="finished">The boxes printed in the pages before the segment.</param>
+    /// <param name="contentEnd">
+    /// The end of the flow when no box is after the removed ones, or null: the end of the box that the content of the anchor
+    /// overflows (that content breaks apart). The rest of their containers, as tall as the removed boxes, adds no page.
+    /// </param>
+    /// <returns>
+    /// false when the segment would lose content: that content has an absolutely positioned box or a float that is not printed yet,
+    /// or a box after the content of the anchor is before the start of the segment (it follows a box of a definite block size, and
+    /// the content of that box before the anchor is longer in the inline size of the strip).
+    /// </returns>
+    private static bool RemovePrintedContent(BoxFragment root, double rootTop, WritingDirection writingDirection, BreakAnchor anchor, double start, HashSet<ContainerBox>? finished, out double? contentEnd)
+    {
+        var target = anchor.Container ?? anchor.Box;
+        var ancestors = new HashSet<ContainerBox>();
+        for (var box = target.Parent; box is not null; box = box.Parent)
+        {
+            ancestors.Add(box);
+        }
+
+        contentEnd = null;
+        var hasRemainingBox = false;
+        var parent = root;
+        var parentTop = rootTop;
+        while (ancestors.Contains(parent.Box) && parent.WritingDirection.BlockStart == writingDirection.BlockStart)
+        {
+            var children = parent.ChildrenSpan[..Math.Min(parent.InFlowChildCount, parent.ChildrenSpan.Length)];
+            (BoxFragment Box, double Top)? next = null;
+            var nextBottom = 0d;
+            List<Fragment>? kept = null;
+            for (var i = 0; i < children.Length; i++)
+            {
+                if (children[i] is BoxFragment { Box.IsOutOfFlow: false } child)
+                {
+                    var (top, bottom, _) = FragmentationFlow.GetBlockRange(child, parent.Size, writingDirection, parentTop);
+                    if (ReferenceEquals(child.Box, target) || ancestors.Contains(child.Box))
+                    {
+                        next = (child, top);
+                        nextBottom = bottom;
+                    }
+                    else if (next is null)
+                    {
+                        if (child.InFlowChildCount > 0 && HasContentAfter(child, writingDirection, top, Math.Max(start, bottom), inFlowOnly: true))
+                        {
+                            if (HasUnprintedOutOfFlowBox(child.ChildrenSpan[..child.InFlowChildCount]))
+                                return false;
+
+                            child.ReplaceInFlowChildren([]);
+                        }
+                    }
+                    else if (finished?.Contains(child.Box) == true)
+                    {
+                        if (HasUnprintedOutOfFlowBox(children.Slice(i, 1)))
+                            return false;
+
+                        kept ??= [.. children[..i]];
+                        continue;
+                    }
+                    else if (!IsEmptyBox(child))
+                    {
+                        if (top < start - BreakAnchorEpsilon)
+                            return false;
+
+                        hasRemainingBox = true;
+                    }
+                }
+
+                kept?.Add(children[i]);
+            }
+
+            if (kept is not null)
+            {
+                parent.ReplaceInFlowChildren([.. kept]);
+                contentEnd = nextBottom;
+            }
+
+            if (next is null)
+                break;
+
+            (parent, parentTop) = next.Value;
+        }
+
+        if (hasRemainingBox)
+        {
+            contentEnd = null;
+        }
+
+        return true;
+
+        bool HasUnprintedOutOfFlowBox(ReadOnlySpan<Fragment> fragments)
+        {
+            var pending = new Stack<Fragment>();
+            foreach (var fragment in fragments)
+            {
+                pending.Push(fragment);
+            }
+
+            while (pending.TryPop(out var fragment))
+            {
+                if (fragment is BoxFragment { Box.IsOutOfFlow: true } box && finished?.Contains(box.Box) != true)
+                    return true;
+
+                foreach (var child in fragment.ChildrenSpan)
+                {
+                    pending.Push(child);
+                }
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Returns whether the boxes after the content of an anchor that ended before the break (see <see cref="BreakAnchor.FinishedAfter"/>)
+    /// have content in the pages after it, such as an absolutely positioned box or a float pushed by the break.
+    /// </summary>
+    private static bool ContinuesInPages(BreakAnchor anchor, List<FragmentSlicer.PlacedFragment>[] placedFragments, int index)
+    {
+        if (anchor.FinishedAfter is not { } finished)
+            return false;
+
+        var pending = new Stack<Fragment>();
+        for (var i = index; i < placedFragments.Length; i++)
+        {
+            foreach (var (fragment, _) in placedFragments[i])
+            {
+                pending.Push(fragment);
+            }
+        }
+
+        while (pending.TryPop(out var fragment))
+        {
+            if (fragment is BoxFragment { Box: var box } && (finished.Contains(box) || (box.IsOutOfFlow && IsInFinishedBox(box))))
+                return true;
+
+            foreach (var child in fragment.ChildrenSpan)
+            {
+                pending.Push(child);
+            }
+        }
+
+        return false;
+
+        bool IsInFinishedBox(ContainerBox box)
+        {
+            for (var ancestor = box.Parent; ancestor is not null; ancestor = ancestor.Parent)
+            {
+                if (finished.Contains(ancestor))
+                    return true;
+            }
+
+            return false;
+        }
     }
 
     private const double BreakAnchorEpsilon = 0.01;
@@ -2894,6 +3137,17 @@ internal sealed partial class LayoutEngine
             return false;
         }
 
+        return !HasContentAfter(box, writingDirection, top, position);
+    }
+
+    /// <summary>Returns whether the content of a box does not overflow it in the pages: it is clipped, or the box is not broken.</summary>
+    private static bool HidesOverflow(BoxFragment box, WritingDirection writingDirection)
+        => box.IsScrollContainer || (writingDirection.IsHorizontal ? box.ClipsOverflowY : box.ClipsOverflowX) || FragmentationFlow.IsMonolithic(box, writingDirection, scrollContainersAreMonolithic: false);
+
+    /// <summary>Returns whether a box has content that ends after a position (not only empty boxes that paint nothing).</summary>
+    /// <param name="inFlowOnly">Whether to ignore the content that does not continue in the next pages with the flow: the out-of-flow boxes, the content of the line boxes that overflows them, and the overflow hidden by a box.</param>
+    private static bool HasContentAfter(BoxFragment box, WritingDirection writingDirection, double top, double position, bool inFlowOnly = false)
+    {
         // (the descendants are visited with a stack, not recursively: the boxes may be deeply nested)
         var pending = new Stack<(Fragment Fragment, double Top)>();
         pending.Push((box, top));
@@ -2901,6 +3155,9 @@ internal sealed partial class LayoutEngine
         {
             foreach (var child in current.Fragment.ChildrenSpan)
             {
+                if (inFlowOnly && child is BoxFragment { Box.IsOutOfFlow: true })
+                    continue;
+
                 var (childTop, childBottom, _) = FragmentationFlow.GetBlockRange(child, current.Fragment.Size, writingDirection, current.Top);
                 if (childBottom > position + BreakAnchorEpsilon)
                 {
@@ -2910,14 +3167,51 @@ internal sealed partial class LayoutEngine
                     if (childBottom - childTop <= BreakAnchorEpsilon && child is BoxFragment emptyBox && IsEmptyBox(emptyBox))
                         continue;
 
-                    return false;
+                    return true;
                 }
 
-                pending.Push((child, childTop));
+                if (!inFlowOnly || (child is BoxFragment childBox && !HidesOverflow(childBox, writingDirection)))
+                {
+                    pending.Push((child, childTop));
+                }
             }
         }
 
-        return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Returns whether the fragment of a box in a page has content of the flow: text, a line box that has a block size, or a box that
+    /// has a block size and paints something, other than the out-of-flow boxes (a box that ends in a previous page has a fragment
+    /// without block size in the page of an absolutely positioned descendant). An empty line box beside a block-level box in an
+    /// inline box has no block size.
+    /// </summary>
+    private static bool HasInFlowContent(BoxFragment box, WritingDirection writingDirection)
+    {
+        // (the descendants are visited with a stack, not recursively: the boxes may be deeply nested)
+        var pending = new Stack<Fragment>();
+        pending.Push(box);
+        while (pending.TryPop(out var current))
+        {
+            if (current is TextFragment)
+                return true;
+
+            if (writingDirection.ToLogical(current.Size).Block > BreakAnchorEpsilon
+                && (current is not BoxFragment { Box.Kind: ContainerBoxKind.Normal or ContainerBoxKind.Anonymous } currentBox || Painter.GetDecorationBounds(currentBox) is not null))
+            {
+                return true;
+            }
+
+            foreach (var child in current.ChildrenSpan)
+            {
+                if (child is not BoxFragment { Box.IsOutOfFlow: true })
+                {
+                    pending.Push(child);
+                }
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

@@ -3482,6 +3482,13 @@ page box and the fragment of its page area) and `Paint()` their display lists (s
   edge of a containing block that starts before the segment, or in the initial containing block, are at their distance from the
   start of the segment in the pages (`PageSegmentStart.OutOfFlowOffsets`, `PrecedingBlockSize`). A box that continues in the
   segment must have the same content before it in the new strip (`ContinueFromSamePosition`), else the segment is rejected.
+  A break may be after the end of a box whose content overflows it (a box of a definite block size): the page starts with that
+  content, not with the boxes after the box. When these boxes end before the break, they are printed in the previous pages
+  (`BreakAnchor.FinishedAfter`): they are removed from the strip of the segment, as the content of the boxes before the anchor
+  that overflows them into the segment (`RemovePrintedContent`; the other boxes before the anchor are in the virtual first
+  fragmentainer). When one of them is in the page too, the page has several contents side by side, which break at their own
+  positions: it does not start a segment. A segment is also rejected when the strip does not have its anchor, or when a box
+  after the content of the anchor is before its start in the strip: it would be lost with the content of the previous pages.
   A segment also starts at a break between the rows of a container whose rows are the same in any inline size
   (`IsRowContainer`: a table wrapper box, a table grid box and its row groups, a single-line column flex container, a grid
   whose columns have no `auto-fill`/`auto-fit` repetition and that is not a subgrid of both axes (a subgrid of the columns has

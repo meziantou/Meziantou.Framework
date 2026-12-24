@@ -3579,6 +3579,40 @@ public sealed class PagedMediaTests : IDisposable
         Assert.Equal("a b c d e | NOTE f g h i j | k l", GetPageWords(session.GetPages()));
     }
 
+    [Theory]
+    [InlineData("<div style='height: 0'>LINES</div>", "a b c d e | f g h i j | k l")]
+    [InlineData("<div style='height: 30px'><p id=t>LINES</p></div><p>N</p>", "N a b c d e | f g h i j | k l", 400)]
+    [InlineData("<section><div style='height: 30px'><p id=t>LINES</p></div><p>N</p></section><p>M</p>", "M N a b c d e | f g h i j | k l", 400)]
+    [InlineData("<div style='height: 30px'><p id=t>LINES</p></div><p style='break-before: page'>N</p>", "a b c d e | N f g h i j | k l")]
+    [InlineData("<div style='height: 20px'><p>LINES</p></div><div style='height: 20px'><p>A<br>B<br>C<br>D<br>E<br>F</p></div>", "A B C a b c d e | D E F f g h i j | k l")]
+    [InlineData("<div style='height: 20px'><p>LINES</p></div><p>A<br>B<br>C<br>D<br>E<br>F</p>", "A B C a b c d e | D E F f g h i j | k l")]
+    [InlineData("<div style='height: 30px'><p>LINES</p></div><p style='position: relative'>N<span style='position: absolute; top: 40px'>O</span></p>", "N a b c d e | O f g h i j | k l")]
+    [InlineData("<div style='height: 60px'><div style='width: 50%; aspect-ratio: 2'></div><p style='break-before: page'>b</p></div><p>N</p>", " | N b")]
+    [InlineData("<div style='display: grid; grid-auto-rows: 20px'><div style='height: 40px'>a<br>b<p style='break-before: page'>c<br>d</p></div><p>N</p></div>", "N a b | c d")]
+    public void Pages_ContentThatOverflowsABoxAcrossABreakToAnotherInlineSizeIsPrintedOnce(string body, string expected, double width = 0)
+    {
+        // The box ends before the break, its content continues after it: the second page starts with that content, and the boxes after
+        // the box, printed in the first page, are not printed again. When these boxes continue in the page too, or start in it, the
+        // page has several contents side by side, which keep the layout of the first page (also when the content of the box before the
+        // break is taller in the second page than the box: the box after it would be before the start of the page)
+        body = body.Replace("LINES", "a<br>b<br>c<br>d<br>e<br>f<br>g<br>h<br>i<br>j<br>k<br>l", StringComparison.Ordinal);
+        var document = Parse($$"""
+            <style>
+              @page { size: 400px 50px; margin: 0 } @page :first { size: 200px 50px }
+              p { margin: 0; orphans: 1; widows: 1 }
+            </style>
+            {{body}}
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(expected, GetPageWords(pages));
+        if (width != 0)
+        {
+            var rects = GetPageRects(pages, document.GetElementById("t")!);
+            Assert.Equal([(0, 200d), (1, width), (2, width)], rects.Select(rect => (rect.Page, rect.Rect.Width)));
+        }
+    }
+
     [Fact]
     public void Pages_FragmentedBoxAtItsStaticPositionFollowsTheBreaksOfTheContent()
     {

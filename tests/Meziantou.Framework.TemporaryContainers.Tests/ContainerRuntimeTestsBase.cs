@@ -1682,8 +1682,11 @@ public abstract class ContainerRuntimeTestsBase : IAsyncLifetime
         var dockerfile = directory.FullPath / "Dockerfile";
         await File.WriteAllTextAsync(dockerfile, $"FROM {LinuxImage}\nCMD [\"sh\", \"-c\", \"echo no socket >&2; exit 4\"]\n", XunitCancellationToken);
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => Runtime.StartReaperAsync(new ContainerReaperOptions { Image = ImageSource.FromDockerfile(dockerfile, directory.FullPath) }, XunitCancellationToken));
+        var exception = await Assert.ThrowsAnyAsync<Exception>(() => Runtime.StartReaperAsync(new ContainerReaperOptions { Image = ImageSource.FromDockerfile(dockerfile, directory.FullPath) }, XunitCancellationToken));
 
+        // The podman service is not running on every machine
+        global::Xunit.Assert.SkipWhen(exception is NotSupportedException, "The reaper cannot run with this runtime: " + exception.Message);
+        Assert.IsType<InvalidOperationException>(exception);
         Assert.Contains("no socket", exception.Message);
         Assert.Contains("exit code 4", exception.Message);
     }
@@ -1691,6 +1694,8 @@ public abstract class ContainerRuntimeTestsBase : IAsyncLifetime
     /// <summary>Shared assertion that a paused container can be adopted (called from the runtimes that can pause a container).</summary>
     protected async Task AssertReusedPausedContainerIsResumedAsync()
     {
+        global::Xunit.Assert.SkipWhen(UseWindowsContainerImages, "The pause is not implemented for Windows process-isolated containers.");
+
         var reuseId = "tests-" + Guid.NewGuid().ToString("N");
         try
         {

@@ -68,8 +68,8 @@ public sealed class ContainerCleanupTests
     public void ShouldRemove_KeepsTheResourcesOfAnotherMachineThatSharesTheHostName()
     {
         // A container that runs with the network of its host, or WSL next to Windows, has the host name of the machine
-        // and process ids of its own.
-        var resource = CreateResource(DeadRun with { MachineId = "another-pid-namespace" });
+        // and process ids of its own. It does not record the identifier the machine keeps across its reboots.
+        var resource = CreateResource(DeadRun with { MachineId = "another-pid-namespace", StableMachineId = "" });
 
         Assert.False(ShouldRemove(resource, new ContainerCleanupOptions { Scope = ContainerCleanupScope.Orphaned }));
     }

@@ -45,6 +45,9 @@ internal abstract class ExecutableContainerRuntime : ContainerRuntime
     /// <summary>Whether the command that follows the logs ends when the container exits. Otherwise, the state of the container is watched while its logs are followed.</summary>
     internal virtual bool FollowedLogsEndWithTheContainer => true;
 
+    /// <summary>Whether the parts a long log line is recorded in have any length, rather than the fixed one of docker.</summary>
+    internal virtual bool LogPartsVaryInLength => false;
+
     /// <summary>Whether the CLI reads environment variables from a file, which keeps their values off the command line.</summary>
     internal virtual bool SupportsEnvironmentFile => true;
 
@@ -506,12 +509,12 @@ internal abstract class ExecutableContainerRuntime : ContainerRuntime
             {
                 follower?.OnEntry();
                 if (options.IncludeStandardOutput)
-                    channel.Writer.TryWrite(ParseLog(line, LogStream.Stdout, LogsIncludeTimestamps));
+                    channel.Writer.TryWrite(ParseLog(line, LogStream.Stdout));
             },
             line =>
             {
                 if (options.IncludeStandardError)
-                    channel.Writer.TryWrite(ParseLog(line, LogStream.Stderr, LogsIncludeTimestamps));
+                    channel.Writer.TryWrite(ParseLog(line, LogStream.Stderr));
             },
             cancellationToken);
 
@@ -747,7 +750,7 @@ internal abstract class ExecutableContainerRuntime : ContainerRuntime
                 if (result.ExitCode == 0 && result.StandardOutput.Length > 0)
                 {
                     foreach (var line in result.StandardOutput.Split('\n'))
-                        writer.TryWrite(ParseLog(line, LogStream.Stdout, LogsIncludeTimestamps));
+                        writer.TryWrite(ParseLog(line, LogStream.Stdout));
                 }
             }
         }
@@ -809,15 +812,16 @@ internal abstract class ExecutableContainerRuntime : ContainerRuntime
         }
     }
 
-    private static LogEntry ParseLog(string line, LogStream stream, bool includeTimestamps)
+    private LogEntry ParseLog(string line, LogStream stream)
     {
-        if (includeTimestamps)
+        if (LogsIncludeTimestamps)
         {
             var spaceIndex = line.IndexOf(' ', StringComparison.Ordinal);
             if (spaceIndex > 0 &&
                 DateTimeOffset.TryParse(line[..spaceIndex], CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var timestamp))
             {
-                return new LogEntry(stream, LogParts.RemoveTimestamps(line.AsSpan(spaceIndex + 1)), timestamp);
+                var text = line.AsSpan(spaceIndex + 1);
+                return new LogEntry(stream, LogPartsVaryInLength ? LogParts.RemoveTimestamps(text, timestamp) : LogParts.RemoveTimestamps(text), timestamp);
             }
         }
 

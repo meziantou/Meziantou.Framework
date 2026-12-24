@@ -260,6 +260,37 @@ public sealed class DockerRuntimeAdapterTests
         }
     }
 
+    [Theory]
+    [InlineData("Podman", true, "/created/", "/created")]
+    [InlineData("Podman", true, "/created", "/created")]
+    [InlineData("Podman", true, "/", "/")]
+    [InlineData("Podman", true, "//", "/")]
+    [InlineData("Podman", false, "/missing/", "/missing/")]
+    [InlineData("Docker", true, "/created/", "/created/")]
+    public async Task CopyToContainerAsync_PodmanCreatesTheDirectoryOfTheDestination(string flavor, bool isDirectory, string destination, string expected)
+    {
+        global::Xunit.Assert.SkipWhen(OperatingSystem.IsWindows(), "The CLI is replaced by a POSIX shell script.");
+
+        // podman does not create a destination that ends with a slash. A file must still fail when the directory is missing.
+        var executable = CreateScriptCli(posix: "echo \"$3\" > \"$0.out\"", windows: "");
+        try
+        {
+            using var directory = TemporaryDirectory.Create();
+            var file = directory.FullPath / "file.txt";
+            await File.WriteAllTextAsync(file, "", XunitCancellationToken);
+
+            var runtime = new DockerContainerRuntime(flavor, Enum.Parse<DockerContainerRuntime.Flavor>(flavor), executable);
+            await runtime.CopyToContainerAsync("abc", isDirectory ? directory.FullPath : file, destination, XunitCancellationToken);
+
+            Assert.Equal("abc:" + expected, (await File.ReadAllTextAsync(executable + ".out", XunitCancellationToken)).Trim());
+        }
+        finally
+        {
+            File.Delete(executable);
+            File.Delete(executable + ".out");
+        }
+    }
+
     [Fact]
     public async Task IsSupportedAsync_ReportsWhyTheProbeCommandFailed()
     {
@@ -1141,7 +1172,10 @@ public sealed class DockerRuntimeAdapterTests
     {
         var directory = Directory.GetCurrentDirectory();
 
-        Assert.Equal(Path.Combine(directory, "a:b.txt"), ExecutableContainerRuntime.GetAbsoluteHostPath("a:b.txt"));
+        // On Windows, this is a file of the drive 'a:'
+        if (!OperatingSystem.IsWindows())
+            Assert.Equal(Path.Combine(directory, "a:b.txt"), ExecutableContainerRuntime.GetAbsoluteHostPath("a:b.txt"));
+
         Assert.Equal(Path.Combine(directory, "dir") + Path.DirectorySeparatorChar + ".", ExecutableContainerRuntime.GetAbsoluteHostPath("dir/."));
         Assert.Equal(directory + Path.DirectorySeparatorChar + ".", ExecutableContainerRuntime.GetAbsoluteHostPath("./."));
         Assert.Equal(directory + Path.DirectorySeparatorChar + ".", ExecutableContainerRuntime.GetAbsoluteHostPath("."));

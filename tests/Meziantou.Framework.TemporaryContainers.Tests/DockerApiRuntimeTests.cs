@@ -913,6 +913,36 @@ public sealed class DockerApiRuntimeTests
     }
 
     [Fact]
+    public void RemoveTimestamps_OfPodmanRemovesTheOnesOfThePartsOfAnyLength()
+    {
+        const string First = "2026-12-24T22:57:58.510587000Z ";
+        const string Second = "2026-12-24T22:57:58.510664123Z ";
+        const string SecondWithOffset = "2026-12-24T23:57:58.510664123+01:00 ";
+        const string Earlier = "2026-12-22T12:18:40.175710838Z ";
+        var timestamp = DateTimeOffset.Parse(First, CultureInfo.InvariantCulture);
+        var part = new string('T', 8192);
+        var longPart = new string('a', 12288);
+
+        Assert.Equal(part + longPart + part + "end", Remove(part + First + longPart + Second + part + SecondWithOffset + "end"));
+
+        // The bytes of the part are counted, not its characters
+        var wide = new string('\u20AC', 2731);
+        Assert.Equal(wide + "end", Remove(wide + Second + "end"));
+
+        // The text of the application: an earlier time, a time in a short line, and another format
+        Assert.Equal(part + Earlier + "end", Remove(part + Earlier + "end"));
+        Assert.Equal("expires at " + Second + "end", Remove("expires at " + Second + "end"));
+        Assert.Equal(part + "2027-01-01T00:00:00Z end", Remove(part + "2027-01-01T00:00:00Z end"));
+        Assert.Equal(part + Second.TrimEnd(), Remove(part + Second.TrimEnd()));
+
+        // The parts are cut anywhere, including inside a time of the application
+        var text = string.Concat(Enumerable.Repeat(Earlier, 300));
+        Assert.Equal(text, Remove(text[..8192] + Second + text[8192..]));
+
+        string Remove(string line) => LogParts.RemoveTimestamps(line, timestamp);
+    }
+
+    [Fact]
     public void BuildKitTraceReader_ReadsTheStepsAndTheOutputOfTheCommands()
     {
         byte[] message =

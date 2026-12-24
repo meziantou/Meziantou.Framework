@@ -8,6 +8,9 @@ internal static class LogParts
     /// <summary>The size of the parts of a line, in bytes.</summary>
     internal const int PartLength = 16 * 1024;
 
+    /// <summary>The size from which a part of a line that podman recorded is told from a line that contains a time, in bytes. The parts have at least 8 KB in the journal; in a file, they are what one read returned, and the programs write a long line by blocks of 4 KB or more.</summary>
+    internal const int MinVariablePartLength = 4 * 1024;
+
     // 2026-12-22T12:18:40.175710838+00:00
     private const int MaxTimestampLength = 35;
 
@@ -54,6 +57,56 @@ internal static class LogParts
         }
 
         return result is null ? line.ToString() : result.Append(line).ToString();
+    }
+
+    /// <summary>Removes the timestamps inside a line that podman recorded. Its parts have any length, so a timestamp is told from the text of the application by its format and its time: a part is never recorded before the previous one.</summary>
+    /// <param name="line">The line, without the timestamp at its start.</param>
+    /// <param name="timestamp">The timestamp at the start of the line.</param>
+    public static string RemoveTimestamps(ReadOnlySpan<char> line, DateTimeOffset timestamp)
+    {
+        StringBuilder? result = null;
+        var partStart = 0;
+        var position = 0;
+        while (true)
+        {
+            // The letter between the date and the time is less common in a text than the digits
+            const int DateLength = 10;
+            var index = line[position..].IndexOf('T');
+            if (index < 0)
+                break;
+
+            position += index + 1;
+            var start = position - 1 - DateLength;
+            if (start <= partStart || !TryReadPodmanTimestamp(line[start..], out var length, out var partTimestamp) || partTimestamp < timestamp)
+                continue;
+
+            // A short line that contains a later time, such as the one of an expiration, is not made of several parts
+            var part = line[partStart..start];
+            if (part.Length < MinVariablePartLength && Encoding.UTF8.GetByteCount(part) < MinVariablePartLength)
+                continue;
+
+            result ??= new StringBuilder(line.Length);
+            result.Append(part);
+            partStart = start + length;
+            position = partStart;
+            timestamp = partTimestamp;
+        }
+
+        return result is null ? line.ToString() : result.Append(line[partStart..]).ToString();
+    }
+
+    /// <summary>Reads the timestamp at the start of a text, including the space after it, when it is written like podman does: always with 9 decimals.</summary>
+    private static bool TryReadPodmanTimestamp(ReadOnlySpan<char> text, out int length, out DateTimeOffset timestamp)
+    {
+        const int DecimalSeparatorIndex = 19;
+        const int DecimalCount = 9;
+        timestamp = default;
+        length = GetTimestampLength(text);
+        return length > DecimalSeparatorIndex + 1 + DecimalCount &&
+               text[DecimalSeparatorIndex] is '.' &&
+               !text.Slice(DecimalSeparatorIndex + 1, DecimalCount).ContainsAnyExceptInRange('0', '9') &&
+               text[DecimalSeparatorIndex + 1 + DecimalCount] is 'Z' or '+' or '-' &&
+               DateTimeOffset.TryParse(text[..(length - 1)], CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out timestamp);
     }
 
     /// <summary>Gets the length of the first part of a line, when another part follows it.</summary>

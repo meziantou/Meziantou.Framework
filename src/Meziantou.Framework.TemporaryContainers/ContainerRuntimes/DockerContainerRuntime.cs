@@ -45,6 +45,9 @@ internal sealed class DockerContainerRuntime : ExecutableContainerRuntime
     // wslc reports the times of its virtual machine and the ones of the host
     internal override bool LogTimesMatchContainerTimes => _flavor is not Flavor.Wslc;
 
+    // conmon, which records the logs of podman, writes a part for what it read at once rather than for a fixed length
+    internal override bool LogPartsVaryInLength => _flavor is Flavor.Podman;
+
     internal override bool SupportsPause => true;
 
     internal override bool SupportsRestart => _flavor is not Flavor.Wslc;
@@ -636,6 +639,11 @@ internal sealed class DockerContainerRuntime : ExecutableContainerRuntime
             await WriteFileAsync(id, destination, stream, cancellationToken).ConfigureAwait(false);
             return;
         }
+
+        // docker creates the directory '/created/' when a directory is copied to it. podman only does without the slash, and
+        // copies into the directory in both cases when it exists.
+        if (_flavor is Flavor.Podman && destination is [_, .., '/'] && Directory.Exists(source))
+            destination = destination.TrimEnd('/') is { Length: > 0 } trimmed ? trimmed : "/";
 
         await base.CopyToContainerAsync(id, source, destination, cancellationToken).ConfigureAwait(false);
     }

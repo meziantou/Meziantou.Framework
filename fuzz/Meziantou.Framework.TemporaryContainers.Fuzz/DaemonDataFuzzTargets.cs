@@ -171,7 +171,20 @@ public static class DaemonDataFuzzTargets
 
         // A line that contains a timestamp can have one where a part starts, which cannot be told from the one of the daemon
         if (!text.Contains('T', StringComparison.Ordinal))
+        {
             FuzzAssert.True(LogParts.RemoveTimestamps(string.Join(Timestamp, recorded)) == expected, $"The line of {text.Length} characters is not read back from the stream of a terminal");
+
+            // podman records parts of any length
+            recorded.Clear();
+            for (int start = 0, length; start < bytes.Length; start += length)
+            {
+                length = Math.Min(LogParts.MinVariablePartLength + (recorded.Count * repetition * 37 % 9000), bytes.Length - start);
+                recorded.Add(DecodeLikeGo(bytes.AsSpan(start, length)));
+            }
+
+            var lineTimestamp = DateTimeOffset.Parse(Timestamp, CultureInfo.InvariantCulture);
+            FuzzAssert.True(LogParts.RemoveTimestamps(string.Join(Timestamp, recorded), lineTimestamp) == string.Concat(recorded), $"The line of {text.Length} characters is not read back from podman");
+        }
     }
 
     /// <summary>Decodes a text like Go does: each byte of an incomplete character is a replacement character, where .NET writes one for all of them.</summary>

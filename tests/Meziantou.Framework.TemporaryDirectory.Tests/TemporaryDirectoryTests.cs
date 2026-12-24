@@ -1,3 +1,6 @@
+using System.Runtime.InteropServices;
+using System.Text;
+
 namespace Meziantou.Framework.Tests;
 
 public class TemporaryDirectoryTests
@@ -424,6 +427,102 @@ public class TemporaryDirectoryTests
         Assert.False(Directory.Exists(path.Parent.Parent));
     }
 
+    [Theory]
+    [InlineData("..")]
+    [InlineData("../{0}")]
+    [InlineData("../../{0}")]
+    [InlineData("a/../../{0}")]
+    [InlineData("../{0}/a.txt")]
+    [InlineData(".")]
+    [InlineData("a/..")]
+    public void TemporaryFileCreateRejectsPathsOutsideTheUniqueDirectory(string relativePath)
+    {
+        var name = "escape-" + Guid.NewGuid().ToString("N");
+        var exception = Assert.Throws<ArgumentException>(() => TemporaryFile.Create(string.Format(CultureInfo.InvariantCulture, relativePath, name)));
+
+        Assert.Equal("fileNameOrPath", exception.ParamName);
+        Assert.False(Path.Exists(FullPath.GetTempPath() / name));
+        Assert.False(Path.Exists(FullPath.GetTempPath() / "MezTF" / name));
+    }
+
+    [Fact]
+    public void TemporaryFileCreateAllowsParentSegmentsInsideTheUniqueDirectory()
+    {
+        FullPath path;
+        using (var file = TemporaryFile.Create("a/../x.txt"))
+        {
+            path = file.FullPath;
+            Assert.Equal("x.txt", path.Name);
+            Assert.Equal(FullPath.GetTempPath() / "MezTF", path.Parent.Parent);
+            Assert.True(File.Exists(path));
+        }
+
+        Assert.False(Directory.Exists(path.Parent));
+    }
+
+    [Theory]
+    [InlineData("sub/NUL/x.txt", false)]
+    [InlineData("sub/NUL/x.txt", true)]
+    [InlineData("NUL.txt", false)]
+    [InlineData("NUL.txt", true)]
+    public async Task DisposeDeletesReservedDeviceNames(string relativePath, bool useAsync)
+    {
+        using var directory = TemporaryDirectory.Create();
+        directory.CreateTextFile(relativePath, "content");
+        await Dispose(directory, useAsync);
+        AssertDeleted(directory.FullPath);
+
+        using var file = TemporaryFile.Create(relativePath);
+        Assert.True(File.Exists(file.FullPath));
+        await Dispose(file, useAsync);
+
+        // MezTF/<unique folder>/<relative path>
+        var uniqueDirectory = FullPath.GetTempPath() / "MezTF" / file.FullPath.MakePathRelativeTo(FullPath.GetTempPath() / "MezTF").Split(Path.DirectorySeparatorChar)[0];
+        AssertDeleted(uniqueDirectory);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DisposeDeletesTheNamesChangedByWindows(bool useAsync)
+    {
+        using var directory = TemporaryDirectory.Create();
+
+        // In an ordinary path, Windows removes the last dot of a name, and NUL is the null device
+        var root = OperatingSystem.IsWindows() ? directory.FullPath.ToWindowsExtendedPath() : directory.FullPath.Value;
+        foreach (var name in new[] { "dir.", "NUL.", "NUL" })
+        {
+            var path = Path.Join(root, "sub", name);
+            Directory.CreateDirectory(path);
+            foreach (var fileName in new[] { "x.txt", "NUL" })
+            {
+                var file = Path.Join(path, fileName);
+                await File.WriteAllTextAsync(file, "content", XunitCancellationToken);
+                File.SetAttributes(file, FileAttributes.ReadOnly);
+            }
+        }
+
+        await Dispose(directory, useAsync);
+
+        AssertDeleted(directory.FullPath);
+    }
+
+    private static async Task Dispose<T>(T value, bool useAsync)
+        where T : IDisposable, IAsyncDisposable
+    {
+        if (useAsync)
+        {
+            await value.DisposeAsync();
+        }
+        else
+        {
+            value.Dispose();
+        }
+    }
+
+    private static void AssertDeleted(FullPath path)
+        => Assert.False(Path.Exists(OperatingSystem.IsWindows() ? path.ToWindowsExtendedPath() : path.Value));
+
     [Fact]
     public void TemporaryFileCreateKeepsTheSharedRootDirectory()
     {
@@ -543,22 +642,246 @@ public class TemporaryDirectoryTests
         const UnixFileMode Shared = OwnerOnly | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
 
         Assert.Equal(RootDirectoryCheck.Missing, TemporaryPaths.CheckRootDirectory(status: null));
-        Assert.Equal(RootDirectoryCheck.Valid, TemporaryPaths.CheckRootDirectory(new RootDirectoryStatus(RootDirectoryKind.Directory, OwnerOnly, IsOwnedByCurrentUser: true)));
-        Assert.Equal(RootDirectoryCheck.AccessibleByOtherUsers, TemporaryPaths.CheckRootDirectory(new RootDirectoryStatus(RootDirectoryKind.Directory, Shared, IsOwnedByCurrentUser: true)));
-        Assert.Equal(RootDirectoryCheck.AccessibleByOtherUsers, TemporaryPaths.CheckRootDirectory(new RootDirectoryStatus(RootDirectoryKind.Directory, OwnerOnly | UnixFileMode.OtherWrite | UnixFileMode.StickyBit, IsOwnedByCurrentUser: true)));
+        Assert.Equal(RootDirectoryCheck.Valid, TemporaryPaths.CheckRootDirectory(new RootDirectoryStatus(RootDirectoryKind.Directory, OwnerOnly, RootDirectoryOwner.CurrentUser)));
+        Assert.Equal(RootDirectoryCheck.AccessibleByOtherUsers, TemporaryPaths.CheckRootDirectory(new RootDirectoryStatus(RootDirectoryKind.Directory, Shared, RootDirectoryOwner.CurrentUser)));
+        Assert.Equal(RootDirectoryCheck.AccessibleByOtherUsers, TemporaryPaths.CheckRootDirectory(new RootDirectoryStatus(RootDirectoryKind.Directory, OwnerOnly | UnixFileMode.OtherWrite | UnixFileMode.StickyBit, RootDirectoryOwner.CurrentUser)));
 
         // A directory of another user is rejected even when only its owner can access it
-        Assert.Equal(RootDirectoryCheck.OwnedByAnotherUser, TemporaryPaths.CheckRootDirectory(new RootDirectoryStatus(RootDirectoryKind.Directory, OwnerOnly, IsOwnedByCurrentUser: false)));
-        Assert.Equal(RootDirectoryCheck.OwnedByAnotherUser, TemporaryPaths.CheckRootDirectory(new RootDirectoryStatus(RootDirectoryKind.Directory, Shared, IsOwnedByCurrentUser: false)));
+        Assert.Equal(RootDirectoryCheck.OwnedByAnotherUser, TemporaryPaths.CheckRootDirectory(new RootDirectoryStatus(RootDirectoryKind.Directory, OwnerOnly, RootDirectoryOwner.AnotherUser)));
+        Assert.Equal(RootDirectoryCheck.OwnedByAnotherUser, TemporaryPaths.CheckRootDirectory(new RootDirectoryStatus(RootDirectoryKind.Directory, Shared, RootDirectoryOwner.AnotherUser)));
+
+        // So is a directory of root, unless root is the current user, and a directory of a user who is hidden by a sandbox
+        Assert.Equal(RootDirectoryCheck.OwnedByAnotherUser, TemporaryPaths.CheckRootDirectory(new RootDirectoryStatus(RootDirectoryKind.Directory, OwnerOnly, RootDirectoryOwner.Administrator)));
+        Assert.Equal(RootDirectoryCheck.OwnedByAnotherUser, TemporaryPaths.CheckRootDirectory(new RootDirectoryStatus(RootDirectoryKind.Directory, OwnerOnly, RootDirectoryOwner.Unmapped)));
 
         // A symbolic link is rejected whoever owns it
-        Assert.Equal(RootDirectoryCheck.SymbolicLink, TemporaryPaths.CheckRootDirectory(new RootDirectoryStatus(RootDirectoryKind.SymbolicLink, Shared, IsOwnedByCurrentUser: true)));
-        Assert.Equal(RootDirectoryCheck.SymbolicLink, TemporaryPaths.CheckRootDirectory(new RootDirectoryStatus(RootDirectoryKind.SymbolicLink, Shared, IsOwnedByCurrentUser: false)));
-        Assert.Equal(RootDirectoryCheck.NotADirectory, TemporaryPaths.CheckRootDirectory(new RootDirectoryStatus(RootDirectoryKind.Other, OwnerOnly, IsOwnedByCurrentUser: true)));
+        Assert.Equal(RootDirectoryCheck.SymbolicLink, TemporaryPaths.CheckRootDirectory(new RootDirectoryStatus(RootDirectoryKind.SymbolicLink, Shared, RootDirectoryOwner.CurrentUser)));
+        Assert.Equal(RootDirectoryCheck.SymbolicLink, TemporaryPaths.CheckRootDirectory(new RootDirectoryStatus(RootDirectoryKind.SymbolicLink, Shared, RootDirectoryOwner.AnotherUser)));
+        Assert.Equal(RootDirectoryCheck.NotADirectory, TemporaryPaths.CheckRootDirectory(new RootDirectoryStatus(RootDirectoryKind.Other, OwnerOnly, RootDirectoryOwner.CurrentUser)));
 
         // Without the owner (the C library does not give it), only changing the mode tells whether the current user owns it
-        Assert.Equal(RootDirectoryCheck.Valid, TemporaryPaths.CheckRootDirectory(new RootDirectoryStatus(RootDirectoryKind.Directory, OwnerOnly, IsOwnedByCurrentUser: null)));
-        Assert.Equal(RootDirectoryCheck.AccessibleByOtherUsers, TemporaryPaths.CheckRootDirectory(new RootDirectoryStatus(RootDirectoryKind.Directory, Shared, IsOwnedByCurrentUser: null)));
+        Assert.Equal(RootDirectoryCheck.Valid, TemporaryPaths.CheckRootDirectory(new RootDirectoryStatus(RootDirectoryKind.Directory, OwnerOnly, RootDirectoryOwner.Unknown)));
+        Assert.Equal(RootDirectoryCheck.AccessibleByOtherUsers, TemporaryPaths.CheckRootDirectory(new RootDirectoryStatus(RootDirectoryKind.Directory, Shared, RootDirectoryOwner.Unknown)));
+    }
+
+    [Fact]
+    public void CheckParentDirectory()
+    {
+        const UnixFileMode OwnerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+        const UnixFileMode Readable = OwnerOnly | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
+        const UnixFileMode Writable = Readable | UnixFileMode.GroupWrite | UnixFileMode.OtherWrite;
+        const uint PrivateGroup = 1000;
+        const uint SharedGroup = 100;
+
+        Assert.Equal(RootDirectoryCheck.Missing, TemporaryPaths.CheckParentDirectory(status: null, groupId => groupId is PrivateGroup));
+
+        // The folders of the current user and of root are accepted, and the ones whose owner cannot be read or can be root
+        foreach (var owner in new[] { RootDirectoryOwner.CurrentUser, RootDirectoryOwner.Administrator, RootDirectoryOwner.Unknown, RootDirectoryOwner.Unmapped })
+        {
+            Assert.Equal(RootDirectoryCheck.Valid, Check(RootDirectoryKind.Directory, OwnerOnly, owner, SharedGroup));
+            Assert.Equal(RootDirectoryCheck.Valid, Check(RootDirectoryKind.Directory, Readable, owner, SharedGroup));
+            Assert.Equal(RootDirectoryCheck.Valid, Check(RootDirectoryKind.Directory, Writable | UnixFileMode.StickyBit, owner, SharedGroup));
+            Assert.Equal(RootDirectoryCheck.Valid, Check(RootDirectoryKind.SymbolicLink, Writable, owner, SharedGroup));
+            Assert.Equal(RootDirectoryCheck.NotADirectory, Check(RootDirectoryKind.Other, OwnerOnly, owner, SharedGroup));
+
+            // Other users can rename the entries of the folder
+            Assert.Equal(RootDirectoryCheck.WritableByOtherUsers, Check(RootDirectoryKind.Directory, Writable, owner, PrivateGroup));
+            Assert.Equal(RootDirectoryCheck.WritableByOtherUsers, Check(RootDirectoryKind.Directory, OwnerOnly | UnixFileMode.OtherWrite, owner, PrivateGroup));
+            Assert.Equal(RootDirectoryCheck.WritableByOtherUsers, Check(RootDirectoryKind.Directory, Readable | UnixFileMode.GroupWrite, owner, SharedGroup));
+            Assert.Equal(RootDirectoryCheck.WritableByOtherUsers, Check(RootDirectoryKind.Directory, Readable | UnixFileMode.GroupWrite, owner, groupId: null));
+
+            // The current user is the only member of the group
+            Assert.Equal(RootDirectoryCheck.Valid, Check(RootDirectoryKind.Directory, Readable | UnixFileMode.GroupWrite, owner, PrivateGroup));
+        }
+
+        // The owner of a folder can always rename its entries, even with the sticky bit, and the owner of a link can replace it in a sticky folder
+        Assert.Equal(RootDirectoryCheck.OwnedByAnotherUser, Check(RootDirectoryKind.Directory, OwnerOnly, RootDirectoryOwner.AnotherUser, PrivateGroup));
+        Assert.Equal(RootDirectoryCheck.OwnedByAnotherUser, Check(RootDirectoryKind.Directory, Writable | UnixFileMode.StickyBit, RootDirectoryOwner.AnotherUser, PrivateGroup));
+        Assert.Equal(RootDirectoryCheck.OwnedByAnotherUser, Check(RootDirectoryKind.SymbolicLink, Writable, RootDirectoryOwner.AnotherUser, PrivateGroup));
+
+        static RootDirectoryCheck Check(RootDirectoryKind kind, UnixFileMode mode, RootDirectoryOwner owner, uint? groupId)
+            => TemporaryPaths.CheckParentDirectory(new RootDirectoryStatus(kind, mode, owner, groupId), groupId => groupId is PrivateGroup);
+    }
+
+    [Theory]
+    [InlineData(1000, 1000, true)]
+    [InlineData(1001, 1001, false)] // bob is a member of the group of alice
+    [InlineData(1002, 1002, false)] // The primary group of dave too
+    [InlineData(1000, 1001, false)] // The group of another user
+    [InlineData(27, 1000, false)] // Not the primary group of the user
+    [InlineData(1005, 1005, false)] // The group has no entry
+    [InlineData(5000, 5000, false)] // The user has no entry
+    public void IsPrivateGroup(uint groupId, uint userId, bool expected)
+    {
+        string[] passwd =
+        [
+            "# comment",
+            "root:x:0:0:root:/root:/bin/bash",
+            "bob:x:1000:1000:Bob,,,:/home/bob:/bin/bash",
+            "alice:x:1001:1001::/home/alice:/bin/bash",
+            "carol:x:1002:1002::/home/carol:/bin/bash",
+            "dave:x:1003:1002::/home/dave:/bin/bash",
+            "erin:x:1005:1005::/home/erin:/bin/bash",
+            "",
+        ];
+        string[] group = ["root:x:0:", "sudo:x:27:bob", "bob:x:1000:bob", "alice:x:1001:alice,bob", "carol:x:1002:", "ghost:x:5000:"];
+
+        Assert.Equal(expected, UnixUserDatabase.IsPrivateGroup(groupId, userId, passwd, group));
+
+        // An unreadable line can describe a member of the group
+        Assert.False(UnixUserDatabase.IsPrivateGroup(groupId, userId, [.. passwd, "+::::::"], group));
+        Assert.False(UnixUserDatabase.IsPrivateGroup(groupId, userId, passwd, ["+:::", .. group]));
+    }
+
+    [Theory]
+    [InlineData(0u, true, false)]
+    [InlineData(1000u, true, true)]
+    [InlineData(1001u, true, false)]
+    [InlineData(65534u, true, false)]
+    [InlineData(uint.MaxValue - 1, true, false)]
+    public void IsMappedUser(uint userId, bool expectedInTheInitialNamespace, bool expectedInTheSandbox)
+    {
+        Assert.Equal(expectedInTheInitialNamespace, UnixUserDatabase.IsMappedUser(userId, ["         0          0 4294967295"]));
+        Assert.Equal(expectedInTheSandbox, UnixUserDatabase.IsMappedUser(userId, ["      1000       1000          1"]));
+        Assert.False(UnixUserDatabase.IsMappedUser(userId, []));
+    }
+
+    [Fact]
+    public void IsMappedUser_OverflowUser()
+    {
+        // The container has a user 65534, and the root user of the host, who has no identifier in the container, is also 65534
+        string[] rootlessContainer = ["         0          1       1000", "      1000          0          1", "      1001       1001      64536"];
+        Assert.True(UnixUserDatabase.IsMappedUser(0, rootlessContainer));
+        Assert.True(UnixUserDatabase.IsMappedUser(1000, rootlessContainer));
+        Assert.True(UnixUserDatabase.IsMappedUser(65533, rootlessContainer));
+        Assert.False(UnixUserDatabase.IsMappedUser(65534, rootlessContainer));
+        Assert.True(UnixUserDatabase.IsMappedUser(65535, rootlessContainer));
+        Assert.False(UnixUserDatabase.IsMappedUser(65537, rootlessContainer));
+
+        // Several ranges that have every identifier
+        Assert.True(UnixUserDatabase.IsMappedUser(65534, ["0 1 1000", "1000 0 1", "1001 1001 4294966294"]));
+    }
+
+    [Theory]
+    [InlineData(UnixFileMode.OtherWrite | UnixFileMode.OtherExecute)]
+    [InlineData(UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute)]
+    public void CreateRejectsARootDirectoryBelowADirectoryWritableByOtherUsers(UnixFileMode otherUsersMode)
+    {
+        if (OperatingSystem.IsWindows())
+            return; // Unix file modes only
+
+        const UnixFileMode OwnerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+        using var directory = TemporaryDirectory.Create();
+        var shared = directory.CreateDirectory("shared");
+        File.SetUnixFileMode(shared.Value, OwnerOnly | otherUsersMode);
+
+        Assert.Throws<UnauthorizedAccessException>(() => TemporaryDirectory.Create(shared / "root"));
+        Assert.Throws<UnauthorizedAccessException>(() => TemporaryDirectory.Create(shared / "sub" / "root"));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(shared));
+
+        // An existing root is rejected too
+        Directory.CreateDirectory((shared / "root").Value, OwnerOnly);
+        Assert.Throws<UnauthorizedAccessException>(() => TemporaryDirectory.Create(shared / "root"));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(shared / "root"));
+
+        // With the sticky bit, as /tmp, the other users cannot rename the root
+        File.SetUnixFileMode(shared.Value, OwnerOnly | otherUsersMode | UnixFileMode.StickyBit);
+        using var child = TemporaryDirectory.Create(shared / "root");
+        Assert.Equal(shared / "root", child.FullPath.Parent);
+    }
+
+    [Fact]
+    public void CreateRejectsARootDirectoryBelowADirectoryWithAnAccessControlList()
+    {
+        global::Xunit.Assert.SkipUnless(OperatingSystem.IsLinux(), "The access control lists are read on Linux only");
+        if (!OperatingSystem.IsLinux())
+            return;
+
+        using var directory = TemporaryDirectory.Create();
+        var shared = directory.CreateDirectory("shared");
+        File.SetUnixFileMode(shared.Value, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        Assert.False(TemporaryPaths.HasAccessControlList(shared));
+
+        // user::rwx, user:65534:rwx, group::---, mask::rwx, other::---
+        byte[] accessControlList =
+        [
+            2, 0, 0, 0,
+            0x01, 0, 7, 0, 0xFF, 0xFF, 0xFF, 0xFF,
+            0x02, 0, 7, 0, 0xFE, 0xFF, 0, 0,
+            0x04, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF,
+            0x10, 0, 7, 0, 0xFF, 0xFF, 0xFF, 0xFF,
+            0x20, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF,
+        ];
+        var result = NativeMethods.SetXAttr(Encoding.UTF8.GetBytes(shared.Value + '\0'), "system.posix_acl_access\0"u8.ToArray(), accessControlList, (nuint)accessControlList.Length, flags: 0);
+        global::Xunit.Assert.SkipUnless(result is 0, "The file system does not support the access control lists");
+
+        // The mode shows the permissions of the other user as the ones of the group, which can be the private group of the current user
+        Assert.True(File.GetUnixFileMode(shared.Value).HasFlag(UnixFileMode.GroupWrite));
+        Assert.True(TemporaryPaths.HasAccessControlList(shared));
+        Assert.Throws<UnauthorizedAccessException>(() => TemporaryDirectory.Create(shared / "root"));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(shared));
+    }
+
+    [Fact]
+    public void CreateCreatesTheMissingParentsOfTheRootDirectory()
+    {
+        using var directory = TemporaryDirectory.Create();
+        var parent = directory.GetFullPath("a/b");
+
+        using var child = TemporaryDirectory.Create(parent / "root");
+
+        Assert.True(Directory.Exists(child.FullPath));
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Equal(UnixFileMode.None, File.GetUnixFileMode(parent.Value) & (UnixFileMode.GroupWrite | UnixFileMode.OtherWrite));
+            Assert.Equal(UnixFileMode.None, File.GetUnixFileMode(parent.Parent.Value) & (UnixFileMode.GroupWrite | UnixFileMode.OtherWrite));
+        }
+    }
+
+    [Fact]
+    public void CreateFollowsTheSymbolicLinksAboveTheRootDirectory()
+    {
+        if (OperatingSystem.IsWindows())
+            return; // The parents are checked on Unix only
+
+        // The other folders depend on the umask of the process
+        const UnixFileMode OwnerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+        using var directory = TemporaryDirectory.Create();
+        var target = directory.CreateDirectory("a/target");
+        File.SetUnixFileMode(target.Parent.Value, OwnerOnly);
+        File.SetUnixFileMode(target.Value, OwnerOnly);
+        Directory.CreateSymbolicLink(directory.GetFullPath("absolute"), target);
+        Directory.CreateSymbolicLink(directory.GetFullPath("relative"), "a/../absolute/.");
+
+        using var absolute = TemporaryDirectory.Create(directory / "absolute" / "root");
+        using var relative = TemporaryDirectory.Create(directory / "relative" / "missing" / "root");
+
+        Assert.Equal(directory / "absolute" / "root", absolute.FullPath.Parent);
+        Assert.True(Directory.Exists(target / "root" / absolute.FullPath.Name));
+        Assert.True(Directory.Exists(target / "missing" / "root" / relative.FullPath.Name));
+
+        // The folders above the target of the link are checked
+        File.SetUnixFileMode(target.Parent.Value, OwnerOnly | UnixFileMode.OtherWrite);
+        Assert.Throws<UnauthorizedAccessException>(() => TemporaryDirectory.Create(directory / "absolute" / "root"));
+        Assert.Throws<UnauthorizedAccessException>(() => TemporaryDirectory.Create(directory / "relative" / "root"));
+    }
+
+    [Fact]
+    public void CreateRejectsInvalidPathsAboveTheRootDirectory()
+    {
+        if (OperatingSystem.IsWindows())
+            return; // The parents are checked on Unix only
+
+        using var directory = TemporaryDirectory.Create();
+        directory.CreateTextFile("file", "content");
+        Directory.CreateSymbolicLink(directory.GetFullPath("dangling"), directory.GetFullPath("missing/target"));
+        Directory.CreateSymbolicLink(directory.GetFullPath("loop1"), "loop2");
+        Directory.CreateSymbolicLink(directory.GetFullPath("loop2"), "loop1");
+
+        Assert.Throws<IOException>(() => TemporaryDirectory.Create(directory / "file" / "root"));
+        Assert.Throws<DirectoryNotFoundException>(() => TemporaryDirectory.Create(directory / "dangling" / "root"));
+        Assert.Throws<IOException>(() => TemporaryDirectory.Create(directory / "loop1" / "root"));
+        Assert.False(Directory.Exists(directory / "missing"));
     }
 
     [Fact]
@@ -576,21 +899,21 @@ public class TemporaryDirectoryTests
         Directory.CreateSymbolicLink(link, directory);
         var missing = parent.GetFullPath("missing");
 
-        // The owner is unknown (null) when the C library has no statx and the .NET APIs are used instead
+        // The owner is unknown when the C library has no statx and the .NET APIs are used instead
         var status = TemporaryPaths.GetStatus(directory);
         Assert.Equal(RootDirectoryKind.Directory, status?.Kind);
         Assert.Equal(Mode, status?.Mode);
-        Assert.NotEqual(false, status?.IsOwnedByCurrentUser);
+        Assert.Contains(status?.Owner, new RootDirectoryOwner?[] { RootDirectoryOwner.CurrentUser, RootDirectoryOwner.Unknown });
         if (OperatingSystem.IsMacOS())
         {
-            Assert.Equal(true, status?.IsOwnedByCurrentUser);
+            Assert.Equal(RootDirectoryOwner.CurrentUser, status?.Owner);
         }
         Assert.Equal(RootDirectoryKind.SymbolicLink, TemporaryPaths.GetStatus(link)?.Kind);
         Assert.Equal(RootDirectoryKind.Other, TemporaryPaths.GetStatus(file)?.Kind);
         Assert.Null(TemporaryPaths.GetStatus(missing));
 
         // The .NET APIs give the same kinds and mode, but not the owner
-        Assert.Equal(new RootDirectoryStatus(RootDirectoryKind.Directory, Mode, IsOwnedByCurrentUser: null), TemporaryPaths.GetManagedStatus(directory));
+        Assert.Equal(new RootDirectoryStatus(RootDirectoryKind.Directory, Mode, RootDirectoryOwner.Unknown), TemporaryPaths.GetManagedStatus(directory));
         Assert.Equal(RootDirectoryKind.SymbolicLink, TemporaryPaths.GetManagedStatus(link)?.Kind);
         Assert.Equal(RootDirectoryKind.Other, TemporaryPaths.GetManagedStatus(file)?.Kind);
         Assert.Null(TemporaryPaths.GetManagedStatus(missing));
@@ -786,6 +1109,20 @@ public class TemporaryDirectoryTests
     }
 
     [Fact]
+    public void DocumentationExample_TemporaryFileStayInside()
+    {
+        #region TemporaryFile_StayInside
+        // A path that resolves outside the unique folder is rejected
+        Assert.Throws<ArgumentException>(() => TemporaryFile.Create("../report.csv"));
+        Assert.Throws<ArgumentException>(() => TemporaryFile.Create("data/../../report.csv"));
+
+        // ".." segments that stay inside the folder are allowed
+        using var file = TemporaryFile.Create("data/../report.csv");
+        Assert.Equal("report.csv", file.FullPath.Name);
+        #endregion
+    }
+
+    [Fact]
     public void DocumentationExample_TemporaryFileAtPath()
     {
         #region TemporaryFile_AtPath
@@ -799,5 +1136,13 @@ public class TemporaryDirectoryTests
 
         Assert.False(File.Exists(path));
         #endregion
+    }
+
+    private static class NativeMethods
+    {
+        [SuppressMessage("Interoperability", "SYSLIB1054:Use 'LibraryImportAttribute' instead of 'DllImportAttribute' to generate P/Invoke marshalling code at compile time", Justification = "The code generated by the LibraryImport generator of .NET 10 does not compile under the updated memory safety rules")]
+        [DllImport("libc", EntryPoint = "setxattr", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        public static safe extern int SetXAttr(byte[] path, byte[] name, byte[] value, nuint size, int flags);
     }
 }

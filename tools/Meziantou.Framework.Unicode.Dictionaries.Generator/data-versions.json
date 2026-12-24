@@ -1,6 +1,7 @@
 {
   "icu": {
     "version": "79.1",
-    "sha256": "b3a430009bb5fab77b1a4b98fab85cc8f887e26d4e4166121724298ae14d7224"
+    "sha256": "b3a430009bb5fab77b1a4b98fab85cc8f887e26d4e4166121724298ae14d7224",
+    "licenseSha256": "e09827667e0bb3c808b2a463548ba814a5e6249b67353234d70c8dfc2bcc417d"
   }
 }

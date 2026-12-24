@@ -146,6 +146,55 @@ public sealed class PdfTrustedListTests
         await Assert.ThrowsAsync<HttpRequestException>(() => PdfTrustedLists.OpenEuAsync(httpClient, pin, XunitCancellationToken));
     }
 
+    [Fact]
+    public async Task AServerThatFailsDoesNotStopTheOtherLists()
+    {
+        using var lotlSigner = CreateCertificate("EU list signer", authority: false);
+        using var listSigner = CreateCertificate("List signer", authority: false);
+        using var server = new TestServer();
+        var lotlUri = new Uri("https://lists.example.com/eu-lotl.xml");
+        var ftpUri = new Uri("ftp://lists.example.com/ftp.xml");
+        string[] territories = ["AT", "BE", "CY", "DE", "FR", "IT"];
+        server.Files[lotlUri] = Sign(CreateList("EU", [], [new Pointer("ES", ftpUri, listSigner), .. territories.Select(territory => new Pointer(territory, GetUri(territory), listSigner))]), lotlSigner);
+        foreach (var territory in territories)
+        {
+            server.Files[GetUri(territory)] = Sign(CreateList(territory, []), listSigner);
+        }
+
+        // The connection is cut in the content, the content never ends, the list is too large
+        server.Contents[GetUri("AT")] = () => new StreamContent(new BrokenStream(waits: false));
+        server.Contents[GetUri("CY")] = () => new StreamContent(new BrokenStream(waits: true));
+        server.Files[GetUri("DE")] = new byte[1024 * 1024];
+        using var httpClient = new HttpClient(server) { Timeout = TimeSpan.FromSeconds(5) };
+        var options = new PdfTrustedListOptions { ListOfTrustedListsUri = lotlUri, MaxListSize = 512 * 1024 };
+        options.ListOfTrustedListsSigningCertificates.Add(lotlSigner);
+
+        // The lists and the failures are in the order of the pointers
+        var lists = await PdfTrustedLists.OpenEuAsync(httpClient, options, XunitCancellationToken);
+        Assert.Equal(["BE", "FR", "IT"], lists.Lists.Select(list => list.Territory));
+        Assert.Equal(["ES", "AT", "CY", "DE"], lists.Failures.Select(failure => failure.Territory));
+        Assert.IsType<HttpRequestException>(lists.Failures[0].Exception);
+        Assert.IsType<HttpRequestException>(lists.Failures[1].Exception);
+        Assert.IsType<TimeoutException>(Assert.IsType<HttpRequestException>(lists.Failures[2].Exception).InnerException);
+        Assert.IsType<InvalidDataException>(lists.Failures[3].Exception);
+        Assert.DoesNotContain(ftpUri, server.Requests);
+
+        // The caller cancels while a server does not answer
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
+        server.Contents[GetUri("CY")] = () =>
+        {
+            cancellation.Cancel();
+            return new StreamContent(new BrokenStream(waits: true));
+        };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => PdfTrustedLists.OpenEuAsync(httpClient, options, cancellation.Token));
+
+        // The list of trusted lists itself
+        server.Contents[lotlUri] = () => new StreamContent(new BrokenStream(waits: false));
+        await Assert.ThrowsAsync<HttpRequestException>(() => PdfTrustedLists.OpenEuAsync(httpClient, options, XunitCancellationToken));
+
+        static Uri GetUri(string territory) => new("https://lists.example.com/" + territory + ".xml");
+    }
+
     [Theory]
     [InlineData("tampered")]
     [InlineData("two-signatures")]
@@ -186,6 +235,66 @@ public sealed class PdfTrustedListTests
         };
 
         Assert.Throws<CryptographicException>(() => PdfTrustedLists.OpenSigned(new MemoryStream(data), [listSigner]));
+    }
+
+    [Theory]
+    [InlineData("http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256", "P-256")]
+    [InlineData("http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha384", "P-384")]
+    [InlineData("http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha512", "P-521")]
+    [InlineData("http://www.w3.org/2007/05/xmldsig-more#sha256-rsa-MGF1", null)]
+    [InlineData("http://www.w3.org/2007/05/xmldsig-more#sha384-rsa-MGF1", null)]
+    [InlineData("http://www.w3.org/2007/05/xmldsig-more#sha512-rsa-MGF1", null)]
+    public void EcdsaAndPssSignaturesAreChecked(string algorithm, string? curve)
+    {
+        using var listSigner = CreateListSigner();
+        using var other = CreateListSigner();
+        using var authority = CreateCertificate("Qualified CA", authority: true);
+        var xml = CreateList("FR", [new Service(authority, Granted, LongAgo)]);
+        var data = Sign(xml, listSigner, signatureAlgorithm: algorithm);
+        Assert.Equal("FR", PdfTrustedLists.OpenSigned(new MemoryStream(data), [listSigner]).Territory);
+
+        // Another certificate, or the signature of another key with the certificate of the signer
+        AssertRefused(data, other);
+        var signatureOfOther = GetValue(Sign(xml, other, signatureAlgorithm: algorithm), "SignatureValue");
+        AssertRefused(SetValue(data, "SignatureValue", signatureOfOther));
+
+        // The list, its digest, the signed properties, the value of the signature
+        AssertRefused(Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(data).Replace("Test provider FR", "Evil provider", StringComparison.Ordinal)));
+        AssertRefused(SetValue(data, "DigestValue", Convert.ToBase64String(new byte[32])));
+        AssertRefused(Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(data).Replace("2026-01-01T00:00:00Z</xades:SigningTime>", "2027-01-01T00:00:00Z</xades:SigningTime>", StringComparison.Ordinal)));
+        AssertRefused(SetValue(data, "SignatureValue", ""));
+        AssertRefused(SetValue(data, "SignatureValue", "AAAA"));
+        var value = Convert.FromBase64String(GetValue(data, "SignatureValue"));
+        value[^1] ^= 1;
+        AssertRefused(SetValue(data, "SignatureValue", Convert.ToBase64String(value)));
+
+        // The truncated values of HMAC
+        foreach (var length in new[] { 0, 8 })
+        {
+            AssertRefused(Transform(data, document =>
+            {
+                var method = document.GetElementsByTagName("SignatureMethod", XmlDsig)[0]!;
+                method.AppendChild(document.CreateElement("HMACOutputLength", XmlDsig))!.InnerText = length.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                document.GetElementsByTagName("SignatureValue", XmlDsig)[0]!.InnerText = Convert.ToBase64String(new byte[length / 8]);
+            }));
+        }
+
+        X509Certificate2 CreateListSigner() => curve is null ? CreateCertificate("FR list signer", authority: false) : CreateEcdsaCertificate("FR list signer", ECCurve.CreateFromFriendlyName(curve switch { "P-256" => "nistP256", "P-384" => "nistP384", _ => "nistP521" }));
+
+        void AssertRefused(byte[] list, X509Certificate2? certificate = null) => Assert.Throws<CryptographicException>(() => PdfTrustedLists.OpenSigned(new MemoryStream(list), [certificate ?? listSigner]));
+    }
+
+    [Theory]
+    [InlineData("http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha1")]
+    [InlineData("http://www.w3.org/2007/05/xmldsig-more#rsa-pss")]
+    [InlineData("http://www.w3.org/2000/09/xmldsig#hmac-sha1")]
+    public void AnAlgorithmThatIsNotSupportedIsReported(string algorithm)
+    {
+        using var listSigner = CreateCertificate("FR list signer", authority: false);
+        var data = Transform(Sign(CreateList("FR", []), listSigner), document => ((XmlElement)document.GetElementsByTagName("SignatureMethod", XmlDsig)[0]!).SetAttribute("Algorithm", algorithm));
+
+        var exception = Assert.Throws<CryptographicException>(() => PdfTrustedLists.OpenSigned(new MemoryStream(data), [listSigner]));
+        Assert.Contains($"'{algorithm}' of the signature of the trusted list is not supported", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

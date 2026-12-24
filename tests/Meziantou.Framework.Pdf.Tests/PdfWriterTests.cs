@@ -251,6 +251,24 @@ public sealed class PdfWriterTests
     }
 
     [Fact]
+    public void ARemovedPageThatAPageHasInItsKidsIsNotWritten()
+    {
+        // A page has no children: its /Kids does not put the page back in the page tree
+        var document = PdfDocument.Open(new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 200 200] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Private (Removed) >>")
+            .Add(4, "<< /Type /Page /Parent 2 0 R /Kids [3 0 R] >>")
+            .ToArray());
+        document.Pages.RemoveAt(0);
+
+        var saved = document.ToByteArray(Uncompressed);
+
+        Assert.Single(PdfDocument.Open(saved).Pages);
+        Assert.DoesNotContain("Removed", Encoding.Latin1.GetString(saved), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void IncrementalSaveAppendsTheChanges()
     {
         var original = HandWrittenPdf.CreateSimple().ToArray();

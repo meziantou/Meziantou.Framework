@@ -58,7 +58,7 @@ public static partial class PdfFuzzTargets
         for (var style = 0; style <= 4; style++)
         {
             var name = FormattableString.Invariant($"Number{style}");
-            if (!session.SetValue(name, value).IsAccepted || document.Form.FindField(name)!.Value is not { } number || string.IsNullOrWhiteSpace(number))
+            if (!session.SetValue(name, value).IsAccepted || document.Form.FindField(name)!.Value is not { } number || IsBlank(number))
                 continue;
 
             FuzzAssert.True(double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) && double.IsFinite(parsed), "A value that is not a number was accepted");
@@ -73,7 +73,7 @@ public static partial class PdfFuzzTargets
 
         for (var i = 0; i < FormDateFormats.Length; i++)
         {
-            if (!string.IsNullOrWhiteSpace(value) && session.SetValue(FormattableString.Invariant($"Date{i}"), value).IsAccepted)
+            if (!IsBlank(value) && session.SetValue(FormattableString.Invariant($"Date{i}"), value).IsAccepted)
             {
                 FuzzAssert.True(session.SetValue(FormattableString.Invariant($"DateCheck{i}"), value).IsAccepted, "The text of a date is read as another date");
             }
@@ -102,6 +102,9 @@ public static partial class PdfFuzzTargets
 
             return field;
         }
+
+        // The byte order mark is a white space for a script, not for .NET
+        static bool IsBlank(string value) => value.All(c => char.IsWhiteSpace(c) || c == '\uFEFF');
 
         static bool MatchesMask(string mask, string value)
         {

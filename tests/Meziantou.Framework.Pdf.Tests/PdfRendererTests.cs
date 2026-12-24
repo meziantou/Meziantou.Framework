@@ -1896,6 +1896,27 @@ public sealed class PdfRendererTests
         AssertColor(Pixel(image, 10, 50), 255, 255, 255);
     }
 
+    [Theory]
+    [InlineData("1 0 0 RG", 308, 0)]
+    [InlineData("1 0 0 RG", 200, 200)]
+    [InlineData("/Pattern CS /P0 SCN", 308, 0)]
+    [InlineData("/Pattern CS /P0 SCN", 200, 200)]
+    [InlineData("/GS0 gs 1 0 0 RG", 200, 200)]
+    public void LinesWhoseWidthAndMiterLimitOverflowAreDrawn(string color, int widthZeros, int miterZeros)
+    {
+        // The half width of the line times its miter limit is not a finite number
+        var width = "1" + new string('0', widthZeros);
+        var miterLimit = "1" + new string('0', miterZeros);
+        using var image = RenderHandWritten(
+            $"{color} {width} w {miterLimit} M 40 50 m 60 50 l S",
+            "<< /Pattern << /P0 5 0 R >> /ExtGState << /GS0 << /BM /Multiply >> >> >>",
+            objects: ["<< /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 100 0] /Extend [true true] /Function << /FunctionType 2 /Domain [0 1] /C0 [1 0 0] /C1 [1 0 0] /N 1 >> >> >>"]);
+
+        AssertColor(Pixel(image, 50, 5), 255, 0, 0);
+        AssertColor(Pixel(image, 50, 95), 255, 0, 0);
+        AssertColor(Pixel(image, 10, 50), 255, 255, 255);
+    }
+
     [Fact]
     public void AnnotationOpacityDoesNotApplyToTheAppearanceOfAnAnnotation()
     {

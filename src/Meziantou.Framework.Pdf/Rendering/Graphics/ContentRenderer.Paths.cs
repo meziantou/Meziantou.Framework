@@ -295,7 +295,11 @@ internal sealed partial class ContentRenderer
     private double GetStrokeMargin(AffineTransform transform)
     {
         var width = Math.Max(_state.LineWidth * (Math.Abs(transform.M11) + Math.Abs(transform.M12) + Math.Abs(transform.M21) + Math.Abs(transform.M22)), 1);
-        return width / 2 * Math.Max(_state.LineJoin == LineJoin.Miter ? _state.MiterLimit : 1, 1.5);
+        var margin = width / 2 * Math.Max(_state.LineJoin == LineJoin.Miter ? _state.MiterLimit : 1, 1.5);
+
+        // The numbers of a content can give an infinite margin. The path and the device are within MaxCoordinate: beyond
+        // twice this distance, the margin has the whole device
+        return margin <= 2 * MaxCoordinate ? margin : 2 * MaxCoordinate;
     }
 
     /// <summary>

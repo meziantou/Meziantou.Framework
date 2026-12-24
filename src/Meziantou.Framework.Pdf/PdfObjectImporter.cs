@@ -198,7 +198,15 @@ internal sealed class PdfObjectImporter
         if (dictionary.ContainsKey(PdfNames.Type))
             return dictionary.IsType(StructElemName) || dictionary.IsType(PdfNames.StructTreeRoot);
 
-        return dictionary.GetName(PdfNames.S) is not null && dictionary.GetResolved(PdfNames.P) is PdfDictionary parent && !parent.IsType(PdfNames.Page);
+        if (dictionary.GetName(PdfNames.S) is null || dictionary.GetResolved(PdfNames.P) is not PdfDictionary parent)
+            return false;
+
+        // The parent is the root, whose /Type is required, or an element, whose /S is required. The /P of other dictionaries
+        // with an /S is not a parent: the play parameters of a media rendition, the permissions of a media clip (13.2)...
+        if (parent.ContainsKey(PdfNames.Type))
+            return parent.IsType(StructElemName) || parent.IsType(PdfNames.StructTreeRoot);
+
+        return parent.GetName(PdfNames.S) is not null || parent.ContainsKey(PdfNames.K);
     }
 
     private void CopyEntries(PdfDictionary source, PdfDictionary target, int depth)

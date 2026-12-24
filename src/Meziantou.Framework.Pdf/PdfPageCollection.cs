@@ -257,7 +257,8 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
 
         while (result.Count > 0 && walk.TryPop(out var node))
         {
-            if (node.Get<PdfArray>(PdfNames.Kids) is not { } kids)
+            // A page is a leaf, whatever its /Kids: they are not in the page tree
+            if (node.IsType(PdfNames.Page) || node.Get<PdfArray>(PdfNames.Kids) is not { } kids)
                 continue;
 
             for (var i = 0; i < kids.Count; i++)

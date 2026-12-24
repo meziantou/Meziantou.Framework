@@ -744,6 +744,14 @@ internal sealed class ContentRedactor : IDisposable
             for (var i = 0; i < _subpaths.Count; i++)
             {
                 var subpath = _subpaths[i];
+                if (subpath.HasUnknownPoints)
+                {
+                    // The points that readers paint are not known: an operand that is not a number can be zero, or make them ignore
+                    // the operator. The path can paint in all the areas
+                    crosses = true;
+                    continue;
+                }
+
                 if (!subpath.HasPoints)
                     continue;
 

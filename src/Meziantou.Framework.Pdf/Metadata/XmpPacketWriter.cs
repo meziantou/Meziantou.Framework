@@ -63,7 +63,9 @@ internal static class XmpPacketWriter
     {
         var existingInformation = existingPacket is null ? null : XmpInformation.Read(existingPacket);
         var description = new XElement(Rdf + "Description", new XAttribute(Rdf + "about", ""));
-        var prefixes = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        // The prefix of the description itself: the existing packet can give it to another namespace
+        var prefixes = new Dictionary<string, string>(StringComparer.Ordinal) { ["rdf"] = RdfNamespace };
         void Declare(string prefix, string ns)
         {
             if (prefix.Length > 0 && prefixes.TryAdd(prefix, ns))
@@ -130,7 +132,8 @@ internal static class XmpPacketWriter
             {
                 foreach (var attribute in existingDescription.AncestorsAndSelf().SelectMany(element => element.Attributes()).Where(attribute => attribute.IsNamespaceDeclaration))
                 {
-                    if (attribute.Value is not (RdfNamespace or MetaNamespace))
+                    // A default namespace has no prefix: the elements kept that are in it declare it
+                    if (attribute.Name.Namespace == XNamespace.Xmlns && attribute.Value is not (RdfNamespace or MetaNamespace))
                     {
                         Declare(attribute.Name.LocalName, attribute.Value);
                     }

@@ -1023,6 +1023,32 @@ public sealed class PdfPageTests
     }
 
     [Fact]
+    public void TheMediaOfARenditionActionIsImported()
+    {
+        // The /Type of a rendition and of a media clip is optional. As a structure element, they have a /S name and a /P dictionary
+        var source = PdfDocument.Open(new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>")
+            .Add(4, "<< /Type /Annot /Subtype /Screen /Rect [0 0 9 9] /P 3 0 R /A << /S /Rendition /OP 0 /AN 4 0 R /R 5 0 R >> >>")
+            .Add(5, "<< /S /MR /N (Video) /C 6 0 R /P << /MH << /C true >> >> >>")
+            .Add(6, "<< /S /MCD /CT (video/mp4) /D << /Type /Filespec /F (video.mp4) >> /P << /TF (TEMPACCESS) >> >>")
+            .ToArray());
+
+        var target = new PdfDocument();
+        target.Pages.Add(source.Pages[0]);
+
+        var read = PdfDocument.Open(target.ToByteArray());
+        var action = Assert.Single(read.Pages[0].Annotations).Dictionary.Get<PdfDictionary>(PdfNames.A);
+        var rendition = action!.Get<PdfDictionary>(PdfName.Create("R"));
+        Assert.NotNull(rendition);
+        Assert.Equal("Video", rendition.GetText(PdfNames.N));
+        var clip = rendition.Get<PdfDictionary>(PdfNames.C);
+        Assert.NotNull(clip);
+        Assert.Equal("video/mp4", clip.GetText(PdfName.Create("CT")));
+    }
+
+    [Fact]
     public void ImportPages()
     {
         var font = PdfFont.Load(File.ReadAllBytes(TestHarness.RepositoryPaths.Fonts / "noto-sans" / "NotoSans-Regular.subset.ttf"));
@@ -2652,6 +2678,24 @@ public sealed class PdfPageTests
         AssertColor(Pixel(image, 30, 30), 255, 255, 255);
         AssertColor(Pixel(image, 50, 120), 255, 255, 255);
         AssertColor(Pixel(image, 150, 120), 0, 0, 255);
+    }
+
+    [Theory]
+    [InlineData("/a 0 200 200 re f")]
+    [InlineData("0 0 m 200 0 l 200 200 l (a) 200 l f")]
+    [InlineData("80 80 m 90 80 l 90 90 l h (a) 0 200 200 re f")]
+    [InlineData("0 0 200 200 90 re f")]
+    public void Redact_ClipsThePathsWhosePointsCannotBeRead(string content)
+    {
+        // Readers use 0 for an operand that is not a number: the path is painted across the area
+        var document = CreateRedactionDocument(content);
+
+        var result = document.Pages[0].Redact([new PdfRectangle(50, 50, 100, 100)], new PdfRedactionOptions { FillColor = null });
+
+        Assert.Equal(1, result.ClippedPathCount);
+        using var image = PdfDocument.Open(document.ToByteArray()).Pages[0].Render(new PdfRenderOptions { UseSystemFonts = false, Dpi = 72 });
+        AssertColor(Pixel(image, 85, 75), 255, 255, 255);
+        AssertColor(Pixel(image, 150, 30), 0, 0, 0);
     }
 
     [Fact]

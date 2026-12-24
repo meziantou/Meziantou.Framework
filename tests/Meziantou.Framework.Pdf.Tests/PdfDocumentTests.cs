@@ -3027,6 +3027,22 @@ public sealed class PdfDocumentTests
         Assert.Equal("pdfaSchema", xmp.Descendants(pdfaSchema + "prefix").Single().GetPrefixOfNamespace(pdfaSchema));
     }
 
+    [Theory]
+    [InlineData("<rdf:Description rdf:about='' xmlns='urn:custom'><Reference>42</Reference></rdf:Description>")]
+    [InlineData("<r:Description xmlns:r='http://www.w3.org/1999/02/22-rdf-syntax-ns#' r:about='' xmlns:rdf='urn:custom'><rdf:Reference>42</rdf:Reference></r:Description>")]
+    [InlineData("<rdf:Description rdf:about='' xmlns:x='urn:custom'><x:Reference>42</x:Reference></rdf:Description>")]
+    public void ConformanceSavesKeepTheXmpPropertiesWhateverTheirPrefix(string description)
+    {
+        var document = new PdfDocument { PdfAConformance = PdfAConformance.PdfA4 };
+        document.Pages.Add(PdfSize.A4);
+        document.SetXmpMetadata(Encoding.UTF8.GetBytes("<x:xmpmeta xmlns:x='adobe:ns:meta/'><rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>" + description + "</rdf:RDF></x:xmpmeta>"));
+
+        var xmp = System.Xml.Linq.XDocument.Parse(Encoding.UTF8.GetString(PdfDocument.Open(document.ToByteArray()).GetXmpMetadata()!));
+
+        Assert.Equal("42", xmp.Descendants(System.Xml.Linq.XName.Get("Reference", "urn:custom")).Single().Value);
+        Assert.Equal("4", xmp.Descendants(System.Xml.Linq.XName.Get("part", "http://www.aiim.org/pdfa/ns/id/")).Single().Value);
+    }
+
     [Fact]
     public void TheTrappedEntryIsInTheInformationAndTheXmpMetadata()
     {

@@ -328,7 +328,7 @@ internal static class InteropDocuments
         ("non-isolated-group", [(100, 100, 128, 0, 0, 12)]),
         ("knockout-group", [(40, 100, 255, 128, 128, 12), (100, 100, 128, 128, 255, 12), (160, 100, 128, 128, 255, 12)]),
         ("non-isolated-knockout-group", [(40, 100, 255, 128, 0, 12), (100, 100, 128, 128, 128, 12)]),
-        ("knockout-fill-and-stroke", [(45, 100, 128, 64, 191, 12), (100, 100, 255, 128, 128, 12)]),
+        ("knockout-fill-and-stroke", [(45, 100, 128, 128, 255, 12), (100, 100, 255, 128, 128, 12)]),
         ("soft-mask-multiply", [(50, 100, 0, 255, 0, 12), (150, 100, 255, 255, 0, 12)]),
         ("image-encodings", [(50, 100, 128, 128, 128, 12), (50, 190, 128, 13, 128, 12), (150, 100, 255, 128, 0, 12)]),
     ];
@@ -429,7 +429,7 @@ internal static class InteropDocuments
 
                 case "knockout-fill-and-stroke":
                     {
-                        // The stroke of a path composites over its fill in a knockout group
+                        // The fill of a path is not seen through its stroke (11.7.4.4)
                         var group = document.CreateForm(new PdfRectangle(0, 0, 200, 200), group: new PdfTransparencyGroup { Isolated = true, Knockout = true });
                         group.CreateContentBuilder().SetGraphicsState(new PdfExtGState { FillAlpha = 0.5, StrokeAlpha = 0.5 })
                             .SetFillRgb(1, 0, 0).SetStrokeRgb(0, 0, 1).SetLineWidth(20).Rectangle(40, 40, 120, 120).FillAndStroke();

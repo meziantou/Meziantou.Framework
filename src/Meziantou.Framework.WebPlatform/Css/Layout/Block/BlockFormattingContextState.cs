@@ -314,10 +314,25 @@ internal sealed class BlockFormattingContextState
         // (the methods that change the state are called without recording them: the caller recorded the operations)
         var recorded = _operations;
         _operations = null;
+
+        // (the arrays of the nested boxes are nested in the one of the box, as deep as the box tree: they are visited in depth-first
+        // order without recursion)
+        Stack<(Operation[] Operations, int Index)>? outer = null;
+        var index = 0;
         try
         {
-            foreach (var operation in operations)
+            while (true)
             {
+                if (index == operations.Length)
+                {
+                    if (outer is null || !outer.TryPop(out var next))
+                        break;
+
+                    (operations, index) = next;
+                    continue;
+                }
+
+                ref readonly var operation = ref operations[index++];
                 switch (operation.Kind)
                 {
                     case OperationKind.Advance:
@@ -343,7 +358,12 @@ internal sealed class BlockFormattingContextState
                         Exclusions.Add(operation.Float.Side, marginBox with { Offset = new LogicalOffset(marginBox.Offset.Inline, marginBox.Offset.Block + BlockOffset) });
                         break;
                     default:
-                        Apply(operation.Operations!);
+                        if (index < operations.Length)
+                        {
+                            (outer ??= []).Push((operations, index));
+                        }
+
+                        (operations, index) = (operation.Operations!, 0);
                         break;
                 }
             }

@@ -313,42 +313,42 @@ internal static class AnchorPositioning
     /// </summary>
     internal static void UpdateInheritedStyles(ContainerBox box)
     {
-        if (box.Element is { } element)
-        {
-            UpdateInheritedStyles(box, element, box.PseudoElement, previousStyle: null, box.Style);
-        }
-    }
+        if (box.Element is not { } element)
+            return;
 
-    /// <param name="container">The box whose children are updated (the box, or an anonymous box of its contents).</param>
-    /// <param name="element">The element of the anchor-positioned box.</param>
-    /// <param name="pseudoElement">The pseudo-element of the anchor-positioned box.</param>
-    /// <param name="previousStyle">The style the children inherited from (null for the children of the anchor-positioned box: any style of its element).</param>
-    /// <param name="style">The style the children inherit from.</param>
-    private static void UpdateInheritedStyles(ContainerBox container, Element element, string? pseudoElement, ComputedStyle? previousStyle, ComputedStyle style)
-    {
-        for (var child = container.FirstChild; child is not null; child = child.NextSibling)
+        // The boxes whose children are updated (without recursion: the children that inherit may be deeply nested): the box, the anonymous
+        // boxes of its contents and the boxes whose style is replaced, with the style their children inherited from (null for the
+        // children of the anchor-positioned box: any style of its element) and the one they inherit from
+        var pseudoElement = box.PseudoElement;
+        var containers = new Stack<(ContainerBox Container, ComputedStyle? PreviousStyle, ComputedStyle Style)>();
+        containers.Push((box, null, box.Style));
+        while (containers.TryPop(out var item))
         {
-            if (child is not ContainerBox childBox)
-                continue;
-
-            if (childBox.IsAnonymous)
+            var (container, previousStyle, style) = item;
+            for (var child = container.FirstChild; child is not null; child = child.NextSibling)
             {
-                UpdateInheritedStyles(childBox, element, pseudoElement, previousStyle, style);
-                continue;
+                if (child is not ContainerBox childBox)
+                    continue;
+
+                if (childBox.IsAnonymous)
+                {
+                    containers.Push((childBox, previousStyle, style));
+                    continue;
+                }
+
+                var childStyle = childBox.Style;
+                if (childStyle.Parent is not { } parent || ReferenceEquals(parent, style))
+                    continue;
+
+                var inheritsFromBox = previousStyle is null ? ReferenceEquals(parent.Element, element) && parent.PseudoElement == pseudoElement : ReferenceEquals(parent, previousStyle);
+                if (!inheritsFromBox || !InheritsChangedValue(childStyle, parent, style))
+                    continue;
+
+                var inheriting = childStyle.WithParent(style);
+                childBox.Style = inheriting;
+                LayoutResultCache.Invalidate(childBox);
+                containers.Push((childBox, childStyle, inheriting));
             }
-
-            var childStyle = childBox.Style;
-            if (childStyle.Parent is not { } parent || ReferenceEquals(parent, style))
-                continue;
-
-            var inheritsFromBox = previousStyle is null ? ReferenceEquals(parent.Element, element) && parent.PseudoElement == pseudoElement : ReferenceEquals(parent, previousStyle);
-            if (!inheritsFromBox || !InheritsChangedValue(childStyle, parent, style))
-                continue;
-
-            var inheriting = childStyle.WithParent(style);
-            childBox.Style = inheriting;
-            LayoutResultCache.Invalidate(childBox);
-            UpdateInheritedStyles(childBox, element, pseudoElement, childStyle, inheriting);
         }
 
         static bool InheritsChangedValue(ComputedStyle childStyle, ComputedStyle parent, ComputedStyle style)

@@ -202,6 +202,32 @@ public sealed class LayoutEngineTests : IDisposable
     }
 
     [Fact]
+    public void DeeplyNestedBoxes_MovedWithoutBeingLaidOutAgain_DoNotOverflowTheStack()
+    {
+        // The changes that the layout of the boxes made to the block formatting context are made again at their new position: they are
+        // nested as the boxes
+        RunOnDeepTree(12_000, "", "div", "<div id=leaf>x</div>", (document, _) =>
+        {
+            var engine = document.GetLayoutEngine();
+            var leaf = document.GetElementById("leaf")!;
+            var height = engine.GetBorderBoxRect(leaf)!.Value.Height;
+            var count = engine.BoxLayoutCount;
+            document.GetElementById("before")!.SetAttribute("style", "height: 20px");
+            Assert.Equal(new PhysicalRect(0, 20, 800, height), engine.GetBorderBoxRect(leaf));
+            Assert.InRange(engine.BoxLayoutCount - count, 1, 10);
+            Assert.Equal(20 + height, document.DocumentElement!.GetBoundingClientRect().Height);
+        }, "<div id=before style='height: 10px'></div>");
+    }
+
+    [Fact]
+    public void DeeplyNestedBoxes_InheritTheSizeOfAnAnchorPositionedBox_DoNotOverflowTheStack()
+    {
+        // The boxes inherit the length of the anchor function, one from the other
+        RunOnDeepTree(10_000, "#a { anchor-name: --a; height: 30px } div { height: inherit } body > div:not(#a) { position: absolute; height: anchor-size(--a height) }", "div", "<div id=leaf>x</div>", (document, _) =>
+            Assert.Equal(30, document.GetLayoutEngine().GetBorderBoxRect(document.GetElementById("leaf")!)?.Height), "<div id=a></div>");
+    }
+
+    [Fact]
     public void DeeplyNestedElements_InnerTextAndSelectedText_DoNotOverflowTheStack()
     {
         RunOnDeepTree(10_000, "", "div", "<div id=leaf>x</div>", (document, _) =>

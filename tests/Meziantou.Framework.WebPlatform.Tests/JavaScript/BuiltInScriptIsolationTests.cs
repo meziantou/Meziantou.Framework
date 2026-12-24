@@ -167,7 +167,7 @@ public sealed partial class BuiltInScriptIsolationTests : IDisposable
         """;
 
     // The names of the members that the scripts read and write
-    private static readonly string s_memberNames = GetMemberNames();
+    private static readonly string MemberNames = GetMemberNames();
 
     [GeneratedRegex(@"(?:\.|\b)(?<name>[A-Za-z_][A-Za-z0-9_]*)\b", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 60_000)]
     private static partial Regex NameRegex();
@@ -201,7 +201,7 @@ public sealed partial class BuiltInScriptIsolationTests : IDisposable
             UnhandledScriptError = (_, error) => _errors.Add(error),
         });
 
-        var document = context.Navigate("https://example.com/", _ => new DocumentResource("<script>" + Harness + "</script><script>start(" + s_memberNames + ", function* () {" + scenario + "});</script>"));
+        var document = context.Navigate("https://example.com/", _ => new DocumentResource("<script>" + Harness + "</script><script>start(" + MemberNames + ", function* () {" + scenario + "});</script>"));
         for (var i = 0; i < 1000 && document.Title.Length == 0; i++)
         {
             _contexts.EventLoop.RunUntilIdle();

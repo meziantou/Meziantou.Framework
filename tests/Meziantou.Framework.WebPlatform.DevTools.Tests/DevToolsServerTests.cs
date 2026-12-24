@@ -1511,9 +1511,9 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
         {
 #pragma warning disable CA2000 // The returned page disposes the server and the client
             var server = new DevToolsServer(new DevToolsServerOptions { DocumentLoader = loader });
-#pragma warning restore CA2000
             await server.StartAsync(TestContext.Current.CancellationToken);
             var client = await CdpClient.ConnectAsync(server.WebSocketEndpoint);
+#pragma warning restore CA2000
             var sessionId = await client.AttachToNewPageAsync();
             await client.CallAsync(sessionId, "Page.enable");
             await client.CallAsync(sessionId, "Network.enable");

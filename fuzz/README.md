@@ -98,6 +98,10 @@ private static readonly string[] Tokens = [":", "- ", "---"];
 - Target names are unique in the project: they name the directories of the corpus, and the issues. The directories of the
   regressions have the names of the type and of the method: renaming the method means renaming its directory (a test checks
   that each one matches a target).
+- A campaign runs a target millions of times in the same process: do not call an API that keeps something for each distinct
+  input, or the campaign runs out of memory, on an input that has nothing to do with it. The runtime keeps every culture
+  created from a name, for instance: give `CultureInfo.GetCultureInfo` and `new CultureInfo` the names of a fixed list, not
+  the input.
 - A process-wide setting of the application (such as the default timeout of the regular expressions) goes in a
   `[ModuleInitializer]`: `dotnet fuzz` and the test runner load the assembly, and call no entry point.
 

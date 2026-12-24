@@ -12,7 +12,7 @@ public static class DisplayNamesFuzzTargets
     [
         "en", "en-GB", "fr_CA", "zh-Hant-TW", "zh-Hans", "iw", "sr-Latn-RS", "en-US-posix", "de-CH-1996", "x-private", "en-u-ca-hebrew", "",
         "-", "en-", "EN-gb", "root", "und", "und-Latn", "GB", "419", "001", "XY", "ZZ", "Cyrl", "Latn", "Qaaa", "gregorian", "Gregorian",
-        "islamic-civil", "ethiopic-amete-alem", "abc", "1234",
+        "islamic-civil", "ethiopic-amete-alem", "abc", "1234", "de-DE_phoneb",
     ];
 
     private static readonly string[] Tokens = ["-", "_", "en", "GB", "Latn", "419", "u", "x", "ca", "1996"];
@@ -66,42 +66,30 @@ public static class DisplayNamesFuzzTargets
         FuzzAssert.Equal(name, upper, $"The case of '{code}' changes its name");
     }
 
-    /// <summary>The names of a culture are the names of its language tag.</summary>
+    /// <summary>
+    /// The input is the name of a culture. The names of a culture are the names of its language tag, and its language has no name when the tag is
+    /// not well-formed, as for the invariant culture.
+    /// </summary>
     [FuzzTarget("display-name-culture", MaxLength = 64)]
     [FuzzSeedSource(nameof(GetCultureSeeds))]
     [FuzzDictionary(nameof(Tokens))]
     internal static void Culture(string name)
     {
-        CultureInfo culture;
-        try
-        {
-#pragma warning disable MFGS0001 // The target compares the culture with its name: the ICU data of the culture is not used
-            culture = CultureInfo.GetCultureInfo(name, predefinedOnly: false);
-#pragma warning restore MFGS0001
-        }
-        catch (CultureNotFoundException)
-        {
-            return;
-        }
+        var culture = new NamedCulture(name);
+        FuzzAssert.True(ReferenceEquals(DisplayNames.Get(name), DisplayNames.Get(culture)), $"The culture '{name}' and its name do not give the same names");
 
         var names = DisplayNames.Get("en");
-        if (culture.Name.Length == 0)
-        {
-            FuzzAssert.Equal(null, names.GetLanguageName(culture), "The invariant culture has a name");
-            return;
-        }
-
         string? expected;
         try
         {
-            expected = names.GetLanguageName(culture.Name);
+            expected = names.GetLanguageName(name);
         }
         catch (ArgumentException)
         {
-            return;
+            expected = null;
         }
 
-        FuzzAssert.Equal(expected, names.GetLanguageName(culture), $"The culture {culture.Name} and its name differ");
+        FuzzAssert.Equal(expected, names.GetLanguageName(culture), $"The culture '{name}' and its name differ");
     }
 
     // The codes are ASCII: ToUpperInvariant would change "\u017F" (long s) into "S"
@@ -170,5 +158,16 @@ public static class DisplayNamesFuzzTargets
         {
             yield return FuzzSeed.FromText($"locale-{i}", LocaleTags[i]);
         }
+    }
+
+    /// <summary>
+    /// A culture with any name. The runtime keeps every culture that <see cref="CultureInfo.GetCultureInfo(string)"/> and the constructors create from a name, for
+    /// the life of the process, and ICU accepts nearly any name on Linux: a campaign that creates the cultures of its inputs runs out of memory.
+    /// </summary>
+#pragma warning disable RS0030 // A derived class must call a constructor, and the invariant culture is the one that creates nothing
+    private sealed class NamedCulture(string name) : CultureInfo("")
+#pragma warning restore RS0030
+    {
+        public override string Name => name;
     }
 }

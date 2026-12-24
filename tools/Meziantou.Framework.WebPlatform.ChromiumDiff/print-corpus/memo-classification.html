@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Memo on the new warehouse</title>
+<style>
+  /* A memo that starts with a classification label: a dimmed inline box (opacity) around blocks, which also holds the fixed footer that repeats the classification at the bottom of each page. The inline box is on the first page only: the footer is printed on the next pages too, although they have no part of the inline box */
+  @page { size: 500px 380px; margin: 20px 20px 60px }
+  @page :first { margin-right: 170px }
+  body { margin: 0; font-size: 12px; line-height: 16px }
+  h1 { font-size: 18px; line-height: 24px; margin: 0 0 8px }
+  h2 { font-size: 14px; line-height: 20px; margin: 8px 0 4px }
+  p { margin: 0 0 8px }
+  .classification { opacity: 0.6 }
+  .label { font-weight: bold }
+  .running-footer { position: fixed; bottom: 0; left: 0 }
+  main { padding-bottom: 20px }
+</style>
+</head>
+<body>
+<span class="classification">
+<div class="label">Confidential</div>
+<div>Recipients: the managers of the logistics department
+<div class="running-footer">Confidential, do not forward</div>
+</div>
+</span>
+<main>
+<h1>New warehouse</h1>
+<p>The lease of the current warehouse ends in June, and the owner does not want to renew it. This memo compares the three sites that the department visited this month.</p>
+<h2>North site</h2>
+<p>The north site is the largest one, with eleven loading docks. It is close to the motorway, but the nearest bus stop is two kilometers away: most of the team would have to drive to work.</p>
+<p>The rent is the lowest of the three sites. The owner asks for a lease of nine years.</p>
+<h2>Harbor site</h2>
+<p>The harbor site has six loading docks and a cold room, which the current warehouse does not have. The products that need the cold room are stored by a contractor today, and moving them would save its fees from the second year.</p>
+<p>The building was renovated two years ago. The insurance is more expensive, because the ground floor was flooded once in the last thirty years.</p>
+<h2>Railway site</h2>
+<p>The railway site is next to the station, and the team can keep its habits. It has five loading docks only: the deliveries of the peak season would have to be spread over the day.</p>
+<p>The offices of the first floor are large enough for the whole department, and the rent of the current offices could be saved as well.</p>
+<h2>Recommendation</h2>
+<p>The harbor site is the best choice when the cold room is used as planned. The department asks for a decision before the end of the month, so that the move can take place in May.</p>
+</main>
+</body>
+</html>

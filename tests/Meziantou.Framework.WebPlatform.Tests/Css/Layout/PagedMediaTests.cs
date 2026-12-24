@@ -2953,6 +2953,30 @@ public sealed class PagedMediaTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("position: fixed; bottom: 0")]
+    [InlineData("position: absolute; top: 0")]
+    [InlineData("position: absolute; top: 250px")]
+    [InlineData("position: absolute; top: 450px")]
+    public void Paint_PositionedBoxInAnInlineStackingContextIsPaintedOnThePagesWithoutTheInlineBox(string style)
+    {
+        // The inline box is on the first page, and the fragments of the box positioned in the page are on others: the pages without
+        // fragment of the inline box paint them in the stacking context of the page
+        var document = Parse($"<span style='opacity: 0.9'>x<div>Title<div id=box style='{style}; width: 20px; height: 10px; background: red'></div></div></span><div style='height: 500px'></div>");
+        using var session = document.BeginPrint(Options);
+        var expected = GetPageRects(session.GetPages(), document.GetElementById("box")!).ConvertAll(rect => rect.Page);
+        Assert.NotEmpty(expected);
+
+        var first = session.Paint();
+        Assert.Equal(expected, GetPages(first));
+
+        // A second painting is the same
+        Assert.Equal(first.Select(page => page.DisplayList.Dump()), session.Paint().Select(page => page.DisplayList.Dump()));
+
+        static List<int> GetPages(IReadOnlyList<PrintedPage> pages)
+            => [.. Enumerable.Range(0, pages.Count).Where(i => pages[i].DisplayList.Items.ToArray().Any(item => item is DrawRectItem { Source: Element { Id: "box" } }))];
+    }
+
     [Fact]
     public void Paint_TreeOrderOfTheBoxesIsComputedOnceForAllThePages()
     {

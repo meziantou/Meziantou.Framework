@@ -231,7 +231,7 @@ internal static class PaintOrder
                     // all its fragments; a page whose tree has no fragment of it paints them in the stacking context of the page)
                     var (owner, isSplitOut, _) = GetAncestorStackingContext(box, ancestorStackingContexts);
                     if (owner is not null && !(isSplitOut ? ReferenceEquals(owner.Box.FirstContinuation, stackingContext.Box.FirstContinuation) : ReferenceEquals(owner.Box, stackingContext.Box))
-                        && (isSplitOut ? GetSplitInlineLayer(owner.Box.FirstContinuation) : context.GetLastFragmentInTree(owner, root)) is { } treeOwner)
+                        && (isSplitOut ? GetSplitInlineLayerInTree(owner.Box.FirstContinuation, root) : context.GetLastFragmentInTree(owner, root)) is { } treeOwner)
                     {
                         owner = treeOwner;
                         context.Moved.Add(box);
@@ -425,6 +425,13 @@ internal static class PaintOrder
     /// </summary>
     private static BoxFragment? GetSplitInlineLayer(ContainerBox firstPart)
         => IsPrinted(firstPart) ? firstPart.PageInlineLayer?.Fragment : firstPart.FirstFragment as BoxFragment;
+
+    /// <summary>
+    /// Returns the layer of an inline box (see <see cref="GetSplitInlineLayer(ContainerBox)"/>) in the fragment tree of a root, or null when
+    /// it is in another page: a page without fragment of the inline box, nor of its blocks, can have positioned boxes that are in it.
+    /// </summary>
+    private static BoxFragment? GetSplitInlineLayerInTree(ContainerBox firstPart, BoxFragment root)
+        => IsPrinted(firstPart) && !ReferenceEquals(firstPart.PageInlineLayer?.Page, root) ? null : GetSplitInlineLayer(firstPart);
 
     private static bool IsPrinted(ContainerBox box) => box.Style.Environment.MediaType == "print";
 

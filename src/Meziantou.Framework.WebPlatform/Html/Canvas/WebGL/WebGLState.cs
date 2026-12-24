@@ -146,8 +146,8 @@ internal sealed class WebGLImage
     public long StorageBytes => TexelCount * BytesPerTexel;
 
     /// <summary>
-    /// Releases the storage of the texels of a deleted texture or renderbuffer, which cannot be read or drawn any more. The page can keep
-    /// a reference to the deleted object, and a framebuffer that was not bound keeps its attachment, whose format can still be queried.
+    /// Releases the storage of the texels of a deleted texture or renderbuffer, which cannot be read or drawn any more (no framebuffer
+    /// references it). The page can keep a reference to the deleted object.
     /// </summary>
     public void ReleaseStorage()
     {

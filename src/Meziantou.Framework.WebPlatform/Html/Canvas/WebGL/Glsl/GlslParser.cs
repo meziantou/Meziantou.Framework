@@ -1492,6 +1492,12 @@ internal sealed partial class GlslParser
         return statement;
     }
 
+    /// <summary>
+    /// Parses the body of a <c>while</c> or a <c>for</c> loop: it is in the scope of the variables that the loop declares, which it cannot
+    /// declare again (<c>statement_no_new_scope</c>).
+    /// </summary>
+    private GlslStatement ParseLoopBody() => IsPunctuator("{") ? ParseBlockStatementInCurrentScope() : ParseStatement();
+
     private GlslBlockStatement ParseBlockStatementInCurrentScope()
     {
         _statementDepth++;
@@ -1579,7 +1585,7 @@ internal sealed partial class GlslParser
         var condition = ParseLoopCondition("while");
         Expect(")");
         _loopDepth++;
-        var body = ParseSubStatement();
+        var body = ParseLoopBody();
         _loopDepth--;
         PopScope();
         return new GlslWhileStatement { Condition = condition, Body = body, Line = keyword.Line };
@@ -1646,7 +1652,7 @@ internal sealed partial class GlslParser
         if (loopIndex is not null)
             _protectedLoopIndices.Add(loopIndex);
 
-        var body = ParseSubStatement();
+        var body = ParseLoopBody();
         if (loopIndex is not null)
             _protectedLoopIndices.Remove(loopIndex);
 

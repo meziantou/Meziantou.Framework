@@ -262,6 +262,18 @@ public sealed partial class WebGL2RenderingContext
         }
 
         var (varyings, bufferMode) = program.LinkedTransformFeedbackVaryings;
+        var usedBuffers = tf.Buffers.AsSpan(0, Math.Min(tf.Buffers.Length, bufferMode == SEPARATE_ATTRIBS ? varyings.Length : 1));
+        foreach (var binding in usedBuffers)
+        {
+            // https://registry.khronos.org/webgl/specs/latest/2.0/#5.1: a draw does not write to a buffer that is also bound to another
+            // target (e.g. the array of an attribute, which would change while it is read), nor without a buffer
+            if (binding.Buffer is not { } buffer || IsBoundOutsideTransformFeedback(buffer))
+            {
+                SynthesizeError(INVALID_OPERATION);
+                return false;
+            }
+        }
+
         capture = new WebGLTransformFeedbackCapture(tf, varyings, bufferMode);
         var verticesPerPrimitive = mode switch { POINTS => 1, LINES => 2, _ => 3 };
         if (!capture.HasSpaceFor((long)(count - (count % verticesPerPrimitive)) * instanceCount))
@@ -272,6 +284,13 @@ public sealed partial class WebGL2RenderingContext
 
         return true;
     }
+
+    /// <summary>Whether a buffer is bound to a target that is not the one of the transform feedback, or to an enabled attribute.</summary>
+    private bool IsBoundOutsideTransformFeedback(WebGLBuffer buffer) =>
+        ArrayBufferBinding == buffer || BoundVertexArray.ElementArrayBuffer == buffer || CopyReadBufferBinding == buffer || CopyWriteBufferBinding == buffer
+        || PixelPackBufferBinding == buffer || PixelUnpackBufferBinding == buffer || UniformBufferBinding == buffer
+        || Array.Exists(UniformBufferBindings, binding => binding.Buffer == buffer)
+        || Array.Exists(BoundVertexArray.Attributes, attribute => attribute.Enabled && attribute.Buffer == buffer);
 
     private protected override void OnPrimitivesCaptured(long count) => PrimitivesWritten += count;
 

@@ -400,6 +400,13 @@ public abstract partial class WebGLRenderingContextBase
         {
             ReadFramebufferBinding = null;
         }
+
+        foreach (var attachment in framebuffer.Attachments.Values)
+        {
+            ReleaseAttachment(attachment);
+        }
+
+        framebuffer.Attachments.Clear();
     }
 
     /// <summary>Creates a renderbuffer (https://registry.khronos.org/webgl/specs/latest/1.0/#5.14.7).</summary>
@@ -449,7 +456,7 @@ public abstract partial class WebGLRenderingContextBase
         }
 
         DetachFromBoundFramebuffers(renderbuffer);
-        ReleaseImages(renderbuffer);
+        ReleaseImagesOfUnusedObject(renderbuffer);
     }
 
     /// <summary>Detaches a deleted object from the framebuffers bound to the context.</summary>
@@ -465,6 +472,7 @@ public abstract partial class WebGLRenderingContextBase
                 if (attachment.Object == value)
                 {
                     framebuffer.Attachments.Remove(point);
+                    ReleaseAttachment(attachment);
                 }
             }
         }
@@ -667,7 +675,7 @@ public abstract partial class WebGLRenderingContextBase
         }
 
         DetachFromBoundFramebuffers(texture);
-        ReleaseImages(texture);
+        ReleaseImagesOfUnusedObject(texture);
     }
 
     /// <summary>Returns the texture bound to a target of the active unit (the cube map for its faces).</summary>

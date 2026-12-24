@@ -800,7 +800,8 @@ public sealed class CanvasTests : IDisposable
     {
         var before = GC.GetTotalMemory(forceFullCollection: true);
         var result = Run("""
-            // The page keeps references to the deleted objects, and a framebuffer that is not bound keeps its attachments
+            // The page keeps references to the deleted objects. A framebuffer that is not bound keeps its attachments, and their pixels, until
+            // they are detached or until it is deleted
             const gl = document.getElementById('c').getContext('webgl');
             window.objects = [];
             const texels = new Uint8Array(512 * 512 * 4);
@@ -822,6 +823,13 @@ public sealed class CanvasTests : IDisposable
                 gl.deleteRenderbuffer(renderbuffer);
                 gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
                 results.add(gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE);
+                if (i % 2 === 0) {
+                    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, null);
+                    results.add(gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT);
+                } else {
+                    gl.deleteFramebuffer(framebuffer);
+                }
+
                 results.add(gl.getError());
                 objects.push(texture, renderbuffer, framebuffer);
             }
@@ -830,9 +838,133 @@ public sealed class CanvasTests : IDisposable
             """);
 
         // The texels of each object are 4 MB
-        Assert.Equal("true,false,0", result);
+        Assert.Equal("true,0", result);
         Assert.InRange(GC.GetTotalMemory(forceFullCollection: true) - before, long.MinValue, 50_000_000);
         GC.KeepAlive(_contexts);
+    }
+
+    [Theory]
+    [InlineData("webgl", true)]
+    [InlineData("webgl", false)]
+    [InlineData("webgl2", true)]
+    [InlineData("webgl2", false)]
+    public void WebGL_TheFramebuffersKeepTheDeletedObjectsTheyReference(string contextType, bool isTexture)
+    {
+        // https://registry.khronos.org/OpenGL/specs/es/3.0/es_spec_3.0.pdf, D.1.2: only the bound framebuffers detach a deleted object
+        var result = Run($$"""
+            const gl = new OffscreenCanvas(1, 1).getContext('{{contextType}}');
+            const results = [];
+            const read = () => {
+                const pixel = new Uint8Array(4);
+                gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+                return Array.from(pixel).join(' ');
+            };
+            const framebuffers = [gl.createFramebuffer(), gl.createFramebuffer()];
+            const value = {{(isTexture ? "gl.createTexture()" : "gl.createRenderbuffer()")}};
+            if ({{(isTexture ? "true" : "false")}}) {
+                gl.bindTexture(gl.TEXTURE_2D, value);
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+            } else {
+                gl.bindRenderbuffer(gl.RENDERBUFFER, value);
+                gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA4, 1, 1);
+            }
+
+            for (const framebuffer of framebuffers) {
+                gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+                if ({{(isTexture ? "true" : "false")}})
+                    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, value, 0);
+                else
+                    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, value);
+            }
+
+            gl.clearColor(1, 0, 0, 1);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+
+            // The second framebuffer is bound: it loses its attachment, the first one keeps it
+            {{(isTexture ? "gl.deleteTexture(value)" : "gl.deleteRenderbuffer(value)")}};
+            results.push(gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffers[0]);
+            results.push(gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE, read());
+            gl.clearColor(0, 1, 0, 1);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+            results.push(read(), gl.getError());
+            document.title = results.join();
+            """);
+
+        Assert.Equal("true,true,255 0 0 255,0 255 0 255,0", result);
+    }
+
+    [Theory]
+    [InlineData("", "0 2 2 2 2")]
+    [InlineData("gl.bindBuffer(gl.ARRAY_BUFFER, target)", "1282 0 0 0 0")]
+    [InlineData("gl.bindBuffer(gl.COPY_WRITE_BUFFER, target)", "1282 0 0 0 0")]
+    [InlineData("gl.bindBufferBase(gl.UNIFORM_BUFFER, 3, target)", "1282 0 0 0 0")]
+    [InlineData("gl.bindBuffer(gl.ARRAY_BUFFER, target); gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 0, 0); gl.bindBuffer(gl.ARRAY_BUFFER, null)", "0 2 2 2 2")]
+    [InlineData("gl.bindBuffer(gl.ARRAY_BUFFER, target); gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 0, 0); gl.enableVertexAttribArray(1); gl.bindBuffer(gl.ARRAY_BUFFER, null)", "1282 0 0 0 0")]
+    public void WebGL2_TransformFeedback_DoesNotWriteToABufferBoundToAnotherTarget(string binding, string expected)
+    {
+        var result = Run($$"""
+            const gl = new OffscreenCanvas(1, 1).getContext('webgl2');
+            const program = gl.createProgram();
+            const compile = (type, source) => {
+                const shader = gl.createShader(type);
+                gl.shaderSource(shader, source);
+                gl.compileShader(shader);
+                gl.attachShader(program, shader);
+            };
+            compile(gl.VERTEX_SHADER, `#version 300 es
+                layout(location = 0) in float a; out float v;
+                void main() { v = a + 1.0; gl_Position = vec4(0.0, 0.0, 0.0, 1.0); gl_PointSize = 1.0; }`);
+            compile(gl.FRAGMENT_SHADER, `#version 300 es
+                precision highp float; out vec4 color; void main() { color = vec4(1.0); }`);
+            gl.transformFeedbackVaryings(program, ['v'], gl.SEPARATE_ATTRIBS);
+            gl.linkProgram(program);
+            gl.useProgram(program);
+            const source = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, source);
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([1, 1, 1, 1]), gl.STATIC_DRAW);
+            gl.vertexAttribPointer(0, 1, gl.FLOAT, false, 0, 0);
+            gl.enableVertexAttribArray(0);
+            const target = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, target);
+            gl.bufferData(gl.ARRAY_BUFFER, 16, gl.STATIC_DRAW);
+            gl.bindBuffer(gl.ARRAY_BUFFER, null);
+            gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, target);
+            {{binding}};
+            gl.beginTransformFeedback(gl.POINTS);
+            gl.drawArrays(gl.POINTS, 0, 4);
+            const error = gl.getError();
+            gl.endTransformFeedback();
+            gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, null);
+            gl.bindBuffer(gl.COPY_READ_BUFFER, target);
+            const data = new Float32Array(4);
+            gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, data);
+            document.title = [error, ...data].join(' ');
+            """);
+
+        Assert.Equal(expected, result);
+    }
+
+    // As in Chromium: the body of a loop is in the scope of the variables that the loop declares
+    [Theory]
+    [InlineData("while (bool b = n < 3) { float b = 2.0; n++; }", false)]
+    [InlineData("for (int i = 0; i < 3; i++) { int i = 2; n += i; }", false)]
+    [InlineData("for (int i = 0; i < 3; i++) int i = 2;", false)]
+    [InlineData("for (int i = 0; i < 3; i++) { { int i = 2; n += i; } }", true)]
+    [InlineData("for (int i = 0; i < 3; i++) { float n = 1.0; }", true)]
+    [InlineData("for (int i = 0; i < 3; i++) { n++; } int i = 5;", true)]
+    public void WebGL2_TheBodyOfALoopIsInTheScopeOfItsVariables(string statement, bool expected)
+    {
+        var result = Run($$"""
+            const gl = new OffscreenCanvas(1, 1).getContext('webgl2');
+            const shader = gl.createShader(gl.FRAGMENT_SHADER);
+            gl.shaderSource(shader, `#version 300 es
+                precision highp float; out vec4 color; void main() { int n = 0; {{statement}} color = vec4(n); }`);
+            gl.compileShader(shader);
+            document.title = gl.getShaderParameter(shader, gl.COMPILE_STATUS);
+            """);
+
+        Assert.Equal(expected ? "true" : "false", result);
     }
 
     [Fact]

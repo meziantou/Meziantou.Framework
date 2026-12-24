@@ -41,9 +41,12 @@ public abstract partial class WebGLRenderingContextBase
         _ => [],
     };
 
-    /// <summary>Releases the texels of a deleted texture or renderbuffer.</summary>
-    private void ReleaseImages(WebGLObject value)
+    /// <summary>Releases the texels of a texture or of a renderbuffer once it is deleted and no framebuffer references it.</summary>
+    private void ReleaseImagesOfUnusedObject(WebGLObject value)
     {
+        if (!value.IsDeleted || value.AttachmentCount > 0)
+            return;
+
         foreach (var image in GetImages(value))
         {
             image.ReleaseStorage();

@@ -66,14 +66,24 @@ public abstract partial class WebGLRenderingContextBase
             return;
         }
 
-        if (value is null)
+        framebuffer.Attachments.Remove(attachment, out var previous);
+        if (value is not null)
         {
-            framebuffer.Attachments.Remove(attachment);
+            framebuffer.Attachments.Add(attachment, value);
+            value.Object.AttachmentCount++;
         }
-        else
-        {
-            framebuffer.Attachments[attachment] = value;
-        }
+
+        ReleaseAttachment(previous);
+    }
+
+    /// <summary>Releases the images of a deleted texture or renderbuffer when the attachment of a framebuffer that is removed was the last one that references it.</summary>
+    private void ReleaseAttachment(WebGLAttachment? attachment)
+    {
+        if (attachment is null)
+            return;
+
+        attachment.Object.AttachmentCount--;
+        ReleaseImagesOfUnusedObject(attachment.Object);
     }
 
     /// <summary>Attaches a renderbuffer to the bound framebuffer (https://registry.khronos.org/webgl/specs/latest/1.0/#5.14.6).</summary>
@@ -163,7 +173,7 @@ public abstract partial class WebGLRenderingContextBase
         foreach (var (point, attachment) in framebuffer.Attachments)
         {
             var image = attachment.Image;
-            if (image is null || image.Width == 0 || image.Height == 0 || attachment.Object.IsDeleted)
+            if (image is null || image.Width == 0 || image.Height == 0)
                 return FRAMEBUFFER_INCOMPLETE_ATTACHMENT;
 
             var format = image.Format;

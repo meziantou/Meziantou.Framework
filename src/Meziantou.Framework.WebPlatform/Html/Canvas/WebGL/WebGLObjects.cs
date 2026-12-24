@@ -109,6 +109,12 @@ public abstract class WebGLObject
     /// <summary>Whether the object was deleted (its invalidated flag).</summary>
     internal bool IsDeleted { get; set; }
 
+    /// <summary>
+    /// The number of attachments of the framebuffers that reference the texture or the renderbuffer: once deleted, it keeps its images
+    /// until the framebuffers that were not bound do not reference it any more.
+    /// </summary>
+    internal int AttachmentCount { get; set; }
+
     /// <summary>Whether the object was bound once: the <c>is*</c> functions return false before.</summary>
     internal bool WasBound { get; set; }
 

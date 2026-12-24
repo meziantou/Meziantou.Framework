@@ -489,6 +489,14 @@ internal sealed partial class BoxTreeBuilder
             firstLineStyles[i] = InlineLayoutAlgorithm.GetFirstLineStyles(keptBoxes[i].Box);
         }
 
+        // The first and the last formatted lines of the kept boxes are trimmed by the text-box-trim of the ancestors whose first or
+        // last formatted line they are: it depends on the ancestors, and on the boxes before and after the kept boxes
+        var trimmedLines = new (bool Start, bool End)[keptBoxes.Count];
+        for (var i = 0; i < trimmedLines.Length; i++)
+        {
+            trimmedLines[i] = GetTrimmedLines(keptBoxes[i].Box);
+        }
+
         List<Element>? firstLetterAncestors = null;
         RemoveBoxes(boxes, previous, root, ref firstLetterAncestors, kept);
         boxes.Remove((root, null));
@@ -529,12 +537,25 @@ internal sealed partial class BoxTreeBuilder
             {
                 LayoutResultCache.Invalidate(InlineLayoutAlgorithm.GetFirstLineContainer(keptBox));
             }
+
+            var (trimsStart, trimsEnd) = GetTrimmedLines(keptBox);
+            if (trimsStart != trimmedLines[i].Start)
+            {
+                LayoutResultCache.Invalidate(InlineLayoutAlgorithm.GetTextBoxTrimContainer(keptBox, start: true));
+            }
+
+            if (trimsEnd != trimmedLines[i].End)
+            {
+                LayoutResultCache.Invalidate(InlineLayoutAlgorithm.GetTextBoxTrimContainer(keptBox, start: false));
+            }
         }
 
         foreach (var (key, value) in builder._boxes)
         {
             boxes[key] = value;
         }
+
+        static (bool Start, bool End) GetTrimmedLines(ContainerBox box) => (InlineLayoutAlgorithm.IsTextBoxTrimmed(box, start: true), InlineLayoutAlgorithm.IsTextBoxTrimmed(box, start: false));
 
         static bool HaveSameStyles(List<ComputedStyle>? previous, List<ComputedStyle>? current)
         {

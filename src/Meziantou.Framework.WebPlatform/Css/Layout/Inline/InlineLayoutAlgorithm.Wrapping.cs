@@ -832,23 +832,35 @@ internal sealed partial class InlineLayoutAlgorithm
 
             return false;
         }
+    }
 
-        // Whether the box has a border or a padding on its block-start (block-end) side
-        static bool HasBlockEdge(ContainerBox box, bool start) => InlineLayoutAlgorithm.HasBlockEdge(box, start);
-
-        // The first (last) in-flow child of a box
-        static ContainerBox? GetEdgeInFlowChild(ContainerBox parent, bool first)
+    /// <summary>
+    /// Returns the descendant of a box, or the box itself, whose layout contains the first (last) formatted line that a
+    /// <c>text-box-trim</c> of the box trims (see <see cref="IsTextBoxTrimmed"/>).
+    /// </summary>
+    internal static ContainerBox GetTextBoxTrimContainer(ContainerBox box, bool start)
+    {
+        var container = box;
+        while (container is { IsBlockContainer: true, ChildrenAreInline: false } && GetEdgeInFlowChild(container, start) is { } child && !HasBlockEdge(child, start))
         {
-            for (var child = first ? parent.FirstChild : parent.LastChild; child is not null; child = first ? child.NextSibling : child.PreviousSibling)
-            {
-                // An anonymous block box without formatted line (e.g. the empty part of an inline box split around a block)
-                // is not the box of the first (last) formatted line
-                if (child is ContainerBox { IsOutsideMarker: false, IsOutOfFlow: false } container && !(container.Kind == ContainerBoxKind.Anonymous && container.ChildrenAreInline && !HasFormattedContent(container)))
-                    return container;
-            }
-
-            return null;
+            container = child;
         }
+
+        return container;
+    }
+
+    /// <summary>Returns the first (last) in-flow child of a block container that can contain its first (last) formatted line.</summary>
+    private static ContainerBox? GetEdgeInFlowChild(ContainerBox parent, bool first)
+    {
+        for (var child = first ? parent.FirstChild : parent.LastChild; child is not null; child = first ? child.NextSibling : child.PreviousSibling)
+        {
+            // An anonymous block box without formatted line (e.g. the empty part of an inline box split around a block)
+            // is not the box of the first (last) formatted line
+            if (child is ContainerBox { IsOutsideMarker: false, IsOutOfFlow: false } container && !(container.Kind == ContainerBoxKind.Anonymous && container.ChildrenAreInline && !HasFormattedContent(container)))
+                return container;
+        }
+
+        return null;
 
         // Whether the inline content of a box can make a formatted line: text other than collapsible white space, an atomic
         // inline, or an inline box with a margin, a border or a padding

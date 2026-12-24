@@ -549,6 +549,9 @@ intrinsic block sizes (`IntrinsicSizesCache`, `IntrinsicBlockSizeCache`) are kep
   uses the result of its final layout. The measured sizes, unlike the fragments, are also valid in the pass that computed
   them, but only for the same initial containing block: a pass lays out the viewport again when its scrollbars change, and
   the orthogonal flows use the size of the initial containing block, which is not in the constraint space.
+- **Trimmed lines.** The `text-box-trim` of an ancestor applies to its first and last formatted lines, which may be in a box that a
+  patch of the box tree keeps: when a kept box starts or stops to have these lines, the results of the block container of
+  the line are dropped (`InlineLayoutAlgorithm.GetTextBoxTrimContainer`).
   A grid container, and an item that contains a subgrid (its layouts are not kept), keep their last measures
   (`SubgridInput.MaxCachedMeasures`), each one with a snapshot of the `SubgridInput` it was computed with: their parent measures
   them with a few spaces and inputs that come back in turn (the axes sized before and after the other one, the baselines), so a

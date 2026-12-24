@@ -544,6 +544,40 @@ public sealed class IncrementalLayoutTests : IDisposable
     }
 
     [Fact]
+    public void Layout_TextBoxTrimOfAnAncestor_AppliesToTheBoxesThatDidNotChange()
+    {
+        // The line of #p is the first and the last one of #a, then it is not anymore: another box, the padding of the box or the style of
+        // #a decide which of its sides are trimmed
+        var document = Parse("""
+            <style>body { margin: 0 } p { margin: 0; font: 20px/40px Ahem } .trim { text-box: trim-both cap alphabetic } .edge { padding: 5px 0 } .none { display: none }</style>
+            <div id=a class=trim><div id=b><p id=p>text</p></div></div><p id=after>x</p>
+            """);
+        var trimmed = GetHeight();
+        AssertVerified(document, () => Find(document, "#a").InsertAdjacentHtml("beforeend", "<p id=last>last</p>"));
+        var trimmedAtStart = GetHeight();
+        AssertVerified(document, () => Find(document, "#a").InsertAdjacentHtml("afterbegin", "<p id=first>first</p>"));
+        Assert.Equal(40, GetHeight());
+        Assert.True(trimmed < trimmedAtStart && trimmedAtStart < 40, $"{trimmed}, {trimmedAtStart}");
+        AssertVerified(document, () => Find(document, "#last").ClassList.Add("none"));
+        AssertVerified(document, () => Find(document, "#first").Remove());
+        Assert.Equal(trimmed, GetHeight());
+        AssertVerified(document, () => Find(document, "#b").ClassList.Add("edge"));
+        Assert.Equal(40, GetHeight());
+        AssertVerified(document, () => Find(document, "#b").ClassList.Remove("edge"));
+        AssertVerified(document, () => Find(document, "#a").ClassList.Remove("trim"));
+        Assert.Equal(40, GetHeight());
+        AssertVerified(document, () => Find(document, "#a").ClassList.Add("trim"));
+
+        // (white space has no formatted line)
+        AssertVerified(document, () => Find(document, "#a").Append(" "));
+        Assert.Equal(trimmed, GetHeight());
+        AssertVerified(document, () => Find(document, "#a").Append("text"));
+        Assert.Equal(trimmedAtStart, GetHeight());
+
+        double GetHeight() => document.GetLayoutEngine().GetBorderBoxRect(Find(document, "#p"))!.Value.Height;
+    }
+
+    [Fact]
     public void Layout_BlockInAnInlineBox_KeepsItsInlineBox()
     {
         var document = Parse("""

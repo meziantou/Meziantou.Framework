@@ -20,7 +20,7 @@ var pdf = document.ToByteArray();
 
 The save checks what the library can check (no encryption, embedded fonts, a structure tree for the level A, the version, the actions, the annotations, the device color spaces), adds the sRGB output intent, and writes the XMP metadata from the document information with the identification of the level. Set at least a title.
 
-The XMP metadata keeps the properties of the existing packet that the information does not set, such as the custom schema of an electronic invoice and its PDF/A extension schema: see [Metadata](../04-MetadataAndNavigation/02-Metadata.md). A save that changes nothing in the metadata leaves its stream unchanged, so an incremental save does not rewrite it.
+The XMP metadata keeps the properties of the existing packet that the information does not set, such as the title of a PDF/A-4 file that is opened and saved again, or the custom schema of an electronic invoice and its PDF/A extension schema: see [Metadata](../04-MetadataAndNavigation/02-Metadata.md). A save that changes nothing in the metadata leaves its stream unchanged, so an incremental save does not rewrite it.
 
 ## What the save checks
 

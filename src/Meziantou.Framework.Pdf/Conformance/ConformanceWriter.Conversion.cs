@@ -1134,25 +1134,13 @@ internal static partial class ConformanceWriter
     private static void FixInformation(PdfDocument document, Action<string> change)
     {
         var information = document.Information;
-        string? Sanitize(string? value)
+        foreach (var key in new[] { PdfNames.Title, PdfNames.Author, PdfNames.Subject, PdfNames.Keywords, PdfNames.Creator, PdfNames.Producer })
         {
-            if (value is null)
-                return null;
-
-            var sanitized = XmpPacketWriter.Sanitize(value);
-            if (!ReferenceEquals(sanitized, value))
+            if (information.GetText(key.Value) is { } value && XmpPacketWriter.Sanitize(value) is var sanitized && !ReferenceEquals(sanitized, value))
             {
+                information.SetText(key.Value, sanitized);
                 change("Removed the characters XML does not allow from the document information");
             }
-
-            return sanitized;
         }
-
-        information.Title = Sanitize(information.Title);
-        information.Author = Sanitize(information.Author);
-        information.Subject = Sanitize(information.Subject);
-        information.Keywords = Sanitize(information.Keywords);
-        information.Creator = Sanitize(information.Creator);
-        information.Producer = Sanitize(information.Producer);
     }
 }

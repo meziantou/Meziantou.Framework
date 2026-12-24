@@ -2515,6 +2515,111 @@ public sealed class PdfDocumentTests
     }
 
     [Fact]
+    public void PdfA4KeepsTheMetadataWhenItIsSavedAgain()
+    {
+        var document = new PdfDocument { PdfAConformance = PdfAConformance.PdfA4 };
+        document.Pages.Add(PdfSize.A4);
+        var information = document.Information;
+        information.Title = "Title";
+        information.Author = "Author";
+        information.Subject = "Subject";
+        information.Keywords = "a, b";
+        information.Creator = "Creator";
+        information.Producer = "Producer";
+        information.CreationDate = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.FromHours(2));
+        information.ModificationDate = new DateTimeOffset(2026, 6, 7, 8, 9, 10, TimeSpan.Zero);
+        information.Trapped = PdfTrapped.False;
+        var original = document.ToByteArray();
+
+        var read = PdfDocument.Open(original);
+        Assert.Null(read.Information.Dictionary);
+        read.PdfAConformance = PdfAConformance.PdfA4;
+        var again = PdfDocument.Open(read.ToByteArray());
+
+        Assert.Equal(GetXmp(PdfDocument.Open(original)), GetXmp(again));
+        Assert.Null(again.Information.Dictionary);
+
+        // PDF/A-2 has a document information dictionary: it gets the values of the packet
+        again.PdfAConformance = PdfAConformance.None;
+        Assert.True(again.ConvertToPdfA(PdfAConformance.PdfA2B, new PdfAConversionOptions { KeepXmpMetadata = true }).Succeeded);
+        var converted = PdfDocument.Open(again.ToByteArray());
+        Assert.Equal("Title", converted.Information.Title);
+        Assert.Equal("Author", converted.Information.Author);
+        Assert.Equal("Subject", converted.Information.Subject);
+        Assert.Equal("a, b", converted.Information.Keywords);
+        Assert.Equal("Creator", converted.Information.Creator);
+        Assert.Equal("Producer", converted.Information.Producer);
+        Assert.Equal(information.CreationDate, converted.Information.CreationDate);
+        Assert.Equal(information.ModificationDate, converted.Information.ModificationDate);
+        Assert.Contains(">Title</rdf:li>", GetXmp(converted), StringComparison.Ordinal);
+
+        // A value set to null is removed from both
+        converted.PdfAConformance = PdfAConformance.PdfA2B;
+        converted.Information.Title = null;
+        converted.Information.CreationDate = null;
+        var removed = PdfDocument.Open(converted.ToByteArray());
+        Assert.Null(removed.Information.Title);
+        Assert.DoesNotContain("dc:title", GetXmp(removed), StringComparison.Ordinal);
+        Assert.DoesNotContain("CreateDate", GetXmp(removed), StringComparison.Ordinal);
+        Assert.Contains(">Author</rdf:li>", GetXmp(removed), StringComparison.Ordinal);
+
+        static string GetXmp(PdfDocument document) => Encoding.UTF8.GetString(document.GetXmpMetadata()!);
+    }
+
+    [Fact]
+    public void ConformanceSavesKeepTheInformationThatOnlyTheXmpMetadataHas()
+    {
+        const string Packet = """
+            <x:xmpmeta xmlns:x="adobe:ns:meta/">
+             <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+              <rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:pdf="http://ns.adobe.com/pdf/1.3/" pdf:Producer="Tool" xmp:ModifyDate="not a date">
+               <dc:title><rdf:Alt><rdf:li xml:lang="fr">Titre</rdf:li><rdf:li xml:lang="x-default">Title</rdf:li></rdf:Alt></dc:title>
+               <dc:creator><rdf:Seq><rdf:li>Jane</rdf:li><rdf:li>John</rdf:li></rdf:Seq></dc:creator>
+               <dc:description>Plain</dc:description>
+               <xmp:CreateDate>2026-01</xmp:CreateDate>
+              </rdf:Description>
+             </rdf:RDF>
+            </x:xmpmeta>
+            """;
+        System.Xml.Linq.XNamespace dc = "http://purl.org/dc/elements/1.1/";
+        System.Xml.Linq.XNamespace rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+        System.Xml.Linq.XNamespace xmp = "http://ns.adobe.com/xap/1.0/";
+        System.Xml.Linq.XNamespace pdf = "http://ns.adobe.com/pdf/1.3/";
+        var document = new PdfDocument { PdfAConformance = PdfAConformance.PdfA2B };
+        document.Pages.Add(PdfSize.A4);
+        document.SetXmpMetadata(Encoding.UTF8.GetBytes(Packet));
+
+        // The second save has the title in the information too: the other languages are still kept
+        for (var i = 0; i < 2; i++)
+        {
+            document = PdfDocument.Open(document.ToByteArray());
+            document.PdfAConformance = PdfAConformance.PdfA2B;
+            var metadata = System.Xml.Linq.XDocument.Parse(Encoding.UTF8.GetString(document.GetXmpMetadata()!));
+            Assert.Equal(["Title", "Titre"], metadata.Descendants(dc + "title").Single().Descendants(rdf + "li").Select(item => item.Value));
+            Assert.Equal(["Jane", "John"], metadata.Descendants(dc + "creator").Single().Descendants(rdf + "li").Select(item => item.Value));
+            Assert.Equal("x-default", metadata.Descendants(dc + "description").Single().Descendants(rdf + "li").Single().Attribute(System.Xml.Linq.XNamespace.Xml + "lang")!.Value);
+            Assert.Equal("2026-01", metadata.Descendants(xmp + "CreateDate").Single().Value);
+            Assert.Empty(metadata.Descendants(xmp + "ModifyDate"));
+            Assert.Equal("Tool", metadata.Descendants(pdf + "Producer").Single().Value);
+        }
+
+        // The dictionary cannot hold a list of authors, nor a date without day
+        Assert.Equal("Title", document.Information.Title);
+        Assert.Equal("Plain", document.Information.Subject);
+        Assert.Equal("Tool", document.Information.Producer);
+        Assert.Null(document.Information.Author);
+        Assert.Null(document.Information.CreationDate);
+
+        // PDF/UA accepts the title of the packet
+        document = new PdfDocument { PdfUAConformance = PdfUAConformance.PdfUA1 };
+        document.Pages.Add(PdfSize.A4);
+        document.SetXmpMetadata(Encoding.UTF8.GetBytes(Packet));
+        Assert.DoesNotContain("title", Assert.Throws<InvalidOperationException>(() => document.ToByteArray()).Message, StringComparison.Ordinal);
+        document.Information.Title = null;
+        Assert.Contains("PDF/UA needs the title", Assert.Throws<InvalidOperationException>(() => document.ToByteArray()).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ConformanceSavesKeepTheCustomXmpSchemas()
     {
         const string Packet = """
@@ -3930,6 +4035,22 @@ public sealed class PdfDocumentTests
         var xmp = Encoding.UTF8.GetString(result.GetXmpMetadata()!);
         Assert.HasCount(1, xmp.Split("<pdfaSchema:namespaceURI>urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#</pdfaSchema:namespaceURI>").Skip(1));
         Assert.HasCount(1, xmp.Split("<fx:ConformanceLevel>").Skip(1));
+    }
+
+    [Fact]
+    public void ElectronicInvoice_KeepsTheTitleThatOnlyTheXmpMetadataHas()
+    {
+        var source = new PdfDocument();
+        source.Pages.Add(PdfSize.A4);
+        source.Information.Title = "Invoice 42";
+        source.UpdateXmpMetadata();
+        var document = PdfDocument.Open(source.ToByteArray());
+        document.Trailer.Remove(PdfNames.Info);
+
+        document.AttachElectronicInvoice(CreateCrossIndustryInvoice("urn:cen.eu:en16931:2017"), PdfElectronicInvoiceProfile.EN16931);
+
+        Assert.Contains(">Invoice 42</rdf:li>", Encoding.UTF8.GetString(document.GetXmpMetadata()!), StringComparison.Ordinal);
+        Assert.Equal("Invoice 42", PdfDocument.Open(document.ToByteArray()).Information.Title);
     }
 
     [Fact]

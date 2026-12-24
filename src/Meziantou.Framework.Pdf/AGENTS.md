@@ -40,7 +40,8 @@ the XML documentation and `readme.md` consistent in the same change.
   (`Navigation/PdfEmbeddedFile*.cs`) write the name tree as one flat sorted node and associate the document files with
   the catalog (`/AF`). The electronic invoices (`PdfDocument.ElectronicInvoice.cs`, Factur-X 1.0 / ZUGFeRD 2) embed
   the XML and write the `fx` properties with their PDF/A extension schema when the invoice is attached
-  (`XmpPacketWriter` replaces the extension schemas of the same namespace); the save keeps them. The
+  (`XmpPacketWriter` replaces the extension schemas of the same namespace); the save keeps them, and the
+  title, author, dates... that only the packet has (`XmpInformation`), as a PDF/A-4 file has no information dictionary. The
   structure tree keeps its parent tree in objects as the content is tagged (`/StructParents` of the pages,
   `/StructParent` of the annotations) and writes it as one flat number tree. `ConformanceInteropTests` validates the
   documents with the veraPDF of the Meziantou.Prebuilt release: the rules they are known to fail are listed in

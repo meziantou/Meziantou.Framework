@@ -72,7 +72,7 @@ internal static partial class ConformanceWriter
 
         if (pdfUA != PdfUAConformance.None)
         {
-            if (string.IsNullOrEmpty(document.Information.Title))
+            if (!HasTitle(document))
             {
                 errors.Add("PDF/UA needs the title of the document (PdfDocument.Information.Title)");
             }
@@ -215,7 +215,26 @@ internal static partial class ConformanceWriter
             replaced.Add(PdfUAIdNamespace);
         }
 
-        document.SetXmpMetadata(XmpPacketWriter.Write(document.Information, properties, describePdfUA, document.TryGetXmpMetadata(), replaced, options.XmpPadding));
+        // PDF 2.0 deprecates the document information, and PDF/A-4 omits it: the title and the other values can be in the
+        // packet only. They are kept, and copied to the information of the levels that have one, so that both agree
+        var packet = XmpPacketWriter.Parse(document.TryGetXmpMetadata());
+        if (part is 1 or 2 or 3 && packet is not null)
+        {
+            document.Information.AddMissingValues(XmpInformation.Read(packet));
+        }
+
+        document.SetXmpMetadata(XmpPacketWriter.Write(document.Information, properties, describePdfUA, packet, replaced, options.XmpPadding, keepMissingInformation: true));
+    }
+
+    /// <summary>Gets a value indicating whether the XMP metadata has a title after the save: the one of the information, or the one it has when the information has none.</summary>
+    private static bool HasTitle(PdfDocument document)
+    {
+        if (document.Information.Title is { } title)
+            return title.Length > 0;
+
+        return !document.Information.IsRemoved(PdfNames.Title)
+            && XmpPacketWriter.Parse(document.TryGetXmpMetadata()) is { } packet
+            && XmpInformation.Read(packet).Title is not null;
     }
 
     /// <summary>

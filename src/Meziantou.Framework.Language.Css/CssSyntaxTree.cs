@@ -33,18 +33,18 @@ public sealed class CssSyntaxTree : SyntaxTree
     private readonly SourceText _text;
     private readonly CssStyleSheetSyntax _root;
 
-    /// <summary>Whether <see cref="_root"/> is what parsing <see cref="_text"/> with <see cref="Options"/> gave, so that the nodes carry the diagnostics of the text.</summary>
-    private readonly bool _isParsed;
+    /// <summary>What parsing <see cref="_text"/> with <see cref="Options"/> gave, or <see langword="null"/> when the tree was made from a root.</summary>
+    private readonly Green.ParsedStyleSheet? _parsed;
 
     private Diagnostic[]? _diagnostics;
 
-    private CssSyntaxTree(SourceText text, CssParseOptions options, Green.CssStyleSheetSyntax green, string? path)
+    private CssSyntaxTree(SourceText text, CssParseOptions options, Green.ParsedStyleSheet parsed, string? path)
     {
         _text = text;
         Options = options;
         FilePath = path;
-        _isParsed = true;
-        _root = (CssStyleSheetSyntax)green.CreateRed();
+        _parsed = parsed;
+        _root = (CssStyleSheetSyntax)parsed.StyleSheet.CreateRed();
         _root.AttachToTree(this);
     }
 
@@ -69,6 +69,13 @@ public sealed class CssSyntaxTree : SyntaxTree
 
     /// <summary>Gets the options the text was parsed with.</summary>
     public CssParseOptions Options { get; }
+
+    /// <summary>Gets how many statements of the top level this tree took from the one it was derived from rather than parsing again.</summary>
+    internal int ReusedStatementCount => _parsed?.ReusedStatementCount ?? 0;
+
+    /// <summary>Gets whether <see cref="_root"/> is what parsing the text gave, so that the nodes carry the diagnostics of the text.</summary>
+    [MemberNotNullWhen(true, nameof(_parsed))]
+    private bool IsParsed => _parsed is not null;
 
     public override SourceText GetText() => _text;
 
@@ -104,7 +111,7 @@ public sealed class CssSyntaxTree : SyntaxTree
         ArgumentNullException.ThrowIfNull(text);
 
         options ??= CssParseOptions.Default;
-        return new CssSyntaxTree(text, options, new Green.LanguageParser(text, options).ParseStyleSheet(), path);
+        return new CssSyntaxTree(text, options, Green.LanguageParser.ParseText(text, options), path);
     }
 
     /// <summary>Creates a tree over <paramref name="root"/>, taking its text from the root itself.</summary>
@@ -139,21 +146,21 @@ public sealed class CssSyntaxTree : SyntaxTree
     {
         ArgumentNullException.ThrowIfNull(node);
 
-        return _isParsed ? base.GetDiagnostics(node) : Within(GetDiagnostics(), node.FullSpan);
+        return IsParsed ? base.GetDiagnostics(node) : Within(GetDiagnostics(), node.FullSpan);
     }
 
     /// <summary>Gets the diagnostics on <paramref name="token"/> and the trivia around it.</summary>
     public override IEnumerable<Diagnostic> GetDiagnostics(SyntaxToken token)
-        => _isParsed ? base.GetDiagnostics(token) : Within(GetDiagnostics(), token.FullSpan);
+        => IsParsed ? base.GetDiagnostics(token) : Within(GetDiagnostics(), token.FullSpan);
 
     /// <summary>Gets the diagnostics on <paramref name="trivia"/>.</summary>
     public override IEnumerable<Diagnostic> GetDiagnostics(SyntaxTrivia trivia)
-        => _isParsed ? base.GetDiagnostics(trivia) : Within(GetDiagnostics(), trivia.FullSpan);
+        => IsParsed ? base.GetDiagnostics(trivia) : Within(GetDiagnostics(), trivia.FullSpan);
 
     private Diagnostic[] ComputeDiagnostics()
     {
         // The nodes of a tree made from a root may not be what their text reads as, so the text is what is checked.
-        if (!_isParsed)
+        if (!IsParsed)
             return [.. ParseText(_text, Options, FilePath).GetDiagnostics()];
 
         return [.. base.GetDiagnostics()];
@@ -220,7 +227,23 @@ public sealed class CssSyntaxTree : SyntaxTree
 
     protected override SyntaxNode GetRootCore() => _root;
 
-    protected override SyntaxTree WithChangedTextCore(SourceText newText) => ParseText(newText, Options, FilePath);
+    /// <summary>Parses <paramref name="newText"/>, keeping the statements of the top level the edit did not reach.</summary>
+    /// <remarks>
+    /// The change is worked out from the two texts rather than taken from the caller, so the result is a function of
+    /// the texts alone and no mistake in a list of edits can produce a tree that does not match its own text.
+    /// </remarks>
+    protected override SyntaxTree WithChangedTextCore(SourceText newText)
+    {
+        // The nodes of a tree made from a root may not be what their text reads as
+        if (!IsParsed)
+            return ParseText(newText, Options, FilePath);
+
+        var changes = newText.GetChangeRanges(_text);
+        if (changes.Length == 0)
+            return this;
+
+        return new CssSyntaxTree(newText, Options, Green.LanguageParser.ParseChangedText(_parsed, newText, changes[0], Options), FilePath);
+    }
 
     protected override SyntaxTree WithRootCore(SyntaxNode root)
         => Create(root as CssStyleSheetSyntax ?? throw new ArgumentException($"The root of a CSS tree is a {nameof(CssStyleSheetSyntax)}, not a {root.GetType().Name}.", nameof(root)), Options, FilePath);

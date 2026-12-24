@@ -44,6 +44,10 @@ public sealed class JsonIncrementalParsingTests
         "[0x1F, -Infinity, \"x\\u12\"]",
         "{\"a\": \"x\n, \"b\": 2}",
         "{\"a\":1}}",
+        "[{\"a\":1,\"b\":2,\"c\":3},{\"a\":4,\"d\":5,\"b\":6}]",
+        "{\"a\":1,\"b\":2,\"c\":3,\"d\":4,\"e\":5,\"f\":6,\"g\":7,\"h\":8,\"i\":9,\"j\":10,\"k\":11}",
+        "[1,2,3,foo,5,6,7,,9,10,11,12]",
+        "[[1,2,3],[4,5,6],[7,8,9],[10,11,12],[13,14,15],[16,17,18],[19,20,21]]",
     ];
 
     /// <summary>The fragments worth inserting: the ones that change how the text lexes.</summary>
@@ -129,6 +133,72 @@ public sealed class JsonIncrementalParsingTests
 
         Assert.Equal(document.Replace(":100,", ":999999,", StringComparison.Ordinal), updated.GetText().Text);
         Assert.True(updated.ReusedNodeCount >= 190, $"Expected most members to be reused, but only {updated.ReusedNodeCount} were.");
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5_000)]
+    [InlineData(9_999)]
+    public void EditingOneItemOfALongList_ReadsOnlyThatItem(int index)
+    {
+        var document = "[" + string.Join(", ", Enumerable.Range(0, 10_000).Select(i => "{\"id\":" + i.ToString(CultureInfo.InvariantCulture) + "}")) + "]";
+        var tree = JsonSyntaxTree.ParseText(document);
+        var before = Assert.IsType<JsonArraySyntax>(tree.GetRoot().Value).Elements;
+        var target = Assert.IsType<JsonObjectSyntax>(before[index]).GetMember("id")!;
+
+        var updated = tree.WithChanges(new TextChange(target.Value.Span, "null"));
+        var after = Assert.IsType<JsonArraySyntax>(updated.GetRoot().Value).Elements;
+
+        Assert.HasCount(10_000, after);
+        Assert.InRange(updated.ReusedNodeCount, 9_998, 10_001);
+        Assert.Equal("{\"id\":null}", after[index].ToString());
+        Assert.True(before[index == 0 ? 9_999 : 0].IsIncrementallyIdenticalTo(after[index == 0 ? 9_999 : 0]));
+    }
+
+    [Theory]
+    // The new name is the one of a member before it, or after it
+    [InlineData("{\"a\":1,\"b\":2,\"c\":3}", "\"b\"", "\"a\"", 1)]
+    [InlineData("{\"a\":1,\"b\":2,\"c\":3}", "\"b\"", "\"c\"", 1)]
+    [InlineData("{\"a\":1,\"b\":2,\"a\":3}", "\"b\"", "\"c\"", 1)]
+    [InlineData("{\"a\":1,\"b\":2,\"a\":3}", "\"b\"", "\"a\"", 2)]
+    // The members of two objects are now in the same one
+    [InlineData("[{\"a\":1,\"b\":2,\"c\":3},{\"d\":1,\"b\":2,\"c\":3}]", "},{", ",", 2)]
+    [InlineData("[{\"a\":1,\"b\":2,\"c\":3},{\"d\":1,\"b\":2,\"c\":3}]", "3},{\"d\"", "3,\"a\"", 3)]
+    // The members of an object are now in two of them
+    [InlineData("[{\"a\":1,\"b\":2,\"c\":3,\"a\":4,\"d\":5}]", "\"c\":3,", "\"c\":3},{", 0)]
+    public void ADuplicateNameThatAnEditMakesOrRemoves_IsReported(string document, string oldText, string newText, int expectedCount)
+    {
+        var start = document.IndexOf(oldText, StringComparison.Ordinal);
+        var change = new TextChange(new TextSpan(start, oldText.Length), newText);
+
+        AssertMatchesFullParse(document, change);
+        Assert.HasCount(expectedCount, JsonSyntaxTree.ParseText(document).WithChanges(change).GetDiagnostics());
+    }
+
+    [Fact]
+    public void ADuplicateNameOfABuiltTree_IsReportedAfterAnEdit()
+    {
+        // The factory does not check the names, so the previous tree does not tell that they are not distinct
+        var one = SyntaxFactory.JsonNumber("1");
+        var root = SyntaxFactory.JsonDocument(SyntaxFactory.JsonObject(SyntaxFactory.JsonMember("a", one), SyntaxFactory.JsonMember("a", one), SyntaxFactory.JsonMember("b", one), SyntaxFactory.JsonMember("c", one)));
+        var tree = JsonSyntaxTree.Create(root);
+
+        var updated = tree.WithChanges(new TextChange(new TextSpan(tree.Length - 2, 1), "2"));
+
+        Assert.Equal("{\"a\":1,\"a\":1,\"b\":1,\"c\":2}", updated.GetText().Text);
+        Assert.Single(updated.GetDiagnostics());
+    }
+
+    [Fact]
+    public void AnEditOfABuiltTree_ReparsesToTheSameTreeAsAFullParse()
+    {
+        // The space is before each value, where the parser puts it after each comma
+        var root = JsonSyntaxTree.ParseText("[1,2,3,4]").GetRoot();
+        var values = root.DescendantTokens().Where(token => token.Kind() == SyntaxKind.NumberToken && token.Text is not "1");
+        var tree = JsonSyntaxTree.Create(root.ReplaceTokens(values, (_, token) => token.WithLeadingTrivia(SyntaxFactory.Space)));
+        Assert.Equal("[1, 2, 3, 4]", tree.GetText().Text);
+
+        AssertSameAsFullParse(tree.WithChanges(new TextChange(new TextSpan(10, 1), "5")), "[1, 2, 3, 5]", "a built tree");
     }
 
     [Fact]

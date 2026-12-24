@@ -159,6 +159,12 @@ builds a whole declaration. A tree made from an edited root, with `WithRoot` or 
 diagnostics of its text, which it parses again: an edit that builds nodes that do not read back as themselves is
 reported then.
 
+For text-based edits, use `WithChanges`. It gives the tree a parse of the whole new text gives, but only parses the
+statements at the top level of the style sheet that the change reaches, and shares the other ones with the old tree. A
+change inside a large `@media` or `@layer` block parses the whole block again, and a declaration list is parsed again as
+a whole. The rest of the style sheet is parsed again when the change affects how it reads: an opening `/*`, or a
+`@namespace` prefix that is renamed.
+
 ## Diagnostics
 
 <!-- ref:../../tests/Meziantou.Framework.Language.Css.Tests/CssSyntaxTreeTests.cs;region=CssSyntaxTree_Diagnostics;format=md-fenced-code-block;dedent=true -->

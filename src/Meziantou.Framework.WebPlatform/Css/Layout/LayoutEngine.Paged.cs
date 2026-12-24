@@ -848,11 +848,19 @@ internal sealed partial class LayoutEngine
                             break;
                         }
 
-                        // (the content of the split page before the break is kept, with the blank page before it)
+                        // (the content of the split page before the break is kept, with the blank page before it: it ends where the breaker
+                        // placed the end of its content, which is after its block size in the strip when a broken row grows in the page)
                         segmentEnd = splitSequenceIndex;
+                        var carriedBlockSize = fragmentainers[index].Start - fragmentainers[index - 1].Start + fragmentainers[index - 1].DisplayOffset;
+                        var carriedEnd = map.MapEnd(breakPosition, breaks[index - baseIndex - 2].Position);
+                        if (carriedEnd.Index == index - 1)
+                        {
+                            carriedBlockSize = Math.Max(carriedBlockSize, carriedEnd.Offset);
+                        }
+
                         var carriedContent = new CarriedContent(
                             (BoxFragment)BuildPageContent(index - 1, sequence[splitSequenceIndex].Selection, withFixedBoxes: false).CloneSubtree(),
-                            fragmentainers[index].Start - fragmentainers[index - 1].Start + fragmentainers[index - 1].DisplayOffset,
+                            carriedBlockSize,
                             sequence[splitSequenceIndex].Selection);
                         next = new PageSegmentStart(anchor, areaSize, sequence[segmentEnd - 1].Selection) { FixedBoxes = fixedPlacements, RepeatedSectionsDisabled = GetRepeatedSectionsDisabled(flow), BreakPosition = breakPosition, Carried = carriedContent };
                         nextIndex = index;

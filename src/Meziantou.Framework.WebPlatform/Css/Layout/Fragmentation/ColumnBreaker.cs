@@ -1091,6 +1091,17 @@ internal static partial class ColumnBreaker
             // (the edges repeated at the break by a box whose border box has a specified block size are taken from it)
             position += next.SkipAfter;
 
+            // (the flow does not progress while an item that was pushed alone, taller than what remains of its track, is broken after
+            // the end of the track: each fragmentainer takes its block size from the box of the item, which would never end)
+            foreach (var item in _open)
+            {
+                if (item.PushShift > Epsilon && item.End <= position + Epsilon)
+                {
+                    var remaining = Math.Max(0, GetItemEndOffset(item) - (blockSize - next.CloneEndEdges));
+                    item.PushShift = Math.Min(item.PushShift, Math.Max(2 * Epsilon, position - item.End + remaining));
+                }
+            }
+
             // The boxes that end in the truncated gap end at the end of the fragmentainer
             var endBeforeBreak = Math.Min(next.ContentEnd, next.Position);
             if (_flow.GetGapStart(position) is var truncatedFrom && truncatedFrom < position - Epsilon)
@@ -1603,7 +1614,7 @@ internal static partial class ColumnBreaker
                     // As in Blink, an item that was after the end of a previous fragmentainer and starts before the start of this one
                     // (its track grew with monolithic content that overflowed that fragmentainer) starts it: its offset is truncated
                     // (also an item that was pushed alone from the start of a previous one, see StartBreakAppeal)
-                    var wasPushed = item.PushedGeneration == _generation && item.PushedIndex < _index;
+                    var wasPushed = item.IsPushedBeforeBalance || (item.PushedGeneration == _generation && item.PushedIndex < _index);
                     item.PushShift = item.BalanceResume?.PushShift ?? 0;
                     if (item.BalanceResume is null && item.Start < _position - Epsilon && (item.Start > group.TrackStarts[track] + Epsilon || wasPushed))
                     {

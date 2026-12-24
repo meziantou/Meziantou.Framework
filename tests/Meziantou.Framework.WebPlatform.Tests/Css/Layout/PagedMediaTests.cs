@@ -1379,6 +1379,55 @@ public sealed class PagedMediaTests : IDisposable
         Assert.Equal([(lastPage, new PhysicalRect(0, 60, 400, 10))], GetPageRects(pages, document.GetElementById("after")!));
     }
 
+    [Theory]
+    [InlineData(200)]
+    [InlineData(205)]
+    public void Pages_ContentAfterANestedGridInBalancedColumns_FollowsTheEndOfItsRowInThePage(int width)
+    {
+        // The last page starts with 22 lines of 20px of the nested grid: columns of 220px, although 190px of the strip remain. When the
+        // pages have another inline size than the first one, the last one is split after the columns
+        static string Words(int count) => string.Join(' ', Enumerable.Repeat("XXXX", count));
+        var row = $"<div style='padding-top: 40px; line-height: 30px'>{Words(8)}</div><div style='display: grid'><div style='line-height: 20px'>{Words(39)}</div></div>";
+        var document = Parse($$"""
+            <style>@page { size: {{width}}px 295px; margin: 0 } @page :first { size: 200px 295px }</style>
+            <div style="columns: 2; column-gap: 0"><div style="display: grid; grid-template-columns: 50px 50px">{{row}}{{row}}</div></div>
+            <p id=after style="margin: 0">XXXX</p>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(3, pages.Count);
+        Assert.Equal(95, pages.Sum(page => CountWords(page.Content)));
+        Assert.Equal([(2, new PhysicalRect(0, 220, width, 10))], GetPageRects(pages, document.GetElementById("after")!));
+    }
+
+    [Theory]
+    [InlineData("display: flex; flex-wrap: wrap", "flex: none; width: 50%")]
+    [InlineData("display: grid; grid-template-columns: 1fr 1fr", "")]
+    [InlineData("display: table; width: 100%; table-layout: fixed", "display: table-cell")]
+    public void Pages_RowThatAvoidsBreaksTallerThanAColumn_EndsInTheNextPages(string container, string cellStyle)
+    {
+        // The second row (300px) does not fit in a column: it is pushed alone from the start of the second column, whose block size is
+        // taken from its track. The end of its box is after the end of the track, in a next page: the rows after it are placed there
+        // (the pages did not end)
+        static string Words(int count) => string.Join(' ', Enumerable.Repeat("XXXX", count));
+        string Row(string style, int words)
+        {
+            var cells = $"<div style='{cellStyle}; {style}'>{Words(words)}</div><div style='{cellStyle}'></div>";
+            return cellStyle.StartsWith("display: table-cell", StringComparison.Ordinal) ? $"<div style='display: table-row'>{cells}</div>" : cells;
+        }
+
+        var document = Parse($$"""
+            <style>@page { size: 400px 275px; margin: 0 }</style>
+            <div style="columns: 2; column-gap: 0; line-height: 30px"><div style="{{container}}">{{Row("height: 114px", 0)}}{{Row("break-inside: avoid", 19)}}{{Row("", 5)}}{{Row("", 9)}}</div></div>
+            <p id=after style="margin: 0">XXXX</p>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.InRange(pages.Count, 2, 4);
+        Assert.Equal(34, pages.Sum(page => CountWords(page.Content)));
+        Assert.Equal(pages.Count - 1, Assert.Single(GetPageRects(pages, document.GetElementById("after")!)).Page);
+    }
+
     [Fact]
     public void Pages_NestedGridBrokenInAMultiColumnContainerContinuedOnAPageOfAnotherInlineSize_HasTheBlockSizeOfItsRest()
     {
@@ -2812,7 +2861,7 @@ public sealed class PagedMediaTests : IDisposable
     [Theory]
     [InlineData("columns: 2; column-gap: 0", "height: 100px; break-inside: avoid", "<div id=p style='position: absolute; width: 20px; height: 150px'></div>", 10, "(1, (100, 100, 100x100))", "(1, (0, 200, 200x10))")]
     [InlineData("columns: 2; column-gap: 0; position: relative", "height: 100px; break-inside: avoid", "<div style='anchor-name: --k'></div><div id=p style='position: absolute; position-anchor: --k; top: anchor(bottom); width: 20px; height: 10px'></div>", 10, "(1, (100, 100, 100x100))", "(1, (0, 200, 200x10))")]
-    [InlineData("columns: 2; column-gap: 0", "height: 100px; break-inside: avoid", "<div style='columns: 2; column-gap: 0'><div style='height: 1000px'></div></div>", 4, "(1, (100, 0, 100x100))", "(1, (0, 150, 200x10))")]
+    [InlineData("columns: 2; column-gap: 0", "height: 100px; break-inside: avoid", "<div style='columns: 2; column-gap: 0'><div style='height: 1000px'></div></div>", 4, "(1, (100, 0, 100x100))", "(1, (0, 200, 200x10))")]
     [InlineData("display: grid; grid-template-columns: repeat(auto-fill, 100px); grid-auto-rows: 100px", "", "<div style='grid-column: 1'></div>", 10, "(1, (0, 100, 100x100))", "(1, (0, 200, 200x10))")]
     [InlineData("display: grid; grid-template-columns: repeat(auto-fill, 100px); grid-template-rows: repeat(5, 100px); grid-auto-flow: column", "", "", 10, "(1, (100, 100, 100x100))", "(1, (0, 200, 200x10))")]
     [InlineData("display: flex; flex-wrap: wrap", "flex: 0 0 100px; height: 200px", "", 4, "(0, (100, 200, 100x100)) (1, (100, 0, 100x100))", "(1, (0, 100, 200x10))")]

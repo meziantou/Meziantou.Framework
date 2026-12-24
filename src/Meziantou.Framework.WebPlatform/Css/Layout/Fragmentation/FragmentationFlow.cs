@@ -3845,7 +3845,7 @@ internal sealed class ParallelGroup(BoxFragment container, double[] trackStarts,
 
     public List<ParallelItem> Items { get; } = [];
 
-    /// <summary>Whether an item of the group has a <see cref="ParallelItem.BalanceResume"/>: the group is in the portion that is balanced, even when its last track ends at its start.</summary>
+    /// <summary>Whether an item of the group has a <see cref="ParallelItem.BalanceResume"/> (or <see cref="ParallelItem.IsPushedBeforeBalance"/>): the group is in the portion that is balanced, even when its last track ends at its start.</summary>
     public bool HasBalanceResume { get; set; }
 
     /// <summary>The parallel flow of each fragment of the items.</summary>
@@ -4111,6 +4111,9 @@ internal sealed class ParallelItem(FragmentationFlow flow)
     /// the break): the contents between the two positions are in the columns that are balanced.
     /// </summary>
     public (double Position, double DisplayOffset, double PushShift)? BalanceResume { get; set; }
+
+    /// <summary>For an item of a trial flow, as <see cref="BalanceResume"/>: whether the item was pushed alone from the previous fragmentainers of the placement in progress, which it starts before (see <see cref="PushedGeneration"/>): it starts the portion that is balanced.</summary>
+    public bool IsPushedBeforeBalance { get; set; }
 
     /// <summary>The appeal of the break of the flow in the current fragmentainer.</summary>
     public BreakAppeal Appeal { get; set; }

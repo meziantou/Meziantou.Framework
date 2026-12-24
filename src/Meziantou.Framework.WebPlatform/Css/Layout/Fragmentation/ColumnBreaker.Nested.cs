@@ -603,6 +603,7 @@ internal static partial class ColumnBreaker
             foreach (var item in resumes.Items)
             {
                 item.BalanceResume = null;
+                item.IsPushedBeforeBalance = false;
                 item.Group!.HasBalanceResume = false;
             }
         }
@@ -761,7 +762,8 @@ internal static partial class ColumnBreaker
             var builder = new StringBuilder();
             for (var i = 0; i < Items.Count; i++)
             {
-                var (position, displayOffset, pushShift) = Items[i].BalanceResume.GetValueOrDefault();
+                // (NaN: the item starts the portion)
+                var (position, displayOffset, pushShift) = Items[i].BalanceResume ?? (double.NaN, 0, 0);
                 builder.Append(CultureInfo.InvariantCulture, $"{RuntimeHelpers.GetHashCode(Items[i])}:{position:R}:{displayOffset:R}:{pushShift:R}:{RepeatedSections[i]};");
             }
 
@@ -785,8 +787,27 @@ internal static partial class ColumnBreaker
             for (var itemIndex = 0; itemIndex < group.Items.Count; itemIndex++)
             {
                 var item = group.Items[itemIndex];
-                if (item.Start >= position - Epsilon || item.Generation != generation)
+                if (item.Start >= position - Epsilon)
                     continue;
+
+                if (item.Generation != generation)
+                {
+                    // (an item that has not started, before the position: it was pushed alone)
+                    if (item.PushedGeneration == generation && FindTrialItem(trialGroups, groupIndex, itemIndex, item) is { BalanceResume: null } pushedItem)
+                    {
+                        result ??= new();
+                        result.RepeatedSections.Add("");
+                        result.Items.Add(pushedItem);
+                        pushedItem.IsPushedBeforeBalance = true;
+                        pushedItem.Group!.HasBalanceResume = true;
+                        if (item.CountsForTrack && group.CanGrow)
+                        {
+                            extent = Math.Max(extent, position - item.Start);
+                        }
+                    }
+
+                    continue;
+                }
 
                 if (item is { Nested: not null, Cursor: NestedColumnsCursor nestedCursor })
                 {

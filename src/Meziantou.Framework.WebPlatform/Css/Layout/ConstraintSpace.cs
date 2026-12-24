@@ -154,7 +154,8 @@ internal readonly record struct ConstraintSpace
 
     /// <summary>
     /// Whether only the size of the fragment of the box is used (the block-axis contribution of a grid item to the rows of its
-    /// grid): the fragment is not placed, and a grid container does not lay out its items, whose layouts do not change its size.
+    /// grid): the fragment is not placed, and a grid container (or a grid lanes container) does not lay out its items, whose layouts do
+    /// not change its size.
     /// The box is sized as without it (unlike <see cref="MeasuresIntrinsicBlockSize"/>). A grid item that is a grid container is
     /// laid out once to measure its contribution and once in its grid area, and each of these layouts lays out its own items
     /// twice: without it, the cost of nested grids doubles with each level.

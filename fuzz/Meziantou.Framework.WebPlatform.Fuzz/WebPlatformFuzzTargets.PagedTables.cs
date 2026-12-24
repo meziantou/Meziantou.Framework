@@ -8,9 +8,9 @@ namespace Meziantou.Framework.WebPlatform.Fuzz;
 
 /// <summary>
 /// The target of the tables broken by the pages: the input is decoded to the height of the pages, the options of the table (the
-/// borders, a repeated header and footer), and its rows (a style, then the number of rows each cell spans, its alignment, its padding and its
+/// borders, a repeated header and footer, the contents of the cells in columns), and its rows (a style, then the number of rows each cell spans, its alignment, its padding and its
 /// number of words). A page is taller than any line of the table, with its padding: no line is sliced by a break, so each word is in one page.
-/// In each page, the footer and its repeated copy follow the rows of the body.
+/// In each page, the footer and its repeated copy follow the rows of the body, and the words of the body follow the header and its repeated copy.
 /// </summary>
 public static partial class WebPlatformFuzzTargets
 {
@@ -46,6 +46,8 @@ public static partial class WebPlatformFuzzTargets
             html.Append("<tfoot><tr style='height: 15px'><td></td></tr></tfoot>");
         }
 
+        var hasColumns = (options & 0x10) != 0;
+
         // (the rows that the cells of each column still span)
         Span<int> covered = stackalloc int[PagedTablesColumnCount];
         for (var row = 0; row < PagedTablesMaxRows && position < data.Length; row++)
@@ -62,13 +64,13 @@ public static partial class WebPlatformFuzzTargets
                 var cell = Next(data);
                 var rowSpan = PagedTablesRowSpans[cell & 7];
                 covered[column] = rowSpan - 1;
-                html.Append(CultureInfo.InvariantCulture, $"<td rowspan={rowSpan} style='{PagedTablesCellAlignments[(cell >> 3) & 3]}; {PagedTablesCellPaddings[(cell >> 5) & 3]}'>");
-                for (var i = PagedTablesWordCounts[Next(data) & 3]; i > 0; i--)
+                html.Append(CultureInfo.InvariantCulture, $"<td rowspan={rowSpan} style='{PagedTablesCellAlignments[(cell >> 3) & 3]}; {PagedTablesCellPaddings[(cell >> 5) & 3]}'>{(hasColumns ? "<div style='columns: 2; column-gap: 0'>" : "")}");
+                for (var i = PagedTablesWordCounts[Next(data) & 3] * (hasColumns ? 5 : 1); i > 0; i--)
                 {
                     html.Append(CultureInfo.InvariantCulture, $"w{wordCount++} ");
                 }
 
-                html.Append("</td>");
+                html.Append(hasColumns ? "</div></td>" : "</td>");
             }
 
             html.Append("</tr>");
@@ -84,11 +86,15 @@ public static partial class WebPlatformFuzzTargets
             CountWords(page.Content);
 
             // The footer, and its copy repeated at the end of the page, follow the rows of the body in the page: it covers none of
-            // them, and the footer of the table is not broken before the end of its body
+            // them, and the footer of the table is not broken before the end of its body. The words of the body are after the header
+            // and its copy
+            var headerEnd = double.NegativeInfinity;
+            var wordsStart = double.PositiveInfinity;
             var rowsEnd = double.NegativeInfinity;
             var footerStart = double.PositiveInfinity;
             FindSections(page.Content, top: 0, isInBody: false);
             FuzzAssert.True(footerStart >= rowsEnd - 0.01, string.Create(CultureInfo.InvariantCulture, $"The footer starts at {footerStart} before the end of a row at {rowsEnd} in the page {page.Index}: {html}"));
+            FuzzAssert.True(wordsStart >= headerEnd - 0.01, string.Create(CultureInfo.InvariantCulture, $"A word at {wordsStart} covers the header that ends at {headerEnd} in the page {page.Index}: {html}"));
 
             void FindSections(Fragment fragment, double top, bool isInBody)
             {
@@ -100,6 +106,12 @@ public static partial class WebPlatformFuzzTargets
                         break;
                     case BoxFragment { Box: { Element.LocalName: "tr", PseudoElement: null } } when isInBody:
                         rowsEnd = Math.Max(rowsEnd, top + fragment.Size.Height);
+                        break;
+                    case BoxFragment { Box: { Element.LocalName: "thead", PseudoElement: null } }:
+                        headerEnd = Math.Max(headerEnd, top + fragment.Size.Height);
+                        break;
+                    case TextFragment when isInBody:
+                        wordsStart = Math.Min(wordsStart, top);
                         break;
                     case BoxFragment { Box: { Element.LocalName: "tfoot", PseudoElement: null } }:
                         footerStart = Math.Min(footerStart, top);
@@ -154,6 +166,9 @@ public static partial class WebPlatformFuzzTargets
         // Cells that span 8 rows beside rows of one word, with a repeated header and footer: the footer follows the last row of
         // each page
         yield return ("paged-tables-rowspan-footer", [90, 0xC1, .. Enumerable.Range(0, 30).SelectMany(row => row % 8 == 0 ? new byte[] { 0, 6 | (1 << 5), 0, 0, 0, 0, 0 } : [0, 0, 0, 0, 0])]);
+
+        // Cells of 60 words in two columns, with a repeated header and footer: the columns continue between them in the next pages
+        yield return ("paged-tables-columns", [60, 0xD1, .. Enumerable.Repeat<byte[]>([0, 0x08, 3, 0, 0, 0x10, 2], 6).SelectMany(row => row)]);
 
         // Rows without a cell of their own: all the cells span the next rows
         yield return ("paged-tables-empty-rows", [70, 1, .. Enumerable.Repeat<byte[]>([1, 0, 3, 0, 0, 0, 0, 0, 0x15, 0, 0x0D, 2, 5, 0, 0, 0], 6).SelectMany(row => row)]);

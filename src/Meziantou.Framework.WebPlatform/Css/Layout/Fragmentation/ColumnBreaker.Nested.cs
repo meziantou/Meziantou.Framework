@@ -100,6 +100,9 @@ internal static partial class ColumnBreaker
             _clones = box.Box.Style.Layout.Fragmentation.BoxDecorationBreak == BoxDecorationBreak.Clone;
         }
 
+        /// <summary>The block size of the edges at the start of the next outer fragmentainers: the ones that the boxes around the container and the container repeat.</summary>
+        private double RepeatedStartEdges => (_item.Group?.CloneStartEdges ?? 0) + (_clones ? _startEdges : 0);
+
         public double GetPlacedOffset(double position) => _endOffset;
 
         /// <summary>
@@ -183,11 +186,12 @@ internal static partial class ColumnBreaker
 
             if (_phase != Phase.Done)
             {
-                var start = isFirst ? _startOffset + _startEdges : _clones ? _startEdges : 0;
+                // (the boxes around the container repeat their edges, and the tables their header and their footer, in each outer fragmentainer)
+                var start = isFirst ? _startOffset + _startEdges : RepeatedStartEdges;
                 var offset = start;
-                var contentBlockSize = _clones ? Math.Max(start, blockSize - _endEdges) : blockSize;
+                var contentBlockSize = Math.Max(start, blockSize - (_item.Group?.CloneEndEdges ?? 0) - (_clones ? _endEdges : 0));
                 var hadContent = _hasContent;
-                _startsAtEdges = (isFirst && _startOffset <= Epsilon) || (!isFirst && _clones);
+                _startsAtEdges = isFirst ? _startOffset <= Epsilon : start > 0;
                 while (_phase is Phase.Columns or Phase.Spanner)
                 {
                     if (_breaksBeforeNext)
@@ -656,7 +660,7 @@ internal static partial class ColumnBreaker
                 }
 
                 // A spanner whose content does not fit (a monolithic spanner, a first line...) is moved to the next outer fragmentainer
-                var flow = FragmentationFlow.CollectBox(fragment, writingDirection);
+                var flow = FragmentationFlow.CollectBox(fragment, writingDirection, RepeatedStartEdges);
                 if (!_isMoved && !isAtStart && size > blockSize - top + Epsilon
                     && (blockSize - top <= Epsilon || CountColumnsWithoutViolation(flow, 0, flow.ContentEnd, blockSize - top, 1, BreakAppeal.Perfect) == 0))
                 {

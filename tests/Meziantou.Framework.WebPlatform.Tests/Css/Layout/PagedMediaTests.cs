@@ -1428,6 +1428,36 @@ public sealed class PagedMediaTests : IDisposable
         Assert.Equal(pages.Count - 1, Assert.Single(GetPageRects(pages, document.GetElementById("after")!)).Page);
     }
 
+    [Theory]
+    [InlineData("<table style='border-spacing: 0; width: 100%'><thead><tr><td style='padding: 0; height: 40px'></thead><tr><td style='padding: 0'>", "</table>", "", 40, 0)]
+    [InlineData("<table style='border-spacing: 0; width: 100%'><thead><tr><td style='padding: 0; height: 40px'></thead><tfoot><tr><td style='padding: 0; height: 20px'></tfoot><tr><td style='padding: 0'>", "</table>", "", 40, 20)]
+    [InlineData("<div style='box-decoration-break: clone; padding: 40px 0 20px'>", "</div>", "", 40, 20)]
+    [InlineData("<table style='border-spacing: 0; width: 100%'><thead><tr><td style='padding: 0; height: 40px'></thead><tr><td style='padding: 0'>", "</table>", "; box-decoration-break: clone; padding: 10px 0 30px", 50, 30)]
+    public void Pages_ColumnsInABoxThatRepeatsItsEdges_ContinueAfterThem(string start, string end, string style, double startEdges, double endEdges)
+    {
+        // The columns of the next pages start after the header of the table (or the edges of the box) that is repeated in them, and end
+        // before the footer. The lines before a column spanner, and the ones of a column spanner, too
+        static string Lines(int start, int count) => string.Concat(Enumerable.Range(start, count).Select(i => $"<div>w{i}</div>"));
+        foreach (var content in new[] { Lines(0, 60), Lines(0, 30) + "<div style='column-span: all'>" + Lines(30, 30) + "</div>" })
+        {
+            var document = Parse($$"""
+                <style>@page { size: 400px 300px; margin: 0 }</style>
+                {{start}}<div style="columns: 2; line-height: 20px{{style}}">{{content}}</div>{{end}}
+                """);
+            using var session = document.BeginPrint(Options);
+            var pages = session.GetPages();
+            Assert.True(pages.Count > 1);
+            Assert.Equal(60, pages.Sum(page => CountWords(page.Content)));
+            foreach (var page in pages)
+            {
+                var lines = GetLineRects(page.Content);
+                Assert.NotEmpty(lines);
+                Assert.Equal(startEdges, lines.Min(line => line.Y), 0.5);
+                Assert.InRange(lines.Max(line => line.Bottom), 0, 300 - endEdges + 0.5);
+            }
+        }
+    }
+
     [Fact]
     public void Pages_NestedGridBrokenInAMultiColumnContainerContinuedOnAPageOfAnotherInlineSize_HasTheBlockSizeOfItsRest()
     {
@@ -1863,6 +1893,28 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     /// <summary>Returns the number of words of the text fragments of a fragment and of its descendants.</summary>
+    /// <summary>Returns the rectangles of the line boxes that have text, in the page area.</summary>
+    private static List<PhysicalRect> GetLineRects(Fragment content)
+    {
+        var result = new List<PhysicalRect>();
+        Collect(content, PhysicalOffset.Zero);
+        return result;
+
+        void Collect(Fragment fragment, PhysicalOffset origin)
+        {
+            var offset = origin + fragment.Offset;
+            if (fragment is LineBoxFragment && CountWords(fragment) > 0)
+            {
+                result.Add(new PhysicalRect(offset, fragment.Size));
+            }
+
+            foreach (var child in fragment.ChildrenSpan)
+            {
+                Collect(child, offset);
+            }
+        }
+    }
+
     private static int CountWords(Fragment fragment)
     {
         var count = fragment is TextFragment text ? text.Run.Data[text.Start..text.End].Split(' ', StringSplitOptions.RemoveEmptyEntries).Length : 0;

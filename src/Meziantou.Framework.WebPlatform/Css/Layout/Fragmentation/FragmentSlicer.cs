@@ -400,7 +400,7 @@ internal sealed class FragmentSlicer
         var first = Math.Clamp(start?.Index ?? place.Index, minFirst, Math.Max(minFirst, cap));
         var topOffset = start is var (startIndex, startOffset) && startIndex == first ? startOffset : map.GetOffsetIn(first, top);
         if (fragment is BoxFragment nestedBox && _flow.GetNestedColumns(nestedBox) is { } nestedItem)
-            return SliceNestedColumns(nestedBox, nestedItem, top, bottom, map, end, first, topOffset, cap, openOffsets);
+            return SliceNestedColumns(nestedBox, nestedItem, top, bottom, map, end, first, topOffset, cap, openOffsets, closeOffsets);
 
         if (fragment is not BoxFragment box || !IsSplittable(fragment))
             return _flow.SlicesMonolithicContent ? SliceMonolithic(fragment, top, bottom, map, first, topOffset, cap) : new Slices(first, [(fragment, topOffset)]);
@@ -1031,9 +1031,10 @@ internal sealed class FragmentSlicer
     /// <param name="box">The box.</param>
     /// <param name="blockSize">The block size of its border box.</param>
     /// <param name="end">The fragmentainer and offset of the block-end edge of its border box.</param>
-    public List<(int Index, Fragment Fragment, double BlockOffset)> SliceBox(BoxFragment box, double blockSize, (int Index, double Offset)? end)
+    /// <param name="openOffsets">The offset in each fragmentainer where the box continues.</param>
+    public List<(int Index, Fragment Fragment, double BlockOffset)> SliceBox(BoxFragment box, double blockSize, (int Index, double Offset)? end, double[] openOffsets)
     {
-        var slices = SliceAll(box, 0, blockSize, _map, _map, end, minFirst: 0, cap: _fragmentainers.Count - 1, new double[_fragmentainers.Count], spannerBoxes: null);
+        var slices = SliceAll(box, 0, blockSize, _map, _map, end, minFirst: 0, cap: _fragmentainers.Count - 1, openOffsets, spannerBoxes: null);
         var result = new List<(int, Fragment, double)>(slices.Fragments.Length);
         for (var index = slices.First; index <= slices.Last; index++)
         {
@@ -1049,7 +1050,7 @@ internal sealed class FragmentSlicer
     /// (https://drafts.csswg.org/css-multicol-1/#nested-multicol): one fragment per fragmentainer, with the columns and the parts
     /// of the column spanners that the breaker placed in it (see <see cref="NestedColumns"/>).
     /// </summary>
-    private Slices SliceNestedColumns(BoxFragment box, ParallelItem item, double top, double bottom, FlowMap map, (int Index, double Offset)? end, int first, double topOffset, int cap, double[] openOffsets)
+    private Slices SliceNestedColumns(BoxFragment box, ParallelItem item, double top, double bottom, FlowMap map, (int Index, double Offset)? end, int first, double topOffset, int cap, double[] openOffsets, double[]? closeOffsets)
     {
         var nested = item.Nested!;
         if (nested.Columns.Count == 0 && nested.Spanners.Count == 0)
@@ -1089,11 +1090,13 @@ internal sealed class FragmentSlicer
         }
 
         // The parts of the column spanners in the fragmentainers
+        var clone = box.Box.Style.Layout.Fragmentation.BoxDecorationBreak == BoxDecorationBreak.Clone;
+        var spannerOffsets = nested.Spanners.Count > 0 && clone ? Array.ConvertAll(openOffsets, offset => offset + nested.ContentOffset.Block) : openOffsets;
         var spannerSlices = new List<(BoxFragment Spanner, List<(int Index, Fragment Fragment, double BlockOffset)> Slices)>(nested.Spanners.Count);
         foreach (var spanner in nested.Spanners)
         {
             var slicer = new FragmentSlicer(spanner.Flow, spanner.Map, _fragmentainers, _writingDirection, _cloneBudget);
-            var slices = slicer.SliceBox(spanner.Fragment, _writingDirection.ToLogical(spanner.Fragment.Size).Block, spanner.End);
+            var slices = slicer.SliceBox(spanner.Fragment, _writingDirection.ToLogical(spanner.Fragment.Size).Block, spanner.End, spannerOffsets);
             spannerSlices.Add((spanner.Fragment, slices));
             foreach (var slice in slices)
             {
@@ -1117,7 +1120,6 @@ internal sealed class FragmentSlicer
         }
 
         var placed = new FragmentSlicer(nested.Flow, nested.Map, columns, nested.WritingDirection, _cloneBudget).Slice(nested.Children, nested.StripSize, nested.SpannerBoxes);
-        var clone = box.Box.Style.Layout.Fragmentation.BoxDecorationBreak == BoxDecorationBreak.Clone;
         var blockStart = _writingDirection.BlockStart;
         var blockEnd = _writingDirection.BlockEnd;
         var inlineSize = writingDirection.ToLogical(box.Size).Inline;
@@ -1160,7 +1162,7 @@ internal sealed class FragmentSlicer
             var sliceTop = index == first ? topOffset : index < first ? _fragmentainers[index].BlockSize : openOffsets[index];
             var sliceBottom = index > endIndex || index < first ? sliceTop
                 : index == endIndex ? Math.Max(sliceTop, endOffset)
-                : Math.Max(sliceTop, _fragmentainers[index].BlockSize);
+                : Math.Max(sliceTop, closeOffsets?[index] ?? _fragmentainers[index].BlockSize);
             var isPastEnd = index > endIndex || index < first;
             var border = box.Border;
             var padding = box.Padding;

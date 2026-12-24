@@ -2178,14 +2178,17 @@ internal sealed class FragmentationFlow
     /// Collects the possible breaks of a box that is fragmented apart from the strip it was laid out in (a column spanner of a nested
     /// multi-column container): the positions are relative to the block-start edge of its border box.
     /// </summary>
-    public static FragmentationFlow CollectBox(BoxFragment box, WritingDirection writingDirection)
+    /// <param name="box">The box.</param>
+    /// <param name="writingDirection">The writing direction of the flow.</param>
+    /// <param name="cloneStart">The block size of the edges that the boxes around the box repeat at the start of the next fragmentainers.</param>
+    public static FragmentationFlow CollectBox(BoxFragment box, WritingDirection writingDirection, double cloneStart)
     {
         // (the box is in the columns of a nested multi-column container)
         var outerPageRules = PageBreakRules.Current;
         PageBreakRules.Current = null;
         try
         {
-            return CollectBoxCore(box, writingDirection);
+            return CollectBoxCore(box, writingDirection, cloneStart);
         }
         finally
         {
@@ -2193,7 +2196,7 @@ internal sealed class FragmentationFlow
         }
     }
 
-    private static FragmentationFlow CollectBoxCore(BoxFragment box, WritingDirection writingDirection)
+    private static FragmentationFlow CollectBoxCore(BoxFragment box, WritingDirection writingDirection, double cloneStart)
     {
         var blockSize = writingDirection.ToLogical(box.Size).Block;
         var flow = new FragmentationFlow(writingDirection, spannerBoxes: null) { ContentEnd = blockSize };
@@ -2203,7 +2206,7 @@ internal sealed class FragmentationFlow
         }
         else
         {
-            flow.VisitBox(box, 0, blockSize, new VisitContext(Avoid: false, CloneStart: 0, CloneEnd: 0, ClipEnd: double.PositiveInfinity), isInFlow: true);
+            flow.VisitBox(box, 0, blockSize, new VisitContext(Avoid: false, CloneStart: cloneStart, CloneEnd: 0, ClipEnd: double.PositiveInfinity), isInFlow: true);
             flow.ContentEnd = Math.Max(flow.ContentEnd, blockSize);
         }
 

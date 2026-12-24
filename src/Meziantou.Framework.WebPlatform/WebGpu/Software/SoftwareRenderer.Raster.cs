@@ -86,8 +86,10 @@ internal sealed partial class SoftwareRenderer
         var screenX = viewport.X + ((x + 1) * 0.5 * viewport.Width);
         var screenY = viewport.Y + ((1 - y) * 0.5 * viewport.Height);
         var depth = viewport.MinDepth + (z * (viewport.MaxDepth - viewport.MinDepth));
-        return new ScreenVertex(Math.Round(screenX * SubpixelScale, MidpointRounding.ToEven) / SubpixelScale, Math.Round(screenY * SubpixelScale, MidpointRounding.ToEven) / SubpixelScale, depth, 1 / w, vertex.Varyings);
+        return new ScreenVertex(SnapToSubpixel(screenX), SnapToSubpixel(screenY), depth, 1 / w, vertex.Varyings);
     }
+
+    private static double SnapToSubpixel(double value) => Math.Round(value * SubpixelScale, MidpointRounding.ToEven) / SubpixelScale;
 
     /// <summary>The pixels that can be drawn: the scissor rectangle in the attachments.</summary>
     private (int MinX, int MinY, int MaxX, int MaxY) GetDrawableArea()
@@ -195,6 +197,18 @@ internal sealed partial class SoftwareRenderer
         minY = Math.Max(minY, (int)Math.Floor(Math.Min(v0.Y, Math.Min(v1.Y, v2.Y))));
         maxX = Math.Min(maxX, (int)Math.Ceiling(Math.Max(v0.X, Math.Max(v1.X, v2.X))));
         maxY = Math.Min(maxY, (int)Math.Ceiling(Math.Max(v0.Y, Math.Max(v1.Y, v2.Y))));
+
+        // A triangle of the guard band can be larger than the viewport
+        var viewport = _viewport;
+        var (left, top, right, bottom) = (SnapToSubpixel(viewport.X), SnapToSubpixel(viewport.Y), SnapToSubpixel(viewport.X + viewport.Width), SnapToSubpixel(viewport.Y + viewport.Height));
+        minX = Math.Max(minX, (int)Math.Floor(left));
+        minY = Math.Max(minY, (int)Math.Floor(top));
+        maxX = Math.Min(maxX, (int)Math.Ceiling(right) - 1);
+        maxY = Math.Min(maxY, (int)Math.Ceiling(bottom) - 1);
+
+        // The samples of the pixels that an edge of the viewport crosses are tested one by one
+        var hasPixelBounds = double.IsInteger(left) && double.IsInteger(top) && double.IsInteger(right) && double.IsInteger(bottom);
+        primitive.SampleBounds = hasPixelBounds ? null : (left, top, right, bottom);
         RasterizeQuads(context, primitive, minX, minY, maxX, maxY);
     }
 
@@ -336,6 +350,9 @@ internal sealed partial class SoftwareRenderer
 
         public double DepthBias { get; set; }
 
+        /// <summary>The bounds of the samples of a triangle, or null when they are the ones of the visited pixels.</summary>
+        public (double Left, double Top, double Right, double Bottom)? SampleBounds { get; set; }
+
         /// <summary>Sets the vertices of a triangle whose area is positive.</summary>
         public void SetTriangle(in ScreenVertex v0, in ScreenVertex v1, in ScreenVertex v2, double area)
         {
@@ -373,7 +390,8 @@ internal sealed partial class SoftwareRenderer
             switch (_shape)
             {
                 case PrimitiveShape.Triangle:
-                    return IsInside(Edge(_v1, _v2, x, y), _topLeft0) && IsInside(Edge(_v2, _v0, x, y), _topLeft1) && IsInside(Edge(_v0, _v1, x, y), _topLeft2);
+                    return IsInside(Edge(_v1, _v2, x, y), _topLeft0) && IsInside(Edge(_v2, _v0, x, y), _topLeft1) && IsInside(Edge(_v0, _v1, x, y), _topLeft2)
+                        && (SampleBounds is not { } bounds || (x >= bounds.Left && x < bounds.Right && y >= bounds.Top && y < bounds.Bottom));
 
                 // The parallelogram of width 1 around the segment, along the minor axis (https://gpuweb.github.io/gpuweb/#line-rasterization)
                 case PrimitiveShape.Line when Math.Abs(_dx) >= Math.Abs(_dy):

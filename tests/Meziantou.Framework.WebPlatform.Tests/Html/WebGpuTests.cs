@@ -1,3 +1,4 @@
+using System.Globalization;
 using Meziantou.Framework.JavaScriptEngine;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.JavaScript;
@@ -2088,6 +2089,55 @@ public sealed class WebGpuTests : IDisposable
             """);
 
         Assert.Equal("223 16 16 255,96 80 80 255,0 0 0 0,0 0 0 0", result);
+    }
+
+    [Theory]
+    [InlineData("20, 20, 60, 60", 20, 20, 80, 80)]
+    [InlineData("0, 0, 200, 200", 0, 0, 200, 200)]
+    [InlineData("-50, -50, 150, 150", 0, 0, 100, 100)]
+    [InlineData("150, 150, 100, 100", 150, 150, 200, 200)]
+    // The center of a pixel is in the viewport
+    [InlineData("20.25, 20.75, 60, 60", 20, 21, 80, 81)]
+    [InlineData("20.5, 20.5, 60, 60", 20, 20, 80, 80)]
+    public void Render_TheTrianglesAreClippedToTheViewport(string viewport, int left, int top, int right, int bottom)
+    {
+        // The triangle covers more than the viewport, which has no scissor rectangle
+        var result = Run(CreateDevice + Render + $$"""
+            const module = await createModule(`
+                @vertex
+                fn vs(@builtin(vertex_index) vertex: u32) -> @builtin(position) vec4f {
+                    return vec4f(vec2f(f32((vertex << 1u) & 2u), f32(vertex & 2u)) * 2 - 1, 0, 1);
+                }
+
+                @fragment
+                fn fs() -> @location(0) vec4f {
+                    return vec4f(1, 0, 0, 1);
+                }`);
+            const pipeline = device.createRenderPipeline({ layout: 'auto', vertex: { module }, fragment: { module, targets: [{ format: 'rgba8unorm' }] } });
+            const target = createTarget(200);
+            const encoder = device.createCommandEncoder();
+            const pass = encoder.beginRenderPass({ colorAttachments: [attachment(target.createView())] });
+            pass.setPipeline(pipeline);
+            pass.setViewport({{viewport}}, 0, 1);
+            pass.draw(3);
+            pass.end();
+            const buffer = device.createBuffer({ size: 1024 * 200, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+            encoder.copyTextureToBuffer({ texture: target }, { buffer, bytesPerRow: 1024 }, [200, 200]);
+            await submit(encoder);
+            await buffer.mapAsync(GPUMapMode.READ);
+            const data = new Uint8Array(buffer.getMappedRange());
+            let [left, top, right, bottom, count] = [200, 200, 0, 0, 0];
+            for (let y = 0; y < 200; y++) {
+                for (let x = 0; x < 200; x++) {
+                    if (data[(y * 1024) + (x * 4)] === 0) continue;
+                    count++;
+                    [left, top, right, bottom] = [Math.min(left, x), Math.min(top, y), Math.max(right, x + 1), Math.max(bottom, y + 1)];
+                }
+            }
+            document.title = [left, top, right, bottom, count].join();
+            """);
+
+        Assert.Equal(string.Create(CultureInfo.InvariantCulture, $"{left},{top},{right},{bottom},{(right - left) * (bottom - top)}"), result);
     }
 
     [Fact]

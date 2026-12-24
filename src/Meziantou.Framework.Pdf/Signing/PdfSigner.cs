@@ -388,7 +388,7 @@ public static class PdfSigner
 
         var (_, signed) = OpenBasis(document);
         var store = GetOrCreateStore(signed);
-        using var collector = new ValidationDataCollector(options.DownloadMissingData, options.HttpClient);
+        using var collector = new ValidationDataCollector(options);
         foreach (var certificate in options.Certificates)
         {
             collector.AddCertificate(certificate);
@@ -410,19 +410,21 @@ public static class PdfSigner
         }
 
         // The signatures and the document time stamps (12.8.5): the certificates they embed complete the chains
-        var signatures = new List<(PdfString Contents, List<X509Certificate2> Signers)>();
+        var signatures = new List<(PdfString Contents, List<SignerCertificate> Signers, long End, bool IsDocumentTimestamp)>();
         foreach (var field in PdfSignatureFields.GetFields(signed))
         {
             if (field.Type == "Sig" && field.Field.GetResolved(PdfSignatureFields.ValueName) is PdfDictionary signature && signature.TryGetResolved<PdfString>(PdfNames.Contents, out var contents))
             {
-                signatures.Add((contents, collector.AddSignature(contents.Span)));
+                signatures.Add((contents, collector.AddSignature(contents.Span), GetSignedLength(signature), PdfSignatureFields.IsDocumentTimestamp(signature)));
             }
         }
 
         var sets = new List<(PdfString Contents, ValidationDataSet Data)>();
-        foreach (var (contents, signers) in signatures)
+        foreach (var (contents, signers, end, _) in signatures)
         {
-            sets.Add((contents, await collector.CollectAsync(signers, cancellationToken).ConfigureAwait(false)));
+            // Without time stamp of its own, a signature existed at the time of the first document time stamp that covers it
+            var time = end == 0 ? null : signatures.Where(item => item.IsDocumentTimestamp && item.End > end).SelectMany(item => item.Signers).Min(signer => signer.Time);
+            sets.Add((contents, await collector.CollectAsync(signers, time, cancellationToken).ConfigureAwait(false)));
         }
 
         var certificates = AddStreams(signed, store, "Certs", collector.Certificates);
@@ -448,6 +450,15 @@ public static class PdfSigner
         }
 
         return SaveUpdate(signed);
+    }
+
+    /// <summary>The length of the revision a signature covers, from its /ByteRange (12.8.1); 0 when it is not valid.</summary>
+    private static long GetSignedLength(PdfDictionary signature)
+    {
+        if (signature.GetResolved(PdfSignatureFields.ByteRangeName) is not PdfArray { Count: 4 } ranges || !ranges.TryGetResolved<PdfInteger>(2, out var offset) || !ranges.TryGetResolved<PdfInteger>(3, out var length))
+            return 0;
+
+        return offset.Value >= 0 && length.Value >= 0 && offset.Value <= long.MaxValue - length.Value ? offset.Value + length.Value : 0;
     }
 
     [SuppressMessage("Security", "CA5350:Do Not Use Weak Cryptographic Algorithms", Justification = "ISO 32000-2 (12.8.4.4) names the entries of the VRI dictionary with the SHA-1 digest of the signature, it is not used for security")]

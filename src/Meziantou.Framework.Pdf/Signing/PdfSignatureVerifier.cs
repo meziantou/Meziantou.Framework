@@ -109,7 +109,7 @@ public static class PdfSignatureVerifier
         if (document?.Catalog.GetResolved(PdfSignatureFields.DssName) is not PdfDictionary store)
             return false;
 
-        using var collector = new ValidationDataCollector(download: false, client: null);
+        using var collector = new ValidationDataCollector();
         foreach (var data in ReadStreams(store, "Certs"))
         {
             collector.AddCertificate(data);
@@ -125,7 +125,7 @@ public static class PdfSignatureVerifier
             collector.AddOcspResponse(data);
         }
 
-        return collector.HasValidationData(collector.AddSignature(contents));
+        return collector.HasValidationData(contents);
     }
 
     /// <summary>Reads the validation data of the document security store of a file (ISO 32000-2, 12.8.4.3).</summary>

@@ -1080,6 +1080,143 @@ public sealed class PdfSignerTests
         Assert.Contains("Test signer", exception.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(TestHttpFailure.NoResponse)]
+    [InlineData(TestHttpFailure.ContentNeverEnds)]
+    [InlineData(TestHttpFailure.ContentIsCut)]
+    [InlineData(TestHttpFailure.ContentIsEndless)]
+    [InlineData(TestHttpFailure.ContentIsAnnouncedTooLarge)]
+    public async Task TheNextAddressOfTheValidationDataIsTriedAfterAFailure(TestHttpFailure failure)
+    {
+        using var pki = new TestCertificateAuthority();
+        using var handler = new TestUnreliableHandler(pki);
+        handler.Failures.Add(TestCertificateAuthority.OcspUri.AbsolutePath, failure);
+        using var httpClient = new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(1) };
+        var signedFile = PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(pki.Signer));
+        var options = new PdfValidationDataOptions { DownloadMissingData = true, HttpClient = httpClient };
+        options.Certificates.Add(pki.Root);
+
+        var withValidationData = await PdfSigner.AddValidationDataAsync(PdfDocument.Open(signedFile), options, XunitCancellationToken);
+
+        var data = PdfSignatureVerifier.GetValidationData(withValidationData);
+        Assert.Empty(data.OcspResponses);
+        Assert.Equal([pki.IntermediateCrl, pki.RootCrl], data.CertificateRevocationLists);
+        Assert.True(handler.BytesRead <= 2 * 1024 * 1024);
+
+        // No other address: the documented exception. The issuer that is not found leaves the chain incomplete
+        handler.Failures.Add(TestCertificateAuthority.IntermediateCrlUri.AbsolutePath, failure);
+        handler.Failures.Add(TestCertificateAuthority.IntermediateUri.AbsolutePath, failure);
+        options = new PdfValidationDataOptions { DownloadMissingData = true, HttpClient = httpClient, MaxCertificateRevocationListSize = 100_000 };
+        var exception = await Assert.ThrowsAsync<HttpRequestException>(() => PdfSigner.AddValidationDataAsync(PdfDocument.Open(signedFile), options, XunitCancellationToken));
+        Assert.Contains("Test signer", exception.Message, StringComparison.Ordinal);
+        Assert.IsType<HttpRequestException>(exception.InnerException);
+    }
+
+    [Theory]
+    [InlineData(TestHttpFailure.NoResponse)]
+    [InlineData(TestHttpFailure.ContentNeverEnds)]
+    public async Task TheDownloadOfTheValidationDataIsCanceled(TestHttpFailure failure)
+    {
+        using var pki = new TestCertificateAuthority();
+        using var handler = new TestUnreliableHandler(pki);
+        handler.Failures.Add(TestCertificateAuthority.OcspUri.AbsolutePath, failure);
+        using var httpClient = new HttpClient(handler, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan };
+        var signedFile = PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(pki.Signer));
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
+
+        var task = PdfSigner.AddValidationDataAsync(PdfDocument.Open(signedFile), new PdfValidationDataOptions { DownloadMissingData = true, HttpClient = httpClient }, cancellation.Token);
+        await handler.Waiting.Task.WaitAsync(XunitCancellationToken);
+        await cancellation.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
+        Assert.DoesNotContain("GET " + TestCertificateAuthority.IntermediateCrlUri, handler.Requests);
+    }
+
+    [Fact]
+    public async Task TheDownloadsOfTheValidationDataAreLimited()
+    {
+        using var pki = new TestCertificateAuthority();
+        using var handler = new TestUnreliableHandler(pki);
+        using var httpClient = new HttpClient(handler, disposeHandler: false);
+
+        // The author of the document chooses the addresses of the certificates
+        var addresses = Enumerable.Range(0, 50).Select(index => string.Create(CultureInfo.InvariantCulture, $"http://pki.example.com/unknown{index}")).ToArray();
+        using var signer = pki.CreateSigner("CN=Many addresses", 9, addresses, addresses);
+        var signedFile = PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(signer));
+        await Assert.ThrowsAsync<HttpRequestException>(() => PdfSigner.AddValidationDataAsync(PdfDocument.Open(signedFile), new PdfValidationDataOptions { DownloadMissingData = true, HttpClient = httpClient }, XunitCancellationToken));
+        Assert.Equal(10, handler.Requests.Count(request => request.StartsWith("POST ", StringComparison.Ordinal)));
+        Assert.Equal(10, handler.Requests.Count(request => request.StartsWith("GET http://pki.example.com/unknown", StringComparison.Ordinal)));
+
+        // A revocation list over the limit is a failure of its address, and is not read whole
+        pki.FailOcsp = true;
+        handler.Failures.Add(TestCertificateAuthority.IntermediateCrlUri.AbsolutePath, TestHttpFailure.ContentIsEndless);
+        signedFile = PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(pki.Signer));
+        var exception = await Assert.ThrowsAsync<HttpRequestException>(() => PdfSigner.AddValidationDataAsync(PdfDocument.Open(signedFile), new PdfValidationDataOptions { DownloadMissingData = true, HttpClient = httpClient, MaxCertificateRevocationListSize = 1_000_000 }, XunitCancellationToken));
+        Assert.Equal(HttpRequestError.ConfigurationLimitExceeded, Assert.IsType<HttpRequestException>(exception.InnerException).HttpRequestError);
+        Assert.InRange(handler.BytesRead, 1_000_000, 2_000_000);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfValidationDataOptions { MaxCertificateRevocationListSize = 0 });
+    }
+
+    [Theory]
+    [InlineData("ocsp")]
+    [InlineData("crl")]
+    public async Task RevocationEvidenceThatDoesNotCoverTheTimeOfTheSignatureIsDownloadedAgain(string evidence)
+    {
+        // Alice signed yesterday, and the evidence of that time is valid for an hour
+        using var pki = new TestCertificateAuthority();
+        var aliceTime = DateTimeOffset.UtcNow.AddHours(-12);
+        using var aliceAuthority = new TestTimestampAuthority(aliceTime);
+        using var aliceTimestampClient = new HttpClient(aliceAuthority);
+        using var pkiClient = new HttpClient(pki, disposeHandler: false);
+        var timestampUri = new Uri("http://timestamp.example.com/");
+        pki.FailOcsp = evidence == "crl";
+        pki.OcspTime = aliceTime.AddMinutes(-1);
+        pki.OcspValidity = TimeSpan.FromHours(1);
+        var oldCrl = pki.CreateIntermediateCrl(aliceTime.AddMinutes(-1), aliceTime.AddHours(1));
+        pki.IntermediateCrl = oldCrl;
+        var validationOptions = new PdfValidationDataOptions { DownloadMissingData = true, HttpClient = pkiClient };
+        validationOptions.Certificates.Add(pki.Root);
+        var alice = await PdfSigner.SignAsync(CreateDocument(), new PdfSignatureOptions(pki.Signer) { TimestampAuthority = timestampUri, HttpClient = aliceTimestampClient }, XunitCancellationToken);
+        var aliceFile = await PdfSigner.AddValidationDataAsync(PdfDocument.Open(alice), validationOptions, XunitCancellationToken);
+
+        // The evidence covers the time of the time stamp of Alice: it is not downloaded again
+        pki.Requests.Clear();
+        await PdfSigner.AddValidationDataAsync(PdfDocument.Open(aliceFile), validationOptions, XunitCancellationToken);
+        Assert.Empty(pki.Requests);
+
+        // Bob, whose certificate has the same issuer and was revoked since, signs now; so does Alice again
+        using var bob = pki.CreateSigner("CN=Bob", 5, [TestCertificateAuthority.OcspUri.AbsoluteUri], [TestCertificateAuthority.IntermediateCrlUri.AbsoluteUri]);
+        var second = evidence == "crl" ? bob : pki.Signer;
+        pki.SignerRevoked = evidence == "ocsp";
+        pki.OcspTime = null;
+        var newCrl = pki.CreateIntermediateCrl(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(1), bob);
+        pki.IntermediateCrl = newCrl;
+        var both = PdfSigner.Sign(PdfDocument.Open(aliceFile), new PdfSignatureOptions(second));
+        var file = await PdfSigner.AddValidationDataAsync(PdfDocument.Open(both), validationOptions, XunitCancellationToken);
+
+        Assert.Equal(evidence == "crl" ? ["POST " + TestCertificateAuthority.OcspUri, "GET " + TestCertificateAuthority.IntermediateCrlUri] : ["POST " + TestCertificateAuthority.OcspUri], pki.Requests);
+        var data = PdfSignatureVerifier.GetValidationData(file);
+        Assert.HasCount(evidence == "crl" ? 0 : 2, data.OcspResponses);
+        Assert.Equal(evidence == "crl" ? [oldCrl, pki.RootCrl, newCrl] : [pki.RootCrl], data.CertificateRevocationLists);
+        var verificationOptions = new PdfSignatureVerificationOptions();
+        verificationOptions.TrustedRoots.Add(pki.Root);
+        var signature = PdfSignatureVerifier.Verify(file, options: null, verificationOptions)[1];
+        Assert.True(signature.IsValid, signature.Error);
+        Assert.Equal(PdfRevocationStatus.Revoked, signature.RevocationStatus);
+        Assert.False(signature.IsTrusted);
+
+        // The new evidence is kept: nothing is downloaded again
+        pki.Requests.Clear();
+        await PdfSigner.AddValidationDataAsync(PdfDocument.Open(file), validationOptions, XunitCancellationToken);
+        Assert.Empty(pki.Requests);
+
+        // Old evidence is not enough when the new one cannot be downloaded
+        pki.FailOcsp = true;
+        pki.FailCrls = true;
+        await Assert.ThrowsAsync<HttpRequestException>(() => PdfSigner.AddValidationDataAsync(PdfDocument.Open(both), validationOptions, XunitCancellationToken));
+    }
+
     [Fact]
     public void ValidationDataIsAssociatedWithTheSignaturesWithoutDownload()
     {
@@ -1375,6 +1512,63 @@ public sealed class PdfSignerTests
         service.FailingOperation = "signatures/signHash";
         exception = await Assert.ThrowsAsync<HttpRequestException>(() => PdfSigner.SignAsync(CreateDocument(), new PdfSignatureOptions(signer.Certificate, signer), XunitCancellationToken));
         Assert.Contains("invalid_request: The service failed", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("credentials/info", TestHttpFailure.NoResponse)]
+    [InlineData("credentials/info", TestHttpFailure.ContentNeverEnds)]
+    [InlineData("credentials/info", TestHttpFailure.ContentIsCut)]
+    [InlineData("credentials/info", TestHttpFailure.ContentIsEndless)]
+    [InlineData("credentials/authorize", TestHttpFailure.ContentIsCut)]
+    [InlineData("signatures/signHash", TestHttpFailure.NoResponse)]
+    [InlineData("signatures/signHash", TestHttpFailure.ContentNeverEnds)]
+    [InlineData("signatures/signHash", TestHttpFailure.ContentIsCut)]
+    [InlineData("signatures/signHash", TestHttpFailure.ContentIsEndless)]
+    [InlineData("signatures/signHash", TestHttpFailure.ContentIsAnnouncedTooLarge)]
+    public async Task ACscServiceThatDoesNotAnswerIsReported(string operation, TestHttpFailure failure)
+    {
+        using var service = new TestCscService();
+        using var handler = new TestUnreliableHandler(service);
+        handler.Failures.Add("/csc/v2/" + operation, failure);
+        using var httpClient = new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(1) };
+        var authorization = new PdfCscAuthorization
+        {
+            AccessToken = TestCscService.AccessToken,
+            AuthorizationDataProvider = (_, _) => ValueTask.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>(StringComparer.Ordinal) { ["PIN"] = TestCscService.Pin, ["OTP"] = TestCscService.Otp }),
+        };
+
+        if (failure is TestHttpFailure.ContentIsEndless or TestHttpFailure.ContentIsAnnouncedTooLarge)
+        {
+            await Assert.ThrowsAsync<InvalidDataException>(SignAsync);
+            Assert.True(handler.BytesRead <= 2 * 1024 * 1024);
+        }
+        else
+        {
+            var exception = await Assert.ThrowsAsync<HttpRequestException>(SignAsync);
+            Assert.Equal(failure is not TestHttpFailure.ContentIsCut, exception.InnerException is TimeoutException);
+        }
+
+        async Task SignAsync()
+        {
+            var signer = await PdfCscSigner.CreateAsync(httpClient, new Uri("https://signing.example.com/csc/v2/"), TestCscService.CredentialId, authorization, XunitCancellationToken);
+            await PdfSigner.SignAsync(CreateDocument(), new PdfSignatureOptions(signer.Certificate, signer), XunitCancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task ACscSignatureIsCanceled()
+    {
+        using var service = new TestCscService();
+        using var handler = new TestUnreliableHandler(service);
+        handler.Failures.Add("/csc/v2/credentials/info", TestHttpFailure.ContentNeverEnds);
+        using var httpClient = new HttpClient(handler, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan };
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
+
+        var task = PdfCscSigner.CreateAsync(httpClient, new Uri("https://signing.example.com/csc/v2/"), TestCscService.CredentialId, new PdfCscAuthorization { AccessToken = TestCscService.AccessToken }, cancellation.Token);
+        await handler.Waiting.Task.WaitAsync(XunitCancellationToken);
+        await cancellation.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
     }
 
     [Theory]
@@ -1828,6 +2022,32 @@ public sealed class PdfSignerTests
         Assert.HasCount(2, exception.InnerExceptions);
         await Assert.ThrowsAsync<HttpRequestException>(() => PdfSigner.SignAsync(CreateDocument(), new PdfSignatureOptions(certificate) { TimestampAuthority = first, HttpClient = httpClient }, XunitCancellationToken));
         Assert.Throws<ArgumentException>(() => PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(certificate) { FallbackTimestampAuthorities = { second } }));
+    }
+
+    [Theory]
+    [InlineData(TestHttpFailure.NoResponse)]
+    [InlineData(TestHttpFailure.ContentNeverEnds)]
+    [InlineData(TestHttpFailure.ContentIsCut)]
+    [InlineData(TestHttpFailure.ContentIsEndless)]
+    [InlineData(TestHttpFailure.ContentIsAnnouncedTooLarge)]
+    public async Task TheNextTimestampAuthorityIsTriedAfterAFailure(TestHttpFailure failure)
+    {
+        using var certificate = CreateCertificate("rsa");
+        using var authority = new TestTimestampAuthority(new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero));
+        using var handler = new TestUnreliableHandler(authority);
+        handler.Failures.Add("/first", failure);
+        using var httpClient = new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(1) };
+        var first = new Uri("http://timestamp.example.com/first");
+        var second = new Uri("http://timestamp.example.com/second");
+
+        var result = await PdfSigner.SignWithResultAsync(CreateDocument(), new PdfSignatureOptions(certificate) { TimestampAuthority = first, FallbackTimestampAuthorities = { second }, HttpClient = httpClient }, XunitCancellationToken);
+
+        Assert.Equal(second, result.TimestampAuthority);
+        var exception = Assert.Single(result.TimestampFailures).Exception;
+        Assert.Equal(failure is TestHttpFailure.NoResponse or TestHttpFailure.ContentNeverEnds, exception is OperationCanceledException);
+        Assert.Equal(failure is not (TestHttpFailure.NoResponse or TestHttpFailure.ContentNeverEnds), exception is HttpRequestException);
+        Assert.True(PdfSignatureVerifier.Verify(result.File).Single().IsTimestampValid);
+        Assert.True(handler.BytesRead <= 2 * 1024 * 1024);
     }
 
     [Fact]

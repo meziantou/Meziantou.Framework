@@ -317,14 +317,15 @@ internal sealed class FilterGraphContext : IDisposable
 
     /// <summary>
     /// Gets the subregion of a primitive: its own rectangle, or the union of the subregions of its inputs, or the
-    /// region of the filter when it reads the drawing or its alpha, or reads nothing; within the region of the filter.
+    /// region of the filter when it reads the drawing or its alpha, or reads nothing, or is a tile, whose input is the tile
+    /// to repeat; within the region of the filter.
     /// </summary>
     private Rectangle GetSubregion(FilterPrimitive primitive, int index)
     {
         if (primitive.Subregion is { } rectangle)
             return Rectangle.Intersect(_processor.ToPixels(rectangle), Region);
 
-        if (primitive.InputCount == 0)
+        if (primitive.InputCount == 0 || primitive is TilePrimitive)
             return Region;
 
         var union = Rectangle.Empty;

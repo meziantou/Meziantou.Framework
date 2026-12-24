@@ -124,17 +124,26 @@ internal static class SvgNumber
         return rounded.ToString(Formats[precision], CultureInfo.InvariantCulture);
     }
 
-    public static string FormatPath(PathData path, int precision)
+    public static string FormatPath(PathData path, int precision, bool keepVertices = false)
     {
         using var output = new SvgOutput(initialCapacity: 256);
-        WritePath(output, path, precision);
+        WritePath(output, path, precision, keepVertices);
         return output.ToString();
     }
 
     /// <summary>Writes the commands of a path, separated by spaces: the characters never need to be escaped in XML.</summary>
-    public static void WritePath(SvgOutput output, PathData path, int precision)
+    /// <param name="output">The destination.</param>
+    /// <param name="path">The path.</param>
+    /// <param name="precision">The number of decimals.</param>
+    /// <param name="keepVertices"><see langword="true"/> to write one command for each command, for a path with markers on its vertices.</param>
+    public static void WritePath(SvgOutput output, PathData path, int precision, bool keepVertices = false)
     {
+        // The offset between the ends of an arc of almost a full turn
+        const int OffsetPrecision = 9;
+
         var first = true;
+        var (x, y) = (0.0, 0.0);
+        var (startX, startY) = (0.0, 0.0);
         foreach (ref readonly var command in path.CommandSpan)
         {
             if (!first)
@@ -168,20 +177,90 @@ internal static class SvgNumber
                     WritePoint(output, command.X, command.Y, precision);
                     break;
                 case PathCommandKind.ArcTo:
-                    output.Write('A');
-                    WritePoint(output, command.X1, command.Y1, precision);
-                    output.Write(' ');
-                    Write(output, command.X2, precision);
-                    output.Write(' ');
-                    output.Write(command.LargeArc ? '1' : '0');
-                    output.Write(',');
-                    output.Write(command.Sweep ? '1' : '0');
-                    output.Write(' ');
-                    WritePoint(output, command.X, command.Y, precision);
+                    if (keepVertices && PathData.TryGetOffsetOfAlmostFullArc(x, y, command, out var offsetX, out var offsetY))
+                    {
+                        // The end is relative to the start, which is rounded: the arc does not move
+                        WriteArc(output, command.X1, command.Y1, command.X2, command.LargeArc, command.Sweep, offsetX, offsetY, precision, Math.Max(precision, OffsetPrecision), isRelative: true);
+                    }
+                    else if (!keepVertices && PathData.TryGetThirdsOfAlmostFullArc(x, y, command, out var firstThird, out var secondThird))
+                    {
+                        // A viewer skips an arc whose end points are the same once they are rounded, and moves it when they
+                        // are close to each other: the ends of the thirds are not
+                        WriteArc(output, command.X1, command.Y1, command.X2, largeArc: false, command.Sweep, firstThird.X, firstThird.Y, precision);
+                        output.Write(' ');
+                        WriteArc(output, command.X1, command.Y1, command.X2, largeArc: false, command.Sweep, secondThird.X, secondThird.Y, precision);
+                        output.Write(' ');
+                        WriteArc(output, command.X1, command.Y1, command.X2, largeArc: false, command.Sweep, command.X, command.Y, precision);
+                    }
+                    else
+                    {
+                        WriteArc(output, command.X1, command.Y1, command.X2, command.LargeArc, command.Sweep, command.X, command.Y, precision);
+                    }
+
                     break;
                 case PathCommandKind.Close:
                     output.Write('Z');
-                    break;
+                    (x, y) = (startX, startY);
+                    continue;
+            }
+
+            (x, y) = (command.X, command.Y);
+            if (command.Kind is PathCommandKind.MoveTo)
+            {
+                (startX, startY) = (x, y);
+            }
+        }
+    }
+
+    private static void WriteArc(SvgOutput output, double radiusX, double radiusY, double rotation, bool largeArc, bool sweep, double x, double y, int precision)
+        => WriteArc(output, radiusX, radiusY, rotation, largeArc, sweep, x, y, precision, precision, isRelative: false);
+
+    private static void WriteArc(SvgOutput output, double radiusX, double radiusY, double rotation, bool largeArc, bool sweep, double x, double y, int precision, int endPrecision, bool isRelative)
+    {
+        output.Write(isRelative ? 'a' : 'A');
+        WritePoint(output, radiusX, radiusY, precision);
+        output.Write(' ');
+        Write(output, rotation, precision);
+        output.Write(' ');
+        output.Write(largeArc ? '1' : '0');
+        output.Write(',');
+        output.Write(sweep ? '1' : '0');
+        output.Write(' ');
+        WritePoint(output, x, y, endPrecision);
+    }
+
+    /// <summary>
+    /// Writes the two factors of a coordinate in a matrix, separated by a space, with 9 significant digits for the largest
+    /// one, and at least <paramref name="precision"/> decimals.
+    /// </summary>
+    public static void WriteFactors(SvgOutput output, double first, double second, int precision)
+    {
+        const int SignificantDigits = 9;
+        var largest = Math.Max(Math.Abs(first), Math.Abs(second));
+        var decimals = precision;
+        if (largest > 0 && double.IsFinite(largest))
+        {
+            decimals = Math.Max(precision, SignificantDigits - 1 - (int)Math.Floor(Math.Log10(largest)));
+        }
+
+        WriteFactor(first);
+        output.Write(' ');
+        WriteFactor(second);
+
+        void WriteFactor(double value)
+        {
+            if (decimals < PowersOfTen.Length)
+            {
+                Write(output, value, decimals);
+            }
+            else if (Math.Abs(value) < largest * 1e-9)
+            {
+                output.Write('0');
+            }
+            else
+            {
+                // More decimals than a number can have: the scientific notation
+                output.Write(value.ToString("G9", CultureInfo.InvariantCulture));
             }
         }
     }

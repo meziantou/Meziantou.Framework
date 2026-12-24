@@ -1,3 +1,5 @@
+using Meziantou.Framework.Imaging.Formats;
+using Meziantou.Framework.Imaging.Metadata;
 using Meziantou.Framework.Imaging.VectorGraphics.Internal;
 
 namespace Meziantou.Framework.Imaging.VectorGraphics.Tests;
@@ -1229,5 +1231,170 @@ public sealed class SceneRendererTests
             group.Add(new SceneRectangle(0, 0, 10, 10) { Fill = SceneColor.Black });
             return scene;
         }
+    }
+
+    [Theory]
+    [InlineData(ExifOrientation.TopLeft)]
+    [InlineData(ExifOrientation.TopRight)]
+    [InlineData(ExifOrientation.BottomRight)]
+    [InlineData(ExifOrientation.BottomLeft)]
+    [InlineData(ExifOrientation.LeftTop)]
+    [InlineData(ExifOrientation.RightTop)]
+    [InlineData(ExifOrientation.RightBottom)]
+    [InlineData(ExifOrientation.LeftBottom)]
+    public void TheOrientationOfPhotosTurnsThem(ExifOrientation orientation)
+    {
+        var jpeg = CreateOrientedJpeg(orientation);
+        using var upright = Image.Load<Rgba32>(jpeg);
+        upright.AutoOrient();
+        var (width, height) = (upright.Width, upright.Height);
+        Assert.Equal(orientation >= ExifOrientation.LeftTop, height > width);
+
+        // The aspect ratio is the one of the turned image: at the left or at the top of the square
+        var scene = new Scene(60, 60, "sans-serif") { Background = SceneColor.Black };
+        scene.Root.Add(new SceneImage(10, 10, 40, 40, jpeg) { Alignment = SceneAspectRatio.XMinYMin });
+        using var image = scene.ToImage();
+        foreach (var (x, y) in new[] { (0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75) })
+        {
+            var expected = upright.Frames[0][(int)(x * width), (int)(y * height)];
+            var actual = image.Frames[0][10 + (int)(x * width), 10 + (int)(y * height)];
+            Assert.True(Math.Abs(expected.R - actual.R) < 40 && Math.Abs(expected.G - actual.G) < 40 && Math.Abs(expected.B - actual.B) < 40, $"{x}, {y}: {expected}, {actual}");
+        }
+
+        // Nothing is drawn beyond the image
+        Assert.Equal(new Rgba32(0, 0, 0), image.Frames[0][45, 45]);
+    }
+
+    [Fact]
+    public void CmykImagesAreDrawn()
+    {
+        var scene = new Scene(20, 20, "sans-serif") { Background = SceneColor.White };
+        scene.Root.Add(new SceneImage(0, 0, 20, 20, File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", "cmyk-adobe-progressive.jpg"))));
+        using var image = scene.ToImage();
+        var colors = new HashSet<Rgba32>();
+        for (var i = 0; i < 20; i++)
+        {
+            colors.Add(image.Frames[0][i, i]);
+        }
+
+        Assert.HasCountGreaterThan(5, colors);
+    }
+
+    [Fact]
+    public void ImagesThatCannotBeDecodedAreReported()
+    {
+        #region ImagingVectorGraphics_ImageDecodingFailed
+        var scene = new Scene(20, 20, "sans-serif") { Background = SceneColor.White };
+        var truncated = new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3 };
+        scene.Root.Add(new SceneImage(0, 0, 20, 20, truncated) { Id = "logo" });
+        scene.Root.Add(new SceneRectangle(5, 5, 10, 10) { Fill = SceneColor.Black });
+
+        // The rest of the scene is drawn
+        var errors = new List<string>();
+        using var image = scene.ToImage(new SceneImageOptions
+        {
+            ImageDecodingFailed = (element, exception) => errors.Add($"{element.Id}: {exception.Message}"),
+        });
+        Assert.StartsWith("logo: ", Assert.Single(errors), StringComparison.Ordinal);
+        #endregion
+
+        Assert.Equal(Colors.Black, image.Frames[0][10, 10]);
+        Assert.Equal(Colors.White, image.Frames[0][1, 1]);
+    }
+
+    [Fact]
+    public void GroupsWithATransformThatIsNotFiniteAreNotDrawn()
+    {
+        var scene = new Scene(20, 20, "sans-serif") { Background = SceneColor.White };
+        var group = scene.Root.Add(new SceneGroup { Transform = SceneTransform.Translate(double.NaN, 0) });
+        group.Add(new SceneRectangle(0, 0, 20, 20) { Fill = SceneColor.Black });
+        scene.Root.Add(new SceneRectangle(0, 0, 5, 5) { Fill = (SceneColor)"#ff0000" });
+        using var image = scene.ToImage();
+        Assert.Equal(Red, image.Frames[0][2, 2]);
+        Assert.Equal(Colors.White, image.Frames[0][10, 10]);
+    }
+
+    [Fact]
+    public void ShapesWhoseGeometryIsNotFiniteAreNotDrawn()
+    {
+        var scene = new Scene(20, 20, "sans-serif") { Background = SceneColor.White };
+        var clip = new SceneClipPath();
+        foreach (var value in new[] { double.NaN, double.PositiveInfinity })
+        {
+            foreach (var group in new[] { scene.Root, clip.Content })
+            {
+                group.Add(new SceneRectangle(value, 0, 10, 10) { Fill = SceneColor.Black, Stroke = SceneColor.Black });
+                group.Add(new SceneRectangle(0, 0, value, 10) { Fill = SceneColor.Black, CornerRadius = 2 });
+                group.Add(new SceneCircle(value, 0, 10) { Fill = SceneColor.Black, Stroke = SceneColor.Black });
+                group.Add(new SceneCircle(0, 0, value) { Fill = SceneColor.Black });
+                group.Add(new SceneLine(0, 0, 10, value) { Stroke = SceneColor.Black });
+                group.Add(new ScenePath(new PathBuilder().MoveTo(0, 0).LineTo(value, 10).LineTo(10, 10).Build()) { Fill = SceneColor.Black });
+            }
+        }
+
+        clip.Content.Add(new SceneRectangle(0, 0, 5, 5) { CornerRadius = double.PositiveInfinity });
+        scene.Root.Add(new SceneRectangle(0, 0, 20, 20) { Fill = (SceneColor)"#ff0000", ClippingPath = clip });
+        using var image = scene.ToImage();
+        Assert.Equal(Red, image.Frames[0][2, 2]);
+        Assert.Equal(Colors.White, image.Frames[0][9, 9]);
+    }
+
+    [Fact]
+    public void TilesFillTheRegionOfTheGraph()
+    {
+        var scene = new Scene(200, 100, "sans-serif") { Background = SceneColor.White };
+        var graph = new SceneFilterGraph([new SceneFloodPrimitive(SceneColor.Black) { Subregion = new SceneBounds(80, 30, 25, 20) }, new SceneTilePrimitive()]) { Region = new SceneBounds(10, 5, 180, 90) };
+        scene.Root.Add(new SceneRectangle(0, 0, 200, 100) { Fill = (SceneColor)"#ff0000", Filter = graph });
+        using var image = scene.ToImage();
+        Assert.Equal(Colors.Black, image.Frames[0][90, 40]);
+        Assert.Equal(Colors.Black, image.Frames[0][12, 7]);
+        Assert.Equal(Colors.Black, image.Frames[0][187, 92]);
+        Assert.Equal(Colors.White, image.Frames[0][5, 2]);
+    }
+
+    [Fact]
+    public void TabsAndLineBreaksAreDrawnAsSpaces()
+    {
+        using var expected = Draw("a b c d");
+        using var actual = Draw("a\tb\nc\r\nd");
+        for (var y = 0; y < expected.Height; y++)
+        {
+            for (var x = 0; x < expected.Width; x++)
+            {
+                Assert.Equal(expected.Frames[0][x, y], actual.Frames[0][x, y]);
+            }
+        }
+
+        static Image<Rgba32> Draw(string text)
+        {
+            var scene = new Scene(100, 40, "sans-serif") { Background = SceneColor.White };
+            scene.Root.Add(new SceneText(5, 15, text, new SceneFont(12), SceneColor.Black));
+            return scene.ToImage();
+        }
+    }
+
+    // An image of 40 by 20 pixels, red at the top left, green at the top right, blue at the bottom left and white at the
+    // bottom right, stored with an orientation
+    private static byte[] CreateOrientedJpeg(ExifOrientation orientation)
+    {
+        using var image = new Image<Rgb24>(40, 20);
+        for (var y = 0; y < 20; y++)
+        {
+            for (var x = 0; x < 40; x++)
+            {
+                image.Frames[0][x, y] = (x < 20, y < 10) switch
+                {
+                    (true, true) => new Rgb24(255, 0, 0),
+                    (false, true) => new Rgb24(0, 255, 0),
+                    (true, false) => new Rgb24(0, 0, 255),
+                    _ => new Rgb24(255, 255, 255),
+                };
+            }
+        }
+
+        image.Metadata.Orientation = orientation;
+        using var stream = new MemoryStream();
+        image.Save(stream, new JpegEncoder());
+        return stream.ToArray();
     }
 }

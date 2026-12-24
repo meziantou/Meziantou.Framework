@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.Fonts;
+using Meziantou.Framework.Imaging;
+using Meziantou.Framework.Imaging.Metadata;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.VectorGraphics;
 
@@ -87,10 +89,11 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
 
         void Visit(SceneElement element)
         {
+            RuntimeHelpers.EnsureSufficientExecutionStack();
             if (element.Filter is not null)
                 throw new NotSupportedException($"PDF has no filters: the {element.GetType().Name} has a {element.Filter.GetType().Name}, which cannot be drawn as vectors. Remove the filters of the scene, or draw it as an image.");
 
-            if (element.Mask is { } mask)
+            if (element.Mask is { } mask && patterns.Add(mask))
             {
                 Visit(mask.Content);
             }
@@ -161,6 +164,8 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
 
     private void DrawElement(SceneElement element)
     {
+        // The depth is the one of the groups of the application: an exception it can catch, not a stack overflow
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         var opacity = element.Opacity;
         if (!(opacity > 0))
             return;
@@ -462,18 +467,23 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
         if (!(image.Width > 0) || !(image.Height > 0) || !IsFinite(image.X, image.Y, image.Width, image.Height))
             return;
 
-        if (Images.GetValue(image, static image => LoadImage(image)).Image is not { } pdfImage)
+        var (loadedImage, orientation) = Images.GetValue(image, static image => LoadImage(image));
+        if (loadedImage is not { } pdfImage)
             return;
+
+        // The pixels are the ones of the file: the orientation of a photo turns them, before the image is placed
+        var isTurned = orientation is ExifOrientation.LeftTop or ExifOrientation.RightTop or ExifOrientation.RightBottom or ExifOrientation.LeftBottom;
+        var (width, height) = isTurned ? (pdfImage.Height, pdfImage.Width) : (pdfImage.Width, pdfImage.Height);
 
         // The image is placed as the view box of its pixels in its rectangle, which cuts it when it covers it
         var destination = new SceneBounds(image.X, image.Y, image.Width, image.Height);
         if (image.Alignment is not SceneAspectRatio.None)
         {
-            var viewBox = new SceneViewBox(new SceneBounds(0, 0, pdfImage.Width, pdfImage.Height), destination) { Alignment = image.Alignment, Slice = image.Slice };
+            var viewBox = new SceneViewBox(new SceneBounds(0, 0, width, height), destination) { Alignment = image.Alignment, Slice = image.Slice };
             if (viewBox.GetTransform() is not { } transform)
                 return;
 
-            destination = new SceneBounds(transform.E, transform.F, pdfImage.Width * transform.A, pdfImage.Height * transform.D);
+            destination = new SceneBounds(transform.E, transform.F, width * transform.A, height * transform.D);
         }
 
         // The image space has its first row at the top: in the flipped space, the image is placed from its bottom edge upward
@@ -484,7 +494,27 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
         }
 
         SetAlpha(opacity, opacity);
-        _content.DrawImage(pdfImage, destination.X, destination.Bottom, destination.Width, -destination.Height);
+        if (orientation is ExifOrientation.TopLeft)
+        {
+            _content.DrawImage(pdfImage, destination.X, destination.Bottom, destination.Width, -destination.Height);
+        }
+        else
+        {
+            // The image in a square of 1 by 1, which the orientation maps to itself, then to the destination
+            var oriented = orientation switch
+            {
+                ExifOrientation.TopRight => new PdfMatrix(-1, 0, 0, 1, 1, 0),
+                ExifOrientation.BottomRight => new PdfMatrix(-1, 0, 0, -1, 1, 1),
+                ExifOrientation.BottomLeft => new PdfMatrix(1, 0, 0, -1, 0, 1),
+                ExifOrientation.LeftTop => new PdfMatrix(0, 1, 1, 0, 0, 0),
+                ExifOrientation.RightTop => new PdfMatrix(0, 1, -1, 0, 1, 0),
+                ExifOrientation.RightBottom => new PdfMatrix(0, -1, -1, 0, 1, 1),
+                _ => new PdfMatrix(0, -1, 1, 0, 0, 1),
+            };
+            Transform(PdfMatrix.Multiply(oriented, new PdfMatrix(destination.Width, 0, 0, destination.Height, destination.X, destination.Y)));
+            _content.DrawImage(pdfImage, 0, 1, 1, -1);
+        }
+
         Restore();
     }
 
@@ -493,11 +523,24 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
     {
         try
         {
-            return new LoadedImage(PdfImage.Load(image.Data.Span));
+            return new LoadedImage(PdfImage.Load(image.Data.Span), GetOrientation(image.Data.Span));
         }
         catch (Exception exception) when (exception is ArgumentException or Imaging.ImageException)
         {
-            return new LoadedImage(null);
+            return new LoadedImage(null, ExifOrientation.TopLeft);
+        }
+
+        static ExifOrientation GetOrientation(ReadOnlySpan<byte> data)
+        {
+            try
+            {
+                return Image.Identify(data).Metadata.Orientation;
+            }
+            catch (ImageException)
+            {
+                // A JPEG file that is kept as it is, but that the library cannot read
+                return ExifOrientation.TopLeft;
+            }
         }
     }
 
@@ -694,6 +737,7 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
     // coordinates to the ones of the content. Returns true when the content has something else: a text, a clipping path.
     private static bool CollectClipLeaves(SceneElement element, PdfMatrix parent, List<(SceneElement Leaf, PdfMatrix Matrix)> leaves, HashSet<SceneUse> uses)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         var matrix = element.Transform is { } transform ? PdfMatrix.Multiply(new PdfMatrix(transform.A, transform.B, transform.C, transform.D, transform.E, transform.F), parent) : parent;
         switch (element)
         {
@@ -730,6 +774,7 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
     // clipping path of a shape or a text cuts it, in the coordinates of its parent.
     private void DrawSilhouette(SceneElement element)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (element is SceneRectangle or SceneCircle or ScenePath or SceneText && element.ClippingPath is { } clippingPath)
         {
             Save();
@@ -1651,6 +1696,7 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
             if (value.Length is 0 || !(font.Size > 0) || !double.IsFinite(font.Size))
                 return;
 
+            value = TextPlacement.NormalizeWhiteSpace(value);
             letterSpacing = NormalizeSpacing(letterSpacing);
             wordSpacing = NormalizeSpacing(wordSpacing);
             var (fillPaint, fillColor) = TextPlacement.GetFill(text, span);
@@ -1840,7 +1886,7 @@ internal sealed class ScenePdfWriter(PdfPage page, PdfContentBuilder content, Sc
 
     private sealed record EmbeddedFont(PdfFont? Font, FontFace? Face);
 
-    private sealed record LoadedImage(PdfImage? Image);
+    private sealed record LoadedImage(PdfImage? Image, ExifOrientation Orientation);
 
     /// <summary>A rectangle aligned with the axes, to place the links and the transparency groups.</summary>
     [StructLayout(LayoutKind.Auto)]

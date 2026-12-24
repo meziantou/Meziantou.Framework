@@ -219,7 +219,7 @@ public static void DrawGlowingRing(string outputPath)
 | Primitive | SVG element |
 | --- | --- |
 | [FloodPrimitive](cref:Meziantou.Framework.Imaging.Drawing.FloodPrimitive), [ImagePrimitive](cref:Meziantou.Framework.Imaging.Drawing.ImagePrimitive) | `feFlood`, `feImage` (what a callback draws) |
-| [OffsetPrimitive](cref:Meziantou.Framework.Imaging.Drawing.OffsetPrimitive), [TilePrimitive](cref:Meziantou.Framework.Imaging.Drawing.TilePrimitive), [MergePrimitive](cref:Meziantou.Framework.Imaging.Drawing.MergePrimitive) | `feOffset`, `feTile`, `feMerge` |
+| [OffsetPrimitive](cref:Meziantou.Framework.Imaging.Drawing.OffsetPrimitive), [TilePrimitive](cref:Meziantou.Framework.Imaging.Drawing.TilePrimitive), [MergePrimitive](cref:Meziantou.Framework.Imaging.Drawing.MergePrimitive) | `feOffset`, `feTile` (fills the region of the filter without a subregion), `feMerge` |
 | [ColorMatrixPrimitive](cref:Meziantou.Framework.Imaging.Drawing.ColorMatrixPrimitive), [ComponentTransferPrimitive](cref:Meziantou.Framework.Imaging.Drawing.ComponentTransferPrimitive) | `feColorMatrix`, `feComponentTransfer` |
 | [CompositePrimitive](cref:Meziantou.Framework.Imaging.Drawing.CompositePrimitive), [BlendPrimitive](cref:Meziantou.Framework.Imaging.Drawing.BlendPrimitive) | `feComposite`, `feBlend` |
 | [GaussianBlurPrimitive](cref:Meziantou.Framework.Imaging.Drawing.GaussianBlurPrimitive), [DropShadowPrimitive](cref:Meziantou.Framework.Imaging.Drawing.DropShadowPrimitive), [MorphologyPrimitive](cref:Meziantou.Framework.Imaging.Drawing.MorphologyPrimitive) | `feGaussianBlur`, `feDropShadow`, `feMorphology` |

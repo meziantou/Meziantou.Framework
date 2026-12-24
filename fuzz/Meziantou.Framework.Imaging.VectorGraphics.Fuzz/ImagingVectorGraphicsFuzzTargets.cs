@@ -22,7 +22,8 @@ public static class ImagingVectorGraphicsFuzzTargets
     /// <summary>
     /// The image of a scene, whose shapes share their brushes and their pens, is the image of its shapes drawn one after
     /// the other as scenes of their own, which share nothing. The input is a byte of options (the scale, and the transform of the shapes), then 4 bytes by
-    /// shape: its kind and its paints, the style of its stroke, the width of its stroke, and its position.
+    /// shape: its kind and its paints, the style of its stroke, the width of its stroke, and its position. A shape whose
+    /// position is not a number is not drawn, and does not prevent the others from being drawn.
     /// </summary>
     [FuzzTarget("imaging-vectorgraphics-shapes")]
     [FuzzSeedSource(nameof(GetSeeds))]
@@ -31,7 +32,7 @@ public static class ImagingVectorGraphicsFuzzTargets
         var imageOptions = new SceneImageOptions { Scale = FuzzReader.Pick(Scales, options) };
         SceneTransform? transform = (options & 4) != 0 ? SceneTransform.Scale(1, 1.5) : null;
         using var actual = Draw([CreateScene(CreateShapes(data), transform)], imageOptions);
-        using var expected = Draw([.. CreateShapes(data).Select(shape => CreateScene([shape], transform))], imageOptions);
+        using var expected = Draw([.. CreateShapes(data, includeInvalid: false).Select(shape => CreateScene([shape], transform))], imageOptions);
         FuzzAssert.Equal(expected is null, actual is null, "Only one of the drawings is rejected");
         if (expected is null || actual is null)
             return;
@@ -80,16 +81,19 @@ public static class ImagingVectorGraphicsFuzzTargets
         return scene;
     }
 
-    private static List<SceneShape> CreateShapes(ReadOnlySpan<byte> data)
+    private static List<SceneShape> CreateShapes(ReadOnlySpan<byte> data, bool includeInvalid = true)
     {
         var shapes = new List<SceneShape>();
-        while (data.Length >= 4 && shapes.Count < 50)
+        for (var count = 0; data.Length >= 4 && count < 50; count++)
         {
             var kind = FuzzReader.ReadByte(ref data);
             var style = FuzzReader.ReadByte(ref data);
             var width = FuzzReader.Pick(Widths, FuzzReader.ReadByte(ref data));
             var position = FuzzReader.ReadByte(ref data);
-            var (x, y) = ((position & 15) * 2.5, (position >> 4) * 2.5);
+            if (position is 0xFF && !includeInvalid)
+                continue;
+
+            var (x, y) = ((position & 15) * 2.5, position is 0xFF ? double.NaN : (position >> 4) * 2.5);
             SceneShape shape = (kind & 3) switch
             {
                 0 => new SceneRectangle(x, y, 10, 8),
@@ -119,6 +123,7 @@ public static class ImagingVectorGraphicsFuzzTargets
         yield return ("alternating-widths", [5, 0x22, 0, 2, 0x11, 0x22, 0, 4, 0x21, 0x22, 0, 2, 0x31, 0x62, 0, 4, 0x41, 0x22, 0, 4, 0x51]);
         yield return ("styles", [1, 0x23, 0, 5, 0x11, 0x23, 1, 5, 0x15, 0x23, 3, 5, 0x19, 0x23, 9, 5, 0x91, 0xA3, 0, 5, 0x95, 0x23, 0, 5, 0x99]);
         yield return ("gradient-strokes", [2, 0x20, 0x80, 2, 0x11, 0x20, 0, 2, 0x16, 0x20, 0x80, 2, 0x99]);
+        yield return ("invalid-position", [0, 0x20, 0, 2, 0x11, 0x20, 0, 2, 0xFF, 0x21, 0, 2, 0xFF, 0x22, 0, 2, 0xFF, 0x23, 0, 2, 0xFF]);
         yield return ("invalid-width", [0, 0x20, 0, 2, 0x11, 0x20, 0, 11, 0x16]);
     }
 }

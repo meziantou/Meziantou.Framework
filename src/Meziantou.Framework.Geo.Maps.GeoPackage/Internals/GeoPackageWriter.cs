@@ -14,15 +14,96 @@ internal static class GeoPackageWriter
 {
     private const int Wgs84 = 4326;
 
+    // SQLITE_MAX_COLUMN, the largest number of columns of a table or of a query in the default build of SQLite, without fid,
+    // geom, and the start of the geometry, which the query of the reader selects on its own
+    private const int MaxPropertyColumns = 2000 - 3;
+
     public static void Write(string path, MapMetadata metadata, string metadataJson, string date, IReadOnlyDictionary<MapLayer, GeoFeatureCollection> layers)
     {
-        var directory = Path.GetDirectoryName(Path.GetFullPath(path));
+        // The features that cannot be written are found before any file is created
+        var columns = layers.ToDictionary(pair => pair.Key, pair => GetColumns(pair.Value));
+        foreach (var features in layers.Values)
+        {
+            CheckPositions(features);
+        }
+
+        path = Path.GetFullPath(path);
+        var directory = Path.GetDirectoryName(path);
         if (directory is not null)
         {
             Directory.CreateDirectory(directory);
         }
 
-        File.Delete(path);
+        // The file is written next to its destination, then replaces it: a map that cannot be written leaves the previous one
+        // unchanged. A catalog does not list the temporary file, whose extension is not .gpkg
+        var temporaryPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var journals = new Stack<(string Source, string Destination)>();
+        try
+        {
+            WriteFile(temporaryPath, metadata, metadataJson, date, layers, columns);
+
+            // The journals that a tool left next to the previous file: SQLite would apply them to the new one. They are set
+            // aside before the file is replaced, so that the previous map keeps them when it cannot be
+            foreach (var suffix in new[] { "-journal", "-wal", "-shm" })
+            {
+                var (source, destination) = (path + suffix, temporaryPath + ".previous" + suffix);
+                if (File.Exists(source))
+                {
+                    File.Move(source, destination);
+                    journals.Push((source, destination));
+                }
+            }
+
+            File.Move(temporaryPath, path, overwrite: true);
+        }
+        catch (Exception exception)
+        {
+            TryDelete(temporaryPath);
+            TryDelete(temporaryPath + "-journal");
+            RestoreJournals(path, journals, exception);
+            throw;
+        }
+
+        foreach (var (_, journal) in journals)
+        {
+            TryDelete(journal);
+        }
+    }
+
+    private static void RestoreJournals(string path, Stack<(string Source, string Destination)> journals, Exception exception)
+    {
+        while (journals.TryPop(out var journal))
+        {
+            try
+            {
+                File.Move(journal.Destination, journal.Source);
+            }
+            catch (Exception moveException) when (moveException is IOException or UnauthorizedAccessException)
+            {
+                throw new IOException($"The map '{path}' cannot be replaced, and its journal cannot be put back: it is the file '{journal.Destination}'.", exception);
+            }
+        }
+    }
+
+    // The map is written, or the error is already known: a temporary file that cannot be deleted changes neither
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            // Windows does not delete a read-only file
+            if (File.Exists(path))
+            {
+                File.SetAttributes(path, FileAttributes.Normal);
+                File.Delete(path);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private static void WriteFile(string path, MapMetadata metadata, string metadataJson, string date, IReadOnlyDictionary<MapLayer, GeoFeatureCollection> layers, Dictionary<MapLayer, List<(string Name, ColumnType Type)>> columns)
+    {
         using var connection = GeoPackageMapFormat.OpenConnection(path, SqliteOpenMode.ReadWriteCreate);
         using (var transaction = connection.BeginTransaction())
         {
@@ -48,20 +129,20 @@ internal static class GeoPackageWriter
 
             foreach (var (layer, features) in layers.OrderBy(pair => pair.Key))
             {
-                WriteLayer(connection, transaction, GeoPackageMapFormat.GetTableName(layer), (metadata.Name ?? metadata.Region) + " - " + layer, metadata.Attribution ?? "", date, features);
+                WriteLayer(connection, transaction, GeoPackageMapFormat.GetTableName(layer), (metadata.Name ?? metadata.Region) + " - " + layer, metadata.Attribution ?? "", date, features, columns[layer]);
             }
 
             transaction.Commit();
         }
     }
 
-    private static void WriteLayer(SqliteConnection connection, SqliteTransaction transaction, string table, string identifier, string description, string date, GeoFeatureCollection features)
+    private static void WriteLayer(SqliteConnection connection, SqliteTransaction transaction, string table, string identifier, string description, string date, GeoFeatureCollection features, List<(string Name, ColumnType Type)> columns)
     {
-        var columns = GetColumns(features);
         var geometries = features.Select(feature => feature.Geometry is { } geometry && geometry.GetBounds() is { } bounds ? (Geometry: geometry, Bounds: bounds) : ((GeoGeometry Geometry, GeoBounds Bounds)?)null).ToList();
         var types = geometries.OfType<(GeoGeometry Geometry, GeoBounds Bounds)>().Select(item => item.Geometry.Type).Distinct().ToList();
         var geometryType = types.Count == 1 ? GetTypeName(types[0]) : "GEOMETRY";
         var hasZ = features.Any(feature => feature.Geometry?.GetPositions().Any(position => position.Altitude is not null) is true);
+        var hasM = features.Any(feature => feature.Geometry?.GetPositions().Any(position => position.Measure is not null) is true);
         var layerBounds = features.GetBounds();
 
         var definitions = string.Concat(columns.Select(column => ", " + Quote(column.Name) + " " + GetSqlType(column.Type)));
@@ -69,8 +150,10 @@ internal static class GeoPackageWriter
         Execute(connection, transaction, "INSERT INTO gpkg_contents (table_name, data_type, identifier, description, last_change, min_x, min_y, max_x, max_y, srs_id) VALUES ($table, 'features', $identifier, $description, $date, $minx, $miny, $maxx, $maxy, $srs)",
             ("$table", table), ("$identifier", identifier), ("$description", description), ("$date", date),
             ("$minx", layerBounds?.West), ("$miny", layerBounds?.South), ("$maxx", layerBounds?.East), ("$maxy", layerBounds?.North), ("$srs", Wgs84));
-        Execute(connection, transaction, "INSERT INTO gpkg_geometry_columns (table_name, column_name, geometry_type_name, srs_id, z, m) VALUES ($table, 'geom', $type, $srs, $z, 0)",
-            ("$table", table), ("$type", geometryType), ("$srs", Wgs84), ("$z", hasZ ? 2 : 0));
+
+        // z and m: 0 when the altitudes or the measures are prohibited, 2 when they are optional
+        Execute(connection, transaction, "INSERT INTO gpkg_geometry_columns (table_name, column_name, geometry_type_name, srs_id, z, m) VALUES ($table, 'geom', $type, $srs, $z, $m)",
+            ("$table", table), ("$type", geometryType), ("$srs", Wgs84), ("$z", hasZ ? 2 : 0), ("$m", hasM ? 2 : 0));
 
         var rtree = "rtree_" + table + "_geom";
         Execute(connection, transaction, $"CREATE VIRTUAL TABLE {Quote(rtree)} USING rtree(id, minx, maxx, miny, maxy)");
@@ -133,6 +216,16 @@ internal static class GeoPackageWriter
             """);
     }
 
+    // NaN has no place in the bounds of the layer nor in the index, and SQLite does not store it
+    private static void CheckPositions(GeoFeatureCollection features)
+    {
+        foreach (var feature in features)
+        {
+            if (feature.Geometry?.GetBounds() is { } bounds && (double.IsNaN(bounds.West) || double.IsNaN(bounds.South)))
+                throw new ArgumentException("A position has a longitude or a latitude that is not a number.", nameof(features));
+        }
+    }
+
     private static List<(string Name, ColumnType Type)> GetColumns(GeoFeatureCollection features)
     {
         var columns = new List<(string Name, ColumnType Type)>();
@@ -155,12 +248,34 @@ internal static class GeoPackageWriter
                 if (name.Equals("fid", StringComparison.OrdinalIgnoreCase) || name.Equals("geom", StringComparison.OrdinalIgnoreCase) || columns.Exists(column => column.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
                     throw new ArgumentException($"The property '{name}' cannot be written to a GeoPackage table: the names of the columns are compared without case, and 'fid' and 'geom' are the identifier and the geometry.", nameof(features));
 
+                if (name.Contains('\0', StringComparison.Ordinal) || HasUnpairedSurrogate(name))
+                    throw new ArgumentException($"The property '{name}' cannot be written to a GeoPackage table: its name has a character that SQLite does not store in the name of a column.", nameof(features));
+
+                if (columns.Count == MaxPropertyColumns)
+                    throw new ArgumentException($"The features have more than {MaxPropertyColumns.ToString(CultureInfo.InvariantCulture)} different properties, the largest number of columns of a GeoPackage table.", nameof(features));
+
                 indexes[name] = columns.Count;
                 columns.Add((name, type));
             }
         }
 
         return columns;
+    }
+
+    private static bool HasUnpairedSurrogate(string text)
+    {
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (!char.IsSurrogate(text[i]))
+                continue;
+
+            if (!char.IsSurrogatePair(text, i))
+                return true;
+
+            i++;
+        }
+
+        return false;
     }
 
     private static ColumnType GetColumnType(object value) => value switch
@@ -171,6 +286,7 @@ internal static class GeoPackageWriter
         ulong number => number <= long.MaxValue ? ColumnType.Int64 : ColumnType.Text,
         float or double or decimal => ColumnType.Double,
         DateTime or DateTimeOffset => ColumnType.DateTime,
+        DateOnly => ColumnType.Date,
         byte[] => ColumnType.Blob,
         _ => ColumnType.Text,
     };
@@ -190,6 +306,7 @@ internal static class GeoPackageWriter
         ColumnType.Int64 => "INTEGER",
         ColumnType.Double => "DOUBLE",
         ColumnType.DateTime => "DATETIME",
+        ColumnType.Date => "DATE",
         ColumnType.Blob => "BLOB",
         _ => "TEXT",
     };
@@ -223,6 +340,7 @@ internal static class GeoPackageWriter
             JsonElement element => element.ValueKind is JsonValueKind.String ? element.GetString()! : element.GetRawText(),
             DateTimeOffset date => GeoPackageMapFormat.FormatDateTime(date),
             DateTime date => GeoPackageMapFormat.FormatDateTime(new DateTimeOffset(date.Kind is DateTimeKind.Local ? date : DateTime.SpecifyKind(date, DateTimeKind.Utc))),
+            DateOnly date => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             byte[] bytes => Convert.ToBase64String(bytes),
             IFormattable formattable => formattable.ToString(format: null, CultureInfo.InvariantCulture),
             _ => value.ToString() ?? "",
@@ -263,6 +381,7 @@ internal static class GeoPackageWriter
         Double,
         Text,
         DateTime,
+        Date,
         Blob,
     }
 }

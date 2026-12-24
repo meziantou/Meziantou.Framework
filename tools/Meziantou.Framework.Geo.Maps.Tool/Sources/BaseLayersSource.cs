@@ -32,33 +32,31 @@ internal sealed class BaseLayersSource
         return new BaseLayersSource(Tile(land), Tile(ocean), [.. coastline.Select(feature => feature.Geometry).OfType<GeoGeometry>().Select(geometry => (geometry, geometry.GetBounds()!.Value))]);
     }
 
-    /// <summary>Gets the land polygons in a box, cut to it.</summary>
-    public IReadOnlyList<GeoFeature> GetLand(GeoBounds bounds) => Clip(_land, bounds);
+    /// <summary>Gets the land polygons in boxes, cut to them.</summary>
+    public IReadOnlyList<GeoFeature> GetLand(IReadOnlyList<GeoBounds> boxes) => Clip(_land, boxes);
 
-    /// <summary>Gets the ocean polygons in a box, cut to it.</summary>
-    public IReadOnlyList<GeoFeature> GetOcean(GeoBounds bounds) => Clip(_ocean, bounds);
+    /// <summary>Gets the ocean polygons in boxes, cut to them.</summary>
+    public IReadOnlyList<GeoFeature> GetOcean(IReadOnlyList<GeoBounds> boxes) => Clip(_ocean, boxes);
 
-    /// <summary>Gets the coastlines in a box, cut to it.</summary>
-    public IReadOnlyList<GeoFeature> GetCoastline(GeoBounds bounds) => Clip(_coastline, bounds);
+    /// <summary>Gets the coastlines in boxes, cut to them.</summary>
+    public IReadOnlyList<GeoFeature> GetCoastline(IReadOnlyList<GeoBounds> boxes) => Clip(_coastline, boxes);
 
-    private static List<GeoFeature> Clip(List<TiledPolygon> source, GeoBounds bounds) =>
+    private static List<GeoFeature> Clip(List<TiledPolygon> source, IReadOnlyList<GeoBounds> boxes) =>
     [
         .. source
-            .Where(polygon => GeoBoxes.Intersects(bounds, polygon.Bounds))
             .AsParallel()
             .AsOrdered()
-            .Select(polygon => polygon.Clip(bounds))
+            .Select(polygon => GeoBoxes.Clip(polygon, polygon.Bounds, boxes, (polygon, box) => polygon.Clip(box)))
             .OfType<GeoGeometry>()
             .Select(geometry => new GeoFeature(geometry)),
     ];
 
-    private static List<GeoFeature> Clip(List<(GeoGeometry Geometry, GeoBounds Bounds)> source, GeoBounds bounds) =>
+    private static List<GeoFeature> Clip(List<(GeoGeometry Geometry, GeoBounds Bounds)> source, IReadOnlyList<GeoBounds> boxes) =>
     [
         .. source
-            .Where(item => GeoBoxes.Intersects(bounds, item.Bounds))
             .AsParallel()
             .AsOrdered()
-            .Select(item => KeepLines(item.Geometry, item.Geometry.Clip(bounds)))
+            .Select(item => GeoBoxes.Clip(item.Geometry, item.Bounds, boxes, (geometry, box) => KeepLines(geometry, geometry.Clip(box))))
             .OfType<GeoGeometry>()
             .Select(geometry => new GeoFeature(geometry)),
     ];
@@ -128,7 +126,7 @@ internal sealed class BaseLayersSource
                 return Geometry;
 
             var parts = Tiles
-                .Where(tile => GeoBoxes.Intersects(bounds, tile.Bounds))
+                .Where(tile => bounds.Intersects(tile.Bounds))
                 .Select(tile => tile.Geometry.Clip(bounds))
                 .OfType<GeoGeometry>()
                 .SelectMany(part => part.GetSimpleGeometries().OfType<GeoPolygon>())

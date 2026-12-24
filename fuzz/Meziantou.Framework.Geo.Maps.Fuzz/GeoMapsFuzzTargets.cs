@@ -33,6 +33,12 @@ public static class GeoMapsFuzzTargets
         "\u0000\u0000\u0000\u0000\u0000\u0000ø\u007F", "ÿÿÿ\u007F",
     ];
 
+    // The sides of the boxes and the positions: both sides of the 180th meridian, and around the features of the template
+    private static readonly double[] Longitudes = [0, 1, 2, 4, 5, 10, 20, 30, 90, 178, 179, 180, -180, -179, -178, -90];
+    private static readonly double[] Latitudes = [-90, -20, -10, -1, 0, 1, 2, 3, 4, 5, 10, 20, 25, 30, 60, 90];
+
+    private static readonly string[] WriteTokens = ["fid", "geom", "FID", "Geom", "name", "Name", "\0", "\"", "\"\"", "'", "\\", "a", "A", "\u00E9", "\u00C9", "\uFFFD", "2024-02-29", "$p0", "capital", "rank", "population"];
+
     private static readonly Lazy<byte[]> Template = new(CreateTemplate);
 
     private static readonly byte[][] GeoPackageTokens2 = FuzzDictionary.Binary([.. GeoPackageTokens, .. JsonTokens]);
@@ -74,13 +80,17 @@ public static class GeoMapsFuzzTargets
     /// of the template). <c>geometryKind</c> stores the
     /// geometry as a blob (0), a text, an integer or NULL; <c>valueKind</c> stores the value as a text (0), an integer, a
     /// real (NULL for NaN, which SQLite does not store), a blob or NULL. The map opens and its layers load, or they throw a <see cref="FormatException"/>. A bounded
-    /// load gives the features of a full load that intersect the box, and the map written back is stable.
+    /// load gives the features of a full load that intersect the box, which the last two bytes of the input give and which
+    /// can cross the 180th meridian (it can miss the feature whose geometry has a stored envelope smaller than itself, as the
+    /// reader skips it without decoding it), and the map written back is stable.
     /// </summary>
     [FuzzTarget("geo-maps-geopackage")]
     [FuzzSeedSource(nameof(GetGeoPackageSeeds))]
     [FuzzDictionary(nameof(GeoPackageTokens2))]
     internal static void GeoPackageTarget(ReadOnlySpan<byte> data)
     {
+        // The last bytes are also those of the geometry, so that the layout of the inputs does not depend on the box
+        var randomBox = data.Length < 2 ? new GeoBounds(178, -20, -178, 0) : CreateBox(data[^1], data[^2]);
         var geometryKind = FuzzReader.ReadByte(ref data) % 4;
         var column = FuzzReader.Pick(TemplateColumns, FuzzReader.ReadByte(ref data));
         var valueKind = FuzzReader.ReadByte(ref data) % 5;
@@ -150,7 +160,6 @@ public static class GeoMapsFuzzTargets
             return;
         }
 
-        var box = new GeoBounds(0, 0, 10, 10);
         foreach (var (layer, features) in layers)
         {
             foreach (var feature in features)
@@ -158,15 +167,182 @@ public static class GeoMapsFuzzTargets
                 Exercise(feature);
             }
 
-            var expected = features.Where(feature => feature.Geometry?.GetBounds() is { } bounds && Intersects(box, bounds)).Select(Describe).Order(StringComparer.Ordinal);
-            var actual = map.Load(layer, box).Select(Describe).Order(StringComparer.Ordinal);
-            FuzzAssert.Equal(string.Join('\n', expected), string.Join('\n', actual), $"A bounded load of the {layer} layer does not give the features that intersect the box");
+            // The replaced feature is the first one, as the rows are read in the order of their identifiers
+            var canMissFeatures = geometryKind is 0 && MapFormat.GetLayerName(layer) is TemplateTable && features is [{ Geometry: { } replaced }, ..] && !IsInEnvelope(replaced, geometry);
+            AssertBoundedLoad(map, layer, features, new GeoBounds(0, 0, 10, 10), canMissFeatures);
+            AssertBoundedLoad(map, layer, features, randomBox, canMissFeatures);
         }
 
         if (!layers.Values.SelectMany(features => features).All(feature => feature.Geometry is null || IsFinite(feature.Geometry)))
             return;
 
         AssertStable(map, GeoPackageMapFormat.Instance, Path.Combine(directory.Path, "first.gpkg"), Path.Combine(directory.Path, "second.gpkg"));
+    }
+
+    /// <summary>
+    /// <c>format, previousFormat, longitudes, latitudes</c>, then the features: <c>longitude, latitude, valueKind,
+    /// nameLength, name, valueLength, value</c>, where the first bit of <c>valueKind</c> adds the property to the previous
+    /// feature. The features are written over a map in <c>previousFormat</c> (none for 3). When they cannot be, with an
+    /// <see cref="ArgumentException"/>, the files are the ones of the previous map, byte for byte; else the map has the
+    /// features and the names of their properties, a bounded load gives the features that intersect the box of
+    /// <c>longitudes</c> and <c>latitudes</c>, the map written back is stable, and no temporary file is left.
+    /// </summary>
+    [FuzzTarget("geo-maps-write")]
+    [FuzzSeedSource(nameof(GetWriteSeeds))]
+    [FuzzDictionary(nameof(WriteTokens))]
+    internal static void WriteTarget(ReadOnlySpan<byte> data)
+    {
+        MapFormat[] formats = [MapFormat.FlatGeobuf, MapFormat.GeoJson, GeoPackageMapFormat.Instance];
+        var format = FuzzReader.Pick(formats, FuzzReader.ReadByte(ref data));
+        var previousFormat = formats.ElementAtOrDefault(FuzzReader.ReadByte(ref data) % 4);
+        var box = CreateBox(FuzzReader.ReadByte(ref data), FuzzReader.ReadByte(ref data));
+        var features = ReadFeatures(data);
+
+        using var directory = new TemporaryFolder();
+        previousFormat?.Write(previousFormat.GetPath(directory.Path, "region"), new MapMetadata("region") { Name = "Previous" }, new Dictionary<MapLayer, GeoFeatureCollection>
+        {
+            [MapLayer.Borders] = [new GeoFeature(new GeoPoint(new(1, 1)))],
+            [MapLayer.Lakes] = [new GeoFeature(new GeoPoint(new(2, 2)))],
+        });
+        var before = Snapshot(directory.Path);
+
+        var path = format.GetPath(directory.Path, "region");
+        var layers = new Dictionary<MapLayer, GeoFeatureCollection> { [MapLayer.Borders] = [new GeoFeature(new GeoPoint(new(3, 3)))], [MapLayer.Rivers] = features };
+        try
+        {
+            format.Write(path, new MapMetadata("region") { Name = "New" }, layers);
+        }
+        catch (ArgumentException)
+        {
+            FuzzAssert.Equal(before, Snapshot(directory.Path), "A map that cannot be written changes the files of the previous map");
+            return;
+        }
+
+        FuzzAssert.False(Directory.EnumerateFileSystemEntries(directory.Path, "*", SearchOption.AllDirectories).Any(entry => Path.GetFileName(entry).Contains("tmp", StringComparison.Ordinal)), "A temporary file is left");
+        var map = format.Open(path);
+        FuzzAssert.Equal("New", map.Name, "The map read is not the one written");
+        FuzzAssert.Equal("Borders, Rivers", string.Join(", ", map.Layers), "The layers read are not the ones written");
+        var actual = map.Load(MapLayer.Rivers);
+
+        // An unpaired surrogate, which UTF-8 cannot encode, is replaced
+        if (!features.SelectMany(feature => feature.Properties.Keys).Any(HasUnpairedSurrogate))
+        {
+            FuzzAssert.Equal(DescribeNames(features), DescribeNames(actual), "The features read are not the ones written");
+        }
+
+        AssertBoundedLoad(map, MapLayer.Rivers, actual, box);
+        AssertStable(map, format, format.GetPath(directory.Path, "first"), format.GetPath(directory.Path, "second"));
+
+        // FlatGeobuf orders the features along its index, and gives an altitude to all the positions of a layer or to none
+        static string DescribeNames(IEnumerable<GeoFeature> features) => string.Join('\n', features
+            .Select(feature => DescribePosition(((GeoPoint)feature.Geometry!).Position) + "; " + string.Join("; ", feature.Properties.Where(property => property.Value is not null).Select(property => FuzzAssert.Format(property.Key)).Order(StringComparer.Ordinal)))
+            .Order(StringComparer.Ordinal));
+
+        static string DescribePosition(GeoPosition position) => string.Create(CultureInfo.InvariantCulture, $"{position.Longitude:R} {position.Latitude:R}");
+    }
+
+    private static GeoFeatureCollection ReadFeatures(ReadOnlySpan<byte> data)
+    {
+        const int MaxProperties = 100;
+
+        var features = new List<(GeoPosition Position, Dictionary<string, object?> Properties)>();
+        for (var i = 0; i < MaxProperties && !data.IsEmpty; i++)
+        {
+            var longitude = FuzzReader.Pick(Longitudes, FuzzReader.ReadByte(ref data));
+            var latitudeByte = FuzzReader.ReadByte(ref data);
+            var latitude = FuzzReader.Pick(Latitudes, latitudeByte);
+            var kind = FuzzReader.ReadByte(ref data);
+            var name = FuzzText.Decode(Take(ref data, FuzzReader.ReadByte(ref data)));
+            var value = Take(ref data, FuzzReader.ReadByte(ref data));
+            if (features.Count is 0 || (kind & 1) == 0)
+            {
+                var position = (latitudeByte >> 4) switch
+                {
+                    1 => new GeoPosition(longitude, latitude, 100),
+                    2 => new GeoPosition(longitude, latitude) { Measure = 1 },
+                    3 => new GeoPosition(double.NaN, latitude),
+                    _ => new GeoPosition(longitude, latitude),
+                };
+                features.Add((position, new Dictionary<string, object?>(StringComparer.Ordinal)));
+            }
+
+            features[^1].Properties[name] = ((kind >> 1) % 9) switch
+            {
+                0 => FuzzText.Decode(value),
+                1 => (int)ReadInt64(value),
+                2 => ReadInt64(value),
+                3 => value.Length % 2 == 0,
+                4 => BitConverter.Int64BitsToDouble(ReadInt64(value)) is var number && double.IsFinite(number) ? number : 0.5,
+                5 => DateOnly.FromDayNumber((int)((ulong)ReadInt64(value) % (ulong)(DateOnly.MaxValue.DayNumber + 1))),
+                6 => new DateTimeOffset((long)((ulong)ReadInt64(value) % (ulong)DateTimeOffset.MaxValue.Ticks), TimeSpan.Zero),
+                7 => value.ToArray(),
+                _ => null,
+            };
+        }
+
+        return [.. features.Select(feature => new GeoFeature(new GeoPoint(feature.Position), feature.Properties))];
+    }
+
+    // The paths and the content of the files of a folder
+    private static string Snapshot(string path) => string.Join('\n', Directory.EnumerateFileSystemEntries(path, "*", SearchOption.AllDirectories)
+        .Order(StringComparer.Ordinal)
+        .Select(entry => Path.GetRelativePath(path, entry) + " " + (File.Exists(entry) ? Convert.ToHexString(File.ReadAllBytes(entry)) : "")));
+
+    private static GeoBounds CreateBox(byte longitudes, byte latitudes)
+    {
+        var (south, north) = (Latitudes[latitudes & 15], Latitudes[latitudes >> 4]);
+        return new GeoBounds(Longitudes[longitudes & 15], Math.Min(south, north), Longitudes[longitudes >> 4], Math.Max(south, north));
+    }
+
+    /// <summary>
+    /// Gets a value that indicates whether the envelope stored with the blob of a geometry, if it has one that can be its
+    /// bounds, contains the geometry.
+    /// </summary>
+    private static bool IsInEnvelope(GeoGeometry geometry, ReadOnlySpan<byte> blob)
+    {
+        // The header is 8 bytes, with the byte order and the type of the envelope in the flags, then minx, maxx, miny and maxy
+        if (blob.Length < 40 || ((blob[3] >> 1) & 0b111) is 0)
+            return true;
+
+        Span<double> envelope = stackalloc double[4];
+        for (var i = 0; i < envelope.Length; i++)
+        {
+            var value = blob.Slice(8 + (i * sizeof(double)), sizeof(double));
+            envelope[i] = (blob[3] & 1) is 0 ? BinaryPrimitives.ReadDoubleBigEndian(value) : BinaryPrimitives.ReadDoubleLittleEndian(value);
+        }
+
+        var (minX, maxX, minY, maxY) = (envelope[0], envelope[1], envelope[2], envelope[3]);
+        return geometry.GetPositions().All(position => position.Longitude >= minX && position.Longitude <= maxX && position.Latitude >= minY && position.Latitude <= maxY);
+    }
+
+    private static void AssertBoundedLoad(Map map, MapLayer layer, IEnumerable<GeoFeature> features, GeoBounds box, bool canMissFeatures = false)
+    {
+        var expected = features.Where(feature => feature.Geometry?.GetBounds() is { } bounds && box.Intersects(bounds)).Select(Describe).Order(StringComparer.Ordinal).ToList();
+        var actual = map.Load(layer, box).Select(Describe).Order(StringComparer.Ordinal).ToList();
+        if (canMissFeatures)
+        {
+            FuzzAssert.True(actual.TrueForAll(expected.Contains), $"A bounded load of the {layer} layer gives features that do not intersect {box}");
+            return;
+        }
+
+        FuzzAssert.Equal(string.Join('\n', expected), string.Join('\n', actual), $"A bounded load of the {layer} layer does not give the features that intersect {box}");
+    }
+
+    private static bool HasUnpairedSurrogate(string text)
+    {
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (char.IsSurrogatePair(text, i))
+            {
+                i++;
+            }
+            else if (char.IsSurrogate(text[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Writes the map, opens it and writes it again: both maps must be the same.</summary>
@@ -222,7 +398,7 @@ public static class GeoMapsFuzzTargets
             new GeoFeature(square, properties),
             new GeoFeature(new GeoPolygon([[new(20, 20), new(30, 20), new(30, 30), new(20, 20)]]), new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = "Triangle" }),
         };
-        var cities = new GeoFeatureCollection { new GeoFeature(new GeoPoint(new GeoPosition(2, 2)), new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = "City" }) };
+        var cities = new GeoFeatureCollection { new GeoFeature(new GeoPoint(new GeoPosition(2, 2)), new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = "City" }), new GeoFeature(new GeoPoint(new GeoPosition(180, -17))), new GeoFeature(new GeoPoint(new GeoPosition(-179, -16))), new GeoFeature(new GeoLineString([new(177, 0), new(179, 1)])) };
         var metadata = new MapMetadata("template") { Name = "Template", Attribution = "None", Sources = [new MapSource("Test", new Uri("https://example.com/"), "CC0")] };
         GeoPackageMapFormat.Instance.Write(path, metadata, new Dictionary<MapLayer, GeoFeatureCollection> { [MapLayer.Borders] = borders, [MapLayer.Cities] = cities });
 
@@ -246,6 +422,14 @@ public static class GeoMapsFuzzTargets
                 using var command = connection.CreateCommand();
                 command.CommandText = statement;
                 command.ExecuteNonQuery();
+            }
+
+            // The target replaces the geometry of the first feature, and no trigger updates the index: its entry is the whole
+            // world, so that the index never hides the new geometry
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = $"UPDATE \"rtree_{TemplateTable}_geom\" SET minx = -180, maxx = 180, miny = -90, maxy = 90 WHERE id = (SELECT MIN(fid) FROM \"{TemplateTable}\")";
+                FuzzAssert.Equal(1, command.ExecuteNonQuery(), "The template has no index entry for its first feature");
             }
         }
 
@@ -272,8 +456,6 @@ public static class GeoMapsFuzzTargets
         data[..Math.Min(8, data.Length)].CopyTo(bytes);
         return BinaryPrimitives.ReadInt64LittleEndian(bytes);
     }
-
-    private static bool Intersects(GeoBounds a, GeoBounds b) => b.West <= a.East && b.East >= a.West && b.South <= a.North && b.North >= a.South;
 
     private static bool IsFinite(GeoGeometry geometry) => geometry.GetPositions().All(position => double.IsFinite(position.Longitude) && double.IsFinite(position.Latitude) && (position.Altitude is not { } altitude || double.IsFinite(altitude)) && (position.Measure is not { } measure || double.IsFinite(measure)));
 
@@ -364,6 +546,29 @@ public static class GeoMapsFuzzTargets
         yield return ("blob", [0, 6, 3, .. length, .. metadata, 2, 0xFF, 0x00, .. polygon]);
         yield return ("null", [2, 0, 4, 0, 0, 0]);
         yield return ("empty-flag", [0, 0, 4, 0, 0, 0, .. "GP\u0000\u0011"u8, 0xE6, 0x10, 0, 0]);
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetWriteSeeds()
+    {
+        // The box from 178 to -178, and from 20°S to 25°N
+        const byte BoxLongitudes = 0xE9;
+        const byte BoxLatitudes = 0xC1;
+        for (byte format = 0; format < 3; format++)
+        {
+            var name = format switch { 0 => "flatgeobuf", 1 => "geojson", _ => "geopackage" };
+            yield return (name + "-valid", [format, 0, BoxLongitudes, BoxLatitudes, .. Feature(11, 2, 0, "name", "Suva"u8), .. Feature(0, 0, 3, "rank", [1]), .. Feature(13, 0x22, 5, "population", [1, 2, 3, 4, 5]), .. Feature(5, 0x15, 10, "founded", [0, 0, 11])]);
+            yield return (name + "-mixed", [format, 1, BoxLongitudes, BoxLatitudes, .. Feature(10, 2, 10, "value", [1]), .. Feature(12, 2, 0, "value", "a"u8), .. Feature(1, 2, 8, "number", [0, 0, 0, 0, 0, 0, 0xF0, 0x3F]), .. Feature(1, 2, 2, "number", [1])]);
+            yield return (name + "-new", [format, 3, 0x40, 0x84, .. Feature(1, 5, 14, "data", [1, 2]), .. Feature(1, 5, 12, "date", [0, 0, 0, 0, 0, 0, 1])]);
+            yield return (name + "-reserved-name", [format, 2, BoxLongitudes, BoxLatitudes, .. Feature(1, 5, 0, "fid", "a"u8)]);
+            yield return (name + "-null-character", [format, 2, BoxLongitudes, BoxLatitudes, .. Feature(1, 5, 0, "a\0b", "a"u8)]);
+            yield return (name + "-nan", [format, format, BoxLongitudes, BoxLatitudes, .. Feature(1, 0x35, 0, "name", "a"u8)]);
+        }
+
+        static byte[] Feature(byte longitude, byte latitude, byte kind, string name, ReadOnlySpan<byte> value)
+        {
+            var nameBytes = Encoding.UTF8.GetBytes(name);
+            return [longitude, latitude, kind, (byte)nameBytes.Length, .. nameBytes, (byte)value.Length, .. value];
+        }
     }
 
     // GP, version 0, little-endian with an optional envelope [minx, maxx, miny, maxy], SRS 4326, then the WKB

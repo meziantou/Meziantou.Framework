@@ -21,7 +21,16 @@ public sealed class MapMetadata
     /// <summary>Gets the attribution the licenses of the data require, to show on the maps.</summary>
     public string? Attribution { get; init; }
 
-    /// <summary>Gets the bounds of the region: the box of its borders, which the other layers are cut to.</summary>
+    /// <summary>Gets the bounds of the region: the extent of a map of the region.</summary>
+    /// <remarks>
+    /// <para>
+    /// In the published bundles, the bounds of a country are the box of its main part: its largest polygon, the part that
+    /// has its capital, and the parts less than 5 degrees from them. The remote parts, such as French Guiana for France, or
+    /// Alaska and Hawaii for the United States, are out of the bounds, but every layer covers them. The bounds of a continent
+    /// are the box of the main parts of its countries, without a few members that would stretch it, such as Russia for Europe.
+    /// </para>
+    /// <para>The box can cross the 180th meridian, such as the ones of Fiji and Oceania: see <see cref="GeoBounds.CrossesAntimeridian()"/>.</para>
+    /// </remarks>
     public GeoBounds? Bounds { get; init; }
 
     /// <summary>Gets the sources of the data of the map, with their licenses.</summary>

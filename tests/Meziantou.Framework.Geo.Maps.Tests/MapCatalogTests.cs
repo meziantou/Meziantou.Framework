@@ -170,6 +170,106 @@ public sealed class MapCatalogTests : IDisposable
         Assert.All(map.Load(MapLayer.PhysicalRegions), region => Assert.IsType<int>(region.Properties["scale_rank"]));
     }
 
+    [Theory]
+    [MemberData(nameof(FolderFormats))]
+    public void Load_BoundsCrossingAntimeridian(string formatName)
+    {
+        var format = GetFormat(formatName);
+        var path = format.GetPath(_directory, "Fiji");
+        format.Write(path, new MapMetadata("Fiji"), new Dictionary<MapLayer, GeoFeatureCollection>
+        {
+            [MapLayer.Cities] = [CreateCity("Suva", 178.44, -18.14), CreateCity("Lomaloma", -178.98, -17.29), CreateCity("Meridian", 180, -16.8), CreateCity("Apia", -171.77, -13.83), CreateCity("Honiara", 159.95, -9.43)],
+        });
+        var map = format.Open(path);
+        Assert.Equal(["Lomaloma", "Meridian", "Suva"], Load(new GeoBounds(177, -21, -178, -12)));
+
+        // 180 and -180 are the same meridian
+        Assert.Equal(["Lomaloma", "Meridian"], Load(new GeoBounds(-180, -21, -178, -12)));
+        Assert.Equal(["Meridian", "Suva"], Load(new GeoBounds(177, -21, 180, -12)));
+        Assert.Empty(Load(new GeoBounds(177, -8, -178, 0)));
+
+        string[] Load(GeoBounds bounds) => [.. map.Load(MapLayer.Cities, bounds).Select(city => (string)city.Properties["name"]!).Order(StringComparer.Ordinal)];
+
+        static GeoFeature CreateCity(string name, double longitude, double latitude) => new(new GeoPoint(new(longitude, latitude)), new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = name });
+    }
+
+    [Theory]
+    [MemberData(nameof(FolderFormats))]
+    public void Write_Failure(string formatName)
+    {
+        // The borders are written before the cities, which cannot be
+        var format = GetFormat(formatName);
+        var layers = CreateLayers("New");
+        layers[MapLayer.Cities] = [new GeoFeature(new GeoPoint(new(double.NaN, 0)))];
+
+        // Nothing is left of a new map
+        var path = format.GetPath(_directory, "Alpha");
+        Assert.ThrowsAny<Exception>(() => format.Write(path, new MapMetadata("Alpha"), layers));
+        Assert.False(Directory.Exists(path));
+
+        // The previous map, in the same format or in the other one, is not changed, nor are the other files of its folder
+        foreach (var previous in new[] { MapFormat.FlatGeobuf, MapFormat.GeoJson })
+        {
+            CreateRegion("Alpha", previous, "Alpha Land");
+            File.WriteAllText(Path.Combine(path, "notes.txt"), "notes");
+            var expected = ReadFiles(path);
+            Assert.ThrowsAny<Exception>(() => format.Write(path, new MapMetadata("Alpha") { Name = "New" }, layers));
+            Assert.Equal(expected, ReadFiles(path));
+            Assert.Equal("Alpha Land", new MapCatalog(_directory).GetMap("Alpha").Name);
+        }
+
+        // Writing a map keeps the other files too, and leaves no temporary folder
+        CreateRegion("Alpha", format, "New");
+        Assert.Equal("notes", File.ReadAllText(Path.Combine(path, "notes.txt")));
+        Assert.Empty(Directory.GetDirectories(path));
+
+        static SortedDictionary<string, string> ReadFiles(string path)
+        {
+            var files = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            foreach (var file in Directory.GetFileSystemEntries(path, "*", SearchOption.AllDirectories))
+            {
+                files.Add(Path.GetRelativePath(path, file), Convert.ToHexString(File.ReadAllBytes(file)));
+            }
+
+            return files;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(FolderFormats))]
+    public void Write_ReadOnlyFiles(string formatName)
+    {
+        var format = GetFormat(formatName);
+        CreateRegion("Alpha", format, "Alpha Land");
+        var path = Path.Combine(_directory, "Alpha");
+        foreach (var file in Directory.GetFiles(path))
+        {
+            File.SetAttributes(file, FileAttributes.ReadOnly);
+        }
+
+        CreateRegion("Alpha", format, "New");
+        Assert.Equal("New", new MapCatalog(_directory).GetMap("Alpha").Name);
+        Assert.Empty(Directory.GetDirectories(path));
+    }
+
+    [Fact]
+    public void Write_Failure_LockedFile()
+    {
+        // Windows does not move a file that is open without FileShare.Delete
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        CreateRegion("Alpha", MapFormat.FlatGeobuf, "Alpha Land");
+        var path = Path.Combine(_directory, "Alpha");
+        using (File.Open(Path.Combine(path, "cities.fgb"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Assert.ThrowsAny<IOException>(() => CreateRegion("Alpha", MapFormat.GeoJson, "New"));
+        }
+
+        Assert.Equal(["borders.fgb", "cities.fgb", "metadata.json"], Directory.GetFileSystemEntries(path).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.Equal("Alpha Land", new MapCatalog(_directory).GetMap("Alpha").Name);
+    }
+
     [Fact]
     public void LoadMap()
     {

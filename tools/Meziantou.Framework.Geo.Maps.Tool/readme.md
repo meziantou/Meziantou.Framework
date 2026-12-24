@@ -44,16 +44,20 @@ sources.
 ## How a region is built
 
 1. The ISO 3166-1 codes of the region: the country itself, the countries of a continent, or every country for the world.
-   The countries are those country-levels has a border for; CLDR gives their continent and their English name. The
-   extent of a continent leaves out a few members that would stretch it: Russia for Europe, and remote islands for
-   Africa and South America. Their borders are still in the layers. Antarctica has no border: its extent is fixed, from
-   60°S, the limit of the Antarctic Treaty, to the pole, and the extent of the world includes it.
+   The countries are those country-levels has a border for; CLDR gives their continent and their English name.
 2. The borders and subdivisions of these countries, repaired once when they are loaded (`GeoGeometry.MakeValid`). The
    build fails when a country has a subdivision code twice.
-3. The cities of these countries, and the rivers, lakes, marine areas, physical regions, land, ocean and coastline cut to
-   the bounds of the borders (`GeoGeometry.Clip`). A region without ocean in its bounds, such as Switzerland, has no
-   land, ocean or coastline layer.
-4. The map is written in the format of `--format` (`MapFormat.Write`). The date of the data is the date of the pins.
+3. The boxes of each country (`GeoBoxes`): the first one is the box of its main part, its largest polygon, its capital and
+   the parts less than 5 degrees from them; the others are the boxes of its remote parts, such as Alaska and Hawaii. The
+   extent of the region, the `Bounds` of its map, is the box of the main parts of its countries. It can cross the 180th
+   meridian. The extent of a continent leaves out a few members that would stretch it (`Regions.ExtentExclusions`): Russia
+   for Europe, and remote islands for Africa, Oceania and South America. Their borders, subdivisions and cities are still in
+   the layers. Antarctica has no border: its extent is fixed, from 60°S, the limit of the Antarctic Treaty, to the pole,
+   and the extent of the world includes it. The build fails when a capital is out of the extent.
+4. The cities of the countries, and the rivers, lakes, marine areas, physical regions, land, ocean and coastline cut to the
+   extent and to the boxes of the remote parts (`GeoGeometry.Clip`). A region without ocean in these boxes, such as
+   Switzerland, has no land, ocean or coastline layer.
+5. The map is written in the format of `--format` (`MapFormat.Write`). The date of the data is the date of the pins.
 
 ## Maintaining the tool
 

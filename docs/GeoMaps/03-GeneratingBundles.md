@@ -40,6 +40,8 @@ A region is `world`, a continent (`africa`, `antarctica`, `asia`, `europe`, `nor
 - `--layers` writes only some of the layers, such as `--layers borders,states-provinces` for a choropleth that needs no cities, rivers or coastline: the bundles are smaller, and a [Map](cref:Meziantou.Framework.Geo.Maps.Map) of such a bundle reports only these [Layers](cref:Meziantou.Framework.Geo.Maps.Map.Layers). The bounds of the regions are the same whatever the layers.
 - `--previews` renders each bundle as an image to a folder, to check what was built.
 
+The build fails when the capital of a country is out of the [bounds](01-Introduction.md#bounds-of-a-region) of its map.
+
 The first run downloads the sources, about 160 MB, to the application data folder of the user (`--cache` chooses another folder), and loading them takes about a minute, even for a single region: build the regions you need in one run.
 
 The sources are pinned by SHA-256 in the tool, with the date they were pinned, which is the date of the data of the maps: a commit of the repository builds the same bundles, byte for byte. To build with newer data, `update-pins --pins pins.json` pins the latest version of every source in a file, and `--pins pins.json` builds with it.

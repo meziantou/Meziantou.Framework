@@ -35,51 +35,71 @@ internal static class RegionBuilder
             Add(layers, MapLayer.StatesProvinces, iso.SelectMany(code => GetSubdivisions(code, sources)));
         }
 
+        var cities = sources.NaturalEarth.GetCities(isoSet);
         if (selected.Contains(MapLayer.Cities))
         {
-            Add(layers, MapLayer.Cities, sources.NaturalEarth.GetCities(isoSet));
+            Add(layers, MapLayer.Cities, cities);
         }
 
-        // The other layers are cut to the extent of the borders, or to the fixed extent of a region without border (Antarctica)
+        // The extent is the box of the main parts of the countries. The other layers are cut to the boxes of all their parts,
+        // so that the remote ones, such as Alaska and Hawaii, have their coastline too
         var exclusions = region.ExtentExclusions ?? [];
-        extent = GeoBoxes.GetMainExtent(borders.Where(border => !exclusions.Contains((string?)border.Properties["iso"], StringComparer.OrdinalIgnoreCase)));
+        var capitals = cities
+            .Where(city => city.Properties["capital"] is true)
+            .ToLookup(city => (string)city.Properties["country"]!, city => ((GeoPoint)city.Geometry!).Position, StringComparer.OrdinalIgnoreCase);
+        var shownCapitals = new List<GeoPosition>();
+        var mainBoxes = new List<GeoBounds>();
+        var remoteBoxes = new List<GeoBounds>();
+        foreach (var border in borders)
+        {
+            var code = (string)border.Properties["iso"]!;
+            if (exclusions.Contains(code, StringComparer.OrdinalIgnoreCase))
+                continue;
+
+            shownCapitals.AddRange(capitals[code]);
+            var countryBoxes = GeoBoxes.GetCountryBoxes(border.Geometry!, [.. capitals[code]]);
+            mainBoxes.AddRange(countryBoxes.Take(1));
+            remoteBoxes.AddRange(countryBoxes.Skip(1));
+        }
 
         // A member without border, such as Antarctica, has a fixed extent
-        foreach (var member in members)
+        mainBoxes.AddRange(members.Select(member => member.Extent).OfType<GeoBounds>());
+        extent = mainBoxes.Count == 0 ? null : GeoBoxes.Union(mainBoxes);
+        if (extent is { } regionBounds)
         {
-            if (member.Extent is { } memberExtent)
+            // A map of the region must show the capitals of its countries: the build fails otherwise
+            foreach (var capital in shownCapitals)
             {
-                extent = extent is { } current ? current.Union(memberExtent) : memberExtent;
+                if (!regionBounds.Contains(capital))
+                    throw new InvalidOperationException($"The capital at {capital} is out of the bounds of {region.Name}, {regionBounds}.");
             }
-        }
 
-        if (extent is { } bounds)
-        {
+            var boxes = GeoBoxes.GetClipBoxes([regionBounds, .. remoteBoxes]);
             if (selected.Contains(MapLayer.Rivers))
             {
-                Add(layers, MapLayer.Rivers, sources.NaturalEarth.GetRivers(bounds));
+                Add(layers, MapLayer.Rivers, sources.NaturalEarth.GetRivers(boxes));
             }
 
             if (selected.Contains(MapLayer.Lakes))
             {
-                Add(layers, MapLayer.Lakes, sources.NaturalEarth.GetLakes(bounds));
+                Add(layers, MapLayer.Lakes, sources.NaturalEarth.GetLakes(boxes));
             }
 
             if (selected.Contains(MapLayer.MarineAreas))
             {
-                Add(layers, MapLayer.MarineAreas, sources.NaturalEarth.GetMarineAreas(bounds));
+                Add(layers, MapLayer.MarineAreas, sources.NaturalEarth.GetMarineAreas(boxes));
             }
 
             if (selected.Contains(MapLayer.PhysicalRegions))
             {
-                Add(layers, MapLayer.PhysicalRegions, sources.NaturalEarth.GetPhysicalRegions(bounds));
+                Add(layers, MapLayer.PhysicalRegions, sources.NaturalEarth.GetPhysicalRegions(boxes));
             }
 
-            // Without ocean in the box, the land is the whole box: it is left out, as the coastline. The ocean is cut even
+            // Without ocean in the boxes, the land is the whole boxes: it is left out, as the coastline. The ocean is cut even
             // when it is not selected, to know whether the land and the coastline are
             if (selected.Contains(MapLayer.Ocean) || selected.Contains(MapLayer.Land) || selected.Contains(MapLayer.Coastline))
             {
-                var ocean = sources.BaseLayers.GetOcean(bounds);
+                var ocean = sources.BaseLayers.GetOcean(boxes);
                 if (ocean.Count > 0)
                 {
                     if (selected.Contains(MapLayer.Ocean))
@@ -89,12 +109,12 @@ internal static class RegionBuilder
 
                     if (selected.Contains(MapLayer.Land))
                     {
-                        Add(layers, MapLayer.Land, sources.BaseLayers.GetLand(bounds));
+                        Add(layers, MapLayer.Land, sources.BaseLayers.GetLand(boxes));
                     }
 
                     if (selected.Contains(MapLayer.Coastline))
                     {
-                        Add(layers, MapLayer.Coastline, sources.BaseLayers.GetCoastline(bounds));
+                        Add(layers, MapLayer.Coastline, sources.BaseLayers.GetCoastline(boxes));
                     }
                 }
             }
@@ -106,20 +126,6 @@ internal static class RegionBuilder
     /// <summary>Writes the map of a region in a format, and returns its path: a folder for the folder formats, a file for GeoPackage.</summary>
     public static string Write(Region region, Dictionary<MapLayer, GeoFeatureCollection> layers, GeoBounds? bounds, MapFormat format, string directory, DateTimeOffset? date)
     {
-        // A map of the region in another format is replaced too, so that the folder holds one map per region
-        foreach (var other in AllFormats)
-        {
-            var otherPath = other.GetPath(directory, region.Key);
-            if (Directory.Exists(otherPath))
-            {
-                Directory.Delete(otherPath, recursive: true);
-            }
-            else if (File.Exists(otherPath))
-            {
-                File.Delete(otherPath);
-            }
-        }
-
         var path = format.GetPath(directory, region.Key);
         var metadata = new MapMetadata(region.Key)
         {
@@ -135,6 +141,43 @@ internal static class RegionBuilder
             ],
         };
         format.Write(path, metadata, layers);
+
+        // The folder of a map holds the map only, as its package has every file of the folder: what an older version of the tool
+        // or a build that was stopped left there is deleted
+        if (Directory.Exists(path))
+        {
+            var names = layers.Keys.Select(layer => MapProjectWriter.GetResourceName(format, layer)).Append("metadata.json").ToHashSet(StringComparer.Ordinal);
+            foreach (var entry in new DirectoryInfo(path).EnumerateFileSystemInfos().Where(entry => !names.Contains(entry.Name)).ToList())
+            {
+                if (entry is DirectoryInfo subdirectory)
+                {
+                    subdirectory.Delete(recursive: true);
+                }
+                else
+                {
+                    entry.Delete();
+                }
+            }
+        }
+
+        // A map of the region in another format is replaced too, once the new one is written, so that the folder holds one map
+        // per region. The folder formats share the folder, whose files they replace
+        foreach (var other in AllFormats)
+        {
+            var otherPath = other.GetPath(directory, region.Key);
+            if (string.Equals(otherPath, path, StringComparison.Ordinal))
+                continue;
+
+            if (Directory.Exists(otherPath))
+            {
+                Directory.Delete(otherPath, recursive: true);
+            }
+            else if (File.Exists(otherPath))
+            {
+                File.Delete(otherPath);
+            }
+        }
+
         return path;
     }
 

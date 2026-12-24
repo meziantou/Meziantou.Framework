@@ -140,8 +140,8 @@ internal sealed class GeoSystem : CoordinateSystem
 
     /// <summary>
     /// Gets a value that indicates whether two meridians are drawn as the same line, such as the meridians 180°W and 180°E
-    /// on the map of a pole: the shapes cut along one of them, as the data cuts the shapes that cross the antimeridian,
-    /// have an edge there that is not an edge of the region.
+    /// on the map of a pole, or of a region that crosses the antimeridian: the shapes cut along one of them, as the data cuts
+    /// the shapes that cross the antimeridian, have an edge there that is not an edge of the region.
     /// </summary>
     public bool JoinsMeridians(double longitude1, double longitude2)
     {

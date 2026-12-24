@@ -2264,8 +2264,10 @@ public sealed class FetchTests : IDisposable
         Assert.Equal(["user=alice", "user=bob"], requests);
     }
 
-    [Fact]
-    public void HttpCache_VaryCookie_StoresTheCookiesOfTheRequest()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void HttpCache_VaryCookie_StoresTheCookiesOfTheRequest(bool sendsACopyOfTheRequest)
     {
         // The response sets a cookie: the next request does not have the cookies of the first one
         var count = 0;
@@ -2273,6 +2275,12 @@ public sealed class FetchTests : IDisposable
         {
             if (request.Url != "https://example.com/login")
                 return null;
+
+            // A loader that forwards the requests to another one may give it another object
+            if (sendsACopyOfTheRequest)
+            {
+                request = new DocumentRequest(request.Url) { CookieJar = request.CookieJar, SiteForCookies = request.SiteForCookies, TopLevelOrigin = request.TopLevelOrigin, IncludeCredentials = request.IncludeCredentials };
+            }
 
             count++;
             var cookies = request.GetCookieHeader() ?? "none";

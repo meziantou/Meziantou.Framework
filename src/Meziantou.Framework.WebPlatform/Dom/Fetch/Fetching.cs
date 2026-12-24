@@ -1631,6 +1631,14 @@ internal static class Fetching
         var documentRequest = CreateDocumentRequest(request, headers, includeCredentials, interimResponses.Process);
         request.LoaderRequest = documentRequest;
 
+        // The cookies sent with the request are read before it is sent: a stored response whose Vary header contains Cookie is
+        // selected by them, not by the ones that the response sets. A loader that calls GetCookieHeader() replaces them, but it
+        // may send a copy of the request (e.g. a loader that modifies the requests of another one).
+        if (request.Mode != RequestMode.WebSocket && request.CurrentUrl.Scheme is "http" or "https")
+        {
+            _ = documentRequest.GetCookieHeader();
+        }
+
         request.IsSentToLoader = true;
         request.IsAnsweredByServiceWorker = false;
         if (request.Timing.IsRecorded)

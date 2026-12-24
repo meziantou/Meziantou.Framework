@@ -93,7 +93,7 @@ internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? 
         var frame = context.FindFrame(request.BrowsingContext);
         var target = frame?.Target;
         var resourceType = GetResourceType(request, isWebSocket);
-        var isNavigation = frame is not null && request.Mode == RequestMode.Navigate && resourceType == "Document";
+        var isNavigation = frame is not null && IsNavigation(request) && resourceType == "Document";
         if (isNavigation)
         {
             // A navigation replaced before its request starts does not change the state of the frame
@@ -207,6 +207,13 @@ internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? 
             }
         }
     }
+
+    /// <summary>
+    /// Whether a request is the one of the ongoing navigation of its frame. The documents loaded by the <c>embed</c> and
+    /// <c>object</c> elements of the document of the frame, and its prefetches (the speculation rules), are not.
+    /// </summary>
+    private static bool IsNavigation(DocumentRequest request)
+        => request is { Mode: RequestMode.Navigate, Initiator: null } && GetHeader(request.Headers, "Sec-Purpose") is null;
 
     private async ValueTask<DocumentResource?> LoadWithInterceptionAsync(RequestInfo info, CancellationToken cancellationToken)
     {

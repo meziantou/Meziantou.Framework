@@ -1671,6 +1671,27 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
     }
 
     [Theory]
+    [InlineData("<embed src='/content'>")]
+    [InlineData("<object data='/content'></object>")]
+    [InlineData("""<script type="speculationrules">{ "prefetch": [{ "urls": ["/content"] }] }</script>""")]
+    public async Task Protocol_DocumentsLoadedByThePage_AreNotNavigationsOfItsFrame(string html)
+    {
+        await using var page = await ProtocolPage.OpenAsync(new NavigationLoader(), "https://test.local/page");
+        var (client, sessionId) = (page.Client, page.SessionId);
+        var navigation = await client.PostAsync(sessionId, "Page.navigate", """{"url":"https://test.local/hang"}""");
+        var request = await client.WaitForEventAsync("Network.requestWillBeSent");
+
+        await client.EvaluateAsync(sessionId, "document.body.append(document.createRange().createContextualFragment(" + CdpClient.ToJson(html) + ")); 0");
+        await client.WaitForEventAsync("Network.loadingFinished");
+        await client.CallAsync(sessionId, "Page.stopLoading");
+
+        var response = (await client.ReceiveResponseAsync(navigation)).GetProperty("result");
+        Assert.Equal(request.GetProperty("loaderId").GetString(), response.GetProperty("loaderId").GetString());
+        Assert.Equal(1, CountEvents(client, "Page.frameStartedLoading"));
+        Assert.Equal(0, CountEvents(client, "Page.frameRequestedNavigation"));
+    }
+
+    [Theory]
     [InlineData("about:blank#fragment")]
     [InlineData("https://test.local/no-content")]
     [InlineData("mailto:a@example.com")]

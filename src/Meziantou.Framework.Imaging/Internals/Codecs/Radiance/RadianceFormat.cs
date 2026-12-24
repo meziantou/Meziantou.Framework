@@ -1,4 +1,6 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Imaging.Internals;
 
@@ -134,6 +136,79 @@ internal static class RadianceFormat
 
     /// <summary>Determines whether a color can be stored: finite, not negative, and below 2^127.</summary>
     public static bool CanStore(double value) => value >= 0 && value < MaxColorExcluded;
+
+    /// <summary>
+    /// Determines whether every pixel of <see cref="PixelFormat.RgbaFloat"/> samples has an alpha of 1 and colors that can be
+    /// stored (<see cref="CanStore"/>). With hardware vectors, one pixel is compared at a time; the result equals
+    /// <see cref="AreOpaqueAndStorableScalar(ReadOnlySpan{float})"/>.
+    /// </summary>
+    /// <param name="pixels">Four floats per pixel.</param>
+    public static bool AreOpaqueAndStorable(ReadOnlySpan<float> pixels)
+    {
+        if (!Vector128.IsHardwareAccelerated)
+            return AreOpaqueAndStorableScalar(pixels);
+
+        // The alpha is between 1 and the number after 1, excluded, as the colors are between 0 and 2^127
+        ref var source = ref unsafe(MemoryMarshal.GetReference(pixels));
+        var low = Vector128.Create(0f, 0f, 0f, 1f);
+        var high = Vector128.Create((float)MaxColorExcluded, (float)MaxColorExcluded, (float)MaxColorExcluded, MathF.BitIncrement(1f));
+        var valid = Vector128<float>.AllBitsSet;
+        for (var i = 0; i <= pixels.Length - Vector128<float>.Count; i += Vector128<float>.Count)
+        {
+            var pixel = unsafe(Vector128.LoadUnsafe(ref source, (nuint)i));
+            valid &= Vector128.GreaterThanOrEqual(pixel, low) & Vector128.LessThan(pixel, high);
+        }
+
+        return valid.AsUInt32() == Vector128<uint>.AllBitsSet;
+    }
+
+    /// <summary>The pixel-at-a-time reference of <see cref="AreOpaqueAndStorable(ReadOnlySpan{float})"/>.</summary>
+    /// <param name="pixels">Four floats per pixel.</param>
+    internal static bool AreOpaqueAndStorableScalar(ReadOnlySpan<float> pixels)
+    {
+        for (var i = 0; i + 4 <= pixels.Length; i += 4)
+        {
+            if (pixels[i + 3] != 1f || !CanStore(pixels[i]) || !CanStore(pixels[i + 1]) || !CanStore(pixels[i + 2]))
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Determines whether every pixel of <see cref="PixelFormat.RgbaHalf"/> samples (bit patterns) has an alpha of 1 and
+    /// colors that are finite and have no sign bit, which can all be stored: <see langword="false"/> for a negative zero.
+    /// </summary>
+    /// <param name="pixels">Four halves per pixel.</param>
+    public static bool AreOpaqueAndStorable(ReadOnlySpan<ushort> pixels)
+    {
+        const ushort One = 0x3C00;
+        const ushort Largest = 0x7BFF;
+        var i = 0;
+        if (Vector128.IsHardwareAccelerated)
+        {
+            ref var source = ref unsafe(MemoryMarshal.GetReference(pixels));
+            var low = Vector128.Create(0, 0, 0, One, 0, 0, 0, One);
+            var high = Vector128.Create(Largest, Largest, Largest, One, Largest, Largest, Largest, One);
+            var valid = Vector128<ushort>.AllBitsSet;
+            for (; i <= pixels.Length - Vector128<ushort>.Count; i += Vector128<ushort>.Count)
+            {
+                var pair = unsafe(Vector128.LoadUnsafe(ref source, (nuint)i));
+                valid &= Vector128.Equals(Vector128.Clamp(pair, low, high), pair);
+            }
+
+            if (valid != Vector128<ushort>.AllBitsSet)
+                return false;
+        }
+
+        for (; i + 4 <= pixels.Length; i += 4)
+        {
+            if (pixels[i + 3] != One || pixels[i] > Largest || pixels[i + 1] > Largest || pixels[i + 2] > Largest)
+                return false;
+        }
+
+        return true;
+    }
 
     public static InvalidImageContentException Invalid(string message) => new("The Radiance HDR file is invalid: " + message, ImageFormat.Radiance);
 

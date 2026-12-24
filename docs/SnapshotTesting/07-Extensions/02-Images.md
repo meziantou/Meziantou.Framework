@@ -73,7 +73,7 @@ The comparer decodes both snapshots, so every format the library reads is suppor
 
 - Every frame is compared: the frames of an animated GIF, APNG, WebP, ANI, AVIF, HEIC or JPEG XL file, the pages of a TIFF file, and the representations of an ICO or CUR file. The images must have the same number of frames and the same size.
 - Identical bytes always match, and a snapshot that cannot be decoded does not match.
-- By default, the pixels must be equal. Fully transparent pixels are equal whatever color they hide. Images with samples of more than 8 bits are compared on 16 bits: an 8-bit sample `v` equals the 16-bit sample `v × 257`.
+- By default, the pixels must be equal. Fully transparent pixels are equal whatever color they hide. Images with samples of more than 8 bits are compared on 16 bits: an 8-bit sample `v` equals the 16-bit sample `v × 257`. Floating-point images are compared by the values they store, which can be outside [0, 1].
 
 When images do not match, the failure message says why under the changed file: a snapshot cannot be decoded, the images have a different number of frames, a different size or different pixels, or a score is beyond its threshold. For images with several frames, it names the first frame that does not match.
 
@@ -124,6 +124,8 @@ Choose the measure by the kind of difference you accept:
 - **Butteraugli** keeps the distance of the worst pixel, so a small but visible difference weighs fully.
 - **SSIMULACRA 2** penalizes new artifacts (ringing, banding, blockiness) and lost details (blurring). Images smaller than 8×8 pixels are too small for it: they pass this check only when their pixels are identical.
 - **dHash and pHash** compare the structure of the image and ignore invisible noise in flat areas. Their distance also counts the difference between the mean luminances: a solid black and a solid white image are 64 apart.
+
+SSIM and PSNR read the stored values of floating-point images. The other measures need samples from 0 to 1: a floating-point image that has others does not match, and the message says why.
 
 Transparency is taken into account by every measure: SSIM and PSNR also compare the alpha channel, and the other measures compare images that are not fully opaque over two backgrounds and keep the worse result.
 

@@ -45,8 +45,8 @@ internal sealed class Av1Encoder : IDisposable
     private Av1FrameHeader? _syntax;
     private Av1FrameBuffer? _reconstruction;
     private int[] _tileSizes = [];
-    private int[] _tapeEnds = [];
-    private int[] _tapeStarts = [];
+    private long[] _tapeEnds = [];
+    private long[] _tapeStarts = [];
     private int[] _tapeOwners = [];
     private int[] _dataOwners = [];
     private int[] _dataOffsets = [];
@@ -514,13 +514,13 @@ internal sealed class Av1Encoder : IDisposable
         if (_tileSizes.Length < header.TileCount)
         {
             _tileSizes = new int[header.TileCount];
-            _tapeEnds = new int[header.TileCount];
+            _tapeEnds = new long[header.TileCount];
         }
 
         // The units of the loop restoration and the strengths of the 64x64 blocks of CDEF are coded with the superblocks, and
         // chosen after the last one: the syntax elements of the frame are kept, and written once the frame is filtered
         _defersSymbols = header.UsesLr || DefersSymbols || (_decisions.BlockCdefStrengths && _sequence.EnableCdef && !header.CodedLossless && !header.AllowIntrabc);
-        _workspace.ResetTape();
+        _workspace.Tape.Reset();
         _tileData.Reset();
         _tile = 0;
 
@@ -543,7 +543,7 @@ internal sealed class Av1Encoder : IDisposable
     {
         if (_tapeStarts.Length < header.TileCount)
         {
-            _tapeStarts = new int[header.TileCount];
+            _tapeStarts = new long[header.TileCount];
             _tapeOwners = new int[header.TileCount];
             _dataOwners = new int[header.TileCount];
             _dataOffsets = new int[header.TileCount];
@@ -568,7 +568,7 @@ internal sealed class Av1Encoder : IDisposable
             if (predicts)
                 worker.InterScratch ??= new Av1InterScratch(_scope);
 
-            worker.Workspace.ResetTape();
+            worker.Workspace.Tape.Reset();
         }
     }
 
@@ -591,7 +591,7 @@ internal sealed class Av1Encoder : IDisposable
             if (_defersSymbols)
             {
                 _tapeOwners[tile] = worker;
-                _tapeStarts[tile] = state.Workspace.TapeLength;
+                _tapeStarts[tile] = state.Workspace.Tape.Position;
             }
             else
             {
@@ -610,7 +610,7 @@ internal sealed class Av1Encoder : IDisposable
 
             if (_defersSymbols)
             {
-                _tapeEnds[tile] = state.Workspace.TapeLength;
+                _tapeEnds[tile] = state.Workspace.Tape.Position;
             }
             else
             {
@@ -640,7 +640,7 @@ internal sealed class Av1Encoder : IDisposable
             _dataOwners[tile] = worker;
             _dataOffsets[tile] = state.Output.Length;
             state.Symbols.Initialize(state.Output, header.DisableCdfUpdate);
-            var tape = GetTileWorker(_tapeOwners[tile]).Workspace.Tape[_tapeStarts[tile].._tapeEnds[tile]];
+            var tape = GetTileWorker(_tapeOwners[tile]).Workspace.Tape.Read(_tapeStarts[tile], _tapeEnds[tile]);
             var coder = new Av1TileCoder(frame, _coding.State, state.Workspace, state.Symbols, state.Scratch, _coding.References, state.InterScratch, context, cancellationToken);
             coder.ReplayTape(tile / header.TileCols, tile % header.TileCols, tape);
             _tileSizes[tile] = state.Symbols.Finish();
@@ -720,7 +720,7 @@ internal sealed class Av1Encoder : IDisposable
 
         if (_defersSymbols)
         {
-            _tapeEnds[_tile] = _workspace.TapeLength;
+            _tapeEnds[_tile] = _workspace.Tape.Position;
         }
         else
         {
@@ -749,13 +749,13 @@ internal sealed class Av1Encoder : IDisposable
         var frame = _coding.CurrentFrame!;
         var header = frame.Header;
         var tape = _workspace.Tape;
-        var start = 0;
+        var start = 0L;
         for (var tile = 0; tile < header.TileCount; tile++)
         {
             _coding.BeginTile();
             _symbols.Initialize(_tileData, header.DisableCdfUpdate);
             var coder = new Av1TileCoder(frame, _coding.State, _workspace, _symbols, _coding.Scratch!, _coding.References, _coding.InterScratch, _coding.TileContext, cancellationToken);
-            coder.ReplayTape(tile / header.TileCols, tile % header.TileCols, tape[start.._tapeEnds[tile]]);
+            coder.ReplayTape(tile / header.TileCols, tile % header.TileCols, tape.Read(start, _tapeEnds[tile]));
             start = _tapeEnds[tile];
             _tileSizes[tile] = _symbols.Finish();
             _coding.EndTile(header, tile);

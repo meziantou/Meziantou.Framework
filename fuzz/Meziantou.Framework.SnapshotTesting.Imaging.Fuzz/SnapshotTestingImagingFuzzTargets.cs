@@ -7,7 +7,8 @@ namespace Meziantou.Framework.SnapshotTesting.Imaging.Fuzz;
 /// <summary>
 /// An image file is decoded twice, and one byte of the pixels of a frame of the second copy is changed. The exact comparison
 /// of <see cref="ImageComparer"/>, which compares the rows in place, reports the same first different frame as a reference
-/// that copies the pixels of every frame and compares them one by one, with 8-bit and with 16-bit samples.
+/// that copies the pixels of every frame and compares them one by one, with 8-bit, 16-bit and
+/// floating-point samples.
 /// </summary>
 public static class SnapshotTestingImagingFuzzTargets
 {
@@ -70,6 +71,7 @@ public static class SnapshotTestingImagingFuzzTargets
 
             Check<Rgba32>(expected, actual, mask);
             Check<Rgba64>(expected, actual, mask);
+            Check<RgbaFloat>(expected, actual, mask);
         }
     }
 
@@ -188,6 +190,7 @@ public static class SnapshotTestingImagingFuzzTargets
         {
             Rgba32 { A: 0 } => default,
             Rgba64 { A: 0 } => default,
+            RgbaFloat { A: 0 } => default,
             _ => pixel,
         };
     }
@@ -234,6 +237,13 @@ public static class SnapshotTestingImagingFuzzTargets
         using (var sixteenBit = new Image<Rgba64>(3, 2, new Rgba64(0x1234, 0x5678, 0x9ABC, 0xFFFF)))
         {
             yield return CreateSeed("rgba64-low-byte", mask: 1, position: 40, Encode(sixteenBit, new PngEncoder()));
+        }
+
+        using (var floats = new Image<RgbaFloat>(3, 2, new RgbaFloat(1.5f, 0.25f, 1e-6f, 1)))
+        {
+            var file = Encode(floats, new TiffEncoder());
+            yield return CreateSeed("floats-low-byte", mask: 1, position: 40, file);
+            yield return CreateSeed("floats-high-byte", mask: 0x80, position: 43, file);
         }
 
         using (var rgb = new Image<Rgb24>(3, 2, new Rgb24(4, 5, 6)))

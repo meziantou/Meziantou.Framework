@@ -1484,6 +1484,68 @@ public sealed class HeicEncoderTests
         Assert.False(ReferenceHeif.Parse(stream.ToArray()).IsSequence);
     }
 
+    /// <summary>
+    /// The common time scale of the durations has 32 bits, but the longest duration needs more with it: the error is the one
+    /// of the image that makes the time scale too fine, and the durations rounded to microseconds fit.
+    /// </summary>
+    [Theory]
+    [InlineData("60/1,1/90000,1/1001", 2, "60000000,11,999")]
+    [InlineData("1/90000,1/1001,60/1", 2, "11,999,60000000")]
+    [InlineData("100/1,1/100000007", 1, "100000000,0")]
+    [InlineData("4294/1,1/2000003", 1, "4294000000,0")]
+    public void TheLongestDurationMustFitTheCommonTimeScale(string text, int invalidFrame, string expectedDurations)
+    {
+        FrameDuration[] durations = [.. text.Split(',').Select(value => value.Split('/')).Select(parts => new FrameDuration(long.Parse(parts[0], CultureInfo.InvariantCulture), long.Parse(parts[1], CultureInfo.InvariantCulture)))];
+        using var image = CreateSmoothImage(8, 8, transparent: false);
+        for (var i = 1; i < durations.Length; i++)
+        {
+            using var frame = CreateSmoothImage(8, 8, transparent: false, phase: i);
+            image.AppendFrame(frame.Frames[0]);
+        }
+
+        for (var i = 0; i < durations.Length; i++)
+        {
+            image.Frames[i].Metadata.Duration = durations[i];
+        }
+
+        using var stream = new MemoryStream();
+        var exception = Assert.Throws<UnsupportedImageFeatureException>(() => image.Save(stream, new HeicEncoder()));
+        Assert.Equal("HEIC frame duration range", exception.Feature);
+        Assert.Contains("HeicEncoder.DurationRounding", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(0, stream.Length);
+
+        // The writer gets the images one at a time
+        using (var writer = Image.CreateWriter<Rgba32>(new MemoryStream(), new ImageWriterOptions(8, 8) { Encoder = new HeicEncoder(), ExpectedFrameCount = durations.Length }))
+        {
+            for (var i = 0; i < invalidFrame; i++)
+            {
+                writer.WriteFrame(image.Frames[i]);
+            }
+
+            Assert.Equal("HEIC frame duration range", Assert.Throws<UnsupportedImageFeatureException>(() => writer.WriteFrame(image.Frames[invalidFrame])).Feature);
+        }
+
+        var expected = expectedDurations.Split(',').Select(value => uint.Parse(value, CultureInfo.InvariantCulture)).ToArray();
+        var encoder = new HeicEncoder { DurationRounding = FrameDurationRounding.RoundToNearest };
+        using var written = new MemoryStream();
+        using (var writer = Image.CreateWriter<Rgba32>(written, new ImageWriterOptions(8, 8) { Encoder = encoder, ExpectedFrameCount = durations.Length }))
+        {
+            for (var i = 0; i < durations.Length; i++)
+            {
+                writer.WriteFrame(image.Frames[i]);
+            }
+
+            writer.Complete();
+        }
+
+        foreach (var data in new[] { Encode(image, encoder), written.ToArray() })
+        {
+            var track = Assert.NotNull(ReferenceHeif.Parse(data).ColorTrack);
+            Assert.Equal(1_000_000u, track.Timescale);
+            Assert.Equal(expected, track.Samples.Select(sample => sample.Duration));
+        }
+    }
+
     [Fact]
     public void DurationsWithoutACommonTimeScaleNeedARoundingPolicy()
     {

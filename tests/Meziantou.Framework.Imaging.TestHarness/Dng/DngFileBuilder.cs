@@ -152,6 +152,9 @@ public sealed class DngFileBuilder
     /// <summary>Gets ASCII tags of an EXIF IFD that IFD 0 points to (tag and value), or <see langword="null"/> for none.</summary>
     public IReadOnlyList<(ushort Tag, string Value)>? ExifTags { get; init; }
 
+    /// <summary>Gets the tags of a GPS IFD that IFD 0 points to, or <see langword="null"/> for none.</summary>
+    public IReadOnlyList<DngTag>? GpsTags { get; init; }
+
     /// <summary>Gets extra tags of the raw IFD, which replace the tags of the same number the builder writes.</summary>
     public Collection<DngTag> ExtraRawTags { get; } = [];
 
@@ -349,6 +352,11 @@ public sealed class DngFileBuilder
         if (exifOffset is { } exif)
         {
             profile.Add(DngTag.Scalar(34665, exif));
+        }
+
+        if (GpsTags is not null)
+        {
+            profile.Add(DngTag.Scalar(34853, writer.WriteDirectory([.. GpsTags], next: 0)));
         }
 
         uint firstDirectory;

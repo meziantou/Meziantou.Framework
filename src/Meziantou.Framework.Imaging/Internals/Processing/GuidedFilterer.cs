@@ -15,7 +15,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// The guide <c>I</c> is the colors of the frame, as fractions of the sample range (premultiplied by alpha): three
 /// colors, with the 3×3 covariance of the color version of the paper, or one gray level. The filtered samples <c>p</c> are
 /// the colors and the alpha. For every window <c>k</c> of <c>(2 r + 1)²</c> pixels: <c>a_k = (Σ_k + ε U)⁻¹ cov_k(I, p)</c>
-/// and <c>b_k = mean_k(p) - a_k · mean_k(I)</c>, with the population covariances; then <c>q = mean(a) · I + mean(b)</c>.
+/// and <c>b_k = mean_k(p) - a_k · mean_k(I)</c>, with the population covariances (<c>ε</c> is at
+/// least <see cref="SmallestRelativeEpsilon"/> times the mean square of the colors of the window); then <c>q = mean(a) · I + mean(b)</c>.
 /// Windows reach beyond the frame by the edge mode, every pixel of a window counting, as in OpenCV's
 /// <c>cv2.ximgproc.guidedFilter</c> (whose box filters use <c>BORDER_REFLECT</c>, <see cref="ConvolutionEdgeMode.Mirror"/>).
 /// </para>
@@ -31,6 +32,14 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </remarks>
 internal static class GuidedFilterer
 {
+    /// <summary>
+    /// The smallest <c>ε</c> of a color window, relative to the mean of the squares of its colors. The covariances are
+    /// differences of such means, exact to about 10⁻¹⁶ of them: when the colors of a window are proportional (a gray image in
+    /// a color format), nothing but <c>ε</c> makes the matrix invertible. It must stay well above the rounding errors, and it
+    /// only smooths variations of less than a millionth of the colors.
+    /// </summary>
+    private const double SmallestRelativeEpsilon = 1e-12;
+
     /// <summary>Gets the number of guide samples of a frame: 3 colors, or 1 gray level.</summary>
     public static int GetGuideChannels(PixelFormat format) => PixelFormats.GetComponentCount(format) == 1 ? 1 : 3;
 
@@ -315,7 +324,6 @@ internal static class GuidedFilterer
             var coefficientCount = CoefficientCount;
             var destination = unsafe(MemoryMarshal.Cast<byte, float>(_coefficients.GetRowSpanCore(y)));
             Span<double> mean = stackalloc double[3];
-            Span<double> inverse = stackalloc double[9];
             Span<double> covariance = stackalloc double[3];
             for (var x = 0; x < _copy.Size.Width; x++)
             {
@@ -344,13 +352,14 @@ internal static class GuidedFilterer
                 }
 
                 // Σ + εU, symmetric: products in the order 00, 01, 02, 11, 12, 22
-                var s00 = (products[0] / _count) - (mean[0] * mean[0]) + _epsilon;
+                var epsilon = Math.Max(_epsilon, (products[0] + products[3] + products[5]) / _count * SmallestRelativeEpsilon);
+                var s00 = (products[0] / _count) - (mean[0] * mean[0]) + epsilon;
                 var s01 = (products[1] / _count) - (mean[0] * mean[1]);
                 var s02 = (products[2] / _count) - (mean[0] * mean[2]);
-                var s11 = (products[3] / _count) - (mean[1] * mean[1]) + _epsilon;
+                var s11 = (products[3] / _count) - (mean[1] * mean[1]) + epsilon;
                 var s12 = (products[4] / _count) - (mean[1] * mean[2]);
-                var s22 = (products[5] / _count) - (mean[2] * mean[2]) + _epsilon;
-                Invert(s00, s01, s02, s11, s12, s22, inverse);
+                var s22 = (products[5] / _count) - (mean[2] * mean[2]) + epsilon;
+                var solver = new SymmetricSolver(s00, s01, s02, s11, s12, s22);
                 for (var c = 0; c < Filtered; c++)
                 {
                     var meanP = filteredMeans[c] / _count;
@@ -359,13 +368,13 @@ internal static class GuidedFilterer
                         covariance[g] = (crossProducts[(g * Filtered) + c] / _count) - (mean[g] * meanP);
                     }
 
+                    solver.Solve(covariance);
                     var b = meanP;
                     var target = coefficients.Slice(c * 4, 4);
                     for (var g = 0; g < 3; g++)
                     {
-                        var a = (inverse[g * 3] * covariance[0]) + (inverse[(g * 3) + 1] * covariance[1]) + (inverse[(g * 3) + 2] * covariance[2]);
-                        target[g] = (float)a;
-                        b -= a * mean[g];
+                        target[g] = (float)covariance[g];
+                        b -= covariance[g] * mean[g];
                     }
 
                     target[3] = (float)b;
@@ -415,25 +424,41 @@ internal static class GuidedFilterer
             _copy.Store(storage, y, output);
         }
 
-        /// <summary>Inverts a symmetric 3×3 matrix by its adjugate.</summary>
-        private static void Invert(double s00, double s01, double s02, double s11, double s12, double s22, Span<double> inverse)
+        /// <summary>
+        /// Solves <c>S a = c</c> for a symmetric positive definite 3×3 matrix by its factorization <c>L D Lᵀ</c>, whose error
+        /// grows with the condition number of the matrix; that of an inverse by the adjugate grows with its square.
+        /// </summary>
+        [StructLayout(LayoutKind.Auto)]
+        private readonly struct SymmetricSolver
         {
-            var c00 = (s11 * s22) - (s12 * s12);
-            var c01 = (s02 * s12) - (s01 * s22);
-            var c02 = (s01 * s12) - (s02 * s11);
-            var c11 = (s00 * s22) - (s02 * s02);
-            var c12 = (s01 * s02) - (s00 * s12);
-            var c22 = (s00 * s11) - (s01 * s01);
-            var determinant = (s00 * c00) + (s01 * c01) + (s02 * c02);
-            inverse[0] = c00 / determinant;
-            inverse[1] = c01 / determinant;
-            inverse[2] = c02 / determinant;
-            inverse[3] = c01 / determinant;
-            inverse[4] = c11 / determinant;
-            inverse[5] = c12 / determinant;
-            inverse[6] = c02 / determinant;
-            inverse[7] = c12 / determinant;
-            inverse[8] = c22 / determinant;
+            private readonly double _d0;
+            private readonly double _d1;
+            private readonly double _d2;
+            private readonly double _l10;
+            private readonly double _l20;
+            private readonly double _l21;
+
+            public SymmetricSolver(double s00, double s01, double s02, double s11, double s12, double s22)
+            {
+                _d0 = s00;
+                _l10 = s01 / _d0;
+                _l20 = s02 / _d0;
+                _d1 = s11 - (_l10 * s01);
+                var t = s12 - (_l10 * s02);
+                _l21 = t / _d1;
+                _d2 = s22 - (_l20 * s02) - (_l21 * t);
+            }
+
+            /// <summary>Replaces the right-hand side by the solution.</summary>
+            public void Solve(Span<double> values)
+            {
+                var y0 = values[0];
+                var y1 = values[1] - (_l10 * y0);
+                var y2 = values[2] - (_l20 * y0) - (_l21 * y1);
+                values[2] = y2 / _d2;
+                values[1] = (y1 / _d1) - (_l21 * values[2]);
+                values[0] = (y0 / _d0) - (_l10 * values[1]) - (_l20 * values[2]);
+            }
         }
     }
 }

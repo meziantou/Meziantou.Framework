@@ -6,8 +6,8 @@ namespace Meziantou.Framework.VectorGraphics.Fuzz;
 /// Builds a scene of the elements that refer to other content (patterns, markers, uses, clipping paths), of the texts with
 /// a spacing, on a path, with paints, outlines, moved spans, baselines, lengths and directions, of the view boxes, of the
 /// paint options (paint orders, context paints, strokes that do not scale, focal radii, aspect ratios of images), and of
-/// the elements with a transform, a hyperlink or an identifier. The SVG and the PDF targets share it (the PDF fuzzing
-/// project links this file).
+/// the elements with a transform, a hyperlink or an identifier. The SVG, the image and the PDF targets share it (the
+/// image and PDF fuzzing projects link this file).
 /// </summary>
 /// <remarks>
 /// The input is a list of elements: a byte selects the kind of element and its options, a byte picks a number and more
@@ -218,7 +218,7 @@ internal static class FeatureSceneBuilder
                     }
 
                     var contextMarker = new SceneMarker { Units = (SceneMarkerUnits)(kind % 2) };
-                    contextMarker.Content.Add(new SceneCircle(0, 0, 3) { Fill = ContextPaint.Stroke, Stroke = ContextPaint.Fill });
+                    contextMarker.Content.Add(new SceneCircle(0, 0, 3) { Fill = ContextPaint.Stroke, Stroke = ContextPaint.Fill, Transform = (kind & 32) != 0 ? SceneTransform.Rotate(value).Then(SceneTransform.Scale(2, 0.5)) : null });
                     element = parent.Add(new ScenePath(new PathBuilder().MoveTo(10, 10).LineTo(value, 40).LineTo(90, 70).Build())
                     {
                         Fill = (option & 4) != 0 ? new RadialGradientPaint(50, 40, 30, value, 40, [new(0, color), new(1, SceneColor.Black)]) { FocalRadius = value, Spread = (SceneGradientSpread)(kind % 3) } : ContextPaint.Fill,

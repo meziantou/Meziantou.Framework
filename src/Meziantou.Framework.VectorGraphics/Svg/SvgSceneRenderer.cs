@@ -494,6 +494,11 @@ public static class SvgSceneRenderer
                     {
                         var id = NextId("clip", ref _clipCount);
                         _ids[group] = id;
+                        if (!SceneValues.HasArea(clip))
+                        {
+                            clip = default;
+                        }
+
                         definitions.Append("<clipPath id=\"").Append(Escape(id)).Append("\"><rect x=\"").Append(Number(clip.X))
                             .Append("\" y=\"").Append(Number(clip.Y)).Append("\" width=\"").Append(Number(clip.Width))
                             .Append("\" height=\"").Append(Number(clip.Height)).Append("\"/></clipPath>\n");
@@ -1162,13 +1167,16 @@ public static class SvgSceneRenderer
                 _ids[paint] = id;
                 IReadOnlyList<SceneGradientStop> stops;
                 string elementName;
+
+                // A gradient without length or radius paints the color of its last stop: so does one that is not finite
+                var isFinite = SceneValues.HasFiniteGeometry((SceneGradientPaint)paint);
                 if (paint is LinearGradientPaint gradient)
                 {
                     elementName = "linearGradient";
                     stops = gradient.Stops;
-                    definitions.Append("<linearGradient id=\"").Append(Escape(id)).Append("\" gradientUnits=\"userSpaceOnUse\" x1=\"").Append(Number(gradient.X1))
-                        .Append("\" y1=\"").Append(Number(gradient.Y1)).Append("\" x2=\"").Append(Number(gradient.X2))
-                        .Append("\" y2=\"").Append(Number(gradient.Y2)).Append('"');
+                    definitions.Append("<linearGradient id=\"").Append(Escape(id)).Append("\" gradientUnits=\"userSpaceOnUse\" x1=\"").Append(Number(isFinite ? gradient.X1 : 0))
+                        .Append("\" y1=\"").Append(Number(isFinite ? gradient.Y1 : 0)).Append("\" x2=\"").Append(Number(isFinite ? gradient.X2 : 0))
+                        .Append("\" y2=\"").Append(Number(isFinite ? gradient.Y2 : 0)).Append('"');
                 }
                 else
                 {
@@ -1176,7 +1184,7 @@ public static class SvgSceneRenderer
                     elementName = "radialGradient";
                     stops = radial.Stops;
                     definitions.Append("<radialGradient id=\"").Append(Escape(id)).Append("\" gradientUnits=\"userSpaceOnUse\" cx=\"").Append(Number(radial.CenterX))
-                        .Append("\" cy=\"").Append(Number(radial.CenterY)).Append("\" r=\"").Append(Number(radial.Radius)).Append('"');
+                        .Append("\" cy=\"").Append(Number(radial.CenterY)).Append("\" r=\"").Append(Number(isFinite ? radial.Radius : 0)).Append('"');
                     if (radial.FocalX != radial.CenterX || radial.FocalY != radial.CenterY)
                     {
                         definitions.Append(" fx=\"").Append(Number(radial.FocalX)).Append("\" fy=\"").Append(Number(radial.FocalY)).Append('"');
@@ -1208,7 +1216,7 @@ public static class SvgSceneRenderer
 
                 foreach (var stop in stops)
                 {
-                    definitions.Append("<stop offset=\"").Append(SvgNumber.Format(stop.Offset, 4)).Append("\" stop-color=\"").Append(stop.Color.ToHexRgb()).Append('"');
+                    definitions.Append("<stop offset=\"").Append(SvgNumber.Format(SceneValues.GetStopOffset(stop.Offset), 4)).Append("\" stop-color=\"").Append(stop.Color.ToHexRgb()).Append('"');
                     if (!stop.Color.IsOpaque)
                     {
                         definitions.Append(" stop-opacity=\"").Append(SvgNumber.Format(stop.Color.Opacity, 3)).Append('"');
@@ -1509,7 +1517,7 @@ public static class SvgSceneRenderer
                 Attribute("font-family", FamilyList(family));
             }
 
-            Attribute("font-size", text.Font.Size);
+            Attribute("font-size", Math.Max(0, text.Font.Size));
             // 700 is written "bold", as before the weights; the other weights are numbers
             switch (text.Font.ClampedWeight)
             {
@@ -1826,7 +1834,7 @@ public static class SvgSceneRenderer
 
             if (font.Size != text.Font.Size)
             {
-                Attribute("font-size", font.Size);
+                Attribute("font-size", Math.Max(0, font.Size));
             }
 
             if (font.ClampedWeight != text.Font.ClampedWeight)
@@ -1934,7 +1942,7 @@ public static class SvgSceneRenderer
                 Attribute("stroke-width", text.StrokeWidth);
             }
 
-            if (text.StrokeDashArray is { Count: > 0 } dashes)
+            if (text.StrokeDashArray is { } dashes && SceneValues.HasDashes(dashes))
             {
                 Attribute("stroke-dasharray", string.Join(' ', dashes.Select(Number)));
                 if (text.StrokeDashOffset != 0 && double.IsFinite(text.StrokeDashOffset))
@@ -2016,21 +2024,23 @@ public static class SvgSceneRenderer
                 Paint("fill", shape.Fill, usesFill);
             }
 
-            // The width of a shape without a stroke is the scale of its markers
-            if (shape.Stroke is null && shape.StrokeWidth != 1 && (start is { Units: SceneMarkerUnits.StrokeWidth } || middle is { Units: SceneMarkerUnits.StrokeWidth } || end is { Units: SceneMarkerUnits.StrokeWidth }))
+            // A viewer reads a negative width as the default one: it is written 0, a stroke that is not drawn. The width of a
+            // shape without a stroke is the scale of its markers.
+            var strokeWidth = Math.Max(0, shape.StrokeWidth);
+            if (shape.Stroke is null && strokeWidth != 1 && (start is { Units: SceneMarkerUnits.StrokeWidth } || middle is { Units: SceneMarkerUnits.StrokeWidth } || end is { Units: SceneMarkerUnits.StrokeWidth }))
             {
-                Attribute("stroke-width", shape.StrokeWidth);
+                Attribute("stroke-width", strokeWidth);
             }
 
             if (shape.Stroke is not null)
             {
                 Paint("stroke", shape.Stroke, usesStroke);
-                if (shape.StrokeWidth != 1)
+                if (strokeWidth != 1)
                 {
-                    Attribute("stroke-width", shape.StrokeWidth);
+                    Attribute("stroke-width", strokeWidth);
                 }
 
-                if (shape.StrokeDashArray is { Count: > 0 } dashes)
+                if (shape.StrokeDashArray is { } dashes && SceneValues.HasDashes(dashes))
                 {
                     // Numbers and spaces, which never need to be escaped
                     StartAttribute("stroke-dasharray");

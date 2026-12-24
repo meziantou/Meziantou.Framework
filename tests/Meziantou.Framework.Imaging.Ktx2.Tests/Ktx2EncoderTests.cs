@@ -226,6 +226,23 @@ public sealed class Ktx2EncoderTests
     }
 
     [Fact]
+    public void LoadedFloatingPointSurfacesAreReducedForAnIntegerFormat()
+    {
+        // The surfaces of a loaded file are decoded when it is saved: they are reduced as the images added to a collection
+        using var image = new Image<RgbaFloat>(4, 4, new RgbaFloat(0.25f, 0.5f, 1f, 1f));
+        using var loaded = ImageCollection.Load(Save(image, new Ktx2Encoder()));
+        Assert.True(PixelFormats.IsFloatingPoint(loaded[0].PixelFormat));
+        Assert.Throws<UnsupportedImageFeatureException>(() => SaveCollection(loaded, new Ktx2Encoder { TextureFormat = Ktx2TextureFormat.R8G8B8A8 }));
+        var encoder = new Ktx2Encoder { TextureFormat = Ktx2TextureFormat.R8G8B8A8, AllowBitDepthReduction = true, FloatingPointConversion = new PixelConversionOptions(), MetadataHandling = MetadataHandling.DiscardUnsupported };
+        using var added = ImageCollection.Create(ImageCollectionKind.TextureSurfaces);
+        added.Add(image, new TextureSurface(0));
+        var data = SaveCollection(loaded, encoder);
+        Assert.Equal(SaveCollection(added, encoder), data);
+        using var saved = Image.Load<Rgba32>(data);
+        Assert.Equal(new Rgba32(64, 128, 255), saved.Frames[0][3, 3]);
+    }
+
+    [Fact]
     public void OrientationAndPrimariesAreWritten()
     {
         using var image = CreateRgba32(2, 2, seed: 5);

@@ -692,6 +692,77 @@ public sealed class ResizeTests
         }
     }
 
+    [Theory]
+    [InlineData(100)]
+    [InlineData(600)]
+    [InlineData(4000)]
+    [InlineData(30000)]
+    public void LargeReductionsOfEightBitPixelsAreAtMostOneUnitFromTheDoublePath(int length)
+    {
+        // Half black and half white, in both orders, and a band anywhere, to one and to three pixels along each axis
+        foreach (var filter in new[] { ResamplingFilter.Box, ResamplingFilter.Bilinear, ResamplingFilter.Bicubic, ResamplingFilter.Lanczos3 })
+        {
+            foreach (var isVertical in new[] { false, true })
+            {
+                foreach (var (start, end) in new[] { (0, length / 2), (length / 2, length), (length / 10, length / 3), (length - (length / 5), length) })
+                {
+                    foreach (var target in new[] { 1, 3 })
+                    {
+                        using var integer = isVertical ? new Image<Gray8>(1, length) : new Image<Gray8>(length, 1);
+                        for (var i = start; i < end; i++)
+                        {
+                            integer.Frames[0][isVertical ? 0 : i, isVertical ? i : 0] = new Gray8(255);
+                        }
+
+                        using var reference = integer.Clone();
+                        var options = new ResizeOptions(isVertical ? 1 : target, isVertical ? target : 1) { Mode = ResizeMode.Stretch, Filter = filter };
+                        integer.Resize(options, Ct);
+                        Resampler.TestDisableFixedPoint = true;
+                        try
+                        {
+                            reference.Resize(options, Ct);
+                        }
+                        finally
+                        {
+                            Resampler.TestDisableFixedPoint = false;
+                        }
+
+                        var actual = CopyAll(integer.Frames[0]);
+                        var expected = CopyAll(reference.Frames[0]);
+                        for (var i = 0; i < actual.Length; i++)
+                        {
+                            Assert.InRange(actual[i].Value - expected[i].Value, -1, 1);
+                        }
+
+                        if (filter is ResamplingFilter.Box && target is 1 && end - start == length / 2)
+                        {
+                            Assert.InRange(actual[0].Value, 127, 128);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void OnlyReductionsWhoseErrorStaysBelowOneUnitTakeTheIntegerPath()
+    {
+        // The usual thumbnails keep the integer path, a photo reduced to a few pixels does not
+        Assert.True(IsInteger(new Size(4000, 3000), new Size(400, 300)));
+        Assert.True(IsInteger(new Size(4000, 3000), new Size(200, 150)));
+        Assert.False(IsInteger(new Size(4000, 3000), new Size(1, 1)));
+        Assert.False(IsInteger(new Size(30000, 100), new Size(3, 10)));
+
+        static bool IsInteger(Size source, Size target)
+        {
+            var options = new ResizeOptions(target.Width, target.Height) { Mode = ResizeMode.Stretch };
+            using var plan = new ResizePlan(ResizeGeometry.Compute(source, options), options.Filter, ResizeWorkingSpace.Encoded, PixelFormat.Rgb24);
+            using var image = new Image<Rgb24>(1, 1);
+            plan.Prepare(image.Owner.Scope);
+            return plan.XFixed is not null;
+        }
+    }
+
     [Fact]
     public void OnlyOpaqueEightBitPixelsFilteredAsStoredTakeTheIntegerPath()
     {
@@ -791,6 +862,26 @@ public sealed class ResizeTests
         image.Frames[0][1, 0] = new Rgba64(0xFFFF, 0x0001, 0x8000, 0);
         image.Resize(new ResizeOptions(4, 1) { Mode = ResizeMode.Stretch, Filter = ResamplingFilter.NearestNeighbor }, Ct);
         Assert.Equal([new Rgba64(0x1234, 0x5678, 0x9ABC, 0x0001), new Rgba64(0x1234, 0x5678, 0x9ABC, 0x0001), default, default], CopyRow(image.Frames[0], 0));
+    }
+
+    [Fact]
+    public void NearestNeighborClearsTheHiddenColorsWhenItResizesButNotWhenItTransforms()
+    {
+        Check(new Rgba32(10, 20, 30, 0));
+        Check(new Rgba64(10, 20, 30, 0));
+        Check(new RgbaFloat(0.1f, 0.2f, float.NaN, 0));
+
+        static void Check<TPixel>(TPixel hidden)
+            where TPixel : unmanaged
+        {
+            using var resized = new Image<TPixel>(2, 2, hidden);
+            using var transformed = resized.Clone();
+            resized.Resize(new ResizeOptions(4, 4) { Filter = ResamplingFilter.NearestNeighbor, AllowUpscaling = true }, Ct);
+            transformed.Transform(AffineTransform.CreateScale(2, 2), new TransformOptions { Filter = ResamplingFilter.NearestNeighbor }, Ct);
+            Assert.Equal(new Size(4, 4), transformed.Size);
+            Assert.Equal(default, resized.Frames[0][1, 1]);
+            Assert.Equal(hidden, transformed.Frames[0][1, 1]);
+        }
     }
 
     [Fact]
@@ -2564,6 +2655,129 @@ public sealed class ResizeTests
         var after = new byte[3 * 2 * bytesPerPixel];
         image.Frames[0].CopyPixelBytesTo(after);
         Assert.Equal(before.AsSpan(bytesPerPixel, 3 * bytesPerPixel).ToArray(), after.AsSpan(0, 3 * bytesPerPixel).ToArray());
+    }
+
+    [Theory]
+    [InlineData(1007, 756)]
+    [InlineData(1008, 755)]
+    [InlineData(1007, 755)]
+    public void SeamCarvingALargePhotoFitsInTheDefaultLimits(int width, int height)
+    {
+        // A sixteenth of a 12 megapixel photo, with a sixteenth of the default limit of live allocations
+        using var image = new Image<Rgb24>(1008, 756, new Rgb24(20, 120, 220), new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = ImageResourceLimits.Default.MaxLiveAllocationBytes / 16 } });
+        image.SeamCarve(width, height, cancellationToken: Ct);
+        Assert.Equal(new Size(width, height), image.Size);
+        Assert.Equal(new Rgb24(20, 120, 220), image.Frames[0][width - 1, height - 1]);
+    }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void TheVectorKernelsOfSeamCarvingMatchTheScalarOnes()
+    {
+        // The seams of images of every width around the sizes of the vectors, in 8 and 16 bits, with and without masks: the
+        // few levels make many ties
+        var random = new Random(7021);
+        for (var width = 2; width <= 70; width++)
+        {
+            foreach (var levels in new[] { 3, 65536 })
+            {
+                using var image = new Image<La32>(width, 9);
+                var protectedRegion = new PixelMask(width, 9);
+                var removedRegion = new PixelMask(width, 9);
+                for (var y = 0; y < 9; y++)
+                {
+                    for (var x = 0; x < width; x++)
+                    {
+                        image.Frames[0][x, y] = new La32((ushort)random.Next(levels), (ushort)(65535 - random.Next(levels)));
+                        protectedRegion[x, y] = random.Next(8) == 0;
+                        removedRegion[x, y] = random.Next(8) == 0;
+                    }
+                }
+
+                foreach (var options in new[] { new SeamCarvingOptions(), new SeamCarvingOptions { ProtectedRegion = protectedRegion, RemovedRegion = removedRegion } })
+                {
+                    foreach (var size in new[] { new Size(Math.Max(width / 2, 1), 6), new Size(width + (width / 3) + 1, 11) })
+                    {
+                        Assert.Equal(Carve(image, size, options, forceScalar: true), Carve(image, size, options, forceScalar: false));
+                    }
+                }
+            }
+        }
+
+        static byte[] Carve(Image<La32> image, Size size, SeamCarvingOptions options, bool forceScalar)
+        {
+            Resampler.TestForceScalar = forceScalar;
+            try
+            {
+                using var result = image.Clone();
+                result.SeamCarve(size.Width, size.Height, options, Ct);
+                var bytes = new byte[size.Width * size.Height * 4];
+                result.Frames[0].CopyPixelBytesTo(bytes);
+                return bytes;
+            }
+            finally
+            {
+                Resampler.TestForceScalar = false;
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1L << 32)]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void TheCostsOfTheSeamsAreTheSameIn32And64Bits(long scale)
+    {
+        // The 64-bit costs are used by large frames of 16-bit samples: the kernels are compared with a plain computation, and
+        // with costs that need 64 bits
+        var random = new Random(7021);
+        for (var length = 1; length <= 70; length++)
+        {
+            var previous = CreateCosts(length);
+            var up = CreateCosts(length);
+            var left = CreateCosts(length);
+            var right = CreateCosts(length);
+            var expectedCosts = new long[length];
+            var expectedMoves = new sbyte[length];
+            for (var x = 0; x < length; x++)
+            {
+                (long Cost, int Order, sbyte Move)[] paths =
+                [
+                    (previous[x], 0, 0),
+                    (x > 0 ? previous[x - 1] + left[x] : long.MaxValue, 1, -1),
+                    (x + 1 < length ? previous[x + 1] + right[x] : long.MaxValue, 2, 1),
+                ];
+                var best = paths.Min();
+                expectedCosts[x] = best.Cost + up[x];
+                expectedMoves[x] = best.Move;
+            }
+
+            Check(previous, up, left, right, static value => value);
+            if (scale == 1)
+            {
+                Check(previous, up, left, right, static value => (int)value);
+            }
+
+            void Check<TCost>(long[] previous, long[] up, long[] left, long[] right, Func<long, TCost> convert)
+                where TCost : unmanaged, System.Numerics.IBinaryInteger<TCost>
+            {
+                var costs = new TCost[length];
+                var moves = new TCost[length];
+                var narrowMoves = new sbyte[length];
+                SeamKernels.Relax<TCost>([.. previous.Select(convert)], [.. up.Select(convert)], [.. left.Select(convert)], [.. right.Select(convert)], costs, moves);
+                SeamKernels.NarrowMoves<TCost>(moves, narrowMoves);
+                Assert.Equal(expectedCosts.Select(convert), costs);
+                Assert.Equal(expectedMoves, narrowMoves);
+
+                var first = Enumerable.Range(0, length).Select(_ => (ushort)random.Next(65536)).ToArray();
+                var second = Enumerable.Range(0, length).Select(_ => (ushort)random.Next(65536)).ToArray();
+                var sums = up.Select(convert).ToArray();
+                SeamKernels.AddDifferences<TCost>(first, second, sums);
+                Assert.Equal(up.Select((value, x) => convert(value + Math.Abs(first[x] - second[x]))), sums);
+            }
+        }
+
+        long[] CreateCosts(int length) => [.. Enumerable.Range(0, length).Select(_ => random.Next(6) * scale)];
     }
 
     [Fact]

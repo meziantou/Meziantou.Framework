@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using Meziantou.Framework.Imaging.Formats;
+using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.Imaging.Metadata;
 
 namespace Meziantou.Framework.Imaging.Tests;
@@ -289,6 +290,205 @@ public sealed class DdsEncoderTests
         Assert.Equal(new Rgba32(255, 0, 0, 128), level.Frames[0][0, 0]);
     }
 
+    [Theory]
+    [InlineData(PixelFormat.Rgba32, true)]
+    [InlineData(PixelFormat.Rgba32, false)]
+    [InlineData(PixelFormat.Rgba64, true)]
+    [InlineData(PixelFormat.Rgba64, false)]
+    [InlineData(PixelFormat.RgbaHalf, false)]
+    [InlineData(PixelFormat.RgbaFloat, false)]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void MipmapsOfEvenSizesAreTheAveragesOfTheExactAreas(PixelFormat format, bool srgb)
+    {
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(DdsEncoderTests));
+        var random = new Random(19);
+        foreach (var (width, height) in new[] { (2, 2), (6, 4), (34, 18), (64, 2), (2, 30) })
+        {
+            for (var round = 0; round < 4; round++)
+            {
+                // Opaque texels, any alpha, transparent texels, and blocks of both
+                using var image = CreateImage(format, width, height, ImageConfiguration.Default);
+                var pixelSize = PixelFormats.GetBytesPerPixel(format);
+                var bytes = new byte[width * height * pixelSize];
+                for (var i = 0; i < width * height; i++)
+                {
+                    var alpha = round switch { 0 => 1, 1 => random.NextDouble(), 2 => 0, _ => random.Next(3) / 2d };
+                    for (var c = 0; c < 4; c++)
+                    {
+                        var value = c == 3 ? alpha : random.NextDouble();
+                        var sample = bytes.AsSpan((i * pixelSize) + (c * pixelSize / 4));
+                        switch (format)
+                        {
+                            case PixelFormat.Rgba32:
+                                sample[0] = (byte)Math.Round(value * 255, MidpointRounding.ToEven);
+                                break;
+                            case PixelFormat.Rgba64:
+                                BitConverter.TryWriteBytes(sample, (ushort)Math.Round(value * 65535, MidpointRounding.ToEven));
+                                break;
+                            case PixelFormat.RgbaHalf:
+                                BitConverter.TryWriteBytes(sample, (Half)(c == 3 ? value : (value * 300) - 20));
+                                break;
+                            default:
+                                BitConverter.TryWriteBytes(sample, (float)(c == 3 ? value : (value * 1e6) - 20));
+                                break;
+                        }
+                    }
+                }
+
+                var stride = width * pixelSize;
+                using (var lease = image.Frames[0].GetStorage().AcquireLease())
+                {
+                    for (var y = 0; y < height; y++)
+                    {
+                        bytes.AsSpan(y * stride, stride).CopyTo(lease.GetRowBytes(y));
+                    }
+                }
+
+                var precision = format switch { PixelFormat.Rgba32 => TexturePrecision.Byte, PixelFormat.Rgba64 => TexturePrecision.UInt16, _ => TexturePrecision.Float };
+                using var source = TexturePixels.Load(image.Frames[0], format, precision, scope, CancellationToken.None);
+                Assert.False(source.OwnsBuffer);
+                using var expected = TextureMipmaps.DownsampleAreas(source, srgb, scope, CancellationToken.None);
+                using var actual = TextureMipmaps.Downsample(source, srgb, scope, CancellationToken.None);
+                Assert.Equal((width / 2, height / 2), (actual.Width, actual.Height));
+                for (var y = 0; y < actual.Height; y++)
+                {
+                    Assert.Equal(expected.GetRow(y).ToArray(), actual.GetRow(y).ToArray());
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void LinearValuesAreEncodedToTheNearestSrgbCode()
+    {
+        // The midpoints between the codes and the values next to them, where the code changes, and the values around [0, 1]
+        double[] others = [-1, -0d, 0, double.Epsilon, 1 - 1e-16, 1, 1 + 1e-15, 2, double.PositiveInfinity];
+        foreach (var value in others)
+        {
+            Check(value);
+        }
+
+        for (var code = 0; code < 65535; code++)
+        {
+            CheckAround(LinearRgbLoader.ToLinear(code / 65535f), LinearRgbLoader.ToLinear((code + 1) / 65535f));
+            if (code < 255)
+            {
+                CheckAround(LinearRgbLoader.ToLinear(code / 255f), LinearRgbLoader.ToLinear((code + 1) / 255f));
+            }
+        }
+
+        static void CheckAround(float code, float next)
+        {
+            var midpoint = (code + (double)next) / 2;
+            Check(midpoint);
+            Check(Math.BitIncrement(midpoint));
+            Check(Math.BitDecrement(midpoint));
+        }
+
+        static void Check(double value)
+        {
+            if (TextureMipmaps.EncodeByte(value) != TextureMipmaps.SearchByte(value, 0, 255) || TextureMipmaps.EncodeWord(value) != TextureMipmaps.SearchWord(value, 0, 65535))
+            {
+                Assert.Fail($"The code of {value} is not the one of the search over every code");
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(PixelFormat.Rgba32)]
+    [InlineData(PixelFormat.Rgba64)]
+    [InlineData(PixelFormat.RgbaHalf)]
+    [InlineData(PixelFormat.RgbaFloat)]
+    public void TheWorkingMemoryIsAtMostTwiceTheTexelsOfTheFrame(PixelFormat format)
+    {
+        // The proportions of an 8192x8192 Rgba32 image at the default limit
+        const int Size = 512;
+        var length = (long)Size * Size * PixelFormats.GetBytesPerPixel(format);
+        var configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = 2 * length } };
+        using var image = CreateImage(format, Size, Size, configuration);
+        if (format is PixelFormat.RgbaHalf or PixelFormat.RgbaFloat)
+        {
+            image.Metadata.TransferFunction = ColorTransferFunction.Linear;
+        }
+
+        foreach (var encoder in new ImageEncoder[] { new DdsEncoder(), new DdsEncoder { GenerateMipmaps = true }, new Ktx2Encoder(), new Ktx2Encoder { GenerateMipmaps = true } })
+        {
+            var data = Save(image, encoder);
+            using var decoded = Image.Load(data);
+            Assert.Equal(format, decoded.PixelFormat);
+            Assert.True(data.Length > length);
+        }
+    }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The using declarations dispose the images.")]
+    public void BlocksEncodedByWorkersAreTheBlocksOfOneWorker()
+    {
+        foreach (var (isHalf, encoder) in new (bool, ImageEncoder)[]
+        {
+            (false, new DdsEncoder { TextureFormat = DdsTextureFormat.Bc1UnormSrgb, GenerateMipmaps = true, Quality = TextureCompressionQuality.Fast }),
+            (false, new DdsEncoder { TextureFormat = DdsTextureFormat.Bc7UnormSrgb, GenerateMipmaps = true, Quality = TextureCompressionQuality.Fast }),
+            (false, new Ktx2Encoder { TextureFormat = Ktx2TextureFormat.Etc2Rgba, Quality = TextureCompressionQuality.Fast }),
+            (false, new Ktx2Encoder { TextureFormat = Ktx2TextureFormat.Astc6x6, GenerateMipmaps = true, Quality = TextureCompressionQuality.Fast }),
+            (true, new DdsEncoder { TextureFormat = DdsTextureFormat.Bc6HUf16, GenerateMipmaps = true, Quality = TextureCompressionQuality.Fast }),
+        })
+        {
+            using var source = CreateSource(isHalf, workers: 1);
+            var expected = Save(source, encoder);
+            foreach (var workers in new[] { 2, 3, 16 })
+            {
+                using var copy = CreateSource(isHalf, workers);
+                Assert.Equal(expected, Save(copy, encoder));
+                using var collection = ImageCollection.Create(ImageCollectionKind.TextureSurfaces, new ImageConfiguration { MaxDegreeOfParallelism = workers });
+                collection.Add(copy, new TextureSurface(0));
+                Assert.Equal(expected, SaveCollection(collection, encoder));
+            }
+        }
+
+        static Image CreateSource(bool isHalf, int workers)
+        {
+            var configuration = new ImageConfiguration { MaxDegreeOfParallelism = workers };
+            if (isHalf)
+            {
+                var halves = new Image<RgbaHalf>(300, 260, configuration) { Metadata = { TransferFunction = ColorTransferFunction.Linear } };
+                for (var i = 0; i < 300 * 260; i++)
+                {
+                    var (x, y) = (i % 300, i / 300);
+                    halves.Frames[0][x, y] = new RgbaHalf((Half)(x / 10f), (Half)(y / 100f), (Half)((x ^ y) / 1000f), Half.One);
+                }
+
+                return halves;
+            }
+
+            var image = new Image<Rgba32>(300, 260, configuration);
+            for (var i = 0; i < 300 * 260; i++)
+            {
+                var (x, y) = (i % 300, i / 300);
+                image.Frames[0][x, y] = new Rgba32((byte)(x + y), (byte)(x * y / 64), (byte)(x ^ y), (byte)(x < 150 ? 255 : y));
+            }
+
+            return image;
+        }
+    }
+
+    [Fact]
+    public void EncodingBlocksWithWorkersIsCanceled()
+    {
+        using var image = new Image<Rgba32>(256, 256, new ImageConfiguration { MaxDegreeOfParallelism = 4 });
+        var target = TextureTarget.Create(TextureEncoding.Bc1);
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(DdsEncoderTests));
+        using var source = new CancellationTokenSource();
+        var pixels = TexturePixels.Load(image.Frames[0], PixelFormat.Rgba32, target.Precision, scope, CancellationToken.None);
+        using var encoder = new TextureSurfaceEncoder(pixels, target, levelCount: 1, thorough: false, srgbFilter: true, maxDegreeOfParallelism: 4, scope);
+        source.Cancel();
+        Assert.ThrowsAny<OperationCanceledException>(() => encoder.Step(source.Token));
+        Assert.False(encoder.IsComplete);
+
+        // The lease of the frame is released
+        using var lease = image.Frames[0].GetStorage().AcquireLease();
+        Assert.True(lease.IsActive);
+    }
+
     [Fact]
     public void CubeMapsAndArraysAreSavedFromACollection()
     {
@@ -339,6 +539,23 @@ public sealed class DdsEncoderTests
         var data = Save(image, new DdsEncoder { GenerateMipmaps = true });
         using var collection = ImageCollection.Load(data);
         Assert.Equal(data, SaveCollection(collection, new DdsEncoder()));
+    }
+
+    [Fact]
+    public void LoadedFloatingPointSurfacesAreReducedForAnIntegerFormat()
+    {
+        // The surfaces of a loaded file are decoded when it is saved: they are reduced as the images added to a collection
+        using var image = new Image<RgbaFloat>(4, 4, new RgbaFloat(0.25f, 0.5f, 1f, 1f));
+        using var loaded = ImageCollection.Load(Save(image, new DdsEncoder()));
+        Assert.True(PixelFormats.IsFloatingPoint(loaded[0].PixelFormat));
+        Assert.Throws<UnsupportedImageFeatureException>(() => SaveCollection(loaded, new DdsEncoder { TextureFormat = DdsTextureFormat.R8G8B8A8Unorm }));
+        var encoder = new DdsEncoder { TextureFormat = DdsTextureFormat.R8G8B8A8Unorm, AllowBitDepthReduction = true, FloatingPointConversion = new PixelConversionOptions(), MetadataHandling = MetadataHandling.DiscardUnsupported };
+        using var added = ImageCollection.Create(ImageCollectionKind.TextureSurfaces);
+        added.Add(image, new TextureSurface(0));
+        var data = SaveCollection(loaded, encoder);
+        Assert.Equal(SaveCollection(added, encoder), data);
+        using var saved = Image.Load<Rgba32>(data);
+        Assert.Equal(new Rgba32(64, 128, 255), saved.Frames[0][3, 3]);
     }
 
     [Fact]
@@ -540,6 +757,14 @@ public sealed class DdsEncoderTests
 
         return image;
     }
+
+    private static Image CreateImage(PixelFormat format, int width, int height, ImageConfiguration configuration) => format switch
+    {
+        PixelFormat.Rgba32 => new Image<Rgba32>(width, height, configuration),
+        PixelFormat.Rgba64 => new Image<Rgba64>(width, height, configuration),
+        PixelFormat.RgbaHalf => new Image<RgbaHalf>(width, height, configuration),
+        _ => new Image<RgbaFloat>(width, height, configuration),
+    };
 
     internal static byte[] Save(Image image, ImageEncoder encoder)
     {

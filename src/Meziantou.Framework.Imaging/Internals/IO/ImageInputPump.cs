@@ -31,7 +31,12 @@ internal static class ImageInputPump
     /// <summary>The number of bytes read before format detection (<see cref="Image.FormatDetectionPrefixLength"/>).</summary>
     public const int DetectionPrefixLength = Image.FormatDetectionPrefixLength;
 
-    public static TResult Run<TResult>(ReadOnlySpan<byte> data, ImageParser<TResult> parser, ImageCodecContext context)
+    /// <summary>Runs a parser over bytes held in memory.</summary>
+    /// <param name="data">The input.</param>
+    /// <param name="parser">The parser.</param>
+    /// <param name="context">The operation context.</param>
+    /// <param name="chargeEncodedBytes"><see langword="false"/> for a part of an input whose bytes were already charged to the encoded-byte limit.</param>
+    public static TResult Run<TResult>(ReadOnlySpan<byte> data, ImageParser<TResult> parser, ImageCodecContext context, bool chargeEncodedBytes = true)
     {
         var limit = context.Limits.MaxEncodedBytes;
         var window = data.Length > limit ? data[..(int)limit] : data;
@@ -45,7 +50,11 @@ internal static class ImageInputPump
             ValidateConsumed(parser, consumed, remaining.Length);
             if (consumed > 0)
             {
-                context.Tracker.ChargeEncodedBytes(consumed);
+                if (chargeEncodedBytes)
+                {
+                    context.Tracker.ChargeEncodedBytes(consumed);
+                }
+
                 position += consumed;
             }
 

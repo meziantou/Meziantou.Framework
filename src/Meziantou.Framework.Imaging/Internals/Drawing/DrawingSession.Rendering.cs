@@ -152,7 +152,7 @@ internal sealed partial class DrawingSession
     public void RestorePaintProfile(IccPipeline? previous) => _paintPipeline = previous;
 
     /// <summary>Gets the color a paint has in the color space of the image.</summary>
-    private Rgba64 ToImageColor(Rgba64 color) => PaintColorConverter.Convert(_paintPipeline, color);
+    internal Rgba64 ToImageColor(Rgba64 color) => PaintColorConverter.Convert(_paintPipeline, color);
 
     private void DisposeRendering()
     {

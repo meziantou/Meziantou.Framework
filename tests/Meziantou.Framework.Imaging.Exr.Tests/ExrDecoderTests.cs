@@ -1157,6 +1157,76 @@ public sealed class ExrDecoderTests
     }
 
     [Fact]
+    public void ThePartsOfAnHtj2kChunkAreBoundedByTheWorkOfTheirChannels()
+    {
+        // 2,000 ignored channels of one sample: each tile of the codestream has them all, nearly always empty
+        var configuration = new ImageConfiguration { OpenExrDecoding = new OpenExrDecodingOptions { Layer = "" } };
+        using (var image = Image.Load(CreateFile(tileWidth: 128, tileHeight: 128), new ImageDecodeOptions { Configuration = configuration }))
+        {
+            Assert.Equal(new Size(256, 256), image.Size);
+        }
+
+        var exception = Assert.Throws<ImageResourceLimitException>(() => Image.Load(CreateFile(tileWidth: 2, tileHeight: 1), new ImageDecodeOptions { Configuration = configuration }).Dispose());
+        Assert.Equal(ImageResourceLimitKind.Unknown, exception.Kind);
+
+        static byte[] CreateFile(int tileWidth, int tileHeight)
+        {
+            const int Size = 256;
+            const int Sampling = 128;
+            ExrChannelDescription[] channels = [HalfChannel("R"), .. Enumerable.Range(0, 2000).Select(i => new ExrChannelDescription($"a.{i:D4}", 1, XSampling: Sampling, YSampling: Sampling))];
+            var chunk = new List<byte>([.. "HT"u8]);
+            Add32(2 + (2 * channels.Length));
+            Add16(channels.Length);
+            for (var i = 0; i < channels.Length; i++)
+            {
+                Add16(i);
+            }
+
+            // SOC, SIZ, COD (no wavelet level, 5-3), QCD (reversible, exponent 16)
+            chunk.AddRange([0xFF, 0x4F, 0xFF, 0x51]);
+            Add16(38 + (3 * channels.Length));
+            Add16(0);
+            foreach (var value in (int[])[Size, Size, 0, 0, tileWidth, tileHeight, 0, 0])
+            {
+                Add32(value);
+            }
+
+            Add16(channels.Length);
+            foreach (var channel in channels)
+            {
+                chunk.AddRange([0x8F, (byte)channel.XSampling, (byte)channel.YSampling]);
+            }
+
+            chunk.AddRange([0xFF, 0x52, 0, 12, 0, 0, 0, 1, 0, 0, 4, 4, 0, 1]);
+            chunk.AddRange([0xFF, 0x5C, 0, 4, 0x40, 0x80]);
+            var tiles = Size / tileWidth * (Size / tileHeight);
+            for (var tile = 0; tile < tiles; tile++)
+            {
+                // A packet without data is one byte; a channel has a packet in the tiles that hold one of its samples
+                var x = tile % (Size / tileWidth) * tileWidth;
+                var y = tile / (Size / tileWidth) * tileHeight;
+                var packets = x % Sampling == 0 && y % Sampling == 0 ? channels.Length : 1;
+                chunk.AddRange([0xFF, 0x90, 0, 10]);
+                Add16(tile);
+                Add32(14 + packets);
+                chunk.AddRange([0, 1, 0xFF, 0x93]);
+                chunk.AddRange(new byte[packets]);
+            }
+
+            chunk.AddRange([0xFF, 0xD9]);
+            return ExrFileBuilder.ScanLines(Size, Size, 10, channels).AddScanLineChunk(0, [.. chunk]).Build();
+
+            void Add16(int value) => chunk.AddRange([(byte)(value >> 8), (byte)value]);
+
+            void Add32(int value)
+            {
+                Add16(value >> 16);
+                Add16(value);
+            }
+        }
+    }
+
+    [Fact]
     public void AnUncompressedChunkMustHoldItsSamples()
     {
         var data = ExrFileBuilder.ScanLines(2, 1, None, HalfChannel("R")).AddScanLineChunk(0, ExrFileBuilder.Halves(1f)).Build();

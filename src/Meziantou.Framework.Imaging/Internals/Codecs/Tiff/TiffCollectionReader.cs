@@ -1,15 +1,23 @@
+using System.Runtime.ExceptionServices;
+using Meziantou.Framework.Imaging.Metadata;
+
 namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
 /// The <see cref="ImageCollectionReader"/> of a TIFF or BigTIFF document: the pages are resolved from the directory chain
 /// when the collection is loaded, and the pixels of a page are read only when that page is decoded.
 /// </summary>
+/// <remarks>
+/// A page that uses a feature the decoder does not support (a transparency mask, premultiplied alpha, ...) is an entry that
+/// only has a size (<see cref="ImageCollectionEntryDescriptor.Unsupported"/>) and whose decoding fails: the other pages of
+/// the document keep their index. A document without any supported page is rejected with the exception of its first page.
+/// </remarks>
 internal sealed class TiffCollectionReader : ImageCollectionReader
 {
-    private readonly TiffPage[] _pages;
+    private readonly Entry[] _pages;
     private readonly TiffSharedValues _sharedValues;
 
-    private TiffCollectionReader(RandomAccessInput input, ImageConfiguration configuration, TiffPage[] pages, TiffSharedValues sharedValues)
+    private TiffCollectionReader(RandomAccessInput input, ImageConfiguration configuration, Entry[] pages, TiffSharedValues sharedValues)
         : base(input, configuration)
     {
         _pages = pages;
@@ -40,7 +48,7 @@ internal sealed class TiffCollectionReader : ImageCollectionReader
         var header = TiffHeader.Read(source);
         var first = TiffDirectory.Read(source, header, header.FirstDirectoryOffset);
         var directories = new List<TiffDirectory> { first };
-        var pages = new List<TiffPage>();
+        var pages = new List<Entry>();
         var sharedValues = new TiffSharedValues(source.Scope);
         try
         {
@@ -52,8 +60,20 @@ internal sealed class TiffCollectionReader : ImageCollectionReader
             {
                 directories.Add(directory);
                 directory.SharedValues = sharedValues;
-                pages.Add(TiffPage.Resolve(directory, pages.Count, context));
+                try
+                {
+                    pages.Add(new Entry(TiffPage.Resolve(directory, pages.Count, context), Size: default, Unsupported: null));
+                }
+                catch (UnsupportedImageFeatureException exception)
+                {
+                    // Nothing of the directory is retained
+                    pages.Add(new Entry(Page: null, TiffPage.ResolveSize(directory, pages.Count, context), exception));
+                    directory.Dispose();
+                }
             }
+
+            if (pages.TrueForAll(static page => page.Page is null))
+                ExceptionDispatchInfo.Throw(pages[0].Unsupported!);
 
             return new TiffCollectionReader(input, configuration, [.. pages], sharedValues);
         }
@@ -71,7 +91,20 @@ internal sealed class TiffCollectionReader : ImageCollectionReader
 
     public override ImageCollectionEntryDescriptor GetDescriptor(int index)
     {
-        var page = _pages[index];
+        if (_pages[index] is not { Page: { } page })
+        {
+            return new ImageCollectionEntryDescriptor(
+                _pages[index].Size,
+                PixelFormat.Unknown,
+                ImageColorModel.Unknown,
+                BitsPerComponent: 0,
+                MayHaveTransparency: false,
+                PayloadFormat: ImageFormat.Tiff,
+                Hotspot: null,
+                new ImageMetadata(),
+                Unsupported: _pages[index].Unsupported);
+        }
+
         return new ImageCollectionEntryDescriptor(
             page.Size,
             page.DefaultPixelFormat,
@@ -87,12 +120,18 @@ internal sealed class TiffCollectionReader : ImageCollectionReader
     {
         foreach (var page in _pages)
         {
-            page.Directory.Dispose();
+            page.Page?.Directory.Dispose();
         }
 
         _sharedValues.Dispose();
     }
 
     protected override Image DecodeCore(int index, RandomAccessSource source, ImageDecodeRequest request, ImageCodecContext context)
-        => TiffPageDecoder.Decode(source, _pages[index], request, context);
+        => _pages[index] is { Page: { } page } ? TiffPageDecoder.Decode(source, page, request, context) : throw ImageCollectionEntryDescriptor.CopyException(_pages[index].Unsupported!);
+
+    /// <summary>A page of the document.</summary>
+    /// <param name="Page">The resolved page, or <see langword="null"/> when the decoder does not support it.</param>
+    /// <param name="Size">The size of an unsupported page.</param>
+    /// <param name="Unsupported">Why the page is not supported.</param>
+    private sealed record Entry(TiffPage? Page, Size Size, UnsupportedImageFeatureException? Unsupported);
 }

@@ -11,6 +11,9 @@ public sealed class ImageComparer(ImageComparisonSettings? settings = null) : IS
 {
     private const int Ssimulacra2MinimumSize = 8;
 
+    private static readonly ImageSimilarityOptions EightBitOptions = new();
+    private static readonly ImageSimilarityOptions FloatingPointOptions = new() { Precision = SimilarityPrecision.FloatingPoint };
+
     internal static ImageComparer Instance { get; } = new();
 
     /// <inheritdoc/>
@@ -60,8 +63,11 @@ public sealed class ImageComparer(ImageComparisonSettings? settings = null) : IS
         if (settings is null || !settings.HasSimilarityThreshold)
         {
             // An 8-bit sample v is the 16-bit sample v × 257, so an 8-bit image equals a 16-bit one only when every 16-bit
-            // sample is exactly that
-            var index = expectedImage.HasHighPrecisionSamples || actualImage.HasHighPrecisionSamples
+            // sample is exactly that. Every sample of the other formats is a distinct single-precision number, and so an image
+            // of floating-point samples is compared with any other without rounding or clipping
+            var index = expectedImage.HasFloatingPointSamples || actualImage.HasFloatingPointSamples
+                ? IndexOfDifferentFrame<RgbaFloat>(expectedImage, actualImage)
+                : expectedImage.HasHighPrecisionSamples || actualImage.HasHighPrecisionSamples
                 ? IndexOfDifferentFrame<Rgba64>(expectedImage, actualImage)
                 : IndexOfDifferentFrame<Rgba32>(expectedImage, actualImage);
             if (index < 0)
@@ -73,7 +79,17 @@ public sealed class ImageComparer(ImageComparisonSettings? settings = null) : IS
 
         for (var i = 0; i < frameCount; i++)
         {
-            var reasons = GetSimilarityMismatches(settings, expectedImage.Frames[i], actualImage.Frames[i]);
+            List<string>? reasons;
+            try
+            {
+                reasons = GetSimilarityMismatches(settings, expectedImage.Frames[i], actualImage.Frames[i]);
+            }
+            catch (UnsupportedImageFeatureException ex)
+            {
+                // Floating-point samples that are not numbers, or outside [0, 1] for the metrics that need it
+                reasons = [ImageMismatchReasons.CannotCompare(ex)];
+            }
+
             if (reasons is not null)
             {
                 mismatchReason = ImageMismatchReasons.InFrame(i, frameCount, string.Join(' ', reasons));
@@ -88,9 +104,14 @@ public sealed class ImageComparer(ImageComparisonSettings? settings = null) : IS
     private static List<string>? GetSimilarityMismatches(ImageComparisonSettings settings, ImageFrame expected, ImageFrame actual)
     {
         List<string>? reasons = null;
+
+        // SSIM and PSNR read the stored values of floating-point samples, which can be outside [0, 1]
+        var options = DecodedSnapshot.IsFloatingPoint(expected.PixelFormat) || DecodedSnapshot.IsFloatingPoint(actual.PixelFormat)
+            ? FloatingPointOptions
+            : EightBitOptions;
         if (settings.SimilarityThreshold is { } similarityThreshold)
         {
-            var ssim = ImageSimilarity.ComputeSsim(expected, actual);
+            var ssim = ImageSimilarity.ComputeSsim(expected, actual, options);
             if (ssim < similarityThreshold)
             {
                 (reasons ??= []).Add(ImageMismatchReasons.SimilarityBelowThreshold(ssim, similarityThreshold));
@@ -117,7 +138,7 @@ public sealed class ImageComparer(ImageComparisonSettings? settings = null) : IS
 
         if (settings.PsnrThreshold is { } psnrThreshold)
         {
-            var psnr = ImageSimilarity.ComputePsnr(expected, actual);
+            var psnr = ImageSimilarity.ComputePsnr(expected, actual, options);
             if (psnr < psnrThreshold)
             {
                 (reasons ??= []).Add(ImageMismatchReasons.PsnrBelowThreshold(psnr, psnrThreshold));
@@ -129,7 +150,7 @@ public sealed class ImageComparer(ImageComparisonSettings? settings = null) : IS
             if (expected.Width < Ssimulacra2MinimumSize || expected.Height < Ssimulacra2MinimumSize)
             {
                 // Too small for the metric: identical premultiplied pixels and alpha are the only match
-                if (!double.IsPositiveInfinity(ImageSimilarity.ComputePsnr(expected, actual)))
+                if (!double.IsPositiveInfinity(ImageSimilarity.ComputePsnr(expected, actual, options)))
                 {
                     (reasons ??= []).Add(ImageMismatchReasons.Ssimulacra2SmallImagesDiffer);
                 }
@@ -217,6 +238,7 @@ public sealed class ImageComparer(ImageComparisonSettings? settings = null) : IS
         {
             Rgba32 { A: 0 } => default,
             Rgba64 { A: 0 } => default,
+            RgbaFloat { A: 0 } => default,
             _ => pixel,
         };
     }

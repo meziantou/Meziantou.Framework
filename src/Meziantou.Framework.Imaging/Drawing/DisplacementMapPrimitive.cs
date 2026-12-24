@@ -57,6 +57,9 @@ public sealed class DisplacementMapPrimitive : FilterPrimitive
 
     internal override (double X, double Y) GetReach() => (Math.Abs(Scale) / 2, Math.Abs(Scale) / 2);
 
+    // The color of a value left by the running sums of a blur is anything, and so is where it moves a pixel from
+    internal override FilterLocality GetLocality(ReadOnlySpan<FilterLocality> inputs, bool isAfterReach) => !isAfterReach && GetLeast(inputs) == FilterLocality.Local ? FilterLocality.Local : FilterLocality.Everywhere;
+
     internal override void Evaluate(FilterGraphContext context, FilterSurface result, Rectangle subregion)
     {
         var input = context.GetInput(0);

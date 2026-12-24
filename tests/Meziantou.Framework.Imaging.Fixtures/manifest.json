@@ -46671,9 +46671,9 @@
             "command": "dng_validate -1 {stage1} -2 {stage2} -32 -tif {render} {input}",
             "result": "differs",
             "excludedFromTolerance": true,
-            "maxAbsoluteError": 26,
-            "meanAbsoluteError": 10.3862,
-            "notes": "Compared with the reference encoded to sRGB and clipped to [0, 1], in 8-bit units: max 25.22, mean 10.3862. The DNG SDK demosaics with its own algorithm (the library interpolates bilinearly), and rolls off the highlights its exposure raises; the identity ProfileToneCurve and DefaultBlackRender 1 of the scene keep its rendering colorimetric."
+            "maxAbsoluteError": 9,
+            "meanAbsoluteError": 0.0727,
+            "notes": "Compared with the reference encoded to sRGB and clipped to [0, 1], in 8-bit units: max 8.28, mean 0.0727. The DNG SDK demosaics with its own algorithm (the library interpolates bilinearly), and rolls off the highlights its exposure raises; the identity ProfileToneCurve and DefaultBlackRender 1 of the scene keep its rendering colorimetric."
           }
         ]
       },
@@ -46701,7 +46701,7 @@
             "buffers": [
               {
                 "path": "dng/cfa-cmyg.frame-0.rgbaf32le.raw",
-                "sha256": "1072b9b61830a1f4fd803278d6058197854c45d709c98127a70012ee6d27056d",
+                "sha256": "f5b219dd65f17aecbeeb0534bafc1fbb21e4384741079964fb332b422db2b56e",
                 "layout": "rgbaf32le",
                 "width": 40,
                 "height": 24,
@@ -90229,6 +90229,129 @@
       "notes": "HALF R, G and B and a FLOAT A, HTJ2K256: the 32-bit components of a FLOAT channel need more bit-planes than the block decoder has."
     },
     {
+      "id": "invalid/exr/htj2k256-layer",
+      "kind": "unsupported",
+      "format": "exr",
+      "input": {
+        "path": "invalid/exr/htj2k256-layer.exr",
+        "sha256": "9de52a1d9c2cede8d7496e74eb3eb4c5196afd8fbf172ef6aafe8aba26cfee8b",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/ExrCorpus.cs (BuildUnsupported)",
+        "tools": [
+          "OpenEXR 3.5.2 (exr-from-raw, exr-to-raw)",
+          ".NET 11.0"
+        ],
+        "commands": [
+          "exr-from-raw {description}.json {output}.exr"
+        ]
+      },
+      "expectedError": {
+        "exception": "UnsupportedImageFeatureException",
+        "format": "OpenExr",
+        "feature": "Extra channels"
+      },
+      "exrDecodings": [
+        {
+          "layer": "",
+          "windowMode": "DisplayWindow",
+          "width": 40,
+          "height": 48,
+          "pixelFormat": "RgbaFloat",
+          "colorModel": "Rgba",
+          "bitsPerComponent": 16,
+          "buffer": {
+            "path": "invalid/exr/htj2k256-layer.decoding-0.rgbaf32le.raw",
+            "sha256": "7c8229c2a6978eff3b0737b8084267602da41b066d2b60327cca5ad06ec2f125",
+            "layout": "rgbaf32le",
+            "width": 40,
+            "height": 48,
+            "rowBytes": 640,
+            "byteLength": 30720,
+            "alpha": "straight",
+            "rowOrder": "top-down",
+            "compression": "none"
+          },
+          "reference": {
+            "method": "decoded",
+            "description": "The samples OpenEXR decodes, presented by the rules of the library: the default layer, the display window is the image, the other channels are ignored, the colors are divided by alpha.",
+            "decoder": "OpenEXR 3.5.2 (exr-to-raw)",
+            "backend": "exr-to-raw of the meziantou/prebuilt release: the decoded samples of every channel, in their own type, bit for bit",
+            "command": "exr-to-raw {input} {output}",
+            "crossChecks": [
+              {
+                "decoder": "the pattern given to exr-from-raw",
+                "result": "exact",
+                "notes": "The samples of A, B, G, R, diffuse.B, diffuse.G, diffuse.R, bit for bit: the compression keeps them.",
+                "maxAbsoluteError": 0,
+                "meanAbsoluteError": 0.0
+              },
+              {
+                "decoder": "ffmpeg 9.1 (libavcodec exr decoder)",
+                "result": "differs",
+                "excludedFromTolerance": true,
+                "notes": "FFmpeg failed to decode the input: Missing compression attribute."
+              }
+            ]
+          },
+          "comparison": {
+            "mode": "exact"
+          }
+        },
+        {
+          "layer": "diffuse",
+          "windowMode": "DisplayWindow",
+          "width": 40,
+          "height": 48,
+          "pixelFormat": "RgbaHalf",
+          "colorModel": "Rgb",
+          "bitsPerComponent": 16,
+          "buffer": {
+            "path": "invalid/exr/htj2k256-layer.decoding-1.rgbaf32le.raw",
+            "sha256": "1396131134eca17298196c1ca5ec439237c938652fad68ffaeb959833188bf58",
+            "layout": "rgbaf32le",
+            "width": 40,
+            "height": 48,
+            "rowBytes": 640,
+            "byteLength": 30720,
+            "alpha": "straight",
+            "rowOrder": "top-down",
+            "compression": "none"
+          },
+          "reference": {
+            "method": "decoded",
+            "description": "The samples OpenEXR decodes, presented by the rules of the library: the layer 'diffuse', the display window is the image, the other channels are ignored, the colors are divided by alpha.",
+            "decoder": "OpenEXR 3.5.2 (exr-to-raw)",
+            "backend": "exr-to-raw of the meziantou/prebuilt release: the decoded samples of every channel, in their own type, bit for bit",
+            "command": "exr-to-raw {input} {output}",
+            "crossChecks": [
+              {
+                "decoder": "the pattern given to exr-from-raw",
+                "result": "exact",
+                "notes": "The samples of A, B, G, R, diffuse.B, diffuse.G, diffuse.R, bit for bit: the compression keeps them.",
+                "maxAbsoluteError": 0,
+                "meanAbsoluteError": 0.0
+              },
+              {
+                "decoder": "ffmpeg 9.1 (libavcodec exr decoder)",
+                "result": "differs",
+                "excludedFromTolerance": true,
+                "notes": "FFmpeg failed to decode the input: Missing compression attribute."
+              }
+            ]
+          },
+          "comparison": {
+            "mode": "exact"
+          }
+        }
+      ],
+      "notes": "HALF R, G, B and A and the layer diffuse, HTJ2K256: the codestreams have 7 components. Each layer is decoded without the other one."
+    },
+    {
       "id": "invalid/exr/htj2k256-subsampled-layer",
       "kind": "unsupported",
       "format": "exr",
@@ -90298,6 +90421,129 @@
         }
       ],
       "notes": "HALF R, G and B and a sub-sampled HALF channel of another layer, HTJ2K256: the sub-sampled channel turns off the color transform, and the components are coded one after the other. The default layer is decoded without it."
+    },
+    {
+      "id": "invalid/exr/htj2k32-layer",
+      "kind": "unsupported",
+      "format": "exr",
+      "input": {
+        "path": "invalid/exr/htj2k32-layer.exr",
+        "sha256": "4b919fdbfd2b80d7435785d2b5ede4ca79e850888411cfd13529eb62c615c80f",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/ExrCorpus.cs (BuildUnsupported)",
+        "tools": [
+          "OpenEXR 3.5.2 (exr-from-raw, exr-to-raw)",
+          ".NET 11.0"
+        ],
+        "commands": [
+          "exr-from-raw {description}.json {output}.exr"
+        ]
+      },
+      "expectedError": {
+        "exception": "UnsupportedImageFeatureException",
+        "format": "OpenExr",
+        "feature": "Extra channels"
+      },
+      "exrDecodings": [
+        {
+          "layer": "",
+          "windowMode": "DisplayWindow",
+          "width": 40,
+          "height": 48,
+          "pixelFormat": "RgbaFloat",
+          "colorModel": "Rgba",
+          "bitsPerComponent": 16,
+          "buffer": {
+            "path": "invalid/exr/htj2k32-layer.decoding-0.rgbaf32le.raw",
+            "sha256": "7c8229c2a6978eff3b0737b8084267602da41b066d2b60327cca5ad06ec2f125",
+            "layout": "rgbaf32le",
+            "width": 40,
+            "height": 48,
+            "rowBytes": 640,
+            "byteLength": 30720,
+            "alpha": "straight",
+            "rowOrder": "top-down",
+            "compression": "none"
+          },
+          "reference": {
+            "method": "decoded",
+            "description": "The samples OpenEXR decodes, presented by the rules of the library: the default layer, the display window is the image, the other channels are ignored, the colors are divided by alpha.",
+            "decoder": "OpenEXR 3.5.2 (exr-to-raw)",
+            "backend": "exr-to-raw of the meziantou/prebuilt release: the decoded samples of every channel, in their own type, bit for bit",
+            "command": "exr-to-raw {input} {output}",
+            "crossChecks": [
+              {
+                "decoder": "the pattern given to exr-from-raw",
+                "result": "exact",
+                "notes": "The samples of A, B, G, R, diffuse.B, diffuse.G, diffuse.R, bit for bit: the compression keeps them.",
+                "maxAbsoluteError": 0,
+                "meanAbsoluteError": 0.0
+              },
+              {
+                "decoder": "ffmpeg 9.1 (libavcodec exr decoder)",
+                "result": "differs",
+                "excludedFromTolerance": true,
+                "notes": "FFmpeg failed to decode the input: Decoding error: Not yet implemented in FFmpeg, patches welcome"
+              }
+            ]
+          },
+          "comparison": {
+            "mode": "exact"
+          }
+        },
+        {
+          "layer": "diffuse",
+          "windowMode": "DisplayWindow",
+          "width": 40,
+          "height": 48,
+          "pixelFormat": "RgbaHalf",
+          "colorModel": "Rgb",
+          "bitsPerComponent": 16,
+          "buffer": {
+            "path": "invalid/exr/htj2k32-layer.decoding-1.rgbaf32le.raw",
+            "sha256": "1396131134eca17298196c1ca5ec439237c938652fad68ffaeb959833188bf58",
+            "layout": "rgbaf32le",
+            "width": 40,
+            "height": 48,
+            "rowBytes": 640,
+            "byteLength": 30720,
+            "alpha": "straight",
+            "rowOrder": "top-down",
+            "compression": "none"
+          },
+          "reference": {
+            "method": "decoded",
+            "description": "The samples OpenEXR decodes, presented by the rules of the library: the layer 'diffuse', the display window is the image, the other channels are ignored, the colors are divided by alpha.",
+            "decoder": "OpenEXR 3.5.2 (exr-to-raw)",
+            "backend": "exr-to-raw of the meziantou/prebuilt release: the decoded samples of every channel, in their own type, bit for bit",
+            "command": "exr-to-raw {input} {output}",
+            "crossChecks": [
+              {
+                "decoder": "the pattern given to exr-from-raw",
+                "result": "exact",
+                "notes": "The samples of A, B, G, R, diffuse.B, diffuse.G, diffuse.R, bit for bit: the compression keeps them.",
+                "maxAbsoluteError": 0,
+                "meanAbsoluteError": 0.0
+              },
+              {
+                "decoder": "ffmpeg 9.1 (libavcodec exr decoder)",
+                "result": "differs",
+                "excludedFromTolerance": true,
+                "notes": "FFmpeg failed to decode the input: Decoding error: Not yet implemented in FFmpeg, patches welcome"
+              }
+            ]
+          },
+          "comparison": {
+            "mode": "exact"
+          }
+        }
+      ],
+      "notes": "HALF R, G, B and A and the layer diffuse, HTJ2K32: the codestreams have 7 components. Each layer is decoded without the other one."
     },
     {
       "id": "invalid/exr/htj2k32-uint",

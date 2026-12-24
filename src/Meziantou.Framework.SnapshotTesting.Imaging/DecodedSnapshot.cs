@@ -46,7 +46,13 @@ internal sealed class DecodedSnapshot : IDisposable
     public IReadOnlyList<ImageFrame> Frames { get; }
 
     /// <summary>Gets a value indicating whether a frame has samples of more than 8 bits.</summary>
-    public bool HasHighPrecisionSamples => _images.Exists(static image => image.PixelFormat is PixelFormat.Rgba64 or PixelFormat.Gray16 or PixelFormat.La32 or PixelFormat.Rgb48);
+    public bool HasHighPrecisionSamples => _images.Exists(static image => image.PixelFormat is PixelFormat.Rgba64 or PixelFormat.Gray16 or PixelFormat.La32 or PixelFormat.Rgb48 or PixelFormat.Rgba1010102);
+
+    /// <summary>Gets a value indicating whether a frame has floating-point samples.</summary>
+    public bool HasFloatingPointSamples => _images.Exists(static image => IsFloatingPoint(image.PixelFormat));
+
+    /// <summary>Gets a value indicating whether the samples of a pixel format are floating-point numbers, which can be outside [0, 1].</summary>
+    public static bool IsFloatingPoint(PixelFormat format) => format is PixelFormat.RgbaFloat or PixelFormat.RgbaHalf or PixelFormat.GrayFloat or PixelFormat.GrayHalf or PixelFormat.LaFloat or PixelFormat.LaHalf;
 
     /// <summary>Decodes an image file. CMYK images are converted to RGB.</summary>
     /// <exception cref="ImageException">The data is not an image, or the library cannot decode it.</exception>

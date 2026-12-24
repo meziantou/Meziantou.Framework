@@ -359,6 +359,18 @@ internal sealed class ExrDecoder : IImageDecodeObserver
                 continue;
 
             var samples = uncompressed.Slice(line * lineLength, lineLength);
+            if (planes.IsSingle)
+            {
+                const int Size = sizeof(float);
+                ExrLineKernels.WriteSinglePixels(
+                    samples.Slice((planes.Red * layout.Width) + (firstColumn * Size), count * Size),
+                    samples.Slice((planes.Green * layout.Width) + (firstColumn * Size), count * Size),
+                    samples.Slice((planes.Blue * layout.Width) + (firstColumn * Size), count * Size),
+                    planes.Alpha >= 0 ? samples.Slice((planes.Alpha * layout.Width) + (firstColumn * Size), count * Size) : [],
+                    unsafe(MemoryMarshal.Cast<byte, float>(target.GetRowSpanCore((int)(y - image.MinY)).Slice(column, count * 16))));
+                continue;
+            }
+
             var red = unsafe(MemoryMarshal.Cast<byte, ushort>(samples.Slice((planes.Red * layout.Width) + (firstColumn * 2), count * 2)));
             var green = unsafe(MemoryMarshal.Cast<byte, ushort>(samples.Slice((planes.Green * layout.Width) + (firstColumn * 2), count * 2)));
             var blue = unsafe(MemoryMarshal.Cast<byte, ushort>(samples.Slice((planes.Blue * layout.Width) + (firstColumn * 2), count * 2)));
@@ -650,11 +662,11 @@ internal sealed class ExrDecoder : IImageDecodeObserver
 
     /// <summary>
     /// The position of the red, green, blue and alpha samples in a line of the common layouts that <see cref="ExrLineKernels"/>
-    /// writes: one HALF channel of each color, a HALF alpha channel or none, no luminance, and no sub-sampled channel (an
-    /// ignored channel included), on a little-endian processor. The positions are in bytes per pixel of the chunk width.
+    /// writes: one channel of each color, an alpha channel or none, all HALF or all FLOAT, no luminance, and no sub-sampled
+    /// channel (an ignored channel included), on a little-endian processor. The positions are in bytes per pixel of the chunk width.
     /// </summary>
     [StructLayout(LayoutKind.Auto)]
-    private readonly record struct LinePlanes(bool IsSupported, int Red, int Green, int Blue, int Alpha, int LineBytes)
+    private readonly record struct LinePlanes(bool IsSupported, bool IsSingle, int Red, int Green, int Blue, int Alpha, int LineBytes)
     {
         public static LinePlanes Create(ExrHeader header)
         {
@@ -663,6 +675,7 @@ internal sealed class ExrDecoder : IImageDecodeObserver
 
             Span<int> positions = [-1, -1, -1, -1];
             var offset = 0;
+            ExrPixelType? pixelType = null;
             var channels = header.Channels;
             for (var c = 0; c < channels.Count; c++)
             {
@@ -673,7 +686,11 @@ internal sealed class ExrDecoder : IImageDecodeObserver
                 var role = header.Roles[c];
                 if (role != ExrChannelRole.Ignored)
                 {
-                    if (role is not (ExrChannelRole.Red or ExrChannelRole.Green or ExrChannelRole.Blue or ExrChannelRole.Alpha) || channel.PixelType != ExrPixelType.Half || positions[(int)role] >= 0)
+                    if (role is not (ExrChannelRole.Red or ExrChannelRole.Green or ExrChannelRole.Blue or ExrChannelRole.Alpha) || channel.PixelType is not (ExrPixelType.Half or ExrPixelType.Float) || positions[(int)role] >= 0)
+                        return default;
+
+                    pixelType ??= channel.PixelType;
+                    if (pixelType != channel.PixelType)
                         return default;
 
                     positions[(int)role] = offset;
@@ -685,7 +702,7 @@ internal sealed class ExrDecoder : IImageDecodeObserver
             if (positions[0] < 0 || positions[1] < 0 || positions[2] < 0)
                 return default;
 
-            return new LinePlanes(IsSupported: true, positions[0], positions[1], positions[2], positions[3], offset);
+            return new LinePlanes(IsSupported: true, IsSingle: pixelType == ExrPixelType.Float, positions[0], positions[1], positions[2], positions[3], offset);
         }
     }
 

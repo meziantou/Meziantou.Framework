@@ -11,6 +11,11 @@ internal static class ImageMismatchReasons
         return $"The {snapshot} snapshot cannot be decoded as an image: {error.Message}";
     }
 
+    public static string CannotCompare(Exception error)
+    {
+        return $"The similarity of the images cannot be computed: {error.Message}";
+    }
+
     public static string DifferentFrameCounts(int expectedCount, int actualCount)
     {
         return string.Create(CultureInfo.InvariantCulture, $"The images have a different number of frames: expected {expectedCount}, actual {actualCount}.");

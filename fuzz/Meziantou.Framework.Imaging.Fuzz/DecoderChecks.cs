@@ -195,6 +195,12 @@ internal static partial class DecoderChecks
             audit.AssertClean("an interrupted decoding");
         }
 
+        if (detected == ImageFormat.Jpeg)
+        {
+            CheckLenientDecoding(input, eager, typed);
+            audit.AssertClean("the lenient decoding");
+        }
+
         // The decoding options (DecoderChecks.Options.cs) and the decoded image (DecoderChecks.DecodedImage.cs)
         if (eager.Succeeded)
         {
@@ -334,13 +340,21 @@ internal static partial class DecoderChecks
         // The collection and the full identification walk the same structure: every entry
         if (isCollection && loadReadsEveryEntry && fromSpan.Exception is not ImageResourceLimitException && full.Exception is not ImageResourceLimitException)
         {
-            FuzzAssert.True(fromSpan.Succeeded == full.Succeeded, $"The full identification {Describe(full.Exception)} but the collection {Describe(fromSpan.Exception)}");
+            // The identification describes the first page of a TIFF document, so it fails when that page is not supported: the
+            // collection still lists the pages when another one is
+            var describesOtherPages = detected == ImageFormat.Tiff && full.Exception is UnsupportedImageFeatureException && fromSpan.Succeeded && fromSpan.Entries[0].IsUnsupported;
+            FuzzAssert.True(fromSpan.Succeeded == full.Succeeded || describesOtherPages, $"The full identification {Describe(full.Exception)} but the collection {Describe(fromSpan.Exception)}");
         }
 
         if (fromSpan.Exception is not null)
             return;
 
         FuzzAssert.Equal(detected, fromSpan.Format, "The format of the collection");
+        foreach (var entry in fromSpan.Entries)
+        {
+            FuzzAssert.True(!entry.IsUnsupported || entry.Error is nameof(UnsupportedImageFeatureException) or "not decoded", $"The decoding of an unsupported page is {entry}");
+        }
+
         if (full.Value?.CollectionEntryCount is { } count)
         {
             FuzzAssert.Equal(count, fromSpan.Entries.Count, "The entry count of the identification and of the collection");
@@ -613,7 +627,7 @@ internal static partial class DecoderChecks
                     var entry = collection[i];
                     var description = FormattableString.Invariant($"{entry.Size.Width}x{entry.Size.Height} {entry.PixelFormat} {entry.ColorModel} {entry.BitsPerComponent} {entry.MayHaveTransparency} {entry.PayloadFormat} {entry.Hotspot}");
                     var (decoded, error) = i < decodedCount ? outcomes[i] : (null, "not decoded");
-                    result.Entries.Add(new EntrySummary(entry.Size.Width, entry.Size.Height, description, decoded, error));
+                    result.Entries.Add(new EntrySummary(entry.Size.Width, entry.Size.Height, description, decoded, error, entry.UnsupportedFeature is not null));
                 }
 
                 return result;
@@ -624,7 +638,7 @@ internal static partial class DecoderChecks
             => Exception is not null ? Exception.GetType().Name : $"{Format} [{string.Join("; ", Entries)}]";
     }
 
-    private sealed record EntrySummary(int Width, int Height, string Description, DecodedEntry? Decoded, string? Error)
+    private sealed record EntrySummary(int Width, int Height, string Description, DecodedEntry? Decoded, string? Error, bool IsUnsupported)
     {
         public override string ToString() => $"{Description} -> {(Decoded is { } decoded ? $"{decoded.Width}x{decoded.Height} {decoded.PixelFormat} {decoded.Frame.PixelHash}" : Error)}";
     }

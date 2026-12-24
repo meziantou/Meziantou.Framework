@@ -12,9 +12,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <para>
 /// The palette is determined once, from every image of an eager save (<see cref="Plan"/>) or from the first image given to a
 /// sequential writer: <see cref="QuantizeOptions.Palette"/> when it is set; otherwise the exact colors of the images when
-/// there are at most 256 of them and every sample has an 8-bit value (the copies then hold the same colors, and the file is
-/// the one that is written without color reduction); otherwise the median cut of their colors
-/// (<see cref="QuantizeOptions.MaxColors"/>, the transparent entry included). The palette of a sequential writer is then
+/// there are at most <see cref="QuantizeOptions.MaxColors"/> of them and every sample has an 8-bit value (the copies then
+/// hold the same colors, and the file is the one that is written without color reduction); otherwise the median cut of their
+/// colors (<see cref="QuantizeOptions.MaxColors"/> entries, the transparent entry included). The palette of a sequential writer is then
 /// narrowed to the colors of the copy of its first image: the file palette, which is written before that image.
 /// </para>
 /// <para>
@@ -54,6 +54,12 @@ internal sealed class PngColorReduction
     /// <param name="encoder">The encoder.</param>
     /// <returns><see langword="true"/> for <see cref="PngPixelLayout.Indexed"/> with <see cref="PngEncoder.AllowColorReduction"/>.</returns>
     public static bool Applies(ImageEncoder encoder) => encoder is PngEncoder { PixelLayout: PngPixelLayout.Indexed, AllowColorReduction: true };
+
+    /// <summary>Gets the most colors of the palette of the file: the one of the options when they decide the palette.</summary>
+    /// <param name="encoder">The encoder.</param>
+    /// <returns>The number of colors.</returns>
+    public static int GetMaxPaletteColors(PngEncoder encoder)
+        => Applies(encoder) && encoder.Quantization.Palette is null ? encoder.Quantization.MaxColors : ImagePalette.MaxCount;
 
     /// <summary>Determines the palette from every image of an eager save, before any copy.</summary>
     /// <param name="images">The poster and the displayed frames.</param>
@@ -114,7 +120,7 @@ internal sealed class PngColorReduction
             if (first && _sequential)
             {
                 using var lease = target.GetStorage().AcquireLease();
-                _colors = CollectColors(lease, PixelFormat.Rgba32) ?? throw new InvalidOperationException("The reduced image has more colors than its palette.");
+                _colors = CollectColors(lease, PixelFormat.Rgba32, ImagePalette.MaxCount) ?? throw new InvalidOperationException("The reduced image has more colors than its palette.");
                 _transparent = GetTransparentColor(_colors);
             }
 
@@ -161,8 +167,8 @@ internal sealed class PngColorReduction
         return true;
     }
 
-    /// <summary>Gets the exact colors of a leased image, or <see langword="null"/> when it has more than 256 or a 16-bit sample has no 8-bit value.</summary>
-    private HashSet<uint>? CollectColors(scoped in PixelLease lease, PixelFormat pixelFormat, HashSet<uint>? colors = null)
+    /// <summary>Gets the exact colors of a leased image, or <see langword="null"/> when it has more than <paramref name="maxCount"/> or a 16-bit sample has no 8-bit value.</summary>
+    private HashSet<uint>? CollectColors(scoped in PixelLease lease, PixelFormat pixelFormat, int maxCount, HashSet<uint>? colors = null)
     {
         colors ??= [];
         using var buffer = RentRow(lease.Width);
@@ -174,7 +180,7 @@ internal sealed class PngColorReduction
 
             foreach (var color in rgba)
             {
-                if (colors.Add(ToKey(color)) && colors.Count > ImagePalette.MaxCount)
+                if (colors.Add(ToKey(color)) && colors.Count > maxCount)
                     return null;
             }
         }
@@ -196,7 +202,7 @@ internal sealed class PngColorReduction
         foreach (var image in images)
         {
             using var lease = image.GetStorage().AcquireLease();
-            exact = CollectColors(lease, image.PixelFormat, exact);
+            exact = CollectColors(lease, image.PixelFormat, _options.MaxColors, exact);
             if (exact is null)
                 break;
         }

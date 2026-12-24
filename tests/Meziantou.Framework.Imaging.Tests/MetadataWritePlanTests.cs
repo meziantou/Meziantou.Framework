@@ -228,6 +228,166 @@ public sealed class MetadataWritePlanTests
         Assert.Equal((640u, 480u), ExifTiff.ReadPixelDimensions(metadata.ExifProfile.Data.Span)); // the source profile is unchanged
     }
 
+    [Theory]
+    [InlineData("""<rdf:Description rdf:about="" xmlns:tiff="http://ns.adobe.com/tiff/1.0/" xmlns:exif="http://ns.adobe.com/exif/1.0/" tiff:Orientation="6" tiff:ImageWidth = '640' tiff:ImageLength="480" exif:PixelXDimension="640" exif:PixelYDimension="480" tiff:Make="a &gt; b"/>""",
+                """<rdf:Description rdf:about="" xmlns:tiff="http://ns.adobe.com/tiff/1.0/" xmlns:exif="http://ns.adobe.com/exif/1.0/" tiff:Orientation="1" tiff:ImageWidth = '4' tiff:ImageLength="3" exif:PixelXDimension="4" exif:PixelYDimension="3" tiff:Make="a &gt; b"/>""")]
+    [InlineData("""<rdf:Description xmlns:t="http://ns.adobe.com/tiff/1.0/"><t:Make>x</t:Make><t:Orientation>6</t:Orientation></rdf:Description><rdf:Description xmlns:e="http://ns.adobe.com/exif/1.0/"><e:PixelXDimension title=">"> 640 </e:PixelXDimension></rdf:Description>""",
+                """<rdf:Description xmlns:t="http://ns.adobe.com/tiff/1.0/"><t:Make>x</t:Make><t:Orientation>1</t:Orientation></rdf:Description><rdf:Description xmlns:e="http://ns.adobe.com/exif/1.0/"><e:PixelXDimension title=">">4</e:PixelXDimension></rdf:Description>""")]
+    [InlineData("""<rdf:Description xmlns:tiff="http://ns.adobe.com/tiff/1.0/"><tiff:Orientation></tiff:Orientation></rdf:Description>""",
+                """<rdf:Description xmlns:tiff="http://ns.adobe.com/tiff/1.0/"><tiff:Orientation>1</tiff:Orientation></rdf:Description>""")]
+    public void TheXmpPropertiesThatDescribeTheFileAreReconciled(string description, string expected)
+    {
+        foreach (var lineBreak in new[] { "\n", "\r\n", "\r" })
+        {
+            foreach (var prefix in new[] { "", "\uFEFF", "<?xpacket begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n<!-- \u00E9 \U0001F600 -->" })
+            {
+                var packet = CreateXmp(description, prefix, lineBreak);
+                Assert.Equal(CreateXmp(expected, prefix, lineBreak), Reconcile(packet, ExifOrientation.TopLeft));
+
+                // A packet that agrees with the image is not copied
+                var profile = new XmpProfile(new MetadataBlob(Encoding.UTF8.GetBytes(CreateXmp(expected, prefix, lineBreak))));
+                Assert.Same(profile, XmpPacketReconciler.Reconcile(profile, ExifOrientation.TopLeft, Canvas));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("""<rdf:Description xmlns:dc="http://purl.org/dc/elements/1.1/" dc:format="image/jpeg"/>""")]
+    [InlineData("""<rdf:Description xmlns:tiff="http://ns.example.com/tiff" tiff:Orientation="6"/>""")]
+    [InlineData("""<rdf:Description xmlns:tiff="http://ns.adobe.com/tiff/1.0/" xmlns:o="http://ns.example.com/" o:Orientation="6" Orientation="6"/>""")]
+    // The document that the image is made from
+    [InlineData("""<rdf:Description xmlns:tiff="http://ns.adobe.com/tiff/1.0/" xmlns:m="http://ns.adobe.com/xap/1.0/mm/"><m:DerivedFrom rdf:parseType="Resource"><tiff:Orientation>6</tiff:Orientation></m:DerivedFrom></rdf:Description>""")]
+    // A value with qualifiers
+    [InlineData("""<rdf:Description xmlns:tiff="http://ns.adobe.com/tiff/1.0/"><tiff:Orientation rdf:parseType="Resource"><rdf:value>6</rdf:value></tiff:Orientation></rdf:Description>""")]
+    // Not well-formed
+    [InlineData("""<rdf:Description xmlns:tiff="http://ns.adobe.com/tiff/1.0/" tiff:Orientation="6">""")]
+    // The list of a file without gain map
+    [InlineData("""<rdf:Description xmlns:C="http://ns.google.com/photos/1.0/container/" xmlns:I="http://ns.google.com/photos/1.0/container/item/"><C:Directory><rdf:Seq><rdf:li rdf:parseType="Resource"><C:Item I:Semantic="Primary"/></rdf:li></rdf:Seq></C:Directory></rdf:Description>""")]
+    // The parameters of a gain map image
+    [InlineData("""<rdf:Description xmlns:hdrgm="http://ns.adobe.com/hdr-gain-map/1.0/" xmlns:C="http://ns.google.com/photos/1.0/container/" hdrgm:Version="1.0" hdrgm:GainMapMax="2"/>""")]
+    public void TheOtherXmpPropertiesAreKeptByteForByte(string description)
+    {
+        var packet = CreateXmp(description, "", "\n");
+        Assert.Equal(packet, Reconcile(packet, ExifOrientation.TopLeft));
+    }
+
+    [Fact]
+    public void TheXmpPropertiesOfAMissingGainMapAreRemoved()
+    {
+        const string Namespaces = """xmlns:h="http://ns.adobe.com/hdr-gain-map/1.0/" xmlns:C="http://ns.google.com/photos/1.0/container/" xmlns:I="http://ns.google.com/photos/1.0/container/item/" xmlns:tiff="http://ns.adobe.com/tiff/1.0/" """;
+        const string Attributes = """<C:Item I:Semantic="GainMap" I:Length="761"/>""";
+        const string Elements = """<C:Item><I:Length>761</I:Length><I:Semantic>GainMap</I:Semantic></C:Item>""";
+        foreach (var item in new[] { Attributes, Elements })
+        {
+            var packet = CreateXmp($"""<rdf:Description {Namespaces}h:Version="1.0" tiff:Orientation="8" h:HDRCapacityMax="2"><h:Gamma/><tiff:Make>x</tiff:Make><C:Directory><rdf:Seq><rdf:li rdf:parseType="Resource">{item}</rdf:li></rdf:Seq></C:Directory></rdf:Description>""", "", "\n");
+            Assert.Equal(CreateXmp($"""<rdf:Description {Namespaces.TrimEnd()} tiff:Orientation="1"><tiff:Make>x</tiff:Make></rdf:Description>""", "", "\n"), Reconcile(packet, ExifOrientation.TopLeft));
+        }
+    }
+
+    [Theory]
+    [InlineData(ImageFormat.Tiff)]
+    [InlineData(ImageFormat.Jpeg)]
+    [InlineData(ImageFormat.Png)]
+    [InlineData(ImageFormat.WebP)]
+    [InlineData(ImageFormat.Gif)]
+    [InlineData(ImageFormat.JpegXl)]
+    [InlineData(ImageFormat.Jpeg2000)]
+    [InlineData(ImageFormat.Psd)]
+    [InlineData(ImageFormat.Dng)]
+    public void AnImageThatIsUprightHasNoOtherOrientationInItsXmpPacket(ImageFormat format)
+    {
+        // Some readers use the orientation of the XMP packet when the file has no other one: the photo would be turned twice
+        using var image = new Image<Rgb24>(16, 8);
+        image.Metadata.Orientation = ExifOrientation.RightTop;
+        image.Metadata.XmpProfile = new XmpProfile(new MetadataBlob(Encoding.UTF8.GetBytes(CreateXmp("""<rdf:Description xmlns:tiff="http://ns.adobe.com/tiff/1.0/" tiff:Orientation="6" tiff:ImageWidth="16" tiff:ImageLength="8"/>""", "", "\n"))));
+        image.AutoOrient(XunitCancellationToken);
+        using var stream = new MemoryStream();
+        image.Save(stream, ImageEncoder.Create(format));
+        using var saved = Image.Load(stream.ToArray());
+        Assert.Equal(new Size(8, 16), saved.Size);
+        Assert.Equal(CreateXmp("""<rdf:Description xmlns:tiff="http://ns.adobe.com/tiff/1.0/" tiff:Orientation="1" tiff:ImageWidth="8" tiff:ImageLength="16"/>""", "", "\n"), Encoding.UTF8.GetString(saved.Metadata.XmpProfile!.Data.Span));
+    }
+
+    private static string CreateXmp(string description, string prefix, string lineBreak)
+        => $"{prefix}<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">{lineBreak} <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">{lineBreak}{lineBreak}  {description}{lineBreak} </rdf:RDF></x:xmpmeta>{lineBreak}";
+
+    private static string Reconcile(string packet, ExifOrientation orientation)
+        => Encoding.UTF8.GetString(XmpPacketReconciler.Reconcile(new XmpProfile(new MetadataBlob(Encoding.UTF8.GetBytes(packet))), orientation, Canvas).Data.Span);
+
+    [Fact]
+    public void AResolutionThatTheExifDataStoresIsNotLost()
+    {
+        var exif = new TiffBuilder(bigEndian: false).Ifd0(TiffBuilder.Rational(0x011A, 72, 1), TiffBuilder.Rational(0x011B, 72, 1)).Build();
+        var metadata = new ImageMetadata { ExifProfile = new ExifProfile(new MetadataBlob(exif)), Resolution = new ImageResolution(300, 300) };
+        foreach (var format in new[] { ImageFormat.WebP, ImageFormat.Avif, ImageFormat.Heic, ImageFormat.JpegXl })
+        {
+            var plan = MetadataWritePlan.Create(metadata, format, MetadataHandling.Strict, Canvas);
+            Assert.Null(plan.Resolution);
+            Assert.Equal(metadata.Resolution, ExifTiff.ReadResolution(plan.Exif));
+
+            // EXIF data without a resolution gets none
+            AssertUnsupported(new ImageMetadata { ExifProfile = new ExifProfile(new MetadataBlob(ExifTiff.CreateMinimal(ExifOrientation.TopLeft))), Resolution = metadata.Resolution }, format, "resolution");
+        }
+
+        // The densities of a JFIF segment are 16-bit integers
+        metadata.Resolution = new ImageResolution(100_000, 100_000);
+        var jpeg = MetadataWritePlan.Create(metadata, ImageFormat.Jpeg, MetadataHandling.Strict, Canvas);
+        Assert.Null(jpeg.Resolution);
+        Assert.Equal(metadata.Resolution, ExifTiff.ReadResolution(jpeg.Exif));
+        Assert.Equal(exif, metadata.ExifProfile.Data.ToArray());
+    }
+
+    [Fact]
+    public void ExifDataThatFillsItsJpegSegmentKeepsItsResolution()
+    {
+        // The new values take 16 bytes: they are written when they fit the segment
+        var resolution = new ImageResolution(300, 300);
+        foreach (var (length, expected) in new[] { (MetadataWritePlan.MaxJpegExifBytes, 72), (MetadataWritePlan.MaxJpegExifBytes - 16, 72), (MetadataWritePlan.MaxJpegExifBytes - 17, 300) })
+        {
+            using var image = new Image<Rgb24>(8, 8);
+            image.Metadata.ExifProfile = new ExifProfile(new MetadataBlob(CreateExif(length)));
+            image.Metadata.Orientation = ExifOrientation.RightTop;
+            image.Metadata.Resolution = resolution;
+            using var stream = new MemoryStream();
+            image.Save(stream, new JpegEncoder());
+            using var saved = Image.Load(stream.ToArray());
+            Assert.Equal(resolution, saved.Metadata.Resolution);
+            Assert.Equal(ExifOrientation.RightTop, saved.Metadata.Orientation);
+            Assert.Equal(new ImageResolution(expected, expected), ExifTiff.ReadResolution(saved.Metadata.ExifProfile!.Data.Span));
+        }
+
+        var metadata = new ImageMetadata { ExifProfile = new ExifProfile(new MetadataBlob(CreateExif(MetadataWritePlan.MaxJpegExifBytes + 1))), Resolution = resolution };
+        AssertUnsupported(metadata, ImageFormat.Jpeg, "EXIF profile larger than one JPEG APP1 segment");
+
+        static byte[] CreateExif(int length)
+        {
+            TiffEntry[] entries = [TiffBuilder.Short(0x0112, 1), TiffBuilder.Rational(0x011A, 72, 1), TiffBuilder.Rational(0x011B, 72, 1), TiffBuilder.Short(0x0128, 2)];
+            var data = new TiffBuilder(bigEndian: true).Ifd0(entries).Build();
+            return [.. data, .. new byte[length - data.Length]];
+        }
+    }
+
+    [Fact]
+    public void AnXmpPacketThatFillsItsJpegSegmentKeepsItsDimensions()
+    {
+        const string Description = """<rdf:Description xmlns:tiff="http://ns.adobe.com/tiff/1.0/" tiff:Orientation="6" tiff:ImageWidth="4" tiff:ImageLength="3"/>""";
+        var packet = CreateXmp(Description, "", "\n");
+        packet += new string(' ', MetadataWritePlan.MaxJpegStandardXmpBytes - packet.Length);
+        var size = new Size(100, 200);
+        var metadata = new ImageMetadata { XmpProfile = new XmpProfile(new MetadataBlob(Encoding.UTF8.GetBytes(packet))) };
+        var plan = MetadataWritePlan.Create(metadata, ImageFormat.Jpeg, MetadataHandling.Strict, size);
+        Assert.Equal(packet.Replace("Orientation=\"6\"", "Orientation=\"1\"", StringComparison.Ordinal), Encoding.UTF8.GetString(plan.XmpProfile!.Data.Span));
+
+        // The dimensions are written when they fit the segment, and in the formats without a limit
+        var expected = packet.Replace("Orientation=\"6\" tiff:ImageWidth=\"4\" tiff:ImageLength=\"3\"", "Orientation=\"1\" tiff:ImageWidth=\"100\" tiff:ImageLength=\"200\"", StringComparison.Ordinal);
+        Assert.Equal(expected, Encoding.UTF8.GetString(MetadataWritePlan.Create(metadata, ImageFormat.Png, MetadataHandling.Strict, size).XmpProfile!.Data.Span));
+        metadata.XmpProfile = new XmpProfile(new MetadataBlob(Encoding.UTF8.GetBytes(packet[..^4])));
+        Assert.Equal(expected[..^4], Encoding.UTF8.GetString(MetadataWritePlan.Create(metadata, ImageFormat.Jpeg, MetadataHandling.Strict, size).XmpProfile!.Data.Span));
+
+        metadata.XmpProfile = new XmpProfile(new MetadataBlob(Encoding.UTF8.GetBytes(packet + " ")));
+        AssertUnsupported(metadata, ImageFormat.Jpeg, "XMP packet larger than one JPEG APP1 segment (extended XMP)");
+    }
+
     [Fact]
     public void UnrepresentableResolutionFollowsThePolicy()
     {

@@ -51,6 +51,8 @@ public sealed class MorphologyPrimitive : FilterPrimitive
 
     internal override (double X, double Y) GetReach() => (RadiusX + 1, RadiusY + 1);
 
+    internal override FilterLocality GetLocality(ReadOnlySpan<FilterLocality> inputs, bool isAfterReach) => inputs[0] == FilterLocality.Local ? FilterLocality.Local : FilterLocality.Everywhere;
+
     internal override void Evaluate(FilterGraphContext context, FilterSurface result, Rectangle subregion)
     {
         context.GetInput(0).Values.CopyTo(result.Values);

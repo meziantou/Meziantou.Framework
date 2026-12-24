@@ -29,6 +29,16 @@ public sealed class ComponentTransferPrimitive : FilterPrimitive
 
     internal override FilterInput GetInput(int index) => index == 0 ? Input : throw new ArgumentOutOfRangeException(nameof(index));
 
+    // The function of the alpha is the only one that can make a transparent pixel visible; one that is not linear could
+    // enlarge what the running sums of a blur leave
+    internal override FilterLocality GetLocality(ReadOnlySpan<FilterLocality> inputs, bool isAfterReach)
+    {
+        var keepsTransparent = isAfterReach
+            ? Alpha.Kind is TransferFunctionKind.Identity || (Alpha.Kind is TransferFunctionKind.Linear && KeepsTransparent(Alpha.Slope, Alpha.Intercept))
+            : Alpha.Evaluate(0) == 0;
+        return GetPixelLocality(inputs[0], keepsTransparent);
+    }
+
     internal override void Evaluate(FilterGraphContext context, FilterSurface result, Rectangle subregion)
     {
         var input = context.GetInput(0).Values;

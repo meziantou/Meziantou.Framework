@@ -130,11 +130,6 @@ internal static partial class DecoderChecks
         var option = (variant >> 4) & 3;
         var alternative = (variant & 16) != 0;
 
-        // An icon DIB whose alpha channel is entirely zero is read through its AND mask, which the encoder leaves clear (an
-        // all-transparent icon is never what the file means): such a corner is written as a PNG payload. The DIB stores 8-bit
-        // alpha: a 16-bit alpha of 128 or less is 0 there
-        var dibPayload = alternative && !IsFullyTransparentIn8Bits(still);
-
         // The layouts of black and white pixels (palettes of 1, 4 and 8 bits, run-length or not, PBM, TIFF bilevel) write the
         // corner reduced to black and white
         var bilevel = option == 3 && ((variant % 12) is 1 or 3 || ((variant % 12) == 4 && (variant & 128) != 0));
@@ -153,7 +148,7 @@ internal static partial class DecoderChecks
             6 => (new JpegXlEncoder { MetadataHandling = MetadataHandling.Strip }, source),
             7 => (new Jpeg2000Encoder { MetadataHandling = MetadataHandling.Strip, BlockCoder = alternative ? Jpeg2000BlockCoder.HighThroughput : Jpeg2000BlockCoder.Standard }, source),
             8 => (new PngEncoder { MetadataHandling = MetadataHandling.Strip, Interlaced = alternative, Effort = option == 3 ? 9 : (variant >> 6) % 9, PixelLayout = option == 2 ? PngPixelLayout.Narrowest : PngPixelLayout.Auto }, source),
-            9 => (new IcoEncoder { MetadataHandling = MetadataHandling.Strip, Kind = (variant & 32) != 0 ? IconKind.Cursor : IconKind.Icon, PayloadFormat = dibPayload ? IconPayloadFormat.Dib : IconPayloadFormat.Png }, dibPayload ? eightBit : source),
+            9 => (new IcoEncoder { MetadataHandling = MetadataHandling.Strip, Kind = (variant & 32) != 0 ? IconKind.Cursor : IconKind.Icon, PayloadFormat = alternative ? IconPayloadFormat.Dib : IconPayloadFormat.Png }, alternative ? eightBit : source),
             10 => (new AvifEncoder { MetadataHandling = MetadataHandling.Strip }, eightBit),
             _ => (new HeicEncoder { MetadataHandling = MetadataHandling.Strip }, eightBit),
         };
@@ -434,17 +429,6 @@ internal static partial class DecoderChecks
         rgba.Frames[0].CopyPixelDataTo(colors);
         var values = Array.ConvertAll(colors, color => new Gray8(color.R + color.G + color.B >= 384 ? byte.MaxValue : (byte)0));
         return Image.ImportPixelData<Gray8>(values, rgba.Width, rgba.Height, configuration: Configuration);
-    }
-
-    private static bool IsFullyTransparentIn8Bits(Image image)
-    {
-        if (!PixelFormats.HasAlpha(image.PixelFormat))
-            return false;
-
-        using var pixels = image.CloneAs<Rgba32>(DecodeOptions.Conversion);
-        var values = new Rgba32[pixels.Width * pixels.Height];
-        pixels.Frames[0].CopyPixelDataTo(values);
-        return Array.TrueForAll(values, pixel => pixel.A == 0);
     }
 
     private static CubeLut CreateLut()

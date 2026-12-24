@@ -537,6 +537,50 @@ public sealed class ImageSnapshotTests
     }
 
     [Fact]
+    public void ImageComparer_ComparesTheStoredValuesOfFloatingPointImages()
+    {
+        var expected = CreateFloatTiff(new RgbaFloat(0.5f, 2.5f, -0.25f));
+        Assert.False(ImageComparer.Instance.Equals(expected, CreateFloatTiff(new RgbaFloat(0.501f, 2.5f, -0.25f)), out var reason));
+        Assert.Contains("different pixels", reason);
+        Assert.False(ImageComparer.Instance.Equals(expected, CreateFloatTiff(new RgbaFloat(0.5f, 2.6f, -0.25f))));
+        Assert.False(ImageComparer.Instance.Equals(expected, CreateFloatTiff(new RgbaFloat(0.5f, 2.5f, -0.2f))));
+
+        // Other bytes, the same pixels: gray and color, and the exact fractions of the integer samples
+        using (var gray = new Image<GrayFloat>(1, 1, new GrayFloat(2.5f)))
+        {
+            Assert.True(ImageComparer.Instance.Equals(CreateFloatTiff(new RgbaFloat(2.5f, 2.5f, 2.5f)), new SnapshotData("tiff", Encode(gray, new TiffEncoder()))));
+        }
+
+        var fractions = CreateFloatTiff(new RgbaFloat(0x12 / 255f, 0x56 / 255f, 0x9A / 255f));
+        Assert.True(ImageComparer.Instance.Equals(fractions, CreatePng(1, 1, [new Rgba32(0x12, 0x56, 0x9A)])));
+        Assert.True(ImageComparer.Instance.Equals(fractions, CreatePng(new Rgba64(0x1212, 0x5656, 0x9A9A, 0xFFFF))));
+        Assert.False(ImageComparer.Instance.Equals(fractions, CreatePng(new Rgba64(0x1212, 0x5657, 0x9A9A, 0xFFFF))));
+    }
+
+    [Fact]
+    public void ImageComparer_SimilarityOfFloatingPointImages()
+    {
+        var expected = CreateFloatTiff(new RgbaFloat(0.5f, 2.5f, -0.25f));
+        var close = CreateFloatTiff(new RgbaFloat(0.5f, 2.501f, -0.25f));
+        var far = CreateFloatTiff(new RgbaFloat(0.5f, 3.5f, -0.25f));
+        var psnr = new ImageComparer(new ImageComparisonSettings { PsnrThreshold = 40 });
+        Assert.True(psnr.Equals(expected, close));
+        Assert.False(psnr.Equals(expected, far, out var reason));
+        Assert.Contains("PSNR", reason);
+
+        // The hashes read 8-bit samples: an image that has none does not match, and the reason says why
+        var hash = new ImageComparer(new ImageComparisonSettings { DHashThreshold = 4 });
+        Assert.False(hash.Equals(expected, close, out reason));
+        Assert.Contains("cannot be computed", reason);
+    }
+
+    private static SnapshotData CreateFloatTiff(RgbaFloat pixel)
+    {
+        using var image = new Image<RgbaFloat>(1, 1, pixel);
+        return new SnapshotData("tiff", Encode(image, new TiffEncoder()));
+    }
+
+    [Fact]
     public void ImageComparer_ExactComparison_ComparesEveryPixelOfRowsWithTransparentPixels()
     {
         const int Width = 8;

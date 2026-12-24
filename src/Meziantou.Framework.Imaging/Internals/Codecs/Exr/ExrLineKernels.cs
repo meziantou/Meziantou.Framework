@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
@@ -7,8 +8,9 @@ using System.Runtime.Intrinsics.X86;
 namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
-/// The line writers of the most common OpenEXR layouts (<see cref="ExrDecoder"/>): red, green and blue HALF channels,
-/// with or without a HALF alpha channel, written to the pixels of the source layout.
+/// The line writers of the most common OpenEXR layouts (<see cref="ExrDecoder"/>): red, green and blue channels, with or
+/// without an alpha channel, all HALF or all FLOAT, written to the pixels of the source layout; and the line writers of
+/// the encoder.
 /// </summary>
 /// <remarks>
 /// The <c>...Scalar</c> versions are the reference, the operations of the general line writer of the decoder. The vector
@@ -256,7 +258,7 @@ internal static class ExrLineKernels
         WriteHalfSamplesScalar(pixels, line, components, hasAlpha, x, width);
     }
 
-    /// <summary>The scalar reference of <see cref="WriteHalfSamples"/>, for the pixels <paramref name="start"/> to <paramref name="end"/> - 1.</summary>
+    /// <summary>The scalar reference of <see cref="WriteHalfSamples(ReadOnlySpan{float}, Span{ushort}, ReadOnlySpan{int}, bool)"/>, for the pixels <paramref name="start"/> to <paramref name="end"/> - 1.</summary>
     /// <param name="pixels">The pixels, four floats each.</param>
     /// <param name="line">Receives the samples, channel after channel.</param>
     /// <param name="components">The component of each channel.</param>
@@ -274,6 +276,311 @@ internal static class ExrLineKernels
                 var index = (4 * x) + component;
                 double value = pixels[index];
                 var alpha = (double)(Half)pixels[index | 3];
+                if (hasAlpha && component != 3 && alpha != 0)
+                {
+                    value *= alpha;
+                }
+
+                line[(c * width) + x] = BitConverter.HalfToUInt16Bits((Half)value);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Writes RGB or RGBA FLOAT samples to <see cref="RgbaFloat"/> pixels: of alpha 1 without alpha samples, otherwise the
+    /// colors divided by alpha (see <see cref="ExrDecoder.Unpremultiply"/>).
+    /// </summary>
+    /// <param name="red">The red samples, four bytes each, at any address.</param>
+    /// <param name="green">The green samples (as many as <paramref name="red"/>).</param>
+    /// <param name="blue">The blue samples (as many as <paramref name="red"/>).</param>
+    /// <param name="alpha">The alpha samples (as many as <paramref name="red"/>), or empty.</param>
+    /// <param name="pixels">Receives the pixels, four floats each.</param>
+    /// <remarks>
+    /// Blocks of 4 pixels with a value that is not a number and an alpha channel take the scalar path: the bits of the
+    /// result of a division depend on the order of the conversions.
+    /// </remarks>
+    public static void WriteSinglePixels(ReadOnlySpan<byte> red, ReadOnlySpan<byte> green, ReadOnlySpan<byte> blue, ReadOnlySpan<byte> alpha, Span<float> pixels)
+    {
+        var count = red.Length / sizeof(float);
+        var hasAlpha = !alpha.IsEmpty;
+        _ = green[..(count * sizeof(float))];
+        _ = blue[..(count * sizeof(float))];
+        _ = pixels[..(count * 4)];
+        var x = 0;
+        if (UseVectors)
+        {
+            ref var r = ref unsafe(MemoryMarshal.GetReference(red));
+            ref var g = ref unsafe(MemoryMarshal.GetReference(green));
+            ref var b = ref unsafe(MemoryMarshal.GetReference(blue));
+            ref var a = ref unsafe(MemoryMarshal.GetReference(alpha));
+            ref var p = ref unsafe(MemoryMarshal.GetReference(pixels));
+            var one = Vector128.Create(1f);
+            if (hasAlpha)
+            {
+                _ = alpha[..(count * sizeof(float))];
+                for (; x + Vector128<float>.Count <= count; x += Vector128<float>.Count)
+                {
+                    var position = (nuint)x * sizeof(float);
+                    var rv = unsafe(Vector128.LoadUnsafe(ref r, position)).AsSingle();
+                    var gv = unsafe(Vector128.LoadUnsafe(ref g, position)).AsSingle();
+                    var bv = unsafe(Vector128.LoadUnsafe(ref b, position)).AsSingle();
+                    var av = unsafe(Vector128.LoadUnsafe(ref a, position)).AsSingle();
+                    var numbers = Vector128.Equals(rv, rv) & Vector128.Equals(gv, gv) & Vector128.Equals(bv, bv) & Vector128.Equals(av, av);
+                    if (numbers.AsUInt32() != Vector128<uint>.AllBitsSet)
+                    {
+                        const int Block = 4 * sizeof(float);
+                        var start = x * sizeof(float);
+                        WriteSinglePixelsScalar(red.Slice(start, Block), green.Slice(start, Block), blue.Slice(start, Block), alpha.Slice(start, Block), pixels.Slice(x * 4, 16));
+                        continue;
+                    }
+
+                    if (!Vector128.EqualsAll(av, one))
+                    {
+                        // A color of alpha 0 is kept
+                        var divisor = Vector128.ConditionalSelect(Vector128.Equals(av, Vector128<float>.Zero), one, av);
+                        rv /= divisor;
+                        gv /= divisor;
+                        bv /= divisor;
+                    }
+
+                    StorePixels(rv, gv, bv, av, ref p, (nuint)x * 4);
+                }
+            }
+            else
+            {
+                for (; x + Vector128<float>.Count <= count; x += Vector128<float>.Count)
+                {
+                    var position = (nuint)x * sizeof(float);
+                    var rv = unsafe(Vector128.LoadUnsafe(ref r, position)).AsSingle();
+                    var gv = unsafe(Vector128.LoadUnsafe(ref g, position)).AsSingle();
+                    var bv = unsafe(Vector128.LoadUnsafe(ref b, position)).AsSingle();
+                    StorePixels(rv, gv, bv, one, ref p, (nuint)x * 4);
+                }
+            }
+        }
+
+        var next = x * sizeof(float);
+        WriteSinglePixelsScalar(red[next..], green[next..], blue[next..], hasAlpha ? alpha[next..] : [], pixels[(x * 4)..]);
+    }
+
+    /// <summary>The scalar reference of <see cref="WriteSinglePixels"/>.</summary>
+    /// <param name="red">The red samples, four bytes each, at any address.</param>
+    /// <param name="green">The green samples (as many as <paramref name="red"/>).</param>
+    /// <param name="blue">The blue samples (as many as <paramref name="red"/>).</param>
+    /// <param name="alpha">The alpha samples (as many as <paramref name="red"/>), or empty.</param>
+    /// <param name="pixels">Receives the pixels, four floats each.</param>
+    internal static void WriteSinglePixelsScalar(ReadOnlySpan<byte> red, ReadOnlySpan<byte> green, ReadOnlySpan<byte> blue, ReadOnlySpan<byte> alpha, Span<float> pixels)
+    {
+        for (var x = 0; x < red.Length / sizeof(float); x++)
+        {
+            var position = x * sizeof(float);
+            var r = BinaryPrimitives.ReadSingleLittleEndian(red[position..]);
+            var g = BinaryPrimitives.ReadSingleLittleEndian(green[position..]);
+            var b = BinaryPrimitives.ReadSingleLittleEndian(blue[position..]);
+            var a = alpha.IsEmpty ? 1f : BinaryPrimitives.ReadSingleLittleEndian(alpha[position..]);
+            if (!alpha.IsEmpty && a != 0)
+            {
+                r = (float)(r / (double)a);
+                g = (float)(g / (double)a);
+                b = (float)(b / (double)a);
+            }
+
+            pixels[(x * 4) + 0] = r;
+            pixels[(x * 4) + 1] = g;
+            pixels[(x * 4) + 2] = b;
+            pixels[(x * 4) + 3] = a;
+        }
+    }
+
+    /// <summary>
+    /// Writes a row of <see cref="RgbaFloat"/> pixels as the FLOAT sample lines of the channels of an encoded line, as
+    /// <see cref="WriteHalfSamples(ReadOnlySpan{float}, Span{ushort}, ReadOnlySpan{int}, bool)"/> does for HALF samples: with
+    /// alpha, a color is multiplied by its alpha unless that alpha is 0.
+    /// </summary>
+    /// <param name="pixels">The pixels, four floats each.</param>
+    /// <param name="line">Receives the samples, channel after channel.</param>
+    /// <param name="components">The component of each channel.</param>
+    /// <param name="hasAlpha">Whether the colors are premultiplied by alpha.</param>
+    /// <remarks>
+    /// The product of two floats, exact in double precision, is rounded once, as a product in single precision. Blocks of
+    /// 4 pixels with a value that is not a number take the scalar path, whose conversions make it quiet.
+    /// </remarks>
+    public static void WriteSingleSamples(ReadOnlySpan<float> pixels, Span<float> line, ReadOnlySpan<int> components, bool hasAlpha)
+    {
+        var width = pixels.Length / 4;
+        _ = line[..(components.Length * width)];
+        var x = 0;
+        if (UseVectors)
+        {
+            ref var p = ref unsafe(MemoryMarshal.GetReference(pixels));
+            ref var l = ref unsafe(MemoryMarshal.GetReference(line));
+            var one = Vector128.Create(1f);
+            for (; x + Vector128<float>.Count <= width; x += Vector128<float>.Count)
+            {
+                LoadComponents(ref p, (nuint)x * 4, out var red, out var green, out var blue, out var alpha);
+                var numbers = Vector128.Equals(red, red) & Vector128.Equals(green, green) & Vector128.Equals(blue, blue) & Vector128.Equals(alpha, alpha);
+                if (numbers.AsUInt32() != Vector128<uint>.AllBitsSet)
+                {
+                    WriteSingleSamplesScalar(pixels, line, components, hasAlpha, x, x + Vector128<float>.Count);
+                    continue;
+                }
+
+                if (hasAlpha && !Vector128.EqualsAll(alpha, one))
+                {
+                    var factor = Vector128.ConditionalSelect(Vector128.Equals(alpha, Vector128<float>.Zero), one, alpha);
+                    red *= factor;
+                    green *= factor;
+                    blue *= factor;
+                }
+
+                for (var c = 0; c < components.Length; c++)
+                {
+                    var samples = components[c] switch
+                    {
+                        0 => red,
+                        1 => green,
+                        2 => blue,
+                        _ => alpha,
+                    };
+                    unsafe { samples.StoreUnsafe(ref l, (nuint)((c * width) + x)); }
+                }
+            }
+        }
+
+        WriteSingleSamplesScalar(pixels, line, components, hasAlpha, x, width);
+    }
+
+    /// <summary>The scalar reference of <see cref="WriteSingleSamples"/>, for the pixels <paramref name="start"/> to <paramref name="end"/> - 1.</summary>
+    /// <param name="pixels">The pixels, four floats each.</param>
+    /// <param name="line">Receives the samples, channel after channel.</param>
+    /// <param name="components">The component of each channel.</param>
+    /// <param name="hasAlpha">Whether the colors are premultiplied by alpha.</param>
+    /// <param name="start">The first pixel.</param>
+    /// <param name="end">The pixel after the last one.</param>
+    internal static void WriteSingleSamplesScalar(ReadOnlySpan<float> pixels, Span<float> line, ReadOnlySpan<int> components, bool hasAlpha, int start, int end)
+    {
+        var width = pixels.Length / 4;
+        for (var c = 0; c < components.Length; c++)
+        {
+            var component = components[c];
+            for (var x = start; x < end; x++)
+            {
+                var index = (4 * x) + component;
+                double value = pixels[index];
+                double alpha = pixels[index | 3];
+                if (hasAlpha && component != 3 && alpha != 0)
+                {
+                    value *= alpha;
+                }
+
+                line[(c * width) + x] = (float)value;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Writes a row of <see cref="RgbaHalf"/> pixels as the HALF sample lines of the channels of an encoded line: the samples
+    /// that <see cref="WriteHalfSamples(ReadOnlySpan{float}, Span{ushort}, ReadOnlySpan{int}, bool)"/> writes for the pixels
+    /// converted to <see cref="RgbaFloat"/>.
+    /// </summary>
+    /// <param name="pixels">The pixels, four halves each.</param>
+    /// <param name="line">Receives the samples, channel after channel.</param>
+    /// <param name="components">The component of each channel.</param>
+    /// <param name="hasAlpha">Whether the colors are premultiplied by alpha.</param>
+    /// <remarks>
+    /// Blocks of 8 pixels whose samples are finite are written at once: the samples themselves when the alphas are 1 or
+    /// without alpha, otherwise the products by the alphas, exact in single precision, rounded once.
+    /// </remarks>
+    public static void WriteHalfSamples(ReadOnlySpan<ushort> pixels, Span<ushort> line, ReadOnlySpan<int> components, bool hasAlpha)
+    {
+        var width = pixels.Length / 4;
+        _ = line[..(components.Length * width)];
+        var x = 0;
+        if (UseVectors)
+        {
+            ref var p = ref unsafe(MemoryMarshal.GetReference(pixels));
+            ref var l = ref unsafe(MemoryMarshal.GetReference(line));
+            var magnitude = Vector128.Create(HalfMagnitude);
+            var infinity = Vector128.Create(HalfInfinity);
+            var one = Vector128.Create(HalfOne);
+            for (; x + Vector128<ushort>.Count <= width; x += Vector128<ushort>.Count)
+            {
+                var offset = (nuint)x * 4;
+                var p0 = unsafe(Vector128.LoadUnsafe(ref p, offset));
+                var p1 = unsafe(Vector128.LoadUnsafe(ref p, offset + 8));
+                var p2 = unsafe(Vector128.LoadUnsafe(ref p, offset + 16));
+                var p3 = unsafe(Vector128.LoadUnsafe(ref p, offset + 24));
+                var largest = Vector128.Max(Vector128.Max(p0 & magnitude, p1 & magnitude), Vector128.Max(p2 & magnitude, p3 & magnitude));
+                if (Vector128.GreaterThanOrEqualAny(largest, infinity))
+                {
+                    WriteHalfSamplesScalar(pixels, line, components, hasAlpha, x, x + Vector128<ushort>.Count);
+                    continue;
+                }
+
+                // Three rounds of interleaving transpose the pixels to their components
+                var (a0, a1) = (ZipLow(p0, p1), ZipHigh(p0, p1));
+                var (a2, a3) = (ZipLow(p2, p3), ZipHigh(p2, p3));
+                var (b0, b1) = (ZipLow(a0, a1), ZipHigh(a0, a1));
+                var (b2, b3) = (ZipLow(a2, a3), ZipHigh(a2, a3));
+                var red = ZipLow(b0.AsUInt64(), b2.AsUInt64()).AsUInt16();
+                var green = ZipHigh(b0.AsUInt64(), b2.AsUInt64()).AsUInt16();
+                var blue = ZipLow(b1.AsUInt64(), b3.AsUInt64()).AsUInt16();
+                var alpha = ZipHigh(b1.AsUInt64(), b3.AsUInt64()).AsUInt16();
+                if (hasAlpha && !Vector128.EqualsAll(alpha, one))
+                {
+                    // The colors are multiplied by 1 where the alphas are 0
+                    var factor = Vector128.ConditionalSelect(Vector128.Equals(alpha & magnitude, Vector128<ushort>.Zero), one, alpha);
+                    var factor0 = PixelConverter.HalfToSingle(Vector128.WidenLower(factor));
+                    var factor1 = PixelConverter.HalfToSingle(Vector128.WidenUpper(factor));
+                    red = MultiplyHalves(red, factor0, factor1);
+                    green = MultiplyHalves(green, factor0, factor1);
+                    blue = MultiplyHalves(blue, factor0, factor1);
+                }
+
+                for (var c = 0; c < components.Length; c++)
+                {
+                    var samples = components[c] switch
+                    {
+                        0 => red,
+                        1 => green,
+                        2 => blue,
+                        _ => alpha,
+                    };
+                    unsafe { samples.StoreUnsafe(ref l, (nuint)((c * width) + x)); }
+                }
+            }
+        }
+
+        WriteHalfSamplesScalar(pixels, line, components, hasAlpha, x, width);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static Vector128<ushort> MultiplyHalves(Vector128<ushort> color, Vector128<float> factor0, Vector128<float> factor1)
+            => Vector128.Narrow(
+                PixelConverter.SingleToHalf(PixelConverter.HalfToSingle(Vector128.WidenLower(color)) * factor0),
+                PixelConverter.SingleToHalf(PixelConverter.HalfToSingle(Vector128.WidenUpper(color)) * factor1));
+    }
+
+    /// <summary>
+    /// The scalar reference of <see cref="WriteHalfSamples(ReadOnlySpan{ushort}, Span{ushort}, ReadOnlySpan{int}, bool)"/>, for
+    /// the pixels <paramref name="start"/> to <paramref name="end"/> - 1.
+    /// </summary>
+    /// <param name="pixels">The pixels, four halves each.</param>
+    /// <param name="line">Receives the samples, channel after channel.</param>
+    /// <param name="components">The component of each channel.</param>
+    /// <param name="hasAlpha">Whether the colors are premultiplied by alpha.</param>
+    /// <param name="start">The first pixel.</param>
+    /// <param name="end">The pixel after the last one.</param>
+    internal static void WriteHalfSamplesScalar(ReadOnlySpan<ushort> pixels, Span<ushort> line, ReadOnlySpan<int> components, bool hasAlpha, int start, int end)
+    {
+        var width = pixels.Length / 4;
+        for (var c = 0; c < components.Length; c++)
+        {
+            var component = components[c];
+            for (var x = start; x < end; x++)
+            {
+                var index = (4 * x) + component;
+                var value = (double)BitConverter.UInt16BitsToHalf(pixels[index]);
+                var alpha = (double)BitConverter.UInt16BitsToHalf(pixels[index | 3]);
                 if (hasAlpha && component != 3 && alpha != 0)
                 {
                     value *= alpha;

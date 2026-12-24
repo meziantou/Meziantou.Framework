@@ -1818,6 +1818,52 @@ public sealed class DrawingPathTests
     }
 
     [Fact]
+    public void ShapesOneUnderTheOtherAreCombinedAsFastAsShapesInARow()
+    {
+        // The sides of each bar share their horizontal extent with those of every other bar, or their vertical extent
+        // once turned: 4,000,000 pairs of segments and more, when they are compared along the wrong axis
+        const int Count = 1000;
+        var column = new VectorPathBuilder();
+        var row = new VectorPathBuilder();
+        for (var i = 0; i < Count; i++)
+        {
+            column.AddRectangle(new RectangleD(0, i * 10, 1000, 6));
+            column.AddRectangle(new RectangleD(200, (i * 10) + 4, 10, 4));
+            row.AddRectangle(new RectangleD(i * 10, 0, 6, 1000));
+            row.AddRectangle(new RectangleD((i * 10) + 4, 200, 4, 10));
+        }
+
+        var columnOutline = Simplify(column.Build(), out var columnWork);
+        var rowOutline = Simplify(row.Build(), out var rowWork);
+        Assert.InRange(columnWork, 1, 4_000_000);
+        Assert.InRange(rowWork, 1, 4_000_000);
+
+        // Each bar with its tab: a contour of 8 points per bar, whichever way they are compared
+        Assert.Equal(Count * 8, CountPoints(columnOutline));
+        Assert.Equal(Count * 8, CountPoints(rowOutline));
+        for (var i = 0; i < Count; i += 37)
+        {
+            Assert.True(columnOutline.Contains(new PointD(500, (i * 10) + 5)));
+            Assert.True(columnOutline.Contains(new PointD(205, (i * 10) + 7)));
+            Assert.False(columnOutline.Contains(new PointD(500, (i * 10) + 7)));
+            Assert.True(rowOutline.Contains(new PointD((i * 10) + 7, 205)));
+            Assert.False(rowOutline.Contains(new PointD((i * 10) + 7, 500)));
+        }
+
+        static VectorPath Simplify(VectorPath path, out long work)
+        {
+            long charged = 0;
+            var budget = new Internals.PathCombiner.WorkBudget(count => charged += count);
+            var outline = Internals.PathCombiner.Combine(path, second: null, PathCombineMode.Union, FillRule.NonZero, FillRule.NonZero, budget, Ct);
+            budget.Flush();
+            work = charged;
+            return outline;
+        }
+
+        static int CountPoints(VectorPath path) => path.EnumerateSegments().Count(segment => segment.Kind is PathSegmentKind.MoveTo or PathSegmentKind.LineTo);
+    }
+
+    [Fact]
     public void PathsWhoseSegmentsCrossTooManyTimesAreNotCombined()
     {
         // Two zigzags of 1,500 long segments each, one across the other: 2,250,000 crossings, more than the 2,097,152

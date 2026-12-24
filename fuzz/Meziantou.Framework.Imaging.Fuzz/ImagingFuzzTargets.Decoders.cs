@@ -177,6 +177,7 @@ public static partial class ImagingFuzzTargets
     [FuzzTarget("imaging-jxl", MaxLength = 16 * 1024)]
     [FuzzSeedSource(nameof(GetJpegXlFileSeeds))]
     [FuzzSeedSource(nameof(GetJpegXlConformanceSeeds))]
+    [FuzzSeedSource(nameof(GetJpegXlNoiseSeeds))]
     [FuzzDictionary(nameof(JpegXlDecoderTokens))]
     internal static void JpegXlDecoder(ReadOnlySpan<byte> data) => DecoderChecks.Check(data, [ImageFormat.JpegXl]);
 
@@ -184,12 +185,46 @@ public static partial class ImagingFuzzTargets
 
     private static IEnumerable<(string Name, byte[] Data)> GetJpegXlConformanceSeeds() => GetEmbeddedSeeds("Seeds/jxl/");
 
+    private static IEnumerable<(string Name, byte[] Data)> GetJpegXlNoiseSeeds()
+    {
+        // A flat image of 300x258 pixels with the noise of a photograph (cjxl 0.13.0, --photon_noise_iso=6400): the last row of
+        // groups has fewer rows than the filter of the noise reads
+        yield return ("noise-300x258", Convert.FromBase64String("/woICFaChOJCEDCBKABQwQsMAAAAAAAAAAAMMAABBRiAQAK1nyAAABUakgQUDAAAYAEw4cJFCTYAkHMEE2pgTk0XeWp9/UNI/w9BFwjIkTcIwXeDiTUAEAYQC1DggvhxP26McZESg5dAFGIMAA1gLVsAQAgoDB6vY9XhFwKFH1CkRxeMz/YLAEmavhxI0nD3Q5IGkowwNQABc08OUZIA"));
+    }
+
     [FuzzTarget("imaging-jpeg2000", MaxLength = 8 * 1024)]
     [FuzzSeedSource(nameof(GetJpeg2000FileSeeds))]
+    [FuzzSeedSource(nameof(GetJpeg2000TileSeeds))]
     [FuzzDictionary(nameof(Jpeg2000DecoderTokens))]
     internal static void Jpeg2000Decoder(ReadOnlySpan<byte> data) => DecoderChecks.Check(data, [ImageFormat.Jpeg2000]);
 
     private static IEnumerable<(string Name, byte[] Data)> GetJpeg2000FileSeeds() => GetEmbeddedSeeds("Seeds/decoders/jp2/");
+
+    /// <summary>The tiles that a decode at a reduced scale or of an area handles on their own, written by opj_compress 2.5.4.</summary>
+    private static IEnumerable<(string Name, byte[] Data)> GetJpeg2000TileSeeds()
+    {
+        // The tiles of 5x3 pixels start at odd positions, and the last ones have no sample of the sub-sampled components
+        yield return ("odd-tiles-of-subsampled-components", Convert.FromBase64String(
+            "/0//UQAvAAAAAAAQAAAACgAAAAAAAAAAAAAABQAAAAMAAAAAAAAAAAADBwEBBwICBwIC/1IADAAAAAEAAQQEAAH/XAAHQEBISFD/ZAAlAAFDcmVhdGVkIGJ5IE9wZW5KUEVHIHZlcnNpb24gMi41LjT/kA" +
+            "AKAAAAAABJAAH/k8+0HAbb7hRgqjXD5wQL+M+0DAWLzcfaBz8AOH2gQBCL5w2D5AuLx9oDPwA4/ABABAPucwSh9QGAAZlP/5AACgABAAAATAAB/5PPtBQN0geKVsPnAgLD5wIIx9oPH2gcPtAgDkmwfWK/" +
+            "QwYxEwuXw+oCj7QICD8FycPqAo+0Dn5gIAAPBv9/B/+QAAoAAgAAAE4AAf+Tz7QcBAv/MZMMF8D4QQnD5wQBz8faBz8ASPwAgAHcswMhSX8DA8faBx9oFPzAgAveHwGfDF/PwA4fUBAL4cYAH/+QAAoAAw" +
+            "AAABQAAf+Tz8AMCerZ/5AACgAEAAAAOQAB/5PB8gMMxj/PtAwKkKfPtAwC/B/D6gKfgDR+AGAJPxRjYDDsfwa2v4DPwAQE/5AACgAFAAAAOgAB/5PD5wQGOcPnBAR/wPhBB8PqA5+ALH4AYAnC9QTfZPc/" +
+            "DaJfz8AIAcfH2gQHIf+QAAoABgAAAD8AAf+Tx9QIC/DIFcPnAgLD5wQGv8faBT8AiPwAgANXCGBr4HsWgl8IW8PqAwmYf8/ADANi/v+QAAoABwAAABkAAf+TwfOCj8AMBX8Jy3H/kAAKAAgAAABJAAH/k8" +
+            "+0HA3YrcnJXzfPtAwA5KfPtAwMHt/H2gcfaBw+0CAGyTkFcB8BL6H1Ac/MBAj9bwfPwAYfUBgHCFFn/5AACgAJAAAATQAB/5PPtBQL7v73f8HyAgF/w+cCBMfaDx9oHPzAwAHe3KEuTIcG848Ei7/D6gKP" +
+            "tAgIPwMZw+oCj7QKfmAgAA8ETwf/kAAKAAoAAABMAAH/k8+0HAqvj99tDq/B8gEJwCEDx9oHPwBI/ACAC8IZDb3tTwu/x9oHH2gU/MCAC94fCF8Li8faBw+oCAn8bwl3/5AACgALAAAAFAAB/5PPwAwFfx" +
+            "v/kAAKAAwAAAAbAAH/k8/AFn5gQAwkB6DVB5//kAAKAA0AAAAdAAH/k8/AEn5goADtQ38LWWFyf/+QAAoADgAAABYAAf+Tz8AUDQ87b9f/kAAKAA8AAAATAAH/k8/MCAm3/9k="));
+
+        // The header of the second tile gives it no decomposition level, the main header two
+        yield return ("tile-with-fewer-decomposition-levels", Convert.FromBase64String(
+            "/0//UQApAAAAAAAoAAAAGAAAAAAAAAAAAAAAFAAAABgAAAAAAAAAAAABBwEB/1IADAAAAAEAAgQEAAH/XAAKQEBISFBISFD/ZAAlAAFDcmVhdGVkIGJ5IE9wZW5KUEVHIHZlcnNpb24gMi41LjT/kAAKAA" +
+            "AAAADiAAH/k9+A8AwWsyhJqiycW7Y4u3Uy2rkr5mcDq45haUg0mN/ggc/AVj7Q6PwDgEtN4osEopDatv1w64uEHzq8dxgYvykzU8wyFz6hDlylmoh/KfaHo4XQI27BBPJzpBfPwLo+0fj8CMB0/FVCVbX6" +
+            "lqpU0/OjhNd9DhwjlZlRM8guUIUsZBtYxfM+v+UxhKDyFwrdUcTEcS2ELTn06vK04QItbMZsAHb7NDAndPvR15ms/DWTx3Fp554mTl+DW5I/8MMJxjcUUMtm1DXgGgJV2n9YeN5yNzb0/5AACgABAAAB5w" +
+            "AB/1IADAAAAAEAAAQEAAH/XAAEQED/k9+G4IBPykRtYp/YASQ9Z0GDU13MKE1GmOtq/eY9ySruuM+ZCozUc2PbaJGU3tlhXXybqDQQPDwiRwQOmwAZTMWgViMvYQTcIuH5VulYM/5ErNKc7IvTPsKSpRxn" +
+            "44oM79KLDbLCHDpGx85ZcLb3i4sQXPOOIc2/r4vp/mRmuQ6b6yN04R/9Pr/JoLcGTda2GgtC0pPio9BBVHCoJknV5kQJOgT4o1xPLftzgFW0G0Hociy3hhbrNKHYOiQ2xj7ABHRqQ9tSsDlXc7vNA7M+T7" +
+            "lCEOGWetypY30k2hrBq44UIb/KlNx7IqvF7jvOVMJ+SBNgPpi0Nw8MvG+fnAAFSXj80MEJMoVIlut77H5b4VSLBaesMNp3Mby4tr3okb1u5WIPT8cCRXIbvxxu1j4jSyJqB76HPr+NcxENhsMfnGerHPqh" +
+            "eoovfd5iVgO/Br4oGj/VTYHPCn3rPWwsYcUut8ZbpSYZNRZU5Smd+dessPHBoYVB8JiGkbNRqoNwFfSf5q2iUi7wyOycINjMYKq3lCSRnO+LJXkDl5FpgwQqflojDi3XIDIiLjVuAJRtjkIJQz6LhMxgqT" +
+            "dUgKBnO+LJ0aEULJWBf//Z"));
+    }
 
     [FuzzTarget("imaging-openexr", MaxLength = 64 * 1024)]
     [FuzzSeedSource(nameof(GetOpenExrFileSeeds))]
@@ -230,6 +265,9 @@ public static partial class ImagingFuzzTargets
             yield return EncodeSeed("rgbafloat-lzw-predictor-big-endian", floats, new TiffEncoder { Compression = TiffCompression.Lzw, BigEndian = true, Predictor = TiffPredictor.HorizontalDifferencing });
         }
 
+        yield return ("first-page-unsupported", CreateTiffPages(99, 1));
+        yield return ("second-page-unsupported", CreateTiffPages(1, 99));
+
         // Black-and-white images with the CCITT compressions
         using (var bilevel = Image.ImportPixelBytes<Gray8>([.. Enumerable.Range(0, 37 * 9).Select(i => (((i % 37) / 3) + (i / 37)) % 3 is 0 ? (byte)0 : (byte)255)], 37, 9))
         {
@@ -248,6 +286,32 @@ public static partial class ImagingFuzzTargets
         collection.Add(third);
         yield return SaveSeed("pages", collection, new TiffEncoder { RowsPerStrip = 2 });
         yield return SaveSeed("pages-packbits-bigtiff", collection, new TiffEncoder { Compression = TiffCompression.PackBits, BigTiff = true });
+
+        // Gray pages of one pixel that share their strip, with the given compressions
+        static byte[] CreateTiffPages(params ReadOnlySpan<ushort> compressions)
+        {
+            const int DirectoryLength = 2 + (9 * 12) + 4;
+            using var stream = new MemoryStream();
+            using var writer = new BinaryWriter(stream);
+            writer.Write("II*\0"u8);
+            writer.Write(10);
+            writer.Write((ushort)128);
+            for (var i = 0; i < compressions.Length; i++)
+            {
+                writer.Write((ushort)9);
+                foreach (var (tag, value) in new (ushort, int)[] { (256, 1), (257, 1), (258, 8), (259, compressions[i]), (262, 1), (273, 8), (277, 1), (278, 1), (279, 1) })
+                {
+                    writer.Write(tag);
+                    writer.Write((ushort)4);
+                    writer.Write(1);
+                    writer.Write(value);
+                }
+
+                writer.Write(i == compressions.Length - 1 ? 0 : 10 + ((i + 1) * DirectoryLength));
+            }
+
+            return stream.ToArray();
+        }
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetPngDecoderSeeds()
@@ -257,6 +321,17 @@ public static partial class ImagingFuzzTargets
         yield return ("trns-gray-high-bits", InsertPngChunk(Save(gray, new PngEncoder()), "tRNS"u8, [0xFF, 0xFF]));
         using var rgb = Image.ImportPixelBytes<Rgb24>([0, 0, 0, 1, 2, 3], 2, 1);
         yield return ("trns-rgb-high-bits", InsertPngChunk(Save(rgb, new PngEncoder()), "tRNS"u8, [0x01, 0x00, 0x00, 0x00, 0x00, 0x00]));
+
+        // What lenient decoding ignores: a pHYs chunk of the wrong length, the palette of a grayscale image, a chunk whose CRC is
+        // wrong, and data in IEND
+        yield return ("phys-length", InsertPngChunk(Save(gray, new PngEncoder()), "pHYs"u8, [0, 0, 0, 1, 0, 0, 0, 1]));
+        yield return ("plte-gray", InsertPngChunk(Save(gray, new PngEncoder()), "PLTE"u8, [1, 2, 3]));
+        var corrupted = InsertPngChunk(Save(gray, new PngEncoder()), "tEXt"u8, "Title\0text"u8);
+        corrupted[33 + 8 + 10] ^= 1;
+        yield return ("text-crc", corrupted);
+        var end = new System.Buffers.ArrayBufferWriter<byte>();
+        Internals.PngChunkWriter.Write(end, System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian("IEND"u8), [1, 2, 3]);
+        yield return ("iend-data", [.. Save(gray, new PngEncoder()).AsSpan(..^12), .. end.WrittenSpan]);
 
         // A chunk after IHDR (the signature and IHDR are 33 bytes)
         static byte[] InsertPngChunk(byte[] png, ReadOnlySpan<byte> type, ReadOnlySpan<byte> data)
@@ -281,6 +356,22 @@ public static partial class ImagingFuzzTargets
         // An EXIF block whose link to the thumbnail directory points past its end: the orientation 6 of IFD0 is still read
         byte[] exif = [.. "Exif\0\0II"u8, 0x2A, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0xFF, 0xFF, 0, 0];
         yield return ("exif-damaged-thumbnail-pointer", InsertAfterFirstSegment(jpeg, [0xFF, 0xE1, 0, (byte)(exif.Length + 2), .. exif]));
+
+        // The components of a JFIF file are YCbCr whatever their identifiers: the JPEG XL recompression keeps both
+        var frame = jpeg.AsSpan().IndexOf([(byte)0xFF, (byte)0xC0]);
+        var scan = jpeg.AsSpan().IndexOf([(byte)0xFF, (byte)0xDA]);
+        byte[] renamed = [.. jpeg];
+        for (var i = 0; i < 3; i++)
+        {
+            renamed[frame + 10 + (3 * i)] = renamed[scan + 5 + (2 * i)] = "RGB"u8[i];
+        }
+
+        yield return ("jfif-components-named-rgb", renamed);
+
+        // The files without Huffman tables use the typical ones, which the lenient decoding knows
+        var typical = Save(image, new JpegEncoder { OptimizeHuffmanTables = false });
+        var tables = typical.AsSpan().IndexOf([(byte)0xFF, (byte)0xC4]);
+        yield return ("no-huffman-tables", [.. typical.AsSpan(0, tables), .. typical.AsSpan(tables + 2 + ((typical[tables + 2] << 8) | typical[tables + 3]))]);
 
         // The first segment follows SOI: its length is at offset 4
         static byte[] InsertAfterFirstSegment(byte[] jpeg, ReadOnlySpan<byte> bytes)

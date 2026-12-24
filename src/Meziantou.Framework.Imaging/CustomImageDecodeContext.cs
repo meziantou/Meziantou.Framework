@@ -88,11 +88,7 @@ public sealed class CustomImageDecodeContext
         var size = new Size(width, height);
         _context.Tracker.ChargeFrame(size);
         var image = Image.CreateForDecoder(pixelFormat, Configuration, size, _context.Scope);
-        if (PixelFormats.IsFloatingPoint(pixelFormat))
-        {
-            image.Metadata.TransferFunction = ColorTransferFunction.Linear;
-        }
-
+        image.LabelNewImage();
         _images.Add(image);
         return image;
     }

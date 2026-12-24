@@ -1,3 +1,4 @@
+using Meziantou.Framework.Imaging.Formats;
 using Meziantou.Framework.Imaging.Internals;
 
 namespace Meziantou.Framework.Imaging;
@@ -106,14 +107,18 @@ public abstract partial class Image
         return new ImageWriter<TPixel>(ImageWriterCore.Create(path, options, pixelFormat, asynchronous: true));
     }
 
-    /// <summary>Creates a writer that encodes frames one by one to a stream, starting at its current position. Seeking is never required.</summary>
+    /// <summary>Creates a writer that encodes frames one by one to a stream, starting at its current position.</summary>
     /// <typeparam name="TPixel">The pixel type of the frames written.</typeparam>
-    /// <param name="stream">The writable destination stream. It is left open unless <see cref="ImageWriterOptions.LeaveOpen"/> is <see langword="false"/>.</param>
+    /// <param name="stream">
+    /// The writable destination stream. It must be seekable for some outputs (see <see cref="Save(Stream, ImageEncoder)"/>). It is
+    /// left open unless <see cref="ImageWriterOptions.LeaveOpen"/> is <see langword="false"/>.
+    /// </param>
     /// <param name="options">The writer options. <see cref="ImageWriterOptions.Encoder"/> is required.</param>
     /// <returns>A writer ready to accept the poster frame (if any) and the displayed frames.</returns>
     /// <exception cref="NotSupportedException"><typeparamref name="TPixel"/> is not a built-in pixel struct.</exception>
     /// <exception cref="ArgumentException">
-    /// <paramref name="stream"/> is not writable, no encoder is specified, or the options are invalid for the encoder.
+    /// <paramref name="stream"/> is not writable, or is not seekable and the output needs to seek, no encoder is specified, or
+    /// the options are invalid for the encoder.
     /// </exception>
     public static ImageWriter<TPixel> CreateWriter<TPixel>(Stream stream, ImageWriterOptions options)
         where TPixel : unmanaged

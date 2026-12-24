@@ -11,7 +11,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <remarks>
 /// The random values of each square of the size of a group come from a xorshift128+ generator of eight lanes, seeded with
 /// the index of the frame among the frames that are shown, the number of frames that are not shown since, and the
-/// position of the square: the synthesis does not depend on the order in which the squares are produced.
+/// position of the square: the synthesis does not depend on the order in which the squares are produced. The values of one
+/// row of squares exist at a time, with the last rows of the squares above, which the filter reads.
 /// </remarks>
 internal static class JpegXlNoise
 {
@@ -20,6 +21,14 @@ internal static class JpegXlNoise
 
     private const int LaneCount = 8;
     private const int FloatsPerBatch = LaneCount * 2;
+
+    // The filter reads two rows on each side: the last two rows of a row of squares wait for the next squares, and read the
+    // two rows above them
+    private const int FilterRadius = 2;
+    private const int KeptRowCount = 2 * FilterRadius;
+
+    /// <summary>The number of rows that a worker filters at once.</summary>
+    private const int RowsPerWorkItem = 16;
 
     /// <summary>Reads the strength curve: eight values of 10 bits, in units of 1/1024.</summary>
     public static float[] ReadParameters(JpegXlBitReader reader)
@@ -42,11 +51,13 @@ internal static class JpegXlNoise
     /// <param name="invisibleFrameIndex">The number of frames that are not shown since the last frame that is shown, this one included.</param>
     /// <param name="baseCorrelationX">The base factor of the prediction of X from Y of the frame.</param>
     /// <param name="baseCorrelationB">The base factor of the prediction of B from Y of the frame.</param>
+    /// <param name="maxDegreeOfParallelism">The largest number of threads: the samples do not depend on it.</param>
     /// <param name="scope">The scope of the working memory.</param>
-    /// <param name="cancellationToken">The token checked between rows.</param>
-    public static void Apply(JpegXlImageBuffer frame, ReadOnlySpan<float> strengths, int groupDimension, uint visibleFrameIndex, uint invisibleFrameIndex, float baseCorrelationX, float baseCorrelationB, AllocationScope scope, CancellationToken cancellationToken)
+    /// <param name="cancellationToken">The token checked between squares and rows.</param>
+    public static void Apply(JpegXlImageBuffer frame, float[] strengths, int groupDimension, uint visibleFrameIndex, uint invisibleFrameIndex, float baseCorrelationX, float baseCorrelationB, int maxDegreeOfParallelism, AllocationScope scope, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(frame);
+        ArgumentNullException.ThrowIfNull(strengths);
         ArgumentNullException.ThrowIfNull(scope);
         var hasNoise = false;
         foreach (var strength in strengths)
@@ -59,114 +70,141 @@ internal static class JpegXlNoise
 
         var width = frame.Width;
         var height = frame.Height;
-        var length = width * height;
-        using var noise = Av1PooledArray<float>.Rent(scope, 3L * length, clear: false);
-        using var filtered = Av1PooledArray<float>.Rent(scope, length, clear: false);
+        var stride = checked((KeptRowCount + Math.Min(groupDimension, height)) * width);
+        using var noise = Av1PooledArray<float>.Rent(scope, 3L * stride, clear: false);
+        var squareCount = ((width - 1) / groupDimension) + 1;
+        var workers = JpegXlGroupWorkers.GetWorkerCount(maxDegreeOfParallelism, squareCount, (long)width * height);
+        for (var y0 = 0; y0 < height; y0 += groupDimension)
+        {
+            // The last rows of the squares above, then the squares. The rows of the window start at the row firstRow of the frame
+            var firstRow = y0 - KeptRowCount;
+            var end = Math.Min(height, y0 + groupDimension);
+            if (y0 != 0)
+            {
+                for (var c = 0; c < 3; c++)
+                {
+                    var plane = noise.Span.Slice(c * stride, stride);
+                    plane[^(KeptRowCount * width)..].CopyTo(plane);
+                }
+            }
+
+            var top = y0;
+            JpegXlGroupWorkers.Run(workers, squareCount, square =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                FillSquare(noise.Span, stride, width, KeptRowCount * width, square * groupDimension, top, Math.Min(groupDimension, width - (square * groupDimension)), end - top, visibleFrameIndex, invisibleFrameIndex);
+            });
+
+            // The rows whose neighbors are all known
+            var filterStart = Math.Max(0, y0 - FilterRadius);
+            var filterEnd = end == height ? height : end - FilterRadius;
+            var itemCount = (filterEnd - filterStart + RowsPerWorkItem - 1) / RowsPerWorkItem;
+            JpegXlGroupWorkers.Run(workers, itemCount, () => new FilteredRows(scope, width), (rows, item) =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var start = filterStart + (item * RowsPerWorkItem);
+                for (var y = start; y < Math.Min(filterEnd, start + RowsPerWorkItem); y++)
+                {
+                    for (var c = 0; c < 3; c++)
+                    {
+                        HighPassRow(noise.Span.Slice(c * stride, stride), firstRow, rows.GetRow(c), width, height, y);
+                    }
+
+                    AddNoise(frame, y, rows, strengths, baseCorrelationX, baseCorrelationB);
+                }
+            });
+        }
+    }
+
+    /// <summary>Fills a square of the three planes with its random values.</summary>
+    private static void FillSquare(Span<float> noise, int stride, int width, int offset, int x0, int y0, int squareWidth, int squareHeight, uint visibleFrameIndex, uint invisibleFrameIndex)
+    {
         Span<ulong> state0 = stackalloc ulong[LaneCount];
         Span<ulong> state1 = stackalloc ulong[LaneCount];
         Span<float> batch = stackalloc float[FloatsPerBatch];
-        for (var y0 = 0; y0 < height; y0 += groupDimension)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            for (var x0 = 0; x0 < width; x0 += groupDimension)
-            {
-                Seed(state0, state1, visibleFrameIndex, invisibleFrameIndex, (uint)x0, (uint)y0);
-                var squareWidth = Math.Min(groupDimension, width - x0);
-                var squareHeight = Math.Min(groupDimension, height - y0);
-                for (var c = 0; c < 3; c++)
-                {
-                    for (var y = 0; y < squareHeight; y++)
-                    {
-                        // Every row starts a new batch of 16 values
-                        var row = noise.Span.Slice((c * length) + ((y0 + y) * width) + x0, squareWidth);
-                        for (var x = 0; x < squareWidth; x += FloatsPerBatch)
-                        {
-                            FillBatch(state0, state1, batch);
-                            batch[..Math.Min(FloatsPerBatch, squareWidth - x)].CopyTo(row[x..]);
-                        }
-                    }
-                }
-            }
-        }
-
-        // A high-pass filter: 0.16 times the 24 neighbors minus 3.84 times the value, so that a constant gives zero
+        Seed(state0, state1, visibleFrameIndex, invisibleFrameIndex, (uint)x0, (uint)y0);
         for (var c = 0; c < 3; c++)
         {
-            var plane = noise.Span.Slice(c * length, length);
-            var output = filtered.Span[..length];
-            HighPass(plane, output, width, height, cancellationToken);
-            output.CopyTo(plane);
-        }
-
-        for (var y = 0; y < height; y++)
-        {
-            var rowX = frame.GetRow(0, y);
-            var rowY = frame.GetRow(1, y);
-            var rowB = frame.GetRow(2, y);
-            var noiseR = noise.Span.Slice(y * width, width);
-            var noiseG = noise.Span.Slice(length + (y * width), width);
-            var noiseC = noise.Span.Slice((2 * length) + (y * width), width);
-            for (var x = 0; x < width; x++)
+            for (var y = 0; y < squareHeight; y++)
             {
-                // The strength follows the intensity of the red and of the green channel; most of the noise is common to both
-                var strengthG = GetStrength(strengths, (rowY[x] - rowX[x]) * 0.5f);
-                var strengthR = GetStrength(strengths, (rowY[x] + rowX[x]) * 0.5f);
-                var common = noiseC[x] * 0.22f * 0.9921875f;
-                var red = strengthR * ((0.0078125f * (noiseR[x] * 0.22f)) + common);
-                var green = strengthG * ((0.0078125f * (noiseG[x] * 0.22f)) + common);
-                var sum = red + green;
-                rowX[x] += (baseCorrelationX * sum) + (red - green);
-                rowY[x] += sum;
-                rowB[x] += baseCorrelationB * sum;
+                // Every row starts a new batch of 16 values
+                var row = noise.Slice((c * stride) + offset + (y * width) + x0, squareWidth);
+                for (var x = 0; x < squareWidth; x += FloatsPerBatch)
+                {
+                    FillBatch(state0, state1, batch);
+                    batch[..Math.Min(FloatsPerBatch, squareWidth - x)].CopyTo(row[x..]);
+                }
             }
         }
     }
 
+    /// <summary>Adds the filtered noise of a row to the samples of the frame.</summary>
+    private static void AddNoise(JpegXlImageBuffer frame, int y, FilteredRows noise, ReadOnlySpan<float> strengths, float baseCorrelationX, float baseCorrelationB)
+    {
+        var rowX = frame.GetRow(0, y);
+        var rowY = frame.GetRow(1, y);
+        var rowB = frame.GetRow(2, y);
+        var noiseR = noise.GetRow(0);
+        var noiseG = noise.GetRow(1);
+        var noiseC = noise.GetRow(2);
+        for (var x = 0; x < noiseR.Length; x++)
+        {
+            // The strength follows the intensity of the red and of the green channel; most of the noise is common to both
+            var strengthG = GetStrength(strengths, (rowY[x] - rowX[x]) * 0.5f);
+            var strengthR = GetStrength(strengths, (rowY[x] + rowX[x]) * 0.5f);
+            var common = noiseC[x] * 0.22f * 0.9921875f;
+            var red = strengthR * ((0.0078125f * (noiseR[x] * 0.22f)) + common);
+            var green = strengthG * ((0.0078125f * (noiseG[x] * 0.22f)) + common);
+            var sum = red + green;
+            rowX[x] += (baseCorrelationX * sum) + (red - green);
+            rowY[x] += sum;
+            rowB[x] += baseCorrelationB * sum;
+        }
+    }
+
     /// <summary>
-    /// The high-pass filter of the noise: 0.16 times the 24 neighbors minus 3.84 times the value, the neighbors outside the
-    /// plane being the mirror image of those inside. Away from the left and right edges, four samples are filtered at a
-    /// time, one per lane, with the additions of <see cref="HighPassScalar"/> in the same order.
+    /// The high-pass filter of the noise for one row: 0.16 times the 24 neighbors minus 3.84 times the value, so that a
+    /// constant gives zero, the neighbors outside the frame being the mirror image of those inside. Away from the left and
+    /// right edges, four samples are filtered at a time, one per lane, with the additions of
+    /// <see cref="HighPassRowScalar"/> in the same order.
     /// </summary>
-    internal static void HighPass(ReadOnlySpan<float> plane, Span<float> output, int width, int height, CancellationToken cancellationToken)
+    /// <param name="plane">Rows of the noise of the frame that follow each other: the two rows on each side of the row among them.</param>
+    /// <param name="firstRow">The row of the frame of the first row of <paramref name="plane"/>.</param>
+    /// <param name="output">Receives the filtered row.</param>
+    /// <param name="width">The number of samples of a row.</param>
+    /// <param name="height">The number of rows of the frame.</param>
+    /// <param name="y">The row of the frame to filter.</param>
+    internal static void HighPassRow(ReadOnlySpan<float> plane, int firstRow, Span<float> output, int width, int height, int y)
     {
         if (!Vector128.IsHardwareAccelerated)
         {
-            HighPassScalar(plane, output, width, height, cancellationToken);
+            HighPassRowScalar(plane, firstRow, output, width, height, y);
             return;
         }
 
-        Span<int> rows = stackalloc int[5];
-        for (var y = 0; y < height; y++)
+        Span<int> rows = stackalloc int[(2 * FilterRadius) + 1];
+        for (var dy = -FilterRadius; dy <= FilterRadius; dy++)
         {
-            if ((y & 63) == 0)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-            }
-
-            for (var dy = -2; dy <= 2; dy++)
-            {
-                rows[dy + 2] = Mirror(y + dy, height) * width;
-            }
-
-            // The samples from 2 on whose four lanes have their two neighbors on the right inside the row
-            var x = Math.Min(2, width);
-            HighPassColumns(plane, output, width, height, y, 0, x);
-            var center = plane.Slice(y * width, width);
-            var outputRow = output.Slice(y * width, width);
-            for (; x + Vector128<float>.Count + 2 <= width; x += Vector128<float>.Count)
-            {
-                var others = AddRow(Vector128<float>.Zero, plane.Slice(rows[0] + x - 2, 8), includeCenter: true);
-                others = AddRow(others, plane.Slice(rows[1] + x - 2, 8), includeCenter: true);
-                others = AddRow(others, plane.Slice(rows[2] + x - 2, 8), includeCenter: false);
-                others = AddRow(others, plane.Slice(rows[3] + x - 2, 8), includeCenter: true);
-                others = AddRow(others, plane.Slice(rows[4] + x - 2, 8), includeCenter: true);
-
-                var result = (others * Vector128.Create(0.16f)) + (Vector128.Create(center.Slice(x, Vector128<float>.Count)) * Vector128.Create(-3.84f));
-                result.CopyTo(outputRow.Slice(x, Vector128<float>.Count));
-            }
-
-            HighPassColumns(plane, output, width, height, y, x, width);
+            rows[dy + FilterRadius] = (Mirror(y + dy, height) - firstRow) * width;
         }
+
+        // The samples from 2 on whose four lanes have their two neighbors on the right inside the row
+        var x = Math.Min(2, width);
+        HighPassColumns(plane, firstRow, output, width, height, y, 0, x);
+        var center = plane.Slice(rows[FilterRadius], width);
+        for (; x + Vector128<float>.Count + 2 <= width; x += Vector128<float>.Count)
+        {
+            var others = AddRow(Vector128<float>.Zero, plane.Slice(rows[0] + x - 2, 8), includeCenter: true);
+            others = AddRow(others, plane.Slice(rows[1] + x - 2, 8), includeCenter: true);
+            others = AddRow(others, plane.Slice(rows[2] + x - 2, 8), includeCenter: false);
+            others = AddRow(others, plane.Slice(rows[3] + x - 2, 8), includeCenter: true);
+            others = AddRow(others, plane.Slice(rows[4] + x - 2, 8), includeCenter: true);
+
+            var result = (others * Vector128.Create(0.16f)) + (Vector128.Create(center.Slice(x, Vector128<float>.Count)) * Vector128.Create(-3.84f));
+            result.CopyTo(output.Slice(x, Vector128<float>.Count));
+        }
+
+        HighPassColumns(plane, firstRow, output, width, height, y, x, width);
     }
 
     /// <summary>Adds the five values of a row around four samples (four without the center one), left to right.</summary>
@@ -184,30 +222,20 @@ internal static class JpegXlNoise
         return sum + Vector128.Create(row.Slice(4, 4));
     }
 
-    /// <summary>The scalar reference of <see cref="HighPass"/>.</summary>
-    internal static void HighPassScalar(ReadOnlySpan<float> plane, Span<float> output, int width, int height, CancellationToken cancellationToken)
-    {
-        for (var y = 0; y < height; y++)
-        {
-            if ((y & 63) == 0)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-            }
-
-            HighPassColumns(plane, output, width, height, y, 0, width);
-        }
-    }
+    /// <summary>The scalar reference of <see cref="HighPassRow"/>.</summary>
+    internal static void HighPassRowScalar(ReadOnlySpan<float> plane, int firstRow, Span<float> output, int width, int height, int y)
+        => HighPassColumns(plane, firstRow, output, width, height, y, 0, width);
 
     /// <summary>Filters the samples <paramref name="start"/> to <paramref name="end"/> (excluded) of the row <paramref name="y"/>, one at a time.</summary>
-    private static void HighPassColumns(ReadOnlySpan<float> plane, Span<float> output, int width, int height, int y, int start, int end)
+    private static void HighPassColumns(ReadOnlySpan<float> plane, int firstRow, Span<float> output, int width, int height, int y, int start, int end)
     {
         for (var x = start; x < end; x++)
         {
             var others = 0f;
-            for (var dy = -2; dy <= 2; dy++)
+            for (var dy = -FilterRadius; dy <= FilterRadius; dy++)
             {
-                var row = plane.Slice(Mirror(y + dy, height) * width, width);
-                for (var dx = -2; dx <= 2; dx++)
+                var row = plane.Slice((Mirror(y + dy, height) - firstRow) * width, width);
+                for (var dx = -FilterRadius; dx <= FilterRadius; dx++)
                 {
                     if (dx != 0 || dy != 0)
                     {
@@ -216,7 +244,7 @@ internal static class JpegXlNoise
                 }
             }
 
-            output[(y * width) + x] = (others * 0.16f) + (plane[(y * width) + x] * -3.84f);
+            output[x] = (others * 0.16f) + (plane[((y - firstRow) * width) + x] * -3.84f);
         }
     }
 
@@ -281,5 +309,15 @@ internal static class JpegXlNoise
         }
 
         return position;
+    }
+
+    /// <summary>The filtered noise of the three planes for one row: the working memory of a worker.</summary>
+    private sealed class FilteredRows(AllocationScope scope, int width) : IDisposable
+    {
+        private readonly Av1PooledArray<float> _samples = Av1PooledArray<float>.Rent(scope, 3L * width, clear: false);
+
+        public Span<float> GetRow(int plane) => _samples.Span.Slice(plane * width, width);
+
+        public void Dispose() => _samples.Dispose();
     }
 }

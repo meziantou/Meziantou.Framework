@@ -2705,7 +2705,7 @@ internal static class DrawingKernels
 
             var pixel = samples.Slice(i * channels, channels);
             var destinationAlpha = channels == 4 ? int.CreateTruncating(pixel[3]) : maxSample;
-            if (q == CoverageRasterizer.FullCoverage && paintAlpha == maxSample && (mode == CompositeMode.Source || (mode == CompositeMode.SourceOver && (blend == BlendMode.Normal || destinationAlpha == 0))))
+            if (q == CoverageRasterizer.FullCoverage && paintAlpha == maxSample && (mode is CompositeMode.Source or CompositeMode.SourceOver) && (blend == BlendMode.Normal || destinationAlpha == 0))
             {
                 // The paint replaces the pixel: its samples, exactly
                 for (var c = 0; c < colorChannels; c++)

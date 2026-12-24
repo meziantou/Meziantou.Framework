@@ -60,13 +60,14 @@ internal sealed class PnmEncoderCodec : ImageEncoderCodec
             _grayscale = PixelFormats.IsGrayscale(_sourceFormat);
             _writeAlpha = PixelFormats.HasAlpha(_sourceFormat) && !_plain && !_bitmap;
             _channels = _grayscale ? 1 : (_writeAlpha ? 4 : 3);
-            _flattenFromRgba64 = (_plain || _bitmap) && _is16Bit && !_grayscale;
+            _flattenFromRgba64 = (_plain || _bitmap) && _is16Bit && !_grayscale && _sourceFormat != PixelFormat.Rgb48;
             _workFormat = (_grayscale, _is16Bit, _writeAlpha) switch
             {
                 (true, false, _) => PixelFormat.Gray8,
                 (true, true, _) => PixelFormat.Gray16,
                 (false, false, true) => PixelFormat.Rgba32,
                 (false, false, false) => PixelFormat.Rgb24,
+                _ when _sourceFormat == PixelFormat.Rgb48 => PixelFormat.Rgb48,
                 _ => PixelFormat.Rgba64,
             };
 

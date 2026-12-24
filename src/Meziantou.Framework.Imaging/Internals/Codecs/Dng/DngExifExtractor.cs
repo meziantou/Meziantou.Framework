@@ -3,14 +3,14 @@ using System.Buffers.Binary;
 namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
-/// Builds the EXIF profile of a DNG file: the EXIF IFD that IFD 0 points to (DNG prefers that location to the TIFF-EP
+/// Builds the EXIF profile of a DNG file: the EXIF and GPS IFDs that IFD 0 points to (DNG prefers that location to the TIFF-EP
 /// tags of IFD 0, chapter 2) and the tags of IFD 0 that EXIF keeps there (make, model, orientation, software, date, artist,
 /// copyright, description), copied into a little-endian TIFF structure of their own, as the EXIF data of other formats is.
 /// </summary>
 /// <remarks>
 /// The values are copied with their type and count, in little-endian order. The directories the EXIF IFD points to (the
 /// interoperability IFD, a maker note's offsets) are not followed: their pointers are left out, and a maker note keeps its
-/// bytes. The file has no EXIF profile when IFD 0 has no EXIF IFD, or when it cannot be read.
+/// bytes. An EXIF or a GPS IFD that cannot be read is left out, and the file has no EXIF profile when neither is left.
 /// </remarks>
 internal static class DngExifExtractor
 {
@@ -25,31 +25,45 @@ internal static class DngExifExtractor
     public static byte[]? TryExtract(DngDocument document, long maxBytes)
     {
         var ifd0 = document.Ifd0;
-        if (!ifd0.TryGetUnsigned(TiffFormat.ExifIfdPointerTag, out var offset))
+        var children = new List<(ushort PointerTag, List<Entry> Entries)>();
+        foreach (var tag in (ReadOnlySpan<ushort>)[TiffFormat.ExifIfdPointerTag, GpsIfdTag])
+        {
+            if (TryCopyChild(document, tag, maxBytes) is { } entries)
+            {
+                children.Add((tag, entries));
+            }
+        }
+
+        if (children.Count == 0)
             return null;
 
         try
         {
-            using var exif = TiffDirectory.Read(ifd0.Source, document.Header, offset);
-            var first = Copy(ifd0, ifd0.Fields.ToArray().Where(field => Array.IndexOf(Ifd0Tags, field.Tag) >= 0), maxBytes);
-            var second = Copy(exif, exif.Fields.ToArray().Where(field => field.Tag is not (InteroperabilityIfdTag or GpsIfdTag or TiffFormat.ExifIfdPointerTag)), maxBytes);
-            if (first is null || second is null)
+            if (Copy(ifd0, ifd0.Fields.ToArray().Where(field => Array.IndexOf(Ifd0Tags, field.Tag) >= 0), maxBytes) is not { } first)
                 return null;
 
-            // IFD 0 (with the pointer to the EXIF IFD), then the EXIF IFD, each followed by its out-of-line values
-            var entries0 = first.Count + 1;
-            var ifd0Length = 2 + (entries0 * 12) + 4 + first.Sum(entry => Padded(entry.Values.Length));
-            var exifOffset = 8 + ifd0Length;
-            var exifLength = 2 + (second.Count * 12) + 4 + second.Sum(entry => Padded(entry.Values.Length));
-            if (exifOffset + exifLength > maxBytes)
+            // IFD 0 (with the pointers to the other directories), then these directories, each followed by its out-of-line values
+            var length = 8 + GetLength(first, pointers: children.Count);
+            var offsets = new long[children.Count];
+            for (var i = 0; i < offsets.Length; i++)
+            {
+                offsets[i] = length;
+                length += GetLength(children[i].Entries, pointers: 0);
+            }
+
+            if (length > maxBytes)
                 return null;
 
-            var result = new byte[exifOffset + exifLength];
+            var result = new byte[length];
             "II*\0"u8.CopyTo(result);
             BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(4), 8);
-            var withPointer = first.Append(new Entry(TiffFormat.ExifIfdPointerTag, TiffFieldType.Long, 1, LittleEndian((uint)exifOffset))).OrderBy(entry => entry.Tag).ToList();
-            WriteDirectory(result, 8, withPointer);
-            WriteDirectory(result, exifOffset, [.. second.OrderBy(entry => entry.Tag)]);
+            for (var i = 0; i < offsets.Length; i++)
+            {
+                first.Add(new Entry(children[i].PointerTag, TiffFieldType.Long, 1, LittleEndian((uint)offsets[i])));
+                WriteDirectory(result, (int)offsets[i], [.. children[i].Entries.OrderBy(entry => entry.Tag)]);
+            }
+
+            WriteDirectory(result, 8, [.. first.OrderBy(entry => entry.Tag)]);
             return result;
         }
         catch (InvalidImageContentException)
@@ -57,6 +71,26 @@ internal static class DngExifExtractor
             return null;
         }
     }
+
+    /// <summary>Copies the directory that a tag of IFD 0 points to, or returns <see langword="null"/> when there is none that can be read.</summary>
+    private static List<Entry>? TryCopyChild(DngDocument document, ushort pointerTag, long maxBytes)
+    {
+        if (!document.Ifd0.TryGetUnsigned(pointerTag, out var offset))
+            return null;
+
+        try
+        {
+            using var directory = TiffDirectory.Read(document.Ifd0.Source, document.Header, offset);
+            return Copy(directory, directory.Fields.ToArray().Where(field => field.Tag is not (InteroperabilityIfdTag or GpsIfdTag or TiffFormat.ExifIfdPointerTag)), maxBytes);
+        }
+        catch (InvalidImageContentException)
+        {
+            return null;
+        }
+    }
+
+    private static long GetLength(List<Entry> entries, int pointers)
+        => 2 + ((entries.Count + pointers) * 12L) + 4 + entries.Sum(entry => (long)Padded(entry.Values.Length));
 
     private static byte[] LittleEndian(uint value)
     {

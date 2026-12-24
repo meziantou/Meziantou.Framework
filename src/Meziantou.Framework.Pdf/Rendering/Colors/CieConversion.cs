@@ -4,17 +4,28 @@ using Meziantou.Framework.Pdf.Rendering.Functions;
 namespace Meziantou.Framework.Pdf.Rendering.Colors;
 
 /// <summary>The conversions of the CIE-based color spaces (ISO 32000-2, 8.6.5) to sRGB: XYZ adapted from the white point of the color space to D65 (Bradford), then the sRGB primaries and transfer function.</summary>
-internal static class CieConversion
+internal readonly struct CieConversion
 {
-    public static RgbColor FromXyz(double x, double y, double z, double[] whitePoint)
+    // The Bradford chromatic adaptation from the white point of the color space to D65
+    private readonly double _l;
+    private readonly double _m;
+    private readonly double _s;
+
+    public CieConversion(double[] whitePoint)
     {
-        // Bradford chromatic adaptation from the white point of the color space to D65
         var (xs, ys, zs) = Cone(whitePoint[0], whitePoint[1], whitePoint[2]);
         var (xd, yd, zd) = Cone(0.95047, 1, 1.08883);
+        _l = xd / Safe(xs);
+        _m = yd / Safe(ys);
+        _s = zd / Safe(zs);
+    }
+
+    public RgbColor FromXyz(double x, double y, double z)
+    {
         var (l, m, s) = Cone(x, y, z);
-        l *= xd / Safe(xs);
-        m *= yd / Safe(ys);
-        s *= zd / Safe(zs);
+        l *= _l;
+        m *= _m;
+        s *= _s;
         var ax = (0.9869929 * l) - (0.1470543 * m) + (0.1599627 * s);
         var ay = (0.4323053 * l) + (0.5183603 * m) + (0.0492912 * s);
         var az = (-0.0085287 * l) + (0.0400428 * m) + (0.9684867 * s);

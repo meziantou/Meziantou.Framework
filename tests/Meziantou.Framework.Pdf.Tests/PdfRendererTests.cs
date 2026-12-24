@@ -284,6 +284,228 @@ public sealed class PdfRendererTests
     }
 
     [Theory]
+    [InlineData("[/Separation /Spot /DeviceRGB << /FunctionType 2 /Domain [0 1] /C0 [1 1 1] /C1 [1 0 0] /N 1 >>]", 1, 0, "255 255 255")]
+    [InlineData("[/Separation /Spot /DeviceRGB << /FunctionType 2 /Domain [0 1] /C0 [1 1 1] /C1 [1 0 0] /N 1 >>]", 1, 255, "255 0 0")]
+    [InlineData("[/Indexed /DeviceRGB 1 <00FF000000FF>]", 1, 0, "0 255 0")]
+    [InlineData("[/CalGray << /WhitePoint [0.9505 1 1.089] >>]", 1, 128, "188 188 188")]
+    [InlineData("[/Lab << /WhitePoint [0.9505 1 1.089] >>]", 3, 128, "120 119 119")]
+    [InlineData("[/CalRGB << /WhitePoint [0.9505 1 1.089] /Matrix [0.4124 0.2126 0.0193 0.3576 0.7151 0.1192 0.1805 0.0722 0.9505] >>]", 3, 128, "188 188 188")]
+    [InlineData("/DeviceGray", 1, 128, "128 128 128")]
+    [InlineData("/DeviceRGB", 3, 128, "128 128 128")]
+    [InlineData("[/Lab << /WhitePoint [0.9505 1 1.089] >>]", 1, 128, "128 128 128", false)] // Not a color space of one component
+    public void CompressedImagesUseTheirColorSpace(string colorSpace, int components, int sample, string expected, bool comparesRaw = true)
+    {
+        using Image pixels = components == 1
+            ? Image.ImportPixelData<Gray8>([.. Enumerable.Repeat(new Gray8((byte)sample), 64)], 8, 8)
+            : Image.ImportPixelData<Rgb24>([.. Enumerable.Repeat(new Rgb24((byte)sample, (byte)sample, (byte)sample), 64)], 8, 8);
+        var rgb = expected.Split(' ').Select(value => int.Parse(value, CultureInfo.InvariantCulture)).ToArray();
+        if (comparesRaw)
+        {
+            Check(new string((char)sample, 64 * components), "");
+        }
+
+        Check(Encode(pixels, new Imaging.Formats.JpegEncoder { Quality = 100 }), " /Filter /DCTDecode");
+        Check(Encode(pixels, new Imaging.Formats.Jpeg2000Encoder()), " /Filter /JPXDecode");
+
+        void Check(string data, string entries)
+        {
+            var page = OpenHandWritten(
+                "100 0 0 100 0 0 cm /Im1 Do",
+                resources: "<< /XObject << /Im1 5 0 R >> >>",
+                objects: HandWrittenPdf.Stream(data, " /Type /XObject /Subtype /Image /Width 8 /Height 8 /BitsPerComponent 8 /ColorSpace " + colorSpace + entries)).Pages[0];
+            using var rendered = PdfRenderer.RenderPage(page, new PdfRenderOptions { UseSystemFonts = false });
+            using var decoded = page.GetImages()[0].Decode();
+            AssertColor(Pixel(rendered, 50, 50), rgb[0], rgb[1], rgb[2]);
+            AssertColor(Pixel(decoded!, 4, 4), rgb[0], rgb[1], rgb[2]);
+        }
+    }
+
+    private static string Encode(Image image, Imaging.Formats.ImageEncoder encoder)
+    {
+        using var stream = new MemoryStream();
+        image.Save(stream, encoder);
+        return Encoding.Latin1.GetString(stream.ToArray());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheColorsOfASeparationJpegImageAreKeptWhenThePageIsEdited(bool redact)
+    {
+        // The image is white (no ink of the spot color): a part of it is redacted
+        using var pixels = Image.ImportPixelData<Gray8>(new Gray8[64], 8, 8);
+        var document = OpenHandWritten(
+            "100 0 0 100 0 0 cm /Im1 Do",
+            resources: "<< /XObject << /Im1 5 0 R >> >>",
+            objects: HandWrittenPdf.Stream(Encode(pixels, new Imaging.Formats.JpegEncoder()), " /Type /XObject /Subtype /Image /Width 8 /Height 8 /BitsPerComponent 8 /Filter /DCTDecode /ColorSpace [/Separation /Spot /DeviceRGB << /FunctionType 2 /Domain [0 1] /C0 [1 1 1] /C1 [1 0 0] /N 1 >>]"));
+
+        if (redact)
+        {
+            document.Pages[0].Redact([new PdfRectangle(0, 0, 40, 40)]);
+        }
+        else
+        {
+            document.ConvertColors(PdfDeviceColorSpace.Rgb, new PdfColorConversionOptions { PreserveSpotColors = false });
+        }
+
+        using var image = Render(PdfDocument.Open(document.ToByteArray()));
+        AssertColor(Pixel(image, 20, 20), redact ? 0 : 255, redact ? 0 : 255, redact ? 0 : 255);
+        AssertColor(Pixel(image, 80, 80), 255, 255, 255);
+    }
+
+    [Theory]
+    [InlineData("/DeviceRGB", 3, "[250 255 250 255 250 255]", true)]
+    [InlineData("/DeviceRGB", 3, "[250 255 250 255 0 249]", false)]
+    [InlineData("/DeviceGray", 1, "[250 255]", true)]
+    [InlineData("/DeviceGray", 1, "[0 249]", false)]
+    public void TheColorKeyMaskOfCompressedImagesIsApplied(string colorSpace, int components, string mask, bool isMasked)
+    {
+        // A white image over a red page
+        using Image pixels = components == 1
+            ? Image.ImportPixelData<Gray8>([.. Enumerable.Repeat(new Gray8(255), 64)], 8, 8)
+            : Image.ImportPixelData<Rgb24>([.. Enumerable.Repeat(new Rgb24(255, 255, 255), 64)], 8, 8);
+        Check(new string('\u00FF', 64 * components), "");
+        Check(Encode(pixels, new Imaging.Formats.JpegEncoder()), " /Filter /DCTDecode");
+        Check(Encode(pixels, new Imaging.Formats.Jpeg2000Encoder()), " /Filter /JPXDecode");
+
+        void Check(string data, string entries)
+        {
+            using var image = RenderHandWritten(
+                "1 0 0 rg 0 0 100 100 re f 100 0 0 100 0 0 cm /Im1 Do",
+                resources: "<< /XObject << /Im1 5 0 R >> >>",
+                objects: HandWrittenPdf.Stream(data, " /Type /XObject /Subtype /Image /Width 8 /Height 8 /BitsPerComponent 8 /ColorSpace " + colorSpace + " /Mask " + mask + entries));
+            AssertColor(Pixel(image, 50, 50), 255, isMasked ? 0 : 255, isMasked ? 0 : 255);
+        }
+    }
+
+    [Fact]
+    public void TheColorKeyMaskOfADeepJpeg2000ImageIsInItsSamples()
+    {
+        // The ranges of a color key mask are the samples of the file: 16 bits here (8.9.6.4)
+        using var pixels = Image.ImportPixelData<Gray16>([new Gray16(1000), new Gray16(60000)], 2, 1);
+
+        using var image = RenderHandWritten(
+            "1 0 0 rg 0 0 100 100 re f 100 0 0 100 0 0 cm /Im1 Do",
+            resources: "<< /XObject << /Im1 5 0 R >> >>",
+            objects: HandWrittenPdf.Stream(Encode(pixels, new Imaging.Formats.Jpeg2000Encoder()), " /Type /XObject /Subtype /Image /Width 2 /Height 1 /ColorSpace /DeviceGray /Mask [59000 65535] /Filter /JPXDecode"));
+
+        AssertColor(Pixel(image, 25, 50), 4, 4, 4);
+        AssertColor(Pixel(image, 75, 50), 255, 0, 0);
+    }
+
+    [Fact]
+    public void TheOpacityOfAJpeg2000ImageIsKeptWithItsColorSpace()
+    {
+        // The samples of a CalRGB space whose gamma is 1, at an alpha of 0.5 (SMaskInData 1)
+        using var source = Image.ImportPixelData<Rgba32>([new Rgba32(128, 128, 128, 128), new Rgba32(255, 255, 255, 0)], 2, 1);
+        var document = OpenHandWritten(
+            "100 0 0 100 0 0 cm /Im1 Do",
+            resources: "<< /XObject << /Im1 5 0 R >> >>",
+            objects: HandWrittenPdf.Stream(Encode(source, new Imaging.Formats.Jpeg2000Encoder()), " /Type /XObject /Subtype /Image /Width 2 /Height 1 /Filter /JPXDecode /SMaskInData 1 /ColorSpace [/CalRGB << /WhitePoint [0.9505 1 1.089] /Matrix [0.4124 0.2126 0.0193 0.3576 0.7151 0.1192 0.1805 0.0722 0.9505] >>]"));
+
+        using var image = document.Pages[0].GetImages()[0].Decode();
+
+        AssertColor(Pixel(image!, 0, 0), 188, 188, 188);
+        Assert.Equal(128, Pixel(image!, 0, 0).A);
+        Assert.Equal(0, Pixel(image!, 1, 0).A);
+    }
+
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("", true)]
+    [InlineData("/Decode [0 1 0 1 0 1 0 1]", false)]
+    [InlineData("/Decode [0 1 0 1 0 1 0 1]", true)]
+    [InlineData("/Decode [1 0 1 0 1 0 1 0]", false)]
+    [InlineData("/Decode [1 0 1 0 1 0 1 0]", true)]
+    [InlineData("/Decode [0 0.5 0 1 1 1 0 0.25]", true)]
+    public void TheSamplesOfCmykJpegImagesAreNotInverted(string decode, bool hasAdobeSegment)
+    {
+        // The encoder stores the inks inverted, with an Adobe segment: the samples are 0, 200, 255, 230. The same samples
+        // without compression give the colors
+        byte[] samples = [0, 200, 255, 230];
+        using var pixels = Image.ImportPixelData<Cmyk32>([.. Enumerable.Repeat(new Cmyk32(255, 55, 0, 25), 64)], 8, 8);
+        var jpeg = Encode(pixels, new Imaging.Formats.JpegEncoder { Quality = 100 });
+        if (!hasAdobeSegment)
+        {
+            jpeg = RemoveAdobeSegment(jpeg);
+        }
+
+        foreach (var space in new[] { "/DeviceCMYK", "[/DeviceN [/Cyan /Magenta /Yellow /Black] /DeviceRGB 6 0 R]" })
+        {
+            using var raw = RenderImage(string.Concat(Enumerable.Repeat(Encoding.Latin1.GetString(samples), 64)), space, "");
+            using var compressed = RenderImage(jpeg, space, " /Filter /DCTDecode");
+            var expected = Pixel(raw, 50, 50);
+            AssertColor(Pixel(compressed, 50, 50), expected.R, expected.G, expected.B, tolerance: 3);
+        }
+
+        Image<Rgba32> RenderImage(string data, string colorSpace, string entries) => RenderHandWritten(
+            "100 0 0 100 0 0 cm /Im1 Do",
+            resources: "<< /XObject << /Im1 5 0 R >> >>",
+            objects:
+            [
+                HandWrittenPdf.Stream(data, " /Type /XObject /Subtype /Image /Width 8 /Height 8 /BitsPerComponent 8 /ColorSpace " + colorSpace + " " + decode + entries),
+                HandWrittenPdf.Stream("{ pop }", " /FunctionType 4 /Domain [0 1 0 1 0 1 0 1] /Range [0 1 0 1 0 1]"),
+            ]);
+    }
+
+    private static string RemoveAdobeSegment(string jpeg)
+    {
+        var start = jpeg.IndexOf("\u00FF\u00EE", StringComparison.Ordinal);
+        Assert.True(start > 0, "The file has no APP14 segment");
+        return jpeg.Remove(start, 2 + (jpeg[start + 2] << 8) + jpeg[start + 3]);
+    }
+
+    [Theory]
+    [InlineData(true, false, 0, 174, 239)]
+    [InlineData(true, true, 0, 174, 239)]
+    [InlineData(false, false, 22, 0, 1)]
+    public void FromJpegGivesTheColorsOfCmykFiles(bool hasAdobeSegment, bool hasFillBytes, int r, int g, int b)
+    {
+        // The samples are 0, 255, 255, 255: only cyan ink with an Adobe segment, which says that the inks are inverted, and
+        // the three other inks without it. A marker can have fill bytes before it (ITU-T T.81, B.1.1.2)
+        using var pixels = Image.ImportPixelData<Cmyk32>([.. Enumerable.Repeat(new Cmyk32(255, 0, 0, 0), 64)], 8, 8);
+        var jpeg = Encode(pixels, new Imaging.Formats.JpegEncoder { Quality = 100 });
+        if (!hasAdobeSegment)
+        {
+            jpeg = RemoveAdobeSegment(jpeg);
+        }
+
+        if (hasFillBytes)
+        {
+            jpeg = jpeg.Insert(2, "\u00FF\u00FF");
+        }
+
+        var document = new PdfDocument();
+        document.Pages.Add(Size).CreateContentBuilder().DrawImage(PdfImage.FromJpeg(Encoding.Latin1.GetBytes(jpeg)), 0, 0, 100, 100);
+
+        using var image = Render(document);
+
+        AssertColor(Pixel(image, 50, 50), r, g, b, tolerance: 3);
+    }
+
+    [Theory]
+    [InlineData("/Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /SMask 6 0 R", "/Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /Filter /DCTDecode", typeof(InvalidPdfContentException))]
+    [InlineData("/Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /SMask 6 0 R", "/Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /Filter /JPXDecode", typeof(InvalidPdfContentException))]
+    [InlineData("/Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /Mask 6 0 R", "/Width 1 /Height 1 /BitsPerComponent 1 /ImageMask true /Filter /DCTDecode", typeof(InvalidPdfContentException))]
+    [InlineData("/Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /SMask 6 0 R", "/Width 40000 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray", typeof(PdfResourceLimitException))]
+    [InlineData("/Width 40000 /Height 1 /BitsPerComponent 1 /ImageMask true", "", typeof(PdfResourceLimitException))]
+    [InlineData("/Width 40000 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceRGB", "", typeof(PdfResourceLimitException))]
+    public void ImagesWhoseMaskCannotBeDecodedAreNotDrawn(string image, string mask, Type exceptionType)
+    {
+        PdfDocument Open() => OpenHandWritten(
+            "q 100 0 0 100 0 0 cm /Im1 Do Q 1 0 0 rg 0 0 50 100 re f",
+            resources: "<< /XObject << /Im1 5 0 R >> >>",
+            objects: [HandWrittenPdf.Stream("\u0001\u0002\u0003", " /Type /XObject /Subtype /Image " + image), HandWrittenPdf.Stream("\u0001\u0002\u0003", " /Type /XObject /Subtype /Image " + mask)]);
+
+        using var rendered = Render(Open());
+
+        AssertColor(Pixel(rendered, 25, 50), 255, 0, 0);
+        AssertColor(Pixel(rendered, 75, 50), 255, 255, 255);
+        Assert.Throws(exceptionType, () => Open().Pages[0].GetImages()[0].Decode());
+        Assert.Throws(exceptionType, () => Open().Pages[0].Redact([new PdfRectangle(0, 0, 10, 10)]));
+    }
+
+    [Theory]
     [InlineData(1, 255, 0, 0)]
     [InlineData(0, 76, 85, 255)] // The YCbCr samples of red drawn as RGB
     public void DctColorTransformIsHonored(int colorTransform, int r, int g, int b)
@@ -2064,6 +2286,92 @@ public sealed class PdfRendererTests
     [Theory]
     [MemberData(nameof(RgbSampleCases))]
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void TheColorsOfTheSamplesAreThoseOfTheConversionPerPixel(int bitsPerComponent, int decode, bool colorKey, bool truncated)
+    {
+        // The colors that repeat are converted once: the pixels are those of a conversion for each of them. A part of the
+        // rows has many colors, more than the table of the colors keeps, and the other rows have a few ones.
+        const int Width = 211;
+        const int Height = 100;
+        var maxValue = (1 << bitsPerComponent) - 1;
+        double[] whitePoint = [0.9642, 1, 0.8249];
+        Rendering.Colors.RenderColorSpace[] spaces =
+        [
+            Rendering.Colors.RenderColorSpace.Cmyk,
+            new Rendering.Colors.CalRgbSpace(new PdfDictionary { [PdfName.Create("WhitePoint")] = PdfArray.FromNumbers(whitePoint), [PdfName.Create("Gamma")] = PdfArray.FromNumbers(1, 1.8, 2.2) }),
+            new Rendering.Colors.LabSpace(new PdfDictionary { [PdfName.Create("WhitePoint")] = PdfArray.FromNumbers(whitePoint) }),
+        ];
+        foreach (var colorSpace in spaces)
+        {
+            var components = colorSpace.ComponentCount;
+            var rowBytes = ((Width * components * bitsPerComponent) + 7) / 8;
+            var samples = new byte[rowBytes * Height];
+            var random = new Random(bitsPerComponent);
+            random.NextBytes(samples);
+            samples.AsSpan(rowBytes * Height / 4, rowBytes * Height / 2).Fill(samples[0]);
+            if (truncated)
+            {
+                samples = samples[..((rowBytes * Height * 4 / 5) + 1)];
+            }
+
+            var decodeArray = colorSpace.GetDefaultDecode(bitsPerComponent);
+            if (decode is not 0)
+            {
+                for (var i = 0; i < components; i++)
+                {
+                    var (low, high) = (decodeArray[2 * i], decodeArray[(2 * i) + 1]);
+                    (decodeArray[2 * i], decodeArray[(2 * i) + 1]) = decode is 1 ? (high, low) : (low + ((high - low) * 0.2), high * 1.5);
+                }
+            }
+
+            var dictionary = new PdfDictionary();
+            double[] ranges = [0, maxValue / 2, 0.5, maxValue, 0, maxValue - 0.5, 0, maxValue];
+            if (colorKey)
+            {
+                dictionary[PdfNames.Mask] = PdfArray.FromNumbers(ranges.AsSpan(0, components * 2));
+            }
+
+            using var cache = new RenderCache(new PdfRenderOptions { UseSystemFonts = false });
+            var actual = GetPixels(Rendering.Images.PdfImageDecoder.DecodeSamples(samples, dictionary, colorSpace, decodeArray, Width, Height, bitsPerComponent, cache).Image);
+
+            var values = new double[components];
+            for (var i = 0; i < actual.Length; i++)
+            {
+                var isKeyed = colorKey;
+                for (var component = 0; component < components; component++)
+                {
+                    var bit = ((long)(i / Width) * rowBytes * 8) + (((i % Width * components) + component) * bitsPerComponent);
+                    var sample = bit / 8 < samples.Length ? (samples[bit / 8] >> (8 - bitsPerComponent - (int)(bit % 8))) & maxValue : 0;
+                    values[component] = decodeArray[2 * component] + (sample * (decodeArray[(2 * component) + 1] - decodeArray[2 * component]) / maxValue);
+                    isKeyed = isKeyed && sample >= ranges[2 * component] && sample <= ranges[(2 * component) + 1];
+                }
+
+                var color = colorSpace.ToRgb(values);
+                var expected = new Rgba32(Rendering.Colors.RenderColorSpace.ToByte(color.R), Rendering.Colors.RenderColorSpace.ToByte(color.G), Rendering.Colors.RenderColorSpace.ToByte(color.B), isKeyed ? (byte)0 : (byte)255);
+                Assert.True(expected == actual[i], $"{colorSpace.GetType().Name}, pixel {i}: {actual[i]} instead of {expected}");
+            }
+        }
+    }
+
+    [Fact]
+    public void TheColorsThatRepeatInAnImageAreConvertedOnce()
+    {
+        // 256 x 256 pixels of 8 colors
+        var samples = new byte[256 * 256 * 3];
+        for (var i = 0; i < samples.Length; i++)
+        {
+            samples[i] = (byte)((((i / 3) * 5 % 8) * 31) + (i % 3));
+        }
+
+        var colorSpace = new ConvertedAsDeviceRgbSpace();
+        using var cache = new RenderCache(new PdfRenderOptions { UseSystemFonts = false });
+        Rendering.Images.PdfImageDecoder.DecodeSamples(samples, new PdfDictionary(), colorSpace, [0, 1, 0, 1, 0, 1], 256, 256, 8, cache);
+
+        Assert.InRange(colorSpace.ConversionCount, 8, 64);
+    }
+
+    [Theory]
+    [MemberData(nameof(RgbSampleCases))]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
     public void DeviceRgbSamplesGiveThePixelsOfTheConversionPerPixel(int bitsPerComponent, int decode, bool colorKey, bool truncated)
     {
         // DeviceRGB images of up to 8 bits per component are decoded with tables: a color space that converts as DeviceRGB
@@ -3411,6 +3719,12 @@ public sealed class PdfRendererTests
     {
         public override int ComponentCount => 3;
 
-        public override Rendering.Colors.RgbColor ToRgb(ReadOnlySpan<double> components) => Rgb.ToRgb(components);
+        public int ConversionCount { get; private set; }
+
+        public override Rendering.Colors.RgbColor ToRgb(ReadOnlySpan<double> components)
+        {
+            ConversionCount++;
+            return Rgb.ToRgb(components);
+        }
     }
 }

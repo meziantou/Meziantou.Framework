@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Text;
 using Meziantou.Framework.Mermaid.Internals.ArchitectureDiagrams;
 using Meziantou.Framework.Mermaid.Internals.BlockDiagrams;
 using Meziantou.Framework.Mermaid.Internals.C4Diagrams;
@@ -113,7 +114,7 @@ public sealed class MermaidDocument
             "timeline" => TimelineDiagramParser.Parse(context, position),
             "journey" => UserJourneyDiagramParser.Parse(context, position),
             "eventmodeling" => EventModelingDiagramParser.Parse(context, position),
-            _ when IshikawaDiagramParser.GetKeywordLength(keyword, 0, keyword.Length) == keyword.Length => IshikawaDiagramParser.Parse(context, position),
+            _ when keyword.Length > 0 && IshikawaDiagramParser.GetKeywordLength(keyword, 0, keyword.Length) == keyword.Length => IshikawaDiagramParser.Parse(context, position),
             "treeView-beta" => TreeViewDiagramParser.Parse(context, position),
             "pie" => PieDiagramParser.Parse(context, position),
             "radar-beta" => RadarDiagramParser.Parse(context, position),
@@ -124,7 +125,7 @@ public sealed class MermaidDocument
             "treemap" or "treemap-beta" => TreemapDiagramParser.Parse(context, position),
             "sankey" or "sankey-beta" => SankeyDiagramParser.Parse(context, position),
             "venn-beta" => VennDiagramParser.Parse(context, position),
-            _ => throw context.Error(position, IsKnownType(keyword) ? $"The diagram type '{keyword}' is not supported yet." : $"No diagram type was found: '{(keyword.Length is 0 ? context.Text[position].ToString() : keyword)}' is not a type of Mermaid diagram."),
+            _ => throw context.Error(position, IsKnownType(keyword) ? $"The diagram type '{keyword}' is not supported yet." : $"No diagram type was found: '{(keyword.Length is 0 ? GetCharacter(context.Text, position) : keyword)}' is not a type of Mermaid diagram."),
         };
 
         return new MermaidDocument(content, keyword, context.Warnings.ToArray());
@@ -164,6 +165,9 @@ public sealed class MermaidDocument
             return false;
         }
     }
+
+    /// <summary>Returns the character at a position, with its two surrogates.</summary>
+    private static string GetCharacter(string text, int position) => (Rune.TryGetRuneAt(text, position, out var rune) ? rune : Rune.ReplacementChar).ToString();
 
     private static bool IsKnownType(string keyword) => keyword is
         "sequenceDiagram" or "classDiagram" or "classDiagram-v2" or "stateDiagram" or "stateDiagram-v2" or "erDiagram" or "journey" or "gantt" or "pie"

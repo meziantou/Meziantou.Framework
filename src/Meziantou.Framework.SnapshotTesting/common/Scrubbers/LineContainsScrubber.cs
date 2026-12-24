@@ -1,4 +1,8 @@
+#if MEZIANTOU_INLINE_SNAPSHOT_TESTING
 namespace Meziantou.Framework.InlineSnapshotTesting;
+#else
+namespace Meziantou.Framework.SnapshotTesting;
+#endif
 
 /// <summary>Removes the lines that contain any of the search texts, in a single pass over the text.</summary>
 internal sealed class LineContainsScrubber : LineScrubber

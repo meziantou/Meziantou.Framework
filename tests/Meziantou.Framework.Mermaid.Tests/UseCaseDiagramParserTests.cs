@@ -181,4 +181,21 @@ public sealed class UseCaseDiagramParserTests
         diagram.AddUseCase("note");
         Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
     }
+
+    [Fact]
+    public void PercentSignsAndEntityCodesRoundTrip()
+    {
+        var diagram = new UseCaseDiagram();
+        diagram.AddTable("t", "{ \"a\": \"%%{init: {}}%%\" }");
+        diagram.AddUseCase("b").Stereotype = "%%{x}%% <<y>>";
+        var result = (UseCaseDiagram)MermaidDocument.Parse(MermaidWriter.Write(diagram)).Content;
+        Assert.Equal("%%{x}%% <<y>>", Assert.Single(result.UseCases).Stereotype);
+        Assert.Contains("%%{init: {}}%%", result.ToSvg(), StringComparison.Ordinal);
+
+        diagram.AddRelationship(diagram.UseCases[0], diagram.AddUseCase("c"), UseCaseRelationshipKind.Include, "label");
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
+        diagram.Relationships.Clear();
+        diagram.Tables[0].Label = "title";
+        Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
+    }
 }

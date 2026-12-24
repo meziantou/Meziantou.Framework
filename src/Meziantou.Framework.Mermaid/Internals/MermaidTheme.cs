@@ -52,6 +52,14 @@ internal static class MermaidTheme
             }
         }
 
+        foreach (var unsupported in new[] { "commitLabelFontSize", "tagLabelFontSize" })
+        {
+            if (variables.ContainsKey(unsupported))
+            {
+                context.Warn(0, $"The theme variable '{unsupported}' is not supported: it is ignored.");
+            }
+        }
+
         theme = isBase ? DeriveBase(variables, context) : Override(theme, variables, context);
         if (configuration.GetString("fontFamily") is { Length: > 0 } fontFamily)
         {
@@ -271,7 +279,7 @@ internal static class MermaidTheme
     }
 
     // The sizes and the opacities of the diagram types, which their parsers read
-    private static bool IsNotColor(string name) => name is "pieTitleTextSize" or "pieSectionTextSize" or "pieLegendTextSize" or "pieStrokeWidth" or "pieOuterStrokeWidth" or "pieOpacity";
+    private static bool IsNotColor(string name) => name is "pieTitleTextSize" or "pieSectionTextSize" or "pieLegendTextSize" or "pieStrokeWidth" or "pieOuterStrokeWidth" or "pieOpacity" or "commitLabelFontSize" or "tagLabelFontSize";
 
     private static double? ParseSize(string value)
     {

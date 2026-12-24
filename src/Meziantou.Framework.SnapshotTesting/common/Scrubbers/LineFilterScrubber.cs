@@ -1,4 +1,8 @@
+#if MEZIANTOU_INLINE_SNAPSHOT_TESTING
+namespace Meziantou.Framework.InlineSnapshotTesting;
+#else
 namespace Meziantou.Framework.SnapshotTesting;
+#endif
 
 internal sealed class LineFilterScrubber : LineScrubber
 {
@@ -9,11 +13,9 @@ internal sealed class LineFilterScrubber : LineScrubber
         _predicate = predicate;
     }
 
-    protected override string? ScrubLine(string line)
+    protected override bool TryScrubLine(ReadOnlySpan<char> line, out string? newLine)
     {
-        if (_predicate(line))
-            return null;
-
-        return line;
+        newLine = null;
+        return _predicate(line.ToString());
     }
 }

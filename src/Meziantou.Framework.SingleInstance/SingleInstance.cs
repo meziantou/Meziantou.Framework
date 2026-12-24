@@ -34,29 +34,34 @@ namespace Meziantou.Framework;
 /// </example>
 public sealed class SingleInstance(Guid applicationId) : IDisposable
 {
-    private const byte NotifyInstanceMessageType = 1;
+    private static readonly TimeSpan ListenerRetryDelay = TimeSpan.FromMilliseconds(20);
 
-    // Upper bound on the number of arguments accepted from the pipe. The message is
-    // sender-controlled, so the count is validated before allocating from it.
-    private const int MaxArgumentCount = 64 * 1024;
-    // Arming the next listener can lose a race against the teardown of the previous one, so it is retried rather
-    // than abandoned. The bound keeps a genuinely unusable pipe from spinning a thread pool thread.
-    private const int MaxListenerArmAttempts = 5;
-    private static readonly TimeSpan ListenerArmRetryDelay = TimeSpan.FromMilliseconds(20);
+    private static readonly TimeSpan PipeSearchDelay = TimeSpan.FromMilliseconds(10);
+
+    // The message is written even when the connection used all of the timeout, or when the timeout is zero
+    private static readonly TimeSpan MinimumWriteTimeout = TimeSpan.FromMilliseconds(100);
 
     private readonly Lock _lock = new();
-    private readonly string _mutexName = GetMutexName(applicationId);
-    private NamedPipeServerStream? _server;
-    private Mutex? _mutex;
+    private readonly Lock _disposeLock = new();
+    private readonly CancellationTokenSource _disposeCancellationTokenSource = new();
+
+    // The server that waits for a client, and the ones that are receiving a message
+    private readonly HashSet<NamedPipeServerStream> _servers = [];
+    private MutexOwner? _mutex;
+    private string? _serverPipeName;
     private bool _disposed;
-    private bool _started;
 
     /// <summary>
     /// Occurs when another instance of the application attempts to start.
     /// </summary>
+    /// <remarks>The event is raised on a thread-pool thread. It is not raised for the notifications that are still being received when the object is disposed.</remarks>
     public event EventHandler<SingleInstanceEventArgs>? NewInstance;
 
-    internal string PipeName { get; } = GetPipeName(applicationId);
+    /// <summary>Gets the names of the pipe that the first instance can listen on, by order of preference.</summary>
+    internal IReadOnlyList<string> PipeNames => field ??= GetPipeNames(applicationId);
+
+    /// <summary>Gets or sets the maximum duration to receive the message of an instance once it is connected.</summary>
+    internal TimeSpan NotificationReadTimeout { get; set; } = TimeSpan.FromSeconds(10);
 
     /// <summary>Gets or sets a value indicating whether to start a named pipe server to receive notifications from other instances.</summary>
     /// <value>
@@ -64,8 +69,8 @@ public sealed class SingleInstance(Guid applicationId) : IDisposable
     /// </value>
     public bool StartServer { get; set; } = true;
 
-    /// <summary>Gets or sets the timeout for connecting to the first instance when notifying it.</summary>
-    /// <value>The connection timeout. The default is 3 seconds.</value>
+    /// <summary>Gets or sets the timeout for notifying the first instance: connecting to it and sending the message.</summary>
+    /// <value>The timeout. The default is 3 seconds.</value>
     public TimeSpan ClientConnectionTimeout { get; set; } = TimeSpan.FromSeconds(3);
 
     /// <summary>Computes the name of the mutex that decides which process is the first instance.</summary>
@@ -74,22 +79,21 @@ public sealed class SingleInstance(Guid applicationId) : IDisposable
         // On Windows the "Local\" prefix scopes the mutex to the logon session, which is exactly the wanted scope.
         // On Unix it scopes it to the process session (getsid), which changes from one terminal or launcher to the
         // next: every launch would then believe it is the first instance. "Global\" is the only prefix that spans
-        // sessions there, and its backing directory is shared by every user of the machine, so the scope that
+        // sessions there, and its backing directory can be shared by every user of the machine, so the scope that
         // "Local\" gives for free on Windows has to be written into the name instead.
         return OperatingSystem.IsWindows()
             ? @"Local\Mutex" + applicationId.ToString()
             : @"Global\" + GetUserScopedName(applicationId);
     }
 
-    /// <summary>Computes the name of the pipe the first instance listens on.</summary>
-    private static string GetPipeName(Guid applicationId)
+    /// <summary>Computes the names of the pipe that the first instance can listen on, by order of preference.</summary>
+    private static IReadOnlyList<string> GetPipeNames(Guid applicationId)
     {
-        // On Unix the name becomes a file name under the temporary directory, and the resulting path has to fit in a
-        // sockaddr_un: 104 characters on macOS, where the per-user temporary directory already takes about half of
-        // them. Hence the compact name rather than the readable Windows one.
+        // On Unix a pipe is a Unix domain socket, and .NET accepts its path as the name of the pipe. The path has a small
+        // maximum length, hence the compact name rather than the readable Windows one.
         return OperatingSystem.IsWindows()
-            ? $@"Local\Pipe_{applicationId}_{GetSessionId().ToString(CultureInfo.InvariantCulture)}"
-            : GetUserScopedName(applicationId);
+            ? [$@"Local\Pipe_{applicationId}_{GetSessionId().ToString(CultureInfo.InvariantCulture)}"]
+            : UnixSocketPath.GetCandidates(GetUserScopedName(applicationId));
     }
 
     /// <summary>Builds a short, file-name-safe name that identifies the application for the current user only.</summary>
@@ -116,33 +120,80 @@ public sealed class SingleInstance(Guid applicationId) : IDisposable
     /// <returns>
     /// <see langword="true"/> if this is the first instance and the application can start; otherwise, <see langword="false"/>.
     /// </returns>
+    /// <exception cref="IOException">
+    /// The operating system does not allow to create the mutex that detects the other instances, or to listen for their notifications.
+    /// The application is not registered as the first instance: another call tries again.
+    /// </exception>
+    /// <exception cref="UnauthorizedAccessException">
+    /// The mutex that detects the other instances exists, but the user cannot access it. For instance, the first instance runs with higher privileges.
+    /// </exception>
     /// <remarks>
     /// If this method returns <see langword="true"/>, the application should continue running and can receive notifications from other instances through the <see cref="NewInstance"/> event.
+    /// It stays the first instance until <see cref="Dispose"/> is called or the process ends, even if the thread that called this method ends.
     /// If this method returns <see langword="false"/>, the application should call <see cref="NotifyFirstInstance"/> to notify the first instance and then exit.
     /// The instance is scoped to the current user: two users of the same machine can each run their own instance.
     /// </remarks>
     public bool StartApplication()
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        lock (_lock)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
 
-        // Starting twice would acquire the re-entrant mutex again and leak the first
-        // pipe server, so a successful start is remembered and replayed.
-        if (_started)
-            return true;
+            // A successful start is remembered and replayed
+            if (_mutex is not null)
+                return true;
 
-        if (!TryAcquireMutex())
-            return false;
+            MutexOwner? mutex = null;
+            try
+            {
+                mutex = MutexOwner.TryAcquire(GetMutexName(applicationId));
+                if (mutex is null)
+                    return false;
 
-        _started = true;
-        StartNamedPipeServer();
-        return true;
+                if (StartServer)
+                {
+                    var server = CreateFirstServer();
+                    var cancellationToken = _disposeCancellationTokenSource.Token;
+                    _ = Task.Run(() => RunServerAsync(server, cancellationToken), CancellationToken.None);
+                }
+
+                _mutex = mutex;
+                mutex = null;
+                return true;
+            }
+            finally
+            {
+                // Without its server, this instance would prevent the others from starting and ignore their notifications
+                mutex?.Dispose();
+            }
+        }
     }
 
-    private void StartNamedPipeServer()
+    /// <summary>Creates the first server, and selects the name of the pipe. The caller must hold <see cref="_lock"/>.</summary>
+    private NamedPipeServerStream CreateFirstServer()
     {
-        if (!StartServer)
-            return;
+        Exception? exception = null;
+        foreach (var pipeName in PipeNames)
+        {
+            try
+            {
+                var server = CreateServer(pipeName);
+                _serverPipeName = pipeName;
+                return server;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SocketException)
+            {
+                // On Unix, some file systems do not support sockets
+                exception ??= ex;
+            }
+        }
 
+        throw new IOException("Cannot listen for the notifications of the other instances: " + (exception?.Message ?? "the path of the socket is too long."), exception);
+    }
+
+    /// <summary>Creates a server that clients can connect to. The caller must hold <see cref="_lock"/>.</summary>
+    private NamedPipeServerStream CreateServer(string pipeName)
+    {
         // Message mode is a Windows concept. Byte mode is enough on both: a client opens a connection, writes exactly
         // one message, and closes it, so the end of the message is the end of the stream.
         var transmissionMode = PipeTransmissionMode.Byte;
@@ -151,148 +202,141 @@ public sealed class SingleInstance(Guid applicationId) : IDisposable
             transmissionMode = PipeTransmissionMode.Message;
         }
 
+        // On Windows, waiting on a pipe that is not asynchronous blocks a thread, and closing the pipe does not stop the wait
         var server = new NamedPipeServerStream(
-                PipeName,
+                pipeName,
                 PipeDirection.In,
                 NamedPipeServerStream.MaxAllowedServerInstances,
                 transmissionMode,
-                PipeOptions.CurrentUserOnly);
-
-        lock (_lock)
-        {
-            if (_disposed)
-            {
-                // Dispose ran while this listener was being created. Publishing it would
-                // leave a live pipe server behind for the lifetime of the process.
-                server.Dispose();
-                return;
-            }
-
-            _server = server;
-        }
-
-        try
-        {
-            server.BeginWaitForConnection(Listen, state: server);
-        }
-        catch (ObjectDisposedException)
-        {
-            // The server was disposed before getting a connection
-        }
+                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        _servers.Add(server);
+        return server;
     }
 
-    /// <summary>Arms the listener that replaces the one that has just been consumed, and keeps trying for as long as it is worth it.</summary>
-    private void ReplaceListener()
+    private NamedPipeServerStream? TryCreateServer()
     {
-        // Another instance of the pipe can be refused while the previous one is still being torn down. Losing that
-        // race used to end the server for good, which is all a client needs to silence an application for the rest
-        // of its life: connect, disconnect, and never be heard from again.
-        for (var attempt = 1; attempt <= MaxListenerArmAttempts; attempt++)
+        lock (_lock)
         {
-            lock (_lock)
-            {
-                if (_disposed)
-                    return;
-            }
+            if (_disposed || _serverPipeName is null)
+                return null;
 
             try
             {
-                StartNamedPipeServer();
-                return;
+                return CreateServer(_serverPipeName);
             }
             catch (Exception)
             {
-                // Runs on a thread pool thread, so the exception must not escape. The wait is short and bounded:
-                // the process is deaf until a listener is armed again.
-                Thread.Sleep(ListenerArmRetryDelay);
+                // The caller tries again
+                return null;
             }
         }
     }
 
-    private void Listen(IAsyncResult ar)
+    private void CloseServer(NamedPipeServerStream server)
     {
-        var server = (NamedPipeServerStream)ar.AsyncState!;
+        // On Unix, closing the last server deletes the socket. This must not happen after Dispose releases the mutex,
+        // because the socket would be the one of the next instance.
+        lock (_lock)
+        {
+            if (_servers.Remove(server))
+            {
+                server.Dispose();
+            }
+        }
+    }
 
-        var connected = false;
+    private async Task RunServerAsync(NamedPipeServerStream server, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            var connected = await TryWaitForConnectionAsync(server, cancellationToken).ConfigureAwait(false);
+
+            // The next server is created before the message is read, so a slow client does not delay the others, and
+            // before the current server is closed, because on Unix closing the last server disconnects the waiting clients.
+            var nextServer = TryCreateServer();
+            if (connected)
+            {
+                _ = ReceiveNotificationAsync(server, cancellationToken);
+            }
+            else
+            {
+                CloseServer(server);
+
+                // Keeps the loop from spinning when the connections always fail. The next server already accepts the clients.
+                await Task.Delay(ListenerRetryDelay, CancellationToken.None).ConfigureAwait(false);
+            }
+
+            while (nextServer is null)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                    return;
+
+                await Task.Delay(ListenerRetryDelay, CancellationToken.None).ConfigureAwait(false);
+                nextServer = TryCreateServer();
+            }
+
+            server = nextServer;
+        }
+    }
+
+    private static async Task<bool> TryWaitForConnectionAsync(NamedPipeServerStream server, CancellationToken cancellationToken)
+    {
         try
         {
-            server.EndWaitForConnection(ar);
-            connected = true;
+            await server.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
+            return true;
         }
         catch (Exception)
         {
-            // Either Dispose ran while this listener was waiting, or the client gave up before the connection was
-            // established. Only the first means the application is going away, so this listener is replaced like any
-            // other; ReplaceListener is what tells the two apart.
+            // Either Dispose was called, or the client gave up before the connection was established
+            return false;
         }
+    }
 
-        if (!connected)
-        {
-            server.Dispose();
-            ReplaceListener();
-            return;
-        }
-
-        // Re-arm before reading, so a malformed or truncated message cannot stop the
-        // application from accepting notifications from later instances.
-        ReplaceListener();
-
+    private async Task ReceiveNotificationAsync(NamedPipeServerStream server, CancellationToken cancellationToken)
+    {
         SingleInstanceEventArgs? eventArgs;
         try
         {
-            eventArgs = ReadNotification(server);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(NotificationReadTimeout);
+
+            using var message = new MemoryStream();
+            try
+            {
+                await server.CopyToAsync(message, timeout.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                // The client did not close the connection in time, but the message can be complete. A truncated one is ignored.
+            }
+
+            message.Position = 0;
+            eventArgs = NotificationMessage.Read(message);
         }
         catch (Exception)
         {
-            // Truncated, malformed, or hostile message. This runs on a thread pool thread,
-            // so letting the exception escape would terminate the process.
+            // Dispose was called, the connection failed, or the message is too large
             eventArgs = null;
         }
         finally
         {
-            server.Dispose();
+            CloseServer(server);
         }
 
-        // Raised outside the catch above so an exception thrown by a subscriber is not
-        // silently swallowed as if it were a protocol error.
         if (eventArgs is not null)
         {
-            NewInstance?.Invoke(this, eventArgs);
+            // Not raised from this task, which nobody observes: the exception of a subscriber would be lost
+            ThreadPool.QueueUserWorkItem(RaiseNewInstance, eventArgs, preferLocal: false);
         }
     }
 
-    private static SingleInstanceEventArgs? ReadNotification(NamedPipeServerStream server)
+    private void RaiseNewInstance(SingleInstanceEventArgs eventArgs)
     {
-        using var binaryReader = new BinaryReader(server);
-        if (binaryReader.ReadByte() != NotifyInstanceMessageType)
-            return null;
+        if (_disposeCancellationTokenSource.IsCancellationRequested)
+            return;
 
-        var processId = binaryReader.ReadInt32();
-        var argCount = binaryReader.ReadInt32();
-        if (argCount is < 0 or > MaxArgumentCount)
-            return null;
-
-        var args = new string[argCount];
-        for (var i = 0; i < argCount; i++)
-        {
-            args[i] = binaryReader.ReadString();
-        }
-
-        return new SingleInstanceEventArgs(processId, args);
-    }
-
-    private bool TryAcquireMutex()
-    {
-        _mutex ??= new Mutex(initiallyOwned: false, name: _mutexName);
-
-        try
-        {
-            return _mutex.WaitOne(TimeSpan.Zero);
-        }
-        catch (AbandonedMutexException)
-        {
-            return true;
-        }
+        NewInstance?.Invoke(this, eventArgs);
     }
 
     /// <summary>Notifies the first instance of the application that another instance is attempting to start.</summary>
@@ -303,40 +347,45 @@ public sealed class SingleInstance(Guid applicationId) : IDisposable
     /// <exception cref="ArgumentNullException"><paramref name="args"/> is <see langword="null"/>.</exception>
     /// <remarks>
     /// The first instance must have <see cref="StartServer"/> set to <see langword="true"/> to receive notifications.
-    /// The method will timeout after <see cref="ClientConnectionTimeout"/> if the first instance is not responding.
+    /// The method returns <see langword="false"/> after <see cref="ClientConnectionTimeout"/> if the first instance does not accept the connection or does not read the message.
+    /// The operating system can keep a short message until the first instance reads it, so <see langword="true"/> does not mean that the first instance is responding.
     /// Failing to reach the first instance is reported by returning <see langword="false"/> instead of throwing.
     /// </remarks>
     public bool NotifyFirstInstance(string[] args)
     {
         ArgumentNullException.ThrowIfNull(args);
 
+        var message = NotificationMessage.Create(Environment.ProcessId, args);
         try
         {
-            using var client = new NamedPipeClientStream(".", PipeName, PipeDirection.Out, PipeOptions.CurrentUserOnly);
-            client.Connect(GetConnectionTimeoutInMilliseconds());
+            var timeout = GetClientTimeoutInMilliseconds();
+            var startTimestamp = Stopwatch.GetTimestamp();
 
-            // type, process id, arg length, arg1, arg2, ...
-            using var ms = new MemoryStream();
-            using (var binaryWriter = new BinaryWriter(ms))
+            var pipeName = FindPipeName(timeout);
+            if (pipeName is null)
+                return false;
+
+            using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.Out, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            client.Connect(timeout is Timeout.Infinite ? timeout : Math.Max(0, timeout - (int)Stopwatch.GetElapsedTime(startTimestamp).TotalMilliseconds));
+
+            using var writeTimeout = new CancellationTokenSource();
+            if (timeout != Timeout.Infinite)
             {
-                binaryWriter.Write(NotifyInstanceMessageType);
-                binaryWriter.Write(Environment.ProcessId);
-                binaryWriter.Write(args.Length);
-                foreach (var arg in args)
-                {
-                    binaryWriter.Write(arg);
-                }
+                var remaining = TimeSpan.FromMilliseconds(timeout) - Stopwatch.GetElapsedTime(startTimestamp);
+                writeTimeout.CancelAfter(remaining > MinimumWriteTimeout ? remaining : MinimumWriteTimeout);
             }
 
-            var buffer = ms.ToArray();
-            client.Write(buffer, 0, buffer.Length);
-            client.Flush();
-
+            client.WriteAsync(message, writeTimeout.Token).AsTask().GetAwaiter().GetResult();
             return true;
         }
         catch (TimeoutException)
         {
             // The first instance did not accept the connection in time
+            return false;
+        }
+        catch (OperationCanceledException)
+        {
+            // The first instance accepted the connection, but did not read the message in time
             return false;
         }
         catch (IOException)
@@ -357,7 +406,30 @@ public sealed class SingleInstance(Guid applicationId) : IDisposable
         }
     }
 
-    private int GetConnectionTimeoutInMilliseconds()
+    /// <summary>Finds the pipe that the first instance listens on, and waits for it when there is none yet.</summary>
+    private string? FindPipeName(int timeout)
+    {
+        // The name does not depend on the first instance on Windows
+        if (OperatingSystem.IsWindows())
+            return PipeNames[0];
+
+        var startTimestamp = Stopwatch.GetTimestamp();
+        while (PipeNames.Count > 0)
+        {
+            var pipeName = PipeNames.FirstOrDefault(File.Exists);
+            if (pipeName is not null)
+                return pipeName;
+
+            if (timeout is not Timeout.Infinite && Stopwatch.GetElapsedTime(startTimestamp).TotalMilliseconds >= timeout)
+                return null;
+
+            Thread.Sleep(PipeSearchDelay);
+        }
+
+        return null;
+    }
+
+    private int GetClientTimeoutInMilliseconds()
     {
         if (ClientConnectionTimeout == Timeout.InfiniteTimeSpan)
             return Timeout.Infinite;
@@ -369,24 +441,42 @@ public sealed class SingleInstance(Guid applicationId) : IDisposable
     /// <summary>
     /// Releases all resources used by the <see cref="SingleInstance"/> object.
     /// </summary>
+    /// <remarks>
+    /// The notifications stop, and another instance can become the first one as soon as this method returns.
+    /// A handler of <see cref="NewInstance"/> that is already running is not interrupted. This method can be called from any thread.
+    /// </remarks>
     public void Dispose()
     {
-        Mutex? mutex;
-        NamedPipeServerStream? server;
-
-        lock (_lock)
+        // When several threads call this method, each of them returns once the mutex is released
+        lock (_disposeLock)
         {
-            if (_disposed)
-                return;
+            lock (_lock)
+            {
+                if (_disposed)
+                    return;
 
-            _disposed = true;
-            mutex = _mutex;
-            server = _server;
-            _mutex = null;
-            _server = null;
+                _disposed = true;
+            }
+
+            // Not under _lock: the continuations of the canceled operations can run here
+            _disposeCancellationTokenSource.Cancel();
+
+            MutexOwner? mutex;
+            lock (_lock)
+            {
+                foreach (var server in _servers)
+                {
+                    server.Dispose();
+                }
+
+                _servers.Clear();
+                mutex = _mutex;
+                _mutex = null;
+            }
+
+            // Last, because the next instance uses the same pipe name
+            mutex?.Dispose();
+            _disposeCancellationTokenSource.Dispose();
         }
-
-        mutex?.Dispose();
-        server?.Dispose();
     }
 }

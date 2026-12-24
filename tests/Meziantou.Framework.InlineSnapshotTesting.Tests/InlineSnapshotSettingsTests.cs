@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Meziantou.Framework.InlineSnapshotTesting.Serialization;
 
 namespace Meziantou.Framework.InlineSnapshotTesting.Tests;
@@ -5,7 +6,7 @@ namespace Meziantou.Framework.InlineSnapshotTesting.Tests;
 // Some tests set the INLINESNAPSHOTTESTING_STRATEGY environment variable, which is process-wide and is inherited by the
 // processes started by the other tests, so this class does not run in parallel.
 [TestClass(DisableParallelization = true)]
-public sealed class InlineSnapshotSettingsTests
+public sealed partial class InlineSnapshotSettingsTests
 {
     private const string SnapshotUpdateStrategyEnvironmentVariableName = "INLINESNAPSHOTTESTING_STRATEGY";
 
@@ -119,6 +120,27 @@ public sealed class InlineSnapshotSettingsTests
 
         Assert.Equal("a\r\nd", Assert.Single(settings.Scrubbers).Scrub("a\r\nb1\n2c\r\nd\nc"));
     }
+
+    [Fact]
+    public void ScrubLinesMatching_GivesTheSameResultForEveryKindOfRegex()
+    {
+        Regex[] regexes = [new("^b|c$", RegexOptions.None, TimeSpan.FromSeconds(10)), new("^b|c$", RegexOptions.RightToLeft, TimeSpan.FromSeconds(10)), StartsWithBOrEndsWithCRegex()];
+        foreach (var regex in regexes)
+        {
+            var settings = new InlineSnapshotSettings();
+            settings.ScrubLinesMatching(regex);
+            var scrubber = Assert.Single(settings.Scrubbers);
+
+            Assert.Equal("a\r\nd", scrubber.Scrub("a\r\nb1\n2c\r\nd\nc"));
+
+            // A text without a line to remove is not copied
+            var text = "a\r\nd\n";
+            Assert.Same(text, scrubber.Scrub(text));
+        }
+    }
+
+    [GeneratedRegex("^b|c$", RegexOptions.None, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex StartsWithBOrEndsWithCRegex();
 
     [Fact]
     public void AssertSnapshot_ShouldContainResolutionGuidance()

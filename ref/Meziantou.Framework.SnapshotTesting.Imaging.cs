@@ -19,6 +19,7 @@ namespace Meziantou.Framework.SnapshotTesting.Imaging
     {
         public double? ButteraugliThreshold { get => throw null; set { } }
         public int? DHashThreshold { get => throw null; set { } }
+        public bool IgnoreAnimationTiming { get => throw null; set { } }
         public int? PHashThreshold { get => throw null; set { } }
         public double? PsnrThreshold { get => throw null; set { } }
         public float? SimilarityThreshold { get => throw null; set { } }

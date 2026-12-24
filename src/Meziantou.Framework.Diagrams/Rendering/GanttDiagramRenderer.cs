@@ -348,5 +348,5 @@ internal static class GanttDiagramRenderer
     }
 
     /// <summary>Indicates whether a text is a date written <c>YYYY-MM-DD</c>, which Mermaid does not move over the excluded days.</summary>
-    internal static bool IsIsoDay(string text) => text.Length is 10 && GanttDateFormat.TryParseIso(text, out _);
+    internal static bool IsIsoDay(string text) => text is [_, _, _, _, '-', _, _, '-', _, _] && GanttDateFormat.TryParseIso(text, out _);
 }

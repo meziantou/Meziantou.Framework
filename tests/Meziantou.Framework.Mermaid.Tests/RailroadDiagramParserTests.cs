@@ -246,4 +246,13 @@ public sealed class RailroadDiagramParserTests
         diagram.Rules[0].Name = "choice";
         Assert.Throws<ArgumentException>(() => MermaidWriter.Write(diagram));
     }
+
+    [Fact]
+    public void SpecialSequenceOnTwoLines()
+    {
+        var expected = MermaidWriter.Write(MermaidDocument.Parse("railroad-ebnf-beta\nx = a? b? ;").Content);
+        var actual = MermaidWriter.Write(MermaidDocument.Parse("railroad-ebnf-beta\nx = a?\n b? ;").Content);
+        Assert.Equal(expected, actual);
+        Assert.Equal(expected, MermaidWriter.Write(MermaidDocument.Parse(actual).Content));
+    }
 }

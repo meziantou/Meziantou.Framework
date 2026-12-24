@@ -1,3 +1,4 @@
+using System.Text;
 using Meziantou.Framework.Diagrams.Layout;
 
 namespace Meziantou.Framework.Diagrams.Rendering;
@@ -14,19 +15,20 @@ internal static class StyleHelpers
 
     public static bool IsHorizontal(this DiagramDirection direction) => direction is DiagramDirection.LeftToRight or DiagramDirection.RightToLeft;
 
-    /// <summary>Returns a valid CSS class name, or <see langword="null"/>.</summary>
+    /// <summary>Returns the value of a <c>class</c> attribute: the prefix, then the valid class names, without the duplicates.</summary>
     public static string? ToCssClass(IEnumerable<string> classes, string prefix)
     {
-        var result = prefix;
+        StringBuilder? builder = null;
+        HashSet<string>? names = null;
         foreach (var name in classes)
         {
-            if (name.Length > 0 && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
+            if (name.Length > 0 && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') && (names ??= new(StringComparer.Ordinal)).Add(name))
             {
-                result += " " + name;
+                (builder ??= new StringBuilder(prefix)).Append(' ').Append(name);
             }
         }
 
-        return result;
+        return builder?.ToString() ?? prefix;
     }
 
     /// <summary>Draws the outline, the underlays and the decorations of a shape centered on a point.</summary>

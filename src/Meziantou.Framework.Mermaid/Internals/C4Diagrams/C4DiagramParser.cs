@@ -111,17 +111,21 @@ internal sealed class C4DiagramParser
             var isTitle = _scanner.StartsWith("title");
             _scanner.Position += isTitle ? "title".Length : "accDescription".Length;
 
-            // As in Mermaid, the text stops at '#' and ';'
+            // As in Mermaid, the text stops at '#' and ';', but those of an entity code
             var textStart = _scanner.Position;
-            while (!_scanner.IsEnd && _scanner.Current is not ('\n' or '#' or ';'))
+            while (!_scanner.IsEnd && _scanner.Current is not ('\n' or ';'))
             {
-                _scanner.Position++;
+                var entityLength = MermaidText.GetEntityCodeLength(_scanner.Text, _scanner.Position);
+                if (entityLength is 0 && _scanner.Current == '#')
+                    break;
+
+                _scanner.Position += Math.Max(1, entityLength);
             }
 
             if (_scanner.Current == '#')
-                throw _scanner.Error($"The {(isTitle ? "title" : "description")} cannot contain '#'.");
+                throw _scanner.Error($"The {(isTitle ? "title" : "description")} cannot contain '#': write #35;.");
 
-            var text = _scanner.Text[textStart.._scanner.Position].Trim();
+            var text = MermaidText.DecodeEntities(_scanner.Text[textStart.._scanner.Position].Trim());
             if (isTitle)
             {
                 _diagram.Title = text.Length is 0 ? null : text;
@@ -277,6 +281,10 @@ internal sealed class C4DiagramParser
         {
             if (_boundaries.Contains(boundary))
                 throw _scanner.Error(offset, $"The boundary '{alias}' cannot be nested in itself.");
+
+            // The boundary moves with its content
+            if (_boundaries.Count + GetHeight(boundary) > _context.Options.MaxDepth)
+                throw _scanner.Error(offset, $"The boundaries are nested deeper than {_context.Options.MaxDepth} levels.");
 
             RemoveFromParent(boundary);
         }
@@ -618,6 +626,9 @@ internal sealed class C4DiagramParser
             parent.Boundaries.Remove(boundary);
         }
     }
+
+    /// <summary>Returns the number of levels of a boundary, itself included. The depth of the boundaries is limited, so the recursion is too.</summary>
+    private static int GetHeight(C4Boundary boundary) => 1 + (boundary.Boundaries.Count is 0 ? 0 : boundary.Boundaries.Max(GetHeight));
 
     private void CheckCount(int offset)
     {

@@ -7,6 +7,9 @@ internal sealed class ResolvedOrdinalColorScale(IReadOnlyList<string> domain, IR
 
     public IReadOnlyList<string> Domain { get; } = domain;
 
+    /// <summary>Gets the function that gives the label of a category in the legend, or <see langword="null"/> to show the category.</summary>
+    public Func<string, string>? LabelFormat { get; init; }
+
     public override SceneColor Map(ChannelValues values, int index)
     {
         var category = values.GetCategory(index);

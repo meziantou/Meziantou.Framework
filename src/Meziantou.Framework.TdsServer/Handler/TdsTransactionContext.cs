@@ -43,7 +43,7 @@ public sealed class TdsTransactionContext
     /// <summary>
     /// Gets a value indicating whether the server ends the transaction because the client disconnected. The
     /// request type is then <see cref="TdsTransactionRequestType.Rollback"/>, and an error returned by the handler
-    /// is ignored.
+    /// is logged, not sent.
     /// </summary>
     public bool IsConnectionClosing { get; init; }
 }

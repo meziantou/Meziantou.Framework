@@ -30,7 +30,8 @@ internal sealed class TdsTcpConnectionHandler : ConnectionHandler
     {
         var processor = new TdsConnectionProcessor(_options, _authenticationDelegateHolder.Handler, _queryDelegateHolder.Handler, _logger, connection.ConnectionId);
 
-        // Disposed last, once the transport is closed: it waits for the handlers, which must not keep the socket open
+        // Disposed last, once the transport is closed: it waits for the canceled handlers, which must not keep it open. Only the
+        // handler of a request whose client stopped sending keeps it open, as the client may still read the response.
         await using var processorScope = processor.ConfigureAwait(false);
         try
         {
@@ -41,7 +42,11 @@ internal sealed class TdsTcpConnectionHandler : ConnectionHandler
 
             var input = connection.Transport.Input.AsStream();
             var output = connection.Transport.Output.AsStream();
-            await processor.ProcessAsync(input, output, connection.RemoteEndPoint ?? new IPEndPoint(IPAddress.Loopback, 0), connection.ConnectionClosed).ConfigureAwait(false);
+
+            // ConnectionClosed is also canceled when the client only stops sending, which it can do before it reads the response.
+            // When the connection is aborted, for instance because the server does not stop in time, reading it fails.
+            var stopToken = connection.Features.Get<IConnectionLifetimeNotificationFeature>()?.ConnectionClosedRequested ?? CancellationToken.None;
+            await processor.ProcessAsync(input, output, connection.RemoteEndPoint ?? new IPEndPoint(IPAddress.Loopback, 0), CancellationToken.None, inputClosedToken: connection.ConnectionClosed, stopToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (connection.ConnectionClosed.IsCancellationRequested)
         {

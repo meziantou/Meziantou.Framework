@@ -159,6 +159,6 @@ Applications such as Visual FoxPro, Access and Excel connect through an ODBC dri
 
 ## What clients see
 
-- `ExecuteNonQuery` returns -1: the server does not report the number of affected rows.
-- After an error returned by the server, `SqlClient` closes the connection. See [Return an error](06-ReturningResults.md#return-an-error).
-- `BeginTransaction` fails with "Unsupported packet type": the server has no transactions.
+- `ExecuteNonQuery` returns -1, unless the handler sets [RecordsAffected](cref:Meziantou.Framework.Tds.Handler.TdsQueryResult.RecordsAffected).
+- The connection stays open after an error returned by the server, unless its severity is 20 or more. See [Return an error](06-ReturningResults.md#return-an-error).
+- `BeginTransaction` works, even without a transaction handler. See [Transactions](05-HandlingQueries.md#transactions).

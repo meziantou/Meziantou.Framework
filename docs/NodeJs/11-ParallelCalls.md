@@ -35,7 +35,7 @@ Worker threads do not share state:
 - Each worker thread has its own `globalThis` and loads its own modules, so consecutive calls may run on different worker threads and not see the same values.
 - A reference is kept by the worker thread that created it. The calls whose arguments contain a reference, and the calls made through the reference, run on this worker thread. A call cannot use references kept by different worker threads.
 
-A worker thread that exits is restarted, and its state is lost: its calls in progress fail, and its references can no longer be used. Some APIs behave differently in a worker thread:
+A worker thread that exits is restarted, and its state is lost: its calls in progress fail, and its references can no longer be used. When a worker thread that must stop is blocked in native code, such as `child_process.execSync`, it cannot be restarted: the process is killed after 10 seconds, which fails all the calls. Some APIs behave differently in a worker thread:
 
 - `process.exit()` only stops the worker thread.
 - `process.chdir()` is not supported, and `process.env` is a copy of the environment of the process.
@@ -90,3 +90,6 @@ await pool.RunAsync(async host =>
 - With worker threads, use the number of worker threads for CPU-bound code, so a call runs on the first worker thread that becomes available.
 - A canceled call no longer counts, even when its JavaScript code is still running.
 - A [RunAsync](cref:Meziantou.Framework.NodeJs.NodeJsHostPool.RunAsync) callback counts as one call of the pool, and each call it makes on the host counts as one call of the host. The calls it makes on the pool instead of the host do not wait in the pool, as the callback already counts as a call.
+- The calls made by a [JSCallback](cref:Meziantou.Framework.NodeJs.JSCallback) delegate on the host that called it, or on its pool, do not wait either.
+- Both exceptions end when the callback or the delegate completes. Code that it started without awaiting it, such as a background task, then waits as any other code does.
+- When callbacks use two pools that limit their calls, always use the pools in the same order. A callback of the first pool that waits for the second one, and a callback of the second pool that waits for the first one, can wait for each other forever.

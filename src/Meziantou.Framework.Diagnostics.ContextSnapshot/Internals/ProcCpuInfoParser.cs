@@ -25,11 +25,21 @@ internal static partial class ProcCpuInfoParser
                 processorsToPhysicalCoreCount[physicalId] = cpuCoreCount;
             }
 
-            if (logicalCore.TryGetValue(ProcCpuInfoKeyNames.ModelName, out var modelName))
+            // Every architecture writes a "processor" line per logical core
+            if (logicalCore.ContainsKey(ProcCpuInfoKeyNames.Processor))
+            {
+                logicalCoreCount++;
+            }
+
+            if (logicalCore.TryGetValue(ProcCpuInfoKeyNames.ModelName, out var modelName) && modelName is not "")
             {
                 processorModelNames.Add(modelName);
                 nominalFrequency = ParseFrequencyFromBrandString(modelName);
-                logicalCoreCount++;
+            }
+            else if (logicalCore.TryGetValue(ProcCpuInfoKeyNames.CpuImplementer, out var implementer) &&
+                     logicalCore.TryGetValue(ProcCpuInfoKeyNames.CpuPart, out var part))
+            {
+                processorModelNames.Add(ArmCpuNames.GetName(implementer, part));
             }
 
             if (logicalCore.TryGetValue(ProcCpuInfoKeyNames.MinFrequency, out var minCpuFreqValue)
@@ -45,10 +55,12 @@ internal static partial class ProcCpuInfoParser
             }
         }
 
+        var physicalCoreCount = processorsToPhysicalCoreCount.Values.Sum(count => (long)count);
+
         return new CpuInfo(
             processorModelNames.Count > 0 ? string.Join(", ", processorModelNames) : null,
             processorsToPhysicalCoreCount.Count > 0 ? processorsToPhysicalCoreCount.Count : null,
-            processorsToPhysicalCoreCount.Count > 0 ? processorsToPhysicalCoreCount.Values.Sum() : null,
+            physicalCoreCount is > 0 and <= int.MaxValue ? (int)physicalCoreCount : null,
             logicalCoreCount > 0 ? logicalCoreCount : null,
             nominalFrequency > 0 ? nominalFrequency : null,
             minFrequency > 0 ? minFrequency : null,

@@ -46,6 +46,7 @@ public static class PdfOptimizer
     private static readonly PdfName IntentName = PdfName.Create("Intent");
     private static readonly PdfName FieldNameKey = PdfName.Create("T");
     private static readonly PdfName ScriptName = PdfName.Create("JS");
+    private static readonly PdfName MatteName = PdfName.Create("Matte");
 
     /// <summary>The lists of fields of the form: its fields, and those it calculates.</summary>
     private static readonly PdfName[] FieldListNames = [FieldsName, PdfName.Create("CO")];
@@ -156,9 +157,9 @@ public static class PdfOptimizer
             PlanUnusedResources(document, graph, actions);
         }
 
-        if (options.MaxImageResolution is { } resolution)
+        if (options.MaxImageResolution is not null || options.MaxMaskResolution is not null)
         {
-            PlanImages(document, resolution, actions);
+            PlanImages(document, options.MaxImageResolution, options.MaxMaskResolution ?? options.MaxImageResolution!.Value, actions);
         }
 
         if (options.CompressStreams)
@@ -756,11 +757,14 @@ public static class PdfOptimizer
         return true;
     }
 
-    private static void PlanImages(PdfDocument document, double maxResolution, List<PdfOptimizationAction> actions)
+    private static void PlanImages(PdfDocument document, double? maxResolution, double maxMaskResolution, List<PdfOptimizationAction> actions)
     {
         // The lowest resolution of each axis among the placements, the one of the largest placement: an image resampled
         // for a smaller one would be below the requested resolution in the larger one
         var images = new Dictionary<PdfReference, (PdfImageOccurrence Occurrence, double Horizontal, double Vertical)>();
+
+        // The soft masks have their own resolution: a mask with the shape of a text is often sharper than its image
+        var masks = new Dictionary<PdfReference, (PdfStream Mask, double Horizontal, double Vertical)>();
         var unmeasured = new UnmeasuredImages();
         foreach (var page in document.Pages)
         {
@@ -789,49 +793,103 @@ public static class PdfOptimizer
                 if (width <= 0 || height <= 0 || !double.IsFinite(width) || !double.IsFinite(height))
                     continue;
 
-                var horizontal = occurrence.Width * 72 / width;
-                var vertical = occurrence.Height * 72 / height;
-                images[reference] = images.TryGetValue(reference, out var current)
-                    ? (current.Occurrence, Math.Min(current.Horizontal, horizontal), Math.Min(current.Vertical, vertical))
-                    : (occurrence, horizontal, vertical);
+                Add(images, reference, occurrence, occurrence.Width, occurrence.Height);
+                if (GetSoftMask(occurrence) is var (maskReference, mask))
+                {
+                    Add(masks, maskReference, mask, GetLength(mask, PdfNames.Width), GetLength(mask, PdfNames.Height));
+                }
+
+                void Add<T>(Dictionary<PdfReference, (T Image, double Horizontal, double Vertical)> list, PdfReference key, T image, int pixelWidth, int pixelHeight)
+                {
+                    var horizontal = pixelWidth * 72 / width;
+                    var vertical = pixelHeight * 72 / height;
+                    list[key] = list.TryGetValue(key, out var current)
+                        ? (current.Image, Math.Min(current.Horizontal, horizontal), Math.Min(current.Vertical, vertical))
+                        : (image, horizontal, vertical);
+                }
             }
         }
 
         foreach (var (reference, (occurrence, horizontal, vertical)) in images.OrderBy(item => item.Key.ObjectNumber))
         {
-            if (!CanResample(occurrence) || unmeasured.Contains(occurrence.Dictionary))
+            if (unmeasured.Contains(occurrence.Dictionary))
                 continue;
 
-            var newWidth = GetLength(occurrence.Width, horizontal);
-            var newHeight = GetLength(occurrence.Height, vertical);
-            if (newWidth >= occurrence.Width && newHeight >= occurrence.Height)
-                continue;
+            var pageIndex = document.Pages.IndexOf(occurrence.Page);
+            var softMask = GetSoftMask(occurrence);
 
-            var resolution = Math.Max(horizontal, vertical);
-            var description = string.Create(CultureInfo.InvariantCulture, $"Resample the image {reference.ObjectNumber} from {resolution:0} to {maxResolution:0} ppi ({occurrence.Width} x {occurrence.Height} to {newWidth} x {newHeight} pixels)");
-            actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.DownsampleImage, description, () => Resample(document, reference, occurrence, newWidth, newHeight), document.Pages.IndexOf(occurrence.Page), reference.ObjectNumber));
+            // The samples of an image whose mask has a matte color were blended with it (11.6.5.3): they need each other
+            var hasMatte = softMask is var (_, matteMask) && matteMask.Dictionary.ContainsKey(MatteName);
+            if (maxResolution is { } resolution && !masks.ContainsKey(reference) && CanResample(occurrence))
+            {
+                var name = hasMatte ? $"image {reference.ObjectNumber} and its soft mask {softMask!.Value.Reference.ObjectNumber}" : $"image {reference.ObjectNumber}";
+                Plan(name, occurrence.Width, occurrence.Height, horizontal, vertical, resolution, reference, pageIndex, (width, height) => Resample(document, reference, occurrence, keepSoftMask: !hasMatte, width, height));
+            }
+
+            // A mask that several images share is planned once
+            if (softMask is var (maskReference, mask) && !hasMatte && !images.ContainsKey(maskReference) && !unmeasured.Contains(mask.Dictionary) && CanResampleMask(mask) && masks.Remove(maskReference, out var placement))
+            {
+                Plan($"soft mask {maskReference.ObjectNumber} of the image {reference.ObjectNumber}", GetLength(mask, PdfNames.Width), GetLength(mask, PdfNames.Height), placement.Horizontal, placement.Vertical, maxMaskResolution, maskReference, pageIndex, (width, height) => ResampleMask(document, maskReference, mask, width, height));
+            }
         }
 
-        int GetLength(int length, double resolution)
+        void Plan(string name, int width, int height, double horizontal, double vertical, double resolution, PdfReference reference, int pageIndex, Func<int, int, bool> resample)
+        {
+            var newWidth = GetNewLength(width, horizontal, resolution);
+            var newHeight = GetNewLength(height, vertical, resolution);
+            if (newWidth >= width && newHeight >= height)
+                return;
+
+            var description = string.Create(CultureInfo.InvariantCulture, $"Resample the {name} from {Math.Max(horizontal, vertical):0} to {resolution:0} ppi ({width} x {height} to {newWidth} x {newHeight} pixels)");
+            actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.DownsampleImage, description, () => resample(newWidth, newHeight), pageIndex, reference.ObjectNumber));
+        }
+
+        static int GetNewLength(int length, double resolution, double maxResolution)
         {
             if (resolution <= maxResolution * 1.01)
                 return length;
 
             return Math.Max(1, (int)Math.Round(length * maxResolution / resolution, MidpointRounding.AwayFromZero));
         }
+
+        static int GetLength(PdfStream image, PdfName key) => (int)Math.Clamp(image.Dictionary.GetInteger(key, 0), 0, int.MaxValue);
+    }
+
+    /// <summary>Gets the soft mask of an image (11.6.5.3), or <see langword="null"/> when it has none.</summary>
+    private static (PdfReference Reference, PdfStream Mask)? GetSoftMask(PdfImageOccurrence occurrence)
+    {
+        // The mask that is in the data of a JPEG 2000 image replaces the one of the dictionary
+        if (occurrence.IsImageMask || occurrence.Dictionary.GetInteger(SMaskInDataName) != 0)
+            return null;
+
+        return occurrence.Dictionary[PdfNames.SMask] is PdfReference reference && occurrence.SoftMask is { } mask ? (reference, mask) : null;
+    }
+
+    private static bool CanResampleMask(PdfStream mask)
+    {
+        var dictionary = mask.Dictionary;
+        return dictionary.GetInteger(PdfNames.BitsPerComponent, 0) == 8
+            && dictionary.GetResolved(PdfNames.ColorSpace) is PdfName { Value: "DeviceGray" or "G" }
+            && !dictionary.ContainsKey(MaskName) && !dictionary.ContainsKey(PdfNames.SMask) && !dictionary.ContainsKey(DecodeName) && !dictionary.ContainsKey(ImageMaskName) && !dictionary.ContainsKey(MatteName)
+            && CanDecode(mask.Filters);
+    }
+
+    private static bool CanDecode(IReadOnlyList<PdfName> filters)
+    {
+        foreach (var filter in filters)
+        {
+            if (filter.Value is not ("FlateDecode" or "Fl" or "DCTDecode" or "DCT" or "LZWDecode" or "LZW"))
+                return false;
+        }
+
+        return true;
     }
 
     private static bool CanResample(PdfImageOccurrence occurrence)
     {
         var dictionary = occurrence.Dictionary;
-        if (occurrence.BitsPerComponent != 8 || occurrence.IsImageMask || dictionary.ContainsKey(MaskName) || dictionary.ContainsKey(DecodeName) || dictionary.ContainsKey(ImageMaskName) || dictionary.GetInteger(SMaskInDataName) != 0)
+        if (occurrence.BitsPerComponent != 8 || occurrence.IsImageMask || dictionary.ContainsKey(MaskName) || dictionary.ContainsKey(DecodeName) || dictionary.ContainsKey(ImageMaskName) || dictionary.GetInteger(SMaskInDataName) != 0 || !CanDecode(occurrence.Filters))
             return false;
-
-        foreach (var filter in occurrence.Filters)
-        {
-            if (filter.Value is not ("FlateDecode" or "Fl" or "DCTDecode" or "DCT" or "LZWDecode" or "LZW"))
-                return false;
-        }
 
         return occurrence.ColorSpace switch
         {
@@ -841,15 +899,26 @@ public static class PdfOptimizer
         };
     }
 
-    private static bool Resample(PdfDocument document, PdfReference reference, PdfImageOccurrence occurrence, int width, int height)
+    /// <summary>Resamples an image: without its soft mask, which it keeps, or with it.</summary>
+    private static bool Resample(PdfDocument document, PdfReference reference, PdfImageOccurrence occurrence, bool keepSoftMask, int width, int height)
     {
-        if (document.Objects.Resolve(reference) is not PdfStream original || !ReferenceEquals(original.Dictionary, occurrence.Dictionary))
+        var isGray = occurrence.ColorSpace is PdfName { Value: "DeviceGray" or "G" } || (occurrence.ColorSpace is PdfArray array && array.TryGetResolved<PdfStream>(1, out var profile) && profile.Dictionary.GetInteger(PdfNames.N) == 1);
+        return Resample(document, reference, occurrence.Dictionary, () => keepSoftMask ? occurrence.DecodeWithoutSoftMask() : occurrence.Decode(), isGray, keepSoftMask, width, height);
+    }
+
+    private static bool ResampleMask(PdfDocument document, PdfReference reference, PdfStream mask, int width, int height)
+        => Resample(document, reference, mask.Dictionary, () => PdfImageOccurrence.DecodeStream(mask, resources: null), isGray: true, keepSoftMask: false, width, height);
+
+    private static bool Resample(PdfDocument document, PdfReference reference, PdfDictionary dictionary, Func<Image<Rgba32>?> decode, bool isGray, bool keepSoftMask, int width, int height)
+    {
+        // The image can have been replaced since the plan was created
+        if (document.Objects.Resolve(reference) is not PdfStream original || !ReferenceEquals(original.Dictionary, dictionary))
             return false;
 
         Image<Rgba32>? decoded;
         try
         {
-            decoded = occurrence.Decode();
+            decoded = decode();
         }
         catch (PdfException)
         {
@@ -862,10 +931,9 @@ public static class PdfOptimizer
         using (decoded)
         {
             decoded.Resize(new ResizeOptions(width, height) { Mode = ResizeMode.Stretch });
-            var isGray = occurrence.ColorSpace is PdfName { Value: "DeviceGray" or "G" } || (occurrence.ColorSpace is PdfArray array && array.TryGetResolved<PdfStream>(1, out var profile) && profile.Dictionary.GetInteger(PdfNames.N) == 1);
             using var gray = isGray && !HasTransparency(decoded) ? decoded.CloneAs<Gray8>() : null;
             Image source = gray ?? (Image)decoded;
-            var isJpeg = occurrence.Filters.Any(filter => filter.Value is "DCTDecode" or "DCT");
+            var isJpeg = original.Filters.Any(filter => filter.Value is "DCTDecode" or "DCT");
             var image = isJpeg ? PdfImage.FromImageAsJpeg(source) : PdfImage.FromImage(source);
             var created = image.GetReference(document);
             var stream = (PdfStream)document.Objects.Resolve(created);
@@ -875,6 +943,11 @@ public static class PdfOptimizer
                 {
                     stream.Dictionary[key] = value;
                 }
+            }
+
+            if (keepSoftMask && original.Dictionary[PdfNames.SMask] is { } softMask)
+            {
+                stream.Dictionary[PdfNames.SMask] = softMask;
             }
 
             document.Objects.Remove(created);

@@ -6257,15 +6257,91 @@ public sealed class PdfDocumentTests
         page.CreateContentBuilder().DrawImage(PdfImage.FromImage(image), 10, 10, 100, 50);
         var read = PdfDocument.Open(document.ToByteArray());
 
+        // The image is transparent: it has a soft mask
         var plan = PdfOptimizer.CreatePlan(read, new PdfOptimizationOptions { MaxImageResolution = 144 });
-        var action = Assert.Single(plan.Actions);
-        Assert.Equal(PdfOptimizationActionKind.DownsampleImage, action.Kind);
+        Assert.Equal([PdfOptimizationActionKind.DownsampleImage, PdfOptimizationActionKind.DownsampleImage], plan.Actions.Select(action => action.Kind));
         PdfOptimizer.Apply(plan);
 
         var resampled = Assert.Single(PdfDocument.Open(read.ToByteArray()).Pages[0].GetImages());
         Assert.Equal(200, resampled.Width);
         Assert.Equal(100, resampled.Height);
+        Assert.Equal(200, resampled.SoftMask!.Dictionary.GetInteger(PdfNames.Width));
+        Assert.Equal(100, resampled.SoftMask.Dictionary.GetInteger(PdfNames.Height));
         Assert.Empty(PdfOptimizer.CreatePlan(read, new PdfOptimizationOptions { MaxImageResolution = 144 }).Actions);
+    }
+
+    /// <summary>Creates a page with a red image of 200 x 200 pixels on 72 x 72 points (200 pixels per inch), whose soft mask has 600 x 600 pixels: opaque on its left half.</summary>
+    private static PdfDocument CreateImageWithSharpMask(string maskEntries = "", int pixelsOfTheMask = 600)
+    {
+        var mask = string.Concat(Enumerable.Repeat(new string('\u00FF', pixelsOfTheMask / 2) + new string('\0', pixelsOfTheMask / 2), pixelsOfTheMask));
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 72 72] /Resources << /XObject << /Im1 5 0 R >> >> /Contents 4 0 R >>")
+            .Add(4, HandWrittenPdf.Stream("q 72 0 0 72 0 0 cm /Im1 Do Q"))
+            .Add(5, HandWrittenPdf.Stream(string.Concat(Enumerable.Repeat("\u00FF\0\0", 200 * 200)), " /Type /XObject /Subtype /Image /Width 200 /Height 200 /ColorSpace /DeviceRGB /BitsPerComponent 8 /SMask 6 0 R"))
+            .Add(6, HandWrittenPdf.Stream(mask, string.Create(CultureInfo.InvariantCulture, $" /Type /XObject /Subtype /Image /Width {pixelsOfTheMask} /Height {pixelsOfTheMask} /ColorSpace /DeviceGray /BitsPerComponent 8 {maskEntries}")));
+        return PdfDocument.Open(file.ToArray());
+    }
+
+    [Theory]
+    [InlineData(150.0, null, 150, 150)]
+    [InlineData(150.0, 300.0, 150, 300)]
+    [InlineData(150.0, 1200.0, 150, 600)]
+    [InlineData(300.0, null, 200, 300)]
+    [InlineData(null, 300.0, 200, 300)]
+    public void OptimizerDownsamplesAnImageAndItsSoftMaskSeparately(double? imageResolution, double? maskResolution, int imageWidth, int maskWidth)
+    {
+        var document = CreateImageWithSharpMask();
+        var plan = PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { MaxImageResolution = imageResolution, MaxMaskResolution = maskResolution });
+
+        var expected = new List<string>();
+        if (imageWidth != 200)
+        {
+            expected.Add("Resample the image 5 from 200 to 150 ppi (200 x 200 to 150 x 150 pixels)");
+        }
+
+        if (maskWidth != 600)
+        {
+            expected.Add(string.Create(CultureInfo.InvariantCulture, $"Resample the soft mask 6 of the image 5 from 600 to {maskWidth} ppi (600 x 600 to {maskWidth} x {maskWidth} pixels)"));
+        }
+
+        Assert.Equal(expected, plan.Actions.Select(action => action.Description));
+        Assert.HasCount(expected.Count, PdfOptimizer.Apply(plan));
+
+        var image = Assert.Single(PdfDocument.Open(document.ToByteArray()).Pages[0].GetImages());
+        Assert.Equal(imageWidth, image.Width);
+        Assert.Equal(maskWidth, image.SoftMask!.Dictionary.GetInteger(PdfNames.Width));
+        using var pixels = image.Decode()!;
+        Assert.Equal(new Rgba32(255, 0, 0, 255), pixels.Frames[0][pixels.Width / 4, pixels.Height / 2]);
+        Assert.Equal(0, pixels.Frames[0][pixels.Width * 3 / 4, pixels.Height / 2].A);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfOptimizationOptions { MaxMaskResolution = 0 });
+    }
+
+    [Fact]
+    public void OptimizerDownsamplesAnImageWithTheSoftMaskItIsBlendedWith()
+    {
+        // The samples of the image were blended with the matte color: the mask has the size of the image
+        var document = CreateImageWithSharpMask("/Matte [0 0 0]", pixelsOfTheMask: 200);
+        var plan = PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { MaxImageResolution = 150, MaxMaskResolution = 50 });
+
+        Assert.Equal("Resample the image 5 and its soft mask 6 from 200 to 150 ppi (200 x 200 to 150 x 150 pixels)", Assert.Single(plan.Actions).Description);
+        Assert.Single(PdfOptimizer.Apply(plan));
+        var image = Assert.Single(document.Pages[0].GetImages());
+        Assert.Equal(150, image.Width);
+        Assert.Equal(150, image.SoftMask!.Dictionary.GetInteger(PdfNames.Width));
+        Assert.False(image.SoftMask.Dictionary.ContainsKey(PdfName.Create("Matte")));
+    }
+
+    [Theory]
+    [InlineData("/Decode [1 0]")]
+    [InlineData("/Filter /RunLengthDecode")]
+    public void OptimizerKeepsTheSoftMasksItCannotResample(string maskEntries)
+    {
+        var plan = PdfOptimizer.CreatePlan(CreateImageWithSharpMask(maskEntries), new PdfOptimizationOptions { MaxImageResolution = 150 });
+
+        Assert.Equal("Resample the image 5 from 200 to 150 ppi (200 x 200 to 150 x 150 pixels)", Assert.Single(plan.Actions).Description);
     }
 
     [Fact]

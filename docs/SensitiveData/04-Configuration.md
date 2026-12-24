@@ -42,7 +42,7 @@ The options object owns the [SensitiveData\<char\>](cref:Meziantou.Framework.Sen
 
 ## Use the binding source generator
 
-The source generator of the configuration binder does not use type converters, so it does not support [SensitiveData\<char\>](cref:Meziantou.Framework.SensitiveData{T}). A project uses this generator when it sets `EnableConfigurationBindingGenerator`, which is the default when it sets `PublishTrimmed` or `PublishAot`. The generator skips the property: the build reports the warnings `SYSLIB1100` and `SYSLIB1101`, and at run time the property is `null`, without an exception.
+The source generator of the configuration binder does not use type converters, so it does not support [SensitiveData\<char\>](cref:Meziantou.Framework.SensitiveData{T}). A project uses this generator when it sets `EnableConfigurationBindingGenerator`, which is the default when it sets `PublishTrimmed` or `PublishAot`. The generator skips the property: the build reports the warnings `SYSLIB1100` and `SYSLIB1101`, and at run time the property is `null`, without an exception. The generator has no extension point to support other types: [dotnet/runtime#83599](https://github.com/dotnet/runtime/issues/83599) tracks this feature.
 
 Exclude the property from the binding with `[ConfigurationIgnore]`, and let the binder set a `string` property that creates the secret:
 

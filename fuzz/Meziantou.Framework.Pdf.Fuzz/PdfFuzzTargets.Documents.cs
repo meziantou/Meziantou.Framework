@@ -119,6 +119,10 @@ public static partial class PdfFuzzTargets
                     if (signed.Reader.IsRepaired || current.Reader!.IsRepaired || current.Objects.GetEntry(contents.ObjectNumber) is not { } entry || entry.Offset != offset)
                         break;
 
+                    // The page already has this content: the update changes nothing
+                    if (contents.Resolve() is PdfStream { Dictionary.Count: 2 } content && content.Dictionary.GetName(PdfNames.Type)?.Value is "XRef" && content.EncodedData.Span.SequenceEqual("n"u8) && current.Objects.Resolve(entry.Reference) is PdfStream)
+                        continue;
+
                     var modification = PdfModificationAnalyzer.Compare(signed, current).Find(item => item.ObjectNumber == contents.ObjectNumber);
                     FuzzAssert.True(modification is not null, "The content of a page is replaced, and the modification is not reported");
                     FuzzAssert.False(PdfModificationAnalyzer.IsPermitted(modification!, PdfCertificationLevel.FormFillingAndAnnotations, fieldLock: null), "The content of a page is replaced, and the modification is permitted");

@@ -75,7 +75,9 @@ internal static partial class ConformanceWriter
             FixPdfA1(document, Change, violations);
         }
 
-        FixColorSpaces(document, part, options, Change, violations);
+        // The content does not change after this point: the checks use what is read here
+        var contentUsage = ContentUsage.Read(document);
+        FixColorSpaces(document, part, options, contentUsage, Change, violations);
         FixInformation(document, Change);
         if (!options.KeepXmpMetadata && document.Catalog.ContainsKey(PdfNames.Metadata))
         {
@@ -100,7 +102,7 @@ internal static partial class ConformanceWriter
         // The checks of the save: what the fixes did not solve
         var previous = document.PdfAConformance;
         document.PdfAConformance = conformance;
-        foreach (var error in Validate(document))
+        foreach (var error in Validate(document, contentUsage))
         {
             if (!violations.Contains(error, StringComparer.Ordinal))
             {
@@ -163,39 +165,68 @@ internal static partial class ConformanceWriter
     {
         var part = PdfALevel.GetPart(conformance);
         var allowedActions = GetAllowedActions(conformance);
-        bool IsAllowed(PdfObject? value, int depth, out string? type)
+        // The result of each action and array of actions, evaluated once: several actions can have the same next actions.
+        // A null result is one being evaluated: the actions that lead to it make a loop
+        var results = new Dictionary<PdfObject, (bool IsAllowed, string? Type)?>(ReferenceEqualityComparer.Instance);
+        bool IsAllowed(PdfObject? value, out string? type)
         {
-            type = null;
-            if (depth > MaxDepth)
-                return false;
-
-            switch (Resolve(value))
+            var pending = new Stack<(PdfObject Node, int Index)>();
+            var root = Resolve(value);
+            var (isAllowed, forbiddenType) = Evaluate(root) ?? (false, null);
+            while (pending.TryPop(out var item))
             {
-                case PdfDictionary action:
-                    type = action.GetName(PdfNames.S)?.Value;
-                    if (type is not null && !allowedActions.Contains(type, StringComparer.Ordinal))
-                        return false;
+                // The result is the one of the next action evaluated last
+                var next = isAllowed ? GetNext(item.Node, item.Index) : null;
+                if (next is null)
+                {
+                    results[item.Node] = (isAllowed, forbiddenType);
+                    continue;
+                }
 
-                    if (type == "Named" && action.GetName(PdfNames.N)?.Value is not ("NextPage" or "PrevPage" or "FirstPage" or "LastPage"))
-                        return false;
-
-                    return action[PdfNames.Next] is null || IsAllowed(action[PdfNames.Next], depth + 1, out type);
-                case PdfArray actions:
-                    foreach (var item in actions)
-                    {
-                        if (!IsAllowed(item, depth + 1, out type))
-                            return false;
-                    }
-
-                    return true;
-                default:
-                    return true;
+                pending.Push((item.Node, item.Index + 1));
+                (isAllowed, forbiddenType) = Evaluate(Resolve(next)) ?? (false, null);
             }
+
+            type = forbiddenType;
+            return isAllowed;
+
+            // Gets the result of a value that needs no next action, or the one of an earlier evaluation. The others are
+            // allowed until one of their next actions is not
+            (bool IsAllowed, string? Type)? Evaluate(PdfObject? node)
+            {
+                if (node is not (PdfDictionary or PdfArray))
+                    return (true, null);
+
+                if (results.TryGetValue(node, out var known))
+                    return known;
+
+                if (node is PdfDictionary action)
+                {
+                    var actionType = action.GetName(PdfNames.S)?.Value;
+                    if ((actionType is not null && !allowedActions.Contains(actionType, StringComparer.Ordinal))
+                        || (actionType == "Named" && action.GetName(PdfNames.N)?.Value is not ("NextPage" or "PrevPage" or "FirstPage" or "LastPage")))
+                    {
+                        results.Add(node, (false, actionType));
+                        return (false, actionType);
+                    }
+                }
+
+                results.Add(node, null);
+                pending.Push((node, 0));
+                return (true, null);
+            }
+
+            static PdfObject? GetNext(PdfObject node, int index) => node switch
+            {
+                PdfDictionary action when index == 0 => action[PdfNames.Next],
+                PdfArray actions when index < actions.Count => actions[index],
+                _ => null,
+            };
         }
 
         void RemoveAction(PdfDictionary owner, PdfName key)
         {
-            if (owner[key] is { } action && !IsAllowed(action, depth: 0, out var type))
+            if (owner[key] is { } action && !IsAllowed(action, out var type))
             {
                 owner.Remove(key);
                 change($"Removed the {type ?? "unknown"} actions");
@@ -218,7 +249,7 @@ internal static partial class ConformanceWriter
 
             foreach (var (trigger, action) in additionalActions.ToList())
             {
-                if ((!isFormField && !IsAllowedPdfA4Trigger(trigger)) || !IsAllowed(action, depth: 0, out _))
+                if ((!isFormField && !IsAllowedPdfA4Trigger(trigger)) || !IsAllowed(action, out _))
                 {
                     additionalActions.Remove(trigger);
                     change("Removed the additional actions PDF/A-4 does not allow (AA)");
@@ -239,7 +270,7 @@ internal static partial class ConformanceWriter
 
         RemoveAdditionalActions(catalog, isFormField: false);
         if (catalog.Get<PdfDictionary>(PdfNames.Names) is { } names && names.Get<PdfDictionary>(JavaScriptName) is { } scripts
-            && (part != 4 || EnumerateNameTreeValues(scripts).Any(action => !IsAllowed(action, depth: 0, out _))))
+            && (part != 4 || EnumerateNameTreeValues(scripts).Any(action => !IsAllowed(action, out _))))
         {
             names.Remove(JavaScriptName);
             change("Removed the JavaScript of the document");
@@ -344,7 +375,8 @@ internal static partial class ConformanceWriter
     }
 
     /// <summary>
-    /// Removes the annotations the level does not allow (<see cref="IsAllowedAnnotation"/>), keeps the normal appearance
+    /// Removes the annotations the level does not allow (<see cref="IsAllowedAnnotation"/>) and those that are hidden, which
+    /// would appear on the page without the flags PDF/A does not allow (ISO 19005-2, 6.3.2), keeps the normal appearance
     /// only, and generates the appearance of the annotations that have none (ISO 19005-2, 6.3; ISO 19005-4, 6.3).
     /// PDF/A-1 does not need the appearances (ISO 19005-1, 6.5.3): they are not generated, as the appearance of a
     /// highlight uses a blend mode, which is transparency.
@@ -365,6 +397,19 @@ internal static partial class ConformanceWriter
                     page.Annotations.Remove(annotation);
                     change($"Removed the {subtype} annotations");
                     continue;
+                }
+
+                if (IsHidden(dictionary) && !HasNoSize(dictionary))
+                {
+                    if (subtype != "Widget")
+                    {
+                        page.Annotations.Remove(annotation);
+                        change($"Removed the hidden {subtype} annotations: PDF/A shows every annotation");
+                        continue;
+                    }
+
+                    RemoveFromView(document, dictionary);
+                    change("Removed the size and the appearance of the hidden form fields, which keep their values: PDF/A shows every annotation");
                 }
 
                 if (dictionary.GetResolved(AppearanceName) is PdfDictionary appearances)
@@ -395,6 +440,41 @@ internal static partial class ConformanceWriter
     }
 
     /// <summary>
+    /// Makes a widget show nothing without the flags that hide it: it has no size, as the widget of an invisible signature,
+    /// and an empty appearance, for each state of a button, whose names are the values of the field.
+    /// </summary>
+    private static void RemoveFromView(PdfDocument document, PdfDictionary widget)
+    {
+        widget[PdfNames.F] = PdfInteger.Get((int)PdfAnnotationFlags.Print | (widget.GetInteger(PdfNames.F, 0) & ~(long)(PdfAnnotationFlags.Hidden | PdfAnnotationFlags.NoView)));
+        widget[PdfNames.Rect] = PdfRectangle.TryRead(widget.Get<PdfArray>(PdfNames.Rect), out var rectangle)
+            ? PdfArray.FromNumbers(rectangle.Left, rectangle.Bottom, rectangle.Left, rectangle.Bottom)
+            : PdfArray.FromNumbers(0, 0, 0, 0);
+
+        // PDF/A-1 needs an appearance for each field, even without size (ISO 19005-1, 6.9)
+        var empty = new PdfStream(new PdfDictionary
+        {
+            [PdfNames.Type] = PdfNames.XObject,
+            [PdfNames.Subtype] = PdfNames.Form,
+            [PdfNames.BBox] = PdfArray.FromNumbers(0, 0, 1, 1),
+        });
+        empty.SetData([]);
+        var reference = document.Objects.Add(empty);
+        PdfObject appearance = reference;
+        if (widget.Get<PdfDictionary>(AppearanceName)?.GetResolved(PdfNames.N) is PdfDictionary states)
+        {
+            var emptyStates = new PdfDictionary();
+            foreach (var (state, _) in states)
+            {
+                emptyStates[state] = reference;
+            }
+
+            appearance = emptyStates;
+        }
+
+        widget[AppearanceName] = new PdfDictionary { [PdfNames.N] = appearance };
+    }
+
+    /// <summary>
     /// Makes the embedded files meet the level: PDF/A-1 has none (ISO 19005-1, 6.1.11: they are removed, and the file
     /// specifications other objects refer to lose their embedded file), PDF/A-2 and PDF/A-4 embed PDF/A documents only
     /// (ISO 19005-2, 6.8; ISO 19005-4, 6.9: the others are removed); the file specifications have a name, and for
@@ -415,7 +495,7 @@ internal static partial class ConformanceWriter
             var removed = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
             foreach (var file in files)
             {
-                if (embeddableParts is not null && GetPdfAPart(file) is { } embeddedPart && embeddableParts.Contains(embeddedPart))
+                if (embeddableParts is not null && GetPdfAPart(document, file) is { } embeddedPart && embeddableParts.Contains(embeddedPart))
                     continue;
 
                 document.EmbeddedFiles.Remove(file);
@@ -773,10 +853,12 @@ internal static partial class ConformanceWriter
     }
 
     /// <summary>Gets a value indicating whether a content may have inline images that PDF/A does not allow: the others are not read.</summary>
-    private static bool MayHaveForbiddenInlineImages(ReadOnlySpan<byte> data)
-    {
-        return data.IndexOf("ID"u8) >= 0 && (data.IndexOf("LZW"u8) >= 0 || data.IndexOf("/I"u8) >= 0);
-    }
+    private static bool MayHaveForbiddenInlineImages(ReadOnlySpan<byte> data) => HasInlineImageData(data) && HasForbiddenInlineImageEntry(data);
+
+    private static bool HasInlineImageData(ReadOnlySpan<byte> data) => data.IndexOf("ID"u8) >= 0;
+
+    /// <summary>Gets a value indicating whether a content may have the entry of an inline image that PDF/A does not allow; a name can be written with escapes (7.3.5).</summary>
+    private static bool HasForbiddenInlineImageEntry(ReadOnlySpan<byte> data) => data.IndexOf("LZW"u8) >= 0 || data.IndexOf("/I"u8) >= 0 || data.Contains((byte)'#');
 
     /// <summary>Gets a value indicating whether an inline image is encoded with <c>LZWDecode</c>, and whether it is interpolated.</summary>
     private static (bool Lzw, bool Interpolate) GetForbiddenInlineImageEntries(PdfDictionary inline)
@@ -792,8 +874,10 @@ internal static partial class ConformanceWriter
         static bool IsLzw(PdfObject filter) => filter is PdfName { Value: "LZW" or "LZWDecode" };
     }
 
-    /// <summary>Gets the content streams other than those of the pages: of the forms and tiling patterns of their resources, of the glyphs of the Type 3 fonts, and of the annotation appearances.</summary>
-    internal static List<PdfStream> GetContentStreams(PdfDocument document)
+    /// <summary>Gets the content streams other than those of the pages: of the forms and tiling patterns of their resources, of the groups of the soft masks, of the glyphs of the Type 3 fonts, and of the annotation appearances.</summary>
+    /// <param name="document">The document.</param>
+    /// <param name="includeSoftMasks">Whether the groups of the soft masks, and the content they use, are returned.</param>
+    internal static List<PdfStream> GetContentStreams(PdfDocument document, bool includeSoftMasks = true)
     {
         var result = new List<PdfStream>();
         var visited = new HashSet<PdfStream>(ReferenceEqualityComparer.Instance);
@@ -845,7 +929,15 @@ internal static partial class ConformanceWriter
                     }
                 }
             }
-        });
+
+            if (includeSoftMasks && resources.GetResolved(PdfNames.ExtGState) is PdfDictionary states)
+            {
+                foreach (var (_, value) in states)
+                {
+                    Add(GetSoftMaskGroup(value));
+                }
+            }
+        }, includeSoftMasks);
 
         return result;
     }
@@ -983,7 +1075,7 @@ internal static partial class ConformanceWriter
     /// the output intent is not RGB (with the profile of version 2 for PDF/A-1, ISO 19005-1, 6.2.3). <c>DeviceCMYK</c>
     /// needs a CMYK output intent: the library has no CMYK profile.
     /// </summary>
-    private static void FixColorSpaces(PdfDocument document, int part, PdfAConversionOptions options, Action<string> change, List<string> violations)
+    private static void FixColorSpaces(PdfDocument document, int part, PdfAConversionOptions options, ContentUsage contentUsage, Action<string> change, List<string> violations)
     {
         var scratch = new List<string>();
         var hasIntent = FindOutputProfile(document) is not null;
@@ -1023,12 +1115,7 @@ internal static partial class ConformanceWriter
             }
         }
 
-        // The device color spaces the content uses: the errors of the check with the other output intent
-        var rgbErrors = new List<string>();
-        CheckDeviceColorSpaces(document, part, "CMYK", rgbErrors);
-        var cmykErrors = new List<string>();
-        CheckDeviceColorSpaces(document, part, "RGB ", cmykErrors);
-        if (rgbErrors.Count > 0 && intentSpace != "RGB ")
+        if (intentSpace != "RGB " && contentUsage.UsesDeviceColorSpace(DeviceColorSpace.Rgb))
         {
             var srgb = new PdfStream(new PdfDictionary { [PdfNames.N] = PdfInteger.Get(3) });
             srgb.SetData(part == 1 ? SrgbV2Profile.Data : IccProfile.Srgb.Data.Span);
@@ -1046,7 +1133,7 @@ internal static partial class ConformanceWriter
             change("Added an sRGB DefaultRGB color space: the output intent is not RGB");
         }
 
-        if (cmykErrors.Count > 0 && intentSpace != "CMYK")
+        if (intentSpace != "CMYK" && contentUsage.UsesDeviceColorSpace(DeviceColorSpace.Cmyk))
         {
             violations.Add("The document paints with DeviceCMYK: PDF/A needs a CMYK output intent (PdfAConversionOptions.OutputIntentProfile)");
         }
@@ -1056,25 +1143,13 @@ internal static partial class ConformanceWriter
     private static void FixInformation(PdfDocument document, Action<string> change)
     {
         var information = document.Information;
-        string? Sanitize(string? value)
+        foreach (var key in new[] { PdfNames.Title, PdfNames.Author, PdfNames.Subject, PdfNames.Keywords, PdfNames.Creator, PdfNames.Producer })
         {
-            if (value is null)
-                return null;
-
-            var sanitized = XmpPacketWriter.Sanitize(value);
-            if (!ReferenceEquals(sanitized, value))
+            if (information.GetText(key.Value) is { } value && XmpPacketWriter.Sanitize(value) is var sanitized && !ReferenceEquals(sanitized, value))
             {
+                information.SetText(key.Value, sanitized);
                 change("Removed the characters XML does not allow from the document information");
             }
-
-            return sanitized;
         }
-
-        information.Title = Sanitize(information.Title);
-        information.Author = Sanitize(information.Author);
-        information.Subject = Sanitize(information.Subject);
-        information.Keywords = Sanitize(information.Keywords);
-        information.Creator = Sanitize(information.Creator);
-        information.Producer = Sanitize(information.Producer);
     }
 }

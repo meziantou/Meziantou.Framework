@@ -32,6 +32,9 @@ internal sealed class ContentStreamReader
     private PdfToken[] _items = [];
     private int _itemCount;
 
+    // The last name read: a content often uses the same resource in a row, such as the font of each line of a text
+    private PdfName? _lastName;
+
     // The bytes of the last string decoded
     private byte[]? _stringBuffer;
 
@@ -262,7 +265,28 @@ internal sealed class ContentStreamReader
     {
         var length = PdfLexer.GetNameLength(token);
         var buffer = length <= 128 ? stackalloc byte[128] : new byte[length];
-        return PdfName.FromBytes(buffer[.._lexer.DecodeName(token, buffer)]);
+        ReadOnlySpan<byte> bytes = buffer[.._lexer.DecodeName(token, buffer)];
+        if (_lastName is null || !HasBytes(_lastName, bytes))
+        {
+            _lastName = PdfName.FromBytes(bytes);
+        }
+
+        return _lastName;
+
+        static bool HasBytes(PdfName name, ReadOnlySpan<byte> bytes)
+        {
+            var key = name.Key;
+            if (key.Length != bytes.Length)
+                return false;
+
+            for (var i = 0; i < bytes.Length; i++)
+            {
+                if (key[i] != bytes[i])
+                    return false;
+            }
+
+            return true;
+        }
     }
 
     /// <summary>

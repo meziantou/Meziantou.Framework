@@ -823,6 +823,104 @@ public sealed class PdfDocumentTests
     }
 
     [Fact]
+    public void ConvertToPdfA_ReadsTheSoftMasks()
+    {
+        // The group of the soft mask shows a text in Helvetica, and has an interpolated inline image
+        const string Mask = "BT /F1 12 Tf 10 10 Td (Text) Tj ET BI /W 1 /H 1 /CS /G /BPC 8 /I true ID 0 EI";
+        var document = Create(Mask);
+
+        var errors = GetPdfAErrors(document, PdfAConformance.PdfA2B);
+        Assert.Contains("The font 'Helvetica' is not embedded", errors, StringComparison.Ordinal);
+        Assert.Contains("does not allow the interpolation of images", errors, StringComparison.Ordinal);
+        document.PdfAConformance = PdfAConformance.None;
+        var result = document.ConvertToPdfA(PdfAConformance.PdfA2B);
+
+        Assert.True(result.Succeeded, string.Join('\n', result.Violations));
+        Assert.Contains("Embedded a substitute of the standard font Helvetica (Liberation, with its widths)", result.Changes);
+        Assert.Contains("Turned off the interpolation of the images", result.Changes);
+        var read = PdfDocument.Open(document.ToByteArray());
+        var states = read.Pages[0].Resources!.Get<PdfDictionary>(PdfNames.ExtGState)!;
+        var group = states.Get<PdfDictionary>(PdfName.Create("GS"))!.Get<PdfDictionary>(PdfNames.SMask)!.Get<PdfStream>(PdfName.Create("G"))!;
+        var font = group.Dictionary.Get<PdfDictionary>(PdfNames.Resources)!.Get<PdfDictionary>(PdfNames.Font)!.Get<PdfDictionary>(PdfName.Create("F1"))!;
+        Assert.True(font.Get<PdfDictionary>(PdfNames.FontDescriptor)!.ContainsKey(PdfNames.FontFile2));
+
+        // DeviceCMYK in the mask needs a CMYK output intent
+        var violations = Create("0 0 0 1 k 0 0 100 100 re f").ConvertToPdfA(PdfAConformance.PdfA2B).Violations;
+        Assert.Contains("The document paints with DeviceCMYK: PDF/A needs a CMYK output intent (PdfAConversionOptions.OutputIntentProfile)", violations);
+        Assert.Contains(violations, violation => violation.Contains("page 1 uses DeviceCMYK", StringComparison.Ordinal));
+
+        static PdfDocument Create(string mask) => OpenForPdfA(
+            content: "/GS gs 0 0 100 100 re f",
+            resources: "<< /ExtGState << /GS << /SMask << /S /Luminosity /G 5 0 R >> >> >> >>",
+            objects: [HandWrittenPdf.Stream(mask, " /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Group << /S /Transparency /CS /DeviceGray >> /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> >> >>")]);
+    }
+
+    [Theory]
+    [InlineData(PdfAConformance.PdfA1B)]
+    [InlineData(PdfAConformance.PdfA2B)]
+    [InlineData(PdfAConformance.PdfA4)]
+    public void ConvertToPdfA_DoesNotShowTheHiddenAnnotations(PdfAConformance conformance)
+    {
+        // A hidden stamp, a link that is not shown on the screen, a hidden text field and a hidden check box, whose
+        // appearances are red, and a visible stamp, which is green
+        const string Widget = "<< /Type /Annot /Subtype /Widget /P 3 0 R ";
+        var document = OpenForPdfA(
+            pageEntries: "/Annots [5 0 R 6 0 R 7 0 R 8 0 R 9 0 R 12 0 R]",
+            catalogEntries: "/AcroForm << /Fields [7 0 R 8 0 R] /DA (/Helv 12 Tf 0 g) /DR << /Font << /Helv << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> >> >> >>",
+            objects:
+            [
+                "<< /Type /Annot /Subtype /Stamp /Rect [0 0 50 50] /F 2 /AP << /N 10 0 R >> /Popup 12 0 R >>",
+                "<< /Type /Annot /Subtype /Link /Rect [0 50 50 100] /F 36 /A << /S /URI /URI (https://example.com) >> >>",
+                Widget + "/FT /Tx /T (Text) /V (Value) /Rect [50 0 100 20] /F 6 /AP << /N 10 0 R >> >>",
+                Widget + "/FT /Btn /T (Box) /V /Yes /AS /Yes /Rect [50 20 100 50] /F 2 /AP << /N << /Yes 10 0 R /Off 10 0 R >> >> >>",
+                "<< /Type /Annot /Subtype /Stamp /Rect [50 50 100 100] /F 4 /AP << /N 11 0 R >> >>",
+                HandWrittenPdf.Stream("1 0 0 rg 0 0 50 50 re f", " /Type /XObject /Subtype /Form /BBox [0 0 50 50]"),
+                HandWrittenPdf.Stream("0 1 0 rg 0 0 50 50 re f", " /Type /XObject /Subtype /Form /BBox [0 0 50 50]"),
+                "<< /Type /Annot /Subtype /Popup /Rect [0 0 50 50] /F 2 /Parent 5 0 R >>",
+            ]);
+        var options = new PdfRenderOptions { UseSystemFonts = false };
+        using var before = document.Pages[0].Render(options);
+        Assert.Contains("hidden annotations", GetPdfAErrors(document, conformance), StringComparison.Ordinal);
+        document.PdfAConformance = PdfAConformance.None;
+
+        var result = document.ConvertToPdfA(conformance);
+
+        Assert.True(result.Succeeded, string.Join('\n', result.Violations));
+        Assert.Contains("Removed the hidden Stamp annotations: PDF/A shows every annotation", result.Changes);
+        Assert.Contains("Removed the hidden Link annotations: PDF/A shows every annotation", result.Changes);
+        Assert.Contains("Removed the size and the appearance of the hidden form fields, which keep their values: PDF/A shows every annotation", result.Changes);
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        using var after = read.Pages[0].Render(options);
+        AssertSamePixels(before, after);
+        Assert.Equal(["Widget", "Widget", "Stamp"], read.Pages[0].Annotations.Select(annotation => annotation.Subtype));
+        Assert.All(read.Pages[0].Annotations, annotation => Assert.Equal(PdfAnnotationFlags.Print, annotation.Flags));
+        Assert.All(read.Pages[0].Annotations, annotation => Assert.True(annotation.Dictionary.ContainsKey(PdfName.Create("AP")), annotation.Subtype));
+        Assert.Equal("Value", read.Form.FindField("Text")!.Value);
+        Assert.True(Assert.IsType<PdfCheckBoxField>(read.Form.FindField("Box")).IsChecked);
+
+        // The page also stays the same when the fields change
+        ((PdfTextField)read.Form.FindField("Text")!).Value = "Other";
+        ((PdfCheckBoxField)read.Form.FindField("Box")!).IsChecked = false;
+        using var changed = PdfDocument.Open(read.ToByteArray()).Pages[0].Render(options);
+        AssertSamePixels(before, changed);
+    }
+
+    [Fact]
+    public void PdfAClearsTheFlagsOfTheAnnotationsThatShowNothing()
+    {
+        // The widget of an invisible signature has no size, and a pop-up is a window of the viewer
+        var document = OpenForPdfA(
+            pageEntries: "/Annots [5 0 R 6 0 R]",
+            catalogEntries: "/AcroForm << /Fields [5 0 R] >>",
+            objects: ["<< /Type /Annot /Subtype /Widget /FT /Sig /T (Signature) /Rect [0 0 0 0] /F 2 /P 3 0 R >>", "<< /Type /Annot /Subtype /Popup /Rect [0 0 50 50] /F 32 >>"]);
+
+        Assert.Equal("", GetPdfAErrors(document, PdfAConformance.PdfA2B));
+
+        Assert.All(document.Pages[0].Annotations, annotation => Assert.Equal(PdfAnnotationFlags.Print, annotation.Flags));
+    }
+
+    [Fact]
     public void ConvertToPdfA_ReportsWhatItCannotFix()
     {
         // A font that is not a standard font, not embedded, and a CMYK fill without a CMYK output intent
@@ -1402,6 +1500,25 @@ public sealed class PdfDocumentTests
     }
 
     [Theory]
+    [InlineData("/S /URI /URI (https://example.com)", true)]
+    [InlineData("/S /Launch /F (a.exe)", false)]
+    [InlineData("/S /URI /URI (https://example.com) /Next 6 0 R", false)]
+    public void ConvertToPdfA_FollowsTheChainedActionsOnce(string lastAction, bool isKept)
+    {
+        // 40 levels of actions, each with 10 references to the following one: 10^40 paths
+        const int Levels = 40;
+        var annotation = "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /F 4 /A 6 0 R >>";
+        var actions = Enumerable.Range(0, Levels).Select(i => string.Create(CultureInfo.InvariantCulture, $"<< /S /URI /URI (https://example.com) /Next [{string.Join(' ', Enumerable.Repeat(string.Create(CultureInfo.InvariantCulture, $"{i + 7} 0 R"), 10))}] >>"));
+        var document = OpenForPdfA(catalogEntries: "", pageEntries: "/Annots [5 0 R 5 0 R]", objects: [annotation, .. actions, "<< " + lastAction + " >>"]);
+
+        var result = document.ConvertToPdfA(PdfAConformance.PdfA2B);
+
+        Assert.True(result.Succeeded, string.Join('\n', result.Violations));
+        Assert.Equal(isKept, document.Pages[0].Annotations[0].Dictionary.ContainsKey(PdfNames.A));
+        Assert.Equal(isKept, !result.Changes.Any(change => change is "Removed the Launch actions" or "Removed the unknown actions"));
+    }
+
+    [Theory]
     [InlineData(PdfAConformance.PdfA1B, "/2.7", "1.4")]
     [InlineData(PdfAConformance.PdfA2B, "/2.7", "1.7")]
     [InlineData(PdfAConformance.PdfA2B, "/1.9", "1.7")]
@@ -1904,6 +2021,71 @@ public sealed class PdfDocumentTests
         Assert.Throws<InvalidOperationException>(() => document.ToByteArray(new PdfSaveOptions { Version = PdfVersion.Pdf17 }));
     }
 
+    [Theory]
+    [InlineData(PdfAConformance.PdfA1B, "1.7", "PDF/A-1 is PDF 1.4: the requested version is 1.7")]
+    [InlineData(PdfAConformance.PdfA2B, "2.0", "PDF/A-2 is based on PDF 1.7: the requested version is 2.0")]
+    [InlineData(PdfAConformance.PdfA3B, "2.0", "PDF/A-3 is based on PDF 1.7: the requested version is 2.0")]
+    [InlineData(PdfAConformance.PdfA4, "1.7", "PDF/A-4 is based on PDF 2.0: the requested version is 1.7")]
+    public void PdfARefusesTheVersionsItIsNotBasedOn(PdfAConformance conformance, string version, string message)
+    {
+        Assert.True(PdfVersion.TryParse(version, out var requested));
+        var document = new PdfDocument { PdfAConformance = conformance };
+        document.Pages.Add(PdfSize.A4);
+
+        foreach (var linearize in new[] { false, true })
+        {
+            var exception = Assert.Throws<InvalidOperationException>(() => document.ToByteArray(new PdfSaveOptions { Version = requested, Linearize = linearize }));
+            Assert.Contains(message, exception.Message, StringComparison.Ordinal);
+        }
+
+        var levelVersion = conformance is PdfAConformance.PdfA1B ? PdfVersion.Pdf14 : conformance is PdfAConformance.PdfA4 ? PdfVersion.Pdf20 : PdfVersion.Pdf17;
+        Assert.StartsWith("%PDF-" + levelVersion, Encoding.Latin1.GetString(document.ToByteArray(new PdfSaveOptions { Version = levelVersion })), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(PdfAConformance.PdfA1B, "1.4", false, null)]
+    [InlineData(PdfAConformance.PdfA1B, "1.7", false, null)]
+    [InlineData(PdfAConformance.PdfA1B, "1.7", true, "PDF/A-1 does not allow cross-reference streams")]
+    [InlineData(PdfAConformance.PdfA1B, "2.0", false, "PDF/A-1 needs a header of PDF 1")]
+    [InlineData(PdfAConformance.PdfA2B, "1.7", true, null)]
+    [InlineData(PdfAConformance.PdfA2B, "2.0", true, "PDF/A-2 needs a header of PDF 1")]
+    [InlineData(PdfAConformance.PdfA4, "1.7", false, "PDF/A-4 needs a header of PDF 2")]
+    [InlineData(PdfAConformance.PdfA4, "2.0", true, null)]
+    public void PdfAIncrementalSaveChecksTheOriginalFile(PdfAConformance conformance, string version, bool useXrefStream, string? message)
+    {
+        var file = new HandWrittenPdf { Header = "%PDF-" + version + "\n%âãÏÓ\n", UseXrefStream = useXrefStream }
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>");
+        var document = PdfDocument.Open(file.ToArray());
+        document.PdfAConformance = conformance;
+        if (conformance != PdfAConformance.PdfA4)
+        {
+            document.Version = PdfVersion.Pdf14;
+        }
+
+        using var output = new MemoryStream();
+        if (message is not null)
+        {
+            Assert.Contains(message, Assert.Throws<InvalidOperationException>(() => document.SaveIncremental(output)).Message, StringComparison.Ordinal);
+            Assert.Equal(0, output.Length);
+
+            // The full save writes the header and the cross-reference section of the level
+            Assert.NotEmpty(document.ToByteArray());
+            return;
+        }
+
+        document.SaveIncremental(output);
+
+        // The updated file still meets the level
+        var updated = PdfDocument.Open(output.ToArray());
+        updated.PdfAConformance = conformance;
+        updated.Information.Title = "Title";
+        using var second = new MemoryStream();
+        updated.SaveIncremental(second);
+        Assert.Contains(">Title</rdf:li>", Encoding.UTF8.GetString(PdfDocument.Open(second.ToArray()).GetXmpMetadata()!), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void PdfA1RefusesTransparencyAndEmbeddedFiles()
     {
@@ -2031,6 +2213,24 @@ public sealed class PdfDocumentTests
         Assert.Contains("a link goes to a page", message, StringComparison.Ordinal);
         Assert.Contains("the description of the embedded file 'data.csv'", message, StringComparison.Ordinal);
         Assert.Throws<ArgumentException>(() => PdfDestination.Fit(page).WithStructureElement(new PdfDocument().StructureTree.AddElement("P")));
+    }
+
+    [Fact]
+    public void AnIncrementalSaveAsPdfUA2MakesAPdf20File()
+    {
+        var source = new PdfDocument { Language = "en", Version = PdfVersion.Pdf17 };
+        source.Information.Title = "Title";
+        source.StructureTree.AddElement("Document");
+        source.Pages.Add(PdfSize.A4);
+        var document = PdfDocument.Open(source.ToByteArray());
+        Assert.Equal(PdfVersion.Pdf17, document.Version);
+        document.PdfUAConformance = PdfUAConformance.PdfUA2;
+
+        using var output = new MemoryStream();
+        document.SaveIncremental(output);
+
+        Assert.Equal(PdfVersion.Pdf20, PdfDocument.Open(output.ToArray()).Version);
+        Assert.Contains("PDF/UA-2 is based on PDF 2.0: the requested version is 1.7", Assert.Throws<InvalidOperationException>(() => document.ToByteArray(new PdfSaveOptions { Version = PdfVersion.Pdf17 })).Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -2174,6 +2374,30 @@ public sealed class PdfDocumentTests
         Assert.Null(document.EmbeddedFiles[2].MimeType);
         Assert.Null(document.EmbeddedFiles[2].Size);
         Assert.Equal("Bonjour"u8.ToArray(), document.EmbeddedFiles[2].GetData());
+    }
+
+    [Fact]
+    public void TheEmbeddedFilesAreReadWithTheLimitsOfTheDocument()
+    {
+        const int Limit = 1024 * 1024;
+        var embedded = new PdfDocument();
+        embedded.Pages.Add(PdfSize.A4);
+        var metadata = new PdfStream();
+        metadata.SetData(new byte[64 * Limit]);
+        embedded.Catalog[PdfNames.Metadata] = embedded.Objects.Add(metadata);
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4);
+        document.EmbeddedFiles.Add("embedded.pdf", embedded.ToByteArray());
+        var file = document.ToByteArray();
+
+        var read = PdfDocument.Open(file, new PdfReadOptions { MaxDecodedStreamLength = Limit });
+        read.PdfAConformance = PdfAConformance.PdfA2B;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var message = Assert.Throws<InvalidOperationException>(() => read.ToByteArray()).Message;
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Contains("The embedded file 'embedded.pdf' is not a PDF/A-1, PDF/A-2 document", message, StringComparison.Ordinal);
+        Assert.True(allocated < 16 * Limit, $"{allocated} bytes allocated");
     }
 
     [Fact]
@@ -2404,6 +2628,111 @@ public sealed class PdfDocumentTests
         var updated = PdfDocument.Open(changed.ToArray());
         Assert.Equal(metadata.ObjectNumber, Assert.IsType<PdfReference>(updated.Catalog[PdfNames.Metadata]).ObjectNumber);
         Assert.Contains("Changed", Encoding.UTF8.GetString(updated.GetXmpMetadata()!), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PdfA4KeepsTheMetadataWhenItIsSavedAgain()
+    {
+        var document = new PdfDocument { PdfAConformance = PdfAConformance.PdfA4 };
+        document.Pages.Add(PdfSize.A4);
+        var information = document.Information;
+        information.Title = "Title";
+        information.Author = "Author";
+        information.Subject = "Subject";
+        information.Keywords = "a, b";
+        information.Creator = "Creator";
+        information.Producer = "Producer";
+        information.CreationDate = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.FromHours(2));
+        information.ModificationDate = new DateTimeOffset(2026, 6, 7, 8, 9, 10, TimeSpan.Zero);
+        information.Trapped = PdfTrapped.False;
+        var original = document.ToByteArray();
+
+        var read = PdfDocument.Open(original);
+        Assert.Null(read.Information.Dictionary);
+        read.PdfAConformance = PdfAConformance.PdfA4;
+        var again = PdfDocument.Open(read.ToByteArray());
+
+        Assert.Equal(GetXmp(PdfDocument.Open(original)), GetXmp(again));
+        Assert.Null(again.Information.Dictionary);
+
+        // PDF/A-2 has a document information dictionary: it gets the values of the packet
+        again.PdfAConformance = PdfAConformance.None;
+        Assert.True(again.ConvertToPdfA(PdfAConformance.PdfA2B, new PdfAConversionOptions { KeepXmpMetadata = true }).Succeeded);
+        var converted = PdfDocument.Open(again.ToByteArray());
+        Assert.Equal("Title", converted.Information.Title);
+        Assert.Equal("Author", converted.Information.Author);
+        Assert.Equal("Subject", converted.Information.Subject);
+        Assert.Equal("a, b", converted.Information.Keywords);
+        Assert.Equal("Creator", converted.Information.Creator);
+        Assert.Equal("Producer", converted.Information.Producer);
+        Assert.Equal(information.CreationDate, converted.Information.CreationDate);
+        Assert.Equal(information.ModificationDate, converted.Information.ModificationDate);
+        Assert.Contains(">Title</rdf:li>", GetXmp(converted), StringComparison.Ordinal);
+
+        // A value set to null is removed from both
+        converted.PdfAConformance = PdfAConformance.PdfA2B;
+        converted.Information.Title = null;
+        converted.Information.CreationDate = null;
+        var removed = PdfDocument.Open(converted.ToByteArray());
+        Assert.Null(removed.Information.Title);
+        Assert.DoesNotContain("dc:title", GetXmp(removed), StringComparison.Ordinal);
+        Assert.DoesNotContain("CreateDate", GetXmp(removed), StringComparison.Ordinal);
+        Assert.Contains(">Author</rdf:li>", GetXmp(removed), StringComparison.Ordinal);
+
+        static string GetXmp(PdfDocument document) => Encoding.UTF8.GetString(document.GetXmpMetadata()!);
+    }
+
+    [Fact]
+    public void ConformanceSavesKeepTheInformationThatOnlyTheXmpMetadataHas()
+    {
+        const string Packet = """
+            <x:xmpmeta xmlns:x="adobe:ns:meta/">
+             <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+              <rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:pdf="http://ns.adobe.com/pdf/1.3/" pdf:Producer="Tool" xmp:ModifyDate="not a date">
+               <dc:title><rdf:Alt><rdf:li xml:lang="fr">Titre</rdf:li><rdf:li xml:lang="x-default">Title</rdf:li></rdf:Alt></dc:title>
+               <dc:creator><rdf:Seq><rdf:li>Jane</rdf:li><rdf:li>John</rdf:li></rdf:Seq></dc:creator>
+               <dc:description>Plain</dc:description>
+               <xmp:CreateDate>2026-01</xmp:CreateDate>
+              </rdf:Description>
+             </rdf:RDF>
+            </x:xmpmeta>
+            """;
+        System.Xml.Linq.XNamespace dc = "http://purl.org/dc/elements/1.1/";
+        System.Xml.Linq.XNamespace rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+        System.Xml.Linq.XNamespace xmp = "http://ns.adobe.com/xap/1.0/";
+        System.Xml.Linq.XNamespace pdf = "http://ns.adobe.com/pdf/1.3/";
+        var document = new PdfDocument { PdfAConformance = PdfAConformance.PdfA2B };
+        document.Pages.Add(PdfSize.A4);
+        document.SetXmpMetadata(Encoding.UTF8.GetBytes(Packet));
+
+        // The second save has the title in the information too: the other languages are still kept
+        for (var i = 0; i < 2; i++)
+        {
+            document = PdfDocument.Open(document.ToByteArray());
+            document.PdfAConformance = PdfAConformance.PdfA2B;
+            var metadata = System.Xml.Linq.XDocument.Parse(Encoding.UTF8.GetString(document.GetXmpMetadata()!));
+            Assert.Equal(["Title", "Titre"], metadata.Descendants(dc + "title").Single().Descendants(rdf + "li").Select(item => item.Value));
+            Assert.Equal(["Jane", "John"], metadata.Descendants(dc + "creator").Single().Descendants(rdf + "li").Select(item => item.Value));
+            Assert.Equal("x-default", metadata.Descendants(dc + "description").Single().Descendants(rdf + "li").Single().Attribute(System.Xml.Linq.XNamespace.Xml + "lang")!.Value);
+            Assert.Equal("2026-01", metadata.Descendants(xmp + "CreateDate").Single().Value);
+            Assert.Empty(metadata.Descendants(xmp + "ModifyDate"));
+            Assert.Equal("Tool", metadata.Descendants(pdf + "Producer").Single().Value);
+        }
+
+        // The dictionary cannot hold a list of authors, nor a date without day
+        Assert.Equal("Title", document.Information.Title);
+        Assert.Equal("Plain", document.Information.Subject);
+        Assert.Equal("Tool", document.Information.Producer);
+        Assert.Null(document.Information.Author);
+        Assert.Null(document.Information.CreationDate);
+
+        // PDF/UA accepts the title of the packet
+        document = new PdfDocument { PdfUAConformance = PdfUAConformance.PdfUA1 };
+        document.Pages.Add(PdfSize.A4);
+        document.SetXmpMetadata(Encoding.UTF8.GetBytes(Packet));
+        Assert.DoesNotContain("title", Assert.Throws<InvalidOperationException>(() => document.ToByteArray()).Message, StringComparison.Ordinal);
+        document.Information.Title = null;
+        Assert.Contains("PDF/UA needs the title", Assert.Throws<InvalidOperationException>(() => document.ToByteArray()).Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -3825,6 +4154,22 @@ public sealed class PdfDocumentTests
     }
 
     [Fact]
+    public void ElectronicInvoice_KeepsTheTitleThatOnlyTheXmpMetadataHas()
+    {
+        var source = new PdfDocument();
+        source.Pages.Add(PdfSize.A4);
+        source.Information.Title = "Invoice 42";
+        source.UpdateXmpMetadata();
+        var document = PdfDocument.Open(source.ToByteArray());
+        document.Trailer.Remove(PdfNames.Info);
+
+        document.AttachElectronicInvoice(CreateCrossIndustryInvoice("urn:cen.eu:en16931:2017"), PdfElectronicInvoiceProfile.EN16931);
+
+        Assert.Contains(">Invoice 42</rdf:li>", Encoding.UTF8.GetString(document.GetXmpMetadata()!), StringComparison.Ordinal);
+        Assert.Equal("Invoice 42", PdfDocument.Open(document.ToByteArray()).Information.Title);
+    }
+
+    [Fact]
     public void ElectronicInvoice_WithoutXmpMetadata()
     {
         var document = new PdfDocument();
@@ -3902,6 +4247,41 @@ public sealed class PdfDocumentTests
         document.EmbeddedFiles.Add("invoice.xml", "<Invoice/>"u8);
         document.SetXmpMetadata("<x:xmpmeta xmlns:x='adobe:ns:meta/'><rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'><rdf:Description rdf:about='' xmlns:fx='urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#' fx:DocumentFileName='factur-x.xml' fx:ConformanceLevel='BASIC'/></rdf:RDF></x:xmpmeta>"u8);
         Assert.Null(PdfDocument.Open(document.ToByteArray()).GetElectronicInvoice());
+    }
+
+    [Fact]
+    public void AnXmpPacketWithDeeplyNestedElementsIsReadAsAnInvalidPacket()
+    {
+        const int Depth = 100_000;
+        var packet = Encoding.UTF8.GetBytes("<x:xmpmeta xmlns:x='adobe:ns:meta/'><rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'><rdf:Description rdf:about='' xmlns:fx='urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#'>"
+            + string.Concat(Enumerable.Repeat("<fx:a>", Depth)) + string.Concat(Enumerable.Repeat("</fx:a>", Depth))
+            + "</rdf:Description></rdf:RDF></x:xmpmeta>");
+        PdfDocument Create()
+        {
+            var document = new PdfDocument();
+            document.Information.Title = "Title";
+            document.Pages.Add(PdfSize.A4);
+            document.EmbeddedFiles.Add("factur-x.xml", "<Invoice/>"u8, new PdfEmbeddedFileOptions { MimeType = "text/xml", Relationship = PdfAssociatedFileRelationship.Alternative });
+            document.SetXmpMetadata(packet);
+            return document;
+        }
+
+        // The file name identifies the invoice, as in a document without metadata
+        var invoice = Create().GetElectronicInvoice();
+        Assert.NotNull(invoice);
+        Assert.False(invoice.IsDeclaredInMetadata);
+
+        var updated = Create();
+        updated.UpdateXmpMetadata();
+        Assert.DoesNotContain("fx:a", Encoding.UTF8.GetString(updated.GetXmpMetadata()!), StringComparison.Ordinal);
+
+        var archived = Create();
+        archived.PdfAConformance = PdfAConformance.PdfA3B;
+        Assert.DoesNotContain("fx:a", Encoding.UTF8.GetString(PdfDocument.Open(archived.ToByteArray()).GetXmpMetadata()!), StringComparison.Ordinal);
+
+        var attached = Create();
+        attached.AttachElectronicInvoice("<Invoice/>"u8, PdfElectronicInvoiceProfile.Basic);
+        Assert.Equal(PdfElectronicInvoiceProfile.Basic, attached.GetElectronicInvoice()!.Profile);
     }
 
     [Fact]
@@ -6120,6 +6500,18 @@ public sealed class PdfDocumentTests
         return PdfDocument.Open(file.ToArray());
     }
 
+    private static void AssertSamePixels(Image<Rgba32> expected, Image<Rgba32> actual)
+    {
+        Assert.Equal((expected.Width, expected.Height), (actual.Width, actual.Height));
+        for (var y = 0; y < expected.Height; y++)
+        {
+            for (var x = 0; x < expected.Width; x++)
+            {
+                Assert.True(expected.Frames[0][x, y] == actual.Frames[0][x, y], $"The pixel ({x}, {y}) changed from {expected.Frames[0][x, y]} to {actual.Frames[0][x, y]}");
+            }
+        }
+    }
+
     private static string GetPdfAErrors(PdfDocument document, PdfAConformance conformance)
     {
         document.PdfAConformance = conformance;
@@ -6261,6 +6653,67 @@ public sealed class PdfDocumentTests
 
         Assert.Equal("Default (2)", read.OptionalContent.DefaultConfiguration!.Name);
         Assert.Equal(["Configuration 2", "Default", "Default (3)", "Configuration 5"], read.OptionalContent.Configurations.Select(configuration => configuration.Name));
+    }
+
+    [Fact]
+    public void TheGlyphsOfAType3FontAreCheckedOnce()
+    {
+        // 200,000 operators that select a font of 20,000 glyphs: 4 billion glyphs when each operator visits them
+        var glyphs = string.Concat(Enumerable.Range(0, 20_000).Select(i => string.Create(CultureInfo.InvariantCulture, $"/g{i} 6 0 R ")));
+        var document = OpenForPdfA(
+            content: "BT " + string.Concat(Enumerable.Repeat("/T 1 Tf ", 200_000)) + "ET",
+            resources: "<< /Font << /T 5 0 R >> >>",
+            objects:
+            [
+                "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /FontMatrix [1 0 0 1 0 0] /FirstChar 0 /LastChar 0 /Widths [1] /Encoding << /Type /Encoding /Differences [0 /g0] >> /Resources << >> /CharProcs << " + glyphs + ">> >>",
+                HandWrittenPdf.Stream("1 0 d0 0 0 0 1 k 0 0 1 1 re f"),
+            ]);
+
+        Assert.Contains("page 1 uses DeviceCMYK", GetPdfAErrors(document, PdfAConformance.PdfA2B), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ConvertToPdfA_DecodesTheContentTwiceAtMost()
+    {
+        var source = new PdfDocument();
+        var page = source.Pages.Add(PdfSize.A4);
+        var content = new PdfStream();
+
+        // A long comment: reading its tokens allocates nothing
+        var data = Encoding.ASCII.GetBytes("%" + new string('a', 6_000_000) + "\n0.1 0.2 0.3 rg 0 0 10 10 re f");
+        content.SetData(data);
+        page.Dictionary[PdfNames.Contents] = source.Objects.Add(content);
+        var document = PdfDocument.Open(source.ToByteArray());
+
+        // The first decoding also allocates the buffers of the pool
+        _ = document.Pages[0].GetContentData();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var result = document.ConvertToPdfA(PdfAConformance.PdfA2B);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(result.Succeeded, string.Join('\n', result.Violations));
+        Assert.True(allocated < 3 * data.Length, $"{allocated} bytes allocated for a content of {data.Length} bytes");
+    }
+
+    [Theory]
+    [InlineData("BI /W 1 /H 1 /CS /G /BPC 8 /I true", "ID 0 EI", "does not allow the interpolation of images")]
+    [InlineData("BI /W 1 /H 1 /CS /G /BPC 8", "/F /L#5AW ID 0 EI", "does not allow the LZWDecode filter (an inline image)")]
+    [InlineData("BI /W 1 /H 1 /CS /G /BPC 8", "ID 0 EI", "")]
+    public void AnInlineImageInTwoStreamsOfAPageIsChecked(string first, string second, string expected)
+    {
+        foreach (var isSplit in new[] { true, false })
+        {
+            var file = new HandWrittenPdf()
+                .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+                .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+                .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> /Contents " + (isSplit ? "[4 0 R 5 0 R]" : "6 0 R") + " >>")
+                .Add(4, HandWrittenPdf.Stream(first))
+                .Add(5, HandWrittenPdf.Stream(second))
+                .Add(6, HandWrittenPdf.Stream(first + "\n" + second));
+            var errors = GetPdfAErrors(PdfDocument.Open(file.ToArray()), PdfAConformance.PdfA2B);
+            Assert.Contains(expected, errors, StringComparison.Ordinal);
+            Assert.Equal(expected.Length == 0, errors.Length == 0);
+        }
     }
 
     [Theory]

@@ -200,7 +200,7 @@ public static partial class PdfFuzzTargets
     /// nodes, found by their paths, are the text of the elements; a value set reads back (with the characters XML cannot
     /// hold replaced), changes no other value, and stays after a save of the document.
     /// </summary>
-    [FuzzTarget("pdf-xfa-datasets")]
+    [FuzzTarget("pdf-xfa-datasets", MaxLength = 8 * 1024)]
     [FuzzSeedSource(nameof(GetXfaDatasetsSeeds))]
     [FuzzDictionary(nameof(XfaTokens))]
     internal static void XfaDatasets(byte options, string text)
@@ -279,7 +279,7 @@ public static partial class PdfFuzzTargets
     /// written or skipped, leaves the template unchanged, writes the value of the last field written, and its data stays
     /// after a save of the document.
     /// </summary>
-    [FuzzTarget("pdf-xfa-synchronization")]
+    [FuzzTarget("pdf-xfa-synchronization", MaxLength = 8 * 1024)]
     [FuzzSeedSource(nameof(GetXfaSynchronizationSeeds))]
     [FuzzDictionary(nameof(XfaTokens))]
     [FuzzDictionary(nameof(XfaTemplateTokens))]
@@ -404,6 +404,11 @@ public static partial class PdfFuzzTargets
 
         const string Names = """<template xmlns="http://www.xfa.org/schema/xfa-template/3.3/"><subform name="form1"><field name="bad name"/><subform name="bad group"><field name="Inner"/></subform><field name="Good"/></subform></template>""";
         yield return FuzzSeed.FromText("names", [0], string.Join('\f', Names, "", "T form1[0].bad name[0]=x\nT form1[0].bad group[0].Inner[0]=z\nT form1[0].Good[0]=y"));
+
+        // More levels than the library reads, in the template then in the data
+        const string Good = """<template xmlns="http://www.xfa.org/schema/xfa-template/3.3/"><subform name="form1"><field name="Good"/></subform></template>""";
+        yield return FuzzSeed.FromText("too-deep-template", [0], string.Join('\f', "<template>" + CreateNestedElements("area", 550) + "</template>", "", "T form1[0].Good[0]=y"));
+        yield return FuzzSeed.FromText("too-deep-datasets", [1], string.Join('\f', Good, "<datasets><data>" + CreateNestedElements("a", 550) + "</data></datasets>", "T form1[0].Good[0]=y"));
     }
 
     private static readonly string[] XfaTemplateTokens =
@@ -447,7 +452,16 @@ public static partial class PdfFuzzTargets
         yield return FuzzSeed.FromText("namespaced", [3], "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<xfa:datasets xmlns:xfa=\"http://www.xfa.org/schema/xfa-data/1.0/\">\n  <xfa:data>\n    <o:order xmlns:o=\"urn:order\"><o:line>1</o:line><o:line>2</o:line></o:order>\n  </xfa:data>\n</xfa:datasets>");
         yield return FuzzSeed.FromText("dtd", [0], "<!DOCTYPE x [<!ENTITY e \"e\">]><x>&e;</x>");
         yield return FuzzSeed.FromText("nil-and-groups", [4], "<xfa:datasets xmlns:xfa=\"http://www.xfa.org/schema/xfa-data/1.0/\"><xfa:data><form1 xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><Name xsi:nil=\"true\"/><Lines xfa:dataNode=\"dataGroup\"/><Note xfa:dataNode=\"dataValue\">x</Note></form1></xfa:data></xfa:datasets>");
+
+        // Below and above the depth the library reads
+        foreach (var (name, options) in new[] { ("deep-array", (byte)0), ("deep-single-stream", (byte)1) })
+        {
+            yield return FuzzSeed.FromText(name, [options], "<xfa:datasets xmlns:xfa=\"http://www.xfa.org/schema/xfa-data/1.0/\"><xfa:data>" + CreateNestedElements("a", 450) + "</xfa:data></xfa:datasets>");
+            yield return FuzzSeed.FromText("too-" + name, [options], "<xfa:datasets xmlns:xfa=\"http://www.xfa.org/schema/xfa-data/1.0/\"><xfa:data>" + CreateNestedElements("a", 550) + "</xfa:data></xfa:datasets>");
+        }
     }
+
+    private static string CreateNestedElements(string name, int depth) => string.Concat(Enumerable.Repeat("<" + name + ">", depth)) + string.Concat(Enumerable.Repeat("</" + name + ">", depth));
 
     private static readonly System.Xml.Linq.XNamespace XfaDataNamespace = "http://www.xfa.org/schema/xfa-data/1.0/";
 

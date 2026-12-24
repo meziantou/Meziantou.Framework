@@ -1,6 +1,7 @@
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
+using Meziantou.Framework.Pdf.Metadata;
 
 namespace Meziantou.Framework.Pdf;
 
@@ -10,6 +11,9 @@ internal static class PdfXfaXml
     public const string XdpNamespace = "http://ns.adobe.com/xdp/";
     public const string DataNamespace = "http://www.xfa.org/schema/xfa-data/1.0/";
     public const string TemplateNamespacePrefix = "http://www.xfa.org/schema/xfa-template/";
+
+    // Far deeper than a real packet, and than the paths of the data (PdfXfaPath): the library reads the data it writes
+    private const int MaxDepth = 512;
 
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
@@ -30,11 +34,11 @@ internal static class PdfXfaXml
             using var stream = new MemoryStream(data, writable: false);
             using var text = new StreamReader(stream, Utf8, detectEncodingFromByteOrderMarks: true);
             using var reader = XmlReader.Create(text, settings);
-            document = XDocument.Load(reader, LoadOptions.PreserveWhitespace);
+            document = DepthLimitedXmlReader.Load(reader, MaxDepth, LoadOptions.PreserveWhitespace);
         }
         catch (XmlException ex)
         {
-            throw new InvalidPdfContentException("The XFA packet is not a well-formed XML document: " + ex.Message, ex);
+            throw new InvalidPdfContentException("The XFA packet is not a well-formed XML document, or is nested too deep: " + ex.Message, ex);
         }
 
         // The reader accepts the elements of the reserved xmlns prefix, which XML cannot write back

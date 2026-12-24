@@ -143,11 +143,12 @@ internal sealed class ColorConverter : ContentEditor, IDisposable
             }
         }
 
+        // The colors of the soft masks are kept: they are not painted, their luminosity is an opacity.
         // The glyphs of the Type 3 fonts use the resources of their font, or those of the content that shows them (9.6.4)
-        ConformanceWriter.ForEachResources(Document, ConvertType3Fonts);
+        ConformanceWriter.ForEachResources(Document, ConvertType3Fonts, includeSoftMasks: false);
 
         // The content streams the pages do not paint directly: the patterns and the appearances
-        foreach (var stream in ConformanceWriter.GetContentStreams(Document))
+        foreach (var stream in ConformanceWriter.GetContentStreams(Document, includeSoftMasks: false))
         {
             if (EditStream(stream, stream.Dictionary.GetResolved(PdfNames.Resources) as PdfDictionary, PdfMatrix.Identity))
             {
@@ -157,7 +158,7 @@ internal sealed class ColorConverter : ContentEditor, IDisposable
             ConvertGroup(stream.Dictionary);
         }
 
-        ConformanceWriter.ForEachResources(Document, ConvertResources);
+        ConformanceWriter.ForEachResources(Document, ConvertResources, includeSoftMasks: false);
         if (Document.Catalog.GetResolved(PdfNames.AcroForm) is PdfDictionary form)
         {
             CheckDefaultAppearance(form);

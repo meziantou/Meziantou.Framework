@@ -70,9 +70,10 @@ public sealed partial class PdfDocument
         SetXmpMetadata(XmpPacketWriter.Write(
             Information,
             properties,
-            existingPacket: TryGetXmpMetadata(),
+            existingPacket: XmpPacketWriter.Parse(TryGetXmpMetadata()),
             replacedNamespaces: [ElectronicInvoiceMetadata.Zugferd20Namespace, ElectronicInvoiceMetadata.Zugferd10Namespace],
-            extensionSchemas: [ElectronicInvoiceMetadata.FacturXSchema]));
+            extensionSchemas: [ElectronicInvoiceMetadata.FacturXSchema],
+            keepMissingInformation: true));
         return embedded;
     }
 

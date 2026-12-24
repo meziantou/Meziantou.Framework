@@ -25,12 +25,19 @@ internal static partial class ConformanceWriter
     private static readonly PdfName CaName = PdfName.Create("ca");
     private static readonly PdfName StrokeAlphaName = PdfName.Create("CA");
     private static readonly PdfName BMName = PdfName.Create("BM");
+    private static readonly PdfName SoftMaskGroupName = PdfName.Create("G");
     private static readonly PdfName TRName = PdfName.Create("TR");
     private static readonly PdfName TR2Name = PdfName.Create("TR2");
 
     /// <summary>Checks the requirements of the conformance levels the document claims, without changing it.</summary>
     /// <returns>The requirements the document does not meet, without duplicates.</returns>
-    public static List<string> Validate(PdfDocument document)
+    public static List<string> Validate(PdfDocument document) => Validate(document, contentUsage: null);
+
+    /// <summary>Checks the requirements of the conformance levels the document claims, without changing it.</summary>
+    /// <param name="document">The document.</param>
+    /// <param name="contentUsage">What the content streams use, when they were read since they last changed, or <see langword="null"/> to read them.</param>
+    /// <returns>The requirements the document does not meet, without duplicates.</returns>
+    private static List<string> Validate(PdfDocument document, ContentUsage? contentUsage)
     {
         var pdfA = document.PdfAConformance;
         var pdfUA = document.PdfUAConformance;
@@ -56,9 +63,10 @@ internal static partial class ConformanceWriter
             CheckAnnotations(document, part, outputColorSpace, errors);
             CheckInteractiveForm(document, part, errors);
             CheckStreams(document, part, errors);
-            CheckInlineImages(document, part, errors);
+            contentUsage ??= ContentUsage.Read(document);
+            contentUsage.CheckInlineImages(document, part, errors);
             CheckTransferFunctions(document, part, errors);
-            CheckDeviceColorSpaces(document, part, outputColorSpace, errors);
+            contentUsage.CheckDeviceColorSpaces(part, outputColorSpace, errors);
             if (part is 1 or 2 or 3)
             {
                 CheckInformationIsXmlText(document, part, errors);
@@ -72,7 +80,7 @@ internal static partial class ConformanceWriter
 
         if (pdfUA != PdfUAConformance.None)
         {
-            if (string.IsNullOrEmpty(document.Information.Title))
+            if (!HasTitle(document))
             {
                 errors.Add("PDF/UA needs the title of the document (PdfDocument.Information.Title)");
             }
@@ -111,7 +119,7 @@ internal static partial class ConformanceWriter
     }
 
     /// <exception cref="InvalidOperationException">The document does not meet a requirement of its conformance levels.</exception>
-    public static void Apply(PdfDocument document, PdfSaveOptions options)
+    public static void Apply(PdfDocument document, PdfSaveOptions options, bool incremental)
     {
         var pdfA = document.PdfAConformance;
         var pdfUA = document.PdfUAConformance;
@@ -120,6 +128,7 @@ internal static partial class ConformanceWriter
 
         var part = PdfALevel.GetPart(pdfA);
         var errors = Validate(document);
+        CheckFile(document, options.Version, incremental, errors);
         if (errors.Count > 0)
             throw new InvalidOperationException("The document does not conform to the levels it claims:\n" + string.Join('\n', errors));
 
@@ -131,6 +140,12 @@ internal static partial class ConformanceWriter
             if (document.Catalog.ContainsKey(PdfNames.Version) && !HasPdf20CatalogVersion(document))
             {
                 document.Catalog.Remove(PdfNames.Version);
+            }
+
+            // An incremental update keeps the header: the version of the catalog makes the file a PDF 2.0 file (PDF/UA-2)
+            if (incremental && document.Reader is { } reader && reader.HeaderVersion < PdfVersion.Pdf20)
+            {
+                document.Catalog[PdfNames.Version] = PdfName.Create(PdfVersion.Pdf20.ToString());
             }
         }
         else if (part == 1)
@@ -215,7 +230,68 @@ internal static partial class ConformanceWriter
             replaced.Add(PdfUAIdNamespace);
         }
 
-        document.SetXmpMetadata(XmpPacketWriter.Write(document.Information, properties, describePdfUA, document.TryGetXmpMetadata(), replaced, options.XmpPadding));
+        // PDF 2.0 deprecates the document information, and PDF/A-4 omits it: the title and the other values can be in the
+        // packet only. They are kept, and copied to the information of the levels that have one, so that both agree
+        var packet = XmpPacketWriter.Parse(document.TryGetXmpMetadata());
+        if (part is 1 or 2 or 3 && packet is not null)
+        {
+            document.Information.AddMissingValues(XmpInformation.Read(packet));
+        }
+
+        document.SetXmpMetadata(XmpPacketWriter.Write(document.Information, properties, describePdfUA, packet, replaced, options.XmpPadding, keepMissingInformation: true));
+    }
+
+    /// <summary>Checks that the file the save writes can meet the levels: its version, and what an incremental update keeps of the original file.</summary>
+    private static void CheckFile(PdfDocument document, PdfVersion? requestedVersion, bool incremental, List<string> errors)
+    {
+        var part = PdfALevel.GetPart(document.PdfAConformance);
+        if (requestedVersion is { } requested)
+        {
+            if (part == 1 && requested != PdfVersion.Pdf14)
+            {
+                errors.Add($"PDF/A-1 is PDF 1.4: the requested version is {requested}");
+            }
+            else if (part is 2 or 3 && requested > PdfVersion.Pdf17)
+            {
+                errors.Add($"PDF/A-{part} is based on PDF 1.7: the requested version is {requested}");
+            }
+            else if ((part == 4 || document.PdfUAConformance == PdfUAConformance.PdfUA2) && requested != PdfVersion.Pdf20)
+            {
+                errors.Add($"{(part == 4 ? "PDF/A-4" : "PDF/UA-2")} is based on PDF 2.0: the requested version is {requested}");
+            }
+        }
+
+        if (!incremental || document.Reader is not { } reader)
+            return;
+
+        // The header of PDF/A-1 to -3 is %PDF-1.n and the one of PDF/A-4 %PDF-2.n (ISO 19005-2, 6.1.2; ISO 19005-4, 6.1.2),
+        // whatever the version of the catalog
+        const string SaveInFull = ", which an incremental update keeps: save the document in full";
+        if (part is 1 or 2 or 3 && reader.HeaderVersion.Major != 1)
+        {
+            errors.Add($"PDF/A-{part} needs a header of PDF 1: the header of the file is the one of PDF {reader.HeaderVersion}" + SaveInFull);
+        }
+        else if (part == 4 && reader.HeaderVersion.Major != 2)
+        {
+            errors.Add($"PDF/A-4 needs a header of PDF 2: the header of the file is the one of PDF {reader.HeaderVersion}" + SaveInFull);
+        }
+
+        // ISO 19005-1, 6.1.4
+        if (part == 1 && reader.HasXrefStream)
+        {
+            errors.Add("PDF/A-1 does not allow cross-reference streams: the file has one" + SaveInFull);
+        }
+    }
+
+    /// <summary>Gets a value indicating whether the XMP metadata has a title after the save: the one of the information, or the one it has when the information has none.</summary>
+    private static bool HasTitle(PdfDocument document)
+    {
+        if (document.Information.Title is { } title)
+            return title.Length > 0;
+
+        return !document.Information.IsRemoved(PdfNames.Title)
+            && XmpPacketWriter.Parse(document.TryGetXmpMetadata()) is { } packet
+            && XmpInformation.Read(packet).Title is not null;
     }
 
     /// <summary>
@@ -530,7 +606,7 @@ internal static partial class ConformanceWriter
             if (GetEmbeddableParts(pdfA) is { } parts)
             {
                 // ISO 19005-2, 6.8 and ISO 19005-4, 6.9: the embedded files are PDF/A documents
-                var embeddedPart = GetPdfAPart(file);
+                var embeddedPart = GetPdfAPart(document, file);
                 if (embeddedPart is null || !parts.Contains(embeddedPart.Value))
                 {
                     errors.Add($"The embedded file '{name}' is not a PDF/A-{string.Join(", PDF/A-", parts)} document: {pdfA} embeds PDF/A documents only");
@@ -663,11 +739,13 @@ internal static partial class ConformanceWriter
     }
 
     /// <summary>Gets the part of ISO 19005 an embedded file claims, or <see langword="null"/> when it is not a PDF/A document.</summary>
-    private static int? GetPdfAPart(PdfEmbeddedFile file)
+    private static int? GetPdfAPart(PdfDocument document, PdfEmbeddedFile file)
     {
+        // The embedded file is as untrusted as the document: it is read with the same limits
+        var options = document.Reader?.Options ?? PdfReadOptions.Default;
         try
         {
-            var embedded = PdfDocument.Open(file.GetData());
+            var embedded = PdfDocument.Open(file.GetData(), new PdfReadOptions { MaxDecodedStreamLength = options.MaxDecodedStreamLength, MaxNestingDepth = options.MaxNestingDepth });
             return embedded.GetXmpMetadata() is { } metadata ? XmpIdentification.ReadPdfAPart(metadata) : null;
         }
         catch (PdfException)
@@ -726,26 +804,38 @@ internal static partial class ConformanceWriter
         }
     }
 
-    /// <summary>The annotations of PDF/A are printed and visible (ISO 19005-2, 6.3.2): the Print flag is set, the Hidden, Invisible, NoView and ToggleNoView flags are cleared.</summary>
+    /// <summary>
+    /// The annotations of PDF/A are printed and visible (ISO 19005-2, 6.3.2): the Print flag is set, the Hidden, Invisible,
+    /// NoView and ToggleNoView flags are cleared. The annotations that this would show on the page are refused before
+    /// (<see cref="IsHidden"/>).
+    /// </summary>
     private static void SetAnnotationFlags(PdfDocument document)
     {
-        const int Invisible = 1;
-        const int Hidden = 2;
-        const int Print = 4;
-        const int NoView = 32;
-        const int ToggleNoView = 256;
+        const PdfAnnotationFlags Forbidden = PdfAnnotationFlags.Invisible | PdfAnnotationFlags.Hidden | PdfAnnotationFlags.NoView | PdfAnnotationFlags.ToggleNoView;
         foreach (var page in document.Pages)
         {
             foreach (var annotation in page.Annotations)
             {
                 var flags = (int)annotation.Dictionary.GetInteger(PdfNames.F, 0);
-                var expected = (flags | Print) & ~(Invisible | Hidden | NoView | ToggleNoView);
+                var expected = (flags | (int)PdfAnnotationFlags.Print) & ~(int)Forbidden;
                 if (flags != expected)
                 {
                     annotation.Dictionary[PdfNames.F] = PdfInteger.Get(expected);
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether an annotation is not shown because of its flags (ISO 32000-2, 12.5.3), which PDF/A
+    /// does not allow: without them, it would appear on the page. The Invisible flag hides the annotations of an unknown
+    /// type only. A pop-up is a window of the viewer, not a part of the page, unless it has an appearance.
+    /// </summary>
+    private static bool IsHidden(PdfDictionary annotation)
+    {
+        var flags = (PdfAnnotationFlags)(int)annotation.GetInteger(PdfNames.F, 0);
+        return (flags & (PdfAnnotationFlags.Hidden | PdfAnnotationFlags.NoView)) != 0
+            && (annotation.GetName(PdfNames.Subtype)?.Value != "Popup" || annotation.ContainsKey(AppearanceName));
     }
 
     /// <summary>Gets the names of the fonts the pages, forms, patterns and annotation appearances use without embedding them.</summary>
@@ -786,8 +876,11 @@ internal static partial class ConformanceWriter
         return result;
     }
 
-    /// <summary>Runs an action on each resource dictionary of the pages, forms, patterns, Type 3 fonts and annotation appearances, once.</summary>
-    internal static void ForEachResources(PdfDocument document, Action<PdfDictionary> action)
+    /// <summary>Runs an action on each resource dictionary of the pages, forms, patterns, soft masks, Type 3 fonts and annotation appearances, once.</summary>
+    /// <param name="document">The document.</param>
+    /// <param name="action">The action.</param>
+    /// <param name="includeSoftMasks">Whether the groups of the soft masks of the graphics states are visited.</param>
+    internal static void ForEachResources(PdfDocument document, Action<PdfDictionary> action, bool includeSoftMasks = true)
     {
         var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
         void VisitResources(PdfDictionary? resources, int depth)
@@ -824,6 +917,14 @@ internal static partial class ConformanceWriter
                     }
                 }
             }
+
+            if (includeSoftMasks && resources.GetResolved(PdfNames.ExtGState) is PdfDictionary states)
+            {
+                foreach (var (_, value) in states)
+                {
+                    VisitResources(GetSoftMaskGroup(value)?.Dictionary.GetResolved(PdfNames.Resources) as PdfDictionary, depth + 1);
+                }
+            }
         }
 
         foreach (var page in document.Pages)
@@ -839,6 +940,10 @@ internal static partial class ConformanceWriter
             }
         }
     }
+
+    /// <summary>Gets the form of the soft mask of a graphics state (11.6.5.2), or <see langword="null"/> when it has none.</summary>
+    private static PdfStream? GetSoftMaskGroup(PdfObject? graphicsState)
+        => ((Resolve(graphicsState) as PdfDictionary)?.GetResolved(PdfNames.SMask) as PdfDictionary)?.GetResolved(SoftMaskGroupName) as PdfStream;
 
     /// <summary>Gets the appearance streams of an annotation (12.5.5): the normal, rollover and down appearances, and their states.</summary>
     private static List<PdfStream> GetAppearanceStreams(PdfAnnotation annotation)

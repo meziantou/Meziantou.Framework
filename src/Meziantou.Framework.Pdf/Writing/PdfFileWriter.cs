@@ -138,8 +138,6 @@ internal sealed partial class PdfFileWriter : IDisposable
         var references = new RenumberingReferenceWriter(numbers, objects, writerObjects);
         // PDF/A-1 is PDF 1.4 (ISO 19005-1, 6.1.4): a cross-reference table, without object streams
         var isPdfA1 = Conformance.PdfALevel.GetPart(_document.PdfAConformance) == 1;
-        if (isPdfA1 && _options.Version is { } requested && requested != PdfVersion.Pdf14)
-            throw new InvalidOperationException($"PDF/A-1 is PDF 1.4: the requested version is {requested}");
 
         var useObjectStreams = _options.UseObjectStreams && !isPdfA1;
         var version = GetVersion(useObjectStreams);

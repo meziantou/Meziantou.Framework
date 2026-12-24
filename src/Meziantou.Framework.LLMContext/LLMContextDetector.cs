@@ -24,24 +24,31 @@ public static class LLMContextDetector
         var result = new List<LLMContextKind>();
 
         AddIf(LLMContextKind.ClaudeCode, IsAnyPresent("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"));
-        AddIf(LLMContextKind.Cursor, IsAnyPresent("CURSOR_EDITOR", "CURSOR_AI"));
+        // Some versions of Cursor also set CURSOR_TRACE_ID in the terminal of a developer; CURSOR_AGENT is set in the commands its agent runs.
+        AddIf(LLMContextKind.Cursor, IsAnyPresent("CURSOR_AGENT", "CURSOR_EDITOR", "CURSOR_AI"));
         AddIf(LLMContextKind.Gemini, IsBoolean("GEMINI_CLI"));
         AddIf(LLMContextKind.GitHubCopilot, IsBoolean("GITHUB_COPILOT_CLI_MODE") || IsAnyPresent("GH_COPILOT_WORKING_DIRECTORY", "COPILOT_CLI", "COPILOT_AGENT"));
-        AddIf(LLMContextKind.Codex, IsAnyPresent("CODEX_CLI", "CODEX_SANDBOX"));
+        // CODEX_SANDBOX is only set in the macOS sandbox.
+        AddIf(LLMContextKind.Codex, IsAnyPresent("CODEX_THREAD_ID", "CODEX_CI", "CODEX_CLI", "CODEX_SANDBOX"));
         AddIf(LLMContextKind.Aider, HasValue("OR_APP_NAME", "Aider"));
         AddIf(LLMContextKind.Plandex, HasValue("OR_APP_NAME", "plandex"));
         // AMP_HOME is a configuration variable a developer can set in any shell; Amp sets the thread id in the commands it runs.
         AddIf(LLMContextKind.Amp, IsAnyPresent("AMP_CURRENT_THREAD_ID"));
         AddIf(LLMContextKind.QwenCode, IsAnyPresent("QWEN_CODE"));
         AddIf(LLMContextKind.Droid, IsBoolean("DROID_CLI"));
-        AddIf(LLMContextKind.OpenCode, IsAnyPresent("OPENCODE_AI"));
+        AddIf(LLMContextKind.OpenCode, IsAnyPresent("OPENCODE", "OPENCODE_AI"));
         AddIf(LLMContextKind.KimiCLI, IsBoolean("KIMI_CLI"));
         AddIf(LLMContextKind.OpenHands, HasValue("OR_APP_NAME", "OpenHands"));
         AddIf(LLMContextKind.Goose, IsAnyPresent("GOOSE_TERMINAL"));
-        AddIf(LLMContextKind.Cline, IsAnyPresent("CLINE_TASK_ID"));
-        AddIf(LLMContextKind.RooCode, IsAnyPresent("ROO_CODE_TASK_ID"));
+        AddIf(LLMContextKind.Cline, IsAnyPresent("CLINE_ACTIVE", "CLINE_TASK_ID"));
+        AddIf(LLMContextKind.RooCode, IsAnyPresent("ROO_ACTIVE", "ROO_CODE_TASK_ID"));
         AddIf(LLMContextKind.Windsurf, IsAnyPresent("WINDSURF_SESSION"));
         AddIf(LLMContextKind.GenericAgent, IsBoolean("AGENT_CLI"));
+        AddIf(LLMContextKind.Antigravity, IsAnyPresent("ANTIGRAVITY_AGENT"));
+        AddIf(LLMContextKind.Augment, IsAnyPresent("AUGMENT_AGENT"));
+
+        // AI_AGENT contains the name of the agent. Several tools set it next to their own variable, so it only tells something new when no other rule matches.
+        AddIf(LLMContextKind.GenericAgent, result.Count is 0 && IsAnyPresent("AI_AGENT"));
 
         return result;
 

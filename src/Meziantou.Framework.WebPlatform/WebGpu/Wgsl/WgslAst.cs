@@ -1,4 +1,7 @@
 #pragma warning disable MA0048 // File name must match type name: the nodes of the syntax tree
+using Meziantou.Framework.WebPlatform.Infra;
+using Meziantou.Framework.WebPlatform.Scripting;
+
 namespace Meziantou.Framework.WebPlatform.Wgsl;
 
 /// <summary>A node of the syntax tree: its span in the source (UTF-16 code units).</summary>
@@ -215,15 +218,23 @@ internal sealed class WgslFunctionDeclaration : WgslDeclaration
         return result;
     }
 
+    /// <summary>
+    /// Counts the steps of a walk of the call graph, to check whether the running script must stop: a shader can have many entry
+    /// points (or calls) that each walk a large part of the graph. The first step does the check too, for the short walks.
+    /// </summary>
+    private static WorkBudget CreateCallGraphWork() => new(long.MaxValue, RunningScript.InterruptCheck);
+
     /// <summary>The function and the functions it calls (directly or not), each before its callees.</summary>
     public IEnumerable<WgslFunctionDeclaration> GetReachableFunctions()
     {
+        var work = CreateCallGraphWork();
         var visited = new HashSet<WgslFunctionDeclaration> { this };
         var stack = new Stack<HashSet<WgslFunctionDeclaration>.Enumerator>();
         yield return this;
         stack.Push(Callees.GetEnumerator());
         while (stack.TryPop(out var callees))
         {
+            work.Charge(1);
             if (!callees.MoveNext())
                 continue;
 
@@ -246,11 +257,13 @@ internal sealed class WgslFunctionDeclaration : WgslDeclaration
         if (!BufferParameterViewSizes.ContainsKey(parameter))
             yield break;
 
+        var work = CreateCallGraphWork();
         var visited = new HashSet<(WgslFunctionDeclaration, int)> { (this, parameter) };
         var stack = new Stack<(WgslFunctionDeclaration Function, int Parameter, int Index)>();
         stack.Push((this, parameter, 0));
         while (stack.TryPop(out var entry))
         {
+            work.Charge(1);
             var uses = entry.Function.BufferParameterUses;
             if (entry.Index == uses.Count)
                 continue;

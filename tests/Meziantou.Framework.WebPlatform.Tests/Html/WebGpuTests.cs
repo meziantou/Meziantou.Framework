@@ -1612,6 +1612,40 @@ public sealed class WebGpuTests : IDisposable
         Assert.Equal("4,unknown,30", result);
     }
 
+    // Each entry point (or call) walks a long chain of calls
+    [Theory(DisableParallelization = true)]
+    [InlineData("fn f0() { }", "f${i}() { f${i - 1}(); }", "", "@compute @workgroup_size(1) fn main${i}() { last(); }", "")]
+    [InlineData("requires unrestricted_pointer_parameters; @group(0) @binding(0) var<uniform> x: buffer<8>; fn f0(p: ptr<uniform, buffer>) { _ = bufferView<u32>(p, 0); }", "f${i}(p: ptr<uniform, buffer>) { f${i - 1}(p); }", "fn main() {", "last(&x);", "}")]
+    public void CreateShaderModule_TheTimeoutOfTheScriptStopsTheWalksOfTheCallGraph(string start, string function, string beforeCalls, string call, string end)
+    {
+        const int FunctionCount = 25_000;
+        const int CallCount = 50_000;
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromSeconds(3), MemoryLimit = null });
+        var clock = new FakeTimeProvider();
+        var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = engine, TimeProvider = clock, UnhandledScriptError = (_, error) => _errors.Add(error) });
+        var document = CpuTimeBudget.Run("Creating the shader module", TimeSpan.FromSeconds(15), () =>
+        {
+            var result = context.Navigate("https://example.com/", _ => "<script>(async () => {\n" + CreateDevice + $$"""
+                const functions = Array.from({ length: {{FunctionCount}} }, (_, index) => { const i = index + 1; return `fn {{function}}`; });
+                const calls = Array.from({ length: {{CallCount}} }, (_, i) => `{{call}}`.replace('last', 'f{{FunctionCount}}'));
+                const code = ['{{start}}', ...functions, '{{beforeCalls}}'.replace('last', 'f{{FunctionCount}}'), ...calls, '{{end}}'].join('\n');
+                document.title = 'started';
+                try { device.createShaderModule({ code }); } finally { document.title += ',continued'; }
+                })();</script>
+                """);
+            for (var i = 0; i < 10; i++)
+            {
+                _contexts.EventLoop.RunUntilIdle();
+                clock.Advance(TimeSpan.FromMilliseconds(16));
+            }
+
+            return result;
+        });
+
+        Assert.Equal("started", document.Title);
+        Assert.Equal(JsTerminationReason.Timeout, Assert.IsType<JsTerminationException>(Assert.Single(_errors).TerminationException).Reason);
+    }
+
     [Theory]
     [InlineData("loop")]
     [InlineData("workgroups")]

@@ -14,9 +14,23 @@ internal sealed class AudioConnectionList
 {
     private readonly List<AudioConnection> _active = [];
     private bool _hasNewSuspendedNodes;
+    private bool _needsSort;
 
-    /// <summary>The connections from the nodes that are rendered, in the order of their creation.</summary>
-    public List<AudioConnection> Active => _active;
+    /// <summary>The connections from the nodes that are rendered, in the order of their creation: the rounding of a sum depends on the order of its terms.</summary>
+    public List<AudioConnection> Active
+    {
+        get
+        {
+            // Sorted once for all the connections added since the last rendering
+            if (_needsSort)
+            {
+                _needsSort = false;
+                _active.Sort(static (left, right) => left.Order.CompareTo(right.Order));
+            }
+
+            return _active;
+        }
+    }
 
     /// <summary>The number of connections, the ones of the suspended nodes included.</summary>
     public int Count => _active.Count + SuspendedCount;
@@ -26,14 +40,8 @@ internal sealed class AudioConnectionList
     /// <summary>Adds a new connection, or the one of a node that is not suspended anymore.</summary>
     public void Add(AudioConnection connection)
     {
-        // In the order of the connections: the rounding of a sum depends on the order of its terms
-        var index = _active.Count;
-        while (index > 0 && _active[index - 1].Order > connection.Order)
-        {
-            index--;
-        }
-
-        _active.Insert(index, connection);
+        _needsSort |= _active.Count > 0 && _active[^1].Order > connection.Order;
+        _active.Add(connection);
     }
 
     public void Remove(AudioConnection connection) => _active.Remove(connection);

@@ -41,9 +41,10 @@ public abstract class BaseAudioContext : EventTarget
     // The number of render quanta between two searches of the nodes that no longer need to be rendered
     private const int IdleNodesCheckInterval = 64;
 
-    // The nodes that can have an effect on the rendering, in the order of their creation: the ones that have connections or that
-    // must be processed, without the suspended ones
+    // The nodes that can have an effect on the rendering: the ones that have connections or that must be processed, without the
+    // suspended ones. They are in the order of their creation, or sorted by the next update of the rendering order.
     private readonly List<AudioNode> _nodes = [];
+    private bool _nodesNeedSort;
     private long _nextNodeIndex;
     private long _nextConnectionIndex;
     private int _quantaUntilIdleNodesCheck = IdleNodesCheckInterval;
@@ -481,13 +482,8 @@ public abstract class BaseAudioContext : EventTarget
                 continue;
 
             current.IsInRendering = true;
-            var index = _nodes.Count;
-            while (index > 0 && _nodes[index - 1].CreationIndex > current.CreationIndex)
-            {
-                index--;
-            }
-
-            _nodes.Insert(index, current);
+            _nodesNeedSort |= _nodes.Count > 0 && _nodes[^1].CreationIndex > current.CreationIndex;
+            _nodes.Add(current);
             if (current.IsSuspended)
             {
                 _suspendedPannerCount -= current is PannerNode ? 1 : 0;
@@ -626,6 +622,12 @@ public abstract class BaseAudioContext : EventTarget
             node.IsInRendering = node == Destination || node.HasConnections || node.RequiresProcessing;
             return !node.IsInRendering;
         });
+        if (_nodesNeedSort)
+        {
+            _nodesNeedSort = false;
+            _nodes.Sort(static (left, right) => left.CreationIndex.CompareTo(right.CreationIndex));
+        }
+
         (_order, _splitNodes) = AudioGraph.ComputeOrder(_nodes);
         SuspendIdleNodes();
     }

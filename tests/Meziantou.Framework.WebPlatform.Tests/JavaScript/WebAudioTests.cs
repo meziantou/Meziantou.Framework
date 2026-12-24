@@ -1939,6 +1939,85 @@ public sealed class WebAudioTests : IDisposable
     }
 
     [Fact]
+    public void Nodes_RenderedAgainInAnotherOrder_KeepTheOrderOfTheSum()
+    {
+        var context = new OfflineAudioContext(1, 128, 8000);
+        var gains = new List<GainNode>();
+        foreach (var value in new[] { 1e8f, -1e8f, 1f })
+        {
+            var gain = new GainNode(context);
+            gain.Gain.Value = value;
+            gain.Connect(context.Destination);
+            gains.Add(gain);
+        }
+
+        for (var i = 0; i < 200; i++)
+        {
+            context.RenderQuantum();
+        }
+
+        Assert.All(gains, gain => Assert.True(gain.IsSuspended));
+
+        // With another order, the last term is lost: (1 - 1e8) + 1e8 = 0
+        var source = new ConstantSourceNode(context);
+        source.Connect(gains[2]);
+        source.Connect(gains[1]);
+        source.Connect(gains[0]);
+        source.Start();
+        Assert.Equal(1f, context.RenderQuantum().GetChannelSpan(0)[^1]);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void Nodes_ManySuspendedNodes_AreRenderedAgainInNearLinearTime()
+    {
+        // The render quanta of 1 frame make the nodes small
+        const int Fanout = 500;
+        var context = new OfflineAudioContext(new OfflineAudioContextOptions { Length = 1, SampleRate = 8000, RenderSizeHint = 1u });
+        var root = new GainNode(context);
+        for (var i = 0; i < Fanout; i++)
+        {
+            var child = new GainNode(context);
+            root.Connect(child);
+            for (var j = 0; j < Fanout; j++)
+            {
+                child.Connect(new GainNode(context));
+            }
+        }
+
+        for (var i = 0; i < 200 && !root.IsSuspended; i++)
+        {
+            context.RenderQuantum();
+        }
+
+        Assert.True(root.IsSuspended);
+        CpuTimeBudget.Run("Rendering the nodes again", TimeSpan.FromSeconds(10), () =>
+        {
+            root.Gain.SetValueAtTime(1, 0);
+            Assert.Equal(1 + 1 + Fanout + (Fanout * Fanout), context.RenderedNodeCount);
+            context.RenderQuantum();
+            return true;
+        });
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void ConnectionList_ManyConnectionsRestoredInAnyOrder_AreSortedInNearLinearTime()
+    {
+        const int Count = 500_000;
+        var orders = CpuTimeBudget.Run("Restoring the connections", TimeSpan.FromSeconds(10), () =>
+        {
+            var list = new AudioConnectionList();
+            for (var i = 0; i < Count; i++)
+            {
+                list.Add(new AudioConnection(null!, 0, Order: (Count - 1 - i) ^ 1));
+            }
+
+            return list.Active.Select(connection => (int)connection.Order).ToArray();
+        });
+
+        Assert.Equal(Enumerable.Range(0, Count).ToArray(), orders);
+    }
+
+    [Fact]
     public void AudioParam_ThePastEventsAreRemoved()
     {
         // The parameter whose events are all scheduled before the rendering keeps them all: it is the reference

@@ -1512,11 +1512,13 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
             Timeout = null,
             MemoryLimit = reason is JsTerminationReason.MemoryLimit ? MemoryLimit : null,
         });
-        var document = Load("<script>document.title = 'loaded'; addEventListener('x', () => { const s = new DecompressionStream(format); s.readable.getReader().read(); s.writable.getWriter().write(data); });</script>", engine);
-        TestScriptEngines.Evaluate(engine, document.DefaultView!, $"globalThis.format = '{format}'; globalThis.data = Uint8Array.fromBase64('{Convert.ToBase64String([.. compressed])}')");
+        var document = Load("<script>document.title = 'loaded'; addEventListener('x', () => { stream.readable.getReader().read(); stream.writable.getWriter().write(data); document.title = 'written'; });</script>", engine);
+
+        // The first stream loads the scripts of the streams, which takes time: the limit must only stop the decompression
+        TestScriptEngines.Evaluate(engine, document.DefaultView!, $"globalThis.stream = new DecompressionStream('{format}'); globalThis.data = Uint8Array.fromBase64('{Convert.ToBase64String([.. compressed])}')");
         if (reason is JsTerminationReason.Timeout)
         {
-            engine.Engine.Options.Timeout = TimeSpan.FromMilliseconds(20);
+            engine.Engine.Options.Timeout = TimeSpan.FromMilliseconds(200);
         }
 
         var allocated = GC.GetAllocatedBytesForCurrentThread();
@@ -1524,6 +1526,7 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
         _contexts.EventLoop.RunUntilIdle();
         allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
 
+        Assert.Equal("written", document.Title);
         Assert.Equal(reason, Assert.IsType<JsTerminationException>(Assert.Single(_errors).TerminationException).Reason);
         if (reason is JsTerminationReason.MemoryLimit)
         {

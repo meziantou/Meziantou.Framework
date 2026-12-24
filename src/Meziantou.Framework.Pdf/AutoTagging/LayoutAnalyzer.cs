@@ -100,9 +100,14 @@ internal static class LayoutAnalyzer
         }
 
         // The tables and the figures, before the first block below their top in the same column
+        var glyphs = page.Tables.Count == 0 ? [] : page.Layout.Lines
+            .SelectMany(line => line.Glyphs)
+            .Where(glyph => glyph.OperationIndex >= 0)
+            .Select(glyph => (glyph.OperationIndex, Center(glyph.Bounds)))
+            .ToList();
         foreach (var table in page.Tables)
         {
-            Insert(content, BuildTable(table, page.Layout));
+            Insert(content, BuildTable(table, glyphs));
         }
 
         foreach (var image in page.Images)
@@ -276,7 +281,9 @@ internal static class LayoutAnalyzer
     /// <summary>Finds the tables of a page: the groups of rules that cross each other, which the table extraction reads as a grid.</summary>
     private static List<PdfExtractedTable> FindTables(PdfPage page)
     {
-        var rules = PdfPageElements.GetRules(page, PdfTableExtractionOptions.Default.MaxRuleThickness).Take(MaxRules).ToList();
+        // Read once for all the groups: a form can have a group of rules for each of its check boxes
+        var source = new PdfTableSource(page, PdfTableExtractionOptions.Default);
+        var rules = source.Rules.Take(MaxRules).ToList();
         if (rules.Count < 4)
             return [];
 
@@ -313,7 +320,7 @@ internal static class LayoutAnalyzer
                 continue;
 
             var region = Union(group.Select(index => boxes[index]));
-            if (PdfTableExtractor.Extract(page, region).Table is { RowCount: > 0, ColumnCount: > 0 } table)
+            if (PdfTableExtractor.Extract(source, region).Table is { RowCount: > 0, ColumnCount: > 0 } table)
             {
                 result.Add(table);
             }
@@ -324,23 +331,16 @@ internal static class LayoutAnalyzer
 
     private static PdfRectangle GetBounds(PdfExtractedTable table) => new(table.ColumnBoundaries[0], table.RowBoundaries[^1], table.ColumnBoundaries[^1], table.RowBoundaries[0]);
 
-    private static PdfLayoutNode BuildTable(PdfExtractedTable table, PdfTextLayout layout)
+    private static PdfLayoutNode BuildTable(PdfExtractedTable table, List<(int Operation, (double X, double Y) Center)> glyphs)
     {
         // The operations of each cell, in one pass over the glyphs: the cell of a glyph is found by a binary search in the
         // boundaries, so that the work is proportional to the glyphs and the cells, not to their product
         var operations = new HashSet<int>?[table.RowCount * table.ColumnCount];
-        foreach (var line in layout.Lines)
+        foreach (var (operation, (x, y)) in glyphs)
         {
-            foreach (var glyph in line.Glyphs)
+            if (FindInterval(table.ColumnBoundaries, x, ascending: true) is { } column && FindInterval(table.RowBoundaries, y, ascending: false) is { } row)
             {
-                if (glyph.OperationIndex < 0)
-                    continue;
-
-                var (x, y) = Center(glyph.Bounds);
-                if (FindInterval(table.ColumnBoundaries, x, ascending: true) is { } column && FindInterval(table.RowBoundaries, y, ascending: false) is { } row)
-                {
-                    (operations[(row * table.ColumnCount) + column] ??= []).Add(glyph.OperationIndex);
-                }
+                (operations[(row * table.ColumnCount) + column] ??= []).Add(operation);
             }
         }
 

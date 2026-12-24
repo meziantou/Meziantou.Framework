@@ -28,6 +28,11 @@ public sealed partial class PdfDocument
     /// text of two blocks is in the element of the first one, and a form XObject is in the element of its first text.
     /// The structure is in reading order; the content is not reordered.
     /// </para>
+    /// <para>
+    /// When the document lost its structure (a page copied from a tagged document), the marked content of the old structure
+    /// and its artifacts are removed from the content of the pages. The optional content and the replacement texts
+    /// (<c>/ActualText</c>, <c>/Alt</c>) are kept.
+    /// </para>
     /// <para>A tagged document can be converted to PDF/A level A (<see cref="ConvertToPdfA(PdfAConformance, PdfAConversionOptions?)"/>).</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">The document is already tagged.</exception>

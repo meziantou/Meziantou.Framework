@@ -1636,6 +1636,102 @@ public sealed class PdfDocumentTests
     }
 
     [Fact]
+    public void AutoTagRemovesTheMarkedContentOfALostStructure()
+    {
+        const string Content = "/OC /MC0 BDC /H1 << /MCID 1 >> BDC BT /F1 18 Tf 20 700 Td (Title) Tj ET EMC EMC "
+            + "/P /MC1 BDC BT /F1 10 Tf 20 600 Td (Body text) Tj ET EMC "
+            + "/Span << /MCID 2 /ActualText (Accents) >> BDC BT /F1 10 Tf 20 500 Td (Acc) Tj ET EMC "
+            + "/Artifact << /Type /Pagination >> BDC /Span << /Lang (en) >> BDC BT /F1 10 Tf 20 400 Td (Other text) Tj ET EMC EMC EMC";
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [6 0 R] /D << >> >> >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 800] /Resources << /Font << /F1 4 0 R >> /XObject << /Fm1 7 0 R >> /Properties << /MC0 6 0 R /MC1 << /MCID 0 >> >> >> >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Contents 5 0 R /StructParents 7 /Annots [8 0 R] >>")
+            .Add(4, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+            .Add(5, HandWrittenPdf.Stream(Content))
+            .Add(6, "<< /Type /OCG /Name (Layer) >>")
+            .Add(7, HandWrittenPdf.Stream("0 0 5 5 re f", " /Type /XObject /Subtype /Form /BBox [0 0 5 5] /StructParents 0"))
+            .Add(8, "<< /Type /Annot /Subtype /Square /Rect [0 0 10 10] /StructParent 0 >>");
+        var document = PdfDocument.Open(file.ToArray());
+        var text = document.Pages[0].ExtractText();
+
+        document.AutoTag();
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        var page = read.Pages[0];
+        var content = Encoding.Latin1.GetString(page.GetContentData());
+        var identifiers = Regex.Matches(content, @"/MCID (\d+)", RegexOptions.None, TimeSpan.FromSeconds(1)).Select(match => int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)).ToList();
+        Assert.Equal(Enumerable.Range(0, identifiers.Count), identifiers);
+        Assert.Equal(4, identifiers.Count);
+        Assert.Contains("/OC /MC0 BDC", content, StringComparison.Ordinal);
+        Assert.Contains("(Accents)", content, StringComparison.Ordinal);
+        Assert.Contains("(en)", content, StringComparison.Ordinal);
+        Assert.DoesNotContain("/MC1", content, StringComparison.Ordinal);
+        Assert.DoesNotContain("/Artifact", content, StringComparison.Ordinal);
+        Assert.Equal(Regex.Count(content, "BDC", RegexOptions.None, TimeSpan.FromSeconds(1)) + 1, Regex.Count(content, "EMC", RegexOptions.None, TimeSpan.FromSeconds(1)));
+        Assert.Equal(text, page.ExtractText());
+
+        // The keys of the lost parent tree are gone: the page has a new one
+        Assert.False(page.Annotations[0].Dictionary.ContainsKey(PdfName.Create("StructParent")));
+        Assert.False(page.Resources!.Get<PdfDictionary>(PdfNames.XObject)!.Get<PdfStream>(PdfName.Create("Fm1"))!.Dictionary.ContainsKey(PdfName.Create("StructParents")));
+        Assert.Equal(0, page.Dictionary.GetInteger(PdfName.Create("StructParents"), -1));
+        Assert.DoesNotContain(PdfAccessibilityIssueKind.UntaggedContent, PdfAccessibilityInspector.Inspect(read).Issues.Select(issue => issue.Kind));
+    }
+
+    [Fact]
+    public void AutoTagAPageCopiedFromATaggedDocument()
+    {
+        var source = PdfDocument.Open(CreateTaggedSource());
+        var target = new PdfDocument();
+        target.Pages.Add(source.Pages[0]);
+
+        target.AutoTag();
+
+        var content = Encoding.Latin1.GetString(PdfDocument.Open(target.ToByteArray()).Pages[0].GetContentData());
+        var identifiers = Regex.Matches(content, @"/MCID (\d+)", RegexOptions.None, TimeSpan.FromSeconds(1)).Select(match => match.Groups[1].Value).ToList();
+        Assert.Equal(["0", "1"], identifiers);
+
+        static byte[] CreateTaggedSource()
+        {
+            var document = new PdfDocument();
+            var page = document.Pages.Add(PdfSize.A4);
+            page.CreateContentBuilder().DrawText("Title", PdfFont.GetStandardFont(PdfStandardFont.Helvetica), 20, 50, 700).DrawText("A paragraph of text", PdfFont.GetStandardFont(PdfStandardFont.Helvetica), 10, 50, 600);
+            document.AutoTag();
+            return document.ToByteArray();
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ExtractLayout_ReadsThePageOnceForAllItsTables(bool labelInBox)
+    {
+        // A form with a box and a label on each line: a group of rules for each box
+        var small = Measure(100);
+        var large = Measure(400);
+
+        // The text and the rules were read again for each box: 16 times the allocations for 4 times the boxes
+        Assert.True(large < 6 * small, $"{large} bytes for 400 boxes, {small} for 100");
+
+        long Measure(int count)
+        {
+            var content = string.Concat(Enumerable.Range(0, count).Select(i => string.Create(CultureInfo.InvariantCulture, $"{10 + (i % 4 * 140)} {(i / 4 * 20) + 10} 5 5 re S BT /F1 4 Tf {(labelInBox ? 10 : 20) + (i % 4 * 140)} {(i / 4 * 20) + 11} Td (Label) Tj ET\n")));
+            var document = PdfDocument.Open(new HandWrittenPdf()
+                .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+                .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 600 3000] /Resources << /Font << /F1 4 0 R >> >> >>")
+                .Add(3, "<< /Type /Page /Parent 2 0 R /Contents 5 0 R >>")
+                .Add(4, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+                .Add(5, HandWrittenPdf.Stream(content))
+                .ToArray());
+            _ = document.Pages[0].ExtractText();
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var layout = document.ExtractLayout();
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.Equal(count, layout[0].Nodes.Count(node => node.Kind == PdfLayoutNodeKind.Table));
+            return allocated;
+        }
+    }
+
+    [Fact]
     public void AutoTagTagsTheImagesOfAFormAsOneFigure()
     {
         // The form 6 paints two images, the form 8 an image and a text

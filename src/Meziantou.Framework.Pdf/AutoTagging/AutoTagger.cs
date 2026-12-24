@@ -11,6 +11,9 @@ namespace Meziantou.Framework.Pdf.AutoTagging;
 /// </summary>
 internal static class AutoTagger
 {
+    // The entries of a property list that describe its content, whatever its structure element (14.9)
+    private static readonly PdfName[] DescriptionKeys = [PdfNames.ActualText, PdfNames.Alt, PdfName.Create("E"), PdfNames.Lang];
+
     private static readonly HashSet<string> TextOperators = new(StringComparer.Ordinal) { "Tj", "TJ", "'", "\"" };
     private static readonly HashSet<string> PathConstruction = new(StringComparer.Ordinal) { "m", "l", "c", "v", "y", "h", "re", "W", "W*" };
     private static readonly HashSet<string> PathPainting = new(StringComparer.Ordinal) { "S", "s", "f", "F", "f*", "B", "B*", "b", "b*" };
@@ -23,6 +26,7 @@ internal static class AutoTagger
         var result = new PdfAutoTagResult();
         var pages = document.Pages.ToList();
         var layout = LayoutAnalyzer.Analyze(pages, options.Layout);
+        RemoveStructureKeys(pages);
         var root = document.StructureTree.AddElement("Document");
         foreach (var page in layout)
         {
@@ -42,6 +46,46 @@ internal static class AutoTagger
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Removes the keys of the parent tree of a structure that the document no longer has (/StructParents, /StructParent) from
+    /// the pages, their annotations, and the forms and images they paint: the new parent tree would give them other elements.
+    /// </summary>
+    private static void RemoveStructureKeys(List<PdfPage> pages)
+    {
+        var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<PdfDictionary>();
+        foreach (var page in pages)
+        {
+            page.Dictionary.Remove(PdfNames.StructParents);
+            foreach (var annotation in page.Annotations)
+            {
+                annotation.Dictionary.Remove(PdfNames.StructParent);
+            }
+
+            AddResources(page.Resources);
+            while (pending.TryPop(out var xobjects))
+            {
+                foreach (var name in xobjects.Keys)
+                {
+                    if (xobjects.GetResolved(name) is not PdfStream stream || !visited.Add(stream.Dictionary))
+                        continue;
+
+                    stream.Dictionary.Remove(PdfNames.StructParents);
+                    stream.Dictionary.Remove(PdfNames.StructParent);
+                    AddResources(stream.Dictionary.Get<PdfDictionary>(PdfNames.Resources));
+                }
+            }
+        }
+
+        void AddResources(PdfDictionary? resources)
+        {
+            if (resources?.Get<PdfDictionary>(PdfNames.XObject) is { } xobjects && visited.Add(xobjects))
+            {
+                pending.Push(xobjects);
+            }
+        }
     }
 
     /// <summary>
@@ -175,7 +219,9 @@ internal static class AutoTagger
     /// <summary>
     /// Rewrites the content of a page: the operators that show text, paint an image or a form are each in a marked-content
     /// sequence of their element, or are artifacts; a path is an artifact from its first construction operator to its
-    /// painting operator, since marked content cannot split a path object (8.5.1).
+    /// painting operator, since marked content cannot split a path object (8.5.1). The marked content of the structure that
+    /// the document lost (a page copied from a tagged document) is removed: an identifier is unique in a content stream
+    /// (14.7.5.1), and an artifact has no content of an element.
     /// </summary>
     private static void Rewrite(PdfDocument document, PdfPage page, Dictionary<int, PdfStructureElement> elements, HashSet<int> pagination, PdfAutoTagResult result)
     {
@@ -189,11 +235,37 @@ internal static class AutoTagger
         var index = -1;
         var tree = document.StructureTree;
         var position = reader.Position;
+        var properties = page.Resources?.Get<PdfDictionary>(PdfNames.Properties);
+
+        // Whether the end of each open marked-content sequence of the content is removed, as its start is
+        var openSequences = new Stack<bool>();
         while (reader.TryRead(operands, out var name))
         {
             index++;
             var operation = new Segment(position, reader.Position, null, []);
             position = reader.Position;
+            if (name is "BMC" or "BDC")
+            {
+                var sequence = GetKeptSequence(operation, operands, properties);
+                openSequences.Push(sequence is null);
+                if (sequence is not null)
+                {
+                    output.Add(sequence);
+                }
+
+                continue;
+            }
+
+            if (name == "EMC")
+            {
+                if (!openSequences.TryPop(out var isRemoved) || !isRemoved)
+                {
+                    output.Add(operation);
+                }
+
+                continue;
+            }
+
             if (PathConstruction.Contains(name))
             {
                 if (pathStart < 0)
@@ -278,6 +350,38 @@ internal static class AutoTagger
         }
 
         page.Dictionary[PdfNames.Contents] = document.Objects.Add(new PdfStream(new PdfDictionary(), writer.ToArray()));
+    }
+
+    /// <summary>
+    /// Gets the operator that starts a marked-content sequence of the original content, or <see langword="null"/> to remove
+    /// the sequence: those of a structure element and the artifacts. A sequence of an element that also gives a text for its
+    /// content (such as /ActualText) keeps it, without its identifier.
+    /// </summary>
+    private static Segment? GetKeptSequence(Segment operation, List<PdfObject> operands, PdfDictionary? properties)
+    {
+        if (operands is [PdfName tag, ..] && tag == PdfNames.Artifact)
+            return null;
+
+        var list = operands is [_, var operand] ? operand switch
+        {
+            PdfDictionary dictionary => dictionary,
+            PdfName name => properties?.Get<PdfDictionary>(name),
+            _ => null,
+        } : null;
+        if (list is null || !list.ContainsKey(PdfNames.MCID))
+            return operation;
+
+        // The list can be used by other pages: the entries are written in the content
+        var descriptions = new PdfDictionary();
+        foreach (var key in DescriptionKeys)
+        {
+            if (list.GetResolved(key) is PdfString value)
+            {
+                descriptions[key] = value;
+            }
+        }
+
+        return descriptions.Count == 0 ? null : Segment.Operator("BDC", operands[0], descriptions);
     }
 
     /// <summary>A node to tag, and the figures it stands for when it is a figure: itself, and the other images of its form.</summary>

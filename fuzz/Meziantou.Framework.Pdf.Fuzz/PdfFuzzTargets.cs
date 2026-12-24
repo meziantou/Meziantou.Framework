@@ -1983,6 +1983,11 @@ public static partial class PdfFuzzTargets
         }
 
         FuzzAssert.Equal(result.Figures, figureCount, "The figures of the structure tree are not those of the result");
+        foreach (var page in read.Pages)
+        {
+            CheckMarkedContentIdentifiers(page);
+        }
+
         using (var image = Rendering.PdfRenderer.RenderPage(read.Pages[0], RenderOptions))
         {
             FuzzAssert.True(Pixels(image).AsSpan().SequenceEqual(before), "Tagging the document changed what its first page shows");

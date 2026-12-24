@@ -4,12 +4,19 @@ using System.Runtime.InteropServices;
 namespace Meziantou.Framework.BloomFilters;
 
 /// <summary>
-/// The pair of hashes used for double hashing: the i-th position is <c>Reduce(Hash1 + i * Hash2, range)</c>.
+/// The pair of hashes the positions of a value are derived from.
 /// </summary>
 /// <remarks>
+/// <para>
+/// A <see cref="BloomFilter"/> and a <see cref="CountingBloomFilter"/> start from <c>Hash1</c> and <c>Hash2</c>, and call
+/// <see cref="MoveToNextPosition"/> after each position, which is <c>Reduce(position, range)</c>. A
+/// <see cref="BlockedBloomFilter"/> chooses the block with <c>Hash1</c> and the bits of the block with <c>Hash2</c>.
+/// </para>
+/// <para>
 /// Both halves are 64 bits wide whatever the width of the source hash. The multiply-shift reduction can only produce as
 /// many distinct positions as the accumulator has values, so 32-bit halves cap a filter at 2^32 reachable positions: a
 /// 2^34-bit filter would only ever use every fourth bit, silently multiplying its false positive rate.
+/// </para>
 /// </remarks>
 [StructLayout(LayoutKind.Auto)]
 internal readonly struct BloomFilterHash
@@ -51,6 +58,27 @@ internal readonly struct BloomFilterHash
     public static BloomFilterHash FromUInt128(ulong low, ulong high)
     {
         return new BloomFilterHash(low, high == 0 ? GoldenRatio : high);
+    }
+
+    /// <summary>
+    /// Moves to the next position of a value. The first position is <see cref="Hash1"/>, and the first step <see cref="Hash2"/>.
+    /// </summary>
+    /// <remarks>
+    /// The step changes at each position. With a constant step (<c>Hash1 + i * Hash2</c>), two values whose hashes are both
+    /// close share all their positions, however many there are. This adds about <c>n / m²</c> to the false positive rate
+    /// of a filter of <c>n</c> values and <c>m</c> positions, more than the whole requested probability when the filter is
+    /// small and the probability low.
+    /// </remarks>
+    // The step is multiplied by 2^21 + 1, so the lower bits of the step reach the high bits, the ones Reduce keeps, after
+    // one or two positions. The factor is odd, so no bit of the step is lost. The false positive rate is the same as with
+    // independent positions, like with a random 64-bit factor, but the shift and the addition cost less than the
+    // multiplication: its latency is in the dependency chain of the loop, and Arm64 needs 4 instructions to load the factor.
+    // Changing this method changes the positions of the values: see BloomFilterSnapshot.GetHashDerivationVersion
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void MoveToNextPosition(ref ulong position, ref ulong step)
+    {
+        position += step;
+        step += step << 21;
     }
 
     /// <summary>

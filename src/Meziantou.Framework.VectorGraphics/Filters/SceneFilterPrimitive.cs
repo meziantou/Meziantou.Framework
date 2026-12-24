@@ -15,7 +15,8 @@ public abstract class SceneFilterPrimitive
     /// <summary>
     /// Gets the rectangle the primitive computes its result in (the <c>x</c>, <c>y</c>, <c>width</c> and <c>height</c> of
     /// SVG), or <see langword="null"/> (the default) for the union of the subregions of its inputs, or the region of the
-    /// graph when one of its inputs is the drawing of the element or its alpha, or when it has no input.
+    /// graph when one of its inputs is the drawing of the element or its alpha, when it has no input, or for a
+    /// <see cref="SceneTilePrimitive"/>.
     /// </summary>
     /// <exception cref="ArgumentException">A coordinate is not a finite number.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The width or the height is negative.</exception>

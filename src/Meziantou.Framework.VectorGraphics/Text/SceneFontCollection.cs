@@ -11,8 +11,11 @@ namespace Meziantou.Framework.VectorGraphics;
 /// <para>
 /// The family of a text is <see cref="SceneFont.Family"/>, or the family of the scene when it is <see langword="null"/>. It is
 /// a CSS <c>font-family</c> value: the first family of the list the collection has is used, and
-/// <see cref="DefaultFamily"/> when it has none of them. Within the family, the face closest to the style of the text is
-/// used: the same slant first, then the nearest weight (<see cref="SceneFont.Weight"/>).
+/// <see cref="DefaultFamily"/> when it has none of them. Within the family, the face is chosen as in CSS, so a viewer of the
+/// SVG draws the text with the face that measured it: the same slant first, then the weight (<see cref="SceneFont.Weight"/>).
+/// When the family does not have the weight, the weights from 400 to 500 use the next heavier face up to 500, then the
+/// lighter ones, then the heavier ones; a weight below 400 uses the lighter faces first, and a weight above 500 the heavier
+/// ones, from the nearest one.
 /// </para>
 /// <para>
 /// The characters the face of the text does not have are drawn with the other families of the collection, in the order
@@ -183,14 +186,14 @@ public sealed class SceneFontCollection
     private SceneFontFace GetClosestFace(string family, int weight, bool italic)
     {
         SceneFontFace? best = null;
-        var bestScore = int.MaxValue;
+        var bestScore = (int.MaxValue, int.MaxValue, int.MaxValue);
         foreach (var face in Faces)
         {
             if (!string.Equals(face.FamilyName, family, StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            var score = (face.IsItalic == italic ? 0 : 10_000) + Math.Abs(face.Weight - weight);
-            if (score < bestScore)
+            var score = (face.IsItalic == italic ? 0 : 1, GetWeightOrder(face.Weight, weight), Math.Abs(face.Weight - weight));
+            if (score.CompareTo(bestScore) < 0)
             {
                 best = face;
                 bestScore = score;
@@ -198,6 +201,21 @@ public sealed class SceneFontCollection
         }
 
         return best!;
+    }
+
+    // CSS Fonts 4, "Matching font styles": the groups of weights to search, in order, each one from the nearest weight
+    private static int GetWeightOrder(int faceWeight, int weight)
+    {
+        if (faceWeight == weight)
+            return 0;
+
+        return weight switch
+        {
+            < 400 => faceWeight < weight ? 1 : 2,
+            > 500 => faceWeight > weight ? 1 : 2,
+            _ when faceWeight > weight && faceWeight <= 500 => 1,
+            _ => faceWeight < weight ? 2 : 3,
+        };
     }
 
     // As the image renderer chooses the font of a cluster: an emoji presented with colors (a selector U+FE0F, a sequence,

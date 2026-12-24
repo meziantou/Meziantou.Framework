@@ -11,6 +11,9 @@
     <None Include="../../src/Meziantou.Framework.Pdf/Rendering/Fonts/Substitution/LiberationSans-Bold.woff2" Link="TestData/LiberationSans-Bold.woff2" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Meziantou.Framework.Pdf/Rendering/Fonts/Substitution/LiberationMono-Regular.woff2" Link="TestData/LiberationMono-Regular.woff2" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../Meziantou.Framework.Imaging.Fixtures/fonts/noto-sans-thai/NotoSansThai-Regular.ttf" Link="TestData/NotoSansThai-Regular.ttf" CopyToOutputDirectory="PreserveNewest" />
+
+    <!-- A CMYK JPEG file -->
+    <None Include="../Meziantou.Framework.Imaging.Fixtures/invalid/jpeg/cmyk-adobe-progressive.jpg" Link="TestData/cmyk-adobe-progressive.jpg" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

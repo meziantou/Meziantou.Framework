@@ -62,6 +62,7 @@ public sealed class ImageTextMeasurer : ITextMeasurer
     public TextMetrics Measure(string text, SceneFont font, double letterSpacing, double wordSpacing)
     {
         ArgumentNullException.ThrowIfNull(text);
+        text = TextPlacement.NormalizeWhiteSpace(text);
         var spacing = new SceneRenderer.Spacing(letterSpacing, wordSpacing);
         if (Fonts is not null)
         {

@@ -6,8 +6,8 @@ namespace Meziantou.Framework.VectorGraphics;
 /// <param name="Size">The size of the font, in pixels.</param>
 /// <param name="Weight">
 /// The weight of the font, from 1 to 1000, as in CSS: <see cref="NormalWeight"/> (400) for regular text, <see cref="BoldWeight"/>
-/// (700) for bold text. The fonts of a scene draw the text with the face of the nearest weight; the renderers without
-/// fonts draw the weights from 600 as bold.
+/// (700) for bold text. The fonts of a scene draw the text with the face CSS chooses for the weight
+/// (<see cref="SceneFontCollection"/>); the renderers without fonts draw the weights from 600 as bold.
 /// </param>
 /// <param name="Italic">Whether the text is italic.</param>
 /// <param name="Family">

@@ -45,6 +45,13 @@ public sealed class SceneImageOptions
     /// </summary>
     public Font? BoldItalicFont { get; set; }
 
+    /// <summary>
+    /// Gets or sets the action to call when an image of the scene (<see cref="SceneImage"/>) cannot be decoded, with the error,
+    /// or <see langword="null"/> for none. The image is not drawn, and the rest of the scene is. The action is called each
+    /// time the image is drawn.
+    /// </summary>
+    public Action<SceneImage, ImageException>? ImageDecodingFailed { get; set; }
+
     internal Font GetFont(SceneFont font)
     {
         return (font.IsBold, font.Italic) switch

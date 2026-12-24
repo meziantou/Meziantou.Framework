@@ -102,7 +102,11 @@ public sealed class SvgSceneRendererTests
                 {
                     result.Append(c switch { '&' => "&amp;", '<' => "&lt;", '>' => "&gt;", _ => "&quot;" });
                 }
-                else if (c is '\t' or '\n' or '\r' || (c >= 0x20 && !char.IsSurrogate(c) && c is not '\uFFFE' and not '\uFFFF'))
+                else if (c is '\r')
+                {
+                    result.Append("&#13;");
+                }
+                else if (c is '\t' or '\n' || (c >= 0x20 && !char.IsSurrogate(c) && c is not '\uFFFE' and not '\uFFFF'))
                 {
                     result.Append(c);
                 }
@@ -1102,9 +1106,11 @@ public sealed class SvgSceneRendererTests
         scene.Root.Add(new SceneRectangle(0, 0, 10, 10) { Filter = new SceneFilterGraph([new SceneImagePrimitive(named), new SceneImagePrimitive(transformed)]) });
         var svg = SvgSceneRenderer.Render(scene);
 
-        Assert.Contains("<feImage href=\"#scene-element0\"/>", svg, StringComparison.Ordinal);
+        Assert.Contains("<feImage href=\"#scene-image0\"/>", svg, StringComparison.Ordinal);
+        Assert.Contains("<g id=\"scene-image0\" transform=\"translate(-9 -9)\"><use href=\"#scene-element0\"/></g>", svg, StringComparison.Ordinal);
         Assert.Contains("<defs>\n<path id=\"scene-element0\" d=\"", svg, StringComparison.Ordinal);
-        Assert.Contains("<feImage href=\"#dot\"/><feImage href=\"#scene-element1\"/>", svg, StringComparison.Ordinal);
+        Assert.Contains("<feImage href=\"#scene-image1\"/><feImage href=\"#scene-image2\"/>", svg, StringComparison.Ordinal);
+        Assert.Contains("<g id=\"scene-image1\" transform=\"translate(1 1)\"><use href=\"#dot\"/></g>\n<g id=\"scene-image2\" transform=\"translate(1 1)\"><use href=\"#scene-element1\"/></g>", svg, StringComparison.Ordinal);
         Assert.Contains("<image id=\"scene-element1\" x=\"0\" y=\"0\"", svg, StringComparison.Ordinal);
         Assert.Equal(1, CountOccurrences(svg, "id=\"dot\""));
 
@@ -1120,12 +1126,12 @@ public sealed class SvgSceneRendererTests
         rootScene.Root.Add(new SceneRectangle(0, 0, 10, 10) { Filter = new SceneFilterGraph([new SceneImagePrimitive(rootScene.Root)]) });
         var rootSvg = SvgSceneRenderer.Render(rootScene);
         Assert.StartsWith("<svg xmlns=\"http://www.w3.org/2000/svg\" id=\"scene-element0\" width=\"10\"", rootSvg, StringComparison.Ordinal);
-        Assert.Contains("<feImage href=\"#scene-element0\"/>", rootSvg, StringComparison.Ordinal);
+        Assert.Contains("<use href=\"#scene-element0\"/>", rootSvg, StringComparison.Ordinal);
 
         rootScene.Root.Id = "root";
         rootSvg = SvgSceneRenderer.Render(rootScene);
         Assert.StartsWith("<svg xmlns=\"http://www.w3.org/2000/svg\" id=\"root\" width=\"10\"", rootSvg, StringComparison.Ordinal);
-        Assert.Contains("<feImage href=\"#root\"/>", rootSvg, StringComparison.Ordinal);
+        Assert.Contains("<use href=\"#root\"/>", rootSvg, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1495,7 +1501,7 @@ public sealed class SvgSceneRendererTests
             """
             <svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100" role="img" font-family="sans-serif">
             <a href="https://example.com/">
-            <rect x="0" y="0" width="40" height="20" fill="#0369a1" transform="matrix(0.866025 0.5 -0.5 0.866025 20 10)"/>
+            <rect x="0" y="0" width="40" height="20" fill="#0369a1" transform="matrix(0.866025404 0.5 -0.5 0.866025404 20 10)"/>
             </a>
             <text x="0" y="0" font-size="12" fill="#000000" transform="translate(150 90) rotate(-90 0 0)">Moved</text>
             </svg>
@@ -1673,6 +1679,15 @@ public sealed class SvgSceneRendererTests
     [InlineData("rebeccapurple", "#663399")]
     [InlineData("LightGoldenRodYellow", "#fafad2")]
     [InlineData(" #ABC ", "#aabbcc")]
+    [InlineData("hsl(0.5turn 100% 50%)", "#00ffff")]
+    [InlineData("hsl(200grad 100% 50%)", "#00ffff")]
+    [InlineData("hsl(3.14159265rad,100%,50%)", "#00ffff")]
+    [InlineData("rgb(none 2 3)", "#000203")]
+    [InlineData("rgb(1\n2\f3)", "#010203")]
+    [InlineData("rgb(1%2%3%)", "#030508")]
+    [InlineData("rgb(1.5.5 3)", "#020103")]
+    [InlineData("rgb(1e999 2 3)", "#ff0203")]
+    [InlineData("hsl(120 1 .5)", "#010101")]
     public void CssColors(string value, string expected)
     {
         Assert.True(SceneColor.TryParse(value, out var color));
@@ -1689,6 +1704,20 @@ public sealed class SvgSceneRendererTests
     [InlineData("rgb(1 2 3 4)")]
     [InlineData("rgb(NaN, 0, 0)")]
     [InlineData("notacolor")]
+    [InlineData("rgb(1,2,3,)")]
+    [InlineData("rgb (1,2,3)")]
+    [InlineData("rgb(1.,2,3)")]
+    [InlineData("hsl(120%,100%,50%)")]
+    [InlineData("rgb(10%,20,30)")]
+    [InlineData("hsl(120,1,.5)")]
+    [InlineData("rgb(none,2,3)")]
+    [InlineData("rgb(1,2,3/.5)")]
+    [InlineData("rgb(1 2 3 /)")]
+    [InlineData("rgb(1e 2 3)")]
+    [InlineData("rgb()")]
+    [InlineData("rgb(1\u00A02\u00A03)")]
+    [InlineData("rgb(1,,2,3)")]
+    [InlineData("rgb(1 2 3)x")]
     public void InvalidCssColors(string value)
     {
         Assert.False(SceneColor.TryParse(value, out _));
@@ -1977,5 +2006,496 @@ public sealed class SvgSceneRendererTests
         var fitted = new SceneImage(0, 0, 2, 2, png) { Alignment = SceneAspectRatio.XMinYMin };
         var inline = SvgSceneRenderer.Render(Single(new SceneRectangle(0, 0, 20, 20) { Filter = new SceneFilterGraph([new SceneImagePrimitive(fitted) { Subregion = new SceneBounds(0, 0, 2, 2) }]) }));
         Assert.Contains("<feImage x=\"0\" y=\"0\" width=\"2\" height=\"2\" preserveAspectRatio=\"xMinYMin\" href=\"data:image/png;base64,", inline, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CornersLargerThanHalfASideAreLimited()
+    {
+        var pill = new SceneRectangle(10, 30, 180, 40) { Fill = SceneColor.Black, CornerRadius = 999 };
+        Assert.Contains("height=\"40\" rx=\"20\"", SvgSceneRenderer.Render(Single(pill)), StringComparison.Ordinal);
+
+        var clip = new SceneClipPath();
+        clip.Content.Add(new SceneRectangle(10, 30, 180, 40) { CornerRadius = 30 });
+        Assert.Contains("height=\"40\" rx=\"20\"", SvgSceneRenderer.Render(Single(new SceneRectangle(0, 0, 200, 100) { Fill = SceneColor.Black, ClippingPath = clip })), StringComparison.Ordinal);
+
+        Assert.Contains("rx=\"8\"", SvgSceneRenderer.Render(Single(new SceneRectangle(10, 30, 180, 40) { Fill = SceneColor.Black, CornerRadius = 8 })), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("if (x)      return;", true)]
+    [InlineData("    indented", true)]
+    [InlineData("trailing ", true)]
+    [InlineData("a \tb", true)]
+    [InlineData("if (x) return;", false)]
+    public void SpacesOfTextsArePreserved(string text, bool isPreserved)
+    {
+        var svg = SvgSceneRenderer.Render(Single(new SceneText(10, 30, text, new SceneFont(12), SceneColor.Black)));
+        Assert.Equal(isPreserved, svg.Contains("xml:space=\"preserve\"", StringComparison.Ordinal));
+        Assert.Contains(">" + text.Replace('\t', ' ') + "</text>", svg, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SpacesAcrossSpansArePreserved()
+    {
+        var svg = SvgSceneRenderer.Render(Single(new SceneText(10, 30, [new("A "), new(" B "), new(" C")], new SceneFont(12), SceneColor.Black)));
+        Assert.Contains("xml:space=\"preserve\"", svg, StringComparison.Ordinal);
+
+        svg = SvgSceneRenderer.Render(Single(new SceneText(10, 30, [new("A "), new("B "), new("C")], new SceneFont(12), SceneColor.Black)));
+        Assert.DoesNotContain("xml:space", svg, StringComparison.Ordinal);
+
+        // A tab and a line break are one space
+        svg = SvgSceneRenderer.Render(Single(new SceneText(10, 30, "a\tb\r\nc\nd", new SceneFont(12), SceneColor.Black)));
+        Assert.Contains(">a b c d</text>", svg, StringComparison.Ordinal);
+        Assert.DoesNotContain("xml:space", svg, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MarkersHaveTheStrokeWidthAndTheAlphaOfTheirShape()
+    {
+        var marker = new SceneMarker();
+        marker.Content.Add(new SceneCircle(0, 0, 5) { Fill = SceneColor.Black });
+        var path = new PathBuilder().MoveTo(10, 10).LineTo(50, 10).Build();
+        var blue = (SceneColor)"#0000ff40";
+
+        // The markers are scaled by the width, without a stroke too
+        Assert.Contains("stroke-width=\"3\"", SvgSceneRenderer.Render(Single(new ScenePath(path) { Fill = blue, StrokeWidth = 3, MarkerStart = marker })), StringComparison.Ordinal);
+        Assert.DoesNotContain("stroke-width", SvgSceneRenderer.Render(Single(new ScenePath(path) { Fill = blue, StrokeWidth = 3 })), StringComparison.Ordinal);
+
+        // context-stroke is the color of the shape without stroke-opacity: the alpha is in the color
+        var context = new SceneMarker();
+        context.Content.Add(new SceneRectangle(-5, -5, 20, 20) { Fill = ContextPaint.Stroke });
+        var svg = SvgSceneRenderer.Render(Single(new SceneLine(10, 10, 50, 10) { Stroke = blue, MarkerEnd = context }));
+        Assert.Contains("stroke=\"#0000ff40\"", svg, StringComparison.Ordinal);
+        Assert.DoesNotContain("stroke-opacity", svg, StringComparison.Ordinal);
+
+        svg = SvgSceneRenderer.Render(Single(new SceneLine(10, 10, 50, 10) { Stroke = blue, MarkerEnd = marker }));
+        Assert.Contains("stroke=\"#0000ff\"", svg, StringComparison.Ordinal);
+        Assert.Contains("stroke-opacity=\"0.251\"", svg, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1e-5, 3)]
+    [InlineData(0.0003, 3)]
+    [InlineData(0.01, 3)]
+    [InlineData(0.09, 3)]
+    [InlineData(0.2, 1)]
+    [InlineData(2, 1)]
+    public void ArcsOfAlmostAFullTurnStayInPlace(double gap, int expectedArcs)
+    {
+        // The ends of the arc are rounded: a viewer skips it when they are the same, and moves it when they are close
+        for (var start = 0.0; start < 2 * Math.PI; start += 0.1)
+        {
+            var end = start - gap;
+            var ring = new PathBuilder().MoveTo(100 + (40 * Math.Cos(start)), 100 + (40 * Math.Sin(start)))
+                .ArcTo(40, 40, 0, true, true, 100 + (40 * Math.Cos(end)), 100 + (40 * Math.Sin(end)))
+                .Build();
+            var text = SvgNumber.FormatPath(ring, 2);
+            var arcs = text.Split('A');
+            Assert.Equal(expectedArcs, arcs.Length - 1);
+
+            var written = new PathBuilder();
+            var numbers = arcs[0].Trim(' ', 'M').Split(',');
+            written.MoveTo(Parse(numbers[0]), Parse(numbers[1]));
+            foreach (var arc in arcs[1..])
+            {
+                numbers = arc.Trim().Split(' ', ',');
+                written.ArcTo(Parse(numbers[0]), Parse(numbers[1]), Parse(numbers[2]), numbers[3] is "1", numbers[4] is "1", Parse(numbers[5]), Parse(numbers[6]));
+            }
+
+            foreach (var command in written.Build().ToCubicCurves().Commands)
+            {
+                Assert.InRange(Math.Sqrt(Math.Pow(command.X - 100, 2) + Math.Pow(command.Y - 100, 2)), 39.9, 40.1);
+            }
+        }
+
+        // An arc that is not large has nothing to see when its ends are the same point
+        Assert.Equal(1, CountOccurrences(SvgNumber.FormatPath(new PathBuilder().MoveTo(100, 10).ArcTo(40, 40, 0, false, true, 99.999, 10).Build(), 2), "A"));
+
+        static double Parse(string value) => double.Parse(value, CultureInfo.InvariantCulture);
+    }
+
+    [Theory]
+    [InlineData(1e-7)]
+    [InlineData(1e-5)]
+    [InlineData(0.0003)]
+    [InlineData(0.09)]
+    [InlineData(0.2)]
+    public void ArcsOfPathsWithAMiddleMarkerAreNotSplit(double gap)
+    {
+        var marker = new SceneMarker();
+        marker.Content.Add(new SceneCircle(0, 0, 2) { Fill = SceneColor.Black });
+        for (var start = 0.0; start < 2 * Math.PI; start += 0.1)
+        {
+            foreach (var sweep in new[] { true, false })
+            {
+                var end = sweep ? start - gap : start + gap;
+                var (startX, startY) = (100 + (40 * Math.Cos(start)), 100 + (40 * Math.Sin(start)));
+                var data = new PathBuilder().MoveTo(startX, startY).ArcTo(40, 40, 0, true, sweep, 100 + (40 * Math.Cos(end)), 100 + (40 * Math.Sin(end))).LineTo(100, 100).Build();
+                var svg = SvgSceneRenderer.Render(Single(new ScenePath(data) { Stroke = SceneColor.Black, MarkerMid = marker }));
+                var commands = XDocument.Parse(svg).Descendants().Single(node => node.Name.LocalName is "path").Attribute("d")!.Value.Split(' ');
+
+                // A viewer draws a marker on each vertex: "M", "A", the rotation, the flags, the end, "L"
+                Assert.HasCount(6, commands);
+                Assert.StartsWith(gap < 0.1 ? "a40,40" : "A40,40", commands[1], StringComparison.Ordinal);
+                if (gap >= 0.1)
+                    continue;
+
+                // The arc is in place with the coordinates of a viewer, which have 24 bits
+                var origin = ParsePoint(commands[0][1..]);
+                var offset = ParsePoint(commands[4]);
+                var (x, y) = ((float)origin.X, (float)origin.Y);
+                var written = new PathBuilder().MoveTo(x, y).ArcTo(40, 40, 0, true, sweep, (float)(x + offset.X), (float)(y + offset.Y)).Build().ToCubicCurves();
+                Assert.HasCountGreaterThan(4, written.Commands);
+                foreach (var command in written.Commands)
+                {
+                    Assert.InRange(Math.Sqrt(Math.Pow(command.X - 100, 2) + Math.Pow(command.Y - 100, 2)), 39.9, 40.1);
+                }
+
+                Assert.InRange(Math.Abs(offset.X - (data.Commands[1].X - startX)) + Math.Abs(offset.Y - (data.Commands[1].Y - startY)), 0, 0.05);
+            }
+        }
+
+        // Without a middle marker, the arc is split
+        var ring = new PathBuilder().MoveTo(100, 60).ArcTo(40, 40, 0, true, true, 99.999, 60).Build();
+        Assert.Equal(3, CountOccurrences(SvgSceneRenderer.Render(Single(new ScenePath(ring) { Stroke = SceneColor.Black, MarkerEnd = marker })), "A40,40"));
+
+        static (double X, double Y) ParsePoint(string text)
+        {
+            var values = text.Split(',');
+            return (double.Parse(values[0], CultureInfo.InvariantCulture), double.Parse(values[1], CultureInfo.InvariantCulture));
+        }
+    }
+
+    [Fact]
+    public void FilterRegionsContainWhatTheClipsOfTheChildrenKeep()
+    {
+        // The shadow is in the clip, the rectangle is not: the filter of a child applies before its clips
+        var outer = new SceneGroup { Filter = new SceneBlurFilter(1) };
+        var inner = outer.Add(new SceneGroup { Clip = new SceneBounds(100, 0, 100, 100), Filter = new SceneDropShadowFilter(80, 0, 0, SceneColor.Black) });
+        inner.Add(new SceneRectangle(30, 30, 40, 40) { Fill = SceneColor.Black });
+        AssertContains(outer.GetBounds(_ => null), 110, 30, 150, 70);
+
+        // The region of the outer filter touches the rectangle too, which ends at 70: the browsers draw nothing otherwise
+        var region = GetRegion(outer, "filter");
+        AssertContains(region, 69, 30, 150, 70);
+        Assert.InRange(region.X, 68, 69);
+
+        // A child without a position does not hide the others
+        var group = new SceneGroup { Filter = new SceneBlurFilter(1) };
+        group.Add(new SceneRectangle(30, 30, 40, 40) { Fill = SceneColor.Black });
+        group.Add(new SceneCircle(double.NaN, 20, 10) { Fill = SceneColor.Black });
+        AssertContains(group.GetBounds(_ => null), 30, 30, 70, 70);
+        Assert.DoesNotContain("width=\"8\"", SvgSceneRenderer.Render(Single(group)), StringComparison.Ordinal);
+
+        static void AssertContains(SceneBounds? bounds, double left, double top, double right, double bottom)
+        {
+            Assert.NotNull(bounds);
+            Assert.True(bounds.Value.X <= left && bounds.Value.Y <= top && bounds.Value.Right >= right && bounds.Value.Bottom >= bottom, bounds.ToString());
+        }
+    }
+
+    [Fact]
+    public void PrimitivesDoNotFillTheExtensionOfTheirRegion()
+    {
+        // The rectangle is cut by the clip of its group: the region is the one of what is left, with a margin of a pixel
+        var cut = new SceneGroup { Filter = new SceneFilterGraph([new SceneFloodPrimitive(SceneColor.Black)]) };
+        cut.Add(new SceneGroup { Clip = new SceneBounds(50, 0, 60, 100) }).Add(new SceneRectangle(10, 30, 180, 40) { Fill = SceneColor.Black });
+        Assert.Equal(new SceneBounds(49, 29, 62, 42), GetRegion(cut, "filter"));
+        Assert.DoesNotContain("<feFlood x=", SvgSceneRenderer.Render(Single(cut)), StringComparison.Ordinal);
+
+        // Only the shadow of the rectangle is left: the region is extended to the rectangle, and the flood is not
+        var shadow = new SceneGroup { Filter = new SceneFilterGraph([new SceneFloodPrimitive(SceneColor.Black), new SceneOffsetPrimitive(0, 0) { Subregion = new SceneBounds(1, 2, 3, 4) }]) };
+        shadow.Add(new SceneGroup { Clip = new SceneBounds(100, 0, 100, 100), Filter = new SceneDropShadowFilter(80, 0, 0, SceneColor.Black) }).Add(new SceneRectangle(30, 30, 40, 40) { Fill = SceneColor.Black });
+        var flood = GetRegion(shadow, "feFlood");
+        Assert.InRange(GetRegion(shadow, "filter").X, 68, 69);
+        Assert.InRange(flood.X, 98, 100);
+        Assert.Equal(GetRegion(shadow, "filter").Right, flood.Right, 0.02);
+        Assert.Equal(new SceneBounds(1, 2, 3, 4), GetRegion(shadow, "feOffset"));
+    }
+
+    [Theory]
+    [InlineData(1e6)]
+    [InlineData(1e8)]
+    [InlineData(1e12)]
+    public void RegionsStartWithinTheCoordinatesOfTheBrowsers(double distance)
+    {
+        // The browsers that follow Chromium draw nothing when a region starts below -2^25
+        const double Smallest = -33_554_432;
+        var far = new SceneRectangle(-distance, -distance, distance + 100, distance + 60) { Fill = SceneColor.White };
+        var mask = new SceneMask();
+        mask.Content.Add(far);
+        AssertRegion(GetRegion(new SceneRectangle(20, 20, 160, 60) { Fill = SceneColor.Black, Mask = mask }, "mask"));
+        foreach (var filter in new SceneFilter[] { new SceneBlurFilter(1), new SceneFilterGraph([new SceneGaussianBlurPrimitive(1)]) })
+        {
+            var group = new SceneGroup { Filter = filter };
+            group.Add(far);
+            AssertRegion(GetRegion(group, "filter"));
+
+            // The part of the shape that is far is cut by the clip of its group
+            group = new SceneGroup { Filter = filter };
+            group.Add(new SceneGroup { Clip = new SceneBounds(0, 0, 200, 100) }).Add(far);
+            Assert.InRange(GetRegion(group, "filter").X, -10, 0);
+        }
+
+        void AssertRegion(SceneBounds region)
+        {
+            Assert.InRange(region.X, Math.Max(Smallest, -distance - 100), -100_000);
+            Assert.InRange(region.Y, Math.Max(Smallest, -distance - 100), -100_000);
+            Assert.True(region.Right >= 100 && region.Bottom >= 60, region.ToString());
+        }
+    }
+
+    // The region an element of the SVG has in its attributes
+    private static SceneBounds GetRegion(SceneElement element, string name)
+    {
+        var node = XDocument.Parse(SvgSceneRenderer.Render(Single(element))).Descendants().First(node => node.Name.LocalName == name);
+        return new SceneBounds(Attribute("x"), Attribute("y"), Attribute("width"), Attribute("height"));
+
+        double Attribute(string attribute) => double.Parse(node.Attribute(attribute)!.Value, CultureInfo.InvariantCulture);
+    }
+
+    [Theory]
+    [InlineData("filter")]
+    [InlineData("mask")]
+    public void NestedUsesTakeALinearTime(string kind)
+    {
+        SceneElement content = new SceneRectangle(0, 0, 10, 10) { Fill = SceneColor.Black };
+        for (var i = 0; i < 40; i++)
+        {
+            var group = new SceneGroup();
+            if (kind is "mask")
+            {
+                var mask = new SceneMask();
+                mask.Content.Add(content);
+                group.Add(new SceneRectangle(0, 0, 10, 10) { Fill = SceneColor.White, Mask = mask });
+                group.Add(new SceneRectangle(0, 0, 10, 10) { Fill = SceneColor.White, Mask = mask });
+            }
+            else
+            {
+                group.Add(new SceneUse(content));
+                group.Add(new SceneUse(content));
+            }
+
+            content = group;
+        }
+
+        var scene = Single(new SceneUse(content));
+        if (kind is "filter")
+        {
+            scene.Root.Filter = new SceneBlurFilter(1);
+        }
+
+        Assert.InRange(SvgSceneRenderer.Render(scene).Length, 1, 50_000);
+        Assert.NotNull(scene.Root.GetBounds(_ => null));
+    }
+
+    [Fact]
+    public void ClippingPathsOfTooManyElementsThrow()
+    {
+        Assert.Equal(16, CountOccurrences(SvgSceneRenderer.Render(CreateScene(4)), "width=\"9\""));
+        Assert.Throws<InvalidOperationException>(() => SvgSceneRenderer.Render(CreateScene(40)));
+
+        static Scene CreateScene(int depth)
+        {
+            SceneElement content = new SceneRectangle(0, 0, 9, 9);
+            for (var i = 0; i < depth; i++)
+            {
+                content = new SceneGroup { Children = { new SceneUse(content), new SceneUse(content) } };
+            }
+
+            var clip = new SceneClipPath();
+            clip.Content.Add(new SceneUse(content));
+            return Single(new SceneRectangle(0, 0, 20, 20) { Fill = SceneColor.Black, ClippingPath = clip });
+        }
+    }
+
+    [Theory]
+    [InlineData("group")]
+    [InlineData("filter")]
+    [InlineData("clip")]
+    public void GroupsNestedTooDeepAreAnException(string kind)
+    {
+        Assert.NotEmpty(SvgSceneRenderer.Render(CreateScene(100)));
+        Assert.Throws<InsufficientExecutionStackException>(() => SvgSceneRenderer.Render(CreateScene(100_000)));
+
+        // The state of the thread is the one before the exception
+        Assert.NotEmpty(SvgSceneRenderer.Render(CreateScene(100)));
+
+        Scene CreateScene(int depth)
+        {
+            var scene = new Scene(10, 10, "sans-serif");
+            var root = scene.Root;
+            if (kind is "clip")
+            {
+                var path = new SceneClipPath();
+                scene.Root.Add(new SceneRectangle(0, 0, 10, 10) { Fill = SceneColor.Black, ClippingPath = path });
+                root = path.Content;
+            }
+            else if (kind is "filter")
+            {
+                root.Filter = new SceneBlurFilter(1);
+            }
+
+            for (var i = 0; i < depth; i++)
+            {
+                root = root.Add(new SceneGroup());
+            }
+
+            root.Add(new SceneRectangle(0, 0, 10, 10) { Fill = SceneColor.Black });
+            return scene;
+        }
+    }
+
+    [Fact]
+    public void ManyUsesAreWrittenOnce()
+    {
+        // With a comparison of the contents two by two, or a walk of the content for each use, this takes minutes
+        const int Count = 100_000;
+        var distinct = new Scene(10, 10, "sans-serif");
+        var shared = new Scene(10, 10, "sans-serif");
+        var symbol = new SceneGroup();
+        for (var i = 0; i < Count; i++)
+        {
+            distinct.Root.Add(new SceneUse(new SceneRectangle(0, 0, 9, 9)));
+            symbol.Add(new SceneRectangle(0, 0, 9, 9));
+            shared.Root.Add(new SceneUse(symbol));
+        }
+
+        Assert.Equal(Count, CountOccurrences(SvgSceneRenderer.Render(distinct), "<use "));
+        Assert.Equal(Count, CountOccurrences(SvgSceneRenderer.Render(shared), "<rect "));
+    }
+
+    [Fact]
+    public void MasksAreWrittenOnce()
+    {
+        var mask = new SceneMask();
+        mask.Content.Add(new SceneRectangle(0, 0, 10, 10) { Fill = SceneColor.White, Id = "shape" });
+        var scene = new Scene(10, 10, "sans-serif");
+        scene.Root.Add(new SceneRectangle(0, 0, 10, 10) { Fill = SceneColor.Black, Mask = mask });
+        scene.Root.Add(new SceneRectangle(5, 5, 10, 10) { Fill = SceneColor.Black, Mask = mask });
+        var svg = SvgSceneRenderer.Render(scene);
+        Assert.Equal(1, CountOccurrences(svg, "<mask "));
+        Assert.Equal(2, CountOccurrences(svg, "mask=\"url(#scene-mask0)\""));
+        Assert.Contains("x=\"-100000\" y=\"-100000\" width=\"200000\" height=\"200000\"", svg, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RegionsOfMasksContainTheirContent()
+    {
+        var mask = new SceneMask();
+        mask.Content.Add(new SceneRectangle(0, 0, 2000000, 1000000) { Fill = SceneColor.White });
+        var group = new SceneGroup { Transform = SceneTransform.Scale(0.0001, 0.0001) };
+        group.Add(new SceneRectangle(100000, 100000, 1500000, 800000) { Fill = SceneColor.Black, Mask = mask });
+        var element = XDocument.Parse(SvgSceneRenderer.Render(Single(group))).Descendants().Single(node => node.Name.LocalName is "mask");
+        Assert.True(double.Parse(element.Attribute("x")!.Value, CultureInfo.InvariantCulture) <= -100000);
+        Assert.True(double.Parse(element.Attribute("x")!.Value, CultureInfo.InvariantCulture) + double.Parse(element.Attribute("width")!.Value, CultureInfo.InvariantCulture) >= 2000000);
+        Assert.True(double.Parse(element.Attribute("y")!.Value, CultureInfo.InvariantCulture) + double.Parse(element.Attribute("height")!.Value, CultureInfo.InvariantCulture) >= 1000000);
+    }
+
+    [Fact]
+    public void SmallFactorsOfTransformsKeepTheirDigits()
+    {
+        var group = new SceneGroup { Transform = SceneTransform.Scale(0.0000123, 0.0000123) };
+        group.Add(new SceneRectangle(1e6, 1e6, 1.4e7, 6e6) { Fill = SceneColor.Black });
+        Assert.Contains("matrix(0.0000123 0 0 0.0000123 0 0)", SvgSceneRenderer.Render(Single(group)), StringComparison.Ordinal);
+
+        // More decimals than a number can have
+        group.Transform = SceneTransform.Scale(1.23e-12, 1.23e-12);
+        Assert.Contains("matrix(1.23E-12 0 0 1.23E-12 0 0)", SvgSceneRenderer.Render(Single(group)), StringComparison.Ordinal);
+
+        group.Transform = SceneTransform.Scale(0.125, 2);
+        Assert.DoesNotContain("0000", SvgSceneRenderer.Render(Single(group)).Split("transform=", StringSplitOptions.None)[1].Split(')')[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FamiliesAreInTheOrderTheMeasurerSearchesThem()
+    {
+        static SceneFontFace Load(string name) => SceneFontFace.Load(Path.Combine(AppContext.BaseDirectory, "TestData", name))[0];
+        var sans = Load("LiberationSans-Regular.woff2");
+        var mono = Load("LiberationMono-Regular.woff2");
+        var emoji = Load("Noto-COLRv1.subset.ttf");
+        var scene = new Scene(100, 100, sans.FamilyName) { Fonts = new SceneFontCollection(emoji, sans, mono) };
+        scene.Root.Add(new SceneText(10, 30, "a", new SceneFont(12, Family: $"'{emoji.FamilyName}', '{mono.FamilyName}'"), SceneColor.Black));
+        var svg = SvgSceneRenderer.Render(scene);
+        var family = XDocument.Parse(svg).Descendants().Single(element => element.Name.LocalName is "text").Attribute("font-family")!.Value;
+        Assert.True(family.IndexOf(emoji.FamilyName, StringComparison.Ordinal) < family.IndexOf(sans.FamilyName, StringComparison.Ordinal), family);
+        Assert.True(family.IndexOf(sans.FamilyName, StringComparison.Ordinal) < family.IndexOf(mono.FamilyName, StringComparison.Ordinal), family);
+    }
+
+    [Fact]
+    public void SpansOfTextsWithRightToLeftCharactersAreIsolated()
+    {
+        static string Render(SceneTextDirection direction, params string[] spans)
+            => SvgSceneRenderer.Render(Single(new SceneText(190, 50, spans.Select(span => new SceneTextSpan(span)).ToArray(), new SceneFont(12), SceneColor.Black) { Direction = direction }));
+
+        Assert.Equal(3, CountOccurrences(Render(SceneTextDirection.RightToLeft, "one ", "two ", "three"), "unicode-bidi=\"isolate\""));
+        Assert.Equal(2, CountOccurrences(Render(SceneTextDirection.LeftToRight, "\u05D0\u05D1", "\u05D2\u05D3"), "unicode-bidi=\"plaintext\""));
+        Assert.DoesNotContain("unicode-bidi", Render(SceneTextDirection.LeftToRight, "one ", "two"), StringComparison.Ordinal);
+        Assert.DoesNotContain("unicode-bidi", Render(SceneTextDirection.RightToLeft, "one"), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("a b")]
+    [InlineData("a)")]
+    [InlineData("")]
+    public void InvalidIdPrefixes(string prefix)
+    {
+        Assert.Throws<ArgumentException>(() => new SvgRenderOptions { IdPrefix = prefix });
+        Assert.Equal("chart-1", new SvgRenderOptions { IdPrefix = "chart-1" }.IdPrefix);
+    }
+
+    [Fact]
+    public void WhiteSpaceOfAttributesMakesARoundTrip()
+    {
+        const string Value = "line 1\nline 2\tx\r\ny\rz";
+        var rectangle = new SceneRectangle(0, 0, 10, 10) { Fill = SceneColor.Black, Tooltip = Value };
+        rectangle.SetDataAttribute("note", Value);
+        var document = XDocument.Parse(SvgSceneRenderer.Render(Single(rectangle)));
+        Assert.Equal(Value, document.Descendants().Attributes("data-note").Single().Value);
+        Assert.Equal(Value, document.Descendants().Single(element => element.Name.LocalName is "title").Value);
+    }
+
+    [Fact]
+    public void LengthsOfTextsIncludeTheShiftsOfTheirSpans()
+    {
+        static string Render(SceneTextDirection direction, double firstShift) => SvgSceneRenderer.Render(Single(new SceneText(10, 20, [new("Str") { Dx = firstShift }, new("etch") { Dx = 20 }], new SceneFont(14), SceneColor.Black) { TextLength = 150, Direction = direction }));
+
+        // The advances of SVG include the shifts between the characters, not the one before the first character
+        Assert.Contains("textLength=\"170\"", Render(SceneTextDirection.LeftToRight, 0), StringComparison.Ordinal);
+        Assert.Contains("textLength=\"170\"", Render(SceneTextDirection.LeftToRight, 5), StringComparison.Ordinal);
+        Assert.Contains("textLength=\"130\"", Render(SceneTextDirection.RightToLeft, 0), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReferencesOfImagePrimitivesAreMovedBackToTheOrigin()
+    {
+        static string Render(SceneFilterPrimitive primitive, SceneBounds region) => SvgSceneRenderer.Render(Single(new SceneRectangle(0, 0, 200, 100) { Fill = SceneColor.White, Filter = new SceneFilterGraph([primitive]) { Region = region } }));
+
+        // The browsers draw the element from the corner of the subregion of the primitive, by default the one of the region
+        var circle = new SceneCircle(50, 50, 20) { Fill = SceneColor.Black };
+        var svg = Render(new SceneImagePrimitive(circle), new SceneBounds(10, 5, 180, 90));
+        Assert.Contains("transform=\"translate(-10 -5)\"><use href=\"#", svg, StringComparison.Ordinal);
+
+        svg = Render(new SceneImagePrimitive(circle) { Subregion = new SceneBounds(30, 40, 50, 50) }, new SceneBounds(10, 5, 180, 90));
+        Assert.Contains("transform=\"translate(-30 -40)\"><use href=\"#", svg, StringComparison.Ordinal);
+
+        Assert.DoesNotContain("translate(", Render(new SceneImagePrimitive(circle), new SceneBounds(0, 0, 180, 90)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CircularUsesAreTheOnesOfTheUsesThemselves()
+    {
+        // first draws second, which draws first; outside draws both, and draws nothing of itself
+        var first = new SceneGroup();
+        var second = new SceneGroup();
+        var toSecond = first.Add(new SceneUse(second));
+        var toFirst = second.Add(new SceneUse(first));
+        var outside = new SceneUse(first);
+        var graph = new SceneGraph(followUses: true);
+        foreach (var (use, expected) in new[] { (toSecond, true), (toFirst, true), (outside, false) })
+        {
+            Assert.Equal(expected, use.IsCircular());
+            Assert.Equal(expected, graph.IsCircular(use));
+        }
     }
 }

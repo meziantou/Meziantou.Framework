@@ -6,7 +6,7 @@ internal static class SceneTree
     /// <summary>
     /// Enumerates an element and every element it draws: the children of the groups, the contents of the masks, of the
     /// patterns, of the markers and of the clipping paths, then the contents of the uses that are not drawn otherwise. An element that is
-    /// reached several times is enumerated each time; a pattern, a marker and the content of a use once.
+    /// reached several times is enumerated each time; the content of a mask, a pattern, a marker and a use once.
     /// </summary>
     public static IEnumerable<SceneElement> EnumerateElements(SceneElement root)
     {
@@ -43,6 +43,9 @@ internal static class SceneTree
         var uses = new List<SceneElement>();
         var shared = new HashSet<object>(ReferenceEqualityComparer.Instance);
 
+        // The elements that draw each other, found once for all the uses
+        SceneGraph? graph = null;
+
         // The state of Visit, reused by its calls
         var stack = new Stack<(SceneElement Element, bool IsClip)>();
         var contents = new List<(SceneElement Element, bool IsClip)>();
@@ -54,14 +57,17 @@ internal static class SceneTree
         var seen = uses.Count is 0 ? null : new HashSet<SceneElement>(elements, ReferenceEqualityComparer.Instance);
         var candidates = new List<SceneElement>();
         var candidateSet = new HashSet<SceneElement>(ReferenceEqualityComparer.Instance);
+        var visitedDescendants = new HashSet<SceneElement>(ReferenceEqualityComparer.Instance);
+        var sharedDescendants = new HashSet<object>(ReferenceEqualityComparer.Instance);
         for (var i = 0; i < uses.Count; i++)
         {
             var content = uses[i];
             if (seen!.Contains(content) || !candidateSet.Add(content))
                 continue;
 
+            // The descendants of a content that is inside another one are followed once
             candidates.Add(content);
-            foreach (var descendant in GetDescendants(content))
+            foreach (var descendant in GetDescendants(content, visitedDescendants, sharedDescendants))
             {
                 if (descendant is SceneUse use)
                 {
@@ -74,33 +80,15 @@ internal static class SceneTree
 
         // The roots are the contents that are not inside another one. Contents that are inside each other (the contents of
         // two patterns that paint with each other) keep the first one found, which writes the others.
-        var descendants = new Dictionary<SceneElement, HashSet<SceneElement>>(ReferenceEqualityComparer.Instance);
-        foreach (var candidate in candidates)
-        {
-            descendants[candidate] = new HashSet<SceneElement>(GetDescendants(candidate), ReferenceEqualityComparer.Instance);
-        }
-
-        var nested = new HashSet<SceneElement>(ReferenceEqualityComparer.Instance);
-        for (var i = 0; i < candidates.Count; i++)
-        {
-            for (var j = 0; j < candidates.Count; j++)
-            {
-                var (inner, outer) = (candidates[i], candidates[j]);
-                if (i != j && descendants[outer].Contains(inner) && (!descendants[inner].Contains(outer) || j < i))
-                {
-                    nested.Add(inner);
-                    break;
-                }
-            }
-        }
+        var contentGraph = new SceneGraph(followUses: false);
 
         // A root that its own content reaches again (the content of a pattern its drawing paints with) is written inside
         // that pattern only: it is not entered again through the pattern, so its elements are enumerated as it writes them
-        var roots = candidates.Where(candidate => !nested.Contains(candidate)).ToList();
+        var roots = contentGraph.GetRoots(candidates);
         var detached = new List<SceneElement>();
         foreach (var element in roots)
         {
-            if (IsInItsOwnContents(element))
+            if (contentGraph.IsInItsOwnContents(element))
             {
                 Visit(element, rootOnce: true);
             }
@@ -164,13 +152,10 @@ internal static class SceneTree
                 if (!isClip || element is SceneText)
                 {
                     scratch.Clear();
-                    AddContents(element, shared, includeClipPaths: false, includeChildren: false, scratch);
+                    AddContents(element, shared, includeMask: !isClip, includeClipPaths: false, includeChildren: false, scratch);
                     foreach (var content in scratch)
                     {
-                        if (!isClip || !ReferenceEquals(content, element.Mask?.Content))
-                        {
-                            contents.Add((content, false));
-                        }
+                        contents.Add((content, false));
                     }
                 }
 
@@ -178,7 +163,7 @@ internal static class SceneTree
                 // the content of a use of a clipping path. The children are pushed directly, so a large group is not copied.
                 // A use of a clipping path is written inline: its content is geometry too (its texts need their fonts).
                 // Each one is followed once, so a use in its own content stops.
-                if (isClip && element is SceneUse clipUse && !clipUse.IsCircular() && clipUses.Add(clipUse))
+                if (isClip && element is SceneUse clipUse && clipUses.Add(clipUse) && !(graph ??= new SceneGraph(followUses: true)).IsCircular(clipUse))
                 {
                     stack.Push((clipUse.Content, true));
                 }
@@ -212,25 +197,12 @@ internal static class SceneTree
         return graph.Primitives.OfType<SceneImagePrimitive>().Where(primitive => !primitive.IsInlineImage).Select(primitive => primitive.Content);
     }
 
-    private static bool IsInItsOwnContents(SceneElement element)
-    {
-        foreach (var content in GetContents(element))
-        {
-            foreach (var descendant in GetDescendants(content))
-            {
-                if (ReferenceEquals(descendant, element))
-                    return true;
-            }
-        }
-
-        return false;
-    }
-
     /// <summary>Enumerates an element and the elements it draws (<see cref="GetContents(SceneElement)"/>), each once, without following the uses.</summary>
-    public static IEnumerable<SceneElement> GetDescendants(SceneElement root)
+    public static IEnumerable<SceneElement> GetDescendants(SceneElement root) => GetDescendants(root, new HashSet<SceneElement>(ReferenceEqualityComparer.Instance), new HashSet<object>(ReferenceEqualityComparer.Instance));
+
+    // The elements of the sets, which are already enumerated, are skipped with what they draw
+    private static IEnumerable<SceneElement> GetDescendants(SceneElement root, HashSet<SceneElement> visited, HashSet<object> shared)
     {
-        var visited = new HashSet<SceneElement>(ReferenceEqualityComparer.Instance);
-        var shared = new HashSet<object>(ReferenceEqualityComparer.Instance);
         var stack = new Stack<SceneElement>();
         stack.Push(root);
         while (stack.TryPop(out var element))
@@ -249,7 +221,7 @@ internal static class SceneTree
     /// <summary>Gets the elements an element draws, in order: its mask, its clipping paths, the patterns of its paints, its markers, its children; not the content of a use.</summary>
     public static List<SceneElement> GetContents(SceneElement element) => GetContents(element, new HashSet<object>(ReferenceEqualityComparer.Instance));
 
-    private static List<SceneElement> GetContents(SceneElement element, HashSet<object> patterns) => GetContents(element, patterns, includeClipPaths: true, includeChildren: true);
+    private static List<SceneElement> GetContents(SceneElement element, HashSet<object> patterns) => GetContents(element, patterns, includeMask: true, includeClipPaths: true, includeChildren: true);
 
     // The contents of the clipping path of an element, and of the clipping paths that cut it
     private static void AddClipContents(SceneElement element, HashSet<object> patterns, List<SceneElement> contents)
@@ -261,16 +233,16 @@ internal static class SceneTree
     }
 
     // The elements an element draws, in order: its mask, its clipping paths, the patterns of its paints, its markers, its children
-    private static List<SceneElement> GetContents(SceneElement element, HashSet<object> patterns, bool includeClipPaths, bool includeChildren)
+    private static List<SceneElement> GetContents(SceneElement element, HashSet<object> patterns, bool includeMask, bool includeClipPaths, bool includeChildren)
     {
         var contents = new List<SceneElement>();
-        AddContents(element, patterns, includeClipPaths, includeChildren, contents);
+        AddContents(element, patterns, includeMask, includeClipPaths, includeChildren, contents);
         return contents;
     }
 
-    private static void AddContents(SceneElement element, HashSet<object> patterns, bool includeClipPaths, bool includeChildren, List<SceneElement> contents)
+    private static void AddContents(SceneElement element, HashSet<object> patterns, bool includeMask, bool includeClipPaths, bool includeChildren, List<SceneElement> contents)
     {
-        if (element.Mask is { } mask)
+        if (includeMask && element.Mask is { } mask && patterns.Add(mask))
         {
             contents.Add(mask.Content);
         }

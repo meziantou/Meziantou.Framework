@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.VectorGraphics;
 
 /// <summary>The geometry of a <see cref="ScenePath"/>: a list of commands, as in SVG.</summary>
@@ -205,20 +207,105 @@ public sealed class PathData
         return new([.. commands]);
     }
 
-    // SVG 1.1, F.6.5 "Conversion from endpoint to center parameterization", then one cubic curve per quarter of a turn at most
-    private static void AddArc(List<PathCommand> commands, double x1, double y1, PathCommand arc)
+    // One cubic curve per quarter of a turn at most
+    private static void AddArc(List<PathCommand> commands, double x1, double y1, in PathCommand arc)
     {
         var (x2, y2) = (arc.X, arc.Y);
         if (x1 == x2 && y1 == y2)
             return;
 
-        var rx = Math.Abs(arc.X1);
-        var ry = Math.Abs(arc.Y1);
-        if (rx == 0 || ry == 0)
+        if (!TryGetArcCurve(x1, y1, arc, out var curve))
         {
             commands.Add(new PathCommand(PathCommandKind.LineTo, x2, y2));
             return;
         }
+
+        var (theta, delta) = (curve.Start, curve.Sweep);
+        var count = Math.Max(1, (int)Math.Ceiling((Math.Abs(delta) / (Math.PI / 2)) - 1e-9));
+        var step = delta / count;
+        var t = 4.0 / 3 * Math.Tan(step / 4);
+        for (var i = 0; i < count; i++)
+        {
+            var (sin0, cos0) = Math.SinCos(theta + (i * step));
+            var (sin1, cos1) = Math.SinCos(theta + ((i + 1) * step));
+            var (c1x, c1y) = curve.Map(cos0 - (t * sin0), sin0 + (t * cos0));
+            var (c2x, c2y) = curve.Map(cos1 + (t * sin1), sin1 - (t * cos1));
+            var (ex, ey) = i == count - 1 ? (x2, y2) : curve.Map(cos1, sin1);
+            commands.Add(new PathCommand(PathCommandKind.CubicTo, ex, ey, c1x, c1y, c2x, c2y));
+        }
+    }
+
+    // An arc of almost a full turn, whose ends are too close to be rounded: the center of an arc moves by the rounding of its
+    // ends divided by the angle between them, so by 10 times the rounding at most for the other arcs
+    private const double MinimumArcGap = 0.1;
+
+    private static bool TryGetAlmostFullArc(double x, double y, in PathCommand arc, out ArcCurve curve)
+    {
+        curve = default;
+        return arc.LargeArc && TryGetArcCurve(x, y, arc, out curve) && Math.Abs(curve.Sweep) > (2 * Math.PI) - MinimumArcGap;
+    }
+
+    /// <summary>Gets the points at the first and at the second third of an arc of almost a full turn, whose ends are too close to be rounded.</summary>
+    /// <returns><see langword="false"/> for the other arcs.</returns>
+    internal static bool TryGetThirdsOfAlmostFullArc(double x, double y, in PathCommand arc, out (double X, double Y) first, out (double X, double Y) second)
+    {
+        first = default;
+        second = default;
+        if (!TryGetAlmostFullArc(x, y, arc, out var curve))
+            return false;
+
+        var (sin, cos) = Math.SinCos(curve.Start + (curve.Sweep / 3));
+        first = curve.Map(cos, sin);
+        (sin, cos) = Math.SinCos(curve.Start + (curve.Sweep * 2 / 3));
+        second = curve.Map(cos, sin);
+        return true;
+    }
+
+    /// <summary>
+    /// Gets the offset from the start to the end of an arc of almost a full turn, for a path whose arcs cannot be split. The
+    /// end is moved back along the arc when it is too close to the start for the numbers of a viewer, by a fraction of a pixel.
+    /// </summary>
+    /// <returns><see langword="false"/> for the other arcs.</returns>
+    internal static bool TryGetOffsetOfAlmostFullArc(double x, double y, in PathCommand arc, out double offsetX, out double offsetY)
+    {
+        offsetX = arc.X - x;
+        offsetY = arc.Y - y;
+        if (!TryGetAlmostFullArc(x, y, arc, out var curve))
+            return false;
+
+        // The coordinates of a viewer have 24 bits. Their error moves the center by itself divided by the gap, and a larger
+        // gap moves the end by the gap: the smallest gap is the one that gives the same error to both.
+        const double RelativeError = 1.0 / (1 << 23);
+        var error = Math.Max(Math.Abs(x), Math.Abs(y)) * RelativeError;
+        var gap = Math.Min(MinimumArcGap, Math.Sqrt(error / Math.Min(curve.RadiusX, curve.RadiusY)));
+        if ((2 * Math.PI) - Math.Abs(curve.Sweep) < gap)
+        {
+            var (sin, cos) = Math.SinCos(curve.Start - Math.CopySign(gap, curve.Sweep));
+            var (endX, endY) = curve.Map(cos, sin);
+            offsetX = endX - x;
+            offsetY = endY - y;
+        }
+
+        return true;
+    }
+
+    // The ellipse of an arc, the angle of its first point and its signed angle
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct ArcCurve(double CenterX, double CenterY, double RadiusX, double RadiusY, double Sin, double Cos, double Start, double Sweep)
+    {
+        // Maps a point of the unit circle to the ellipse
+        public (double X, double Y) Map(double x, double y) => (CenterX + (RadiusX * Cos * x) - (RadiusY * Sin * y), CenterY + (RadiusX * Sin * x) + (RadiusY * Cos * y));
+    }
+
+    // SVG 1.1, F.6.5 "Conversion from endpoint to center parameterization"
+    private static bool TryGetArcCurve(double x1, double y1, in PathCommand arc, out ArcCurve curve)
+    {
+        curve = default;
+        var (x2, y2) = (arc.X, arc.Y);
+        var rx = Math.Abs(arc.X1);
+        var ry = Math.Abs(arc.Y1);
+        if (rx == 0 || ry == 0)
+            return false;
 
         var phi = arc.X2 * Math.PI / 180;
         var (sin, cos) = Math.SinCos(phi);
@@ -256,25 +343,10 @@ public sealed class PathData
         }
 
         if (!double.IsFinite(delta) || !double.IsFinite(cx) || !double.IsFinite(cy))
-        {
-            commands.Add(new PathCommand(PathCommandKind.LineTo, x2, y2));
-            return;
-        }
+            return false;
 
-        var count = Math.Max(1, (int)Math.Ceiling((Math.Abs(delta) / (Math.PI / 2)) - 1e-9));
-        var step = delta / count;
-        var t = 4.0 / 3 * Math.Tan(step / 4);
-        for (var i = 0; i < count; i++)
-        {
-            var (sin0, cos0) = Math.SinCos(theta + (i * step));
-            var (sin1, cos1) = Math.SinCos(theta + ((i + 1) * step));
-            var (c1x, c1y) = Map(cos0 - (t * sin0), sin0 + (t * cos0));
-            var (c2x, c2y) = Map(cos1 + (t * sin1), sin1 - (t * cos1));
-            var (ex, ey) = i == count - 1 ? (x2, y2) : Map(cos1, sin1);
-            commands.Add(new PathCommand(PathCommandKind.CubicTo, ex, ey, c1x, c1y, c2x, c2y));
-        }
-
-        (double X, double Y) Map(double ux, double uy) => (cx + (rx * cos * ux) - (ry * sin * uy), cy + (rx * sin * ux) + (ry * cos * uy));
+        curve = new ArcCurve(cx, cy, rx, ry, sin, cos, theta, delta);
+        return true;
     }
 
     /// <summary>Returns the path as the value of the <c>d</c> attribute of an SVG <c>path</c>.</summary>

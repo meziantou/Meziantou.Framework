@@ -32,6 +32,7 @@ internal static class SceneRenderer
 
     internal static Brush ToBrush(SceneColor color) => new SolidBrush(new Rgba32(color.R, color.G, color.B, color.A));
 
+    // Null for a path that draws nothing: without commands, or with a coordinate that is not finite
     internal static VectorPath? ToVectorPath(PathData data)
     {
         if (data.IsEmpty)
@@ -40,6 +41,9 @@ internal static class SceneRenderer
         var builder = new VectorPathBuilder();
         foreach (var command in data.Commands)
         {
+            if (!double.IsFinite(command.X) || !double.IsFinite(command.Y) || !double.IsFinite(command.X1) || !double.IsFinite(command.Y1) || !double.IsFinite(command.X2) || !double.IsFinite(command.Y2))
+                return null;
+
             switch (command.Kind)
             {
                 case PathCommandKind.MoveTo:
@@ -207,11 +211,14 @@ internal static class SceneRenderer
 
                 break;
 
+            case SceneShape shape when !IsFinite(shape):
+                break;
+
             case SceneRectangle rectangle when rectangle.Width > 0 && rectangle.Height > 0:
                 var bounds = new RectangleD(rectangle.X, rectangle.Y, rectangle.Width, rectangle.Height);
                 if (rectangle.CornerRadius > 0)
                 {
-                    canvas.FillRoundedRectangle(Opaque, bounds, rectangle.CornerRadius);
+                    canvas.FillRoundedRectangle(Opaque, bounds, GetCornerRadius(rectangle));
                 }
                 else
                 {
@@ -270,6 +277,16 @@ internal static class SceneRenderer
 
         DrawContent(canvas, element, context);
     }
+
+    private static bool IsFinite(SceneShape shape) => shape switch
+    {
+        SceneRectangle rectangle => double.IsFinite(rectangle.X) && double.IsFinite(rectangle.Y) && double.IsFinite(rectangle.Width) && double.IsFinite(rectangle.Height),
+        SceneCircle circle => double.IsFinite(circle.CenterX) && double.IsFinite(circle.CenterY) && double.IsFinite(circle.Radius),
+        SceneLine line => double.IsFinite(line.X1) && double.IsFinite(line.Y1) && double.IsFinite(line.X2) && double.IsFinite(line.Y2),
+        _ => true,
+    };
+
+    private static double GetCornerRadius(SceneRectangle rectangle) => Math.Min(rectangle.CornerRadius, Math.Min(rectangle.Width, rectangle.Height) / 2);
 
     private static bool IsFinite(SceneTransform transform) => double.IsFinite(transform.A) && double.IsFinite(transform.B) && double.IsFinite(transform.C) && double.IsFinite(transform.D) && double.IsFinite(transform.E) && double.IsFinite(transform.F);
 
@@ -404,7 +421,7 @@ internal static class SceneRenderer
                 break;
 
             case SceneImage image:
-                DrawImage(canvas, image);
+                DrawImage(canvas, image, context.Options);
                 break;
 
             // A use draws its content again; a use in its own content draws nothing
@@ -429,9 +446,13 @@ internal static class SceneRenderer
         Markers,
     }
 
-    // The fill, the stroke and the markers of a shape, in its paint order
+    // The fill, the stroke and the markers of a shape, in its paint order. A shape without a position (an empty value of a
+    // chart) is not drawn.
     private static void DrawShape(DrawingCanvas canvas, SceneShape shape, DrawContext context)
     {
+        if (!IsFinite(shape))
+            return;
+
         var (first, second, third) = shape.PaintOrder switch
         {
             ScenePaintOrder.FillMarkersStroke => (ShapePart.Fill, ShapePart.Markers, ShapePart.Stroke),
@@ -478,7 +499,7 @@ internal static class SceneRenderer
                     {
                         if (rectangle.CornerRadius > 0)
                         {
-                            canvas.FillRoundedRectangle(context.GetBrush(rectangle.Fill!), bounds, rectangle.CornerRadius);
+                            canvas.FillRoundedRectangle(context.GetBrush(rectangle.Fill!), bounds, GetCornerRadius(rectangle));
                         }
                         else
                         {
@@ -487,7 +508,7 @@ internal static class SceneRenderer
                     }
                     else if (rectangle.CornerRadius > 0)
                     {
-                        canvas.StrokeRoundedRectangle(CreatePen(rectangle, context), bounds, rectangle.CornerRadius);
+                        canvas.StrokeRoundedRectangle(CreatePen(rectangle, context), bounds, GetCornerRadius(rectangle));
                     }
                     else
                     {
@@ -629,21 +650,28 @@ internal static class SceneRenderer
         DrawFiltered(canvas, group, context, static (canvas, state) => DrawTransformed(canvas, (SceneGroup)state.element, state.context));
     }
 
-    private static void DrawImage(DrawingCanvas canvas, SceneImage image)
+    // The inks of the CMYK images (JPEG, TIFF) are converted to colors, as a viewer does
+    private static readonly ImageDecodeOptions DecodeOptions = new() { CmykConversion = CmykConversionOptions.Default };
+
+    private static void DrawImage(DrawingCanvas canvas, SceneImage image, SceneImageOptions options)
     {
         if (!(image.Width > 0) || !(image.Height > 0) || !double.IsFinite(image.X) || !double.IsFinite(image.Y) || !double.IsFinite(image.Width) || !double.IsFinite(image.Height))
             return;
 
         // Each draw decodes its own image: drawing takes an exclusive lease on the pixels of its source, so an image
         // shared by concurrent renders would fail. The canvas reads the pixels during the call.
-        Image decoded;
+        Image? decoded = null;
         try
         {
-            decoded = Image.Load(image.Data.Span);
+            // As a viewer (image-orientation: from-image), the orientation of a photo turns it before it is placed
+            decoded = Image.Load(image.Data.Span, DecodeOptions);
+            decoded.AutoOrient();
         }
-        catch (ImageException)
+        catch (ImageException exception)
         {
             // An image that cannot be decoded is not drawn
+            decoded?.Dispose();
+            options.ImageDecodingFailed?.Invoke(image, exception);
             return;
         }
 
@@ -678,7 +706,10 @@ internal static class SceneRenderer
     {
         if (group.Transform is { } transform)
         {
-            canvas.Transform(new AffineTransform(transform.A, transform.B, transform.C, transform.D, transform.E, transform.F), (group, context), static (canvas, state) => DrawViewBox(canvas, state.group, state.context));
+            if (!IsFinite(transform))
+                return;
+
+            canvas.Transform(ToTransform(transform), (group, context), static (canvas, state) => DrawViewBox(canvas, state.group, state.context));
             return;
         }
 
@@ -913,6 +944,8 @@ internal static class SceneRenderer
 
         void AddPieces(int index, SceneTextSpan? span, string value, SceneFont font, SceneTextDecorations decorations, Spacing spacing)
         {
+            value = TextPlacement.NormalizeWhiteSpace(value);
+
             // In the silhouette of a clipping path, the glyphs are opaque, without their outline and their lines
             var silhouette = context.SilhouetteDepth > 0;
             if (silhouette)

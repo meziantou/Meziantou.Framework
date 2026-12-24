@@ -428,7 +428,7 @@ internal static partial class ConformanceWriter
 
                 if (PdfRectangle.TryRead(dictionary.Get<PdfArray>(PdfNames.Rect), out var rectangle) && AppearanceGenerator.Generate(page, dictionary, rectangle) is { } appearance)
                 {
-                    dictionary[AppearanceName] = new PdfDictionary { [PdfNames.N] = document.Objects.Add(appearance) };
+                    dictionary[AppearanceName] = new PdfDictionary { [PdfNames.N] = document.Objects.Add(AnnotationOpacity.Apply(document, dictionary, appearance)) };
                     change($"Generated the appearance of the {subtype} annotations that had none");
                 }
                 else

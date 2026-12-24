@@ -1898,20 +1898,64 @@ public sealed class PdfRendererTests
     }
 
     [Fact]
-    public void AnnotationOpacityAppliesToTheAppearanceAsAGroup()
+    public void AnnotationOpacityDoesNotApplyToTheAppearanceOfAnAnnotation()
     {
-        // /CA 0.5: the red of the appearance is half transparent, where its two rectangles overlap too
+        // /CA 0.5 (12.5.2, table 166): the appearance has its own opacity, on its left half
         using var image = RenderHandWritten(
             "",
             pageEntries: "/Annots [5 0 R]",
             objects:
             [
                 "<< /Type /Annot /Subtype /Square /Rect [0 0 100 100] /CA 0.5 /AP << /N 6 0 R >> >>",
-                HandWrittenPdf.Stream("1 0 0 rg 0 0 10 10 re f 0 0 5 10 re f", " /Type /XObject /Subtype /Form /BBox [0 0 10 10]"),
+                HandWrittenPdf.Stream("1 0 0 rg 5 0 5 10 re f /GS0 gs 0 0 5 10 re f", " /Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /ExtGState << /GS0 << /ca 0.5 >> >> >>"),
             ]);
 
         AssertColor(Pixel(image, 25, 50), 255, 128, 128);
-        AssertColor(Pixel(image, 75, 50), 255, 128, 128);
+        AssertColor(Pixel(image, 75, 50), 255, 0, 0);
+    }
+
+    [Fact]
+    public void AnnotationOpacityAppliesToTheGeneratedAppearanceAsAGroup()
+    {
+        // The two strokes of the drawing cross at the center, which is not darker
+        using var image = RenderHandWritten(
+            "",
+            pageEntries: "/Annots [5 0 R]",
+            objects: ["<< /Type /Annot /Subtype /Ink /Rect [0 0 100 100] /CA 0.5 /C [1 0 0] /BS << /W 20 >> /InkList [[0 50 100 50] [50 0 50 100]] >>"]);
+
+        AssertColor(Pixel(image, 20, 50), 255, 128, 128);
+        AssertColor(Pixel(image, 50, 50), 255, 128, 128);
+        AssertColor(Pixel(image, 20, 20), 255, 255, 255);
+    }
+
+    [Fact]
+    public void AnnotationNonStrokingOpacityAppliesToTheFillOfTheGeneratedAppearance()
+    {
+        // /ca, of PDF 2.0
+        using var image = RenderHandWritten(
+            "",
+            pageEntries: "/Annots [5 0 R]",
+            objects: ["<< /Type /Annot /Subtype /Square /Rect [0 0 100 100] /CA 1 /ca 0.5 /C [0 0 1] /IC [1 0 0] /BS << /W 20 >> >>"]);
+
+        AssertColor(Pixel(image, 50, 50), 255, 128, 128);
+        AssertColor(Pixel(image, 15, 50), 0, 0, 255);
+    }
+
+    [Theory]
+    [InlineData("", 0)]
+    [InlineData("/CA 0.5", 128)]
+    [InlineData("/CA 0.25", 191)]
+    [InlineData("/CA 1 /ca 0.5", 128)]
+    public void AHighlightWithoutAnAppearanceKeepsTheTextDark(string entries, int blue)
+    {
+        // Yellow multiplied with the black left half of the page stays black, whatever its opacity
+        using var image = RenderHandWritten(
+            "0 0 50 100 re f",
+            pageEntries: "/Annots [5 0 R]",
+            objects: ["<< /Type /Annot /Subtype /Highlight /Rect [0 0 100 100] /QuadPoints [0 100 100 100 0 0 100 0] /C [1 1 0] " + entries + " >>"]);
+
+        AssertColor(Pixel(image, 25, 50), 0, 0, 0);
+        AssertColor(Pixel(image, 75, 50), 255, 255, blue);
     }
 
     [Fact]

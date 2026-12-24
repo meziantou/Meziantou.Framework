@@ -787,6 +787,24 @@ public sealed class PdfDocumentTests
     }
 
     [Fact]
+    public void ConvertToPdfA_GeneratesAppearancesWithTheOpacityOfTheAnnotations()
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>")
+            .Add(4, "<< /Type /Annot /Subtype /Square /Rect [0 0 100 100] /CA 0.5 /IC [1 0 0] >>");
+        var document = PdfDocument.Open(file.ToArray());
+
+        var result = document.ConvertToPdfA(PdfAConformance.PdfA2B);
+
+        Assert.True(result.Succeeded, string.Join('\n', result.Violations));
+        using var image = PdfDocument.Open(document.ToByteArray()).Pages[0].Render(new PdfRenderOptions { UseSystemFonts = false });
+        var pixel = image.Frames[0][50, 50];
+        Assert.True(pixel.R == 255 && pixel.G is >= 126 and <= 129 && pixel.B == pixel.G, $"({pixel.R}, {pixel.G}, {pixel.B})");
+    }
+
+    [Fact]
     public void ConvertToPdfA_KeepsThePositionsOfTheGlyphs()
     {
         var before = PdfDocument.Open(CreateDocumentToConvert()).Pages[0].ExtractTextLayout().Lines[0].Glyphs;

@@ -983,6 +983,98 @@ public sealed class PdfNavigationTests
         AssertPixel(image, 50, 50, 255, 128, 128, tolerance: 6);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheOpacityOfAnAnnotationDoesNotApplyToTheAppearanceItHas(bool flatten)
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Annots [4 0 R 6 0 R] >>")
+            .Add(4, "<< /Type /Annot /Subtype /Square /Rect [0 0 50 100] /CA 0.5 /AP << /N 5 0 R >> >>")
+            .Add(5, HandWrittenPdf.Stream("/GS0 gs 1 0 0 rg 0 0 10 10 re f", " /Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /ExtGState << /GS0 << /ca 0.5 >> >> >>"))
+            .Add(6, "<< /Type /Annot /Subtype /Square /Rect [50 0 100 100] /CA 0.5 /IC [1 0 0] >>");
+        var document = PdfDocument.Open(file.ToArray());
+        if (flatten)
+        {
+            Assert.Equal(2, document.FlattenAnnotations());
+            document = PdfDocument.Open(document.ToByteArray());
+        }
+
+        using var image = document.Pages[0].Render(new PdfRenderOptions { UseSystemFonts = false });
+
+        // The opacity is applied once, by the appearance, and to the annotation that has none
+        AssertPixel(image, 25, 50, 255, 127, 127, tolerance: 1);
+        AssertPixel(image, 75, 50, 255, 127, 127, tolerance: 1);
+    }
+
+    [Theory]
+    [InlineData("shape", false)]
+    [InlineData("highlight", false)]
+    [InlineData("shape", true)]
+    [InlineData("highlight", true)]
+    public void TheAppearancesOfTheLibraryHaveTheOpacityOfTheAnnotation(string kind, bool update)
+    {
+        var document = new PdfDocument();
+        var page = document.Pages.Add(new PdfSize(100, 100));
+        page.CreateContentBuilder().Rectangle(0, 0, 100, 20).Fill().Complete();
+        var annotation = kind == "shape"
+            ? page.Annotations.AddSquare(new PdfRectangle(0, 0, 100, 100), PdfColor.FromRgb(1, 1, 0), PdfColor.FromRgb(1, 1, 0), width: 20)
+            : page.Annotations.AddTextMarkup(PdfTextMarkupKind.Highlight, [new PdfRectangle(0, 0, 100, 100)]);
+
+        var count = document.Objects.Count;
+        annotation.Opacity = 0.25;
+        annotation.Opacity = 0.5;
+        Assert.Equal(count + 1, document.Objects.Count);
+        if (update)
+        {
+            Assert.True(annotation.UpdateAppearance());
+        }
+
+        // The viewers draw the appearance without reading /CA
+        annotation.Dictionary.Remove(PdfName.Create("CA"));
+        AssertColors(kind == "shape" ? 128 : 0, 128);
+
+        // The annotation is opaque again, as it was created
+        annotation.Opacity = 1;
+        AssertColors(kind == "shape" ? 255 : 0, 0);
+
+        void AssertColors(int overBlack, int blueOverWhite)
+        {
+            using var image = PdfDocument.Open(document.ToByteArray()).Pages[0].Render(new PdfRenderOptions { UseSystemFonts = false });
+            AssertPixel(image, 50, 5, overBlack, overBlack, 0, tolerance: 1);
+            AssertPixel(image, 50, 50, 255, 255, blueOverWhite, tolerance: 1);
+            AssertPixel(image, 15, 50, 255, 255, blueOverWhite, tolerance: 1);
+        }
+    }
+
+    [Fact]
+    public void TheOpacityOfAnAnnotationLeavesAnAppearanceTheLibraryDidNotDraw()
+    {
+        var document = new PdfDocument();
+        var page = document.Pages.Add(new PdfSize(100, 100));
+        var annotation = page.Annotations.AddSquare(new PdfRectangle(0, 0, 100, 100), interiorColor: PdfColor.FromRgb(1, 0, 0), width: 0);
+        var form = document.CreateForm(new PdfRectangle(0, 0, 100, 100));
+        form.CreateContentBuilder().SetFillColor(PdfColor.FromRgb(0, 0, 1)).Rectangle(0, 0, 100, 100).Fill().Complete();
+        annotation.Dictionary.Get<PdfDictionary>(PdfName.Create("AP"))![PdfNames.N] = form.Reference;
+
+        annotation.Opacity = 0.5;
+
+        using (var image = PdfDocument.Open(document.ToByteArray()).Pages[0].Render(new PdfRenderOptions { UseSystemFonts = false }))
+        {
+            AssertPixel(image, 50, 50, 0, 0, 255);
+        }
+
+        // The annotation of a file gets its opacity when its appearance is drawn again
+        document = PdfDocument.Open(document.ToByteArray());
+        Assert.True(document.Pages[0].Annotations[0].UpdateAppearance());
+        using (var image = PdfDocument.Open(document.ToByteArray()).Pages[0].Render(new PdfRenderOptions { UseSystemFonts = false }))
+        {
+            AssertPixel(image, 50, 50, 255, 128, 128, tolerance: 1);
+        }
+    }
+
     [Fact]
     public void TheAppearanceOfALongFreeTextIsBounded()
     {

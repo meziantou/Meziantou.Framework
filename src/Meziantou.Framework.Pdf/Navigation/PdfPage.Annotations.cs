@@ -14,10 +14,11 @@ public sealed partial class PdfPage
     /// <returns>The number of annotations flattened, the pop-ups left out.</returns>
     /// <remarks>
     /// An annotation without an appearance gets the one <see cref="PdfAnnotation.UpdateAppearance"/> draws; when the
-    /// library does not draw its type, it is removed without being drawn. The appearance is drawn with the opacity
-    /// (<c>/CA</c>) and in the optional content (<c>/OC</c>) of the annotation, without the effect of the
-    /// <see cref="PdfAnnotationFlags.NoZoom"/> and <see cref="PdfAnnotationFlags.NoRotate"/> flags. To flatten the form
-    /// fields with their values, use <see cref="PdfInteractiveForm.Flatten"/>.
+    /// library does not draw its type, it is removed without being drawn. The appearance is drawn in the optional content
+    /// (<c>/OC</c>) of the annotation, without the effect of the <see cref="PdfAnnotationFlags.NoZoom"/> and
+    /// <see cref="PdfAnnotationFlags.NoRotate"/> flags. The opacity of the annotation (<c>/CA</c>) does not apply to an
+    /// appearance it already has, as in the viewers. To flatten the form fields with their values, use
+    /// <see cref="PdfInteractiveForm.Flatten"/>.
     /// </remarks>
     public int FlattenAnnotations(PdfAnnotationFlattenOptions? options = null)
     {
@@ -46,7 +47,7 @@ public sealed partial class PdfPage
             var appearance = AppearanceDrawer.GetNormalAppearance(annotation.Dictionary);
             if (appearance is null && AppearanceGenerator.Generate(this, annotation.Dictionary, annotation.Rectangle, includeIcons: true) is { } generated)
             {
-                appearance = Document.Objects.Add(generated);
+                appearance = Document.Objects.Add(AnnotationOpacity.Apply(Document, annotation.Dictionary, generated));
             }
 
             if (appearance is null)

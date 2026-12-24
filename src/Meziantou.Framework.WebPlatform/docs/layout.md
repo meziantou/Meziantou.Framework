@@ -568,7 +568,7 @@ intrinsic block sizes (`IntrinsicSizesCache`, `IntrinsicBlockSizeCache`) are kep
   verification builds the contents of a size container again, the boxes are compared by what they are generated for, and its
   fragments replace the ones of the pass. A layout without the cache reaches the limits of the number of layouts of nested
   containers (`LayoutContext.ReachedRelayoutLimit`: the line clamps, the scrollbars, the anchor fallbacks, the allowed wraps,
-  the measures of automatic block sizes, the steps along the float areas)
+  the measures of automatic block sizes, the steps along the float areas and the vertices they read)
   in documents where the layout with the cache does not, and is not a reference then: the document is compared to a layout
   that uses the cache but no result of a previous pass, the first layout of a new document. `WEBPLATFORM_DISABLE_LAYOUT_CACHE=1` disables the cache. `LayoutEngine.LayoutCacheHitCount` counts the results used, and
   `LayoutEngine.BoxLayoutCount` the boxes laid out (tests: the number of boxes laid out by a change does not depend on the
@@ -1572,7 +1572,9 @@ formatting context (`ExclusionSpace`, owned by `BlockFormattingContextState`).
   which delays the load event), the float area is the margin box. A line is shortened by the extent of the shape in its band:
   the parts of a shape that only touch the block-start or the block-end of the band are not in it, and a shape without area
   (`inset(50%)`) has no effect (as in Blink and WebKit). A line that does not fit next to a float area is moved down by 1px
-  steps (`ExclusionSpace.ShapeStep`, as in Blink: the space changes along the shape), and a line that was broken in the band
+  steps (`ExclusionSpace.ShapeStep`, as in Blink: the space changes along the shape). Each step reads the vertices or the rows of
+  the shape: once the lines of the pass read `LayoutContext.MaxShapeWork` of them, the next lines use the margin boxes of the floats.
+  A line that was broken in the band
   of a taller line is laid out again in its own band, once. The float area of a box value of a box whose corners are shaped
   by `corner-shape` is the polygon of its flattened contour (`CornerContour.GetShape` for the reference box; the margin box is
   shaped as a box of its own with the outset-adjusted radii, not as the border contour offset by the margin; the corners

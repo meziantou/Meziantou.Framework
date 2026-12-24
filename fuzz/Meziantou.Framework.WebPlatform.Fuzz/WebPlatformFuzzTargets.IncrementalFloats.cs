@@ -24,12 +24,13 @@ public static partial class WebPlatformFuzzTargets
         .n { margin-top: -30px } .m { margin: 9px 5px } .b { display: flow-root } .i { display: inline-block } .o { shape-outside: circle(50%) } .x { display: none } .p { padding: 3px; border: 1px solid }
         .f::first-letter { initial-letter: 2 } .t { display: table } .v { writing-mode: vertical-rl } .a { position: absolute } .s { position: relative; top: 5px } .e { color: green } .u { columns: 2 } .d { direction: rtl }
         .y::first-line { font-size: 20px } .j { position: sticky; top: 9px; bottom: 9px } .z { height: 30px; min-height: min-content } .q { height: 50%; max-height: max-content } .ac { margin-bottom: 40px }
+        .oa { shape-outside: polygon(0 0, 100% 30%, 60% 60%, 100% 100%, 0 100%); shape-margin: 6px }
         </style><body id=e0><div id=e1><p id=e2>a a a a a a a a a a a a a a a a a a a a a a</p><div id=e3>b <span id=e4>c</span> b b b b b</div></div><div id=e5 class="l w h">d</div><div id=e6><p id=e7>e e e e e e e e e e e e e e e e e e e e</p><div id=e8 class="r w">f</div>g g g g g g g g g g</div><ul id=e9><li id=e10>h h h h h h h</li><li id=e11>i</li></ul><section id=e12><p id=e13>j j j j j j j j j j j j j j</p></section><section id=e14><div id=e15><p id=e16>k k k k k k k k k k k</p></div><span id=e17>l l<div id=e18>m<i id=e19>n</i></div>o o</span></section></body>
         """;
 
-    private static readonly string[] IncrementalFloatsClasses = ["l", "r", "c", "k", "w", "h", "g", "n", "m", "b", "i", "o", "x", "p", "f", "t", "v", "a", "s", "e", "u", "d", "y", "j", "z", "q", "ac"];
+    private static readonly string[] IncrementalFloatsClasses = ["l", "r", "c", "k", "w", "h", "g", "n", "m", "b", "i", "o", "x", "p", "f", "t", "v", "a", "s", "e", "u", "d", "y", "j", "z", "q", "ac", "oa"];
 
-    private static string[] IncrementalFloatsTokens => [.. Enumerable.Range(0, 27).Select(static i => ((char)('a' + i)).ToString())];
+    private static string[] IncrementalFloatsTokens => [.. Enumerable.Range(0, IncrementalFloatsClasses.Length).Select(static i => ((char)('a' + i)).ToString())];
 
     [FuzzTarget("webplatform-incremental-floats")]
     [FuzzSeedSource(nameof(GetIncrementalFloatsSeeds))]
@@ -93,6 +94,9 @@ public static partial class WebPlatformFuzzTargets
 
             // Intrinsic minimum and maximum block sizes
             [(14, "z"), (15, "z"), (16, "q"), (6, "z"), (7, "q"), (12, "b"), (12, "q"), (15, "x")],
+
+            // Float areas with a margin
+            [(5, "oa"), (7, "e"), (8, "oa"), (13, "e"), (6, "g"), (2, "e"), (5, "r"), (8, "l"), (10, "e"), (5, "h")],
         ];
         for (var i = 0; i < values.Length; i++)
         {

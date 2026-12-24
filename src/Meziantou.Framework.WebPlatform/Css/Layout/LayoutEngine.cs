@@ -84,6 +84,9 @@ internal sealed partial class LayoutEngine
     /// <summary>The number of layouts of the boxes, without the results given by the layout result cache (see <see cref="LayoutContext.LayoutBox"/>), for the tests.</summary>
     internal long BoxLayoutCount { get; set; }
 
+    /// <summary>The number of vertices and rows of the float areas read by the lines (see <see cref="LayoutContext.ShapeWork"/>), for the tests.</summary>
+    internal long ShapeReadCount { get; set; }
+
     /// <summary>The number of layouts of the viewport box: a pass lays it out again when its scrollbars change (see <see cref="LayoutViewport(LayoutContext, ContainerBox)"/>), for the tests.</summary>
     internal int ViewportLayoutCount { get; private set; }
 

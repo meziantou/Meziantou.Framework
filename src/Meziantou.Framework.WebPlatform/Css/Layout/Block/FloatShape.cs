@@ -25,6 +25,9 @@ internal abstract class FloatShape
     /// which intersects the area, to that position (excluded), or <paramref name="blockOffset"/> when they may change after it.
     /// </summary>
     public abstract double GetConstantExtentEnd(double blockOffset);
+
+    /// <summary>The number of vertices and rows that <see cref="TryGetLineExtent"/> and <see cref="GetConstantExtentEnd"/> read since the creation of the shape: their cost (see <see cref="LayoutContext.ShapeWork"/>).</summary>
+    public long ReadCount { get; protected set; }
 }
 
 /// <summary>
@@ -104,6 +107,9 @@ internal sealed class PolygonShape : FloatShape
     private readonly double _margin;
     private readonly bool _includesBandEdges;
 
+    /// <summary>The cost of an edge within the margin of a band, in vertices read (see <see cref="FloatShape.ReadCount"/>).</summary>
+    private const int MarginReadCount = 32;
+
     /// <summary>Creates the float area of closed polygons (a <c>polygon()</c>, or the flattened subpaths of a <c>path()</c> or a <c>shape()</c>).</summary>
     /// <param name="contours">The closed polygons.</param>
     /// <param name="margin">The <c>shape-margin</c>.</param>
@@ -128,6 +134,7 @@ internal sealed class PolygonShape : FloatShape
         var includesBandEdges = _includesBandEdges && _margin <= 0 && blockEnd > blockStart && OverlapsBoundingBox(blockStart, blockEnd);
         foreach (var vertices in _contours)
         {
+            ReadCount += vertices.Length;
             found |= ExtendWithContour(vertices, blockStart, blockEnd, includesBandEdges, ref lineLeft, ref lineRight);
         }
 
@@ -143,6 +150,7 @@ internal sealed class PolygonShape : FloatShape
         var end = double.PositiveInfinity;
         foreach (var vertices in _contours)
         {
+            ReadCount += vertices.Length;
             for (var i = 0; i < vertices.Length; i++)
             {
                 var p = vertices[i];
@@ -167,6 +175,7 @@ internal sealed class PolygonShape : FloatShape
         var bottom = double.NegativeInfinity;
         foreach (var vertices in _contours)
         {
+            ReadCount += vertices.Length;
             foreach (var vertex in vertices)
             {
                 top = Math.Min(top, vertex.Y);
@@ -219,7 +228,8 @@ internal sealed class PolygonShape : FloatShape
     /// <summary>
     /// Extends the extent with the points within the margin of an edge: the furthest line-right point of the area around the
     /// edge in the band is the maximum of x + sqrt(margin² - d²) along the edge, where d is the distance of the point of the edge
-    /// to the band in the block axis: a concave function, maximized by a ternary search.
+    /// to the band in the block axis: a concave function, whose maximum is at an end of the part of the edge near the band, where the
+    /// edge enters the band, or where the edge is parallel to the tangent of the circle of the margin.
     /// </summary>
     private bool ExtendWithMargin((double X, double Y) p, (double X, double Y) q, double blockStart, double blockEnd, ref double lineLeft, ref double lineRight)
     {
@@ -247,38 +257,36 @@ internal sealed class PolygonShape : FloatShape
                 return false;
         }
 
-        lineRight = Math.Max(lineRight, Maximize(t => X(t) + Spread(t)));
-        lineLeft = Math.Min(lineLeft, -Maximize(t => -X(t) + Spread(t)));
+        ReadCount += MarginReadCount;
+        var blockExtent = q.Y - p.Y;
+        var inlineExtent = q.X - p.X;
+        var length = Math.Sqrt((inlineExtent * inlineExtent) + (blockExtent * blockExtent));
+        lineRight = Math.Max(lineRight, Maximize(1));
+        lineLeft = Math.Min(lineLeft, -Maximize(-1));
         return true;
 
-        double X(double t) => p.X + ((q.X - p.X) * t);
-
-        double Spread(double t)
+        // (the largest line-right position for the side 1, the opposite of the smallest line-left position for the side -1)
+        double Maximize(double side)
         {
-            var y = p.Y + ((q.Y - p.Y) * t);
-            var distance = y < blockStart ? blockStart - y : y > blockEnd ? y - blockEnd : 0;
-            return Math.Sqrt(Math.Max(0, (margin * margin) - (distance * distance)));
+            var result = Math.Max(GetPosition(side, from), GetPosition(side, to));
+            if (blockExtent == 0)
+                return result;
+
+            result = Math.Max(result, Math.Max(GetPositionAt(side, blockStart), GetPositionAt(side, Math.Max(blockStart, blockEnd))));
+
+            // (the block distance from the band of the point of the edge whose normal goes through the furthest point of the area)
+            var distance = margin * side * inlineExtent * Math.Sign(blockExtent) / length;
+            return Math.Max(result, GetPositionAt(side, distance < 0 ? blockStart + distance : Math.Max(blockStart, blockEnd) + distance));
         }
 
-        double Maximize(Func<double, double> function)
-        {
-            var a = from;
-            var b = to;
-            for (var iteration = 0; iteration < 60 && b - a > 1e-9; iteration++)
-            {
-                var m1 = a + ((b - a) / 3);
-                var m2 = b - ((b - a) / 3);
-                if (function(m1) < function(m2))
-                {
-                    a = m1;
-                }
-                else
-                {
-                    b = m2;
-                }
-            }
+        // (every point of the part of the edge gives a position of the area: a point out of this part is moved to its nearest end)
+        double GetPositionAt(double side, double y) => GetPosition(side, Math.Clamp((y - p.Y) / blockExtent, from, to));
 
-            return Math.Max(function((a + b) / 2), Math.Max(function(from), function(to)));
+        double GetPosition(double side, double t)
+        {
+            var y = p.Y + (blockExtent * t);
+            var distance = y < blockStart ? blockStart - y : y > blockEnd ? y - blockEnd : 0;
+            return (side * (p.X + (inlineExtent * t))) + Math.Sqrt(Math.Max(0, (margin * margin) - (distance * distance)));
         }
     }
 
@@ -311,6 +319,7 @@ internal sealed class ImageShape : FloatShape
         lineLeft = double.PositiveInfinity;
         lineRight = double.NegativeInfinity;
         var found = false;
+        ReadCount += _rows.Length;
         foreach (var row in _rows)
         {
             // The distance between the band and the row in the block axis: the margin extends the row by the half-chord of the
@@ -335,6 +344,7 @@ internal sealed class ImageShape : FloatShape
 
         // The extent only changes at the edges of the rows
         var end = double.PositiveInfinity;
+        ReadCount += _rows.Length;
         foreach (var row in _rows)
         {
             if (row.BlockStart > blockOffset)

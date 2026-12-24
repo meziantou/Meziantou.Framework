@@ -80,6 +80,29 @@ internal sealed class LayoutContext
     /// <summary>The number of steps the line boxes were moved down along the float areas defined by <c>shape-outside</c> in the pass (see <see cref="ExclusionSpace.ShapeStep"/>).</summary>
     internal int ShapeStepCount { get; set; }
 
+    /// <summary>
+    /// The largest number of vertices and rows of the float areas read in a layout pass (see <see cref="ShapeWork"/>): beyond it, the lines are
+    /// next to the margin boxes of the floats. A page of a few kilobytes can have thousands of lines next to float areas of thousands of
+    /// vertices, which each line reads at each step (see <see cref="ExclusionSpace.ShapeStep"/>).
+    /// </summary>
+    internal const long MaxShapeWork = 250_000_000;
+
+    /// <summary>The number of vertices and rows of the float areas defined by <c>shape-outside</c> read by the lines in the pass (see <see cref="FloatShape.ReadCount"/>).</summary>
+    internal long ShapeWork { get; private set; }
+
+    /// <summary>Returns the space available to a line next to the float areas of a block formatting context (see <see cref="ExclusionSpace.GetOpportunity"/>).</summary>
+    internal LayoutOpportunity GetLineOpportunity(ExclusionSpace exclusions, double blockStart, double blockSize, double lineLeft, double inlineSize, bool skipsConstantShape = false)
+    {
+        var usesFloatAreas = ShapeWork < MaxShapeWork;
+        ReachedRelayoutLimit |= !usesFloatAreas;
+        var readCount = exclusions.ShapeReadCount;
+        var opportunity = exclusions.GetOpportunity(blockStart, blockSize, lineLeft, inlineSize, usesFloatAreas, skipsConstantShape);
+        readCount = exclusions.ShapeReadCount - readCount;
+        ShapeWork += readCount;
+        Engine.ShapeReadCount += readCount;
+        return opportunity;
+    }
+
     /// <summary>The number of lines laid out in the current layout of the viewport to balance the lines next to floats (<c>text-wrap-style: balance</c>).</summary>
     internal int BalancedLineLayoutCount { get; set; }
 

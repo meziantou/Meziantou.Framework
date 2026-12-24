@@ -554,7 +554,10 @@ internal sealed class ExclusionSpace
                 // The float area: the line-right edge of a line-left float, the line-left edge of a line-right float, in the band
                 // (a band that does not intersect the shape is not shortened by the float)
                 hasFloatArea = true;
-                if (!shape.TryGetLineExtent(blockStart, blockEnd, out var shapeLeft, out var shapeRight))
+                var readCount = shape.ReadCount;
+                var isInBand = shape.TryGetLineExtent(blockStart, blockEnd, out var shapeLeft, out var shapeRight);
+                ShapeReadCount += shape.ReadCount - readCount;
+                if (!isInBand)
                 {
                     constantEnd = blockStart;
                     continue;
@@ -562,7 +565,9 @@ internal sealed class ExclusionSpace
 
                 if (constantEnd > blockStart)
                 {
+                    readCount = shape.ReadCount;
                     constantEnd = Math.Min(constantEnd, shape.GetConstantExtentEnd(blockStart));
+                    ShapeReadCount += shape.ReadCount - readCount;
                 }
 
                 edge = exclusion.Side == FloatSide.LineLeft ? Math.Min(shapeRight, rect.InlineEnd) : Math.Max(shapeLeft, rect.InlineStart);
@@ -604,6 +609,9 @@ internal sealed class ExclusionSpace
 
         return new LayoutOpportunity(left, right, shortened, next) { StepsAlongShape = stepsAlongShape, HasFloatArea = hasFloatArea };
     }
+
+    /// <summary>The number of vertices and rows of the float areas read by <see cref="GetOpportunity"/> (see <see cref="FloatShape.ReadCount"/>).</summary>
+    public long ShapeReadCount { get; private set; }
 
     /// <summary>
     /// The distance a line box that does not fit next to a float area defined by <c>shape-outside</c> is moved down before it is

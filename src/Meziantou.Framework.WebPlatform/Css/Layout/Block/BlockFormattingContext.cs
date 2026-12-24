@@ -167,12 +167,12 @@ internal sealed class BlockFormattingContext : FormattingContext
     /// (https://drafts.csswg.org/css-text-4/#text-align-property). This is the static position, in the inline axis, of an
     /// absolutely positioned box whose original display is inline-level among block-level boxes.
     /// </summary>
-    private static double GetEmptyLineStaticOffset(ContainerBox box, BlockFormattingContextState blockFormattingContext, in ContentArea content)
+    private static double GetEmptyLineStaticOffset(LayoutContext context, ContainerBox box, BlockFormattingContextState blockFormattingContext, in ContentArea content)
     {
         var isRightToLeft = content.WritingDirection.IsRightToLeft;
         var lineLeft = content.BlockFormattingContextOffset.Inline;
         var lineRight = lineLeft + content.InlineSize;
-        var opportunity = blockFormattingContext.Exclusions.GetOpportunity(blockFormattingContext.BlockOffset + blockFormattingContext.CurrentMargin.Sum, blockSize: 0, lineLeft, content.InlineSize, useFloatAreas: true);
+        var opportunity = context.GetLineOpportunity(blockFormattingContext.Exclusions, blockFormattingContext.BlockOffset + blockFormattingContext.CurrentMargin.Sum, blockSize: 0, lineLeft, content.InlineSize);
         // The floats that leave no space: the line box is empty, at its start edge
         var left = opportunity.LineLeft;
         var right = opportunity.LineRight;
@@ -197,10 +197,10 @@ internal sealed class BlockFormattingContext : FormattingContext
     /// Returns the inline size that the floats take at the inline-start edge of the content box, at the current position of the
     /// block formatting context (the offset of the start edge of an empty line box placed there).
     /// </summary>
-    private static double GetEmptyLineStartOffset(BlockFormattingContextState blockFormattingContext, in ContentArea content)
+    private static double GetEmptyLineStartOffset(LayoutContext context, BlockFormattingContextState blockFormattingContext, in ContentArea content)
     {
         var lineLeft = content.BlockFormattingContextOffset.Inline;
-        var opportunity = blockFormattingContext.Exclusions.GetOpportunity(blockFormattingContext.BlockOffset + blockFormattingContext.CurrentMargin.Sum, blockSize: 0, lineLeft, content.InlineSize, useFloatAreas: true);
+        var opportunity = context.GetLineOpportunity(blockFormattingContext.Exclusions, blockFormattingContext.BlockOffset + blockFormattingContext.CurrentMargin.Sum, blockSize: 0, lineLeft, content.InlineSize);
         var offset = content.WritingDirection.IsRightToLeft ? lineLeft + content.InlineSize - opportunity.LineRight : opportunity.LineLeft - lineLeft;
         return Math.Max(0, Math.Min(offset, content.InlineSize));
     }
@@ -481,7 +481,7 @@ internal sealed class BlockFormattingContext : FormattingContext
                     // `text-align` (as in the browsers, WPT css/css-position/static-position/inline-level-absolute-in-block-level-context-*.html)
                     if (collapsesMargins)
                     {
-                        staticInline += GetEmptyLineStaticOffset(box, blockFormattingContext, content);
+                        staticInline += GetEmptyLineStaticOffset(context, box, blockFormattingContext, content);
                     }
 
                     // The line would be the first line of the block container when no in-flow box precedes the box: its static
@@ -699,7 +699,7 @@ internal sealed class BlockFormattingContext : FormattingContext
         if (ownMarker is { IsPlaced: false })
         {
             // (an empty list item beside a float: the marker is beside the float, where its line box would be)
-            var floatIntrusion = result.CollapsedThrough && collapsesMargins && !blockFormattingContext.Exclusions.IsEmpty ? GetEmptyLineStartOffset(blockFormattingContext, content) : 0;
+            var floatIntrusion = result.CollapsedThrough && collapsesMargins && !blockFormattingContext.Exclusions.IsEmpty ? GetEmptyLineStartOffset(context, blockFormattingContext, content) : 0;
             var markerSize = ownMarker.PlaceWithoutLine(context, builder, content, firstBaseline, floatIntrusion);
             var contentSize = result.BlockSize + result.EndMargin.Sum;
             if (result.CollapsedThrough || markerSize > contentSize)

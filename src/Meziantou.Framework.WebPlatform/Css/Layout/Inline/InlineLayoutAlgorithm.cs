@@ -647,7 +647,7 @@ internal sealed partial class InlineLayoutAlgorithm
         var origin = _content.BlockFormattingContextOffset;
         var opportunity = exclusions.IsEmpty
             ? new LayoutOpportunity(origin.Inline, origin.Inline + _content.InlineSize, IsShortened: false, double.PositiveInfinity)
-            : exclusions.GetOpportunity(origin.Block + blockOffset, blockSize, origin.Inline, _content.InlineSize, useFloatAreas: true, skipsConstantShape: wrapExclusions is null);
+            : _context.GetLineOpportunity(exclusions, origin.Block + blockOffset, blockSize, origin.Inline, _content.InlineSize, skipsConstantShape: wrapExclusions is null);
         if (wrapExclusions is not null)
         {
             opportunity = WrappingContext.GetSegment(wrapExclusions, opportunity, origin.Block + blockOffset, blockSize, origin.Inline, origin.Inline + _content.InlineSize, _writingDirection.IsRightToLeft, segmentStart);

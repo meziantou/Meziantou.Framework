@@ -22,19 +22,23 @@ internal static class IconifyIconSetReader
             throw new FormatException("The icon set must have an 'icons' object.");
 
         var aliases = root.TryGetValue("aliases", out var aliasesValue) && aliasesValue is Dictionary<string, object?> aliasesObject ? aliasesObject : null;
-        var defaults = new IconProperties();
-        ReadProperties(root, ref defaults, readTransformations: false);
+        var defaults = ReadProperties(root, parent: default);
 
         var result = new List<IconifyIconData>(icons.Count + (aliases?.Count ?? 0));
+
+        // The icons and the aliases that are already resolved. The value is null for an alias whose chain is broken or has a cycle.
+        var resolvedIcons = new Dictionary<string, ResolvedIcon?>(StringComparer.Ordinal);
         foreach (var entry in icons)
         {
             if (entry.Value is not Dictionary<string, object?> icon)
                 throw new FormatException($"Icon '{entry.Key}' must be a JSON object.");
 
-            if (!icon.TryGetValue("body", out var bodyValue) || bodyValue is not string)
+            if (!icon.TryGetValue("body", out var bodyValue) || bodyValue is not string body)
                 throw new FormatException($"Icon '{entry.Key}' must have a 'body' string.");
 
-            result.Add(Resolve(entry.Key, icon, parentChain: null, defaults));
+            var resolvedIcon = new ResolvedIcon(body, ReadProperties(icon, parent: default));
+            resolvedIcons.Add(entry.Key, resolvedIcon);
+            result.Add(CreateIcon(entry.Key, resolvedIcon, defaults, isAlias: false));
         }
 
         if (aliases is not null)
@@ -44,68 +48,57 @@ internal static class IconifyIconSetReader
                 if (icons.ContainsKey(entry.Key))
                     continue;
 
-                var chain = GetAliasChain(entry.Key, icons, aliases);
-                if (chain is null)
-                    continue;
-
-                result.Add(Resolve(entry.Key, chain[chain.Count - 1], chain, defaults));
+                if (ResolveAlias(entry.Key, aliases, resolvedIcons) is { } resolvedAlias)
+                {
+                    result.Add(CreateIcon(entry.Key, resolvedAlias, defaults, isAlias: true));
+                }
             }
         }
 
         return new IconifyIconSetData(prefix, ReadInfo(root), result);
     }
 
-    /// <summary>Returns the alias and its ancestors, from the alias to the icon, or null when the chain is broken or has a cycle.</summary>
-    private static List<Dictionary<string, object?>>? GetAliasChain(string name, Dictionary<string, object?> icons, Dictionary<string, object?> aliases)
+    /// <summary>
+    /// Resolves an alias and its ancestors, or returns null when the chain is broken or has a cycle. Each alias is resolved once, so the time
+    /// to resolve every alias of a file does not depend on the length of the chains.
+    /// </summary>
+    private static ResolvedIcon? ResolveAlias(string name, Dictionary<string, object?> aliases, Dictionary<string, ResolvedIcon?> resolvedIcons)
     {
-        var chain = new List<Dictionary<string, object?>>();
-        var visited = new HashSet<string>(StringComparer.Ordinal);
+        var chain = new List<(string Name, Dictionary<string, object?> Alias)>();
         var current = name;
-        while (true)
+        ResolvedIcon? resolved;
+        while (!resolvedIcons.TryGetValue(current, out resolved))
         {
-            if (icons.TryGetValue(current, out var iconValue))
-            {
-                if (iconValue is not Dictionary<string, object?> icon || !icon.TryGetValue("body", out var body) || body is not string)
-                    return null;
-
-                chain.Add(icon);
-                return chain;
-            }
-
-            if (!visited.Add(current))
-                return null;
-
+            // This value stays when the chain is broken, and stops the loop when it has a cycle
+            resolvedIcons.Add(current, null);
             if (!aliases.TryGetValue(current, out var aliasValue) || aliasValue is not Dictionary<string, object?> alias)
-                return null;
+                break;
 
             if (!alias.TryGetValue("parent", out var parentValue) || parentValue is not string parent)
-                return null;
+                break;
 
-            chain.Add(alias);
+            chain.Add((current, alias));
             current = parent;
         }
+
+        if (resolved is null)
+            return null;
+
+        for (var i = chain.Count - 1; i >= 0; i--)
+        {
+            resolved = new ResolvedIcon(resolved.Body, ReadProperties(chain[i].Alias, resolved.Properties));
+            resolvedIcons[chain[i].Name] = resolved;
+        }
+
+        return resolved;
     }
 
-    private static IconifyIconData Resolve(string name, Dictionary<string, object?> icon, List<Dictionary<string, object?>>? parentChain, IconProperties defaults)
+    private static IconifyIconData CreateIcon(string name, ResolvedIcon icon, IconProperties defaults, bool isAlias)
     {
-        var properties = new IconProperties();
-        if (parentChain is null)
-        {
-            ReadProperties(icon, ref properties, readTransformations: true);
-        }
-        else
-        {
-            // The nearest value wins for the box and the visibility, transformations are combined
-            foreach (var item in parentChain)
-            {
-                ReadProperties(item, ref properties, readTransformations: true);
-            }
-        }
-
-        var body = (string)icon["body"]!;
+        var properties = icon.Properties;
         return IconifySvgBuilder.ApplyTransformations(
             name,
-            body,
+            icon.Body,
             properties.Left ?? defaults.Left ?? 0,
             properties.Top ?? defaults.Top ?? 0,
             properties.Width ?? defaults.Width ?? DefaultSize,
@@ -113,33 +106,24 @@ internal static class IconifyIconSetReader
             properties.Rotate,
             properties.HFlip,
             properties.VFlip,
-            properties.Hidden ?? false);
+            properties.Hidden ?? false,
+            isAlias);
     }
 
-    private static void ReadProperties(Dictionary<string, object?> value, ref IconProperties properties, bool readTransformations)
+    /// <summary>Reads the properties of an icon or an alias: its box and visibility replace the ones of its parent, and its transformations are combined with them.</summary>
+    private static IconProperties ReadProperties(Dictionary<string, object?> value, IconProperties parent)
     {
-        properties.Left ??= GetNumber(value, "left");
-        properties.Top ??= GetNumber(value, "top");
-        properties.Width ??= GetNumber(value, "width");
-        properties.Height ??= GetNumber(value, "height");
-        if (!readTransformations)
-            return;
-
-        properties.Hidden ??= GetBoolean(value, "hidden");
-        if (GetNumber(value, "rotate") is { } rotate)
+        return new IconProperties
         {
-            properties.Rotate = (properties.Rotate + (int)rotate) % 4;
-        }
-
-        if (GetBoolean(value, "hFlip") is true)
-        {
-            properties.HFlip = !properties.HFlip;
-        }
-
-        if (GetBoolean(value, "vFlip") is true)
-        {
-            properties.VFlip = !properties.VFlip;
-        }
+            Left = GetNumber(value, "left") ?? parent.Left,
+            Top = GetNumber(value, "top") ?? parent.Top,
+            Width = GetNumber(value, "width") ?? parent.Width,
+            Height = GetNumber(value, "height") ?? parent.Height,
+            Hidden = GetBoolean(value, "hidden") ?? parent.Hidden,
+            Rotate = (parent.Rotate + (int)((GetNumber(value, "rotate") ?? 0) % 4)) % 4,
+            HFlip = parent.HFlip ^ (GetBoolean(value, "hFlip") is true),
+            VFlip = parent.VFlip ^ (GetBoolean(value, "vFlip") is true),
+        };
     }
 
     private static IconifyIconSetInfoData? ReadInfo(Dictionary<string, object?> root)
@@ -195,6 +179,19 @@ internal static class IconifyIconSetReader
     private static double? GetNumber(Dictionary<string, object?> value, string name) => value.TryGetValue(name, out var result) && result is double number ? number : null;
 
     private static bool? GetBoolean(Dictionary<string, object?> value, string name) => value.TryGetValue(name, out var result) && result is bool boolean ? boolean : null;
+
+    /// <summary>An icon, or an alias with the body of its icon and the properties of its whole chain.</summary>
+    private sealed class ResolvedIcon
+    {
+        public ResolvedIcon(string body, IconProperties properties)
+        {
+            Body = body;
+            Properties = properties;
+        }
+
+        public string Body { get; }
+        public IconProperties Properties { get; }
+    }
 
     private struct IconProperties
     {

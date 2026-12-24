@@ -53,6 +53,7 @@
   { "project": "Meziantou.Framework.Http.Recording.Fuzz",      "component": "http",                  "day": 2 },
   { "project": "Meziantou.Framework.HumanReadableSerializer.Fuzz", "component": "human-readable-serializer", "day": 6 },
   { "project": "Meziantou.Framework.HumanReadableSerializer.Html.Fuzz", "component": "human-readable-serializer", "day": 4 },
+  { "project": "Meziantou.Framework.Iconify.Fuzz",             "component": "iconify",               "day": 2 },
   { "project": "Meziantou.Framework.Imaging.Fuzz",             "component": "imaging",               "day": 4, "shards": 4 },
   { "project": "Meziantou.Framework.Imaging.VectorGraphics.Fuzz", "component": "imaging",               "day": 1 },
   { "project": "Meziantou.Framework.JavaScriptEngine.Fuzz",     "component": "javascript-engine",     "day": 6, "shards": 2 },

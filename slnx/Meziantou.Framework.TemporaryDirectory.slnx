@@ -35,6 +35,8 @@
     <Project Path="../src/Meziantou.Framework.Http.Recording/Meziantou.Framework.Http.Recording.csproj" />
     <Project Path="../src/Meziantou.Framework.HttpArchive/Meziantou.Framework.HttpArchive.csproj" />
     <Project Path="../src/Meziantou.Framework.HumanReadableSerializer/Meziantou.Framework.HumanReadableSerializer.csproj" />
+    <Project Path="../src/Meziantou.Framework.Iconify.SourceGenerator/Meziantou.Framework.Iconify.SourceGenerator.csproj" />
+    <Project Path="../src/Meziantou.Framework.Iconify/Meziantou.Framework.Iconify.csproj" />
     <Project Path="../src/Meziantou.Framework.Imaging.Barcodes/Meziantou.Framework.Imaging.Barcodes.csproj" />
     <Project Path="../src/Meziantou.Framework.Imaging.VectorGraphics/Meziantou.Framework.Imaging.VectorGraphics.csproj" />
     <Project Path="../src/Meziantou.Framework.Imaging/Meziantou.Framework.Imaging.csproj" />
@@ -108,6 +110,7 @@
     <Project Path="../tests/Meziantou.Framework.Html.Tool.Tests/Meziantou.Framework.Html.Tool.Tests.csproj" />
     <Project Path="../tests/Meziantou.Framework.HtmlToMarkdown.Tool.Tests/Meziantou.Framework.HtmlToMarkdown.Tool.Tests.csproj" />
     <Project Path="../tests/Meziantou.Framework.Http.Recording.Tests/Meziantou.Framework.Http.Recording.Tests.csproj" />
+    <Project Path="../tests/Meziantou.Framework.Iconify.Tests/Meziantou.Framework.Iconify.Tests.csproj" />
     <Project Path="../tests/Meziantou.Framework.InlineSnapshotTesting.Tests/Meziantou.Framework.InlineSnapshotTesting.Tests.csproj" />
     <Project Path="../tests/Meziantou.Framework.Language.Tool.Tests/Meziantou.Framework.Language.Tool.Tests.csproj" />
     <Project Path="../tests/Meziantou.Framework.NodeJs.Tests/Meziantou.Framework.NodeJs.Tests.csproj" />

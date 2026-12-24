@@ -57,6 +57,7 @@ on:
           - http-caching
           - http
           - human-readable-serializer
+          - iconify
           - imaging
           - javascript-engine
           - jsonpath
